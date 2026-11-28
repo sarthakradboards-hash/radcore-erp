@@ -5,9 +5,10 @@
 import { accounts, accountsTx, after, journalEntries, journalLines, parties } from '@radcore/db/accounts';
 import { dec, ENTRY_KINDS, idString, roundMoney, type Decimal } from '@radcore/lib-common';
 import { AppError, decodeCursor, encodeCursor, type Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, gte, inArray, lt, lte, sum, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt, lte, ne, sum, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import type { accountLedgerContract, dayBookContract, partyLedgerContract } from '../contract-reports.ts';
+import type { accountLedgerContract, cashBookContract, dayBookContract, partyLedgerContract } from '../contract-reports.ts';
+import { takesMoney } from './money-accounts.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -68,6 +69,30 @@ export async function partyLedger(ctx: Ctx, input: In<typeof partyLedgerContract
   const [p] = await accountsTx(ctx).select({ id: parties.id }).from(parties).where(eq(parties.id, input.filter.partyId)).limit(1);
   if (p === undefined) throw new AppError('not_found', 'There’s no such party');
   return ledger(ctx, eq(journalLines.partyId, p.id), input);
+}
+
+/** GET /reports/cash-book: a money account's ledger, each line with its entry's other side, from one read of the page's
+ * entries' other lines. A switched-off account's history still reads. */
+export async function cashBook(ctx: Ctx, input: In<typeof cashBookContract>): Promise<Out<typeof cashBookContract>> {
+  const tx = accountsTx(ctx);
+  const { accountId } = input.filter;
+  const [a] = await tx.select({ key: accounts.systemKey, parentId: accounts.parentId }).from(accounts).where(eq(accounts.id, accountId)).limit(1);
+  if (a === undefined) throw new AppError('not_found', 'There’s no such account');
+  const [parent] = a.parentId === null ? [] : await tx.select({ key: accounts.systemKey }).from(accounts).where(eq(accounts.id, a.parentId)).limit(1);
+  if (!takesMoney({ key: a.key, parentKey: parent?.key ?? null })) {
+    throw new AppError('not_money_account', 'The cash and bank book is for Cash or a bank account: see its ledger instead');
+  }
+  const page = await ledger(ctx, eq(journalLines.accountId, accountId), input);
+  const entryIds = [...new Set(page.items.map((l) => l.entryId))];
+  const others = entryIds.length === 0 ? [] : await tx.select({ entryId: journalLines.entryId, account: accounts.name, party: parties.name })
+    .from(journalLines).innerJoin(accounts, eq(accounts.id, journalLines.accountId)).leftJoin(parties, eq(parties.id, journalLines.partyId))
+    .where(and(inArray(journalLines.entryId, entryIds), ne(journalLines.accountId, accountId))).orderBy(asc(journalLines.entryId), asc(journalLines.lineNo));
+  const byEntry = Map.groupBy(others, (o) => o.entryId);
+  const otherSide = (entryId: string) => {
+    const lines = byEntry.get(entryId) ?? [];
+    return lines.find((l) => l.party !== null)?.party ?? [...new Set(lines.map((l) => l.account))].join(', ');
+  };
+  return { ...page, items: page.items.map((l) => ({ ...l, otherSide: otherSide(l.entryId) })) };
 }
 
 /** GET /reports/day-book: the range's entries, a page at a time, each with its lines, and the range's totals. */
