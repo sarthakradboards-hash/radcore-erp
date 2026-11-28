@@ -128,7 +128,7 @@ export const purchaseBillLines = radcoreTable('purchase_bill_lines', {
   check('ck_purchase_bill_lines_credit_whole', sql`${t.creditCgst} is null
     or (${t.creditReason} is null and ${t.creditCgst} = coalesce(${t.rcmCgst}, ${t.cgst}) and ${t.creditSgst} = coalesce(${t.rcmSgst}, ${t.sgst})
       and ${t.creditIgst} = coalesce(${t.rcmIgst}, ${t.igst}))
-    or (${t.creditReason} in ('supplier_kind', 'blocked', 'state') and ${t.creditCgst} = 0 and ${t.creditSgst} = 0 and ${t.creditIgst} = 0)`),
+    or (${t.creditReason} in ('supplier_kind', 'blocked', 'state', 'time_barred') and ${t.creditCgst} = 0 and ${t.creditSgst} = 0 and ${t.creditIgst} = 0)`),
   check('ck_purchase_bill_lines_kind', sql`${t.kind} in ('goods', 'charge', 'job_work')`),
   // A goods line names its PO line and item, with a quantity and rate; a charge, its kind, words, HSN and amount.
   check('ck_purchase_bill_lines_goods', sql`(${t.kind} = 'goods') = (${t.poLineId} is not null and ${t.itemId} is not null and ${t.qty} is not null

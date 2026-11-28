@@ -50,6 +50,7 @@ export const expenseEntries = {
   'books.expense.credit.supplier_kind': 'None: this kind of supplier gives no credit',
   'books.expense.credit.blocked': 'None: the category’s credit is blocked',
   'books.expense.credit.state': 'None: the tax heads don’t fit the supplier’s state',
+  'books.expense.credit.time_barred': 'None: booked after 31 October following the invoice’s financial year (section 16(4))',
   'books.expense.post': 'Post it',
   'books.expense.post.title': 'Post this expense?',
   'books.expense.post.body': 'It’s numbered and enters the books. Paid in cash past the day’s limit, it waits for an owner’s approval instead.',
