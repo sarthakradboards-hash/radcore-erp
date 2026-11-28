@@ -4,7 +4,7 @@
 // and the goods' cost from GDNI to COGS, and draws its number (INV) last. Like every contract file it imports only zod,
 // lib-common and other libraries' contract entries (D5).
 import {
-  cost, dateString, defineContract, idString, listInput, listOf, moneyString, percentString, pii, piiRecord, quantityString, reason,
+  cost, dateString, defineContract, gstinString, idString, listInput, listOf, moneyString, percentString, pii, piiRecord, quantityString, reason,
   unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
@@ -50,11 +50,15 @@ const invoice = piiRecord('invoices', header.extend({
   shipTo: z.object({ name: z.string(), address: pii(z.string()), stateCode: z.string() }).nullable(),
   issuer: z.object({ legalName: z.string(), gstin: z.string(), addressLine1: z.string(), addressLine2: z.string().nullable(),
     city: z.string(), pincode: z.string(), stateCode: z.string() }).nullable(),
+  /** The buyer GSTIN its last amendment gave it (ADR-010 §5), shown as "Amended"; the frozen `buyer` stays as issued. */
+  amendedGstin: z.string().nullable(),
   buyer: z.object({ name: z.string(), gstin: z.string().nullable(), addressLine1: pii(z.string().nullable()),
     addressLine2: pii(z.string().nullable()), city: pii(z.string().nullable()), pincode: pii(z.string().nullable()),
     stateCode: z.string() }).nullable(),
   placeOfSupply: z.string().nullable(),
   taxable: money(), cgst: money(), sgst: money(), igst: money(), cess: money(), roundOff: z.string(),
+  // Its e-invoice, once entered (ADR-010 §12): null before; `cancelledAt` once its IRN is cancelled on the portal.
+  eInvoice: z.object({ irn: z.string(), ackNumber: z.string(), ackDate: dateString(), qr: z.string(), cancelledAt: z.string().nullable() }).nullable(),
   lines: z.array(line),
 }), { seenWith: 'parties:contact' });
 
@@ -106,10 +110,37 @@ export const invoiceOverrideApproval = approvalContracts('sales-invoice-override
 /** Cancels a posted invoice (ADR-007 §6, F10): its entry mirrored on the cancellation's day, the deliveries it billed
  * open again. Refused while payments or credits are applied to it (RC-126: receipts are never touched), or a credit
  * note stands against it. */
+/** A filed invoice's buyer GSTIN corrected (M5-04, RAD-154; ADR-010 §5): GSTR-1 reports it in Table 9A. */
+export const amendInvoice = defineContract({
+  method: 'POST', path: '/sales/invoices/:id/amendments', auth: 'session', perm: 'gst:file', tx: write,
+  input: z.object({ id: idString(), gstin: gstinString(), reason: reason() }), output: z.object({ id: idString() }),
+  errors: ['wrong_status', 'not_b2b', 'same_gstin', 'amendment_changes_heads', 'not_filed', 'amendment_window_closed'],
+});
+
 export const cancelInvoice = defineContract({
   method: 'POST', path: '/sales/invoices/:id/cancel', auth: 'session', perm: 'invoices:cancel', tx: write,
   input: z.object({ id: idString(), businessDate: dateString(), reason: reason() }), output: z.object({}),
   errors: ['wrong_status', 'date_in_future', 'date_before_source', 'period_locked', 'month_filed', 'year_not_open', 'account_inactive', 'still_applied',
-    'credit_note_stands'],
-  dbErrors: { 'RA006:document_still_applied': { code: 'still_applied', message: 'Payments or credits are still applied to this invoice: reverse them first' } },
+    'credit_note_stands', 'irn_live'],
+  dbErrors: { 'RA006:document_still_applied': { code: 'still_applied', message: 'Payments or credits are still applied to this invoice: reverse them first' },
+    '23514:ck_invoices_irn_live': { code: 'irn_live', message: 'Its IRN is live: cancel it on the portal and record that first' } },
+});
+
+/** PUT /sales/invoices/:id/e-invoice (invoices:write): a posted invoice's e-invoice, entered by hand once (ADR-010 §12,
+ * RC-116, D-03): the IRN the portal gave (64 hexadecimal characters), the acknowledgement number and date, and the signed
+ * QR text, which the invoice prints as a QR code while the IRN is live. */
+export const recordEInvoice = defineContract({
+  method: 'PUT', path: '/sales/invoices/:id/e-invoice', auth: 'session', perm: 'invoices:write', tx: write,
+  input: z.object({ id: idString(), irn: z.string().trim().regex(/^[0-9a-fA-F]{64}$/, 'An IRN is 64 hexadecimal characters'),
+    ackNumber: text(20), ackDate: dateString(), qr: text(4000) }),
+  output: z.object({}),
+  errors: ['wrong_status', 'irn_recorded', 'date_in_future', 'qr_too_long'],
+});
+/** POST /sales/invoices/:id/e-invoice/cancel (invoices:write): records that its IRN was cancelled on the portal (within
+ * its 24 hours), so the invoice may then be cancelled; the QR no longer prints. */
+export const cancelEInvoice = defineContract({
+  method: 'POST', path: '/sales/invoices/:id/e-invoice/cancel', auth: 'session', perm: 'invoices:write', tx: write,
+  input: z.object({ id: idString() }),
+  output: z.object({}),
+  errors: ['no_irn', 'irn_cancelled'],
 });

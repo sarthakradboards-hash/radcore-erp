@@ -173,4 +173,24 @@ describe.skipIf(!url || !superUrl)('what GSTR-1 reads', { timeout: 60_000 }, () 
     expect(g.table8.some((r) => r.supply === 'intra' && r.buyer === 'unregistered' && r.kind === 'nil')).toBe(true);
     expect(g.table7.some((r) => r.rate === '0.000000')).toBe(false);
   });
+
+  // auditor-2 on #482: one 9A row end to end, through gst_invoice_amendments and the invoice's own outward lines. The
+  // amendment is written straight in (its route needs a filed month, tools/invoice-amendments.test.ts's own database).
+  it('reports a posted invoice amended in a later month in that month’s 9A, with its own lines and both GSTINs', async () => {
+    const at = await postedDelivery(run, su, DATE);
+    const id = await run(async (ctx) => {
+      const { id: made } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+        lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] });
+      await postInvoiceNow(ctx, { id: made });
+      return made;
+    });
+    const [was, now] = ['27AAPFU0939F1ZV', '27AAACR5055K1Z5'];
+    await su.query(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.invoice_amendments (invoice_id, amendment_no, business_date, old_gstin, new_gstin, reason)
+      select $1, 1, '2026-12-10', $2, $3, 'Wrong GSTIN' from p`, [id, was, now]);
+    const number = (await su.query<{ n: string }>('select number n from radcore.invoices where id = $1', [id])).rows[0]?.n;
+    const g = await run((ctx) => gstr1Of(ctx, { month: '2026-12' }));
+    expect(g.table9a.filter((r) => r.originalNumber === number).map((r) => [r.originalDate, r.oldGstin, r.buyerGstin,
+      r.items.map((i) => [i.taxable, i.cgst])])).toEqual([[DATE, was, now, [['80000.00', '2000.00']]]]);
+  });
 });
