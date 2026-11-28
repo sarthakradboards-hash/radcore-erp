@@ -19,6 +19,11 @@
   border: 1px solid var(--border-field);
   border-radius: var(--radius-md);
 }
+/* The dialog's own offline warning (e2e-2 on #499). It sticks to the dialog's very top, not below its padding, so nothing
+   scrolls past above it; and while it shows, a field scrolled to for focus stops clear of it (WCAG 2.4.11).
+   shortcut: the room is fixed, enough for the warning's lines at 320 px; measure it if the warning's text grows. */
+.kit-dialog .offline-banner { top: calc(-1 * var(--space-6)); }
+.kit-dialog:has(.offline-banner) { scroll-padding-block-start: 8rem; }
 .kit-dialog-title { margin: 0 0 var(--space-4); padding-inline-end: var(--tap); font-size: var(--text-lg); }
 .kit-dialog-close {
   position: absolute;
