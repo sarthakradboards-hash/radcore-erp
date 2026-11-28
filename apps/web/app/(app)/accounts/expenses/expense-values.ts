@@ -23,13 +23,16 @@ export const FORM_MESSAGES: Partial<Record<string, string>> = {
   ...JOURNAL_MESSAGES, ...Object.fromEntries(CODES.map((c) => [c, t(`books.expense.err.${c}`)])),
 };
 // Refused while posting or approving, these say too that the draft has to be put right first (auditor-3 on #473).
-const IN_THE_DRAFT = ['supplier_date_after_bill', 'needs_supplier', 'not_a_supplier', 'gstin_mismatch', 'not_money_account', 'account_inactive',
-  'unknown_account', 'category_inactive', 'not_in_category', 'wrong_file_kind', 'upload_refused', 'unknown_section', 'tax_mismatch', 'total_mismatch',
+const IN_THE_DRAFT = ['supplier_date_after_bill', 'needs_supplier', 'not_a_supplier', 'not_money_account',
+  'unknown_account', 'not_in_category', 'wrong_file_kind', 'upload_refused', 'unknown_section', 'tax_mismatch', 'total_mismatch',
   'tds_needs_party', 'tds_payee_mismatch', 'rcm_bill_has_tax'];
 /** The expense contracts' refusals on the expense's page and its approvals, for Form's `messages`. */
 export const EXPENSE_MESSAGES: Partial<Record<string, string>> = {
   ...FORM_MESSAGES,
   ...Object.fromEntries(IN_THE_DRAFT.map((c) => [c, `${FORM_MESSAGES[c] ?? ''} ${t('books.expense.err.fixDraft')}`])),
+  // These can also be put right outside the draft: switched back on, or on the supplier (e2e-playwright on #479).
+  ...Object.fromEntries((['account_inactive', 'category_inactive', 'gstin_mismatch'] as const)
+    .map((c) => [c, `${FORM_MESSAGES[c] ?? ''} ${t(`books.expense.err.orElse.${c}`)}`])),
 };
 
 /** The screen's words stand alone, so a refusal of one line would lose which: it's re-thrown naming the line's number.

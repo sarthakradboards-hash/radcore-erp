@@ -1,5 +1,5 @@
 {
-  "id": "857b5d97-569b-4cc0-af47-f29a0d12df66",
+  "id": "d46f59cd-7b3f-4482-b923-fd1a561b5e55",
   "prevId": "6a2e1fd7-86db-4d55-980b-4325e6ea6036",
   "version": "7",
   "dialect": "postgresql",
@@ -25673,6 +25673,147 @@
       "isExisting": false,
       "materialized": false
     },
+    "radcore.gst_inward_lines": {
+      "columns": {
+        "documentTable": {
+          "name": "documentTable",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "documentId": {
+          "name": "documentId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lineId": {
+          "name": "lineId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "documentDate": {
+          "name": "documentDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sign": {
+          "name": "sign",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supplierInvoiceDate": {
+          "name": "supplierInvoiceDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "registered": {
+          "name": "registered",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "composition": {
+          "name": "composition",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "overseas": {
+          "name": "overseas",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "intraState": {
+          "name": "intraState",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gstRate": {
+          "name": "gstRate",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "taxable": {
+          "name": "taxable",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cgst": {
+          "name": "cgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sgst": {
+          "name": "sgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "igst": {
+          "name": "igst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rcmCgst": {
+          "name": "rcmCgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rcmSgst": {
+          "name": "rcmSgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rcmIgst": {
+          "name": "rcmIgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "creditCgst": {
+          "name": "creditCgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "creditSgst": {
+          "name": "creditSgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "creditIgst": {
+          "name": "creditIgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "creditReason": {
+          "name": "creditReason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "definition": "with ours as (select state_code from radcore.company limit 1),\n  base as (\n    select 'purchase_bills' as document_table, b.id as document_id, l.id as line_id, b.status, b.business_date,\n      ce.business_date as cancel_date, b.supplier_invoice_date, b.supplier_gstin is not null as registered, p.composition, p.overseas,\n      p.state_code = (select state_code from ours) as intra_state, l.gst_rate, l.taxable, l.cgst, l.sgst, l.igst, l.rcm_cgst, l.rcm_sgst, l.rcm_igst,\n      l.credit_cgst, l.credit_sgst, l.credit_igst, l.credit_reason\n    from radcore.purchase_bills b join radcore.purchase_bill_lines l on l.bill_id = b.id join radcore.parties p on p.id = b.party_id\n      left join radcore.journal_entries ce on ce.id = b.cancel_entry_id\n    where b.status <> 'draft'\n    union all\n    select 'expenses', e.id, l.id, e.status, e.business_date, ce.business_date, e.supplier_invoice_date, e.supplier_gstin is not null,\n      coalesce(p.composition, false), coalesce(p.overseas, false), coalesce(p.state_code, (select state_code from ours)) = (select state_code from ours),\n      l.gst_rate, l.taxable, l.cgst, l.sgst, l.igst, l.rcm_cgst, l.rcm_sgst, l.rcm_igst, l.credit_cgst, l.credit_sgst, l.credit_igst, l.credit_reason\n    from radcore.expenses e join radcore.expense_lines l on l.expense_id = e.id left join radcore.parties p on p.id = e.party_id\n      left join radcore.journal_entries ce on ce.id = e.cancel_entry_id\n    where e.status <> 'draft'\n    union all\n    -- A return's debit lowers what its bill line claimed: all its heads when the line claimed, none when it claimed nothing.\n    select 'supplier_returns', r.id, d.id, r.status, r.business_date, coalesce(ce.business_date, (r.cancelled_at at time zone 'Asia/Kolkata')::date),\n      b.supplier_invoice_date, b.supplier_gstin is not null, p.composition, p.overseas, p.state_code = (select state_code from ours),\n      d.gst_rate, d.taxable, d.cgst, d.sgst, d.igst, null, null, null,\n      case when bl.credit_reason is null then d.cgst else 0 end, case when bl.credit_reason is null then d.sgst else 0 end,\n      case when bl.credit_reason is null then d.igst else 0 end, bl.credit_reason\n    from radcore.supplier_returns r join radcore.supplier_return_debits d on d.return_id = r.id\n      join radcore.purchase_bill_lines bl on bl.id = d.bill_line_id join radcore.purchase_bills b on b.id = d.bill_id\n      join radcore.parties p on p.id = b.party_id left join radcore.journal_entries ce on ce.id = r.cancel_entry_id\n    where r.status <> 'draft')\n  select document_table, document_id, line_id, business_date as document_date,\n    case when document_table = 'supplier_returns' then -1 else 1 end as sign, supplier_invoice_date, registered, composition, overseas, intra_state,\n    gst_rate, taxable, cgst, sgst, igst, rcm_cgst, rcm_sgst, rcm_igst, credit_cgst, credit_sgst, credit_igst, credit_reason\n  from base\n  union all\n  select document_table, document_id, line_id, cancel_date, case when document_table = 'supplier_returns' then 1 else -1 end, supplier_invoice_date,\n    registered, composition, overseas, intra_state, gst_rate, taxable, cgst, sgst, igst, rcm_cgst, rcm_sgst, rcm_igst, credit_cgst, credit_sgst,\n    credit_igst, credit_reason\n  from base where status = 'cancelled' and cancel_date is not null",
+      "name": "gst_inward_lines",
+      "schema": "radcore",
+      "isExisting": false,
+      "materialized": false
+    },
     "radcore.gst_outward_lines": {
       "columns": {
         "documentTable": {
@@ -25909,69 +26050,6 @@
       },
       "definition": "select n.nspname::text as schema_name, c.relname::text as table_name, a.attname::text as column_name\n  from pg_catalog.pg_attribute a\n  join pg_catalog.pg_class c on c.oid = a.attrelid\n  join pg_catalog.pg_namespace n on n.oid = c.relnamespace\n  where c.relkind in ('r', 'p') and not c.relispartition and a.attnum > 0 and not a.attisdropped\n    and a.atttypid = 'pg_catalog.numeric'::pg_catalog.regtype\n    and n.nspname not in ('pg_catalog', 'information_schema', 'pgboss', 'drizzle', 'ratelimit') and left(n.nspname, 3) <> 'pg_'\n    and not exists (select 1 from pg_catalog.pg_constraint k\n      where k.conrelid = c.oid and k.contype = 'c' and k.conname = 'ck_' || c.relname || '_' || a.attname)",
       "name": "v_schema_numeric_without_check",
-      "schema": "radcore",
-      "isExisting": false,
-      "materialized": false
-    },
-    "radcore.v_open_bills": {
-      "columns": {
-        "partyId": {
-          "name": "partyId",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "side": {
-          "name": "side",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "documentTable": {
-          "name": "documentTable",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "documentId": {
-          "name": "documentId",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billDate": {
-          "name": "billDate",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "dueDate": {
-          "name": "dueDate",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "amount": {
-          "name": "amount",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "paid": {
-          "name": "paid",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "open": {
-          "name": "open",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "definition": "select b.party_id, b.side, b.document_table, b.document_id, b.bill_date,\n    b.bill_date + coalesce(p.credit_days, (select (s.value #>> '{}')::int from radcore.settings s\n      where s.key = 'accounts.default_credit_days'), 0) as due_date,\n    b.amount, coalesce(d.paid, 0) as paid, b.amount - coalesce(d.paid, 0) as open\n  from (select l.party_id, ad.side, e.source_table as document_table, e.source_id as document_id, min(l.business_date) as bill_date,\n      sum(case ad.side when 'receivable' then l.debit else l.credit end) as amount\n    from radcore.journal_lines l\n    join radcore.journal_entries e on e.id = l.entry_id\n    join radcore.accounts a on a.id = l.account_id\n    join radcore.allocatable_documents ad on ad.document_table = e.source_table and ad.kind = 'charge'\n      and a.system_key = case ad.side when 'receivable' then 'debtors' else 'creditors' end\n    where l.party_id is not null and e.reverses_entry_id is null\n      and not exists (select 1 from radcore.journal_entries r where r.reverses_entry_id = e.id)\n    group by l.party_id, ad.side, e.source_table, e.source_id) b\n  join radcore.parties p on p.id = b.party_id\n  left join radcore.v_document_paid d on d.document_table = b.document_table and d.document_id = b.document_id\n  where b.amount - coalesce(d.paid, 0) > 0",
-      "name": "v_open_bills",
       "schema": "radcore",
       "isExisting": false,
       "materialized": false
