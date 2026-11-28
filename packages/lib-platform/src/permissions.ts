@@ -83,6 +83,9 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'bank:read', module: 'Bank', label: 'See bank statement lines, matches and the reconciliation statement', allOnly: true },
   { key: 'bank:reconcile', module: 'Bank', label: 'Import bank statements, match and unmatch, and book bank charges', allOnly: true,
     secondFactor: true },
+  // The accounts reports (M5-14, ADR-009 §9, §13): the whole company's figures, not owned records, so all-only.
+  { key: 'reports:read', module: 'Reports', label: 'See the accounts reports: trial balance, profit and loss, balance sheet and the rest',
+    allOnly: true },
   { key: 'prices:read', module: 'Prices', label: 'See price lists and discount limits' },
   { key: 'prices:write', module: 'Prices', label: 'Draft price lists, which price nothing until approved' },
   { key: 'prices:approve', module: 'Prices', label: 'Approve another person’s price list, and set discount limits', secondFactor: true },
