@@ -94,7 +94,8 @@ describe.skipIf(!adminUrl)('the filed-month lock', { timeout: 60_000 }, () => {
     expect(await code(mark('gstr3b', '2025-04', '2025-05-20'))).toBe('already_filed');
 
     // Every kind 3B reports is refused in April; a payment posts, and so does an expense in May.
-    for (const kind of ['invoice', 'credit_note', 'purchase_bill', 'supplier_return', 'expense'] as const) {
+    // A GST payment and a settlement too (RAD-164, ADR-010 §8; auditor-2 on #493).
+    for (const kind of ['invoice', 'credit_note', 'purchase_bill', 'supplier_return', 'expense', 'gst_payment', 'gst_settlement'] as const) {
       expect([kind, await code(entry(kind, '2025-04-15'))]).toEqual([kind, 'month_filed']);
     }
     expect(await code(entry('payment_out', '2025-04-15'))).toBe('ok');

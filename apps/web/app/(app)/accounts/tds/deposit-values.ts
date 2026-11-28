@@ -29,9 +29,9 @@ export const newDeposit = (): DepositInput => ({ businessDate: indiaDate(new Dat
 export const tickedTotal = (deductions: readonly Pick<Deduction, 'id' | 'amount'>[], ticked: readonly string[]) =>
   sum(deductions.filter((d) => ticked.includes(d.id)).map((d) => d.amount)).toFixed(2);
 
-/** "3 Nov 2026, Shree Transport, 194C: ₹500.00". */
-export const deductionLabel = (d: Pick<Deduction, 'businessDate' | 'partyName' | 'amount'>, section: string) =>
-  `${formatDate(d.businessDate)}, ${d.partyName}, ${section}: ${formatMoney(d.amount)}`;
+/** "2. 3 Nov 2026, Shree Transport, 194C: ₹500.00". The number is its row's, so two alike can be told apart. */
+export const deductionLabel = (n: number, d: Pick<Deduction, 'businessDate' | 'partyName' | 'amount'>, section: string) =>
+  `${n}. ${formatDate(d.businessDate)}, ${d.partyName}, ${section}: ${formatMoney(d.amount)}`;
 
 /** The document a deduction was booked on: its word, its page, and the key that page needs. */
 export const SOURCES = {
