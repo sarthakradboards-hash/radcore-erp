@@ -49,6 +49,7 @@ it('describes an approval’s line only from the expense’s line posting to the
 });
 
 it('tells the person to correct the draft only away from its form (e2e-playwright on #479)', () => {
-  expect(EXPENSE_MESSAGES['gstin_mismatch']).toBe(`${FORM_MESSAGES['gstin_mismatch']} Correct the draft first.`);
+  expect(EXPENSE_MESSAGES['not_a_supplier']).toBe(`${FORM_MESSAGES['not_a_supplier']} Correct the draft first.`);
+  expect(EXPENSE_MESSAGES['category_inactive']).toBe(`${FORM_MESSAGES['category_inactive']} Correct the draft, or switch the category on.`);
   expect(Object.values(FORM_MESSAGES).filter((m) => /draft first/i.test(m ?? ''))).toEqual([]);
 });

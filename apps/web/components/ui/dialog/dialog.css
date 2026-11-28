@@ -1,8 +1,12 @@
 /* Dialogs and menus (M1-43). Tokens only, from styles/tokens.css. */
-.kit-overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); }
+/* A dialog is over the whole page: above the shell's top bar (5) and the offline banner (10), under the skip link (20).
+   Without its own z-index the bar drew over its title and close button on a small screen (e2e on #480). A menu is one
+   higher, so one opened from a dialog still shows. */
+.kit-overlay { position: fixed; inset: 0; z-index: 15; background: rgb(0 0 0 / 0.45); }
 
 .kit-dialog {
   position: fixed;
+  z-index: 15;
   inset-block-start: 50%;
   inset-inline-start: 50%;
   translate: -50% -50%;
@@ -28,6 +32,7 @@
 }
 
 .kit-menu {
+  z-index: 16;
   min-inline-size: 12rem;
   padding: var(--space-1);
   background: var(--surface-raised);
