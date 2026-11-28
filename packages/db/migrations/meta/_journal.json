@@ -827,6 +827,13 @@
       "when": 1795870419227,
       "tag": "0118_invoice_amendments",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1795890433353,
+      "tag": "0119_gstr1_9a",
+      "breakpoints": true
     }
   ]
 }

@@ -17,6 +17,8 @@ type Rated = Tax & { rate: string };
 /** A document Table 13 counts, as gst_documents_issued answers it: an invoice, credit note or job-work challan. */
 export type IssuedDocument = { documentType: 'Invoices for outward supply' | 'Credit Note' | 'Delivery Challan for job work'; documentNumber: string;
   status: string };
+/** A filed invoice's GSTIN corrected (ADR-010 §5), as gst_invoice_amendments answers it: 9A of the month it's made. */
+export type InvoiceAmendment = { invoiceId: string; amendmentNo: number; oldGstin: string; newGstin: string };
 type Doc = { number: string | null; date: string; value: Money; placeOfSupply: string; items: Rated[] };
 
 const HEADS = ['taxable', 'igst', 'cgst', 'sgst', 'cess'] as const;
@@ -47,8 +49,10 @@ const docOf = (l: OutwardLine, items: Rated[]): Doc => ({ number: l.documentNumb
   placeOfSupply: l.placeOfSupply, items });
 
 /** A month's GSTR-1, by ADR-010 §3's tables. `b2clLimit`: Table 5's limit (gst.b2cl_limit); `hsnDigits`: Table 12's
- * (gst.hsn_digits); `issued`: the month's documents for Table 13. */
-export function buildGstr1(rows: readonly OutwardLine[], o: { b2clLimit: string; hsnDigits: number; issued: readonly IssuedDocument[] }) {
+ * (gst.hsn_digits); `issued`: the month's documents for Table 13; `amendments`: those made in the month, for 9A, with
+ * `amendedLines`, the amended invoices' own lines (of their earlier months). */
+export function buildGstr1(rows: readonly OutwardLine[], o: { b2clLimit: string; hsnDigits: number; issued: readonly IssuedDocument[];
+  amendments: readonly InvoiceAmendment[]; amendedLines: readonly OutwardLine[] }) {
   const b2b = (l: OutwardLine) => l.buyerGstin !== null;
   const inter = (l: OutwardLine) => l.placeOfSupply !== l.issuerStateCode;
   // B2C large is the invoice's, so a note on one follows it (CDNUR), whatever the note's own value.
@@ -75,6 +79,7 @@ export function buildGstr1(rows: readonly OutwardLine[], o: { b2clLimit: string;
     table8: grouped(live.filter((l) => !taxed(l)), (l) => `${inter(l) ? 'inter' : 'intra'} ${b2b(l) ? 'registered' : 'unregistered'} ${l.supplyKind}`,
       (l) => ({ supply: inter(l) ? 'inter' as const : 'intra' as const, buyer: b2b(l) ? 'registered' as const : 'unregistered' as const,
         kind: l.supplyKind })).map(({ sum, ...g }) => ({ ...g, value: roundMoney(sum.taxable) })),
+    table9a: table9a(o.amendments, o.amendedLines),
     table9b: { cdnr: noteDocs(b2b), cdnur: noteDocs(b2cl) },
     // Advances: none for goods (ADR-007 §5); a service advance comes with the service module.
     table11a: [] as never[],
@@ -87,6 +92,20 @@ export function buildGstr1(rows: readonly OutwardLine[], o: { b2clLimit: string;
     table14: grouped(live.filter((l) => taxed(l) && l.ecommerceGstin !== null), (l) => l.ecommerceGstin ?? '', (l) => ({ ecommerceGstin: l.ecommerceGstin ?? '' }))
       .map(({ sum, ...g }) => ({ ...g, ...out(sum) })),
   };
+}
+
+/** Table 9A: each invoice amended in the month, once, as its last amendment of the month leaves it (B2BA): its original
+ * number and date, the GSTIN it was reported under, the new one, and the invoice as it stands, by rate. The tax heads are
+ * the invoice's own, since the new GSTIN is of the same state (amendment_changes_heads). */
+function table9a(amendments: readonly InvoiceAmendment[], lines: readonly OutwardLine[]) {
+  const last = new Map<string, InvoiceAmendment & { firstOld: string }>();
+  for (const a of amendments.toSorted((x, y) => x.amendmentNo - y.amendmentNo)) {
+    last.set(a.invoiceId, { ...a, firstOld: last.get(a.invoiceId)?.firstOld ?? a.oldGstin });
+  }
+  const own = lines.filter((l) => l.documentTable === 'invoices' && l.status === 'posted');
+  return [...last.values()].flatMap((a) => byDocument(own.filter((l) => l.documentId === a.invoiceId))
+    .map(({ l, items }) => ({ originalNumber: l.documentNumber, originalDate: l.documentDate, oldGstin: a.firstOld, buyerGstin: a.newGstin,
+      ...docOf(l, items) })));
 }
 
 /** Table 13: per portal document type and series (a number up to its last '/'), the first and last number of the month,
