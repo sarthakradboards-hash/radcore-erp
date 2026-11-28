@@ -1,5 +1,6 @@
 // RAD-30 (M1-12, RC-030, RC-046, ADR-005 §5, §7, §7c, §8): the audit engine on a real PostgreSQL 16, as each login.
 // Each test runs in its own transaction as the superuser, switching login with SET ROLE, and rolls back.
+import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
 import { LOG_MONTHS_AHEAD } from '../packages/db/src/migrate.ts';
@@ -219,12 +220,14 @@ describe.skipIf(!url)('the audit engine', () => {
   });
 
   it("stamps the outbox's rows but doesn't audit them: a reset job's data is a typed address (ADR-001 §7a)", async () => {
+    // An address of this test's own: other files audit people and parties named Asha in the same database.
+    const email = `reset-${randomUUID()}@example.com`;
     await inRollback(async (c) => {
       await c.query(`insert into radcore.jobs_outbox (name, data, principal, request_id)
-        values ('auth.password-reset', '{"email": "asha.rao@example.com"}', 'system:test', 'r-1')`);
+        values ('auth.password-reset', json_build_object('email', $1::text), 'system:test', 'r-1')`, [email]);
       const { rows } = await c.query("select 1 from radcore.audit_log where table_name = 'jobs_outbox'");
       expect(rows).toEqual([]);
-      expect((await c.query<{ n: number }>("select count(*)::int as n from radcore.audit_log where changed::text like '%asha%'"))
+      expect((await c.query<{ n: number }>('select count(*)::int as n from radcore.audit_log where strpos(changed::text, $1) > 0', [email]))
         .rows[0]?.n).toBe(0);
     });
   });

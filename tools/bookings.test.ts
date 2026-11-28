@@ -69,7 +69,9 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
       const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
       const hsn = `8711${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
       await putGstRate(ctx, { hsn, effectiveFrom: DATE, rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
-      const { id: itemId } = await addItem(ctx, { sku: `B-${tag()}`, name: 'Electric scooter', categoryId, hsn, unit: 'NOS', barcode: null,
+      // Eight bytes, not tag()'s three: books-check and purchase-bills make B- SKUs of three in the same database, and
+      // a collision answered sku_taken here (RAD-76).
+      const { id: itemId } = await addItem(ctx, { sku: `B-${randomBytes(8).toString('hex').toUpperCase()}`, name: 'Electric scooter', categoryId, hsn, unit: 'NOS', barcode: null,
         serialised: true, hasChassis: false, purchasePrice: unitPriceString().parse('50000') });
       const places = [];
       for (const serials of [o.serials, o.elsewhere ?? []]) {
