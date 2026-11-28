@@ -17,6 +17,7 @@ import { defineRoute } from './route.ts';
 export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accounts/bank', '/accounts/bank/reconciliation', '/accounts/chart', '/accounts/collect', '/accounts/collect/[partyId]',
   '/accounts/expense-categories', '/accounts/expenses', '/accounts/expenses/[id]', '/accounts/expenses/[id]/edit', '/accounts/expenses/approvals', '/accounts/expenses/new',
   '/accounts/gst/gstr1',
+  '/accounts/gst/gstr3b',
   '/accounts/tds',
   '/accounts/tds/rates',
   '/accounts/journal',

@@ -15,18 +15,21 @@ type Tax = Pick<Gstr1['table7'][number], 'taxable' | 'igst' | 'cgst' | 'sgst' | 
 type Col = { label: MessageKey; numeric?: boolean };
 type Row = { key: string; cells: ReactNode[] };
 
-const TAX_COLS: Col[] = [
+export const TAX_COLS: Col[] = [
   { label: 'gst.r1.col.taxable', numeric: true }, { label: 'gst.r1.col.igst', numeric: true }, { label: 'gst.r1.col.cgst', numeric: true },
   { label: 'gst.r1.col.sgst', numeric: true }, { label: 'gst.r1.col.cess', numeric: true },
 ];
-const taxCells = (x: Tax | null) =>
+export const taxCells = (x: Tax | null) =>
   x === null ? ['', '', '', '', ''] : [x.taxable, x.igst, x.cgst, x.sgst, x.cess].map((m) => formatMoney(m));
 const rate = (r: string) => `${asWritten(r)}%`;
-const place = (code: string) => `${stateName(code) ?? code} (${code})`;
+export const place = (code: string) => `${stateName(code) ?? code} (${code})`;
 const KINDS = ['nil', 'exempt', 'non_gst'] as const;
 const kindName = (k: string) => (KINDS as readonly string[]).includes(k) ? t(`gst.r1.kind.${k as (typeof KINDS)[number]}`) : k;
 
-function ReturnTable({ caption, cols, rows }: { caption: MessageKey; cols: readonly Col[]; rows: readonly Row[] }) {
+/** `rowHeader`: the first cell names its row (a GSTR-3B box), so a screen reader says it with each figure. */
+export function ReturnTable({ caption, cols, rows, rowHeader = false }: {
+  caption: MessageKey; cols: readonly Col[]; rows: readonly Row[]; rowHeader?: boolean;
+}) {
   const id = useId();
   return (
     <div className="kit-table">
@@ -38,7 +41,8 @@ function ReturnTable({ caption, cols, rows }: { caption: MessageKey; cols: reado
           </thead>
           <tbody>
             {rows.length === 0 ? <tr><td colSpan={cols.length}>{t('gst.r1.none')}</td></tr> : rows.map((r) => (
-              <tr key={r.key}>{r.cells.map((c, i) => <td key={i} className={cols[i]?.numeric ? 'kit-numeric' : undefined}>{c}</td>)}</tr>
+              <tr key={r.key}>{r.cells.map((c, i) => (rowHeader && i === 0 ? <th key={i} scope="row">{c}</th>
+                : <td key={i} className={cols[i]?.numeric ? 'kit-numeric' : undefined}>{c}</td>))}</tr>
             ))}
           </tbody>
         </table>
