@@ -18,7 +18,7 @@ const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const SNAPSHOT = { readOnly: true, isolation: 'repeatable read' } as const;
 const clerk: Principal = { kind: 'user', userId: randomUUID(), permissions: [] };
-const tag = () => randomBytes(3).toString('hex');
+const tag = () => randomBytes(6).toString('hex');
 const m = (s: string) => s as Money;
 const dr = (id: string, amount: string): JournalLine => ({ account: { id }, debit: m(amount) });
 const cr = (id: string, amount: string): JournalLine => ({ account: { id }, credit: m(amount) });

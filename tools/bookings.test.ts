@@ -35,7 +35,7 @@ const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'deliveries:cance
 const FULL = 'bookings:refund_full';
 const PART = 'bookings:refund_part';
 const person = (extra: string[] = [], ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: [...KEYS, ...extra], ownScope });
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 const m = (s: string) => moneyString().parse(s);
 const mobile = () => `9${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`;

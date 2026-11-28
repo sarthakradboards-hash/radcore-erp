@@ -20,7 +20,7 @@ const url = process.env['TEST_DATABASE_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 // What the checks need of the people setting up: party terms, item prices, places. checkSale itself needs no key.
 const staff: Principal = { kind: 'system', name: 'test', permissions: ['parties:manage', 'cost:read'] };
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const m = (s: string) => moneyString({ signed: true }).parse(s);
 const q = (s: string) => quantityString().parse(s);
 const r = (s: string) => unitPriceString().parse(s);

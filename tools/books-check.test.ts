@@ -20,7 +20,7 @@ const SNAPSHOT = { readOnly: true, isolation: 'repeatable read' } as const;
 // 2032-33, a year no other file posts in.
 const DAY = '2032-11-16';
 const staff: Principal = { kind: 'system', name: 'test', permissions: ['items:write', 'locations:write', 'journal:read'] };
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {

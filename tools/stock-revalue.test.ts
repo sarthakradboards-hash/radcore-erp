@@ -19,7 +19,7 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 // A fixed past day, so no test reads the run date (RC-156).
 const DATE = '2026-11-15';
 const AS: Principal = { kind: 'user', userId: randomUUID(), permissions: ['items:write', 'locations:write', 'cost:read'] };
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 const m = (s: string) => moneyString({ signed: true }).parse(s);
 

@@ -22,7 +22,7 @@ const config = () => loadConfig(testSettings({ DATABASE_URL: `postgres://radcore
 const ORIGIN = config().publicOrigin;
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const SYSTEM: Principal = { kind: 'system', name: 'test', permissions: [] };
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const HR_PERSON = '00000000-0000-4000-8000-000000000093';
 const hrStaff = (pii: boolean): Principal => ({ kind: 'user', userId: HR_PERSON,
   permissions: ['employees:read', 'employees:write', ...(pii ? ['pii:read'] : [])] });

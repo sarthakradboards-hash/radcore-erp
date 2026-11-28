@@ -20,7 +20,7 @@ const staff: Principal = { kind: 'user', userId: '00000000-0000-4000-8000-000000
   permissions: ['items:write', 'locations:write', 'cost:read'] };
 const q = (s: string) => quantityString().parse(s);
 const r = (s: string) => unitPriceString().parse(s);
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 
 describe.skipIf(!url || !superUrl)('negative stock and the commit checks', () => {
   const pool = new pg.Pool({ connectionString: url, max: 2 });
