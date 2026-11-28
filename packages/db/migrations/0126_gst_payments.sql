@@ -7,7 +7,7 @@ CREATE TABLE "radcore"."gst_payments" (
 	"number" text NOT NULL,
 	"business_date" date NOT NULL,
 	"cpin" text NOT NULL,
-	"cin" text,
+	"cin" text NOT NULL,
 	"account_id" uuid NOT NULL,
 	"igst" numeric(18, 2) NOT NULL,
 	"cgst" numeric(18, 2) NOT NULL,
@@ -21,7 +21,7 @@ CREATE TABLE "radcore"."gst_payments" (
 	CONSTRAINT "ck_gst_payments_cess" CHECK ("radcore"."gst_payments"."cess" >= 0 and "radcore"."gst_payments"."cess" <> 'NaN'),
 	CONSTRAINT "ck_gst_payments_amount" CHECK ("radcore"."gst_payments"."amount" >= 0 and "radcore"."gst_payments"."amount" <> 'NaN'),
 	CONSTRAINT "ck_gst_payments_cpin" CHECK ("radcore"."gst_payments"."cpin" ~ '^[0-9]{14}$'),
-	CONSTRAINT "ck_gst_payments_cin" CHECK ("radcore"."gst_payments"."cin" is null or "radcore"."gst_payments"."cin" ~ '^[0-9]{14}[A-Z0-9]{4}$'),
+	CONSTRAINT "ck_gst_payments_cin" CHECK ("radcore"."gst_payments"."cin" ~ '^[0-9]{14}[A-Z0-9]{4}$'),
 	CONSTRAINT "ck_gst_payments_heads" CHECK ("radcore"."gst_payments"."amount" = "radcore"."gst_payments"."igst" + "radcore"."gst_payments"."cgst" + "radcore"."gst_payments"."sgst" + "radcore"."gst_payments"."cess" and "radcore"."gst_payments"."amount" > 0)
 );
 --> statement-breakpoint

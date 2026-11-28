@@ -1,5 +1,5 @@
 {
-  "id": "4fa7faa9-f6a1-427b-b20c-9b09b586e9ab",
+  "id": "24735d07-d42f-4011-bda9-1e9e651a7c87",
   "prevId": "47ba73be-9573-44d6-b650-86057d27fcf3",
   "version": "7",
   "dialect": "postgresql",
@@ -25452,7 +25452,7 @@
           "name": "cin",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "account_id": {
           "name": "account_id",
@@ -25646,7 +25646,7 @@
         },
         "ck_gst_payments_cin": {
           "name": "ck_gst_payments_cin",
-          "value": "\"radcore\".\"gst_payments\".\"cin\" is null or \"radcore\".\"gst_payments\".\"cin\" ~ '^[0-9]{14}[A-Z0-9]{4}$'"
+          "value": "\"radcore\".\"gst_payments\".\"cin\" ~ '^[0-9]{14}[A-Z0-9]{4}$'"
         },
         "ck_gst_payments_heads": {
           "name": "ck_gst_payments_heads",

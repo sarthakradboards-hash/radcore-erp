@@ -54,7 +54,7 @@ export const filingUndoRequests = radcoreTable('filing_undo_requests', {
 
 /**
  * Cash paid into the GST portal's cash ledger (M5-07, RAD-164; ADR-010 §8): a challan (its CPIN, and the CIN the bank
- * gives once paid), the day, the bank account it was paid from, and how much by head. It posts Dr GST Cash Ledger, Cr
+ * gave for it), the day, the bank account it was paid from, and how much by head. It posts Dr GST Cash Ledger, Cr
  * the bank (`gst_payment`); the ledger's balance by head is these heads less the cash each filed 3B's settlement used.
  */
 export const gstPayments = radcoreTable('gst_payments', {
@@ -62,14 +62,14 @@ export const gstPayments = radcoreTable('gst_payments', {
   number: text().notNull(),
   businessDate: date({ mode: 'string' }).notNull(),
   cpin: text().notNull(),
-  cin: text(),
+  cin: text().notNull(),
   accountId: uuid().notNull().references(() => accounts.id, { onDelete: 'restrict' }),
   igst: money().notNull(), cgst: money().notNull(), sgst: money().notNull(), cess: money().notNull(), amount: money().notNull(),
   // Set by its posting, in the same save, once the payment has an id for the entry to name.
   postedEntryId: uuid().references(() => journalEntries.id, { onDelete: 'restrict' }),
 }, (t) => [
   check('ck_gst_payments_cpin', sql`${t.cpin} ~ '^[0-9]{14}$'`),
-  check('ck_gst_payments_cin', sql`${t.cin} is null or ${t.cin} ~ '^[0-9]{14}[A-Z0-9]{4}$'`),
+  check('ck_gst_payments_cin', sql`${t.cin} ~ '^[0-9]{14}[A-Z0-9]{4}$'`),
   check('ck_gst_payments_heads', sql`${t.amount} = ${t.igst} + ${t.cgst} + ${t.sgst} + ${t.cess} and ${t.amount} > 0`),
   uniqueIndex('ux_gst_payments_number').on(t.number),
   uniqueIndex('ux_gst_payments_cpin').on(t.cpin),
