@@ -6,7 +6,7 @@
 // of its own: the period lock is one row, and these tests commit moves of it that every other file's postings would meet.
 import { randomUUID } from 'node:crypto';
 import {
-  askToUnlock, bookCharge, closeYear, moveLockForward, openFinancialYear, periodState, periodUnlockSpec, postEntry, postManualJournal, unmatch,
+  askToUnlock, bookCharge, closeYear, moveLockForward, openFinancialYear, periodState, periodUnlockSpec, postEntry, postManualJournal, profitAndLoss, unmatch,
   type BooksCheck,
   type JournalLine,
 } from '@radcore/lib-accounts';
@@ -140,6 +140,10 @@ describe.skipIf(!adminUrl)('the period lock and year close', { timeout: 60_000 }
       { name: 'Sales', debit: '1035.00', credit: '0.00' },
     ]);
     expect(await balance("a.type in ('income', 'expense')", '2025-04-01')).toBe('0.00');
+    // The closed year's P&L reads without its close (ADR-009 §6, §13): F20's loss, not nothing.
+    const yearPl = () => as(clerk)((ctx) => profitAndLoss(ctx, { from: '2025-04-01', to: '2026-03-31' }))
+      .then((r) => [r.totals.income, r.totals.expenses, r.totals.profit]);
+    expect(await yearPl()).toEqual(['1035.00', '60600.30', '-59565.30']);
 
     // Moving back into a closed year, or reopening one with a later one closed, is refused.
     expect(await code(as(clerk)((ctx) => askToUnlock(ctx, { kind: 'move_back', through: '2026-01-31', reason: 'Fix' })))).toBe('year_closed');
@@ -162,6 +166,8 @@ describe.skipIf(!adminUrl)('the period lock and year close', { timeout: 60_000 }
     const again = await close('2025-04-01');
     expect(again.entry).not.toBe(closed.entry);
     expect(await balance("a.system_key = 'retained_earnings'", '2025-04-01')).toBe('59465.30');
+    // Without the first close, its reversal or the second close: the year as posted, the reopened month's sale in.
+    expect(await yearPl()).toEqual(['1135.00', '60600.30', '-59465.30']);
     expect(await balance("a.type in ('income', 'expense')", '2025-04-01')).toBe('0.00');
     // Only a year_close passes the lock, and only on 31 March.
     expect(await code(post(clerk, '2026-03-31', [dr(CASH, '1.00'), cr(SALES, '1.00')]))).toBe('period_locked');

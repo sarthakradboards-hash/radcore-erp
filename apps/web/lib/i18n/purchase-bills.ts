@@ -105,6 +105,7 @@ export const purchaseBills = {
   'purchases.bill.file.ready': 'Their bill is attached. Choose another file to replace it.',
   'purchases.bill.file.uploading': 'Sending the file…',
   'purchases.bill.file.err.bucket': 'The file couldn’t be stored. Try again, or a smaller file.',
+  'purchases.bill.file.err.sent': 'That upload was already sent. Choose the file again.',
   'purchases.bill.file.err.offline': 'The file couldn’t be sent. Check the connection and try again.',
   'purchases.bill.pickSupplierFirst': 'Choose the supplier to add lines from their purchase orders.',
   'purchases.bill.fromPo': 'Add the lines of a purchase order',

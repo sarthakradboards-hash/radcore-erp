@@ -496,6 +496,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       'GET /crm/cost-per-lead': { fromDate: DATE, toDate: DATE },
       'GET /parties/:id/statement': { from: DATE, to: DATE },
       'GET /bank/accounts/:id/reconciliation': { asAt: DATE },
+      'GET /reports/profit-and-loss': { from: DATE, to: DATE },
       'GET /sales/price': { partyId: party, itemId: item, on: DATE },
       'GET /gst/rates/in-force': { hsn: ids['hsn']?.[0] ?? '', on: DATE },
       'GET /gst/returns/gstr1': { month: DATE.slice(0, 7) },

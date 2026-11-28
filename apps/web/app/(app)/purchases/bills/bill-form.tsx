@@ -22,16 +22,18 @@ import { PURCHASE_MESSAGES } from '../shared.tsx';
 import { billSchema, blankCharge, categoryChoices, type BillInput, type BillLineInput } from './bill-values.ts';
 
 const useSuppliers = (query: string) => useApiSearch(listParties, query, { params: { filter: { buysFrom: true, active: true } } });
-const TYPES = purchaseBillFiles.startUpload.input.shape.contentType.options;
 const CHARGE_KINDS = ['freight', 'packing', 'insurance', 'other'] as const;
 
-/** The supplier's bill itself: chosen, sent straight to the bucket, then checked by the server; the draft keeps its id. */
-function BillFile() {
+/** The supplier's bill itself: chosen, sent straight to the bucket, then checked by the server; the draft keeps its id. An
+ * expense's form uses it too, with its own file kind and wording, so both forms hold the id as `fileId`. */
+export function BillFile({ files = purchaseBillFiles, messages = PURCHASE_MESSAGES }: {
+  files?: Pick<typeof purchaseBillFiles, 'startUpload' | 'confirmUpload'>; messages?: Partial<Record<string, string>>;
+}) {
   const inputId = useId();
-  const { control, setValue } = useFormContext<BillInput>();
+  const { control, setValue } = useFormContext<{ fileId: string }>();
   const fileId = useWatch({ control, name: 'fileId' });
-  const start = useApiMutation(purchaseBillFiles.startUpload);
-  const confirm = useApiMutation(purchaseBillFiles.confirmUpload);
+  const start = useApiMutation(files.startUpload);
+  const confirm = useApiMutation(files.confirmUpload);
   const [state, setState] = useState<{ busy: boolean; problem: string }>({ busy: false, problem: '' });
   const add = async (file: File) => {
     setState({ busy: true, problem: '' });
@@ -42,15 +44,17 @@ function BillFile() {
       setValue('fileId', id, { shouldDirty: true });
       setState({ busy: false, problem: '' });
     } catch (e) {
+      // not_pending here is the upload's own (sent already), not an approval's, so it isn't worded by `messages`.
       setState({ busy: false, problem: e instanceof BucketRefused ? t('purchases.bill.file.err.bucket')
-        : e instanceof ApiError ? (PURCHASE_MESSAGES[e.code] ?? e.envelope.issues[0]?.message ?? e.envelope.message) : t('purchases.bill.file.err.offline') });
+        : e instanceof ApiError && e.code === 'not_pending' ? t('purchases.bill.file.err.sent')
+        : e instanceof ApiError ? (messages[e.code] ?? e.envelope.issues[0]?.message ?? e.envelope.message) : t('purchases.bill.file.err.offline') });
     }
   };
   return (
     <div className="kit-field">
       <label htmlFor={inputId}>{t('purchases.bill.file')}</label>
       <p className="kit-hint">{fileId === '' ? t('purchases.bill.file.hint') : t('purchases.bill.file.ready')}</p>
-      <input id={inputId} type="file" accept={TYPES.join(',')} disabled={state.busy}
+      <input id={inputId} type="file" accept={files.startUpload.input.shape.contentType.options.join(',')} disabled={state.busy}
         onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f !== undefined) void add(f); }} />
       {state.busy ? <p role="status">{t('purchases.bill.file.uploading')}</p> : null}
       {state.problem === '' ? null : <p role="alert" className="kit-form-alert">{state.problem}</p>}
