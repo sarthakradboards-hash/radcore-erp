@@ -4,6 +4,9 @@ import { dateString, dec, defineContract, idString, listInput, listOf, moneyStri
 import { z } from 'zod';
 
 const read = { readOnly: true, isolation: 'read committed' } as const;
+// A return's several reads in one snapshot (ADR-006 §7, as RAD-160's reports): no commit lands between its outward and
+// inward lines, or its lines and its documents (auditor-2 on #486).
+const snapshot = { readOnly: true, isolation: 'repeatable read' } as const;
 const write = { readOnly: false, isolation: 'read committed' } as const;
 
 /** An HSN code as a rate row holds it: 2, 4, 6 or 8 digits (a chapter, heading, sub-heading or tariff item). */
@@ -91,7 +94,7 @@ const noteDoc = gstDoc.extend({ buyerGstin: z.string().nullable(), invoiceNumber
 /** GET /gst/returns/gstr1 (gst:returns): GSTR-1 for a month (YYYY-MM), by ADR-010 §3's tables, from the month's posted
  * invoices and credit notes. A note past section 34's limit is in no table; a cancelled document is only in Table 13. */
 export const getGstr1 = defineContract({
-  method: 'GET', path: '/gst/returns/gstr1', auth: 'session', perm: 'gst:returns', tx: read,
+  method: 'GET', path: '/gst/returns/gstr1', auth: 'session', perm: 'gst:returns', tx: snapshot,
   input: z.object({ month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/, 'A month is YYYY-MM') }),
   output: z.object({
     month: z.string(),
@@ -121,7 +124,7 @@ const byHead = z.object({ igst: heads, cgst: heads, sgst: heads, cess: heads });
 /** GET /gst/returns/gstr3b (gst:returns): GSTR-3B for a month (YYYY-MM), by ADR-010 §6's boxes and CA-13's mapping, with
  * 6.1 worked out by §7's set-off. Built from the month's documents, never stored until it's filed. */
 export const getGstr3b = defineContract({
-  method: 'GET', path: '/gst/returns/gstr3b', auth: 'session', perm: 'gst:returns', tx: read,
+  method: 'GET', path: '/gst/returns/gstr3b', auth: 'session', perm: 'gst:returns', tx: snapshot,
   input: z.object({ month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/, 'A month is YYYY-MM') }),
   output: z.object({
     month: z.string(),
