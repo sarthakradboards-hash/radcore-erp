@@ -9,8 +9,9 @@ import {
   journalPage, openFinancialYear, postExpenseNow, recordPayment,
 } from '@radcore/lib-accounts';
 import { createExpense, getExpense, listExpenses, recordPaymentContract } from '@radcore/lib-accounts/contract';
-import { gstinCheckChar, percentString } from '@radcore/lib-common';
-import { putGstRate, putRcmRule } from '@radcore/lib-gst';
+import { dec, gstinCheckChar, percentString } from '@radcore/lib-common';
+import { gstr3bOf, putGstRate, putRcmRule } from '@radcore/lib-gst';
+import { getGstr3b } from '@radcore/lib-gst/contract';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
@@ -252,11 +253,17 @@ describe.skipIf(!url || !superUrl)('expenses', { timeout: 60_000 }, () => {
 
   // RAD-153 PR 2 (ADR-010 §4, F31): an expense line its SAC puts under reverse charge, from a supplier the rule covers on
   // the supplier's date. Its bill shows no tax; we owe it to RCM Payable, its credit waiting in RCM Credit Pending. Each
-  // test rates and rules SAC codes of its own, under 99 with 8 digits, which no seeded rule covers.
+  // test rates and rules SAC codes of its own, under 99 with 8 digits, that no rule covers yet.
   describe('reverse charge', () => {
-    const sac = () => `99${String(randomBytes(4).readUInt32BE() % 1_000_000).padStart(6, '0')}`;
+    /** A SAC of the test's own, 8 digits under 99, that no rule covers yet: a seeded one ('99821', '99852', …) or another
+     * test's would put its line under reverse charge (rcm_bill_has_tax, the flake on #490). */
+    const sac = async (): Promise<string> => {
+      const s = `99${String(randomBytes(4).readUInt32BE() % 1_000_000).padStart(6, '0')}`;
+      const covered = (await su.query('select 1 from radcore.rcm_rules where starts_with($1, prefix)', [s])).rowCount ?? 0;
+      return covered === 0 ? s : sac();
+    };
     const rated = async (at: Setup, rate: string, rule?: { from: string; withdrawnFrom?: string }) => {
-      const s = sac();
+      const s = await sac();
       await run(async (ctx) => {
         await putGstRate(ctx, { hsn: s, effectiveFrom: '2026-04-01', rate: percentString().parse(rate), source: 'Test', note: null, reason: 'Test' });
         if (rule !== undefined) {
@@ -305,6 +312,12 @@ describe.skipIf(!url || !superUrl)('expenses', { timeout: 60_000 }, () => {
       expect(await entryOf(abroad, id)).toEqual(['Advertising 10000.00 0.00', 'Creditors 0.00 10000.00', 'RCM Credit Pending 1800.00 0.00',
         'RCM IGST Payable 0.00 1800.00'].sort());
       expect((await rcmOf(id))[0]?.[0]).toBe(s);
+      // RAD-155 (ADR-010 §15's M5-03): it's in gst_inward_lines as overseas reverse charge, so 3B puts it in 4(A)(2), through the route's contract.
+      const [row] = (await su.query<{ overseas: boolean; rcm: string; credit: string }>(`select overseas, rcm_igst::text rcm, credit_igst::text credit
+        from radcore.gst_inward_lines where document_id = $1`, [id])).rows;
+      expect(row).toEqual({ overseas: true, rcm: '1800.00', credit: '1800.00' });
+      const g = getGstr3b.output.parse(await run((ctx) => gstr3bOf(ctx, { month: DATE.slice(0, 7) }), await person([...KEYS, 'gst:returns'])));
+      expect([dec(g.t4.a2.igst).gte(1800), dec(g.t31.d.igst).gte(1800)]).toEqual([true, true]);
     });
 
     it('refuses an overseas supplier’s line with no SAC and no category default, at the line’s SAC (sac_required, auditor-2 on #466)', async () => {

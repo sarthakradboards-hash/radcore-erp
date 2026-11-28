@@ -9,7 +9,7 @@ export {
   addExpense, cancelExpenseNow, changeExpense, dropExpenseDraft, EXPENSE_SERIES, expenseCashSpec, getExpenseById, listExpensesPage, postExpenseNow,
 } from './services/expenses.ts';
 export { putTdsRate, tdsRatesPage, tdsSectionsList } from './services/tds-rates.ts';
-export { bookTds, defaultTdsSection, reverseTds, setTdsTerms, type TdsLine } from './services/tds-booking.ts';
+export { bookTds, defaultTdsSection, reverseTds, setTdsTerms, tdsTermsOf, type TdsLine } from './services/tds-booking.ts';
 export { askToUndoFiling, filingsPage, FILING_FREQUENCY, FILING_START, filingUndoSpec, markFiling, returnFiled } from './services/filings.ts';
 export { depositTds, TDS_DEPOSIT_SERIES, tdsDeductionsPage, tdsPayableFigures } from './services/tds-deposits.ts';
 export { tdsFor, tdsRound, type TdsBooking, type TdsRate } from './rules/tds.ts';
@@ -35,6 +35,7 @@ export {
   askToUnlock, closeYear, lockPeriodForMove, moveLockForward, periodState, periodUnlockSpec, YEAR_END_CHECKLIST, type BooksCheck,
 } from './services/period-lock.ts';
 export { balanceSheet, profitAndLoss, trialBalanceReport } from './services/reports.ts';
+export { accountLedger, dayBook, partyLedger } from './services/ledgers.ts';
 export { partyReceivable } from './services/receivables.ts';
 export { listMoneyAccountsNow } from './services/money-accounts.ts';
 // A receipt for its printout (RAD-120): lib-sales' template prints it.

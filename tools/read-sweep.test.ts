@@ -175,7 +175,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     const batchOf = async (itemId: string) => (await su.query<{ id: string }>('select id from radcore.batches where item_id = $1 order by batch_no',
       [itemId])).rows[0]?.id ?? '';
     const b1 = await batchOf(base.plain);
-    add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /sales/party-price-lists/:partyId'],
+    add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /parties/:id/tds', 'GET /sales/party-price-lists/:partyId'],
       base.customer, base.supplier);
     add(['GET /items/:id'], base.plain, base.serial);
     // A unit received above: its trail (RAD-144).
@@ -190,7 +190,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const d1 = await postedDelivery(run, su, DATE);
       const d2 = await postedDelivery(run, su, DATE);
       add(['GET /sales/deliveries/:id', 'GET /sales/deliveries/:id/pdf'], d1.deliveryId, d2.deliveryId);
-      add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /sales/party-price-lists/:partyId'], d1.partyId);
+      add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /parties/:id/tds', 'GET /sales/party-price-lists/:partyId'], d1.partyId);
       add(['GET /items/:id'], d1.itemId);
       const sold = await run(async (ctx) => {
         const { id } = await addInvoice(ctx, { partyId: d1.partyId, businessDate: DATE, notes: null, shipTo: null,
@@ -497,9 +497,13 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       'GET /parties/:id/statement': { from: DATE, to: DATE },
       'GET /bank/accounts/:id/reconciliation': { asAt: DATE },
       'GET /reports/profit-and-loss': { from: DATE, to: DATE },
+      'GET /reports/ledger': { filter: { accountId: ids['GET /bank/accounts/:id/reconciliation']?.[0] ?? '', from: DATE, to: DATE }, limit: 50 },
+      'GET /reports/party-ledger': { filter: { partyId: party, from: DATE, to: DATE }, limit: 50 },
+      'GET /reports/day-book': { filter: { from: DATE, to: DATE }, limit: 50 },
       'GET /sales/price': { partyId: party, itemId: item, on: DATE },
       'GET /gst/rates/in-force': { hsn: ids['hsn']?.[0] ?? '', on: DATE },
       'GET /gst/returns/gstr1': { month: DATE.slice(0, 7) },
+      'GET /gst/returns/gstr3b': { month: DATE.slice(0, 7) },
       'GET /admin/audit': { filter: { occurred: { from: DATE, to: DATE } }, limit: 50 },
       'GET /admin/security-events': { filter: { occurred: { from: DATE, to: DATE } }, limit: 50 },
       'GET /price-lists/:id/price': { itemId: item, on: DATE },

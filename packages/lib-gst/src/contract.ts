@@ -42,7 +42,8 @@ export const setGstRate = defineContract({
     hsn: rateHsn(), effectiveFrom: dateString(), rate: percentString(),
     source: z.string().trim().min(1, 'Name the notification this rate comes from').max(200),
     note: z.string().trim().max(500).nullable(), supplyKind: z.enum(SUPPLY_KINDS).optional(), reason: reason(),
-  }).refine((r) => r.supplyKind === undefined || (r.supplyKind === 'taxable') === dec(r.rate).gt(0),
+  // Judged only once the rate is a percentage: zod runs it even when a field failed, and dec() throws on anything else.
+  }).refine((r) => r.supplyKind === undefined || !percentString().safeParse(r.rate).success || (r.supplyKind === 'taxable') === dec(r.rate).gt(0),
     { path: ['supplyKind'], message: 'A rate above 0% is taxable; a 0% rate is nil-rated, exempt or non-GST' }),
   output: z.object({ id: idString() }),
 });
@@ -110,5 +111,24 @@ export const getGstr1 = defineContract({
       series: z.string(), from: z.string(), to: z.string(),
       count: z.number().int(), cancelled: z.number().int() })),
     table14: z.array(tax.extend({ ecommerceGstin: z.string() })),
+  }),
+});
+
+// GSTR-3B (M5-06, RAD-155; ADR-010 §6, §7). A month's boxes from its outward and inward lines, and 6.1's set-off.
+const heads = z.object({ igst: signed(), cgst: signed(), sgst: signed(), cess: signed() });
+const byHead = z.object({ igst: heads, cgst: heads, sgst: heads, cess: heads });
+
+/** GET /gst/returns/gstr3b (gst:returns): GSTR-3B for a month (YYYY-MM), by ADR-010 §6's boxes and CA-13's mapping, with
+ * 6.1 worked out by §7's set-off. Built from the month's documents, never stored until it's filed. */
+export const getGstr3b = defineContract({
+  method: 'GET', path: '/gst/returns/gstr3b', auth: 'session', perm: 'gst:returns', tx: read,
+  input: z.object({ month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/, 'A month is YYYY-MM') }),
+  output: z.object({
+    month: z.string(),
+    t31: z.object({ a: tax, b: tax, c: tax, d: tax, e: tax }),
+    t32: z.array(z.object({ placeOfSupply: z.string(), taxable: signed(), igst: signed() })),
+    t4: z.object({ a2: heads, a3: heads, a5: heads, b1: heads, b2: heads, c: heads, d1: heads, d2: heads }),
+    t5: z.object({ inter: signed(), intra: signed() }),
+    t61: z.object({ liability: heads, reverseCharge: heads, creditAvailable: heads, paid: byHead, cash: heads, carried: heads }),
   }),
 });
