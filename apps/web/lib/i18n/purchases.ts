@@ -141,6 +141,7 @@ export const purchases = {
 
   'purchases.err.date_in_future': 'The date can’t be after today.',
   'purchases.err.year_not_open': 'That date’s financial year isn’t open.',
+  'purchases.err.month_filed': 'A GST return for that month is filed, so what it reports can’t change. Date this in an open month.',
   'purchases.err.period_locked': 'That date is in a locked period.',
   'purchases.err.unknown_party': 'That supplier isn’t in RadCore.',
   'purchases.err.not_a_supplier': 'That party isn’t a supplier, or is switched off.',
