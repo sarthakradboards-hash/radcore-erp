@@ -125,7 +125,7 @@ export const recordEInvoice = defineContract({
   input: z.object({ id: idString(), irn: z.string().trim().regex(/^[0-9a-fA-F]{64}$/, 'An IRN is 64 hexadecimal characters'),
     ackNumber: text(20), ackDate: dateString(), qr: text(4000) }),
   output: z.object({}),
-  errors: ['wrong_status', 'irn_recorded', 'date_in_future'],
+  errors: ['wrong_status', 'irn_recorded', 'date_in_future', 'qr_too_long'],
 });
 /** POST /sales/invoices/:id/e-invoice/cancel (invoices:write): records that its IRN was cancelled on the portal (within
  * its 24 hours), so the invoice may then be cancelled; the QR no longer prints. */

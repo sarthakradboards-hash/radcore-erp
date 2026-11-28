@@ -12,6 +12,9 @@ import type { cancelEInvoice, recordEInvoice } from '../contract.ts';
 import { invoiceOf, wrongStatus } from './invoices.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
+/** The most a QR code holds at error level M (version 40, byte mode), which the print draws it at: more would fail every
+ * reprint (the architect on #481). The IRP's signed QR fits. */
+const QR_MAX_BYTES = 2331;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 /** PUT /sales/invoices/:id/e-invoice: once, on a posted invoice. */
@@ -19,6 +22,10 @@ export async function recordEInvoiceNow(ctx: Ctx, e: In<typeof recordEInvoice>):
   const inv = await invoiceOf(ctx, e.id, 'invoices:write', true);
   if (inv.status !== 'posted') throw wrongStatus(inv.status, 'given an e-invoice');
   if (inv.irn !== null) throw new AppError('irn_recorded', 'This invoice’s e-invoice is already entered');
+  if (Buffer.byteLength(e.qr, 'utf8') > QR_MAX_BYTES) {
+    throw new AppError('qr_too_long', `A QR code holds at most ${String(QR_MAX_BYTES)} bytes: paste the IRP's signed QR text as it is`,
+      [{ path: ['qr'], code: 'qr_too_long', message: `At most ${String(QR_MAX_BYTES)} bytes` }]);
+  }
   if (e.ackDate > indiaDate(new Date())) {
     throw new AppError('date_in_future', 'The acknowledgement date is after today', [{ path: ['ackDate'], code: 'date_in_future', message: 'After today' }]);
   }

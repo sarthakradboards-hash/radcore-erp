@@ -168,7 +168,9 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
       await postInvoiceNow(ctx, { id });
       const before = invoicePrint.layout(await invoicePrint.read(ctx, id), 'a4');
       const entry = recordEInvoice.input.parse({ id, irn: IRN, ackNumber: '112410012345678', ackDate: DATE, qr: 'eyJhbGciOiJSUzI1NiJ9.signed.qr' });
-      const codes = [await code(recordEInvoiceNow(ctx, entry)), await code(recordEInvoiceNow(ctx, entry))];
+      // Past a level-M QR's 2,331 bytes it's refused as entered, not on every reprint after.
+      const codes = [await code(recordEInvoiceNow(ctx, { ...entry, qr: 'x'.repeat(2332) })), await code(recordEInvoiceNow(ctx, entry)),
+        await code(recordEInvoiceNow(ctx, entry))];
       const live = invoicePrint.layout(await invoicePrint.read(ctx, id), 'a4');
       const cancel = () => cancelInvoiceNow(ctx, { id, businessDate: DATE, reason: 'Billed twice' });
       codes.push(await code(cancel()), await code(cancelEInvoiceNow(ctx, { id })), await code(cancelEInvoiceNow(ctx, { id })));
@@ -180,7 +182,7 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
       if (!(e instanceof RolledBack)) throw e;
     });
     if (seen === undefined) throw new Error('the invoice was not laid out');
-    expect(seen.codes).toEqual(['ok', 'irn_recorded', 'irn_live', 'ok', 'irn_cancelled', 'ok']);
+    expect(seen.codes).toEqual(['qr_too_long', 'ok', 'irn_recorded', 'irn_live', 'ok', 'irn_cancelled', 'ok']);
     const qrs = (b: readonly PrintBlock[]) => b.filter((x) => x.kind === 'qr');
     expect([qrs(seen.before), qrs(seen.live), qrs(seen.gone)]).toEqual([[], [{ kind: 'qr', text: 'eyJhbGciOiJSUzI1NiJ9.signed.qr', width: 96 }], []]);
     // Stored lower case, and printed with its acknowledgement.

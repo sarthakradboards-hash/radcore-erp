@@ -1,5 +1,5 @@
 {
-  "id": "e7193cfe-fddf-4032-b256-5249ae0974f9",
+  "id": "fe47c65e-5a10-45b4-afd4-50cd383d42b6",
   "prevId": "dc6fe422-b982-4d57-b969-ce2abfc3cb9b",
   "version": "7",
   "dialect": "postgresql",
@@ -9419,7 +9419,7 @@
         },
         "ck_invoices_irn_qr": {
           "name": "ck_invoices_irn_qr",
-          "value": "char_length(\"radcore\".\"invoices\".\"irn_qr\") <= 4000"
+          "value": "char_length(\"radcore\".\"invoices\".\"irn_qr\") <= 2331"
         },
         "ck_invoices_taxable": {
           "name": "ck_invoices_taxable",

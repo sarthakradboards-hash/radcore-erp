@@ -296,7 +296,7 @@ export const invoices = radcoreTable('invoices', {
   // is our own store, not one; null until CA-07 says such sales exist.
   ecommerceGstin: text(),
   // The e-invoice (ADR-010 §12, RC-116), entered by hand once it's posted, each written once: the IRN, acknowledgement and signed QR.
-  irn: text(), irnAckNumber: boundedText({ max: 20 }), irnAckDate: date({ mode: 'string' }), irnQr: boundedText({ max: 4000 }),
+  irn: text(), irnAckNumber: boundedText({ max: 20 }), irnAckDate: date({ mode: 'string' }), irnQr: boundedText({ max: 2331 }),
   irnCancelledAt: timestamp({ withTimezone: true }),
   // The totals, written at posting: the lines' sums, and the round-off that brings them to the rupee (ADR-005 §2).
   taxable: money().notNull().default('0'),

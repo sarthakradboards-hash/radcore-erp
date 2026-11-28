@@ -4,7 +4,7 @@ ALTER TABLE "radcore"."invoices" ADD COLUMN "irn_ack_date" date;--> statement-br
 ALTER TABLE "radcore"."invoices" ADD COLUMN "irn_qr" text;--> statement-breakpoint
 ALTER TABLE "radcore"."invoices" ADD COLUMN "irn_cancelled_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "radcore"."invoices" ADD CONSTRAINT "ck_invoices_irn_ack_number" CHECK (char_length("radcore"."invoices"."irn_ack_number") <= 20);--> statement-breakpoint
-ALTER TABLE "radcore"."invoices" ADD CONSTRAINT "ck_invoices_irn_qr" CHECK (char_length("radcore"."invoices"."irn_qr") <= 4000);--> statement-breakpoint
+ALTER TABLE "radcore"."invoices" ADD CONSTRAINT "ck_invoices_irn_qr" CHECK (char_length("radcore"."invoices"."irn_qr") <= 2331);--> statement-breakpoint
 ALTER TABLE "radcore"."invoices" ADD CONSTRAINT "ck_invoices_irn" CHECK (("radcore"."invoices"."irn" is null or "radcore"."invoices"."irn" ~ '^[0-9a-f]{64}$' and "radcore"."invoices"."status" <> 'draft') and ("radcore"."invoices"."irn" is null) = ("radcore"."invoices"."irn_ack_number" is null)
     and ("radcore"."invoices"."irn" is null) = ("radcore"."invoices"."irn_ack_date" is null) and ("radcore"."invoices"."irn" is null) = ("radcore"."invoices"."irn_qr" is null) and ("radcore"."invoices"."irn_cancelled_at" is null or "radcore"."invoices"."irn" is not null));--> statement-breakpoint
 ALTER TABLE "radcore"."invoices" ADD CONSTRAINT "ck_invoices_irn_live" CHECK ("radcore"."invoices"."status" <> 'cancelled' or "radcore"."invoices"."irn" is null or "radcore"."invoices"."irn_cancelled_at" is not null);--> statement-breakpoint
