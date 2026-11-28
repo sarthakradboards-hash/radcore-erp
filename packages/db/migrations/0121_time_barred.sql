@@ -1,0 +1,10 @@
+ALTER TABLE "radcore"."purchase_bill_lines" DROP CONSTRAINT "ck_purchase_bill_lines_credit_whole";--> statement-breakpoint
+ALTER TABLE "radcore"."expense_lines" DROP CONSTRAINT "ck_expense_lines_credit_whole";--> statement-breakpoint
+ALTER TABLE "radcore"."purchase_bill_lines" ADD CONSTRAINT "ck_purchase_bill_lines_credit_whole" CHECK ("radcore"."purchase_bill_lines"."credit_cgst" is null
+    or ("radcore"."purchase_bill_lines"."credit_reason" is null and "radcore"."purchase_bill_lines"."credit_cgst" = coalesce("radcore"."purchase_bill_lines"."rcm_cgst", "radcore"."purchase_bill_lines"."cgst") and "radcore"."purchase_bill_lines"."credit_sgst" = coalesce("radcore"."purchase_bill_lines"."rcm_sgst", "radcore"."purchase_bill_lines"."sgst")
+      and "radcore"."purchase_bill_lines"."credit_igst" = coalesce("radcore"."purchase_bill_lines"."rcm_igst", "radcore"."purchase_bill_lines"."igst"))
+    or ("radcore"."purchase_bill_lines"."credit_reason" in ('supplier_kind', 'blocked', 'state', 'time_barred') and "radcore"."purchase_bill_lines"."credit_cgst" = 0 and "radcore"."purchase_bill_lines"."credit_sgst" = 0 and "radcore"."purchase_bill_lines"."credit_igst" = 0));--> statement-breakpoint
+ALTER TABLE "radcore"."expense_lines" ADD CONSTRAINT "ck_expense_lines_credit_whole" CHECK ("radcore"."expense_lines"."credit_cgst" is null
+    or ("radcore"."expense_lines"."credit_reason" is null and "radcore"."expense_lines"."credit_cgst" = coalesce("radcore"."expense_lines"."rcm_cgst", "radcore"."expense_lines"."cgst") and "radcore"."expense_lines"."credit_sgst" = coalesce("radcore"."expense_lines"."rcm_sgst", "radcore"."expense_lines"."sgst")
+      and "radcore"."expense_lines"."credit_igst" = coalesce("radcore"."expense_lines"."rcm_igst", "radcore"."expense_lines"."igst"))
+    or ("radcore"."expense_lines"."credit_reason" in ('supplier_kind', 'blocked', 'state', 'time_barred') and "radcore"."expense_lines"."credit_cgst" = 0 and "radcore"."expense_lines"."credit_sgst" = 0 and "radcore"."expense_lines"."credit_igst" = 0));

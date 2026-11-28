@@ -98,10 +98,10 @@ describe.skipIf(!url || !superUrl)('expenses', { timeout: 60_000 }, () => {
     return { staff, supplierGstin, accountId, ...made };
   }
   type Line = { taxable: string; gstRate: string; cgst?: string; sgst?: string; igst?: string; sac?: string | null };
-  const draft = async (at: Setup, o: { lines: Line[]; total: string; pay: string | null; file?: boolean; supplier?: boolean }) => {
+  const draft = async (at: Setup, o: { lines: Line[]; total: string; pay: string | null; file?: boolean; supplier?: boolean; invoiceDate?: string }) => {
     const fileId = o.file === false ? null : await file();
     const input = createExpense.input.parse({ businessDate: DATE, supplierId: o.supplier === false ? null : at.supplier,
-      supplierInvoiceNumber: `INV/${letters(5)}`, supplierInvoiceDate: DATE, supplierGstin: o.supplier === false ? null : at.supplierGstin,
+      supplierInvoiceNumber: `INV/${letters(5)}`, supplierInvoiceDate: o.invoiceDate ?? DATE, supplierGstin: o.supplier === false ? null : at.supplierGstin,
       payFromAccountId: o.pay, statedTotal: o.total, fileId, notes: null,
       lines: o.lines.map((l) => ({ categoryId: at.categoryId, accountId: at.accountId, description: null, taxable: l.taxable, gstRate: l.gstRate,
         cgst: l.cgst ?? '0', sgst: l.sgst ?? '0', igst: l.igst ?? '0', ...(l.sac === undefined ? {} : { sac: l.sac }) })) });
@@ -138,6 +138,17 @@ describe.skipIf(!url || !superUrl)('expenses', { timeout: 60_000 }, () => {
     await post(cloud, bill);
     expect(await entryOf(cloud, bill)).toEqual(['Bank 0.00 2360.00', 'Input IGST 360.00 0.00', 'Software 2000.00 0.00'].sort());
     expect(await credit(bill)).toEqual([{ cgst: '0.00', sgst: '0.00', igst: '360.00', reason: null }]);
+  });
+
+  // ADR-010 §10 (CA-12, section 16(4)): an invoice of FY 2025-26 booked on 16 November 2026, after 31 October, would be
+  // claimed in a 3B filed after 30 November, so it claims nothing and its tax is the expense's cost.
+  it('claims nothing on a prior-year invoice booked after 31 October (time_barred), the tax in the account', async () => {
+    const at = await setup({ state: '27', name: 'Repairs' });
+    const id = await draft(at, { lines: [{ taxable: '1000', gstRate: '18', cgst: '90', sgst: '90' }], total: '1180', pay: await systemAccount('cash'),
+      invoiceDate: '2026-03-20' });
+    await post(at, id);
+    expect(await credit(id)).toEqual([{ cgst: '0.00', sgst: '0.00', igst: '0.00', reason: 'time_barred' }]);
+    expect(await entryOf(at, id)).toEqual(['Cash 0.00 1180.00', 'Repairs 1180.00 0.00'].sort());
   });
 
   it('posts one on credit to its supplier, and cancelling it mirrors the entry, so the supplier is owed nothing', async () => {
