@@ -500,7 +500,8 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       'GET /reports/ledger': { filter: { accountId: ids['GET /bank/accounts/:id/reconciliation']?.[0] ?? '', from: DATE, to: DATE }, limit: 50 },
       'GET /reports/party-ledger': { filter: { partyId: party, from: DATE, to: DATE }, limit: 50 },
       'GET /reports/day-book': { filter: { from: DATE, to: DATE }, limit: 50 },
-      'GET /reports/ageing': { filter: { side: 'receivable', on: DATE }, limit: 50 },
+      // Today's ageing: a past day is refused (ageing_in_past).
+      'GET /reports/ageing': { filter: { side: 'receivable' }, limit: 50 },
       'GET /sales/price': { partyId: party, itemId: item, on: DATE },
       'GET /gst/rates/in-force': { hsn: ids['hsn']?.[0] ?? '', on: DATE },
       'GET /gst/returns/gstr1': { month: DATE.slice(0, 7) },

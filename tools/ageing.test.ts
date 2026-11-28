@@ -1,14 +1,14 @@
 // RAD-160 (M5-14; ADR-009 §13; ADR-005 §7a) on PostgreSQL 16: the receivables ageing, each party's open bills by days
 // past due and what isn't on a bill, added up in the database (v_open_bills). As tools/collect.test.ts does, a fixture
 // invoice table, made as the owner and registered as a receivable charge, stands in for lib-sales' invoices. The
-// ageing is counted as at a date the test names, so the run date decides nothing (RC-156).
+// ageing is counted from today, a day the test fakes (Date only), so the run date decides nothing (RC-156).
 import { randomUUID } from 'node:crypto';
 import { ageing, allocatePayment, openFinancialYear, postEntry, recordPayment } from '@radcore/lib-accounts';
 import { dec, moneyString } from '@radcore/lib-common';
 import type { Ctx, Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -95,14 +95,24 @@ describe.skipIf(!url || !superUrl)('the ageing', { timeout: 60_000 }, () => {
     const paid = await receipt(party, '2026-11-12', '40.00');
     await run((ctx) => allocatePayment(ctx, { id: paid, businessDate: '2026-11-12', lines: [{ documentTable: INVOICES, documentId: april,
       amount: m('40.00') }] }));
+    // Today is 30 November: the ageing counts from it, and a day before it is refused, since each bill's open amount is
+    // today's (auditor-2 on #491).
+    vi.useFakeTimers({ now: new Date('2026-11-30T06:00:00Z'), toFake: ['Date'] });
     const pages: Awaited<ReturnType<typeof ageing>>[] = [];
-    for (let after: string | null = null, i = 0; i === 0 || (after !== null && i < 100); i++) {
-      const from: string | null = after;
-      const page: Awaited<ReturnType<typeof ageing>> = await read((ctx) => ageing(ctx, { filter: { side: 'receivable', on: '2026-11-30' }, limit: 100,
-        ...(from === null ? {} : { after: from }) }));
-      pages.push(page);
-      after = page.next;
+    try {
+      for (let after: string | null = null, i = 0; i === 0 || (after !== null && i < 100); i++) {
+        const from: string | null = after;
+        const page: Awaited<ReturnType<typeof ageing>> = await read((ctx) => ageing(ctx, { filter: { side: 'receivable' }, limit: 100,
+          ...(from === null ? {} : { after: from }) }));
+        pages.push(page);
+        after = page.next;
+      }
+      await expect(read((ctx) => ageing(ctx, { filter: { side: 'receivable', on: '2026-11-29' }, limit: 1 }))).rejects.toMatchObject({ code: 'ageing_in_past' });
+      expect((await read((ctx) => ageing(ctx, { filter: { side: 'receivable', on: '2026-11-30' }, limit: 1 }))).on).toBe('2026-11-30');
+    } finally {
+      vi.useRealTimers();
     }
+    expect(pages[0]?.on).toBe('2026-11-30');
     // As at 30 November the April bill is 234 days past due and the November one 18.
     expect(pages.flatMap((x) => x.items).find((r) => r.partyId === party)).toEqual({ partyId: party, name: expect.any(String), balance: '80.00',
       notDue: '0.00', days1to30: '50.00', days31to60: '0.00', days61to90: '0.00', over90: '60.00', notOnABill: '-30.00' });
