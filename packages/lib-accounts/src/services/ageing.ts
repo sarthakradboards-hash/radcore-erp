@@ -5,7 +5,7 @@
 import { accounts, accountsTx, after, journalLines, parties } from '@radcore/db/accounts';
 import { vOpenBills } from '@radcore/db/views';
 import { addDays, dec, idString, indiaDate, roundMoney, type Decimal } from '@radcore/lib-common';
-import { decodeCursor, encodeCursor, type Ctx } from '@radcore/lib-platform';
+import { AppError, decodeCursor, encodeCursor, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, gte, inArray, isNotNull, lt, ne, sum, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { ageingContract } from '../contract-reports.ts';
@@ -33,7 +33,12 @@ function dueIn(on: string): Record<Bucket, SQL | undefined> {
 /** GET /reports/ageing. */
 export async function ageing(ctx: Ctx, { filter: { side, on: asked }, after: cursor, limit }: In<typeof ageingContract>): Promise<Out<typeof ageingContract>> {
   const tx = accountsTx(ctx);
-  const on = asked ?? indiaDate(new Date());
+  const today = indiaDate(new Date());
+  // Each bill's open amount is what's open now (v_document_paid isn't dated), so a past day would age today's amounts
+  // by that day's dates (auditor-2 on #491). A later day only looks ahead. shortcut: a true as-at needs allocations as
+  // at the day; build it when someone asks for a past ageing.
+  if (asked !== undefined && asked < today) throw new AppError('ageing_in_past', 'The ageing is counted from today or a later day');
+  const on = asked ?? today;
   const key = cursor === undefined ? undefined : decodeCursor(CURSOR, cursor);
   const control = and(eq(accounts.systemKey, side === 'receivable' ? 'debtors' : 'creditors'), isNotNull(journalLines.partyId));
   // A receivable is what the party owes (debits less credits on Debtors); a payable what's owed to them (on Creditors).

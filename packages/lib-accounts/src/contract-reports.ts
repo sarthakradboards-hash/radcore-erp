@@ -109,9 +109,11 @@ const aged = {
 
 /** GET /reports/ageing (reports:read): receivables (what customers owe, on Debtors) or payables (what's owed to
  * suppliers, on Creditors), a page of parties at a time by name, each with its open bills by days past due as at `on`
- * (today when left out), and the whole side's totals. Each bill is what's open on it now; `on` only counts the days. */
+ * (today when left out, never before today: `ageing_in_past`), and the whole side's totals. Each bill is what's open on it
+ * now; `on` only counts the days. */
 export const ageingContract = defineContract({
   method: 'GET', path: '/reports/ageing', auth: 'session', perm: 'reports:read', tx: snapshot,
   input: listInput(z.object({ side: z.enum(['receivable', 'payable']), on: dateString().optional() })),
   output: listOf(z.object({ partyId: idString(), name: z.string(), ...aged })).extend({ on: dateString(), totals: z.object(aged) }),
+  errors: ['ageing_in_past'],
 });
