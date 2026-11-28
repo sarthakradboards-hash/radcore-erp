@@ -1,5 +1,5 @@
 {
-  "id": "89e0296f-c84d-49bd-9210-c10cb4ad23a1",
+  "id": "d46f59cd-7b3f-4482-b923-fd1a561b5e55",
   "prevId": "6a2e1fd7-86db-4d55-980b-4325e6ea6036",
   "version": "7",
   "dialect": "postgresql",
@@ -940,7 +940,7 @@
         },
         "ck_journal_entries_kind": {
           "name": "ck_journal_entries_kind",
-          "value": "\"radcore\".\"journal_entries\".\"kind\" in ('opening', 'goods_receipt', 'purchase_bill', 'supplier_return', 'delivery', 'delivery_return', 'invoice', 'credit_note', 'payment_in', 'payment_out', 'expense', 'stock_transfer', 'stock_adjustment', 'job_work', 'revaluation', 'salary_advance', 'payroll', 'payroll_payment', 'statutory_payment', 'tds_deposit', 'transfer', 'manual', 'year_close', 'bank_charge', 'gst_payment', 'gst_settlement')"
+          "value": "\"radcore\".\"journal_entries\".\"kind\" in ('opening', 'goods_receipt', 'purchase_bill', 'supplier_return', 'delivery', 'delivery_return', 'invoice', 'credit_note', 'payment_in', 'payment_out', 'expense', 'stock_transfer', 'stock_adjustment', 'job_work', 'revaluation', 'salary_advance', 'payroll', 'payroll_payment', 'statutory_payment', 'tds_deposit', 'transfer', 'manual', 'year_close', 'bank_charge')"
         },
         "ck_journal_entries_source_table": {
           "name": "ck_journal_entries_source_table",
@@ -25390,270 +25390,6 @@
         }
       },
       "isRLSEnabled": false
-    },
-    "radcore.gst_payments": {
-      "name": "gst_payments",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "business_date": {
-          "name": "business_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cpin": {
-          "name": "cpin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cin": {
-          "name": "cin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "igst": {
-          "name": "igst",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cgst": {
-          "name": "cgst",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sgst": {
-          "name": "sgst",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cess": {
-          "name": "cess",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount": {
-          "name": "amount",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "posted_entry_id": {
-          "name": "posted_entry_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ux_gst_payments_number": {
-          "name": "ux_gst_payments_number",
-          "columns": [
-            {
-              "expression": "number",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ux_gst_payments_cpin": {
-          "name": "ux_gst_payments_cpin",
-          "columns": [
-            {
-              "expression": "cpin",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_gst_payments_account": {
-          "name": "ix_gst_payments_account",
-          "columns": [
-            {
-              "expression": "account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_gst_payments_entry": {
-          "name": "ix_gst_payments_entry",
-          "columns": [
-            {
-              "expression": "posted_entry_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_gst_payments_page": {
-          "name": "ix_gst_payments_page",
-          "columns": [
-            {
-              "expression": "business_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "gst_payments_account_id_accounts_id_fk": {
-          "name": "gst_payments_account_id_accounts_id_fk",
-          "tableFrom": "gst_payments",
-          "tableTo": "accounts",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "gst_payments_posted_entry_id_journal_entries_id_fk": {
-          "name": "gst_payments_posted_entry_id_journal_entries_id_fk",
-          "tableFrom": "gst_payments",
-          "tableTo": "journal_entries",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "posted_entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_gst_payments_igst": {
-          "name": "ck_gst_payments_igst",
-          "value": "\"radcore\".\"gst_payments\".\"igst\" >= 0 and \"radcore\".\"gst_payments\".\"igst\" <> 'NaN'"
-        },
-        "ck_gst_payments_cgst": {
-          "name": "ck_gst_payments_cgst",
-          "value": "\"radcore\".\"gst_payments\".\"cgst\" >= 0 and \"radcore\".\"gst_payments\".\"cgst\" <> 'NaN'"
-        },
-        "ck_gst_payments_sgst": {
-          "name": "ck_gst_payments_sgst",
-          "value": "\"radcore\".\"gst_payments\".\"sgst\" >= 0 and \"radcore\".\"gst_payments\".\"sgst\" <> 'NaN'"
-        },
-        "ck_gst_payments_cess": {
-          "name": "ck_gst_payments_cess",
-          "value": "\"radcore\".\"gst_payments\".\"cess\" >= 0 and \"radcore\".\"gst_payments\".\"cess\" <> 'NaN'"
-        },
-        "ck_gst_payments_amount": {
-          "name": "ck_gst_payments_amount",
-          "value": "\"radcore\".\"gst_payments\".\"amount\" >= 0 and \"radcore\".\"gst_payments\".\"amount\" <> 'NaN'"
-        },
-        "ck_gst_payments_cpin": {
-          "name": "ck_gst_payments_cpin",
-          "value": "\"radcore\".\"gst_payments\".\"cpin\" ~ '^[0-9]{14}$'"
-        },
-        "ck_gst_payments_cin": {
-          "name": "ck_gst_payments_cin",
-          "value": "\"radcore\".\"gst_payments\".\"cin\" is null or \"radcore\".\"gst_payments\".\"cin\" ~ '^[0-9]{14}[A-Z0-9]{4}$'"
-        },
-        "ck_gst_payments_heads": {
-          "name": "ck_gst_payments_heads",
-          "value": "\"radcore\".\"gst_payments\".\"amount\" = \"radcore\".\"gst_payments\".\"igst\" + \"radcore\".\"gst_payments\".\"cgst\" + \"radcore\".\"gst_payments\".\"sgst\" + \"radcore\".\"gst_payments\".\"cess\" and \"radcore\".\"gst_payments\".\"amount\" > 0"
-        }
-      },
-      "isRLSEnabled": false
     }
   },
   "enums": {},
@@ -25933,6 +25669,147 @@
       },
       "definition": "select invoice_id, amendment_no, business_date, old_gstin, new_gstin from radcore.invoice_amendments",
       "name": "gst_invoice_amendments",
+      "schema": "radcore",
+      "isExisting": false,
+      "materialized": false
+    },
+    "radcore.gst_inward_lines": {
+      "columns": {
+        "documentTable": {
+          "name": "documentTable",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "documentId": {
+          "name": "documentId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lineId": {
+          "name": "lineId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "documentDate": {
+          "name": "documentDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sign": {
+          "name": "sign",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "supplierInvoiceDate": {
+          "name": "supplierInvoiceDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "registered": {
+          "name": "registered",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "composition": {
+          "name": "composition",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "overseas": {
+          "name": "overseas",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "intraState": {
+          "name": "intraState",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gstRate": {
+          "name": "gstRate",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "taxable": {
+          "name": "taxable",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cgst": {
+          "name": "cgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sgst": {
+          "name": "sgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "igst": {
+          "name": "igst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rcmCgst": {
+          "name": "rcmCgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rcmSgst": {
+          "name": "rcmSgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rcmIgst": {
+          "name": "rcmIgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "creditCgst": {
+          "name": "creditCgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "creditSgst": {
+          "name": "creditSgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "creditIgst": {
+          "name": "creditIgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "creditReason": {
+          "name": "creditReason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "definition": "with ours as (select state_code from radcore.company limit 1),\n  base as (\n    select 'purchase_bills' as document_table, b.id as document_id, l.id as line_id, b.status, b.business_date,\n      ce.business_date as cancel_date, b.supplier_invoice_date, b.supplier_gstin is not null as registered, p.composition, p.overseas,\n      p.state_code = (select state_code from ours) as intra_state, l.gst_rate, l.taxable, l.cgst, l.sgst, l.igst, l.rcm_cgst, l.rcm_sgst, l.rcm_igst,\n      l.credit_cgst, l.credit_sgst, l.credit_igst, l.credit_reason\n    from radcore.purchase_bills b join radcore.purchase_bill_lines l on l.bill_id = b.id join radcore.parties p on p.id = b.party_id\n      left join radcore.journal_entries ce on ce.id = b.cancel_entry_id\n    where b.status <> 'draft'\n    union all\n    select 'expenses', e.id, l.id, e.status, e.business_date, ce.business_date, e.supplier_invoice_date, e.supplier_gstin is not null,\n      coalesce(p.composition, false), coalesce(p.overseas, false), coalesce(p.state_code, (select state_code from ours)) = (select state_code from ours),\n      l.gst_rate, l.taxable, l.cgst, l.sgst, l.igst, l.rcm_cgst, l.rcm_sgst, l.rcm_igst, l.credit_cgst, l.credit_sgst, l.credit_igst, l.credit_reason\n    from radcore.expenses e join radcore.expense_lines l on l.expense_id = e.id left join radcore.parties p on p.id = e.party_id\n      left join radcore.journal_entries ce on ce.id = e.cancel_entry_id\n    where e.status <> 'draft'\n    union all\n    -- A return's debit lowers what its bill line claimed: all its heads when the line claimed, none when it claimed nothing.\n    select 'supplier_returns', r.id, d.id, r.status, r.business_date, coalesce(ce.business_date, (r.cancelled_at at time zone 'Asia/Kolkata')::date),\n      b.supplier_invoice_date, b.supplier_gstin is not null, p.composition, p.overseas, p.state_code = (select state_code from ours),\n      d.gst_rate, d.taxable, d.cgst, d.sgst, d.igst, null, null, null,\n      case when bl.credit_reason is null then d.cgst else 0 end, case when bl.credit_reason is null then d.sgst else 0 end,\n      case when bl.credit_reason is null then d.igst else 0 end, bl.credit_reason\n    from radcore.supplier_returns r join radcore.supplier_return_debits d on d.return_id = r.id\n      join radcore.purchase_bill_lines bl on bl.id = d.bill_line_id join radcore.purchase_bills b on b.id = d.bill_id\n      join radcore.parties p on p.id = b.party_id left join radcore.journal_entries ce on ce.id = r.cancel_entry_id\n    where r.status <> 'draft')\n  select document_table, document_id, line_id, business_date as document_date,\n    case when document_table = 'supplier_returns' then -1 else 1 end as sign, supplier_invoice_date, registered, composition, overseas, intra_state,\n    gst_rate, taxable, cgst, sgst, igst, rcm_cgst, rcm_sgst, rcm_igst, credit_cgst, credit_sgst, credit_igst, credit_reason\n  from base\n  union all\n  select document_table, document_id, line_id, cancel_date, case when document_table = 'supplier_returns' then 1 else -1 end, supplier_invoice_date,\n    registered, composition, overseas, intra_state, gst_rate, taxable, cgst, sgst, igst, rcm_cgst, rcm_sgst, rcm_igst, credit_cgst, credit_sgst,\n    credit_igst, credit_reason\n  from base where status = 'cancelled' and cancel_date is not null",
+      "name": "gst_inward_lines",
       "schema": "radcore",
       "isExisting": false,
       "materialized": false

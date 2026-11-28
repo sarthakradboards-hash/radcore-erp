@@ -165,6 +165,7 @@ export const stock = {
   'stock.err.chassis_not_allowed': 'This item doesn’t keep chassis numbers: leave them out.',
   'stock.err.wrong_status': 'This has moved on, so that can’t be done now. Reload to see where it is.',
   'stock.err.year_not_open': 'That date’s financial year isn’t open.',
+  'stock.err.month_filed': 'A GST return for that month is filed, so what it reports can’t change. Date this in an open month.',
   'stock.err.period_locked': 'That date is in a locked period.',
   'stock.err.account_inactive': 'A stock account is switched off. Ask accounts.',
   'stock.err.not_enough_stock': 'There isn’t that much here, in that batch.',

@@ -100,6 +100,9 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
       const hsn = `8711${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
       await putGstRate(ctx, { hsn, effectiveFrom: '2026-04-01', rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
+      // From FY 2025-26 too, for an invoice of last year (time_barred).
+      await putGstRate(ctx, { hsn: '9965', effectiveFrom: '2025-04-01', rate: percentString().parse('18'), source: 'Test', note: null, reason: 'Test' })
+        .catch(() => undefined);
       await putGstRate(ctx, { hsn: '9965', effectiveFrom: '2026-04-01', rate: percentString().parse('18'), source: 'Test', note: null, reason: 'Test' })
         .catch(() => undefined);
       const { id: itemId } = await addItem(ctx, { sku: `F-${tag()}`, name: 'Scooter', categoryId, hsn, unit: 'NOS', barcode: null, serialised: false,
@@ -137,11 +140,12 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     receiptLineId, qty: q(qty), rate: unitPriceString().parse(rate) });
   const freight = (amount: string) => ({ kind: 'charge' as const, charge: 'freight' as const, description: 'Freight', hsn: '9965',
     amount: moneyString().parse(amount) });
-  const draft = async (at: At, o: { lines: (ReturnType<typeof goods> | (ReturnType<typeof freight> & { expenseCategoryId?: string; expenseAccountId?: string; tdsSectionId?: string }))[]; total: string; file?: boolean; number?: string },
+  const draft = async (at: At, o: { lines: (ReturnType<typeof goods> | (ReturnType<typeof freight> & { expenseCategoryId?: string; expenseAccountId?: string; tdsSectionId?: string }))[]; total: string; file?: boolean; number?: string; invoiceDate?: string },
     as: Principal = at.staff) => {
     const fileId = o.file === false ? null : await file();
     return run((ctx) => addBill(ctx, { supplierId: at.supplierId, businessDate: DATE, supplierInvoiceNumber: o.number ?? `INV/${tag()}`,
-      supplierInvoiceDate: DATE, supplierGstin: at.supplierGstin, statedTotal: moneyString().parse(o.total), fileId, notes: null, lines: o.lines }), as);
+      supplierInvoiceDate: o.invoiceDate ?? DATE, supplierGstin: at.supplierGstin, statedTotal: moneyString().parse(o.total), fileId, notes: null,
+      lines: o.lines }), as);
   };
   const post = (at: At, id: string, as: Principal = at.staff, settings?: Settings) => run((ctx) => postBillNow(ctx, { id }), as, settings);
   const position = async (itemId: string, locationId: string) => (await pool.query<{ qty: string; value: string }>(`select
@@ -408,6 +412,14 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     expect(net.rows.map((r) => r.v)).toEqual(['0.00', '0.00', '0.00', '0.00']);
     expect((await pool.query('select status, cancel_entry_id is not null as mirrored from radcore.purchase_bills where id = $1', [id])).rows)
       .toEqual([{ status: 'cancelled', mirrored: true }]);
+    // GSTR-3B reads it twice through gst_inward_lines (RAD-155): its credit on its day, and taken back on its cancel's.
+    expect((await pool.query(`select sign, document_date::text d, credit_cgst::text c, credit_reason r from radcore.gst_inward_lines
+      where document_id = $1 order by sign desc`, [id])).rows).toEqual([{ sign: 1, d: DATE, c: '90.00', r: null }, { sign: -1, d: DATE, c: '90.00', r: null }]);
+    // auditor-2 on #485: a March invoice booked on 15 November claims nothing (section 16(4), time_barred); its tax is the cost.
+    const { id: late } = await draft(at, { lines: [{ ...freight('1000'), ...allowed }], total: '1180', invoiceDate: '2026-03-20' });
+    expect((await post(at, late)).status).toBe('posted');
+    expect(await entryOf(at, late)).toEqual([`Creditors 0.00 1180.00`, `${account} 1180.00 0.00`].sort());
+    expect((await pool.query('select credit_reason from radcore.purchase_bill_lines where bill_id = $1', [late])).rows).toEqual([{ credit_reason: 'time_barred' }]);
     const blocked = await category('blocked');
     const { id: kept } = await draft(at, { lines: [{ ...freight('1000'), ...blocked }], total: '1180' });
     expect((await post(at, kept)).status).toBe('posted');
@@ -575,9 +587,15 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
   // Credit Pending). Each test rates and rules SAC codes of its own, under 99 with 8 digits, which no seeded rule covers.
   describe('reverse charge', () => {
     const code_ = code;
-    const sac = () => `99${String(randomBytes(4).readUInt32BE() % 1_000_000).padStart(6, '0')}`;
+    /** A SAC of the test's own, 8 digits under 99, that no rule covers yet: a seeded one ('99821', '99852', …) or another
+     * test's would put its line under reverse charge (rcm_bill_has_tax, the flake on #490). */
+    const sac = async (): Promise<string> => {
+      const s = `99${String(randomBytes(4).readUInt32BE() % 1_000_000).padStart(6, '0')}`;
+      const covered = (await su.query('select 1 from radcore.rcm_rules where starts_with($1, prefix)', [s])).rowCount ?? 0;
+      return covered === 0 ? s : sac();
+    };
     const ruled = async (at: At, from: string, supplier: 'any' | 'unregistered' = 'any') => {
-      const code = sac();
+      const code = await sac();
       await run(async (ctx) => {
         await putGstRate(ctx, { hsn: code, effectiveFrom: '2026-04-01', rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
         await putRcmRule(ctx, { prefix: code, supplier, effectiveFrom: from, source: 'Test', note: null, confirmed: false, reason: 'Test' });
@@ -663,7 +681,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
 
     it('takes an overseas supplier for services only: no PO or goods line (overseas_services_only), and its charge is IGST reverse charge', async () => {
       const at = await setup();
-      const code = sac();
+      const code = await sac();
       const made = await run(async (ctx) => {
         await putGstRate(ctx, { hsn: code, effectiveFrom: '2026-04-01', rate: percentString().parse('18'), source: 'Test', note: null, reason: 'Test' });
         return addParty(ctx, { name: `Ads abroad ${tag()}`, kinds: ['supplier'], gstin: null, pan: null, composition: false, overseas: true,

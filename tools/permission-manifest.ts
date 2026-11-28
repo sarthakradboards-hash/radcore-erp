@@ -102,6 +102,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /gst/rcm-rules': 'gst:read',
   'PUT /gst/rcm-rules': 'gst:write',
   'GET /gst/returns/gstr1': 'gst:returns',
+  'GET /gst/returns/gstr3b': 'gst:returns',
   // Parties (RAD-90): credit terms only with parties:manage.
   'GET /parties': 'parties:read',
   'GET /parties/:id': 'parties:read',
@@ -114,6 +115,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'PATCH /parties/:id': 'parties:write',
   'PUT /parties/:id/credit': 'parties:manage',
   'PUT /parties/:id/tds': 'parties:manage',
+  'GET /parties/:id/tds': 'tds:read',
   // The chart of accounts and the journal (RAD-86): posting and reversing each have their own key.
   'GET /accounts': 'journal:read',
   'GET /money-accounts': 'money_accounts:read',
@@ -560,6 +562,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /gst/rcm-rules': ['lib-gst', 'lib-platform'],
   'PUT /gst/rcm-rules': ['lib-gst', 'lib-platform'],
   'GET /gst/returns/gstr1': ['lib-gst', 'lib-platform'],
+  'GET /gst/returns/gstr3b': ['lib-gst', 'lib-platform'],
   'GET /parties': ['lib-accounts', 'lib-platform'],
   'GET /parties/:id': ['lib-accounts', 'lib-platform'],
   'GET /parties/:id/statement': ['lib-accounts', 'lib-platform'],
@@ -570,6 +573,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'PATCH /parties/:id': ['lib-accounts', 'lib-platform'],
   'PUT /parties/:id/credit': ['lib-accounts', 'lib-platform'],
   'PUT /parties/:id/tds': ['lib-accounts', 'lib-platform'],
+  'GET /parties/:id/tds': ['lib-accounts', 'lib-platform'],
   'GET /accounts': ['lib-accounts', 'lib-platform'],
   'GET /money-accounts': ['lib-accounts', 'lib-platform'],
   'GET /payments': ['lib-accounts', 'lib-platform'],

@@ -9,7 +9,7 @@ export {
   addExpense, cancelExpenseNow, changeExpense, dropExpenseDraft, EXPENSE_SERIES, expenseCashSpec, getExpenseById, listExpensesPage, postExpenseNow,
 } from './services/expenses.ts';
 export { putTdsRate, tdsRatesPage, tdsSectionsList } from './services/tds-rates.ts';
-export { bookTds, defaultTdsSection, reverseTds, setTdsTerms, type TdsLine } from './services/tds-booking.ts';
+export { bookTds, defaultTdsSection, reverseTds, setTdsTerms, tdsTermsOf, type TdsLine } from './services/tds-booking.ts';
 export { askToUndoFiling, filingsPage, FILING_FREQUENCY, FILING_START, filingUndoSpec, markFiling, returnFiled } from './services/filings.ts';
 export { GST_PAYMENT_SERIES, gstPaymentsPage, payGst } from './services/gst-payments.ts';
 export { depositTds, TDS_DEPOSIT_SERIES, tdsDeductionsPage, tdsPayableFigures } from './services/tds-deposits.ts';

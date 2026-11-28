@@ -8,7 +8,7 @@ import { AppError, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte } from 'drizzle-orm';
 import { tdsFor } from '../rules/tds.ts';
 import { holdParty } from './parties.ts';
-import type { setPartyTds } from '../contract-tds.ts';
+import type { getPartyTds, setPartyTds } from '../contract-tds.ts';
 import type { z } from 'zod';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
@@ -25,6 +25,14 @@ export async function setTdsTerms(ctx: Ctx, t: In<typeof setPartyTds>): Promise<
   const set = { defaultSectionId: t.defaultSectionId, panInoperative: t.panInoperative };
   await accountsTx(ctx).insert(partyTds).values({ partyId: t.id, ...set }).onConflictDoUpdate({ target: partyTds.partyId, set });
   return {};
+}
+
+/** GET /parties/:id/tds: the party's terms, or none set. */
+export async function tdsTermsOf(ctx: Ctx, { id }: In<typeof getPartyTds>): Promise<Out<typeof getPartyTds>> {
+  const [row] = await accountsTx(ctx).select({ id: parties.id, defaultSectionId: partyTds.defaultSectionId, panInoperative: partyTds.panInoperative })
+    .from(parties).leftJoin(partyTds, eq(partyTds.partyId, parties.id)).where(eq(parties.id, id)).limit(1);
+  if (row === undefined) throw new AppError('not_found', 'There’s no such party');
+  return { defaultSectionId: row.defaultSectionId, panInoperative: row.panInoperative ?? false };
 }
 
 /** A party's default section (ADR-009 §4), which a line takes unless it names another; null when none. */
