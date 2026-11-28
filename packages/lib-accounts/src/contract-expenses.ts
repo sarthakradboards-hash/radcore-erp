@@ -107,7 +107,7 @@ const expenseIn = z.object({
   supplierInvoiceDate: dateString(), supplierGstin: gstin().nullable(), payFromAccountId: idString().nullable(), statedTotal: moneyString(),
   fileId: idString().nullable(), notes: z.string().trim().max(500).nullable(), lines: z.array(line.refine(headsFit, HEADS_FIT)).min(1).max(100),
 });
-const credit = z.object({ cgst: moneyString(), sgst: moneyString(), igst: moneyString(), reason: z.enum(['supplier_kind', 'blocked', 'state']).nullable() });
+const credit = z.object({ cgst: moneyString(), sgst: moneyString(), igst: moneyString(), reason: z.enum(['supplier_kind', 'blocked', 'state', 'time_barred']).nullable() });
 const header = z.object({
   id: idString(), number: z.string().nullable(), status, businessDate: dateString(), supplierId: idString().nullable(),
   /** The supplier's name, for the screens (null with no supplier). */

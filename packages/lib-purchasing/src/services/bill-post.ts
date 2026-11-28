@@ -119,7 +119,7 @@ async function judge(ctx: Ctx, b: Row, lines: readonly Line[], receipts: readonl
   // credit is on the tax we owe, its supplier's kind passed over (ADR-010 §4): a blocked one still owes it, claiming none.
   const [kind, from] = [supplierKind(supplier), creditFrom(ctx)];
   const credits = amounts.lines.map((a, i) => inputCredit({ tax: a.reverseCharge ?? a, kind, creditFrom: from, blocked: blocked[i] ?? false,
-    intraState: amounts.intraState, reverseCharge: a.reverseCharge !== null }));
+    intraState: amounts.intraState, reverseCharge: a.reverseCharge !== null, on: b.businessDate, invoiceDate: b.supplierInvoiceDate }));
   return { amounts, accruals, over: lineOver || chargesOver, credits, service };
 }
 

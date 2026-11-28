@@ -231,7 +231,7 @@ async function post(ctx: Ctx, id: string, approved: boolean): Promise<Out<typeof
   // charge line's is on the tax we owe, its supplier's kind passed over (ADR-010 §4).
   const from = creditFrom(ctx);
   const credits: Credit[] = draft.lines.map((l, i) => inputCredit({ tax: rcm[i] ?? l, kind: party === null ? 'unregistered' : supplierKind(party),
-    creditFrom: from, blocked: blocked[i] ?? true, intraState, reverseCharge: rcm[i] != null }));
+    creditFrom: from, blocked: blocked[i] ?? true, intraState, reverseCharge: rcm[i] != null, on: e.businessDate, invoiceDate: e.supplierInvoiceDate }));
   const claimed = (head: 'cgst' | 'sgst' | 'igst') => credits.reduce((s, c, i) => (rcm[i] != null ? s : s.plus(dec(c[head]))), zero());
   const pending = credits.reduce((s, c, i) => (rcm[i] != null ? s.plus(heads(c)) : s), zero());
   const owed = (head: 'cgst' | 'sgst' | 'igst') => rcm.reduce((s, r) => s.plus(dec(r?.[head] ?? '0')), zero());

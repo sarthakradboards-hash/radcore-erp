@@ -125,7 +125,7 @@ export const expenseLines = radcoreTable('expense_lines', {
   check('ck_expense_lines_credit_whole', sql`${t.creditCgst} is null
     or (${t.creditReason} is null and ${t.creditCgst} = coalesce(${t.rcmCgst}, ${t.cgst}) and ${t.creditSgst} = coalesce(${t.rcmSgst}, ${t.sgst})
       and ${t.creditIgst} = coalesce(${t.rcmIgst}, ${t.igst}))
-    or (${t.creditReason} in ('supplier_kind', 'blocked', 'state') and ${t.creditCgst} = 0 and ${t.creditSgst} = 0 and ${t.creditIgst} = 0)`),
+    or (${t.creditReason} in ('supplier_kind', 'blocked', 'state', 'time_barred') and ${t.creditCgst} = 0 and ${t.creditSgst} = 0 and ${t.creditIgst} = 0)`),
   uniqueIndex('ux_expense_lines_line').on(t.expenseId, t.lineNo),
   index('ix_expense_lines_category_account').on(t.categoryId, t.accountId),
   foreignKey({ name: 'fk_expense_lines_category_account', columns: [t.categoryId, t.accountId],
