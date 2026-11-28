@@ -5,7 +5,7 @@ import {
   addExpense, cancelExpenseNow, changeExpense, dropExpenseDraft, expenseCashSpec, getExpenseById, listExpensesPage, postExpenseNow,
   askToUndoFiling, depositTds, filingsPage, filingUndoSpec, markFiling, putTdsRate, setTdsTerms, tdsDeductionsPage, tdsRatesPage, tdsSectionsList,
   addAccount, addExpenseCategory, changeExpenseCategory, expenseCategoriesList, partyStatement, remindersPage, reverseJournalEntry, setCompanyProfile, setCreditTerms, toCollectPage, listMoneyAccountsNow,
-  askToUnlock, moveLockForward, periodState, periodUnlockSpec, cancelTransfer, recordTransfer, transferById, transfersPage,
+  askToUnlock, balanceSheet, moveLockForward, periodState, periodUnlockSpec, profitAndLoss, trialBalanceReport, cancelTransfer, recordTransfer, transferById, transfersPage,
   importStatement, bookCharge, bookLinesPage, matchCandidates, matchLines, reconciliation, unmatch, statementFormatOf, statementImportById, statementImportsPage, statementLinesPage, undoStatementImport,
 } from '@radcore/lib-accounts';
 import {
@@ -15,6 +15,7 @@ import {
   askFilingUndo, filingUndoApproval, listGstFilings, listTdsDeductions, listTdsRates, markGstFiling, listTdsSections, recordTdsDeposit, setPartyTds, setTdsRate,
   createAccount, createExpenseCategory, listExpenseCategories, setExpenseCategory, getPartyStatement, listReminders, listToCollect, recordReminder, setCompany, setPartyCredit, updateParty,
   askUnlockContract, closeYearContract, getPeriodContract, lockPeriodContract, periodUnlockApproval,
+  balanceSheetContract, profitAndLossContract, trialBalanceContract,
   getStatementFormatContract, bookChargeContract, listBookLinesContract, listMatchCandidatesContract, reconciliationContract, matchLinesContract, unmatchContract, getStatementImportContract, importStatementContract, listStatementImportsContract, listStatementLinesContract,
   undoStatementImportContract,
   cancelTransferContract, getTransferContract, listTransfersContract, recordTransferContract,
@@ -99,4 +100,7 @@ export default [
   defineRoute(askUnlockContract, askToUnlock),
   ...defineApproval(periodUnlockApproval, periodUnlockSpec),
   defineRoute(closeYearContract, closeYearChecked),
+  defineRoute(trialBalanceContract, trialBalanceReport),
+  defineRoute(profitAndLossContract, profitAndLoss),
+  defineRoute(balanceSheetContract, balanceSheet),
 ];
