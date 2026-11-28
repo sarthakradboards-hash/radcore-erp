@@ -4,10 +4,13 @@
 import { randomUUID } from 'node:crypto';
 import { putTdsRate, tdsRatesPage, tdsSectionsList } from '@radcore/lib-accounts';
 import { setTdsRate } from '@radcore/lib-accounts/contract';
-import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { createApp, listen } from '../apps/api/src/app.ts';
+import accountRoutes from '../apps/api/src/routes/accounts.ts';
 import { PERMISSIONS } from '../packages/lib-platform/src/permissions.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
@@ -43,6 +46,22 @@ describe.skipIf(!url || !superUrl)('TDS sections and rates', { timeout: 30_000 }
   const as = <R>(fn: (ctx: Ctx) => Promise<R>) => runInTransaction(db, WRITE, admin, randomUUID(), fn);
   const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code
     : (e as { cause?: { constraint?: string } }).cause?.constraint ?? (e as { constraint?: string }).constraint ?? String(e)));
+
+  it('answers a rate that isn’t a number with a 400 over the real route, never a 500 (ui on RAD-168)', async () => {
+    const cfg = loadConfig(testSettings(), 'api');
+    const by: Principal = { kind: 'system', name: 'test', permissions: ['tds:write'] };
+    const server = await listen(createApp(cfg, { info: vi.fn(), error: vi.fn() }, { db, authenticate: async () => by, routes: accountRoutes }), 0, '127.0.0.1');
+    try {
+      const put = (body: Record<string, unknown>) => fetch(`http://127.0.0.1:${server.port}/tds/rates`, { method: 'PUT', body: JSON.stringify(body),
+        headers: { 'content-type': 'application/json', origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin', 'idempotency-key': randomUUID() } })
+        .then((r) => r.status);
+      // Each refine judges only figures that are figures: the field's own message answers the rest.
+      expect(await Promise.all([put(row({ rate: 'abc' })), put(row({ rateNoPan: 'twenty' })), put(row({ rate: '' })), put(row({ rate: 2 }))]))
+        .toEqual([400, 400, 400, 400]);
+    } finally {
+      await server.stop();
+    }
+  });
 
   it('seeds CA-18’s sections, each with an unconfirmed 2025-26 row (F29’s contractor at 1%, 30,000.00 and 1,00,000.00)', async () => {
     const { items } = await as(tdsSectionsList);

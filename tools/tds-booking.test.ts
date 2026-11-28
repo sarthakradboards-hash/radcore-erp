@@ -6,7 +6,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   addExpense, addExpenseCategory, addParty, allocatePayment, cancelExpenseNow, cancelPayment, depositTds, getExpenseById, journalEntryById, journalPage, openFinancialYear,
-  postExpenseNow, recordPayment, tdsDeductionsPage,
+  postExpenseNow, recordPayment, setTdsTerms, tdsDeductionsPage, tdsTermsOf,
 } from '@radcore/lib-accounts';
 import { createExpense, listTdsDeductions, recordPaymentContract } from '@radcore/lib-accounts/contract';
 import { gstinCheckChar, moneyString, percentString } from '@radcore/lib-common';
@@ -128,15 +128,28 @@ describe.skipIf(!url || !superUrl)('TDS at booking', { timeout: 60_000 }, () => 
     expect(await deducted(june)).toBe('0.00');
     // The list carries the reversal, negative, through the contract's own output (the read sweep's 500 on #467).
     const amounts: string[] = [];
+    const names = new Set<string>();
     for (let after: string | undefined, more = true; more;) {
       const page = listTdsDeductions.output.parse(await run((ctx) => tdsDeductionsPage(ctx, listTdsDeductions.input.parse({ filter: {}, limit: 100,
         ...(after === undefined ? {} : { after }) }))));
       amounts.push(...page.items.filter((d) => d.sourceId === june).map((d) => d.amount));
+      for (const d of page.items.filter((x) => x.partyId === at.partyId)) names.add(d.partyName);
       [after, more] = [page.next ?? undefined, page.next !== null];
     }
     expect(amounts.sort()).toEqual(['-1030.00', '1030.00']);
+    // Each row names its supplier (RAD-168's TDS screen).
+    const [party] = (await su.query<{ name: string }>('select name from radcore.parties where id = $1', [at.partyId])).rows;
+    expect([...names]).toEqual([party?.name]);
     // 25,000 + 28,000 + 10,000 is under both limits once June is gone.
     expect(await deducted(await book(at, '10000', { day: DAYS[3] ?? '', section }))).toBe('0.00');
+  });
+
+  it('reads a supplier’s TDS terms as PUT set them, none until then, and refuses an unknown party', async () => {
+    const [at, section] = [await setup(), await sectionId('194C-I')];
+    expect(await run((ctx) => tdsTermsOf(ctx, { id: at.partyId }))).toEqual({ defaultSectionId: null, panInoperative: false });
+    await run((ctx) => setTdsTerms(ctx, { id: at.partyId, defaultSectionId: section, panInoperative: true, reason: 'Contractor' }));
+    expect(await run((ctx) => tdsTermsOf(ctx, { id: at.partyId }))).toEqual({ defaultSectionId: section, panInoperative: true });
+    await expect(run((ctx) => tdsTermsOf(ctx, { id: randomUUID() }))).rejects.toMatchObject({ code: 'not_found' });
   });
 
   it('posts F12: a professional fee paid by bank, Cr Bank 64,800.00 and TDS Payable 6,000.00', async () => {

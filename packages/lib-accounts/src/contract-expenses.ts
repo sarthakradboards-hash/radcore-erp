@@ -96,8 +96,10 @@ const line = z.object({
    * tax as printed (rcm_bill_has_tax): it's ours to pay, worked out at posting. */
   sac: sac().nullable().optional(),
 });
-/** CGST and SGST are equal halves, and IGST stands alone (ck_expense_lines_heads; the auditor on #435). */
-const headsFit = (l: z.output<typeof line>) => dec(l.cgst).eq(dec(l.sgst)) && (dec(l.igst).isZero() || dec(l.cgst).isZero());
+/** CGST and SGST are equal halves, and IGST stands alone (ck_expense_lines_heads; the auditor on #435). Judged only once
+ * all three are money: zod runs it even when a field failed, and dec() throws on anything else (a 500, not a 400). */
+const headsFit = (l: z.output<typeof line>) => ![l.cgst, l.sgst, l.igst].every((x) => moneyString().safeParse(x).success)
+  || (dec(l.cgst).eq(dec(l.sgst)) && (dec(l.igst).isZero() || dec(l.cgst).isZero()));
 const HEADS_FIT = { message: 'CGST and SGST are equal, and IGST is charged alone', path: ['cgst'] };
 /** What a draft holds: the supplier (none for a one-off expense paid at once that claims no credit), the bill as printed,
  * how it's paid (`payFromAccountId`: Cash or a bank account, or null on credit to the supplier), the stated total, the
