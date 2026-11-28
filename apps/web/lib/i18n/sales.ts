@@ -139,6 +139,7 @@ export const sales = {
   'sales.err.quantity_too_precise': 'A quantity has more decimal places than its unit allows.',
   'sales.err.wrong_status': 'Someone changed this record first. Reload it to see where it is now.',
   'sales.err.year_not_open': 'That date is in a financial year that isn’t open.',
+  'sales.err.month_filed': 'A GST return for that month is filed, so what it reports can’t change. Date this in an open month; a filed invoice is corrected with a credit note.',
   'sales.err.period_locked': 'That date is in a period that has been locked.',
   'sales.err.no_gst_rate': 'An item has no GST rate for this date. Ask an admin to add one.',
   'sales.err.order_delivered': 'Something has already been delivered on this order, so it can’t be cancelled or have those lines changed.',
