@@ -4,7 +4,8 @@
 // while a credit note stands against it (the note is cancelled first, RAD-114 PR 2). Its
 // entry is mirrored, dated the cancellation's day, so the cost goes back to Goods Delivered Not Invoiced and the
 // deliveries it billed are open again, to invoice again or take back.
-// shortcut: its month being filed (M5-08, CA-11) isn't refused yet; M5-08's filing record adds it.
+// One whose month GSTR-1 filed is refused by the journal engine (month_filed, M5-08, CA-11); one with a live IRN here
+// (irn_live, ADR-010 §12): its cancellation on the portal is recorded first.
 import { invoiceLines, invoices, salesTx } from '@radcore/db/sales';
 import { holdPeriod, paidOf, reverseEntry } from '@radcore/lib-accounts';
 import { dec } from '@radcore/lib-common';
@@ -26,6 +27,9 @@ export async function cancelInvoiceNow(ctx: Ctx, { id, businessDate, reason }: I
   await holdPeriod(ctx, businessDate);
   const inv = await invoiceOf(ctx, id, 'invoices:cancel', true);
   if (inv.status !== 'posted' || inv.postedEntryId === null) throw wrongStatus(inv.status, 'cancelled');
+  if (inv.irn !== null && inv.irnCancelledAt === null) {
+    throw new AppError('irn_live', 'Its IRN is live: cancel it on the portal, record that, then cancel the invoice');
+  }
   checkDate(businessDate, today(), { date: inv.businessDate, what: 'invoice' });
   const tx = salesTx(ctx);
   const billed = await tx.select({ id: invoiceLines.deliveryLineId }).from(invoiceLines).where(eq(invoiceLines.invoiceId, id));
