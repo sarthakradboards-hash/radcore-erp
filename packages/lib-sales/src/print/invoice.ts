@@ -1,21 +1,26 @@
 // The tax invoice's printout (RAD-120; ADR-007 §7, Rule 46, CA-35): as it was issued, from its own frozen copy of
 // the issuer and buyer (RAD-118's issuedInvoice), so a reprint never reads today's profile (RC-022). Every Rule 46
 // particular is on it, including "Tax payable on reverse charge: No" and the ship-to address. A draft has no number,
-// so it isn't a tax invoice yet.
+// so it isn't a tax invoice yet. Its e-invoice, once entered, prints too (ADR-010 §12, Rule 48(4)): the IRN and
+// acknowledgement, and while the IRN is live its signed QR as a QR code, drawn in the print thread.
 import { amountInWords, formatDate } from '@radcore/lib-common';
 import { AppError, type PrintDef } from '@radcore/lib-platform';
 import { issuedInvoice } from '../services/invoice-links.ts';
 import { amendedGstinOf, invoiceOf } from '../services/invoices.ts';
 import { issuerBlocks, partyBlocks, percent, quantity, rupees, signature, taxTotals } from './shared.ts';
 
-type Issued = Awaited<ReturnType<typeof issuedInvoice>> & { cancelled: boolean; partyId: string; amendedGstin: string | null };
+type EInvoice = { irn: string; ackNumber: string; ackDate: string; qr: string; live: boolean };
+type Issued = Awaited<ReturnType<typeof issuedInvoice>> & { cancelled: boolean; partyId: string; amendedGstin: string | null;
+  eInvoice: EInvoice | null };
 
 export const invoicePrint: PrintDef<Issued> = {
   async read(ctx, id) {
     const r = await invoiceOf(ctx, id, 'sales:read');
     if (r.number === null) throw new AppError('wrong_status', 'This invoice is a draft, so it has no number to print yet');
+    const eInvoice = r.irn === null ? null : { irn: r.irn, ackNumber: r.irnAckNumber ?? '', ackDate: r.irnAckDate ?? '', qr: r.irnQr ?? '',
+      live: r.irnCancelledAt === null };
     return { ...(await issuedInvoice(ctx, { ...r, number: r.number })), cancelled: r.status === 'cancelled', partyId: r.partyId,
-      amendedGstin: await amendedGstinOf(ctx, id) };
+      amendedGstin: await amendedGstinOf(ctx, id), eInvoice };
   },
   title: (m) => `Tax invoice ${m.number}`,
   // Its frozen buyer's address is on every copy (Rule 46): a look at the party, so the audit shows who printed it.
@@ -25,6 +30,9 @@ export const invoicePrint: PrintDef<Issued> = {
     ...issuerBlocks(m.issuer),
     { kind: 'pairs', rows: [['Invoice no.', m.number], ['Date', formatDate(m.businessDate)],
       ['Place of supply', m.placeOfSupply ?? m.buyer.stateCode]] },
+    ...(m.eInvoice === null ? [] : [{ kind: 'pairs', rows: [['IRN', m.eInvoice.irn], ['Ack. no.', m.eInvoice.ackNumber],
+      ['Ack. date', formatDate(m.eInvoice.ackDate)]] } as const,
+    m.eInvoice.live ? { kind: 'qr', text: m.eInvoice.qr, width: 96 } as const : { kind: 'text', text: 'IRN cancelled on the portal', small: true } as const]),
     ...partyBlocks('Bill to', m.buyer),
     // A corrected GSTIN (ADR-010 §5): the invoice stands as issued, and says what GSTR-1 now reports.
     ...(m.amendedGstin === null ? [] : [{ kind: 'pairs', rows: [['Amended: buyer GSTIN', m.amendedGstin]] } as const]),

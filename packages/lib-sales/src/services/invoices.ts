@@ -184,7 +184,9 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
     buyer: frozen ? { name: r.buyerName ?? '', gstin: r.buyerGstin, addressLine1: r.buyerAddressLine1, addressLine2: r.buyerAddressLine2,
       city: r.buyerCity, pincode: r.buyerPincode, stateCode: r.buyerStateCode ?? '' } : null,
     amendedGstin: frozen ? await amendedGstinOf(ctx, r.id) : null,
-    placeOfSupply: r.placeOfSupply, taxable: r.taxable as Money, cgst: r.cgst as Money, sgst: r.sgst as Money, igst: r.igst as Money,
+    placeOfSupply: r.placeOfSupply,
+    eInvoice: r.irn === null ? null : { irn: r.irn, ackNumber: r.irnAckNumber ?? '', ackDate: r.irnAckDate ?? '', qr: r.irnQr ?? '',
+      cancelledAt: r.irnCancelledAt?.toISOString() ?? null }, taxable: r.taxable as Money, cgst: r.cgst as Money, sgst: r.sgst as Money, igst: r.igst as Money,
     cess: r.cess as Money, roundOff: r.roundOff, lines: shown,
   };
 }

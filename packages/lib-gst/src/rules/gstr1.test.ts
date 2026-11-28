@@ -120,5 +120,8 @@ describe('buildGstr1', () => {
       [october[0]?.documentNumber, '2026-10-08', first, third, [['5.000000', '25.00'], ['18.000000', '90.00']]]]);
     // It isn't this month's 4A: only the month's own lines are.
     expect([g.table4a, build([line({ id: 'now' })]).table9a]).toEqual([[], []]);
+    // Amended back within the month to the GSTIN it was reported under (X → Y → X): no 9A row (auditor-2 on #482).
+    const undone = [{ invoiceId: 'old', amendmentNo: 1, oldGstin: first, newGstin: second }, { invoiceId: 'old', amendmentNo: 2, oldGstin: second, newGstin: first }];
+    expect(build([], 6, [], undone, october).table9a).toEqual([]);
   });
 });

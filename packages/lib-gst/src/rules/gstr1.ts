@@ -96,14 +96,15 @@ export function buildGstr1(rows: readonly OutwardLine[], o: { b2clLimit: string;
 
 /** Table 9A: each invoice amended in the month, once, as its last amendment of the month leaves it (B2BA): its original
  * number and date, the GSTIN it was reported under, the new one, and the invoice as it stands, by rate. The tax heads are
- * the invoice's own, since the new GSTIN is of the same state (amendment_changes_heads). */
+ * the invoice's own, since the new GSTIN is of the same state (amendment_changes_heads). One amended back within the month to
+ * the GSTIN it was reported under (X → Y → X) is no amendment, so it isn't reported (auditor-2 on #482). */
 function table9a(amendments: readonly InvoiceAmendment[], lines: readonly OutwardLine[]) {
   const last = new Map<string, InvoiceAmendment & { firstOld: string }>();
   for (const a of amendments.toSorted((x, y) => x.amendmentNo - y.amendmentNo)) {
     last.set(a.invoiceId, { ...a, firstOld: last.get(a.invoiceId)?.firstOld ?? a.oldGstin });
   }
   const own = lines.filter((l) => l.documentTable === 'invoices' && l.status === 'posted');
-  return [...last.values()].flatMap((a) => byDocument(own.filter((l) => l.documentId === a.invoiceId))
+  return [...last.values()].filter((a) => a.newGstin !== a.firstOld).flatMap((a) => byDocument(own.filter((l) => l.documentId === a.invoiceId))
     .map(({ l, items }) => ({ originalNumber: l.documentNumber, originalDate: l.documentDate, oldGstin: a.firstOld, buyerGstin: a.newGstin,
       ...docOf(l, items) })));
 }
