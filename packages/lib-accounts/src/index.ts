@@ -35,6 +35,7 @@ export {
   askToUnlock, closeYear, lockPeriodForMove, moveLockForward, periodState, periodUnlockSpec, YEAR_END_CHECKLIST, type BooksCheck,
 } from './services/period-lock.ts';
 export { balanceSheet, profitAndLoss, trialBalanceReport } from './services/reports.ts';
+export { accountLedger, dayBook, partyLedger } from './services/ledgers.ts';
 export { partyReceivable } from './services/receivables.ts';
 export { listMoneyAccountsNow } from './services/money-accounts.ts';
 // A receipt for its printout (RAD-120): lib-sales' template prints it.

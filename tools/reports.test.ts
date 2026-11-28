@@ -1,9 +1,12 @@
 // RAD-160 (M5-14; ADR-009 §13; RC-176) on PostgreSQL 16: the trial balance, profit and loss and balance sheet, each
-// added up in the database. Each test reads its own accounts' rows, since other files post to the same books; the
+// added up in the database; and the ledgers and the day book, keyset pages whose running balance carries across pages. Each test reads its own accounts' rows, since other files post to the same books; the
 // totals that hold for the whole books (debits equal credits, assets equal the other side) are checked whole. A closed
 // year's P&L is tools/period-lock.test.ts's, in its own database.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { balanceSheet, openFinancialYear, postManualJournal, profitAndLoss, trialBalance, trialBalanceReport, type JournalLine } from '@radcore/lib-accounts';
+import {
+  accountLedger, balanceSheet, dayBook, openFinancialYear, partyLedger, postEntry, postManualJournal, profitAndLoss, trialBalance, trialBalanceReport,
+  type JournalLine,
+} from '@radcore/lib-accounts';
 import { dec, type Money } from '@radcore/lib-common';
 import type { Ctx, Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -31,6 +34,7 @@ describe.skipIf(!url || !superUrl)('the accounts reports', { timeout: 60_000 }, 
   const read = <R>(fn: (ctx: Ctx) => Promise<R>) => runInTransaction(db, SNAPSHOT, clerk, randomUUID(), fn);
   // This file's own accounts, one of each type, made once (RC-222: set in beforeAll, never changed after).
   const own = new Map<string, string>();
+  const seeded = new Map<string, string>();
   const id = (type: string) => own.get(type) ?? '';
 
   beforeAll(async () => {
@@ -46,6 +50,16 @@ describe.skipIf(!url || !superUrl)('the accounts reports', { timeout: 60_000 }, 
     await post('2026-11-10', [dr(id('asset'), '1000.00'), cr(id('income'), '1000.00')]);
     await post('2026-11-12', [dr(id('expense'), '300.00'), cr(id('asset'), '300.00')]);
     await post('2026-11-20', [dr(id('asset'), '5200.00'), cr(id('equity'), '5000.00'), cr(id('liability'), '200.00')]);
+    // In December, a party: 400.00 owed by them brought in on 5 Dec, and 150.00 of it paid on 15 Dec.
+    const { rows: [party] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.parties (name, customer, supplier, state_code) select $1, true, false, '27' from p returning id`, [`Report party ${tag()}`]);
+    seeded.set('party', party?.id ?? '');
+    const opening = (businessDate: string, lines: JournalLine[]) => runInTransaction(db, WRITE, clerk, randomUUID(),
+      (ctx) => postEntry(ctx, { kind: 'opening', businessDate, source: { table: 'files', id: randomUUID() }, lines }));
+    const debtors = (side: 'debit' | 'credit', amount: string): JournalLine => ({ account: { system: 'debtors' }, partyId: seeded.get('party') ?? '', [side]: m(amount) });
+    await opening('2026-12-05', [debtors('debit', '400.00'), cr(id('equity'), '400.00')]);
+    const paid = await opening('2026-12-15', [dr(id('asset'), '150.00'), debtors('credit', '150.00')]);
+    seeded.set('paid', paid.id);
   });
   afterAll(async () => {
     await pool.end();
@@ -80,5 +94,42 @@ describe.skipIf(!url || !superUrl)('the accounts reports', { timeout: 60_000 }, 
       .toEqual([[[id('asset'), '5900.00']], [[id('liability'), '200.00']], [[id('equity'), '5000.00']]]);
     const t = r.totals;
     expect(dec(t.liabilities).plus(dec(t.equity)).plus(dec(t.profitNotClosed)).toFixed(2)).toBe(t.assets);
+  });
+
+  it('pages an account’s ledger with a running balance, the second page opening at the first page’s close', async () => {
+    const filter = { accountId: id('asset'), from: '2026-11-11', to: '2026-12-31' };
+    const first = await read((ctx) => accountLedger(ctx, { filter, limit: 2 }));
+    const second = await read((ctx) => accountLedger(ctx, { filter, limit: 2, after: first.next ?? '' }));
+    // The 1,000.00 sale on 10 Nov is before the range: the opening balance.
+    expect([first.opening, first.closing, first.totals]).toEqual(['1000.00', '6050.00', { debit: '5350.00', credit: '300.00' }]);
+    expect(first.items.map((l) => [l.businessDate, l.debit, l.credit, l.balance])).toEqual([
+      ['2026-11-12', '0.00', '300.00', '700.00'], ['2026-11-20', '5200.00', '0.00', '5900.00']]);
+    expect([second.items.map((l) => [l.businessDate, l.balance]), second.next, second.opening]).toEqual([[['2026-12-15', '6050.00']], null, '1000.00']);
+    await expect(read((ctx) => accountLedger(ctx, { filter: { ...filter, accountId: randomUUID() }, limit: 2 })))
+      .rejects.toMatchObject({ code: 'not_found' });
+  });
+
+  it('shows a party’s lines on every account, positive while they owe', async () => {
+    const r = await read((ctx) => partyLedger(ctx, { filter: { partyId: seeded.get('party') ?? '', from: '2026-12-01', to: '2026-12-31' }, limit: 1 }));
+    const rest = await read((ctx) => partyLedger(ctx, { filter: { partyId: seeded.get('party') ?? '', from: '2026-12-01', to: '2026-12-31' }, limit: 1,
+      after: r.next ?? '' }));
+    expect([...r.items, ...rest.items].map((l) => [l.businessDate, l.accountName, l.balance])).toEqual([
+      ['2026-12-05', 'Debtors', '400.00'], ['2026-12-15', 'Debtors', '250.00']]);
+    expect([r.opening, r.closing, rest.next]).toEqual(['0.00', '250.00', null]);
+  });
+
+  it('lists the day’s entries with their lines, a page at a time, and the range’s totals', async () => {
+    const pages: Awaited<ReturnType<typeof dayBook>>[] = [];
+    for (let after: string | null = null, i = 0; i === 0 || (after !== null && i < 50); i++) {
+      const from: string | null = after;
+      const page: Awaited<ReturnType<typeof dayBook>> = await read((ctx) => dayBook(ctx, { filter: { from: '2026-12-15', to: '2026-12-15' }, limit: 20, ...(from === null ? {} : { after: from }) }));
+      pages.push(page);
+      after = page.next;
+    }
+    const entry = pages.flatMap((p) => p.items).find((e) => e.entryId === seeded.get('paid'));
+    expect(entry?.lines.map((l) => [l.accountName, l.debit, l.credit])).toEqual([[expect.stringMatching(/^Report asset/), '150.00', '0.00'], ['Debtors', '0.00', '150.00']]);
+    expect(pages.flatMap((p) => p.items).every((e) => e.businessDate === '2026-12-15')).toBe(true);
+    const totals = pages[0]?.totals;
+    expect(totals?.debit).toBe(totals?.credit);
   });
 });
