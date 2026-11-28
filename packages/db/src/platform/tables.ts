@@ -301,6 +301,26 @@ export const dataExports = radcoreTable('exports', {
   check('ck_exports_store_key', sql`${t.storeKey} is null or ${t.storeKey} ~ '^export/[0-9a-f-]{36}$'`),
 ]);
 
+/** Import runs (RAD-162; ADR-009 §14, ADR-001 §8b): a dry run or a commit of one step's file, by `created_by`. The job
+ * fills it: `checked` (a dry run with no problems), `refused` with its problems, or `committed`, with the file's SHA-256. */
+export const importRuns = radcoreTable('import_runs', {
+  id: id(),
+  step: text().notNull(),
+  fileId: uuid().notNull().references(() => files.id, { onDelete: 'restrict' }),
+  commit: boolean().notNull(),
+  status: text().notNull().default('queued'),
+  sha256: text(),
+  rows: integer(),
+  problems: json().notNull().default([]),
+}, (t) => [
+  index('ix_import_runs_step').on(t.step, t.status), index('ix_import_runs_file').on(t.fileId),
+  check('ck_import_runs_step', sql`${t.step} ~ '^(platform|hr|gst|ops|accounts|crm|stock|payroll|purchasing|sales|service)\\.[a-z][a-z0-9_-]*$'`),
+  check('ck_import_runs_status', sql`${t.status} in ('queued', 'checked', 'refused', 'committed')`),
+  // A run that passed has its file's hash and its count (a CHECK passes on null, so each is tested for it).
+  check('ck_import_runs_done', sql`${t.status} not in ('checked', 'committed')
+    or (${t.sha256} is not null and ${t.sha256} ~ '^[0-9a-f]{64}$' and ${t.rows} is not null and ${t.rows} >= 0)`),
+]);
+
 /** Number series (RAD-87, ADR-006 §3): per series and financial year, the prefix its first number took and the last
  * number drawn. A trigger moves `last` up by exactly one and keeps the prefix. A year's row can be made ahead of its
  * first number, with `last` 0, to hold a prefix change for that year (RAD-132). Machinery (ADR-005 §7c). */
