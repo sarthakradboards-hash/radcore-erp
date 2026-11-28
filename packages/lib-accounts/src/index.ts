@@ -11,6 +11,7 @@ export {
 export { putTdsRate, tdsRatesPage, tdsSectionsList } from './services/tds-rates.ts';
 export { bookTds, defaultTdsSection, reverseTds, setTdsTerms, tdsTermsOf, type TdsLine } from './services/tds-booking.ts';
 export { askToUndoFiling, filingsPage, FILING_FREQUENCY, FILING_START, filingUndoSpec, markFiling, returnFiled } from './services/filings.ts';
+export { GST_PAYMENT_SERIES, gstPaymentsPage, payGst } from './services/gst-payments.ts';
 export { depositTds, TDS_DEPOSIT_SERIES, tdsDeductionsPage, tdsPayableFigures } from './services/tds-deposits.ts';
 export { tdsFor, tdsRound, type TdsBooking, type TdsRate } from './rules/tds.ts';
 export { companyForInvoice, getCompanyProfile, setCompanyProfile } from './services/company.ts';
@@ -58,6 +59,7 @@ export { BUYS_FROM_KINDS, SELLS_TO_KINDS } from './contract.ts';
 import type { Series, SettingDef } from '@radcore/lib-platform';
 import { EXPENSE_SERIES as spent } from './services/expenses.ts';
 import { TDS_DEPOSIT_SERIES as tdsDeposited } from './services/tds-deposits.ts';
+import { GST_PAYMENT_SERIES as gstPaid } from './services/gst-payments.ts';
 import { JOURNAL_SERIES as journal } from './services/journal.ts';
 import { TRANSFER_SERIES as transferred } from './services/transfers.ts';
 import { YEAR_END_CHECKLIST as yearEnd } from './services/period-lock.ts';
@@ -66,4 +68,4 @@ import { FILING_FREQUENCY as filingFrequency, FILING_START as filingStart } from
 import { CASH_PAYMENT_LIMIT as cashOut, CASH_RECEIPT_LIMIT as cashIn, DEFAULT_CREDIT_DAYS as creditDays, PAYMENT_SERIES as paid,
   RECEIPT_SERIES as received } from './services/payments.ts';
 export const settings: readonly SettingDef<unknown>[] = [cashIn, cashOut, creditDays, yearEnd, matchDays, filingFrequency, filingStart];
-export const series: readonly Series[] = [journal, received, paid, transferred, spent, tdsDeposited];
+export const series: readonly Series[] = [journal, received, paid, transferred, spent, tdsDeposited, gstPaid];
