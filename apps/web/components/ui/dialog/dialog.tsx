@@ -2,6 +2,7 @@
 // The one dialog (M1-43): Radix, so focus is trapped and returned, Escape closes it, and the page behind is inert.
 import { Dialog as Radix } from 'radix-ui';
 import { useRef, type ReactNode } from 'react';
+import { OfflineBanner } from '../../../lib/offline/offline-banner.tsx';
 import { LiveRegion } from '../live-region.tsx';
 import './dialog.css';
 import './style-nonce.ts';
@@ -42,6 +43,9 @@ export function Dialog({ open, onOpenChange, title, description, dismissible = t
           {...(description === undefined && { 'aria-describedby': undefined })}>
           <Radix.Title className="kit-dialog-title">{title}</Radix.Title>
           {description !== undefined && <Radix.Description>{description}</Radix.Description>}
+          {/* The page's offline warning is under the overlay, so the dialog says it too, stuck to its top as it scrolls
+              (e2e-playwright on #488). After the title, so it's never over the close button. */}
+          <OfflineBanner />
           {children}
           {dismissible && (
             <Radix.Close className="kit-dialog-close" aria-label={t('kit.dialog.close')}>×</Radix.Close>
