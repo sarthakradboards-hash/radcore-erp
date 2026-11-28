@@ -2,7 +2,8 @@
 // CHECK's argument.
 import { isNull, sql } from 'drizzle-orm';
 import { check, date, index, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { boundedText, id, json, radcoreTable } from '../columns.ts';
+import { boundedText, createdMoment, id, json, money, radcoreTable } from '../columns.ts';
+import { accounts, journalEntries } from './tables.ts';
 
 /**
  * The filed-month lock (ADR-009 §5): one row. `gstr1_through` and `gstr3b_through` are each the last day of the latest
@@ -50,3 +51,29 @@ export const filingUndoRequests = radcoreTable('filing_undo_requests', {
   throughWas: date({ mode: 'string' }),
   appliedAt: timestamp({ withTimezone: true }),
 }, (t) => [index('ix_filing_undo_requests_filing').on(t.filingId)]);
+
+/**
+ * Cash paid into the GST portal's cash ledger (M5-07, RAD-164; ADR-010 §8): a challan (its CPIN, and the CIN the bank
+ * gives once paid), the day, the bank account it was paid from, and how much by head. It posts Dr GST Cash Ledger, Cr
+ * the bank (`gst_payment`); the ledger's balance by head is these heads less the cash each filed 3B's settlement used.
+ */
+export const gstPayments = radcoreTable('gst_payments', {
+  id: id(), createdAt: createdMoment(),
+  number: text().notNull(),
+  businessDate: date({ mode: 'string' }).notNull(),
+  cpin: text().notNull(),
+  cin: text(),
+  accountId: uuid().notNull().references(() => accounts.id, { onDelete: 'restrict' }),
+  igst: money().notNull(), cgst: money().notNull(), sgst: money().notNull(), cess: money().notNull(), amount: money().notNull(),
+  // Set by its posting, in the same save, once the payment has an id for the entry to name.
+  postedEntryId: uuid().references(() => journalEntries.id, { onDelete: 'restrict' }),
+}, (t) => [
+  check('ck_gst_payments_cpin', sql`${t.cpin} ~ '^[0-9]{14}$'`),
+  check('ck_gst_payments_cin', sql`${t.cin} is null or ${t.cin} ~ '^[0-9]{14}[A-Z0-9]{4}$'`),
+  check('ck_gst_payments_heads', sql`${t.amount} = ${t.igst} + ${t.cgst} + ${t.sgst} + ${t.cess} and ${t.amount} > 0`),
+  uniqueIndex('ux_gst_payments_number').on(t.number),
+  uniqueIndex('ux_gst_payments_cpin').on(t.cpin),
+  index('ix_gst_payments_account').on(t.accountId),
+  index('ix_gst_payments_entry').on(t.postedEntryId),
+  index('ix_gst_payments_page').on(t.businessDate, t.createdAt, t.id),
+]);
