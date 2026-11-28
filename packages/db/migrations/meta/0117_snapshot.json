@@ -1,5 +1,5 @@
 {
-  "id": "fe47c65e-5a10-45b4-afd4-50cd383d42b6",
+  "id": "cc256591-4dd1-4530-a12d-6297f1c0ac89",
   "prevId": "dc6fe422-b982-4d57-b969-ce2abfc3cb9b",
   "version": "7",
   "dialect": "postgresql",
@@ -9067,36 +9067,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "irn": {
-          "name": "irn",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "irn_ack_number": {
-          "name": "irn_ack_number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "irn_ack_date": {
-          "name": "irn_ack_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "irn_qr": {
-          "name": "irn_qr",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "irn_cancelled_at": {
-          "name": "irn_cancelled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "taxable": {
           "name": "taxable",
           "type": "numeric(18, 2)",
@@ -9413,14 +9383,6 @@
           "name": "ck_invoices_buyer_city",
           "value": "char_length(\"radcore\".\"invoices\".\"buyer_city\") <= 100"
         },
-        "ck_invoices_irn_ack_number": {
-          "name": "ck_invoices_irn_ack_number",
-          "value": "char_length(\"radcore\".\"invoices\".\"irn_ack_number\") <= 20"
-        },
-        "ck_invoices_irn_qr": {
-          "name": "ck_invoices_irn_qr",
-          "value": "char_length(\"radcore\".\"invoices\".\"irn_qr\") <= 2331"
-        },
         "ck_invoices_taxable": {
           "name": "ck_invoices_taxable",
           "value": "\"radcore\".\"invoices\".\"taxable\" >= 0 and \"radcore\".\"invoices\".\"taxable\" <> 'NaN'"
@@ -9472,14 +9434,6 @@
         "ck_invoices_identity": {
           "name": "ck_invoices_identity",
           "value": "\"radcore\".\"invoices\".\"total\" = \"radcore\".\"invoices\".\"taxable\" + \"radcore\".\"invoices\".\"cgst\" + \"radcore\".\"invoices\".\"sgst\" + \"radcore\".\"invoices\".\"igst\" + \"radcore\".\"invoices\".\"cess\" + \"radcore\".\"invoices\".\"round_off\"\n    and abs(\"radcore\".\"invoices\".\"round_off\") < 1 and \"radcore\".\"invoices\".\"cgst\" = \"radcore\".\"invoices\".\"sgst\" and (\"radcore\".\"invoices\".\"igst\" = 0 or \"radcore\".\"invoices\".\"cgst\" = 0)"
-        },
-        "ck_invoices_irn": {
-          "name": "ck_invoices_irn",
-          "value": "(\"radcore\".\"invoices\".\"irn\" is null or \"radcore\".\"invoices\".\"irn\" ~ '^[0-9a-f]{64}$' and \"radcore\".\"invoices\".\"status\" <> 'draft') and (\"radcore\".\"invoices\".\"irn\" is null) = (\"radcore\".\"invoices\".\"irn_ack_number\" is null)\n    and (\"radcore\".\"invoices\".\"irn\" is null) = (\"radcore\".\"invoices\".\"irn_ack_date\" is null) and (\"radcore\".\"invoices\".\"irn\" is null) = (\"radcore\".\"invoices\".\"irn_qr\" is null) and (\"radcore\".\"invoices\".\"irn_cancelled_at\" is null or \"radcore\".\"invoices\".\"irn\" is not null)"
-        },
-        "ck_invoices_irn_live": {
-          "name": "ck_invoices_irn_live",
-          "value": "\"radcore\".\"invoices\".\"status\" <> 'cancelled' or \"radcore\".\"invoices\".\"irn\" is null or \"radcore\".\"invoices\".\"irn_cancelled_at\" is not null"
         },
         "ck_invoices_ecommerce_gstin": {
           "name": "ck_invoices_ecommerce_gstin",
@@ -15382,6 +15336,153 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "radcore.invoice_amendments": {
+      "name": "invoice_amendments",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "invoice_id": {
+          "name": "invoice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "business_date": {
+          "name": "business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "old_gstin": {
+          "name": "old_gstin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "new_gstin": {
+          "name": "new_gstin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "ix_invoice_amendments_invoice": {
+          "name": "ix_invoice_amendments_invoice",
+          "columns": [
+            {
+              "expression": "invoice_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_invoice_amendments_date": {
+          "name": "ix_invoice_amendments_date",
+          "columns": [
+            {
+              "expression": "business_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "invoice_amendments_invoice_id_invoices_id_fk": {
+          "name": "invoice_amendments_invoice_id_invoices_id_fk",
+          "tableFrom": "invoice_amendments",
+          "tableTo": "invoices",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_invoice_amendments_old_gstin": {
+          "name": "ck_invoice_amendments_old_gstin",
+          "value": "char_length(\"radcore\".\"invoice_amendments\".\"old_gstin\") <= 15"
+        },
+        "ck_invoice_amendments_new_gstin": {
+          "name": "ck_invoice_amendments_new_gstin",
+          "value": "char_length(\"radcore\".\"invoice_amendments\".\"new_gstin\") <= 15"
+        },
+        "ck_invoice_amendments_reason": {
+          "name": "ck_invoice_amendments_reason",
+          "value": "char_length(\"radcore\".\"invoice_amendments\".\"reason\") <= 500"
+        },
+        "ck_invoice_amendments_same_state": {
+          "name": "ck_invoice_amendments_same_state",
+          "value": "\"radcore\".\"invoice_amendments\".\"new_gstin\" <> \"radcore\".\"invoice_amendments\".\"old_gstin\" and left(\"radcore\".\"invoice_amendments\".\"new_gstin\", 2) = left(\"radcore\".\"invoice_amendments\".\"old_gstin\", 2)"
+        }
+      },
       "isRLSEnabled": false
     },
     "radcore.stock_adjustment_lines": {
