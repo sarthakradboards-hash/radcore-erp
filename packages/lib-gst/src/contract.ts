@@ -42,7 +42,8 @@ export const setGstRate = defineContract({
     hsn: rateHsn(), effectiveFrom: dateString(), rate: percentString(),
     source: z.string().trim().min(1, 'Name the notification this rate comes from').max(200),
     note: z.string().trim().max(500).nullable(), supplyKind: z.enum(SUPPLY_KINDS).optional(), reason: reason(),
-  }).refine((r) => r.supplyKind === undefined || (r.supplyKind === 'taxable') === dec(r.rate).gt(0),
+  // Judged only once the rate is a percentage: zod runs it even when a field failed, and dec() throws on anything else.
+  }).refine((r) => r.supplyKind === undefined || !percentString().safeParse(r.rate).success || (r.supplyKind === 'taxable') === dec(r.rate).gt(0),
     { path: ['supplyKind'], message: 'A rate above 0% is taxable; a 0% rate is nil-rated, exempt or non-GST' }),
   output: z.object({ id: idString() }),
 });
