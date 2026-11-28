@@ -51,7 +51,10 @@ export const listTdsRates = defineContract({
 export const setTdsRate = defineContract({
   method: 'PUT', path: '/tds/rates', auth: 'session', perm: 'tds:write', tx: write,
   input: z.object({ sectionId: idString(), effectiveFrom: dateString(), ...rateFields, reason: reason() })
-    .refine((r) => dec(r.rateNoPan).gte(dec(r.rate)), { message: 'The no-PAN rate is at least the rate', path: ['rateNoPan'] })
+    // Judged only once both are percentages: zod runs it even when a field failed, and dec() throws on anything else,
+    // which answered 500 for a bad rate (ui on RAD-168), as manualLine's amount check guards.
+    .refine((r) => ![r.rate, r.rateNoPan].every((x) => percentString().safeParse(x).success) || dec(r.rateNoPan).gte(dec(r.rate)),
+      { message: 'The no-PAN rate is at least the rate', path: ['rateNoPan'] })
     .refine((r) => r.limitKind === 'whole' || r.yearlyLimit !== null, { message: 'An excess row names its yearly limit', path: ['yearlyLimit'] }),
   output: z.object({ id: idString() }),
   errors: ['unknown_section'],
