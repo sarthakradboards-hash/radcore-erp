@@ -1,5 +1,5 @@
 {
-  "id": "5ee9543e-2fed-42ac-8081-5639d48b274e",
+  "id": "47ba73be-9573-44d6-b650-86057d27fcf3",
   "prevId": "d46f59cd-7b3f-4482-b923-fd1a561b5e55",
   "version": "7",
   "dialect": "postgresql",
@@ -940,7 +940,7 @@
         },
         "ck_journal_entries_kind": {
           "name": "ck_journal_entries_kind",
-          "value": "\"radcore\".\"journal_entries\".\"kind\" in ('opening', 'goods_receipt', 'purchase_bill', 'supplier_return', 'delivery', 'delivery_return', 'invoice', 'credit_note', 'payment_in', 'payment_out', 'expense', 'stock_transfer', 'stock_adjustment', 'job_work', 'revaluation', 'salary_advance', 'payroll', 'payroll_payment', 'statutory_payment', 'tds_deposit', 'transfer', 'manual', 'year_close', 'bank_charge', 'gst_payment', 'gst_settlement')"
+          "value": "\"radcore\".\"journal_entries\".\"kind\" in ('opening', 'goods_receipt', 'purchase_bill', 'supplier_return', 'delivery', 'delivery_return', 'invoice', 'credit_note', 'payment_in', 'payment_out', 'expense', 'stock_transfer', 'stock_adjustment', 'job_work', 'revaluation', 'salary_advance', 'payroll', 'payroll_payment', 'statutory_payment', 'tds_deposit', 'transfer', 'manual', 'year_close', 'bank_charge')"
         },
         "ck_journal_entries_source_table": {
           "name": "ck_journal_entries_source_table",
@@ -25390,270 +25390,6 @@
         }
       },
       "isRLSEnabled": false
-    },
-    "radcore.gst_payments": {
-      "name": "gst_payments",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "business_date": {
-          "name": "business_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cpin": {
-          "name": "cpin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cin": {
-          "name": "cin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "igst": {
-          "name": "igst",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cgst": {
-          "name": "cgst",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sgst": {
-          "name": "sgst",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cess": {
-          "name": "cess",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount": {
-          "name": "amount",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "posted_entry_id": {
-          "name": "posted_entry_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ux_gst_payments_number": {
-          "name": "ux_gst_payments_number",
-          "columns": [
-            {
-              "expression": "number",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ux_gst_payments_cpin": {
-          "name": "ux_gst_payments_cpin",
-          "columns": [
-            {
-              "expression": "cpin",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_gst_payments_account": {
-          "name": "ix_gst_payments_account",
-          "columns": [
-            {
-              "expression": "account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_gst_payments_entry": {
-          "name": "ix_gst_payments_entry",
-          "columns": [
-            {
-              "expression": "posted_entry_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_gst_payments_page": {
-          "name": "ix_gst_payments_page",
-          "columns": [
-            {
-              "expression": "business_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "gst_payments_account_id_accounts_id_fk": {
-          "name": "gst_payments_account_id_accounts_id_fk",
-          "tableFrom": "gst_payments",
-          "tableTo": "accounts",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "gst_payments_posted_entry_id_journal_entries_id_fk": {
-          "name": "gst_payments_posted_entry_id_journal_entries_id_fk",
-          "tableFrom": "gst_payments",
-          "tableTo": "journal_entries",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "posted_entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_gst_payments_igst": {
-          "name": "ck_gst_payments_igst",
-          "value": "\"radcore\".\"gst_payments\".\"igst\" >= 0 and \"radcore\".\"gst_payments\".\"igst\" <> 'NaN'"
-        },
-        "ck_gst_payments_cgst": {
-          "name": "ck_gst_payments_cgst",
-          "value": "\"radcore\".\"gst_payments\".\"cgst\" >= 0 and \"radcore\".\"gst_payments\".\"cgst\" <> 'NaN'"
-        },
-        "ck_gst_payments_sgst": {
-          "name": "ck_gst_payments_sgst",
-          "value": "\"radcore\".\"gst_payments\".\"sgst\" >= 0 and \"radcore\".\"gst_payments\".\"sgst\" <> 'NaN'"
-        },
-        "ck_gst_payments_cess": {
-          "name": "ck_gst_payments_cess",
-          "value": "\"radcore\".\"gst_payments\".\"cess\" >= 0 and \"radcore\".\"gst_payments\".\"cess\" <> 'NaN'"
-        },
-        "ck_gst_payments_amount": {
-          "name": "ck_gst_payments_amount",
-          "value": "\"radcore\".\"gst_payments\".\"amount\" >= 0 and \"radcore\".\"gst_payments\".\"amount\" <> 'NaN'"
-        },
-        "ck_gst_payments_cpin": {
-          "name": "ck_gst_payments_cpin",
-          "value": "\"radcore\".\"gst_payments\".\"cpin\" ~ '^[0-9]{14}$'"
-        },
-        "ck_gst_payments_cin": {
-          "name": "ck_gst_payments_cin",
-          "value": "\"radcore\".\"gst_payments\".\"cin\" is null or \"radcore\".\"gst_payments\".\"cin\" ~ '^[0-9]{14}[A-Z0-9]{4}$'"
-        },
-        "ck_gst_payments_heads": {
-          "name": "ck_gst_payments_heads",
-          "value": "\"radcore\".\"gst_payments\".\"amount\" = \"radcore\".\"gst_payments\".\"igst\" + \"radcore\".\"gst_payments\".\"cgst\" + \"radcore\".\"gst_payments\".\"sgst\" + \"radcore\".\"gst_payments\".\"cess\" and \"radcore\".\"gst_payments\".\"amount\" > 0"
-        }
-      },
-      "isRLSEnabled": false
     }
   },
   "enums": {},
@@ -26314,6 +26050,69 @@
       },
       "definition": "select n.nspname::text as schema_name, c.relname::text as table_name, a.attname::text as column_name\n  from pg_catalog.pg_attribute a\n  join pg_catalog.pg_class c on c.oid = a.attrelid\n  join pg_catalog.pg_namespace n on n.oid = c.relnamespace\n  where c.relkind in ('r', 'p') and not c.relispartition and a.attnum > 0 and not a.attisdropped\n    and a.atttypid = 'pg_catalog.numeric'::pg_catalog.regtype\n    and n.nspname not in ('pg_catalog', 'information_schema', 'pgboss', 'drizzle', 'ratelimit') and left(n.nspname, 3) <> 'pg_'\n    and not exists (select 1 from pg_catalog.pg_constraint k\n      where k.conrelid = c.oid and k.contype = 'c' and k.conname = 'ck_' || c.relname || '_' || a.attname)",
       "name": "v_schema_numeric_without_check",
+      "schema": "radcore",
+      "isExisting": false,
+      "materialized": false
+    },
+    "radcore.v_open_bills": {
+      "columns": {
+        "partyId": {
+          "name": "partyId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "side": {
+          "name": "side",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "documentTable": {
+          "name": "documentTable",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "documentId": {
+          "name": "documentId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "billDate": {
+          "name": "billDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dueDate": {
+          "name": "dueDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paid": {
+          "name": "paid",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "open": {
+          "name": "open",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "definition": "select b.party_id, b.side, b.document_table, b.document_id, b.bill_date,\n    b.bill_date + coalesce(p.credit_days, (select (s.value #>> '{}')::int from radcore.settings s\n      where s.key = 'accounts.default_credit_days'), 0) as due_date,\n    b.amount, coalesce(d.paid, 0) as paid, b.amount - coalesce(d.paid, 0) as open\n  from (select l.party_id, ad.side, e.source_table as document_table, e.source_id as document_id, min(l.business_date) as bill_date,\n      sum(case ad.side when 'receivable' then l.debit else l.credit end) as amount\n    from radcore.journal_lines l\n    join radcore.journal_entries e on e.id = l.entry_id\n    join radcore.accounts a on a.id = l.account_id\n    join radcore.allocatable_documents ad on ad.document_table = e.source_table and ad.kind = 'charge'\n      and a.system_key = case ad.side when 'receivable' then 'debtors' else 'creditors' end\n    where l.party_id is not null and e.reverses_entry_id is null\n      and not exists (select 1 from radcore.journal_entries r where r.reverses_entry_id = e.id)\n    group by l.party_id, ad.side, e.source_table, e.source_id) b\n  join radcore.parties p on p.id = b.party_id\n  left join radcore.v_document_paid d on d.document_table = b.document_table and d.document_id = b.document_id\n  where b.amount - coalesce(d.paid, 0) > 0",
+      "name": "v_open_bills",
       "schema": "radcore",
       "isExisting": false,
       "materialized": false
