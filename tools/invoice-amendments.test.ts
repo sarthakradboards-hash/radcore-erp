@@ -8,6 +8,8 @@ import { markGstFiling } from '@radcore/lib-accounts/contract';
 import { gstinCheckChar } from '@radcore/lib-common';
 import type { Ctx, Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { gstr1Of } from '@radcore/lib-gst';
+import { getGstr1 } from '@radcore/lib-gst/contract';
 import { amendInvoiceNow, getInvoiceById, invoicePrint } from '@radcore/lib-sales';
 import { amendInvoice, getInvoice } from '@radcore/lib-sales/contract';
 import pg from 'pg';
@@ -32,7 +34,7 @@ describe.skipIf(!adminUrl)('amending a filed invoice’s GSTIN', { timeout: 60_0
     return x;
   };
   const su = () => made(own.su);
-  const clerk: Principal = { kind: 'user', userId: randomUUID(), permissions: ['gst:file', 'sales:read', 'parties:write'] };
+  const clerk: Principal = { kind: 'user', userId: randomUUID(), permissions: ['gst:file', 'gst:returns', 'sales:read', 'parties:write'] };
   const run = <R>(fn: (ctx: Ctx) => Promise<R>) => runInTransaction(made(own.db), WRITE, clerk, randomUUID(), fn);
   const amend = (id: string, to: string) => run((ctx) => amendInvoiceNow(ctx, amendInvoice.input.parse({ id, gstin: to, reason: 'Wrong GSTIN' })));
   /** An invoice (no lines: only its header matters here) to `buyer`, dated `day`: drafted, then marked posted by hand, as
@@ -80,14 +82,40 @@ describe.skipIf(!adminUrl)('amending a filed invoice’s GSTIN', { timeout: 60_0
     expect(await code(amend(id, SAME_STATE))).toBe('ok');
     expect(await code(amend(id, SAME_STATE))).toBe('same_gstin');
     expect(await code(amend(id, FIRST))).toBe('ok');
-    const rows = (await su().query<{ old_gstin: string; new_gstin: string; business_date: string; reason: string }>(`select old_gstin, new_gstin,
-      business_date::text, reason from radcore.invoice_amendments where invoice_id = $1 order by created_at`, [id])).rows;
-    expect(rows).toEqual([{ old_gstin: FIRST, new_gstin: SAME_STATE, business_date: '2025-06-15', reason: 'Wrong GSTIN' },
-      { old_gstin: SAME_STATE, new_gstin: FIRST, business_date: '2025-06-15', reason: 'Wrong GSTIN' }]);
+    const rows = (await su().query<{ amendment_no: number; old_gstin: string; new_gstin: string; business_date: string; reason: string }>(`select
+      amendment_no, old_gstin, new_gstin, business_date::text, reason from radcore.invoice_amendments where invoice_id = $1 order by amendment_no`, [id])).rows;
+    expect(rows).toEqual([{ amendment_no: 1, old_gstin: FIRST, new_gstin: SAME_STATE, business_date: '2025-06-15', reason: 'Wrong GSTIN' },
+      { amendment_no: 2, old_gstin: SAME_STATE, new_gstin: FIRST, business_date: '2025-06-15', reason: 'Wrong GSTIN' }]);
     const read = getInvoice.output.parse(await run((ctx) => getInvoiceById(ctx, { id })));
     expect([read.amendedGstin, read.buyer?.gstin]).toEqual([FIRST, FIRST]);
     const printed = await run(async (ctx) => invoicePrint.layout(await invoicePrint.read(ctx, id), 'a4'));
     expect(printed).toContainEqual({ kind: 'pairs', rows: [['Amended: buyer GSTIN', FIRST]] });
+    // GSTR-1 reads the month's amendments through gst_invoice_amendments, by number, and its route's output holds.
+    expect((await su().query<{ n: number }>('select amendment_no n from radcore.gst_invoice_amendments where invoice_id = $1 order by 1', [id]))
+      .rows.map((r) => r.n)).toEqual([1, 2]);
+    expect(getGstr1.output.parse(await run((ctx) => gstr1Of(ctx, { month: '2025-06' }))).table9a).toEqual([]);
+  });
+
+  // auditor-2 on #477: the last amendment is the highest number, whatever its transaction's start (created_at) says.
+  it('takes the last amendment by its number, not by when its transaction began', async () => {
+    const id = await invoice('2024-05-11', FIRST);
+    // A transaction that begins first, so its created_at (now()) is earlier, but writes its amendment after another's.
+    const early = await su().connect();
+    try {
+      await early.query("begin; select set_config('app.principal', 'system:test', true), now()");
+      expect(await code(amend(id, SAME_STATE))).toBe('ok');
+      await early.query(`insert into radcore.invoice_amendments (invoice_id, amendment_no, business_date, old_gstin, new_gstin, reason)
+        values ($1, 2, '2025-06-15', $2, $3, 'Waited on the lock')`, [id, SAME_STATE, FIRST]);
+      await early.query('commit');
+    } finally {
+      early.release();
+    }
+    expect((await su().query<{ later: boolean }>(`select max(created_at) filter (where amendment_no = 1) > max(created_at) filter (where amendment_no = 2) later
+      from radcore.invoice_amendments where invoice_id = $1`, [id])).rows[0]?.later).toBe(true);
+    expect(getInvoice.output.parse(await run((ctx) => getInvoiceById(ctx, { id }))).amendedGstin).toBe(FIRST);
+    expect(await code(amend(id, SAME_STATE))).toBe('ok');
+    expect((await su().query<{ n: number; old: string }>(`select amendment_no n, old_gstin old from radcore.invoice_amendments
+      where invoice_id = $1 order by amendment_no desc limit 1`, [id])).rows[0]).toEqual({ n: 3, old: FIRST });
   });
 
   it('refuses another state (amendment_changes_heads), a month not filed, a B2C invoice or a draft, and after the window', async () => {
@@ -98,8 +126,8 @@ describe.skipIf(!adminUrl)('amending a filed invoice’s GSTIN', { timeout: 60_0
     // The database holds the state too, behind the service.
     const id = await invoice('2024-07-05', FIRST);
     expect(await code(su().query(`with p as (select set_config('app.principal', 'system:test', true))
-      insert into radcore.invoice_amendments (invoice_id, business_date, old_gstin, new_gstin, reason)
-      select $1, '2025-06-15', $2, $3, 'x' from p`, [id, FIRST, OTHER_STATE]))).toBe('23514');
+      insert into radcore.invoice_amendments (invoice_id, amendment_no, business_date, old_gstin, new_gstin, reason)
+      select $1, 1, '2025-06-15', $2, $3, 'x' from p`, [id, FIRST, OTHER_STATE]))).toBe('23514');
     // 1 December 2025 is past FY 2024-25's 30 November; a later last day (the CA's) lets it through.
     vi.setSystemTime(new Date('2025-12-01T06:00:00Z'));
     try {

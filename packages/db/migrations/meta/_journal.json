@@ -834,6 +834,13 @@
       "when": 1795890513424,
       "tag": "0119_e_invoice",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1795891585791,
+      "tag": "0120_gstr1_9a",
+      "breakpoints": true
     }
   ]
 }
