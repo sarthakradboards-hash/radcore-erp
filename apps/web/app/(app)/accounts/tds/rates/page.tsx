@@ -21,20 +21,29 @@ import { newRate, RATE_MESSAGES, rateSchema, rateToForm, type Rate, type RateInp
 type Section = { id: string; code: string; name: string; payee: 'individual' | 'other' | 'any' };
 const limit = (v: string | null) => (v === null ? t('books.tds.noLimit') : formatMoney(v));
 
-function RateDialog({ initial, sections, title, onClose }: { initial: RateInput; sections: readonly Section[]; title: string; onClose: () => void }) {
+function RateDialog({ initial, locked, sections, title, onClose }: {
+  initial: RateInput; locked: boolean; sections: readonly Section[]; title: string; onClose: () => void;
+}) {
   const save = useApiMutation(setTdsRate, { invalidates: [listTdsRates] });
   const money = { inputMode: 'decimal', autoComplete: 'off' } as const;
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }} title={title} description={t('books.tds.dialog.body')}>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }} title={title}
+      description={t(locked ? 'books.tds.dialog.change' : 'books.tds.dialog.body')}>
       <Form schema={rateSchema} saved={false} messages={RATE_MESSAGES} defaultValues={initial}
         onSubmit={async (v) => {
           await save.submit(v);
           onClose();
           setTimeout(() => announce(t('books.tds.saved')), 0);
         }}>
-        <SelectField name="sectionId" label={t('books.tds.section')} placeholder={t('books.tds.section.pick')}
-          options={sections.map((s) => ({ value: s.id, label: sectionLabel(s) }))} />
-        <TextField name="effectiveFrom" label={t('books.tds.from')} hint={t('books.tds.from.hint')} type="date" />
+        {/* A change keeps its row's section and date (the title names them): another would add a second rate, and none
+            can be deleted (e2e-playwright on #490). */}
+        {locked ? null : (
+          <>
+            <SelectField name="sectionId" label={t('books.tds.section')} placeholder={t('books.tds.section.pick')}
+              options={sections.map((s) => ({ value: s.id, label: sectionLabel(s) }))} />
+            <TextField name="effectiveFrom" label={t('books.tds.from')} hint={t('books.tds.from.hint')} type="date" />
+          </>
+        )}
         <TextField name="rate" label={t('books.tds.rate')} {...money} />
         <TextField name="rateNoPan" label={t('books.tds.rateNoPan')} {...money} />
         <TextField name="singleLimit" label={t('books.tds.singleLimit')} hint={t('books.tds.limit.hint')} {...money} />
@@ -56,7 +65,7 @@ function RateDialog({ initial, sections, title, onClose }: { initial: RateInput;
 
 function Rates({ sections, mayWrite }: { sections: readonly Section[]; mayWrite: boolean }) {
   const [section, setSection] = useState('');
-  const [editing, setEditing] = useState<{ title: string; initial: RateInput } | null>(null);
+  const [editing, setEditing] = useState<{ title: string; initial: RateInput; locked: boolean } | null>(null);
   const filterId = useId();
   const list = useApiList(listTdsRates, { filter: section === '' ? {} : { sectionId: section } });
   const change = (r: Rate) => ({ section: r.sectionCode, from: formatDate(r.effectiveFrom) });
@@ -72,7 +81,7 @@ function Rates({ sections, mayWrite }: { sections: readonly Section[]; mayWrite:
     { id: 'confirmed', header: t('books.tds.col.ca'), cell: (r) => t(r.confirmed ? 'books.tds.ca.yes' : 'books.tds.ca.no') },
     ...(mayWrite ? [{ id: 'actions', header: t('books.tds.col.actions'), cell: (r: Rate) => (
       <button type="button" className="kit-button" aria-label={t('books.tds.change.for', change(r))}
-        onClick={() => setEditing({ title: t('books.tds.change.title', change(r)), initial: rateToForm(r) })}>{t('books.tds.change')}</button>
+        onClick={() => setEditing({ title: t('books.tds.change.title', change(r)), initial: rateToForm(r), locked: true })}>{t('books.tds.change')}</button>
     ) }] : []),
   ];
   return (
@@ -87,7 +96,7 @@ function Rates({ sections, mayWrite }: { sections: readonly Section[]; mayWrite:
         </div>
         {mayWrite ? (
           <button type="button" className="kit-button kit-button-primary"
-            onClick={() => setEditing({ title: t('books.tds.add.title'), initial: newRate(section) })}>{t('books.tds.add')}</button>
+            onClick={() => setEditing({ title: t('books.tds.add.title'), initial: newRate(section), locked: false })}>{t('books.tds.add')}</button>
         ) : null}
       </div>
       <DataTable caption={t('books.tds.title')} columns={columns} rowKey={(r) => r.id} list={list} empty={t('books.tds.empty')} />

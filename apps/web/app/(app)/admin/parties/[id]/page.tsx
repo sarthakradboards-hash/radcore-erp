@@ -3,7 +3,7 @@
 // its credit terms. parties:write edits its own fields and switches it off or back on (never deleted); a masked
 // contact field stays read-only and is never sent. Credit days and limit are set only with parties:manage, which needs
 // the second sign-in factor, and take a reason (setPartyCredit is the only way to set them).
-import { getParty, listParties, setPartyCredit, updateParty } from '@radcore/lib-accounts/contract';
+import { BUYS_FROM_KINDS, getParty, listParties, setPartyCredit, updateParty } from '@radcore/lib-accounts/contract';
 import { formatMoney } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -17,6 +17,7 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog, MESSAGES } from '../../shared.tsx';
 import { editPartySchema, kindsText, PARTY_MESSAGES, PartyFields, partyStateName } from '../party-fields.tsx';
+import { PartyTds } from './party-tds.tsx';
 import { PartyPriceList } from './price-list.tsx';
 
 const credit = setPartyCredit.input.shape;
@@ -74,6 +75,8 @@ export default function PartyPage() {
       </dl>
 
       <PartyPriceList partyId={p.id} partyName={p.name} />
+      {/* TDS is deducted from whom we buy from. */}
+      {permissions.includes('tds:read') && p.kinds.some((k) => (BUYS_FROM_KINDS as readonly string[]).includes(k)) ? <PartyTds partyId={p.id} /> : null}
 
       {mayWrite ? (
         <>
