@@ -2,7 +2,7 @@
 // each in full and once, and posts Dr TDS Payable, Cr the bank. Its payees' rows are held while it's paid, so a cancel of
 // one of its bookings (reverseTds, which holds the same row) can't reverse it at the same moment.
 //   locks (ADR-009 §7): the period FOR SHARE → the payees' party rows, by id → the series, the journal's first
-import { accounts, accountsTx, after, journalLines, tdsDeductions, tdsDepositLines, tdsDeposits } from '@radcore/db/accounts';
+import { accounts, accountsTx, after, journalLines, parties, tdsDeductions, tdsDepositLines, tdsDeposits } from '@radcore/db/accounts';
 import { dec, indiaDate, roundMoney } from '@radcore/lib-common';
 import { AppError, decodeCursor, defineSeries, encodeCursor, holdSeries, nextNumber, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, not, sum } from 'drizzle-orm';
@@ -65,7 +65,8 @@ export async function tdsDeductionsPage(ctx: Ctx, input: In<typeof listTdsDeduct
   const tx = accountsTx(ctx);
   // The rows a reversal names: an uncorrelated subquery, so the table needs no alias.
   const reversed = tx.select({ id: tdsDeductions.reversesId }).from(tdsDeductions).where(isNotNull(tdsDeductions.reversesId));
-  const rows = await tx.select({ d: tdsDeductions, deposited: tdsDepositLines.depositId }).from(tdsDeductions)
+  const rows = await tx.select({ d: tdsDeductions, deposited: tdsDepositLines.depositId, partyName: parties.name }).from(tdsDeductions)
+    .innerJoin(parties, eq(parties.id, tdsDeductions.partyId))
     .leftJoin(tdsDepositLines, eq(tdsDepositLines.deductionId, tdsDeductions.id))
     .where(and(
       input.filter.open === true ? and(isNull(tdsDeductions.reversesId), gt(tdsDeductions.amount, '0'), isNull(tdsDepositLines.depositId),
@@ -74,7 +75,8 @@ export async function tdsDeductionsPage(ctx: Ctx, input: In<typeof listTdsDeduct
     )).orderBy(desc(tdsDeductions.businessDate), desc(tdsDeductions.id)).limit(input.limit + 1);
   const page = rows.slice(0, input.limit);
   const last = page.at(-1);
-  return { items: page.map(({ d, deposited }) => ({ id: d.id, sourceTable: d.sourceTable, sourceId: d.sourceId, partyId: d.partyId, sectionId: d.sectionId,
+  return { items: page.map(({ d, deposited, partyName }) => ({ id: d.id, sourceTable: d.sourceTable, sourceId: d.sourceId, partyId: d.partyId, partyName,
+    sectionId: d.sectionId,
     businessDate: d.businessDate, base: d.base, rate: d.rate, amount: roundMoney(d.amount), deposited: deposited !== null })),
     next: rows.length > input.limit && last ? encodeCursor({ date: last.d.businessDate, id: last.d.id }) : null };
 }
