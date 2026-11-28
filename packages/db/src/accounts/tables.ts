@@ -1,5 +1,5 @@
 // lib-accounts' tables (ADR-001 §3, §5). SQL zone (ADR-002 §3): `sql` only as a CHECK's argument or a generated column.
-import { sql } from 'drizzle-orm';
+import { isNotNull, sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, foreignKey, index, numeric, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid,
   type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { boundedText, createdMoment, id, money, radcoreTable, trigramIndex } from '../columns.ts';
@@ -114,7 +114,8 @@ export const journalEntries = radcoreTable('journal_entries', {
   // A reversal keeps the original's kind.
   foreignKey({ name: 'fk_journal_entries_reverses', columns: [t.reversesEntryId, t.kind], foreignColumns: [t.id, t.kind] }),
   foreignKey({ name: 'fk_journal_entries_fy_start', columns: [t.fyStart], foreignColumns: [financialYears.start] }),
-  index('ix_journal_entries_business_date').on(t.businessDate),
+  // The day book's keyset page (RAD-160, ADR-009 §13): by business date, then id.
+  index('ix_journal_entries_business_date').on(t.businessDate, t.id),
   index('ix_journal_entries_reverses').on(t.reversesEntryId, t.kind),
   index('ix_journal_entries_fy_start').on(t.fyStart),
 ]);
@@ -166,6 +167,9 @@ export const journalLines = radcoreTable('journal_lines', {
   index('ix_journal_lines_rule').on(t.ruleKind, t.entryKind),
   index('ix_journal_lines_fy_start').on(t.fyStart),
   index('ix_journal_lines_party_id').on(t.partyId),
+  // The ledgers' keyset pages and the aggregates before a page (RAD-160, ADR-009 §13).
+  index('ix_journal_lines_account_date').on(t.accountId, t.businessDate, t.id),
+  index('ix_journal_lines_party_date').on(t.partyId, t.businessDate, t.id).where(isNotNull(t.partyId)),
 ]);
 
 /** The documents a write touched, each to be checked once at its commit (ADR-005 §2): a statement trigger adds a

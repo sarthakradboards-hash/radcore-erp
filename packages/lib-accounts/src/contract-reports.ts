@@ -1,7 +1,7 @@
 // The accounts reports (M5-14, RAD-160; ADR-009 §13; RC-176), re-exported by ./contract. Each is a GET under
 // reports:read. A report of several figures reads in one read-only REPEATABLE READ snapshot, as the books check does
 // (ADR-006 §7). Like every contract file it imports only zod and lib-common (D5).
-import { ACCOUNT_TYPES, dateString, defineContract, idString, moneyString } from '@radcore/lib-common';
+import { ACCOUNT_TYPES, dateString, defineContract, ENTRY_KINDS, idString, listInput, listOf, moneyString } from '@radcore/lib-common';
 import { z } from 'zod';
 
 const snapshot = { readOnly: true, isolation: 'repeatable read' } as const;
@@ -53,4 +53,49 @@ export const balanceSheetContract = defineContract({
     equity: z.array(z.object({ ...accountRow, amount: signed() })),
     totals: z.object({ assets: signed(), liabilities: signed(), equity: signed(), profitNotClosed: signed() }),
   }),
+});
+
+/** A date range a report can't be read without: both ends, the first not after the last. */
+const range = { from: dateString(), to: dateString() };
+const ordered = (r: { from: string; to: string }) => r.from <= r.to;
+const RANGE_ERROR = { error: 'The start date is after the end date', path: ['to'] };
+
+/** A ledger line: the entry it's in, what posted it, and the balance after it, debits less credits. */
+const ledgerLine = z.object({
+  journalLineId: idString(), entryId: idString(), entryNumber: z.string(), kind: z.enum(ENTRY_KINDS), businessDate: dateString(),
+  source: z.object({ table: z.string(), id: idString() }), accountId: idString(), accountName: z.string(), partyId: idString().nullable(),
+  debit: moneyString(), credit: moneyString(), balance: signed(),
+});
+/** A ledger's page, with the range's opening and closing balances and totals: each the same whichever page is read. */
+const ledgerOut = listOf(ledgerLine).extend({
+  opening: signed(), closing: signed(), totals: z.object({ debit: moneyString(), credit: moneyString() }),
+});
+
+/** GET /reports/ledger (reports:read): an account's lines over the dates, oldest first by business date then line, a
+ * page at a time, each with the running balance. A page's balance starts from one aggregate of every line before it,
+ * so the second page opens at the first page's closing balance. */
+export const accountLedgerContract = defineContract({
+  method: 'GET', path: '/reports/ledger', auth: 'session', perm: 'reports:read', tx: snapshot,
+  input: listInput(z.object({ accountId: idString(), ...range }).refine(ordered, RANGE_ERROR)),
+  output: ledgerOut,
+});
+
+/** GET /reports/party-ledger (reports:read): a party's lines on every account over the dates (what they owe, and what
+ * is owed to them), as the account ledger pages them. Positive balances are owed by the party. */
+export const partyLedgerContract = defineContract({
+  method: 'GET', path: '/reports/party-ledger', auth: 'session', perm: 'reports:read', tx: snapshot,
+  input: listInput(z.object({ partyId: idString(), ...range }).refine(ordered, RANGE_ERROR)),
+  output: ledgerOut,
+});
+
+/** GET /reports/day-book (reports:read): every entry over the dates with its lines, oldest first by business date then
+ * entry, a page of entries at a time, and the range's debit and credit totals. */
+export const dayBookContract = defineContract({
+  method: 'GET', path: '/reports/day-book', auth: 'session', perm: 'reports:read', tx: snapshot,
+  input: listInput(z.object(range).refine(ordered, RANGE_ERROR)),
+  output: listOf(z.object({
+    entryId: idString(), entryNumber: z.string(), kind: z.enum(ENTRY_KINDS), businessDate: dateString(),
+    source: z.object({ table: z.string(), id: idString() }), reversesEntryId: idString().nullable(),
+    lines: z.array(z.object({ accountId: idString(), accountName: z.string(), partyId: idString().nullable(), debit: moneyString(), credit: moneyString() })),
+  })).extend({ totals: z.object({ debit: moneyString(), credit: moneyString() }) }),
 });
