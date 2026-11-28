@@ -28,6 +28,14 @@ export const setPartyTds = defineContract({
   },
 });
 
+/** GET /parties/:id/tds (tds:read): the supplier's TDS terms as PUT sets them; no section and an operative PAN when
+ * none were set. */
+export const getPartyTds = defineContract({
+  method: 'GET', path: '/parties/:id/tds', auth: 'session', perm: 'tds:read', tx: read,
+  input: z.object({ id: idString() }),
+  output: z.object({ defaultSectionId: idString().nullable(), panInoperative: z.boolean() }),
+});
+
 /** GET /tds/sections (tds:read): every section, by code. Few, so one answer. */
 export const listTdsSections = defineContract({
   method: 'GET', path: '/tds/sections', auth: 'session', perm: 'tds:read', tx: read,
@@ -52,7 +60,7 @@ export const setTdsRate = defineContract({
 
 // TDS deposits (ADR-009 §4, F18): a challan pays the deductions it names, each in full and once.
 const deduction = z.object({
-  id: idString(), sourceTable: z.string(), sourceId: idString(), partyId: idString(), sectionId: idString(), businessDate: dateString(),
+  id: idString(), sourceTable: z.string(), sourceId: idString(), partyId: idString(), partyName: z.string(), sectionId: idString(), businessDate: dateString(),
   base: z.string(), rate: z.string(), amount: moneyString({ signed: true }), deposited: z.boolean(),
 });
 /** GET /tds/deductions (tds:read): newest first, a page at a time; `open` for the ones a deposit can still pay (above 0,

@@ -175,7 +175,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     const batchOf = async (itemId: string) => (await su.query<{ id: string }>('select id from radcore.batches where item_id = $1 order by batch_no',
       [itemId])).rows[0]?.id ?? '';
     const b1 = await batchOf(base.plain);
-    add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /sales/party-price-lists/:partyId'],
+    add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /parties/:id/tds', 'GET /sales/party-price-lists/:partyId'],
       base.customer, base.supplier);
     add(['GET /items/:id'], base.plain, base.serial);
     // A unit received above: its trail (RAD-144).
@@ -190,7 +190,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const d1 = await postedDelivery(run, su, DATE);
       const d2 = await postedDelivery(run, su, DATE);
       add(['GET /sales/deliveries/:id', 'GET /sales/deliveries/:id/pdf'], d1.deliveryId, d2.deliveryId);
-      add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /sales/party-price-lists/:partyId'], d1.partyId);
+      add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /parties/:id/tds', 'GET /sales/party-price-lists/:partyId'], d1.partyId);
       add(['GET /items/:id'], d1.itemId);
       const sold = await run(async (ctx) => {
         const { id } = await addInvoice(ctx, { partyId: d1.partyId, businessDate: DATE, notes: null, shipTo: null,
