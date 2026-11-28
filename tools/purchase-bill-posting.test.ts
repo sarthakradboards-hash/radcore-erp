@@ -575,9 +575,15 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
   // Credit Pending). Each test rates and rules SAC codes of its own, under 99 with 8 digits, which no seeded rule covers.
   describe('reverse charge', () => {
     const code_ = code;
-    const sac = () => `99${String(randomBytes(4).readUInt32BE() % 1_000_000).padStart(6, '0')}`;
+    /** A SAC of the test's own, 8 digits under 99, that no rule covers yet: a seeded one ('99821', '99852', …) or another
+     * test's would put its line under reverse charge (rcm_bill_has_tax, the flake on #490). */
+    const sac = async (): Promise<string> => {
+      const s = `99${String(randomBytes(4).readUInt32BE() % 1_000_000).padStart(6, '0')}`;
+      const covered = (await su.query('select 1 from radcore.rcm_rules where starts_with($1, prefix)', [s])).rowCount ?? 0;
+      return covered === 0 ? s : sac();
+    };
     const ruled = async (at: At, from: string, supplier: 'any' | 'unregistered' = 'any') => {
-      const code = sac();
+      const code = await sac();
       await run(async (ctx) => {
         await putGstRate(ctx, { hsn: code, effectiveFrom: '2026-04-01', rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
         await putRcmRule(ctx, { prefix: code, supplier, effectiveFrom: from, source: 'Test', note: null, confirmed: false, reason: 'Test' });
@@ -663,7 +669,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
 
     it('takes an overseas supplier for services only: no PO or goods line (overseas_services_only), and its charge is IGST reverse charge', async () => {
       const at = await setup();
-      const code = sac();
+      const code = await sac();
       const made = await run(async (ctx) => {
         await putGstRate(ctx, { hsn: code, effectiveFrom: '2026-04-01', rate: percentString().parse('18'), source: 'Test', note: null, reason: 'Test' });
         return addParty(ctx, { name: `Ads abroad ${tag()}`, kinds: ['supplier'], gstin: null, pan: null, composition: false, overseas: true,

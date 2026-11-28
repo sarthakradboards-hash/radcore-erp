@@ -252,11 +252,17 @@ describe.skipIf(!url || !superUrl)('expenses', { timeout: 60_000 }, () => {
 
   // RAD-153 PR 2 (ADR-010 §4, F31): an expense line its SAC puts under reverse charge, from a supplier the rule covers on
   // the supplier's date. Its bill shows no tax; we owe it to RCM Payable, its credit waiting in RCM Credit Pending. Each
-  // test rates and rules SAC codes of its own, under 99 with 8 digits, which no seeded rule covers.
+  // test rates and rules SAC codes of its own, under 99 with 8 digits, that no rule covers yet.
   describe('reverse charge', () => {
-    const sac = () => `99${String(randomBytes(4).readUInt32BE() % 1_000_000).padStart(6, '0')}`;
+    /** A SAC of the test's own, 8 digits under 99, that no rule covers yet: a seeded one ('99821', '99852', …) or another
+     * test's would put its line under reverse charge (rcm_bill_has_tax, the flake on #490). */
+    const sac = async (): Promise<string> => {
+      const s = `99${String(randomBytes(4).readUInt32BE() % 1_000_000).padStart(6, '0')}`;
+      const covered = (await su.query('select 1 from radcore.rcm_rules where starts_with($1, prefix)', [s])).rowCount ?? 0;
+      return covered === 0 ? s : sac();
+    };
     const rated = async (at: Setup, rate: string, rule?: { from: string; withdrawnFrom?: string }) => {
-      const s = sac();
+      const s = await sac();
       await run(async (ctx) => {
         await putGstRate(ctx, { hsn: s, effectiveFrom: '2026-04-01', rate: percentString().parse(rate), source: 'Test', note: null, reason: 'Test' });
         if (rule !== undefined) {
