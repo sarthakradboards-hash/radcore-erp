@@ -4,6 +4,7 @@
 // file has ₹ (U+20B9), which the PDF standard fonts lack; every text falls back from one to the other.
 import { readFileSync } from 'node:fs';
 import { Document, Font, Image, Page, renderToBuffer, Text, View } from '@react-pdf/renderer';
+import QRCode from 'qrcode';
 import { createElement as h, type ReactElement } from 'react';
 import type { Paper } from '../contract/print.ts';
 import { PAPERS, PRINT_LIMITS, type PrintBlock } from './blocks.ts';
@@ -49,7 +50,7 @@ function contentHeight(blocks: readonly PrintBlock[], paper: Paper): number {
         return body(row(b.columns.map((c) => c.label)) + b.rows.reduce((n, r) => n + row(r), 0)) + 2 * (b.rows.length + 1);
       }
       case 'totals': return body(b.rows.length);
-      case 'image': return b.width;
+      case 'image': case 'qr': return b.width;
       case 'rule': return 2;
     }
   })(), 0);
@@ -61,7 +62,10 @@ const thermalHeight = (blocks: readonly PrintBlock[]) =>
 
 const align = (a: 'left' | 'center' | 'right' | undefined) => ({ textAlign: a ?? 'left' }) as const;
 
-function blockOf(b: PrintBlock, paper: Paper, key: number): ReactElement {
+/** A block as react-pdf draws it: a QR code is an image by then. */
+type Drawn = Exclude<PrintBlock, { kind: 'qr' }>;
+
+function blockOf(b: Drawn, paper: Paper, key: number): ReactElement {
   const size = PAPERS[paper].fontSize;
   const thermal = paper === 'thermal80';
   switch (b.kind) {
@@ -108,10 +112,13 @@ export async function renderBlocks(blocks: readonly PrintBlock[], paper: Paper, 
   if (p.height !== null && contentHeight(blocks, paper) / (p.height - 2 * p.margin) > PRINT_LIMITS.pages) {
     throw new TooLarge(`more than ${PRINT_LIMITS.pages} pages`);
   }
+  // Each QR code drawn into a PNG here, in the print thread (the architect on RAD-161: qrcode's PNG, as bytes).
+  const drawn = await Promise.all(blocks.map(async (b): Promise<Drawn> => (b.kind !== 'qr' ? b
+    : { kind: 'image', width: b.width, png: await QRCode.toBuffer(b.text, { type: 'png', errorCorrectionLevel: 'M' }) })));
   const size = p.height === null ? [p.width, thermalHeight(blocks)] : [p.width, p.height];
   const doc = h(Document, { title, author: '', creator: 'RadCore', producer: 'RadCore', creationDate: new Date(0), modificationDate: new Date(0) },
     h(Page, { size: { width: size[0] ?? p.width, height: size[1] ?? p.width }, style: { padding: p.margin, fontFamily: FONTS,
-      fontSize: p.fontSize, lineHeight: LINE } }, blocks.map((b, i) => blockOf(b, paper, i))));
+      fontSize: p.fontSize, lineHeight: LINE } }, drawn.map((b, i) => blockOf(b, paper, i))));
   const pdf = await renderToBuffer(doc);
   if (pagesOf(pdf) > PRINT_LIMITS.pages) throw new TooLarge(`more than ${PRINT_LIMITS.pages} pages`);
   return pdf;

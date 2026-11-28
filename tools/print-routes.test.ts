@@ -5,9 +5,12 @@
 import { randomUUID } from 'node:crypto';
 import { recordPayment, setCompanyProfile, systemAccountId } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { createPrintPool, createSecrets, loadConfig, type Ctx, type PrintBlock, type Principal } from '@radcore/lib-platform';
+import { AppError, createPrintPool, createSecrets, loadConfig, type Ctx, type PrintBlock, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { addInvoice, addQuote, challanPrint, invoicePrint, postInvoiceNow, quotePrint, receiptPrint } from '@radcore/lib-sales';
+import {
+  addInvoice, addQuote, cancelEInvoiceNow, cancelInvoiceNow, challanPrint, invoicePrint, postInvoiceNow, quotePrint, receiptPrint, recordEInvoiceNow,
+} from '@radcore/lib-sales';
+import { recordEInvoice } from '@radcore/lib-sales/contract';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -148,5 +151,47 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
     for (const [paper, b] of [['a4', blocks.a4], ['thermal80', blocks.roll]] as const) {
       expect(Buffer.from(await printing.render(b, paper, blocks.number)).subarray(0, 5).toString()).toBe('%PDF-');
     }
+  }, 60_000);
+
+  // RAD-161 (ADR-010 §12, RC-116, Rule 48(4)): the e-invoice, entered once, prints its IRN and acknowledgement, and its
+  // signed QR as a QR code drawn in the print thread while the IRN is live; a live IRN blocks cancelling the invoice.
+  it('prints an e-invoice’s IRN and its QR while live, refuses a second entry, and cancels the invoice only once the IRN is', async () => {
+    const at = await postedDelivery(run, su, DATE);
+    const canceller: Principal = { ...staff, permissions: [...KEYS, 'invoices:cancel'] } as Principal;
+    const IRN = 'A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90';
+    const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code : String(e)));
+    let seen: { before: readonly PrintBlock[]; live: readonly PrintBlock[]; gone: readonly PrintBlock[]; codes: string[] } | undefined;
+    await run(async (ctx) => {
+      await setCompanyProfile(ctx, COMPANY);
+      const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+        lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] });
+      await postInvoiceNow(ctx, { id });
+      const before = invoicePrint.layout(await invoicePrint.read(ctx, id), 'a4');
+      const entry = recordEInvoice.input.parse({ id, irn: IRN, ackNumber: '112410012345678', ackDate: DATE, qr: 'eyJhbGciOiJSUzI1NiJ9.signed.qr' });
+      const codes = [await code(recordEInvoiceNow(ctx, entry)), await code(recordEInvoiceNow(ctx, entry))];
+      const live = invoicePrint.layout(await invoicePrint.read(ctx, id), 'a4');
+      const cancel = () => cancelInvoiceNow(ctx, { id, businessDate: DATE, reason: 'Billed twice' });
+      codes.push(await code(cancel()), await code(cancelEInvoiceNow(ctx, { id })), await code(cancelEInvoiceNow(ctx, { id })));
+      const gone = invoicePrint.layout(await invoicePrint.read(ctx, id), 'a4');
+      codes.push(await code(cancel()));
+      seen = { before, live, gone, codes };
+      throw new RolledBack();
+    }, canceller).catch((e: unknown) => {
+      if (!(e instanceof RolledBack)) throw e;
+    });
+    if (seen === undefined) throw new Error('the invoice was not laid out');
+    expect(seen.codes).toEqual(['ok', 'irn_recorded', 'irn_live', 'ok', 'irn_cancelled', 'ok']);
+    const qrs = (b: readonly PrintBlock[]) => b.filter((x) => x.kind === 'qr');
+    expect([qrs(seen.before), qrs(seen.live), qrs(seen.gone)]).toEqual([[], [{ kind: 'qr', text: 'eyJhbGciOiJSUzI1NiJ9.signed.qr', width: 96 }], []]);
+    // Stored lower case, and printed with its acknowledgement.
+    expect(JSON.stringify(seen.live)).toContain(IRN.toLowerCase());
+    expect(JSON.stringify(seen.live)).toContain('112410012345678');
+    expect(JSON.stringify(seen.gone)).toContain('IRN cancelled on the portal');
+    // The print thread draws the QR as a PNG image in the PDF; with the IRN cancelled there is none.
+    const images = async (b: readonly PrintBlock[]) => (Buffer.from(await printing.render(b, 'a4', 'e-invoice')).toString('latin1')
+      .match(/\/Subtype\s*\/Image/g) ?? []).length;
+    // A PNG with alpha embeds as the image and its soft mask, so at least one.
+    expect(await images(seen.live)).toBeGreaterThan(0);
+    expect(await images(seen.gone)).toBe(0);
   }, 60_000);
 });

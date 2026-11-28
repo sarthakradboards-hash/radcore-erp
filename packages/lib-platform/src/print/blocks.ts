@@ -14,8 +14,11 @@ export type PrintBlock =
   | { kind: 'table'; columns: readonly { label: string; share: number; align?: 'right'; onThermal?: boolean }[];
     rows: readonly (readonly string[])[] }
   | { kind: 'totals'; rows: readonly { label: string; value: string; strong?: boolean }[] }
-  /** A PNG's bytes, `width` points wide and as tall: the IRN's QR code (RC-116), a logo. */
+  /** A PNG's bytes, `width` points wide and as tall: a logo. */
   | { kind: 'image'; png: Uint8Array; width: number }
+  /** A QR code of `text`, `width` points square: drawn into a PNG inside the print thread (an e-invoice's signed QR,
+   * RC-116), never on the api's event loop. */
+  | { kind: 'qr'; text: string; width: number }
   | { kind: 'rule' };
 
 /** A printable document, declared by its module: how it's read at the printer's scope, its title, how it lays out. */
