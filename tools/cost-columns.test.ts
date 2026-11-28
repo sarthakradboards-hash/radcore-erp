@@ -47,6 +47,8 @@ const NOT_COSTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     tds: 'the TDS a bill held back (purchasing:read)', owed: 'what a bill owes, its total less TDS (purchasing:read)' },
   // TDS rates by section and date (RAD-158): the law's figures, under tds:read.
   tds_deposits: { amount: 'TDS paid by a challan (payments:write)' },
+  gst_payments: { igst: 'GST paid into the portal (payments:write)', cgst: 'GST paid into the portal (payments:write)',
+    sgst: 'GST paid into the portal (payments:write)', cess: 'GST paid into the portal (payments:write)', amount: 'GST paid into the portal (payments:write)' },
   payment_tds: { expected: 'the TDS typed as a check on a payment (payments:write)' },
   tds_deductions: { base: 'a booking’s TDS base (tds:read)', rate: 'a tax rate', amount: 'TDS deducted (tds:read)' },
   tds_rates: { rate: 'a tax rate', rate_no_pan: 'a tax rate', single_limit: 'a limit in the law (tds:read)', yearly_limit: 'a limit in the law (tds:read)' },

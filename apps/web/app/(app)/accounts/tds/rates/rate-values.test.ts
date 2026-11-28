@@ -13,6 +13,7 @@ it('puts the contractâ€™s rules on their boxes: the no-PAN rate, an excess rowâ€
   expect(paths({ ...filled, rate: '5', rateNoPan: '2' })).toEqual(['rateNoPan']);
   expect(paths({ ...filled, limitKind: 'excess' })).toEqual(['yearlyLimit']);
   expect(paths({ ...filled, rate: 'ten' })).toEqual(['rate']);
+  expect(rateSchema.safeParse({ ...filled, rate: '101', rateNoPan: '101' }).error?.issues[0]?.message).toContain('from 0 to 100');
   expect(paths({ ...filled, yearlyLimit: 'lots' })).toEqual(['yearlyLimit']);
   expect(paths({ ...filled, sectionId: '', reason: '' })).toEqual(['sectionId', 'reason']);
 });
