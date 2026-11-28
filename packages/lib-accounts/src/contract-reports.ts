@@ -99,3 +99,19 @@ export const dayBookContract = defineContract({
     lines: z.array(z.object({ accountId: idString(), accountName: z.string(), partyId: idString().nullable(), debit: moneyString(), credit: moneyString() })),
   })).extend({ totals: z.object({ debit: moneyString(), credit: moneyString() }) }),
 });
+
+/** What a party owes, or is owed, split by how long its bills are overdue. `notOnABill` is the rest of the balance:
+ * receipts or payments applied to no bill, opening balances and journals (ADR-005 §7a), so the columns add up to it. */
+const aged = {
+  balance: signed(), notDue: moneyString(), days1to30: moneyString(), days31to60: moneyString(), days61to90: moneyString(),
+  over90: moneyString(), notOnABill: signed(),
+};
+
+/** GET /reports/ageing (reports:read): receivables (what customers owe, on Debtors) or payables (what's owed to
+ * suppliers, on Creditors), a page of parties at a time by name, each with its open bills by days past due as at `on`
+ * (today when left out), and the whole side's totals. Each bill is what's open on it now; `on` only counts the days. */
+export const ageingContract = defineContract({
+  method: 'GET', path: '/reports/ageing', auth: 'session', perm: 'reports:read', tx: snapshot,
+  input: listInput(z.object({ side: z.enum(['receivable', 'payable']), on: dateString().optional() })),
+  output: listOf(z.object({ partyId: idString(), name: z.string(), ...aged })).extend({ on: dateString(), totals: z.object(aged) }),
+});
