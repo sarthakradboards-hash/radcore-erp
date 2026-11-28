@@ -37,12 +37,15 @@ export async function invoiceOf(ctx: Ctx, id: string, permission: string, forUpd
   return row;
 }
 
-/** The GSTIN an invoice's last amendment gave it, or null if it has none. */
-export async function amendedGstinOf(ctx: Ctx, invoiceId: string): Promise<string | null> {
-  const [last] = await salesTx(ctx).select({ gstin: invoiceAmendments.newGstin }).from(invoiceAmendments)
-    .where(eq(invoiceAmendments.invoiceId, invoiceId)).orderBy(desc(invoiceAmendments.createdAt), desc(invoiceAmendments.id)).limit(1);
-  return last?.gstin ?? null;
+/** An invoice's last amendment, by its number: the GSTIN it gave and that number; undefined if it has none. */
+export async function lastAmendmentOf(ctx: Ctx, invoiceId: string): Promise<{ gstin: string; no: number } | undefined> {
+  const [last] = await salesTx(ctx).select({ gstin: invoiceAmendments.newGstin, no: invoiceAmendments.amendmentNo }).from(invoiceAmendments)
+    .where(eq(invoiceAmendments.invoiceId, invoiceId)).orderBy(desc(invoiceAmendments.amendmentNo)).limit(1);
+  return last;
 }
+
+/** The GSTIN an invoice's last amendment gave it, or null if it has none. */
+export const amendedGstinOf = async (ctx: Ctx, invoiceId: string): Promise<string | null> => (await lastAmendmentOf(ctx, invoiceId))?.gstin ?? null;
 
 /** Whose an invoice is: its deliveries' shared owner, else the principal making it (invoice-rules.ts). */
 export const ownerOf = (ctx: Ctx, lines: readonly CheckedLine[]): string =>

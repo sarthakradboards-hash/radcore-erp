@@ -99,6 +99,8 @@ export const getGstr1 = defineContract({
     table5: z.array(gstDoc),
     table7: z.array(tax.extend({ placeOfSupply: z.string(), rate: z.string(), ecommerceGstin: z.string().nullable() })),
     table8: z.array(z.object({ supply: z.enum(['inter', 'intra']), buyer: z.enum(['registered', 'unregistered']), kind: z.string(), value: signed() })),
+    /** Amended invoices (B2BA): the original number and date, the GSTIN first reported and the new one (ADR-010 §5). */
+    table9a: z.array(gstDoc.extend({ originalNumber: z.string().nullable(), originalDate: dateString(), oldGstin: z.string(), buyerGstin: z.string() })),
     table9b: z.object({ cdnr: z.array(noteDoc), cdnur: z.array(noteDoc) }),
     table11a: z.array(z.never()),
     table11b: z.array(z.never()),
