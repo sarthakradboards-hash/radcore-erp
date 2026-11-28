@@ -17,7 +17,7 @@ import { PickedField } from '../../sales/picked-field.tsx';
 import { useMoneyAccounts } from '../../sales/money-accounts.ts';
 import { importWhenChecked } from '../bank/statement-values.ts';
 import { sectionLabel } from '../payments/payment-values.ts';
-import { EXPENSE_MESSAGES } from './expense-values.ts';
+import { FORM_MESSAGES } from './expense-values.ts';
 import { blankLine, expenseSchema, keeping, NO_TDS, type ExpenseInput, type ExpenseValues } from './form-values.ts';
 
 const useSuppliers = (query: string) => useApiSearch(listParties, query, { params: { filter: { buysFrom: true, active: true } } });
@@ -87,10 +87,11 @@ function ExpenseLine({ index, onRemove }: { index: number; onRemove: (() => void
         <>
           <SelectField name={`lines.${index}.categoryId`} label={t('books.expense.form.category')} placeholder={t('books.expense.form.category.pick')}
             options={choices} />
-          {chosen === undefined ? null : (
-            <SelectField name={`lines.${index}.accountId`} label={t('books.expense.form.account')} placeholder={t('books.expense.form.account.pick')}
-              options={keeping(chosen.accounts.map((a) => ({ value: a.id, label: a.name })), accountId, t('books.expense.form.savedAccount'))} />
-          )}
+          {/* Drawn before a category is chosen too: a required box that isn't there makes the form say it can't save
+              (e2e-playwright on #479). */}
+          <SelectField name={`lines.${index}.accountId`} label={t('books.expense.form.account')}
+            placeholder={t(chosen === undefined ? 'books.expense.form.account.first' : 'books.expense.form.account.pick')}
+            options={keeping((chosen?.accounts ?? []).map((a) => ({ value: a.id, label: a.name })), accountId, t('books.expense.form.savedAccount'))} />
         </>
       )}
       <TextField name={`lines.${index}.description`} label={t('books.expense.form.description')} autoComplete="off" />
@@ -119,11 +120,14 @@ function ExpenseLine({ index, onRemove }: { index: number; onRemove: (() => void
 function Lines() {
   const { control } = useFormContext<ExpenseInput>();
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
+  // The pressed Remove goes with its line, so focus moves to "Add a line" (e2e-playwright on #479).
+  const addButton = useRef<HTMLButtonElement>(null);
+  const take = (i: number) => { remove(i); setTimeout(() => addButton.current?.focus(), 0); };
   return (
     <>
-      {fields.map((f, i) => <ExpenseLine key={f.id} index={i} onRemove={fields.length > 1 ? () => remove(i) : null} />)}
+      {fields.map((f, i) => <ExpenseLine key={f.id} index={i} onRemove={fields.length > 1 ? () => take(i) : null} />)}
       {fields.length < 100
-        ? <button type="button" className="kit-button" onClick={() => append(blankLine())}>{t('books.expense.form.addLine')}</button> : null}
+        ? <button ref={addButton} type="button" className="kit-button" onClick={() => append(blankLine())}>{t('books.expense.form.addLine')}</button> : null}
     </>
   );
 }
@@ -133,7 +137,7 @@ export function ExpenseForm({ labelledBy, initial, supplier = null, submit, onSu
   onSubmit: (values: ExpenseValues) => Promise<unknown>;
 }) {
   return (
-    <Form aria-labelledby={labelledBy} schema={expenseSchema} saved={false} messages={EXPENSE_MESSAGES} defaultValues={initial}
+    <Form aria-labelledby={labelledBy} schema={expenseSchema} saved={false} messages={FORM_MESSAGES} defaultValues={initial}
       // The bill's file may still be being checked, so a not_ready is asked again for a while.
       onSubmit={async (v) => { await importWhenChecked(() => onSubmit(v)); }}>
       <Supplier saved={supplier} />
@@ -143,7 +147,7 @@ export function ExpenseForm({ labelledBy, initial, supplier = null, submit, onSu
       <TextField name="businessDate" label={t('books.expense.form.date')} hint={t('books.expense.form.date.hint')} type="date" />
       <PaidFrom />
       <TextField name="statedTotal" label={t('books.expense.col.total')} hint={t('books.expense.form.total.hint')} inputMode="decimal" autoComplete="off" />
-      <BillFile files={expenseBillFiles} messages={EXPENSE_MESSAGES} />
+      <BillFile files={expenseBillFiles} messages={FORM_MESSAGES} />
       <TextAreaField name="notes" label={t('books.expense.notes')} />
       <Lines />
       <SubmitButton>{submit}</SubmitButton>

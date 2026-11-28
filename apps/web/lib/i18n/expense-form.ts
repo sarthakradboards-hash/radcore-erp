@@ -26,6 +26,7 @@ export const expenseForm = {
   'books.expense.form.category.pick': 'Choose a category',
   'books.expense.form.account': 'Account',
   'books.expense.form.account.pick': 'Choose an account',
+  'books.expense.form.account.first': 'Choose a category first',
   'books.expense.form.description': 'What it’s for (optional)',
   'books.expense.form.rate': 'GST rate (%)',
   'books.expense.form.tax.hint': 'The tax as the bill shows it: CGST and SGST equal, or IGST alone. Leave empty what isn’t charged, and all of it under reverse charge.',

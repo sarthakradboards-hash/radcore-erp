@@ -18,9 +18,18 @@ const CODES = ['date_in_future', 'supplier_date_after_bill', 'needs_supplier', '
   'wrong_status', 'bill_file_required', 'tax_mismatch', 'total_mismatch', 'company_profile_incomplete', 'series_full', 'tds_needs_party',
   'tds_overseas', 'no_tds_rate', 'tds_payee_mismatch', 'rcm_bill_has_tax', 'no_gst_rate', 'sac_required', 'date_before_source', 'has_allocations',
   'tds_deposited', 'own_request', 'approver_too_new', 'version_changed', 'not_pending'] as const;
-/** The expense contracts' refusals in the screen's words, for Form's `messages`. */
-export const EXPENSE_MESSAGES: Partial<Record<string, string>> = {
+/** The same refusals for the draft's form, which is where a draft is put right: they only say what's wrong. */
+export const FORM_MESSAGES: Partial<Record<string, string>> = {
   ...JOURNAL_MESSAGES, ...Object.fromEntries(CODES.map((c) => [c, t(`books.expense.err.${c}`)])),
+};
+// Refused while posting or approving, these say too that the draft has to be put right first (auditor-3 on #473).
+const IN_THE_DRAFT = ['supplier_date_after_bill', 'needs_supplier', 'not_a_supplier', 'gstin_mismatch', 'not_money_account', 'account_inactive',
+  'unknown_account', 'category_inactive', 'not_in_category', 'wrong_file_kind', 'upload_refused', 'unknown_section', 'tax_mismatch', 'total_mismatch',
+  'tds_needs_party', 'tds_payee_mismatch', 'rcm_bill_has_tax'];
+/** The expense contracts' refusals on the expense's page and its approvals, for Form's `messages`. */
+export const EXPENSE_MESSAGES: Partial<Record<string, string>> = {
+  ...FORM_MESSAGES,
+  ...Object.fromEntries(IN_THE_DRAFT.map((c) => [c, `${FORM_MESSAGES[c] ?? ''} ${t('books.expense.err.fixDraft')}`])),
 };
 
 /** The screen's words stand alone, so a refusal of one line would lose which: it's re-thrown naming the line's number.

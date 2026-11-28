@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { cancelExpense, dropExpense, expenseCashApproval, postExpense } from '@radcore/lib-accounts/contract';
 import { ApiError } from '../../../../lib/api-client.ts';
-import { creditWords, describedLines, EXPENSE_MESSAGES, expenseTitle, lineName, namingLine, readCashVersion } from './expense-values.ts';
+import { creditWords, describedLines, EXPENSE_MESSAGES, FORM_MESSAGES, expenseTitle, lineName, namingLine, readCashVersion } from './expense-values.ts';
 
 const categories = [{ id: 'c1', name: 'Travel', credit: 'blocked' as const, blockedClause: '(g)', active: true, defaultTdsSectionId: null, defaultSac: null,
   accounts: [{ id: 'a1', code: '5100', name: 'Fuel' }] }];
@@ -46,4 +46,9 @@ it('describes an approval’s line only from the expense’s line posting to the
   expect(describedLines([line], [{ ...line, description: 'Diesel' }])[0]?.description).toBe('Diesel');
   expect(describedLines([line], [{ ...line, accountId: 'a2', description: 'Rent' }])[0]?.description).toBeNull();
   expect(describedLines([line], undefined)[0]?.description).toBeNull();
+});
+
+it('tells the person to correct the draft only away from its form (e2e-playwright on #479)', () => {
+  expect(EXPENSE_MESSAGES['gstin_mismatch']).toBe(`${FORM_MESSAGES['gstin_mismatch']} Correct the draft first.`);
+  expect(Object.values(FORM_MESSAGES).filter((m) => /draft first/i.test(m ?? ''))).toEqual([]);
 });
