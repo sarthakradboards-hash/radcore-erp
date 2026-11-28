@@ -7,12 +7,12 @@ import {
   addExpense, addExpenseCategory, addParty, askToUndoFiling, filingUndoSpec, journalEntryById, journalPage, markFiling, openFinancialYear, payGst, postExpenseNow,
 } from '@radcore/lib-accounts';
 import { askFilingUndo, createExpense, markGstFiling, recordGstPayment } from '@radcore/lib-accounts/contract';
-import { indiaDate, percentString } from '@radcore/lib-common';
+import { percentString } from '@radcore/lib-common';
 import { putGstRate, putRcmRule } from '@radcore/lib-gst';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { freshDatabase } from './test-database.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
@@ -48,6 +48,8 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
   });
 
   beforeAll(async () => {
+    // The run's day, fixed (RC-156): 20 November 2025, after October's filing day, where an undo dates its reversal. Dates only.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2025-11-20T06:00:00Z') });
     const fresh = await freshDatabase(adminUrl ?? '');
     own.pool = new pg.Pool({ connectionString: fresh.appUrl, max: 4 });
     own.su = new pg.Pool({ connectionString: fresh.superUrl, max: 2 });
@@ -62,8 +64,7 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
       await owner('insert into radcore.users (id, email, display_name, role) select $1, $2, $3, $3 from p',
         [who.kind === 'user' ? who.userId : '', `${randomUUID()}@example.test`, role]);
     }
-    // October's year, and today's, where undoing a filing dates its reversal.
-    for (const d of ['2025-10-01', indiaDate(new Date())]) await run((ctx) => openFinancialYear(ctx, d));
+    await run((ctx) => openFinancialYear(ctx, '2025-10-01'));
     // F31: an unregistered transporter in our state bills 10,000.00 of freight in October; GST 5% is ours to pay.
     const account = (await owner("insert into radcore.accounts (name, type) select 'Freight', 'expense' from p returning id")).rows[0]?.id as string;
     const file = (await owner(`insert into radcore.files (kind, store_key, filename, content_type, size, status)
@@ -82,6 +83,7 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
     });
   }, 120_000);
   afterAll(async () => {
+    vi.useRealTimers();
     await own.pool?.end();
     await own.su?.end();
     await own.drop?.();
