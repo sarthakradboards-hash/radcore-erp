@@ -10,7 +10,7 @@ import { AppError, type Ctx } from '@radcore/lib-platform';
 import type { z } from 'zod';
 import type { amendInvoice } from '../contract.ts';
 import { today } from './document-lines.ts';
-import { amendedGstinOf, invoiceOf, wrongStatus } from './invoices.ts';
+import { invoiceOf, lastAmendmentOf, wrongStatus } from './invoices.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -21,7 +21,8 @@ export async function amendInvoiceNow(ctx: Ctx, { id, gstin, reason }: In<typeof
   await lockPeriod(ctx);
   const inv = await invoiceOf(ctx, id, 'gst:file', true);
   if (inv.status !== 'posted') throw wrongStatus(inv.status, 'amended');
-  const old = (await amendedGstinOf(ctx, id)) ?? inv.buyerGstin;
+  const last = await lastAmendmentOf(ctx, id);
+  const old = last?.gstin ?? inv.buyerGstin;
   if (old === null) {
     throw new AppError('not_b2b', 'This invoice was to a buyer with no GSTIN: billing a registered buyer instead is a credit note and a new invoice');
   }
@@ -36,7 +37,7 @@ export async function amendInvoiceNow(ctx: Ctx, { id, gstin, reason }: In<typeof
   const day = today();
   const lastDay = `${financialYear(inv.businessDate).end.slice(0, 4)}-${ctx.settings.get(AMENDMENT_LAST_DAY)}`;
   if (day > lastDay) throw new AppError('amendment_window_closed', `An invoice of this financial year could be amended until ${lastDay}`);
-  const [row] = await salesTx(ctx).insert(invoiceAmendments).values({ invoiceId: id, businessDate: day, oldGstin: old, newGstin: gstin, reason })
+  const [row] = await salesTx(ctx).insert(invoiceAmendments).values({ invoiceId: id, amendmentNo: (last?.no ?? 0) + 1, businessDate: day, oldGstin: old, newGstin: gstin, reason })
     .returning({ id: invoiceAmendments.id });
   if (row === undefined) throw new Error('The amendment was not saved');
   return row;

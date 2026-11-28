@@ -1,7 +1,7 @@
 // RAD-154's GSTR-1 tables (ADR-010 §3, §15's M5-04 tests), without a database: rows as gst_outward_lines answers them.
 import { randomInt, randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { buildGstr1, type IssuedDocument, type OutwardLine } from './gstr1.ts';
+import { buildGstr1, type InvoiceAmendment, type IssuedDocument, type OutwardLine } from './gstr1.ts';
 
 const OURS = '27';
 /** An invoice line, in our state to an unregistered buyer at 5% unless `o` says otherwise; a note's with `note`. Each
@@ -20,7 +20,8 @@ function line(o: Partial<OutwardLine> & { id?: string; note?: string } = {}): Ou
     documentValue: o.documentValue ?? (isNote ? '1050.00' : (o.invoiceValue ?? '1050.00')),
   };
 }
-const build = (rows: OutwardLine[], hsnDigits = 6, issued: IssuedDocument[] = []) => buildGstr1(rows, { b2clLimit: '100000.00', hsnDigits, issued });
+const build = (rows: OutwardLine[], hsnDigits = 6, issued: IssuedDocument[] = [], amendments: InvoiceAmendment[] = [], amendedLines: OutwardLine[] = []) =>
+  buildGstr1(rows, { b2clLimit: '100000.00', hsnDigits, issued, amendments, amendedLines });
 const interState = { placeOfSupply: '29', cgst: '0.00', sgst: '0.00', igst: '5000.00', taxable: '100000.00', qty: '1' } as const;
 
 describe('buildGstr1', () => {
@@ -106,5 +107,21 @@ describe('buildGstr1', () => {
     const g = build([line({ id: 'e', buyerGstin: '27AAPFU0939F1ZV', ecommerceGstin: '27AAACR5055K1C5' }), line({ id: 'x', ecommerceGstin: '27AAACR5055K1C5' })]);
     expect([g.table4a, g.table4c.map((d) => d.ecommerceGstin), g.table14.map((r) => [r.ecommerceGstin, r.taxable]), g.table11a, g.table11b])
       .toEqual([[], ['27AAACR5055K1C5'], [['27AAACR5055K1C5', '2000.00']], [], []]);
+  });
+
+  it('reports an invoice amended in the month once in 9A, as its last amendment leaves it, with the GSTIN first reported (ADR-010 §5)', () => {
+    const [first, second, third] = ['27AAPFU0939F1ZV', '27AAACR5055K1Z5', '27AABCT1332L1ZZ'];
+    // An October invoice, two rates; amended twice this month (numbered, out of order here), and its lines not this month's.
+    const october = [line({ id: 'old', buyerGstin: first, documentDate: '2026-10-08' }),
+      line({ id: 'old', buyerGstin: first, documentDate: '2026-10-08', gstRate: '18.000000', cgst: '90.00', sgst: '90.00' })];
+    const amendments = [{ invoiceId: 'old', amendmentNo: 2, oldGstin: second, newGstin: third }, { invoiceId: 'old', amendmentNo: 1, oldGstin: first, newGstin: second }];
+    const g = build([line({ id: 'now' })], 6, [], amendments, [...october, line({ id: 'other', buyerGstin: first })]);
+    expect(g.table9a.map((d) => [d.originalNumber, d.originalDate, d.oldGstin, d.buyerGstin, d.items.map((i) => [i.rate, i.cgst])])).toEqual([
+      [october[0]?.documentNumber, '2026-10-08', first, third, [['5.000000', '25.00'], ['18.000000', '90.00']]]]);
+    // It isn't this month's 4A: only the month's own lines are.
+    expect([g.table4a, build([line({ id: 'now' })]).table9a]).toEqual([[], []]);
+    // Amended back within the month to the GSTIN it was reported under (X → Y → X): no 9A row (auditor-2 on #482).
+    const undone = [{ invoiceId: 'old', amendmentNo: 1, oldGstin: first, newGstin: second }, { invoiceId: 'old', amendmentNo: 2, oldGstin: second, newGstin: first }];
+    expect(build([], 6, [], undone, october).table9a).toEqual([]);
   });
 });

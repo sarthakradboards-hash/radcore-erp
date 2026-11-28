@@ -1,5 +1,5 @@
 {
-  "id": "c445ed8e-d560-432e-9330-1d2ab0c5707d",
+  "id": "d15d3ada-845a-4c6a-8ef7-81ba2a0878fb",
   "prevId": "dd01ce6f-6e00-4cff-b2b6-88dd1623c426",
   "version": "7",
   "dialect": "postgresql",
@@ -6472,7 +6472,7 @@
         },
         "ck_role_grants_scope": {
           "name": "ck_role_grants_scope",
-          "value": "\"radcore\".\"role_grants\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_grants\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'tds:read', 'gst:returns', 'gst:file') or \"radcore\".\"role_grants\".\"scope\" = 'all')"
+          "value": "\"radcore\".\"role_grants\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_grants\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'tds:read', 'gst:returns', 'gst:file') or \"radcore\".\"role_grants\".\"scope\" = 'all')"
         }
       },
       "isRLSEnabled": false
@@ -6559,7 +6559,7 @@
       "checkConstraints": {
         "ck_role_templates_scope": {
           "name": "ck_role_templates_scope",
-          "value": "\"radcore\".\"role_templates\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_templates\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'tds:read', 'gst:returns', 'gst:file') or \"radcore\".\"role_templates\".\"scope\" = 'all')"
+          "value": "\"radcore\".\"role_templates\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_templates\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'tds:read', 'gst:returns', 'gst:file') or \"radcore\".\"role_templates\".\"scope\" = 'all')"
         }
       },
       "isRLSEnabled": false
@@ -15429,6 +15429,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "amendment_no": {
+          "name": "amendment_no",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
         "business_date": {
           "name": "business_date",
           "type": "date",
@@ -15455,8 +15461,8 @@
         }
       },
       "indexes": {
-        "ix_invoice_amendments_invoice": {
-          "name": "ix_invoice_amendments_invoice",
+        "ux_invoice_amendments_no": {
+          "name": "ux_invoice_amendments_no",
           "columns": [
             {
               "expression": "invoice_id",
@@ -15465,13 +15471,13 @@
               "nulls": "last"
             },
             {
-              "expression": "created_at",
+              "expression": "amendment_no",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
-          "isUnique": false,
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -15523,6 +15529,10 @@
         "ck_invoice_amendments_reason": {
           "name": "ck_invoice_amendments_reason",
           "value": "char_length(\"radcore\".\"invoice_amendments\".\"reason\") <= 500"
+        },
+        "ck_invoice_amendments_amendment_no": {
+          "name": "ck_invoice_amendments_amendment_no",
+          "value": "\"radcore\".\"invoice_amendments\".\"amendment_no\" > 0"
         },
         "ck_invoice_amendments_same_state": {
           "name": "ck_invoice_amendments_same_state",
@@ -25559,6 +25569,45 @@
       },
       "definition": "select 'invoices' as document_table, id as document_id, 'Invoices for outward supply' as document_type, number as document_number,\n    business_date as document_date, status\n  from radcore.invoices where status <> 'draft'\n  union all\n  select 'credit_notes', id, 'Credit Note', number, business_date, status from radcore.credit_notes where status <> 'draft'\n  union all\n  select 'job_work_challans', id, 'Delivery Challan for job work', number, business_date, status from radcore.job_work_challans\n  where status <> 'draft'",
       "name": "gst_documents_issued",
+      "schema": "radcore",
+      "isExisting": false,
+      "materialized": false
+    },
+    "radcore.gst_invoice_amendments": {
+      "columns": {
+        "invoiceId": {
+          "name": "invoiceId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amendmentNo": {
+          "name": "amendmentNo",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "businessDate": {
+          "name": "businessDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "oldGstin": {
+          "name": "oldGstin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "newGstin": {
+          "name": "newGstin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "definition": "select invoice_id, amendment_no, business_date, old_gstin, new_gstin from radcore.invoice_amendments",
+      "name": "gst_invoice_amendments",
       "schema": "radcore",
       "isExisting": false,
       "materialized": false
