@@ -20,8 +20,11 @@ export function EntryLink({ id, number }: { id: string; number: string }) {
   return useMe().permissions.includes('journal:read') ? <Link href={`/accounts/journal/${id}`}>{number}</Link> : <>{number}</>;
 }
 
-/** `withAccount`: a party's lines are on more than one account, so each names its own. */
-export function LedgerView({ caption, list, withAccount = false }: { caption: string; list: List; withAccount?: boolean }) {
+/** `withAccount`: a party's lines are on more than one account, so each names its own. `withOtherSide`: the cash and bank
+ * books name each line's other side, which only their route sends. */
+export function LedgerView({ caption, list, withAccount = false, withOtherSide = false }: {
+  caption: string; list: List; withAccount?: boolean; withOtherSide?: boolean;
+}) {
   // Every page carries the same figures for the whole range.
   const range = list.pages[0] as Ledger | undefined;
   const columns: Column<Line>[] = [
@@ -29,6 +32,7 @@ export function LedgerView({ caption, list, withAccount = false }: { caption: st
     { id: 'entry', header: t('reports.entry'), cell: (l) => <EntryLink id={l.entryId} number={l.entryNumber} /> },
     { id: 'kind', header: t('reports.kind'), cell: (l) => kindText(l.kind) },
     ...(withAccount ? [{ id: 'account', header: t('reports.account'), cell: (l: Line) => l.accountName }] : []),
+    ...(withOtherSide ? [{ id: 'otherSide', header: t('reports.cash.otherSide'), cell: (l: Line) => (l as Line & { otherSide: string }).otherSide }] : []),
     { id: 'debit', header: t('reports.debit'), numeric: true, cell: (l) => side(l.debit) },
     { id: 'credit', header: t('reports.credit'), numeric: true, cell: (l) => side(l.credit) },
     { id: 'balance', header: t('reports.balance'), numeric: true, cell: (l) => formatMoney(l.balance) },
