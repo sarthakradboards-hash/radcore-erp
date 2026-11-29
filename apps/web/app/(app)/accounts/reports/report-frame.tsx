@@ -1,0 +1,95 @@
+'use client';
+// What the report screens share (RAD-169 on RAD-160's reports): the reports:read gate, the dates kept in the address,
+// loading and retry, and a read-only table whose first column names the row.
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useId, type ReactNode } from 'react';
+import { useFormContext, type DefaultValues } from 'react-hook-form';
+import type { z } from 'zod';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { TextField } from '../../../../components/ui/form/fields.tsx';
+import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import '../../../../components/ui/table/table.css';
+import { t } from '../../../../lib/i18n/index.ts';
+import { askedDates } from './asked-dates.ts';
+
+export function ReportPage({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
+  if (!useMe().permissions.includes('reports:read')) return <><h1>{title}</h1><p>{t('reports.cannot')}</p></>;
+  return (
+    <>
+      <h1>{title}</h1>
+      <p>{intro}</p>
+      <Suspense fallback={<p>{t('loading')}</p>}>{children}</Suspense>
+    </>
+  );
+}
+
+export function useAskedDates<T extends Record<string, string>>(schema: z.ZodType<T>, fallback: T): T {
+  return askedDates(schema, useSearchParams(), fallback);
+}
+
+/** Keeps the boxes on the address's dates (the menu link, Back) without remounting the form, which would drop focus. */
+function Follow({ values }: { values: Record<string, string> }) {
+  const { reset } = useFormContext();
+  const text = JSON.stringify(values);
+  useEffect(() => reset(JSON.parse(text) as Record<string, string>), [reset, text]);
+  return null;
+}
+
+export function DatesForm<T extends Record<string, string>>(
+  { schema, values, fields }: { schema: z.ZodType<T, T>; values: T; fields: readonly { name: keyof T & string; label: string }[] },
+) {
+  const router = useRouter();
+  return (
+    <Form schema={schema} saved={false} defaultValues={values as DefaultValues<T>}
+      onSubmit={async (v: T) => { router.replace(`?${new URLSearchParams(v).toString()}`); }}>
+      <Follow values={values} />
+      {fields.map((f) => <TextField key={f.name} name={f.name} label={f.label} type="date" />)}
+      <SubmitButton>{t('reports.show')}</SubmitButton>
+    </Form>
+  );
+}
+
+export function Loaded<T>({ q, children }: {
+  q: { data: T | undefined; error: Error | null; refetch: () => unknown }; children: (data: T) => ReactNode;
+}) {
+  if (q.error !== null) {
+    return (
+      <div role="alert" className="kit-form-alert">
+        {t('error.title')}{' '}
+        <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
+      </div>
+    );
+  }
+  return q.data === undefined ? <p>{t('loading')}</p> : children(q.data);
+}
+
+type Col = { label: string; numeric?: boolean };
+
+/** `foot` is the totals row, the server's own figures. */
+export function ReportTable({ caption, cols, rows, foot }: {
+  caption: string; cols: readonly Col[]; rows: readonly { key: string; cells: ReactNode[] }[]; foot: ReactNode[];
+}) {
+  const id = useId();
+  const line = (cells: ReactNode[]) => cells.map((c, i) => (i === 0 ? <th key={i} scope="row">{c}</th>
+    : <td key={i} className={cols[i]?.numeric ? 'kit-numeric' : undefined}>{c}</td>));
+  return (
+    <div className="kit-table">
+      <div className="kit-table-scroll" role="region" aria-labelledby={id} tabIndex={0}>
+        <table>
+          <caption id={id}>{caption}</caption>
+          <thead>
+            <tr>{cols.map((c) => <th key={c.label} scope="col" className={c.numeric ? 'kit-numeric' : undefined}>{c.label}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? <tr><td colSpan={cols.length}>{t('reports.none')}</td></tr>
+              : rows.map((r) => <tr key={r.key}>{line(r.cells)}</tr>)}
+          </tbody>
+          <tfoot><tr>{line(foot)}</tr></tfoot>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/** An account as a statement names it. */
+export const accountName = (a: { code: string | null; name: string }) => (a.code === null ? a.name : `${a.code} ${a.name}`);

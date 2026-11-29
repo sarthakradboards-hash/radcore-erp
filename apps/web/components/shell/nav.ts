@@ -37,6 +37,9 @@ export const ADMIN_PAGES = [
 export const ACCOUNTS_PAGES = [
   { href: '/accounts/journal', label: 'books.nav.journal', perm: 'journal:read' },
   { href: '/accounts/chart', label: 'books.nav.chart', perm: 'journal:read' },
+  { href: '/accounts/reports/trial-balance', label: 'reports.nav.trial', perm: 'reports:read' },
+  { href: '/accounts/reports/profit-and-loss', label: 'reports.nav.pl', perm: 'reports:read' },
+  { href: '/accounts/reports/balance-sheet', label: 'reports.nav.bs', perm: 'reports:read' },
   { href: '/accounts/collect', label: 'books.nav.collect', perm: 'receivables:read' },
   { href: '/accounts/payments', label: 'books.nav.pay', perm: 'payments:read' },
   { href: '/accounts/bank', label: 'books.nav.bank', perm: 'bank:read', also: 'money_accounts:read' },
