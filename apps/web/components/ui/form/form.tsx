@@ -3,7 +3,7 @@
 // refuse the same things (RC-186). A refused save puts each issue of the error envelope on its field (ADR-001 §7a).
 // The Idempotency-Key belongs to the caller's mutation (lib/api/query.ts useApiMutation), which keeps it across retries.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { FormProvider, useForm, useFormContext, type DefaultValues, type FieldErrors, type FieldValues } from 'react-hook-form';
 import type { z } from 'zod';
 import { ApiError } from '../../../lib/api-client.ts';
@@ -14,6 +14,7 @@ import { t } from '../../../lib/i18n/index.ts';
 
 type Names = { mounted: Set<string>; masked: Set<string> };
 const NamesContext = createContext<Names | null>(null);
+const noSubscribe = () => () => {};
 
 /** Tells the form a field is on screen (so a server issue for it lands there) or masked (so it is never sent). */
 export function useFieldName(name: string, kind: keyof Names = 'mounted') {
@@ -86,6 +87,11 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     if (saved !== false) announce(saved);
   });
 
+  // False only in the server's HTML and while it hydrates (a form first drawn in the browser starts ready, so its
+  // focus is as before). Until then the controls are disabled: React Hook Form writes the defaults over them as it
+  // takes over, so an early pick would be lost, and sent as the default (it can't tell a select was touched).
+  const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
+
   // One save at a time: a press, Enter or requestSubmit while one is in flight is ignored.
   const sending = useRef(false);
 
@@ -99,7 +105,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
           void submit(event).finally(() => { sending.current = false; });
         }} {...aria}>
           <FormAlert />
-          {children}
+          <fieldset className="kit-form-controls" disabled={!ready}>{children}</fieldset>
         </form>
       </NamesContext.Provider>
     </FormProvider>
