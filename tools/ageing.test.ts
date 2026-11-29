@@ -1,7 +1,9 @@
 // RAD-160 (M5-14; ADR-009 §13; ADR-005 §7a) on PostgreSQL 16: the receivables ageing, each party's open bills by days
 // past due and what isn't on a bill, added up in the database (v_open_bills). As tools/collect.test.ts does, a fixture
 // invoice table, made as the owner and registered as a receivable charge, stands in for lib-sales' invoices. The
-// ageing is counted from today, a day the test fakes (Date only), so the run date decides nothing (RC-156).
+// ageing is counted from today, a day the test fakes (Date only), so the run date decides nothing (RC-156). In a
+// database of its own (RAD-79's freshDatabase), dropped when it ends: its side totals then hold only its own parties,
+// and its fixture tables never meet the shared database's ownership checks (auditor-2 on #523).
 import { randomUUID } from 'node:crypto';
 import { ageing, allocatePayment, openFinancialYear, postEntry, recordPayment } from '@radcore/lib-accounts';
 import { dec, moneyString } from '@radcore/lib-common';
@@ -9,26 +11,30 @@ import type { Ctx, Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { freshDatabase } from './test-database.ts';
 
-const url = process.env['TEST_DATABASE_URL'];
-const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
+const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 const CLERK: Principal = { kind: 'user', userId: randomUUID(), permissions: ['payments:write'] };
 const INVOICES = 't_ageing_invoices';
 const BILLS = 't_ageing_bills';
 const m = (s: string) => moneyString().parse(s);
 
-it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
-  expect.fail('TEST_DATABASE_URL is not set: in CI the ageing tests must run, not skip');
+it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
+  expect.fail('TEST_DATABASE_ADMIN_URL is not set: in CI the ageing tests must run, not skip');
 });
 
-describe.skipIf(!url || !superUrl)('the ageing', { timeout: 60_000 }, () => {
-  const pool = new pg.Pool({ connectionString: url, max: 3 });
-  const su = new pg.Pool({ connectionString: superUrl, max: 1 });
-  const db = createDatabase(pool);
-  const run = <R>(fn: (ctx: Ctx) => Promise<R>) => runInTransaction(db, { readOnly: false, isolation: 'read committed' }, CLERK, randomUUID(), fn);
-  const read = <R>(fn: (ctx: Ctx) => Promise<R>) => runInTransaction(db, { readOnly: true, isolation: 'repeatable read' }, CLERK, randomUUID(), fn);
+describe.skipIf(!adminUrl)('the ageing', { timeout: 120_000 }, () => {
+  // The file's own database (RC-222: no shared `let` but this one, set once in beforeAll), as delivered-left's.
+  const own: { pool?: pg.Pool; su?: pg.Pool; db?: ReturnType<typeof createDatabase>; drop?: () => Promise<void> } = {};
+  const made = <T>(x: T | undefined): T => {
+    if (x === undefined) throw new Error('The database is made in beforeAll');
+    return x;
+  };
+  const su = () => made(own.su);
+  const run = <R>(fn: (ctx: Ctx) => Promise<R>) => runInTransaction(made(own.db), { readOnly: false, isolation: 'read committed' }, CLERK, randomUUID(), fn);
+  const read = <R>(fn: (ctx: Ctx) => Promise<R>) => runInTransaction(made(own.db), { readOnly: true, isolation: 'repeatable read' }, CLERK, randomUUID(), fn);
   async function owner<T extends pg.QueryResultRow>(text: string, values: unknown[] = [], role?: string): Promise<T[]> {
-    const c = await su.connect();
+    const c = await su().connect();
     try {
       await c.query('begin');
       await c.query("set local app.principal = 'system:test'");
@@ -43,7 +49,7 @@ describe.skipIf(!url || !superUrl)('the ageing', { timeout: 60_000 }, () => {
       c.release();
     }
   }
-  const bank = async () => (await su.query<{ id: string }>("select id from radcore.accounts where system_key = 'bank'")).rows[0]?.id ?? '';
+  const bank = async () => (await su().query<{ id: string }>("select id from radcore.accounts where system_key = 'bank'")).rows[0]?.id ?? '';
   /** An invoice of `total` to the party, dated `on`: its fixture row, and its entry, Dr Debtors, Cr Sales. */
   const invoice = async (partyId: string, on: string, total: string) => {
     const [row] = await owner<{ id: string }>(`insert into radcore.${INVOICES} (party_id, status, total, business_date) values ($1, 'posted', $2, $3)
@@ -57,6 +63,13 @@ describe.skipIf(!url || !superUrl)('the ageing', { timeout: 60_000 }, () => {
     (await run(async (ctx) => recordPayment(ctx, { kind: 'receipt', partyId, businessDate: on, amount: m(amount), accountId: await bank() }))).id;
 
   beforeAll(async () => {
+    const fresh = await freshDatabase(adminUrl ?? '');
+    own.pool = new pg.Pool({ connectionString: fresh.appUrl, max: 3 });
+    own.su = new pg.Pool({ connectionString: fresh.superUrl, max: 1 });
+    // The forced drop ends any connection still open (57P01), which is ours to expect; anything else is still thrown.
+    for (const p of [own.pool, own.su]) p.on('error', (e: Error & { code?: string }) => { if (e.code !== '57P01') throw e; });
+    own.db = createDatabase(own.pool);
+    own.drop = fresh.drop;
     await run((ctx) => openFinancialYear(ctx, '2026-04-10'));
     await owner(`create table radcore.${INVOICES} (id uuid primary key default gen_random_uuid(), party_id uuid not null, status text not null,
       total numeric(18,2) not null, business_date date not null,
@@ -77,25 +90,12 @@ describe.skipIf(!url || !superUrl)('the ageing', { timeout: 60_000 }, () => {
     await owner(`create trigger guard_applied_cancel before update of status on radcore.${BILLS}
       for each row execute function radcore.guard_applied_cancel()`);
     await owner(`insert into radcore.allocatable_documents (document_table, side, kind) values ('${BILLS}', 'payable', 'charge')`);
-  });
+  }, 120_000);
   afterAll(async () => {
-    const c = await su.connect();
-    try {
-      await c.query('begin');
-      await c.query('set local session_replication_role = replica');
-      for (const table of [INVOICES, BILLS]) {
-        await c.query('delete from radcore.payment_allocations where document_table = $1', [table]);
-        await c.query("update radcore.journal_entries set source_table = 'journal_entries', source_id = id where source_table = $1", [table]);
-        await c.query('delete from radcore.allocatable_documents where document_table = $1', [table]);
-        await c.query(`drop table radcore.${table}`);
-      }
-      await c.query('commit');
-    } finally {
-      c.release();
-    }
-    await pool.end();
-    await su.end();
-  });
+    await own.pool?.end();
+    await own.su?.end();
+    await own.drop?.();
+  }, 120_000);
 
   it('splits a party’s open bills by days past due, with an unapplied receipt not on a bill, and totals that add up', async () => {
     const [p] = await owner<{ id: string }>(`insert into radcore.parties (name, customer, state_code, credit_days) values ($1, true, '27', 0)
