@@ -4,10 +4,11 @@
 // and its cash is free again. In a database of its own: it marks returns filed, which every other file's postings meet.
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  addExpense, addExpenseCategory, addParty, askToUndoFiling, gstBooksProblems, cancelGstPaymentNow, filingUndoSpec, journalEntryById, journalPage, markFiling, openFinancialYear, payGst, postExpenseNow,
+  addAdjustment, addExpense, addExpenseCategory, addParty, askToUndoFiling, cancelGstPaymentNow, gstAdjustmentsOf, gstBooksProblems, postEntry, removeAdjustment,
+  reverseEntry, filingUndoSpec, journalEntryById, journalPage, markFiling, openFinancialYear, payGst, postExpenseNow,
 } from '@radcore/lib-accounts';
-import { askFilingUndo, cancelGstPayment, createExpense, markGstFiling, recordGstPayment } from '@radcore/lib-accounts/contract';
-import { percentString } from '@radcore/lib-common';
+import { addGstAdjustment, askFilingUndo, cancelGstPayment, listGstAdjustments, createExpense, markGstFiling, recordGstPayment } from '@radcore/lib-accounts/contract';
+import { percentString, type Money } from '@radcore/lib-common';
 import { gstr3bOf, putGstRate, putRcmRule } from '@radcore/lib-gst';
 import { getGstr3b } from '@radcore/lib-gst/contract';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -21,6 +22,7 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code
   : (e as { cause?: { constraint?: string } }).cause?.constraint ?? String(e)));
 const SAC = '99679100';
+const m = (x: string) => x as Money;
 const cpin = () => String(randomBytes(8).readBigUInt64BE() % 10n ** 14n).padStart(14, '0');
 
 it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
@@ -82,6 +84,12 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
         lines: [{ categoryId, accountId: account, description: null, taxable: '10000', gstRate: '5', cgst: '0', sgst: '0', igst: '0', sac: SAC }] }));
       await postExpenseNow(ctx, { id });
     });
+    // auditor-2 on #522: an October sale (Output CGST and SGST 90.00 each) cancelled on 3 November, before October is
+    // filed, is in no 3B, while its entry stays in October and its mirror in November.
+    const sold = await run(async (ctx) => postEntry(ctx, { kind: 'invoice', businessDate: '2025-10-20', source: { table: 'invoices', id: randomUUID() },
+      lines: [{ account: { system: 'cash' }, debit: m('1180') }, { account: { system: 'sales' }, credit: m('1000') },
+        { account: { system: 'output_cgst' }, credit: m('90') }, { account: { system: 'output_sgst' }, credit: m('90') }] }));
+    await run((ctx) => reverseEntry(ctx, { entryId: sold.id, businessDate: '2025-11-03', reason: 'Raised in error' }));
   }, 120_000);
   afterAll(async () => {
     vi.useRealTimers();
@@ -114,6 +122,23 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
     const november = getGstr3b.output.parse(await run((ctx) => gstr3bOf(ctx, { month: '2025-11' })));
     expect([november.t61.creditAvailable, november.t61.carried]).toEqual([{ igst: '0.00', cgst: '250.00', sgst: '250.00', cess: '0.00' },
       { igst: '0.00', cgst: '250.00', sgst: '250.00', cess: '0.00' }]);
+    // RAD-155 PR 3b (ADR-010 §6): November's 4(B)(2) and 4(D)(1), entered with a reason; October's 3B is filed, so none there.
+    const adjust = (month: string, kind: 'reversal' | 'reclaim', cgst: string) => run((ctx) => addAdjustment(ctx, addGstAdjustment.input.parse({ month,
+      kind, igst: '0', cgst, sgst: '0', cess: '0', reason: 'Rule 37: unpaid for 180 days' })));
+    expect(await code(adjust('2025-10', 'reversal', '10'))).toBe('already_filed');
+    // A reclaim claims back only what a filed month reversed (auditor-2 on #518): none yet, so none; then October's 40.00
+    // (as if entered before it was filed) lets 15.00 back, and not 30.00 more.
+    expect(await code(adjust('2025-11', 'reclaim', '15'))).toBe('reclaim_exceeds_reversed');
+    await su().query(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.gst_adjustments (month, kind, igst, cgst, sgst, cess, reason) select '2025-10-01', 'reversal', 0, 40, 0, 0, 'Rule 37' from p`);
+    const { id: reversal } = await adjust('2025-11', 'reversal', '40');
+    await adjust('2025-11', 'reclaim', '15');
+    expect(await code(adjust('2025-11', 'reclaim', '30'))).toBe('reclaim_exceeds_reversed');
+    const adjusted = getGstr3b.output.parse(await run((ctx) => gstr3bOf(ctx, { month: '2025-11' })));
+    expect([adjusted.t4.b2.cgst, adjusted.t4.d1.cgst, adjusted.t61.creditAvailable.cgst]).toEqual(['40.00', '15.00', '225.00']);
+    expect(await code(run((ctx) => removeAdjustment(ctx, { id: reversal })))).toBe('ok');
+    expect(listGstAdjustments.output.parse(await run((ctx) => gstAdjustmentsOf(ctx, { month: '2025-11' }))).items.map((a) => [a.kind, a.cgst]))
+      .toEqual([['reclaim', '15.00']]);
 
     // RAD-164 PR 3 (ADR-010 §13): the payment the settlement used can't be cancelled (the ledger would go below 0); one
     // it didn't use is mirrored, Dr Bank, Cr GST Cash Ledger, and only once.

@@ -49,10 +49,12 @@ type Props<T, K extends string> = {
   onSortChange?: (sort: Sort<K>) => void;
   /** Shown when the list has no rows. */
   empty?: string;
+  /** What "N shown" counts when it isn't the rows: the records a page holds, where one makes several rows. */
+  count?: number;
 };
 
 export function DataTable<T extends RowData, K extends string = string>(
-  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty') }: Props<T, K>,
+  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length }: Props<T, K>,
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
@@ -121,7 +123,7 @@ export function DataTable<T extends RowData, K extends string = string>(
         </div>
       )}
       <div className="kit-table-foot">
-        <p role="status">{list.items.length === 0 ? '' : t('kit.table.shown', { count: String(list.items.length) })}</p>
+        <p role="status">{list.items.length === 0 ? '' : t('kit.table.shown', { count: String(count) })}</p>
         {/* aria-disabled while a page loads, not disabled: a disabled button drops focus to the body (e2e-2 on #468). */}
         {list.hasNextPage ? (
           <button type="button" className="kit-button" onClick={() => { if (!list.isFetchingNextPage) list.fetchNextPage(); }}

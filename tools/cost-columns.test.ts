@@ -49,6 +49,8 @@ const NOT_COSTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   tds_deposits: { amount: 'TDS paid by a challan (payments:write)' },
   gst_payments: { igst: 'GST paid into the portal (payments:write)', cgst: 'GST paid into the portal (payments:write)',
     sgst: 'GST paid into the portal (payments:write)', cess: 'GST paid into the portal (payments:write)', amount: 'GST paid into the portal (payments:write)' },
+  gst_adjustments: { igst: '3B credit reversed or reclaimed (gst:file)', cgst: '3B credit reversed or reclaimed (gst:file)',
+    sgst: '3B credit reversed or reclaimed (gst:file)', cess: '3B credit reversed or reclaimed (gst:file)' },
   payment_tds: { expected: 'the TDS typed as a check on a payment (payments:write)' },
   tds_deductions: { base: 'a booking’s TDS base (tds:read)', rate: 'a tax rate', amount: 'TDS deducted (tds:read)' },
   tds_rates: { rate: 'a tax rate', rate_no_pan: 'a tax rate', single_limit: 'a limit in the law (tds:read)', yearly_limit: 'a limit in the law (tds:read)' },

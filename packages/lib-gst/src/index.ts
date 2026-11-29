@@ -11,7 +11,9 @@ export { isReverseCharge, type RcmParty, type RcmRule } from './rules/reverse-ch
 export { listRcmRulesAll, putRcmRule, rcmRulesOn } from './services/rcm-rules.ts';
 // GSTR-1's settings (RAD-154, ADR-010 §3).
 export { isUqc, UQC_CODES } from './rules/uqc.ts';
-export { AMENDMENT_LAST_DAY, B2CL_LIMIT, gstr1Of, gstr3bOf, HSN_DIGITS } from './services/returns.ts';
+export { buildGstr1, type OutwardLine } from './rules/gstr1.ts';
+export { fileProblems, gstr1File } from './rules/gstr1-file.ts';
+export { AMENDMENT_LAST_DAY, B2CL_LIMIT, gstr1FileOf, gstr1Of, gstr3bOf, HSN_DIGITS, timeBarredCredit, unpaidCreditOf } from './services/returns.ts';
 export { hsnSummaryReport } from './services/hsn-summary.ts';
 
 // This library's settings, for apps/api's catalogue (RAD-132, ADR-001 §8c).

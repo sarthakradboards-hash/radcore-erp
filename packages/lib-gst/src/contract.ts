@@ -128,6 +128,16 @@ export const getGstr1 = defineContract({
   }),
 });
 
+/** GET /gst/returns/gstr1/file (gst:returns): the month's GSTR-1 as GSTN's portal file (v5.0 "Save GSTR1 data" JSON),
+ * to save as `fileName` and upload. Refused before any file is built when a GSTIN's check digit, a place of supply, a
+ * unit (UQC) or Table 13's ranges are wrong (ADR-010 §10), every problem named in `issues`. */
+export const getGstr1File = defineContract({
+  method: 'GET', path: '/gst/returns/gstr1/file', auth: 'session', perm: 'gst:returns', tx: snapshot,
+  input: z.object({ month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/, 'A month is YYYY-MM') }),
+  output: z.object({ fileName: z.string(), file: z.record(z.string(), z.unknown()) }),
+  errors: ['gstin_check_digit', 'uqc_unknown', 'state_code', 'doc_ranges', 'company_profile_incomplete'],
+});
+
 // GSTR-3B (M5-06, RAD-155; ADR-010 §6, §7). A month's boxes from its outward and inward lines, and 6.1's set-off.
 const heads = z.object({ igst: signed(), cgst: signed(), sgst: signed(), cess: signed() });
 const byHead = z.object({ igst: heads, cgst: heads, sgst: heads, cess: heads });
@@ -145,4 +155,14 @@ export const getGstr3b = defineContract({
     t5: z.object({ inter: signed(), intra: signed() }),
     t61: z.object({ liability: heads, reverseCharge: heads, creditAvailable: heads, paid: byHead, cash: heads, carried: heads }),
   }),
+});
+
+/** GET /gst/returns/gstr3b/unpaid (gst:returns): bills and expenses whose input credit was claimed and that are still
+ * unpaid 180 days on from their date, as at `asAt` (ADR-010 §10): the CA's monthly Rule 37 check. A reversal of one is
+ * a 4(B)(2) adjustment. */
+export const listUnpaidCredit = defineContract({
+  method: 'GET', path: '/gst/returns/gstr3b/unpaid', auth: 'session', perm: 'gst:returns', tx: read,
+  input: z.object({ asAt: dateString() }),
+  output: z.object({ items: z.array(z.object({ documentTable: z.enum(['purchase_bills', 'expenses']), documentId: idString(), number: z.string().nullable(),
+    businessDate: dateString(), partyId: idString(), partyName: z.string(), unpaid: signed(), credit: signed(), days: z.number().int() })) }),
 });

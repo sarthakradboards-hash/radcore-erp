@@ -335,7 +335,9 @@ cancellations, for the books check (§7), answering only sums (RAD-95). The nint
 line, net of cancellations, for the books check (§7), answering only sums (RAD-95). The tenth is lib-accounts
 `services/expense-cash.ts` (RAD-152): sums every posted cash payment and cash expense to one supplier on one business
 date, whoever entered them, for the day's cash-payment limit (ADR-007 §8, ADR-009 §3). It answers one sum and returns
-no rows.
+no rows. The eleventh is lib-sales' `services/gdni.ts`, which sums every posted delivery, invoice and delivery-return
+line's Goods Delivered Not Invoiced money by delivery line, net of cancellations, for the books check (§7), answering
+only sums (RAD-95, RAD-160).
 
 **Nobody gives themselves more power (RAD-36, M1-18, RC-033).** The matrix and a person's role are changed only
 under these rules, each refused by name:

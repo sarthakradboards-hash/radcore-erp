@@ -40,6 +40,10 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/reports/trial-balance', label: 'reports.nav.trial', perm: 'reports:read' },
   { href: '/accounts/reports/profit-and-loss', label: 'reports.nav.pl', perm: 'reports:read' },
   { href: '/accounts/reports/balance-sheet', label: 'reports.nav.bs', perm: 'reports:read' },
+  { href: '/accounts/reports/cash-book', label: 'reports.nav.cash', perm: 'reports:read', also: 'money_accounts:read' },
+  { href: '/accounts/reports/stock-valuation', label: 'reports.nav.valuation', perm: 'reports:read' },
+  { href: '/accounts/reports/profit', label: 'reports.nav.profit', perm: 'reports:read' },
+  { href: '/accounts/reports/hsn-summary', label: 'reports.nav.hsn', perm: 'reports:read' },
   { href: '/accounts/reports/ledger', label: 'reports.nav.ledger', perm: 'reports:read', also: 'journal:read' },
   { href: '/accounts/reports/party-ledger', label: 'reports.nav.party', perm: 'reports:read', also: 'parties:read' },
   { href: '/accounts/reports/day-book', label: 'reports.nav.day', perm: 'reports:read' },
@@ -58,6 +62,8 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/period/approvals', label: 'books.nav.unlocks', perm: 'books:unlock' },
   { href: '/accounts/expense-categories', label: 'books.nav.expenseCategories', perm: 'journal:read', also: 'expenses:read' },
   { href: '/accounts/gst/gstr1', label: 'gst.nav.gstr1', perm: 'gst:returns' },
+  { href: '/accounts/gst/filings', label: 'gst.fil.nav', perm: 'gst:returns' },
+  { href: '/accounts/gst/filings/approvals', label: 'gst.fil.navApprovals', perm: 'books:unlock' },
   { href: '/accounts/gst/gstr3b', label: 'gst.nav.gstr3b', perm: 'gst:returns' },
 ] as const satisfies readonly NavPage[];
 
