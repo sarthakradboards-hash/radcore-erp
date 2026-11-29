@@ -3,7 +3,8 @@
 // an empty place holds no value and its batches add up to its quantity. Goods Received Not Billed and Job Work Charges
 // to be Billed: each receipt or job-work line's open amount lies between 0 and what it accrued, and they add up to the
 // books (lib-service reads them, ADR-001 §3). Healthy books answer no problems.
-// shortcut: §7's GDNI and party comparisons, and serialised units, join as their documents and `units` land.
+// Goods Delivered Not Invoiced the same way, by delivery line (RAD-95, folded into RAD-160).
+// shortcut: §7's party comparisons, and serialised units, join as their documents and `units` land.
 import { dec, roundMoney } from '@radcore/lib-common';
 import type { BooksCheck } from '../contract.ts';
 
@@ -22,6 +23,9 @@ export type BooksFigures = {
   /** Goods Received Not Billed as at the date: the account's balance (credits less debits), and each posted receipt
    * line's accrual and what's left of it once bills and unbilled returns have cleared theirs. */
   readonly grni: { readonly books: string; readonly lines: readonly (OpenLine & { readonly receiptLineId: string })[] };
+  /** Goods Delivered Not Invoiced as at the date, the same way: the account's balance (debits less credits, an asset),
+   * and each posted delivery line's value and what's left of it once invoices and delivery returns have moved theirs. */
+  readonly gdni: { readonly books: string; readonly lines: readonly (OpenLine & { readonly deliveryLineId: string })[] };
   /** Job Work Charges to be Billed as at the date, the same way: each posted job-work receipt line's charge and what's
    * left of it once bills have cleared theirs (RAD-95, after RAD-142's bills). */
   readonly jwcb: { readonly books: string; readonly lines: readonly (OpenLine & { readonly jobWorkLineId: string })[] };
@@ -68,6 +72,8 @@ export function booksProblems(f: BooksFigures): BooksProblem[] {
   }
   problems.push(...openAccruals(f.grni.books, f.grni.lines.map((l) => ({ ...l, name: `Receipt line ${l.receiptLineId}` })),
     { check: 'grni', account: 'Goods Received Not Billed', clearedBy: 'bills and returns', lines: 'receipt lines' }));
+  problems.push(...openAccruals(f.gdni.books, f.gdni.lines.map((l) => ({ ...l, name: `Delivery line ${l.deliveryLineId}` })),
+    { check: 'gdni', account: 'Goods Delivered Not Invoiced', clearedBy: 'invoices and returns', lines: 'delivery lines' }));
   problems.push(...openAccruals(f.jwcb.books, f.jwcb.lines.map((l) => ({ ...l, name: `Job-work receipt line ${l.jobWorkLineId}` })),
     { check: 'jwcb', account: 'Job Work Charges to be Billed', clearedBy: 'bills', lines: 'job-work lines' }));
   if (!dec(f.tds.books).eq(dec(f.tds.open))) {
@@ -80,7 +86,7 @@ export function booksProblems(f: BooksFigures): BooksProblem[] {
 /** An accrual account against its documents (ADR-006 §7): each line's open amount between 0 and what it accrued, and
  * the lines' total equal to the books. The journal holds the account only in total, so that's the honest reading. */
 function openAccruals(books: string, lines: readonly (OpenLine & { name: string })[],
-  o: { check: 'grni' | 'jwcb'; account: string; clearedBy: string; lines: string }): BooksProblem[] {
+  o: { check: 'grni' | 'gdni' | 'jwcb'; account: string; clearedBy: string; lines: string }): BooksProblem[] {
   const out: BooksProblem[] = [];
   let open = dec('0');
   for (const l of lines) {
