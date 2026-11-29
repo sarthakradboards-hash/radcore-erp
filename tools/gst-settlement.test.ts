@@ -1,14 +1,15 @@
 // RAD-164 PR 2 (M5-07; ADR-010 §4, §8; F31) on PostgreSQL 16: marking 3B filed settles it in the same save, from its
 // 6.1: an October freight bill under reverse charge (RCM CGST and SGST 250.00) can't be filed until the GST Cash Ledger
 // holds 500.00 (cash_ledger_short); then F31's settlement posts, dated the filing day; undoing the filing reverses it,
-// and its cash is free again. In a database of its own: it marks returns filed, which every other file's postings meet.
+// and its cash is free again; and section 16(4)'s time-barred credit refuses a 3B until 4(B)(2) reverses it. In a database
+// of its own: it marks returns filed, which every other file's postings meet.
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   addAdjustment, addExpense, addExpenseCategory, addParty, askToUndoFiling, cancelGstPaymentNow, gstAdjustmentsOf, gstBooksProblems, postEntry, removeAdjustment,
   reverseEntry, filingUndoSpec, journalEntryById, journalPage, markFiling, openFinancialYear, payGst, postExpenseNow,
 } from '@radcore/lib-accounts';
 import { addGstAdjustment, askFilingUndo, cancelGstPayment, listGstAdjustments, createExpense, markGstFiling, recordGstPayment } from '@radcore/lib-accounts/contract';
-import { percentString, type Money } from '@radcore/lib-common';
+import { gstinCheckChar, percentString, type Money } from '@radcore/lib-common';
 import { gstr3bOf, putGstRate, putRcmRule } from '@radcore/lib-gst';
 import { getGstr3b } from '@radcore/lib-gst/contract';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -30,7 +31,7 @@ it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
 });
 
 describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
-  const own: { pool?: pg.Pool; su?: pg.Pool; db?: ReturnType<typeof createDatabase>; drop?: () => Promise<void> } = {};
+  const own: { pool?: pg.Pool; su?: pg.Pool; db?: ReturnType<typeof createDatabase>; drop?: () => Promise<void>; freight?: { account: string; categoryId: string } } = {};
   const made = <T>(x: T | undefined): T => {
     if (x === undefined) throw new Error('The database is made in beforeAll');
     return x;
@@ -83,6 +84,7 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
         supplierInvoiceDate: '2025-10-08', supplierGstin: null, payFromAccountId: null, statedTotal: '10000', fileId: file, notes: null,
         lines: [{ categoryId, accountId: account, description: null, taxable: '10000', gstRate: '5', cgst: '0', sgst: '0', igst: '0', sac: SAC }] }));
       await postExpenseNow(ctx, { id });
+      own.freight = { account, categoryId };
     });
     // auditor-2 on #522: an October sale (Output CGST and SGST 90.00 each) cancelled on 3 November, before October is
     // filed, is in no 3B, while its entry stays in October and its mirror in November.
@@ -167,5 +169,32 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
     await su().query(`with p as (select set_config('app.principal', 'system:test', true))
       update radcore.gst_filings set snapshot = jsonb_set(snapshot, '{gstr3b,t31,d,cgst}', '"260.00"') where id = $1 and exists (select from p)`, [filing]);
     expect((await run((ctx) => gstBooksProblems(ctx))).map((p) => p.message)).toEqual(['3B for 2025-10, 3.1(d) CGST: the return says 260.00, the books 250.00']);
+
+    // auditor-2 on #528 (ADR-010 §10, section 16(4)): October's 3B, undone and filed again on 5 December, is refused
+    // while it claims credit on a March 2025 invoice (FY 2024-25, whose limit is 30 November 2025) booked in October (an
+    // expense booked after October claims none at posting), until 4(B)(2) reverses it: 90.00 CGST and SGST, less the
+    // 40.00 CGST October already reverses.
+    vi.setSystemTime(new Date('2025-12-06T06:00:00Z'));
+    const undo = await run((ctx) => askToUndoFiling(ctx, askFilingUndo.input.parse({ id: filing, reason: 'Filed again, later' })));
+    await as(approver)((ctx) => decideApproval(ctx, filingUndoSpec, undo.id, { decision: 'approve', versionHash: undo.versionHash }));
+    const { account, categoryId } = made(own.freight);
+    const first14 = '27AABCS1234A1Z';
+    const bill = (await owner(`insert into radcore.files (kind, store_key, filename, content_type, size, status)
+      select 'expense_bill', $1, 'bill.pdf', 'application/pdf', 2048, 'ready' from p returning id`, [`expense_bill/${randomUUID()}`])).rows[0]?.id as string;
+    await run(async (ctx) => {
+      const supplierGstin = `${first14}${gstinCheckChar(first14)}`;
+      const { id: supplierId } = await addParty(ctx, { name: 'Repairer', kinds: ['supplier'], gstin: supplierGstin, pan: null, composition: false,
+        stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
+      const { id } = await addExpense(ctx, createExpense.input.parse({ businessDate: '2025-10-25', supplierId, supplierInvoiceNumber: 'R/77',
+        supplierInvoiceDate: '2025-03-20', supplierGstin, payFromAccountId: null, statedTotal: '1180', fileId: bill, notes: null,
+        lines: [{ categoryId, accountId: account, description: null, taxable: '1000', gstRate: '18', cgst: '90', sgst: '90', igst: '0' }] }));
+      await postExpenseNow(ctx, { id });
+    });
+    const late = () => code(run((ctx) => markFiling(ctx, markGstFiling.input.parse({ return: 'gstr3b', month: '2025-10', arn: 'AA2510250000002',
+      filedOn: '2025-12-05' }))));
+    expect(await late()).toBe('credit_time_barred');
+    await run((ctx) => addAdjustment(ctx, addGstAdjustment.input.parse({ month: '2025-10', kind: 'reversal', igst: '0', cgst: '50', sgst: '90', cess: '0',
+      reason: 'Section 16(4): last year’s invoice' })));
+    expect(await late()).toBe('ok');
   });
 });
