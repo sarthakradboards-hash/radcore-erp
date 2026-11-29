@@ -3,6 +3,8 @@
 .kit-form > .kit-button { justify-self: start; }
 
 .kit-form-alert:empty { display: none; }
+/* A refusal under the button that asked, outside a form’s own grid, stands clear of it and of what follows. */
+.kit-button + .kit-form-alert { margin-block: var(--space-3); }
 .kit-form-alert {
   margin: 0;
   padding: var(--space-3);

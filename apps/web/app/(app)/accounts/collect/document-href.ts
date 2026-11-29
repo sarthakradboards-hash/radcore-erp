@@ -2,7 +2,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 
 // The page of a document a statement entry or an open bill comes from (RAD-126), for the documents the app has a page for.
 const PAGES = new Map([['invoices', '/sales/invoices'], ['credit_notes', '/sales/credit-notes'], ['deliveries', '/sales/deliveries'],
-  ['delivery_returns', '/sales/delivery-returns'], ['purchase_bills', '/purchases/bills']]);
+  ['delivery_returns', '/sales/delivery-returns'], ['purchase_bills', '/purchases/bills'], ['expenses', '/accounts/expenses']]);
 
 export const documentHref = (table: string, id: string): string | null => {
   const page = PAGES.get(table);
