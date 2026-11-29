@@ -3,7 +3,7 @@
 // sales, the cost of the goods sold and the difference. Cost and profit are cost(), masked without cost:read. Every
 // figure, the totals too, is the server's.
 import { dateString, financialYear, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
-import { profitByBillContract, profitByCustomerContract } from '@radcore/lib-accounts/contract';
+import { profitByBillContract, profitByBillExport, profitByCustomerContract, profitByCustomerExport } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import { z } from 'zod';
@@ -13,6 +13,7 @@ import { useApiList } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ChoiceButtons } from '../../../admin/shared.tsx';
 import { Value } from '../../../stock/shared.tsx';
+import { ExportButton } from '../export-button.tsx';
 import { DatesForm, ReportPage, useAskedDates } from '../report-frame.tsx';
 
 const asked = z.object({ from: dateString(), to: dateString() })
@@ -54,6 +55,7 @@ function ByBill({ dates }: { dates: Dates }) {
   ];
   return (
     <>
+      {list.pages[0] === undefined ? null : <ExportButton contract={profitByBillExport} filter={dates} />}
       <Totals x={(list.pages[0] as Bills | undefined)?.totals} />
       <DataTable caption={t('reports.profit.byBill')} columns={columns} rowKey={(r) => `${r.source.table}:${r.source.id}`} list={list}
         empty={t('reports.none')} />
@@ -69,6 +71,7 @@ function ByCustomer({ dates }: { dates: Dates }) {
   ];
   return (
     <>
+      {list.pages[0] === undefined ? null : <ExportButton contract={profitByCustomerExport} filter={dates} />}
       <Totals x={(list.pages[0] as Customers | undefined)?.totals} />
       <DataTable caption={t('reports.profit.byCustomer')} columns={columns} rowKey={(r) => r.partyId} list={list} empty={t('reports.none')} />
     </>
