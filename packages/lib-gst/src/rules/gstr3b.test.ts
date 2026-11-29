@@ -84,13 +84,15 @@ describe('buildGstr3b', () => {
       heads('0', '70', '105')]);
   });
 
-  // e2e-2 on RAD-169 (D-08's strict reading): a month whose 4(B)(2) of 25.00 CGST and SGST meets no credit owes it in
-  // cash, head by head, and carries nothing.
-  it('pays a reversal beyond the credit in cash, by head, and carries none', () => {
-    const g = buildGstr3b([], [], { broughtForward: nil, reversed: heads('0', '25', '25') });
-    expect([g.t61.creditAvailable, g.t61.cash, g.t61.carried]).toEqual([heads('0', '-25', '-25'), heads('0', '25', '25'), nil]);
-    // IGST credit never pays a CGST shortfall: it carries forward whole.
-    const mixed = buildGstr3b([], [], { broughtForward: heads('100', '0', '0'), reversed: heads('0', '25', '0') });
-    expect([mixed.t61.cash, mixed.t61.carried]).toEqual([heads('0', '25', '0'), heads('100', '0', '0')]);
+  // e2e-2 on RAD-169 (the architect on RAD-155, GSTN's 3B advisory of December 2020, para 9): where 4(C) plus 4(D)(1)
+  // is below 0, its size is added to that head's tax payable and the credit is the brought-forward alone, which any
+  // head may use in §7's order; nothing negative is carried.
+  it('adds a reversal beyond the month’s credit to the tax payable: in cash with none brought forward, by credit with some', () => {
+    const none = buildGstr3b([], [], { broughtForward: nil, reversed: heads('0', '25', '25') });
+    expect([none.t61.liability, none.t61.creditAvailable, none.t61.cash, none.t61.carried]).toEqual([heads('0', '25', '25'), nil, heads('0', '25', '25'), nil]);
+    // 100.00 IGST brought forward pays both (IGST credit against CGST, then SGST) and 50.00 is carried.
+    const covered = buildGstr3b([], [], { broughtForward: heads('100', '0', '0'), reversed: heads('0', '25', '25') });
+    expect([covered.t61.liability, covered.t61.creditAvailable, covered.t61.paid.igst, covered.t61.cash, covered.t61.carried])
+      .toEqual([heads('0', '25', '25'), heads('100', '0', '0'), heads('0', '25', '25'), nil, heads('50', '0', '0')]);
   });
 });

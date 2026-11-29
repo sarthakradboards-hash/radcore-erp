@@ -32,14 +32,11 @@ const floor0 = (x: string): Decimal => (dec(x).isNegative() ? dec('0') : dec(x))
 const atLeast0 = (h: ByHead): ByHead => ({ igst: roundMoney(floor0(h.igst)), cgst: roundMoney(floor0(h.cgst)), sgst: roundMoney(floor0(h.sgst)),
   cess: roundMoney(floor0(h.cess)) });
 
-/** What a head's credit is short by: creditAvailable below 0, as a positive amount (0 otherwise). */
-export const shortfall = (credit: ByHead): ByHead => atLeast0({ igst: roundMoney(dec(credit.igst).negated()), cgst: roundMoney(dec(credit.cgst).negated()),
-  sgst: roundMoney(dec(credit.sgst).negated()), cess: roundMoney(dec(credit.cess).negated()) });
-const plusShortfall = (cash: ByHead, credit: ByHead): ByHead => {
-  const s = shortfall(credit);
-  return { igst: roundMoney(dec(cash.igst).plus(dec(s.igst))), cgst: roundMoney(dec(cash.cgst).plus(dec(s.cgst))), sgst: roundMoney(dec(cash.sgst).plus(dec(s.sgst))),
-    cess: roundMoney(dec(cash.cess).plus(dec(s.cess))) };
-};
+/** A head's 4(C) plus 4(D)(1) below 0, as a positive amount (0 otherwise): reversals beyond the month's own credit. */
+export const shortfall = (x: ByHead): ByHead => atLeast0({ igst: roundMoney(dec(x.igst).negated()), cgst: roundMoney(dec(x.cgst).negated()),
+  sgst: roundMoney(dec(x.sgst).negated()), cess: roundMoney(dec(x.cess).negated()) });
+const plusHeads = (x: ByHead, y: ByHead): ByHead => ({ igst: roundMoney(dec(x.igst).plus(dec(y.igst))), cgst: roundMoney(dec(x.cgst).plus(dec(y.cgst))),
+  sgst: roundMoney(dec(x.sgst).plus(dec(y.sgst))), cess: roundMoney(dec(x.cess).plus(dec(y.cess))) });
 
 const rcmOf = (l: InwardLine) => ({ cgst: l.rcmCgst ?? '0', sgst: l.rcmSgst ?? '0', igst: l.rcmIgst ?? '0' });
 const creditOf = (l: InwardLine) => ({ cgst: l.creditCgst ?? '0', sgst: l.creditSgst ?? '0', igst: l.creditIgst ?? '0' });
@@ -100,14 +97,14 @@ export function buildGstr3b(outward: readonly OutwardLine[], inward: readonly In
     return roundMoney(w.taxable);
   };
 
-  // The set-off's credit: 4(C), what was reclaimed (4(D)(1), credit reversed before and claimed again), and what earlier months carried.
-  const b = o.broughtForward;
-  const creditAvailable: ByHead = { igst: roundMoney(net.igst.plus(d1.igst).plus(dec(b.igst))), cgst: roundMoney(net.cgst.plus(d1.cgst).plus(dec(b.cgst))),
-    sgst: roundMoney(net.sgst.plus(d1.sgst).plus(dec(b.sgst))), cess: roundMoney(net.cess.plus(d1.cess).plus(dec(b.cess))) };
-  const t61 = setOff({ liability: atLeast0(heads(taxable)), reverseCharge: atLeast0(heads(reverseCharge)), credit: atLeast0(creditAvailable) });
-  // A head whose reversals outrun its credit (creditAvailable below 0) owes the rest in cash, on that head only, and
-  // carries nothing (D-08's strict reading; e2e-2 on RAD-169).
-  const cash = plusShortfall(t61.cash, creditAvailable);
+  // The set-off's credit, by head: 4(C) and what was reclaimed (4(D)(1), credit reversed before and claimed again), plus
+  // what earlier months carried. Where 4(C) plus 4(D)(1) is below 0, its size is added to that head's tax payable and
+  // the credit is the brought-forward alone; any head's credit may then pay it in §7's order, and nothing negative is
+  // carried (the architect on RAD-155, from GSTN's 3B advisory of December 2020, para 9; e2e-2 on RAD-169).
+  const own = heads(sum([net, d1]));
+  const short = shortfall(own);
+  const creditAvailable = plusHeads(atLeast0(own), o.broughtForward);
+  const t61 = setOff({ liability: plusHeads(atLeast0(heads(taxable)), short), reverseCharge: atLeast0(heads(reverseCharge)), credit: creditAvailable });
 
   return {
     t31: { a: tax(taxable), b: tax(zero()), c: tax(outOf(['nil', 'exempt'])), d: tax(reverseCharge), e: tax(outOf(['non_gst'])) },
@@ -115,6 +112,6 @@ export function buildGstr3b(outward: readonly OutwardLine[], inward: readonly In
       igst: roundMoney(w.igst) })),
     t4: { a2: heads(a2), a3: heads(a3), a5: heads(a5), b1: heads(b1), b2: heads(b2), c: heads(net), d1: heads(d1), d2: heads(d2) },
     t5: { inter: t5Value(false), intra: t5Value(true) },
-    t61: { liability: heads(taxable), reverseCharge: heads(reverseCharge), creditAvailable, ...t61, cash },
+    t61: { liability: plusHeads(heads(taxable), short), reverseCharge: heads(reverseCharge), creditAvailable, ...t61 },
   };
 }

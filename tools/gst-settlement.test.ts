@@ -137,7 +137,10 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
     await adjust('2025-11', 'reclaim', '15');
     expect(await code(adjust('2025-11', 'reclaim', '30'))).toBe('reclaim_exceeds_reversed');
     const adjusted = getGstr3b.output.parse(await run((ctx) => gstr3bOf(ctx, { month: '2025-11' })));
-    expect([adjusted.t4.b2.cgst, adjusted.t4.d1.cgst, adjusted.t61.creditAvailable.cgst]).toEqual(['40.00', '15.00', '225.00']);
+    // 4(C) plus 4(D)(1) is 15.00 less 40.00, below 0: its 25.00 is CGST payable, and the credit is the 250.00 brought
+    // forward (the architect on RAD-155).
+    expect([adjusted.t4.b2.cgst, adjusted.t4.d1.cgst, adjusted.t61.liability.cgst, adjusted.t61.creditAvailable.cgst])
+      .toEqual(['40.00', '15.00', '25.00', '250.00']);
     expect(await code(run((ctx) => removeAdjustment(ctx, { id: reversal })))).toBe('ok');
     expect(listGstAdjustments.output.parse(await run((ctx) => gstAdjustmentsOf(ctx, { month: '2025-11' }))).items.map((a) => [a.kind, a.cgst]))
       .toEqual([['reclaim', '15.00']]);
