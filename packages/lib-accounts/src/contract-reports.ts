@@ -2,6 +2,7 @@
 // reports:read. A report of several figures reads in one read-only REPEATABLE READ snapshot, as the books check does
 // (ADR-006 §7). Like every contract file it imports only zod and lib-common (D5).
 import { ACCOUNT_TYPES, cost, dateString, defineContract, ENTRY_KINDS, idString, listInput, listOf, moneyString } from '@radcore/lib-common';
+import { exportContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
 const snapshot = { readOnly: true, isolation: 'repeatable read' } as const;
@@ -13,11 +14,13 @@ const accountRow = {
   accountId: idString(), code: z.string().nullable(), name: z.string(), type: z.enum(ACCOUNT_TYPES), parentId: idString().nullable(),
 };
 
+const asAtFilter = z.object({ asAt: dateString().optional() });
+
 /** GET /reports/trial-balance (reports:read): every account with a balance as at `asAt` (today when left out), its
  * debits less credits shown on its side, and the two columns' totals, which are equal when the books balance. */
 export const trialBalanceContract = defineContract({
   method: 'GET', path: '/reports/trial-balance', auth: 'session', perm: 'reports:read', tx: snapshot,
-  input: z.object({ asAt: dateString().optional() }),
+  input: asAtFilter,
   output: z.object({
     asAt: dateString(),
     accounts: z.array(z.object({ ...accountRow, debit: moneyString(), credit: moneyString() })),
@@ -45,7 +48,7 @@ export const profitAndLossContract = defineContract({
  * equal liabilities, equity and that profit when the books balance. */
 export const balanceSheetContract = defineContract({
   method: 'GET', path: '/reports/balance-sheet', auth: 'session', perm: 'reports:read', tx: snapshot,
-  input: z.object({ asAt: dateString().optional() }),
+  input: asAtFilter,
   output: z.object({
     asAt: dateString(),
     assets: z.array(z.object({ ...accountRow, amount: signed() })),
@@ -59,6 +62,10 @@ export const balanceSheetContract = defineContract({
 const range = { from: dateString(), to: dateString() };
 const ordered = (r: { from: string; to: string }) => r.from <= r.to;
 const RANGE_ERROR = { error: 'The start date is after the end date', path: ['to'] };
+
+const accountRange = z.object({ accountId: idString(), ...range }).refine(ordered, RANGE_ERROR);
+const partyRange = z.object({ partyId: idString(), ...range }).refine(ordered, RANGE_ERROR);
+const dates = z.object(range).refine(ordered, RANGE_ERROR);
 
 /** A ledger line: the entry it's in, what posted it, and the balance after it, debits less credits. */
 const ledgerLine = z.object({
@@ -76,7 +83,7 @@ const ledgerOut = listOf(ledgerLine).extend({
  * so the second page opens at the first page's closing balance. */
 export const accountLedgerContract = defineContract({
   method: 'GET', path: '/reports/ledger', auth: 'session', perm: 'reports:read', tx: snapshot,
-  input: listInput(z.object({ accountId: idString(), ...range }).refine(ordered, RANGE_ERROR)),
+  input: listInput(accountRange),
   output: ledgerOut,
 });
 
@@ -84,7 +91,7 @@ export const accountLedgerContract = defineContract({
  * is owed to them), as the account ledger pages them. Positive balances are owed by the party. */
 export const partyLedgerContract = defineContract({
   method: 'GET', path: '/reports/party-ledger', auth: 'session', perm: 'reports:read', tx: snapshot,
-  input: listInput(z.object({ partyId: idString(), ...range }).refine(ordered, RANGE_ERROR)),
+  input: listInput(partyRange),
   output: ledgerOut,
 });
 
@@ -93,7 +100,7 @@ export const partyLedgerContract = defineContract({
  * it posts to. Any other account is `not_money_account`. */
 export const cashBookContract = defineContract({
   method: 'GET', path: '/reports/cash-book', auth: 'session', perm: 'reports:read', tx: snapshot,
-  input: listInput(z.object({ accountId: idString(), ...range }).refine(ordered, RANGE_ERROR)),
+  input: listInput(accountRange),
   output: ledgerOut.extend({ items: z.array(ledgerLine.extend({ otherSide: z.string() })) }),
   errors: ['not_money_account'],
 });
@@ -102,7 +109,7 @@ export const cashBookContract = defineContract({
  * entry, a page of entries at a time, and the range's debit and credit totals. */
 export const dayBookContract = defineContract({
   method: 'GET', path: '/reports/day-book', auth: 'session', perm: 'reports:read', tx: snapshot,
-  input: listInput(z.object(range).refine(ordered, RANGE_ERROR)),
+  input: listInput(dates),
   output: listOf(z.object({
     entryId: idString(), entryNumber: z.string(), kind: z.enum(ENTRY_KINDS), businessDate: dateString(),
     source: z.object({ table: z.string(), id: idString() }), reversesEntryId: idString().nullable(),
@@ -150,3 +157,27 @@ export const profitByCustomerContract = defineContract({
   input: listInput(z.object(range).refine(ordered, RANGE_ERROR)),
   output: listOf(z.object({ partyId: idString(), name: z.string(), ...earned })).extend({ totals: z.object(earned) }),
 });
+
+// Each statement's export (ADR-009 §13): POST /accounts/<report>/exports under reports:read, its filter the report's own
+// GET input (paging aside), run by lib-platform's export job in one REPEATABLE READ snapshot. The CSV keeps
+// csv-stringify's escape_formulas (ADR-002 Exports). Its columns, in order, are each row's keys.
+const LEDGER_COLUMNS = ['Date', 'Entry', 'Kind', 'Account', 'Party', 'Debit', 'Credit', 'Balance'] as const;
+/** POST /accounts/trial-balance/exports: each account's balance on its side, then the totals. */
+export const trialBalanceExport = exportContract('accounts.trial-balance', 'reports:read', asAtFilter,
+  ['Code', 'Account', 'Type', 'Debit', 'Credit']);
+/** POST /accounts/profit-and-loss/exports: the income, then the expenses, each with its total, then the profit. */
+export const profitAndLossExport = exportContract('accounts.profit-and-loss', 'reports:read', z.object(range).refine(ordered, RANGE_ERROR),
+  ['Section', 'Code', 'Account', 'Amount']);
+/** POST /accounts/balance-sheet/exports: the assets, liabilities and equity, each with its total, then the profit not
+ * yet closed. */
+export const balanceSheetExport = exportContract('accounts.balance-sheet', 'reports:read', asAtFilter, ['Section', 'Code', 'Account', 'Amount']);
+/** POST /accounts/ledger/exports: the opening balance, each line with the balance after it, then the closing balance. */
+export const accountLedgerExport = exportContract('accounts.ledger', 'reports:read', accountRange, LEDGER_COLUMNS);
+/** POST /accounts/party-ledger/exports: a party's ledger, as the account ledger's. */
+export const partyLedgerExport = exportContract('accounts.party-ledger', 'reports:read', partyRange, LEDGER_COLUMNS);
+/** POST /accounts/cash-book/exports: the cash or a bank book, as a ledger, each line with its entry's other side. */
+export const cashBookExport = exportContract('accounts.cash-book', 'reports:read', accountRange,
+  ['Date', 'Entry', 'Kind', 'Other side', 'Debit', 'Credit', 'Balance']);
+/** POST /accounts/day-book/exports: each entry's lines, a row each, then the range's totals. */
+export const dayBookExport = exportContract('accounts.day-book', 'reports:read', dates,
+  ['Date', 'Entry', 'Kind', 'Account', 'Party', 'Debit', 'Credit']);

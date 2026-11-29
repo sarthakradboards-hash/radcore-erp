@@ -39,6 +39,7 @@ export {
 } from './services/period-lock.ts';
 export { balanceSheet, profitAndLoss, trialBalanceReport } from './services/reports.ts';
 export { accountLedger, cashBook, dayBook, partyLedger } from './services/ledgers.ts';
+export { reportExports } from './services/report-exports.ts';
 export { ageing } from './services/ageing.ts';
 export { profitByBill, profitByCustomer } from './services/profit.ts';
 export { partyReceivable } from './services/receivables.ts';
