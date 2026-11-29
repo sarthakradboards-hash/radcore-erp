@@ -4,7 +4,7 @@
 // year's P&L is tools/period-lock.test.ts's, in its own database.
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  accountLedger, balanceSheet, dayBook, openFinancialYear, partyLedger, postEntry, postManualJournal, profitAndLoss, trialBalance, trialBalanceReport,
+  accountLedger, balanceSheet, cashBook, dayBook, openFinancialYear, partyLedger, postEntry, postManualJournal, profitAndLoss, trialBalance, trialBalanceReport,
   type JournalLine,
 } from '@radcore/lib-accounts';
 import { dec, type Money } from '@radcore/lib-common';
@@ -60,6 +60,20 @@ describe.skipIf(!url || !superUrl)('the accounts reports', { timeout: 60_000 }, 
     await opening('2026-12-05', [debtors('debit', '400.00'), cr(id('equity'), '400.00')]);
     const paid = await opening('2026-12-15', [dr(id('asset'), '150.00'), debtors('credit', '150.00')]);
     seeded.set('paid', paid.id);
+    // A bank account of its own under Bank: 500.00 of the sale banked on 10 Nov, and 300.00 from a second party on 20 Dec.
+    const { rows: [bank] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.accounts (name, type, parent_id) select $1, 'asset', a.id from radcore.accounts a, p where a.system_key = 'bank'
+      returning id`, [`Report bank ${tag()}`]);
+    seeded.set('bank', bank?.id ?? '');
+    const { rows: [payer] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.parties (name, customer, supplier, state_code) select $1, true, false, '27' from p returning id`, [`Report payer ${tag()}`]);
+    seeded.set('payer', payer?.id ?? '');
+    // Its own income account, outside `own`, so the statements' rows above keep their figures.
+    const { rows: [sales] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.accounts (name, type) select $1, 'income' from p returning id`, [`Report bank sales ${tag()}`]);
+    seeded.set('sales', sales?.id ?? '');
+    await post('2026-11-10', [dr(bank?.id ?? '', '500.00'), cr(sales?.id ?? '', '500.00')]);
+    await opening('2026-12-20', [dr(bank?.id ?? '', '300.00'), { account: { system: 'debtors' }, partyId: payer?.id ?? '', credit: m('300.00') }]);
   });
   afterAll(async () => {
     await pool.end();
@@ -131,5 +145,17 @@ describe.skipIf(!url || !superUrl)('the accounts reports', { timeout: 60_000 }, 
     expect(pages.flatMap((p) => p.items).every((e) => e.businessDate === '2026-12-15')).toBe(true);
     const totals = pages[0]?.totals;
     expect(totals?.debit).toBe(totals?.credit);
+  });
+
+  it('reads the cash and bank book as a ledger with each entry’s other side, for a money account only', async () => {
+    const r = await read((ctx) => cashBook(ctx, { filter: { accountId: seeded.get('bank') ?? '', from: '2026-11-01', to: '2026-12-31' }, limit: 10 }));
+    const payer = (await su.query<{ name: string }>('select name from radcore.parties where id = $1', [seeded.get('payer')])).rows[0]?.name;
+    const income = (await su.query<{ name: string }>('select name from radcore.accounts where id = $1', [seeded.get('sales')])).rows[0]?.name;
+    // The sale's other side is the income account; the party's receipt names the party, not Debtors.
+    expect(r.items.map((l) => [l.businessDate, l.debit, l.balance, l.otherSide])).toEqual([
+      ['2026-11-10', '500.00', '500.00', income], ['2026-12-20', '300.00', '800.00', payer]]);
+    expect([r.opening, r.closing, r.next]).toEqual(['0.00', '800.00', null]);
+    await expect(read((ctx) => cashBook(ctx, { filter: { accountId: id('asset'), from: '2026-11-01', to: '2026-12-31' }, limit: 10 })))
+      .rejects.toMatchObject({ code: 'not_money_account' });
   });
 });

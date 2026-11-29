@@ -58,7 +58,8 @@ export async function lockPeriod(ctx: Ctx): Promise<string | null> {
 // The entry kinds each return reports (ADR-009 §5): GSTR-1 the outward ones, 3B those and the inward ones. Keyed on the
 // entry, not its GST lines, since a 0% invoice or a composition supplier's bill carries none.
 const OUTWARD = new Set<string>(['invoice', 'credit_note']);
-const IN_3B = new Set<string>([...OUTWARD, 'purchase_bill', 'supplier_return', 'expense']);
+// A GST payment and a settlement too (ADR-010 §8): a later 3B filing locks them.
+const IN_3B = new Set<string>([...OUTWARD, 'purchase_bill', 'supplier_return', 'expense', 'gst_payment', 'gst_settlement']);
 
 /** `month_filed` for an entry a filed return reports, or a reversal of an outward one whose original GSTR-1 reported
  * (ADR-009 §5, CA-11): it's corrected with a credit note, not cancelled. The database's trigger refuses the same (RA010). */

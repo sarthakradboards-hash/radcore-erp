@@ -44,7 +44,7 @@ export function DepositForm({ sectionName }: { sectionName: (id: string) => stri
           setTimeout(() => { heading.current?.focus(); announce(t('books.tdsDeposit.done', { number })); }, 0);
         }}>
         <CheckboxesField name="deductionIds" label={t('books.tdsDeposit.deductions')} hint={t('books.tdsDeposit.deductions.hint')}
-          options={open.items.map((d) => ({ value: d.id, label: deductionLabel(d, sectionName(d.sectionId)) }))} />
+          options={open.items.map((d, i) => ({ value: d.id, label: deductionLabel(i + 1, d, sectionName(d.sectionId)) }))} />
         <ShowMore list={open} label={t('books.tdsDeposit.more')} whole={t('books.tdsDeposit.allShown')} />
         <Total deductions={open.items} />
         <TextField name="businessDate" label={t('books.tdsDeposit.date')} type="date" />

@@ -6,7 +6,7 @@ export {
 export { quantityFits } from './rules/quantity.ts';
 export { onHand, quantitiesAt, sellableOnHand } from './services/on-hand.ts';
 export { revaluesOf } from './services/revalues.ts';
-export { getUnitById, listPositions, listUnitsPage } from './services/stock-reads.ts';
+export { getUnitById, listPositions, listUnitsPage, stockValuation } from './services/stock-reads.ts';
 export { SELL_DAMAGED_UNITS } from './engine/units.ts';
 export { stockBooksFigures } from './services/books-check.ts';
 export { booksProblems } from './rules/books.ts';
