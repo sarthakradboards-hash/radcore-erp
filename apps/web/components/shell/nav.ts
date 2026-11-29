@@ -37,11 +37,15 @@ export const ADMIN_PAGES = [
 export const ACCOUNTS_PAGES = [
   { href: '/accounts/journal', label: 'books.nav.journal', perm: 'journal:read' },
   { href: '/accounts/chart', label: 'books.nav.chart', perm: 'journal:read' },
+  { href: '/accounts/reports/trial-balance', label: 'reports.nav.trial', perm: 'reports:read' },
+  { href: '/accounts/reports/profit-and-loss', label: 'reports.nav.pl', perm: 'reports:read' },
+  { href: '/accounts/reports/balance-sheet', label: 'reports.nav.bs', perm: 'reports:read' },
   { href: '/accounts/collect', label: 'books.nav.collect', perm: 'receivables:read' },
   { href: '/accounts/payments', label: 'books.nav.pay', perm: 'payments:read' },
   { href: '/accounts/bank', label: 'books.nav.bank', perm: 'bank:read', also: 'money_accounts:read' },
   { href: '/accounts/bank/reconciliation', label: 'books.nav.reconciliation', perm: 'bank:read', also: 'money_accounts:read' },
   { href: '/accounts/transfers', label: 'books.nav.transfers', perm: 'payments:read' },
+  { href: '/accounts/gst/payments', label: 'gst.pay.nav', perm: 'payments:read' },
   { href: '/accounts/expenses', label: 'books.nav.expenses', perm: 'expenses:read' },
   { href: '/accounts/expenses/approvals', label: 'books.nav.expenseApprovals', perm: 'payments:approve', also: 'expenses:read' },
   { href: '/accounts/tds', label: 'books.nav.tdsDeposits', perm: 'tds:read' },
@@ -50,6 +54,7 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/period/approvals', label: 'books.nav.unlocks', perm: 'books:unlock' },
   { href: '/accounts/expense-categories', label: 'books.nav.expenseCategories', perm: 'journal:read', also: 'expenses:read' },
   { href: '/accounts/gst/gstr1', label: 'gst.nav.gstr1', perm: 'gst:returns' },
+  { href: '/accounts/gst/gstr3b', label: 'gst.nav.gstr3b', perm: 'gst:returns' },
 ] as const satisfies readonly NavPage[];
 
 /** The sales area's pages (RAD-125): quotes first, as an order usually starts from one. */

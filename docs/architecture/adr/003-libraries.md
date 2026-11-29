@@ -102,6 +102,7 @@ exceptions in §5. All were checked on npm on 6 Nov 2026, and OSV showed no advi
 | Browser journeys | @playwright/test | 1.64.1 | Apache-2.0 | none (RC-150) |
 | Accessibility scan | @axe-core/playwright | 4.14.0 | MPL-2.0 (dev only, unmodified) | none |
 | Mutation testing | @stryker-mutator/core, @stryker-mutator/vitest-runner | 10.1.1, 10.1.1 | Apache-2.0 | a desk-check estimate only (RC-069) |
+| GSTR-1 file checked against GSTN's own JSON schema (ADR-010 §10, RC-059) | ajv | 8.20.0 | MIT | none (v1 sent the portal's offline tool's output unchecked) |
 
 **Tooling and checks**
 

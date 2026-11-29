@@ -7,7 +7,7 @@
 // module's checks. A commit runs every check again, since the data may have changed since the dry run, and writes only
 // when none fails: any failure commits nothing.
 import { createHash } from 'node:crypto';
-import { importRuns, platformTx } from '@radcore/db/platform';
+import { importRuns, platformTx, takeTurns } from '@radcore/db/platform';
 import { idString } from '@radcore/lib-common';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -32,6 +32,8 @@ export type ModuleImport = {
   readonly get: ImportContract['get'];
   /** The step that must be committed before this one runs (`import_step_order`). */
   readonly after?: string;
+  /** Committed once only (an opening balance): a second commit of any file is `import_committed`. */
+  readonly once?: boolean;
   /** Refuses before anything is read (an import closed after use): at the start, and again in the job. */
   readonly open?: (ctx: Ctx) => Promise<void>;
   /** The file's rows checked and, when committing with no problem, written. */
@@ -40,6 +42,7 @@ export type ModuleImport = {
 
 type StepFns<R> = {
   after?: string;
+  once?: boolean;
   open?: (ctx: Ctx) => Promise<void>;
   /** The step's own checks of the parsed rows against the database (a party already there, a total that doesn't tie
    * out), by row and column. Run on a dry run and again on a commit. */
@@ -70,6 +73,7 @@ export function importOf<S extends z.ZodObject>(contract: ImportContract, schema
   return Object.freeze({
     step: contract.step, perm: contract.perm, start: contract.start, get: contract.get,
     ...(fns.after === undefined ? {} : { after: fns.after }), ...(fns.open === undefined ? {} : { open: fns.open }),
+    ...(fns.once === true ? { once: true } : {}),
     run: async (ctx: Ctx, t: Table, commit: boolean) => {
       const parsed = checkRows(fromHeader(t, names), schema);
       const problems = parsed.errors.length > 0 ? parsed.errors : await fns.check(ctx, parsed.rows);
@@ -89,6 +93,13 @@ async function committed(ctx: Ctx, step: string): Promise<boolean> {
     .where(and(eq(importRuns.step, step), eq(importRuns.status, 'committed'))).limit(1);
   return row !== undefined;
 }
+/** Whether `step` has a committed run of a file with this hash, or of any file when the step is once only. */
+async function committedAlready(ctx: Ctx, m: ModuleImport, sha256: string | undefined): Promise<boolean> {
+  const [row] = await platformTx(ctx).select({ id: importRuns.id }).from(importRuns)
+    .where(and(eq(importRuns.step, m.step), eq(importRuns.status, 'committed'), m.once === true || sha256 === undefined ? undefined
+      : eq(importRuns.sha256, sha256))).limit(1);
+  return row !== undefined;
+}
 /** The newest dry run of this file for `step` that found no problems: its file's hash, or undefined. */
 async function cleanDryRun(ctx: Ctx, step: string, fileId: string): Promise<string | undefined> {
   const [row] = await platformTx(ctx).select({ sha256: importRuns.sha256 }).from(importRuns)
@@ -98,13 +109,18 @@ async function cleanDryRun(ctx: Ctx, step: string, fileId: string): Promise<stri
 }
 const notDryRun = () => new AppError('import_not_dry_run', 'Do a dry run of this file first, and fix every problem it lists');
 const outOfOrder = (after: string) => new AppError('import_step_order', `Commit the import before this one first (${after})`);
+const committedTwice = () => new AppError('import_committed', 'This is committed already: a second commit would bring it in twice');
 
 /** Queues a run: the step open, the file a ready upload, the step before it committed, and a commit's dry run clean. */
 async function startImport(ctx: Ctx, m: ModuleImport, { fileId, commit }: { fileId: string; commit: boolean }): Promise<{ id: string }> {
   await m.open?.(ctx);
   const file = await readyFile(ctx, 'import', fileId, { wrongKind: ['fileId'] });
   if (m.after !== undefined && !(await committed(ctx, m.after))) throw outOfOrder(m.after);
-  if (commit && (await cleanDryRun(ctx, m.step, fileId)) === undefined) throw notDryRun();
+  if (commit) {
+    const sha256 = await cleanDryRun(ctx, m.step, fileId);
+    if (sha256 === undefined) throw notDryRun();
+    if (await committedAlready(ctx, m, sha256)) throw committedTwice();
+  }
   const [row] = await platformTx(ctx).insert(importRuns).values({ step: m.step, fileId, commit }).returning({ id: importRuns.id });
   if (row === undefined) throw new Error(`${m.step}: the run wasn't saved`);
   await ctx.jobs.send(IMPORT_JOB, { runId: row.id, step: m.step, key: file.key });
@@ -155,12 +171,16 @@ export function defineImportJob(steps: readonly ModuleImport[]): JobDefinition {
     const [run] = await platformTx(ctx).select({ fileId: importRuns.fileId, commit: importRuns.commit, status: importRuns.status,
       createdBy: importRuns.createdBy }).from(importRuns).where(and(eq(importRuns.id, runId), eq(importRuns.step, step))).limit(1).for('update');
     if (run === undefined || run.status !== 'queued' || run.createdBy !== principalId(ctx.principal)) return;
+    // A step's commits take turns (auditor-2 on #498): two runs lock different rows, so without this both could check
+    // before either writes. The turn is held to the transaction's end, so the one after sees the first committed.
+    if (run.commit) await takeTurns(ctx.tx, [`platform.import:${step}`]);
     // The step's own gate again (an import closed since the run was queued), and the order again for a commit.
     try {
       await m.open?.(ctx);
       if (run.commit && m.after !== undefined && !(await committed(ctx, m.after))) throw outOfOrder(m.after);
       // The hash proves it's the file the dry run checked; every check still runs again below.
       if (run.commit && before.ok && (await cleanDryRun(ctx, step, run.fileId)) !== before.sha256) throw notDryRun();
+      if (run.commit && before.ok && await committedAlready(ctx, m, before.sha256)) throw committedTwice();
     } catch (e) {
       if (e instanceof AppError) return void await refuse(ctx, runId, [{ row: 0, column: '', message: e.message }], { sha256: before.sha256 });
       throw e;

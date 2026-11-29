@@ -91,6 +91,17 @@ const gstDoc = z.object({ number: z.string().nullable(), date: dateString(), val
   items: z.array(tax.extend({ rate: z.string() })) });
 const noteDoc = gstDoc.extend({ buyerGstin: z.string().nullable(), invoiceNumber: z.string().nullable(), invoiceDate: dateString() });
 
+/** GET /reports/hsn-summary (reports:read; RAD-160, ADR-009 §13): the HSN summary over any dates, as GSTR-1's Table 12
+ * sums a month: by part (B2B for a buyer with a GSTIN, else B2C), the HSN's first gst.hsn_digits digits, the unit and the
+ * rate, net of credit notes, with the totals. From the posted invoices and notes; a note past section 34's limit isn't in it. */
+export const hsnSummaryContract = defineContract({
+  method: 'GET', path: '/reports/hsn-summary', auth: 'session', perm: 'reports:read', tx: snapshot,
+  input: z.object({ from: dateString(), to: dateString() }),
+  output: z.object({ from: dateString(), to: dateString(),
+    rows: z.array(tax.extend({ part: z.enum(['b2b', 'b2c']), hsn: z.string(), uqc: z.string(), rate: z.string(), qty: z.string() })), totals: tax }),
+  errors: ['from_after_to'],
+});
+
 /** GET /gst/returns/gstr1 (gst:returns): GSTR-1 for a month (YYYY-MM), by ADR-010 §3's tables, from the month's posted
  * invoices and credit notes. A note past section 34's limit is in no table; a cancelled document is only in Table 13. */
 export const getGstr1 = defineContract({

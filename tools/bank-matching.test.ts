@@ -22,7 +22,7 @@ const clerk: Principal = { kind: 'user', userId: randomUUID(), permissions: ['ba
 // A fixed past day, so no test reads the run date (RC-156).
 const DAY = '2026-11-10';
 const m = (s: string) => moneyString().parse(s);
-const tag = () => randomBytes(3).toString('hex');
+const tag = () => randomBytes(6).toString('hex');
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
   expect.fail('TEST_DATABASE_URL is not set: in CI the bank matching tests must run, not skip');

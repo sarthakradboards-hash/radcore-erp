@@ -21,6 +21,7 @@
     "db:migrate": "node --env-file-if-exists=.env packages/db/scripts/migrate.ts",
     "secret:set": "node --env-file-if-exists=.env tools/set-secret.ts",
     "deps:check": "node tools/deps/cli.ts",
+    "gstn:fetch": "node tools/gstn-fetch.ts",
     "knip": "knip",
     "mutation": "stryker run",
     "e2e": "npm run dev:env && playwright test -c e2e"
@@ -36,6 +37,7 @@
     "@types/node": "26.6.5",
     "@types/pg": "8.23.1",
     "@vitest/coverage-v8": "5.0.5",
+    "ajv": "8.20.0",
     "dependency-cruiser": "18.7.0",
     "drizzle-kit": "0.31.11",
     "drizzle-orm": "0.45.4",

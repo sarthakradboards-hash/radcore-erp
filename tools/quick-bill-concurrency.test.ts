@@ -24,7 +24,7 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const DATE = '2026-11-15';
 const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: ['sales:read', 'sales:write', 'deliveries:write', 'invoices:write',
   'parties:write', 'parties:manage', 'items:write', 'locations:write', 'cost:read', 'gst:write', 'payments:write'] };
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 const m = (s: string) => moneyString().parse(s);
 const ROUNDS = 3;

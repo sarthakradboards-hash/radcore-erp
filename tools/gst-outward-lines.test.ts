@@ -3,7 +3,7 @@
 // every posted invoice and credit-note line with its document's frozen buyer and dates. Each test makes its own item.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { moneyString, percentString, quantityString } from '@radcore/lib-common';
-import { gstr1Of, putGstRate } from '@radcore/lib-gst';
+import { gstr1Of, hsnSummaryReport, putGstRate } from '@radcore/lib-gst';
 import { setGstRate } from '@radcore/lib-gst/contract';
 import { AppError, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -116,7 +116,7 @@ describe.skipIf(!url || !superUrl)('what GSTR-1 reads', { timeout: 60_000 }, () 
   // The architect on #457: Table 13 counts job-work challans too, through gst_documents_issued, with the portal's type.
   it('lists posted and cancelled job-work challans in gst_documents_issued as delivery challans for job work, and no draft', async () => {
     const at = await postedDelivery(run, su, DATE);
-    const place = (kind: 'store' | 'stores') => run((ctx) => addPlace(ctx, { code: `J${randomBytes(3).toString('hex').toUpperCase()}`,
+    const place = (kind: 'store' | 'stores') => run((ctx) => addPlace(ctx, { code: `J${randomBytes(6).toString('hex').toUpperCase()}`,
       name: `Place ${randomBytes(3).toString('hex')}`, kind }));
     const places = [await place('store'), await place('stores')];
     const c = await su.connect();
@@ -172,6 +172,12 @@ describe.skipIf(!url || !superUrl)('what GSTR-1 reads', { timeout: 60_000 }, () 
       .toSorted()).toEqual([['b2c', 'nil', '1', '80000.00', '0.00'], ['b2c', 'taxed', '1', '80000.00', '2000.00']]);
     expect(g.table8.some((r) => r.supply === 'intra' && r.buyer === 'unregistered' && r.kind === 'nil')).toBe(true);
     expect(g.table7.some((r) => r.rate === '0.000000')).toBe(false);
+    // RAD-160's HSN summary over the day reads the same rows from the database's sums, not a draft note (ADR-009 §13).
+    const hsn = await run((ctx) => hsnSummaryReport({ ...ctx, settings: new Settings([{ key: 'gst.hsn_digits', value: '8' }]) }, { from: DATE, to: DATE }));
+    expect(hsn.rows.filter((r) => r.hsn === nilHsn || r.hsn === taxedHsn).map((r) => [r.part, r.hsn === nilHsn ? 'nil' : 'taxed', r.qty, r.taxable, r.cgst])
+      .toSorted()).toEqual([['b2c', 'nil', '1', '80000.00', '0.00'], ['b2c', 'taxed', '1', '80000.00', '2000.00']]);
+    // A day with none of them: neither code.
+    expect((await run((ctx) => hsnSummaryReport(ctx, { from: '2026-11-14', to: '2026-11-14' }))).rows.some((r) => r.hsn.startsWith(taxedHsn ?? '-'))).toBe(false);
   });
 
   // auditor-2 on #482: one 9A row end to end, through gst_invoice_amendments and the invoice's own outward lines. The

@@ -5,7 +5,7 @@ import {
   addExpense, cancelExpenseNow, changeExpense, dropExpenseDraft, expenseCashSpec, getExpenseById, listExpensesPage, postExpenseNow,
   askToUndoFiling, depositTds, cancelGstPaymentNow, gstPaymentsPage, payGst, filingsPage, filingUndoSpec, markFiling, putTdsRate, setTdsTerms, tdsDeductionsPage, tdsTermsOf, tdsRatesPage, tdsSectionsList,
   addAccount, addExpenseCategory, changeExpenseCategory, expenseCategoriesList, partyStatement, remindersPage, reverseJournalEntry, setCompanyProfile, setCreditTerms, toCollectPage, listMoneyAccountsNow,
-  accountLedger, ageing, askToUnlock, cashBook, balanceSheet, dayBook, moveLockForward, partyLedger, periodState, periodUnlockSpec, profitAndLoss, trialBalanceReport, cancelTransfer, recordTransfer, transferById, transfersPage,
+  accountLedger, ageing, askToUnlock, cashBook, profitByBill, profitByCustomer, balanceSheet, dayBook, moveLockForward, partyLedger, periodState, periodUnlockSpec, profitAndLoss, trialBalanceReport, cancelTransfer, recordTransfer, transferById, transfersPage,
   importStatement, bookCharge, bookLinesPage, matchCandidates, matchLines, reconciliation, unmatch, statementFormatOf, statementImportById, statementImportsPage, statementLinesPage, undoStatementImport,
 } from '@radcore/lib-accounts';
 import {
@@ -15,7 +15,7 @@ import {
   askFilingUndo, filingUndoApproval, listGstFilings, cancelGstPayment, listGstPayments, recordGstPayment, listTdsDeductions, listTdsRates, markGstFiling, listTdsSections, recordTdsDeposit, getPartyTds, setPartyTds, setTdsRate,
   createAccount, createExpenseCategory, listExpenseCategories, setExpenseCategory, getPartyStatement, listReminders, listToCollect, recordReminder, setCompany, setPartyCredit, updateParty,
   askUnlockContract, closeYearContract, getPeriodContract, lockPeriodContract, periodUnlockApproval,
-  accountLedgerContract, ageingContract, balanceSheetContract, cashBookContract, dayBookContract, partyLedgerContract, profitAndLossContract, trialBalanceContract,
+  accountLedgerContract, ageingContract, balanceSheetContract, cashBookContract, profitByBillContract, profitByCustomerContract, dayBookContract, partyLedgerContract, profitAndLossContract, trialBalanceContract,
   getStatementFormatContract, bookChargeContract, listBookLinesContract, listMatchCandidatesContract, reconciliationContract, matchLinesContract, unmatchContract, getStatementImportContract, importStatementContract, listStatementImportsContract, listStatementLinesContract,
   undoStatementImportContract,
   cancelTransferContract, getTransferContract, listTransfersContract, recordTransferContract,
@@ -111,5 +111,7 @@ export default [
   defineRoute(partyLedgerContract, partyLedger),
   defineRoute(dayBookContract, dayBook),
   defineRoute(cashBookContract, cashBook),
+  defineRoute(profitByBillContract, profitByBill),
+  defineRoute(profitByCustomerContract, profitByCustomer),
   defineRoute(ageingContract, ageing),
 ];

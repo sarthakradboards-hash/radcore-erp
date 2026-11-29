@@ -21,7 +21,7 @@ const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const SNAPSHOT = { readOnly: true, isolation: 'repeatable read' } as const;
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const as = (permissions: string[]): Principal => ({ kind: 'user', userId: randomUUID(), permissions });
 const EVERYTHING = ['masters:export', 'locations:read', 'items:read', 'employees:read', 'pii:read'];
 

@@ -20,7 +20,7 @@ const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: ['st
 const operations: Principal = { kind: 'user', userId: randomUUID(), permissions: ['stock:read', 'reports:read'] };
 const q = (s: string) => quantityString().parse(s);
 const r = (s: string) => unitPriceString().parse(s);
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 
 type Page<T> = { items: T[]; next: string | null };
 type Position = { sku: string; locationName: string; qty: string; value: unknown; batches: { batchNo: string | null; qty: string }[] };
@@ -117,7 +117,7 @@ describe.skipIf(!url)('the stock reads', () => {
       [`BIKE-${at.t}`, `Place B${at.t}`, '1.000'], [`PAD-${at.t}`, `Place A${at.t}`, '4.000'], [`PAD-${at.t}`, `Place B${at.t}`, '1.000'],
       [`ZERO-${at.t}`, `Place B${at.t}`, '1.000']]);
     // BIKE at 1,000.00 a unit; the whole: 2,000.00 of BIKE, 600.00 of PAD and 50.00 of ZERO.
-    expect([v.items[0]?.rate, v.totals.value]).toEqual(['1000.00', '2650.00']);
+    expect([v.items[0]?.rate, v.totals.value]).toEqual(['1000.000000', '2650.00']);
     const masked = await on(operations, DATE);
     const isMasked = (x: unknown) => typeof x === 'object' && x !== null && 'masked' in x;
     expect([masked.items.every((p) => isMasked(p.value) && isMasked(p.rate)), isMasked(masked.totals.value)]).toEqual([true, true]);

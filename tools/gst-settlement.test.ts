@@ -8,7 +8,8 @@ import {
 } from '@radcore/lib-accounts';
 import { askFilingUndo, cancelGstPayment, createExpense, markGstFiling, recordGstPayment } from '@radcore/lib-accounts/contract';
 import { percentString } from '@radcore/lib-common';
-import { putGstRate, putRcmRule } from '@radcore/lib-gst';
+import { gstr3bOf, putGstRate, putRcmRule } from '@radcore/lib-gst';
+import { getGstr3b } from '@radcore/lib-gst/contract';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
@@ -109,6 +110,10 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
     expect(reversed).toBe(1);
     // Marked again, a new settlement posts from the same cash.
     expect(await code(mark())).toBe('ok');
+    // RAD-155 PR 3 (ADR-010 §7): October's credit nothing used (its RCM credit, 250.00 each) is November's to start from.
+    const november = getGstr3b.output.parse(await run((ctx) => gstr3bOf(ctx, { month: '2025-11' })));
+    expect([november.t61.creditAvailable, november.t61.carried]).toEqual([{ igst: '0.00', cgst: '250.00', sgst: '250.00', cess: '0.00' },
+      { igst: '0.00', cgst: '250.00', sgst: '250.00', cess: '0.00' }]);
 
     // RAD-164 PR 3 (ADR-010 §13): the payment the settlement used can't be cancelled (the ledger would go below 0); one
     // it didn't use is mirrored, Dr Bank, Cr GST Cash Ledger, and only once.
