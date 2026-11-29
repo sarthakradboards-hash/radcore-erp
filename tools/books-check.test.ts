@@ -11,6 +11,8 @@ import { checkBooks } from '@radcore/lib-service';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import { addInvoice, postInvoiceNow } from '@radcore/lib-sales';
+import { postedDelivery } from './delivered-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
@@ -20,6 +22,9 @@ const SNAPSHOT = { readOnly: true, isolation: 'repeatable read' } as const;
 // 2032-33, a year no other file posts in.
 const DAY = '2032-11-16';
 const staff: Principal = { kind: 'system', name: 'test', permissions: ['items:write', 'locations:write', 'journal:read'] };
+// Who delivers and invoices, for the Goods Delivered Not Invoiced piece (RAD-160).
+const seller: Principal = { kind: 'user', userId: randomUUID(), permissions: ['sales:read', 'sales:write', 'deliveries:write', 'invoices:write',
+  'parties:write', 'parties:manage', 'items:write', 'locations:write', 'gst:write', 'cost:read', 'journal:read'] };
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 
@@ -113,5 +118,49 @@ describe.skipIf(!url || !superUrl)('the books check', { timeout: 30_000 }, () =>
       c.release();
     }
     expect(await check()).toEqual({ problems: [] });
+  });
+
+  // RAD-95's GDNI piece, folded into RAD-160 (ADR-006 §7): each delivery line's value less what invoices and returns moved.
+  it('agrees Goods Delivered Not Invoiced with the delivery lines, delivered and invoiced, and finds a value with no line', async () => {
+    const sell = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, seller, randomUUID(), fn);
+    const gdni = (r: { problems: { check: string }[] }) => r.problems.filter((p) => p.check.startsWith('gdni')).map((p) => p.check);
+    // Documents can't be dated ahead of today, so a past day of its own here.
+    const sold = '2026-11-16';
+    const delivered = await postedDelivery(sell, su, sold);
+    // Delivered, its 61,250.00 waits in GDNI; invoiced, it moves to Cost of Goods Sold: the books agree either way.
+    expect(gdni(await check())).toEqual([]);
+    await sell(async (ctx) => {
+      const { id } = await addInvoice(ctx, { partyId: delivered.partyId, businessDate: sold, notes: null, shipTo: null,
+        lines: [{ deliveryLineId: delivered.deliveryLineId, qty: q('1') }] });
+      await postInvoiceNow(ctx, { id });
+    });
+    expect(gdni(await check())).toEqual([]);
+    // A GDNI value no delivery line holds, written behind the engine's back and dated after the sale: found now, not as at it.
+    const entry = randomUUID();
+    const c = await su.connect();
+    try {
+      await c.query('begin');
+      await c.query("set local app.principal = 'system:test'");
+      await c.query('set local session_replication_role = replica');
+      await c.query(`insert into radcore.journal_entries (id, number, kind, business_date, source_table, source_id)
+        values ($1, $2, 'opening', '2026-11-20', 'files', $3)`, [entry, `T-${tag()}`, randomUUID()]);
+      await c.query(`insert into radcore.journal_lines (entry_id, line_no, entry_kind, business_date, account_id, account_control_kind, debit, credit)
+        select $1, n, 'opening', '2026-11-20', a.id, a.control_kind, case when n = 1 then 1 else 0 end, case when n = 2 then 1 else 0 end
+        from radcore.accounts a join (values ('gdni', 1), ('opening_equity', 2)) k(key, n) on k.key = a.system_key`, [entry]);
+      await c.query('commit');
+      expect(gdni(await check())).toEqual(['gdni']);
+      expect(gdni(await check(sold))).toEqual([]);
+    } catch (e) {
+      await c.query('rollback');
+      throw e;
+    } finally {
+      await c.query('begin');
+      await c.query('set local session_replication_role = replica');
+      await c.query('delete from radcore.journal_lines where entry_id = $1', [entry]);
+      await c.query('delete from radcore.journal_entries where id = $1', [entry]);
+      await c.query('commit');
+      c.release();
+    }
+    expect(gdni(await check())).toEqual([]);
   });
 });
