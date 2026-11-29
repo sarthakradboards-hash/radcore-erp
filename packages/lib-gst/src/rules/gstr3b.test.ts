@@ -76,4 +76,11 @@ describe('buildGstr3b', () => {
     const g = build([sold({ documentTable: 'credit_notes', taxable: '1000.00', cgst: '90.00', sgst: '90.00' })], []);
     expect([g.t31.a.cgst, g.t61.cash]).toEqual(['-90.00', nil]);
   });
+
+  // RAD-155 PR 3b (ADR-010 §6): a person's reversal lowers 4(C); a reclaim adds back to what the set-off may use.
+  it('takes 4(B)(2) off 4(C), and adds 4(D)(1) and the credit brought forward to what 6.1 may use', () => {
+    const g = buildGstr3b([], [bought()], { broughtForward: heads('0', '10', '10'), reversed: heads('0', '30', '0'), reclaimed: heads('0', '0', '5') });
+    expect([g.t4.b2, g.t4.c, g.t4.d1, g.t61.creditAvailable]).toEqual([heads('0', '30', '0'), heads('0', '60', '90'), heads('0', '0', '5'),
+      heads('0', '70', '105')]);
+  });
 });

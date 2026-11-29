@@ -1,5 +1,5 @@
 {
-  "id": "e4dd2942-d421-41ba-8aa2-fecc67e9b7f7",
+  "id": "1728afea-c7a1-4b8a-baeb-c9a4dc4b3754",
   "prevId": "06070800-d04d-4c11-9405-5b0b4b355f58",
   "version": "7",
   "dialect": "postgresql",
@@ -25353,6 +25353,157 @@
       },
       "isRLSEnabled": false
     },
+    "radcore.gst_adjustments": {
+      "name": "gst_adjustments",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "month": {
+          "name": "month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "igst": {
+          "name": "igst",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cgst": {
+          "name": "cgst",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sgst": {
+          "name": "sgst",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cess": {
+          "name": "cess",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "ix_gst_adjustments_month": {
+          "name": "ix_gst_adjustments_month",
+          "columns": [
+            {
+              "expression": "month",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_gst_adjustments_igst": {
+          "name": "ck_gst_adjustments_igst",
+          "value": "\"radcore\".\"gst_adjustments\".\"igst\" >= 0 and \"radcore\".\"gst_adjustments\".\"igst\" <> 'NaN'"
+        },
+        "ck_gst_adjustments_cgst": {
+          "name": "ck_gst_adjustments_cgst",
+          "value": "\"radcore\".\"gst_adjustments\".\"cgst\" >= 0 and \"radcore\".\"gst_adjustments\".\"cgst\" <> 'NaN'"
+        },
+        "ck_gst_adjustments_sgst": {
+          "name": "ck_gst_adjustments_sgst",
+          "value": "\"radcore\".\"gst_adjustments\".\"sgst\" >= 0 and \"radcore\".\"gst_adjustments\".\"sgst\" <> 'NaN'"
+        },
+        "ck_gst_adjustments_cess": {
+          "name": "ck_gst_adjustments_cess",
+          "value": "\"radcore\".\"gst_adjustments\".\"cess\" >= 0 and \"radcore\".\"gst_adjustments\".\"cess\" <> 'NaN'"
+        },
+        "ck_gst_adjustments_reason": {
+          "name": "ck_gst_adjustments_reason",
+          "value": "char_length(\"radcore\".\"gst_adjustments\".\"reason\") <= 500"
+        },
+        "ck_gst_adjustments_kind": {
+          "name": "ck_gst_adjustments_kind",
+          "value": "\"radcore\".\"gst_adjustments\".\"kind\" in ('reversal', 'reclaim')"
+        },
+        "ck_gst_adjustments_month": {
+          "name": "ck_gst_adjustments_month",
+          "value": "extract(day from \"radcore\".\"gst_adjustments\".\"month\") = 1"
+        },
+        "ck_gst_adjustments_some": {
+          "name": "ck_gst_adjustments_some",
+          "value": "\"radcore\".\"gst_adjustments\".\"igst\" + \"radcore\".\"gst_adjustments\".\"cgst\" + \"radcore\".\"gst_adjustments\".\"sgst\" + \"radcore\".\"gst_adjustments\".\"cess\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "radcore.gst_filed_lock": {
       "name": "gst_filed_lock",
       "schema": "radcore",
@@ -26066,6 +26217,51 @@
       "isExisting": false,
       "materialized": false
     },
+    "radcore.gst_month_adjustments": {
+      "columns": {
+        "month": {
+          "name": "month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "igst": {
+          "name": "igst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cgst": {
+          "name": "cgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sgst": {
+          "name": "sgst",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cess": {
+          "name": "cess",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "definition": "select month, kind, igst, cgst, sgst, cess from radcore.gst_adjustments",
+      "name": "gst_month_adjustments",
+      "schema": "radcore",
+      "isExisting": false,
+      "materialized": false
+    },
     "radcore.gst_credit_carried": {
       "columns": {
         "month": {
@@ -26491,69 +26687,6 @@
       },
       "definition": "select 'invoices' as document_table, i.id as document_id, i.number as document_number, i.status, i.business_date as document_date,\n    i.id as invoice_id, i.number as invoice_number, i.business_date as invoice_date, i.total as invoice_value, i.buyer_gstin, i.place_of_supply,\n    i.issuer_state_code, i.ecommerce_gstin, false as late, l.id as line_id, l.hsn, it.unit as uqc, l.qty, l.gst_rate,\n    l.supply_kind,\n    l.taxable, l.cgst, l.sgst, l.igst, l.cess_ad_valorem + l.cess_per_unit_amount as cess, i.total as document_value\n  from radcore.invoices i join radcore.invoice_lines l on l.invoice_id = i.id join radcore.items it on it.id = l.item_id\n  where i.status <> 'draft'\n  union all\n  select 'credit_notes', n.id, n.number, n.status, n.business_date, i.id, i.number, i.business_date, i.total, i.buyer_gstin, i.place_of_supply,\n    i.issuer_state_code, i.ecommerce_gstin, n.late, l.id, il.hsn, it.unit, coalesce(l.qty, 0), l.gst_rate,\n    l.supply_kind,\n    l.taxable, l.cgst, l.sgst, l.igst, 0, n.total\n  from radcore.credit_notes n join radcore.credit_note_lines l on l.credit_note_id = n.id\n    join radcore.invoice_lines il on il.id = l.invoice_line_id join radcore.invoices i on i.id = n.invoice_id\n    join radcore.items it on it.id = il.item_id\n  where n.status <> 'draft'",
       "name": "gst_outward_lines",
-      "schema": "radcore",
-      "isExisting": false,
-      "materialized": false
-    },
-    "radcore.gst_unpaid_credit": {
-      "columns": {
-        "documentTable": {
-          "name": "documentTable",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "documentId": {
-          "name": "documentId",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "businessDate": {
-          "name": "businessDate",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "partyId": {
-          "name": "partyId",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "partyName": {
-          "name": "partyName",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "total": {
-          "name": "total",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "paid": {
-          "name": "paid",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "credit": {
-          "name": "credit",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "definition": "with claimed as (select document_table, document_id, sum(coalesce(credit_cgst, 0) + coalesce(credit_sgst, 0) + coalesce(credit_igst, 0)) as credit\n    from radcore.gst_inward_lines where sign = 1 and document_table in ('purchase_bills', 'expenses') group by document_table, document_id),\n  docs as (select 'purchase_bills' as document_table, id, number, business_date, party_id, total from radcore.purchase_bills where status = 'posted'\n    union all\n    select 'expenses', id, number, business_date, party_id, total from radcore.expenses where status = 'posted' and party_id is not null)\n  select d.document_table, d.id as document_id, d.number, d.business_date, d.party_id, pa.name as party_name, d.total, coalesce(p.paid, 0) as paid,\n    c.credit\n  from docs d join claimed c on c.document_table = d.document_table and c.document_id = d.id and c.credit > 0\n    join radcore.parties pa on pa.id = d.party_id\n    left join radcore.v_document_paid p on p.document_table = d.document_table and p.document_id = d.id\n  where d.total - coalesce(p.paid, 0) > 0",
-      "name": "gst_unpaid_credit",
       "schema": "radcore",
       "isExisting": false,
       "materialized": false

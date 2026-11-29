@@ -17,6 +17,7 @@ const healthy: BooksFigures = {
   jwcb: { books: '450.00', lines: [{ jobWorkLineId: LINE, accrued: '450.00', open: '450.00' }] },
   grni: { books: '62000.00', lines: [{ receiptLineId: LINE, accrued: '186000.00', open: '62000.00' },
     { receiptLineId: 'c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f', accrued: '500.00', open: '0.00' }] },
+  gdni: { books: '61250.00', lines: [{ deliveryLineId: LINE, accrued: '61250.00', open: '61250.00' }] },
   tds: { books: '1030.00', open: '1030' },
 };
 const checks = (f: Partial<BooksFigures>) => booksProblems({ ...healthy, ...f }).map((p) => [p.check, p.locationId]);
@@ -25,7 +26,7 @@ describe('the books check’s comparison', () => {
   it('finds nothing wrong with books that agree', () => {
     expect(booksProblems(healthy)).toEqual([]);
     expect(booksProblems({ trial: { debit: '0', credit: '0.00' }, books: [], ledger: [], current: [], batches: [], grni: { books: '0', lines: [] },
-      jwcb: { books: '0', lines: [] }, tds: { books: '0', open: '0.00' } })).toEqual([]);
+      gdni: { books: '0', lines: [] }, jwcb: { books: '0', lines: [] }, tds: { books: '0', open: '0.00' } })).toEqual([]);
   });
 
   it('finds debits that differ from credits', () => {
@@ -72,6 +73,17 @@ describe('the books check’s comparison', () => {
     expect(booksProblems({ ...healthy, jwcb: { books: '0', lines: [line('-1')] } }).map((p) => p.message)).toEqual([
       `Job-work receipt line ${LINE} accrued 450.00 to Job Work Charges to be Billed, but bills have cleared it to -1.00`,
       'Job Work Charges to be Billed shows 0.00, but the job-work lines left to bill come to -1.00']);
+  });
+
+  // RAD-95's GDNI piece (RAD-160): each delivery line's value less what invoices and delivery returns moved.
+  it('finds Goods Delivered Not Invoiced whose open delivery lines don’t add up to the books, or a line moved past its value', () => {
+    expect(checks({ gdni: { books: '61250.01', lines: healthy.gdni.lines } })).toEqual([['gdni', null]]);
+    const line = (open: string) => ({ deliveryLineId: LINE, accrued: '61250.00', open });
+    expect(checks({ gdni: { books: '-0.01', lines: [line('-0.01')] } })).toEqual([['gdni_line', null]]);
+    expect(booksProblems({ ...healthy, gdni: { books: '0', lines: [line('-1')] } }).map((p) => p.message)).toEqual([
+      `Delivery line ${LINE} accrued 61250.00 to Goods Delivered Not Invoiced, but invoices and returns have cleared it to -1.00`,
+      'Goods Delivered Not Invoiced shows 0.00, but the delivery lines left to bill come to -1.00']);
+    expect(checks({ gdni: { books: '0', lines: [line('0.00')] } })).toEqual([]);
   });
 
   it('finds TDS Payable that differs from the deductions not yet deposited (RAD-158)', () => {
