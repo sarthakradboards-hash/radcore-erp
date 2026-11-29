@@ -89,6 +89,7 @@ export const reports = {
   'reports.cash.intro': 'A cash or bank account’s lines between the two dates, oldest first, with the other side of each entry and the balance after it. A balance is debits less credits.',
   'reports.cash.needsAccounts': 'Choosing an account needs the money accounts, which you can’t see.',
   'reports.cash.noAccounts': 'The money accounts couldn’t be read. Reload the page.',
+  'reports.cash.notMoney': 'That account isn’t a cash or bank account. Choose one from the list.',
   'reports.cash.otherSide': 'Other side',
   'reports.valuation.title': 'Stock valuation',
   'reports.valuation.intro': 'What was on hand on the date, by item and place, at its value in the books. The rate is the value over the quantity.',

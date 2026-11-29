@@ -6,6 +6,7 @@ import { cashBookContract, listMoneyAccounts } from '@radcore/lib-accounts/contr
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { SelectField } from '../../../../../components/ui/form/fields.tsx';
+import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiList, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { LedgerView } from '../ledger-view.tsx';
@@ -32,6 +33,9 @@ function CashBook() {
           options={money.data.items.map((a) => ({ value: a.id, label: a.name }))} />
       </DatesForm>
       {dates.accountId === '' ? null
+        // An address can name any account; the server refuses one money doesn't move through.
+        : list.error instanceof ApiError && list.error.code === 'not_money_account'
+        ? <p role="alert" className="kit-form-alert">{t('reports.cash.notMoney')}</p>
         : <LedgerView caption={t('reports.ledger.caption', { name: chosen?.name ?? '' })} list={list} withOtherSide />}
     </>
   );
