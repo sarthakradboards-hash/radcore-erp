@@ -4,10 +4,13 @@
 import { dateString } from '@radcore/lib-common';
 import { defineSeries, defineSetting } from '@radcore/lib-platform';
 
-/** The day RadCore's books start (set at go-live, M8); unset, no opening step runs (cut_over_not_set). */
-export const CUT_OVER_DATE = defineSetting('accounts.cut_over_date', dateString().nullable(), null, {
+/** The day RadCore's books start (set at go-live, M8); unset, no opening step runs (cut_over_not_set). Always the 1st of
+ * a month, so each month's GST returns are filed from one system only (the architect on #558). */
+export const CUT_OVER_DATE = defineSetting('accounts.cut_over_date',
+  dateString().nullable().refine((d) => d === null || d.endsWith('-01'), 'The cut-over is the 1st of a month, so each month’s returns come from one system'),
+  null, {
   label: 'Cut-over date',
-  description: 'The day RadCore’s books start, as YYYY-MM-DD. Opening balances are dated the day before. Leave it blank until go-live.',
+  description: 'The day RadCore’s books start, the 1st of a month, as YYYY-MM-DD. Opening balances are dated the day before. Leave it blank until go-live.',
   input: { kind: 'text' },
 });
 
