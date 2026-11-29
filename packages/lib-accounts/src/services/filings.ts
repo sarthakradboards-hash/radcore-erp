@@ -8,9 +8,11 @@ import { addDays, indiaDate, period, roundMoney } from '@radcore/lib-common';
 import { AppError, decodeCursor, defineSetting, encodeCursor, principalsOf, requestApproval, versionHash, type ApprovalSpec, type Ctx }
   from '@radcore/lib-platform';
 import { and, asc, desc, eq, gt, gte, isNull, lt, lte, sum } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { askFilingUndo, listGstFilings, markGstFiling } from '../contract-filings.ts';
 import { filedLockRow } from './journal.ts';
+import { settle, unsettle, type Heads } from './gst-settlement.ts';
 import { lockPeriodForMove } from './period-lock.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
@@ -61,8 +63,15 @@ export async function markFiling(ctx: Ctx, f: In<typeof markGstFiling>): Promise
   if ((await live(f.month)).length > 0) refuse('already_filed', `${f.return.toUpperCase()} is already filed for ${f.month}`);
   if (f.month < start) refuse('filing_gap', `RadCore files from ${start}`);
   if (f.month > start && (await live(before)).length === 0) refuse('filing_gap', `Mark ${before} filed first`);
-  const snapshot = { return: f.return, month: f.month, lines: await gstLinesOf(ctx, first, last) };
-  const [row] = await tx.insert(gstFilings).values({ return: f.return, month: first, arn: f.arn, filedOn: f.filedOn, snapshot,
+  const lines = await gstLinesOf(ctx, first, last);
+  // The row first, so the settlement can name it as its source; 3B's own part of the snapshot is set once it's settled.
+  const id = randomUUID();
+  const none: Heads = { igst: roundMoney('0'), cgst: roundMoney('0'), sgst: roundMoney('0'), cess: roundMoney('0') };
+  const settled = f.return === 'gstr3b'
+    ? await settle(ctx, { id, month: f.month, filedOn: f.filedOn, interest: (f.interest ?? none) as Heads, lateFee: (f.lateFee ?? none) as Heads })
+    : {};
+  const snapshot = { return: f.return, month: f.month, lines, ...settled };
+  const [row] = await tx.insert(gstFilings).values({ id, return: f.return, month: first, arn: f.arn, filedOn: f.filedOn, snapshot,
     snapshotSha256: versionHash(snapshot) }).returning({ id: gstFilings.id });
   if (row === undefined) throw new Error('The filing was not saved');
   await setFiledLock(ctx.tx, f.return, last);
@@ -152,6 +161,8 @@ export const filingUndoSpec: ApprovalSpec<UndoVersion> = {
     const [before] = await tx.select({ month: gstFilings.month }).from(gstFilings)
       .where(and(eq(gstFilings.return, f.return), lt(gstFilings.month, f.month), isNull(gstFilings.undoneAt)))
       .orderBy(desc(gstFilings.month)).limit(1);
+    // 3B's settlement reversed in the same save, dated today (ADR-010 §8).
+    if (f.return === 'gstr3b') await unsettle(ctx, f.id, indiaDate(new Date()), `Filing of ${f.month.slice(0, 7)} undone: ${r.reason}`);
     await tx.update(gstFilings).set({ undoneAt: new Date() }).where(eq(gstFilings.id, f.id));
     await setFiledLock(ctx.tx, f.return, before === undefined ? null : period(before.month).end);
     await tx.update(filingUndoRequests).set({ appliedAt: new Date() }).where(eq(filingUndoRequests.id, id));

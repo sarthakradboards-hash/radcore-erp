@@ -10,6 +10,8 @@ export const ENTRY_KINDS = [
   'revaluation', 'salary_advance', 'payroll', 'payroll_payment', 'statutory_payment', 'tds_deposit', 'transfer',
   // bank_charge: a bank charge or interest booked from a statement line (M5-13, ADR-009 §12).
   'manual', 'year_close', 'bank_charge',
+  // GST paid into the portal's cash ledger, and a filed 3B's settlement (M5-07, ADR-010 §8).
+  'gst_payment', 'gst_settlement',
 ] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 
@@ -27,7 +29,7 @@ export const POSTING_RULES: Readonly<Record<Exclude<ControlKind, 'none'>, readon
     'stock_transfer', 'stock_adjustment', 'job_work', 'revaluation'],
   gdni: ['opening', 'delivery', 'delivery_return', 'invoice', 'credit_note'],
   grni: ['opening', 'goods_receipt', 'purchase_bill', 'supplier_return', 'job_work'],
-  gst: ['opening', 'invoice', 'credit_note', 'purchase_bill', 'supplier_return', 'expense'],
+  gst: ['opening', 'invoice', 'credit_note', 'purchase_bill', 'supplier_return', 'expense', 'gst_payment', 'gst_settlement'],
   tds: ['opening', 'invoice', 'purchase_bill', 'expense', 'payment_in', 'payment_out', 'payroll', 'tds_deposit'],
   payroll: ['opening', 'payroll', 'payroll_payment', 'salary_advance', 'statutory_payment'],
   opening: ['opening'],
@@ -54,6 +56,8 @@ export const SYSTEM_ACCOUNTS: readonly SystemAccount[] = [
   acc('input_cess', 'Input Cess', 'asset', 'gst'),
   // Reverse-charge tax booked on a bill or expense, claimed only once it's paid at the month's settlement (ADR-010 §4, F31).
   acc('rcm_credit_pending', 'RCM Credit Pending', 'asset', 'gst'),
+  // Cash paid into the GST portal, by head through the payments' own lines, until a settlement uses it (ADR-010 §8).
+  acc('gst_cash_ledger', 'GST Cash Ledger', 'asset', 'gst'),
   acc('tds_receivable', 'TDS Receivable', 'asset', 'tds'),
   acc('staff_advances', 'Staff Advances', 'asset', 'payroll'),
   acc('creditors', 'Creditors', 'liability', 'party'),
@@ -83,6 +87,9 @@ export const SYSTEM_ACCOUNTS: readonly SystemAccount[] = [
   acc('round_off', 'Round Off', 'expense'),
   // Output tax a credit note can no longer cut, past section 34's limit (ADR-007 §6, F25, RAD-114).
   acc('late_cn_gst', 'GST Borne on Late Credit Notes', 'expense'),
+  // A filed 3B's interest and late fee, paid from the GST Cash Ledger at its settlement (ADR-010 §8, the portal's figure).
+  acc('gst_interest', 'GST Interest', 'expense'),
+  acc('gst_late_fee', 'GST Late Fee', 'expense'),
   acc('salaries', 'Salaries', 'expense'),
   acc('employer_pf', 'Employer PF', 'expense'),
   acc('employer_esic', 'Employer ESIC', 'expense'),

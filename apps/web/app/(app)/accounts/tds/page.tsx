@@ -25,7 +25,9 @@ export default function TdsPage() {
   const [show, setShow] = useState<Show>('open');
   const list = useApiList(listTdsDeductions, { filter: show === 'open' ? { open: true } : {} }, { enabled: mayRead });
   const sectionName = (id: string) => sections.data?.items.find((s) => s.id === id)?.code ?? t('books.tdsDeposit.noSection');
+  const rowNumber = (d: Deduction) => String(list.items.findIndex((x) => x.id === d.id) + 1);
   const columns: Column<Deduction>[] = [
+    { id: 'n', header: t('books.tdsDeposit.col.n'), numeric: true, cell: rowNumber },
     { id: 'date', header: t('books.tdsDeposit.col.date'), cell: (d) => formatDate(d.businessDate) },
     { id: 'party', header: t('books.tdsDeposit.col.party'), cell: (d) => d.partyName },
     { id: 'section', header: t('books.tdsDeposit.col.section'), cell: (d) => sectionName(d.sectionId) },
@@ -35,7 +37,7 @@ export default function TdsPage() {
       // A link only where the person may open it; the name carries the row, so each link's is its own.
       return !permissions.includes(source.perm) ? t(source.label) : (
         <Link href={`${source.path}/${d.sourceId}`} aria-label={t('books.tdsDeposit.source.open', { what: t(source.label), party: d.partyName,
-          date: formatDate(d.businessDate) })}>{t(source.label)}</Link>
+          date: formatDate(d.businessDate), n: rowNumber(d) })}>{t(source.label)}</Link>
       );
     } },
     { id: 'base', header: t('books.tdsDeposit.col.base'), numeric: true, cell: (d) => formatMoney(d.base) },

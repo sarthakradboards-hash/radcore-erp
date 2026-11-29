@@ -1,7 +1,8 @@
 // A refine that does arithmetic judges only fields that parsed (ui on RAD-168; RAD-152, RAD-153): zod runs an object's
 // refine even after one of its fields failed, and dec() throws on anything that isn't a plain decimal, so a bad amount
-// or rate answered 500 instead of 400. Over the real routes: the expense lines' tax heads (POST and PUT /expenses) and a
-// GST rate's supply kind (PUT /gst/rates). PUT /tds/rates is tools/tds-rates.test.ts's.
+// or rate answered 500 instead of 400. Over the real routes: the expense lines' tax heads (POST and PUT /expenses), a
+// GST rate's supply kind (PUT /gst/rates) and a GST payment's heads (POST /gst/payments, e2e-playwright on #493). PUT
+// /tds/rates is tools/tds-rates.test.ts's.
 import { randomUUID } from 'node:crypto';
 import { loadConfig, type Principal } from '@radcore/lib-platform';
 import { createDatabase } from '@radcore/lib-platform/runtime';
@@ -13,7 +14,7 @@ import accountRoutes from '../apps/api/src/routes/accounts.ts';
 import gstRoutes from '../apps/api/src/routes/gst.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
-const BY: Principal = { kind: 'system', name: 'test', permissions: ['expenses:write', 'gst:write'] };
+const BY: Principal = { kind: 'system', name: 'test', permissions: ['expenses:write', 'gst:write', 'payments:write'] };
 const line = (o: Record<string, unknown>) => ({ categoryId: randomUUID(), accountId: randomUUID(), description: null, taxable: '100.00', gstRate: '18',
   cgst: '9.00', sgst: '9.00', igst: '0.00', ...o });
 const expense = (o: Record<string, unknown>) => ({ businessDate: '2026-11-10', supplierId: null, supplierInvoiceNumber: 'B-1',
@@ -46,6 +47,9 @@ describe.skipIf(!url)('refines over bad figures', { timeout: 30_000 }, () => {
       const rate = (r: string) => send('PUT', '/gst/rates', { hsn: '8711', effectiveFrom: '2026-11-01', rate: r, source: 'Test', note: null,
         supplyKind: 'taxable', reason: 'Test' });
       expect(await Promise.all([rate('abc'), rate('')])).toEqual([400, 400]);
+      const paid = (h: Record<string, unknown>) => send('POST', '/gst/payments', { businessDate: '2026-11-10', cpin: '12345678901234',
+        cin: '12345678901234SBIN', accountId: randomUUID(), igst: '0', cgst: '100', sgst: '0', cess: '0', ...h });
+      expect(await Promise.all([paid({ cgst: 'ten' }), paid({ igst: '' }), paid({ cess: 'nine' })])).toEqual([400, 400, 400]);
     } finally {
       await server.stop();
     }
