@@ -1,12 +1,12 @@
 // GSTR-1 (M5-04, RAD-154; ADR-010 §1, §3, §14): built from the month's lines in gst_outward_lines, never stored until it's
 // filed, and its settings, strict until the CA confirms them (D-08), so the settings screen edits them as they are.
 import { gstTx } from '@radcore/db/gst';
-import { vGstCompany, vGstCreditCarried, vGstDocumentsIssued, vGstInvoiceAmendments, vGstInwardLines, vGstOutwardLines } from '@radcore/db/views';
-import { moneyString, roundMoney } from '@radcore/lib-common';
+import { vGstAdjustments, vGstCompany, vGstCreditCarried, vGstUnpaidCredit, vGstDocumentsIssued, vGstInvoiceAmendments, vGstInwardLines, vGstOutwardLines } from '@radcore/db/views';
+import { addDays, dec, financialYear, moneyString, roundMoney } from '@radcore/lib-common';
 import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
-import { and, desc, eq, gte, inArray, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, lte } from 'drizzle-orm';
 import { z } from 'zod';
-import type { getGstr1, getGstr1File, getGstr3b } from '../contract.ts';
+import type { getGstr1, getGstr1File, getGstr3b, listUnpaidCredit } from '../contract.ts';
 import { buildGstr1, type InvoiceAmendment, type IssuedDocument, type OutwardLine } from '../rules/gstr1.ts';
 import { fileProblems, gstr1File } from '../rules/gstr1-file.ts';
 import { buildGstr3b, type InwardLine } from '../rules/gstr3b.ts';
@@ -67,8 +67,36 @@ export async function gstr3bOf(ctx: Ctx, { month }: z.output<(typeof getGstr3b)[
   const [carried] = await gstTx(ctx).select().from(vGstCreditCarried).where(lt(vGstCreditCarried.month, `${month}-01`))
     .orderBy(desc(vGstCreditCarried.month)).limit(1);
   const head = (x: string | null | undefined) => roundMoney(x ?? '0');
+  const adjustments = await gstTx(ctx).select().from(vGstAdjustments).where(eq(vGstAdjustments.month, `${month}-01`));
+  const total = (kind: string) => {
+    const of = adjustments.filter((a) => a.kind === kind);
+    const by = (h: 'igst' | 'cgst' | 'sgst' | 'cess') => roundMoney(of.reduce((s, a) => s.plus(dec(a[h] ?? '0')), dec('0')));
+    return { igst: by('igst'), cgst: by('cgst'), sgst: by('sgst'), cess: by('cess') };
+  };
   return { month, ...buildGstr3b(outward as OutwardLine[], inward as InwardLine[], { broughtForward: { igst: head(carried?.igst), cgst: head(carried?.cgst),
-    sgst: head(carried?.sgst), cess: head(carried?.cess) } }) };
+    sgst: head(carried?.sgst), cess: head(carried?.cess) }, reversed: total('reversal'), reclaimed: total('reclaim') }) };
+}
+
+/** Section 16(4) for a 3B filed on `filedOn` (ADR-010 §10, CA-12): the credit its month's lines claim, by head, on
+ * supplier invoices whose financial year ended before the 30 November just gone, net of returns and cancels. Marking the
+ * 3B filed refuses it unless 4(B)(2) reverses at least that much (credit_time_barred). */
+export async function timeBarredCredit(ctx: Ctx, month: string, filedOn: string) {
+  const lines = await gstTx(ctx).select().from(vGstInwardLines)
+    .where(and(gte(vGstInwardLines.documentDate, `${month}-01`), lt(vGstInwardLines.documentDate, monthAfter(month))));
+  const late = lines.filter((l) => l.creditReason === null && l.supplierInvoiceDate !== null
+    && `${financialYear(l.supplierInvoiceDate).end.slice(0, 4)}-11-30` < filedOn);
+  const by = (h: 'creditIgst' | 'creditCgst' | 'creditSgst') => roundMoney(late.reduce((s, l) => s.plus(dec(l[h] ?? '0').times(l.sign ?? 1)), dec('0')));
+  return { igst: by('creditIgst'), cgst: by('creditCgst'), sgst: by('creditSgst'), cess: roundMoney('0') };
+}
+
+/** GET /gst/returns/gstr3b/unpaid: oldest first. */
+export async function unpaidCreditOf(ctx: Ctx, { asAt }: z.output<(typeof listUnpaidCredit)['input']>): Promise<z.input<(typeof listUnpaidCredit)['output']>> {
+  const rows = await gstTx(ctx).select().from(vGstUnpaidCredit).where(lte(vGstUnpaidCredit.businessDate, addDays(asAt, -180)))
+    .orderBy(asc(vGstUnpaidCredit.businessDate), asc(vGstUnpaidCredit.documentId));
+  const daysTo = (from: string) => Math.round((Date.parse(asAt) - Date.parse(from)) / 86_400_000);
+  return { items: rows.map((r) => ({ documentTable: r.documentTable as 'purchase_bills' | 'expenses', documentId: r.documentId ?? '', number: r.number,
+    businessDate: r.businessDate ?? '', partyId: r.partyId ?? '', partyName: r.partyName ?? '', unpaid: roundMoney(dec(r.total ?? '0').minus(dec(r.paid ?? '0'))),
+    credit: roundMoney(r.credit ?? '0'), days: daysTo(r.businessDate ?? asAt) })) };
 }
 
 /** GET /gst/returns/gstr1/file: GSTR-1's tables (gstr1Of, in this request's snapshot) as GSTN's portal file, once every

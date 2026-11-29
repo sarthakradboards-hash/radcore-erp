@@ -1,7 +1,9 @@
 // RAD-162 (M5-16; ADR-009 §14, ADR-001 §8b) on PostgreSQL 16: the import engine with a made-up step, on made-up files
 // (the repo is public: no real export is ever a fixture). A dry run lists every problem by row and column and writes
 // nothing; a commit is refused until a clean dry run of the same file, runs every check again, and writes all or
-// nothing; a step waits for the one before it; the header is found below title lines; and a run is its starter's.
+// nothing; a step waits for the one before it; the header is found below title lines; and a run is its starter's. In a
+// database of its own (RAD-79's freshDatabase), dropped when it ends, so its made-up tables (numeric with no CHECK)
+// and committed steps never show to schema.test or another file.
 import { randomUUID } from 'node:crypto';
 import { amountCell, defineImport, defineImportJob, importOf, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { importContract } from '@radcore/lib-platform/contract';
@@ -11,23 +13,28 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { rawOf } from '../packages/db/src/tx.ts';
+import { freshDatabase } from './test-database.ts';
 
-const url = process.env['TEST_DATABASE_URL'];
-const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
+const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 const PERM = 'session:read';
 const ROWS = 't_import_rows';
 const HITS = 't_import_hits';
 const APP = `import-engine-${randomUUID().slice(0, 8)}`;
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 
-it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
-  expect.fail('TEST_DATABASE_URL is not set: in CI the import engine tests must run, not skip');
+it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
+  expect.fail('TEST_DATABASE_ADMIN_URL is not set: in CI the import engine tests must run, not skip');
 });
 
-describe.skipIf(!url || !superUrl)('the import engine', { timeout: 60_000 }, () => {
-  const pool = new pg.Pool({ connectionString: url, max: 4, application_name: APP });
-  const su = new pg.Pool({ connectionString: superUrl, max: 1 });
-  const db = createDatabase(pool);
+describe.skipIf(!adminUrl)('the import engine', { timeout: 60_000 }, () => {
+  // The file's own database (RC-222: no shared `let` but this one, set once in beforeAll).
+  const own: { pool?: pg.Pool; su?: pg.Pool; db?: ReturnType<typeof createDatabase>; drop?: () => Promise<void> } = {};
+  const made = <T>(x: T | undefined): T => {
+    if (x === undefined) throw new Error('The database is made in beforeAll');
+    return x;
+  };
+  const su = () => made(own.su);
+  const db = () => made(own.db);
   // Each run of this file has its own steps, so another run's committed step never opens this one's.
   const tag = randomUUID().slice(0, 8);
   const first = importContract(`platform.first-${tag}`, PERM);
@@ -67,16 +74,16 @@ describe.skipIf(!url || !superUrl)('the import engine', { timeout: 60_000 }, () 
     const id = randomUUID();
     const key = `import/${id}`;
     stored.set(key, text);
-    await su.query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.files (id, kind, store_key, filename,
+    await su().query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.files (id, kind, store_key, filename,
       content_type, size, status) select $1, 'import', $2, 'rows.csv', 'text/csv', $3, 'ready' from p`, [id, key, Math.max(1, text.length)]);
     return { id, key };
   };
   const person = async (): Promise<Principal & { kind: 'user' }> => {
-    const { rows } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+    const { rows } = await su().query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
       insert into radcore.users (email, display_name, role) select $1, 'Importer', 'accounts' from p returning id`, [`importer.${randomUUID()}@example.com`]);
     return { kind: 'user', userId: rows[0]?.id ?? '', permissions: [PERM] };
   };
-  const as = <R>(p: Principal, fn: (ctx: Ctx) => Promise<R>) => runInTransaction(db, WRITE, p, randomUUID(), fn);
+  const as = <R>(p: Principal, fn: (ctx: Ctx) => Promise<R>) => runInTransaction(db(), WRITE, p, randomUUID(), fn);
   // Starts a run as the API would, then runs its job as the worker would: the file read outside, then one transaction.
   const queued: { runId: string; step: string; key: string }[] = [];
   const start = (p: Principal, route: typeof startFirst, fileId: string, commit: boolean) =>
@@ -85,29 +92,35 @@ describe.skipIf(!url || !superUrl)('the import engine', { timeout: 60_000 }, () 
   const work = async (p: Principal, runId: string) => {
     const input = queued.find((q) => q.runId === runId);
     await job.handle({ input, by: `user:${p.kind === 'user' ? p.userId : ''}` }, randomUUID(), {
-      open: (principal, jobId, w, tx) => runInTransaction(db, tx ?? WRITE, principal, jobId, w, files),
+      open: (principal, jobId, w, tx) => runInTransaction(db(), tx ?? WRITE, principal, jobId, w, files),
       load: async () => p, alert: async () => undefined, files,
     });
     return as(p, async (ctx) => getFirst?.service(ctx, { id: runId }, { before: undefined }) as Promise<{ status: string; rows: number | null;
       problems: { row: number; column: string; message: string }[]; commit: boolean }>);
   };
   const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e as { code?: string }).code ?? String(e));
-  const storedNames = async (of: readonly string[]) => (await su.query<{ name: string }>(`select name from radcore.${ROWS} where name = any($1)
+  const storedNames = async (of: readonly string[]) => (await su().query<{ name: string }>(`select name from radcore.${ROWS} where name = any($1)
     order by name`, [of])).rows.map((r) => r.name);
 
   beforeAll(async () => {
-    await su.query(`create table if not exists radcore.${ROWS} (name text primary key, amount numeric(18, 2) not null)`);
-    await su.query(`grant select, insert on radcore.${ROWS} to radcore_app`);
+    const fresh = await freshDatabase(adminUrl ?? '');
+    own.pool = new pg.Pool({ connectionString: fresh.appUrl, max: 4, application_name: APP });
+    own.su = new pg.Pool({ connectionString: fresh.superUrl, max: 1 });
+    // The forced drop ends any connection still open (57P01), which is ours to expect; anything else is still thrown.
+    for (const p of [own.pool, own.su]) p.on('error', (e: Error & { code?: string }) => { if (e.code !== '57P01') throw e; });
+    own.db = createDatabase(own.pool);
+    own.drop = fresh.drop;
+    await su().query(`create table radcore.${ROWS} (name text primary key, amount numeric(18, 2) not null)`);
+    await su().query(`grant select, insert on radcore.${ROWS} to radcore_app`);
     // No unique key here, so a file written twice shows as twice its rows.
-    await su.query(`create table if not exists radcore.${HITS} (name text not null)`);
-    await su.query(`grant select, insert on radcore.${HITS} to radcore_app`);
-  });
+    await su().query(`create table radcore.${HITS} (name text not null)`);
+    await su().query(`grant select, insert on radcore.${HITS} to radcore_app`);
+  }, 120_000);
   afterAll(async () => {
-    await su.query(`drop table if exists radcore.${ROWS}`);
-    await su.query(`drop table if exists radcore.${HITS}`);
-    await pool.end();
-    await su.end();
-  });
+    await own.pool?.end();
+    await own.su?.end();
+    await own.drop?.();
+  }, 120_000);
 
   it('lists every problem by row and column on a dry run and writes nothing, then commits a clean file whole', async () => {
     const me = await person();
@@ -187,12 +200,12 @@ ${b},10
     const workOnce = async (runId: string) => {
       const input = queued.find((q) => q.runId === runId);
       await job.handle({ input, by: `user:${me.userId}` }, randomUUID(), {
-        open: (principal, jobId, w, tx) => runInTransaction(db, tx ?? WRITE, principal, jobId, w, files),
+        open: (principal, jobId, w, tx) => runInTransaction(db(), tx ?? WRITE, principal, jobId, w, files),
         load: async () => me, alert: async () => undefined, files,
       });
-      return (await su.query<{ status: string }>('select status from radcore.import_runs where id = $1', [runId])).rows[0]?.status;
+      return (await su().query<{ status: string }>('select status from radcore.import_runs where id = $1', [runId])).rows[0]?.status;
     };
-    const hits = async (name: string) => (await su.query<{ n: number }>(`select count(*)::int n from radcore.${HITS} where name = $1`, [name])).rows[0]?.n;
+    const hits = async (name: string) => (await su().query<{ n: number }>(`select count(*)::int n from radcore.${HITS} where name = $1`, [name])).rows[0]?.n;
     const [x, y] = [`Zeta ${randomUUID().slice(0, 8)}`, `Eta ${randomUUID().slice(0, 8)}`];
     const f = await upload(`name,amount
 ${x},1
@@ -204,7 +217,7 @@ ${x},1
     const one = workOnce(c1.id);
     await writing.promise;
     const two = workOnce(c2.id);
-    await vi.waitFor(async () => expect((await su.query<{ n: number }>(`select count(*)::int n from pg_stat_activity
+    await vi.waitFor(async () => expect((await su().query<{ n: number }>(`select count(*)::int n from pg_stat_activity
       where application_name = $1 and cardinality(pg_blocking_pids(pid)) > 0`, [APP])).rows[0]?.n).toBe(1), { timeout: 10_000, interval: 20 });
     gate.resolve();
     expect([await one, await two]).toEqual(['committed', 'refused']);
