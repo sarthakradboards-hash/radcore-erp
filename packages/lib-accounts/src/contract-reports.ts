@@ -88,6 +88,16 @@ export const partyLedgerContract = defineContract({
   output: ledgerOut,
 });
 
+/** GET /reports/cash-book (reports:read): the cash book or a bank book, a money account's ledger (Cash, or an account
+ * under Bank) paged as the account ledger is, each line with its entry's other side: the party, else the other accounts
+ * it posts to. Any other account is `not_money_account`. */
+export const cashBookContract = defineContract({
+  method: 'GET', path: '/reports/cash-book', auth: 'session', perm: 'reports:read', tx: snapshot,
+  input: listInput(z.object({ accountId: idString(), ...range }).refine(ordered, RANGE_ERROR)),
+  output: ledgerOut.extend({ items: z.array(ledgerLine.extend({ otherSide: z.string() })) }),
+  errors: ['not_money_account'],
+});
+
 /** GET /reports/day-book (reports:read): every entry over the dates with its lines, oldest first by business date then
  * entry, a page of entries at a time, and the range's debit and credit totals. */
 export const dayBookContract = defineContract({
