@@ -1,5 +1,9 @@
 // A Vyapar import step's words (RAD-170 on RAD-162's #529; ADR-009 §14): what a run says as it goes, and each refusal.
+import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
+
+/** The step's form: the uploaded file's id. Empty (none chosen, refused, or still uploading), nothing is sent. */
+export const fileSchema = z.object({ fileId: z.string().min(1, t('books.vyapar.err.file')) });
 
 /** not_pending is the upload confirm's own (sent already). opening_closed is RAD-162 PR 5's (backend-3), worded ahead of it. */
 const CODES = ['not_pending', 'not_ready', 'upload_refused', 'wrong_file_kind', 'import_not_dry_run', 'import_step_order', 'import_committed',

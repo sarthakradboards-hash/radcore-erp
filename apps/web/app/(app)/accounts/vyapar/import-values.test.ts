@@ -1,7 +1,15 @@
 import { vyaparPartiesContract } from '@radcore/lib-accounts/contract';
 import { importFiles } from '@radcore/lib-platform/contract';
 import { expect, it } from 'vitest';
-import { IMPORT_MESSAGES, importable, statusText } from './import-values.ts';
+import { unshownErrors } from '../../../../components/ui/form/issues.ts';
+import { fileSchema, IMPORT_MESSAGES, importable, statusText } from './import-values.ts';
+
+it('refuses a check with no file in its own words, which the file box shows (e2e on #536)', () => {
+  const message = fileSchema.safeParse({ fileId: '' }).error?.issues[0]?.message;
+  expect(message).toBe('Choose the file first, and wait for it to upload.');
+  // Named by the box (useFieldName), the form has no "cannot save" alert for it.
+  expect(unshownErrors({ fileId: { message } }, new Set(['fileId']))).toEqual([]);
+});
 
 it('words every refusal the start and the upload confirm declare, and the closed one to come', () => {
   for (const code of [...(vyaparPartiesContract.start.errors ?? []), ...(importFiles.confirmUpload.errors ?? []), 'opening_closed']) expect(IMPORT_MESSAGES[code], code).toBeTruthy();

@@ -6,8 +6,8 @@
 import { importFiles, type ImportContract } from '@radcore/lib-platform/contract';
 import Link from 'next/link';
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { useFormContext, useWatch } from 'react-hook-form';
-import { z } from 'zod';
+import { useController, useFormContext } from 'react-hook-form';
+import type { z } from 'zod';
 import { Form, SubmitButton, useFieldName } from '../../../../components/ui/form/form.tsx';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
@@ -16,13 +16,12 @@ import { t } from '../../../../lib/i18n/index.ts';
 import '../../../../components/ui/table/table.css';
 import { ConfirmDialog } from '../../admin/shared.tsx';
 import { importWhenChecked, uploadType } from '../bank/statement-values.ts';
-import { importable, importLabel, IMPORT_MESSAGES, PROBLEMS_KEPT, statusText } from './import-values.ts';
+import { fileSchema, importable, importLabel, IMPORT_MESSAGES, PROBLEMS_KEPT, statusText } from './import-values.ts';
 
 /** The import kind's limit (lib-platform's file kinds), checked here too so a big file is refused before it's sent. */
 const MAX_BYTES = 25 * 1024 * 1024;
 
-const schema = z.object({ fileId: z.string().min(1, t('books.vyapar.err.file')) });
-type Input = z.input<typeof schema>;
+type Input = z.input<typeof fileSchema>;
 type Started = { id: string; commit: boolean; fileId: string; name: string };
 type Problem = z.output<ImportContract['get']['output']>['problems'][number];
 
@@ -34,7 +33,8 @@ function ImportFile({ name, locked, onChosen }: { name: string; locked: boolean;
   const inputId = useId();
   const errorId = useId();
   const { control, setValue, formState: { errors, isSubmitting } } = useFormContext<Input>();
-  const fileId = useWatch({ control, name: 'fileId' });
+  // Registered with the box's ref, so a refused check focuses it.
+  const { field: { value: fileId, ref } } = useController({ control, name: 'fileId' });
   const start = useApiMutation(importFiles.startUpload);
   const confirm = useApiMutation(importFiles.confirmUpload);
   const [state, setState] = useState<{ busy: boolean; problem: string }>({ busy: false, problem: '' });
@@ -66,7 +66,7 @@ function ImportFile({ name, locked, onChosen }: { name: string; locked: boolean;
       <label htmlFor={inputId}>{t('books.vyapar.file')}</label>
       <p className="kit-hint">{fileId === '' ? t('books.vyapar.file.hint') : t('books.vyapar.file.uploaded', { name })}</p>
       {/* aria-disabled, not disabled, which would drop focus to the body mid-upload (e2e on #536). */}
-      <input id={inputId} type="file" accept=".csv,.xlsx" aria-disabled={blocked || undefined} aria-invalid={missing !== undefined}
+      <input id={inputId} ref={ref} type="file" accept=".csv,.xlsx" aria-disabled={blocked || undefined} aria-invalid={missing !== undefined}
         aria-describedby={missing === undefined ? undefined : errorId} onClick={(e) => { if (blocked) e.preventDefault(); }}
         // Emptied once read, so the same file, corrected and saved under its own name, can be chosen again. A file
         // dropped on the box while blocked is ignored.
@@ -134,7 +134,7 @@ export function ImportStep({ step, title, result, children }: {
     <section aria-labelledby={headingId}>
       <h2 id={headingId}>{title}</h2>
       {children}
-      <Form aria-labelledby={headingId} schema={schema} defaultValues={{ fileId: '' }} saved={false} messages={IMPORT_MESSAGES}
+      <Form aria-labelledby={headingId} schema={fileSchema} defaultValues={{ fileId: '' }} saved={false} messages={IMPORT_MESSAGES}
         onSubmit={async ({ fileId }) => {
           const { id } = await importWhenChecked(() => check.submit({ fileId, commit: false }));
           setStarted({ id, commit: false, fileId, name });
