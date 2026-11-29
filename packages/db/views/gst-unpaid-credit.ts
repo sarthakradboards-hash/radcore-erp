@@ -1,5 +1,6 @@
 // Bills and expenses whose input credit was claimed, with what's still unpaid (M5-06, RAD-155; ADR-010 §10; CA-12):
-// 3B's screen lists those unpaid for 180 days from the supplier's invoice date (Rule 37), for the CA's monthly check of Rule 37 (a reversal is then a 4(B)(2) row).
+// 3B's screen lists those unpaid for 180 days from the supplier's invoice date, for the CA's monthly Rule 37 check (a
+// reversal is then a 4(B)(2) row).
 // lib-gst reads it here (§1): the documents' own tables and v_document_paid are other modules'.
 import { sql } from 'drizzle-orm';
 import { date, numeric, text, uuid } from 'drizzle-orm/pg-core';
