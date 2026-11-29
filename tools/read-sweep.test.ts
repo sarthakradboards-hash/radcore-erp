@@ -14,7 +14,7 @@ import { moneyString, percentString, quantityString, requestFor, unitPriceString
 import { addAdSpend, addCampaign, captureEnquiry, createEnquiryForm, leadSourcesList } from '@radcore/lib-crm';
 import { putGstRate } from '@radcore/lib-gst';
 import {
-  createClientErrors, createSecrets, decideApproval, loadConfig, Settings, startMastersExport, type Ctx, type Principal, type Route,
+  createClientErrors, createSecrets, decideApproval, loadConfig, Settings, startMastersExport, type Ctx, type FileStore, type Principal, type Route,
 } from '@radcore/lib-platform';
 import { createAuth, createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { PERMISSIONS } from '../packages/lib-platform/src/permissions.ts';
@@ -29,7 +29,7 @@ import {
   postDeliveryReturnNow, postInvoiceNow, priceListApproval, putRates,
 } from '@radcore/lib-sales';
 import {
-  addAdjustment, addCategory, addChallan, addCount, addItem, addPlace, addReceipt as addJobWorkReceipt, addTransfer, askAdjustmentApproval,
+  addAdjustment, addCategory, addChallan, addCount, addItem, addItemPicture, addPlace, addReceipt as addJobWorkReceipt, addTransfer, askAdjustmentApproval,
   askCountApproval, cancelTransferNow, getChallanById,
 } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
@@ -178,6 +178,11 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /parties/:id/tds', 'GET /sales/party-price-lists/:partyId'],
       base.customer, base.supplier);
     add(['GET /items/:id'], base.plain, base.serial);
+    // A ready picture on the plain item, so its reads make a view link through the app's file store (#508).
+    const picture = randomUUID();
+    await su.query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.files (id, kind, store_key, filename,
+      content_type, size, status) select $1, 'item_picture', $2, 'pad.webp', 'image/webp', 2048, 'ready' from p`, [picture, `item_picture/${picture}`]);
+    await run((ctx) => addItemPicture(ctx, { id: base.plain, fileId: picture }));
     // A unit received above: its trail (RAD-144).
     add(['GET /stock/units/:id'], (await su.query<{ id: string }>('select id from radcore.units where item_id = $1 order by serial_key limit 1',
       [base.serial])).rows[0]?.id);
@@ -521,8 +526,16 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     const seedFailures: string[] = [];
     const ids = await seed(who, buyer, seedFailures);
     const routes = (await apiList()).filter((x) => x.contract.method === 'GET');
+    // A store that only makes links: a read of an item with a ready picture (another file's, items.test) asks for its view
+    // link, and an app with no store answered 500 whenever that item fell in a list's first page (#508).
+    const links: FileStore = {
+      presignUpload: async (kind) => ({ key: `${kind}/${randomUUID()}`, url: 'https://files.sweep.test', fields: {} }),
+      downloadUrl: async (key) => `https://files.sweep.test/${key}`, viewUrl: async (key) => `https://files.sweep.test/${key}?view`,
+      verifyUpload: async () => { throw new Error('not used here'); }, putFile: async () => { throw new Error('not used here'); },
+      readFile: async () => { throw new Error('not used here'); },
+    };
     const server = await listen(createApp(cfg, { info: () => undefined, error: () => undefined },
-      { db, authenticate: async () => who, routes, secrets: createSecrets(cfg.secrets) }), 0, '127.0.0.1');
+      { db, authenticate: async () => who, routes, secrets: createSecrets(cfg.secrets), files: links }), 0, '127.0.0.1');
     const broken: string[] = [];
     const unreached: string[] = [];
     try {
