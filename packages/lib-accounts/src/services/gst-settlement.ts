@@ -5,7 +5,7 @@
 //   locks: markFiling's (the filed-month row FOR UPDATE, so payments wait) → the filing row → the journal's series
 import { accountsTx, gstAdjustments, gstFilings, gstPayments, journalEntries } from '@radcore/db/accounts';
 import { dec, roundMoney, type Decimal, type Money } from '@radcore/lib-common';
-import { gstr3bOf, timeBarredCredit } from '@radcore/lib-gst';
+import { gstr3bOf, shortfall, timeBarredCredit } from '@radcore/lib-gst';
 import { AppError, holdSeries, type Ctx } from '@radcore/lib-platform';
 import { and, eq, isNull, lte, sum } from 'drizzle-orm';
 import { JOURNAL_SERIES, postEntry, reverseEntry, type JournalLine } from './journal.ts';
@@ -40,8 +40,15 @@ export function settlementLines(g: Pick<Gstr3b, 't4' | 't61'>, interest: Heads, 
   const add = (system: string, side: 'debit' | 'credit', amount: Decimal) => {
     if (amount.gt(0)) lines.push({ account: { system }, [side]: roundMoney(amount) } as JournalLine);
   };
-  // The liability is 6.1's, floored at 0 by the set-off: a month of notes only leaves its debit on Output GST.
-  for (const h of HEADS) add(`output_${h}`, 'debit', dec(t.liability[h]).isNegative() ? dec('0') : dec(t.liability[h]));
+  // 6.1's tax payable holds, beside the sales' tax, any head's 4(C) plus 4(D)(1) below 0 (reversals beyond its own
+  // credit, the architect on RAD-155): that part is credit given back, Dr Input GST, paid by credit or cash below.
+  const short = shortfall(plus(g.t4.c as Heads, g.t4.d1 as Heads));
+  // The sales' part, floored at 0 by the set-off: a month of notes only leaves its debit on Output GST.
+  for (const h of HEADS) {
+    const sales = dec(t.liability[h]).minus(dec(short[h]));
+    add(`output_${h}`, 'debit', sales.isNegative() ? dec('0') : sales);
+  }
+  for (const h of HEADS) add(`input_${h}`, 'debit', dec(short[h]));
   for (const h of HEADS) add(`rcm_${h}`, 'debit', dec(t.reverseCharge[h]));
   for (const h of HEADS) add(`input_${h}`, 'debit', dec(rcmCredit[h]));
   add('rcm_credit_pending', 'credit', total(rcmCredit));

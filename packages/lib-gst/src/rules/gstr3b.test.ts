@@ -83,4 +83,16 @@ describe('buildGstr3b', () => {
     expect([g.t4.b2, g.t4.c, g.t4.d1, g.t61.creditAvailable]).toEqual([heads('0', '30', '0'), heads('0', '60', '90'), heads('0', '0', '5'),
       heads('0', '70', '105')]);
   });
+
+  // e2e-2 on RAD-169 (the architect on RAD-155, GSTN's 3B advisory of December 2020, para 9): where 4(C) plus 4(D)(1)
+  // is below 0, its size is added to that head's tax payable and the credit is the brought-forward alone, which any
+  // head may use in §7's order; nothing negative is carried.
+  it('adds a reversal beyond the month’s credit to the tax payable: in cash with none brought forward, by credit with some', () => {
+    const none = buildGstr3b([], [], { broughtForward: nil, reversed: heads('0', '25', '25') });
+    expect([none.t61.liability, none.t61.creditAvailable, none.t61.cash, none.t61.carried]).toEqual([heads('0', '25', '25'), nil, heads('0', '25', '25'), nil]);
+    // 100.00 IGST brought forward pays both (IGST credit against CGST, then SGST) and 50.00 is carried.
+    const covered = buildGstr3b([], [], { broughtForward: heads('100', '0', '0'), reversed: heads('0', '25', '25') });
+    expect([covered.t61.liability, covered.t61.creditAvailable, covered.t61.paid.igst, covered.t61.cash, covered.t61.carried])
+      .toEqual([heads('0', '25', '25'), heads('100', '0', '0'), heads('0', '25', '25'), nil, heads('50', '0', '0')]);
+  });
 });
