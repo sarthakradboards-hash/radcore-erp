@@ -8,7 +8,7 @@ import {
   addCount, askCountApproval, cancelCountNow, changeCount, countApprovalSpec, dropCount, getCountById, listCountsPage,
   addAdjustment, adjustmentApprovalSpec, askAdjustmentApproval, cancelAdjustmentNow, changeAdjustment, dropAdjustment, getAdjustmentById,
   listAdjustmentsPage, addChallan, cancelChallanNow, getChallanById, listChallansPage, addReceipt, cancelReceiptNow, getReceiptById, listReceiptsPage,
-  getUnitById, listPositions, listUnitsPage,
+  getUnitById, listPositions, listUnitsPage, stockValuation,
 } from '@radcore/lib-stock';
 import { checkBooks } from '@radcore/lib-service';
 import {
@@ -20,7 +20,7 @@ import {
   stockCountApproval, updateStockCount, cancelStockAdjustment, createStockAdjustment, deleteStockAdjustment, getStockAdjustment,
   listStockAdjustments, requestStockAdjustmentApproval, stockAdjustmentApproval, updateStockAdjustment, cancelJobWorkChallan, cancelJobWorkReceipt,
   createJobWorkChallan, createJobWorkReceipt, getJobWorkChallan, getJobWorkReceipt, listJobWorkChallans, listJobWorkReceipts,
-  getStockUnit, listStockOnHand, listStockUnits,
+  getStockUnit, listStockOnHand, listStockUnits, stockValuationContract,
 } from '@radcore/lib-stock/contract';
 
 export default [
@@ -42,6 +42,7 @@ export default [
   defineRoute(updateLocation, updatePlace),
   defineRoute(getOnHand, onHand),
   defineRoute(listStockOnHand, listPositions),
+  defineRoute(stockValuationContract, stockValuation),
   defineRoute(listStockUnits, listUnitsPage),
   defineRoute(getStockUnit, getUnitById),
   // Transfers, counts and adjustments (M4-06, RAD-141; ADR-008 §9, §10).

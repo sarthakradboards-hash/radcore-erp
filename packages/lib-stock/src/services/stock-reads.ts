@@ -2,11 +2,11 @@
 // and the serialised units, with each one's trail. Quantities and values come from the movements, as getOnHand's do
 // (the architect on RAD-112): in less out, a revaluation moving value and no quantity.
 import { after, batches, items, locations, searchWords, stockMovementBatches, stockMovements, stockTx, unitEvents, units } from '@radcore/db/stock';
-import { dec, LOCATION_KIND_CODES, roundMoney, UNIT_CONDITIONS, UNIT_EVENT_KINDS, UNIT_OWNERSHIPS } from '@radcore/lib-common';
+import { dec, indiaDate, LOCATION_KIND_CODES, roundMoney, UNIT_CONDITIONS, UNIT_EVENT_KINDS, UNIT_OWNERSHIPS } from '@radcore/lib-common';
 import { AppError, decodeCursor, encodeCursor, type Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, inArray, isNull, like, ne, or, sum as total } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, like, lte, ne, or, sum as total, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import type { getStockUnit, listStockOnHand, listStockUnits } from '../contract.ts';
+import type { getStockUnit, listStockOnHand, listStockUnits, stockValuationContract } from '../contract.ts';
 import { chassisKey, serialKey } from '../engine/units.ts';
 import { batchQuantities, netQty } from '../rules/on-hand.ts';
 import { prefix } from './on-hand.ts';
@@ -27,12 +27,16 @@ const pairKey = (itemId: string, locationId: string) => `${itemId} ${locationId}
  * place with only outs (a negative-stock sale) or only ins counted too.
  * shortcut: each page sums every movement of the filtered items and places; when that's slow, keep positions in a table.
  */
-export async function listPositions(ctx: Ctx, input: In<typeof listStockOnHand>): Promise<Out<typeof listStockOnHand>> {
+export const listPositions = (ctx: Ctx, input: In<typeof listStockOnHand>): Promise<Out<typeof listStockOnHand>> => positionsPage(ctx, input);
+
+/** The positions page, as at `asAt` when it's given (stock valuation, RAD-160), else every movement. */
+async function positionsPage(ctx: Ctx, input: In<typeof listStockOnHand>, asAt?: string): Promise<Out<typeof listStockOnHand>> {
   const tx = stockTx(ctx);
   const f = input.filter;
   const key = input.after === undefined ? undefined : decodeCursor(POSITION_KEY, input.after);
   const m = stockMovements;
-  const within = and(f.itemId === undefined ? undefined : eq(m.itemId, f.itemId), f.locationId === undefined ? undefined : eq(m.locationId, f.locationId));
+  const dated = asAt === undefined ? undefined : lte(m.businessDate, asAt);
+  const within = and(f.itemId === undefined ? undefined : eq(m.itemId, f.itemId), f.locationId === undefined ? undefined : eq(m.locationId, f.locationId), dated);
   const side = (direction: 'in' | 'out') => tx.select({ itemId: m.itemId, locationId: m.locationId, qty: total(m.qty).as(`${direction}_qty`) })
     .from(m).where(and(eq(m.direction, direction), within)).groupBy(m.itemId, m.locationId).as(`${direction}s`);
   const [ins, outs] = [side('in'), side('out')];
@@ -47,7 +51,7 @@ export async function listPositions(ctx: Ctx, input: In<typeof listStockOnHand>)
       after([items.skuKey, locations.codeKey, items.id, locations.id], key && [key.sku, key.code, key.itemId, key.locationId], 'asc')))
     .orderBy(asc(items.skuKey), asc(locations.codeKey), asc(items.id), asc(locations.id)).limit(input.limit + 1);
   const page = rows.slice(0, input.limit);
-  const [values, batchRows] = await Promise.all([positionValues(ctx, page), positionBatches(ctx, page)]);
+  const [values, batchRows] = await Promise.all([positionValues(ctx, page, dated), positionBatches(ctx, page, dated)]);
   const last = page.at(-1);
   return {
     items: page.map((r) => ({ itemId: r.itemId, sku: r.sku, name: r.name, unit: r.unit, locationId: r.locationId, locationName: r.locationName,
@@ -63,10 +67,10 @@ type Pair = { itemId: string; locationId: string };
 const pairsWhere = (page: readonly Pair[]) => or(...page.map((p) => and(eq(stockMovements.itemId, p.itemId), eq(stockMovements.locationId, p.locationId))));
 
 /** Each position's value: in, plus revaluations (signed), less out. */
-async function positionValues(ctx: Ctx, page: readonly Pair[]): Promise<Map<string, string>> {
+async function positionValues(ctx: Ctx, page: readonly Pair[], dated?: SQL): Promise<Map<string, string>> {
   if (page.length === 0) return new Map();
   const rows = await stockTx(ctx).select({ itemId: stockMovements.itemId, locationId: stockMovements.locationId, direction: stockMovements.direction,
-    value: total(stockMovements.value) }).from(stockMovements).where(pairsWhere(page))
+    value: total(stockMovements.value) }).from(stockMovements).where(and(pairsWhere(page), dated))
     .groupBy(stockMovements.itemId, stockMovements.locationId, stockMovements.direction);
   const out = new Map<string, string>();
   for (const r of rows) {
@@ -78,13 +82,13 @@ async function positionValues(ctx: Ctx, page: readonly Pair[]): Promise<Map<stri
 }
 
 /** Each position's batches with stock, "batch unknown" (null) among them, by batch number. */
-async function positionBatches(ctx: Ctx, page: readonly Pair[]) {
+async function positionBatches(ctx: Ctx, page: readonly Pair[], dated?: SQL) {
   const out = new Map<string, { batchId: string | null; batchNo: string | null; qty: string }[]>();
   if (page.length === 0) return out;
   const tx = stockTx(ctx);
   const rows = await tx.select({ itemId: stockMovements.itemId, locationId: stockMovements.locationId, batchId: stockMovementBatches.batchId,
     direction: stockMovements.direction, qty: total(stockMovementBatches.qty) }).from(stockMovementBatches)
-    .innerJoin(stockMovements, eq(stockMovements.id, stockMovementBatches.movementId)).where(pairsWhere(page))
+    .innerJoin(stockMovements, eq(stockMovements.id, stockMovementBatches.movementId)).where(and(pairsWhere(page), dated))
     .groupBy(stockMovements.itemId, stockMovements.locationId, stockMovementBatches.batchId, stockMovements.direction);
   const ids = [...new Set(rows.flatMap((r) => (r.batchId === null ? [] : [r.batchId])))];
   const named = new Map((ids.length === 0 ? [] : await tx.select({ id: batches.id, batchNo: batches.batchNo }).from(batches)
@@ -94,6 +98,26 @@ async function positionBatches(ctx: Ctx, page: readonly Pair[]) {
       .toSorted((a, b) => (a.batchNo ?? '').localeCompare(b.batchNo ?? '')));
   }
   return out;
+}
+
+/**
+ * GET /reports/stock-valuation (RAD-160, ADR-009 §13): the positions as at a date (today when left out), each with its
+ * value and average rate, and the value of everything the filter covers as at that day, one aggregate. Values are
+ * cost(), masked without cost:read.
+ */
+export async function stockValuation(ctx: Ctx, input: In<typeof stockValuationContract>): Promise<Out<typeof stockValuationContract>> {
+  const { asAt: asked, ...filter } = input.filter;
+  const asAt = asked ?? indiaDate(new Date());
+  const page = await positionsPage(ctx, { ...input, filter }, asAt);
+  const m = stockMovements;
+  const rows = await stockTx(ctx).select({ direction: m.direction, value: total(m.value) }).from(m).innerJoin(items, eq(items.id, m.itemId))
+    .where(and(lte(m.businessDate, asAt), filter.itemId === undefined ? undefined : eq(m.itemId, filter.itemId),
+      filter.locationId === undefined ? undefined : eq(m.locationId, filter.locationId), searchWords([items.sku, items.name], filter.search)))
+    .groupBy(m.direction);
+  const value = rows.reduce((s, r) => (r.direction === 'out' ? s.minus(dec(r.value ?? '0')) : s.plus(dec(r.value ?? '0'))), dec('0'));
+  return { asAt, next: page.next, totals: { value: roundMoney(value) },
+    // The service's value is always the figure; the output path masks it, and the rate with it, without cost:read.
+    items: page.items.map((p) => ({ ...p, rate: typeof p.value !== 'string' || dec(p.qty).isZero() ? null : roundMoney(dec(p.value).div(dec(p.qty))) })) };
 }
 
 const unitColumns = {
