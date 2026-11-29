@@ -3,7 +3,7 @@
 // filing reverses it. lib-gst works the figures out (gstr3bOf); this books them. The cash it uses comes from the GST Cash
 // Ledger: the payments' heads, less what earlier live settlements used, refused short by head (`cash_ledger_short`).
 //   locks: markFiling's (the filed-month row FOR UPDATE, so payments wait) → the filing row → the journal's series
-import { accountsTx, gstFilings, gstPayments, journalEntries } from '@radcore/db/accounts';
+import { accountsTx, gstAdjustments, gstFilings, gstPayments, journalEntries } from '@radcore/db/accounts';
 import { dec, roundMoney, type Decimal, type Money } from '@radcore/lib-common';
 import { gstr3bOf } from '@radcore/lib-gst';
 import { AppError, holdSeries, type Ctx } from '@radcore/lib-platform';
@@ -46,6 +46,11 @@ export function settlementLines(g: Pick<Gstr3b, 't4' | 't61'>, interest: Heads, 
   for (const h of HEADS) add(`input_${h}`, 'debit', dec(rcmCredit[h]));
   add('rcm_credit_pending', 'credit', total(rcmCredit));
   for (const h of HEADS) add(`input_${h}`, 'credit', dec(used[h]));
+  // The month's 4(B)(2) reversals and 4(D)(1) reclaims (ADR-010 §6): credit moved to ITC Reversed, or back from it.
+  for (const h of HEADS) add(`input_${h}`, 'credit', dec(g.t4.b2[h]));
+  add('itc_reversed', 'debit', total(g.t4.b2 as Heads));
+  for (const h of HEADS) add(`input_${h}`, 'debit', dec(g.t4.d1[h]));
+  add('itc_reversed', 'credit', total(g.t4.d1 as Heads));
   add('gst_interest', 'debit', total(interest));
   add('gst_late_fee', 'debit', total(lateFee));
   add('gst_cash_ledger', 'credit', total(cash));
@@ -67,7 +72,37 @@ export async function cashLedger(ctx: Ctx, on?: string): Promise<Heads> {
 
 /** Settles a 3B being marked filed: refuses a cash ledger short of what it uses, by head, then posts the entry. Answers
  * what the filing's snapshot keeps: the 3B as built, and its settlement's cash and interest and late fee. */
+/** What 4(D)(1) may still reclaim in `month` (YYYY-MM), by head: the reversals of months whose 3B is filed, less every
+ * reclaim of a filed month and the month's own reclaims so far (auditor-2 on #518). Credit never reversed is never
+ * reclaimed, so ITC Reversed never goes below 0. */
+export async function reclaimable(ctx: Ctx, month: string): Promise<Heads> {
+  const tx = accountsTx(ctx);
+  const filed = new Set((await tx.select({ month: gstFilings.month }).from(gstFilings)
+    .where(and(eq(gstFilings.return, 'gstr3b'), isNull(gstFilings.undoneAt)))).map((r) => r.month));
+  const rows = await tx.select().from(gstAdjustments);
+  const left = nil();
+  for (const h of HEADS) {
+    left[h] = roundMoney(rows.reduce<Decimal>((s, a) => {
+      if (a.month === `${month}-01`) return a.kind === 'reclaim' ? s.minus(dec(a[h])) : s;
+      if (!filed.has(a.month)) return s;
+      return a.kind === 'reversal' ? s.plus(dec(a[h])) : s.minus(dec(a[h]));
+    }, dec('0')));
+  }
+  return left;
+}
+
+/** Refuses when `left` (reclaimable) is below 0 under a head. */
+export function refuseOverReclaim(left: Heads): void {
+  const over = HEADS.filter((h) => dec(left[h]).isNegative());
+  if (over.length > 0) {
+    throw new AppError('reclaim_exceeds_reversed', `4(D)(1) reclaims more ${over.map((h) => h.toUpperCase()).join(', ')} than filed months reversed and `
+      + 'haven\u2019t reclaimed yet');
+  }
+}
+
 export async function settle(ctx: Ctx, f: { id: string; month: string; filedOn: string; interest: Heads; lateFee: Heads }) {
+  // The month's reclaims, judged again under the filed-month row this save holds FOR UPDATE.
+  refuseOverReclaim(await reclaimable(ctx, f.month));
   const g = await gstr3bOf(ctx, { month: f.month });
   const cash = cashUsedBy(g.t61, f.interest, f.lateFee);
   const balance = await cashLedger(ctx, f.filedOn);

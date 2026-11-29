@@ -13,7 +13,7 @@ const monthString = () => z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Enter a m
 
 const heads = z.object({ igst: moneyString(), cgst: moneyString(), sgst: moneyString(), cess: moneyString() });
 // What a 3B's settlement, posted as it's marked filed or reversed as it's undone, may answer (ADR-010 §8).
-const SETTLEMENT = ['cash_ledger_short', 'period_locked', 'month_filed', 'year_not_open', 'account_inactive', 'series_full'] as const;
+const SETTLEMENT = ['cash_ledger_short', 'reclaim_exceeds_reversed', 'period_locked', 'month_filed', 'year_not_open', 'account_inactive', 'series_full'] as const;
 
 const filing = z.object({
   id: idString(), return: gstReturn, month: monthString(), arn: z.string(), filedOn: dateString(), snapshotSha256: z.string(),
