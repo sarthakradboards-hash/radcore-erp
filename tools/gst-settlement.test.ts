@@ -4,10 +4,10 @@
 // and its cash is free again. In a database of its own: it marks returns filed, which every other file's postings meet.
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  addExpense, addExpenseCategory, addParty, askToUndoFiling, gstBooksProblems, cancelGstPaymentNow, filingUndoSpec, journalEntryById, journalPage, markFiling, openFinancialYear, payGst, postExpenseNow,
+  addExpense, addExpenseCategory, addParty, askToUndoFiling, gstBooksProblems, postEntry, reverseEntry, cancelGstPaymentNow, filingUndoSpec, journalEntryById, journalPage, markFiling, openFinancialYear, payGst, postExpenseNow,
 } from '@radcore/lib-accounts';
 import { askFilingUndo, cancelGstPayment, createExpense, markGstFiling, recordGstPayment } from '@radcore/lib-accounts/contract';
-import { percentString } from '@radcore/lib-common';
+import { percentString, type Money } from '@radcore/lib-common';
 import { gstr3bOf, putGstRate, putRcmRule } from '@radcore/lib-gst';
 import { getGstr3b } from '@radcore/lib-gst/contract';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -21,6 +21,7 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code
   : (e as { cause?: { constraint?: string } }).cause?.constraint ?? String(e)));
 const SAC = '99679100';
+const m = (x: string) => x as Money;
 const cpin = () => String(randomBytes(8).readBigUInt64BE() % 10n ** 14n).padStart(14, '0');
 
 it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
@@ -82,6 +83,12 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
         lines: [{ categoryId, accountId: account, description: null, taxable: '10000', gstRate: '5', cgst: '0', sgst: '0', igst: '0', sac: SAC }] }));
       await postExpenseNow(ctx, { id });
     });
+    // auditor-2 on #522: an October sale (Output CGST and SGST 90.00 each) cancelled on 3 November, before October is
+    // filed, is in no 3B, while its entry stays in October and its mirror in November.
+    const sold = await run(async (ctx) => postEntry(ctx, { kind: 'invoice', businessDate: '2025-10-20', source: { table: 'invoices', id: randomUUID() },
+      lines: [{ account: { system: 'cash' }, debit: m('1180') }, { account: { system: 'sales' }, credit: m('1000') },
+        { account: { system: 'output_cgst' }, credit: m('90') }, { account: { system: 'output_sgst' }, credit: m('90') }] }));
+    await run((ctx) => reverseEntry(ctx, { entryId: sold.id, businessDate: '2025-11-03', reason: 'Raised in error' }));
   }, 120_000);
   afterAll(async () => {
     vi.useRealTimers();

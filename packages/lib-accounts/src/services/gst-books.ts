@@ -4,7 +4,7 @@
 import { accounts, accountsTx, gstFilings, gstPayments, journalEntries, journalLines } from '@radcore/db/accounts';
 import { dec, period, roundMoney, type Decimal } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
-import { and, eq, gte, inArray, isNull, lte, sum } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, lte, not, sum } from 'drizzle-orm';
 
 const HEADS = ['igst', 'cgst', 'sgst', 'cess'] as const;
 type Head = (typeof HEADS)[number];
@@ -40,12 +40,19 @@ export async function gstBooksProblems(ctx: Ctx, asAt?: string): Promise<GstBook
         message: `3B for ${month}, ${box} ${head.toUpperCase()}: the return says ${roundMoney(filed)}, the books ${roundMoney(books)}` });
     }
   };
+  // An outward document cancelled is in no 3B (gst_outward_lines keeps only posted ones), but its entry stays in its own
+  // month and its mirror in the cancel's: both are left out of 3.1(a)'s ledger side, so neither month differs (auditor-2
+  // on #522). An inward one counts in both months on both sides, as gst_inward_lines' signs have it.
+  const pairs = await tx.select({ id: journalEntries.id, of: journalEntries.reversesEntryId }).from(journalEntries)
+    .where(and(inArray(journalEntries.kind, OUTWARD), isNotNull(journalEntries.reversesEntryId)));
+  const cancelled = [...new Set(pairs.flatMap((p) => [p.id, p.of ?? p.id]))];
   for (const f of filings) {
     const month = f.month.slice(0, 7);
     const { start, end } = period(f.month);
     const inMonth = (kinds: readonly string[]) => and(inArray(journalLines.entryKind, [...kinds]), gte(journalLines.businessDate, start),
       lte(journalLines.businessDate, end));
-    const out = await bySystemKey(ctx, HEADS.map((h) => `output_${h}`), inMonth(OUTWARD));
+    const out = await bySystemKey(ctx, HEADS.map((h) => `output_${h}`), and(inMonth(OUTWARD),
+      cancelled.length === 0 ? undefined : not(inArray(journalLines.entryId, cancelled))));
     const inward = await bySystemKey(ctx, [...HEADS.map((h) => `rcm_${h}`), ...HEADS.map((h) => `input_${h}`)], inMonth(INWARD));
     for (const h of HEADS) {
       differ(month, '3.1(a)', h, (out.get(`output_${h}`) ?? dec('0')).negated(), dec(f.g.t31.a[h]));
