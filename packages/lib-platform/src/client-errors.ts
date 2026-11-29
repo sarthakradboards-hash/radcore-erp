@@ -24,6 +24,7 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/accounts/journal/[id]', '/accounts/journal/new', '/accounts/payments', '/accounts/payments/[id]', '/accounts/payments/new',
   '/accounts/period',
   '/accounts/period/approvals',
+  '/accounts/reports/ageing',
   '/accounts/reports/balance-sheet', '/accounts/reports/profit-and-loss', '/accounts/reports/trial-balance',
   '/accounts/transfers',
   '/accounts/transfers/[id]',
