@@ -22,7 +22,8 @@ import { MESSAGES } from '../shared.tsx';
 import type { GstRate } from '../types.ts';
 
 // An empty note box is the contract's null.
-const rateSchema = setGstRate.input.extend({
+// safeExtend keeps the contract's rule between the rate and the supply kind; extend throws on a refined object.
+const rateSchema = setGstRate.input.safeExtend({
   note: z.string().trim().transform((s) => (s === '' ? null : s)).pipe(setGstRate.input.shape.note),
 });
 const columns: Column<GstRate>[] = [
