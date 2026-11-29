@@ -487,7 +487,8 @@ paid in cash. Category "Staff welfare", blocked under 17(5)(b).
 **Real files only after Gate 0 (D-16, GL-228).** M5 builds the import and rehearses it on masked files; the repo holds
 only made-up fixtures. `tools/mask-vyapar` masks a real export on the owner's machine (names, phones, emails, GSTINs,
 PANs, addresses and narrations, each replaced the same way wherever it appears, so totals and links still tie), and only
-its output is shared. The cut-over date is set at go-live (M8), in `accounts.cut_over_date`.
+its output is shared. The cut-over date is set at go-live (M8), in `accounts.cut_over_date`, and is the first of a
+month, so each month's returns are filed from one system only.
 
 - **The import engine** (M5-16 builds it) is lib-platform's `defineImport`, ADR-001 §8b's line. An upload (file kind
   `import`) is read by `readTable` in its isolate; the header is found among the first 20 rows by its column names
@@ -504,21 +505,27 @@ its output is shared. The cut-over date is set at go-live (M8), in `accounts.cut
      of units sold before the cut-over, as sold units;
   3. **opening stock:** quantity and agreed value per item and location (F1), with the serial numbers of the units in
      stock, which come in with the movement that brings them (ADR-006 §5, RA007);
-  4. **account balances:** cash, each bank account, loans, capital, TDS (as `tds_deductions` rows, §4) and the
-     GST credit brought forward by head (GL-057);
-  5. **open documents** (M5-17): each unpaid invoice and unpaid purchase bill, and each party's money not yet
-     applied to one (an advance, a booking deposit, a payment on account, a credit or debit note not yet applied).
+  4. **account balances:** cash, each bank account, loans, capital, and the GST credit and cash brought forward by
+     head (GL-057; see "GST brought forward" below);
+  5. **open documents** (M5-17): each unpaid invoice and unpaid purchase bill, each party's money not yet
+     applied to one (an advance, a booking deposit, a payment on account, a credit or debit note not yet applied),
+     and TDS, as `tds_deductions` rows (§4).
 - **Dated the day before the cut-over.** Every opening entry is kind `opening`, dated the day before
   `accounts.cut_over_date`, in an open year. If the cut-over is mid-year (CA-26), step 4 also brings the year's income
-  and expense balances so far, so the year's P&L is whole, and the year's TDS so far as `tds_deductions` rows per payee
-  and section (base and amount), so §4's yearly limits and catch-up still hold. Rows already deposited before the
-  cut-over are marked `deposited_before_cut_over`: they count in the year's sums, can't be deposited again, and aren't
-  in TDS Payable's opening balance, which is the undeposited rows only.
+  and expense balances so far, so the year's P&L is whole, and step 5 brings the year's TDS so far as `tds_deductions`
+  rows per payee and section (base and amount), so §4's yearly limits and catch-up still hold. Rows already deposited
+  before the cut-over are marked `deposited_before_cut_over`: they count in the year's sums, can't be deposited again,
+  and aren't in TDS Payable's opening balance, which is the undeposited rows only.
 - **Opening balances are approved by someone else (RC-038, GL-056).** Steps 3 and 4 make a draft `opening_balances`
   document, which posts only when someone other than its maker approves it (`defineApproval`, kind `opening-balances`,
   under `migration:approve`; its spec declares `lockFirst`). Stock comes in at the import's agreed value, which the CA
   confirms (CA-27). It's numbered from `accounts.opening` (`OB`), and each item and location's batch is named by that
   number (ADR-006 §1, §4a).
+- **GST brought forward (RAD-162).** The last month before the cut-over is filed from Vyapar and paid on the portal
+  before step 4 is approved, so step 4 carries no Output GST or RCM Payable. Its Input GST lines, by head, are the
+  portal's electronic credit ledger balance after that filing, and its GST Cash Ledger lines are the electronic cash
+  ledger's. The CA confirms both, head by head, against the portal's ledgers before the approval, as with CA-27's stock
+  value. ADR-010 §7 reads the Input GST lines as the first month's credit brought forward.
 - **It ties out.** Opening Balance Equity takes the difference. The dry run refuses a step whose party balances don't
   add up to the file's Debtors or Creditors total (`opening_totals_differ`), and the books check runs after the last
   step (GL-062).
@@ -538,8 +545,8 @@ its output is shared. The cut-over date is set at go-live (M8), in `accounts.cut
   is its open documents less its unapplied money, and that's what `opening_totals_differ` compares.
 - **Closed after use (RC-038, GL-063).** Once the owner signs the tie-out, someone holding `migration:approve` sets
   `accounts.opening_closed_on`, and the period lock moves to at least the day before the cut-over, so nothing else posts
-  before it. From then every step answers `opening_closed` (409), and nothing in the app reopens it. A later fix is an
-  ordinary document: an adjustment, a journal or a credit note.
+  before it. From then every step answers `opening_closed` (422, a module's own code, like `period_locked`), and
+  nothing in the app reopens it. A later fix is an ordinary document: an adjustment, a journal or a credit note.
 - **The parallel month (M5-18, RC-121, GL-118 to GL-139).** Each working day Accounts uploads that day's Vyapar exports
   (GL-119), read by the same engine. RadCore compares each of GL-123 to GL-136's figures with its own, from §13's
   queries, and lists each document found in one system only, or differing in amount, party, tax head or date (GL-138).
