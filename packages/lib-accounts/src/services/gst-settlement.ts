@@ -57,11 +57,12 @@ export function settlementLines(g: Pick<Gstr3b, 't4' | 't61'>, interest: Heads, 
   return lines;
 }
 
-/** The GST Cash Ledger by head as at `on`: every payment dated through it, less the cash every live 3B settlement used. */
-async function cashLedger(ctx: Ctx, on: string): Promise<Heads> {
+/** The GST Cash Ledger by head as at `on` (or as it stands): every payment not cancelled dated through it, less the cash
+ * every live 3B settlement used. */
+export async function cashLedger(ctx: Ctx, on?: string): Promise<Heads> {
   const tx = accountsTx(ctx);
   const [paid] = await tx.select({ igst: sum(gstPayments.igst), cgst: sum(gstPayments.cgst), sgst: sum(gstPayments.sgst), cess: sum(gstPayments.cess) })
-    .from(gstPayments).where(lte(gstPayments.businessDate, on));
+    .from(gstPayments).where(and(isNull(gstPayments.cancelledAt), on === undefined ? undefined : lte(gstPayments.businessDate, on)));
   const filed = await tx.select({ snapshot: gstFilings.snapshot }).from(gstFilings).where(and(eq(gstFilings.return, 'gstr3b'), isNull(gstFilings.undoneAt)));
   const used = filed.map((f) => (f.snapshot as { settlement?: { cash: Heads } }).settlement?.cash ?? nil());
   const balance = nil();

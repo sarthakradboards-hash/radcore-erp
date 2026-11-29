@@ -4,9 +4,10 @@
 // and its cash is free again. In a database of its own: it marks returns filed, which every other file's postings meet.
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  addAdjustment, addExpense, addExpenseCategory, addParty, askToUndoFiling, gstAdjustmentsOf, removeAdjustment, filingUndoSpec, journalEntryById, journalPage, markFiling, openFinancialYear, payGst, postExpenseNow,
+  addAdjustment, addExpense, addExpenseCategory, addParty, askToUndoFiling, cancelGstPaymentNow, gstAdjustmentsOf, removeAdjustment, filingUndoSpec, journalEntryById,
+  journalPage, markFiling, openFinancialYear, payGst, postExpenseNow,
 } from '@radcore/lib-accounts';
-import { addGstAdjustment, askFilingUndo, listGstAdjustments, createExpense, markGstFiling, recordGstPayment } from '@radcore/lib-accounts/contract';
+import { addGstAdjustment, askFilingUndo, cancelGstPayment, listGstAdjustments, createExpense, markGstFiling, recordGstPayment } from '@radcore/lib-accounts/contract';
 import { percentString } from '@radcore/lib-common';
 import { gstr3bOf, putGstRate, putRcmRule } from '@radcore/lib-gst';
 import { getGstr3b } from '@radcore/lib-gst/contract';
@@ -94,7 +95,7 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
     expect(await code(mark())).toBe('cash_ledger_short');
     const c = cpin();
     const accountId = await bank();
-    await run((ctx) => payGst(ctx, recordGstPayment.input.parse({ businessDate: '2025-11-14', cpin: c, cin: `${c}SBIN`, accountId, igst: '0', cgst: '250',
+    const { id: paid } = await run((ctx) => payGst(ctx, recordGstPayment.input.parse({ businessDate: '2025-11-14', cpin: c, cin: `${c}SBIN`, accountId, igst: '0', cgst: '250',
       sgst: '250', cess: '0' })));
     const { id } = await mark();
     expect(await settlementOf(id)).toEqual([['GST Cash Ledger 0.00 500.00', 'Input CGST 250.00 0.00', 'Input SGST 250.00 0.00', 'RCM CGST Payable 250.00 0.00',
@@ -125,5 +126,26 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
     expect(await code(run((ctx) => removeAdjustment(ctx, { id: reversal })))).toBe('ok');
     expect(listGstAdjustments.output.parse(await run((ctx) => gstAdjustmentsOf(ctx, { month: '2025-11' }))).items.map((a) => [a.kind, a.cgst]))
       .toEqual([['reclaim', '15.00']]);
+
+    // RAD-164 PR 3 (ADR-010 §13): the payment the settlement used can't be cancelled (the ledger would go below 0); one
+    // it didn't use is mirrored, Dr Bank, Cr GST Cash Ledger, and only once.
+    const cancel = (id: string) => code(run((ctx) => cancelGstPaymentNow(ctx, cancelGstPayment.input.parse({ id, businessDate: '2025-11-19',
+      reason: 'Entered twice' }))));
+    expect(await cancel(paid)).toBe('cash_ledger_short');
+    const d = cpin();
+    const { id: spare } = await run((ctx) => payGst(ctx, recordGstPayment.input.parse({ businessDate: '2025-11-18', cpin: d, cin: `${d}SBIN`, accountId,
+      igst: '0', cgst: '100', sgst: '0', cess: '0' })));
+    expect(await cancel(spare)).toBe('ok');
+    expect(await cancel(spare)).toBe('not_posted');
+    // auditor-2 on #512: a cancelled payment's CPIN is recorded again, rightly this time; a live one's still isn't.
+    const again = () => code(run((ctx) => payGst(ctx, recordGstPayment.input.parse({ businessDate: '2025-11-18', cpin: d, cin: `${d}SBIN`, accountId,
+      igst: '0', cgst: '120', sgst: '0', cess: '0' }))));
+    expect([await again(), await again()]).toEqual(['ok', 'ux_gst_payments_cpin']);
+    const mirrored = await run(async (ctx) => {
+      const page = await journalPage(ctx, { limit: 100, filter: { from: '2025-11-19', to: '2025-11-19', kind: 'gst_payment' } });
+      const e = page.items.find((x) => x.reversesEntryId !== null);
+      return (await journalEntryById(ctx, { id: e?.id ?? '' })).lines.map((l) => `${l.account.name} ${l.debit} ${l.credit}`).sort();
+    });
+    expect(mirrored).toEqual(['Bank 100.00 0.00', 'GST Cash Ledger 0.00 100.00']);
   });
 });

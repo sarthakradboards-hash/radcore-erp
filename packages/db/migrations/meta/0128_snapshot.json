@@ -1,5 +1,5 @@
 {
-  "id": "5b8c1425-aaf7-4e4c-958f-19fd15d9073a",
+  "id": "06070800-d04d-4c11-9405-5b0b4b355f58",
   "prevId": "2c717142-3f6c-4b91-98e6-cbbffd143ebc",
   "version": "7",
   "dialect": "postgresql",
@@ -25353,157 +25353,6 @@
       },
       "isRLSEnabled": false
     },
-    "radcore.gst_adjustments": {
-      "name": "gst_adjustments",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "month": {
-          "name": "month",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "igst": {
-          "name": "igst",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cgst": {
-          "name": "cgst",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sgst": {
-          "name": "sgst",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cess": {
-          "name": "cess",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "ix_gst_adjustments_month": {
-          "name": "ix_gst_adjustments_month",
-          "columns": [
-            {
-              "expression": "month",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_gst_adjustments_igst": {
-          "name": "ck_gst_adjustments_igst",
-          "value": "\"radcore\".\"gst_adjustments\".\"igst\" >= 0 and \"radcore\".\"gst_adjustments\".\"igst\" <> 'NaN'"
-        },
-        "ck_gst_adjustments_cgst": {
-          "name": "ck_gst_adjustments_cgst",
-          "value": "\"radcore\".\"gst_adjustments\".\"cgst\" >= 0 and \"radcore\".\"gst_adjustments\".\"cgst\" <> 'NaN'"
-        },
-        "ck_gst_adjustments_sgst": {
-          "name": "ck_gst_adjustments_sgst",
-          "value": "\"radcore\".\"gst_adjustments\".\"sgst\" >= 0 and \"radcore\".\"gst_adjustments\".\"sgst\" <> 'NaN'"
-        },
-        "ck_gst_adjustments_cess": {
-          "name": "ck_gst_adjustments_cess",
-          "value": "\"radcore\".\"gst_adjustments\".\"cess\" >= 0 and \"radcore\".\"gst_adjustments\".\"cess\" <> 'NaN'"
-        },
-        "ck_gst_adjustments_reason": {
-          "name": "ck_gst_adjustments_reason",
-          "value": "char_length(\"radcore\".\"gst_adjustments\".\"reason\") <= 500"
-        },
-        "ck_gst_adjustments_kind": {
-          "name": "ck_gst_adjustments_kind",
-          "value": "\"radcore\".\"gst_adjustments\".\"kind\" in ('reversal', 'reclaim')"
-        },
-        "ck_gst_adjustments_month": {
-          "name": "ck_gst_adjustments_month",
-          "value": "extract(day from \"radcore\".\"gst_adjustments\".\"month\") = 1"
-        },
-        "ck_gst_adjustments_some": {
-          "name": "ck_gst_adjustments_some",
-          "value": "\"radcore\".\"gst_adjustments\".\"igst\" + \"radcore\".\"gst_adjustments\".\"cgst\" + \"radcore\".\"gst_adjustments\".\"sgst\" + \"radcore\".\"gst_adjustments\".\"cess\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "radcore.gst_filed_lock": {
       "name": "gst_filed_lock",
       "schema": "radcore",
@@ -25803,9 +25652,42 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "cancelled_at": {
+          "name": "cancelled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancel_reason": {
+          "name": "cancel_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancel_entry_id": {
+          "name": "cancel_entry_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
+        "ix_gst_payments_cancel_entry": {
+          "name": "ix_gst_payments_cancel_entry",
+          "columns": [
+            {
+              "expression": "cancel_entry_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "ux_gst_payments_number": {
           "name": "ux_gst_payments_number",
           "columns": [
@@ -25832,6 +25714,7 @@
             }
           ],
           "isUnique": true,
+          "where": "\"radcore\".\"gst_payments\".\"cancelled_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -25922,6 +25805,20 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "gst_payments_cancel_entry_id_journal_entries_id_fk": {
+          "name": "gst_payments_cancel_entry_id_journal_entries_id_fk",
+          "tableFrom": "gst_payments",
+          "tableTo": "journal_entries",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "cancel_entry_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -25947,6 +25844,14 @@
         "ck_gst_payments_amount": {
           "name": "ck_gst_payments_amount",
           "value": "\"radcore\".\"gst_payments\".\"amount\" >= 0 and \"radcore\".\"gst_payments\".\"amount\" <> 'NaN'"
+        },
+        "ck_gst_payments_cancel_reason": {
+          "name": "ck_gst_payments_cancel_reason",
+          "value": "char_length(\"radcore\".\"gst_payments\".\"cancel_reason\") <= 500"
+        },
+        "ck_gst_payments_cancelled": {
+          "name": "ck_gst_payments_cancelled",
+          "value": "(\"radcore\".\"gst_payments\".\"cancelled_at\" is null) = (\"radcore\".\"gst_payments\".\"cancel_entry_id\" is null) and (\"radcore\".\"gst_payments\".\"cancelled_at\" is null) = (\"radcore\".\"gst_payments\".\"cancel_reason\" is null)"
         },
         "ck_gst_payments_cpin": {
           "name": "ck_gst_payments_cpin",
@@ -26157,51 +26062,6 @@
       },
       "definition": "select n.nspname::text as schema_name, c.relname::text as table_name, k.conname::text as constraint_name\n  from pg_catalog.pg_constraint k\n  join pg_catalog.pg_class c on c.oid = k.conrelid\n  join pg_catalog.pg_namespace n on n.oid = c.relnamespace\n  where k.contype = 'f'\n    and n.nspname not in ('pg_catalog', 'information_schema', 'pgboss', 'drizzle', 'ratelimit') and left(n.nspname, 3) <> 'pg_'\n    and not exists (select 1 from pg_catalog.pg_index i\n      where i.indrelid = k.conrelid\n        and array_to_string((i.indkey::int2[])[0:cardinality(k.conkey) - 1], ',') = array_to_string(k.conkey, ','))",
       "name": "v_schema_fk_without_index",
-      "schema": "radcore",
-      "isExisting": false,
-      "materialized": false
-    },
-    "radcore.gst_month_adjustments": {
-      "columns": {
-        "month": {
-          "name": "month",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "igst": {
-          "name": "igst",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cgst": {
-          "name": "cgst",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sgst": {
-          "name": "sgst",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cess": {
-          "name": "cess",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "definition": "select month, kind, igst, cgst, sgst, cess from radcore.gst_adjustments",
-      "name": "gst_month_adjustments",
       "schema": "radcore",
       "isExisting": false,
       "materialized": false
