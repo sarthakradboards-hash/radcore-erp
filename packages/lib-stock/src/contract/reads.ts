@@ -26,6 +26,20 @@ export const listStockOnHand = defineContract({
   })),
 });
 
+/**
+ * GET /reports/stock-valuation (reports:read; RAD-160, ADR-009 §13): what's on hand as at `asAt` (today when left out),
+ * a row per item and place as GET /stock/positions has them, each with its value and its average rate (value over
+ * quantity, none at a quantity of 0), and the value of all the filter covers as at that day. Values and rates are
+ * `cost()`, masked without cost:read. One REPEATABLE READ snapshot.
+ */
+export const stockValuationContract = defineContract({
+  method: 'GET', path: '/reports/stock-valuation', auth: 'session', perm: 'reports:read', tx: { readOnly: true, isolation: 'repeatable read' },
+  input: listInput(z.object({ asAt: dateString().optional(), itemId: idString().optional(), locationId: idString().optional(),
+    search: searchText().optional() })),
+  output: listOf(listStockOnHand.output.shape.items.element.extend({ rate: cost(moneyString({ signed: true })).nullable() }))
+    .extend({ asAt: dateString(), totals: z.object({ value: cost(moneyString({ signed: true })) }) }),
+});
+
 const unitRow = z.object({
   id: idString(), serialNo: z.string(), chassisNo: z.string().nullable(), ...item,
   // Ours is at a place and a gone one at none; a customer's is at one only while it's in for service (`taken_in`).
