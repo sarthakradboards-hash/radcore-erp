@@ -166,6 +166,19 @@ describe.skipIf(!adminUrl)('the Vyapar items step', { timeout: 120_000 }, () => 
     expect(await code(start(me, sheet, true))).toBe('import_committed');
   });
 
+  it('finds a category by the database’s own key, a no-break space and another case included (auditor-2 on #544)', async () => {
+    const me = await person();
+    const name = `Made-up Tools ${randomUUID().slice(0, 8)}`;
+    const { id: tools } = await as(system, (ctx) => addCategory(ctx, { name }));
+    const sheet = await upload([HEADER, `MU-30,Made-up spanner,${name.toLowerCase()},9991,18,NOS,,No,No,,`,
+      `MU-31,Made-up wrench,${name.toUpperCase()},9991,18,NOS,,No,No,,`].join('\n'));
+    expect(await run(me, sheet, false)).toMatchObject({ status: 'checked', problems: [] });
+    expect(await run(me, sheet, true)).toMatchObject({ status: 'committed', problems: [] });
+    const { rows } = await su().query<{ category_id: string }>("select category_id from radcore.items where sku in ('MU-30', 'MU-31')");
+    expect(rows.map((r) => r.category_id)).toEqual([tools, tools]);
+    expect((await su().query<{ name: string }>('select name from radcore.item_categories where id = $1', [tools])).rows[0]?.name).toBe(name);
+  });
+
   it('checks every row again at the commit: an item added by hand since the dry run stops it, and nothing is written', async () => {
     const me = await person();
     const sheet = await upload([HEADER, 'MU-20,Made-up first,Firsts,9991,18,NOS,,No,No,,', 'MU-21,Made-up second,Firsts,9991,18,NOS,,No,No,,'].join('\n'));
