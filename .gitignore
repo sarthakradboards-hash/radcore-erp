@@ -22,3 +22,6 @@ e2e/.auth/
 
 # RAD-120: the print crash test marks its thread with this file, and removes it.
 tools/.print-crash-*
+
+# GSTN files fetched by npm run gstn:fetch, pinned by SHA-256 in packages/lib-gst/gstn/README.md; never committed (RAD-163).
+packages/lib-gst/gstn/cache/
