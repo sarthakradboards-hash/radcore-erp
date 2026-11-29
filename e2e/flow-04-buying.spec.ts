@@ -212,7 +212,7 @@ test.describe('stores, receiving', () => {
 });
 
 // The supplier's bills, entered through the bill form. Attaching the supplier's own paper is the one step not done for real: the upload goes to a bucket
-// (S3), which the e2e run does not have, and its check is the files specs' own. So the three calls of the attach (the presign, the post to the bucket and
+// (S3), and its check is the files specs' own (flow 9 uploads for real, to fake-bucket.ts). So the three calls of the attach (the presign, the post to the bucket and
 // the confirm) are answered in the browser, with a fixture file row that is already "ready" (as the repo's own bill tests make it); the draft then
 // goes through the form to the real API, which accepts the file by its id. Then the match view, posting within the tolerance, and a bill past it
 // waiting for someone else's approval.
@@ -233,7 +233,7 @@ async function readyBillFile(): Promise<string> {
   return id;
 }
 
-const BUCKET = 'http://127.0.0.1:8333/radcore-files';
+const BUCKET = `http://127.0.0.1:${process.env['E2E_S3_PORT'] ?? 8333}/radcore-files`;
 /** Answers the three calls of attaching a supplier's bill in the browser, with a ready file row as the file the presign names. */
 async function answerAttach(page: Page): Promise<void> {
   const id = await readyBillFile();

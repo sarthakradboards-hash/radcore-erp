@@ -35,6 +35,18 @@ npm run e2e
   browser sent, including this run's password and the session cookies. Both are made for the run only, against a
   throwaway database, but the repository is public, so don't paste a trace anywhere else.
 
+## Files and the month journey (RAD-171)
+
+- **The files bucket.** Playwright starts `fake-bucket.ts` on `127.0.0.1:8333` so a journey can upload a bill or a
+  bank statement and the worker can read it. It checks the upload's size and type policy but no signature, so it proves
+  nothing about the real bucket's access rules. Locally, a SeaweedFS already on that port (compose.dev.yml) is used
+  instead. `E2E_S3_PORT` moves it, to run beside another checkout.
+- **Flow 9 changes the books for good**: it sets `gst.filing_start`, marks the month two back filed and locks the books
+  through it. A database allows that once, so the file doesn't retry, and a second run needs a freshly migrated
+  database. No other journey may post two months back or earlier.
+- **Other engines.** CI runs flow 9 in Chromium. For Firefox or WebKit, on a fresh database:
+  `E2E_MONTH_ONLY=1 npm run e2e -- flow-09 --project=firefox`.
+
 ## Add a journey
 
 - **One file per user flow** of the application plan, numbered as the plan numbers them:

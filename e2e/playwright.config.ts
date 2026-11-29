@@ -6,15 +6,21 @@ import { defineConfig, devices } from '@playwright/test';
 const WEB_PORT = Number(process.env['E2E_WEB_PORT'] ?? 3100);
 const API_PORT = Number(process.env['E2E_API_PORT'] ?? 3101);
 const CI = Boolean(process.env['CI']);
-// SeaweedFS's origin, as dev uses (tools/dev-env.ts). Nothing listens there in e2e: files-csp.spec.ts answers for it.
-const FILES_ORIGIN = 'http://127.0.0.1:8333';
+// The files bucket's origin: SeaweedFS's, as dev uses (tools/dev-env.ts). In e2e a stand-in listens there
+// (fake-bucket.ts, RAD-171), or the dev SeaweedFS if it is already up; files-csp.spec.ts answers for it by route.
+const S3_PORT = Number(process.env['E2E_S3_PORT'] ?? 8333);
+const FILES_ORIGIN = `http://127.0.0.1:${S3_PORT}`;
+// Flow 9 marks a month filed, which a database allows once, so CI runs it in Chromium only. To run it in another
+// engine on a freshly migrated database: E2E_MONTH_ONLY=1 npm run e2e -- flow-09 --project=firefox
+const MONTH_ONLY = Boolean(process.env['E2E_MONTH_ONLY']);
 // The e2e database, never the dev one: tests will write to it once there are tables (M1).
 const DATABASE_URL = process.env['E2E_DATABASE_URL'] ?? 'postgres://radcore_app@127.0.0.1:5432/radcore_e2e';
 // The api and worker refuse to start without ADR-004 §5's settings (RAD-28). `npm run e2e` writes them to the root
 // .env first (`npm run dev:env`), and both load it; these win over it. APP_ENV ci: the e2e database uses trust auth,
 // so its URL has no password, which only CI may use.
 // PUBLIC_ORIGIN is the e2e web app's, not dev's, so the origin check (M1-21) accepts e2e's writes.
-const serverEnv = { DATABASE_URL, API_PORT: String(API_PORT), APP_ENV: 'ci', PUBLIC_ORIGIN: `http://127.0.0.1:${WEB_PORT}` };
+const serverEnv = { DATABASE_URL, API_PORT: String(API_PORT), APP_ENV: 'ci', PUBLIC_ORIGIN: `http://127.0.0.1:${WEB_PORT}`,
+  S3_ENDPOINT: FILES_ORIGIN };
 
 export default defineConfig({
   testDir: '.',
@@ -37,11 +43,19 @@ export default defineConfig({
   // self-checks stay Chromium-only; some check Chromium's own error texts.
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: /kit\.spec\.ts$/ },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: /(kit|auth-[a-z-]+)\.spec\.ts$/ },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : /kit\.spec\.ts$/ },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : /(kit|auth-[a-z-]+)\.spec\.ts$/ },
   ],
   // Never reuse a server already on a port: it may be another checkout's code. A busy port fails the run instead.
   webServer: [
+    {
+      name: 'files',
+      command: 'node fake-bucket.ts',
+      env: { E2E_S3_PORT: String(S3_PORT) },
+      port: S3_PORT,
+      // The one server that may already be up: a developer's own SeaweedFS (compose.dev.yml) is the real thing.
+      reuseExistingServer: !CI,
+    },
     {
       name: 'api',
       command: 'node --env-file=.env apps/api/src/main.ts',
