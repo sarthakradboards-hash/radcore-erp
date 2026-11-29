@@ -17,7 +17,9 @@ export const importProblem = z.object({ row: z.number().int().nonnegative(), col
  * - a dry run (`commit: false`) checks every row and writes nothing, listing each problem by row and column;
  * - a commit (`commit: true`) is refused until a dry run of the same file found no problems (`import_not_dry_run`),
  *   and runs every check again before it writes, all or nothing;
- * - either is refused until the step before it is committed (`import_step_order`).
+ * - either is refused until the step before it is committed (`import_step_order`);
+ * - a commit of a file the step has committed already, or of any file once a once-only step is committed, is refused
+ *   (`import_committed`), and two commits of a step take turns, so neither writes twice.
  * `get`, `GET /imports/<module>/<name>/:id`, is the run for the person who started it; anyone else's is not_found.
  * `errors` are the step's own refusals at the start (an import closed after use, say).
  */
@@ -29,7 +31,7 @@ export const importContract = <const E extends readonly string[] = []>(step: str
     start: defineContract({
       method: 'POST', path, auth: 'session', perm, tx: write,
       input: z.object({ fileId: idString(), commit: z.boolean() }), output: z.object({ id: idString() }),
-      errors: ['import_not_dry_run', 'import_step_order', 'wrong_file_kind', 'upload_refused', 'not_ready', ...(errors ?? [])],
+      errors: ['import_not_dry_run', 'import_step_order', 'import_committed', 'wrong_file_kind', 'upload_refused', 'not_ready', ...(errors ?? [])],
     }),
     get: defineContract({
       method: 'GET', path: `${path}/:id`, auth: 'session', perm, tx: read,
