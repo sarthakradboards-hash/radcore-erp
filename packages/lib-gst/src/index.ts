@@ -13,6 +13,7 @@ export { listRcmRulesAll, putRcmRule, rcmRulesOn } from './services/rcm-rules.ts
 export { isUqc, UQC_CODES } from './rules/uqc.ts';
 export { buildGstr1, type OutwardLine } from './rules/gstr1.ts';
 export { fileProblems, gstr1File } from './rules/gstr1-file.ts';
+export { buildGstr3b, shortfall } from './rules/gstr3b.ts';
 export { AMENDMENT_LAST_DAY, B2CL_LIMIT, gstr1FileOf, gstr1Of, gstr3bOf, HSN_DIGITS, timeBarredCredit, unpaidCreditOf } from './services/returns.ts';
 export { hsnSummaryReport } from './services/hsn-summary.ts';
 export { gstReportExports } from './services/report-exports.ts';
