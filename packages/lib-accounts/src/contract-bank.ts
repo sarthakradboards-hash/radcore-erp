@@ -94,6 +94,10 @@ export const BANK_MATCHED_DB_ERROR = {
   'RA006:bank_matched': { code: 'bank_matched', message: 'This is matched to the bank statement: unmatch it first' },
 } as const;
 
+/** The document a book line was posted from, with its own number where its kind has one we read (a payment's, a
+ * transfer's), so a screen names "PY-12", not only the journal's number. */
+const postingDocument = z.object({ table: z.string(), id: idString(), number: z.string().nullable() });
+
 /** GET /bank/statement-lines/:id/candidates (bank:read): the book lines a statement line may match, best first: the
  * same signed amount on its account, dated within `accounts.bank_match_days`, unmatched and live, ranked by reference, then the
  * party's name in the narration (`whole`, or a `word` of five letters or more), then the nearest date. */
@@ -102,7 +106,7 @@ export const listMatchCandidatesContract = defineContract({
   input: z.object({ id: idString() }),
   output: z.object({ candidates: z.array(z.object({
     journalLineId: idString(), entryId: idString(), entryNumber: z.string(), kind: z.string(), businessDate: dateString(),
-    source: z.object({ table: z.string(), id: idString() }), reference: z.string().nullable(), party: z.string().nullable(),
+    source: postingDocument, reference: z.string().nullable(), party: z.string().nullable(),
     byReference: z.boolean(), byParty: z.enum(['whole', 'word']).nullable(), daysApart: z.number().int().min(0),
   })) }),
 });
@@ -147,7 +151,7 @@ export const listBookLinesContract = defineContract({
     amount: moneyString().optional() })).extend({ id: idString() }),
   output: listOf(z.object({
     journalLineId: idString(), entryId: idString(), entryNumber: z.string(), kind: z.string(), businessDate: dateString(),
-    direction: z.enum(['in', 'out']), amount: moneyString(), source: z.object({ table: z.string(), id: idString() }),
+    direction: z.enum(['in', 'out']), amount: moneyString(), source: postingDocument,
     reference: z.string().nullable(), party: z.string().nullable(),
   })),
   errors: ['not_a_bank_account'],

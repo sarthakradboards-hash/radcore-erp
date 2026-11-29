@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { candidateLabel, chargeAccounts, matchTotals } from './match-values.ts';
 
 const base = { journalLineId: '00000000-0000-4000-8000-000000000001', entryId: '00000000-0000-4000-8000-000000000002',
-  entryNumber: 'JV/26-27/00012', kind: 'payment_out', businessDate: '2026-11-03', source: { table: 'payments', id: '00000000-0000-4000-8000-000000000003' },
+  entryNumber: 'JV/26-27/00012', kind: 'payment_out', businessDate: '2026-11-03', source: { table: 'payments', id: '00000000-0000-4000-8000-000000000003', number: 'PY/26-27/00004' },
   reference: 'UTR123', party: 'Shree Transport', byReference: false, byParty: null, daysApart: 0 } as const;
 
 it('names each candidate by its entry, kind, date and party, with the best reason it was offered', () => {

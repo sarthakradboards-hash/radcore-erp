@@ -44,12 +44,19 @@ export function decodeText(bytes: Uint8Array): string {
   // Text that's valid UTF-8 (plain ASCII included) is read as UTF-8 whatever chardet guesses: a short all-ASCII bank
   // statement can look Turkish to it (ISO-8859-9), which isn't supported (e2e-playwright on RAD-159). Only text that
   // isn't UTF-8 (Windows-1252, UTF-16) needs its guess.
+  const sniff = bytes.subarray(0, IMPORT_LIMITS.sniffBytes);
+  // UTF-16 without a byte-order mark is valid UTF-8, NULs and all, and chardet doesn't know it either (auditor-2 on
+  // #458): text holds no NUL, so a file that does is UTF-16, little-endian when its NULs fall on odd bytes.
+  if (sniff.includes(0)) {
+    const odd = sniff.filter((b, i) => b === 0 && i % 2 === 1).length;
+    return new TextDecoder(odd * 2 >= sniff.filter((b) => b === 0).length ? 'utf-16le' : 'utf-16be').decode(bytes);
+  }
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes); // a byte-order mark is dropped here too
   } catch {
     // not UTF-8: chardet's guess below
   }
-  const found = chardet.detect(bytes.subarray(0, IMPORT_LIMITS.sniffBytes)) ?? 'UTF-8';
+  const found = chardet.detect(sniff) ?? 'UTF-8';
   const label = ENCODINGS[found];
   if (label === undefined) throw new ImportFileError(`The file's text encoding (${found}) isn't supported. Save it as UTF-8 and try again.`);
   return new TextDecoder(label).decode(bytes); // TextDecoder drops a byte-order mark itself

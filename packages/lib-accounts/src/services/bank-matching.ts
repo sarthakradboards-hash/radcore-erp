@@ -97,7 +97,7 @@ async function candidatesFor(ctx: Ctx, line: Line): Promise<Candidate[]> {
       : name.split(' ').some((w) => w.length >= 5 && narration.includes(` ${w} `)) ? 'word' as const : null;
     const apart = Math.abs((Date.parse(r.date) - Date.parse(line.valueDate)) / 86_400_000);
     return { journalLineId: r.id, entryId: r.entryId, entryNumber: r.number, kind: r.kind, businessDate: r.date,
-      source: { table: r.sourceTable, id: r.sourceId }, reference: doc?.reference ?? null, party: doc?.party ?? null,
+      source: { table: r.sourceTable, id: r.sourceId, number: doc?.number ?? null }, reference: doc?.reference ?? null, party: doc?.party ?? null,
       byReference, byParty, daysApart: apart };
   });
   const rank = (c: (typeof ranked)[number]) => (c.byReference ? 4 : 0) + (c.byParty === 'whole' ? 2 : c.byParty === 'word' ? 1 : 0);
@@ -157,20 +157,21 @@ export async function autoMatch(ctx: Ctx, { importId, after }: AutoMatchIn): Pro
   if (last !== null) await ctx.jobs.send(bankAutoMatchJob, { importId, after: last });
 }
 
-/** Each posting document's reference and party name, where its kind has them (payments, transfers). */
+/** Each posting document's number, reference and party name, where its kind has them (payments, transfers). */
 async function documentsOf(ctx: Ctx, refs: readonly { table: string; id: string }[]) {
   const tx = accountsTx(ctx);
   const of = (table: string) => [...new Set(refs.filter((r) => r.table === table).map((r) => r.id))];
-  const out = new Map<string, { reference: string | null; party: string | null }>();
+  const out = new Map<string, { number: string | null; reference: string | null; party: string | null }>();
   const paid = of('payments');
   if (paid.length > 0) {
-    for (const p of await tx.select({ id: payments.id, reference: payments.reference, party: parties.name }).from(payments)
+    for (const p of await tx.select({ id: payments.id, number: payments.number, reference: payments.reference, party: parties.name }).from(payments)
       .innerJoin(parties, eq(parties.id, payments.partyId)).where(inArray(payments.id, paid))) out.set(`payments:${p.id}`, p);
   }
   const moved = of('transfers');
   if (moved.length > 0) {
-    for (const t of await tx.select({ id: transfers.id, reference: transfers.reference }).from(transfers).where(inArray(transfers.id, moved))) {
-      out.set(`transfers:${t.id}`, { reference: t.reference, party: null });
+    for (const t of await tx.select({ id: transfers.id, number: transfers.number, reference: transfers.reference }).from(transfers)
+      .where(inArray(transfers.id, moved))) {
+      out.set(`transfers:${t.id}`, { number: t.number, reference: t.reference, party: null });
     }
   }
   // shortcut: an expense ranks by date alone. Its party would be read across expenses' own scope (E7) under bank:read;
@@ -317,7 +318,7 @@ export async function bookLinesPage(ctx: Ctx, input: In<typeof listBookLinesCont
       const doc = docs.get(`${r.sourceTable}:${r.sourceId}`);
       const into = dec(r.debit).gt(0);
       return { journalLineId: r.id, entryId: r.entryId, entryNumber: r.number, kind: r.kind, businessDate: r.date, direction: into ? 'in' : 'out',
-        amount: roundMoney(into ? r.debit : r.credit), source: { table: r.sourceTable, id: r.sourceId }, reference: doc?.reference ?? null,
+        amount: roundMoney(into ? r.debit : r.credit), source: { table: r.sourceTable, id: r.sourceId, number: doc?.number ?? null }, reference: doc?.reference ?? null,
         party: doc?.party ?? null };
     }),
     next: rows.length > input.limit && last ? encodeCursor({ date: last.date, id: last.id }) : null,

@@ -148,6 +148,13 @@ describe('RC-117: CSV in the delimiter and encoding the source uses', () => {
     expect(decodeText(Buffer.from(text, 'latin1'))).toBe(text);
   });
 
+  it('decodes UTF-16 without a byte-order mark, either byte order, not as UTF-8 with NULs (auditor-2 on #458)', () => {
+    const text = 'Party,Amount\nCafé Noir,1250\n';
+    const le = Buffer.from(text, 'utf16le');
+    expect(decodeText(le)).toBe(text);
+    expect(decodeText(Buffer.from(le).swap16())).toBe(text);
+  });
+
   it('picks the delimiter from the header, ignoring quoted text', () => {
     expect(sniffDelimiter('"a;b;c",x,y\n1,2,3')).toBe(',');
     expect(sniffDelimiter('one column only')).toBe(',');
