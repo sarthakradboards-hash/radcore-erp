@@ -144,7 +144,7 @@ describe.skipIf(!url || !superUrl)('expenses', { timeout: 60_000 }, () => {
 
   // RAD-155 PR 3c (ADR-010 §10): an October 2024 expense claiming credit on a March 2024 invoice (FY 2023-24, whose
   // 16(4) limit is 30 November 2024) is time-barred credit for a 3B filed on 5 December, not for one filed on 20 November;
-  // and, on credit and unpaid, it's on the 180-day list from 10 April 2025, not before.
+  // and, on credit and unpaid, it's on the 180-day list 180 days from its invoice date (Rule 37: 11 September 2024), not before.
   it('counts prior-year credit for a 3B filed after 30 November, and lists a bill unpaid for 180 days', async () => {
     const at = await setup({ state: '27', name: 'Repairs' });
     await run((ctx) => openFinancialYear(ctx, '2024-10-12'), at.staff);
@@ -156,8 +156,9 @@ describe.skipIf(!url || !superUrl)('expenses', { timeout: 60_000 }, () => {
     expect([await barred('2024-12-05'), await barred('2024-11-20')]).toEqual([{ igst: '0.00', cgst: '90.00', sgst: '90.00', cess: '0.00' },
       { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' }]);
     const listed = async (asAt: string) => listUnpaidCredit.output.parse(await run((ctx) => unpaidCreditOf(ctx, { asAt }), reader))
-      .items.filter((i) => i.documentId === id).map((i) => [i.unpaid, i.credit, i.days]);
-    expect([await listed('2025-04-10'), await listed('2025-04-09')]).toEqual([[['1180.00', '180.00', 180]], []]);
+      .items.filter((i) => i.documentId === id).map((i) => [i.invoiceDate, i.unpaid, i.credit, i.days]);
+    expect([await listed('2024-10-12'), await listed('2024-09-11'), await listed('2024-09-10')]).toEqual([[['2024-03-15', '1180.00', '180.00', 211]],
+      [['2024-03-15', '1180.00', '180.00', 180]], []]);
   });
 
   // ADR-010 §10 (CA-12, section 16(4)): an invoice of FY 2025-26 booked on 16 November 2026, after 31 October, would be
