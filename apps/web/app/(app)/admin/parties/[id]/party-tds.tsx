@@ -3,7 +3,8 @@
 // unless they name another, and whether its PAN is inoperative, so it's deducted at the no-PAN rate. tds:read sees them;
 // parties:manage changes them, with a reason.
 import { getPartyTds, listTdsSections, setPartyTds } from '@radcore/lib-accounts/contract';
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { useFormContext } from 'react-hook-form';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { CheckboxField, SelectField, TextAreaField } from '../../../../../components/ui/form/fields.tsx';
@@ -17,6 +18,13 @@ const schema = z.object({ defaultSectionId: z.string(), panInoperative: z.boolea
   .transform((v) => ({ ...v, defaultSectionId: v.defaultSectionId === '' ? null : v.defaultSectionId }));
 const TDS_MESSAGES = { ...MESSAGES, unknown_section: t('books.partyTds.err.unknown_section') };
 
+/** The reason is each change's own, so it's emptied once that change is saved. */
+function ClearReason({ saves }: { saves: number }) {
+  const { resetField } = useFormContext();
+  useEffect(() => { if (saves > 0) resetField('reason'); }, [saves, resetField]);
+  return null;
+}
+
 export function PartyTds({ partyId }: { partyId: string }) {
   const { permissions } = useMe();
   const mayManage = permissions.includes('parties:manage');
@@ -24,6 +32,7 @@ export function PartyTds({ partyId }: { partyId: string }) {
   const sections = useApiQuery(listTdsSections, {});
   const save = useApiMutation(setPartyTds, { invalidates: [getPartyTds] });
   const headingId = useId();
+  const [saves, setSaves] = useState(0);
   const v = terms.data;
   const named = (id: string | null) => {
     const s = sections.data?.items.find((x) => x.id === id);
@@ -40,11 +49,13 @@ export function PartyTds({ partyId }: { partyId: string }) {
               <dt>{t('books.partyTds.pan')}</dt><dd>{t(v.panInoperative ? 'books.partyTds.pan.inoperative' : 'books.partyTds.pan.operative')}</dd>
             </dl>
             {!mayManage ? null : (
-              // Keyed on the saved terms, and drawn only once both reads are in, so it starts from what's saved.
-              <Form key={`${v.defaultSectionId}-${v.panInoperative}`} aria-labelledby={headingId} schema={schema} messages={TDS_MESSAGES}
+              // Drawn only once both reads are in, so it starts from what's saved. Not remounted by a save, which would drop
+              // focus from its button (e2e-2 on #494).
+              <Form key={partyId} aria-labelledby={headingId} schema={schema} messages={TDS_MESSAGES}
                 saved={t('books.partyTds.saved')}
                 defaultValues={{ defaultSectionId: v.defaultSectionId ?? '', panInoperative: v.panInoperative, reason: '' }}
-                onSubmit={(sent) => save.submit({ id: partyId, ...sent })}>
+                onSubmit={async (sent) => { await save.submit({ id: partyId, ...sent }); setSaves((n) => n + 1); }}>
+                <ClearReason saves={saves} />
                 <SelectField name="defaultSectionId" label={t('books.partyTds.section')} hint={t('books.partyTds.section.hint')}
                   options={[{ value: '', label: t('books.partyTds.noSection') }, ...sections.data.items.map((s) => ({ value: s.id, label: sectionLabel(s) }))]} />
                 <CheckboxField name="panInoperative" label={t('books.partyTds.pan.field')} />

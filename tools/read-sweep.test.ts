@@ -502,6 +502,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       'GET /parties/:id/statement': { from: DATE, to: DATE },
       'GET /bank/accounts/:id/reconciliation': { asAt: DATE },
       'GET /reports/profit-and-loss': { from: DATE, to: DATE },
+      'GET /reports/hsn-summary': { from: DATE, to: DATE },
       'GET /reports/ledger': { filter: { accountId: ids['GET /bank/accounts/:id/reconciliation']?.[0] ?? '', from: DATE, to: DATE }, limit: 50 },
       'GET /reports/party-ledger': { filter: { partyId: party, from: DATE, to: DATE }, limit: 50 },
       'GET /reports/day-book': { filter: { from: DATE, to: DATE }, limit: 50 },

@@ -16,8 +16,8 @@ import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 const url = process.env['TEST_DATABASE_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const DATE = '2026-11-15';
-const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: ['stock:read', 'cost:read', 'items:write', 'locations:write'] };
-const operations: Principal = { kind: 'user', userId: randomUUID(), permissions: ['stock:read'] };
+const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: ['stock:read', 'cost:read', 'items:write', 'locations:write', 'reports:read'] };
+const operations: Principal = { kind: 'user', userId: randomUUID(), permissions: ['stock:read', 'reports:read'] };
 const q = (s: string) => quantityString().parse(s);
 const r = (s: string) => unitPriceString().parse(s);
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
@@ -103,6 +103,24 @@ describe.skipIf(!url)('the stock reads', () => {
     // One place's positions only.
     expect((await get<Page<Position>>(staff, '/stock/positions', { filter: { locationId: at.b }, limit: 10 })).body.items.map((p) => p.sku))
       .toEqual([`BIKE-${at.t}`, `PAD-${at.t}`, `ZERO-${at.t}`]);
+  });
+
+  // RAD-160 (ADR-009 §13): the same positions as at a date, with each one's rate and the filter's whole value.
+  it('values stock as at a date, each position with its rate and the total, costs masked without cost:read', async () => {
+    const at = await setup();
+    type Valued = Page<Position & { rate: unknown }> & { asAt: string; totals: { value: unknown } };
+    const on = async (who: Principal, asAt: string) => (await get<Valued>(who, '/reports/stock-valuation', { filter: { search: at.t, asAt }, limit: 10 })).body;
+    // The day before the goods came in: nothing.
+    expect(await on(staff, '2026-11-14')).toMatchObject({ asAt: '2026-11-14', items: [], totals: { value: '0.00' } });
+    const v = await on(staff, DATE);
+    expect(v.items.map((p) => [p.sku, p.locationName, p.qty])).toEqual([[`BIKE-${at.t}`, `Place A${at.t}`, '1.000'],
+      [`BIKE-${at.t}`, `Place B${at.t}`, '1.000'], [`PAD-${at.t}`, `Place A${at.t}`, '4.000'], [`PAD-${at.t}`, `Place B${at.t}`, '1.000'],
+      [`ZERO-${at.t}`, `Place B${at.t}`, '1.000']]);
+    // BIKE at 1,000.00 a unit; the whole: 2,000.00 of BIKE, 600.00 of PAD and 50.00 of ZERO.
+    expect([v.items[0]?.rate, v.totals.value]).toEqual(['1000.00', '2650.00']);
+    const masked = await on(operations, DATE);
+    const isMasked = (x: unknown) => typeof x === 'object' && x !== null && 'masked' in x;
+    expect([masked.items.every((p) => isMasked(p.value) && isMasked(p.rate)), isMasked(masked.totals.value)]).toEqual([true, true]);
   });
 
   it('lists the units by serial a page at a time, finds one by its prefix, and shows its trail', async () => {

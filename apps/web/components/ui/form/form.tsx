@@ -3,7 +3,7 @@
 // refuse the same things (RC-186). A refused save puts each issue of the error envelope on its field (ADR-001 §7a).
 // The Idempotency-Key belongs to the caller's mutation (lib/api/query.ts useApiMutation), which keeps it across retries.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { FormProvider, useForm, useFormContext, type DefaultValues, type FieldErrors, type FieldValues } from 'react-hook-form';
 import type { z } from 'zod';
 import { ApiError } from '../../../lib/api-client.ts';
@@ -86,10 +86,18 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     if (saved !== false) announce(saved);
   });
 
+  // One save at a time: a press, Enter or requestSubmit while one is in flight is ignored.
+  const sending = useRef(false);
+
   return (
     <FormProvider {...form}>
       <NamesContext.Provider value={names}>
-        <form className="kit-form" noValidate onSubmit={(event) => void submit(event)} {...aria}>
+        <form className="kit-form" noValidate onSubmit={(event) => {
+          event.preventDefault();
+          if (sending.current) return;
+          sending.current = true;
+          void submit(event).finally(() => { sending.current = false; });
+        }} {...aria}>
           <FormAlert />
           {children}
         </form>
@@ -106,11 +114,13 @@ function FormAlert() {
   return <p role="alert" className="kit-form-alert">{message}</p>;
 }
 
-/** The submit button. Disabled while the save is in flight, so a second press can't send it twice. */
+/** The submit button. While the save is in flight it's marked aria-disabled, not disabled, which would drop its focus
+ * to the body (e2e-2 on #494); the form ignores a second press. `disabled` is the screen's: nothing to send yet. */
 export function SubmitButton({ children, disabled = false }: { children: ReactNode; disabled?: boolean }) {
   const { formState: { isSubmitting } } = useFormContext();
   return (
-    <button type="submit" className="kit-button kit-button-primary" disabled={isSubmitting || disabled} aria-busy={isSubmitting}>
+    <button type="submit" className="kit-button kit-button-primary" disabled={disabled} aria-disabled={isSubmitting || undefined}
+      aria-busy={isSubmitting}>
       {children}
     </button>
   );
