@@ -153,7 +153,7 @@ it("refuses to mount a public or link route whose class the guards don't count",
 });
 
 // The api builds its guards on createAuth's store and hands them to the handler; a test of the handler alone can't see
-// whether main.ts does, so this reads it.
+// whether serve.ts (what main.ts and the test copy's function both start) does, so this reads it.
 it('the api passes the guards to the handler', () => {
-  expect(readFileSync('apps/api/src/main.ts', 'utf8')).toMatch(/\bguards: auth\.guards\b/);
+  expect(readFileSync('apps/api/src/serve.ts', 'utf8')).toMatch(/\bguards: auth\.guards\b/);
 });
