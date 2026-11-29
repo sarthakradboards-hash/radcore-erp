@@ -545,8 +545,8 @@ month, so each month's returns are filed from one system only.
   is its open documents less its unapplied money, and that's what `opening_totals_differ` compares.
 - **Closed after use (RC-038, GL-063).** Once the owner signs the tie-out, someone holding `migration:approve` sets
   `accounts.opening_closed_on`, and the period lock moves to at least the day before the cut-over, so nothing else posts
-  before it. From then every step answers `opening_closed` (409), and nothing in the app reopens it. A later fix is an
-  ordinary document: an adjustment, a journal or a credit note.
+  before it. From then every step answers `opening_closed` (422, a module's own code, like `period_locked`), and
+  nothing in the app reopens it. A later fix is an ordinary document: an adjustment, a journal or a credit note.
 - **The parallel month (M5-18, RC-121, GL-118 to GL-139).** Each working day Accounts uploads that day's Vyapar exports
   (GL-119), read by the same engine. RadCore compares each of GL-123 to GL-136's figures with its own, from §13's
   queries, and lists each document found in one system only, or differing in amount, party, tax head or date (GL-138).
