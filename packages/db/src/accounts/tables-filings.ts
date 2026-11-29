@@ -67,7 +67,13 @@ export const gstPayments = radcoreTable('gst_payments', {
   igst: money().notNull(), cgst: money().notNull(), sgst: money().notNull(), cess: money().notNull(), amount: money().notNull(),
   // Set by its posting, in the same save, once the payment has an id for the entry to name.
   postedEntryId: uuid().references(() => journalEntries.id, { onDelete: 'restrict' }),
+  // Cancelled (RAD-164 PR 3; ADR-010 §13): when, why, and the entry mirroring its posting.
+  cancelledAt: timestamp({ withTimezone: true }),
+  cancelReason: boundedText({ max: 500 }),
+  cancelEntryId: uuid().references(() => journalEntries.id, { onDelete: 'restrict' }),
 }, (t) => [
+  check('ck_gst_payments_cancelled', sql`(${t.cancelledAt} is null) = (${t.cancelEntryId} is null) and (${t.cancelledAt} is null) = (${t.cancelReason} is null)`),
+  index('ix_gst_payments_cancel_entry').on(t.cancelEntryId),
   check('ck_gst_payments_cpin', sql`${t.cpin} ~ '^[0-9]{14}$'`),
   check('ck_gst_payments_cin', sql`${t.cin} ~ '^[0-9]{14}[A-Z0-9]{4}$'`),
   check('ck_gst_payments_heads', sql`${t.amount} = ${t.igst} + ${t.cgst} + ${t.sgst} + ${t.cess} and ${t.amount} > 0`),
