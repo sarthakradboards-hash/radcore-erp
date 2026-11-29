@@ -1,10 +1,9 @@
-import { addDays, indiaDate } from '@radcore/lib-common';
 import { expect, it } from 'vitest';
 import { askedOn } from './ageing-values.ts';
 
 it('takes today or a later day, and refuses an earlier one on the date box', () => {
-  const today = indiaDate(new Date());
-  expect(askedOn.safeParse({ on: today }).success).toBe(true);
-  expect(askedOn.safeParse({ on: addDays(today, 30) }).success).toBe(true);
-  expect(askedOn.safeParse({ on: addDays(today, -1) }).error?.issues.map((i) => i.path.join('.'))).toEqual(['on']);
+  const asked = askedOn('2026-03-01');
+  expect(asked.safeParse({ on: '2026-03-01' }).success).toBe(true);
+  expect(asked.safeParse({ on: '2026-03-31' }).success).toBe(true);
+  expect(asked.safeParse({ on: '2026-02-28' }).error?.issues.map((i) => i.path.join('.'))).toEqual(['on']);
 });

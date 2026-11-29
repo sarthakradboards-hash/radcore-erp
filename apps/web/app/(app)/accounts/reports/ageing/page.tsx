@@ -18,7 +18,9 @@ type Row = Ageing['items'][number];
 type Side = 'receivable' | 'payable';
 
 function AgeingReport() {
-  const dates = useAskedDates(askedOn, { on: indiaDate(new Date()) });
+  const today = indiaDate(new Date());
+  const schema = askedOn(today);
+  const dates = useAskedDates(schema, { on: today });
   const [side, setSide] = useState<Side>('receivable');
   const list = useApiList(ageingContract, { filter: { side, on: dates.on } });
   // Every page carries the same day and totals.
@@ -32,7 +34,7 @@ function AgeingReport() {
     <>
       <ChoiceButtons<Side> label={t('reports.ageing.side')} value={side} onChange={setSide}
         options={[{ value: 'receivable', label: t('reports.ageing.receivable') }, { value: 'payable', label: t('reports.ageing.payable') }]} />
-      <DatesForm schema={askedOn} values={dates} fields={[{ name: 'on', label: t('reports.ageing.on') }]} />
+      <DatesForm schema={schema} values={dates} fields={[{ name: 'on', label: t('reports.ageing.on') }]} />
       {/* The form refuses an earlier day; the server does too when the page was left open past midnight. */}
       {list.error instanceof ApiError && list.error.code === 'ageing_in_past'
         ? <p role="alert" className="kit-form-alert">{t('reports.ageing.err.past')}</p> : null}
