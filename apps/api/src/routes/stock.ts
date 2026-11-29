@@ -9,7 +9,8 @@ import {
   addAdjustment, adjustmentApprovalSpec, askAdjustmentApproval, cancelAdjustmentNow, changeAdjustment, dropAdjustment, getAdjustmentById,
   listAdjustmentsPage, addChallan, cancelChallanNow, getChallanById, listChallansPage, addReceipt, cancelReceiptNow, getReceiptById, listReceiptsPage,
   getUnitById, listPositions, listUnitsPage, stockReportExports, stockValuation,
-  openingApprovalSpec, openingBalanceById, openingBalanceLinesPage, openingBalancesPage, vyaparOpeningStock,
+  openingApprovalSpec, openingBalanceAccountsPage, openingBalanceById, openingBalanceLinesPage, openingBalancesPage, vyaparOpeningBalances,
+  vyaparOpeningStock,
 } from '@radcore/lib-stock';
 import { checkBooks } from '@radcore/lib-service';
 import {
@@ -21,7 +22,7 @@ import {
   stockCountApproval, updateStockCount, cancelStockAdjustment, createStockAdjustment, deleteStockAdjustment, getStockAdjustment,
   listStockAdjustments, requestStockAdjustmentApproval, stockAdjustmentApproval, updateStockAdjustment, cancelJobWorkChallan, cancelJobWorkReceipt,
   createJobWorkChallan, createJobWorkReceipt, getJobWorkChallan, getJobWorkReceipt, listJobWorkChallans, listJobWorkReceipts,
-  getStockUnit, listStockOnHand, listStockUnits, stockValuationContract, getOpeningBalance, listOpeningBalanceLines, listOpeningBalances, openingBalancesApproval,
+  getStockUnit, listStockOnHand, listStockUnits, stockValuationContract, getOpeningBalance, listOpeningBalanceAccounts, listOpeningBalanceLines, listOpeningBalances, openingBalancesApproval,
 } from '@radcore/lib-stock/contract';
 
 export default [
@@ -85,8 +86,11 @@ export default [
   ...defineExport(stockReportExports),
   // Moving from Vyapar (RAD-162): step 3, the opening stock, and the opening balances it makes, approved by someone else.
   ...defineImport(vyaparOpeningStock),
+  // Step 4, the account balances, on the same kind of document and the same approval.
+  ...defineImport(vyaparOpeningBalances),
   ...defineApproval(openingBalancesApproval, openingApprovalSpec),
   defineRoute(listOpeningBalances, openingBalancesPage),
   defineRoute(getOpeningBalance, openingBalanceById),
   defineRoute(listOpeningBalanceLines, openingBalanceLinesPage),
+  defineRoute(listOpeningBalanceAccounts, openingBalanceAccountsPage),
 ];

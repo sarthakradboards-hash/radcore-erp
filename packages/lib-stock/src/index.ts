@@ -10,8 +10,9 @@ export { getUnitById, listPositions, listUnitsPage, stockValuation } from './ser
 export { stockReportExports } from './services/report-exports.ts';
 export { checkSheetItems, writeSheetItems, type SheetItem } from './services/item-import.ts';
 export {
-  openingApprovalSpec, openingBalanceById, openingBalanceLinesPage, openingBalancesPage, vyaparOpeningStock,
+  openingApprovalSpec, openingBalanceById, openingBalanceLinesPage, openingBalancesPage, vyaparOpeningBalances, vyaparOpeningStock,
 } from './services/opening.ts';
+export { openingBalanceAccountsPage } from './services/opening-balances.ts';
 export { SELL_DAMAGED_UNITS } from './engine/units.ts';
 export { stockBooksFigures } from './services/books-check.ts';
 export { booksProblems } from './rules/books.ts';
