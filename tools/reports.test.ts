@@ -85,16 +85,21 @@ describe.skipIf(!url || !superUrl)('the accounts reports', { timeout: 60_000 }, 
     seeded.set('buyer', buyer?.id ?? '');
     const owe = (side: 'debit' | 'credit', amount: string): JournalLine => ({ account: { system: 'debtors' }, partyId: buyer?.id ?? '', [side]: m(amount) });
     const sys = (system: string, side: 'debit' | 'credit', amount: string): JournalLine => ({ account: { system }, [side]: m(amount) });
+    // The cost's other side is an ordinary account of the test's own, not Goods Delivered Not Invoiced: with no delivery
+    // lines behind it, GDNI would be off by it in the books check other files run on this database (RAD-160).
+    const { rows: [goods] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.accounts (name, type) select $1, 'asset' from p returning id`, [`Report goods ${tag()}`]);
+    const held = (side: 'debit' | 'credit', amount: string): JournalLine => ({ account: { id: goods?.id ?? '' }, [side]: m(amount) });
     const bill = (kind: 'invoice' | 'credit_note', table: string, id: string, businessDate: string, lines: JournalLine[]) =>
       runInTransaction(db, WRITE, clerk, randomUUID(), (ctx) => postEntry(ctx, { kind, businessDate, source: { table, id }, lines }));
     const invoiceId = randomUUID();
     seeded.set('invoice', invoiceId);
     const sold = await bill('invoice', 'invoices', invoiceId, '2026-12-10', [owe('debit', '1000.00'), sys('sales', 'credit', '1000.00'),
-      sys('cogs', 'debit', '600.00'), sys('gdni', 'credit', '600.00')]);
+      sys('cogs', 'debit', '600.00'), held('credit', '600.00')]);
     const noteId = randomUUID();
     seeded.set('note', noteId);
     await bill('credit_note', 'credit_notes', noteId, '2026-12-11', [sys('sales', 'debit', '100.00'), owe('credit', '100.00'),
-      sys('gdni', 'debit', '60.00'), sys('cogs', 'credit', '60.00')]);
+      held('debit', '60.00'), sys('cogs', 'credit', '60.00')]);
     await runInTransaction(db, WRITE, clerk, randomUUID(), (ctx) => reverseEntry(ctx, { entryId: sold.id, businessDate: '2026-12-12', reason: 'Cancelled' }));
   });
   afterAll(async () => {

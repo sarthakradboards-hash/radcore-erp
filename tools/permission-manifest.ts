@@ -534,7 +534,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /item-categories': STOCK,
   'PATCH /item-categories/:id': STOCK,
   // The books check reads lib-accounts' side through its exports.
-  'GET /books/check': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-purchasing', 'lib-service', 'lib-stock'],
+  'GET /books/check': ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'],
   'GET /items': STOCK,
   'GET /items/:id': STOCK,
   'POST /items': STOCK,
@@ -646,7 +646,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /approvals/period-unlock': ['lib-accounts', 'lib-platform'],
   'GET /approvals/period-unlock/:id': ['lib-accounts', 'lib-platform'],
   'POST /approvals/period-unlock/:id/decision': ['lib-accounts', 'lib-platform'],
-  'POST /books/years/:start/close': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-purchasing', 'lib-service', 'lib-stock'],
+  'POST /books/years/:start/close': ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'],
   'GET /price-lists': ['lib-platform', 'lib-sales'],
   'GET /price-lists/:id': ['lib-platform', 'lib-sales'],
   'POST /price-lists': ['lib-platform', 'lib-sales'],
