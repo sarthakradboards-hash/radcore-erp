@@ -4,7 +4,7 @@
 import { accounts, accountsTx, gstFilings, gstPayments, journalEntries, journalLines } from '@radcore/db/accounts';
 import { dec, period, roundMoney, type Decimal } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
-import { and, eq, gte, inArray, isNotNull, isNull, lte, notInArray, sum } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, lte, not, sum } from 'drizzle-orm';
 
 const HEADS = ['igst', 'cgst', 'sgst', 'cess'] as const;
 type Head = (typeof HEADS)[number];
@@ -52,7 +52,7 @@ export async function gstBooksProblems(ctx: Ctx, asAt?: string): Promise<GstBook
     const inMonth = (kinds: readonly string[]) => and(inArray(journalLines.entryKind, [...kinds]), gte(journalLines.businessDate, start),
       lte(journalLines.businessDate, end));
     const out = await bySystemKey(ctx, HEADS.map((h) => `output_${h}`), and(inMonth(OUTWARD),
-      cancelled.length === 0 ? undefined : notInArray(journalLines.entryId, cancelled)));
+      cancelled.length === 0 ? undefined : not(inArray(journalLines.entryId, cancelled))));
     const inward = await bySystemKey(ctx, [...HEADS.map((h) => `rcm_${h}`), ...HEADS.map((h) => `input_${h}`)], inMonth(INWARD));
     for (const h of HEADS) {
       differ(month, '3.1(a)', h, (out.get(`output_${h}`) ?? dec('0')).negated(), dec(f.g.t31.a[h]));
