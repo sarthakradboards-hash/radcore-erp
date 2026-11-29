@@ -178,6 +178,7 @@ export * from './contract/test-rides.ts';
 export * from './contract/deliveries.ts';
 // Invoices (M3-09, RAD-113), in a file of their own.
 export * from './contract/invoices.ts';
+export * from './contract/vyapar.ts';
 // Credit notes (M3-10, RAD-114), in a file of their own.
 export * from './contract/credit-notes.ts';
 // Invoice links (M3-14, RAD-118), in a file of their own.

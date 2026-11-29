@@ -186,6 +186,8 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /reports/hsn-summary': 'reports:read',
   'POST /imports/accounts/vyapar-parties': 'migration:write',
   'GET /imports/accounts/vyapar-parties/:id': 'migration:write',
+  'POST /imports/sales/vyapar-items': 'migration:write',
+  'GET /imports/sales/vyapar-items/:id': 'migration:write',
   'GET /reports/ageing': 'reports:read',
   // Each report's export (ADR-009 §13): started under the report's key, checked again when the job runs.
   'POST /accounts/trial-balance/exports': 'reports:read',
@@ -670,6 +672,8 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /reports/hsn-summary': ['lib-gst', 'lib-platform'],
   'POST /imports/accounts/vyapar-parties': ['lib-accounts', 'lib-platform'],
   'GET /imports/accounts/vyapar-parties/:id': ['lib-accounts', 'lib-platform'],
+  'POST /imports/sales/vyapar-items': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
+  'GET /imports/sales/vyapar-items/:id': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /reports/ageing': ['lib-accounts', 'lib-platform'],
   'POST /accounts/trial-balance/exports': ['lib-accounts', 'lib-platform'],
   'POST /accounts/profit-and-loss/exports': ['lib-accounts', 'lib-platform'],
@@ -970,5 +974,5 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'crm.whatsapp-message': CRM_DOORS,
   'accounts.statement-import': ['lib-accounts', 'lib-platform'],
   'accounts.bank-auto-match': ['lib-accounts', 'lib-platform'],
-  'platform.import': ['lib-accounts', 'lib-platform'],
+  'platform.import': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
 };

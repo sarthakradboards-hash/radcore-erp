@@ -1,9 +1,9 @@
 // lib-sales's routes (ADR-001 §6): declarations only. Price lists, their approval and discount limits (RAD-98); quotes,
 // orders, deliveries and delivery returns (RAD-112); invoices (RAD-113); credit notes (RAD-114).
-import { defineApproval, defineRoute } from '@radcore/lib-platform';
+import { defineApproval, defineImport, defineRoute } from '@radcore/lib-platform';
 import {
   addList, askApproval, changeList, getChanges, getList, getVersion, listLimits, listListsPage, listRatesPage, priceListApproval,
-  priceOf, putRates, setLimit, setTax, startDraft, getPartyList, salePrice, setPartyList, acceptQuoteNow, addOrder, addQuote, cancelOrderNow, changeOrder, changeQuote,
+  priceOf, putRates, vyaparItems, setLimit, setTax, startDraft, getPartyList, salePrice, setPartyList, acceptQuoteNow, addOrder, addQuote, cancelOrderNow, changeOrder, changeQuote,
   closeOrderNow, closeQuoteNow, confirmOrderNow, dropOrder, dropQuote, getOrderById, getQuoteById, listOrdersPage, listQuotesPage,
   sendQuoteNow, askOrderOverride, orderOverride, addDelivery, askDeliveryOverride, changeDelivery, deliveryOverride, dropDelivery,
   getDeliveryById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, addDeliveryReturn, changeDeliveryReturn, dropDeliveryReturn,
@@ -132,4 +132,6 @@ export default [
   defineRoute(completeQuickBill, completeBillNow),
   defineRoute(previewQuickBill, previewBill),
   defineRoute(listHeldQuickBills, heldBillsPage),
+  // Moving from Vyapar (RAD-162): step 2, the items, after the parties.
+  ...defineImport(vyaparItems),
 ];
