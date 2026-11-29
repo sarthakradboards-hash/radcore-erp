@@ -31,7 +31,7 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const DATE = '2026-11-15';
 const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: ['items:write', 'locations:write', 'gst:write', 'cost:read',
   'parties:write', 'parties:manage'] };
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 const m = (s: string) => moneyString().parse(s);
 const mobile = () => `9${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`;

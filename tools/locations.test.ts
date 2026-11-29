@@ -15,7 +15,7 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const READ = { readOnly: true, isolation: 'read committed' } as const;
 const USER = '00000000-0000-4000-8000-000000000092';
 const admin: Principal = { kind: 'user', userId: USER, permissions: ['locations:read', 'locations:write'] };
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const codeOf = (e: unknown) => (e instanceof AppError ? e.code : String((e as { cause?: { code?: string } }).cause?.code ?? e));
 
 describe.skipIf(!url || !superUrl)('locations', () => {

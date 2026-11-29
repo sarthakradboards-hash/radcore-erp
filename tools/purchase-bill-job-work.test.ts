@@ -27,7 +27,7 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const DATE = '2026-11-15';
 const KEYS = ['purchasing:read', 'bills:write', 'stock:read', 'job_work:write', 'items:write', 'locations:write', 'cost:read', 'journal:read',
   'parties:write', 'parties:manage', 'gst:write'];
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 const letters = (n: number) => [...randomBytes(n)].map((b) => String.fromCharCode(65 + (b % 26))).join('');
 const gstin = () => {

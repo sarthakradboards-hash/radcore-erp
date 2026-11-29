@@ -122,7 +122,7 @@ describe.skipIf(!url || !superUrl)('a save that fails halfway (RC-157)', { timeo
 
   it('leaves no movement, batch, position or Stock in Hand line behind, wherever the connection dies', async () => {
     const q = (x: string) => quantityString().parse(x);
-    const tag = () => randomBytes(3).toString('hex').toUpperCase();
+    const tag = () => randomBytes(6).toString('hex').toUpperCase();
     const setter: Principal = { kind: 'system', name: 'test', permissions: ['items:write', 'locations:write'] };
     // A Demo location for every run, killed or whole, made beforehand: each run then opens a position the item hasn't
     // held, and making one inside the loop would add statements the fault counts (the auditor on #212). The counting run,

@@ -116,7 +116,7 @@ describe.skipIf(!url || !superUrl)('what GSTR-1 reads', { timeout: 60_000 }, () 
   // The architect on #457: Table 13 counts job-work challans too, through gst_documents_issued, with the portal's type.
   it('lists posted and cancelled job-work challans in gst_documents_issued as delivery challans for job work, and no draft', async () => {
     const at = await postedDelivery(run, su, DATE);
-    const place = (kind: 'store' | 'stores') => run((ctx) => addPlace(ctx, { code: `J${randomBytes(3).toString('hex').toUpperCase()}`,
+    const place = (kind: 'store' | 'stores') => run((ctx) => addPlace(ctx, { code: `J${randomBytes(6).toString('hex').toUpperCase()}`,
       name: `Place ${randomBytes(3).toString('hex')}`, kind }));
     const places = [await place('store'), await place('stores')];
     const c = await su.connect();

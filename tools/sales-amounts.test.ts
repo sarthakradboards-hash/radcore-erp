@@ -33,7 +33,7 @@ const DATE = '2026-11-15';
 const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'parties:write', 'parties:manage', 'items:write',
   'locations:write', 'cost:read', 'gst:write', 'company:write'];
 const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 // The company, in Maharashtra (27).
 class RolledBack extends Error {}

@@ -35,7 +35,7 @@ const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'invoices:write',
   'parties:write', 'parties:manage', 'items:write', 'locations:write', 'cost:read', 'gst:write', 'journal:read', 'company:write',
   'payments:write', 'prices:approve'];
 const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 const m = (s: string) => moneyString().parse(s);
 class RolledBack extends Error {}

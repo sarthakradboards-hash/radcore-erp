@@ -20,7 +20,7 @@ const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: ['st
 const operations: Principal = { kind: 'user', userId: randomUUID(), permissions: ['stock:read', 'reports:read'] };
 const q = (s: string) => quantityString().parse(s);
 const r = (s: string) => unitPriceString().parse(s);
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 
 type Page<T> = { items: T[]; next: string | null };
 type Position = { sku: string; locationName: string; qty: string; value: unknown; batches: { batchNo: string | null; qty: string }[] };
