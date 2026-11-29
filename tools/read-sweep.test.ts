@@ -26,7 +26,7 @@ import {
 import {
   addBooking, addCreditNote, addDelivery, addDeliveryReturn, addInvoice, addList, addOrder, addQuote, askApproval as askPriceListApproval,
   askCreditNoteApproval, askDeliveryOverride, askInvoiceOverride, askOrderOverride, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById,
-  postDeliveryReturnNow, postInvoiceNow, priceListApproval, putRates,
+  postDeliveryReturnNow, postInvoiceNow, priceListApproval, putRates, vyaparItems,
 } from '@radcore/lib-sales';
 import {
   addAdjustment, addCategory, addChallan, addCount, addItem, addItemPicture, addPlace, addReceipt as addJobWorkReceipt, addTransfer, askAdjustmentApproval,
@@ -498,6 +498,12 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const [startParties] = defineImport(vyaparParties);
       const started = await run(async (ctx) => startParties?.service(ctx, { fileId: file?.id ?? '', commit: false }, { before: undefined }) as Promise<{ id: string }>);
       add(['GET /imports/accounts/vyapar-parties/:id'], started.id);
+      // The items step waits for a committed parties run: one stands in, as no commit is run here.
+      await su.query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.import_runs (step, file_id, commit,
+        status, sha256, rows) select 'accounts.vyapar-parties', $1, true, 'committed', repeat('0', 64), 0 from p`, [file?.id ?? '']);
+      const [startItems] = defineImport(vyaparItems);
+      const items = await run(async (ctx) => startItems?.service(ctx, { fileId: file?.id ?? '', commit: false }, { before: undefined }) as Promise<{ id: string }>);
+      add(['GET /imports/sales/vyapar-items/:id'], items.id);
     });
     return ids;
   }
