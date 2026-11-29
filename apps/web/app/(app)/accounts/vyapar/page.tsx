@@ -1,7 +1,9 @@
 'use client';
 // The move from Vyapar (RAD-170; ADR-009 §14), under migration:write with import_files:write for the upload. Each
-// step's section lands with its API; step 1 is the parties (RAD-162's #529).
+// step's section lands with its API: the parties (RAD-162's #529), then the items (#544).
 import { vyaparPartiesContract } from '@radcore/lib-accounts/contract';
+import { vyaparItemsContract } from '@radcore/lib-sales/contract';
+import Link from 'next/link';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ImportStep } from './import-step.tsx';
@@ -9,6 +11,8 @@ import { ImportStep } from './import-step.tsx';
 /** The parties sheet's headings, as lib-accounts' row schema names them. They're the file's own words, so not translated. */
 const PARTY_COLUMNS = ['Name', 'Type', 'GSTIN', 'PAN', 'State', 'Composition', 'Phone', 'Email', 'Address 1', 'Address 2', 'City', 'PIN',
   'Credit Days', 'Credit Limit'];
+/** The items sheet's, as lib-sales' row schema names them. */
+const ITEM_COLUMNS = ['SKU', 'Name', 'Category', 'HSN', 'GST Rate', 'Unit', 'Barcode', 'Serialised', 'Chassis', 'Purchase Price', 'Sale Price'];
 
 export default function VyaparPage() {
   const { permissions } = useMe();
@@ -18,12 +22,31 @@ export default function VyaparPage() {
       <h1>{t('books.vyapar.title')}</h1>
       <p>{t('books.vyapar.intro')}</p>
       {!mayRun ? <p>{t('books.vyapar.none')}</p> : (
-        <ImportStep step={vyaparPartiesContract} title={t('books.vyapar.parties.title')}
-          result={permissions.includes('parties:read') ? { href: '/admin/parties', label: t('books.vyapar.seeParties') } : null}>
-          <p>{t('books.vyapar.parties.intro')}</p>
-          <p>{t('books.vyapar.parties.columns', { columns: PARTY_COLUMNS.join(', ') })}</p>
-          <p>{t('books.vyapar.parties.cells')}</p>
-        </ImportStep>
+        <>
+          <ImportStep step={vyaparPartiesContract} title={t('books.vyapar.parties.title')} fileLabel={t('books.vyapar.parties.file')}
+            checkLabel={t('books.vyapar.parties.check')}
+            done={permissions.includes('parties:read') ? <p><Link href="/admin/parties">{t('books.vyapar.parties.see')}</Link></p> : null}>
+            <p>{t('books.vyapar.parties.intro')}</p>
+            <p>{t('books.vyapar.columns', { columns: PARTY_COLUMNS.join(', ') })}</p>
+            <p>{t('books.vyapar.parties.cells')}</p>
+          </ImportStep>
+          <ImportStep step={vyaparItemsContract} title={t('books.vyapar.items.title')} fileLabel={t('books.vyapar.items.file')}
+            checkLabel={t('books.vyapar.items.check')}
+            done={(
+              <>
+                <p>{t('books.vyapar.items.done')}</p>
+                {permissions.includes('items:read') ? <p><Link href="/admin/items">{t('books.vyapar.items.see')}</Link></p> : null}
+                {permissions.includes('prices:read') ? <p><Link href="/admin/price-lists">{t('books.vyapar.items.seePrices')}</Link></p> : null}
+              </>
+            )}>
+            <p>{t('books.vyapar.items.intro')}</p>
+            <p>{t('books.vyapar.columns', { columns: ITEM_COLUMNS.join(', ') })}</p>
+            <p>{t('books.vyapar.items.cells')}</p>
+            <p>{t('books.vyapar.items.rates')}</p>
+            <p>{t('books.vyapar.items.cost')}{permissions.includes('cost:read') ? null : ` ${t('books.vyapar.items.noCost')}`}</p>
+            <p>{t('books.vyapar.items.prices')}</p>
+          </ImportStep>
+        </>
       )}
     </>
   );
