@@ -4,7 +4,7 @@
 import { expect, test } from './fixtures.ts';
 
 // The web server's S3_FILES_ORIGIN in playwright.config.ts (SeaweedFS's origin, as dev uses).
-const FILES = 'http://127.0.0.1:8333';
+const FILES = `http://127.0.0.1:${process.env['E2E_S3_PORT'] ?? 8333}`;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 test('the CSP lets the page post an upload to the files bucket and show a preview from it', async ({ page }) => {
