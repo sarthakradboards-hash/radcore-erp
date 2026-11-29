@@ -106,6 +106,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /gst/rcm-rules': 'gst:read',
   'PUT /gst/rcm-rules': 'gst:write',
   'GET /gst/returns/gstr1': 'gst:returns',
+  'GET /gst/returns/gstr1/file': 'gst:returns',
   'GET /gst/returns/gstr3b': 'gst:returns',
   'GET /gst/returns/gstr3b/unpaid': 'gst:returns',
   // Parties (RAD-90): credit terms only with parties:manage.
@@ -577,6 +578,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /gst/rcm-rules': ['lib-gst', 'lib-platform'],
   'PUT /gst/rcm-rules': ['lib-gst', 'lib-platform'],
   'GET /gst/returns/gstr1': ['lib-gst', 'lib-platform'],
+  'GET /gst/returns/gstr1/file': ['lib-gst', 'lib-platform'],
   'GET /gst/returns/gstr3b': ['lib-gst', 'lib-platform'],
   'GET /gst/returns/gstr3b/unpaid': ['lib-gst', 'lib-platform'],
   'GET /parties': ['lib-accounts', 'lib-platform'],

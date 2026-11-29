@@ -32,6 +32,7 @@ Use Node 26.13.0 (`.nvmrc`). `npm ci` refuses any other version (`engine-strict`
 ```bash
 npm ci
 npm run dev        # API on 127.0.0.1:3001, web on 127.0.0.1:3000, worker
+npm run gstn:fetch # GSTN's GSTR-1 schema, pinned by SHA-256 and never committed: the GSTR-1 file tests need it
 npm test
 npm run lint       # ESLint (ADR-001 E rules, ADR-002 L rules) and dependency-cruiser (D rules, L7)
 npm run typecheck

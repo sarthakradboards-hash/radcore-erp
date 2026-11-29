@@ -514,6 +514,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       'GET /sales/price': { partyId: party, itemId: item, on: DATE },
       'GET /gst/rates/in-force': { hsn: ids['hsn']?.[0] ?? '', on: DATE },
       'GET /gst/returns/gstr1': { month: DATE.slice(0, 7) },
+      'GET /gst/returns/gstr1/file': { month: DATE.slice(0, 7) },
       'GET /gst/returns/gstr3b': { month: DATE.slice(0, 7) },
       'GET /gst/returns/gstr3b/unpaid': { asAt: DATE },
       'GET /gst/adjustments': { month: DATE.slice(0, 7) },

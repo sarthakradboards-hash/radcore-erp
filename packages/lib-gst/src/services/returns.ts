@@ -1,13 +1,14 @@
 // GSTR-1 (M5-04, RAD-154; ADR-010 §1, §3, §14): built from the month's lines in gst_outward_lines, never stored until it's
 // filed, and its settings, strict until the CA confirms them (D-08), so the settings screen edits them as they are.
 import { gstTx } from '@radcore/db/gst';
-import { vGstAdjustments, vGstCreditCarried, vGstUnpaidCredit, vGstDocumentsIssued, vGstInvoiceAmendments, vGstInwardLines, vGstOutwardLines } from '@radcore/db/views';
+import { vGstAdjustments, vGstCompany, vGstCreditCarried, vGstUnpaidCredit, vGstDocumentsIssued, vGstInvoiceAmendments, vGstInwardLines, vGstOutwardLines } from '@radcore/db/views';
 import { addDays, dec, financialYear, moneyString, roundMoney } from '@radcore/lib-common';
-import { defineSetting, type Ctx } from '@radcore/lib-platform';
+import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, eq, gte, inArray, lt, lte } from 'drizzle-orm';
 import { z } from 'zod';
-import type { getGstr1, getGstr3b, listUnpaidCredit } from '../contract.ts';
+import type { getGstr1, getGstr1File, getGstr3b, listUnpaidCredit } from '../contract.ts';
 import { buildGstr1, type InvoiceAmendment, type IssuedDocument, type OutwardLine } from '../rules/gstr1.ts';
+import { fileProblems, gstr1File } from '../rules/gstr1-file.ts';
 import { buildGstr3b, type InwardLine } from '../rules/gstr3b.ts';
 
 /** B2C large (Table 5): an inter-state invoice to a buyer with no GSTIN above this, invoice by invoice. 1,00,000 is the
@@ -96,4 +97,19 @@ export async function unpaidCreditOf(ctx: Ctx, { asAt }: z.output<(typeof listUn
   return { items: rows.map((r) => ({ documentTable: r.documentTable as 'purchase_bills' | 'expenses', documentId: r.documentId ?? '', number: r.number,
     businessDate: r.businessDate ?? '', partyId: r.partyId ?? '', partyName: r.partyName ?? '', unpaid: roundMoney(dec(r.total ?? '0').minus(dec(r.paid ?? '0'))),
     credit: roundMoney(r.credit ?? '0'), days: daysTo(r.businessDate ?? asAt) })) };
+}
+
+/** GET /gst/returns/gstr1/file: GSTR-1's tables (gstr1Of, in this request's snapshot) as GSTN's portal file, once every
+ * check before a file passes (ADR-010 §10); else the first problem's code, with all of them as issues. */
+export async function gstr1FileOf(ctx: Ctx, { month }: z.output<(typeof getGstr1File)['input']>): Promise<z.input<(typeof getGstr1File)['output']>> {
+  const [company] = await gstTx(ctx).select().from(vGstCompany).limit(1);
+  if (company?.gstin == null) throw new AppError('company_profile_incomplete', 'Set the company\u2019s GSTIN first');
+  const built = await gstr1Of(ctx, { month });
+  const problems = fileProblems(built as never, company.gstin);
+  const [first] = problems;
+  if (first !== undefined) {
+    throw new AppError(first.code, first.message, problems.map((p) => ({ path: ['month'], code: p.code, message: p.message })));
+  }
+  const file = gstr1File(built as never, company.gstin, month);
+  return { fileName: `GSTR1_${company.gstin}_${file.fp}.json`, file };
 }
