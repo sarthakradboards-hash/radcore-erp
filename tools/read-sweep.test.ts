@@ -9,12 +9,12 @@
 // other files count their own. A GET this can't reach is pinned below with its reason, so every new GET is either
 // reached or listed (the ratchet). Its known limit: it catches only the shapes the seed holds.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addAccount, addExpense, addExpenseCategory, addParty, openFinancialYear, postExpenseNow, postManual, recordPayment, recordTransfer, setCreditTerms, systemAccountId } from '@radcore/lib-accounts';
+import { addAccount, addExpense, addExpenseCategory, addParty, openFinancialYear, postExpenseNow, postManual, recordPayment, recordTransfer, setCreditTerms, systemAccountId, vyaparParties } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
 import { addAdSpend, addCampaign, captureEnquiry, createEnquiryForm, leadSourcesList } from '@radcore/lib-crm';
 import { putGstRate } from '@radcore/lib-gst';
 import {
-  createClientErrors, createSecrets, decideApproval, loadConfig, Settings, startMastersExport, type Ctx, type FileStore, type Principal, type Route,
+  createClientErrors, createSecrets, decideApproval, defineImport, loadConfig, Settings, startMastersExport, type Ctx, type FileStore, type Principal, type Route,
 } from '@radcore/lib-platform';
 import { createAuth, createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { PERMISSIONS } from '../packages/lib-platform/src/permissions.ts';
@@ -488,6 +488,16 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     // An export started: queued, as the worker (not run here) leaves it until it takes the job.
     await step('export', async () => {
       add(['GET /exports/:id'], (await run((ctx) => startMastersExport(ctx, { filter: {} }))).exportId);
+    });
+
+    // A Vyapar parties dry run started (RAD-162): queued, as the worker (not run here) leaves it. A run is its starter's.
+    await step('import', async () => {
+      const { rows: [file] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+        insert into radcore.files (kind, store_key, filename, content_type, size, status) select 'import', $1, 'parties.csv', 'text/csv', 10, 'ready'
+        from p returning id`, [`import/${randomUUID()}`]);
+      const [startParties] = defineImport(vyaparParties);
+      const started = await run(async (ctx) => startParties?.service(ctx, { fileId: file?.id ?? '', commit: false }, { before: undefined }) as Promise<{ id: string }>);
+      add(['GET /imports/accounts/vyapar-parties/:id'], started.id);
     });
     return ids;
   }

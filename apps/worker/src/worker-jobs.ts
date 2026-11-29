@@ -2,7 +2,8 @@
 // every module's exports and the masters workbook joined in ./masters.ts (RAD-92, ADR-001 §8b), and the jobs that need
 // what only start-up has (the mailer and PUBLIC_ORIGIN, for the invite's and the reset's links). main.ts runs exactly
 // this list, and the permission manifest test (RAD-37) checks it against its own table.
-import { defineExportJob, type JobDefinition } from '@radcore/lib-platform';
+import { vyaparParties } from '@radcore/lib-accounts';
+import { defineExportJob, defineImportJob, type JobDefinition } from '@radcore/lib-platform';
 import { inviteEmailJob, passwordResetEmailJob } from '@radcore/lib-platform/runtime';
 import accounts from './jobs/accounts.ts';
 import crm from './jobs/crm.ts';
@@ -11,4 +12,6 @@ import { masters } from './masters.ts';
 
 // Each module's job file in ./jobs/ default-exports its defineJob list; spread them in here.
 export const workerJobs = (start: Parameters<typeof passwordResetEmailJob>[0]): readonly JobDefinition[] =>
-  [...platform, ...accounts, ...crm, defineExportJob([masters]), passwordResetEmailJob(start), inviteEmailJob(start)];
+  [...platform, ...accounts, ...crm, defineExportJob([masters]),
+    // The one import job, with every module's steps (RAD-162, ADR-001 §8b).
+    defineImportJob([vyaparParties]), passwordResetEmailJob(start), inviteEmailJob(start)];
