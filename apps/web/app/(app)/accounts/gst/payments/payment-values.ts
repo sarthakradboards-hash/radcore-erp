@@ -13,6 +13,11 @@ const CODES = ['date_in_future', 'period_locked', 'month_filed', 'year_not_open'
 /** The payment's refusals in the screen's words, for Form's `messages`. */
 export const PAYMENT_MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CODES.map((c) => [c, t(`gst.pay.err.${c}`)]));
 
+const CANCEL_CODES = ['not_posted', 'date_before_source', 'date_in_future', 'period_locked', 'month_filed', 'year_not_open',
+  'already_reversed', 'bank_matched', 'cash_ledger_short'] as const;
+/** The cancel's refusals in the screen's words. */
+export const CANCEL_MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CANCEL_CODES.map((c) => [c, t(`gst.pay.err.${c}`)]));
+
 const shape = recordGstPayment.input.shape;
 const required = (message: string) => z.string().trim().min(1, message);
 const head = z.string().trim().transform((v) => (v === '' ? '0' : v)).pipe(shape.igst);

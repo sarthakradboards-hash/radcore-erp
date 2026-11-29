@@ -4,7 +4,7 @@
 // and its cash is free again. In a database of its own: it marks returns filed, which every other file's postings meet.
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  addExpense, addExpenseCategory, addParty, askToUndoFiling, cancelGstPaymentNow, filingUndoSpec, journalEntryById, journalPage, markFiling, openFinancialYear, payGst, postExpenseNow,
+  addExpense, addExpenseCategory, addParty, askToUndoFiling, gstBooksProblems, cancelGstPaymentNow, filingUndoSpec, journalEntryById, journalPage, markFiling, openFinancialYear, payGst, postExpenseNow,
 } from '@radcore/lib-accounts';
 import { askFilingUndo, cancelGstPayment, createExpense, markGstFiling, recordGstPayment } from '@radcore/lib-accounts/contract';
 import { percentString } from '@radcore/lib-common';
@@ -109,7 +109,7 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
       where kind = 'gst_settlement' and reverses_entry_id is not null`)).rows[0]?.n;
     expect(reversed).toBe(1);
     // Marked again, a new settlement posts from the same cash.
-    expect(await code(mark())).toBe('ok');
+    const { id: filing } = await mark();
     // RAD-155 PR 3 (ADR-010 §7): October's credit nothing used (its RCM credit, 250.00 each) is November's to start from.
     const november = getGstr3b.output.parse(await run((ctx) => gstr3bOf(ctx, { month: '2025-11' })));
     expect([november.t61.creditAvailable, november.t61.carried]).toEqual([{ igst: '0.00', cgst: '250.00', sgst: '250.00', cess: '0.00' },
@@ -135,5 +135,12 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
       return (await journalEntryById(ctx, { id: e?.id ?? '' })).lines.map((l) => `${l.account.name} ${l.debit} ${l.credit}`).sort();
     });
     expect(mirrored).toEqual(['Bank 100.00 0.00', 'GST Cash Ledger 0.00 100.00']);
+
+    // RAD-164 PR 4 (ADR-010 §8): the books check ties October's filed 3B to the ledger box by box, and the cash ledger to
+    // payments less settlements: nothing differs. A return whose figure the books don't show is named, with its month.
+    expect(await run((ctx) => gstBooksProblems(ctx))).toEqual([]);
+    await su().query(`with p as (select set_config('app.principal', 'system:test', true))
+      update radcore.gst_filings set snapshot = jsonb_set(snapshot, '{gstr3b,t31,d,cgst}', '"260.00"') where id = $1 and exists (select from p)`, [filing]);
+    expect((await run((ctx) => gstBooksProblems(ctx))).map((p) => p.message)).toEqual(['3B for 2025-10, 3.1(d) CGST: the return says 260.00, the books 250.00']);
   });
 });

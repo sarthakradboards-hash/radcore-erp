@@ -3,7 +3,7 @@
 // Pass it `useApiList(...)` as `list`. There is no total and no last page to jump to (RC-176); "Show more" works until
 // the server says there is no next page, so no list stops at a fixed size (RC-086).
 import { rowSortingFeature, tableFeatures, useTable, type ColumnDef, type RowData, type SortingState } from '@tanstack/react-table';
-import { useId, useMemo, type ReactNode } from 'react';
+import { useId, useMemo, useRef, type ReactNode } from 'react';
 import type { z } from 'zod';
 import '../form/form.css'; // .kit-button
 import './table.css';
@@ -55,6 +55,7 @@ export function DataTable<T extends RowData, K extends string = string>(
   { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty') }: Props<T, K>,
 ) {
   const captionId = useId();
+  const region = useRef<HTMLDivElement>(null);
   const defs = useMemo(() => columns.map((c): ColumnDef<typeof features, T> => ({
     id: c.id, header: c.header, accessorFn: () => null, enableSorting: c.sortable === true,
   })), [columns]);
@@ -75,7 +76,7 @@ export function DataTable<T extends RowData, K extends string = string>(
   return (
     <div className="kit-table">
       {/* Scrolls sideways on a narrow screen; focusable so a keyboard can scroll it too. */}
-      <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
+      <div ref={region} className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
         <table>
           <caption id={captionId}>{caption}</caption>
           <thead>
@@ -115,7 +116,8 @@ export function DataTable<T extends RowData, K extends string = string>(
       {list.error === null ? null : (
         <div role="alert" className="kit-form-alert kit-table-error">
           {t('kit.table.error')}{' '}
-          <button type="button" className="kit-button" onClick={list.refetch}>{t('kit.table.retry')}</button>
+          {/* It goes away while the list reloads, so focus moves to the table first. */}
+          <button type="button" className="kit-button" onClick={() => { region.current?.focus(); list.refetch(); }}>{t('kit.table.retry')}</button>
         </div>
       )}
       <div className="kit-table-foot">
