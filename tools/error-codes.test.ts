@@ -26,6 +26,7 @@ const NOT_YET_REACHED: Readonly<Record<string, string>> = {
   // parties) takes them from here.
   import_not_dry_run: 'no import step is mounted yet (RAD-162 PR 2)',
   import_step_order: 'no import step is mounted yet (RAD-162 PR 2)',
+  import_committed: 'no import step is mounted yet (RAD-162 PR 2)',
 };
 
 /** Every AppError code a source file raises: `code` null for one computed from something other than `<x>.code`. */
