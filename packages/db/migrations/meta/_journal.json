@@ -946,6 +946,13 @@
       "when": 1795977062622,
       "tag": "0135_opening_balances",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1795980825345,
+      "tag": "0136_opening_balance_accounts",
+      "breakpoints": true
     }
   ]
 }

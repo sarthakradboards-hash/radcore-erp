@@ -7,7 +7,7 @@ import { closeOpening, openFinancialYear, periodState, vyaparParties } from '@ra
 import { changeSetting, defineImport, Settings, type Ctx, type ModuleImport, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { vyaparItems } from '@radcore/lib-sales';
-import { vyaparOpeningStock } from '@radcore/lib-stock';
+import { vyaparOpeningBalances, vyaparOpeningStock } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { API_SETTINGS } from '../apps/api/src/catalogue.ts';
@@ -72,7 +72,7 @@ describe.skipIf(!adminUrl)('the opening import, closed after use', { timeout: 12
     expect((await as((ctx) => periodState(ctx))).lockedThrough).toBe('2026-10-31');
 
     // Every step answers opening_closed, a dry run as much as a commit would.
-    for (const step of [vyaparParties, vyaparItems, vyaparOpeningStock]) expect(await code(start(step)), step.step).toBe('opening_closed');
+    for (const step of [vyaparParties, vyaparItems, vyaparOpeningStock, vyaparOpeningBalances]) expect(await code(start(step)), step.step).toBe('opening_closed');
     // Nothing reopens it: closing again is refused, and the settings screen has no such setting to clear.
     expect(await code(as((ctx) => closeOpening(ctx)))).toBe('opening_closed');
     expect(await code(as((ctx) => changeSetting(ctx, API_SETTINGS, { key: 'accounts.opening_closed_on', value: null, reason: 'Reopen the import' })))).toBe('not_found');
