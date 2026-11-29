@@ -2,10 +2,13 @@
 // them: what's on hand, item by place, its value masked without cost:read; and the units, by serial, with a unit's
 // trail. Each test makes its own items and places, named by a tag, so the shuffled order and other files don't matter.
 import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { quantityString, unitPriceString } from '@radcore/lib-common';
 import { loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
+import { addCategory, addItem, addPlace, stockReportExports } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -121,6 +124,18 @@ describe.skipIf(!url)('the stock reads', () => {
     const masked = await on(operations, DATE);
     const isMasked = (x: unknown) => typeof x === 'object' && x !== null && 'masked' in x;
     expect([masked.items.every((p) => isMasked(p.value) && isMasked(p.rate)), isMasked(masked.totals.value)]).toEqual([true, true]);
+    // Its export writes the figures as the screen shows them, not at their columns' places (e2e-2 on #543): 1, not
+    // 1.000; 1000.00, not 1000.000000.
+    const dir = await mkdtemp(join(tmpdir(), 'valuation-'));
+    try {
+      const path = join(dir, 'valuation.csv');
+      await run((ctx) => stockReportExports[0]?.write(ctx, { search: at.t, asAt: DATE }, path, 100) ?? Promise.reject(new Error('no export')));
+      const lines = (await readFile(path, 'utf8')).replace(/^﻿/, '').trimEnd().split('\n');
+      expect(lines[1]).toMatch(new RegExp(`^BIKE-${at.t},[^,]+,Place A${at.t},[A-Z]{3},1,1000\\.00,1000\\.00$`));
+      expect(lines.at(-1)).toBe(',Total,,,,,2650.00');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('lists the units by serial a page at a time, finds one by its prefix, and shows its trail', async () => {

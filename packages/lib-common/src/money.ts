@@ -120,6 +120,16 @@ const numeric = (x: DecimalInput): `${number}` => {
   return s as `${number}`; // checked just above; Intl takes a numeric string as an exact decimal
 };
 
+// Stored decimals as a person reads them (RAD-99): the columns' places dropped where they hold nothing, as the screens
+// and the exports both show them (e2e on #199, #230 and #543). Exact: decimal.js, never a float.
+/** A percentage, a quantity or another plain figure as written: "5.000000" reads 5, "2.500000" reads 2.5. */
+export const asWritten = (x: DecimalInput): string => dec(x).toFixed();
+/** A price: rupees and paise always ("85.50", "2450.00"), and more places only when they hold something ("12.345"). */
+export function asPrice(x: DecimalInput): string {
+  const d = dec(x);
+  return d.toFixed(Math.max(2, d.decimalPlaces()));
+}
+
 /** "₹1,25,000.50". */
 export const formatMoney = (x: DecimalInput): string => money.format(numeric(x));
 /** Lakh and crore grouping with a fixed number of places (0 to 6): a quantity, a rate or an amount without "₹". */
