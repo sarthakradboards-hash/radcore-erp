@@ -8,9 +8,9 @@ import { z } from 'zod';
 
 const read = { readOnly: true, isolation: 'read committed' } as const;
 
-/** What stops an opening step starting, a dry run or a commit: no cut-over date yet, or this step's opening already
- * waiting for approval or approved. */
-export const OPENING_START_ERRORS = ['cut_over_not_set', 'opening_pending', 'opening_posted'] as const;
+/** What stops an opening step starting, a dry run or a commit: the opening import closed, no cut-over date yet, or this
+ * step's opening already waiting for approval or approved. */
+export const OPENING_START_ERRORS = ['opening_closed', 'cut_over_not_set', 'opening_pending', 'opening_posted'] as const;
 
 /** Step 3, opening stock: POST /imports/stock/vyapar-opening-stock and GET /imports/stock/vyapar-opening-stock/:id,
  * after the items. A commit makes an opening-balances document and asks for its approval; nothing posts until then. */
@@ -26,11 +26,12 @@ const header = z.object({
 });
 
 /** GET /opening-balances (reports:read): the opening documents, newest first, a page at a time, of one kind or both;
- * with the cut-over date (null until it's set), which the screens can't read from settings. */
+ * with the cut-over date (null until it's set) and the day the import was closed (null while open), which the screens
+ * can't read from settings. */
 export const listOpeningBalances = defineContract({
   method: 'GET', path: '/opening-balances', auth: 'session', perm: 'reports:read', tx: read,
   input: listInput(z.object({ kind: kind.optional() })),
-  output: listOf(header).extend({ cutOverDate: dateString().nullable() }),
+  output: listOf(header).extend({ cutOverDate: dateString().nullable(), closedOn: dateString().nullable() }),
 });
 
 /** GET /opening-balances/:id (reports:read): one document's header, its line count and its total. */

@@ -77,3 +77,4 @@ import { CASH_PAYMENT_LIMIT as cashOut, CASH_RECEIPT_LIMIT as cashIn, DEFAULT_CR
 export const settings: readonly SettingDef<unknown>[] = [cashIn, cashOut, creditDays, yearEnd, matchDays, filingFrequency, filingStart, cutOver];
 export const series: readonly Series[] = [journal, received, paid, transferred, spent, tdsDeposited, gstPaid, opening];
 export { CUT_OVER_DATE, OPENING_SERIES } from './services/cut-over.ts';
+export { closeOpening, OPENING_CLOSED_ON, refuseIfOpeningClosed } from './services/opening-close.ts';

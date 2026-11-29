@@ -1,7 +1,23 @@
 // Moving from Vyapar (M5-16, RAD-162; ADR-009 §14), re-exported by ./contract: each import step's routes, under
 // migration:write. The steps run in order (parties, then items, then opening stock and balances); each is lib-platform's
 // import engine (ADR-001 §8b): a dry run lists every problem by row and column, and a commit writes all or nothing.
+// Once the opening import is closed (closeOpeningContract), every step answers opening_closed.
+import { dateString, defineContract } from '@radcore/lib-common';
 import { importContract } from '@radcore/lib-platform/contract';
+import { z } from 'zod';
 
 /** Step 1, parties: POST /imports/accounts/vyapar-parties and GET /imports/accounts/vyapar-parties/:id. */
-export const vyaparPartiesContract = importContract('accounts.vyapar-parties', 'migration:write');
+export const vyaparPartiesContract = importContract('accounts.vyapar-parties', 'migration:write', ['opening_closed']);
+
+/**
+ * POST /opening/close (migration:approve, a second factor): closes the opening import once the owner has signed its
+ * tie-out (RC-038, GL-063). The period lock moves to at least the day before the cut-over, and from then every import
+ * step answers opening_closed. Nothing in the app reopens it. Refused before a cut-over date is set, before the
+ * cut-over (lock_in_future), and once closed.
+ */
+export const closeOpeningContract = defineContract({
+  method: 'POST', path: '/opening/close', auth: 'session', perm: 'migration:approve', tx: { readOnly: false, isolation: 'read committed' },
+  input: z.object({}),
+  output: z.object({ closedOn: dateString(), lockedThrough: dateString() }),
+  errors: ['opening_closed', 'cut_over_not_set', 'lock_in_future'],
+});

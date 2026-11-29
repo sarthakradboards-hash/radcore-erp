@@ -9,7 +9,7 @@ import {
   after, items, locations, openingBalanceLines, openingBalances, stockTx, units, unitsOfMeasure,
 } from '@radcore/db/stock';
 import { addDays, dec, quantityString, roundMoney, roundRate, skuString, type Money } from '@radcore/lib-common';
-import { CUT_OVER_DATE, holdPeriod, JOURNAL_SERIES, lockPeriod, OPENING_SERIES, postEntry, type JournalLine } from '@radcore/lib-accounts';
+import { CUT_OVER_DATE, OPENING_CLOSED_ON, refuseIfOpeningClosed, holdPeriod, JOURNAL_SERIES, lockPeriod, OPENING_SERIES, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import {
   amountCell, AppError, decodeCursor, encodeCursor, holdSeries, importOf, isoMoment, momentKey, nextNumber, principalId, principalsOf,
   requestApproval, uncommitImport, versionHash, type ApprovalSpec, type Ctx, type ImportRow, type RowError,
@@ -51,8 +51,10 @@ function openingDate(ctx: Ctx): string {
   return addDays(cutOver, -1);
 }
 
-/** The step's gate, for a dry run and a commit alike: a cut-over date, and no opening stock waiting or posted. */
+/** The step's gate, for a dry run and a commit alike: the opening import still open, a cut-over date, and no opening
+ * stock waiting or posted. */
 async function open(ctx: Ctx): Promise<void> {
+  refuseIfOpeningClosed(ctx);
   openingDate(ctx);
   const [found] = await stockTx(ctx).select({ status: openingBalances.status }).from(openingBalances)
     .where(and(eq(openingBalances.kind, 'stock'), inArray(openingBalances.status, ['draft', 'posted']))).limit(1);
@@ -275,7 +277,7 @@ export async function openingBalancesPage(ctx: Ctx, input: In<typeof listOpening
   const page = rows.slice(0, input.limit);
   const last = page.at(-1);
   return { items: await headers(ctx, page), next: rows.length > input.limit && last ? encodeCursor({ at: last.createdAt, id: last.id }) : null,
-    cutOverDate: ctx.settings.get(CUT_OVER_DATE) };
+    cutOverDate: ctx.settings.get(CUT_OVER_DATE), closedOn: ctx.settings.get(OPENING_CLOSED_ON) };
 }
 
 /** GET /opening-balances/:id. */
