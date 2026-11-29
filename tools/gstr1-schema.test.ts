@@ -2,7 +2,7 @@
 // fetched into its gitignored cache (npm run gstn:fetch; never committed), checks a file with a JSON Schema validator
 // (ajv, a dev dependency); and GSTN's unit codes (UQC) are the ones the schema's letters-only pattern takes. Never
 // skipped: with no file, or one whose hash isn't the pin, it fails. PR 2 checks every built file here.
-import { createHash } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { buildGstr1, fileProblems, gstr1File, isUqc, UQC_CODES, type OutwardLine } from '@radcore/lib-gst';
 import { Ajv } from 'ajv';
@@ -47,11 +47,11 @@ describe('GSTN’s GSTR-1 schema', () => {
 describe('GSTR-1\u2019s portal file', () => {
   const OURS = '27AAPFU0939F1ZV';
   const B2B = '29AAACR5055K1Z3';
-  let n = 0;
-  /** A line, in our state to a buyer with no GSTIN at 18% unless `o` says otherwise; a note's with `note`. */
+  /** A line, in our state to a buyer with no GSTIN at 18% unless `o` says otherwise; a note's with `note`. Its own number
+   * each time (RC-222: no counter shared between tests). */
   const line = (o: Partial<OutwardLine> & { id?: string; note?: string } = {}): OutwardLine => {
-    n += 1;
-    const id = o.id ?? `inv-${n}`;
+    const n = randomInt(1, 100_000);
+    const id = o.id ?? `inv-${randomUUID()}`;
     const isNote = o.note !== undefined;
     return { documentTable: isNote ? 'credit_notes' : 'invoices', documentId: isNote ? (o.note ?? '') : id,
       documentNumber: isNote ? `CN/26-27/${String(n).padStart(5, '0')}` : `INV/26-27/${String(n).padStart(5, '0')}`, status: 'posted',
