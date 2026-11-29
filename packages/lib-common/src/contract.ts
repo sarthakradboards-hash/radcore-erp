@@ -10,6 +10,8 @@ import { dateString } from './dates.ts';
 export const PLATFORM_ERRORS = {
   invalid_input: 400, idempotency_key_required: 400, signed_out: 401, forbidden: 403, not_found: 404,
   conflict: 409, idempotency_mismatch: 409, answer_not_kept: 409, rate_limited: 429, account_locked: 429, server_error: 500,
+  // The Vercel test copy runs no worker, so anything that queues a job is refused there, plainly (RAD-175, ADR-004 §7).
+  needs_worker: 422,
 } as const;
 export type PlatformErrorCode = keyof typeof PLATFORM_ERRORS;
 export const BUSINESS_RULE_STATUS = 422;

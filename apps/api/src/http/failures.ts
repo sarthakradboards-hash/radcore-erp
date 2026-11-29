@@ -27,6 +27,7 @@ const MESSAGES: Readonly<Record<PlatformErrorCode, string>> = {
   rate_limited: 'Too many requests. Please wait a moment',
   account_locked: 'This account is locked for now',
   server_error: 'Something went wrong on our side',
+  needs_worker: 'This runs in the background, which the test copy doesn’t have',
 };
 
 export const isPlatform = (code: string): code is PlatformErrorCode => Object.hasOwn(PLATFORM_ERRORS, code);
