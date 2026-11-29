@@ -1,8 +1,9 @@
 'use client';
 // What the report screens share (RAD-169 on RAD-160's reports): the reports:read gate, the dates kept in the address,
 // loading and retry, and a read-only table whose first column names the row.
+import { dec, formatMoney } from '@radcore/lib-common';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useId, type ReactNode } from 'react';
+import { Suspense, useEffect, useId, useRef, type ReactNode } from 'react';
 import { useFormContext, type DefaultValues } from 'react-hook-form';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -35,14 +36,16 @@ function Follow({ values }: { values: Record<string, string> }) {
   return null;
 }
 
-export function DatesForm<T extends Record<string, string>>(
-  { schema, values, fields }: { schema: z.ZodType<T, T>; values: T; fields: readonly { name: keyof T & string; label: string }[] },
-) {
+/** `children`: what else the report is picked by (an account, a party), above the dates. */
+export function DatesForm<T extends Record<string, string>>({ schema, values, fields, children }: {
+  schema: z.ZodType<T, T>; values: T; fields: readonly { name: keyof T & string; label: string }[]; children?: ReactNode;
+}) {
   const router = useRouter();
   return (
     <Form schema={schema} saved={false} defaultValues={values as DefaultValues<T>}
       onSubmit={async (v: T) => { router.replace(`?${new URLSearchParams(v).toString()}`); }}>
       <Follow values={values} />
+      {children}
       {fields.map((f) => <TextField key={f.name} name={f.name} label={f.label} type="date" />)}
       <SubmitButton>{t('reports.show')}</SubmitButton>
     </Form>
@@ -52,15 +55,18 @@ export function DatesForm<T extends Record<string, string>>(
 export function Loaded<T>({ q, children }: {
   q: { data: T | undefined; error: Error | null; refetch: () => unknown }; children: (data: T) => ReactNode;
 }) {
-  if (q.error !== null) {
-    return (
-      <div role="alert" className="kit-form-alert">
-        {t('error.title')}{' '}
-        <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-      </div>
-    );
-  }
-  return q.data === undefined ? <p>{t('loading')}</p> : children(q.data);
+  // Try again goes away while the report loads, so focus first moves to this box, which stays (e2e-playwright on #502).
+  const box = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={box} role="group" aria-label={t('reports.results')} tabIndex={-1}>
+      {q.error !== null ? (
+        <div role="alert" className="kit-form-alert">
+          {t('error.title')}{' '}
+          <button type="button" className="kit-button" onClick={() => { box.current?.focus(); void q.refetch(); }}>{t('error.retry')}</button>
+        </div>
+      ) : q.data === undefined ? <p>{t('loading')}</p> : children(q.data)}
+    </div>
+  );
 }
 
 type Col = { label: string; numeric?: boolean };
@@ -90,6 +96,9 @@ export function ReportTable({ caption, cols, rows, foot }: {
     </div>
   );
 }
+
+/** A debit or a credit; the side a line isn't on stays empty. */
+export const side = (m: string) => (dec(m).isZero() ? '' : formatMoney(m));
 
 /** An account as a statement names it. */
 export const accountName = (a: { code: string | null; name: string }) => (a.code === null ? a.name : `${a.code} ${a.name}`);
