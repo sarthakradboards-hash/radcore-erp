@@ -30,10 +30,7 @@ jobs:
     if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      ADMIN_URL: ${{ secrets.REVIEW_DATABASE_ADMIN_URL }}
-      OWNER_URL: ${{ secrets.REVIEW_MIGRATION_DATABASE_URL }}
-      APP_URL: ${{ secrets.REVIEW_DATABASE_URL }}
+    # Each secret is in the env of only the step that uses it, never the job's, so the install step never holds one.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,13 +38,23 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - run: npm ci
+      # No install scripts: tools/install-scripts.json marks none for rebuild, and this job holds the copy's secrets.
+      - run: npm ci --ignore-scripts
       - name: Make the two logins (first run only)
         if: inputs.logins
+        env:
+          ADMIN_URL: ${{ secrets.REVIEW_DATABASE_ADMIN_URL }}
+          OWNER_URL: ${{ secrets.REVIEW_MIGRATION_DATABASE_URL }}
+          APP_URL: ${{ secrets.REVIEW_DATABASE_URL }}
         run: |
           node --input-type=module -e "
             import { ensureLogins } from './tools/db-logins.ts';
-            const password = (url) => decodeURIComponent(new URL(url).password);
+            // GitHub masks each whole secret, not a password decoded out of one, so each is masked before use.
+            const password = (url) => {
+              const p = decodeURIComponent(new URL(url).password);
+              console.log('::add-mask::' + p);
+              return p;
+            };
             await ensureLogins(process.env.ADMIN_URL, { radcore_owner: password(process.env.OWNER_URL), radcore_app: password(process.env.APP_URL) });
             console.log('logins ready: radcore_owner, radcore_app');"
       - name: Migrate, as the owner login
