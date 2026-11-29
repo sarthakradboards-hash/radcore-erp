@@ -215,4 +215,39 @@ describe.skipIf(!url || !superUrl)('the accounts reports', { timeout: 60_000 }, 
       await server.stop();
     }
   });
+
+  // auditor-2 on #513: the customers add up to the totals, every bill naming its customer on its Debtors line. In a
+  // year of its own (2033-34), so no other file's bill is in the range, and in one snapshot.
+  it('adds the customers up to the totals over a range', async () => {
+    await runInTransaction(db, WRITE, clerk, randomUUID(), (ctx) => openFinancialYear(ctx, '2033-04-01'));
+    const buyers = await Promise.all(['A', 'B'].map(async (n) => (await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.parties (name, customer, state_code) select $1, true, '27' from p returning id`, [`Report sum ${n} ${tag()}`])).rows[0]?.id ?? ''));
+    const { rows: [goods] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.accounts (name, type) select $1, 'asset' from p returning id`, [`Report sum goods ${tag()}`]);
+    const line = (account: JournalLine['account'], side: 'debit' | 'credit', amount: string, partyId?: string): JournalLine =>
+      ({ account, [side]: m(amount), ...(partyId === undefined ? {} : { partyId }) });
+    for (const [i, [buyer, sale, cost]] of ([[buyers[0], '700.00', '400.00'], [buyers[1], '300.00', '250.00'], [buyers[0], '90.00', '0.00']] as const).entries()) {
+      await runInTransaction(db, WRITE, clerk, randomUUID(), (ctx) => postEntry(ctx, { kind: 'invoice', businessDate: `2033-05-1${i}`,
+        source: { table: 'invoices', id: randomUUID() }, lines: [line({ system: 'debtors' }, 'debit', sale, buyer), line({ system: 'sales' }, 'credit', sale),
+          ...(cost === '0.00' ? [] : [line({ system: 'cogs' }, 'debit', cost), line({ id: goods?.id ?? '' }, 'credit', cost)])] }));
+    }
+    const range = { from: '2033-05-01', to: '2033-05-31' };
+    const { items, totals } = await read(async (ctx) => {
+      const all: Awaited<ReturnType<typeof profitByCustomer>>['items'] = [];
+      let first: Awaited<ReturnType<typeof profitByCustomer>> | undefined;
+      for (let after: string | null = null, i = 0; i === 0 || (after !== null && i < 50); i++) {
+        const from: string | null = after;
+        const page: Awaited<ReturnType<typeof profitByCustomer>> = await profitByCustomer(ctx, { filter: range, limit: 1, ...(from === null ? {} : { after: from }) });
+        first ??= page;
+        all.push(...page.items);
+        after = page.next;
+      }
+      return { items: all, totals: first?.totals };
+    });
+    // A's two bills (790.00 at 400.00), B's one (300.00 at 250.00), and the totals their sum.
+    expect(items.map((r) => [r.partyId, r.sales, r.cost, r.profit]).toSorted()).toEqual([[buyers[0], '790.00', '400.00', '390.00'],
+      [buyers[1], '300.00', '250.00', '50.00']].toSorted());
+    const sum = (k: 'sales' | 'cost' | 'profit') => items.reduce((t, r) => t.plus(dec(String(r[k]))), dec('0')).toFixed(2);
+    expect([sum('sales'), sum('cost'), sum('profit')]).toEqual([totals?.sales, totals?.cost, totals?.profit]);
+  });
 });

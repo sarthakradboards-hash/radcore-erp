@@ -14,6 +14,7 @@ const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const CLERK: Principal = { kind: 'user', userId: randomUUID(), permissions: ['payments:write'] };
 const INVOICES = 't_ageing_invoices';
+const BILLS = 't_ageing_bills';
 const m = (s: string) => moneyString().parse(s);
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
@@ -66,16 +67,28 @@ describe.skipIf(!url || !superUrl)('the ageing', { timeout: 60_000 }, () => {
     await owner(`create trigger guard_applied_cancel before update of status on radcore.${INVOICES}
       for each row execute function radcore.guard_applied_cancel()`);
     await owner(`insert into radcore.allocatable_documents (document_table, side, kind) values ('${INVOICES}', 'receivable', 'charge')`);
+    // A supplier's bill the same way, registered as a payable charge (auditor-2 on #491: the payables side).
+    await owner(`create table radcore.${BILLS} (id uuid primary key default gen_random_uuid(), party_id uuid not null, status text not null,
+      total numeric(18,2) not null, business_date date not null,
+      created_at timestamptz not null default now(), created_by text not null default 'system:test',
+      updated_at timestamptz not null default now(), updated_by text not null default 'system:test')`, [], 'radcore_owner');
+    await owner(`select radcore.audit_attach('${BILLS}', keep => array['party_id', 'status', 'total', 'business_date'])`);
+    await owner(`grant select, insert, update on radcore.${BILLS} to radcore_app`);
+    await owner(`create trigger guard_applied_cancel before update of status on radcore.${BILLS}
+      for each row execute function radcore.guard_applied_cancel()`);
+    await owner(`insert into radcore.allocatable_documents (document_table, side, kind) values ('${BILLS}', 'payable', 'charge')`);
   });
   afterAll(async () => {
     const c = await su.connect();
     try {
       await c.query('begin');
       await c.query('set local session_replication_role = replica');
-      await c.query('delete from radcore.payment_allocations where document_table = $1', [INVOICES]);
-      await c.query("update radcore.journal_entries set source_table = 'journal_entries', source_id = id where source_table = $1", [INVOICES]);
-      await c.query('delete from radcore.allocatable_documents where document_table = $1', [INVOICES]);
-      await c.query(`drop table radcore.${INVOICES}`);
+      for (const table of [INVOICES, BILLS]) {
+        await c.query('delete from radcore.payment_allocations where document_table = $1', [table]);
+        await c.query("update radcore.journal_entries set source_table = 'journal_entries', source_id = id where source_table = $1", [table]);
+        await c.query('delete from radcore.allocatable_documents where document_table = $1', [table]);
+        await c.query(`drop table radcore.${table}`);
+      }
       await c.query('commit');
     } finally {
       c.release();
@@ -120,5 +133,53 @@ describe.skipIf(!url || !superUrl)('the ageing', { timeout: 60_000 }, () => {
     const t = pages[0]?.totals;
     const onBills = ['notDue', 'days1to30', 'days31to60', 'days61to90', 'over90'] as const;
     expect(dec(t?.balance ?? '0').minus(onBills.reduce((s, b) => s.plus(dec(t?.[b] ?? '0')), dec('0'))).toFixed(2)).toBe(t?.notOnABill);
+  });
+
+  /** Every page of a side's ageing as at 30 November, in one snapshot, so its rows and totals are the same moment's. */
+  const wholeSide = async (side: 'receivable' | 'payable') => {
+    vi.useFakeTimers({ now: new Date('2026-11-30T06:00:00Z'), toFake: ['Date'] });
+    try {
+      return await read(async (ctx) => {
+        const pages: Awaited<ReturnType<typeof ageing>>[] = [];
+        for (let after: string | null = null, i = 0; i === 0 || (after !== null && i < 200); i++) {
+          const from: string | null = after;
+          const page: Awaited<ReturnType<typeof ageing>> = await ageing(ctx, { filter: { side }, limit: 200, ...(from === null ? {} : { after: from }) });
+          pages.push(page);
+          after = page.next;
+        }
+        return { items: pages.flatMap((x) => x.items), totals: pages[0]?.totals };
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+  const COLUMNS = ['balance', 'notDue', 'days1to30', 'days31to60', 'days61to90', 'over90', 'notOnABill'] as const;
+  const addsUp = (side: Awaited<ReturnType<typeof wholeSide>>) => COLUMNS.map((c) => [c, side.items.reduce((t, r) => t.plus(dec(r[c])), dec('0')).toFixed(2)]);
+
+  // auditor-2 on #491: a party whose overdue bill an unapplied receipt offsets nets to nothing, yet is listed, so every
+  // column of the rows adds up to the totals.
+  it('lists a party with an open bill whatever its balance, and its rows add up to the side’s totals', async () => {
+    const [p] = await owner<{ id: string }>(`insert into radcore.parties (name, customer, state_code, credit_days) values ($1, true, '27', 0)
+      returning id`, [`Ageing level ${randomUUID()}`]);
+    const party = p?.id ?? '';
+    await invoice(party, '2026-11-12', '50.00');
+    await receipt(party, '2026-11-12', '50.00');
+    const side = await wholeSide('receivable');
+    expect(side.items.find((r) => r.partyId === party)).toMatchObject({ balance: '0.00', days1to30: '50.00', notOnABill: '-50.00' });
+    expect(addsUp(side)).toEqual(COLUMNS.map((c) => [c, side.totals?.[c]]));
+  });
+
+  it('ages a supplier’s bill on the payables side, what’s owed to them on Creditors', async () => {
+    const [p] = await owner<{ id: string }>(`insert into radcore.parties (name, supplier, state_code, credit_days) values ($1, true, '27', 0)
+      returning id`, [`Ageing supplier ${randomUUID()}`]);
+    const party = p?.id ?? '';
+    const [row] = await owner<{ id: string }>(`insert into radcore.${BILLS} (party_id, status, total, business_date) values ($1, 'posted', 70, '2026-11-12')
+      returning id`, [party]);
+    const [cost] = await owner<{ id: string }>("insert into radcore.accounts (name, type) values ($1, 'expense') returning id", [`Ageing cost ${randomUUID()}`]);
+    await run((ctx) => postEntry(ctx, { kind: 'purchase_bill', businessDate: '2026-11-12', source: { table: BILLS, id: row?.id ?? '' },
+      lines: [{ account: { id: cost?.id ?? '' }, debit: m('70.00') }, { account: { system: 'creditors' }, partyId: party, credit: m('70.00') }] }));
+    const side = await wholeSide('payable');
+    expect(side.items.find((r) => r.partyId === party)).toMatchObject({ balance: '70.00', days1to30: '70.00', notOnABill: '0.00' });
+    expect(addsUp(side)).toEqual(COLUMNS.map((c) => [c, side.totals?.[c]]));
   });
 });
