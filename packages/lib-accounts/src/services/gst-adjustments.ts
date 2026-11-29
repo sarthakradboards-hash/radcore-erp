@@ -9,6 +9,7 @@ import { asc, eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { addGstAdjustment, listGstAdjustments, removeGstAdjustment } from '../contract-gst-adjustments.ts';
 import { returnFiled } from './filings.ts';
+import { reclaimable, refuseOverReclaim } from './gst-settlement.ts';
 import { lockPeriod } from './journal.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
@@ -31,6 +32,8 @@ export async function addAdjustment(ctx: Ctx, a: In<typeof addGstAdjustment>): P
   const [row] = await accountsTx(ctx).insert(gstAdjustments).values({ month: `${a.month}-01`, kind: a.kind, igst: a.igst, cgst: a.cgst, sgst: a.sgst,
     cess: a.cess, reason: a.reason }).returning({ id: gstAdjustments.id });
   if (row === undefined) throw new Error('The adjustment was not saved');
+  // A reclaim no more than the filed months reversed and haven't reclaimed (auditor-2 on #518): judged with this one in.
+  if (a.kind === 'reclaim') refuseOverReclaim(await reclaimable(ctx, a.month));
   return row;
 }
 

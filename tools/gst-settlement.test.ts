@@ -119,8 +119,14 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
     const adjust = (month: string, kind: 'reversal' | 'reclaim', cgst: string) => run((ctx) => addAdjustment(ctx, addGstAdjustment.input.parse({ month,
       kind, igst: '0', cgst, sgst: '0', cess: '0', reason: 'Rule 37: unpaid for 180 days' })));
     expect(await code(adjust('2025-10', 'reversal', '10'))).toBe('already_filed');
+    // A reclaim claims back only what a filed month reversed (auditor-2 on #518): none yet, so none; then October's 40.00
+    // (as if entered before it was filed) lets 15.00 back, and not 30.00 more.
+    expect(await code(adjust('2025-11', 'reclaim', '15'))).toBe('reclaim_exceeds_reversed');
+    await su().query(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.gst_adjustments (month, kind, igst, cgst, sgst, cess, reason) select '2025-10-01', 'reversal', 0, 40, 0, 0, 'Rule 37' from p`);
     const { id: reversal } = await adjust('2025-11', 'reversal', '40');
     await adjust('2025-11', 'reclaim', '15');
+    expect(await code(adjust('2025-11', 'reclaim', '30'))).toBe('reclaim_exceeds_reversed');
     const adjusted = getGstr3b.output.parse(await run((ctx) => gstr3bOf(ctx, { month: '2025-11' })));
     expect([adjusted.t4.b2.cgst, adjusted.t4.d1.cgst, adjusted.t61.creditAvailable.cgst]).toEqual(['40.00', '15.00', '225.00']);
     expect(await code(run((ctx) => removeAdjustment(ctx, { id: reversal })))).toBe('ok');

@@ -25,7 +25,7 @@ export const addGstAdjustment = defineContract({
     .refine((a) => ![a.igst, a.cgst, a.sgst, a.cess].every((x) => moneyString().safeParse(x).success)
       || [a.igst, a.cgst, a.sgst, a.cess].some((x) => !dec(x).isZero()), { path: ['igst'], message: 'Enter an amount under a head' }),
   output: z.object({ id: idString() }),
-  errors: ['already_filed'],
+  errors: ['already_filed', 'reclaim_exceeds_reversed'],
 });
 
 /** DELETE /gst/adjustments/:id (gst:file): one taken off its month's 3B before it's filed. */
