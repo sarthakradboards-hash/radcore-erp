@@ -56,4 +56,7 @@ Every one of these is tested in CI on PostgreSQL 16. On the test copy you just w
   from the Supabase dashboard.
 - The copy is rebuilt only from `dev`, by the `review-copy` workflow: migrate, seed once, then deploy. The sample
   data is seeded once and never reset. Whatever testers add stays.
+- If a seed run fails part-way, the next run refuses, because the database already holds some rows. To start again,
+  reset the database (Supabase → Database settings → Reset database, or a new project). Then run the `review-copy`
+  workflow with "logins" ticked.
 - The copy is retired before Gate 0 (M8-20 to M8-22).
