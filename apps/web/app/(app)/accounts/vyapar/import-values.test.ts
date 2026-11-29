@@ -1,9 +1,10 @@
 import { vyaparPartiesContract } from '@radcore/lib-accounts/contract';
+import { importFiles } from '@radcore/lib-platform/contract';
 import { expect, it } from 'vitest';
 import { IMPORT_MESSAGES, importable, statusText } from './import-values.ts';
 
-it('words every refusal the start declares, and the closed one to come', () => {
-  for (const code of [...(vyaparPartiesContract.start.errors ?? []), 'opening_closed']) expect(IMPORT_MESSAGES[code], code).toBeTruthy();
+it('words every refusal the start and the upload confirm declare, and the closed one to come', () => {
+  for (const code of [...(vyaparPartiesContract.start.errors ?? []), ...(importFiles.confirmUpload.errors ?? []), 'opening_closed']) expect(IMPORT_MESSAGES[code], code).toBeTruthy();
 });
 
 it('offers an import only after a clean dry run with rows in it', () => {

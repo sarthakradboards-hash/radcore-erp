@@ -43,6 +43,7 @@ export const vyapar = {
   'books.vyapar.import.started': 'The import has started.',
   'books.vyapar.seeParties': 'See the parties',
   'books.vyapar.err.file': 'Choose the file first, and wait for it to upload.',
+  'books.vyapar.err.not_pending': 'That upload was sent already. Choose the file again.',
   'books.vyapar.err.not_ready': 'The file is still being checked after its upload. Wait a moment, then try again.',
   'books.vyapar.err.upload_refused': 'The file was refused when it was checked after its upload. Choose another.',
   'books.vyapar.err.wrong_file_kind': 'That file wasn’t uploaded as an import file. Choose it again here.',
