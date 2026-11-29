@@ -40,6 +40,8 @@ describe.skipIf(!url || !superUrl)('the accounts reports’ exports', { timeout:
   const all = [...reportExports, ...stockReportExports, ...gstReportExports];
   const starts = new Map(defineExport(all).map((r, i) => [all[i]?.kind ?? '', r]));
   const job = defineExportJob(all);
+  // The same job reading a row a page, so a ledger's opening and closing rows are seen across pages (auditor-2 on #539).
+  const paged = defineExportJob(all, { page: 1 });
   const uploaded = new Map<string, string>();
   const files: FileStore = {
     putFile: async (_kind, path) => {
@@ -93,11 +95,11 @@ describe.skipIf(!url || !superUrl)('the accounts reports’ exports', { timeout:
     return { kind: 'user', userId, permissions };
   };
   /** The export's CSV lines, started through its route and run by the job as the worker would. */
-  async function exported(kind: string, filter: unknown, permissions?: string[]): Promise<string[]> {
+  async function exported(kind: string, filter: unknown, permissions?: string[], by = job): Promise<string[]> {
     const me = await reader(permissions);
     const start = starts.get(kind);
     const { exportId } = await as(me, async (ctx) => (await start?.service(ctx, { filter }, { before: undefined })) as { exportId: string });
-    await job.handle({ input: { exportId, kind }, by: `user:${me.userId}` }, randomUUID(), {
+    await by.handle({ input: { exportId, kind }, by: `user:${me.userId}` }, randomUUID(), {
       open: (principal, jobId, work, tx) => runInTransaction(db, tx ?? WRITE, principal, jobId, work, files),
       load: async () => me, alert: async () => undefined, files,
     });
@@ -117,6 +119,19 @@ describe.skipIf(!url || !superUrl)('the accounts reports’ exports', { timeout:
     expect(lines.slice(2, 4).map((l) => l.replace(/^(\S+?),[^,]+,/, '$1,#,'))).toEqual([
       `2026-11-10,#,manual,${account},,1000.00,0.00,1000.00`, `2026-11-12,#,manual,${account},,0.00,300.00,700.00`]);
     expect(lines.slice(4)).toEqual(['2026-11-30,Closing balance,,,,1000.00,300.00,700.00']);
+  });
+
+  it('writes the same ledgers, books and statements a row a page: one opening row first and one closing row last', async () => {
+    const filters: [string, unknown][] = [['accounts.ledger', { accountId: id('asset'), from: '2026-11-01', to: '2026-11-30' }],
+      ['accounts.cash-book', { accountId: id('bank'), from: '2026-11-01', to: '2026-11-30' }],
+      ['accounts.day-book', { from: '2026-11-12', to: '2026-11-12' }], ['accounts.profit-by-bill', { from: '2027-02-17', to: '2027-02-17' }]];
+    for (const [kind, filter] of filters) {
+      const [whole, onePerPage] = [await exported(kind, filter), await exported(kind, filter, undefined, paged)];
+      expect(onePerPage, kind).toEqual(whole);
+    }
+    const ledger = await exported('accounts.ledger', filters[0]?.[1], undefined, paged);
+    expect(ledger.filter((l) => l.includes(',Opening balance,'))).toHaveLength(1);
+    expect(ledger.filter((l) => l.includes(',Closing balance,'))).toEqual([ledger.at(-1)]);
   });
 
   it('writes a party’s ledger with the party’s name, escaped where it would be a formula', async () => {

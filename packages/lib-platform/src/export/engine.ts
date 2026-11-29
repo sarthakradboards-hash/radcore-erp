@@ -71,7 +71,7 @@ const PAGE = 1_000;
  * file is removed, so nothing truncated is left to upload.
  */
 export async function writeExportFile<F>(ctx: Ctx, def: ExportDefinition<F>, filter: F, path: string,
-  cap: number = EXPORT_MAX_ROWS): Promise<number> {
+  cap: number = EXPORT_MAX_ROWS, pageSize: number = PAGE): Promise<number> {
   const csv = csvWriter(def.columns);
   const shown = masker(def.pii, ctx.shows);
   // pipeline closes the file on success and destroys both streams on any error, so nothing is left open.
@@ -80,7 +80,7 @@ export async function writeExportFile<F>(ctx: Ctx, def: ExportDefinition<F>, fil
   try {
     let after: string | undefined;
     do {
-      const page = await def.rows(ctx, filter, { ...(after === undefined ? {} : { after }), limit: PAGE });
+      const page = await def.rows(ctx, filter, { ...(after === undefined ? {} : { after }), limit: pageSize });
       rows += page.items.length;
       if (rows > cap) throw new ExportTooLarge(`${def.kind}: more than ${String(cap)} rows`);
       for (const row of page.items) {
@@ -117,7 +117,7 @@ export type ExportSheet<F = unknown> = {
  * file is removed. Answers how many rows it wrote.
  */
 export async function writeWorkbookFile<F>(ctx: Ctx, sheets: readonly ExportSheet<F>[], filter: F, path: string,
-  cap: number = EXPORT_MAX_ROWS): Promise<number> {
+  cap: number = EXPORT_MAX_ROWS, pageSize: number = PAGE): Promise<number> {
   let rows = 0;
   try {
     const written: WorkbookSheet[] = [];
@@ -126,7 +126,7 @@ export async function writeWorkbookFile<F>(ctx: Ctx, sheets: readonly ExportShee
       const items: ExportRow[] = [];
       let after: string | undefined;
       do {
-        const page = await sheet.rows(ctx, filter, { ...(after === undefined ? {} : { after }), limit: PAGE });
+        const page = await sheet.rows(ctx, filter, { ...(after === undefined ? {} : { after }), limit: pageSize });
         rows += page.items.length;
         if (rows > cap) throw new ExportTooLarge(`${sheet.name}: the workbook has more than ${String(cap)} rows`);
         items.push(...page.items.map(shown));
