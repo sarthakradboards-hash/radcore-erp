@@ -45,6 +45,7 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/bank', label: 'books.nav.bank', perm: 'bank:read', also: 'money_accounts:read' },
   { href: '/accounts/bank/reconciliation', label: 'books.nav.reconciliation', perm: 'bank:read', also: 'money_accounts:read' },
   { href: '/accounts/transfers', label: 'books.nav.transfers', perm: 'payments:read' },
+  { href: '/accounts/gst/payments', label: 'gst.pay.nav', perm: 'payments:read' },
   { href: '/accounts/expenses', label: 'books.nav.expenses', perm: 'expenses:read' },
   { href: '/accounts/expenses/approvals', label: 'books.nav.expenseApprovals', perm: 'payments:approve', also: 'expenses:read' },
   { href: '/accounts/tds', label: 'books.nav.tdsDeposits', perm: 'tds:read' },

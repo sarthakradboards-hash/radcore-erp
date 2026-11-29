@@ -8,7 +8,7 @@ import { importContract } from '@radcore/lib-platform/contract';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { rawOf } from '../packages/db/src/tx.ts';
 
@@ -16,6 +16,8 @@ const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const PERM = 'session:read';
 const ROWS = 't_import_rows';
+const HITS = 't_import_hits';
+const APP = `import-engine-${randomUUID().slice(0, 8)}`;
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
@@ -23,7 +25,7 @@ it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
 });
 
 describe.skipIf(!url || !superUrl)('the import engine', { timeout: 60_000 }, () => {
-  const pool = new pg.Pool({ connectionString: url, max: 3 });
+  const pool = new pg.Pool({ connectionString: url, max: 4, application_name: APP });
   const su = new pg.Pool({ connectionString: superUrl, max: 1 });
   const db = createDatabase(pool);
   // Each run of this file has its own steps, so another run's committed step never opens this one's.
@@ -96,9 +98,13 @@ describe.skipIf(!url || !superUrl)('the import engine', { timeout: 60_000 }, () 
   beforeAll(async () => {
     await su.query(`create table if not exists radcore.${ROWS} (name text primary key, amount numeric(18, 2) not null)`);
     await su.query(`grant select, insert on radcore.${ROWS} to radcore_app`);
+    // No unique key here, so a file written twice shows as twice its rows.
+    await su.query(`create table if not exists radcore.${HITS} (name text not null)`);
+    await su.query(`grant select, insert on radcore.${HITS} to radcore_app`);
   });
   afterAll(async () => {
     await su.query(`drop table if exists radcore.${ROWS}`);
+    await su.query(`drop table if exists radcore.${HITS}`);
     await pool.end();
     await su.end();
   });
@@ -123,6 +129,15 @@ describe.skipIf(!url || !superUrl)('the import engine', { timeout: 60_000 }, () 
     expect(await storedNames([a, b])).toEqual([a, b]);
     // The next step waits for this one, and now it may start.
     expect(await code(start(me, startSecond, good.id, false))).toBe('ok');
+    // The same file again, or the same bytes uploaded again, would bring the rows in twice (auditor-2 on #498).
+    expect(await code(start(me, startFirst, good.id, true))).toBe('import_committed');
+    const again = await upload(`name,amount
+${a},"1,250.50"
+${b},10
+`);
+    expect(await code(start(me, startFirst, again.id, true))).toBe('import_not_dry_run');
+    const recheck = await work(me, (await start(me, startFirst, again.id, false)).id);
+    expect(recheck.problems.map((x) => x.message)).toEqual([`${a} is there already`, `${b} is there already`]);
   });
 
   it('refuses a step before the one it follows is committed, and a commit whose file changed since its dry run', async () => {
@@ -149,5 +164,56 @@ describe.skipIf(!url || !superUrl)('the import engine', { timeout: 60_000 }, () 
     expect([run.status, run.problems.map((x) => x.row)]).toEqual(['refused', [0]]);
     const id = queued.at(-1)?.runId ?? '';
     expect(await code(as(other, (ctx) => getFirst?.service(ctx, { id }, { before: undefined }) ?? Promise.reject()))).toBe('not_found');
+  });
+
+  it('commits a once-only step one time, and takes two commits of a file at once one after the other (auditor-2 on #498)', async () => {
+    const me = await person();
+    // The first commit to write holds its transaction open until the test lets it go, so the second is surely waiting.
+    const writing = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const first = { pending: true };
+    const once = importOf(importContract(`platform.once-${randomUUID().slice(0, 8)}`, PERM), Row, { once: true,
+      check: async () => [],
+      write: async (ctx, rows) => {
+        for (const r of rows) await rawOf(ctx.tx).execute(sql`insert into radcore.t_import_hits (name) values (${r.value.Name})`);
+        if (first.pending) {
+          first.pending = false;
+          writing.resolve();
+          await gate.promise;
+        }
+      } });
+    const [startOnce] = defineImport(once);
+    const job = defineImportJob([once]);
+    const workOnce = async (runId: string) => {
+      const input = queued.find((q) => q.runId === runId);
+      await job.handle({ input, by: `user:${me.userId}` }, randomUUID(), {
+        open: (principal, jobId, w, tx) => runInTransaction(db, tx ?? WRITE, principal, jobId, w, files),
+        load: async () => me, alert: async () => undefined, files,
+      });
+      return (await su.query<{ status: string }>('select status from radcore.import_runs where id = $1', [runId])).rows[0]?.status;
+    };
+    const hits = async (name: string) => (await su.query<{ n: number }>(`select count(*)::int n from radcore.${HITS} where name = $1`, [name])).rows[0]?.n;
+    const [x, y] = [`Zeta ${randomUUID().slice(0, 8)}`, `Eta ${randomUUID().slice(0, 8)}`];
+    const f = await upload(`name,amount
+${x},1
+`);
+    expect(await workOnce((await start(me, startOnce, f.id, false)).id)).toBe('checked');
+    // Two commits queued before either ran both pass the start. In the job the second waits for the first's turn on the
+    // step, then finds it committed: one writes, one is refused.
+    const [c1, c2] = [await start(me, startOnce, f.id, true), await start(me, startOnce, f.id, true)];
+    const one = workOnce(c1.id);
+    await writing.promise;
+    const two = workOnce(c2.id);
+    await vi.waitFor(async () => expect((await su.query<{ n: number }>(`select count(*)::int n from pg_stat_activity
+      where application_name = $1 and cardinality(pg_blocking_pids(pid)) > 0`, [APP])).rows[0]?.n).toBe(1), { timeout: 10_000, interval: 20 });
+    gate.resolve();
+    expect([await one, await two]).toEqual(['committed', 'refused']);
+    expect(await hits(x)).toBe(1);
+    // Once only: another file, clean on its own, is refused at the start.
+    const g = await upload(`name,amount
+${y},2
+`);
+    expect(await workOnce((await start(me, startOnce, g.id, false)).id)).toBe('checked');
+    expect(await code(start(me, startOnce, g.id, true))).toBe('import_committed');
   });
 });
