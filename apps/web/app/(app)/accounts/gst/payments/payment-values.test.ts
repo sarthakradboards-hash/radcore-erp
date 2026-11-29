@@ -1,6 +1,6 @@
-import { recordGstPayment } from '@radcore/lib-accounts/contract';
+import { cancelGstPayment, recordGstPayment } from '@radcore/lib-accounts/contract';
 import { expect, it } from 'vitest';
-import { newPayment, PAYMENT_MESSAGES, paymentSchema } from './payment-values.ts';
+import { CANCEL_MESSAGES, newPayment, PAYMENT_MESSAGES, paymentSchema } from './payment-values.ts';
 
 const filled = { ...newPayment(), cpin: '26110700000001', cin: '26110700000001sbin', accountId: '01890a5d-ac96-774b-bcce-b302099a8057' };
 const problems = (v: unknown) => paymentSchema.safeParse(v).error?.issues.map((i) => i.path.join('.')) ?? [];
@@ -22,4 +22,5 @@ it('refuses a CIN that doesn’t start with the CPIN', () => {
 
 it('words every refusal the route declares', () => {
   expect(Object.keys(PAYMENT_MESSAGES).toSorted()).toEqual([...(recordGstPayment.errors ?? [])].toSorted());
+  expect(Object.keys(CANCEL_MESSAGES).toSorted()).toEqual([...(cancelGstPayment.errors ?? [])].toSorted());
 });
