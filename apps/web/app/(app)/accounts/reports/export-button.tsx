@@ -3,7 +3,7 @@
 // the screen polls until it is ready and then offers the download. One export at a time a person, which the server holds.
 // A page offers this only once its report has loaded, so a refusal only the report knows never fails the file unsaid.
 import { downloadExport, getExport, type ExportContract } from '@radcore/lib-platform/contract';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -20,10 +20,11 @@ function Run({ id, onSettled }: { id: string; onSettled: () => void }) {
   const [problem, setProblem] = useState('');
   const run = q.data;
   // Polling stops once the worker has settled it (state set while rendering, React's pattern for derived state).
-  if (!settled && run !== undefined && run.status !== 'queued') {
-    setSettled(true);
-    onSettled();
-  }
+  if (!settled && run !== undefined && run.status !== 'queued') setSettled(true);
+  // The parent's state can't be set while this renders.
+  useEffect(() => {
+    if (settled) onSettled();
+  }, [settled, onSettled]);
   const fetchFile = async () => {
     setFetching(true);
     setProblem('');
