@@ -87,6 +87,19 @@ const IMPORT_JOB = { name: 'platform.import',
   input: z.strictObject({ runId: idString(), step: z.string().min(1).max(80), key: z.string().min(1).max(200) }) } as const;
 type JobIn = z.output<typeof IMPORT_JOB.input>;
 
+/**
+ * Undoes a step's commit whose result a second person turned down (ADR-009 §14's opening balances): its newest committed
+ * run becomes refused, with `reason` as the file's problem, so the same file can be imported again and the step after
+ * it waits once more. The step's own gate keeps one commit in flight, so the newest is the one decided.
+ */
+export async function uncommitImport(ctx: Ctx, step: string, reason: string): Promise<void> {
+  const tx = platformTx(ctx);
+  const [run] = await tx.select({ id: importRuns.id }).from(importRuns).where(and(eq(importRuns.step, step), eq(importRuns.status, 'committed')))
+    .orderBy(desc(importRuns.createdAt)).limit(1).for('update');
+  if (run === undefined) return;
+  await tx.update(importRuns).set({ status: 'refused', problems: [{ row: 0, column: '', message: reason }] }).where(eq(importRuns.id, run.id));
+}
+
 /** Whether `step` has a committed run. */
 async function committed(ctx: Ctx, step: string): Promise<boolean> {
   const [row] = await platformTx(ctx).select({ id: importRuns.id }).from(importRuns)

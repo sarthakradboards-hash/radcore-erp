@@ -939,6 +939,13 @@
       "when": 1795966193436,
       "tag": "0134_gst_unpaid_invoice_date",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1795977062622,
+      "tag": "0135_opening_balances",
+      "breakpoints": true
     }
   ]
 }

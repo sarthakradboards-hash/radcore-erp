@@ -39,7 +39,7 @@ it('marks parties:manage as needing the second factor, and parties:contact as al
   // payments:read (RAD-116), tds:read (RAD-158), receipts:print (RAD-120), books:lock and books:unlock (RAD-157), bank:read and bank:reconcile (RAD-159), reports:read (RAD-160), migration:write (RAD-162) and sales:counter_credit (RAD-115)
   // have no scope to give, nor gst:returns (RAD-154), the whole company's returns, nor gst:file (RAD-156), its filings.
   expect(PERMISSIONS.filter((p) => p.allOnly).map((p) => p.key)).toEqual(['gst:returns', 'gst:file', 'parties:contact', 'money_accounts:read', 'payments:read', 'tds:read', 'receipts:print',
-    'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'sales:counter_credit',
+    'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'sales:counter_credit',
     'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write']);
 });
 

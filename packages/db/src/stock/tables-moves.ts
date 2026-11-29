@@ -3,7 +3,7 @@
 // argument. Each posts through lib-stock's engine, and its posting and cancellation are guarded by #185's generic
 // guards (guard_posted_document, guard_document_line), attached in its migration.
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, index, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { journalEntries } from '../accounts/tables.ts';
 import { boundedText, createdMoment, id, json, money, qty, radcoreTable } from '../columns.ts';
 import { batches, items, locations } from './tables.ts';
@@ -148,4 +148,52 @@ export const stockAdjustmentLines = radcoreTable('stock_adjustment_lines', {
   check('ck_stock_adjustment_lines_condition', sql`${t.condition} is null or ${t.direction} = 'in'`),
   uniqueIndex('ux_stock_adjustment_lines_line').on(t.adjustmentId, t.lineNo),
   index('ix_stock_adjustment_lines_item').on(t.itemId),
+]);
+
+/**
+ * Opening balances (M5-16, RAD-162; ADR-009 §14): what a Vyapar import step brings in, waiting for a second person's
+ * approval (RC-038, GL-056). Kind `stock` is the opening stock (step 3); `balances` the accounts' (step 4). It starts a
+ * draft; approval posts it, numbered from `accounts.opening` (OB), dated the day before the cut-over; a rejection ends it,
+ * and its import can run again. Nothing else changes it: the lines are what the file said.
+ */
+export const openingBalances = radcoreTable('opening_balances', {
+  id: id(), createdAt: createdMoment(),
+  kind: text().notNull(),
+  status: text().notNull().default('draft'),
+  number: text().unique(),
+  businessDate: date({ mode: 'string' }).notNull(),
+  // Its entry, once approved (none when nothing it brings in has value).
+  postedEntryId: uuid().references(() => journalEntries.id, { onDelete: 'restrict' }),
+  decidedAt: timestamp({ withTimezone: true }),
+  decidedBy: text(),
+  rejectReason: boundedText({ max: 500 }),
+}, (t) => [
+  check('ck_opening_balances_kind', sql`${t.kind} in ('stock', 'balances')`),
+  check('ck_opening_balances_status', sql`${t.status} in ('draft', 'posted', 'rejected')`),
+  check('ck_opening_balances_posted', sql`(${t.status} = 'posted') = (${t.number} is not null) and (${t.status} = 'posted' or ${t.postedEntryId} is null)`),
+  check('ck_opening_balances_decided', sql`(${t.status} = 'draft') = (${t.decidedAt} is null) and (${t.status} = 'rejected') = (${t.rejectReason} is not null)`),
+  index('ix_opening_balances_created').on(t.createdAt, t.id),
+  index('ix_opening_balances_kind').on(t.kind, t.status),
+  index('ix_opening_balances_created_by').on(t.createdBy),
+  index('ix_opening_balances_posted_entry').on(t.postedEntryId),
+]);
+
+/** An opening stock line: an item's quantity at a place, at its agreed value (CA-27), and a serialised item's units with
+ * their chassis numbers where the item keeps them. */
+export const openingBalanceLines = radcoreTable('opening_balance_lines', {
+  id: id(),
+  openingId: uuid().notNull().references(() => openingBalances.id, { onDelete: 'cascade' }),
+  lineNo: integer().notNull(),
+  itemId: uuid().notNull().references(() => items.id, { onDelete: 'restrict' }),
+  locationId: uuid().notNull().references(() => locations.id, { onDelete: 'restrict' }),
+  qty: qty({ line: true }).notNull(),
+  value: money().notNull(),
+  // [{ serialNo, chassisNo }] for a serialised item, else [].
+  units: json().notNull(),
+}, (t) => [
+  check('ck_opening_balance_lines_line_no', sql`${t.lineNo} > 0`),
+  uniqueIndex('ux_opening_balance_lines_line').on(t.openingId, t.lineNo),
+  uniqueIndex('ux_opening_balance_lines_place').on(t.openingId, t.itemId, t.locationId),
+  index('ix_opening_balance_lines_item').on(t.itemId),
+  index('ix_opening_balance_lines_location').on(t.locationId),
 ]);

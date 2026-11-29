@@ -7,7 +7,7 @@ import { gstReportExports } from '@radcore/lib-gst';
 import { defineExportJob, defineImportJob, type JobDefinition } from '@radcore/lib-platform';
 import { inviteEmailJob, passwordResetEmailJob } from '@radcore/lib-platform/runtime';
 import { vyaparItems } from '@radcore/lib-sales';
-import { stockReportExports } from '@radcore/lib-stock';
+import { stockReportExports, vyaparOpeningStock } from '@radcore/lib-stock';
 import accounts from './jobs/accounts.ts';
 import crm from './jobs/crm.ts';
 import platform from './jobs/platform.ts';
@@ -17,4 +17,4 @@ import { masters } from './masters.ts';
 export const workerJobs = (start: Parameters<typeof passwordResetEmailJob>[0]): readonly JobDefinition[] =>
   [...platform, ...accounts, ...crm, defineExportJob([masters, ...reportExports, ...stockReportExports, ...gstReportExports]),
     // The one import job, with every module's steps (RAD-162, ADR-001 §8b).
-    defineImportJob([vyaparParties, vyaparItems]), passwordResetEmailJob(start), inviteEmailJob(start)];
+    defineImportJob([vyaparParties, vyaparItems, vyaparOpeningStock]), passwordResetEmailJob(start), inviteEmailJob(start)];

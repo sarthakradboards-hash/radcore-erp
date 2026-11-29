@@ -1,6 +1,6 @@
 // lib-stock's routes (ADR-001 §6): declarations only. Items, their categories and units of measure (RAD-89), and
 // locations and their kinds' labels (RAD-92), the books check (RAD-95), and stock on hand (RAD-112).
-import { defineApproval, defineExport, defineRoute } from '@radcore/lib-platform';
+import { defineApproval, defineExport, defineImport, defineRoute } from '@radcore/lib-platform';
 import {
   addCategory, addItem, addItemPicture, addPlace, changeItem, dropItemPicture, getItemById, listCategories, listItemsPage,
   listKinds, listPlaces, listUnits, onHand, renameCategory, setKindLabel, updatePlace,
@@ -9,6 +9,7 @@ import {
   addAdjustment, adjustmentApprovalSpec, askAdjustmentApproval, cancelAdjustmentNow, changeAdjustment, dropAdjustment, getAdjustmentById,
   listAdjustmentsPage, addChallan, cancelChallanNow, getChallanById, listChallansPage, addReceipt, cancelReceiptNow, getReceiptById, listReceiptsPage,
   getUnitById, listPositions, listUnitsPage, stockReportExports, stockValuation,
+  openingApprovalSpec, openingBalanceById, openingBalanceLinesPage, openingBalancesPage, vyaparOpeningStock,
 } from '@radcore/lib-stock';
 import { checkBooks } from '@radcore/lib-service';
 import {
@@ -20,7 +21,7 @@ import {
   stockCountApproval, updateStockCount, cancelStockAdjustment, createStockAdjustment, deleteStockAdjustment, getStockAdjustment,
   listStockAdjustments, requestStockAdjustmentApproval, stockAdjustmentApproval, updateStockAdjustment, cancelJobWorkChallan, cancelJobWorkReceipt,
   createJobWorkChallan, createJobWorkReceipt, getJobWorkChallan, getJobWorkReceipt, listJobWorkChallans, listJobWorkReceipts,
-  getStockUnit, listStockOnHand, listStockUnits, stockValuationContract,
+  getStockUnit, listStockOnHand, listStockUnits, stockValuationContract, getOpeningBalance, listOpeningBalanceLines, listOpeningBalances, openingBalancesApproval,
 } from '@radcore/lib-stock/contract';
 
 export default [
@@ -82,4 +83,10 @@ export default [
   defineRoute(cancelStockAdjustment, cancelAdjustmentNow),
   // Stock valuation's export (ADR-009 §13): its start route; the worker's export job writes the file.
   ...defineExport(stockReportExports),
+  // Moving from Vyapar (RAD-162): step 3, the opening stock, and the opening balances it makes, approved by someone else.
+  ...defineImport(vyaparOpeningStock),
+  ...defineApproval(openingBalancesApproval, openingApprovalSpec),
+  defineRoute(listOpeningBalances, openingBalancesPage),
+  defineRoute(getOpeningBalance, openingBalanceById),
+  defineRoute(listOpeningBalanceLines, openingBalanceLinesPage),
 ];

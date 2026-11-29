@@ -15,9 +15,13 @@ describe('the item contracts', () => {
   it('read with items:read and change with items:write', () => {
     // The item contracts: the entry also holds locations' and their kinds' (RAD-92, under /stock/), checked by their own
     // keys in tools/locations.test.ts and tools/location-kind-labels.test.ts, the books check (RAD-95, below), and stock
-    // valuation (RAD-160, under reports:read, in tools/stock-reads.test.ts).
+    // valuation (RAD-160, under reports:read, in tools/stock-reads.test.ts), and the opening balances (RAD-162, under
+    // reports:read, in tools/vyapar-opening-stock.test.ts, checked by their own key below).
     // An approval's bundle of routes (approvalContracts) isn't one contract; the stock moves' own test checks theirs.
-    const all = Object.values(contracts).filter((c) => 'path' in c).filter((c) => !['/stock/', '/books/', '/reports/'].some((p) => c.path.startsWith(p)));
+    const all = Object.values(contracts).filter((c) => 'path' in c)
+      .filter((c) => !['/stock/', '/books/', '/reports/', '/opening-balances'].some((p) => c.path.startsWith(p)));
+    const opening = Object.values(contracts).filter((c) => 'path' in c).filter((c) => c.path.startsWith('/opening-balances'));
+    expect(opening.map((c) => [c.method, c.perm])).toEqual([['GET', 'reports:read'], ['GET', 'reports:read'], ['GET', 'reports:read']]);
     expect(all.every((c) => c.perm === (c.method === 'GET' ? 'items:read' : 'items:write'))).toBe(true);
     expect(all.every((c) => c.tx.readOnly === (c.method === 'GET'))).toBe(true);
   });

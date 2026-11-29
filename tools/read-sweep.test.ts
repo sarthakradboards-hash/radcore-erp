@@ -14,7 +14,7 @@ import { moneyString, percentString, quantityString, requestFor, unitPriceString
 import { addAdSpend, addCampaign, captureEnquiry, createEnquiryForm, leadSourcesList } from '@radcore/lib-crm';
 import { putGstRate } from '@radcore/lib-gst';
 import {
-  createClientErrors, createSecrets, decideApproval, defineImport, loadConfig, Settings, startMastersExport, type Ctx, type FileStore, type Principal, type Route,
+  createClientErrors, createSecrets, decideApproval, defineImport, loadConfig, requestApproval, Settings, startMastersExport, type Ctx, type FileStore, type Principal, type Route,
 } from '@radcore/lib-platform';
 import { createAuth, createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { PERMISSIONS } from '../packages/lib-platform/src/permissions.ts';
@@ -30,7 +30,7 @@ import {
 } from '@radcore/lib-sales';
 import {
   addAdjustment, addCategory, addChallan, addCount, addItem, addItemPicture, addPlace, addReceipt as addJobWorkReceipt, addTransfer, askAdjustmentApproval,
-  askCountApproval, cancelTransferNow, getChallanById,
+  askCountApproval, cancelTransferNow, getChallanById, openingApprovalSpec, vyaparOpeningStock,
 } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
@@ -504,6 +504,20 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const [startItems] = defineImport(vyaparItems);
       const items = await run(async (ctx) => startItems?.service(ctx, { fileId: file?.id ?? '', commit: false }, { before: undefined }) as Promise<{ id: string }>);
       add(['GET /imports/sales/vyapar-items/:id'], items.id);
+      // The opening stock step waits for a committed items run (a stand-in again) and a cut-over date, given on the
+      // start's own ctx so the shared settings never change.
+      await su.query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.import_runs (step, file_id, commit,
+        status, sha256, rows) select 'sales.vyapar-items', $1, true, 'committed', repeat('0', 64), 0 from p`, [file?.id ?? '']);
+      const [startOpening] = defineImport(vyaparOpeningStock);
+      const cutOver = new Settings([{ key: 'accounts.cut_over_date', value: '2026-12-01' }]);
+      const stocked = await run(async (ctx) => startOpening?.service({ ...ctx, settings: cutOver }, { fileId: file?.id ?? '', commit: false },
+        { before: undefined }) as Promise<{ id: string }>);
+      add(['GET /imports/stock/vyapar-opening-stock/:id'], stocked.id);
+      // An opening document with no lines yet, asked to be approved.
+      const { rows: [opening] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+        insert into radcore.opening_balances (kind, business_date) select 'balances', '2026-11-30' from p returning id`);
+      add(['GET /opening-balances/:id', 'GET /opening-balances/:id/lines'], opening?.id ?? '');
+      add(['GET /approvals/opening-balances/:id'], (await run((ctx) => requestApproval(ctx, openingApprovalSpec, opening?.id ?? ''))).id);
     });
     return ids;
   }
