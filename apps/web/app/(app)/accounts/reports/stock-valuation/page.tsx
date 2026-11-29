@@ -3,7 +3,7 @@
 // place holding stock, its quantity, average rate and value, and the value of all the search covers. Rates and values are
 // cost(), masked without cost:read. Every figure is the server's.
 import { dateString, formatDate, indiaDate, isMasked } from '@radcore/lib-common';
-import { stockValuationContract } from '@radcore/lib-stock/contract';
+import { stockValuationContract, stockValuationExport } from '@radcore/lib-stock/contract';
 import { useState } from 'react';
 import { z } from 'zod';
 import { SearchBox } from '../../../../../components/ui/form/search-box.tsx';
@@ -13,6 +13,7 @@ import { useApiList } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../admin/decimal.ts';
 import { Value } from '../../../stock/shared.tsx';
+import { ExportButton } from '../export-button.tsx';
 import { DatesForm, ReportPage, useAskedDates } from '../report-frame.tsx';
 
 const asked = z.object({ asAt: dateString() });
@@ -25,7 +26,9 @@ const rate = (x: Row['rate']) => (x === null ? '' : isMasked(x) ? <Pii value={x}
 function StockValuation() {
   const dates = useAskedDates(asked, { asAt: indiaDate(new Date()) });
   const [search, setSearch] = useState('');
-  const list = useApiList(stockValuationContract, { filter: { ...dates, ...(search === '' ? {} : { search }) } });
+  // The export takes the same filter, so the file holds what the search shows.
+  const filter = { ...dates, ...(search === '' ? {} : { search }) };
+  const list = useApiList(stockValuationContract, { filter });
   // Every page carries the same day and total.
   const whole = list.pages[0] as Valuation | undefined;
   const columns: Column<Row>[] = [
@@ -39,6 +42,7 @@ function StockValuation() {
     <>
       <DatesForm schema={asked} values={dates} fields={[{ name: 'asAt', label: t('reports.asAt') }]} />
       <SearchBox label={t('stock.onHand.search')} action={t('reports.show')} onSearch={setSearch} />
+      {whole === undefined ? null : <ExportButton contract={stockValuationExport} filter={filter} />}
       {whole === undefined ? null : (
         <p>{t('reports.valuation.total', { date: formatDate(whole.asAt) })} <strong><Value x={whole.totals.value} /></strong></p>
       )}

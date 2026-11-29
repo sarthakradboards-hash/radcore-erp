@@ -2,7 +2,7 @@
 // Receivables and payables ageing (RAD-169 on RAD-160's ageing; ADR-009 §13), under reports:read: each party's open bills
 // by days past due, a page of parties at a time, and the whole side's totals. Every figure is the server's.
 import { financialYear, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
-import { ageingContract } from '@radcore/lib-accounts/contract';
+import { ageingContract, ageingExport } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
 import { Fragment, useId, useState } from 'react';
 import type { z } from 'zod';
@@ -12,6 +12,7 @@ import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiList } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ChoiceButtons } from '../../../admin/shared.tsx';
+import { ExportButton } from '../export-button.tsx';
 import { DatesForm, ReportPage, useAskedDates } from '../report-frame.tsx';
 import { askedOn, BUCKETS } from './ageing-values.ts';
 
@@ -47,6 +48,7 @@ function AgeingReport() {
       <DatesForm schema={schema} values={dates} fields={[{ name: 'on', label: t('reports.ageing.on') }]} />
       {past ? <p role="alert" className="kit-form-alert">{t('reports.ageing.err.past')}</p> : (
         <>
+          {whole === undefined ? null : <ExportButton contract={ageingExport} filter={{ side, on: dates.on }} />}
           {whole === undefined ? null : (
             <section aria-labelledby={totalsId}>
               {/* The day is here, not in the table's caption, which a narrow screen cuts off. */}
