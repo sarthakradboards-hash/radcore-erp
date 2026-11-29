@@ -8,7 +8,7 @@
 // another spelling.
 // The GST rate is checked as at the day before the cut-over, the opening balances' date, or today before it's set.
 import { priceLists, salesTx } from '@radcore/db/sales';
-import { CUT_OVER_DATE } from '@radcore/lib-accounts';
+import { CUT_OVER_DATE, refuseIfOpeningClosed } from '@radcore/lib-accounts';
 import { addDays, dec, indiaDate, skuString, unitPriceString } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
 import { amountCell, AppError, importOf, type Ctx, type ImportRow, type RowError } from '@radcore/lib-platform';
@@ -97,4 +97,5 @@ async function write(ctx: Ctx, rows: readonly ImportRow<ItemRow>[]): Promise<voi
 }
 
 /** The items step, after the parties, for the API's routes and the worker's import job. */
-export const vyaparItems = importOf(vyaparItemsContract, Row, { check, write, after: 'accounts.vyapar-parties' });
+export const vyaparItems = importOf(vyaparItemsContract, Row, { check, write, after: 'accounts.vyapar-parties',
+  open: async (ctx) => refuseIfOpeningClosed(ctx) });

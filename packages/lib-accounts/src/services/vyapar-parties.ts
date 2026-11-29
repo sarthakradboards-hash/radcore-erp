@@ -10,6 +10,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { PARTY_KINDS, partyTaxIssues } from '../contract.ts';
 import { vyaparPartiesContract } from '../contract-vyapar.ts';
+import { refuseIfOpeningClosed } from './opening-close.ts';
 import { addParty } from './parties.ts';
 
 /** A cell left blank is null; anything else must pass `s`. */
@@ -87,4 +88,4 @@ async function write(ctx: Ctx, rows: readonly ImportRow<PartyRow>[]): Promise<vo
 }
 
 /** The parties step, for the API's routes and the worker's import job. */
-export const vyaparParties = importOf(vyaparPartiesContract, Row, { check, write });
+export const vyaparParties = importOf(vyaparPartiesContract, Row, { check, write, open: async (ctx) => refuseIfOpeningClosed(ctx) });

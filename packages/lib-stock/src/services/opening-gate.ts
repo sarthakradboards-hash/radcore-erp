@@ -3,7 +3,7 @@
 // importing each other.
 import { openingBalances, stockTx } from '@radcore/db/stock';
 import { addDays } from '@radcore/lib-common';
-import { CUT_OVER_DATE } from '@radcore/lib-accounts';
+import { CUT_OVER_DATE, refuseIfOpeningClosed } from '@radcore/lib-accounts';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -17,8 +17,10 @@ export function openingDate(ctx: Ctx): string {
   return addDays(cutOver, -1);
 }
 
-/** A step's gate, for a dry run and a commit alike: a cut-over date, and none of its kind waiting or posted. */
+/** A step's gate, for a dry run and a commit alike: the opening import still open, a cut-over date, and none of its
+ * kind waiting or posted. */
 export async function openingGate(ctx: Ctx, kind: OpeningKind): Promise<void> {
+  refuseIfOpeningClosed(ctx);
   openingDate(ctx);
   const [found] = await stockTx(ctx).select({ status: openingBalances.status }).from(openingBalances)
     .where(and(eq(openingBalances.kind, kind), inArray(openingBalances.status, ['draft', 'posted']))).limit(1);

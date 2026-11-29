@@ -48,22 +48,30 @@ const ELSEWHERE: Readonly<Record<string, string>> = {
 const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 type Chart = Awaited<ReturnType<typeof chartOfAccounts>>['items'];
 const takesOpening = (a: Chart[number]) => a.active && (a.controlKind === 'none' || a.controlKind === 'gst');
-async function accountsOf(ctx: Ctx): Promise<{ find: (row: BalancesRow) => Chart[number] | undefined; byId: Map<string, Chart[number]> }> {
+async function accountsOf(ctx: Ctx): Promise<{ find: (row: BalancesRow) => Chart[number] | undefined; ambiguous: (row: BalancesRow) => boolean;
+  byId: Map<string, Chart[number]> }> {
   const chart = (await chartOfAccounts(ctx)).items;
   const byCode = new Map(chart.filter((a) => a.code !== null).map((a) => [a.code, a]));
-  const byName = new Map(chart.map((a) => [nameKey(a.name), a]));
-  return { find: (row) => byCode.get(row['Account'].toUpperCase()) ?? byName.get(nameKey(row['Account'])), byId: new Map(chart.map((a) => [a.id, a])) };
+  // Two accounts whose names key alike (another case, a no-break space) are a name that names neither: use its code.
+  const named = Map.groupBy(chart, (a) => nameKey(a.name));
+  const shared = new Set([...named].filter(([, as]) => as.length > 1).map(([k]) => k));
+  return {
+    find: (row) => byCode.get(row['Account'].toUpperCase()) ?? (shared.has(nameKey(row['Account'])) ? undefined : named.get(nameKey(row['Account']))?.[0]),
+    ambiguous: (row) => !byCode.has(row['Account'].toUpperCase()) && shared.has(nameKey(row['Account'])),
+    byId: new Map(chart.map((a) => [a.id, a])),
+  };
 }
 
 /** Each row's account there, in use and taking an opening line, once; and an amount on one side only. */
 export async function checkBalances(ctx: Ctx, rows: readonly ImportRow<BalancesRow>[]): Promise<RowError[]> {
-  const { find } = await accountsOf(ctx);
+  const { find, ambiguous } = await accountsOf(ctx);
   const seen = new Set<string>();
   return rows.flatMap(({ row, value: v }) => {
     const out: RowError[] = [];
     const a = find(v);
-    if (a === undefined) out.push({ row, column: 'Account', message: 'There’s no account with this code or name' });
-    else if (!a.active) out.push({ row, column: 'Account', message: 'This account is switched off' });
+    if (a === undefined) {
+      out.push({ row, column: 'Account', message: ambiguous(v) ? 'Two accounts have this name: write its code instead' : 'There’s no account with this code or name' });
+    } else if (!a.active) out.push({ row, column: 'Account', message: 'This account is switched off' });
     else if (a.controlKind !== 'none' && a.controlKind !== 'gst') out.push({ row, column: 'Account', message: ELSEWHERE[a.controlKind] ?? 'This account takes no opening line' });
     else if (seen.has(a.id)) out.push({ row, column: 'Account', message: 'This account is on another row: give it one row' });
     if (a !== undefined) seen.add(a.id);
