@@ -2,7 +2,7 @@
 // The cash book and the bank books (RAD-169 on RAD-160's cashBook; ADR-009 §13), under reports:read: a money account's
 // ledger, each line with its entry's other side. The account is picked from the money accounts (money_accounts:read).
 import { dateString, financialYear, idString, indiaDate } from '@radcore/lib-common';
-import { cashBookContract, listMoneyAccounts } from '@radcore/lib-accounts/contract';
+import { cashBookExport, cashBookContract, listMoneyAccounts } from '@radcore/lib-accounts/contract';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { SelectField } from '../../../../../components/ui/form/fields.tsx';
@@ -10,6 +10,7 @@ import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiList, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { LedgerView } from '../ledger-view.tsx';
+import { ExportButton } from '../export-button.tsx';
 import { DatesForm, ReportPage, useAskedDates } from '../report-frame.tsx';
 
 const asked = z.object({ accountId: z.string().min(1, t('reports.err.noAccount')).pipe(idString()), from: dateString(), to: dateString() })
@@ -37,7 +38,8 @@ function CashBook() {
         // An address can name any account; the server refuses one money doesn't move through.
         : list.error instanceof ApiError && list.error.code === 'not_money_account'
         ? <p role="alert" className="kit-form-alert">{t('reports.cash.notMoney')}</p>
-        : <LedgerView caption={t('reports.ledger.caption', { name: chosen?.name ?? '' })} list={list} withOtherSide />}
+        : <LedgerView caption={t('reports.ledger.caption', { name: chosen?.name ?? '' })} list={list} withOtherSide
+          exporting={<ExportButton contract={cashBookExport} filter={dates} />} />}
     </>
   );
 }

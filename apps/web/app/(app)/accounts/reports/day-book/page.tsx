@@ -2,13 +2,14 @@
 // The day book (RAD-169 on RAD-160's dayBook; ADR-009 §13), under reports:read: every entry over the dates with its
 // lines, a page of entries at a time. Starts on today. The range's totals are the server's.
 import { dateString, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
-import { dayBookContract } from '@radcore/lib-accounts/contract';
+import { dayBookExport, dayBookContract } from '@radcore/lib-accounts/contract';
 import { z } from 'zod';
 import { DataTable, type Column } from '../../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { kindText } from '../../shared.tsx';
 import { EntryLink } from '../ledger-view.tsx';
+import { ExportButton } from '../export-button.tsx';
 import { DatesForm, ReportPage, side, useAskedDates } from '../report-frame.tsx';
 import { dayRows, type DayRow } from './day-book-rows.ts';
 
@@ -31,6 +32,7 @@ function DayBook() {
   return (
     <>
       <DatesForm schema={asked} values={dates} fields={[{ name: 'from', label: t('reports.from') }, { name: 'to', label: t('reports.to') }]} />
+      {totals === undefined ? null : <ExportButton contract={dayBookExport} filter={dates} />}
       {totals === undefined ? null : (
         <dl className="admin-facts" aria-label={t('reports.ledger.range')}>
           <dt>{t('reports.ledger.debits')}</dt><dd>{formatMoney(totals.debit)}</dd>

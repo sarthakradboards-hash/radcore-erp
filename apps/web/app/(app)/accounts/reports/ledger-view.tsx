@@ -4,6 +4,7 @@
 import { formatDate, formatMoney } from '@radcore/lib-common';
 import type { accountLedgerContract } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
@@ -22,8 +23,8 @@ export function EntryLink({ id, number }: { id: string; number: string }) {
 
 /** `withAccount`: a party's lines are on more than one account, so each names its own. `withOtherSide`: the cash and bank
  * books name each line's other side, which only their route sends. */
-export function LedgerView({ caption, list, withAccount = false, withOtherSide = false }: {
-  caption: string; list: List; withAccount?: boolean; withOtherSide?: boolean;
+export function LedgerView({ caption, list, withAccount = false, withOtherSide = false, exporting }: {
+  caption: string; list: List; withAccount?: boolean; withOtherSide?: boolean; exporting: ReactNode;
 }) {
   // Every page carries the same figures for the whole range.
   const range = list.pages[0] as Ledger | undefined;
@@ -39,6 +40,7 @@ export function LedgerView({ caption, list, withAccount = false, withOtherSide =
   ];
   return (
     <>
+      {range === undefined ? null : exporting}
       {range === undefined ? null : (
         <dl className="admin-facts" aria-label={t('reports.ledger.range')}>
           <dt>{t('reports.ledger.opening')}</dt><dd>{formatMoney(range.opening)}</dd>

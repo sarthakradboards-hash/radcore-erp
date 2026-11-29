@@ -1,5 +1,7 @@
 /* Tables (M1-44). Tokens only, from styles/tokens.css. */
 .kit-table { display: grid; gap: var(--space-2); }
+/* A report’s Export button, its run and its download, one under the other. */
+.report-export { display: grid; gap: var(--space-2); justify-items: start; margin-block: var(--space-3); }
 /* Positioned, so a visually hidden label inside (Pii's "Hidden") stays within the scroller and can't widen the page
    (e2e on #237, WCAG 1.4.10). */
 .kit-table-scroll { overflow-x: auto; position: relative; }
