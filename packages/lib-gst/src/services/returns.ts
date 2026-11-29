@@ -1,10 +1,10 @@
 // GSTR-1 (M5-04, RAD-154; ADR-010 §1, §3, §14): built from the month's lines in gst_outward_lines, never stored until it's
 // filed, and its settings, strict until the CA confirms them (D-08), so the settings screen edits them as they are.
 import { gstTx } from '@radcore/db/gst';
-import { vGstDocumentsIssued, vGstInvoiceAmendments, vGstInwardLines, vGstOutwardLines } from '@radcore/db/views';
+import { vGstCreditCarried, vGstDocumentsIssued, vGstInvoiceAmendments, vGstInwardLines, vGstOutwardLines } from '@radcore/db/views';
 import { moneyString, roundMoney } from '@radcore/lib-common';
 import { defineSetting, type Ctx } from '@radcore/lib-platform';
-import { and, eq, gte, inArray, lt } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getGstr1, getGstr3b } from '../contract.ts';
 import { buildGstr1, type InvoiceAmendment, type IssuedDocument, type OutwardLine } from '../rules/gstr1.ts';
@@ -57,12 +57,15 @@ export async function gstr1Of(ctx: Ctx, { month }: z.output<(typeof getGstr1)['i
 }
 
 /** GET /gst/returns/gstr3b: the month's outward lines (as GSTR-1 reads them) and inward lines, each by its own date, into
- * ADR-010 §6's boxes and 6.1's set-off. shortcut: no credit brought forward until RAD-155 PR 3 reads earlier settlements. */
+ * ADR-010 §6's boxes and 6.1's set-off, from the credit the latest filed 3B before it carried forward (§7). */
 export async function gstr3bOf(ctx: Ctx, { month }: z.output<(typeof getGstr3b)['input']>): Promise<z.input<(typeof getGstr3b)['output']>> {
   const outward = await gstTx(ctx).select().from(vGstOutwardLines)
     .where(and(gte(vGstOutwardLines.documentDate, `${month}-01`), lt(vGstOutwardLines.documentDate, monthAfter(month))));
   const inward = await gstTx(ctx).select().from(vGstInwardLines)
     .where(and(gte(vGstInwardLines.documentDate, `${month}-01`), lt(vGstInwardLines.documentDate, monthAfter(month))));
-  const nil = roundMoney('0');
-  return { month, ...buildGstr3b(outward as OutwardLine[], inward as InwardLine[], { broughtForward: { igst: nil, cgst: nil, sgst: nil, cess: nil } }) };
+  const [carried] = await gstTx(ctx).select().from(vGstCreditCarried).where(lt(vGstCreditCarried.month, `${month}-01`))
+    .orderBy(desc(vGstCreditCarried.month)).limit(1);
+  const head = (x: string | null | undefined) => roundMoney(x ?? '0');
+  return { month, ...buildGstr3b(outward as OutwardLine[], inward as InwardLine[], { broughtForward: { igst: head(carried?.igst), cgst: head(carried?.cgst),
+    sgst: head(carried?.sgst), cess: head(carried?.cess) } }) };
 }
