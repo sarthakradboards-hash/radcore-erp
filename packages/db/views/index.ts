@@ -9,6 +9,7 @@ export { vGstAdjustments } from './gst-adjustments.ts';
 export { vGstCreditCarried } from './gst-credit-carried.ts';
 export { vGstInwardLines } from './gst-inward-lines.ts';
 export { vGstOutwardLines } from './gst-outward-lines.ts';
+export { vGstUnpaidCredit } from './gst-unpaid-credit.ts';
 export { vOpenBills } from './open-bills.ts';
 export { vSalesDocumentRefs } from './sales-document-refs.ts';
 export { vAuditColumns } from './schema-audit-columns.ts';
