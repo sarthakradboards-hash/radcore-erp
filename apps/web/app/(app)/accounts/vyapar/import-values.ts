@@ -7,7 +7,7 @@ export const fileSchema = z.object({ fileId: z.string().min(1, t('books.vyapar.e
 
 /** not_pending is the upload confirm's own (sent already). opening_closed is RAD-162 PR 5's (backend-3), worded ahead of it. */
 const CODES = ['not_pending', 'not_ready', 'upload_refused', 'wrong_file_kind', 'import_not_dry_run', 'import_step_order', 'import_committed',
-  'opening_closed'] as const;
+  'opening_closed', 'cut_over_not_set', 'opening_pending', 'opening_posted'] as const;
 export const IMPORT_MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CODES.map((c) => [c, t(`books.vyapar.err.${c}`)]));
 
 /** The server keeps no more problems than this (lib-platform's import engine). */

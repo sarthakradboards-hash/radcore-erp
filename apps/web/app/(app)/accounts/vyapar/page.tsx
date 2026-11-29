@@ -1,12 +1,13 @@
 'use client';
 // The move from Vyapar (RAD-170; ADR-009 §14), under migration:write with import_files:write for the upload. Each
-// step's section lands with its API: the parties (RAD-162's #529), then the items (#544).
+// step's section lands with its API: the parties (RAD-162's #529), the items (#544), then the opening stock (#553).
 import { vyaparPartiesContract } from '@radcore/lib-accounts/contract';
 import { vyaparItemsContract } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ImportStep } from './import-step.tsx';
+import { OpeningStockStep } from './opening-stock-step.tsx';
 
 /** The parties sheet's headings, as lib-accounts' row schema names them. They're the file's own words, so not translated. */
 const PARTY_COLUMNS = ['Name', 'Type', 'GSTIN', 'PAN', 'State', 'Composition', 'Phone', 'Email', 'Address 1', 'Address 2', 'City', 'PIN',
@@ -46,6 +47,7 @@ export default function VyaparPage() {
             <p>{t('books.vyapar.items.cost')}{permissions.includes('cost:read') ? null : ` ${t('books.vyapar.items.noCost')}`}</p>
             <p>{t('books.vyapar.items.prices')}</p>
           </ImportStep>
+          <OpeningStockStep mayRead={permissions.includes('reports:read')} />
         </>
       )}
     </>

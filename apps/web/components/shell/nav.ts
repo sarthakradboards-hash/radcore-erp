@@ -66,6 +66,7 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/gst/filings/approvals', label: 'gst.fil.navApprovals', perm: 'books:unlock' },
   { href: '/accounts/gst/gstr3b', label: 'gst.nav.gstr3b', perm: 'gst:returns' },
   { href: '/accounts/vyapar', label: 'books.nav.vyapar', perm: 'migration:write', also: 'import_files:write' },
+  { href: '/accounts/vyapar/opening', label: 'books.nav.opening', perm: 'reports:read' },
 ] as const satisfies readonly NavPage[];
 
 /** The sales area's pages (RAD-125): quotes first, as an order usually starts from one. */
