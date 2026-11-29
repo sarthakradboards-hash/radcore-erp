@@ -397,7 +397,8 @@ test('the books are locked through the month, and an entry dated in it is refuse
   await expect(main(page)).toContainText(formatDate(LAST));
   await checkScreen(page, 'the period lock');
 
-  const count = async () => (await api<{ items: unknown[] }>(browser, baseURL!, 'accounts', 'get', `/payments?input=${enc({ filter: {}, limit: 100 })}`)).items.length;
+  // This customer's only: other journeys record payments while this one runs.
+  const count = async () => (await api<{ items: unknown[] }>(browser, baseURL!, 'accounts', 'get', `/payments?input=${enc({ filter: { partyId: sales[1].partyId }, limit: 100 })}`)).items.length;
   const before = await count();
   await recordMoney(page, 'receipt', sales[1].buyer, day(25), '100');
   await btn(page, 'Record it').click();
