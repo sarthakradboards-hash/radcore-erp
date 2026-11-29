@@ -58,6 +58,8 @@ export const SYSTEM_ACCOUNTS: readonly SystemAccount[] = [
   acc('rcm_credit_pending', 'RCM Credit Pending', 'asset', 'gst'),
   // Cash paid into the GST portal, by head through the payments' own lines, until a settlement uses it (ADR-010 §8).
   acc('gst_cash_ledger', 'GST Cash Ledger', 'asset', 'gst'),
+  // Credit reversed on a 3B's 4(B)(2) that may be reclaimed later in 4(D)(1) (ADR-010 §6, RAD-155).
+  acc('itc_reversed', 'ITC Reversed (Reclaimable)', 'asset', 'gst'),
   acc('tds_receivable', 'TDS Receivable', 'asset', 'tds'),
   acc('staff_advances', 'Staff Advances', 'asset', 'payroll'),
   acc('creditors', 'Creditors', 'liability', 'party'),

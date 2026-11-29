@@ -46,6 +46,11 @@ export function settlementLines(g: Pick<Gstr3b, 't4' | 't61'>, interest: Heads, 
   for (const h of HEADS) add(`input_${h}`, 'debit', dec(rcmCredit[h]));
   add('rcm_credit_pending', 'credit', total(rcmCredit));
   for (const h of HEADS) add(`input_${h}`, 'credit', dec(used[h]));
+  // The month's 4(B)(2) reversals and 4(D)(1) reclaims (ADR-010 §6): credit moved to ITC Reversed, or back from it.
+  for (const h of HEADS) add(`input_${h}`, 'credit', dec(g.t4.b2[h]));
+  add('itc_reversed', 'debit', total(g.t4.b2 as Heads));
+  for (const h of HEADS) add(`input_${h}`, 'debit', dec(g.t4.d1[h]));
+  add('itc_reversed', 'credit', total(g.t4.d1 as Heads));
   add('gst_interest', 'debit', total(interest));
   add('gst_late_fee', 'debit', total(lateFee));
   add('gst_cash_ledger', 'credit', total(cash));

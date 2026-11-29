@@ -77,3 +77,22 @@ export const gstPayments = radcoreTable('gst_payments', {
   index('ix_gst_payments_entry').on(t.postedEntryId),
   index('ix_gst_payments_page').on(t.businessDate, t.createdAt, t.id),
 ]);
+
+/**
+ * A month's 3B adjustment, entered by a person with its reason (ADR-010 §6, RAD-155): a reversal of credit (4(B)(2),
+ * Rule 37's 180 days for example) or a reclaim of credit reversed before (4(D)(1)), by head. It sits on the month's
+ * draft 3B, removable until that 3B is filed, and posts with its settlement: a reversal Dr ITC Reversed (Reclaimable),
+ * Cr Input GST; a reclaim the reverse. Who entered it is created_by.
+ */
+export const gstAdjustments = radcoreTable('gst_adjustments', {
+  id: id(), createdAt: createdMoment(),
+  month: date({ mode: 'string' }).notNull(),
+  kind: text().notNull(),
+  igst: money().notNull(), cgst: money().notNull(), sgst: money().notNull(), cess: money().notNull(),
+  reason: boundedText({ max: 500 }).notNull(),
+}, (t) => [
+  check('ck_gst_adjustments_kind', sql`${t.kind} in ('reversal', 'reclaim')`),
+  check('ck_gst_adjustments_month', sql`extract(day from ${t.month}) = 1`),
+  check('ck_gst_adjustments_some', sql`${t.igst} + ${t.cgst} + ${t.sgst} + ${t.cess} > 0`),
+  index('ix_gst_adjustments_month').on(t.month, t.createdAt, t.id),
+]);
