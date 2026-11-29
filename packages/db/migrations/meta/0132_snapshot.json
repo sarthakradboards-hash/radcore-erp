@@ -1,5 +1,5 @@
 {
-  "id": "cf04b743-819a-47a8-9601-adfcfc5ae19c",
+  "id": "d8cf763b-0711-43d3-b0a9-f3c7f3c2e7fa",
   "prevId": "7e9b9869-f759-4e50-8f8c-14ebb230f45f",
   "version": "7",
   "dialect": "postgresql",
@@ -6690,7 +6690,7 @@
         },
         "ck_role_grants_scope": {
           "name": "ck_role_grants_scope",
-          "value": "\"radcore\".\"role_grants\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_grants\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'tds:read', 'gst:returns', 'gst:file') or \"radcore\".\"role_grants\".\"scope\" = 'all')"
+          "value": "\"radcore\".\"role_grants\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_grants\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'tds:read', 'gst:returns', 'gst:file') or \"radcore\".\"role_grants\".\"scope\" = 'all')"
         }
       },
       "isRLSEnabled": false
@@ -6777,7 +6777,7 @@
       "checkConstraints": {
         "ck_role_templates_scope": {
           "name": "ck_role_templates_scope",
-          "value": "\"radcore\".\"role_templates\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_templates\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'tds:read', 'gst:returns', 'gst:file') or \"radcore\".\"role_templates\".\"scope\" = 'all')"
+          "value": "\"radcore\".\"role_templates\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_templates\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'tds:read', 'gst:returns', 'gst:file') or \"radcore\".\"role_templates\".\"scope\" = 'all')"
         }
       },
       "isRLSEnabled": false
@@ -26732,12 +26732,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "invoiceDate": {
-          "name": "invoiceDate",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
         "partyId": {
           "name": "partyId",
           "type": "uuid",
@@ -26769,7 +26763,7 @@
           "notNull": false
         }
       },
-      "definition": "with claimed as (select document_table, document_id, sum(coalesce(credit_cgst, 0) + coalesce(credit_sgst, 0) + coalesce(credit_igst, 0)) as credit\n    from radcore.gst_inward_lines where sign = 1 and document_table in ('purchase_bills', 'expenses') group by document_table, document_id),\n  docs as (select 'purchase_bills' as document_table, id, number, business_date, supplier_invoice_date, party_id, total from radcore.purchase_bills where status = 'posted'\n    union all\n    select 'expenses', id, number, business_date, supplier_invoice_date, party_id, total from radcore.expenses where status = 'posted' and party_id is not null)\n  select d.document_table, d.id as document_id, d.number, d.business_date, d.supplier_invoice_date as invoice_date, d.party_id, pa.name as party_name, d.total, coalesce(p.paid, 0) as paid,\n    c.credit\n  from docs d join claimed c on c.document_table = d.document_table and c.document_id = d.id and c.credit > 0\n    join radcore.parties pa on pa.id = d.party_id\n    left join radcore.v_document_paid p on p.document_table = d.document_table and p.document_id = d.id\n  where d.total - coalesce(p.paid, 0) > 0",
+      "definition": "with claimed as (select document_table, document_id, sum(coalesce(credit_cgst, 0) + coalesce(credit_sgst, 0) + coalesce(credit_igst, 0)) as credit\n    from radcore.gst_inward_lines where sign = 1 and document_table in ('purchase_bills', 'expenses') group by document_table, document_id),\n  docs as (select 'purchase_bills' as document_table, id, number, business_date, party_id, total from radcore.purchase_bills where status = 'posted'\n    union all\n    select 'expenses', id, number, business_date, party_id, total from radcore.expenses where status = 'posted' and party_id is not null)\n  select d.document_table, d.id as document_id, d.number, d.business_date, d.party_id, pa.name as party_name, d.total, coalesce(p.paid, 0) as paid,\n    c.credit\n  from docs d join claimed c on c.document_table = d.document_table and c.document_id = d.id and c.credit > 0\n    join radcore.parties pa on pa.id = d.party_id\n    left join radcore.v_document_paid p on p.document_table = d.document_table and p.document_id = d.id\n  where d.total - coalesce(p.paid, 0) > 0",
       "name": "gst_unpaid_credit",
       "schema": "radcore",
       "isExisting": false,
