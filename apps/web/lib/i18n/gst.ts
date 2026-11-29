@@ -30,6 +30,7 @@ export const gst = {
   'gst.pay.err.noDate': 'Enter the date it was paid',
   'gst.pay.err.cpin': 'A CPIN is 14 digits',
   'gst.pay.err.cin': 'A CIN is the 14-digit CPIN and the bank’s 4-character code',
+  'gst.pay.err.cinCpin': 'The CIN starts with the CPIN above. Check both against the challan.',
   'gst.pay.err.noAccount': 'Choose the bank account',
   'gst.pay.err.noAmount': 'Enter what was paid under at least one head',
   'gst.pay.err.date_in_future': 'The date is after today.',

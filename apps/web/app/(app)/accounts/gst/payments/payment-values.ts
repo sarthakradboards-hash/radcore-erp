@@ -25,7 +25,9 @@ export const paymentSchema = z.object({
   cin: z.string().trim().toUpperCase().regex(/^[0-9]{14}[A-Z0-9]{4}$/, t('gst.pay.err.cin')),
   accountId: required(t('gst.pay.err.noAccount')).pipe(shape.accountId),
   igst: head, cgst: head, sgst: head, cess: head,
-}).refine((p) => !HEADS.every((h) => isZero(p[h])), { path: ['igst'], error: t('gst.pay.err.noAmount') });
+}).refine((p) => !HEADS.every((h) => isZero(p[h])), { path: ['igst'], error: t('gst.pay.err.noAmount') })
+  // The CIN is the CPIN and the bank’s code (the hint); the server checks only its shape, so a mistyped one stops here.
+  .refine((p) => p.cin.startsWith(p.cpin), { path: ['cin'], error: t('gst.pay.err.cinCpin') });
 export type PaymentInput = z.input<typeof paymentSchema>;
 export const newPayment = (): PaymentInput => ({ businessDate: indiaDate(new Date()), cpin: '', cin: '', accountId: '',
   igst: '', cgst: '', sgst: '', cess: '' });
