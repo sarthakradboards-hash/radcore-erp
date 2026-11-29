@@ -1,0 +1,74 @@
+# RAD-175 (ADR-004 §7): the Vercel test copy's database is migrated and seeded from here, never from a function, then
+# the `review-copy` branch, which Vercel deploys, is moved to the commit that was just migrated. So no deploy runs ahead
+# of its migrations. Run by hand from dev (Actions → review-copy → Run workflow). Tick "logins" on the first run only:
+# it makes the radcore_owner and radcore_app logins with the passwords in their URLs.
+# The secrets are the test copy's own and reach a database holding sample data only, which is why ADR-004 §7 accepts
+# that any branch's workflow could read them. The repo is public, so this job prints no URL, password or key: GitHub
+# masks the secrets, and each step reads them through env, never interpolated into a script.
+name: review-copy
+
+on:
+  workflow_dispatch:
+    inputs:
+      logins:
+        description: "First run only: make the radcore_owner and radcore_app logins"
+        type: boolean
+        default: false
+
+permissions:
+  # Moving review-copy, through the API in the last step only, so no install script ever holds the token.
+  contents: write
+
+concurrency:
+  group: review-copy
+  cancel-in-progress: false
+
+jobs:
+  migrate-and-seed:
+    name: migrate and seed the test copy
+    # dev only: the copy runs what has been reviewed and merged.
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ADMIN_URL: ${{ secrets.REVIEW_DATABASE_ADMIN_URL }}
+      OWNER_URL: ${{ secrets.REVIEW_MIGRATION_DATABASE_URL }}
+      APP_URL: ${{ secrets.REVIEW_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - name: Make the two logins (first run only)
+        if: inputs.logins
+        run: |
+          node --input-type=module -e "
+            import { ensureLogins } from './tools/db-logins.ts';
+            const password = (url) => decodeURIComponent(new URL(url).password);
+            await ensureLogins(process.env.ADMIN_URL, { radcore_owner: password(process.env.OWNER_URL), radcore_app: password(process.env.APP_URL) });
+            console.log('logins ready: radcore_owner, radcore_app');"
+      - name: Migrate, as the owner login
+        env:
+          MIGRATION_DATABASE_URL: ${{ secrets.REVIEW_MIGRATION_DATABASE_URL }}
+        run: node packages/db/scripts/migrate.ts
+      - name: Seed the sample data (does nothing once it's there)
+        env:
+          SAMPLE_DATABASE_URL: ${{ secrets.REVIEW_DATABASE_URL }}
+          SAMPLE_OWNER_URL: ${{ secrets.REVIEW_MIGRATION_DATABASE_URL }}
+          SAMPLE_PASSWORD: ${{ secrets.REVIEW_SAMPLE_PASSWORD }}
+        run: node tools/sample-data.ts
+      - name: Move review-copy to this commit, which Vercel then deploys
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          if gh api "repos/$REPO/git/ref/heads/review-copy" --silent 2>/dev/null; then
+            gh api -X PATCH "repos/$REPO/git/refs/heads/review-copy" -f sha="$SHA" -F force=true --silent
+          else
+            gh api -X POST "repos/$REPO/git/refs" -f ref=refs/heads/review-copy -f sha="$SHA" --silent
+          fi
+          echo "review-copy is now $SHA"
