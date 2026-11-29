@@ -4,7 +4,6 @@
 // which the server checks again and writes all or nothing. The worker does each run, so the screen polls it. No route
 // lists past runs, so a reload starts again; the server refuses a file imported already (`import_committed`).
 import { importFiles, type ImportContract } from '@radcore/lib-platform/contract';
-import Link from 'next/link';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useController, useFormContext } from 'react-hook-form';
 import type { z } from 'zod';
@@ -27,7 +26,7 @@ type Problem = z.output<ImportContract['get']['output']>['problems'][number];
 
 /** The file: chosen and sent straight to the bucket. Choosing another drops the last one and its run at once, so
  * neither a check nor an import is ever of a file other than the one shown. */
-function ImportFile({ name, locked, onChosen }: { name: string; locked: boolean; onChosen: (name: string) => void }) {
+function ImportFile({ label, name, locked, onChosen }: { label: string; name: string; locked: boolean; onChosen: (name: string) => void }) {
   // Tells the form this box shows fileId's problem; unnamed, the form says it "cannot save" (e2e on #536).
   useFieldName('fileId');
   const inputId = useId();
@@ -63,7 +62,7 @@ function ImportFile({ name, locked, onChosen }: { name: string; locked: boolean;
   const blocked = state.busy || isSubmitting || locked;
   return (
     <div className="kit-field">
-      <label htmlFor={inputId}>{t('books.vyapar.file')}</label>
+      <label htmlFor={inputId}>{label}</label>
       <p className="kit-hint">{fileId === '' ? t('books.vyapar.file.hint') : t('books.vyapar.file.uploaded', { name })}</p>
       {/* aria-disabled, not disabled, which would drop focus to the body mid-upload (e2e on #536). */}
       <input id={inputId} ref={ref} type="file" accept=".csv,.xlsx" aria-disabled={blocked || undefined} aria-invalid={missing !== undefined}
@@ -108,9 +107,10 @@ function Problems({ problems }: { problems: readonly Problem[] }) {
   );
 }
 
-/** `result`: where to see what was imported, if the person may. `children`: what the step's file holds. */
-export function ImportStep({ step, title, result, children }: {
-  step: ImportContract; title: string; result: { href: string; label: string } | null; children: ReactNode;
+/** `fileLabel` and `checkLabel` name the step's own controls, as the page holds more than one step. `children`: what the
+ * step's file holds. `done`: what to say once it's imported, with where to see it. */
+export function ImportStep({ step, title, fileLabel, checkLabel, done, children }: {
+  step: ImportContract; title: string; fileLabel: string; checkLabel: string; done: ReactNode; children: ReactNode;
 }) {
   const headingId = useId();
   const runId = useId();
@@ -139,8 +139,8 @@ export function ImportStep({ step, title, result, children }: {
           const { id } = await importWhenChecked(() => check.submit({ fileId, commit: false }));
           setStarted({ id, commit: false, fileId, name });
         }}>
-        <ImportFile name={name} locked={importing} onChosen={(chosen) => { setName(chosen); setStarted(null); }} />
-        <SubmitButton disabled={importing}>{t('books.vyapar.check')}</SubmitButton>
+        <ImportFile label={fileLabel} name={name} locked={importing} onChosen={(chosen) => { setName(chosen); setStarted(null); }} />
+        <SubmitButton disabled={importing}>{checkLabel}</SubmitButton>
       </Form>
       {started === null ? null : (
         <section aria-labelledby={runId}>
@@ -153,7 +153,7 @@ export function ImportStep({ step, title, result, children }: {
               <button type="button" className="kit-button kit-button-primary" onClick={() => setAsking(true)}>{importLabel(rows)}</button>
             </div>
           )}
-          {run?.status !== 'committed' || result === null ? null : <p><Link href={result.href}>{result.label}</Link></p>}
+          {run?.status !== 'committed' ? null : done}
           <ConfirmDialog open={asking} onOpenChange={setAsking} messages={IMPORT_MESSAGES} title={t('books.vyapar.import.title')}
             body={t('books.vyapar.import.body', { name: started.name })} action={importLabel(rows)} done={t('books.vyapar.import.started')}
             onConfirm={async () => {
