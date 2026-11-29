@@ -17,7 +17,7 @@ const q = (s: string) => quantityString().parse(s);
 
 /** `run` commits its work as the staff member the test acts as; `su` is the superuser's pool; `DATE` the business day. */
 export async function postedDelivery(run: <T>(fn: (ctx: Ctx) => Promise<T>) => Promise<T>, su: pg.Pool, DATE: string,
-  condition?: UnitCondition, o: { gst?: string } = {}) {
+  condition?: UnitCondition, o: { gst?: string; hsn?: string } = {}) {
   const serial = condition === undefined ? undefined : `SN-${tag()}`;
   const made = await run(async (ctx) => {
     await openFinancialYear(ctx, DATE);
@@ -25,7 +25,7 @@ export async function postedDelivery(run: <T>(fn: (ctx: Ctx) => Promise<T>) => P
       stateCode: '27', phone: null, email: null, addressLine1: '12 MG Road', addressLine2: null, city: 'Pune', pincode: '411001' });
     await setCreditTerms(ctx, { id: partyId, creditDays: 30, creditLimit: moneyString().parse('100000000'), reason: 'Test' });
     const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
-    const hsn = `8716${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
+    const hsn = o.hsn ?? `8716${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
     await putGstRate(ctx, { hsn, effectiveFrom: DATE, rate: percentString().parse(o.gst ?? '5'), source: 'Notification 1/2017-CT(R)', note: null,
       reason: 'Test' });
     const { id: itemId } = await addItem(ctx, { sku: `I-${tag()}`, name: 'Scooter', categoryId, hsn, unit: 'NOS', barcode: null,

@@ -145,7 +145,11 @@ describe.skipIf(!url || !superUrl)('what GSTR-1 reads', { timeout: 60_000 }, () 
 
   // Posted notes, which go through approval, are read in PR 2's builder tests.
   it('freezes a 0% line as nil and a 5% line as taxable, reads both through gst_outward_lines, and not a draft note', async () => {
-    const [nil, taxed] = [await postedDelivery(run, su, DATE, undefined, { gst: '0' }), await postedDelivery(run, su, DATE)];
+    // Codes in chapter 95, which no other file's items use: other files' invoices of the month share 8716's 10,000 codes,
+    // and a shared one would add a row to the HSN reads below (CI on #536).
+    const own = () => `95${String(randomBytes(4).readUInt32BE() % 1_000_000).padStart(6, '0')}`;
+    const [nil, taxed] = [await postedDelivery(run, su, DATE, undefined, { gst: '0', hsn: own() }), await postedDelivery(run, su, DATE, undefined,
+      { hsn: own() })];
     const invoiced = async (at: typeof nil) => run(async (ctx) => {
       const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] });
