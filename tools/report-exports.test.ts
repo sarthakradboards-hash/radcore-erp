@@ -1,14 +1,17 @@
-// RAD-160 (M5-14; ADR-009 §13) on PostgreSQL 16, as the app login: each accounts statement's export, from its start
+// RAD-160 (M5-14; ADR-009 §13) on PostgreSQL 16, as the app login: each report's export, from its start
 // route through lib-platform's export job to the CSV it uploads, shows what the report's screen shows. Ledgers and books
-// open and close with their balances, statements end with their totals, and a cell that would be a formula is escaped.
+// open and close with their balances, statements end with their totals, a cell that would be a formula is escaped, and
+// a cost or profit is the mask without cost:read.
 // Each test reads its own accounts' rows, since other files post to the same books; whole-book totals are checked as
 // equal sides.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { openFinancialYear, postEntry, postManualJournal, reportExports, type JournalLine } from '@radcore/lib-accounts';
+import { gstReportExports } from '@radcore/lib-gst';
 import type { Money } from '@radcore/lib-common';
 import { defineExport, defineExportJob, exportStatus, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { stockReportExports } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FileStore } from '../packages/lib-platform/src/files/store.ts';
@@ -34,8 +37,11 @@ describe.skipIf(!url || !superUrl)('the accounts reports’ exports', { timeout:
     await pool.end();
     await su.end();
   });
-  const starts = new Map(defineExport(reportExports).map((r, i) => [reportExports[i]?.kind ?? '', r]));
-  const job = defineExportJob(reportExports);
+  const all = [...reportExports, ...stockReportExports, ...gstReportExports];
+  const starts = new Map(defineExport(all).map((r, i) => [all[i]?.kind ?? '', r]));
+  const job = defineExportJob(all);
+  // The same job reading a row a page, so a ledger's opening and closing rows are seen across pages (auditor-2 on #539).
+  const paged = defineExportJob(all, { page: 1 });
   const uploaded = new Map<string, string>();
   const files: FileStore = {
     putFile: async (_kind, path) => {
@@ -72,6 +78,14 @@ describe.skipIf(!url || !superUrl)('the accounts reports’ exports', { timeout:
     // The party owes 250.00, brought in on 16 Nov.
     await as(clerk, (ctx) => postEntry(ctx, { kind: 'opening', businessDate: '2026-11-16', source: { table: 'files', id: randomUUID() },
       lines: [{ account: { system: 'debtors' }, partyId: id('party'), debit: m('250.00') }, cr(id('income'), '250.00')] }));
+    // A made-up bill (its source an id no table holds) on 17 Feb 2027, a day no other file posts: sales of 1,000.00 at a
+    // cost of 600.00, the cost's other side the file's own asset.
+    own.set('buyer', await q(`insert into radcore.parties (name, customer, supplier, state_code) select $1, true, false, '27' from p returning id`,
+      [`Export buyer ${tag()}`]));
+    const sys = (system: string, side: 'debit' | 'credit', amount: string): JournalLine => ({ account: { system }, [side]: m(amount) });
+    await as(clerk, (ctx) => postEntry(ctx, { kind: 'invoice', businessDate: '2027-02-17', source: { table: 'invoices', id: randomUUID() },
+      lines: [{ account: { system: 'debtors' }, partyId: id('buyer'), debit: m('1000.00') }, sys('sales', 'credit', '1000.00'),
+        sys('cogs', 'debit', '600.00'), cr(id('asset'), '600.00')] }));
   });
 
   // A reader of reports, as a real user row: one export queued at a time is per person, so each export has its own.
@@ -81,11 +95,11 @@ describe.skipIf(!url || !superUrl)('the accounts reports’ exports', { timeout:
     return { kind: 'user', userId, permissions };
   };
   /** The export's CSV lines, started through its route and run by the job as the worker would. */
-  async function exported(kind: string, filter: unknown): Promise<string[]> {
-    const me = await reader();
+  async function exported(kind: string, filter: unknown, permissions?: string[], by = job): Promise<string[]> {
+    const me = await reader(permissions);
     const start = starts.get(kind);
     const { exportId } = await as(me, async (ctx) => (await start?.service(ctx, { filter }, { before: undefined })) as { exportId: string });
-    await job.handle({ input: { exportId, kind }, by: `user:${me.userId}` }, randomUUID(), {
+    await by.handle({ input: { exportId, kind }, by: `user:${me.userId}` }, randomUUID(), {
       open: (principal, jobId, work, tx) => runInTransaction(db, tx ?? WRITE, principal, jobId, work, files),
       load: async () => me, alert: async () => undefined, files,
     });
@@ -105,6 +119,19 @@ describe.skipIf(!url || !superUrl)('the accounts reports’ exports', { timeout:
     expect(lines.slice(2, 4).map((l) => l.replace(/^(\S+?),[^,]+,/, '$1,#,'))).toEqual([
       `2026-11-10,#,manual,${account},,1000.00,0.00,1000.00`, `2026-11-12,#,manual,${account},,0.00,300.00,700.00`]);
     expect(lines.slice(4)).toEqual(['2026-11-30,Closing balance,,,,1000.00,300.00,700.00']);
+  });
+
+  it('writes the same ledgers, books and statements a row a page: one opening row first and one closing row last', async () => {
+    const filters: [string, unknown][] = [['accounts.ledger', { accountId: id('asset'), from: '2026-11-01', to: '2026-11-30' }],
+      ['accounts.cash-book', { accountId: id('bank'), from: '2026-11-01', to: '2026-11-30' }],
+      ['accounts.day-book', { from: '2026-11-12', to: '2026-11-12' }], ['accounts.profit-by-bill', { from: '2027-02-17', to: '2027-02-17' }]];
+    for (const [kind, filter] of filters) {
+      const [whole, onePerPage] = [await exported(kind, filter), await exported(kind, filter, undefined, paged)];
+      expect(onePerPage, kind).toEqual(whole);
+    }
+    const ledger = await exported('accounts.ledger', filters[0]?.[1], undefined, paged);
+    expect(ledger.filter((l) => l.includes(',Opening balance,'))).toHaveLength(1);
+    expect(ledger.filter((l) => l.includes(',Closing balance,'))).toEqual([ledger.at(-1)]);
   });
 
   it('writes a party’s ledger with the party’s name, escaped where it would be a formula', async () => {
@@ -154,5 +181,32 @@ describe.skipIf(!url || !superUrl)('the accounts reports’ exports', { timeout:
     for (const kind of ['accounts.day-book', 'accounts.profit-and-loss']) {
       expect(starts.get(kind)?.contract.input.safeParse({ filter: { from: '2026-11-30', to: '2026-11-01' } }).success).toBe(false);
     }
+  });
+
+  it('writes the ageing a party a row, then the side’s totals', async () => {
+    const party = (await su.query<{ n: string }>('select name n from radcore.parties where id = $1', [id('party')])).rows[0]?.n ?? '';
+    const lines = await exported('accounts.ageing', { side: 'receivable' });
+    expect(lines[0]).toBe('Party,Balance,Not due,1-30 days,31-60 days,61-90 days,Over 90 days,Not on a bill');
+    expect(lines).toContain(`'${party},250.00,0.00,0.00,0.00,0.00,0.00,250.00`);
+    expect(lines.at(-1)?.startsWith('Total,')).toBe(true);
+  });
+
+  it('writes a bill’s and a customer’s cost and profit as the mask without cost:read, and as figures with it', async () => {
+    const buyer = (await su.query<{ n: string }>('select name n from radcore.parties where id = $1', [id('buyer')])).rows[0]?.n ?? '';
+    const range = { from: '2027-02-17', to: '2027-02-17' };
+    const masked = await exported('accounts.profit-by-bill', range);
+    expect(masked[0]).toBe('Date,Document,Number,Customer,Sales,Cost,Profit');
+    expect(masked).toContain(`2027-02-17,Invoice,,${buyer},1000.00,••••••,••••••`);
+    expect(masked.at(-1)).toBe(',Total,,,1000.00,••••••,••••••');
+    const shown = await exported('accounts.profit-by-customer', range, ['reports:read', 'session:read', 'cost:read']);
+    expect(shown).toEqual(['Customer,Sales,Cost,Profit', `${buyer},1000.00,600.00,400.00`, 'Total,1000.00,600.00,400.00']);
+  });
+
+  it('writes stock valuation’s total value as the mask without cost:read, and the HSN summary’s totals', async () => {
+    const none = { search: `nothing-${tag()}` };
+    expect(await exported('stock.stock-valuation', none)).toEqual(['SKU,Item,Place,Unit,Quantity,Rate,Value', ',Total,,,,,••••••']);
+    expect((await exported('stock.stock-valuation', none, ['reports:read', 'session:read', 'cost:read'])).at(-1)).toBe(',Total,,,,,0.00');
+    expect(await exported('gst.hsn-summary', { from: '2027-03-30', to: '2027-03-30' }))
+      .toEqual(['Part,HSN,UQC,Rate,Quantity,Taxable,IGST,CGST,SGST,Cess', 'Total,,,,,0.00,0.00,0.00,0.00,0.00']);
   });
 });

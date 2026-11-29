@@ -28,8 +28,9 @@ export type ModuleExport = {
   readonly pii: Readonly<Partial<Record<string, PiiKind>>>;
   /** Its file's format: a list's CSV, or a workbook's XLSX (RAD-92). */
   readonly format: 'csv' | 'xlsx';
-  /** Writes every row for a stored filter to `path`, the filter checked by the list's own schema first. */
-  readonly write: (ctx: Ctx, filter: unknown, path: string, cap: number) => Promise<number>;
+  /** Writes every row for a stored filter to `path`, the filter checked by the list's own schema first, `page` rows a
+   * read (the engine's own when left out). */
+  readonly write: (ctx: Ctx, filter: unknown, path: string, cap: number, page?: number) => Promise<number>;
 };
 
 /** A module's export: its contract and the function that gives its rows a page at a time (ADR-001 §8b). */
@@ -37,7 +38,8 @@ export function exportOf<F extends z.ZodType>(contract: ExportContract<F>, rows:
   const def = { kind: contract.kind, columns: contract.columns, rows, pii: contract.pii };
   return Object.freeze({
     kind: contract.kind, perm: contract.perm, start: contract.start, pii: contract.pii, format: contract.format,
-    write: (ctx: Ctx, filter: unknown, path: string, cap: number) => writeExportFile(ctx, def, contract.filter.parse(filter), path, cap),
+    write: (ctx: Ctx, filter: unknown, path: string, cap: number, page?: number) =>
+      writeExportFile(ctx, def, contract.filter.parse(filter), path, cap, page),
   });
 }
 
@@ -48,8 +50,8 @@ export function workbookOf<F extends z.ZodType>(contract: WorkbookContract<F>, s
   if (names.size !== sheets.length) throw new Error(`${contract.kind}: two sheets share a name`);
   return Object.freeze({
     kind: contract.kind, perm: contract.perm, start: contract.start, pii: {}, format: contract.format,
-    write: (ctx: Ctx, filter: unknown, path: string, cap: number) =>
-      writeWorkbookFile(ctx, sheets, contract.filter.parse(filter), path, cap),
+    write: (ctx: Ctx, filter: unknown, path: string, cap: number, page?: number) =>
+      writeWorkbookFile(ctx, sheets, contract.filter.parse(filter), path, cap, page),
   });
 }
 
@@ -96,9 +98,10 @@ const setFailed = (failure: 'too_large' | 'failed', exportId: string) => async (
 
 /**
  * The one `platform.export` job, for the worker's job file. Each kind is declared once: a duplicate refuses to start.
- * An unknown kind fails the job, with no fallback permission. `cap` is EXPORT_MAX_ROWS; tests pass a small one.
+ * An unknown kind fails the job, with no fallback permission. `cap` is EXPORT_MAX_ROWS; tests pass a small one, and a
+ * small `page` to read a list across pages.
  */
-export function defineExportJob(exports: readonly ModuleExport[], { cap = EXPORT_MAX_ROWS }: { cap?: number } = {}): JobDefinition {
+export function defineExportJob(exports: readonly ModuleExport[], { cap = EXPORT_MAX_ROWS, page }: { cap?: number; page?: number } = {}): JobDefinition {
   const byKind = new Map<string, ModuleExport>();
   for (const m of exports) {
     if (byKind.has(m.kind)) throw new Error(`export ${m.kind} is declared twice`);
@@ -129,7 +132,7 @@ export function defineExportJob(exports: readonly ModuleExport[], { cap = EXPORT
     const dir = await mkdtemp(join(tmpdir(), 'radcore-export-'));
     const path = join(dir, `${kind}.${m.format}`);
     try {
-      return { exportId, kind, skip: false, dir, path, rows: await m.write(ctx, row.filter, path, cap), format: m.format };
+      return { exportId, kind, skip: false, dir, path, rows: await m.write(ctx, row.filter, path, cap, page), format: m.format };
     } catch (error) {
       await rm(dir, { recursive: true, force: true });
       return error instanceof ExportTooLarge ? { exportId, kind, skip: false, failure: 'too_large' }

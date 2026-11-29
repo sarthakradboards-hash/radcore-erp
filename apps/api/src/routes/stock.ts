@@ -1,6 +1,6 @@
 // lib-stock's routes (ADR-001 §6): declarations only. Items, their categories and units of measure (RAD-89), and
 // locations and their kinds' labels (RAD-92), the books check (RAD-95), and stock on hand (RAD-112).
-import { defineApproval, defineRoute } from '@radcore/lib-platform';
+import { defineApproval, defineExport, defineRoute } from '@radcore/lib-platform';
 import {
   addCategory, addItem, addItemPicture, addPlace, changeItem, dropItemPicture, getItemById, listCategories, listItemsPage,
   listKinds, listPlaces, listUnits, onHand, renameCategory, setKindLabel, updatePlace,
@@ -8,7 +8,7 @@ import {
   addCount, askCountApproval, cancelCountNow, changeCount, countApprovalSpec, dropCount, getCountById, listCountsPage,
   addAdjustment, adjustmentApprovalSpec, askAdjustmentApproval, cancelAdjustmentNow, changeAdjustment, dropAdjustment, getAdjustmentById,
   listAdjustmentsPage, addChallan, cancelChallanNow, getChallanById, listChallansPage, addReceipt, cancelReceiptNow, getReceiptById, listReceiptsPage,
-  getUnitById, listPositions, listUnitsPage, stockValuation,
+  getUnitById, listPositions, listUnitsPage, stockReportExports, stockValuation,
 } from '@radcore/lib-stock';
 import { checkBooks } from '@radcore/lib-service';
 import {
@@ -80,4 +80,6 @@ export default [
   defineRoute(cancelJobWorkReceipt, cancelReceiptNow),
   ...defineApproval(stockAdjustmentApproval, adjustmentApprovalSpec),
   defineRoute(cancelStockAdjustment, cancelAdjustmentNow),
+  // Stock valuation's export (ADR-009 §13): its start route; the worker's export job writes the file.
+  ...defineExport(stockReportExports),
 ];

@@ -8,9 +8,12 @@ import { accountsTx, parties } from '@radcore/db/accounts';
 import { exportOf, type Ctx, type ExportRow, type ModuleExport } from '@radcore/lib-platform';
 import { inArray } from 'drizzle-orm';
 import {
-  accountLedgerExport, balanceSheetExport, cashBookExport, dayBookExport, partyLedgerExport, profitAndLossExport, trialBalanceExport,
+  accountLedgerExport, ageingExport, balanceSheetExport, cashBookExport, dayBookExport, partyLedgerExport, profitAndLossExport, profitByBillExport,
+  profitByCustomerExport, trialBalanceExport,
 } from '../contract-reports.ts';
+import { ageing } from './ageing.ts';
 import { accountLedger, cashBook, dayBook, partyLedger } from './ledgers.ts';
+import { profitByBill, profitByCustomer } from './profit.ts';
 import { balanceSheet, profitAndLoss, trialBalanceReport } from './reports.ts';
 
 type Page = { after?: string; limit: number };
@@ -88,6 +91,38 @@ const dayBookRows = async (ctx: Ctx, filter: { from: string; to: string }, page:
   return { items: rows, next: d.next };
 };
 
+type Aged = { balance: string; notDue: string; days1to30: string; days31to60: string; days61to90: string; over90: string; notOnABill: string };
+const agedRow = (party: string, a: Aged): ExportRow => ({ Party: party, Balance: a.balance, 'Not due': a.notDue, '1-30 days': a.days1to30,
+  '31-60 days': a.days31to60, '61-90 days': a.days61to90, 'Over 90 days': a.over90, 'Not on a bill': a.notOnABill });
+
+const ageingRows = async (ctx: Ctx, filter: { side: 'receivable' | 'payable'; on?: string | undefined }, page: Page) => {
+  const a = await ageing(ctx, { filter, ...page });
+  const rows = a.items.map((p) => agedRow(p.name, p));
+  if (a.next === null) rows.push(agedRow('Total', a.totals));
+  return { items: rows, next: a.next };
+};
+
+// The cost and profit are the reports' own figures; the export engine masks them without cost:read (EARNED_COST).
+type Earned = { sales: string; cost: string | { masked: string }; profit: string | { masked: string } };
+const earned = (e: Earned) => ({ Sales: e.sales, Cost: typeof e.cost === 'string' ? e.cost : null,
+  Profit: typeof e.profit === 'string' ? e.profit : null });
+const DOCUMENT = { invoices: 'Invoice', credit_notes: 'Credit note' } as const;
+
+const profitByBillRows = async (ctx: Ctx, filter: { from: string; to: string }, page: Page) => {
+  const p = await profitByBill(ctx, { filter, ...page });
+  const rows: ExportRow[] = p.items.map((b) => ({ Date: b.businessDate, Document: DOCUMENT[b.source.table], Number: b.number,
+    Customer: b.partyName, ...earned(b) }));
+  if (p.next === null) rows.push({ Date: null, Document: 'Total', Number: null, Customer: null, ...earned(p.totals) });
+  return { items: rows, next: p.next };
+};
+
+const profitByCustomerRows = async (ctx: Ctx, filter: { from: string; to: string }, page: Page) => {
+  const p = await profitByCustomer(ctx, { filter, ...page });
+  const rows: ExportRow[] = p.items.map((c) => ({ Customer: c.name, ...earned(c) }));
+  if (p.next === null) rows.push({ Customer: 'Total', ...earned(p.totals) });
+  return { items: rows, next: p.next };
+};
+
 /** The accounts reports' exports, for the API's `...defineExport(reportExports)` and the worker's export job. */
 export const reportExports: readonly ModuleExport[] = [
   exportOf(trialBalanceExport, trialBalanceRows),
@@ -97,4 +132,7 @@ export const reportExports: readonly ModuleExport[] = [
   exportOf(partyLedgerExport, partyLedgerRows),
   exportOf(cashBookExport, cashBookRows),
   exportOf(dayBookExport, dayBookRows),
+  exportOf(ageingExport, ageingRows),
+  exportOf(profitByBillExport, profitByBillRows),
+  exportOf(profitByCustomerExport, profitByCustomerRows),
 ];

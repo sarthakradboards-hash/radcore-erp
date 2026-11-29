@@ -16,6 +16,7 @@ export { fileProblems, gstr1File } from './rules/gstr1-file.ts';
 export { buildGstr3b, shortfall } from './rules/gstr3b.ts';
 export { AMENDMENT_LAST_DAY, B2CL_LIMIT, gstr1FileOf, gstr1Of, gstr3bOf, HSN_DIGITS, timeBarredCredit, unpaidCreditOf } from './services/returns.ts';
 export { hsnSummaryReport } from './services/hsn-summary.ts';
+export { gstReportExports } from './services/report-exports.ts';
 
 // This library's settings, for apps/api's catalogue (RAD-132, ADR-001 §8c).
 import type { SettingDef } from '@radcore/lib-platform';
