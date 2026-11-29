@@ -21,7 +21,7 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 // Fixed past days, so no test reads the run date (RC-156).
 const DATE = '2026-11-15';
 const KEYS = ['purchasing:read', 'purchasing:write', 'bills:write', 'parties:write', 'parties:manage', 'items:write', 'cost:read', 'gst:write'];
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const STAFF: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
 // A registered supplier's GSTIN of the test's own: Maharashtra, a random PAN, entity 1, Z, and its check character.
 const letters = (n: number) => [...randomBytes(n)].map((b) => String.fromCharCode(65 + (b % 26))).join('');

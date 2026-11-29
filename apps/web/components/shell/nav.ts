@@ -43,6 +43,7 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/reports/ledger', label: 'reports.nav.ledger', perm: 'reports:read', also: 'journal:read' },
   { href: '/accounts/reports/party-ledger', label: 'reports.nav.party', perm: 'reports:read', also: 'parties:read' },
   { href: '/accounts/reports/day-book', label: 'reports.nav.day', perm: 'reports:read' },
+  { href: '/accounts/reports/ageing', label: 'reports.nav.ageing', perm: 'reports:read' },
   { href: '/accounts/collect', label: 'books.nav.collect', perm: 'receivables:read' },
   { href: '/accounts/payments', label: 'books.nav.pay', perm: 'payments:read' },
   { href: '/accounts/bank', label: 'books.nav.bank', perm: 'bank:read', also: 'money_accounts:read' },

@@ -2,7 +2,7 @@
 // and the serialised units, with each one's trail. Quantities and values come from the movements, as getOnHand's do
 // (the architect on RAD-112): in less out, a revaluation moving value and no quantity.
 import { after, batches, items, locations, searchWords, stockMovementBatches, stockMovements, stockTx, unitEvents, units } from '@radcore/db/stock';
-import { dec, indiaDate, LOCATION_KIND_CODES, roundMoney, UNIT_CONDITIONS, UNIT_EVENT_KINDS, UNIT_OWNERSHIPS } from '@radcore/lib-common';
+import { dec, indiaDate, LOCATION_KIND_CODES, roundMoney, roundRate, UNIT_CONDITIONS, UNIT_EVENT_KINDS, UNIT_OWNERSHIPS } from '@radcore/lib-common';
 import { AppError, decodeCursor, encodeCursor, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, inArray, isNull, like, lte, ne, or, sum as total, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
@@ -117,7 +117,7 @@ export async function stockValuation(ctx: Ctx, input: In<typeof stockValuationCo
   const value = rows.reduce((s, r) => (r.direction === 'out' ? s.minus(dec(r.value ?? '0')) : s.plus(dec(r.value ?? '0'))), dec('0'));
   return { asAt, next: page.next, totals: { value: roundMoney(value) },
     // The service's value is always the figure; the output path masks it, and the rate with it, without cost:read.
-    items: page.items.map((p) => ({ ...p, rate: typeof p.value !== 'string' || dec(p.qty).isZero() ? null : roundMoney(dec(p.value).div(dec(p.qty))) })) };
+    items: page.items.map((p) => ({ ...p, rate: typeof p.value !== 'string' || dec(p.qty).isZero() ? null : roundRate(dec(p.value).div(dec(p.qty))) })) };
 }
 
 const unitColumns = {

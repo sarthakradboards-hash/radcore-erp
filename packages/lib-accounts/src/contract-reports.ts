@@ -1,7 +1,7 @@
 // The accounts reports (M5-14, RAD-160; ADR-009 §13; RC-176), re-exported by ./contract. Each is a GET under
 // reports:read. A report of several figures reads in one read-only REPEATABLE READ snapshot, as the books check does
 // (ADR-006 §7). Like every contract file it imports only zod and lib-common (D5).
-import { ACCOUNT_TYPES, dateString, defineContract, ENTRY_KINDS, idString, listInput, listOf, moneyString } from '@radcore/lib-common';
+import { ACCOUNT_TYPES, cost, dateString, defineContract, ENTRY_KINDS, idString, listInput, listOf, moneyString } from '@radcore/lib-common';
 import { z } from 'zod';
 
 const snapshot = { readOnly: true, isolation: 'repeatable read' } as const;
@@ -126,4 +126,27 @@ export const ageingContract = defineContract({
   input: listInput(z.object({ side: z.enum(['receivable', 'payable']), on: dateString().optional() })),
   output: listOf(z.object({ partyId: idString(), name: z.string(), ...aged })).extend({ on: dateString(), totals: z.object(aged) }),
   errors: ['ageing_in_past'],
+});
+
+/** What a bill or a customer earned: its sales, the cost of the goods it sold (cost(), masked without cost:read), and the
+ * difference. A credit note's are below zero. */
+const earned = { sales: signed(), cost: cost(signed()), profit: cost(signed()) };
+
+/** GET /reports/profit-by-bill (reports:read): each invoice and credit note dated in the range, oldest first, a page at a
+ * time, with its Sales and its Cost of Goods Sold from its own entries (ADR-006: cost moves at the invoice), a
+ * cancelled one netting to nothing with its reversal; and the range's totals. */
+export const profitByBillContract = defineContract({
+  method: 'GET', path: '/reports/profit-by-bill', auth: 'session', perm: 'reports:read', tx: snapshot,
+  input: listInput(z.object(range).refine(ordered, RANGE_ERROR)),
+  output: listOf(z.object({ source: z.object({ table: z.enum(['invoices', 'credit_notes']), id: idString() }), number: z.string().nullable(),
+    businessDate: dateString(), partyId: idString().nullable(), partyName: z.string().nullable(), ...earned }))
+    .extend({ totals: z.object(earned) }),
+});
+
+/** GET /reports/profit-by-customer (reports:read): the same over the range, summed by the customer on each bill's
+ * Debtors line, a page of customers at a time by name; and the range's totals. */
+export const profitByCustomerContract = defineContract({
+  method: 'GET', path: '/reports/profit-by-customer', auth: 'session', perm: 'reports:read', tx: snapshot,
+  input: listInput(z.object(range).refine(ordered, RANGE_ERROR)),
+  output: listOf(z.object({ partyId: idString(), name: z.string(), ...earned })).extend({ totals: z.object(earned) }),
 });

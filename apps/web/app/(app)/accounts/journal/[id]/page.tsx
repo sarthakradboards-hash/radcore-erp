@@ -81,7 +81,10 @@ export default function EntryPage() {
   const manual = e.kind === 'manual';
   const reversible = manual && e.reversedBy === null && e.reversesEntryId === null;
   // A bank charge has no document: unmatching its statement line undoes it (e2e-2 on #461). Once undone, nothing's to say.
-  const undoneBy = e.kind !== 'bank_charge' ? t('books.entry.byDocument')
+  // shortcut: a GST payment has no cancel yet; point at it once RAD-164 PR 3 adds it.
+  const undoneBy = e.kind === 'gst_payment' ? t('books.entry.byGstPayment')
+    : e.kind === 'gst_settlement' ? t('books.entry.byFiling')
+    : e.kind !== 'bank_charge' ? t('books.entry.byDocument')
     : e.reversedBy === null && e.reversesEntryId === null ? t('books.bank.charge.entry') : null;
 
   return (

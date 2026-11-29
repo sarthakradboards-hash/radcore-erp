@@ -55,6 +55,7 @@ it('shows Accounts on journal:read, opening the journal, and marks it current on
   expect(ACCOUNTS_PAGES.map((p) => [p.href, p.perm])).toEqual([['/accounts/journal', 'journal:read'], ['/accounts/chart', 'journal:read'],
     ['/accounts/reports/trial-balance', 'reports:read'], ['/accounts/reports/profit-and-loss', 'reports:read'], ['/accounts/reports/balance-sheet', 'reports:read'],
     ['/accounts/reports/ledger', 'reports:read'], ['/accounts/reports/party-ledger', 'reports:read'], ['/accounts/reports/day-book', 'reports:read'],
+    ['/accounts/reports/ageing', 'reports:read'],
     ['/accounts/collect', 'receivables:read'],
     ['/accounts/payments', 'payments:read'], ['/accounts/bank', 'bank:read'], ['/accounts/bank/reconciliation', 'bank:read'], ['/accounts/transfers', 'payments:read'], ['/accounts/gst/payments', 'payments:read'], ['/accounts/expenses', 'expenses:read'], ['/accounts/expenses/approvals', 'payments:approve'], ['/accounts/tds', 'tds:read'], ['/accounts/tds/rates', 'tds:read'], ['/accounts/period', 'books:lock'],
     ['/accounts/period/approvals', 'books:unlock'], ['/accounts/expense-categories', 'journal:read'], ['/accounts/gst/gstr1', 'gst:returns'],

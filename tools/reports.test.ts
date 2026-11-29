@@ -4,21 +4,25 @@
 // year's P&L is tools/period-lock.test.ts's, in its own database.
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  accountLedger, balanceSheet, cashBook, dayBook, openFinancialYear, partyLedger, postEntry, postManualJournal, profitAndLoss, trialBalance, trialBalanceReport,
+  accountLedger, balanceSheet, cashBook, dayBook, openFinancialYear, partyLedger, postEntry, postManualJournal, profitAndLoss, profitByBill, profitByCustomer,
+  reverseEntry, trialBalance, trialBalanceReport,
   type JournalLine,
 } from '@radcore/lib-accounts';
 import { dec, type Money } from '@radcore/lib-common';
-import type { Ctx, Principal } from '@radcore/lib-platform';
+import { loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp, listen } from '../apps/api/src/app.ts';
+import accountRoutes from '../apps/api/src/routes/accounts.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const SNAPSHOT = { readOnly: true, isolation: 'repeatable read' } as const;
 const clerk: Principal = { kind: 'user', userId: randomUUID(), permissions: [] };
-const tag = () => randomBytes(3).toString('hex');
+const tag = () => randomBytes(6).toString('hex');
 const m = (s: string) => s as Money;
 const dr = (id: string, amount: string): JournalLine => ({ account: { id }, debit: m(amount) });
 const cr = (id: string, amount: string): JournalLine => ({ account: { id }, credit: m(amount) });
@@ -74,6 +78,24 @@ describe.skipIf(!url || !superUrl)('the accounts reports', { timeout: 60_000 }, 
     seeded.set('sales', sales?.id ?? '');
     await post('2026-11-10', [dr(bank?.id ?? '', '500.00'), cr(sales?.id ?? '', '500.00')]);
     await opening('2026-12-20', [dr(bank?.id ?? '', '300.00'), { account: { system: 'debtors' }, partyId: payer?.id ?? '', credit: m('300.00') }]);
+    // A buyer's bill of its own (made up, its source an id no table holds): sales of 1,000.00 at a cost of 600.00 on
+    // 10 Dec; a credit note of 100.00 with 60.00 of goods back on 11 Dec; the bill cancelled on 12 Dec.
+    const { rows: [buyer] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.parties (name, customer, supplier, state_code) select $1, true, false, '27' from p returning id`, [`Report buyer ${tag()}`]);
+    seeded.set('buyer', buyer?.id ?? '');
+    const owe = (side: 'debit' | 'credit', amount: string): JournalLine => ({ account: { system: 'debtors' }, partyId: buyer?.id ?? '', [side]: m(amount) });
+    const sys = (system: string, side: 'debit' | 'credit', amount: string): JournalLine => ({ account: { system }, [side]: m(amount) });
+    const bill = (kind: 'invoice' | 'credit_note', table: string, id: string, businessDate: string, lines: JournalLine[]) =>
+      runInTransaction(db, WRITE, clerk, randomUUID(), (ctx) => postEntry(ctx, { kind, businessDate, source: { table, id }, lines }));
+    const invoiceId = randomUUID();
+    seeded.set('invoice', invoiceId);
+    const sold = await bill('invoice', 'invoices', invoiceId, '2026-12-10', [owe('debit', '1000.00'), sys('sales', 'credit', '1000.00'),
+      sys('cogs', 'debit', '600.00'), sys('gdni', 'credit', '600.00')]);
+    const noteId = randomUUID();
+    seeded.set('note', noteId);
+    await bill('credit_note', 'credit_notes', noteId, '2026-12-11', [sys('sales', 'debit', '100.00'), owe('credit', '100.00'),
+      sys('gdni', 'debit', '60.00'), sys('cogs', 'credit', '60.00')]);
+    await runInTransaction(db, WRITE, clerk, randomUUID(), (ctx) => reverseEntry(ctx, { entryId: sold.id, businessDate: '2026-12-12', reason: 'Cancelled' }));
   });
   afterAll(async () => {
     await pool.end();
@@ -157,5 +179,40 @@ describe.skipIf(!url || !superUrl)('the accounts reports', { timeout: 60_000 }, 
     expect([r.opening, r.closing, r.next]).toEqual(['0.00', '800.00', null]);
     await expect(read((ctx) => cashBook(ctx, { filter: { accountId: id('asset'), from: '2026-11-01', to: '2026-12-31' }, limit: 10 })))
       .rejects.toMatchObject({ code: 'not_money_account' });
+  });
+
+  it('reads profit by bill, each entry on its own day, and by customer, from Sales and Cost of Goods Sold, costs masked without cost:read', async () => {
+    const range = { from: '2026-12-10', to: '2026-12-12' };
+    const rows: Awaited<ReturnType<typeof profitByBill>>['items'] = [];
+    for (let after: string | null = null, i = 0; i === 0 || (after !== null && i < 50); i++) {
+      const from: string | null = after;
+      const page: Awaited<ReturnType<typeof profitByBill>> = await read((ctx) => profitByBill(ctx, { filter: range, limit: 50, ...(from === null ? {} : { after: from }) }));
+      rows.push(...page.items);
+      after = page.next;
+    }
+    const mine = rows.filter((r) => r.source.id === seeded.get('invoice') || r.source.id === seeded.get('note'));
+    // The bill, the note, and the bill's cancellation on its own day, which takes the bill's figures back.
+    expect(mine.map((r) => [r.businessDate, r.source.table, r.sales, r.cost, r.profit, r.partyId])).toEqual([
+      ['2026-12-10', 'invoices', '1000.00', '600.00', '400.00', seeded.get('buyer')], ['2026-12-11', 'credit_notes', '-100.00', '-60.00', '-40.00', seeded.get('buyer')],
+      ['2026-12-12', 'invoices', '-1000.00', '-600.00', '-400.00', seeded.get('buyer')]]);
+    const customers = await read((ctx) => profitByCustomer(ctx, { filter: range, limit: 200 }));
+    expect(customers.items.find((c) => c.partyId === seeded.get('buyer'))).toMatchObject({ sales: '-100.00', cost: '-60.00', profit: '-40.00' });
+    const t = customers.totals;
+    expect(dec(String(t.sales)).minus(dec(String(t.cost))).toFixed(2)).toBe(t.profit);
+    // Over the real route, someone without cost:read sees the sales and neither the cost nor the profit.
+    const cfg = loadConfig(testSettings(), 'api');
+    const viewer: Principal = { kind: 'user', userId: randomUUID(), permissions: ['reports:read'] };
+    const server = await listen(createApp(cfg, { info: () => undefined, error: () => undefined }, { db, authenticate: async () => viewer, routes: accountRoutes }),
+      0, '127.0.0.1');
+    try {
+      const res = await fetch(`http://127.0.0.1:${server.port}/reports/profit-by-customer?input=${encodeURIComponent(JSON.stringify({ filter: range, limit: 200 }))}`,
+        { headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin' } });
+      const body = await res.json() as { items: { partyId: string; sales: unknown; cost: unknown; profit: unknown }[] };
+      const row = body.items.find((c) => c.partyId === seeded.get('buyer'));
+      const masked = (x: unknown) => typeof x === 'object' && x !== null && 'masked' in x;
+      expect([res.status, row?.sales, masked(row?.cost), masked(row?.profit)]).toEqual([200, '-100.00', true, true]);
+    } finally {
+      await server.stop();
+    }
   });
 });

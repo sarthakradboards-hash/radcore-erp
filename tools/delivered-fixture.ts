@@ -12,7 +12,7 @@ import type pg from 'pg';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
-const tag = () => randomBytes(3).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 
 /** `run` commits its work as the staff member the test acts as; `su` is the superuser's pool; `DATE` the business day. */
