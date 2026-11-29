@@ -53,6 +53,8 @@ export type { Receivable } from './rules/receivable.ts';
 export {
   addParty, changeParty, getPartyById, holdParty, listPartiesPage, partyNames, partyWithPhone, setCreditTerms, systemPartyId,
 } from './services/parties.ts';
+// Moving from Vyapar (RAD-162): the import steps, for the API's routes and the worker's import job.
+export { vyaparParties } from './services/vyapar-parties.ts';
 
 // The kinds a sale may name, for lib-sales' sellingTo and the parties list's sellsTo filter (RAD-131).
 export { BUYS_FROM_KINDS, SELLS_TO_KINDS } from './contract.ts';

@@ -388,3 +388,4 @@ export * from './contract-tds.ts';
 export * from './contract-filings.ts';
 export * from './contract-gst-payments.ts';
 export * from './contract-reports.ts';
+export * from './contract-vyapar.ts';

@@ -179,6 +179,8 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /reports/profit-by-customer': 'reports:read',
   'GET /reports/stock-valuation': 'reports:read',
   'GET /reports/hsn-summary': 'reports:read',
+  'POST /imports/accounts/vyapar-parties': 'migration:write',
+  'GET /imports/accounts/vyapar-parties/:id': 'migration:write',
   'GET /reports/ageing': 'reports:read',
   'POST /books/period/lock': 'books:lock',
   'POST /books/period/unlock-requests': 'books:lock',
@@ -470,6 +472,7 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
   'crm.whatsapp-message': 'system whatsapp [leads:read, leads:write]',
   'accounts.statement-import': 'user bank:reconcile',
   'accounts.bank-auto-match': 'user bank:reconcile',
+  'platform.import': 'user <by input>',
 };
 
 /** Which libraries each route's and job's own code reaches (RAD-84, M1-19, RC-153), keyed as above: the library of the
@@ -642,6 +645,8 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /reports/profit-by-customer': ['lib-accounts', 'lib-platform'],
   'GET /reports/stock-valuation': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'GET /reports/hsn-summary': ['lib-gst', 'lib-platform'],
+  'POST /imports/accounts/vyapar-parties': ['lib-accounts', 'lib-platform'],
+  'GET /imports/accounts/vyapar-parties/:id': ['lib-accounts', 'lib-platform'],
   'GET /reports/ageing': ['lib-accounts', 'lib-platform'],
   'POST /books/period/lock': ['lib-accounts', 'lib-platform'],
   'POST /books/period/unlock-requests': ['lib-accounts', 'lib-platform'],
@@ -930,4 +935,5 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'crm.whatsapp-message': CRM_DOORS,
   'accounts.statement-import': ['lib-accounts', 'lib-platform'],
   'accounts.bank-auto-match': ['lib-accounts', 'lib-platform'],
+  'platform.import': ['lib-accounts', 'lib-platform'],
 };
