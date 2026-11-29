@@ -91,12 +91,12 @@ export async function timeBarredCredit(ctx: Ctx, month: string, filedOn: string)
 
 /** GET /gst/returns/gstr3b/unpaid: oldest first. */
 export async function unpaidCreditOf(ctx: Ctx, { asAt }: z.output<(typeof listUnpaidCredit)['input']>): Promise<z.input<(typeof listUnpaidCredit)['output']>> {
-  const rows = await gstTx(ctx).select().from(vGstUnpaidCredit).where(lte(vGstUnpaidCredit.businessDate, addDays(asAt, -180)))
-    .orderBy(asc(vGstUnpaidCredit.businessDate), asc(vGstUnpaidCredit.documentId));
+  const rows = await gstTx(ctx).select().from(vGstUnpaidCredit).where(lte(vGstUnpaidCredit.invoiceDate, addDays(asAt, -180)))
+    .orderBy(asc(vGstUnpaidCredit.invoiceDate), asc(vGstUnpaidCredit.documentId));
   const daysTo = (from: string) => Math.round((Date.parse(asAt) - Date.parse(from)) / 86_400_000);
   return { items: rows.map((r) => ({ documentTable: r.documentTable as 'purchase_bills' | 'expenses', documentId: r.documentId ?? '', number: r.number,
-    businessDate: r.businessDate ?? '', partyId: r.partyId ?? '', partyName: r.partyName ?? '', unpaid: roundMoney(dec(r.total ?? '0').minus(dec(r.paid ?? '0'))),
-    credit: roundMoney(r.credit ?? '0'), days: daysTo(r.businessDate ?? asAt) })) };
+    businessDate: r.businessDate ?? '', invoiceDate: r.invoiceDate ?? '', partyId: r.partyId ?? '', partyName: r.partyName ?? '', unpaid: roundMoney(dec(r.total ?? '0').minus(dec(r.paid ?? '0'))),
+    credit: roundMoney(r.credit ?? '0'), days: daysTo(r.invoiceDate ?? asAt) })) };
 }
 
 /** GET /gst/returns/gstr1/file: GSTR-1's tables (gstr1Of, in this request's snapshot) as GSTN's portal file, once every
