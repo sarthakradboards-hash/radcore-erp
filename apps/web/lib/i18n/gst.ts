@@ -229,6 +229,7 @@ export const gst = {
   'gst.fil.err.date_in_future': 'The filing date is after today.',
   'gst.fil.err.filed_before_month_end': 'A month’s return is filed after the month ends. Check the filing date.',
   'gst.fil.err.cash_ledger_short': 'The GST cash ledger doesn’t hold enough under every head. Record the GST payments first.',
+  'gst.fil.err.reclaim_exceeds_reversed': 'This month reclaims more credit than earlier filed months reversed. Reduce or remove the reclaim, then try again.',
   'gst.fil.err.period_locked': 'The books are locked on the day the settlement posts.',
   'gst.fil.err.month_filed': 'The settlement’s day is in a filed month, so it can’t post there.',
   'gst.fil.err.year_not_open': 'That financial year isn’t open in the books.',
