@@ -1,5 +1,6 @@
 // RAD-164's settlement entry (ADR-010 §8, F30, F31), without a database: the lines a filed 3B's 6.1 books.
-import { roundMoney } from '@radcore/lib-common';
+import { dec, roundMoney } from '@radcore/lib-common';
+import { buildGstr3b } from '@radcore/lib-gst';
 import { describe, expect, it } from 'vitest';
 import { settlementLines, type Heads } from './gst-settlement.ts';
 
@@ -29,6 +30,17 @@ describe('settlementLines', () => {
     const t61 = { liability: nil, reverseCharge: nil, creditAvailable: nil, paid: paid({}), cash: nil, carried: nil };
     expect(shown(settlementLines({ t4: { a2: nil, a3: nil, b2: h('0', '40', '40'), d1: h('15', '0', '0') } as never, t61 } as never, nil, nil))).toEqual([
       'input_cgst - 40.00', 'input_sgst - 40.00', 'itc_reversed 80.00 -', 'input_igst 15.00 -', 'itc_reversed - 15.00']);
+  });
+
+  // e2e-2 on RAD-169: 25.00 CGST and SGST reversed with no credit is paid in cash, Dr ITC Reversed, Cr GST Cash Ledger,
+  // and Input GST, credited by the reversal and debited by the cash, nets to 0.
+  it('pays a reversal beyond the credit from the cash ledger, and the entry balances', () => {
+    const g = buildGstr3b([], [], { broughtForward: nil, reversed: h('0', '25', '25') });
+    const lines = settlementLines(g, nil, nil);
+    expect(shown(lines)).toEqual(['input_cgst 25.00 -', 'input_sgst 25.00 -', 'input_cgst - 25.00', 'input_sgst - 25.00', 'itc_reversed 50.00 -',
+      'gst_cash_ledger - 50.00']);
+    const side = (k: 'debit' | 'credit') => lines.reduce((s, l) => s.plus(dec(l[k] ?? '0')), dec('0')).toFixed(2);
+    expect(side('debit')).toBe(side('credit'));
   });
 
   it('pays interest and late fee from the cash ledger: Dr GST Interest, Dr GST Late Fee, and the cash grows by both', () => {

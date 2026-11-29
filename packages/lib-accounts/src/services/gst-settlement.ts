@@ -5,7 +5,7 @@
 //   locks: markFiling's (the filed-month row FOR UPDATE, so payments wait) → the filing row → the journal's series
 import { accountsTx, gstAdjustments, gstFilings, gstPayments, journalEntries } from '@radcore/db/accounts';
 import { dec, roundMoney, type Decimal, type Money } from '@radcore/lib-common';
-import { gstr3bOf, timeBarredCredit } from '@radcore/lib-gst';
+import { gstr3bOf, shortfall, timeBarredCredit } from '@radcore/lib-gst';
 import { AppError, holdSeries, type Ctx } from '@radcore/lib-platform';
 import { and, eq, isNull, lte, sum } from 'drizzle-orm';
 import { JOURNAL_SERIES, postEntry, reverseEntry, type JournalLine } from './journal.ts';
@@ -46,6 +46,9 @@ export function settlementLines(g: Pick<Gstr3b, 't4' | 't61'>, interest: Heads, 
   for (const h of HEADS) add(`input_${h}`, 'debit', dec(rcmCredit[h]));
   add('rcm_credit_pending', 'credit', total(rcmCredit));
   for (const h of HEADS) add(`input_${h}`, 'credit', dec(used[h]));
+  // Credit short under a head (reversals beyond it) is paid back in cash: Dr Input GST, inside 6.1's cash.
+  const short = shortfall(t.creditAvailable as Heads);
+  for (const h of HEADS) add(`input_${h}`, 'debit', dec(short[h]));
   // The month's 4(B)(2) reversals and 4(D)(1) reclaims (ADR-010 §6): credit moved to ITC Reversed, or back from it.
   for (const h of HEADS) add(`input_${h}`, 'credit', dec(g.t4.b2[h]));
   add('itc_reversed', 'debit', total(g.t4.b2 as Heads));

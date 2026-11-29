@@ -83,4 +83,14 @@ describe('buildGstr3b', () => {
     expect([g.t4.b2, g.t4.c, g.t4.d1, g.t61.creditAvailable]).toEqual([heads('0', '30', '0'), heads('0', '60', '90'), heads('0', '0', '5'),
       heads('0', '70', '105')]);
   });
+
+  // e2e-2 on RAD-169 (D-08's strict reading): a month whose 4(B)(2) of 25.00 CGST and SGST meets no credit owes it in
+  // cash, head by head, and carries nothing.
+  it('pays a reversal beyond the credit in cash, by head, and carries none', () => {
+    const g = buildGstr3b([], [], { broughtForward: nil, reversed: heads('0', '25', '25') });
+    expect([g.t61.creditAvailable, g.t61.cash, g.t61.carried]).toEqual([heads('0', '-25', '-25'), heads('0', '25', '25'), nil]);
+    // IGST credit never pays a CGST shortfall: it carries forward whole.
+    const mixed = buildGstr3b([], [], { broughtForward: heads('100', '0', '0'), reversed: heads('0', '25', '0') });
+    expect([mixed.t61.cash, mixed.t61.carried]).toEqual([heads('0', '25', '0'), heads('100', '0', '0')]);
+  });
 });
