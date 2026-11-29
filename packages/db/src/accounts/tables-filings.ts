@@ -78,7 +78,8 @@ export const gstPayments = radcoreTable('gst_payments', {
   check('ck_gst_payments_cin', sql`${t.cin} ~ '^[0-9]{14}[A-Z0-9]{4}$'`),
   check('ck_gst_payments_heads', sql`${t.amount} = ${t.igst} + ${t.cgst} + ${t.sgst} + ${t.cess} and ${t.amount} > 0`),
   uniqueIndex('ux_gst_payments_number').on(t.number),
-  uniqueIndex('ux_gst_payments_cpin').on(t.cpin),
+  // One live payment per CPIN: a cancelled one's CPIN may be recorded again, rightly this time (auditor-2 on #512).
+  uniqueIndex('ux_gst_payments_cpin').on(t.cpin).where(isNull(t.cancelledAt)),
   index('ix_gst_payments_account').on(t.accountId),
   index('ix_gst_payments_entry').on(t.postedEntryId),
   index('ix_gst_payments_page').on(t.businessDate, t.createdAt, t.id),

@@ -120,6 +120,10 @@ describe.skipIf(!adminUrl)('settling a filed 3B', { timeout: 60_000 }, () => {
       igst: '0', cgst: '100', sgst: '0', cess: '0' })));
     expect(await cancel(spare)).toBe('ok');
     expect(await cancel(spare)).toBe('not_posted');
+    // auditor-2 on #512: a cancelled payment's CPIN is recorded again, rightly this time; a live one's still isn't.
+    const again = () => code(run((ctx) => payGst(ctx, recordGstPayment.input.parse({ businessDate: '2025-11-18', cpin: d, cin: `${d}SBIN`, accountId,
+      igst: '0', cgst: '120', sgst: '0', cess: '0' }))));
+    expect([await again(), await again()]).toEqual(['ok', 'ux_gst_payments_cpin']);
     const mirrored = await run(async (ctx) => {
       const page = await journalPage(ctx, { limit: 100, filter: { from: '2025-11-19', to: '2025-11-19', kind: 'gst_payment' } });
       const e = page.items.find((x) => x.reversesEntryId !== null);

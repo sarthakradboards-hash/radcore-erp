@@ -1,5 +1,5 @@
 {
-  "id": "772c71a5-bf32-4648-b669-ecc85e0ac497",
+  "id": "ffe4e8e0-9b5c-4b1f-9fff-d9c31c077872",
   "prevId": "8c901aa0-7e8d-4265-8268-ebd8c9ef587b",
   "version": "7",
   "dialect": "postgresql",
@@ -25714,6 +25714,7 @@
             }
           ],
           "isUnique": true,
+          "where": "\"radcore\".\"gst_payments\".\"cancelled_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
