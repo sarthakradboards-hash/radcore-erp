@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { Form, SubmitButton, useFieldName } from '../../../../components/ui/form/form.tsx';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { BucketRefused, postToBucket } from '../../../../lib/files/post-to-bucket.ts';
@@ -29,7 +29,10 @@ type Problem = z.output<ImportContract['get']['output']>['problems'][number];
 /** The file: chosen and sent straight to the bucket. Choosing another drops the last one and its run at once, so
  * neither a check nor an import is ever of a file other than the one shown. */
 function ImportFile({ name, locked, onChosen }: { name: string; locked: boolean; onChosen: (name: string) => void }) {
+  // Tells the form this box shows fileId's problem; unnamed, the form says it "cannot save" (e2e on #536).
+  useFieldName('fileId');
   const inputId = useId();
+  const errorId = useId();
   const { control, setValue, formState: { errors, isSubmitting } } = useFormContext<Input>();
   const fileId = useWatch({ control, name: 'fileId' });
   const start = useApiMutation(importFiles.startUpload);
@@ -57,16 +60,21 @@ function ImportFile({ name, locked, onChosen }: { name: string; locked: boolean;
     }
   };
   const missing = errors.fileId?.message;
+  const blocked = state.busy || isSubmitting || locked;
   return (
     <div className="kit-field">
       <label htmlFor={inputId}>{t('books.vyapar.file')}</label>
       <p className="kit-hint">{fileId === '' ? t('books.vyapar.file.hint') : t('books.vyapar.file.uploaded', { name })}</p>
-      <input id={inputId} type="file" accept=".csv,.xlsx" disabled={state.busy || isSubmitting || locked}
-        // Emptied once read, so the same file, corrected and saved under its own name, can be chosen again.
-        onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f !== undefined) void add(f); }} />
+      {/* aria-disabled, not disabled, which would drop focus to the body mid-upload (e2e on #536). */}
+      <input id={inputId} type="file" accept=".csv,.xlsx" aria-disabled={blocked || undefined} aria-invalid={missing !== undefined}
+        aria-describedby={missing === undefined ? undefined : errorId} onClick={(e) => { if (blocked) e.preventDefault(); }}
+        // Emptied once read, so the same file, corrected and saved under its own name, can be chosen again. A file
+        // dropped on the box while blocked is ignored.
+        onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f !== undefined && !blocked) void add(f); }} />
       {state.busy ? <p role="status">{t('books.vyapar.file.uploading')}</p> : null}
       {state.problem === '' ? null : <p role="alert" className="kit-form-alert">{state.problem}</p>}
-      {missing === undefined || state.problem !== '' ? null : <p className="kit-field-error">{missing}</p>}
+      {/* Under an upload's own problem too, so a press of "Check the file" always answers. */}
+      {missing === undefined ? null : <p id={errorId} className="kit-field-error">{missing}</p>}
     </div>
   );
 }
