@@ -1,6 +1,7 @@
 // lib-gst's route contracts (ADR-001 §6, §7a): declared once, shared by the API and the web app. Like every contract
 // file it imports only zod and lib-common (D5), so the browser can load it.
 import { dateString, dec, defineContract, idString, listInput, listOf, moneyString, percentString, reason } from '@radcore/lib-common';
+import { exportContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
 const read = { readOnly: true, isolation: 'read committed' } as const;
@@ -166,3 +167,8 @@ export const listUnpaidCredit = defineContract({
   output: z.object({ items: z.array(z.object({ documentTable: z.enum(['purchase_bills', 'expenses']), documentId: idString(), number: z.string().nullable(),
     businessDate: dateString(), invoiceDate: dateString(), partyId: idString(), partyName: z.string(), unpaid: signed(), credit: signed(), days: z.number().int() })) }),
 });
+
+/** POST /gst/hsn-summary/exports (reports:read; ADR-009 §13): the HSN summary's rows, then its totals. */
+export const hsnSummaryExport = exportContract('gst.hsn-summary', 'reports:read',
+  z.object({ from: dateString(), to: dateString() }).refine((r) => r.from <= r.to, { error: 'The start date is after the end date', path: ['to'] }),
+  ['Part', 'HSN', 'UQC', 'Rate', 'Quantity', 'Taxable', 'IGST', 'CGST', 'SGST', 'Cess']);

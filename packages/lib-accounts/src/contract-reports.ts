@@ -124,13 +124,15 @@ const aged = {
   over90: moneyString(), notOnABill: signed(),
 };
 
+const ageingFilter = z.object({ side: z.enum(['receivable', 'payable']), on: dateString().optional() });
+
 /** GET /reports/ageing (reports:read): receivables (what customers owe, on Debtors) or payables (what's owed to
  * suppliers, on Creditors), a page of parties at a time by name, each with its open bills by days past due as at `on`
  * (today when left out, never before today: `ageing_in_past`), and the whole side's totals. Each bill is what's open on it
  * now; `on` only counts the days. */
 export const ageingContract = defineContract({
   method: 'GET', path: '/reports/ageing', auth: 'session', perm: 'reports:read', tx: snapshot,
-  input: listInput(z.object({ side: z.enum(['receivable', 'payable']), on: dateString().optional() })),
+  input: listInput(ageingFilter),
   output: listOf(z.object({ partyId: idString(), name: z.string(), ...aged })).extend({ on: dateString(), totals: z.object(aged) }),
   errors: ['ageing_in_past'],
 });
@@ -144,7 +146,7 @@ const earned = { sales: signed(), cost: cost(signed()), profit: cost(signed()) }
  * cancelled one netting to nothing with its reversal; and the range's totals. */
 export const profitByBillContract = defineContract({
   method: 'GET', path: '/reports/profit-by-bill', auth: 'session', perm: 'reports:read', tx: snapshot,
-  input: listInput(z.object(range).refine(ordered, RANGE_ERROR)),
+  input: listInput(dates),
   output: listOf(z.object({ source: z.object({ table: z.enum(['invoices', 'credit_notes']), id: idString() }), number: z.string().nullable(),
     businessDate: dateString(), partyId: idString().nullable(), partyName: z.string().nullable(), ...earned }))
     .extend({ totals: z.object(earned) }),
@@ -154,7 +156,7 @@ export const profitByBillContract = defineContract({
  * Debtors line, a page of customers at a time by name; and the range's totals. */
 export const profitByCustomerContract = defineContract({
   method: 'GET', path: '/reports/profit-by-customer', auth: 'session', perm: 'reports:read', tx: snapshot,
-  input: listInput(z.object(range).refine(ordered, RANGE_ERROR)),
+  input: listInput(dates),
   output: listOf(z.object({ partyId: idString(), name: z.string(), ...earned })).extend({ totals: z.object(earned) }),
 });
 
@@ -181,3 +183,14 @@ export const cashBookExport = exportContract('accounts.cash-book', 'reports:read
 /** POST /accounts/day-book/exports: each entry's lines, a row each, then the range's totals. */
 export const dayBookExport = exportContract('accounts.day-book', 'reports:read', dates,
   ['Date', 'Entry', 'Kind', 'Account', 'Party', 'Debit', 'Credit']);
+/** POST /accounts/ageing/exports: each party's balance by days past due, then the side's totals. */
+export const ageingExport = exportContract('accounts.ageing', 'reports:read', ageingFilter,
+  ['Party', 'Balance', 'Not due', '1-30 days', '31-60 days', '61-90 days', 'Over 90 days', 'Not on a bill']);
+// A bill's or a customer's cost and profit are costs (RAD-89): written as the mask without cost:read, as on the screen.
+const EARNED_COST = { Cost: 'cost', Profit: 'cost' } as const;
+/** POST /accounts/profit-by-bill/exports: each invoice and credit note's sales, cost and profit, then the totals. */
+export const profitByBillExport = exportContract('accounts.profit-by-bill', 'reports:read', dates,
+  ['Date', 'Document', 'Number', 'Customer', 'Sales', 'Cost', 'Profit'], EARNED_COST);
+/** POST /accounts/profit-by-customer/exports: each customer's, then the totals. */
+export const profitByCustomerExport = exportContract('accounts.profit-by-customer', 'reports:read', dates,
+  ['Customer', 'Sales', 'Cost', 'Profit'], EARNED_COST);
