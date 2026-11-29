@@ -1,0 +1,33 @@
+// RAD-164's settlement entry (ADR-010 §8, F30, F31), without a database: the lines a filed 3B's 6.1 books.
+import { roundMoney } from '@radcore/lib-common';
+import { describe, expect, it } from 'vitest';
+import { settlementLines, type Heads } from './gst-settlement.ts';
+
+const h = (igst: string, cgst: string, sgst: string): Heads => ({ igst: roundMoney(igst), cgst: roundMoney(cgst), sgst: roundMoney(sgst), cess: roundMoney('0') });
+const nil = h('0', '0', '0');
+const paid = (p: Partial<Record<'igst' | 'cgst' | 'sgst' | 'cess', Heads>>) => ({ igst: nil, cgst: nil, sgst: nil, cess: nil, ...p });
+const shown = (lines: ReturnType<typeof settlementLines>) => lines.map((l) => `${(l.account as { system: string }).system} ${l.debit ?? '-'} ${l.credit ?? '-'}`);
+
+describe('settlementLines', () => {
+  it('books F30: Dr Output 10,000.00 / 6,000.00 / 6,000.00, Cr Input 12,000.00 / 2,000.00 / 1,000.00, Cr GST Cash Ledger 7,000.00', () => {
+    const t61 = { liability: h('10000', '6000', '6000'), reverseCharge: nil, creditAvailable: h('12000', '2000', '1000'),
+      paid: paid({ igst: h('10000', '2000', '0'), cgst: h('0', '2000', '0'), sgst: h('0', '0', '1000') }), cash: h('0', '2000', '5000'), carried: nil };
+    expect(shown(settlementLines({ t4: { a2: nil, a3: nil } as never, t61 } as never, nil, nil))).toEqual([
+      'output_igst 10000.00 -', 'output_cgst 6000.00 -', 'output_sgst 6000.00 -', 'input_igst - 12000.00', 'input_cgst - 2000.00', 'input_sgst - 1000.00',
+      'gst_cash_ledger - 7000.00']);
+  });
+
+  // F31's settlement (RAD-153's piece, moved here): the RCM tax paid in cash, and its pending credit moved to Input GST.
+  it('books F31’s settlement: Dr RCM Payable 250.00 each, Cr GST Cash Ledger 500.00; Dr Input 250.00 each, Cr RCM Credit Pending 500.00', () => {
+    const t61 = { liability: nil, reverseCharge: h('0', '250', '250'), creditAvailable: h('0', '250', '250'), paid: paid({}), cash: h('0', '250', '250'),
+      carried: h('0', '250', '250') };
+    expect(shown(settlementLines({ t4: { a2: nil, a3: h('0', '250', '250') } as never, t61 } as never, nil, nil))).toEqual([
+      'rcm_cgst 250.00 -', 'rcm_sgst 250.00 -', 'input_cgst 250.00 -', 'input_sgst 250.00 -', 'rcm_credit_pending - 500.00', 'gst_cash_ledger - 500.00']);
+  });
+
+  it('pays interest and late fee from the cash ledger: Dr GST Interest, Dr GST Late Fee, and the cash grows by both', () => {
+    const t61 = { liability: nil, reverseCharge: nil, creditAvailable: nil, paid: paid({}), cash: nil, carried: nil };
+    expect(shown(settlementLines({ t4: { a2: nil, a3: nil } as never, t61 } as never, h('0', '30', '30'), h('0', '25', '25')))).toEqual([
+      'gst_interest 60.00 -', 'gst_late_fee 50.00 -', 'gst_cash_ledger - 110.00']);
+  });
+});
