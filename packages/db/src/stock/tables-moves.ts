@@ -4,7 +4,7 @@
 // guards (guard_posted_document, guard_document_line), attached in its migration.
 import { sql } from 'drizzle-orm';
 import { boolean, check, date, index, integer, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { journalEntries } from '../accounts/tables.ts';
+import { accounts, journalEntries } from '../accounts/tables.ts';
 import { boundedText, createdMoment, id, json, money, qty, radcoreTable } from '../columns.ts';
 import { batches, items, locations } from './tables.ts';
 
@@ -196,4 +196,22 @@ export const openingBalanceLines = radcoreTable('opening_balance_lines', {
   uniqueIndex('ux_opening_balance_lines_place').on(t.openingId, t.itemId, t.locationId),
   index('ix_opening_balance_lines_item').on(t.itemId),
   index('ix_opening_balance_lines_location').on(t.locationId),
+]);
+
+/** An account-balances line (step 4): one account's debit or credit as Vyapar closed it; Opening Balance Equity takes
+ * the document's difference when it posts. */
+export const openingBalanceAccounts = radcoreTable('opening_balance_accounts', {
+  id: id(),
+  openingId: uuid().notNull().references(() => openingBalances.id, { onDelete: 'cascade' }),
+  lineNo: integer().notNull(),
+  accountId: uuid().notNull().references(() => accounts.id, { onDelete: 'restrict' }),
+  debit: money().notNull(),
+  credit: money().notNull(),
+}, (t) => [
+  check('ck_opening_balance_accounts_line_no', sql`${t.lineNo} > 0`),
+  // One side only, above nothing.
+  check('ck_opening_balance_accounts_side', sql`(${t.debit} > 0) <> (${t.credit} > 0)`),
+  uniqueIndex('ux_opening_balance_accounts_line').on(t.openingId, t.lineNo),
+  uniqueIndex('ux_opening_balance_accounts_account').on(t.openingId, t.accountId),
+  index('ix_opening_balance_accounts_account').on(t.accountId),
 ]);

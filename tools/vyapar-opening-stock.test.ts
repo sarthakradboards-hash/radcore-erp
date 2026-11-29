@@ -11,6 +11,7 @@ import { openFinancialYear } from '@radcore/lib-accounts';
 import { addCategory, addItem, addPlace, openingApprovalSpec, openingBalanceById, openingBalanceLinesPage, vyaparOpeningStock } from '@radcore/lib-stock';
 import { decideApproval, defineImport, defineImportJob, Settings, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { checkBooks } from '@radcore/lib-service';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { freshDatabase } from './test-database.ts';
@@ -176,6 +177,11 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
     expect(await code(decide({ ...importer, permissions: ['migration:approve', 'cost:read'] }, second.request?.id ?? '', 'approve', second.request?.hash)))
       .toBe('own_request');
     expect(await code(decide(who('blind'), second.request?.id ?? '', 'approve', second.request?.hash))).toBe('cost_hidden');
+    // An item switched off since the import: its lines no longer fit, and nothing posts (auditor-2 on #553).
+    await q('update radcore.items i set active = false from p where i.id = $1', [id('pad')]);
+    expect(await code(decide(who('approver'), second.request?.id ?? '', 'approve', second.request?.hash))).toBe('opening_changed');
+    expect((await latest()).doc?.status).toBe('draft');
+    await q('update radcore.items i set active = true from p where i.id = $1', [id('pad')]);
 
     // Approved: posted as OB, dated the day before the cut-over, the stock at its agreed values in the OB batch.
     await decide(who('approver'), second.request?.id ?? '', 'approve', second.request?.hash);
@@ -202,5 +208,7 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
       { kind: 'opening', business_date: '2026-11-30', account: 'opening_equity', debit: '0.00', credit: '92100.00' },
       { kind: 'opening', business_date: '2026-11-30', account: 'stock', debit: '92100.00', credit: '0.00' }]);
     expect(await code(start(importer, await upload(HEADER), false))).toBe('opening_posted');
+    // And the books check finds nothing wrong: Stock in Hand by item and place agrees with the stock (auditor-2 on #553).
+    expect((await as(system, (ctx) => checkBooks(ctx, {}))).problems).toEqual([]);
   });
 });

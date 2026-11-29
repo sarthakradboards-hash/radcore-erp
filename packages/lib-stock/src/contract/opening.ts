@@ -16,11 +16,20 @@ export const OPENING_START_ERRORS = ['cut_over_not_set', 'opening_pending', 'ope
  * after the items. A commit makes an opening-balances document and asks for its approval; nothing posts until then. */
 export const vyaparOpeningStockContract = importContract('stock.vyapar-opening-stock', 'migration:write', OPENING_START_ERRORS);
 
+/** Step 4, account balances: POST /imports/accounts/vyapar-opening-balances and GET …/:id, after the opening stock. Cash,
+ * each bank, loans, capital and the GST credit brought forward by head, each account's debit or credit as Vyapar closed
+ * it; Opening Balance Equity takes the difference. Its document is the opening stock's kind of document, so it's
+ * lib-stock's code under the accounts path the screens agreed. */
+export const vyaparOpeningBalancesContract = importContract('accounts.vyapar-opening-balances', 'migration:write', OPENING_START_ERRORS);
+
 const kind = z.enum(['stock', 'balances']);
 const status = z.enum(['draft', 'posted', 'rejected']);
 const header = z.object({
   id: idString(), kind, status, number: z.string().nullable(), businessDate: dateString(), lines: z.number().int().nonnegative(),
-  totals: z.object({ value: cost(moneyString()) }),
+  // Opening stock's total value (a cost); account balances' debits, credits and what Opening Balance Equity takes (a
+  // credit above zero), each null on the other kind.
+  totals: z.object({ value: cost(moneyString()).nullable(), debit: moneyString().nullable(), credit: moneyString().nullable(),
+    equity: moneyString({ signed: true }).nullable() }),
   committedBy: principalOut, committedAt: momentString(), decidedBy: principalOut.nullable(), decidedAt: momentString().nullable(),
   reason: z.string().nullable(),
 });
@@ -48,6 +57,16 @@ export const listOpeningBalanceLines = defineContract({
     lineNo: z.number().int().positive(), itemId: idString(), sku: z.string(), itemName: z.string(), locationId: idString(),
     placeCode: z.string(), placeName: z.string(), qty: quantityString(), value: cost(moneyString()),
     units: z.array(z.object({ serialNo: z.string(), chassisNo: z.string().nullable() })),
+  })),
+});
+
+/** GET /opening-balances/:id/accounts (reports:read): an account-balances document's lines in file order, a page at a
+ * time, each with its account's code and name. */
+export const listOpeningBalanceAccounts = defineContract({
+  method: 'GET', path: '/opening-balances/:id/accounts', auth: 'session', perm: 'reports:read', tx: read,
+  input: listInput(z.object({})).extend({ id: idString() }),
+  output: listOf(z.object({
+    lineNo: z.number().int().positive(), accountId: idString(), code: z.string().nullable(), name: z.string(), debit: moneyString(), credit: moneyString(),
   })),
 });
 
