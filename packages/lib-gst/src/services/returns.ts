@@ -1,8 +1,8 @@
 // GSTR-1 (M5-04, RAD-154; ADR-010 §1, §3, §14): built from the month's lines in gst_outward_lines, never stored until it's
 // filed, and its settings, strict until the CA confirms them (D-08), so the settings screen edits them as they are.
 import { gstTx } from '@radcore/db/gst';
-import { vGstCreditCarried, vGstDocumentsIssued, vGstInvoiceAmendments, vGstInwardLines, vGstOutwardLines } from '@radcore/db/views';
-import { moneyString, roundMoney } from '@radcore/lib-common';
+import { vGstAdjustments, vGstCreditCarried, vGstDocumentsIssued, vGstInvoiceAmendments, vGstInwardLines, vGstOutwardLines } from '@radcore/db/views';
+import { dec, moneyString, roundMoney } from '@radcore/lib-common';
 import { defineSetting, type Ctx } from '@radcore/lib-platform';
 import { and, desc, eq, gte, inArray, lt } from 'drizzle-orm';
 import { z } from 'zod';
@@ -66,6 +66,12 @@ export async function gstr3bOf(ctx: Ctx, { month }: z.output<(typeof getGstr3b)[
   const [carried] = await gstTx(ctx).select().from(vGstCreditCarried).where(lt(vGstCreditCarried.month, `${month}-01`))
     .orderBy(desc(vGstCreditCarried.month)).limit(1);
   const head = (x: string | null | undefined) => roundMoney(x ?? '0');
+  const adjustments = await gstTx(ctx).select().from(vGstAdjustments).where(eq(vGstAdjustments.month, `${month}-01`));
+  const total = (kind: string) => {
+    const of = adjustments.filter((a) => a.kind === kind);
+    const by = (h: 'igst' | 'cgst' | 'sgst' | 'cess') => roundMoney(of.reduce((s, a) => s.plus(dec(a[h] ?? '0')), dec('0')));
+    return { igst: by('igst'), cgst: by('cgst'), sgst: by('sgst'), cess: by('cess') };
+  };
   return { month, ...buildGstr3b(outward as OutwardLine[], inward as InwardLine[], { broughtForward: { igst: head(carried?.igst), cgst: head(carried?.cgst),
-    sgst: head(carried?.sgst), cess: head(carried?.cess) } }) };
+    sgst: head(carried?.sgst), cess: head(carried?.cess) }, reversed: total('reversal'), reclaimed: total('reclaim') }) };
 }

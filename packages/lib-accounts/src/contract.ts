@@ -387,4 +387,5 @@ export * from './contract-bank.ts';
 export * from './contract-tds.ts';
 export * from './contract-filings.ts';
 export * from './contract-gst-payments.ts';
+export * from './contract-gst-adjustments.ts';
 export * from './contract-reports.ts';
