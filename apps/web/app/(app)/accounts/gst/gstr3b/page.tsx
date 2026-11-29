@@ -6,6 +6,7 @@ import { Suspense } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { Loaded } from '../../reports/report-frame.tsx';
 import { MonthForm, useReturnMonth } from '../return-month.tsx';
 import { Gstr3bTables } from './gstr3b-tables.tsx';
 
@@ -15,12 +16,7 @@ function Gstr3b() {
   return (
     <>
       <MonthForm month={month} />
-      {q.error !== null ? (
-        <div role="alert" className="kit-form-alert">
-          {t('error.title')}{' '}
-          <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      ) : q.data === undefined ? <p>{t('loading')}</p> : <Gstr3bTables r={q.data} />}
+      <Loaded q={q}>{(r) => <Gstr3bTables r={r} />}</Loaded>
     </>
   );
 }
