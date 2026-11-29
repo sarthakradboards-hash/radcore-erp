@@ -2,13 +2,14 @@
 // An account's ledger over two dates (RAD-169 on RAD-160's accountLedger; ADR-009 §13), under reports:read. The account
 // is picked from the chart (journal:read) and, with the dates, is in the address.
 import { dateString, financialYear, idString, indiaDate } from '@radcore/lib-common';
-import { accountLedgerContract, listAccounts } from '@radcore/lib-accounts/contract';
+import { accountLedgerExport, accountLedgerContract, listAccounts } from '@radcore/lib-accounts/contract';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { SelectField } from '../../../../../components/ui/form/fields.tsx';
 import { useApiList, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { LedgerView } from '../ledger-view.tsx';
+import { ExportButton } from '../export-button.tsx';
 import { accountName, DatesForm, ReportPage, useAskedDates } from '../report-frame.tsx';
 
 const asked = z.object({ accountId: z.string().min(1, t('reports.err.noAccount')).pipe(idString()), from: dateString(), to: dateString() })
@@ -33,7 +34,8 @@ function AccountLedger() {
           options={chart.data.items.map((a) => ({ value: a.id, label: accountName(a) }))} />
       </DatesForm>
       {dates.accountId === '' ? null
-        : <LedgerView caption={t('reports.ledger.caption', { name: chosen === undefined ? '' : accountName(chosen) })} list={list} />}
+        : <LedgerView caption={t('reports.ledger.caption', { name: chosen === undefined ? '' : accountName(chosen) })} list={list}
+          exporting={<ExportButton contract={accountLedgerExport} filter={dates} />} />}
     </>
   );
 }

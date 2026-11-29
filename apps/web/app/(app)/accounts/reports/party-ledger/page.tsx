@@ -2,13 +2,14 @@
 // A party's ledger over two dates (RAD-169 on RAD-160's partyLedger; ADR-009 §13), under reports:read: its lines on
 // every account. The party is picked by name (parties:read) and, with the dates, is in the address.
 import { dateString, financialYear, idString, indiaDate } from '@radcore/lib-common';
-import { getParty, listParties, partyLedgerContract } from '@radcore/lib-accounts/contract';
+import { partyLedgerExport, getParty, listParties, partyLedgerContract } from '@radcore/lib-accounts/contract';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { useApiList, useApiQuery, useApiSearch } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { PickedField } from '../../../sales/picked-field.tsx';
 import { LedgerView } from '../ledger-view.tsx';
+import { ExportButton } from '../export-button.tsx';
 import { DatesForm, ReportPage, useAskedDates } from '../report-frame.tsx';
 
 const asked = z.object({ partyId: z.string().min(1, t('reports.err.noParty')).pipe(idString()), from: dateString(), to: dateString() })
@@ -31,7 +32,8 @@ function PartyLedger() {
         <PickedField<{ id: string; name: string }> name="partyId" label={t('reports.ledger.party')} initial={party.data ?? null}
           useSearch={useParties} optionLabel={(p) => p.name} />
       </DatesForm>
-      {!picked ? null : <LedgerView caption={t('reports.ledger.caption', { name: party.data?.name ?? '' })} list={list} withAccount />}
+      {!picked ? null : <LedgerView caption={t('reports.ledger.caption', { name: party.data?.name ?? '' })} list={list} withAccount
+        exporting={<ExportButton contract={partyLedgerExport} filter={dates} />} />}
     </>
   );
 }
