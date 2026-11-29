@@ -1,14 +1,15 @@
 // GST paid into the portal's cash ledger (M5-07, RAD-164; ADR-010 §8), re-exported by ./contract: a challan paid from a
 // bank account, by head, posting Dr GST Cash Ledger, Cr the bank. Like every contract file it imports only zod and
 // lib-common (D5).
-import { dateString, dec, defineContract, idString, listInput, listOf, moneyString } from '@radcore/lib-common';
+import { dateString, dec, defineContract, idString, listInput, listOf, moneyString, reason } from '@radcore/lib-common';
+import { BANK_MATCHED_DB_ERROR } from './contract-bank.ts';
 import { z } from 'zod';
 
 const read = { readOnly: true, isolation: 'read committed' } as const;
 const write = { readOnly: false, isolation: 'read committed' } as const;
 const heads = { igst: moneyString(), cgst: moneyString(), sgst: moneyString(), cess: moneyString() };
 const gstPayment = z.object({ id: idString(), number: z.string(), businessDate: dateString(), cpin: z.string(), cin: z.string(),
-  accountId: idString(), ...heads, amount: moneyString() });
+  accountId: idString(), ...heads, amount: moneyString(), cancelled: z.boolean() });
 
 /** POST /gst/payments (payments:write): a challan paid, its CPIN and the CIN the bank gave for it, the day, the bank
  * account and the amount by head. Recorded once paid, so the CIN is known (auditor-2 on #493). */
@@ -29,4 +30,16 @@ export const recordGstPayment = defineContract({
 export const listGstPayments = defineContract({
   method: 'GET', path: '/gst/payments', auth: 'session', perm: 'payments:read', tx: read,
   input: listInput(z.object({})), output: listOf(gstPayment),
+});
+
+/** POST /gst/payments/:id/cancel (payments:write): a payment recorded wrongly, mirrored on the day given. Refused while a
+ * filed 3B's settlement has used its cash, so the GST Cash Ledger never goes below 0 by head (`cash_ledger_short`,
+ * ADR-010 §13), and while it's matched to a bank statement line (unmatch first). */
+export const cancelGstPayment = defineContract({
+  method: 'POST', path: '/gst/payments/:id/cancel', auth: 'session', perm: 'payments:write', tx: write,
+  input: z.object({ id: idString(), businessDate: dateString(), reason: reason() }),
+  output: z.object({}),
+  errors: ['not_posted', 'date_before_source', 'date_in_future', 'period_locked', 'month_filed', 'year_not_open', 'already_reversed', 'bank_matched',
+    'cash_ledger_short'],
+  dbErrors: BANK_MATCHED_DB_ERROR,
 });
