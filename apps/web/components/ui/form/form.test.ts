@@ -1,0 +1,21 @@
+import { createElement } from 'react';
+import { renderToString } from 'react-dom/server';
+import { expect, it } from 'vitest';
+import { z } from 'zod';
+import { SelectField } from './fields.tsx';
+import { Form } from './form.tsx';
+
+// A pick made in the server's HTML went back to the default when the form took over (e2e-playwright on #549).
+it('takes no pick, typing or press in the server’s HTML, which the form would write over', () => {
+  const controls = [
+    createElement(SelectField, { key: 'kind', name: 'kind', label: 'Kind', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] }),
+    createElement('button', { key: 'save', type: 'submit' }, 'Save'),
+  ];
+  const props = { schema: z.object({ kind: z.string() }), defaultValues: { kind: 'a' }, onSubmit: async () => {}, children: controls };
+  const html = renderToString(createElement(Form, props));
+  // Every control sits inside the one disabled fieldset: none before it, none after it.
+  const [before, rest = ''] = html.split(/<fieldset [^>]*disabled=""[^>]*>/);
+  const [inside, after] = rest.split('</fieldset>');
+  expect(inside).toMatch(/<select\b[\s\S]*<button\b/);
+  expect(`${before}${after}`).not.toMatch(/<(select|input|textarea|button)\b/);
+});
