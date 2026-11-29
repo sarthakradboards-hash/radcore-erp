@@ -39,6 +39,8 @@ export const COST_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.
   stock_transfer_lines: Object.freeze(['value']),
   stock_count_lines: Object.freeze(['value']),
   stock_adjustment_lines: Object.freeze(['value']),
+  // The agreed value opening stock comes in at (RAD-162, ADR-009 §14; CA-27).
+  opening_balance_lines: Object.freeze(['value']),
   // What a challan's inputs went at, and a receipt's inputs used and lost (RAD-142, ADR-008 §11). The job worker's
   // charge isn't a cost: it's the document's own figure, which operations sees (RC-164).
   job_work_challan_lines: Object.freeze(['value']),

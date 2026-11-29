@@ -6,10 +6,10 @@
 // default price list, which goes through the prices approval as any draft does: the import never puts a price in
 // force. The column names are this file's own layout; the masked samples (Gate 0) say whether a real export needs
 // another spelling.
-// shortcut: the GST rate is checked as at today; check it as at the cut-over date once accounts.cut_over_date lands
-// (RAD-162's opening stock step).
+// The GST rate is checked as at the day before the cut-over, the opening balances' date, or today before it's set.
 import { priceLists, salesTx } from '@radcore/db/sales';
-import { dec, indiaDate, skuString, unitPriceString } from '@radcore/lib-common';
+import { CUT_OVER_DATE } from '@radcore/lib-accounts';
+import { addDays, dec, indiaDate, skuString, unitPriceString } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
 import { amountCell, AppError, importOf, type Ctx, type ImportRow, type RowError } from '@radcore/lib-platform';
 import { checkSheetItems, writeSheetItems, type SheetItem } from '@radcore/lib-stock';
@@ -57,7 +57,8 @@ async function defaultList(ctx: Ctx): Promise<string | null> {
  * and a sale price only with a default price list to put it in. */
 async function check(ctx: Ctx, rows: readonly ImportRow<ItemRow>[]): Promise<RowError[]> {
   const problems = await checkSheetItems(ctx, rows.map(sheetItem));
-  const today = indiaDate(new Date());
+  const cutOver = ctx.settings.get(CUT_OVER_DATE);
+  const today = cutOver === null ? indiaDate(new Date()) : addDays(cutOver, -1);
   const rates = new Map<string, string | null>();
   for (const hsn of new Set(rows.map((r) => r.value['HSN']))) {
     rates.set(hsn, await gstRateFor(ctx, hsn, today).then((r) => r.rate, (e: unknown) => {
@@ -70,7 +71,7 @@ async function check(ctx: Ctx, rows: readonly ImportRow<ItemRow>[]): Promise<Row
     if (v['Chassis'] && !v['Serialised']) problems.push({ row, column: 'Chassis', message: 'Only a serialised item can have a chassis number' });
     const rate = rates.get(v['HSN']) ?? null;
     if (rate === null) {
-      problems.push({ row, column: 'HSN', message: `No GST rate covers HSN ${v['HSN']} today: add it on the GST rates screen first` });
+      problems.push({ row, column: 'HSN', message: `No GST rate covers HSN ${v['HSN']} on ${today}: add it on the GST rates screen first` });
     } else if (!dec(rate).eq(dec(v['GST Rate']))) {
       problems.push({ row, column: 'GST Rate', message: `RadCore’s GST rate for HSN ${v['HSN']} is ${dec(rate).toString()}%, not ${v['GST Rate']}%` });
     }

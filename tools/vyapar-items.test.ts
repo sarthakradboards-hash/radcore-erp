@@ -54,6 +54,8 @@ describe.skipIf(!adminUrl)('the Vyapar items step', { timeout: 120_000 }, () => 
     const { id } = await as(system, (ctx) => addList(ctx, { name: 'Made-up retail', taxInclusive: true }));
     own.list = id;
     await q(`insert into radcore.settings (key, value) select 'sales.default_price_list', to_json($1::text) from p`, [id]);
+    // The cut-over on 1 Dec: rates are checked as at the day before, the opening balances' date.
+    await q(`insert into radcore.settings (key, value) select 'accounts.cut_over_date', to_json('2026-12-01'::text) from p`);
   }, 120_000);
   afterAll(async () => {
     await own.pool?.end();
@@ -134,7 +136,7 @@ describe.skipIf(!adminUrl)('the Vyapar items step', { timeout: 120_000 }, () => 
       { row: 5, column: 'SKU', message: 'This SKU is on another row' },
       { row: 6, column: 'Chassis', message: 'Only a serialised item can have a chassis number' },
       { row: 7, column: 'GST Rate', message: 'RadCore’s GST rate for HSN 9991 is 18%, not 12%' },
-      { row: 8, column: 'HSN', message: 'No GST rate covers HSN 1234 today: add it on the GST rates screen first' },
+      { row: 8, column: 'HSN', message: 'No GST rate covers HSN 1234 on 2026-11-30: add it on the GST rates screen first' },
       { row: 9, column: 'Purchase Price', message: 'Setting a purchase price needs cost:read: leave it blank, or ask someone who can see costs' },
       { row: 10, column: 'Barcode', message: 'An item already has this barcode' },
     ]);

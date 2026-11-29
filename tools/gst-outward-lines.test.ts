@@ -2,8 +2,11 @@
 // supply kind (a 0% rate is nil-rated, never a sale at 0%), frozen on the invoice line at posting, and gst_outward_lines,
 // every posted invoice and credit-note line with its document's frozen buyer and dates. Each test makes its own item.
 import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { moneyString, percentString, quantityString } from '@radcore/lib-common';
-import { gstr1Of, hsnSummaryReport, putGstRate } from '@radcore/lib-gst';
+import { gstReportExports, gstr1Of, hsnSummaryReport, putGstRate } from '@radcore/lib-gst';
 import { setGstRate } from '@radcore/lib-gst/contract';
 import { AppError, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -180,6 +183,18 @@ describe.skipIf(!url || !superUrl)('what GSTR-1 reads', { timeout: 60_000 }, () 
     const hsn = await run((ctx) => hsnSummaryReport({ ...ctx, settings: new Settings([{ key: 'gst.hsn_digits', value: '8' }]) }, { from: DATE, to: DATE }));
     expect(hsn.rows.filter((r) => r.hsn === nilHsn || r.hsn === taxedHsn).map((r) => [r.part, r.hsn === nilHsn ? 'nil' : 'taxed', r.qty, r.taxable, r.cgst])
       .toSorted()).toEqual([['b2c', 'nil', '1', '80000.00', '0.00'], ['b2c', 'taxed', '1', '80000.00', '2000.00']]);
+    // Its export writes the rate and quantity as the screen shows them, 5 and 1, not their columns' places (auditor-2 on #547).
+    const dir = await mkdtemp(join(tmpdir(), 'hsn-'));
+    try {
+      const path = join(dir, 'hsn.csv');
+      await run((ctx) => gstReportExports[0]?.write({ ...ctx, settings: new Settings([{ key: 'gst.hsn_digits', value: '8' }]) }, { from: DATE, to: DATE },
+        path, 1000) ?? Promise.reject(new Error('no export')));
+      const lines = (await readFile(path, 'utf8')).replace(/^﻿/, '').trimEnd().split('\n');
+      expect(lines.filter((l) => l.includes(`,${taxedHsn ?? '-'},`) || l.includes(`,${nilHsn ?? '-'},`)).map((l) => l.split(',').slice(3, 6)).toSorted())
+        .toEqual([['0', '1', '80000.00'], ['5', '1', '80000.00']]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
     // A day with none of them: neither code.
     expect((await run((ctx) => hsnSummaryReport(ctx, { from: '2026-11-14', to: '2026-11-14' }))).rows.some((r) => r.hsn.startsWith(taxedHsn ?? '-'))).toBe(false);
   });

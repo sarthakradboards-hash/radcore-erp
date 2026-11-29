@@ -222,3 +222,4 @@ export const getOnHand = defineContract({
 export * from './contract/job-work.ts';
 export * from './contract/moves.ts';
 export * from './contract/reads.ts';
+export * from './contract/opening.ts';
