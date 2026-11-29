@@ -144,7 +144,8 @@ export const updateParty = defineContract({
 });
 
 /** PUT /parties/:id/credit (parties:manage): the party's credit days and limit, null for none, with the person's
- * reason. The only way to set them (M2-11). */
+ * reason. The only way to change them (M2-11); the Vyapar parties import (migration:write, ADR-009 §14) sets a new
+ * party's first terms, until accounts.opening_closed_on closes it. */
 export const setPartyCredit = defineContract({
   method: 'PUT', path: '/parties/:id/credit', auth: 'session', perm: 'parties:manage', tx: write,
   input: z.object({ id: idString(), creditDays: z.number().int().min(0).max(365).nullable(), creditLimit: moneyString().nullable(),
