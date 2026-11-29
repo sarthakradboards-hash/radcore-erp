@@ -71,9 +71,9 @@ export function Loaded<T>({ q, children }: {
 
 type Col = { label: string; numeric?: boolean };
 
-/** `foot` is the totals row, the server's own figures. */
+/** `foot` is the totals row, the server's own figures, where the table has one. */
 export function ReportTable({ caption, cols, rows, foot }: {
-  caption: string; cols: readonly Col[]; rows: readonly { key: string; cells: ReactNode[] }[]; foot: ReactNode[];
+  caption: string; cols: readonly Col[]; rows: readonly { key: string; cells: ReactNode[] }[]; foot?: ReactNode[];
 }) {
   const id = useId();
   const line = (cells: ReactNode[]) => cells.map((c, i) => (i === 0 ? <th key={i} scope="row">{c}</th>
@@ -90,7 +90,7 @@ export function ReportTable({ caption, cols, rows, foot }: {
             {rows.length === 0 ? <tr><td colSpan={cols.length}>{t('reports.none')}</td></tr>
               : rows.map((r) => <tr key={r.key}>{line(r.cells)}</tr>)}
           </tbody>
-          <tfoot><tr>{line(foot)}</tr></tfoot>
+          {foot === undefined ? null : <tfoot><tr>{line(foot)}</tr></tfoot>}
         </table>
       </div>
     </div>

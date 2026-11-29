@@ -8,7 +8,9 @@ import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { Loaded } from '../../reports/report-frame.tsx';
 import { MonthForm, useReturnMonth } from '../return-month.tsx';
+import { Adjustments } from './adjustments.tsx';
 import { Gstr3bTables } from './gstr3b-tables.tsx';
+import { UnpaidCredit } from './unpaid-credit.tsx';
 
 function Gstr3b() {
   const month = useReturnMonth();
@@ -17,6 +19,8 @@ function Gstr3b() {
     <>
       <MonthForm month={month} />
       <Loaded q={q}>{(r) => <Gstr3bTables r={r} />}</Loaded>
+      {/* A new month drops what was typed for the last one. */}
+      <Adjustments key={month} month={month} />
     </>
   );
 }
@@ -30,11 +34,11 @@ export default function Gstr3bPage() {
       <p>{t('gst.r3b.notYet')}</p>
       <ul>
         <li>{t('gst.r3b.notYet.forward')}</li>
-        <li>{t('gst.r3b.notYet.adjust')}</li>
         <li>{t('gst.r3b.notYet.composition')}</li>
         <li>{t('gst.r3b.notYet.interest')}</li>
       </ul>
       <Suspense fallback={<p>{t('loading')}</p>}><Gstr3b /></Suspense>
+      <UnpaidCredit />
     </>
   );
 }

@@ -6,6 +6,7 @@ it('links the sales documents the app has a page for, and leaves the rest as pla
   expect(documentHref('credit_notes', 'abc')).toBe('/sales/credit-notes/abc');
   expect(documentHref('delivery_returns', 'abc')).toBe('/sales/delivery-returns/abc');
   expect(documentHref('purchase_bills', 'abc')).toBe('/purchases/bills/abc');
+  expect(documentHref('expenses', 'abc')).toBe('/accounts/expenses/abc');
   expect(documentHref('payments', 'abc')).toBeNull();
   expect(documentHref('constructor', 'abc')).toBeNull();
 });
