@@ -3,10 +3,8 @@ import { expect, it } from 'vitest';
 import { DECIDE_MESSAGES, mayApprove, openingStatus, unitsText } from './opening-values.ts';
 
 it('words every refusal a decision declares, bar the one whose own words name the line', () => {
-  for (const code of openingBalancesApproval.decide.errors ?? []) {
-    if (code === 'opening_changed') expect(DECIDE_MESSAGES[code]).toBeUndefined();
-    else expect(DECIDE_MESSAGES[code], code).toBeTruthy();
-  }
+  const unworded = (openingBalancesApproval.decide.errors ?? []).filter((code) => DECIDE_MESSAGES[code] === undefined);
+  expect(unworded).toEqual(['opening_changed']);
 });
 
 it('offers Approve only for a current, pending request whose lines and values are on screen', () => {
