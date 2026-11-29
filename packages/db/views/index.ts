@@ -5,6 +5,7 @@ export { vDeliveryLeft } from './delivery-left.ts';
 export { vDocumentPaid } from './document-paid.ts';
 export { vGstDocumentsIssued } from './gst-documents-issued.ts';
 export { vGstInvoiceAmendments } from './gst-invoice-amendments.ts';
+export { vGstCompany } from './gst-company.ts';
 export { vGstCreditCarried } from './gst-credit-carried.ts';
 export { vGstInwardLines } from './gst-inward-lines.ts';
 export { vGstOutwardLines } from './gst-outward-lines.ts';
