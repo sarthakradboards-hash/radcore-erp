@@ -56,8 +56,24 @@ const defaultArray = (file: string): ts.ArrayLiteralExpression => {
   return e;
 };
 // The spreads a route file may hold (ADR-001 §8b): defineApproval mounts one approval kind's three routes (list, show
-// and decide), after its contracts; defineImport one import step's two (start and run), the step its only argument.
-const SPREADS: Readonly<Record<string, { routes: number; from: number }>> = { defineApproval: { routes: 3, from: 1 }, defineImport: { routes: 2, from: 0 } };
+// and decide), after its contracts; defineImport one import step's two (start and run), the step its only argument;
+// defineExport one start route for each export in its list, a const array its module declares (`routes` 'list').
+const SPREADS: Readonly<Record<string, { routes: number | 'list'; from: number }>> = {
+  defineApproval: { routes: 3, from: 1 }, defineImport: { routes: 2, from: 0 }, defineExport: { routes: 'list', from: 0 },
+};
+/** How many routes a spread call mounts: its fixed count, or the length of the array its list argument is declared as. */
+function spreadRoutes(call: ts.CallExpression): number | undefined {
+  const spread = SPREADS[call.expression.getText()];
+  if (spread === undefined) return undefined;
+  if (spread.routes !== 'list') return spread.routes;
+  const arg = call.arguments[0];
+  let s = arg === undefined ? undefined : checker.getSymbolAtLocation(arg);
+  if (s !== undefined && s.flags & ts.SymbolFlags.Alias) s = checker.getAliasedSymbol(s);
+  const d = s?.declarations?.[0];
+  const list = d !== undefined && ts.isVariableDeclaration(d) ? d.initializer : arg;
+  if (list === undefined || !ts.isArrayLiteralExpression(list)) throw new Error(`${call.getText()}: its list isn't a declared array`);
+  return list.elements.length;
+}
 /** The arguments that name a route's own code: past the contract, or every one of a defineImport's. */
 const ownArgs = (call: ts.CallExpression) => call.arguments.slice(SPREADS[call.expression.getText()]?.from ?? 1);
 
@@ -80,9 +96,10 @@ function entriesOf(list: string, built: Readonly<Record<string, number>>): strin
         const call = ts.isSpreadElement(entry) ? entry.expression : entry;
         if (!ts.isCallExpression(call)) throw new Error(`${file}: an entry isn't a define call`);
         const spread = SPREADS[call.expression.getText()];
+        const routes = spreadRoutes(call);
         if (!ts.isSpreadElement(entry)) out.push(filesOf(call));
-        else if (spread !== undefined) for (let n = 0; n < spread.routes; n += 1) out.push(filesOf(call, spread.from));
-        else throw new Error(`${file}: a spread entry isn't defineApproval's or defineImport's`);
+        else if (spread !== undefined && routes !== undefined) for (let n = 0; n < routes; n += 1) out.push(filesOf(call, spread.from));
+        else throw new Error(`${file}: a spread entry isn't defineApproval's, defineImport's or defineExport's`);
       }
     } else if (ts.isCallExpression(target)) {
       out.push(filesOf(target, 0));
@@ -143,7 +160,7 @@ function routeCalls(built: Readonly<Record<string, number>>): (ts.CallExpression
       return defaultArray(file).elements.flatMap((entry) => {
         const call = ts.isSpreadElement(entry) ? entry.expression : entry;
         if (!ts.isCallExpression(call)) return [null];
-        return ts.isSpreadElement(entry) ? Array.from({ length: SPREADS[call.expression.getText()]?.routes ?? 0 }, () => call) : [call];
+        return ts.isSpreadElement(entry) ? Array.from({ length: spreadRoutes(call) ?? 0 }, () => call) : [call];
       });
     }
     if (ts.isCallExpression(target)) return [target];

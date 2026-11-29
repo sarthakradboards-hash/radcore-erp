@@ -6,7 +6,7 @@ import {
   askToUndoFiling, depositTds, cancelGstPaymentNow, gstPaymentsPage, payGst, addAdjustment, gstAdjustmentsOf, removeAdjustment, filingsPage, filingUndoSpec, markFiling, putTdsRate, setTdsTerms, tdsDeductionsPage, tdsTermsOf, tdsRatesPage, tdsSectionsList,
   addAccount, addExpenseCategory, changeExpenseCategory, expenseCategoriesList, partyStatement, remindersPage, reverseJournalEntry, setCompanyProfile, setCreditTerms, toCollectPage, listMoneyAccountsNow,
   accountLedger, ageing, askToUnlock, cashBook, profitByBill, profitByCustomer, balanceSheet, dayBook, moveLockForward, partyLedger, periodState, periodUnlockSpec, profitAndLoss, trialBalanceReport, cancelTransfer, recordTransfer, transferById, transfersPage,
-  vyaparParties, importStatement, bookCharge, bookLinesPage, matchCandidates, matchLines, reconciliation, unmatch, statementFormatOf, statementImportById, statementImportsPage, statementLinesPage, undoStatementImport,
+  vyaparParties, reportExports, importStatement, bookCharge, bookLinesPage, matchCandidates, matchLines, reconciliation, unmatch, statementFormatOf, statementImportById, statementImportsPage, statementLinesPage, undoStatementImport,
 } from '@radcore/lib-accounts';
 import {
   allocatePaymentContract, applyCreditContract, cancelPaymentContract, cashLimitApproval, getPaymentContract, listPaymentsContract, reverseAllocationContract,
@@ -20,7 +20,7 @@ import {
   undoStatementImportContract,
   cancelTransferContract, getTransferContract, listTransfersContract, recordTransferContract,
 } from '@radcore/lib-accounts/contract';
-import { defineApproval, defineImport, defineRoute } from '@radcore/lib-platform';
+import { defineApproval, defineExport, defineImport, defineRoute } from '@radcore/lib-platform';
 import { remindWithLink } from '@radcore/lib-sales';
 import { closeYearChecked } from '@radcore/lib-service';
 
@@ -117,6 +117,8 @@ export default [
   defineRoute(profitByBillContract, profitByBill),
   defineRoute(profitByCustomerContract, profitByCustomer),
   defineRoute(ageingContract, ageing),
+  // Each report's export (ADR-009 §13): its start route; the worker's export job writes the file.
+  ...defineExport(reportExports),
   // Moving from Vyapar (RAD-162): step 1, the parties.
   ...defineImport(vyaparParties),
 ];
