@@ -3,7 +3,6 @@
 // then the transfer's own row, then the series, the journal's first, then `accounts.transfer`.
 //   record: both money accounts, not the same -> draft row -> entry `transfer` (Dr to, Cr from) -> number -> posted
 //   cancel: the period, the row FOR UPDATE -> the entry mirrored, dated that day -> cancelled
-// shortcut: M5-13 adds the `bank_matched` refusal to the cancel once statement lines can be matched.
 import { accounts, accountsTx, after, transfers } from '@radcore/db/accounts';
 import { dec, indiaDate, roundMoney } from '@radcore/lib-common';
 import { AppError, decodeCursor, defineSeries, encodeCursor, isoMoment, momentKey, nextNumber, principalId, type Ctx } from '@radcore/lib-platform';

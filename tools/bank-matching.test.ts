@@ -5,8 +5,8 @@
 // cancel holding the document. Each test has its own bank account and its own statement lines, written as rows.
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  AUTO_MATCH_BATCH, autoMatch, autoMatchBatch, bookCharge, bookLinesPage, cancelPayment, matchCandidates, matchLines, openFinancialYear,
-  reconciliation, recordPayment, statementImportsPage, statementLinesPage, undoStatementImport,
+  AUTO_MATCH_BATCH, autoMatch, autoMatchBatch, bookCharge, bookLinesPage, cancelPayment, cancelTransfer, matchCandidates, matchLines, openFinancialYear,
+  reconciliation, recordPayment, recordTransfer, statementImportsPage, statementLinesPage, undoStatementImport,
   unmatch,
 } from '@radcore/lib-accounts';
 import { moneyString } from '@radcore/lib-common';
@@ -119,6 +119,18 @@ describe.skipIf(!url || !superUrl)('bank matching', { timeout: 60_000 }, () => {
     const again = await receipt(s.bank, who, '250.00');
     expect((await run((ctx) => matchCandidates(ctx, { id: s.lines[0] ?? '' }))).candidates.map((c) => c.journalLineId)).toEqual([again.line]);
     expect(await code(run((ctx) => matchLines(ctx, { statementLineIds: s.lines, journalLineIds: [first.line] })))).toBe('entry_reversed');
+  });
+
+  it('names each candidate’s document by its own number, and refuses a matched transfer’s cancel until it’s unmatched', async () => {
+    const s = await statement([['in', '900.00', 'CASH DEPOSIT', '']]);
+    const cash = (await su.query<{ id: string }>("select id from radcore.accounts where system_key = 'cash'")).rows[0]?.id ?? '';
+    const moved = await run((ctx) => recordTransfer(ctx, { fromAccountId: cash, toAccountId: s.bank, amount: m('900.00'), businessDate: DAY }));
+    const [only] = (await run((ctx) => matchCandidates(ctx, { id: s.lines[0] ?? '' }))).candidates;
+    expect(only?.source).toEqual({ table: 'transfers', id: moved.id, number: moved.number });
+    const { id: matchId } = await run((ctx) => matchLines(ctx, { statementLineIds: s.lines, journalLineIds: [only?.journalLineId ?? ''] }));
+    expect(await code(run((ctx) => cancelTransfer(ctx, { id: moved.id, businessDate: DAY, reason: 'Wrong account' })))).toBe('bank_matched');
+    await run((ctx) => unmatch(ctx, { id: matchId, reason: 'Wrong account' }));
+    expect(await code(run((ctx) => cancelTransfer(ctx, { id: moved.id, businessDate: DAY, reason: 'Wrong account' })))).toBe('ok');
   });
 
   it('books a bank charge or interest from its line, matched, and unmatching reverses it (ADR-009 §12, RC-210)', async () => {
