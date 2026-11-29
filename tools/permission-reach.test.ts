@@ -55,11 +55,14 @@ const defaultArray = (file: string): ts.ArrayLiteralExpression => {
   if (e === undefined || !ts.isArrayLiteralExpression(e)) throw new Error(`${file}: its default export isn't an array of define calls`);
   return e;
 };
-// defineApproval mounts one approval kind's three routes (ADR-001 §8b): list, show and decide.
-const APPROVAL_ROUTES = 3;
+// The spreads a route file may hold (ADR-001 §8b): defineApproval mounts one approval kind's three routes (list, show
+// and decide), after its contracts; defineImport one import step's two (start and run), the step its only argument.
+const SPREADS: Readonly<Record<string, { routes: number; from: number }>> = { defineApproval: { routes: 3, from: 1 }, defineImport: { routes: 2, from: 0 } };
+/** The arguments that name a route's own code: past the contract, or every one of a defineImport's. */
+const ownArgs = (call: ts.CallExpression) => call.arguments.slice(SPREADS[call.expression.getText()]?.from ?? 1);
 
 /** For one list (apiRoutes' or workerJobs' array), each entry's files, in order. A spread of a route or job file opens
- * to its calls, a spread `...defineApproval(contracts, spec)` in it to its three routes; a call made at start (`passwordResetEmailJob(start)`) is its builder's files; a spread of what start-up
+ * to its calls, a spread `...defineApproval(contracts, spec)` in it to its three routes and `...defineImport(step)` to its two; a call made at start (`passwordResetEmailJob(start)`) is its builder's files; a spread of what start-up
  * built (`...auth.routes`) is the file declaring it, once for each entry of its runtime list, whose size `built` names
  * by the spread's own text. */
 function entriesOf(list: string, built: Readonly<Record<string, number>>): string[][] {
@@ -76,9 +79,10 @@ function entriesOf(list: string, built: Readonly<Record<string, number>>): strin
       for (const entry of defaultArray(file).elements) {
         const call = ts.isSpreadElement(entry) ? entry.expression : entry;
         if (!ts.isCallExpression(call)) throw new Error(`${file}: an entry isn't a define call`);
+        const spread = SPREADS[call.expression.getText()];
         if (!ts.isSpreadElement(entry)) out.push(filesOf(call));
-        else if (call.expression.getText() === 'defineApproval') for (let n = 0; n < APPROVAL_ROUTES; n += 1) out.push(filesOf(call));
-        else throw new Error(`${file}: a spread entry isn't defineApproval's`);
+        else if (spread !== undefined) for (let n = 0; n < spread.routes; n += 1) out.push(filesOf(call, spread.from));
+        else throw new Error(`${file}: a spread entry isn't defineApproval's or defineImport's`);
       }
     } else if (ts.isCallExpression(target)) {
       out.push(filesOf(target, 0));
@@ -125,7 +129,7 @@ function engineCalls(start: ts.Node, out = new Set<string>(), seen = new Set<ts.
   visit(start);
   return out;
 }
-/** Each api route's define call (a defineApproval spread is its three routes), in mounting order; null where start-up built it. */
+/** Each api route's define call (a defineApproval spread is its three routes, a defineImport its two), in mounting order; null where start-up built it. */
 function routeCalls(built: Readonly<Record<string, number>>): (ts.CallExpression | null)[] {
   const fn = program.getSourceFile(LISTS.api)?.statements.find(ts.isVariableStatement)?.declarationList.declarations[0]?.initializer;
   let body: ts.Node | undefined = fn !== undefined && ts.isArrowFunction(fn) ? fn.body : undefined;
@@ -139,7 +143,7 @@ function routeCalls(built: Readonly<Record<string, number>>): (ts.CallExpression
       return defaultArray(file).elements.flatMap((entry) => {
         const call = ts.isSpreadElement(entry) ? entry.expression : entry;
         if (!ts.isCallExpression(call)) return [null];
-        return ts.isSpreadElement(entry) ? Array.from({ length: APPROVAL_ROUTES }, () => call) : [call];
+        return ts.isSpreadElement(entry) ? Array.from({ length: SPREADS[call.expression.getText()]?.routes ?? 0 }, () => call) : [call];
       });
     }
     if (ts.isCallExpression(target)) return [target];
@@ -149,7 +153,7 @@ function routeCalls(built: Readonly<Record<string, number>>): (ts.CallExpression
 /** What a route's service and the rest of its define call reach: its handler, its `before`, an approval's spec. */
 const postingOf = (call: ts.CallExpression | null) => {
   const out = new Set<string>();
-  for (const arg of call?.arguments.slice(1) ?? []) {
+  for (const arg of call === null ? [] : ownArgs(call)) {
     const s = ts.isIdentifier(arg) ? checker.getSymbolAtLocation(arg) : undefined;
     const d = s !== undefined && s.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(s).declarations?.[0] : s?.declarations?.[0];
     engineCalls(d ?? arg, out);

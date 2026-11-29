@@ -22,11 +22,6 @@ type Found = { file: string; line: number; code: string | null; text: string };
 /** Codes no mounted route can reach yet, each with why. The route that first reaches one declares it, and leaves here. */
 // transfer_same_location left with RAD-141's POST /stock/transfers, which declares it.
 const NOT_YET_REACHED: Readonly<Record<string, string>> = {
-  // RAD-162 PR 1's import engine: every step's importContract declares both, and the first step mounted (PR 2's
-  // parties) takes them from here.
-  import_not_dry_run: 'no import step is mounted yet (RAD-162 PR 2)',
-  import_step_order: 'no import step is mounted yet (RAD-162 PR 2)',
-  import_committed: 'no import step is mounted yet (RAD-162 PR 2)',
 };
 
 /** Every AppError code a source file raises: `code` null for one computed from something other than `<x>.code`. */
