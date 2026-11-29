@@ -146,3 +146,13 @@ export const getGstr3b = defineContract({
     t61: z.object({ liability: heads, reverseCharge: heads, creditAvailable: heads, paid: byHead, cash: heads, carried: heads }),
   }),
 });
+
+/** GET /gst/returns/gstr3b/unpaid (gst:returns): bills and expenses whose input credit was claimed and that are still
+ * unpaid 180 days on from their date, as at `asAt` (ADR-010 §10): the CA's monthly Rule 37 check. A reversal of one is
+ * a 4(B)(2) adjustment. */
+export const listUnpaidCredit = defineContract({
+  method: 'GET', path: '/gst/returns/gstr3b/unpaid', auth: 'session', perm: 'gst:returns', tx: read,
+  input: z.object({ asAt: dateString() }),
+  output: z.object({ items: z.array(z.object({ documentTable: z.enum(['purchase_bills', 'expenses']), documentId: idString(), number: z.string().nullable(),
+    businessDate: dateString(), partyId: idString(), partyName: z.string(), unpaid: signed(), credit: signed(), days: z.number().int() })) }),
+});

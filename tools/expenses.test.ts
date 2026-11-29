@@ -10,8 +10,8 @@ import {
 } from '@radcore/lib-accounts';
 import { createExpense, getExpense, listExpenses, recordPaymentContract } from '@radcore/lib-accounts/contract';
 import { dec, gstinCheckChar, percentString } from '@radcore/lib-common';
-import { gstr3bOf, putGstRate, putRcmRule } from '@radcore/lib-gst';
-import { getGstr3b } from '@radcore/lib-gst/contract';
+import { gstr3bOf, putGstRate, putRcmRule, timeBarredCredit, unpaidCreditOf } from '@radcore/lib-gst';
+import { getGstr3b, listUnpaidCredit } from '@radcore/lib-gst/contract';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
@@ -99,9 +99,10 @@ describe.skipIf(!url || !superUrl)('expenses', { timeout: 60_000 }, () => {
     return { staff, supplierGstin, accountId, ...made };
   }
   type Line = { taxable: string; gstRate: string; cgst?: string; sgst?: string; igst?: string; sac?: string | null };
-  const draft = async (at: Setup, o: { lines: Line[]; total: string; pay: string | null; file?: boolean; supplier?: boolean; invoiceDate?: string }) => {
+  const draft = async (at: Setup, o: { lines: Line[]; total: string; pay: string | null; file?: boolean; supplier?: boolean; invoiceDate?: string;
+    day?: string }) => {
     const fileId = o.file === false ? null : await file();
-    const input = createExpense.input.parse({ businessDate: DATE, supplierId: o.supplier === false ? null : at.supplier,
+    const input = createExpense.input.parse({ businessDate: o.day ?? DATE, supplierId: o.supplier === false ? null : at.supplier,
       supplierInvoiceNumber: `INV/${letters(5)}`, supplierInvoiceDate: o.invoiceDate ?? DATE, supplierGstin: o.supplier === false ? null : at.supplierGstin,
       payFromAccountId: o.pay, statedTotal: o.total, fileId, notes: null,
       lines: o.lines.map((l) => ({ categoryId: at.categoryId, accountId: at.accountId, description: null, taxable: l.taxable, gstRate: l.gstRate,
@@ -139,6 +140,24 @@ describe.skipIf(!url || !superUrl)('expenses', { timeout: 60_000 }, () => {
     await post(cloud, bill);
     expect(await entryOf(cloud, bill)).toEqual(['Bank 0.00 2360.00', 'Input IGST 360.00 0.00', 'Software 2000.00 0.00'].sort());
     expect(await credit(bill)).toEqual([{ cgst: '0.00', sgst: '0.00', igst: '360.00', reason: null }]);
+  });
+
+  // RAD-155 PR 3c (ADR-010 §10): an October 2024 expense claiming credit on a March 2024 invoice (FY 2023-24, whose
+  // 16(4) limit is 30 November 2024) is time-barred credit for a 3B filed on 5 December, not for one filed on 20 November;
+  // and, on credit and unpaid, it's on the 180-day list from 10 April 2025, not before.
+  it('counts prior-year credit for a 3B filed after 30 November, and lists a bill unpaid for 180 days', async () => {
+    const at = await setup({ state: '27', name: 'Repairs' });
+    await run((ctx) => openFinancialYear(ctx, '2024-10-12'), at.staff);
+    const id = await draft(at, { lines: [{ taxable: '1000', gstRate: '18', cgst: '90', sgst: '90' }], total: '1180', pay: null, invoiceDate: '2024-03-15',
+      day: '2024-10-12' });
+    await post(at, id);
+    const reader = await person([...KEYS, 'gst:returns']);
+    const barred = (filedOn: string) => run((ctx) => timeBarredCredit(ctx, '2024-10', filedOn), reader);
+    expect([await barred('2024-12-05'), await barred('2024-11-20')]).toEqual([{ igst: '0.00', cgst: '90.00', sgst: '90.00', cess: '0.00' },
+      { igst: '0.00', cgst: '0.00', sgst: '0.00', cess: '0.00' }]);
+    const listed = async (asAt: string) => listUnpaidCredit.output.parse(await run((ctx) => unpaidCreditOf(ctx, { asAt }), reader))
+      .items.filter((i) => i.documentId === id).map((i) => [i.unpaid, i.credit, i.days]);
+    expect([await listed('2025-04-10'), await listed('2025-04-09')]).toEqual([[['1180.00', '180.00', 180]], []]);
   });
 
   // ADR-010 §10 (CA-12, section 16(4)): an invoice of FY 2025-26 booked on 16 November 2026, after 31 October, would be

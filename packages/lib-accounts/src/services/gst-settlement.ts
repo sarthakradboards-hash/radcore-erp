@@ -5,7 +5,7 @@
 //   locks: markFiling's (the filed-month row FOR UPDATE, so payments wait) → the filing row → the journal's series
 import { accountsTx, gstAdjustments, gstFilings, gstPayments, journalEntries } from '@radcore/db/accounts';
 import { dec, roundMoney, type Decimal, type Money } from '@radcore/lib-common';
-import { gstr3bOf } from '@radcore/lib-gst';
+import { gstr3bOf, timeBarredCredit } from '@radcore/lib-gst';
 import { AppError, holdSeries, type Ctx } from '@radcore/lib-platform';
 import { and, eq, isNull, lte, sum } from 'drizzle-orm';
 import { JOURNAL_SERIES, postEntry, reverseEntry, type JournalLine } from './journal.ts';
@@ -104,6 +104,13 @@ export async function settle(ctx: Ctx, f: { id: string; month: string; filedOn: 
   // The month's reclaims, judged again under the filed-month row this save holds FOR UPDATE.
   refuseOverReclaim(await reclaimable(ctx, f.month));
   const g = await gstr3bOf(ctx, { month: f.month });
+  // Section 16(4) (ADR-010 §10): prior-year credit this 3B claims after its 30 November, unless 4(B)(2) reverses it.
+  const barred = await timeBarredCredit(ctx, f.month, f.filedOn);
+  const unreversed = HEADS.filter((h) => dec(barred[h]).gt(dec(g.t4.b2[h])));
+  if (unreversed.length > 0) {
+    throw new AppError('credit_time_barred', `This 3B claims ${unreversed.map((h) => `${h.toUpperCase()} ${barred[h]}`).join(', ')} of credit on invoices `
+      + 'past section 16(4)\u2019s 30 November: reverse it as a 4(B)(2) adjustment first');
+  }
   const cash = cashUsedBy(g.t61, f.interest, f.lateFee);
   const balance = await cashLedger(ctx, f.filedOn);
   const short = HEADS.filter((h) => dec(cash[h]).gt(dec(balance[h])));
