@@ -2,15 +2,16 @@
 // GST rates (RAD-99 on RAD-91's contracts): each HSN code's rate from a date, with the notification it comes from.
 // gst:read sees them a page at a time, narrowed by an HSN prefix, and can ask what rate applies to an item's HSN on a
 // date; no rate there is said as such, never read as 0% (RC-115). gst:write adds a rate from a new date, or corrects
-// the row for the same code and date, with a reason; nothing is deleted. The rules (which row wins) are the server's.
+// the row for the same code and date, with a reason; nothing is deleted. A row's Correct button starts the form on that
+// row's values, its supply kind included. The rules (which row wins) are the server's.
 import { formatDate, indiaDate } from '@radcore/lib-common';
 import { getGstRateInForce, listGstRates, setGstRate } from '@radcore/lib-gst/contract';
-import { useState } from 'react';
-import { z } from 'zod';
+import { useEffect, useRef, useState } from 'react';
+import { useFormContext, useWatch } from 'react-hook-form';
 import { asWritten } from '../decimal.ts';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
-import { TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
+import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
 import { announce } from '../../../../components/ui/live-region.tsx';
@@ -20,12 +21,8 @@ import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { MESSAGES } from '../shared.tsx';
 import type { GstRate } from '../types.ts';
+import { kindAfter, kindsFor, rateDefaults, rateSchema } from './rate-values.ts';
 
-// An empty note box is the contract's null.
-// safeExtend keeps the contract's rule between the rate and the supply kind; extend throws on a refined object.
-const rateSchema = setGstRate.input.safeExtend({
-  note: z.string().trim().transform((s) => (s === '' ? null : s)).pipe(setGstRate.input.shape.note),
-});
 const columns: Column<GstRate>[] = [
   { id: 'hsn', header: t('admin.gst.hsn'), cell: (r) => r.hsn },
   { id: 'from', header: t('admin.gst.from'), cell: (r) => formatDate(r.effectiveFrom) },
@@ -35,11 +32,35 @@ const columns: Column<GstRate>[] = [
 ];
 const later = (text: string) => setTimeout(() => announce(text), 0);
 
+/** What the supply is, from the kinds the typed rate allows. Changing the rate moves the choice with it. */
+function SupplyKind() {
+  const { control, getValues, setValue } = useFormContext();
+  const rate = String(useWatch({ control, name: 'rate' }));
+  const kinds = kindsFor(rate);
+  // Only a change of rate moves it: the form's own start, a corrected row's kind, is left alone.
+  const was = useRef(rate);
+  useEffect(() => {
+    if (was.current === rate) return;
+    was.current = rate;
+    setValue('supplyKind', kindAfter(rate, String(getValues('supplyKind'))));
+  }, [rate, getValues, setValue]);
+  return (
+    <SelectField name="supplyKind" label={t('admin.gst.kind')} hint={t('admin.gst.kind.hint')}
+      {...(kinds.length === 1 ? {} : { placeholder: t('admin.gst.kind.pick') })}
+      options={kinds.map((k) => ({ value: k, label: t(`admin.gst.kind.${k}`) }))} />
+  );
+}
+
 export default function GstRatesPage() {
   const mayWrite = useMe().permissions.includes('gst:write');
   const [hsn, setHsn] = useState('');
   const list = useApiList(listGstRates, { filter: hsn === '' ? {} : { hsn } });
-  const [adding, setAdding] = useState(false);
+  // The dialog's form: closed, a new rate, or a row to correct.
+  const [editing, setEditing] = useState<{ row: GstRate | null } | null>(null);
+  const withActions: Column<GstRate>[] = mayWrite ? [...columns, { id: 'actions', header: t('admin.users.col.actions'), cell: (r) => (
+    <button type="button" className="kit-button" aria-label={t('admin.gst.correct.for', { hsn: r.hsn, from: formatDate(r.effectiveFrom) })}
+      onClick={() => setEditing({ row: r })}>{t('admin.gst.correct')}</button>
+  ) }] : columns;
   const save = useApiMutation(setGstRate, { invalidates: [listGstRates] });
   const [found, setFound] = useState<string>('');
 
@@ -50,10 +71,10 @@ export default function GstRatesPage() {
       <div className="admin-toolbar">
         <SearchBox label={t('admin.gst.search')} action={t('admin.audit.apply')} onSearch={setHsn} maxLength={8} />
         {mayWrite ? (
-          <button type="button" className="kit-button kit-button-primary" onClick={() => setAdding(true)}>{t('admin.gst.add')}</button>
+          <button type="button" className="kit-button kit-button-primary" onClick={() => setEditing({ row: null })}>{t('admin.gst.add')}</button>
         ) : null}
       </div>
-      <DataTable caption={t('admin.gst.title')} columns={columns} rowKey={(r) => r.id} list={list} empty={t('admin.gst.empty')} />
+      <DataTable caption={t('admin.gst.title')} columns={withActions} rowKey={(r) => r.id} list={list} empty={t('admin.gst.empty')} />
 
       <h2 id="in-force-title">{t('admin.gst.inForce')}</h2>
       <p>{t('admin.gst.inForce.intro')}</p>
@@ -75,17 +96,18 @@ export default function GstRatesPage() {
       </Form>
       <p role="status">{found}</p>
 
-      <Dialog open={adding} onOpenChange={setAdding} title={t('admin.gst.add')} description={t('admin.gst.add.hint')}>
+      <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }} title={t('admin.gst.add')} description={t('admin.gst.add.hint')}>
         <Form schema={rateSchema} saved={false} messages={MESSAGES}
-          defaultValues={{ hsn: '', effectiveFrom: indiaDate(new Date()), rate: '', source: '', note: '', reason: '' }}
+          defaultValues={rateDefaults(editing?.row ?? null, indiaDate(new Date()))}
           onSubmit={async (v) => {
             await save.submit(v);
-            setAdding(false);
+            setEditing(null);
             later(t('admin.gst.saved', { hsn: v.hsn, from: formatDate(v.effectiveFrom) }));
           }}>
           <TextField name="hsn" label={t('admin.gst.hsn')} hint={t('admin.gst.hsn.hint')} inputMode="numeric" autoComplete="off" />
           <TextField name="effectiveFrom" label={t('admin.gst.from')} type="date" />
           <TextField name="rate" label={t('admin.gst.rate.field')} hint={t('admin.gst.rate.hint')} inputMode="decimal" autoComplete="off" />
+          <SupplyKind />
           <TextField name="source" label={t('admin.gst.source')} hint={t('admin.gst.source.hint')} autoComplete="off" />
           <TextAreaField name="note" label={t('admin.gst.note.field')} />
           <TextAreaField name="reason" label={t('admin.reason')} />
