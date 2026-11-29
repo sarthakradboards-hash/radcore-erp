@@ -28,7 +28,8 @@ function CashBook() {
   const chosen = money.data.items.find((a) => a.id === dates.accountId);
   return (
     <>
-      <DatesForm schema={asked} values={dates} fields={[{ name: 'from', label: t('reports.from') }, { name: 'to', label: t('reports.to') }]}>
+      {/* An address's account that isn't money's has no option: the box then asks for one rather than showing blank. */}
+      <DatesForm schema={asked} values={chosen === undefined ? { ...dates, accountId: '' } : dates} fields={[{ name: 'from', label: t('reports.from') }, { name: 'to', label: t('reports.to') }]}>
         <SelectField name="accountId" label={t('reports.account')} placeholder={t('reports.ledger.pickAccount')}
           options={money.data.items.map((a) => ({ value: a.id, label: a.name }))} />
       </DatesForm>
