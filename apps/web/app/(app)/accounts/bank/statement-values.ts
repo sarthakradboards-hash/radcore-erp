@@ -30,11 +30,12 @@ type Uploadable = (typeof UPLOADABLE)[number];
 const MAX_BYTES = 15 * 1024 * 1024;
 
 /**
- * The type a chosen file is uploaded as, or why it can't be. Windows browsers with Excel installed often call a .csv
+ * The type a chosen file is uploaded as, or why it can't be (an `import` file takes the same two types, and a bigger one). Windows browsers with Excel installed often call a .csv
  * `application/vnd.ms-excel`, or give no type at all, so a .csv named so is sent as text/csv (auditor-3 on #439).
  */
-export function uploadType(file: { name: string; type: string; size: number }): { contentType: Uploadable } | { problem: 'type' | 'size' } {
-  if (file.size > MAX_BYTES) return { problem: 'size' };
+export function uploadType(file: { name: string; type: string; size: number }, maxBytes = MAX_BYTES):
+  { contentType: Uploadable } | { problem: 'type' | 'size' } {
+  if (file.size > maxBytes) return { problem: 'size' };
   const known = UPLOADABLE.find((c) => c === file.type);
   if (known !== undefined) return { contentType: known };
   if (/\.csv$/i.test(file.name) && (file.type === '' || file.type === 'application/vnd.ms-excel')) return { contentType: 'text/csv' };

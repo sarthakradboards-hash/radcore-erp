@@ -60,7 +60,7 @@ it('shows Accounts on journal:read, opening the journal, and marks it current on
     ['/accounts/collect', 'receivables:read'],
     ['/accounts/payments', 'payments:read'], ['/accounts/bank', 'bank:read'], ['/accounts/bank/reconciliation', 'bank:read'], ['/accounts/transfers', 'payments:read'], ['/accounts/gst/payments', 'payments:read'], ['/accounts/expenses', 'expenses:read'], ['/accounts/expenses/approvals', 'payments:approve'], ['/accounts/tds', 'tds:read'], ['/accounts/tds/rates', 'tds:read'], ['/accounts/period', 'books:lock'],
     ['/accounts/period/approvals', 'books:unlock'], ['/accounts/expense-categories', 'journal:read'], ['/accounts/gst/gstr1', 'gst:returns'], ['/accounts/gst/filings', 'gst:returns'], ['/accounts/gst/filings/approvals', 'books:unlock'],
-    ['/accounts/gst/gstr3b', 'gst:returns']]);
+    ['/accounts/gst/gstr3b', 'gst:returns'], ['/accounts/vyapar', 'migration:write']]);
   const accounts = menuFor(NAV, ['journal:read']).find((e) => e.label === 'nav.accounts');
   expect(accounts?.href).toBe('/accounts/journal');
   expect(menuFor(NAV, ['users:read']).some((e) => e.label === 'nav.accounts')).toBe(false);
@@ -103,6 +103,12 @@ it('offers expense categories only with both of its keys (e2e-playwright on #466
   const page = ACCOUNTS_PAGES.find((p) => p.href === '/accounts/expense-categories');
   expect(page !== undefined && allowed(page, ['journal:read'])).toBe(false);
   expect(page !== undefined && allowed(page, ['journal:read', 'expenses:read'])).toBe(true);
+});
+
+it('offers the move from Vyapar only with both of its keys (the run, and the upload)', () => {
+  const page = ACCOUNTS_PAGES.find((p) => p.href === '/accounts/vyapar');
+  expect(page !== undefined && allowed(page, ['migration:write'])).toBe(false);
+  expect(page !== undefined && allowed(page, ['import_files:write', 'migration:write'])).toBe(true);
 });
 
 it('offers the bank page only with both of its keys (e2e-2 on #439)', () => {
