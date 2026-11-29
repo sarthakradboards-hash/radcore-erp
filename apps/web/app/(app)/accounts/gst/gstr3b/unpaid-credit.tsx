@@ -21,7 +21,7 @@ export function UnpaidCredit() {
   const headingId = useId();
   const asAt = indiaDate(new Date());
   const q = useApiQuery(listUnpaidCredit, { asAt });
-  const cols = [{ label: t('gst.unpaid.col.doc') }, { label: t('gst.unpaid.col.date') }, { label: t('gst.unpaid.col.supplier') },
+  const cols = [{ label: t('gst.unpaid.col.doc') }, { label: t('gst.unpaid.col.date') }, { label: t('gst.unpaid.col.supplier') }, { label: t('gst.unpaid.col.invoiceDate') },
     { label: t('gst.unpaid.col.days'), numeric: true }, { label: t('gst.unpaid.col.unpaid'), numeric: true },
     { label: t('gst.unpaid.col.credit'), numeric: true }];
   return (
@@ -35,7 +35,7 @@ export function UnpaidCredit() {
             const mayOpen = permissions.some((p) => p === READ[x.documentTable]);
             const href = mayOpen ? documentHref(x.documentTable, x.documentId) : null;
             return { key: x.documentId, cells: [href === null ? name : <Link href={href}>{name}</Link>, formatDate(x.businessDate),
-              x.partyName, String(x.days), formatMoney(x.unpaid), formatMoney(x.credit)] };
+              x.partyName, formatDate(x.invoiceDate), String(x.days), formatMoney(x.unpaid), formatMoney(x.credit)] };
           })} />
       ))}</Loaded>
     </section>
