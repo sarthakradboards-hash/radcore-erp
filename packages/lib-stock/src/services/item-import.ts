@@ -5,7 +5,7 @@ import { itemCategories, items, stockTx, unitsOfMeasure } from '@radcore/db/stoc
 import type { Rate } from '@radcore/lib-common';
 import type { Ctx, RowError } from '@radcore/lib-platform';
 import { inArray } from 'drizzle-orm';
-import { addCategory, addItem } from './items.ts';
+import { addItem } from './items.ts';
 
 /** An item as a sheet row gives it, by its row number. */
 export type SheetItem = {
@@ -13,8 +13,6 @@ export type SheetItem = {
   serialised: boolean; hasChassis: boolean; purchasePrice: Rate | null;
 };
 
-// A category's name as its unique key compares it: trimmed, spaces run together, any case (ux_item_categories_name_key).
-const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
 /** An SKU or a barcode twice in the sheet or already an item's, a unit that isn't one, and a purchase price for a
  * person who can't see costs: each that row's problem, by the sheet's own column. */
@@ -52,18 +50,22 @@ export async function checkSheetItems(ctx: Ctx, rows: readonly SheetItem[]): Pro
   });
 }
 
-/** Each item through addItem, its category found by name or added once; answers each row's item id. */
+/** Each item through addItem, its category the one whose unique key its name has, or a new one; answers each row's
+ * item id. The key is the database's own (lower, trimmed, its spaces run together: ux_item_categories_name_key), so a
+ * name with a no-break space or another letter case finds the same category the index would (auditor-2 on #544):
+ * the insert finds the key taken and answers that category, its row left as it was. */
 export async function writeSheetItems(ctx: Ctx, rows: readonly SheetItem[]): Promise<Map<number, string>> {
-  const keys = [...new Set(rows.map((r) => nameKey(r.category)))];
-  const categories = new Map((await stockTx(ctx).select({ id: itemCategories.id, key: itemCategories.nameKey }).from(itemCategories)
-    .where(inArray(itemCategories.nameKey, keys))).map((c) => [c.key, c.id]));
+  const categories = new Map<string, string>();
   const out = new Map<number, string>();
   for (const r of rows) {
-    const key = nameKey(r.category);
-    let categoryId = categories.get(key);
+    const name = r.category;
+    let categoryId = categories.get(name);
     if (categoryId === undefined) {
-      categoryId = (await addCategory(ctx, { name: r.category.trim().replace(/\s+/g, ' ') })).id;
-      categories.set(key, categoryId);
+      const [row] = await stockTx(ctx).insert(itemCategories).values({ name })
+        .onConflictDoUpdate({ target: itemCategories.nameKey, set: { name: itemCategories.name } }).returning({ id: itemCategories.id });
+      if (row === undefined) throw new Error('The category was not saved');
+      categoryId = row.id;
+      categories.set(name, categoryId);
     }
     const { id } = await addItem(ctx, { sku: r.sku, name: r.name, categoryId, hsn: r.hsn, unit: r.unit, barcode: r.barcode,
       serialised: r.serialised, hasChassis: r.hasChassis, ...(r.purchasePrice === null ? {} : { purchasePrice: r.purchasePrice }) });
