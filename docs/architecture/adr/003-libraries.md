@@ -214,6 +214,13 @@ A dependency is added in the PR that first needs it. **That PR also adds its row
   - The exception covers the packages Vercel published as that release: `next`, `eslint-config-next`,
     `@next/env`, `@next/eslint-plugin-next` and the `@next/swc-*` binaries.
   - `eslint-config-next` must match `next`'s version.
+- **`cross-spawn` 7.1.2** (29 Nov 2026) is taken at once (RAD-175). It fixes GHSA-ghv9-86vm-4v8m, a critical
+  command injection on Windows when spawning batch files, in every 7.0.x. Our 7.0.6 is dev tooling only (eslint,
+  and Stryker through execa), but the team's machines run Windows.
+  - The exception is that exact version alone. Its dependencies and MIT licence are 7.0.6's, so no other package
+    rides in on it.
+  - It lapses when C9 passes it anyway, on 13 Dec 2026. The next change to this section drops it here and from
+    `AGE_EXCEPTIONS`.
 
 **A known advisory C5 lets through (not an exception):**
 - `esbuild` 0.18.20, pulled in by drizzle-kit through `@esbuild-kit/core-utils`, is in the range of
