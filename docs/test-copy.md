@@ -60,8 +60,11 @@ Every one of these is tested in CI on PostgreSQL 16. On the test copy you just w
   reset the database (Supabase → Database settings → Reset database, or a new project). Then run the `review-copy`
   workflow with "logins" ticked.
 - **Supabase's own services need to connect.** The migrations close the database to every login but the app's own,
-  as production wants. On Supabase, that also shuts out its own services: the connection pooler, the data API and
-  Storage. So after migrating, the workflow gives `CONNECT` back to Supabase's service roles that exist
-  (`tools/supabase-connect.ts`). Symptoms of a run without that step: sign-in fails, the pooler says
-  "EAUTHQUERY … auth_query … timed out", and the Supabase dashboard shows the data API and Storage as unhealthy.
+  as production wants. On Supabase, that also shuts out its `postgres` user (the SQL editor) and its own services:
+  the connection pooler, the data API and Storage. So right after migrating, the workflow gives `CONNECT` back to
+  those of Supabase's roles that exist, as the owner login (`tools/supabase-connect.ts`). Symptoms of a run without
+  that step:
+  - the SQL editor says "permission denied for database postgres";
+  - the pooler says "EAUTHQUERY … auth_query … timed out";
+  - the dashboard shows the data API and Storage as unhealthy.
 - The copy is retired before Gate 0 (M8-20 to M8-22).

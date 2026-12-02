@@ -1,5 +1,5 @@
-// RAD-175: after 0002 revokes CONNECT from PUBLIC, the test copy's workflow gives it back to Supabase's own service
-// roles that exist, as the database's owner, and running it again changes nothing. In a database of its own, with a
+// RAD-175: after 0002 revokes CONNECT from PUBLIC, the test copy's workflow gives it back to Supabase's own roles that
+// exist, as the owner login, and running it again changes nothing. In a database of its own, with a
 // stand-in role of the test's own (roles belong to the whole server).
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
@@ -34,7 +34,7 @@ describe.skipIf(!adminUrl)('giving Supabase service roles CONNECT back', { timeo
 
   it('grants only roles that exist, as the owner, and a second run changes nothing', async () => {
     expect(await canConnect()).toBe(false); // 0002 revoked it from PUBLIC
-    const url = own.db?.superUrl ?? '';
+    const url = own.db?.ownerUrl ?? ''; // the owner login, as the workflow runs it
     expect(await grantServiceConnect(url, [role, 'no_such_role_here'])).toEqual([role]);
     expect(await canConnect()).toBe(true);
     expect(await grantServiceConnect(url, [role])).toEqual([role]);
