@@ -61,6 +61,12 @@ jobs:
         env:
           MIGRATION_DATABASE_URL: ${{ secrets.REVIEW_MIGRATION_DATABASE_URL }}
         run: node packages/db/scripts/migrate.ts
+      # 0002 revokes CONNECT from PUBLIC, which also locks out Supabase's own services (the pooler's auth query,
+      # PostgREST, Storage). Given back on every run, to those of its roles that exist; a GRANT already held is a no-op.
+      - name: Give Supabase's service roles CONNECT again
+        env:
+          ADMIN_URL: ${{ secrets.REVIEW_DATABASE_ADMIN_URL }}
+        run: node tools/supabase-connect.ts
       - name: Seed the sample data (does nothing once it's there)
         env:
           SAMPLE_DATABASE_URL: ${{ secrets.REVIEW_DATABASE_URL }}
