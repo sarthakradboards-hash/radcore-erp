@@ -80,6 +80,8 @@ async function seed(app: pg.Pool, owner: pg.Pool, password: string): Promise<See
   if (Number(n) > 0) throw new Error('This database already holds parties or journal entries: sample data goes only into an empty test copy');
 
   // One sample person per built-in role, all with the one password; second-factor roles enrol at their first sign-in.
+  // The people are the only rows committed before the first service transaction, whose parties the guard above
+  // sees; so a run that failed part-way left at most these, and they're taken over here, password and role set again.
   const hash = await (await createPasswords()).hash(password);
   const roles = await asOwner<{ key: string; name: string }>(
     'select key, name from radcore.roles where key in (select role from radcore.role_templates) order by key');
@@ -88,7 +90,10 @@ async function seed(app: pg.Pool, owner: pg.Pool, password: string): Promise<See
   for (const { key, name } of roles) {
     const email = `${key}@${SAMPLE_DOMAIN}`;
     const [u] = await asOwner<{ id: string }>(`insert into radcore.users (email, display_name, password_hash, password_set_at, status, role)
-      values ($1, $2, $3, now(), 'active', $4) returning id`, [email, `Sample ${name}`, hash, key]);
+      values ($1, $2, $3, now(), 'active', $4)
+      on conflict (email_key) do update set display_name = excluded.display_name, password_hash = excluded.password_hash,
+        password_set_at = now(), status = 'active', role = excluded.role
+      returning id`, [email, `Sample ${name}`, hash, key]);
     if (key === 'owner') ownerId = u?.id ?? '';
     people.push({ role: key, email });
   }
