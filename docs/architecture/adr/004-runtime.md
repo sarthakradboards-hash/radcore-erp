@@ -335,6 +335,11 @@ Until production is up, people try v2 on a test copy on Vercel (D-01). It never 
   Actions secret, never from a function. Any branch's workflow could read that secret (GitHub Free has no
   branch-restricted environments for private repositories). That is accepted only because the database holds
   sample data.
+- **Supabase's own roles keep `CONNECT`.** The migrations revoke it from `PUBLIC` (ADR-005 §7c), and the owner is
+  `radcore_owner`. On Supabase that shuts out its `postgres` user and its services. So the same CI job grants
+  `CONNECT` back right after migrating, as the owner login, to those of Supabase's roles that exist: postgres,
+  pgbouncer for the pooler's auth query, authenticator, supabase_storage_admin and the rest. Production keeps the
+  lock-down unchanged.
 
 **What doesn't run there, and is therefore tested in CI instead:**
 - **The long-running worker, so pg-boss doesn't run.** Anything that would queue a job is refused at once with
