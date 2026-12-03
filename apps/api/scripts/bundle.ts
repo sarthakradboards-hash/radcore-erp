@@ -12,7 +12,7 @@
 // The import isolate's threads aren't built: imports need the worker, which the test copy refuses (needs_worker).
 import { cpSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { build, type Plugin } from 'esbuild';
+import { build, type BuildOptions, type Plugin } from 'esbuild';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const PLATFORM = '../../../packages/lib-platform/src/';
@@ -47,7 +47,7 @@ const moved: Plugin = {
   },
 };
 
-const common = { bundle: true, platform: 'node', format: 'esm', target: 'node24', logLevel: 'info', plugins: [npmExternal, moved] } as const;
+const common: BuildOptions = { bundle: true, platform: 'node', format: 'esm', target: 'node24', logLevel: 'info', plugins: [npmExternal, moved] };
 await build({ ...common, entryPoints: [here('../src/vercel.ts')], outfile: here('../dist/vercel.mjs') });
 await build({ ...common, entryPoints: [here(`${PLATFORM}print/render-thread.ts`)], outfile: here('../dist/render-thread.mjs') });
 for (const font of FONTS) {
