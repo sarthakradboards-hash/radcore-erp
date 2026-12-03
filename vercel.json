@@ -10,8 +10,14 @@
     "api": {
       "root": "apps/api/",
       "framework": "express",
-      "entrypoint": "src/vercel.ts",
-      "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != review-copy ]"
+      "buildCommand": "npm run build:vercel",
+      "entrypoint": "dist/vercel.mjs",
+      "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != review-copy ]",
+      "functions": {
+        "dist/vercel.mjs": {
+          "includeFiles": "{dist/**,../../node_modules/@node-rs/argon2-linux-x64-gnu/**,../../node_modules/@fontsource/noto-sans/files/noto-sans-*.woff}"
+        }
+      }
     }
   },
   "rewrites": [

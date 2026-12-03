@@ -110,6 +110,7 @@ exceptions in §5. All were checked on npm on 6 Nov 2026, and OSV showed no advi
 |---|---|---|---|---|
 | Lint | eslint | 9.39.5 | MIT | no linter. ESLint 10 waits: eslint-plugin-react, pulled in by eslint-config-next, supports `^9.7` |
 | TypeScript lint | typescript-eslint | 8.72.0 | MIT | none |
+| The api's bundle for the Vercel test copy only (RAD-175, ADR-004 §7; apps/api/scripts/bundle.ts). It was already in the lockfile under drizzle-kit and vitest; production runs the sources unbundled | esbuild | 0.28.2 | MIT | none |
 | Next and React lint rules (includes `react/no-danger`) | eslint-config-next | **16.4.5** (Next's release set, §5) | MIT | none |
 | Drizzle lint rules | eslint-plugin-drizzle | 0.2.3 | Apache-2.0 | none. Its stable is from 2023, but it is published from the Drizzle monorepo alongside 1.0 (§4) |
 | Import boundaries | dependency-cruiser | 18.7.0 | MIT | none (ADR-001 D1 to D9) |
