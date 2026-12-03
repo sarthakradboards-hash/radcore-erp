@@ -98,7 +98,8 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: NODE_MODULES },
-    exclude: { path: '^apps/web/\\.next/' },
+    // RAD-175: the Vercel test copy's api entry stub and the bundle it hands on, built by Vercel only (scripts/bundle.ts).
+    exclude: { path: ['^apps/web/\\.next/', '^apps/api/vercel-entry\\.mjs$', '^apps/api/dist/'] },
     tsPreCompilationDeps: true,
     enhancedResolveOptions: {
       exportsFields: ['exports'],
