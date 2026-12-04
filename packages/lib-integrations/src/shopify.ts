@@ -38,7 +38,8 @@ const ORDER = z.object({
     city: text(100).nullish(), province_code: text(10).nullish(), zip: text(10).nullish(), phone: text(30).nullish() }).nullish(),
   line_items: z.array(z.object({
     variant_id: z.union([z.string().regex(/^\d{1,20}$/), z.number().int().positive()]).nullish().transform((v) => (v == null ? null : String(v))),
-    sku: text(64).nullish(), title: text(200).default(''), quantity: z.number().int().positive().max(100_000),
+    sku: text(64).nullish(), title: text(200).default(''),
+    quantity: z.int().positive().max(100_000).transform(String),
     price: money, total_discount: money.default('0'),
     tax_lines: z.array(z.object({ price: money })).max(10).default([]),
   })).min(1).max(500),
@@ -48,7 +49,7 @@ export type ShopifyOrder = {
   externalId: string; label: string | null; test: boolean; updatedAt: Date; cancelled: boolean; prepaid: boolean; taxesIncluded: boolean; currency: string;
   phone: string | null; email: string | null; name: string | null;
   shipTo: { name: string | null; address: string | null; city: string | null; stateCode: string | null; provinceCode: string | null; pincode: string | null };
-  lines: { variantId: string | null; sku: string | null; title: string; qty: number; price: string; discount: string; tax: string[] }[];
+  lines: { variantId: string | null; sku: string | null; title: string; qty: string; price: string; discount: string; tax: string[] }[];
 };
 
 // Shopify's two-letter province code to the GST state code (CA-08), for India.

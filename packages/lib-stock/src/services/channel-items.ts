@@ -3,7 +3,7 @@
 import { channelItems, items, stockTx } from '@radcore/db/stock';
 import type { Out } from '@radcore/lib-common';
 import { AppError, type Ctx, found } from '@radcore/lib-platform';
-import { desc, eq, inArray, sql } from 'drizzle-orm';
+import { desc, eq, inArray } from 'drizzle-orm';
 import type { listChannelItems, mapChannelItem } from '../contract/channel.ts';
 
 export type Variant = { externalId: string; sku: string | null; title: string };
@@ -23,9 +23,11 @@ export async function noteChannelVariants(ctx: Ctx, channel: 'shopify', variants
 /** GET /stock/channel-items (integrations:manage). */
 export async function listChannelItemsNow(ctx: Ctx): Promise<Out<typeof listChannelItems>> {
   const tx = stockTx(ctx);
-  const rows = await tx.select({ id: channelItems.id, externalId: channelItems.externalId, sku: channelItems.sku, title: channelItems.title,
+  const newest = await tx.select({ id: channelItems.id, externalId: channelItems.externalId, sku: channelItems.sku, title: channelItems.title,
     itemId: channelItems.itemId }).from(channelItems)
-    .orderBy(sql`${channelItems.itemId} is not null`, desc(channelItems.createdAt), desc(channelItems.id)).limit(200);
+    .orderBy(desc(channelItems.createdAt), desc(channelItems.id)).limit(200);
+  // Unmapped first (the sort is stable, so each group stays newest first).
+  const rows = newest.toSorted((a, b) => Number(a.itemId !== null) - Number(b.itemId !== null));
   const skus = rows.flatMap((r) => (r.itemId === null && r.sku !== null ? [r.sku.toUpperCase()] : []));
   const wanted = await tx.select({ id: items.id, sku: items.sku, name: items.name, skuKey: items.skuKey }).from(items)
     .where(inArray(items.id, rows.flatMap((r) => (r.itemId === null ? [] : [r.itemId]))));
