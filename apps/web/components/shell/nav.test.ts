@@ -116,3 +116,10 @@ it('offers the bank page only with both of its keys (e2e-2 on #439)', () => {
   expect(bank !== undefined && allowed(bank, ['bank:read'])).toBe(false);
   expect(bank !== undefined && allowed(bank, ['bank:read', 'money_accounts:read'])).toBe(true);
 });
+
+it('offers the dashboard on reports:read or gst:returns, and on neither not at all (RAD-176)', () => {
+  const dash = (permissions: string[]) => menuFor(NAV, permissions).find((e) => e.label === 'nav.dashboard')?.href;
+  expect(dash(['reports:read'])).toBe('/dashboard');
+  expect(dash(['gst:returns'])).toBe('/dashboard');
+  expect(dash(['sales:read', 'cost:read'])).toBeUndefined();
+});

@@ -69,6 +69,9 @@ const PAIRS: [fg: string, bg: string, min: number][] = [
   ['text', 'surface-selected', 4.5],
   ['text-muted', 'surface-selected', 4.5],
   ['on-accent', 'accent', 4.5],
+  // The dashboard's KPI tints hold text; its chart marks are graphics (1.4.11).
+  ...['tint-1', 'tint-2', 'tint-3', 'tint-4'].flatMap((bg) => ['text', 'text-muted', 'danger', 'ok'].map((fg): [string, string, number] => [fg, bg, 4.5])),
+  ...['chart-1', 'chart-2', 'chart-3', 'chart-4'].map((fg): [string, string, number] => [fg, 'surface-raised', 3]),
   ...['border-field', 'focus'].flatMap((fg) =>
     [...BACKGROUNDS, 'surface-selected'].map((bg): [string, string, number] => [fg, bg, 3])),
 ];
