@@ -1,8 +1,5 @@
-// The worker (ADR-001 §8, RAD-44): runs every job on pg-boss, raises dead-letter alerts to ALERT_WEBHOOK_URL and sends
-// the heartbeat to HEARTBEAT_URL (ADR-004 §2; both unset in development, where alerts are log lines), and relays the
-// outbox: jobs queued by ctx.jobs.send in a committed transaction (ADR-002 §4). Each job attempt runs in one
-// transaction with a Ctx for its principal (RAD-44 step 3). pg-boss's schema comes from the migrations (0001, RAD-25),
-// so run `npm run db:migrate` first; without it the worker refuses to start ("pg-boss is not installed").
+// The worker (ADR-001 §8, RAD-44): every job on pg-boss, dead-letter alerts, the heartbeat (ADR-004 §2) and the outbox
+// relay (ADR-002 §4). pg-boss's schema comes from the migrations (RAD-25): run `npm run db:migrate` first.
 import {
   createAlerter, createDatabase, createJobQueue, loadPrincipal, mailerFor, runJobs, startFileStore, startHeartbeat,
   startProcess,
@@ -13,10 +10,8 @@ await startProcess('worker', async ({ config, pool, log }) => {
   const alert = createAlerter(config.alertWebhookUrl, log);
   const queue = createJobQueue(config.database, log);
   const files = await startFileStore(config.s3, log);
-  // Some jobs need what only start-up has: the mailer and PUBLIC_ORIGIN, for links (RAD-32).
   const withMail = workerJobs({ mailer: mailerFor(config, log), publicOrigin: config.publicOrigin });
-  // The job queue and the outbox relay: the relay stops first, while the queue can still take its jobs.
-  // A job queued by a person runs as them, as they are now: their role's keys are read when it runs (RAD-35).
+  // A job queued by a person runs as them as they are now: their keys are read when it runs (RAD-35).
   const db = createDatabase(pool);
   const running = await runJobs(queue, withMail, log, { db, alert, relay: true, files: files.store, loadPrincipal: loadPrincipal(db) });
   return [startHeartbeat(config.heartbeatUrl, log), running, files];

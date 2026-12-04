@@ -1,8 +1,5 @@
-// Route contracts (M1-04, ADR-001 §6, §7, §7a). A route is declared once, as data: method, path, who may call it,
-// its transaction, input and output schemas, and the error codes it may answer with. The API's generic handler
-// (M1-08), the web client (apps/web/lib/api-client.ts) and the permission manifest (M1-19) all read the same object.
-// The wire rules live here too, so the handler and the client can't encode a request two ways: requestFor builds
-// it, readInput reads it back and checks it.
+// Route contracts (M1-04, ADR-001 §6, §7, §7a): a route declared once, as data, read by the handler, the web client
+// and the permission manifest. requestFor and readInput live together so a request can't be encoded two ways.
 import { z } from 'zod';
 import { dateString } from './dates.ts';
 
@@ -19,8 +16,7 @@ export const BUSINESS_RULE_STATUS = 422;
 const issue = z.object({ path: z.array(z.union([z.string(), z.number()])), code: z.string(), message: z.string() });
 /** The codes that say how long to wait before a retry (RAD-61); the response's Retry-After header holds the same. */
 export const RETRY_AFTER_CODES: readonly string[] = ['rate_limited', 'account_locked'];
-/** Every failure has this shape (ADR-001 §7a). `issues` is empty when the failure isn't about one field.
- * `retryAfterSeconds` is whole seconds, rounded up, and only on the RETRY_AFTER_CODES. */
+/** Every failure's shape (ADR-001 §7a). `retryAfterSeconds` is whole seconds, only on the RETRY_AFTER_CODES. */
 export const errorEnvelope = z.object({
   code: z.string(), message: z.string(), issues: z.array(issue), requestId: z.string(),
   retryAfterSeconds: z.number().int().positive().optional(),
@@ -31,44 +27,30 @@ export type ErrorEnvelope<C extends string = string> = Omit<z.infer<typeof error
 
 /** The most rows one page may ask for (ADR-002 §4, RC-176). */
 export const MAX_LIMIT = 200;
-/** The most characters a cursor may hold; encodeCursor refuses a sort key that would go past it. */
 export const MAX_CURSOR_LENGTH = 512;
 /** An opaque paging cursor: base64url of the sort key. Clients only send back what they were given (M1-29). */
 export const cursorString = () =>
   z.string().regex(new RegExp(`^[A-Za-z0-9_-]{1,${String(MAX_CURSOR_LENGTH)}}$`), 'Not a page cursor');
-/**
- * A list's sort, as ui-2's DataTable (RAD-54) reports it: `{ column, desc }`. `column` is one of the contract's
- * sortable columns, so any other is invalid_input on ['sort', 'column']. The repo maps it to a database column through
- * a fixed object (`{ name: parties.name }`), so the client's text never reaches SQL or a column lookup.
- */
+/** A list's sort, as DataTable (RAD-54) reports it. The repo maps `column` through a fixed object, so the client's
+ * text never reaches SQL. */
 export const sortInput = <const C extends readonly [string, ...string[]]>(columns: C) =>
   z.strictObject({ column: z.enum(columns), desc: z.boolean() });
 const listBase = { after: cursorString().optional(), limit: z.number().int().min(1).max(MAX_LIMIT) };
-/**
- * A list's input: `{ filter, sort?, after?, limit }`, with `next` from the previous page sent back as `after`. `sort`
- * is a sibling of `filter`, optional: left out, the contract's own default order applies. A list declared without
- * sortable columns refuses any `sort` sent to it.
- */
+/** A list's input: the previous page's `next` comes back as `after`; without sortable columns any `sort` is refused. */
 export const listInput = <F extends z.ZodType, S extends z.ZodType = z.ZodNever>(filter: F, sort?: S) =>
   z.object({ filter, sort: (sort ?? z.never()).optional(), ...listBase });
-// Passwords (ADR-001 §7a, M1-14). The schemas set only the cap: the minimum length, the bundled list and Pwned
-// Passwords are the new-password check's, which the generic handler runs before the transaction on a field
-// marked newPassword(), and a refusal is password_rejected (too_short, breached or same_as_old).
-/** A new password's minimum, counted as Unicode code points after NFC normalisation (see passwordLength). */
+// Passwords (ADR-001 §7a, M1-14): the schemas set only the cap; the rest is the handler's new-password check.
+/** A new password's minimum, in code points of its NFC form (passwordLength). */
 export const PASSWORD_MIN_LENGTH = 15;
-/** Every password field's cap, sign-in included, in the UTF-16 units zod counts: a password that could be set can
- * always be typed at sign-in. */
+/** Every password field's cap, sign-in included, so a password that could be set can always be typed at sign-in. */
 export const PASSWORD_MAX_LENGTH = 1024;
-/** A password's length as the rule counts it: code points of its NFC form, which is also what gets hashed. */
+/** Code points of its NFC form, which is also what gets hashed. */
 export const passwordLength = (password: string): number => [...password.normalize('NFC')].length;
-/** The fields the new-password check runs on. */
 export const newPasswordFields = z.registry<{ check: 'new_password' }>();
 /** A password a person is setting: invite accept, reset and change. Only those three routes may use it (M1-19). */
 export const newPassword = () => z.string().max(PASSWORD_MAX_LENGTH).register(newPasswordFields, { check: 'new_password' });
-/** The fields the handler keeps as a change's reason (RAD-36, ADR-005 §7c): its audit rows point at the reason. */
 export const reasonFields = z.registry<{ keep: 'change_reason' }>();
-/** Why a change that removes access or power was made, in the admin's own words. The handler stores it once, and each
- * audit row of the change carries its id, never its text. */
+/** Why a change that removes access or power was made; each audit row carries its id, never its text (RAD-36). */
 export const reason = () => z.string().trim().min(1, 'Say why, in your own words').max(500)
   .register(reasonFields, { keep: 'change_reason' });
 /** A password typed to prove who you are: sign-in, and the current password on a change. No rule but the cap. */
@@ -79,8 +61,7 @@ export const searchText = () => z.string().max(100, 'Search for at most 100 char
 export const dateRange = () => z.object({ from: dateString().optional(), to: dateString().optional() })
   .refine((r) => r.from === undefined || r.to === undefined || r.from <= r.to,
     { error: 'The start date is after the end date', path: ['to'] });
-/** Who did something, as the screens show it (lib-platform's principalsOf): a person's name, or null for a link or the
- * system. A display name isn't pii(). The audit trail, security events, approvals and the journal answer the same. */
+/** Who did something (lib-platform's principalsOf): a person's name, or null. A display name isn't pii(). */
 export const principalOut = z.object({ kind: z.enum(['user', 'system', 'link']), id: z.string(), displayName: z.string().nullable() });
 /** A route's input as its service gets it, and its answer as the service gives it. */
 export type In<C extends { input: z.ZodType }> = z.output<C['input']>;
@@ -101,8 +82,7 @@ type Access =
   | { auth: 'session'; perm: PermissionKey }
   | { auth: 'public'; rateLimit: string; perm: PermissionKey | null }
   | { auth: 'webhook'; perm: null }
-  /** A public link's route (ADR-001 §6a, RAD-41): its holder may do this one `action` (`sales.invoice_view`) to the
-   * link's one record. A POST whose input has the link's `token`, which the handler resolves and strips. */
+  /** A public link's route (ADR-001 §6a, RAD-41): one `action` on the link's record; a POST with its `token`. */
   | { auth: 'link'; action: string; rateLimit: string; perm: null };
 
 /** `'exempt'` only on a route whose answer sets or clears the session cookie (ADR-001 §7a). */
@@ -119,18 +99,13 @@ export type ContractSpec<M extends Method, I extends z.ZodType, O extends z.ZodT
   output: O;
   /** The business-rule codes this route may answer with (422), beyond the platform's. */
   errors?: readonly E[];
-  /** A database refusal a person can cause that no service can say first, by `<SQLSTATE>:<constraint>`, mapped to one
-   * of `errors` with the contract's own message (ADR-005 §9): an allocation past what's left on another module's
-   * document, for one. The handler applies it whether the error comes at the statement or at commit. */
+  /** A database refusal a person can cause, `<SQLSTATE>:<constraint>`, mapped to one of `errors` (ADR-005 §9). */
   dbErrors?: Readonly<Record<string, { readonly code: E; readonly message: string }>>;
-  /** A write that needs no Idempotency-Key, because a stored answer can't set a cookie. Only the routes on
-   * lib-platform's fixed list may declare it (ADR-001 §7a); the web client then sends no key. */
+  /** No Idempotency-Key, since a stored answer can't set a cookie; lib-platform's fixed list only (ADR-001 §7a). */
   idempotency?: X;
-  /** A write whose answer holds a secret: saved-once claims the key but stores no answer, and a repeat gets 409
-   * `answer_not_kept` (ADR-001 §7a, RAD-32). Only the routes on lib-platform's fixed list may declare it. */
+  /** An answer holding a secret: claimed, never stored, so a repeat gets `answer_not_kept` (RAD-32); fixed list only. */
   storesAnswer?: false;
-  /** A printout (RAD-120): a GET whose answer is a PDF's bytes, sent as application/pdf and never kept, and logged as
-   * a look at `table`'s record, the input's `id` (ADR-005 §7c). Its output is `pdfBytes()`. */
+  /** A printout (RAD-120): a GET answered with a PDF's bytes (`pdfBytes()`), logged as a look at `table`'s `id`. */
   print?: { table: string };
 };
 export type Contract<M extends Method = Method, I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType,
@@ -144,9 +119,8 @@ const CODE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 // A SQLSTATE (five digits or capitals) and a constraint name, which stays under 63 bytes (ADR-005 §1).
 const DB_ERROR = /^[0-9A-Z]{5}:[a-z][a-z0-9_]{0,62}$/;
 
-// shortcut: input and output JSON Schemas must match and be representable, which refuses .transform(), a pipe to
-// another type, .default(), z.date() and z.bigint(); z.coerce and .trim() pass, so review still watches for them.
-// zod marks an output object additionalProperties: false (it drops unknown keys), so that key is left out of the match.
+// shortcut: input and output JSON Schemas must match, which refuses .transform(), pipes, .default(), z.date() and
+// z.bigint(); z.coerce and .trim() pass, so review still watches for them. additionalProperties is output-only in zod.
 const json = (s: unknown) => JSON.stringify(s, (k, v: unknown) => (k === 'additionalProperties' ? undefined : v));
 function wireExact(name: string, schema: z.ZodType): void {
   let input: string, output: string;
@@ -159,8 +133,7 @@ function wireExact(name: string, schema: z.ZodType): void {
   if (input !== output) throw new TypeError(`${name} changes the value it reads (a transform, pipe or default)`);
 }
 
-/** A printout's answer (RAD-120): the PDF's bytes, and the records beyond the document it shows personal data of (its
- * party), each logged as a look as the document is. */
+/** A printout's answer (RAD-120): the PDF's bytes, and the other records (its party) it shows, each logged as a look. */
 export const pdfBytes = () => z.object({ pdf: z.custom<Uint8Array>((v) => v instanceof Uint8Array, 'A PDF'),
   looks: z.array(z.object({ table: z.string(), id: z.string() })) });
 
@@ -182,10 +155,8 @@ export function defineContract<const M extends Method, I extends z.ZodType, O ex
     const ids = keys.filter((k) => k === 'id' || /Id$|_id$/.test(k));
     if (ids.length > 0) throw new TypeError(`${at}: a link route's record is the link's, so its input has no ${ids.join(', ')}`);
   }
-  // The types already say this; these also hold for a contract built without them.
   if (spec.method === 'GET' && !spec.tx.readOnly) throw new TypeError(`${at}: a GET must be read-only`);
   if (!spec.tx.readOnly && spec.tx.isolation !== 'read committed') throw new TypeError(`${at}: a write is read committed`);
-  // Both concern saved-once, which only a write has; an exempt route stores nothing, so the two never go together.
   if (spec.tx.readOnly && (spec.idempotency !== undefined || spec.storesAnswer !== undefined)) {
     throw new TypeError(`${at}: only a write declares idempotency or storesAnswer`);
   }
@@ -217,8 +188,7 @@ export function defineContract<const M extends Method, I extends z.ZodType, O ex
 
 type Sent = { method: Method; path: string; body: string | undefined };
 
-/** The request for a contract and an input: path parameters in the path; the rest as JSON, in the body for a write
- * method and in `?input=` for GET and DELETE. */
+/** Path parameters in the path; the rest as JSON, in `?input=` for GET and DELETE, else the body. */
 export function requestFor(c: Contract, input: unknown): Sent {
   const rest: Record<string, unknown> = input !== null && typeof input === 'object' ? { ...input } : {};
   let path = c.path;
@@ -241,7 +211,6 @@ export type InputResult<T> = { ok: true; value: T } | { ok: false; error: Omit<E
 const invalid = (issues: Issue[]): InputResult<never> =>
   ({ ok: false, error: { code: 'invalid_input', message: 'Some of what was sent needs correcting', issues } });
 
-/** Checks an input against its contract, with each problem as an issue a form can show beside its field. */
 export function checkInput<I extends z.ZodType>(c: { readonly input: I }, raw: unknown): InputResult<z.output<I>> {
   const r = z.safeParse(c.input, raw);
   if (r.success) return { ok: true, value: r.data };
@@ -254,8 +223,7 @@ export function checkInput<I extends z.ZodType>(c: { readonly input: I }, raw: u
 export function readInput<I extends z.ZodType>(c: Pick<Contract, 'method' | 'params'> & { readonly input: I }, sent: {
   params: Readonly<Record<string, string>>; query?: string | undefined; body?: unknown }): InputResult<z.output<I>> {
   const inUrl = c.method === 'GET' || c.method === 'DELETE';
-  // One encoding per method: a write's input is its body only, so it never lands in an access log or a browser's
-  // history, and what is checked is what the service gets.
+  // A write's input is its body only, so it never lands in an access log or a browser's history.
   if (!inUrl && sent.query !== undefined) {
     return invalid([{ path: [], code: 'input_in_url', message: `A ${c.method} sends its input in the body, not the URL` }]);
   }

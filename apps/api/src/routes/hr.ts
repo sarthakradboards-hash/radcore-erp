@@ -1,4 +1,4 @@
-// The hr module's routes (RAD-92): declarations only. The employee master.
+// lib-hr's routes (RAD-92).
 import { defineRoute } from '@radcore/lib-platform';
 import { addPerson, listPeople, updatePerson } from '@radcore/lib-hr';
 import { addEmployee, listEmployees, updateEmployee } from '@radcore/lib-hr/contract';

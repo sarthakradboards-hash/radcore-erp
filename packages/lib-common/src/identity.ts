@@ -1,8 +1,5 @@
-// Identity formats (M1-03, RC-045): GSTIN, PAN, phone, state codes, email, SKU and ids, checked the same way on the
-// API and in the browser. GSTIN, PAN and the state table are ours (ADR-003 §3); phone numbers are libphonenumber-js.
-//
-// Contracts carry no .transform() (ADR-001 §7a), so the schemas only check. A service stores the normalised form
-// (normalisePhone, normaliseEmail), and the database keeps email and SKU unique ignoring case (M1-05).
+// Identity formats (M1-03, RC-045), checked the same on the API and in the browser. The schemas only check (ADR-001
+// §7a); a service stores the normalised form, and the database keeps email and SKU unique ignoring case (M1-05).
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { z } from 'zod';
 
@@ -18,7 +15,6 @@ export const GST_STATES: Readonly<Record<string, string>> = {
   '37': 'Andhra Pradesh', '38': 'Ladakh', '97': 'Other Territory', '99': 'Centre Jurisdiction',
 };
 
-/** The state's name for a code, or undefined for a code that isn't one. */
 export const stateName = (code: string): string | undefined =>
   Object.hasOwn(GST_STATES, code) ? GST_STATES[code] : undefined;
 
@@ -45,7 +41,6 @@ export const isPan = (s: string): boolean => PAN.test(s);
 export const isGstin = (s: string): boolean =>
   GSTIN.test(s) && stateName(s.slice(0, 2)) !== undefined && gstinCheckChar(s) === s.charAt(14);
 
-/** What a GSTIN says about its holder: the state it is registered in and the PAN inside it. */
 export function gstinParts(gstin: string): { stateCode: string; state: string; pan: string } {
   if (!isGstin(gstin)) throw new RangeError(`Not a valid GSTIN: "${gstin}"`);
   const stateCode = gstin.slice(0, 2);
@@ -58,20 +53,13 @@ export function normalisePhone(input: string): string | undefined {
   return p?.isValid() ? p.number : undefined;
 }
 
-/** An email address as stored: trimmed and lower case, so two spellings of one address are one person. */
 export const normaliseEmail = (s: string): string => s.trim().toLowerCase();
 
-// Wire schemas. Each states what a person typed wrong, in words they can act on.
-/** A GSTIN in capitals, with a known state code and a correct check character. */
+// Wire schemas, each saying what a person typed wrong.
 export const gstinString = () => z.string().refine(isGstin, 'Enter a valid 15-character GSTIN, in capitals');
-/** A PAN in capitals, such as ABCPE1234F. */
 export const panString = () => z.string().refine(isPan, 'Enter a valid 10-character PAN, in capitals');
-/** A GST state code, "01" to "38", "97" or "99". */
 export const stateCodeString = () => z.string().refine((s) => stateName(s) !== undefined, 'Choose a state');
-/** A phone number as typed; the service stores normalisePhone's form. */
 export const phoneString = () => z.string().max(30).refine((s) => normalisePhone(s) !== undefined, 'Enter a valid phone number');
 export const emailString = () => z.email({ error: 'Enter a valid email address' }).max(254);
-/** An item code: letters, digits and - _ . / with no spaces at either end; unique ignoring case. */
 export const skuString = () => z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/, 'Use letters, digits and - _ . / only');
-/** A record id. */
 export const idString = () => z.uuid({ error: 'Not a record id' });

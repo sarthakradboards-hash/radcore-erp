@@ -1,56 +1,41 @@
-// Personal data (ADR-001 §7a, ADR-005 §7c, M1-22, RAD-40). An output field is marked pii() inside an object schema
-// marked piiRecord(table, …); the generic handler masks the field for a principal without the key it needs, and logs
-// each record shown unmasked against its table. Pure, so the browser's kit tests a value with the same isMasked.
+// Personal data (ADR-001 §7a, ADR-005 §7c, RAD-40): the handler masks a pii() field inside a piiRecord for a principal
+// without the key, and logs each record shown unmasked. Pure, so the browser shares isMasked.
 import { z } from 'zod';
 
-/** How a field is masked: whole (names, addresses, emails), keeping the last 4 of an identifier like a phone, PAN or
- * account number, or whole as pay. Pay (salaries, bank details) needs pay:read, which only admin and owner hold (D-20):
- * pii:read alone still sees it masked. A cost (a purchase price, a valuation) is masked whole without cost:read
- * (RAD-89): it isn't personal data, so it needs no record and logs no look. */
+/** How a field is masked: whole, keeping an identifier's last 4, pay (pay:read only, D-20), or a cost (cost:read only,
+ * RAD-89: not personal data, so no record and no look). */
 export type PiiKind = 'whole' | 'last4' | 'pay' | 'cost';
-/** A value the server hid from this principal, as the wire sends it. */
 export type Masked = { masked: string };
 
 const maskShape = () => z.object({ masked: z.string() }).strict();
 const masked = maskShape();
-// One mask schema per kind, as a pii() field's second option. zod's copies (.describe(), .meta(), .refine(), and the
-// wrappers) keep a union's options, so a field is known by its mask wherever a copy of it goes (the auditor on #156).
+// One mask schema per kind: zod's copies keep a union's options, so a field is known by its mask anywhere (the auditor
+// on #156).
 const MASKS: Readonly<Record<PiiKind, z.ZodType>> = { whole: maskShape(), last4: maskShape(), pay: maskShape(), cost: maskShape() };
 const MASK_KINDS = new Map<z.ZodType, PiiKind>(Object.entries(MASKS).map(([k, s]) => [s, k as PiiKind]));
-/** The mask is always six bullets, so it gives no length away. */
+// Always six bullets, so the mask gives no length away.
 const BULLETS = '••••••';
-/**
- * Whether this request may be shown a kind of personal data, given the key, if any, the record names for its own
- * fields (`seenWith`, RAD-90). The one answer the handler's mask and every service ask (`ctx.shows`), so the two can't
- * disagree (the auditor on #166). A request that isn't direct (Sec-Fetch-Site not same-origin or none, ADR-005 §7c) is
- * shown nothing; pay needs pay:read and nothing else (D-20), and a cost cost:read and nothing else (RAD-89).
- */
+/** Whether this request may be shown a kind, given the record's own `seenWith` key (RAD-90). The handler's mask and
+ * every service (`ctx.shows`) ask the same, so they can't disagree (the auditor on #166). An indirect request
+ * (ADR-005 §7c) is shown nothing. */
 export type Sight = (kind: PiiKind, seenWith?: string) => boolean;
-/** The Sight of a principal holding these keys; `direct` is false for a request the browser says came from elsewhere. */
 export const sightOf = (permissions: readonly string[], direct = true): Sight => (kind, seenWith) =>
   direct && (kind === 'pay' ? permissions.includes('pay:read') : kind === 'cost' ? permissions.includes('cost:read')
     : permissions.includes('pii:read') || (seenWith !== undefined && permissions.includes(seenWith)));
 
-/** The object schemas that are records: a look at one is logged against its table, and `seenWith` names one more key
- * that shows its own whole and last4 fields. */
 export const piiRecords = z.registry<{ table: string; seenWith?: string }>();
 
-/** An output field holding personal data: its value, or `{ masked }` for a principal who may not see it, so every
- * screen's type has to handle both. It sits inside a piiRecord. Inputs never use it: an edit leaves out what it can't
- * see (patch semantics). */
+/** An output field holding personal data, or `{ masked }`, inside a piiRecord. Never an input: edits patch. */
 export function pii<T extends z.ZodType = z.ZodString>(schema?: T, kind: PiiKind = 'whole') {
   return z.union([(schema ?? z.string()) as T, MASKS[kind] as typeof masked]);
 }
-/** An output field holding a cost (RAD-89): its value, or `{ masked }` without cost:read. Unlike pii() it may sit
- * anywhere in an answer, and showing it logs no look: a cost isn't anyone's personal data. */
-// A cost is a decimal string (or null): money or a unit price. Typed by its value, not its schema: a schema-typed
-// signature sent lint's D7 type walk over lib-common's entry into zod's types, and the full run out of memory.
+/** A cost (RAD-89), or `{ masked }` without cost:read: anywhere in an answer, and it logs no look. */
+// Typed by its value, not its schema: a schema-typed signature ran lint's D7 type walk out of memory.
 export function cost<O extends string | null, I extends string | null = O>(schema: z.ZodType<O, I>): z.ZodType<O | Masked, I | Masked> {
   return z.union([schema, MASKS.cost as typeof masked]);
 }
-/** An object schema holding pii() fields, and the table its records are in, so a customer reached through an order
- * is logged against `customers`. It has an `id`, the record's. `seenWith` names one more key that shows this record's
- * own whole and last4 fields, never a record nested in it or pay (`parties:contact`, RAD-90). */
+/** An object schema holding pii() fields, with an `id`, and its table. `seenWith` is one more key that shows this
+ * record's own whole and last4 fields, never a nested record's or pay (RAD-90). */
 export function piiRecord<S extends z.ZodRawShape & { id: z.ZodType }>(table: string, schema: z.ZodObject<S>,
   { seenWith }: { seenWith?: string } = {}): z.ZodObject<S> {
   if (!/^[a-z][a-z0-9_]*$/.test(table)) throw new TypeError(`piiRecord: ${table} isn't a table's name`);
@@ -62,22 +47,19 @@ export function piiRecord<S extends z.ZodRawShape & { id: z.ZodType }>(table: st
 }
 export const isMasked = (value: unknown): value is Masked => masked.safeParse(value).success;
 
-/** Six bullets; `last4` keeps the last 4 characters of a value with at least 8 ("••••••3210"). */
+/** `last4` keeps the last 4 of a value with at least 8 ("••••••3210"). */
 export function maskOf(value: unknown, kind: PiiKind): Masked {
   const chars = [...String(value)];
   return { masked: kind === 'last4' && chars.length >= 8 ? BULLETS + chars.slice(-4).join('') : BULLETS };
 }
 
-/** Where the pii() fields are in an output schema, and the records they belong to. */
 export type PiiPlan = { kind: PiiKind } | { fields: Readonly<Record<string, PiiPlan>>; table?: string; seenWith?: string }
   | { each: PiiPlan };
 
-/** A pii() field's kind, from its mask option, or undefined for any other schema. */
 const kindOf = (s: z.ZodType): PiiKind | undefined =>
   s instanceof z.ZodUnion ? (s.options as z.ZodType[]).map((o) => MASK_KINDS.get(o)).find((k) => k !== undefined) : undefined;
 
-// Every schema a schema holds, whatever its kind: zod keeps them on its def (shape, element, options, innerType…), and
-// a lazy behind its getter.
+// Every schema a schema holds: zod keeps them on its def, and a lazy behind its getter.
 function children(s: z.ZodType): z.ZodType[] {
   if (s instanceof z.ZodLazy) return [s.unwrap() as z.ZodType];
   const def: object = s._zod.def;
@@ -136,9 +118,7 @@ function planOf(schema: z.ZodType, inRecord: boolean): PiiPlan | null {
   }
   throw new TypeError(`a pii() field under a ${schema._zod.def.type} can't be masked: use an object or an array`);
 }
-/** The output's pii() fields, or null when it has none. It refuses a pii() field outside a piiRecord, a piiRecord
- * without an id, and a pii() field under a wrapper it can't follow (a record, a tuple, a pipe, a lazy), so no field goes
- * unmasked or unlogged because the walk missed it. */
+/** The output's pii() fields, or null. Refuses what it can't follow, so no field goes unmasked or unlogged. */
 export const piiPlan = (schema: z.ZodType): PiiPlan | null => planOf(schema, false);
 
 /** A record shown with at least one unmasked pii() value. */
@@ -158,8 +138,7 @@ function walk(plan: PiiPlan, value: unknown, may: Sight, record: Record_, looks:
   if ('each' in plan) return Array.isArray(value) ? value.map((v) => walk(plan.each, v, may, record, looks)) : value;
   if (typeof value !== 'object' || Array.isArray(value)) return value;
   const object = value as Record<string, unknown>;
-  // The nearest record holds the look, and its own key: a customer reached through an order is a look at the
-  // customer, shown with the customer's key, if any, never the order's.
+  // The nearest record holds the look and its own key: a customer in an order is a look at the customer.
   const here: Record_ = plan.table === undefined ? record
     : { table: plan.table, id: object['id'], ...(plan.seenWith === undefined ? {} : { seenWith: plan.seenWith }) };
   const out = { ...object };
@@ -167,16 +146,14 @@ function walk(plan: PiiPlan, value: unknown, may: Sight, record: Record_, looks:
   return out;
 }
 
-/** The output as this request may be shown it (`ctx.shows`), and the distinct records it showed a value of unmasked
- * (ADR-005 §7c). */
+/** The output as this request may see it, and the distinct records it showed unmasked (ADR-005 §7c). */
 export function maskOutput(plan: PiiPlan, value: unknown, sight: Sight): { value: unknown; looks: Look[] } {
   const looks = new Map<string, Look>();
   const shown = walk(plan, value, sight, undefined, looks);
   return { value: shown, looks: [...looks.values()] };
 }
 
-/** Where an input holds a string starting with the mask's six bullets, or null. A write refuses it, so a masked value
- * is never saved over the real one, while text pasted from a bulleted list still saves (ADR-001 §7a). */
+/** Where an input string starts with the mask's six bullets, or null: a write refuses it (ADR-001 §7a). */
 export function maskedInputPath(value: unknown, path: (string | number)[] = []): (string | number)[] | null {
   if (typeof value === 'string') return value.startsWith(BULLETS) ? path : null;
   if (typeof value !== 'object' || value === null) return null;
@@ -187,9 +164,7 @@ export function maskedInputPath(value: unknown, path: (string | number)[] = []):
   return null;
 }
 
-// A card is never stored by its digits (Sarthak on RAD-115): a payment's reference (a card machine's approval code, a
-// UPI UTR, a cheque number) is refused when it reads as a card number, wherever it's typed.
-/** Whether `text` reads as a card number: 13 to 19 digits once spaces, dashes and dots are dropped, passing the Luhn check. */
+/** 13 to 19 digits, less spaces, dashes and dots, passing Luhn: a payment reference refuses it (Sarthak on RAD-115). */
 export function looksLikeCardNumber(text: string): boolean {
   const digits = text.replace(/[\s.-]/g, '');
   if (!/^[0-9]{13,19}$/.test(digits)) return false;

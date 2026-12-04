@@ -1,8 +1,4 @@
-// lib-platform's routes (ADR-001 §6): your own session and sessions, the admin's sessions (RAD-34), asking for a
-// password reset (RAD-32), which only queues its email, the audit trail and security events (RAD-30, RAD-31), and an
-// export's status and download (RAD-47), roles and the permission matrix (RAD-36), custom roles (RAD-83), people (RAD-36),
-// and your own notifications (RAD-121).
-// Sign-in and the password routes need Argon2id and the lockout store, so they're built at start (createAuth's routes).
+// lib-platform's routes (ADR-001 §6). Sign-in and the password routes are built at start (createAuth's routes).
 import {
   changeUserRole, createCustomRole, deactivatePerson, defineRoute, deleteCustomRole, endAnySession, endCurrentSession, endOwnSession,
   endPersonSessions, getMyself, listAllSessions, markNotificationsRead, myNotificationsPage, unreadNotifications,
@@ -42,6 +38,6 @@ export default [
   defineRoute(contract.updateRole, renameRole),
   defineRoute(contract.deleteRole, deleteCustomRole),
   defineRoute(contract.resetRole, resetRoleToTemplate),
-  // The masters workbook's start route (RAD-92): the contract alone; the worker joins its sheets.
+  // The masters workbook's start route (RAD-92); the worker joins its sheets.
   defineRoute(contract.mastersExport.start, startMastersExport),
 ];

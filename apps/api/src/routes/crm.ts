@@ -1,5 +1,4 @@
-// The crm module's routes (RAD-106, RAD-109, RAD-110): declarations only. Lead capture by hand or at the counter, one
-// lead, the pipeline, and CRM setup: lead sources and what they set aside, campaigns, ad spend and cost per lead.
+// lib-crm's routes (RAD-106, RAD-109, RAD-110).
 import { defineRoute } from '@radcore/lib-platform';
 import {
   addLostReason, addPlan, addQuickReply, assignLeadOwner, captureEnquiry, leadHolders, changeLostReason, changePlan, changeQuickReply, followUpDone,

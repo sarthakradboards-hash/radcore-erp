@@ -1,5 +1,4 @@
-// The api's app with everything its routes need, built from the checked settings and the pool: shared by the
-// long-running server (main.ts) and the test copy's Vercel function (vercel.ts, RAD-175).
+// The api's app with everything its routes need: shared by main.ts and the test copy's vercel.ts (RAD-175).
 import { createEnquiryForm } from '@radcore/lib-crm';
 import { TURNSTILE_ORIGIN, turnstileSecretFor } from '@radcore/lib-integrations';
 import { createClientErrors, createOutbound, createSecrets, sessionCookieFor, type Config } from '@radcore/lib-platform';
@@ -16,15 +15,12 @@ export async function apiApp(config: Config, pool: Pool, log: Logger): Promise<{
   const auth = await createAuth(config, log);
   const session = sessionCookieFor(config.publicOrigin);
   const alert = createAlerter(config.alertWebhookUrl, log, { repeats: auth.limits });
-  // Sign-in and the password routes are built at start, with Argon2id and the lockout store (createAuth).
-  // Turnstile's siteverify, through the outbound client (L8): the enquiry form's check (RAD-107). TURNSTILE_SECRET, or
-  // a published test secret where turnstileSecretFor allows one.
+  // The enquiry form's Turnstile check (RAD-107), through the outbound client (L8).
   const turnstile = { outbound: createOutbound({ name: 'turnstile', allowedOrigins: [TURNSTILE_ORIGIN] }, { log }),
     secret: turnstileSecretFor(config.appEnv, config.turnstile.secret) };
   const api = { db, routes: apiRoutes(auth, createClientErrors(log, alert), createEnquiryForm(turnstile)), webhooks,
-    newPasswordCheck: newPasswordCheckFor(config, log), files: files.store,
-    secrets: createSecrets(config.secrets), guards: auth.guards,
-    alert,
+    newPasswordCheck: newPasswordCheckFor(config, log), files: files.store, secrets: createSecrets(config.secrets),
+    guards: auth.guards, alert,
     // GET /me isn't activity: the shell reads it every minute, and that mustn't keep an idle session alive (RAD-52).
     authenticate: (req: { get(name: string): string | undefined }, route: string) =>
       authenticateSession(db, session.tokenIn(req.get('cookie')), { touch: route !== 'GET /me' }) };

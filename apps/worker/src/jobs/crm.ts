@@ -1,5 +1,4 @@
-// lib-crm's jobs (ADR-001 §8): declarations only. The morning's due follow-ups (RAD-109), and each outside door's
-// enquiry (RAD-107). Meta's lead fetch is M7's: until then its job keeps each notification waiting (no fetch).
+// lib-crm's jobs (ADR-001 §8): due follow-ups (RAD-109) and each outside door's enquiry (RAD-107); Meta's waits for M7.
 import {
   followUpsDueWatch, formEnquiry, formEnquiryJob, googleLead, googleLeadJob, metaLeadJob, metaLeadWaiting, tellFollowUpsDue, whatsappMessage,
   whatsappMessageJob,

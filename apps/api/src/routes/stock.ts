@@ -1,5 +1,4 @@
-// lib-stock's routes (ADR-001 §6): declarations only. Items, their categories and units of measure (RAD-89), and
-// locations and their kinds' labels (RAD-92), the books check (RAD-95), and stock on hand (RAD-112).
+// lib-stock's routes (ADR-001 §6).
 import { defineApproval, defineExport, defineImport, defineRoute } from '@radcore/lib-platform';
 import {
   addCategory, addItem, addItemPicture, addPlace, changeItem, dropItemPicture, getItemById, listCategories, listItemsPage,
@@ -82,11 +81,9 @@ export default [
   defineRoute(cancelJobWorkReceipt, cancelReceiptNow),
   ...defineApproval(stockAdjustmentApproval, adjustmentApprovalSpec),
   defineRoute(cancelStockAdjustment, cancelAdjustmentNow),
-  // Stock valuation's export (ADR-009 §13): its start route; the worker's export job writes the file.
   ...defineExport(stockReportExports),
-  // Moving from Vyapar (RAD-162): step 3, the opening stock, and the opening balances it makes, approved by someone else.
+  // Moving from Vyapar (RAD-162): steps 3 and 4, opening stock and account balances, approved by someone else.
   ...defineImport(vyaparOpeningStock),
-  // Step 4, the account balances, on the same kind of document and the same approval.
   ...defineImport(vyaparOpeningBalances),
   ...defineApproval(openingBalancesApproval, openingApprovalSpec),
   defineRoute(listOpeningBalances, openingBalancesPage),
