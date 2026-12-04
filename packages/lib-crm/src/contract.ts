@@ -8,12 +8,12 @@ import { z } from 'zod';
 
 export { googleLeadHook, metaLeadHook, submitEnquiry, whatsappHook } from './contract-doors.ts';
 export * from './contract-setup.ts';
+import { LEAD_SOURCES } from './contract-setup.ts';
 
 const read = { readOnly: true, isolation: 'read committed' } as const;
 const write = { readOnly: false, isolation: 'read committed' } as const;
 
 /** Where an enquiry came from: by hand, at the counter, the website form, or an ad or chat platform (M3-03). */
-export const LEAD_SOURCES = ['manual', 'walk_in', 'form', 'meta', 'google', 'whatsapp', 'qr'] as const;
 
 /**
  * An enquiry taken by staff, by hand or at the counter (M3-02). A number that already has a lead joins it: the lead's

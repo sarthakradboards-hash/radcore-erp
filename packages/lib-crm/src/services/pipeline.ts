@@ -10,14 +10,15 @@ import {
 } from '@radcore/db/crm';
 import { addDays, indiaDate, maskOf, normaliseEmail } from '@radcore/lib-common';
 import {
-  AppError, decodeCursor, defineNotification, encodeCursor, holdsKey, isoMoment, listScope, momentKey, notify, peopleHolding, principalId, principalsOf,
+  AppError, decodeCursor, encodeCursor, holdsKey, isoMoment, listScope, momentKey, notify, peopleHolding, principalId, principalsOf,
   roleOf, type Ctx, type JobContract,
 } from '@radcore/lib-platform';
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
   assignLead, followUpLead, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
 } from '../contract.ts';
+import { leadNotice } from './leads.ts';
 import { fillReply } from './reply-rules.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
@@ -183,16 +184,8 @@ export async function assignLeadOwner(ctx: Ctx, { id, owner }: In<typeof assignL
   return {};
 }
 
-/** A follow-up due, to the lead's owner: its name, else its phone's last 4, as for a repeat enquiry. */
-export const followUpDue = defineNotification('crm.follow_up_due', {
-  table: 'leads', label: 'A follow-up is due',
-  async describe(ctx, ids) {
-    const rows = await crmTx(ctx).select({ id: leads.id, name: leads.name, phone: leads.phone, owner: leads.owner })
-      .from(leads).where(inArray(leads.id, [...ids]));
-    const seen = rows.filter((r) => ctx.can('leads:read', { owner: r.owner ?? '' }));
-    return new Map(seen.map((r) => [r.id, `Follow up ${r.name ?? maskOf(r.phone, 'last4').masked}`]));
-  },
-});
+/** A follow-up due, to the lead's owner, as for a repeat enquiry. */
+export const followUpDue = leadNotice('crm.follow_up_due', 'A follow-up is due', (who) => `Follow up ${who}`);
 
 /** Each morning, every owned lead still in the pipeline whose follow-up has come, told once per follow-up date. A
  * follow-up moved to a day already past is told on the next morning's run, so up to a day late. */

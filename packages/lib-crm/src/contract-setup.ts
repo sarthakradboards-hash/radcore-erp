@@ -8,10 +8,11 @@ import { z } from 'zod';
 const read = { readOnly: true, isolation: 'read committed' } as const;
 const write = { readOnly: false, isolation: 'read committed' } as const;
 const name = () => z.string().trim().min(1).max(80);
-const CHANNELS = ['manual', 'walk_in', 'form', 'meta', 'google', 'whatsapp', 'qr'] as const;
+const sourceTaken = { '23505:ux_lead_sources_name_key': { code: 'name_taken', message: 'Another source already has this name' } } as const;
+export const LEAD_SOURCES = ['manual', 'walk_in', 'form', 'meta', 'google', 'whatsapp', 'qr'] as const;
 
 const source = z.object({
-  id: idString(), name: z.string(), channel: z.enum(CHANNELS),
+  id: idString(), name: z.string(), channel: z.enum(LEAD_SOURCES),
   // A door's own source, seeded with it; the rest a person added, for capture by hand or at the counter.
   door: z.boolean(), active: z.boolean(), ignored: z.boolean(),
 });
@@ -25,7 +26,7 @@ export const listLeadSources = defineContract({
 export const createLeadSource = defineContract({
   method: 'POST', path: '/crm/lead-sources', auth: 'session', perm: 'leads:setup', tx: write,
   input: z.object({ name: name(), channel: z.enum(['manual', 'walk_in']) }), output: z.object({ id: idString() }),
-  errors: ['name_taken'], dbErrors: { '23505:ux_lead_sources_name_key': { code: 'name_taken', message: 'Another source already has this name' } },
+  errors: ['name_taken'], dbErrors: sourceTaken,
 });
 /**
  * A source renamed, switched off or on, or ignored. An ignored source's new enquiries are stored and set aside, never
@@ -37,7 +38,7 @@ export const updateLeadSource = defineContract({
   input: z.object({ id: idString(), name: name(), active: z.boolean(), ignored: z.boolean() }), output: z.object({}),
   errors: ['name_taken', 'source_not_ignorable'],
   dbErrors: {
-    '23505:ux_lead_sources_name_key': { code: 'name_taken', message: 'Another source already has this name' },
+    ...sourceTaken,
     '23514:ck_lead_sources_ignorable': { code: 'source_not_ignorable', message: 'Only an outside door’s source can be ignored: a person typed this one' },
   },
 });
