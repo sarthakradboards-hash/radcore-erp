@@ -6,10 +6,10 @@
 import { financialYear, formatDate, formatMoment, indiaDate } from '@radcore/lib-common';
 import { askUnlockContract, closeYearContract, getPeriodContract, lockPeriodContract, periodUnlockApproval } from '@radcore/lib-accounts/contract';
 import { useId, useRef, useState } from 'react';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { CheckboxesField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { announce, later } from '../../../../components/ui/live-region.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -71,24 +71,18 @@ function LockForms() {
 function CloseDialog({ year, checklist, onDone }: { year: Year; checklist: readonly string[]; onDone: () => void }) {
   const close = useApiMutation(closeYearContract, { invalidates: refresh });
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onDone(); }} title={t('books.period.close.title', { year: year.label })}
-      description={t('books.period.close.body')}>
-      <Form schema={closeSchema} defaultValues={{ ticks: [], reason: '' }} saved={false} messages={PERIOD_MESSAGES}
-        onSubmit={async (v) => {
-          const done = await close.submit({ start: year.start, ...v });
-          onDone();
-          setTimeout(() => announce(done.entry === null ? t('books.period.close.done', { year: year.label })
-            : t('books.period.close.doneEntry', { year: year.label, entry: done.entry })), 0);
-        }}>
-        <CheckboxesField name="ticks" label={t('books.period.close.ticks')} hint={t('books.period.close.ticks.hint')}
-          options={checklist.map((item) => ({ value: item, label: item }))} />
-        <TextAreaField name="reason" label={t('books.reason')} hint={t('books.period.reason.hint')} />
-        <div className="kit-actions">
-          <CloseButton>{t('books.period.keep')}</CloseButton>
-          <SubmitButton>{t('books.period.close.submit')}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog onOpenChange={(open) => { if (!open) onDone(); }} title={t('books.period.close.title', { year: year.label })}
+      description={t('books.period.close.body')} schema={closeSchema} defaultValues={{ ticks: [], reason: '' }} messages={PERIOD_MESSAGES}
+      cancel={t('books.period.keep')} action={t('books.period.close.submit')} onSubmit={async (v) => {
+        const done = await close.submit({ start: year.start, ...v });
+        onDone();
+        later(done.entry === null ? t('books.period.close.done', { year: year.label })
+          : t('books.period.close.doneEntry', { year: year.label, entry: done.entry }));
+      }}>
+      <CheckboxesField name="ticks" label={t('books.period.close.ticks')} hint={t('books.period.close.ticks.hint')}
+        options={checklist.map((item) => ({ value: item, label: item }))} />
+      <TextAreaField name="reason" label={t('books.reason')} hint={t('books.period.reason.hint')} />
+    </FormDialog>
   );
 }
 
@@ -97,22 +91,16 @@ function ReopenDialog({ year, onDone }: { year: Year; onDone: () => void }) {
   const ask = useApiMutation(askUnlockContract, { invalidates: refresh });
   const span = financialYear(year.start);
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onDone(); }} title={t('books.period.reopen.title', { year: year.label })}
-      description={t('books.period.reopen.body')}>
-      <Form schema={askSchema} defaultValues={blank} saved={false} messages={PERIOD_MESSAGES}
-        onSubmit={async (v) => {
-          await ask.submit({ kind: 'reopen_year', ...v });
-          onDone();
-          setTimeout(() => announce(t('books.period.asked')), 0);
-        }}>
-        <TextField name="through" label={t('books.period.reopen.through')} type="date" min={span.start} max={span.end} />
-        <TextAreaField name="reason" label={t('books.reason')} hint={t('books.period.reason.hint')} />
-        <div className="kit-actions">
-          <CloseButton>{t('books.period.keep')}</CloseButton>
-          <SubmitButton>{t('books.period.reopen.submit')}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog onOpenChange={(open) => { if (!open) onDone(); }} title={t('books.period.reopen.title', { year: year.label })}
+      description={t('books.period.reopen.body')} schema={askSchema} defaultValues={blank} messages={PERIOD_MESSAGES} cancel={t('books.period.keep')}
+      action={t('books.period.reopen.submit')} onSubmit={async (v) => {
+        await ask.submit({ kind: 'reopen_year', ...v });
+        onDone();
+        later(t('books.period.asked'));
+      }}>
+      <TextField name="through" label={t('books.period.reopen.through')} type="date" min={span.start} max={span.end} />
+      <TextAreaField name="reason" label={t('books.reason')} hint={t('books.period.reason.hint')} />
+    </FormDialog>
   );
 }
 

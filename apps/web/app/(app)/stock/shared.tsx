@@ -5,10 +5,9 @@
 import { dateString, formatMoney, indiaDate, isMasked, reason, type Masked } from '@radcore/lib-common';
 import { listLocations } from '@radcore/lib-stock/contract';
 import { z } from 'zod';
-import { CloseButton, Dialog } from '../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../components/ui/form/form.tsx';
-import { announce } from '../../../components/ui/live-region.tsx';
+import { later } from '../../../components/ui/live-region.tsx';
 import { Pii } from '../../../components/ui/masked.tsx';
 import { useApiList } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
@@ -52,17 +51,13 @@ export function CancelDocDialog({ open, onOpenChange, onCancel }: {
   open: boolean; onOpenChange: (open: boolean) => void; onCancel: (v: { businessDate: string; reason: string }) => Promise<unknown>;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={t('stock.cancelDialog.title')} description={t('stock.cancelDialog.body')}>
-      <Form schema={cancelSchema} saved={false} messages={STOCK_MESSAGES} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        onSubmit={async (v) => { await onCancel(v); onOpenChange(false); setTimeout(() => announce(t('stock.cancelled')), 0); }}>
-        <TextField name="businessDate" label={t('stock.cancelDialog.date')} type="date" />
-        <TextAreaField name="reason" label={t('stock.reason')} hint={t('stock.reason.hint')} />
-        <div className="kit-actions">
-          <CloseButton>{t('stock.cancel')}</CloseButton>
-          <SubmitButton>{t('stock.cancelDoc')}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog open={open} onOpenChange={onOpenChange} title={t('stock.cancelDialog.title')} description={t('stock.cancelDialog.body')}
+      schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }} messages={STOCK_MESSAGES} cancel={t('stock.cancel')}
+      action={t('stock.cancelDoc')}
+      onSubmit={async (v) => { await onCancel(v); onOpenChange(false); later(t('stock.cancelled')); }}>
+      <TextField name="businessDate" label={t('stock.cancelDialog.date')} type="date" />
+      <TextAreaField name="reason" label={t('stock.reason')} hint={t('stock.reason.hint')} />
+    </FormDialog>
   );
 }
 

@@ -8,10 +8,10 @@ import { useParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { announce } from '../../../../../components/ui/live-region.tsx';
+import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { TRANSFER_MESSAGES } from '../transfer-values.ts';
@@ -21,22 +21,16 @@ const cancelSchema = z.object({ businessDate: dateString(), reason: reason() });
 function CancelDialog({ id, number, onClose, onCancelled }: { id: string; number: string; onClose: () => void; onCancelled: () => void }) {
   const cancel = useApiMutation(cancelTransferContract, { invalidates: [getTransferContract, listTransfersContract] });
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }} title={t('books.transfers.cancel.title', { number })}
-      description={t('books.transfers.cancel.body')}>
-      <Form schema={cancelSchema} saved={false} messages={TRANSFER_MESSAGES} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        onSubmit={async (v) => {
-          await cancel.submit({ id, ...v });
-          onClose();
-          setTimeout(() => { onCancelled(); announce(t('books.transfers.cancelled', { number })); }, 0);
-        }}>
-        <TextField name="businessDate" label={t('books.transfers.cancel.date')} type="date" />
-        <TextAreaField name="reason" label={t('books.transfers.cancel.reason')} />
-        <div className="kit-actions">
-          <CloseButton>{t('books.transfers.keep')}</CloseButton>
-          <SubmitButton>{t('books.transfers.cancel')}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog onOpenChange={(open) => { if (!open) onClose(); }} title={t('books.transfers.cancel.title', { number })}
+      description={t('books.transfers.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
+      messages={TRANSFER_MESSAGES} cancel={t('books.transfers.keep')} action={t('books.transfers.cancel')} onSubmit={async (v) => {
+        await cancel.submit({ id, ...v });
+        onClose();
+        setTimeout(() => { onCancelled(); announce(t('books.transfers.cancelled', { number })); }, 0);
+      }}>
+      <TextField name="businessDate" label={t('books.transfers.cancel.date')} type="date" />
+      <TextAreaField name="reason" label={t('books.transfers.cancel.reason')} />
+    </FormDialog>
   );
 }
 
@@ -49,17 +43,7 @@ export default function TransferPage() {
   const heading = useRef<HTMLHeadingElement>(null);
   const r = q.data;
   const back = <p><Link href="/accounts/transfers">{t('books.transfers.back')}</Link></p>;
-  if (q.error !== null) {
-    return (
-      <>
-        {back}
-        <div role="alert" className="kit-form-alert">
-          {t('books.transfers.missing')}{' '}
-          <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={back} text={t('books.transfers.missing')} retry={q.refetch} />;
   if (r === undefined) return <p>{t('loading')}</p>;
   return (
     <>

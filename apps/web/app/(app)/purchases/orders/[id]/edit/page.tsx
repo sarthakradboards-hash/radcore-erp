@@ -5,7 +5,7 @@
 import { getPurchaseOrder, listPurchaseOrders, updatePurchaseOrder } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { announce } from '../../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../../admin/decimal.ts';
@@ -32,7 +32,7 @@ export default function EditPurchaseOrderPage() {
           lines: po.lines.map((l) => ({ itemId: l.itemId, qty: asWritten(l.qty), rate: asPrice(l.rate) })) }}
         onSubmit={async (v) => {
           await update.submit({ id, ...v });
-          setTimeout(() => announce(t('purchases.order.saved')), 0);
+          later(t('purchases.order.saved'));
           router.push(`/purchases/orders/${id}`);
         }} />
     </>

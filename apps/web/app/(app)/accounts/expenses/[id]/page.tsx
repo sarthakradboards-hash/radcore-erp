@@ -10,11 +10,10 @@ import { useParams, useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { announce } from '../../../../../components/ui/live-region.tsx';
-import { StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { ApiError, callContract } from '../../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
@@ -57,16 +56,7 @@ export default function ExpensePage() {
   const toHeading = () => setTimeout(() => heading.current?.focus(), 0);
   const e = q.data;
   const back = <p><Link href="/accounts/expenses">{t('books.expense.back')}</Link></p>;
-  if (q.error !== null) {
-    return (
-      <>
-        {back}
-        <div role="alert" className="kit-form-alert">
-          {t('books.expense.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={back} text={t('books.expense.missing')} retry={q.refetch} />;
   if (e === undefined) return <p>{t('loading')}</p>;
   const shut = (open: boolean) => { if (!open) setDialog(null); };
   const draft = e.status === 'draft';
@@ -115,21 +105,16 @@ export default function ExpensePage() {
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={EXPENSE_MESSAGES} title={t('books.expense.delete.title')}
         body={t('books.expense.delete.body')} action={t('books.expense.delete')} done={t('books.expense.deleted')}
         onConfirm={async () => { await remove.submit({ id }); afterDelete.focusList = true; router.push('/accounts/expenses'); }} />
-      <Dialog open={dialog === 'cancel'} onOpenChange={shut} title={t('books.expense.cancel.title')} description={t('books.expense.cancel.body')}>
-        <Form schema={cancelSchema} saved={false} messages={EXPENSE_MESSAGES} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-          onSubmit={async (v) => {
-            await cancel.submit({ id, ...v });
-            setDialog(null);
-            setTimeout(() => { heading.current?.focus(); announce(t('books.expense.cancelled')); }, 0);
-          }}>
-          <TextField name="businessDate" label={t('books.expense.cancel.date')} type="date" />
-          <TextAreaField name="reason" label={t('books.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('books.cancel')}</CloseButton>
-            <SubmitButton>{t('books.expense.cancel')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('books.expense.cancel.title')} description={t('books.expense.cancel.body')}
+        schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }} messages={EXPENSE_MESSAGES}
+        cancel={t('books.cancel')} action={t('books.expense.cancel')} onSubmit={async (v) => {
+          await cancel.submit({ id, ...v });
+          setDialog(null);
+          setTimeout(() => { heading.current?.focus(); announce(t('books.expense.cancelled')); }, 0);
+        }}>
+        <TextField name="businessDate" label={t('books.expense.cancel.date')} type="date" />
+        <TextAreaField name="reason" label={t('books.reason')} />
+      </FormDialog>
     </>
   );
 }

@@ -6,10 +6,9 @@ import { createAccount, listAccounts } from '@radcore/lib-accounts/contract';
 import { ACCOUNT_TYPES } from '@radcore/lib-common';
 import { useId, useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import '../../../../components/ui/table/table.css';
@@ -24,22 +23,17 @@ function AddAccount({ accounts, onDone }: { accounts: readonly Account[]; onDone
   const add = useApiMutation(createAccount, { invalidates: [listAccounts] });
   const options = groups(accounts).map((a) => ({ value: a.id, label: `${a.name} (${t(`books.type.${a.type}`)})` }));
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onDone(); }} title={t('books.chart.add.title')} description={t('books.chart.add.body')}>
-      <Form schema={accountSchema} defaultValues={blankAccount} saved={false} messages={ADD_MESSAGES}
-        onSubmit={async (v) => {
-          await add.submit(v);
-          onDone();
-          setTimeout(() => announce(t('books.chart.add.done', { name: v.name })), 0);
-        }}>
-        <TextField name="name" label={t('books.chart.add.name')} autoComplete="off" />
-        <SelectField name="parentId" label={t('books.chart.add.parent')} placeholder={t('books.chart.add.parent.pick')} options={options} />
-        <TextField name="code" label={t('books.chart.add.code')} hint={t('books.chart.add.code.hint')} autoComplete="off" />
-        <div className="kit-actions">
-          <CloseButton>{t('books.chart.add.keep')}</CloseButton>
-          <SubmitButton>{t('books.chart.add.save')}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog onOpenChange={(open) => { if (!open) onDone(); }} title={t('books.chart.add.title')} description={t('books.chart.add.body')}
+      schema={accountSchema} defaultValues={blankAccount} messages={ADD_MESSAGES} cancel={t('books.chart.add.keep')}
+      action={t('books.chart.add.save')} onSubmit={async (v) => {
+        await add.submit(v);
+        onDone();
+        later(t('books.chart.add.done', { name: v.name }));
+      }}>
+      <TextField name="name" label={t('books.chart.add.name')} autoComplete="off" />
+      <SelectField name="parentId" label={t('books.chart.add.parent')} placeholder={t('books.chart.add.parent.pick')} options={options} />
+      <TextField name="code" label={t('books.chart.add.code')} hint={t('books.chart.add.code.hint')} autoComplete="off" />
+    </FormDialog>
   );
 }
 

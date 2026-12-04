@@ -4,7 +4,7 @@ import { getGoodsReceipt, getPurchaseOrder, listGoodsReceipts, updateGoodsReceip
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useMe } from '../../../../../../components/shell/session-provider.tsx';
-import { announce } from '../../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../../admin/decimal.ts';
@@ -35,7 +35,7 @@ export default function EditArrivalPage() {
           lines: receipt.lines.map((l) => ({ orderLineId: l.orderLineId, label: `${l.name} (${l.sku})`, info: orderLineInfo(order.data, l.orderLineId), received: asWritten(l.received) })) }}
         onSubmit={async (v) => {
           await update.submit({ id, ...v });
-          setTimeout(() => announce(t('inward.form.saved')), 0);
+          later(t('inward.form.saved'));
           router.push(`/purchases/receipts/${id}`);
         }} />
     </>

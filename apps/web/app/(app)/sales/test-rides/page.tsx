@@ -8,10 +8,9 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextAreaField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -27,22 +26,17 @@ const outcomeSchema = z.object({
 function RecordOutcome({ ride, onClose }: { ride: RideRow; onClose: () => void }) {
   const record = useApiMutation(recordTestRide, { invalidates: [listTestRides] });
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }} title={t('sales.ride.record.title')} description={t('sales.ride.record.body')}>
-      <Form schema={outcomeSchema} saved={false} messages={RIDE_MESSAGES} defaultValues={{ outcome: '', note: '' }}
-        onSubmit={async (v) => {
-          await record.submit({ id: ride.id, outcome: v.outcome, ...(v.note === undefined ? {} : { note: v.note }) });
-          onClose();
-          setTimeout(() => announce(t('sales.ride.recorded')), 0);
-        }}>
-        <SelectField name="outcome" label={t('sales.ride.record.outcome')} placeholder={t('sales.ride.record.outcome.none')}
-          options={OUTCOMES.map((o) => ({ value: o, label: t(`sales.ride.outcome.${o}`) }))} />
-        <TextAreaField name="note" label={t('sales.ride.record.note')} />
-        <div className="kit-actions">
-          <CloseButton>{t('sales.cancel')}</CloseButton>
-          <SubmitButton>{t('sales.ride.record.save')}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog onOpenChange={(open) => { if (!open) onClose(); }} title={t('sales.ride.record.title')} description={t('sales.ride.record.body')}
+      schema={outcomeSchema} defaultValues={{ outcome: '', note: '' }} messages={RIDE_MESSAGES} cancel={t('sales.cancel')}
+      action={t('sales.ride.record.save')} onSubmit={async (v) => {
+        await record.submit({ id: ride.id, outcome: v.outcome, ...(v.note === undefined ? {} : { note: v.note }) });
+        onClose();
+        later(t('sales.ride.recorded'));
+      }}>
+      <SelectField name="outcome" label={t('sales.ride.record.outcome')} placeholder={t('sales.ride.record.outcome.none')}
+        options={OUTCOMES.map((o) => ({ value: o, label: t(`sales.ride.outcome.${o}`) }))} />
+      <TextAreaField name="note" label={t('sales.ride.record.note')} />
+    </FormDialog>
   );
 }
 

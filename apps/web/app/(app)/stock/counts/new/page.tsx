@@ -4,7 +4,7 @@ import { createStockCount, listStockCounts } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { CountForm, newCount } from '../count-form.tsx';
@@ -20,7 +20,7 @@ export default function NewStockCountPage() {
       <CountForm labelledBy="new-count" initial={initial} submit={t('stock.count.save')}
         onSubmit={async (v) => {
           const { id } = await create.submit(v);
-          setTimeout(() => announce(t('stock.saved')), 0);
+          later(t('stock.saved'));
           router.push(`/stock/counts/${id}`);
         }} />
     </>

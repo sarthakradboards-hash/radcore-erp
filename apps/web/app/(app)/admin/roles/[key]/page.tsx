@@ -10,11 +10,10 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { ReasonDialog } from '../../../../../components/ui/dialog/reason-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
@@ -151,22 +150,18 @@ export default function RolePage() {
         </>
       ) : null}
 
-      <Dialog open={acting === 'rename'} onOpenChange={close} title={t('admin.roles.rename.title', named)} description={t('admin.roles.rename.hint')}>
-        <Form schema={renameSchema} defaultValues={{ name: role.name, description: role.description, reason: '' }} saved={false} messages={WHOLE_ROLE}
-          onSubmit={async (v) => {
-            await rename.submit({ key: role.key, ...v });
-            setActing(null);
-            setTimeout(() => announce(t('admin.roles.renamed')), 0);
-          }}>
-          <TextField name="name" label={t('admin.roles.name')} autoComplete="off" />
-          <TextAreaField name="description" label={t('admin.roles.description')} />
-          <TextAreaField name="reason" label={t('admin.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('admin.cancel')}</CloseButton>
-            <SubmitButton>{t('admin.roles.rename.save')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={acting === 'rename'} onOpenChange={close} title={t('admin.roles.rename.title', named)}
+        description={t('admin.roles.rename.hint')} schema={renameSchema}
+        defaultValues={{ name: role.name, description: role.description, reason: '' }} messages={WHOLE_ROLE} cancel={t('admin.cancel')}
+        action={t('admin.roles.rename.save')} onSubmit={async (v) => {
+          await rename.submit({ key: role.key, ...v });
+          setActing(null);
+          later(t('admin.roles.renamed'));
+        }}>
+        <TextField name="name" label={t('admin.roles.name')} autoComplete="off" />
+        <TextAreaField name="description" label={t('admin.roles.description')} />
+        <TextAreaField name="reason" label={t('admin.reason')} />
+      </FormDialog>
       <ReasonDialog open={acting === 'save'} onOpenChange={close} messages={MESSAGES}
         title={t('admin.roles.perms.reason.title', named)} action={t('admin.roles.perms.save')} done={t('admin.roles.perms.saved', named)}
         onConfirm={async (reason) => {

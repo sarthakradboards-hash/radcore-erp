@@ -5,7 +5,7 @@ import { expenseCashApproval, getExpense, listExpenses, replaceExpense } from '@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useMe } from '../../../../../../components/shell/session-provider.tsx';
-import { announce } from '../../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { ExpenseForm } from '../../expense-form.tsx';
@@ -34,7 +34,7 @@ export default function EditExpensePage() {
         submit={t('books.expense.form.save')}
         onSubmit={async (v) => {
           await replace.submit({ id, ...v });
-          setTimeout(() => announce(t('books.expense.form.saved')), 0);
+          later(t('books.expense.form.saved'));
           router.push(`/accounts/expenses/${id}`);
         }} />
     </>

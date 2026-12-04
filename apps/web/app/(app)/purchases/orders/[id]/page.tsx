@@ -14,7 +14,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { ReasonDialog } from '../../../../../components/ui/dialog/reason-dialog.tsx';
-import { CountCards, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { CountCards, Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
@@ -38,16 +38,7 @@ export default function PurchaseOrderPage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const po = q.data;
 
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/purchases/orders">{t('purchases.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('purchases.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/purchases/orders">{t('purchases.back')}</Link></p>} text={t('purchases.missing')} retry={q.refetch} />;
   if (po === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };

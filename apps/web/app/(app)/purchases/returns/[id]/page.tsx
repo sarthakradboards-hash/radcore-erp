@@ -12,11 +12,10 @@ import { useParams, useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
-import { StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
+import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import '../../../../../components/ui/table/table.css';
@@ -46,16 +45,7 @@ export default function SupplierReturnPage() {
   const linesId = useId();
   const r = q.data;
   const back = <p><Link href="/purchases/returns">{t('purchases.return.back')}</Link></p>;
-  if (q.error !== null) {
-    return (
-      <>
-        {back}
-        <div role="alert" className="kit-form-alert">
-          {t('purchases.return.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={back} text={t('purchases.return.missing')} retry={q.refetch} />;
   if (r === undefined) return <p>{t('loading')}</p>;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = r.status === 'draft';
@@ -161,17 +151,13 @@ export default function SupplierReturnPage() {
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.return.delete.title')}
         body={t('purchases.return.delete.body')} action={t('purchases.delete')} done={t('purchases.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/purchases/returns'); }} />
-      <Dialog open={dialog === 'cancel'} onOpenChange={shut} title={t('purchases.return.cancel.title')} description={t('purchases.return.cancel.body')}>
-        <Form schema={cancelSchema} saved={false} messages={PURCHASE_MESSAGES} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-          onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); setTimeout(() => announce(t('purchases.return.cancelled')), 0); }}>
-          <TextField name="businessDate" label={t('purchases.bill.cancel.date')} type="date" />
-          <TextAreaField name="reason" label={t('admin.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('admin.cancel')}</CloseButton>
-            <SubmitButton>{t('purchases.bill.cancel')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('purchases.return.cancel.title')}
+        description={t('purchases.return.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
+        messages={PURCHASE_MESSAGES} cancel={t('admin.cancel')} action={t('purchases.bill.cancel')}
+        onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('purchases.return.cancelled')); }}>
+        <TextField name="businessDate" label={t('purchases.bill.cancel.date')} type="date" />
+        <TextAreaField name="reason" label={t('admin.reason')} />
+      </FormDialog>
     </>
   );
 }

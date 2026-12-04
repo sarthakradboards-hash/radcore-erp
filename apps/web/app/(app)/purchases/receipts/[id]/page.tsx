@@ -10,17 +10,15 @@ import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
-import { CountCards, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
+import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { RECEIPT_MESSAGES, ReceiptLines, receiptNumber, receiptSteps } from '../shared.tsx';
 
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelGoodsReceipt.input.shape.reason });
 type Dialogs = 'cancel' | 'delete' | null;
 
@@ -37,16 +35,7 @@ export default function ReceiptPage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const receipt = q.data;
 
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('inward.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>} text={t('inward.missing')} retry={q.refetch} />;
   if (receipt === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
@@ -85,18 +74,13 @@ export default function ReceiptPage() {
         body={t('inward.delete.body')} action={t('inward.delete')} done={t('inward.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/purchases/receipts'); }} />
 
-      <Dialog open={dialog === 'cancel'} onOpenChange={shut} title={t('inward.cancel.title', { number: receiptNumber(receipt.number) })}
-        description={t('inward.cancel.body')}>
-        <Form schema={cancelSchema} saved={false} messages={RECEIPT_MESSAGES} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-          onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('inward.cancelled')); }}>
-          <TextField name="businessDate" label={t('inward.cancel.date')} type="date" />
-          <TextAreaField name="reason" label={t('inward.cancel.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('inward.cancel.keep')}</CloseButton>
-            <SubmitButton>{t('inward.cancel')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('inward.cancel.title', { number: receiptNumber(receipt.number) })}
+        description={t('inward.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
+        messages={RECEIPT_MESSAGES} cancel={t('inward.cancel.keep')} action={t('inward.cancel')}
+        onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('inward.cancelled')); }}>
+        <TextField name="businessDate" label={t('inward.cancel.date')} type="date" />
+        <TextAreaField name="reason" label={t('inward.cancel.reason')} />
+      </FormDialog>
     </>
   );
 }

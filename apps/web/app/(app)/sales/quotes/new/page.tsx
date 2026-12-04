@@ -3,7 +3,7 @@
 import { createQuote, listQuotes } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { DocumentForm, NEW_DOCUMENT } from '../../document-form.tsx';
@@ -18,7 +18,7 @@ export default function NewQuotePage() {
       <DocumentForm labelledBy="new-quote" initial={NEW_DOCUMENT} quote submit={t('sales.quote.save')}
         onSubmit={async (v) => {
           const { id } = await create.submit(v);
-          setTimeout(() => announce(t('sales.quote.saved')), 0);
+          later(t('sales.quote.saved'));
           router.push(`/sales/quotes/${id}`);
         }} />
     </>

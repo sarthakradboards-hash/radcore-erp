@@ -8,10 +8,11 @@ import { formatDate } from '@radcore/lib-common';
 import { useId, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormActions } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { RadioField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { Form } from '../../../../components/ui/form/form.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import '../../../../components/ui/table/table.css';
@@ -22,7 +23,6 @@ const shape = setSeriesPrefix.input.shape;
 // Capitals are what a prefix is, so typing lower case reads as the capitals; the server's rule still decides.
 const schema = z.object({ prefix: z.string().trim().toUpperCase().pipe(shape.prefix), from: shape.from, reason: shape.reason });
 const SERIES_MESSAGES = { ...MESSAGES, series_in_use: t('admin.series.err.in_use') };
-const later = (text: string) => setTimeout(() => announce(text), 0);
 
 export default function NumberSeriesPage() {
   const captionId = useId();
@@ -90,10 +90,7 @@ export default function NumberSeriesPage() {
               ...(changing.thisYearDrawn ? [] : [{ value: 'this_year', label: t('admin.series.fromNow', { year: thisYear.label }) }]),
             ]} hint={changing.thisYearDrawn ? t('admin.series.drawn', { year: thisYear.label }) : undefined} />
             <TextAreaField name="reason" label={t('admin.reason')} />
-            <div className="kit-actions">
-              <CloseButton>{t('admin.cancel')}</CloseButton>
-              <SubmitButton>{t('admin.series.save')}</SubmitButton>
-            </div>
+            <FormActions cancel={t('admin.cancel')} submit={t('admin.series.save')} />
           </Form>
         )}
       </Dialog>

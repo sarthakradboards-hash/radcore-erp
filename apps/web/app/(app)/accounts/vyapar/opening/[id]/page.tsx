@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../../components/shell/session-provider.tsx';
 import { ReasonDialog } from '../../../../../../components/ui/dialog/reason-dialog.tsx';
+import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { DataTable, type Column } from '../../../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
@@ -123,16 +124,7 @@ export default function OpeningBalancePage() {
   const back = <p><Link href="/accounts/vyapar/opening">{t('books.opening.back')}</Link></p>;
   const d = q.data;
   if (!mayRead) return <p>{t('books.opening.none')}</p>;
-  if (q.error !== null) {
-    return (
-      <>
-        {back}
-        <div role="alert" className="kit-form-alert">
-          {t('books.opening.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={back} text={t('books.opening.missing')} retry={q.refetch} />;
   if (d === undefined) return <p>{t('loading')}</p>;
   const who = (p: { displayName: string | null }) => p.displayName ?? t('books.unknown');
   return (

@@ -11,7 +11,7 @@ import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { JOURNAL_MESSAGES, type Account } from '../../shared.tsx';
@@ -89,7 +89,7 @@ export default function NewJournalPage() {
         defaultValues={{ businessDate: indiaDate(new Date()), reason: '', lines: [blank, blank] }}
         onSubmit={async (v) => {
           const done = await post.submit(v);
-          setTimeout(() => announce(t('books.new.posted', { number: done.number })), 0);
+          later(t('books.new.posted', { number: done.number }));
           router.push(`/accounts/journal/${done.id}`);
         }}>
         <TextField name="businessDate" label={t('books.journal.date')} type="date" />

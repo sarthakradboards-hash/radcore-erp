@@ -13,7 +13,7 @@ import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery, useApiSearch } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { StockPick } from '../../../sales/deliveries/stock-pick.tsx';
@@ -107,7 +107,7 @@ export default function NewStockTransferPage() {
         defaultValues={{ locationId: '', toId: '', businessDate: indiaDate(new Date()), reason: '', lines: [blankLine()] }}
         onSubmit={async ({ locationId, ...v }) => {
           const r = await create.submit({ fromId: locationId, ...v });
-          setTimeout(() => announce(r.number === null ? t('stock.transfer.waiting') : t('stock.transfer.posted', { number: r.number })), 0);
+          later(r.number === null ? t('stock.transfer.waiting') : t('stock.transfer.posted', { number: r.number }));
           router.push(`/stock/transfers/${r.id}`);
         }}>
         <Places />

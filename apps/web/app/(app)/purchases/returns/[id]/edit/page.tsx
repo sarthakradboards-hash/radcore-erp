@@ -3,7 +3,7 @@
 import { getSupplierReturn, listSupplierReturns, updateSupplierReturn } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { announce } from '../../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { ReturnForm } from '../../return-form.tsx';
@@ -27,7 +27,7 @@ export default function EditSupplierReturnPage() {
         onSubmit={async (v) => {
           // The supplier is fixed once saved, so the update doesn't take it.
           await update.submit({ id, businessDate: v.businessDate, locationId: v.locationId, reason: v.reason, notes: v.notes, lines: v.lines });
-          setTimeout(() => announce(t('purchases.return.saved')), 0);
+          later(t('purchases.return.saved'));
           router.push(`/purchases/returns/${id}`);
         }} />
     </>

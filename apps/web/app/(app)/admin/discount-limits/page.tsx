@@ -7,10 +7,11 @@ import { listDiscountLimits, setDiscountLimit } from '@radcore/lib-sales/contrac
 import { useId, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormActions, FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { Form } from '../../../../components/ui/form/form.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import '../../../../components/ui/table/table.css';
@@ -18,7 +19,6 @@ import { asWritten } from '../decimal.ts';
 import { MESSAGES } from '../shared.tsx';
 
 const percent = (p: string) => `${asWritten(p)}%`; // "10.000000" reads 10%
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const limit = setDiscountLimit.input.shape;
 // A role's empty box clears its own limit, so it follows the default again; the default always has one.
 const roleSchema = z.object({ maxPercent: z.string().trim().transform((s) => (s === '' ? null : s)).pipe(limit.maxPercent), reason: limit.reason });
@@ -102,31 +102,23 @@ export default function DiscountLimitsPage() {
             <TextField name="maxPercent" label={t('admin.discounts.max')} autoComplete="off" inputMode="decimal"
               hint={t(editing.role === null ? 'admin.discounts.max.hint' : 'admin.discounts.max.roleHint')} />
             <TextAreaField name="reason" label={t('admin.reason')} />
-            <div className="kit-actions">
-              <CloseButton>{t('admin.cancel')}</CloseButton>
-              <SubmitButton>{t('admin.discounts.save')}</SubmitButton>
-            </div>
+            <FormActions cancel={t('admin.cancel')} submit={t('admin.discounts.save')} />
           </Form>
         )}
       </Dialog>
 
-      <Dialog open={adding} onOpenChange={close} title={t('admin.discounts.add')} description={t('admin.discounts.change.role')}>
-        <Form schema={addSchema} saved={false} messages={LIMIT_MESSAGES} defaultValues={{ role: '', maxPercent: '', reason: '' }}
-          onSubmit={async (v) => {
-            await set.submit(v);
-            setAdding(false);
-            later(t('admin.discounts.set', { name: nameOf(v.role), max: percent(v.maxPercent) }));
-          }}>
-          <SelectField name="role" label={t('admin.discounts.role')} placeholder={t('admin.discounts.pick')}
-            options={unset.map((r) => ({ value: r.key, label: r.name }))} />
-          <TextField name="maxPercent" label={t('admin.discounts.max')} hint={t('admin.discounts.max.hint')} inputMode="decimal" autoComplete="off" />
-          <TextAreaField name="reason" label={t('admin.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('admin.cancel')}</CloseButton>
-            <SubmitButton>{t('admin.discounts.save')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={adding} onOpenChange={close} title={t('admin.discounts.add')} description={t('admin.discounts.change.role')}
+        schema={addSchema} defaultValues={{ role: '', maxPercent: '', reason: '' }} messages={LIMIT_MESSAGES} cancel={t('admin.cancel')}
+        action={t('admin.discounts.save')} onSubmit={async (v) => {
+          await set.submit(v);
+          setAdding(false);
+          later(t('admin.discounts.set', { name: nameOf(v.role), max: percent(v.maxPercent) }));
+        }}>
+        <SelectField name="role" label={t('admin.discounts.role')} placeholder={t('admin.discounts.pick')}
+          options={unset.map((r) => ({ value: r.key, label: r.name }))} />
+        <TextField name="maxPercent" label={t('admin.discounts.max')} hint={t('admin.discounts.max.hint')} inputMode="decimal" autoComplete="off" />
+        <TextAreaField name="reason" label={t('admin.reason')} />
+      </FormDialog>
     </>
   );
 }

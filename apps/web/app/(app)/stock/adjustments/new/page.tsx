@@ -4,7 +4,7 @@ import { createStockAdjustment, listStockAdjustments } from '@radcore/lib-stock/
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { AdjustmentForm, newAdjustment } from '../adjustment-form.tsx';
@@ -20,7 +20,7 @@ export default function NewStockAdjustmentPage() {
       <AdjustmentForm labelledBy="new-adjustment" initial={initial} submit={t('stock.adjustment.save')}
         onSubmit={async (v) => {
           const { id } = await create.submit(v);
-          setTimeout(() => announce(t('stock.saved')), 0);
+          later(t('stock.saved'));
           router.push(`/stock/adjustments/${id}`);
         }} />
     </>

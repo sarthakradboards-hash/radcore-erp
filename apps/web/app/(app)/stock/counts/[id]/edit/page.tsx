@@ -3,7 +3,7 @@
 import { getStockCount, listStockCounts, updateStockCount } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { announce } from '../../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../../admin/decimal.ts';
@@ -28,7 +28,7 @@ export default function EditStockCountPage() {
           lines: c.lines.map((l) => ({ itemId: l.itemId, batchId: l.batchId ?? '', qty: asWritten(l.found), serials: l.serials.join('\n') })) }}
         onSubmit={async (v) => {
           await update.submit({ id, ...v });
-          setTimeout(() => announce(t('stock.saved')), 0);
+          later(t('stock.saved'));
           router.push(`/stock/counts/${id}`);
         }} />
     </>

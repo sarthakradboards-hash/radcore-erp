@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SelectField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { CHARGE_MESSAGES, chargeAccounts } from './match-values.ts';
@@ -31,7 +31,7 @@ export function BookCharge({ line, headingId, onDone }: { line: { id: string; di
       onSubmit={async ({ accountId }) => {
         const { entry } = await book.submit({ id: line.id, accountId });
         onDone();
-        setTimeout(() => announce(t('books.bank.charge.done', { number: entry })), 0);
+        later(t('books.bank.charge.done', { number: entry }));
       }}>
       <SelectField name="accountId" label={t(`books.bank.charge.account.${line.direction}`)} placeholder={t('books.bank.charge.choose')}
         options={accounts.map((a) => ({ value: a.id, label: a.code === null ? a.name : `${a.code} ${a.name}` }))} />

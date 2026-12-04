@@ -13,12 +13,11 @@ import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { ReasonDialog } from '../../../../../components/ui/dialog/reason-dialog.tsx';
 import { TextAreaField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
-import { CountCards, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
+import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
@@ -26,7 +25,6 @@ import { OverrideConfirm } from '../../override-confirm.tsx';
 import { AmountsSummary, LinesTable, SALES_MESSAGES } from '../../shared.tsx';
 import { orderSteps } from '../../status.ts';
 
-const later = (text: string) => setTimeout(() => announce(text), 0);
 // An empty reason box means none: the server asks for one only when lines are still undelivered.
 const closeSchema = z.object({
   reason: z.string().trim().transform((s) => (s === '' ? undefined : s)).pipe(closeOrder.input.shape.reason),
@@ -48,16 +46,7 @@ export default function OrderPage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const order = q.data;
 
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/sales/orders">{t('sales.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('sales.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/sales/orders">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
   if (order === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
@@ -113,20 +102,14 @@ export default function OrderPage() {
         body={t('sales.order.delete.body')} action={t('sales.delete')} done={t('sales.order.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/orders'); }} />
 
-      <Dialog open={dialog === 'close'} onOpenChange={shut} title={t('sales.order.close.title')} description={t('sales.order.close.body')}>
-        <Form schema={closeSchema} saved={false} messages={SALES_MESSAGES} defaultValues={{ reason: '' }}
-          onSubmit={async (v) => {
-            const { short } = await close.submit({ id, ...v });
-            shut(false);
-            later(t(short ? 'sales.order.closedShort' : 'sales.order.closed'));
-          }}>
-          <TextAreaField name="reason" label={t('sales.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('sales.cancel')}</CloseButton>
-            <SubmitButton>{t('sales.order.close')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={dialog === 'close'} onOpenChange={shut} title={t('sales.order.close.title')} description={t('sales.order.close.body')}
+        schema={closeSchema} defaultValues={{ reason: '' }} messages={SALES_MESSAGES} cancel={t('sales.cancel')} action={t('sales.order.close')} onSubmit={async (v) => {
+          const { short } = await close.submit({ id, ...v });
+          shut(false);
+          later(t(short ? 'sales.order.closedShort' : 'sales.order.closed'));
+        }}>
+        <TextAreaField name="reason" label={t('sales.reason')} />
+      </FormDialog>
 
       <ReasonDialog open={dialog === 'cancel'} onOpenChange={shut} messages={SALES_MESSAGES} title={t('sales.order.cancel.title')}
         action={t('sales.order.cancel')} done={t('sales.order.cancelled')}

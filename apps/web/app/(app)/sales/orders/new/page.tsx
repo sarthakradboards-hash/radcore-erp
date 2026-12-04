@@ -3,7 +3,7 @@
 import { createOrder, listOrders } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { DocumentForm, NEW_DOCUMENT } from '../../document-form.tsx';
@@ -18,7 +18,7 @@ export default function NewOrderPage() {
       <DocumentForm labelledBy="new-order" initial={NEW_DOCUMENT} quote={false} submit={t('sales.order.save')}
         onSubmit={async ({ partyId, businessDate, notes, lines }) => {
           const { id } = await create.submit({ partyId, businessDate, notes, lines });
-          setTimeout(() => announce(t('sales.order.saved')), 0);
+          later(t('sales.order.saved'));
           router.push(`/sales/orders/${id}`);
         }} />
     </>
