@@ -6,6 +6,7 @@
 //   hash, which Cloudflare won't pass twice.
 // - Meta: each lead kept in meta_lead_waits until M7's fetch (the architect).
 // - Google, Meta and WhatsApp: the provider's own proof, in the webhook lane (lib-integrations' checks).
+import type { In } from '@radcore/lib-common';
 import { createHash } from 'node:crypto';
 import { crmTx, metaLeadWaits } from '@radcore/db/crm';
 import {
@@ -14,11 +15,8 @@ import {
 import {
   AppError, defineRoute, takeDelivery, webhookDelivery, type Ctx, type JobContract, type Outbound, type WebhookDelivery,
 } from '@radcore/lib-platform';
-import type { z } from 'zod';
 import { submitEnquiry } from '../contract-doors.ts';
 import { captureEnquiry } from './leads.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 
 /** Each door's work runs as its own system principal, with the lead keys capture needs and nothing else. */
 const doorJob = (name: string, principal: string): JobContract<{ id: string }> => ({
