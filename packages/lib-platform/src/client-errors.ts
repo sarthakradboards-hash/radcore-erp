@@ -42,7 +42,7 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/admin/rcm-rules',
   '/admin/po-limits',
   '/admin/price-approvals', '/admin/price-lists', '/admin/price-lists/[id]',
-  '/admin/roles', '/admin/roles/[key]', '/admin/sessions', '/admin/settings', '/admin/users', '/crm/ad-spend', '/crm/board', '/crm/campaigns', '/crm/leads', '/crm/leads/[id]', '/crm/leads/new', '/crm/lists', '/crm/set-aside', '/crm/sources', '/ops/my-work', '/ops/routines',
+  '/admin/roles', '/admin/roles/[key]', '/admin/sessions', '/admin/settings', '/admin/users', '/admin/workshop', '/admin/workshop/parts', '/crm/ad-spend', '/crm/board', '/crm/campaigns', '/crm/leads', '/crm/leads/[id]', '/crm/leads/new', '/crm/lists', '/crm/set-aside', '/crm/sources', '/ops/my-work', '/ops/routines',
   '/dashboard',
   '/enquiry',
   '/invite', '/kit', '/l/invoice', '/password-reset',

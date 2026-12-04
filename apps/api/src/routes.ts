@@ -12,11 +12,12 @@ import gst from './routes/gst.ts';
 import platform from './routes/platform.ts';
 import print from './routes/print.ts';
 import purchasing from './routes/purchasing.ts';
+import service from './routes/service.ts';
 import sales from './routes/sales.ts';
 import { settingsRoutes } from './catalogue.ts';
 import stock from './routes/stock.ts';
 
 export const apiRoutes = (auth: Pick<Auth, 'routes'>, clientErrors: ReturnType<typeof createClientErrors>,
   enquiryForm: ReturnType<typeof createEnquiryForm>): readonly Route[] =>
-  [...fileRoutes, ...platform, ...accounts, ...crm, ...enquiryForm.routes, ...gst, ...hr, ...ops, ...sales, ...purchasing, ...print, ...stock,
+  [...fileRoutes, ...platform, ...accounts, ...crm, ...enquiryForm.routes, ...gst, ...hr, ...ops, ...sales, ...purchasing, ...print, ...stock, ...service,
     ...auth.routes, ...clientErrors.routes, ...settingsRoutes];

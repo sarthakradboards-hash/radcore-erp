@@ -3,7 +3,8 @@
 // year's, and the next number. settings:read sees them; settings:write (the second factor, a reason) changes a prefix.
 // A year keeps the prefix its first number drew, so a change for next year takes effect from next year's first day, and
 // one for this year is offered only while no number has been drawn in it (the server holds the same line: series_in_use).
-import { listNumberSeries, setSeriesPrefix } from '@radcore/lib-platform/contract';
+// A series that never resets (the Service No, ADR-011 §3) keeps its prefix; an admin moves its next number forward.
+import { listNumberSeries, setSeriesNext, setSeriesPrefix } from '@radcore/lib-platform/contract';
 import { formatDate } from '@radcore/lib-common';
 import { useState } from 'react';
 import { z } from 'zod';
@@ -22,13 +23,19 @@ import type { Series } from '../settings/types.ts';
 const shape = setSeriesPrefix.input.shape;
 // Capitals are what a prefix is, so typing lower case reads as the capitals; the server's rule still decides.
 const schema = z.object({ prefix: z.string().trim().toUpperCase().pipe(shape.prefix), from: shape.from, reason: shape.reason });
-const SERIES_MESSAGES = { ...MESSAGES, series_in_use: t('admin.series.err.in_use') };
+const SERIES_MESSAGES = { ...MESSAGES, series_in_use: t('admin.series.err.in_use'),
+  series_not_yearly: t('admin.series.err.not_yearly') };
+const nextSchema = z.object({ next: z.string().trim().regex(/^[0-9]+$/, t('admin.series.next.digits')).transform(Number)
+  .pipe(setSeriesNext.input.shape.next), reason: shape.reason });
+const NEXT_MESSAGES = { ...MESSAGES, behind_last_number: t('admin.series.err.behind') };
 
 export default function NumberSeriesPage() {
   const mayWrite = useMe().permissions.includes('settings:write');
   const q = useApiQuery(listNumberSeries, {});
   const save = useApiMutation(setSeriesPrefix, { invalidates: [listNumberSeries] });
+  const saveNext = useApiMutation(setSeriesNext, { invalidates: [listNumberSeries] });
   const [changing, setChanging] = useState<Series | null>(null);
+  const [moving, setMoving] = useState<Series | null>(null);
   const data = q.data;
 
   if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
@@ -47,8 +54,10 @@ export default function NumberSeriesPage() {
         { header: t('admin.series.col.next'), cell: (s) => s.next },
         mayWrite && { header: t('admin.users.col.actions'), cell: (s) => (
           <>
-            <button type="button" className="kit-button" onClick={() => setChanging(s)}
-              aria-label={t('admin.series.changeFor', { name: s.label })}>{t('admin.series.change')}</button>
+            {s.yearly && <button type="button" className="kit-button" onClick={() => setChanging(s)}
+              aria-label={t('admin.series.changeFor', { name: s.label })}>{t('admin.series.change')}</button>}
+            {s.settable && <button type="button" className="kit-button" onClick={() => setMoving(s)}
+              aria-label={t('admin.series.nextFor', { name: s.label })}>{t('admin.series.next')}</button>}
           </>
         ) },
       ]} />
@@ -70,6 +79,22 @@ export default function NumberSeriesPage() {
             ]} hint={changing.thisYearDrawn ? t('admin.series.drawn', { year: thisYear.label }) : undefined} />
             <TextAreaField name="reason" label={t('admin.reason')} />
             <FormActions cancel={t('admin.cancel')} submit={t('admin.series.save')} />
+          </Form>
+        )}
+      </Dialog>
+
+      <Dialog open={moving !== null} onOpenChange={(open) => { if (!open) setMoving(null); }}
+        title={t('admin.series.next.title', { name: moving?.label ?? '' })} description={t('admin.series.next.body', { next: moving?.next ?? '' })}>
+        {moving === null ? null : (
+          <Form schema={nextSchema} saved={false} messages={NEXT_MESSAGES} defaultValues={{ next: '', reason: '' }}
+            onSubmit={async (v) => {
+              const done = await saveNext.submit({ key: moving.key, ...v });
+              setMoving(null);
+              later(t('admin.series.next.done', { name: moving.label, next: done.next }));
+            }}>
+            <TextField name="next" label={t('admin.series.next.number')} inputMode="numeric" autoComplete="off" />
+            <TextAreaField name="reason" label={t('admin.reason')} />
+            <FormActions cancel={t('admin.cancel')} submit={t('admin.series.next.save')} />
           </Form>
         )}
       </Dialog>

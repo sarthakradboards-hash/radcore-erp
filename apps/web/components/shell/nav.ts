@@ -38,6 +38,8 @@ export const MASTERS_PAGES = [
   { href: '/admin/po-limits', label: 'purchases.nav.limits', perm: 'purchasing:read' },
   { href: '/admin/gst-rates', label: 'admin.nav.gst', perm: 'gst:read' },
   { href: '/admin/rcm-rules', label: 'gst.nav.rcm', perm: 'gst:read' },
+  { href: '/admin/workshop', label: 'workshop.nav.setup', perm: 'jobs:setup' },
+  { href: '/admin/workshop/parts', label: 'workshop.nav.parts', perm: 'jobs:setup' },
 ] as const satisfies readonly NavPage[];
 
 /** The GST returns and payments (RAD-176), split out of Accounts; the pages keep their /accounts/gst addresses. */

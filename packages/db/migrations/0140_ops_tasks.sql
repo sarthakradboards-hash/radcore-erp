@@ -38,7 +38,8 @@ CREATE TABLE "radcore"."tasks" (
 --> statement-breakpoint
 ALTER TABLE "radcore"."tasks" ADD CONSTRAINT "tasks_routine_id_routines_id_fk" FOREIGN KEY ("routine_id") REFERENCES "radcore"."routines"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "ix_tasks_owner_status" ON "radcore"."tasks" USING btree ("owner","status","due_on");--> statement-breakpoint
-CREATE UNIQUE INDEX "ux_tasks_routine_due" ON "radcore"."tasks" USING btree ("routine_id","due_on") WHERE "radcore"."tasks"."routine_id" is not null;--> statement-breakpoint
+CREATE UNIQUE INDEX "ux_tasks_routine_due" ON "radcore"."tasks" USING btree ("routine_id","due_on") WHERE "radcore"."tasks"."routine_id" is not null;
+--> statement-breakpoint
 -- Audited like every table (ADR-005 §5, §7c). Done stamps who and when, so the trail keeps the board's moves.
 SELECT radcore.audit_attach('routines', keep => array['title', 'assignee', 'every', 'on_day', 'starts_on', 'active']);
 --> statement-breakpoint

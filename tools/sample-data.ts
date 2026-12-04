@@ -24,11 +24,12 @@ import {
   acceptQuoteNow, addDelivery, addInvoice, addOrder, addQuote, confirmOrderNow, getDeliveryById, getOrderById, postDeliveryNow, postInvoiceNow, sendQuoteNow,
   setPartyList,
 } from '@radcore/lib-sales';
-import { checkBooks } from '@radcore/lib-service';
+import { addProductType, checkBooks, setChecklist, setServiceModel, setServicePart } from '@radcore/lib-service';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
 import { createPasswords } from '../packages/lib-platform/src/auth/passwords.ts';
 import { PERMISSIONS } from '../packages/lib-platform/src/permissions.ts';
+import { fitsOf, KINGSONG_MODELS, KINGSONG_PARTS, samplePrice } from './kingsong-catalog.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
@@ -173,9 +174,35 @@ async function seed(app: pg.Pool, owner: pg.Pool, password: string): Promise<See
   });
   const { items, places, parties } = made;
 
+  // The workshop's catalog (RAD-190): the KingSong unicycles as models and their spare parts, with made-up prices.
+  const partRates = await run(async (ctx) => {
+    const { id: productTypeId } = await addProductType(ctx, { name: 'Unicycle' });
+    await setChecklist(ctx, { id: productTypeId, items: ['Tyre and tube', 'Pedals and pads', 'Lights and horn', 'Charging port', 'Battery reading',
+      'Test ride'] });
+    const item = async (sku: string, name: string, categoryId: string, hsn: string) => (await addItem(ctx, { sku, name, categoryId, hsn,
+      unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: null })).id;
+    const { id: wheels } = await addCategory(ctx, { name: 'Electric unicycles' });
+    const { id: spares } = await addCategory(ctx, { name: 'Unicycle spares' });
+    const models = new Map<string, string>();
+    for (const [n, m] of KINGSONG_MODELS.entries()) {
+      const itemId = await item(`KS-EUC-${String(n + 1).padStart(2, '0')}`, `KingSong ${m}`, wheels, '87116010');
+      await setServiceModel(ctx, { itemId, productTypeId, warrantyMonths: 12 });
+      models.set(m, itemId);
+    }
+    const rates: Record<string, string> = {};
+    for (const [n, name] of KINGSONG_PARTS.entries()) {
+      const itemId = await item(`KS-P-${String(n + 1).padStart(3, '0')}`, name, spares, '8714');
+      await setServicePart(ctx, { itemId, productTypeId, warrantyMonths: 3, active: true, fits: fitsOf(name).map((m) => models.get(m) ?? '') });
+      rates[itemId] = samplePrice(name);
+    }
+    return rates;
+  });
+
   // Selling prices, in force from 1 October, for every customer (the lists' approval dates them, so the fixture writes them).
-  const list = await priceListFrom(owner, '2026-10-01', { [items.city]: '72000', [items.pro]: '99000', [items.battery]: '24000' },
+  const list = await priceListFrom(owner, '2026-10-01', { [items.city]: '72000', [items.pro]: '99000', [items.battery]: '24000', ...partRates },
     { partyId: parties.fleet });
+  // The default list too, so the workshop's parts show their prices.
+  await asOwner("insert into radcore.settings (key, value) values ('sales.default_price_list', to_jsonb($1::text))", [list]);
   await run(async (ctx) => {
     for (const partyId of [parties.walkIn, parties.dealer]) await setPartyList(ctx, { partyId, priceListId: list, reason: 'Sample data' });
   });

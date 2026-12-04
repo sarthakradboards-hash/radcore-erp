@@ -206,6 +206,8 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'tasks:read', module: 'Operations', label: 'See tasks', records: OPS_TASKS },
   { key: 'tasks:write', module: 'Operations', label: 'Tick tasks off and work them', records: OPS_TASKS },
   { key: 'routines:setup', module: 'Operations', label: 'Set up routines: the tasks that repeat daily, weekly or monthly' },
+  // The workshop's setup (ADR-011 §5, RAD-190): the other jobs:* keys come with W1 (RAD-180).
+  { key: 'jobs:setup', module: 'Workshop', label: 'Set up product types, models, spare parts and checklists' },
 ].map((p) => Object.freeze(p)));
 
 /**
