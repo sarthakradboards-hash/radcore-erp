@@ -20,7 +20,7 @@ export const listRoutineHolders = sessionContract('GET', '/ops/routines/holders'
  * falls on a short month's last day; daily has none. */
 export const addRoutine = sessionContract('POST', '/ops/routines', 'routines:setup', {
   input: z.object({ title: z.string().trim().min(1, 'Enter what is to be done').max(200), assignee: idString(),
-    every: z.enum(EVERY), onDay: z.number().int().nullable().default(null), startsOn: dateString() })
+    every: z.enum(EVERY), onDay: z.number().int().nullable(), startsOn: dateString() })
     .refine((r) => (r.every === 'daily' ? r.onDay === null : r.onDay !== null && r.onDay >= 1 && r.onDay <= (r.every === 'weekly' ? 7 : 31)),
       { path: ['onDay'], error: 'Choose the day' }),
   output: z.object({ id: idString() }), errors: ['unknown_person'],

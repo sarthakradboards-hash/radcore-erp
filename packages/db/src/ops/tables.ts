@@ -1,5 +1,5 @@
 // The ops module's tables (ADR-001 §3, RAD-192, RAD-193). SQL zone (ADR-002 §3): `sql` only as a CHECK's argument.
-import { sql } from 'drizzle-orm';
+import { isNotNull, sql } from 'drizzle-orm';
 import { boolean, check, date, index, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, createdMoment, id, radcoreTable } from '../columns.ts';
 
@@ -33,7 +33,7 @@ export const tasks = radcoreTable('tasks', {
   routineId: uuid().references(() => routines.id, { onDelete: 'restrict' }),
 }, (t) => [
   index('ix_tasks_owner_status').on(t.owner, t.status, t.dueOn),
-  uniqueIndex('ux_tasks_routine_due').on(t.routineId, t.dueOn).where(sql`${t.routineId} is not null`),
+  uniqueIndex('ux_tasks_routine_due').on(t.routineId, t.dueOn).where(isNotNull(t.routineId)),
   check('ck_tasks_owner', sql`${t.owner} ~ '^user:[0-9a-f-]{36}$'`),
   check('ck_tasks_status', sql`${t.status} in ('todo', 'doing', 'done')`),
   check('ck_tasks_done', sql`(${t.status} = 'done') = (${t.doneAt} is not null) and (${t.doneAt} is null) = (${t.doneBy} is null)`),
