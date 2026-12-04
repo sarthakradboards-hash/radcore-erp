@@ -415,6 +415,13 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /hr/employees': 'employees:read',
   'POST /hr/employees': 'employees:write',
   'PATCH /hr/employees/:id': 'employees:write',
+  // Operations (RAD-192): routines are set up by routines:setup; My work is each person's own tasks.
+  'GET /ops/routines': 'routines:setup',
+  'GET /ops/routines/holders': 'routines:setup',
+  'POST /ops/routines': 'routines:setup',
+  'PATCH /ops/routines/:id': 'routines:setup',
+  'GET /my-work': 'tasks:read',
+  'POST /tasks/:id/done': 'tasks:write',
   // Leads (RAD-106): capture by hand or at the counter, and one lead.
   'POST /leads': 'leads:write',
   'GET /leads/:id': 'leads:read',
@@ -498,6 +505,7 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
   'platform.invite-email': 'system invites []',
   'platform.export': 'user <by input>',
   'crm.follow-ups-due': 'system follow-ups-due [leads:read]',
+  'ops.routine-tasks': 'system routine-tasks [tasks:write]',
   'crm.form-enquiry': 'system enquiry-form [leads:read, leads:write]',
   'crm.google-lead': 'system google-leads [leads:read, leads:write]',
   'crm.meta-lead': 'system meta-leads [leads:read, leads:write]',
@@ -515,6 +523,7 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
 const PLATFORM = ['lib-platform'];
 const STOCK = ['lib-platform', 'lib-stock'];
 const HR = ['lib-hr', 'lib-platform'];
+const OPS = ['lib-ops', 'lib-platform'];
 const CRM = ['lib-crm', 'lib-platform'];
 // lib-crm's outside doors parse with lib-integrations (RAD-107).
 const CRM_DOORS = ['lib-crm', 'lib-integrations', 'lib-platform'];
@@ -912,6 +921,13 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /hr/employees': HR,
   'POST /hr/employees': HR,
   'PATCH /hr/employees/:id': HR,
+  // Operations' routes reach lib-ops and, through it, lib-platform.
+  'GET /ops/routines': OPS,
+  'GET /ops/routines/holders': OPS,
+  'POST /ops/routines': OPS,
+  'PATCH /ops/routines/:id': OPS,
+  'GET /my-work': OPS,
+  'POST /tasks/:id/done': OPS,
   // Leads' routes reach lib-crm and, through it, lib-platform (notifications).
   'POST /leads': CRM,
   'GET /leads/:id': CRM,
@@ -992,6 +1008,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   // lib-stock's entry holds its stock engine too, which posts revaluations through lib-accounts (RAD-93).
   'platform.export': ['lib-accounts', 'lib-gst', 'lib-hr', 'lib-platform', 'lib-stock'],
   'crm.follow-ups-due': CRM,
+  'ops.routine-tasks': OPS,
   'crm.form-enquiry': CRM_DOORS,
   'crm.google-lead': CRM_DOORS,
   'crm.meta-lead': CRM_DOORS,

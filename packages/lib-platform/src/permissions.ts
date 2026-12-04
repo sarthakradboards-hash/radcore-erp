@@ -27,6 +27,7 @@ const sales = tables('sales');
 const purchasing = tables('purchasing');
 const STOCK_DOCS = ['@radcore/db/stock#stockTransfers', '@radcore/db/stock#stockCounts', '@radcore/db/stock#stockAdjustments'];
 const JOB_WORK = ['@radcore/db/stock#jobWorkChallans', '@radcore/db/stock#jobWorkReceipts'];
+const OPS_TASKS = ['@radcore/db/ops#tasks'];
 const LEADS = ['@radcore/db/crm#leads', '@radcore/db/crm#leadEnquiries', '@radcore/db/crm#leadActivities'];
 
 /** In the order the matrix shows them: by module, then by key. */
@@ -200,6 +201,11 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   // lead can be seen without editing spend. Campaigns are no one's records, so both are all-only; no second factor.
   { key: 'campaigns:read', module: 'Leads', label: 'See campaigns, ad spend and cost per lead', allOnly: true },
   { key: 'campaigns:write', module: 'Leads', label: 'Make and end campaigns, and record ad spend', allOnly: true },
+  // Operations (RAD-192, the architect 5 Dec): a task's owner (`user:<id>`) is its scope, so every role sees and ticks only
+  // its own tasks; routines are the business's, so apart from them.
+  { key: 'tasks:read', module: 'Operations', label: 'See tasks', records: OPS_TASKS },
+  { key: 'tasks:write', module: 'Operations', label: 'Tick tasks off and work them', records: OPS_TASKS },
+  { key: 'routines:setup', module: 'Operations', label: 'Set up routines: the tasks that repeat daily, weekly or monthly' },
 ].map((p) => Object.freeze(p)));
 
 /**
