@@ -3,38 +3,29 @@
 // expired. A draft is thrown away freely: it never had a number.
 import { after, salesOrderLines, salesOrders, salesQuoteLines, salesQuotes, salesTx } from '@radcore/db/sales';
 import { holdPeriod } from '@radcore/lib-accounts';
-import type { SalesQuoteStatus } from '@radcore/lib-common';
-import { AppError, decodeCursor, defineSeries, encodeCursor, listScope, momentKey, nextNumber, type Ctx } from '@radcore/lib-platform';
+import type { In, Out, SalesQuoteStatus } from '@radcore/lib-common';
+import { type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, rowOf, today } from '@radcore/lib-platform';
 import { and, asc, desc, eq } from 'drizzle-orm';
-import { z } from 'zod';
+import { priced } from './orders.ts';
+import { datedPage, partyName } from './party-names.ts';
 import type {
   acceptQuote, closeQuote, createQuote, deleteQuote, getQuote, listQuotes, sendQuote, updateQuote,
 } from '../contract.ts';
 import { amountsForRead, amountsOf, frozenHeader, frozenLine } from './document-amounts.ts';
 import { checkDate, mayEdit, mayMove } from './document-rules.ts';
-import { checkedLines, labelled, refuseCounterCustomer, sellingTo, today } from './document-lines.ts';
-import { partyNames } from './party-names.ts';
-import { listRatesOf, priceListOf } from './party-price-lists.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
+import { checkedLines, labelled, refuseCounterCustomer, sellingTo } from './document-lines.ts';
 
 /** Quotes' numbers (§3): QT/26-27/00001, drawn when a quote is sent. */
 export const QUOTE_SERIES = defineSeries('sales.quote', 'QT', { digits: 5, label: 'Quotations' });
 
-const notFound = () => new AppError('not_found', 'There is no such quote');
 const header = { id: salesQuotes.id, number: salesQuotes.number, partyId: salesQuotes.partyId, businessDate: salesQuotes.businessDate,
   validUntil: salesQuotes.validUntil, status: salesQuotes.status, notes: salesQuotes.notes, total: salesQuotes.total };
-// Newest first: by date, then the moment each was made, then id (e2e-2: same-day ones were in id order, so random).
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
 
 /** The quote, locked when it's to be written, within the principal's scope for `permission` (else not_found). */
 async function quoteOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
-  const q = salesTx(ctx).select({ ...header, owner: salesQuotes.createdBy, stored: { placeOfSupply: salesQuotes.placeOfSupply,
+  const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesQuotes.createdBy, stored: { placeOfSupply: salesQuotes.placeOfSupply,
     taxable: salesQuotes.taxable, cgst: salesQuotes.cgst, sgst: salesQuotes.sgst, igst: salesQuotes.igst, roundOff: salesQuotes.roundOff,
-    total: salesQuotes.total } }).from(salesQuotes).where(eq(salesQuotes.id, id));
-  const [row] = forUpdate ? await q.for('update') : await q;
-  if (row === undefined) throw notFound();
+    total: salesQuotes.total } }).from(salesQuotes).where(eq(salesQuotes.id, id)), forUpdate, 'There is no such quote');
   const { owner, ...quote } = row;
   ctx.see(permission, { owner });
   return quote;
@@ -42,20 +33,15 @@ async function quoteOf(ctx: Ctx, id: string, permission: string, forUpdate = fal
 
 /** GET /sales/quotes (sales:read): newest first, a page at a time, the principal's own when that's their scope. */
 export async function listQuotesPage(ctx: Ctx, input: In<typeof listQuotes>): Promise<Out<typeof listQuotes>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(DATED_PAGE_KEY, input.after);
   const rows = await salesTx(ctx).select({ ...header, createdAt: salesQuotes.createdAt }).from(salesQuotes).where(and(
     input.filter.status === undefined ? undefined : eq(salesQuotes.status, input.filter.status),
     input.filter.partyId === undefined ? undefined : eq(salesQuotes.partyId, input.filter.partyId),
     listScope(ctx, 'sales:read', salesQuotes.createdBy),
     after([salesQuotes.businessDate, salesQuotes.createdAt, salesQuotes.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(salesQuotes.businessDate), desc(salesQuotes.createdAt), desc(salesQuotes.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const names = await partyNames(ctx, page.map((r) => r.partyId));
-  const last = page.at(-1);
-  return {
-    items: page.map((r) => ({ ...r, status: r.status as SalesQuoteStatus, partyName: names.get(r.partyId) ?? '' })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null,
-  };
+  const { items, next } = await datedPage(ctx, rows, input.limit);
+  return { items: items.map((r) => ({ ...r, status: r.status as SalesQuoteStatus })), next };
 }
 
 /** GET /sales/quotes/:id (sales:read). The order it became, read through the order, in the list's scope (E7). */
@@ -65,39 +51,37 @@ export async function getQuoteById(ctx: Ctx, { id }: In<typeof getQuote>): Promi
     .where(and(eq(salesOrders.quoteId, id), listScope(ctx, 'sales:read', salesOrders.createdBy))).limit(1);
   const lines = await salesTx(ctx).select().from(salesQuoteLines).where(eq(salesQuoteLines.quoteId, id)).orderBy(asc(salesQuoteLines.lineNo));
   const worked = await amountsForRead(ctx, { ...row, ...row.stored }, lines);
-  const names = await partyNames(ctx, [row.partyId]);
-  return { ...row, status: row.status as SalesQuoteStatus, partyName: names.get(row.partyId) ?? '', orderId: order?.id ?? null,
+  return { ...row, status: row.status as SalesQuoteStatus, partyName: await partyName(ctx, row.partyId), orderId: order?.id ?? null,
     amounts: worked.amounts, lines: (await labelled(ctx, worked.lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku,
       name: l.name, qty: l.qty, rate: l.rate, discountPercent: l.discountPercent, amounts: l.amounts })) };
 }
 
-/** POST /sales/quotes (sales:write): a draft. */
-export async function addQuote(ctx: Ctx, input: In<typeof createQuote>): Promise<Out<typeof createQuote>> {
+/** A draft written whole: a new one (`id` null), or one rewritten, its lines replaced. Answers its id. */
+async function drafted(ctx: Ctx, id: string | null, input: In<typeof createQuote>): Promise<string> {
   checkDate(input.businessDate, today());
   await refuseCounterCustomer(ctx, input.partyId);
   await sellingTo(ctx, input.partyId);
   const lines = await checkedLines(ctx, input.lines);
   const tx = salesTx(ctx);
-  const [row] = await tx.insert(salesQuotes).values({ partyId: input.partyId, businessDate: input.businessDate,
-    validUntil: input.validUntil, notes: input.notes }).returning({ id: salesQuotes.id });
-  if (row === undefined) throw new Error('the insert returned no row');
-  await tx.insert(salesQuoteLines).values(lines.map((l) => ({ ...l, quoteId: row.id })));
-  return row;
+  const head = { partyId: input.partyId, businessDate: input.businessDate, validUntil: input.validUntil, notes: input.notes };
+  if (id !== null) {
+    await tx.update(salesQuotes).set(head).where(eq(salesQuotes.id, id));
+    await tx.delete(salesQuoteLines).where(eq(salesQuoteLines.quoteId, id));
+  }
+  const quoteId = id ?? (await insertOne(tx.insert(salesQuotes).values(head).returning({ id: salesQuotes.id }))).id;
+  await tx.insert(salesQuoteLines).values(lines.map((l) => ({ ...l, quoteId })));
+  return quoteId;
+}
+
+/** POST /sales/quotes (sales:write): a draft. */
+export async function addQuote(ctx: Ctx, input: In<typeof createQuote>): Promise<Out<typeof createQuote>> {
+  return { id: await drafted(ctx, null, input) };
 }
 
 /** PUT /sales/quotes/:id (sales:write): a draft, rewritten whole. */
 export async function changeQuote(ctx: Ctx, { id, ...input }: In<typeof updateQuote>): Promise<Out<typeof updateQuote>> {
-  const now = await quoteOf(ctx, id, 'sales:write', true);
-  mayEdit('quote', now.status);
-  checkDate(input.businessDate, today());
-  await refuseCounterCustomer(ctx, input.partyId);
-  await sellingTo(ctx, input.partyId);
-  const lines = await checkedLines(ctx, input.lines);
-  const tx = salesTx(ctx);
-  await tx.update(salesQuotes).set({ partyId: input.partyId, businessDate: input.businessDate, validUntil: input.validUntil,
-    notes: input.notes }).where(eq(salesQuotes.id, id));
-  await tx.delete(salesQuoteLines).where(eq(salesQuoteLines.quoteId, id));
-  await tx.insert(salesQuoteLines).values(lines.map((l) => ({ ...l, quoteId: id })));
+  mayEdit('quote', (await quoteOf(ctx, id, 'sales:write', true)).status);
+  await drafted(ctx, id, input);
   return {};
 }
 
@@ -142,13 +126,10 @@ export async function acceptQuoteNow(ctx: Ctx, { id, businessDate }: In<typeof a
   await tx.update(salesQuotes).set({ status: 'accepted' }).where(eq(salesQuotes.id, id));
   // The order is priced as one made directly (auditor-2 on #254): its party's list, and each line's rate in it on the
   // order's date, filled here, never from the quote (the architect on RAD-113).
-  const priceListId = await priceListOf(ctx, now.partyId);
-  const rates = await listRatesOf(ctx, priceListId, businessDate, lines.map((l) => l.itemId));
-  const [order] = await tx.insert(salesOrders).values({ partyId: now.partyId, quoteId: id, businessDate, notes: now.notes, priceListId })
-    .returning({ id: salesOrders.id });
-  if (order === undefined) throw new Error('the insert returned no row');
-  await tx.insert(salesOrderLines).values(lines.map((l, i) => ({ ...l, orderId: order.id, listRate: rates[i]?.listRate ?? null,
-    listVersionId: rates[i]?.listVersionId ?? null })));
+  const { priceListId, lines: listed } = await priced(ctx, now.partyId, businessDate, lines);
+  const order = await insertOne(tx.insert(salesOrders).values({ partyId: now.partyId, quoteId: id, businessDate, notes: now.notes, priceListId })
+    .returning({ id: salesOrders.id }));
+  await tx.insert(salesOrderLines).values(listed.map((l) => ({ ...l, orderId: order.id })));
   return { orderId: order.id };
 }
 

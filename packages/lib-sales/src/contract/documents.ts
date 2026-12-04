@@ -3,14 +3,12 @@
 // not after today, and an order not before its quote. Like every contract file it imports only zod, lib-common and
 // other libraries' contract entries (D5).
 import {
-  dateString, defineContract, idString, listInput, listOf, moneyString, percentString, quantityString, reason, SALES_ORDER_STATUSES,
-  SALES_QUOTE_STATUSES, unitPriceString,
+  dateString, defineContract, idString, listInput, listOf, moneyString, percentString, quantityString,
+  READ_TX as read, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES, unitPriceString, WRITE_TX as write,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 
 /** A line as sent: an item, how many, at what rate per unit before GST, less a discount. */
 export const lineIn = z.object({

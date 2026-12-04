@@ -6,14 +6,13 @@
 import { deliveries, deliveryLines, salesOrderLines, salesTx } from '@radcore/db/sales';
 import { dec, type Money } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
-import { AppError, versionHash, type Ctx } from '@radcore/lib-platform';
+import type { Ctx } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
 import { asc, eq, inArray } from 'drizzle-orm';
-import { checkSale, coveredBy, overrideApproval, refuseGrown, type ApprovedThrough, type OverrideVersion, type SaleCheck } from './checks.ts';
+import { checkSale, coveredBy, overridden, overrideApproval, type ApprovedThrough, type SaleCheck } from './checks.ts';
 import { deliveredNotInvoiced } from './delivered.ts';
 import { lineValues } from './document-rules.ts';
 import { toRupee } from './invoice-rules.ts';
-import { ISSUE_WORDS } from './order-checks.ts';
 
 type Delivery = { orderId: string; partyId: string; locationId: string; businessDate: string; createdBy: string };
 type Line = { id: string; orderLineId: string; itemId: string; qty: string };
@@ -72,13 +71,6 @@ export const deliveryOverride = overrideApproval({
     return { figures: figuresOf(d, lines), sale: await saleOf(ctx, d, lines) };
   },
   // It records what was approved; posting the delivery is its maker's next step.
-  async approved(ctx, id) {
-    const judged = await deliveryOverride.judged(ctx, id);
-    if (judged !== null) await salesTx(ctx).update(deliveries).set(judged).where(eq(deliveries.id, id));
-  },
-  async rejected() {
-    // A refused override leaves the delivery a draft, to change or to ask again.
-  },
 });
 
 /** Whether the delivery takes every line of its order at its full quantity, and nothing else: a held quick bill's own. */
@@ -96,14 +88,7 @@ async function wholeOrder(ctx: Ctx, d: Delivery, lines: readonly Line[]): Promis
 export async function checkDelivery(ctx: Ctx, d: Delivery & { overrideVersion: string | null; overrideAfter: string | null }, lines: readonly Line[],
   through?: ApprovedThrough): Promise<void> {
   const result = await checkSale(ctx, await saleOf(ctx, d, lines));
-  const { issues } = result;
-  if (issues.length === 0) return;
+  if (result.issues.length === 0) return;
   if (through !== undefined && through.orderId === d.orderId && coveredBy(through, result) && await wholeOrder(ctx, d, lines)) return;
-  const version: OverrideVersion = { figures: figuresOf(d, lines), issues };
-  if (d.overrideVersion !== null && d.overrideVersion === versionHash(version)) {
-    refuseGrown(d.overrideAfter, result, 'delivery');
-    return;
-  }
-  throw new AppError('needs_override', 'This delivery needs someone else to approve an override before it’s posted',
-    issues.map((i) => ({ path: 'line' in i ? ['lines', i.line] : ['partyId'], code: i.code, message: ISSUE_WORDS[i.code] ?? i.code })));
+  overridden(d, figuresOf(d, lines), result, 'delivery', 'posted');
 }

@@ -1,9 +1,10 @@
 // What quotes and orders share (M3-08, RAD-112): their party (one we sell to), their lines (items that exist, in
 // quantities their units allow), their dates (ADR-007 §4).
+import { dec } from '@radcore/lib-common';
 import { getPartyById, SELLS_TO_KINDS, systemPartyId } from '@radcore/lib-accounts';
-import { indiaDate } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
-import { batchNumbers, checkQuantity, itemLabels } from '@radcore/lib-stock';
+import { batchNumbers, checkQuantity, itemLabels, serialKey } from '@radcore/lib-stock';
+import { pickedBatchKey, type Picks, type Returned } from './delivered.ts';
 
 export type LineIn = { itemId: string; qty: string; rate: string; discountPercent: string };
 
@@ -15,9 +16,6 @@ export async function refuseCounterCustomer(ctx: Ctx, partyId: string): Promise<
       [{ path: ['partyId'], code: 'counter_customer_only', message: 'Choose a named party, or use the quick bill' }]);
   }
 }
-
-/** Today's date in India, the bound a document's date may not pass (§4). */
-export const today = (): string => indiaDate(new Date());
 
 /** The party, if it's one we sell to and switched on: a customer, dealer or franchisee. Answers its name. */
 export async function sellingTo(ctx: Ctx, partyId: string): Promise<string> {
@@ -34,6 +32,30 @@ export async function sellingTo(ctx: Ctx, partyId: string): Promise<string> {
   return party.name;
 }
 
+/** Re-throws an AppError as itself at `path`, for a check of one field: `.catch(atPath(['lines', n, 'qty']))`. */
+export const atPath = (path: (string | number)[]) => (e: unknown): never => {
+  throw e instanceof AppError ? new AppError(e.code, e.message, [{ path, code: e.code, message: e.message }]) : e;
+};
+
+/** Goods back come from the batches and serials a line went out with (`picks`), each batch no more than went out in it
+ * less what came back (`was`), each serial one still out; else refused as `notOut` words it (`stillOut`: how the batch
+ * refusal ends). */
+export function checkStillOut(l: { batches?: Picks['batches'] | undefined; serials?: string[] | undefined }, picks: Picks, was: Returned | undefined,
+  n: number, stillOut: string, notOut: (path: (string | number)[], message: string) => AppError): void {
+  for (const [b, batch] of (l.batches ?? []).entries()) {
+    const left = picks.batches.filter((p) => p.batchId === batch.batchId).reduce((s, p) => s.plus(dec(p.qty)), dec('0'))
+      .minus(dec(was?.batches.get(pickedBatchKey(batch.batchId)) ?? '0'));
+    if (dec(batch.qty).gt(left)) {
+      throw new AppError('over_quantity', `That’s more of a batch than went out in it and ${stillOut}`,
+        [{ path: ['lines', n, 'batches', b, 'qty'], code: 'over_quantity', message: `${left.toFixed()} of this batch still out` }]);
+    }
+  }
+  const took = new Set(picks.serials.map(serialKey));
+  for (const [s, serial] of (l.serials ?? []).entries()) {
+    if (!took.has(serialKey(serial)) || was?.serials.get(serialKey(serial)) === true) throw notOut(['lines', n, 'serials', s], `${serial} isn’t out on this line`);
+  }
+}
+
 /** Each line's item exists and its quantity fits the item's unit (RC-162), numbered from 1 in the order sent. */
 export async function checkedLines(ctx: Ctx, lines: readonly LineIn[]): Promise<(LineIn & { lineNo: number })[]> {
   for (const [n, line] of lines.entries()) {
@@ -41,7 +63,7 @@ export async function checkedLines(ctx: Ctx, lines: readonly LineIn[]): Promise<
       if (e instanceof AppError && e.code === 'not_found') {
         throw new AppError('unknown_item', 'One of these items doesn’t exist', [{ path: ['lines', n, 'itemId'], code: 'unknown', message: 'Choose an item' }]);
       }
-      throw e instanceof AppError ? new AppError(e.code, e.message, [{ path: ['lines', n, 'qty'], code: e.code, message: e.message }]) : e;
+      atPath(['lines', n, 'qty'])(e);
     });
   }
   return lines.map((l, i) => ({ ...l, lineNo: i + 1 }));

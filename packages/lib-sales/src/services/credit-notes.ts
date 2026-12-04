@@ -4,20 +4,17 @@
 // owner (ADR-007 §7), whoever drafts it.
 import { after, creditNoteLines, creditNotes, deliveryLines, invoiceLines, invoices, salesTx } from '@radcore/db/sales';
 import { creditApplicationsOf, moneyAccountRefusal, paidOf } from '@radcore/lib-accounts';
-import { dec, roundMoney, type Money } from '@radcore/lib-common';
-import { AppError, decodeCursor, encodeCursor, listScope, momentKey, type Ctx } from '@radcore/lib-platform';
-import { checkPlace, checkQuantity, serialKey } from '@radcore/lib-stock';
+import { dec, type In, type Money, type Out, roundMoney } from '@radcore/lib-common';
+import { AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, rowOf, today } from '@radcore/lib-platform';
+import { checkPlace, checkQuantity } from '@radcore/lib-stock';
 import { and, asc, desc, eq } from 'drizzle-orm';
-import { z } from 'zod';
+import { datedPage, partyName } from './party-names.ts';
 import type { createCreditNote, getCreditNote, listCreditNotes } from '../contract.ts';
 import { creditLine, refundRoom, type CreditFigures } from './credit-note-rules.ts';
-import { creditedOf, pickedBatchKey, picksOf, returnedOf, type Picks } from './delivered.ts';
+import { creditedOf, type Picks, picksOf, returnedOf } from './delivered.ts';
 import { checkDate } from './document-rules.ts';
-import { labelled, today } from './document-lines.ts';
-import { partyNames } from './party-names.ts';
+import { atPath, checkStillOut, labelled } from './document-lines.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Status = 'draft' | 'posted' | 'cancelled';
 type Kind = 'value' | 'goods';
 /** A drafted line, as the contract takes it and the draft stores it. */
@@ -26,18 +23,12 @@ export type NoteLineIn = { invoiceLineId: string; qty?: string | undefined; taxa
 
 const header = { id: creditNotes.id, number: creditNotes.number, kind: creditNotes.kind, invoiceId: creditNotes.invoiceId,
   partyId: creditNotes.partyId, businessDate: creditNotes.businessDate, status: creditNotes.status, total: creditNotes.total };
-// Newest first: by date, then the moment each was made, then id (e2e-2: same-day ones were in id order, so random).
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
-export const wrongNoteStatus = (status: string, what = 'changed') =>
-  new AppError('wrong_status', `This credit note is ${status}, so it can’t be ${what}`);
 const notOnSource = (path: (string | number)[], message: string) =>
   new AppError('not_on_source', 'That isn’t on this invoice', [{ path, code: 'not_on_source', message }]);
 
 /** The note, locked when it's to be written, within the principal's scope for `permission` (else not_found). */
 export async function noteOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
-  const sel = salesTx(ctx).select().from(creditNotes).where(eq(creditNotes.id, id));
-  const [row] = forUpdate ? await sel.for('update') : await sel;
-  if (row === undefined) throw new AppError('not_found', 'There is no such credit note');
+  const row = await rowOf(salesTx(ctx).select().from(creditNotes).where(eq(creditNotes.id, id)), forUpdate, 'There is no such credit note');
   ctx.see(permission, { owner: row.owner });
   return row;
 }
@@ -70,22 +61,7 @@ async function checkPicks(ctx: Ctx, deliveryLineId: string, l: NoteLineIn, n: nu
   const [line] = await salesTx(ctx).select({ id: deliveryLines.id, picks: deliveryLines.picks }).from(deliveryLines)
     .where(eq(deliveryLines.id, deliveryLineId));
   if (line === undefined) throw new Error(`delivery line ${deliveryLineId} is missing`);
-  const was = (await returnedOf(ctx, [line])).get(line.id);
-  const picked = picksOf(line.picks);
-  for (const [b, batch] of (l.batches ?? []).entries()) {
-    const left = picked.batches.filter((p) => p.batchId === batch.batchId).reduce((s, p) => s.plus(dec(p.qty)), dec('0'))
-      .minus(dec(was?.batches.get(pickedBatchKey(batch.batchId)) ?? '0'));
-    if (dec(batch.qty).gt(left)) {
-      throw new AppError('over_quantity', 'That’s more of a batch than went out in it and hasn’t come back',
-        [{ path: ['lines', n, 'batches', b, 'qty'], code: 'over_quantity', message: `${left.toFixed()} of this batch still out` }]);
-    }
-  }
-  const took = new Set(picked.serials.map(serialKey));
-  for (const [s, serial] of (l.serials ?? []).entries()) {
-    if (!took.has(serialKey(serial)) || was?.serials.get(serialKey(serial)) === true) {
-      throw notOnSource(['lines', n, 'serials', s], `${serial} isn’t out on this line`);
-    }
-  }
+  checkStillOut(l, picksOf(line.picks), (await returnedOf(ctx, [line])).get(line.id), n, 'hasn’t come back', notOnSource);
 }
 
 /**
@@ -114,9 +90,7 @@ export async function noteFigures(ctx: Ctx, inv: Invoice, kind: Kind, lines: rea
     const back = kind === 'goods' ? { qty: l.qty ?? '0' } : { taxable: l.taxable ?? '0' };
     const figures = creditLine(left, back, il.gstRate ?? '0', intraState, n);
     if (kind === 'goods') {
-      await checkQuantity(ctx, il.itemId, l.qty ?? '0').catch((e: unknown) => {
-        throw e instanceof AppError ? new AppError(e.code, e.message, [{ path: ['lines', n, 'qty'], code: e.code, message: e.message }]) : e;
-      });
+      await checkQuantity(ctx, il.itemId, l.qty ?? '0').catch(atPath(['lines', n, 'qty']));
       await checkPicks(ctx, il.deliveryLineId, l, n);
     }
     // Its invoice line's supply kind (RAD-154): a posted line always has one, so '' would be refused, never guessed.
@@ -128,27 +102,21 @@ export async function noteFigures(ctx: Ctx, inv: Invoice, kind: Kind, lines: rea
 
 /** GET /sales/credit-notes (sales:read): newest first, a page at a time, the principal's own when that's their scope. */
 export async function listCreditNotesPage(ctx: Ctx, input: In<typeof listCreditNotes>): Promise<Out<typeof listCreditNotes>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(DATED_PAGE_KEY, input.after);
   const rows = await salesTx(ctx).select({ ...header, createdAt: creditNotes.createdAt }).from(creditNotes).where(and(
     input.filter.status === undefined ? undefined : eq(creditNotes.status, input.filter.status),
     input.filter.invoiceId === undefined ? undefined : eq(creditNotes.invoiceId, input.filter.invoiceId),
     listScope(ctx, 'sales:read', creditNotes.owner),
     after([creditNotes.businessDate, creditNotes.createdAt, creditNotes.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(creditNotes.businessDate), desc(creditNotes.createdAt), desc(creditNotes.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const names = await partyNames(ctx, page.map((r) => r.partyId));
-  const last = page.at(-1);
-  return {
-    items: page.map((r) => ({ ...r, kind: r.kind as Kind, status: r.status as Status, partyName: names.get(r.partyId) ?? '' })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null,
-  };
+  const { items, next } = await datedPage(ctx, rows, input.limit);
+  return { items: items.map((r) => ({ ...r, kind: r.kind as Kind, status: r.status as Status })), next };
 }
 
 /** GET /sales/credit-notes/:id (sales:read), but for where its approval stands (credit-note-post.ts's getCreditNoteById). */
 export async function creditNoteShown(ctx: Ctx, { id }: In<typeof getCreditNote>): Promise<Omit<Out<typeof getCreditNote>, 'approval'>> {
   const c = await noteOf(ctx, id, 'sales:read');
   const lines = await salesTx(ctx).select().from(creditNoteLines).where(eq(creditNoteLines.creditNoteId, id)).orderBy(asc(creditNoteLines.lineNo));
-  const names = await partyNames(ctx, [c.partyId]);
   // A note applies only to its own invoice (F9), so each document's number is that invoice's.
   const applied = await creditApplicationsOf(ctx, 'credit_notes', id);
   const [inv] = applied.length === 0 ? [] : await salesTx(ctx).select({ number: invoices.number, owner: invoices.owner }).from(invoices)
@@ -156,7 +124,7 @@ export async function creditNoteShown(ctx: Ctx, { id }: In<typeof getCreditNote>
   // The note is its invoice's owner's (ADR-007 §7), so a reader who saw the note sees its invoice.
   if (inv !== undefined) ctx.see('sales:read', { owner: inv.owner });
   const applications = applied.map((a) => ({ ...a, documentNumber: a.documentTable === 'invoices' && a.documentId === c.invoiceId ? inv?.number ?? null : null }));
-  return { applications, id: c.id, number: c.number, kind: c.kind as Kind, invoiceId: c.invoiceId, partyId: c.partyId, partyName: names.get(c.partyId) ?? '',
+  return { applications, id: c.id, number: c.number, kind: c.kind as Kind, invoiceId: c.invoiceId, partyId: c.partyId, partyName: await partyName(ctx, c.partyId),
     businessDate: c.businessDate, status: c.status as Status, total: c.total, locationId: c.locationId, reason: c.reason,
     refund: c.refundAmount === null || c.refundAccountId === null ? null : { amount: roundMoney(c.refundAmount), accountId: c.refundAccountId },
     late: c.late, taxable: c.taxable, cgst: c.cgst, sgst: c.sgst, igst: c.igst, roundOff: c.roundOff, amountsNote: null,
@@ -182,16 +150,14 @@ export async function addCreditNote(ctx: Ctx, input: In<typeof createCreditNote>
     if (refused !== null) throw new AppError('not_money_account', refused, [{ path: ['refund', 'accountId'], code: 'not_money_account', message: refused }]);
   }
   const tx = salesTx(ctx);
-  const [row] = await tx.insert(creditNotes).values({ kind: input.kind, invoiceId: inv.id, partyId: inv.partyId, owner: inv.owner,
+  const row = await insertOne(tx.insert(creditNotes).values({ kind: input.kind, invoiceId: inv.id, partyId: inv.partyId, owner: inv.owner,
     businessDate: input.businessDate, locationId: input.locationId, reason: input.reason, refundAmount: input.refund?.amount ?? null,
-    refundAccountId: input.refund?.accountId ?? null }).returning({ id: creditNotes.id });
-  if (row === undefined) throw new Error('the insert returned no row');
+    refundAccountId: input.refund?.accountId ?? null }).returning({ id: creditNotes.id }));
   await tx.insert(creditNoteLines).values(figures.map((f) => ({ creditNoteId: row.id, lineNo: f.lineNo, invoiceLineId: f.line.invoiceLineId,
     itemId: f.itemId, qty: f.line.qty ?? null, taxable: input.kind === 'value' ? f.taxable : null,
     picks: input.kind === 'goods' ? { batches: f.line.batches ?? [], serials: f.line.serials ?? [] } : null })));
   return row;
 }
-
 
 /** The drafted lines, as approval shows them and posting reads them. */
 export async function draftedLines(ctx: Ctx, id: string): Promise<NoteLineIn[]> {

@@ -4,18 +4,18 @@
 // A confirmed order's lines still change, only through here, and the checks run again (§1).
 import { after, salesOrderLines, salesOrders, salesQuotes, salesTx } from '@radcore/db/sales';
 import { holdParty, holdPeriod } from '@radcore/lib-accounts';
-import type { SalesOrderStatus } from '@radcore/lib-common';
+import type { In, Out, SalesOrderStatus } from '@radcore/lib-common';
 import {
-  AppError, awaitingApproval, decodeCursor, defineSeries, encodeCursor, listScope, momentKey, nextNumber, requestApproval, withdrawPending,
-  type Ctx,
+  AppError, awaitingApproval, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
+  today, withdrawPending,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq } from 'drizzle-orm';
-import { z } from 'zod';
+import { datedPage, partyName } from './party-names.ts';
 import type {
   cancelOrder, closeOrder, confirmOrder, createOrder, deleteOrder, getOrder, listOrders, requestOrderOverride, updateOrder,
 } from '../contract.ts';
 import { checkDate, mayEdit, mayMove } from './document-rules.ts';
-import { checkedLines, refuseCounterCustomer, sellingTo, today } from './document-lines.ts';
+import { checkedLines, refuseCounterCustomer, sellingTo } from './document-lines.ts';
 import { amountsForRead, frozenHeader, frozenLine, type Amounts } from './document-amounts.ts';
 import { hasDeliveries, invoicedOf, netDelivered, orderDelivered } from './delivered.ts';
 import { checkOrder, orderOverride } from './order-checks.ts';
@@ -23,31 +23,22 @@ import { refuseWhileBooked } from './booking-holds.ts';
 import { holdOf } from './quick-bill-holds.ts';
 import { listRatesOf, priceListOf } from './party-price-lists.ts';
 import { labelled } from './document-lines.ts';
-import { partyNames } from './party-names.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 /** Orders' numbers (§3): SO/26-27/00001, drawn when an order is confirmed. */
 export const ORDER_SERIES = defineSeries('sales.order', 'SO', { digits: 5, label: 'Sales orders' });
 
-const notFound = () => new AppError('not_found', 'There is no such order');
 const header = { id: salesOrders.id, number: salesOrders.number, partyId: salesOrders.partyId, quoteId: salesOrders.quoteId,
   businessDate: salesOrders.businessDate, status: salesOrders.status, notes: salesOrders.notes, closeReason: salesOrders.closeReason,
   total: salesOrders.total };
-// Newest first: by date, then the moment each was made, then id (e2e-2: same-day ones were in id order, so random).
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
 
 /** The order, locked when it's to be written, within the principal's scope for `permission` (else not_found), with
  * its quote's date: an order isn't dated before its quote (§4). The quote is read apart, so only the order is locked. */
 async function orderOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
-  const q = salesTx(ctx).select({ ...header, owner: salesOrders.createdBy, overrideVersion: salesOrders.overrideVersion,
+  const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesOrders.createdBy, overrideVersion: salesOrders.overrideVersion,
     overrideAfter: salesOrders.overrideAfter,
     stored: { placeOfSupply: salesOrders.placeOfSupply, taxable: salesOrders.taxable, cgst: salesOrders.cgst, sgst: salesOrders.sgst,
       igst: salesOrders.igst, roundOff: salesOrders.roundOff, total: salesOrders.total } })
-    .from(salesOrders).where(eq(salesOrders.id, id));
-  const [row] = forUpdate ? await q.for('update') : await q;
-  if (row === undefined) throw notFound();
+    .from(salesOrders).where(eq(salesOrders.id, id)), forUpdate, 'There is no such order');
   const { owner, ...order } = row;
   ctx.see(permission, { owner });
   const [quote] = order.quoteId === null ? [] : await salesTx(ctx).select({ date: salesQuotes.businessDate }).from(salesQuotes)
@@ -58,9 +49,9 @@ async function orderOf(ctx: Ctx, id: string, permission: string, forUpdate = fal
 // The bound an order's date keeps from its quote (§4), if it came from one.
 const fromQuote = (o: { quoteDate: string | null }) => (o.quoteDate === null ? undefined : { date: o.quoteDate, what: 'quote' });
 
-/** The order's list (its party's, else the default) and each line with that list's rate for its item on the order's
- * date, filled here and never from input (the architect on RAD-113). */
-/** Each line's list rate and version from the party's list on `on`, as an order prices them (the quick bill's preview too). */
+/** The order's list (its party's, else the default) and each line with that list's rate and version for its item on the
+ * order's date, filled here and never from input (the architect on RAD-113): the quick bill's preview and an accepted
+ * quote's order too. */
 export async function priced(ctx: Ctx, partyId: string, on: string, lines: Awaited<ReturnType<typeof checkedLines>>) {
   const priceListId = await priceListOf(ctx, partyId);
   const rates = await listRatesOf(ctx, priceListId, on, lines.map((l) => l.itemId));
@@ -78,7 +69,7 @@ async function freezeLines(ctx: Ctx, id: string, a: Amounts) {
 
 /** GET /sales/orders (sales:read): newest first, a page at a time, the principal's own when that's their scope. */
 export async function listOrdersPage(ctx: Ctx, input: In<typeof listOrders>): Promise<Out<typeof listOrders>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(DATED_PAGE_KEY, input.after);
   const rows = await salesTx(ctx).select({ ...header, createdAt: salesOrders.createdAt }).from(salesOrders).where(and(
     input.filter.status === undefined ? undefined : eq(salesOrders.status, input.filter.status),
     input.filter.partyId === undefined ? undefined : eq(salesOrders.partyId, input.filter.partyId),
@@ -86,13 +77,8 @@ export async function listOrdersPage(ctx: Ctx, input: In<typeof listOrders>): Pr
     listScope(ctx, 'sales:read', salesOrders.createdBy),
     after([salesOrders.businessDate, salesOrders.createdAt, salesOrders.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(salesOrders.businessDate), desc(salesOrders.createdAt), desc(salesOrders.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const names = await partyNames(ctx, page.map((r) => r.partyId));
-  const last = page.at(-1);
-  return {
-    items: page.map((r) => ({ ...r, status: r.status as SalesOrderStatus, partyName: names.get(r.partyId) ?? '' })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null,
-  };
+  const { items, next } = await datedPage(ctx, rows, input.limit);
+  return { items: items.map((r) => ({ ...r, status: r.status as SalesOrderStatus })), next };
 }
 
 /** GET /sales/orders/:id (sales:read). */
@@ -103,12 +89,11 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
   // Each line's progress, worked out on read and never stored (the architect on RAD-112).
   const ids = lines.map((l) => l.id);
   const [delivered, invoiced] = [await netDelivered(ctx, ids), await invoicedOf(ctx, ids)];
-  const names = await partyNames(ctx, [row.partyId]);
   // Where its override stands (auditor-3 on #278): a request waiting, one approved for it (confirming checks it still
   // fits), or neither. A change clears an approved one.
   const pending = (await awaitingApproval(ctx, orderOverride, [id])).has(id);
   const override = pending ? 'pending' as const : row.overrideVersion !== null ? 'approved' as const : 'none' as const;
-  return { ...row, partyName: names.get(row.partyId) ?? '', amounts: worked.amounts, override,
+  return { ...row, partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override,
     lines: (await labelled(ctx, worked.lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku, name: l.name, qty: l.qty,
       rate: l.rate, discountPercent: l.discountPercent, amounts: l.amounts, delivered: delivered.get(l.id) ?? '0',
       invoiced: invoiced.get(l.id) ?? '0' })) };
@@ -139,9 +124,8 @@ async function addOrderFor(ctx: Ctx, input: In<typeof createOrder>, counter: boo
   await sellingTo(ctx, input.partyId);
   const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines));
   const tx = salesTx(ctx);
-  const [row] = await tx.insert(salesOrders).values({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes,
-    priceListId }).returning({ id: salesOrders.id });
-  if (row === undefined) throw new Error('the insert returned no row');
+  const row = await insertOne(tx.insert(salesOrders).values({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes,
+    priceListId }).returning({ id: salesOrders.id }));
   await tx.insert(salesOrderLines).values(lines.map((l) => ({ ...l, orderId: row.id })));
   return row;
 }

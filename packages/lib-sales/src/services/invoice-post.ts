@@ -6,23 +6,21 @@
 // share of what they went out at; the number (INV) is drawn last. Over the checks it needs an approved override.
 import { deliveryLines, invoiceLines, invoices, salesTx } from '@radcore/db/sales';
 import { companyForInvoice, getCompanyProfile, getPartyById, holdParty, holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
-import { dec, moneyString, roundMoney, type Decimal, type Money } from '@radcore/lib-common';
+import { dec, type Decimal, type In, type Money, moneyString, type Out, roundMoney } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
-import { AppError, defineSeries, defineSetting, nextNumber, requestApproval, versionHash, withdrawPending, type Ctx } from '@radcore/lib-platform';
+import {
+  AppError, type Ctx, defineSeries, defineSetting, nextNumber, requestApproval, today, withdrawPending, wrongStatus,
+} from '@radcore/lib-platform';
 import { itemLabels, soldCondition } from '@radcore/lib-stock';
 import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { deleteInvoice, postInvoice, requestInvoiceOverride } from '../contract.ts';
-import { checkSale, coveredBy, overrideApproval, refuseGrown, type ApprovedThrough, type OverrideVersion, type SaleCheck } from './checks.ts';
+import { checkSale, coveredBy, overridden, overrideApproval, type ApprovedThrough, type SaleCheck } from './checks.ts';
 import { notInvoicedLeft, rupeesOf } from './delivered.ts';
 import { checkDate, listRateBeforeTax, netRate, shareOf } from './document-rules.ts';
-import { sellingTo, today } from './document-lines.ts';
+import { sellingTo } from './document-lines.ts';
 import { checkInvoiceDate, lineTax, needsBuyerDetails, placeOfSupply, totalsOf, type LineTax } from './invoice-rules.ts';
-import { checkedLines, invoiceOf, ownerOf, wrongStatus, type CheckedLine } from './invoices.ts';
-import { ISSUE_WORDS } from './order-checks.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
+import { type CheckedLine, checkedLines, invoiceOf, ownerOf } from './invoices.ts';
 
 /** Invoices' numbers (ADR-007 §3): INV/26-27/00001, drawn when an invoice posts. */
 export const INVOICE_SERIES = defineSeries('sales.invoice', 'INV', { digits: 5, label: 'Tax invoices' });
@@ -134,19 +132,12 @@ export const invoiceOverride = overrideApproval({
     return { figures: figuresOf(inv, w.lines), sale: saleOf(inv, w.figures, w.totals.total, await notInvoicedLeft(ctx, inv.partyId)) };
   },
   // It records what was approved; posting the invoice is its maker's next step.
-  async approved(ctx, id) {
-    const judged = await invoiceOverride.judged(ctx, id);
-    if (judged !== null) await salesTx(ctx).update(invoices).set(judged).where(eq(invoices.id, id));
-  },
-  async rejected() {
-    // A refused override leaves the invoice a draft, to change or to ask again.
-  },
 });
 
 /** POST /sales/invoices/:id/override (invoices:write): asks someone holding sales:override to approve the draft's issues. */
 export async function askInvoiceOverride(ctx: Ctx, { id }: In<typeof requestInvoiceOverride>): Promise<Out<typeof requestInvoiceOverride>> {
   const now = await invoiceOf(ctx, id, 'invoices:write', true);
-  if (now.status !== 'draft') throw wrongStatus(now.status);
+  if (now.status !== 'draft') throw wrongStatus('invoice', now.status);
   return requestApproval(ctx, invoiceOverride, id);
 }
 
@@ -196,7 +187,7 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   // they can't change under it; read here, before the documents, refused while the profile isn't set.
   const company = await companyForInvoice(ctx);
   const inv = await invoiceOf(ctx, id, 'invoices:write', true);
-  if (inv.status !== 'draft') throw wrongStatus(inv.status, 'posted');
+  if (inv.status !== 'draft') throw wrongStatus('invoice', inv.status, 'posted');
   if (inv.businessDate !== held) throw new AppError('version_changed', 'This invoice changed while it was being posted: post it again');
   checkDate(inv.businessDate, today());
   await sellingTo(ctx, inv.partyId);
@@ -212,17 +203,9 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   // ADR-006 §1's step 3: the party, after the documents, so two sales to it take turns at the credit check (ADR-007 §9).
   await holdParty(ctx, inv.partyId);
   const result = await checkSale(ctx, saleOf(inv, w.figures, w.totals.total, await notInvoicedLeft(ctx, inv.partyId)));
-  const { issues } = result;
   // Completing a held quick bill, its order's approval covers these issues for exactly that bill's delivery (RAD-115).
   const covered = through !== undefined && coveredBy(through, result) && await wholeDelivery(ctx, w.lines, through.deliveryId);
-  if (issues.length > 0 && !covered) {
-    const version: OverrideVersion = { figures: figuresOf(inv, w.lines), issues };
-    if (inv.overrideVersion === null || inv.overrideVersion !== versionHash(version)) {
-      throw new AppError('needs_override', 'This invoice needs someone else to approve an override before it’s posted',
-        issues.map((i) => ({ path: 'line' in i ? ['lines', i.line] : ['partyId'], code: i.code, message: ISSUE_WORDS[i.code] ?? i.code })));
-    }
-    refuseGrown(inv.overrideAfter, result, 'invoice');
-  }
+  if (!covered) overridden(inv, figuresOf(inv, w.lines), result, 'invoice', 'posted');
   // The lines' figures first: once the invoice is posted, its lines are fixed (guard_document_line). Each carries its
   // units' condition when they aren't all new, read now (the architect on RAD-112).
   const conditions = await soldCondition(ctx, w.figures.map((f) => f.deliveryLineId));
@@ -255,7 +238,7 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
 /** DELETE /sales/invoices/:id (invoices:write): a draft only; it never had a number. */
 export async function dropInvoice(ctx: Ctx, { id }: In<typeof deleteInvoice>): Promise<Out<typeof deleteInvoice>> {
   const now = await invoiceOf(ctx, id, 'invoices:write', true);
-  if (now.status !== 'draft') throw wrongStatus(now.status);
+  if (now.status !== 'draft') throw wrongStatus('invoice', now.status);
   // A pending override request goes with it, superseded (the architect on RAD-114).
   await withdrawPending(ctx, invoiceOverride, id);
   await salesTx(ctx).delete(invoices).where(eq(invoices.id, id));
