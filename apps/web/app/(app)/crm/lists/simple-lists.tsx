@@ -9,7 +9,7 @@ import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx
 import { Menu } from '../../../../components/ui/dialog/menu.tsx';
 import { CheckboxField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -19,7 +19,6 @@ import { inUse, wholeList, type ListsQuery } from './whole-list.ts';
 type Lists = z.output<typeof getLeadLists.output>;
 type Reason = Lists['lostReasons'][number];
 type Reply = Lists['quickReplies'][number];
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const refresh = { invalidates: [getLeadLists] };
 
 function Actions({ save }: { save: string }) {

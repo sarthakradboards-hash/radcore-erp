@@ -7,10 +7,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { Pii } from '../../../../components/ui/masked.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';
@@ -66,23 +65,17 @@ export default function PartiesPage() {
       </div>
       <DataTable caption={t('admin.parties.title')} columns={columns} rowKey={(p) => p.id} list={list} empty={t('admin.parties.empty')} />
 
-      <Dialog open={adding} onOpenChange={setAdding} title={t('admin.parties.add')} description={t('admin.parties.add.hint')}>
-        <Form schema={newPartySchema} saved={false} messages={PARTY_MESSAGES}
-          defaultValues={{ name: '', kinds: [], gstin: '', pan: '', stateCode: '', composition: false, overseas: false, phone: '', email: '',
-            addressLine1: '', addressLine2: '', city: '', pincode: '' }}
-          onSubmit={async (v) => {
-            const { id } = await add.submit(v);
-            setAdding(false);
-            setTimeout(() => announce(t('admin.parties.added', { name: v.name })), 0);
-            router.push(`/admin/parties/${id}`);
-          }}>
-          <PartyFields />
-          <div className="kit-actions">
-            <CloseButton>{t('admin.cancel')}</CloseButton>
-            <SubmitButton>{t('admin.parties.add')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={adding} onOpenChange={setAdding} title={t('admin.parties.add')} description={t('admin.parties.add.hint')}
+        schema={newPartySchema} defaultValues={{ name: '', kinds: [], gstin: '', pan: '', stateCode: '', composition: false, overseas: false, phone: '', email: '',
+          addressLine1: '', addressLine2: '', city: '', pincode: '' }} messages={PARTY_MESSAGES} cancel={t('admin.cancel')}
+        action={t('admin.parties.add')} onSubmit={async (v) => {
+          const { id } = await add.submit(v);
+          setAdding(false);
+          later(t('admin.parties.added', { name: v.name }));
+          router.push(`/admin/parties/${id}`);
+        }}>
+        <PartyFields />
+      </FormDialog>
     </>
   );
 }

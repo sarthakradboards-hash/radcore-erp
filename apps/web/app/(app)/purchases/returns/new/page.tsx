@@ -3,7 +3,7 @@
 import { createSupplierReturn, listSupplierReturns } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ReturnForm } from '../return-form.tsx';
@@ -18,7 +18,7 @@ export default function NewSupplierReturnPage() {
       <h1 id="new-return">{t('purchases.return.new.title')}</h1>
       <ReturnForm labelledBy="new-return" initial={blankReturn()} onSubmit={async (v) => {
         const r = await create.submit(v);
-        setTimeout(() => announce(t('purchases.return.saved')), 0);
+        later(t('purchases.return.saved'));
         router.push(`/purchases/returns/${r.id}`);
       }} />
     </>

@@ -7,11 +7,12 @@ import { listSettings, setSetting } from '@radcore/lib-platform/contract';
 import { listPriceLists } from '@radcore/lib-sales/contract';
 import { useState } from 'react';
 import { z } from 'zod';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormActions } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { Form } from '../../../../components/ui/form/form.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { Picker } from '../../../../components/ui/picker/picker.tsx';
 import { useApiMutation, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -23,7 +24,6 @@ import type { PriceList, Setting } from './types.ts';
 const reason = setSetting.input.shape.reason;
 const schema = z.object({ value: z.union([z.string(), z.boolean()]), reason });
 const referenceSchema = z.object({ reason });
-const later = (text: string) => setTimeout(() => announce(text), 0);
 
 /** The value as the box starts: what's stored, written as a person would. */
 function startValue(s: Setting): string | boolean {
@@ -47,10 +47,7 @@ function ReferenceForm({ setting, onSave }: { setting: Setting; onSave: (id: str
         options={found.items} loading={found.isFetching} error={found.error} value={list} onChange={setList}
         optionKey={(l) => l.id} optionLabel={(l) => l.name} optionDetail={() => null} />
       <TextAreaField name="reason" label={t('admin.reason')} />
-      <div className="kit-actions">
-        <CloseButton>{t('admin.cancel')}</CloseButton>
-        <SubmitButton>{t('admin.settings.save')}</SubmitButton>
-      </div>
+      <FormActions cancel={t('admin.cancel')} submit={t('admin.settings.save')} />
     </Form>
   );
 }
@@ -75,10 +72,7 @@ export function EditSetting({ setting, onClose }: { setting: Setting | null; onC
                 inputMode={input.kind === 'money' || input.kind === 'percent' ? 'decimal' : input.kind === 'integer' ? 'numeric' : 'text'} />
             )}
           <TextAreaField name="reason" label={t('admin.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('admin.cancel')}</CloseButton>
-            <SubmitButton>{t('admin.settings.save')}</SubmitButton>
-          </div>
+          <FormActions cancel={t('admin.cancel')} submit={t('admin.settings.save')} />
         </Form>
       )}
     </Dialog>

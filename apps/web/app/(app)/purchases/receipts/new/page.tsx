@@ -4,7 +4,7 @@ import { createGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/c
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ArrivalForm } from '../arrival-form.tsx';
@@ -23,7 +23,7 @@ export default function NewArrivalPage() {
       <ArrivalForm labelledBy="new-arrival" initial={NEW_ARRIVAL} submit={t('inward.form.save')}
         onSubmit={async (v) => {
           const { id } = await create.submit(v);
-          setTimeout(() => announce(t('inward.form.saved')), 0);
+          later(t('inward.form.saved'));
           router.push(`/purchases/receipts/${id}`);
         }} />
     </>

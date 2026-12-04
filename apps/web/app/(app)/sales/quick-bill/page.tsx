@@ -9,7 +9,7 @@ import { holdQuickBill, createQuickBill, listHeldQuickBills, listInvoices, previ
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { ApiError, callContract } from '../../../../lib/api-client.ts';
 import { keyOf, useApiMutation } from '../../../../lib/api/query.ts';
 import { dec, formatMoney } from '@radcore/lib-common';
@@ -40,7 +40,7 @@ export default function QuickBillPage() {
   if (missing.length > 0) {
     return <><h1>{t('sales.quick.title')}</h1><p role="alert" className="kit-form-alert">{t('sales.quick.err.forbidden', { keys: missing.join(', ') })}</p></>;
   }
-  const completed = (sold: Sold) => { setDone(sold); setTimeout(() => announce(t('sales.quick.saved', { number: sold.invoice.number })), 0); };
+  const completed = (sold: Sold) => { setDone(sold); later(t('sales.quick.saved', { number: sold.invoice.number })); };
   return (
     <>
       <h1 id="quick-bill">{t('sales.quick.title')}</h1>
@@ -56,7 +56,7 @@ export default function QuickBillPage() {
                 await hold.submit({ ...v.bill, ...(v.buyer === undefined ? {} : { buyer: v.buyer }) });
                 next();
                 setHeldNote(true);
-                setTimeout(() => announce(t('sales.quick.held')), 0);
+                later(t('sales.quick.held'));
                 return;
               }
               // Once more before the save: if the total is not what the cashier was looking at, they look again first.

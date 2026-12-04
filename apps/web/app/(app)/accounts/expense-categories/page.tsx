@@ -7,11 +7,10 @@ import { createExpenseCategory, listAccounts, listExpenseCategories, setExpenseC
 import { useId, useMemo, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx';
 import { CheckboxesField, RadioField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -52,20 +51,14 @@ function CategoryFields({ accounts }: { accounts: readonly Choice[] }) {
 function AddDialog({ accounts, onDone }: { accounts: readonly Choice[]; onDone: () => void }) {
   const add = useApiMutation(createExpenseCategory, { invalidates: refresh });
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onDone(); }} title={t('books.categories.add.title')}>
-      <Form schema={createSchema} defaultValues={blankCategory} saved={false} messages={MESSAGES}
-        onSubmit={async (v) => {
-          await add.submit(v);
-          onDone();
-          setTimeout(() => announce(t('books.categories.add.done', { name: v.name })), 0);
-        }}>
-        <CategoryFields accounts={accounts} />
-        <div className="kit-actions">
-          <CloseButton>{t('books.categories.keep')}</CloseButton>
-          <SubmitButton>{t('books.categories.add')}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog onOpenChange={(open) => { if (!open) onDone(); }} title={t('books.categories.add.title')} schema={createSchema}
+      defaultValues={blankCategory} messages={MESSAGES} cancel={t('books.categories.keep')} action={t('books.categories.add')} onSubmit={async (v) => {
+        await add.submit(v);
+        onDone();
+        later(t('books.categories.add.done', { name: v.name }));
+      }}>
+      <CategoryFields accounts={accounts} />
+    </FormDialog>
   );
 }
 
@@ -77,23 +70,16 @@ function EditDialog({ category, accounts, onDone }: { category: Category; accoun
   const offered = [...accounts, ...category.accounts.filter((a) => !accounts.some((o) => o.value === a.id))
     .map((a) => ({ value: a.id, label: t('books.categories.accounts.off', { name: a.name }) }))];
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onDone(); }} title={t('books.categories.edit.title', { name: category.name })}>
-      <Form schema={schema} saved={false} messages={MESSAGES}
-        defaultValues={{ name: category.name, credit: category.credit, blockedClause: category.blockedClause ?? '',
-          accountIds: category.accounts.map((a) => a.id), reason: '' }}
-        onSubmit={async (v) => {
-          await save.submit(v);
-          onDone();
-          setTimeout(() => announce(t('books.categories.edit.done', { name: v.name ?? category.name })), 0);
-        }}>
-        <CategoryFields accounts={offered} />
-        <TextAreaField name="reason" label={t('books.reason')} />
-        <div className="kit-actions">
-          <CloseButton>{t('books.categories.keep')}</CloseButton>
-          <SubmitButton>{t('books.categories.save')}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog onOpenChange={(open) => { if (!open) onDone(); }} title={t('books.categories.edit.title', { name: category.name })} schema={schema} defaultValues={{ name: category.name, credit: category.credit, blockedClause: category.blockedClause ?? '',
+        accountIds: category.accounts.map((a) => a.id), reason: '' }} messages={MESSAGES} cancel={t('books.categories.keep')}
+      action={t('books.categories.save')} onSubmit={async (v) => {
+        await save.submit(v);
+        onDone();
+        later(t('books.categories.edit.done', { name: v.name ?? category.name }));
+      }}>
+      <CategoryFields accounts={offered} />
+      <TextAreaField name="reason" label={t('books.reason')} />
+    </FormDialog>
   );
 }
 

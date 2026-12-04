@@ -4,7 +4,7 @@ import { listTestRides, scheduleTestRide } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { RideForm } from '../ride-form.tsx';
@@ -22,7 +22,7 @@ export default function NewTestRidePage() {
       <RideForm labelledBy="new-ride" initial={NEW_RIDE} submit={t('sales.ride.form.save')}
         onSubmit={async (v) => {
           await schedule.submit(v);
-          setTimeout(() => announce(t('sales.ride.saved')), 0);
+          later(t('sales.ride.saved'));
           router.push('/sales/test-rides');
         }} />
     </>

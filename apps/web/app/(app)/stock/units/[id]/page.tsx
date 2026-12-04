@@ -6,6 +6,7 @@ import { getStockUnit } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useId } from 'react';
+import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import '../../../../../components/ui/table/table.css';
@@ -24,16 +25,7 @@ export default function StockUnitPage() {
   const captionId = useId();
   const u = q.data;
   const back = <p><Link href="/stock/units">{t('stock.units.back')}</Link></p>;
-  if (q.error !== null) {
-    return (
-      <>
-        {back}
-        <div role="alert" className="kit-form-alert">
-          {t('stock.units.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={back} text={t('stock.units.missing')} retry={q.refetch} />;
   if (u === undefined) return <p>{t('loading')}</p>;
   return (
     <>

@@ -7,10 +7,11 @@ import { listRcmRules, setRcmRule } from '@radcore/lib-gst/contract';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormActions } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { Form } from '../../../../components/ui/form/form.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -23,7 +24,6 @@ const ruleSchema = setRcmRule.input.safeExtend({
 });
 const SUPPLIERS = setRcmRule.input.shape.supplier.options;
 const supplierLabel = (s: RcmRule['supplier']) => t(`gst.rcm.supplier.${s}`);
-const later = (text: string) => setTimeout(() => announce(text), 0);
 
 export default function RcmRulesPage() {
   const mayWrite = useMe().permissions.includes('gst:write');
@@ -90,10 +90,7 @@ export default function RcmRulesPage() {
             <TextAreaField name="note" label={t('gst.rcm.note.field')} />
             <CheckboxField name="confirmed" label={t('gst.rcm.confirmed.field')} />
             <TextAreaField name="reason" label={t('admin.reason')} />
-            <div className="kit-actions">
-              <CloseButton>{t('admin.cancel')}</CloseButton>
-              <SubmitButton>{t('gst.rcm.save')}</SubmitButton>
-            </div>
+            <FormActions cancel={t('admin.cancel')} submit={t('gst.rcm.save')} />
           </Form>
         )}
       </Dialog>

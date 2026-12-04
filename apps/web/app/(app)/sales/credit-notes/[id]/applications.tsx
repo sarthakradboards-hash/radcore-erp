@@ -10,10 +10,9 @@ import Link from 'next/link';
 import { useId, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import '../../../../../components/ui/table/table.css';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
@@ -31,22 +30,17 @@ const MESSAGES: Partial<Record<string, string>> = {
 function Reverse({ app, onClose }: { app: Application; onClose: () => void }) {
   const reverse = useApiMutation(reverseCreditApplicationContract, { invalidates: [getCreditNote, listCreditNotes, getInvoice] });
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }} title={t('sales.credit.apps.reverse.title', { number: app.documentNumber ?? '' })}
-      description={t('sales.credit.apps.reverse.body', { amount: formatMoney(app.amount) })}>
-      <Form schema={schema} saved={false} messages={MESSAGES} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        onSubmit={async (v) => {
-          await reverse.submit({ id: app.id, ...v });
-          onClose();
-          setTimeout(() => announce(t('sales.credit.apps.reversed')), 0);
-        }}>
-        <TextField name="businessDate" label={t('sales.credit.apps.date')} type="date" />
-        <TextAreaField name="reason" label={t('sales.reason')} />
-        <div className="kit-actions">
-          <CloseButton>{t('sales.cancel')}</CloseButton>
-          <SubmitButton>{t('sales.credit.apps.reverse')}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog onOpenChange={(open) => { if (!open) onClose(); }} title={t('sales.credit.apps.reverse.title', { number: app.documentNumber ?? '' })}
+      description={t('sales.credit.apps.reverse.body', { amount: formatMoney(app.amount) })} schema={schema}
+      defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }} messages={MESSAGES} cancel={t('sales.cancel')}
+      action={t('sales.credit.apps.reverse')} onSubmit={async (v) => {
+        await reverse.submit({ id: app.id, ...v });
+        onClose();
+        later(t('sales.credit.apps.reversed'));
+      }}>
+      <TextField name="businessDate" label={t('sales.credit.apps.date')} type="date" />
+      <TextAreaField name="reason" label={t('sales.reason')} />
+    </FormDialog>
   );
 }
 

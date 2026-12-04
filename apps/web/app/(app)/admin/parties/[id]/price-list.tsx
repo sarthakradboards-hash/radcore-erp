@@ -7,11 +7,10 @@ import { getPartyPriceList, getPriceList, listPriceLists, setPartyPriceList } fr
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { ReasonDialog } from '../../../../../components/ui/dialog/reason-dialog.tsx';
 import { TextAreaField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { Picker } from '../../../../../components/ui/picker/picker.tsx';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery, useApiSearch } from '../../../../../lib/api/query.ts';
@@ -24,7 +23,6 @@ const schema = z.object({ reason });
 const LIST_MESSAGES = {
   ...MESSAGES, unknown_party: t('admin.parties.priceList.err.party'), unknown_price_list: t('admin.parties.priceList.err.list'),
 };
-const later = (text: string) => setTimeout(() => announce(text), 0);
 
 export function PartyPriceList({ partyId, partyName }: { partyId: string; partyName: string }) {
   const { permissions } = useMe();
@@ -58,27 +56,21 @@ export function PartyPriceList({ partyId, partyName }: { partyId: string; partyN
         </div>
       ) : null}
 
-      <Dialog open={choosing} onOpenChange={(open) => { if (!open) close(); }}
-        title={t('admin.parties.priceList.choose.title', { name: partyName })} description={t('admin.parties.priceList.choose.body')}>
-        <Form schema={schema} saved={false} messages={LIST_MESSAGES} defaultValues={{ reason: '' }}
-          onSubmit={async (v) => {
-            if (picked === null) {
-              throw new ApiError(400, { code: 'invalid_input', message: t('admin.parties.priceList.pick'), requestId: '', issues: [] });
-            }
-            await set.submit({ partyId, priceListId: picked.id, reason: v.reason });
-            close();
-            later(t('admin.parties.priceList.chosen', { name: picked.name }));
-          }}>
-          <Picker label={t('admin.parties.priceList')} query={query} onQueryChange={setQuery} options={found.items}
-            loading={found.isFetching} error={found.error} value={picked} onChange={setPicked}
-            optionKey={(l) => l.id} optionLabel={(l) => l.name} optionDetail={() => null} />
-          <TextAreaField name="reason" label={t('admin.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('admin.cancel')}</CloseButton>
-            <SubmitButton>{t('admin.parties.priceList.save')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={choosing} onOpenChange={(open) => { if (!open) close(); }}
+        title={t('admin.parties.priceList.choose.title', { name: partyName })} description={t('admin.parties.priceList.choose.body')} schema={schema}
+        defaultValues={{ reason: '' }} messages={LIST_MESSAGES} cancel={t('admin.cancel')} action={t('admin.parties.priceList.save')} onSubmit={async (v) => {
+          if (picked === null) {
+            throw new ApiError(400, { code: 'invalid_input', message: t('admin.parties.priceList.pick'), requestId: '', issues: [] });
+          }
+          await set.submit({ partyId, priceListId: picked.id, reason: v.reason });
+          close();
+          later(t('admin.parties.priceList.chosen', { name: picked.name }));
+        }}>
+        <Picker label={t('admin.parties.priceList')} query={query} onQueryChange={setQuery} options={found.items}
+          loading={found.isFetching} error={found.error} value={picked} onChange={setPicked}
+          optionKey={(l) => l.id} optionLabel={(l) => l.name} optionDetail={() => null} />
+        <TextAreaField name="reason" label={t('admin.reason')} />
+      </FormDialog>
 
       <ReasonDialog open={clearing} onOpenChange={setClearing} messages={LIST_MESSAGES}
         title={t('admin.parties.priceList.useDefault.title', { name: partyName })} action={t('admin.parties.priceList.useDefault')}

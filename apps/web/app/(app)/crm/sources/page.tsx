@@ -11,7 +11,7 @@ import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx
 import { Menu } from '../../../../components/ui/dialog/menu.tsx';
 import { CheckboxField, RadioField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -19,7 +19,6 @@ import { inUse } from '../lists/whole-list.ts';
 import { CRM_MESSAGES } from '../shared.ts';
 
 type Source = z.output<typeof listLeadSources.output>['sources'][number];
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const channelName = (c: Source['channel']) => t(`crm.enquiry.source.${c}`);
 
 export default function LeadSourcesPage() {

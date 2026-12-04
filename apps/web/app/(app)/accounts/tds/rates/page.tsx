@@ -7,10 +7,9 @@ import { listTdsRates, listTdsSections, setTdsRate } from '@radcore/lib-accounts
 import { useId, useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import '../../../../../components/ui/form/form.css';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { CheckboxField, RadioField, SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
@@ -27,39 +26,33 @@ function RateDialog({ initial, locked, sections, title, onClose }: {
   const save = useApiMutation(setTdsRate, { invalidates: [listTdsRates] });
   const money = { inputMode: 'decimal', autoComplete: 'off' } as const;
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }} title={title}
-      description={t(locked ? 'books.tds.dialog.change' : 'books.tds.dialog.body')}>
-      <Form schema={rateSchema} saved={false} messages={RATE_MESSAGES} defaultValues={initial}
-        onSubmit={async (v) => {
-          await save.submit(v);
-          onClose();
-          setTimeout(() => announce(t('books.tds.saved')), 0);
-        }}>
-        {/* A change keeps its row's section and date (the title names them): another would add a second rate, and none
-            can be deleted (e2e-playwright on #490). */}
-        {locked ? null : (
-          <>
-            <SelectField name="sectionId" label={t('books.tds.section')} placeholder={t('books.tds.section.pick')}
-              options={sections.map((s) => ({ value: s.id, label: sectionLabel(s) }))} />
-            <TextField name="effectiveFrom" label={t('books.tds.from')} hint={t('books.tds.from.hint')} type="date" />
-          </>
-        )}
-        <TextField name="rate" label={t('books.tds.rate')} {...money} />
-        <TextField name="rateNoPan" label={t('books.tds.rateNoPan')} {...money} />
-        <TextField name="singleLimit" label={t('books.tds.singleLimit')} hint={t('books.tds.limit.hint')} {...money} />
-        <TextField name="yearlyLimit" label={t('books.tds.yearlyLimit')} hint={t('books.tds.limit.hint')} {...money} />
-        <RadioField name="limitKind" label={t('books.tds.limitKind')}
-          options={(['whole', 'excess'] as const).map((k) => ({ value: k, label: t(`books.tds.limitKind.${k}`) }))} />
-        <TextField name="source" label={t('books.tds.source')} hint={t('books.tds.source.hint')} autoComplete="off" />
-        <TextAreaField name="note" label={t('books.tds.note')} />
-        <CheckboxField name="confirmed" label={t('books.tds.confirmed')} />
-        <TextAreaField name="reason" label={t('books.reason')} />
-        <div className="kit-actions">
-          <CloseButton>{t('books.cancel')}</CloseButton>
-          <SubmitButton>{t('books.tds.save')}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog onOpenChange={(open) => { if (!open) onClose(); }} title={title}
+      description={t(locked ? 'books.tds.dialog.change' : 'books.tds.dialog.body')} schema={rateSchema} defaultValues={initial}
+      messages={RATE_MESSAGES} cancel={t('books.cancel')} action={t('books.tds.save')} onSubmit={async (v) => {
+        await save.submit(v);
+        onClose();
+        later(t('books.tds.saved'));
+      }}>
+      {/* A change keeps its row's section and date (the title names them): another would add a second rate, and none
+          can be deleted (e2e-playwright on #490). */}
+      {locked ? null : (
+        <>
+          <SelectField name="sectionId" label={t('books.tds.section')} placeholder={t('books.tds.section.pick')}
+            options={sections.map((s) => ({ value: s.id, label: sectionLabel(s) }))} />
+          <TextField name="effectiveFrom" label={t('books.tds.from')} hint={t('books.tds.from.hint')} type="date" />
+        </>
+      )}
+      <TextField name="rate" label={t('books.tds.rate')} {...money} />
+      <TextField name="rateNoPan" label={t('books.tds.rateNoPan')} {...money} />
+      <TextField name="singleLimit" label={t('books.tds.singleLimit')} hint={t('books.tds.limit.hint')} {...money} />
+      <TextField name="yearlyLimit" label={t('books.tds.yearlyLimit')} hint={t('books.tds.limit.hint')} {...money} />
+      <RadioField name="limitKind" label={t('books.tds.limitKind')}
+        options={(['whole', 'excess'] as const).map((k) => ({ value: k, label: t(`books.tds.limitKind.${k}`) }))} />
+      <TextField name="source" label={t('books.tds.source')} hint={t('books.tds.source.hint')} autoComplete="off" />
+      <TextAreaField name="note" label={t('books.tds.note')} />
+      <CheckboxField name="confirmed" label={t('books.tds.confirmed')} />
+      <TextAreaField name="reason" label={t('books.reason')} />
+    </FormDialog>
   );
 }
 

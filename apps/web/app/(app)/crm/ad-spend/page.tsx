@@ -12,7 +12,7 @@ import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
 import { RadioField, SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -110,7 +110,7 @@ export default function AdSpendPage() {
         {recording ? (
           <Form schema={recordSchema} saved={false} messages={CRM_MESSAGES}
             defaultValues={{ on: 'campaign', campaignId: '', sourceId: '', fromDate: monthStart(), toDate: today(), amount: '', note: '' }}
-            onSubmit={async (v) => { await record.submit(v); setRecording(false); setTimeout(() => announce(t('crm.adSpend.recorded')), 0); }}>
+            onSubmit={async (v) => { await record.submit(v); setRecording(false); later(t('crm.adSpend.recorded')); }}>
             {/* Sources are listed only to leads:setup, so only they are offered spend on a source (auditor-3 on #355). */}
             {maySetUp ? (
               <RadioField name="on" label={t('crm.adSpend.on')} options={[

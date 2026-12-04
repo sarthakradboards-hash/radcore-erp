@@ -3,7 +3,7 @@
 import { createPurchaseBill, listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { BillForm } from '../bill-form.tsx';
@@ -19,7 +19,7 @@ export default function NewPurchaseBillPage() {
       <BillForm labelledBy="new-bill" initial={blankBill()} submit={t('purchases.bill.saveDraft')}
         onSubmit={async (v) => {
           const r = await create.submit(v);
-          setTimeout(() => announce(t('purchases.bill.saved')), 0);
+          later(t('purchases.bill.saved'));
           router.push(`/purchases/bills/${r.id}`);
         }} />
     </>

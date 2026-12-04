@@ -8,9 +8,10 @@ import { listReminders, recordReminder, REMINDER_CHANNELS } from '@radcore/lib-a
 import { useId, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextAreaField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
+import { Form } from '../../../../../components/ui/form/form.tsx';
 import { announce } from '../../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation } from '../../../../../lib/api/query.ts';
@@ -79,10 +80,7 @@ function Record({ id, party, onClose }: { id: string; party: string; onClose: ()
           <SelectField name="channel" label={t('books.collect.rem.channel')} placeholder={t('books.collect.rem.channel.none')}
             options={REMINDER_CHANNELS.map((c) => ({ value: c, label: t(`books.collect.rem.channel.${c}`) }))} />
           <TextAreaField name="note" label={t('books.collect.rem.note')} />
-          <div className="kit-actions">
-            <CloseButton>{t('books.collect.rem.close')}</CloseButton>
-            <SubmitButton>{t('books.collect.rem.save')}</SubmitButton>
-          </div>
+          <FormActions cancel={t('books.collect.rem.close')} submit={t('books.collect.rem.save')} />
         </Form>
       )}
     </Dialog>

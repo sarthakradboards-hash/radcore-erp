@@ -10,11 +10,10 @@ import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { RadioField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
-import { CountCards, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
+import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
@@ -22,7 +21,6 @@ import { AmountsSummary, LinesTable, SALES_MESSAGES } from '../../shared.tsx';
 import { quoteSteps } from '../../status.ts';
 import { PrintButtons } from '../../print-buttons.tsx';
 
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const acceptSchema = z.object({ businessDate: dateString() });
 const closeSchema = closeQuote.input.pick({ outcome: true });
 type Dialogs = 'send' | 'accept' | 'close' | 'delete' | null;
@@ -41,16 +39,7 @@ export default function QuotePage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const quote = q.data;
 
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/sales/quotes">{t('sales.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('sales.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/sales/quotes">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
   if (quote === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
@@ -101,34 +90,24 @@ export default function QuotePage() {
         body={t('sales.quote.delete.body')} action={t('sales.delete')} done={t('sales.quote.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/quotes'); }} />
 
-      <Dialog open={dialog === 'accept'} onOpenChange={shut} title={t('sales.quote.accept.title')} description={t('sales.quote.accept.body')}>
-        <Form schema={acceptSchema} saved={false} messages={SALES_MESSAGES} defaultValues={{ businessDate: indiaDate(new Date()) }}
-          onSubmit={async (v) => {
-            const { orderId } = await accept.submit({ id, ...v });
-            setDialog(null);
-            later(t('sales.quote.accepted'));
-            router.push(`/sales/orders/${orderId}`);
-          }}>
-          <TextField name="businessDate" label={t('sales.quote.accept.date')} type="date" />
-          <div className="kit-actions">
-            <CloseButton>{t('sales.cancel')}</CloseButton>
-            <SubmitButton>{t('sales.quote.accept')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={dialog === 'accept'} onOpenChange={shut} title={t('sales.quote.accept.title')} description={t('sales.quote.accept.body')}
+        schema={acceptSchema} defaultValues={{ businessDate: indiaDate(new Date()) }} messages={SALES_MESSAGES} cancel={t('sales.cancel')}
+        action={t('sales.quote.accept')} onSubmit={async (v) => {
+          const { orderId } = await accept.submit({ id, ...v });
+          setDialog(null);
+          later(t('sales.quote.accepted'));
+          router.push(`/sales/orders/${orderId}`);
+        }}>
+        <TextField name="businessDate" label={t('sales.quote.accept.date')} type="date" />
+      </FormDialog>
 
-      <Dialog open={dialog === 'close'} onOpenChange={shut} title={t('sales.quote.close.title')}>
-        <Form schema={closeSchema} saved={false} messages={SALES_MESSAGES} defaultValues={{ outcome: 'declined' }}
-          onSubmit={async (v) => { await close.submit({ id, ...v }); setDialog(null); later(t('sales.quote.closed')); }}>
-          <RadioField name="outcome" label={t('sales.quote.close.outcome')} options={[
-            { value: 'declined', label: t('sales.quote.declined') }, { value: 'expired', label: t('sales.quote.expired') },
-          ]} />
-          <div className="kit-actions">
-            <CloseButton>{t('sales.cancel')}</CloseButton>
-            <SubmitButton>{t('sales.quote.close')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={dialog === 'close'} onOpenChange={shut} title={t('sales.quote.close.title')} schema={closeSchema}
+        defaultValues={{ outcome: 'declined' }} messages={SALES_MESSAGES} cancel={t('sales.cancel')} action={t('sales.quote.close')}
+        onSubmit={async (v) => { await close.submit({ id, ...v }); setDialog(null); later(t('sales.quote.closed')); }}>
+        <RadioField name="outcome" label={t('sales.quote.close.outcome')} options={[
+          { value: 'declined', label: t('sales.quote.declined') }, { value: 'expired', label: t('sales.quote.expired') },
+        ]} />
+      </FormDialog>
     </>
   );
 }

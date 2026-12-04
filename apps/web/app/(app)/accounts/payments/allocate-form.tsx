@@ -10,7 +10,7 @@ import { listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -46,7 +46,7 @@ function Bills({ paymentId, amount, bills, messages, onDone }: Omit<Props, 'part
       defaultValues={{ businessDate: today, lines: bills.map((b) => ({ documentTable: b.table, documentId: b.id, amount: '' })) }}
       onSubmit={async (v) => {
         const done = await allocate.submit({ id: paymentId, ...v });
-        setTimeout(() => announce(t('books.pay.allocate.done', { n: String(done.ids.length) })), 0);
+        later(t('books.pay.allocate.done', { n: String(done.ids.length) }));
         onDone(done.ids.length);
       }}>
       <TextField name="businessDate" label={t('books.pay.allocate.date')} type="date" />

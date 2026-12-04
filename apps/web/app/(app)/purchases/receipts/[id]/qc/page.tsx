@@ -5,7 +5,7 @@ import { getGoodsReceipt, listGoodsReceipts, postGoodsReceipt } from '@radcore/l
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useMe } from '../../../../../../components/shell/session-provider.tsx';
-import { announce } from '../../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { QcForm } from '../../qc-form.tsx';
@@ -30,7 +30,7 @@ export default function QcPage() {
       <QcForm labelledBy="qc-title" initial={qcStart(receipt.lines)}
         onSubmit={async (v) => {
           const { number } = await post.submit({ id, lines: v.lines });
-          setTimeout(() => announce(t('inward.qc.posted', { number })), 0);
+          later(t('inward.qc.posted', { number }));
           router.push(`/purchases/receipts/${id}`);
         }} />
     </>

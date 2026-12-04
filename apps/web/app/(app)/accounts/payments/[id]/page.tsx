@@ -12,7 +12,7 @@ import { useParams } from 'next/navigation';
 import { useId, useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
-import { CountCards, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import '../../../../../components/ui/table/table.css';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
@@ -36,16 +36,7 @@ export default function PaymentPage() {
   const [reversing, setReversing] = useState<string | null>(null);
   const captionId = useId();
   const back = <p><Link href="/accounts/payments">{t('books.pay.rec.back')}</Link></p>;
-  if (q.error !== null) {
-    return (
-      <>
-        {back}
-        <div role="alert" className="kit-form-alert">
-          {t('books.pay.rec.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={back} text={t('books.pay.rec.missing')} retry={q.refetch} />;
   const p = q.data;
   if (p === undefined) return <>{back}<p>{t('loading')}</p></>;
   const posted = p.status === 'posted';

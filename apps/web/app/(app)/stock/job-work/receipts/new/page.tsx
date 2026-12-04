@@ -11,7 +11,7 @@ import { useFormContext, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 import { SelectField, TextAreaField, TextField } from '../../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../../admin/decimal.ts';
@@ -87,7 +87,7 @@ function ReceiptForm({ challan }: { challan: Challan }) {
       defaultValues={{ locationId: '', businessDate: indiaDate(new Date()), notes: '', lines: open.map(blankReceiptLine) }}
       onSubmit={async (v) => {
         const r = await create.submit(v);
-        setTimeout(() => announce(t('stock.jobWork.receipt.posted', { number: r.number })), 0);
+        later(t('stock.jobWork.receipt.posted', { number: r.number }));
         router.push(`/stock/job-work/receipts/${r.id}`);
       }}>
       <To />

@@ -4,15 +4,15 @@
 // someone holding sales:override decides. The screen holds no check of its own; it words what the server says.
 import { useState } from 'react';
 import { z } from 'zod';
-import { CloseButton, Dialog } from '../../../components/ui/dialog/dialog.tsx';
-import { Form, SubmitButton } from '../../../components/ui/form/form.tsx';
-import { announce } from '../../../components/ui/live-region.tsx';
+import { Dialog } from '../../../components/ui/dialog/dialog.tsx';
+import { FormActions } from '../../../components/ui/dialog/form-dialog.tsx';
+import { Form } from '../../../components/ui/form/form.tsx';
+import { later } from '../../../components/ui/live-region.tsx';
 import { ApiError } from '../../../lib/api-client.ts';
 import { t } from '../../../lib/i18n/index.ts';
 import { SALES_MESSAGES } from './shared.tsx';
 
 const nothing = z.object({});
-const later = (text: string) => setTimeout(() => announce(text), 0);
 
 export function OverrideConfirm({ open, onOpenChange, title, body, action, overrideBody, overrideAction, onConfirm, onAskOverride,
   messages = SALES_MESSAGES }: {
@@ -53,10 +53,7 @@ export function OverrideConfirm({ open, onOpenChange, title, body, action, overr
             throw e;
           }
         }}>
-        <div className="kit-actions">
-          <CloseButton>{t('sales.cancel')}</CloseButton>
-          <SubmitButton>{action}</SubmitButton>
-        </div>
+        <FormActions cancel={t('sales.cancel')} submit={action} />
       </Form>
       {needsOverride ? (
         <div>

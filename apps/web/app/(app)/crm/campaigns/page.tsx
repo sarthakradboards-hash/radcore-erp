@@ -14,7 +14,7 @@ import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx
 import { Menu } from '../../../../components/ui/dialog/menu.tsx';
 import { SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { announce, later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -23,7 +23,6 @@ import { CRM_MESSAGES } from '../shared.ts';
 
 type Campaign = z.output<typeof listCampaigns.output>['items'][number];
 type Show = 'running' | 'ended' | 'all';
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const campaignSchema = z.object({
   name: createCampaign.input.shape.name,
   sourceId: z.string().min(1, t('crm.campaigns.source.pick')).pipe(createCampaign.input.shape.sourceId),

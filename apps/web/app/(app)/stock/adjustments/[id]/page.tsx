@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import '../../../../../components/ui/table/table.css';
@@ -34,16 +34,7 @@ export default function StockAdjustmentPage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const captionId = useId();
   const a = q.data;
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/stock/adjustments">{t('stock.adjustment.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('stock.adjustment.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/stock/adjustments">{t('stock.adjustment.back')}</Link></p>} text={t('stock.adjustment.missing')} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = a.status === 'draft';

@@ -11,12 +11,11 @@ import { useParams, useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { Pii } from '../../../../../components/ui/masked.tsx';
-import { CountCards, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import '../../../../../components/ui/table/table.css';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
@@ -28,7 +27,6 @@ import { creditSteps } from '../../status.ts';
 import { CREDIT_CANCEL_MESSAGES, CREDIT_MESSAGES, type CreditNote } from '../shared.tsx';
 import { Applications } from './applications.tsx';
 
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelCreditNote.input.shape.reason });
 type Dialogs = 'send' | 'cancel' | 'delete' | null;
 
@@ -89,16 +87,7 @@ export default function CreditNotePage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const note = q.data;
 
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('sales.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
   if (note === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
@@ -152,18 +141,13 @@ export default function CreditNotePage() {
         body={t('sales.credit.delete.body')} action={t('sales.delete')} done={t('sales.credit.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/credit-notes'); }} />
 
-      <Dialog open={dialog === 'cancel'} onOpenChange={shut} title={t('sales.credit.cancel.title', { number: note.number ?? '' })}
-        description={t('sales.credit.cancel.body')}>
-        <Form schema={cancelSchema} saved={false} messages={CREDIT_CANCEL_MESSAGES} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-          onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.credit.cancelled')); }}>
-          <TextField name="businessDate" label={t('sales.credit.cancel.date')} type="date" />
-          <TextAreaField name="reason" label={t('sales.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('sales.cancel')}</CloseButton>
-            <SubmitButton>{t('sales.credit.cancel')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('sales.credit.cancel.title', { number: note.number ?? '' })}
+        description={t('sales.credit.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
+        messages={CREDIT_CANCEL_MESSAGES} cancel={t('sales.cancel')} action={t('sales.credit.cancel')}
+        onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.credit.cancelled')); }}>
+        <TextField name="businessDate" label={t('sales.credit.cancel.date')} type="date" />
+        <TextAreaField name="reason" label={t('sales.reason')} />
+      </FormDialog>
     </>
   );
 }

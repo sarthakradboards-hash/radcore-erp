@@ -4,7 +4,7 @@
 import { getPurchaseBill, listPurchaseBills, updatePurchaseBill } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { announce } from '../../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { BillForm } from '../../bill-form.tsx';
@@ -27,7 +27,7 @@ export default function EditPurchaseBillPage() {
       <BillForm labelledBy="edit-bill" initial={billToForm(b)} supplier={{ id: b.supplierId, name: b.supplierName }} submit={t('purchases.bill.saveDraft')}
         onSubmit={async (v) => {
           await update.submit({ id, ...v });
-          setTimeout(() => announce(t('purchases.bill.saved')), 0);
+          later(t('purchases.bill.saved'));
           router.push(`/purchases/bills/${id}`);
         }} />
     </>

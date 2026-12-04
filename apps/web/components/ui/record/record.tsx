@@ -4,6 +4,7 @@
 // work nothing out: the server says the status and which records are related, and a count that needs counting comes from
 // a count contract, never from adding up a list (ADR-001, RC-176).
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { t } from '../../../lib/i18n/index.ts';
 import './record.css';
 
@@ -43,5 +44,17 @@ export function CountCards({ label, cards }: { label: string; cards: readonly { 
         <div key={c.label} className="record-card"><dt>{c.label}</dt><dd>{c.value}</dd></div>
       ))}
     </dl>
+  );
+}
+
+/** A record page whose read failed: the way back, then what went wrong and a retry. */
+export function Missing({ back, text, retry }: { back: ReactNode; text: string; retry: () => unknown }) {
+  return (
+    <>
+      {back}
+      <div role="alert" className="kit-form-alert">
+        {text} <button type="button" className="kit-button" onClick={() => void retry()}>{t('error.retry')}</button>
+      </div>
+    </>
   );
 }

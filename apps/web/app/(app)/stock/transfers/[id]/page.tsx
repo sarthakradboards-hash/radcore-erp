@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import '../../../../../components/ui/table/table.css';
@@ -32,16 +32,7 @@ export default function StockTransferPage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const captionId = useId();
   const tr = q.data;
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/stock/transfers">{t('stock.transfer.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('stock.transfer.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/stock/transfers">{t('stock.transfer.back')}</Link></p>} text={t('stock.transfer.missing')} retry={q.refetch} />;
   if (tr === undefined) return <p>{t('loading')}</p>;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = tr.status === 'draft';

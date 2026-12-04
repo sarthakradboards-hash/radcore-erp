@@ -4,7 +4,7 @@ import { createBooking, listBookings } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { BookingForm } from '../booking-form.tsx';
@@ -22,7 +22,7 @@ export default function NewBookingPage() {
       <BookingForm labelledBy="new-booking" initial={NEW_BOOKING} submit={t('sales.booking.form.save')}
         onSubmit={async (v) => {
           const { id, number, receipt } = await create.submit(v);
-          setTimeout(() => announce(receipt.status === 'posted' ? t('sales.booking.new.saved', { number }) : t('sales.booking.new.saved.waiting', { number })), 0);
+          later(receipt.status === 'posted' ? t('sales.booking.new.saved', { number }) : t('sales.booking.new.saved.waiting', { number }));
           router.push(`/sales/bookings/${id}`);
         }} />
     </>

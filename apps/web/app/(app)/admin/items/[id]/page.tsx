@@ -10,6 +10,7 @@ import { useParams } from 'next/navigation';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { Pii } from '../../../../../components/ui/masked.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
+import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog, MESSAGES } from '../../shared.tsx';
@@ -30,17 +31,7 @@ export default function ItemPage() {
   const [toggling, setToggling] = useState(false);
   const item = q.data;
 
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/admin/items">{t('admin.items.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('admin.items.missing')}{' '}
-          <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/admin/items">{t('admin.items.back')}</Link></p>} text={t('admin.items.missing')} retry={q.refetch} />;
   if (item === undefined) return <p>{t('loading')}</p>;
   const unit = units.find((u) => u.code === item.unit);
   const cost = costField(permissions.includes('cost:read'), item.purchasePrice);
