@@ -1,9 +1,6 @@
 // lib-sales's route contracts (ADR-001 §6, §7a): declared once, shared by the API and the web app. Like every contract
 // file it imports only zod, lib-common and other libraries' contract entries (D5), so the browser can load it.
-import {
-  dateString, defineContract, idString, listInput, listOf, percentString, READ_TX as read, reason, searchText,
-  unitPriceString, WRITE_TX as write,
-} from '@radcore/lib-common';
+import { dateString, idString, listInput, listOf, percentString, reason, searchText, sessionContract, unitPriceString } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
@@ -11,7 +8,6 @@ import { z } from 'zod';
 // writer; this file only re-exports them (RAD-112).
 export * from './contract/checks.ts';
 export * from './contract/print.ts';
-
 
 // Price lists (M2-13, RAD-98). A list's prices are a version: the admin edits a draft, someone else approves it
 // (maker-checker, RAD-38), and only then does it price anything. The version before stays as history.
@@ -27,41 +23,35 @@ const priceListRow = z.object({
 });
 
 /** Price lists a page at a time, by name. */
-export const listPriceLists = defineContract({
-  method: 'GET', path: '/price-lists', auth: 'session', perm: 'prices:read', tx: read,
+export const listPriceLists = sessionContract('GET', '/price-lists', 'prices:read', {
   input: listInput(z.object({ search: searchText().optional(), status: status.optional() })),
   output: listOf(priceListRow),
 });
 
 /** One price list, as listPriceLists answers it. */
-export const getPriceList = defineContract({
-  method: 'GET', path: '/price-lists/:id', auth: 'session', perm: 'prices:read', tx: read,
+export const getPriceList = sessionContract('GET', '/price-lists/:id', 'prices:read', {
   input: z.object({ id: idString() }), output: priceListRow,
 });
 
 /** A new list, with an empty draft to fill. name_taken: another list has this name, whatever its case or spacing. */
-export const createPriceList = defineContract({
-  method: 'POST', path: '/price-lists', auth: 'session', perm: 'prices:write', tx: write,
+export const createPriceList = sessionContract('POST', '/price-lists', 'prices:write', {
   input: z.object({ name: listName(), taxInclusive: z.boolean() }),
   output: z.object({ id: idString(), draftId: idString() }), errors: ['name_taken'],
 });
 
 /** A list renamed, or switched off or on. Neither changes a price, so neither needs approval. */
-export const updatePriceList = defineContract({
-  method: 'PATCH', path: '/price-lists/:id', auth: 'session', perm: 'prices:write', tx: write,
+export const updatePriceList = sessionContract('PATCH', '/price-lists/:id', 'prices:write', {
   input: z.object({ id: idString(), name: listName().optional(), active: z.boolean().optional() }),
   output: z.object({}), errors: ['name_taken'],
 });
 
 /** The list's draft: the one it has, or a new one copied from the version in force. */
-export const startPriceListDraft = defineContract({
-  method: 'POST', path: '/price-lists/:id/draft', auth: 'session', perm: 'prices:write', tx: write,
+export const startPriceListDraft = sessionContract('POST', '/price-lists/:id/draft', 'prices:write', {
   input: z.object({ id: idString() }), output: z.object({ draftId: idString() }),
 });
 
 /** One version: whether its rates include GST, whether it's a draft, in force or superseded, and the days it priced. */
-export const getPriceListVersion = defineContract({
-  method: 'GET', path: '/price-lists/versions/:id', auth: 'session', perm: 'prices:read', tx: read,
+export const getPriceListVersion = sessionContract('GET', '/price-lists/versions/:id', 'prices:read', {
   input: z.object({ id: idString() }),
   output: z.object({
     id: idString(), priceListId: idString(), taxInclusive: z.boolean(), state: versionState,
@@ -73,8 +63,7 @@ export const getPriceListVersion = defineContract({
 const itemLabel = { itemId: idString(), sku: z.string(), name: z.string(), unit: z.string() };
 
 /** A version's rates a page at a time, by item id, each with its item's SKU, name and unit. */
-export const listPriceListRates = defineContract({
-  method: 'GET', path: '/price-lists/versions/:id/rates', auth: 'session', perm: 'prices:read', tx: read,
+export const listPriceListRates = sessionContract('GET', '/price-lists/versions/:id/rates', 'prices:read', {
   input: listInput(z.object({})).extend({ id: idString() }),
   output: listOf(z.object({ ...itemLabel, rate: unitPriceString() })),
 });
@@ -85,8 +74,7 @@ export const listPriceListRates = defineContract({
  * item whose rate differs, with its rate in force and proposed (null: not priced there). A version in force changes
  * nothing.
  */
-export const getPriceListChanges = defineContract({
-  method: 'GET', path: '/price-lists/versions/:id/changes', auth: 'session', perm: 'prices:read', tx: read,
+export const getPriceListChanges = sessionContract('GET', '/price-lists/versions/:id/changes', 'prices:read', {
   input: z.object({ id: idString() }),
   output: z.object({
     versionId: idString(), priceListId: idString(), name: z.string(), taxInclusive: z.boolean(),
@@ -96,15 +84,13 @@ export const getPriceListChanges = defineContract({
 });
 
 /** A draft's rates made tax-inclusive or exclusive. not_a_draft: the version was approved, so it can't change. */
-export const setPriceListTax = defineContract({
-  method: 'PATCH', path: '/price-lists/versions/:id', auth: 'session', perm: 'prices:write', tx: write,
+export const setPriceListTax = sessionContract('PATCH', '/price-lists/versions/:id', 'prices:write', {
   input: z.object({ id: idString(), taxInclusive: z.boolean() }), output: z.object({}), errors: ['not_a_draft'],
 });
 
 /** Rates set in a draft, up to 500 at once; a null rate takes the item out. not_a_draft: the version was approved;
  * unknown_item: an item id names no item. */
-export const putPriceListRates = defineContract({
-  method: 'PUT', path: '/price-lists/versions/:id/rates', auth: 'session', perm: 'prices:write', tx: write,
+export const putPriceListRates = sessionContract('PUT', '/price-lists/versions/:id/rates', 'prices:write', {
   input: z.object({
     id: idString(),
     rates: z.array(z.object({ itemId: idString(), rate: unitPriceString().nullable() })).min(1).max(500)
@@ -114,8 +100,7 @@ export const putPriceListRates = defineContract({
 });
 
 /** A draft sent for approval as it is now; an earlier pending request for it is replaced. */
-export const requestPriceListApproval = defineContract({
-  method: 'POST', path: '/price-lists/versions/:id/approval', auth: 'session', perm: 'prices:write', tx: write,
+export const requestPriceListApproval = sessionContract('POST', '/price-lists/versions/:id/approval', 'prices:write', {
   input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }), errors: ['not_a_draft'],
 });
 
@@ -125,8 +110,7 @@ export const priceListApproval = approvalContracts('price-list', 'prices:approve
 /** An item's price on a list on a business date: the rate of the version in force that day, and whether it includes
  * GST. no_price: the list is switched off, had no version in force that day, or it doesn't price this item; a missing
  * price is never read as 0. */
-export const getPrice = defineContract({
-  method: 'GET', path: '/price-lists/:id/price', auth: 'session', perm: 'prices:read', tx: read,
+export const getPrice = sessionContract('GET', '/price-lists/:id/price', 'prices:read', {
   input: z.object({ id: idString(), itemId: idString(), on: dateString() }),
   output: z.object({ versionId: idString(), rate: unitPriceString(), taxInclusive: z.boolean() }), errors: ['no_price'],
 });
@@ -136,34 +120,30 @@ export const getPrice = defineContract({
 const roleKey = () => z.string().regex(/^[a-z][a-z_]{1,31}$/, 'Not a role');
 
 /** The default limit and each role's own. */
-export const listDiscountLimits = defineContract({
-  method: 'GET', path: '/sales/discount-limits', auth: 'session', perm: 'prices:read', tx: read, input: z.object({}),
+export const listDiscountLimits = sessionContract('GET', '/sales/discount-limits', 'prices:read', {
+  input: z.object({}),
   output: z.object({ default: percentString(), roles: z.array(z.object({ role: roleKey(), maxPercent: percentString() })) }),
 });
 
 /** A role's limit (`role` null: the default for roles without one); a null limit clears it. unknown_role: no such role. */
-export const setDiscountLimit = defineContract({
-  method: 'PUT', path: '/sales/discount-limits', auth: 'session', perm: 'prices:approve', tx: write,
+export const setDiscountLimit = sessionContract('PUT', '/sales/discount-limits', 'prices:approve', {
   input: z.object({ role: roleKey().nullable(), maxPercent: percentString().nullable(), reason: reason() }),
   output: z.object({}), errors: ['unknown_role'],
 });
 
 /** The price list a party is sold from: its own, or the default it takes (`own` false). Null: no list at all. */
-export const getPartyPriceList = defineContract({
-  method: 'GET', path: '/sales/party-price-lists/:partyId', auth: 'session', perm: 'prices:read', tx: read,
+export const getPartyPriceList = sessionContract('GET', '/sales/party-price-lists/:partyId', 'prices:read', {
   input: z.object({ partyId: idString() }), output: z.object({ priceListId: idString().nullable(), own: z.boolean() }),
 });
 /** Sets a party's own price list, or clears it (null) to take the default (the architect on RAD-113). */
-export const setPartyPriceList = defineContract({
-  method: 'PUT', path: '/sales/party-price-lists/:partyId', auth: 'session', perm: 'prices:approve', tx: write,
+export const setPartyPriceList = sessionContract('PUT', '/sales/party-price-lists/:partyId', 'prices:approve', {
   input: z.object({ partyId: idString(), priceListId: idString().nullable(), reason: reason() }), output: z.object({}),
   errors: ['unknown_party', 'unknown_price_list'],
 });
 /** An item's selling rate on a date (RAD-124's counter): the party's list, or the default with no party named, and its
  * rate that day, as a quote or bill would store it. Null when there's no list or no rate (a line's no_list_rate). Never
  * cost. */
-export const getSalePrice = defineContract({
-  method: 'GET', path: '/sales/price', auth: 'session', perm: 'prices:read', tx: read,
+export const getSalePrice = sessionContract('GET', '/sales/price', 'prices:read', {
   input: z.object({ itemId: idString(), partyId: idString().optional(), on: dateString() }),
   output: z.object({ priceListId: idString().nullable(), versionId: idString().nullable(), rate: unitPriceString().nullable(),
     taxInclusive: z.boolean().nullable() }),

@@ -6,8 +6,7 @@
 // only when someone else approves (stock:approve). Every one is cancelled by its mirror, never deleted once posted.
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
 import {
-  cost, dateString, defineContract, idString, listInput, listOf, momentString, moneyString, quantityString,
-  READ_TX as read, reason, UNIT_CONDITIONS, WRITE_TX as write,
+  cost, dateString, idString, listInput, listOf, momentString, moneyString, quantityString, reason, sessionContract, UNIT_CONDITIONS,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -37,14 +36,12 @@ const transfer = transferHeader.extend({
 });
 
 /** Stock transfers, newest first, a page at a time. */
-export const listStockTransfers = defineContract({
-  method: 'GET', path: '/stock/transfers', auth: 'session', perm: 'stock:read', tx: read,
+export const listStockTransfers = sessionContract('GET', '/stock/transfers', 'stock:read', {
   input: listInput(z.object({ status: status.optional(), locationId: idString().optional() })),
   output: listOf(transferHeader),
 });
 /** One transfer with its lines. */
-export const getStockTransfer = defineContract({
-  method: 'GET', path: '/stock/transfers/:id', auth: 'session', perm: 'stock:read', tx: read,
+export const getStockTransfer = sessionContract('GET', '/stock/transfers/:id', 'stock:read', {
   input: z.object({ id: idString() }), output: transfer,
 });
 /**
@@ -55,8 +52,7 @@ export const getStockTransfer = defineContract({
  * to anywhere but another rejects place (`needs_qc`: M4-02's re-inspection under inward:qc is the only way back to
  * selling), and to or from a job work place (`use_job_work`, §11).
  */
-export const createStockTransfer = defineContract({
-  method: 'POST', path: '/stock/transfers', auth: 'session', perm: 'stock:move', tx: write,
+export const createStockTransfer = sessionContract('POST', '/stock/transfers', 'stock:move', {
   input: z.object({ fromId: idString(), toId: idString(), businessDate: dateString(), reason: reason(), lines: lines(moveLineIn) }),
   // Posted: its number, and no approval. Waiting: no number, and the approval request it waits on.
   output: z.object({ id: idString(), number: z.string().nullable(),
@@ -64,13 +60,11 @@ export const createStockTransfer = defineContract({
   errors: ['transfer_same_location', 'needs_qc', 'use_job_work', ...LINE_ERRORS, ...POSTING_ERRORS],
 });
 /** A draft transfer waiting for approval, thrown away; its pending request is closed with it (withdrawPending). */
-export const deleteStockTransfer = defineContract({
-  method: 'DELETE', path: '/stock/transfers/:id', auth: 'session', perm: 'stock:move', tx: write,
+export const deleteStockTransfer = sessionContract('DELETE', '/stock/transfers/:id', 'stock:move', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
 /** Sends a waiting transfer for approval again, after a refusal or a change (its first request is made as it's saved). */
-export const requestStockTransferApproval = defineContract({
-  method: 'POST', path: '/stock/transfers/:id/approval', auth: 'session', perm: 'stock:move', tx: write,
+export const requestStockTransferApproval = sessionContract('POST', '/stock/transfers/:id/approval', 'stock:move', {
   input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }), errors: ['wrong_status'],
 });
 /** The transfer approval routes (RAD-38): approving posts it, as creating one does when no approval is needed. */
@@ -84,8 +78,7 @@ export const stockTransferApproval = approvalContracts('stock-transfer', 'stock:
  * own places only (`requalify_to_own_place`): a franchisee's store is a plain transfer after, with its approval. The plain
  * transfer keeps refusing rejects (`needs_qc`). It's undone by the plain cancel, its units back in their condition.
  */
-export const requalifyStockTransfer = defineContract({
-  method: 'POST', path: '/stock/transfers/requalify', auth: 'session', perm: 'inward:qc', tx: write,
+export const requalifyStockTransfer = sessionContract('POST', '/stock/transfers/requalify', 'inward:qc', {
   input: z.object({ fromId: idString(), toId: idString(), businessDate: dateString(), reason: reason(), condition: z.enum(['new', 'used']),
     lines: lines(moveLineIn) }),
   output: z.object({ id: idString(), number: z.string() }),
@@ -93,8 +86,7 @@ export const requalifyStockTransfer = defineContract({
 });
 /** Undoes a posted transfer (RC-124): its mirror at the same values, dated the cancellation's day; refused once the
  * goods have left where it put them, or a unit on it has moved since (`goods_moved_on`). */
-export const cancelStockTransfer = defineContract({
-  method: 'POST', path: '/stock/transfers/:id/cancel', auth: 'session', perm: 'stock:move', tx: write,
+export const cancelStockTransfer = sessionContract('POST', '/stock/transfers/:id/cancel', 'stock:move', {
   input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS],
 });
 
@@ -122,34 +114,28 @@ const COUNT_ERRORS = [...LINE_ERRORS, 'unknown_batch', 'serial_twice', 'not_seri
   'counted_in_future'] as const;
 
 /** Stock counts, newest first, a page at a time. */
-export const listStockCounts = defineContract({
-  method: 'GET', path: '/stock/counts', auth: 'session', perm: 'stock:read', tx: read,
+export const listStockCounts = sessionContract('GET', '/stock/counts', 'stock:read', {
   input: listInput(z.object({ status: status.optional(), locationId: idString().optional() })),
   output: listOf(countHeader),
 });
 /** One count with its lines, their differences and where its approval stands. */
-export const getStockCount = defineContract({
-  method: 'GET', path: '/stock/counts/:id', auth: 'session', perm: 'stock:read', tx: read,
+export const getStockCount = sessionContract('GET', '/stock/counts/:id', 'stock:read', {
   input: z.object({ id: idString() }), output: count,
 });
 /** A new draft count. */
-export const createStockCount = defineContract({
-  method: 'POST', path: '/stock/counts', auth: 'session', perm: 'stock:count', tx: write,
+export const createStockCount = sessionContract('POST', '/stock/counts', 'stock:count', {
   input: countIn, output: z.object({ id: idString() }), errors: [...COUNT_ERRORS],
 });
 /** A draft count, rewritten whole. */
-export const updateStockCount = defineContract({
-  method: 'PUT', path: '/stock/counts/:id', auth: 'session', perm: 'stock:count', tx: write,
+export const updateStockCount = sessionContract('PUT', '/stock/counts/:id', 'stock:count', {
   input: countIn.extend({ id: idString() }), output: z.object({}), errors: ['wrong_status', ...COUNT_ERRORS],
 });
 /** A draft count, thrown away; a pending approval request is closed with it (withdrawPending, RAD-114). */
-export const deleteStockCount = defineContract({
-  method: 'DELETE', path: '/stock/counts/:id', auth: 'session', perm: 'stock:count', tx: write,
+export const deleteStockCount = sessionContract('DELETE', '/stock/counts/:id', 'stock:count', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
 /** Sends a draft count for approval by someone other than its counter (flow 7); nothing posts until then. */
-export const requestStockCountApproval = defineContract({
-  method: 'POST', path: '/stock/counts/:id/approval', auth: 'session', perm: 'stock:count', tx: write,
+export const requestStockCountApproval = sessionContract('POST', '/stock/counts/:id/approval', 'stock:count', {
   input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }),
   errors: ['wrong_status', 'serial_elsewhere', 'serial_unknown', 'counted_in_future'],
 });
@@ -157,8 +143,7 @@ export const requestStockCountApproval = defineContract({
 export const stockCountApproval = approvalContracts('stock-count', 'stock:approve',
   ['wrong_status', 'serial_elsewhere', 'serial_unknown', 'unknown_batch', ...POSTING_ERRORS]);
 /** Cancels a posted count: its mirror, dated the cancellation's day. */
-export const cancelStockCount = defineContract({
-  method: 'POST', path: '/stock/counts/:id/cancel', auth: 'session', perm: 'stock:approve', tx: write,
+export const cancelStockCount = sessionContract('POST', '/stock/counts/:id/cancel', 'stock:approve', {
   input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS],
 });
 
@@ -189,34 +174,28 @@ const ADJUSTMENT_ERRORS = [...LINE_ERRORS, 'unknown_batch', 'serial_twice', 'not
   'chassis_not_allowed', 'serials_mismatch', 'condition_required'] as const;
 
 /** Stock adjustments, newest first, a page at a time. */
-export const listStockAdjustments = defineContract({
-  method: 'GET', path: '/stock/adjustments', auth: 'session', perm: 'stock:read', tx: read,
+export const listStockAdjustments = sessionContract('GET', '/stock/adjustments', 'stock:read', {
   input: listInput(z.object({ status: status.optional(), locationId: idString().optional() })),
   output: listOf(adjustmentHeader),
 });
 /** One adjustment with its lines and where its approval stands. */
-export const getStockAdjustment = defineContract({
-  method: 'GET', path: '/stock/adjustments/:id', auth: 'session', perm: 'stock:read', tx: read,
+export const getStockAdjustment = sessionContract('GET', '/stock/adjustments/:id', 'stock:read', {
   input: z.object({ id: idString() }), output: adjustment,
 });
 /** A new draft adjustment. */
-export const createStockAdjustment = defineContract({
-  method: 'POST', path: '/stock/adjustments', auth: 'session', perm: 'stock:count', tx: write,
+export const createStockAdjustment = sessionContract('POST', '/stock/adjustments', 'stock:count', {
   input: adjustmentIn, output: z.object({ id: idString() }), errors: [...ADJUSTMENT_ERRORS],
 });
 /** A draft adjustment, rewritten whole. */
-export const updateStockAdjustment = defineContract({
-  method: 'PUT', path: '/stock/adjustments/:id', auth: 'session', perm: 'stock:count', tx: write,
+export const updateStockAdjustment = sessionContract('PUT', '/stock/adjustments/:id', 'stock:count', {
   input: adjustmentIn.extend({ id: idString() }), output: z.object({}), errors: ['wrong_status', ...ADJUSTMENT_ERRORS],
 });
 /** A draft adjustment, thrown away; a pending approval request is closed with it (withdrawPending, RAD-114). */
-export const deleteStockAdjustment = defineContract({
-  method: 'DELETE', path: '/stock/adjustments/:id', auth: 'session', perm: 'stock:count', tx: write,
+export const deleteStockAdjustment = sessionContract('DELETE', '/stock/adjustments/:id', 'stock:count', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
 /** Sends a draft adjustment for approval by someone else (flow 7); nothing posts until then. */
-export const requestStockAdjustmentApproval = defineContract({
-  method: 'POST', path: '/stock/adjustments/:id/approval', auth: 'session', perm: 'stock:count', tx: write,
+export const requestStockAdjustmentApproval = sessionContract('POST', '/stock/adjustments/:id/approval', 'stock:count', {
   input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }), errors: ['wrong_status'],
 });
 /** The adjustment approval routes (RAD-38): approving posts it (F14). */
@@ -225,7 +204,6 @@ export const stockAdjustmentApproval = approvalContracts('stock-adjustment', 'st
   ['wrong_status', 'serial_elsewhere', 'chassis_required', 'chassis_not_allowed', 'unknown_batch', 'serials_mismatch', 'condition_required',
     ...POSTING_ERRORS]);
 /** Cancels a posted adjustment: its mirror, dated the cancellation's day. */
-export const cancelStockAdjustment = defineContract({
-  method: 'POST', path: '/stock/adjustments/:id/cancel', auth: 'session', perm: 'stock:approve', tx: write,
+export const cancelStockAdjustment = sessionContract('POST', '/stock/adjustments/:id/cancel', 'stock:approve', {
   input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS],
 });

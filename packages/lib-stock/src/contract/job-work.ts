@@ -5,10 +5,7 @@
 // back unused, and those lost. Each posts at once with its number, as a transfer does, and is undone by cancelling,
 // never deleted. Quantities and charges are the documents' own; stock values are cost(), masked without cost:read.
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
-import {
-  cost, dateString, defineContract, idString, listInput, listOf, moneyString, quantityString, READ_TX as read, unitPriceString,
-  WRITE_TX as write,
-} from '@radcore/lib-common';
+import { cost, dateString, idString, listInput, listOf, moneyString, quantityString, sessionContract, unitPriceString } from '@radcore/lib-common';
 import { printContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 import { batchesIn, batchesOut, cancelIn, item, LINE_ERRORS, lineOut, lines, POSTING_ERRORS, serialsIn } from './parts.ts';
@@ -40,15 +37,13 @@ const challanLine = z.object({
 const challan = challanHeader.extend({ notes: z.string().nullable(), cancelReason: z.string().nullable(), lines: z.array(challanLine) });
 
 /** Job work challans, newest first, a page at a time: a job worker's, the open ones, or those past their return days. */
-export const listJobWorkChallans = defineContract({
-  method: 'GET', path: '/stock/job-work/challans', auth: 'session', perm: 'stock:read', tx: read,
+export const listJobWorkChallans = sessionContract('GET', '/stock/job-work/challans', 'stock:read', {
   input: listInput(z.object({ status: status.optional(), partyId: idString().optional(), open: z.literal(true).optional(),
     pastReturnDays: z.literal(true).optional() })),
   output: listOf(challanHeader),
 });
 /** One challan, with what each line sent and what's been accounted for of it. */
-export const getJobWorkChallan = defineContract({
-  method: 'GET', path: '/stock/job-work/challans/:id', auth: 'session', perm: 'stock:read', tx: read,
+export const getJobWorkChallan = sessionContract('GET', '/stock/job-work/challans/:id', 'stock:read', {
   input: z.object({ id: idString() }), output: challan,
 });
 /**
@@ -58,8 +53,7 @@ export const getJobWorkChallan = defineContract({
  * job worker's (`use_job_work`), or rejects (`needs_qc`: a reject is re-inspected or returned to its supplier first,
  * the architect on RAD-141).
  */
-export const createJobWorkChallan = defineContract({
-  method: 'POST', path: '/stock/job-work/challans', auth: 'session', perm: 'job_work:write', tx: write,
+export const createJobWorkChallan = sessionContract('POST', '/stock/job-work/challans', 'job_work:write', {
   input: z.object({ fromId: idString(), partyId: idString(), businessDate: dateString(), notes,
     lines: lines(z.object({ itemId: idString(), ...partIn.shape })) }),
   output: z.object({ id: idString(), number: z.string() }),
@@ -67,8 +61,7 @@ export const createJobWorkChallan = defineContract({
 });
 /** Undoes a challan with no receipt answering it (`challan_answered` otherwise): its mirror, dated the cancellation's
  * day, on or after the challan's; refused once a unit it sent has moved on since (`goods_moved_on`). */
-export const cancelJobWorkChallan = defineContract({
-  method: 'POST', path: '/stock/job-work/challans/:id/cancel', auth: 'session', perm: 'job_work:write', tx: write,
+export const cancelJobWorkChallan = sessionContract('POST', '/stock/job-work/challans/:id/cancel', 'job_work:write', {
   input: cancelIn, output: z.object({}),
   errors: ['wrong_status', 'challan_answered', 'goods_moved_on', 'date_in_future', 'date_before_source', 'year_not_open', 'period_locked', 'month_filed',
     'account_inactive', 'not_enough_stock'],
@@ -98,14 +91,12 @@ const receipt = receiptHeader.extend({ notes: z.string().nullable(), cancelReaso
   lines: z.array(receiptLine) });
 
 /** Job work receipts, newest first, a page at a time: a challan's, or a job worker's. */
-export const listJobWorkReceipts = defineContract({
-  method: 'GET', path: '/stock/job-work/receipts', auth: 'session', perm: 'stock:read', tx: read,
+export const listJobWorkReceipts = sessionContract('GET', '/stock/job-work/receipts', 'stock:read', {
   input: listInput(z.object({ challanId: idString().optional(), partyId: idString().optional(), status: status.optional() })),
   output: listOf(receiptHeader),
 });
 /** One receipt, line by line. */
-export const getJobWorkReceipt = defineContract({
-  method: 'GET', path: '/stock/job-work/receipts/:id', auth: 'session', perm: 'stock:read', tx: read,
+export const getJobWorkReceipt = sessionContract('GET', '/stock/job-work/receipts/:id', 'stock:read', {
   input: z.object({ id: idString() }), output: receipt,
 });
 /**
@@ -122,8 +113,7 @@ export const getJobWorkReceipt = defineContract({
  * into what was made, came back, or was lost (§11). The charge accrues to Job Work Charges to be Billed, cleared by the job
  * worker's purchase bill (ADR-008 §7).
  */
-export const createJobWorkReceipt = defineContract({
-  method: 'POST', path: '/stock/job-work/receipts', auth: 'session', perm: 'job_work:write', tx: write,
+export const createJobWorkReceipt = sessionContract('POST', '/stock/job-work/receipts', 'job_work:write', {
   input: z.object({
     challanId: idString(), locationId: idString(), businessDate: dateString(), notes,
     lines: lines(z.object({
@@ -139,8 +129,7 @@ export const createJobWorkReceipt = defineContract({
 /** Undoes a receipt while what it brought in is still where it went (`goods_moved_on` otherwise): its mirror, dated
  * the cancellation's day, which opens the challan's lines again. Refused once a purchase bill names its charges
  * (`charges_billed`). */
-export const cancelJobWorkReceipt = defineContract({
-  method: 'POST', path: '/stock/job-work/receipts/:id/cancel', auth: 'session', perm: 'job_work:write', tx: write,
+export const cancelJobWorkReceipt = sessionContract('POST', '/stock/job-work/receipts/:id/cancel', 'job_work:write', {
   input: cancelIn, output: z.object({}),
   errors: ['wrong_status', 'goods_moved_on', 'charges_billed', 'date_in_future', 'date_before_source', 'year_not_open', 'period_locked', 'month_filed',
     'account_inactive', 'not_enough_stock'],

@@ -4,8 +4,7 @@
 // paid stays on the party's credit, which each stage's credit check judges (an advance already lowers what's owed).
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
 import {
-  dateString, defineContract, idString, listInput, listOf, momentString, moneyString, principalOut, READ_TX as read,
-  WRITE_TX as write,
+  dateString, idString, listInput, listOf, momentString, moneyString, principalOut, READ_TX as read, sessionContract,
 } from '@radcore/lib-common';
 import { z } from 'zod';
 import { createDelivery, picks, postDelivery } from './deliveries.ts';
@@ -52,8 +51,7 @@ const sold = z.object({
   total: moneyString(), paid: moneyString(), left: moneyString(),
 });
 
-export const createQuickBill = defineContract({
-  method: 'POST', path: '/sales/quick-bills', auth: 'session', perm: 'invoices:write', tx: write,
+export const createQuickBill = sessionContract('POST', '/sales/quick-bills', 'invoices:write', {
   input: billIn, output: sold,
   errors: ERRORS,
   dbErrors: Object.assign({}, ...STAGES.map((c) => c.dbErrors)) as Record<string, { code: (typeof ERRORS)[number]; message: string }>,
@@ -73,8 +71,7 @@ const buyer = z.object({ name: z.string().trim().min(1).max(200), phone: z.strin
   addressLine1: z.string().trim().min(1).max(200).optional(), city: z.string().trim().min(1).max(100).optional(),
   pincode: z.string().trim().regex(/^[1-9][0-9]{5}$/, 'Six digits, not starting with 0').optional() });
 
-export const holdQuickBill = defineContract({
-  method: 'POST', path: '/sales/quick-bills/hold', auth: 'session', perm: 'invoices:write', tx: write,
+export const holdQuickBill = sessionContract('POST', '/sales/quick-bills/hold', 'invoices:write', {
   input: billIn.extend({ buyer: buyer.optional() }), output: z.object({ status: z.literal('pending_override'), orderId: idString(), approvalId: idString(), versionHash: z.string() }),
   errors: [...new Set([...createOrder.errors, 'no_gst_rate', 'company_profile_incomplete', 'walk_in_pays_in_full', 'no_payment_amount',
     'no_override_needed', 'buyer_has_party', 'buyer_details_required', 'buyer_for_walk_in_only', 'looks_like_card_number', 'not_money_account'])],
@@ -86,8 +83,7 @@ export const holdQuickBill = defineContract({
  * balance that moved since is `version_changed` (ask again); a new kind of issue is `needs_override`. Completing it
  * deletes the hold, so doing it twice, or for an order never held, is `not_held`.
  */
-export const completeQuickBill = defineContract({
-  method: 'POST', path: '/sales/quick-bills/:orderId/complete', auth: 'session', perm: 'invoices:write', tx: write,
+export const completeQuickBill = sessionContract('POST', '/sales/quick-bills/:orderId/complete', 'invoices:write', {
   input: z.object({ orderId: idString(), businessDate: dateString(), approvalCodes: z.array(reference()).max(10) }),
   output: sold, errors: [...new Set([...ERRORS, 'not_held', 'version_changed'])],
   dbErrors: createQuickBill.dbErrors,
@@ -100,8 +96,8 @@ export const completeQuickBill = defineContract({
  * balance is answered, only the codes. The same pricing, lib-gst and round-off as the save, so this total is the
  * invoice's.
  */
-export const previewQuickBill = defineContract({
-  method: 'POST', path: '/sales/quick-bills/preview', auth: 'session', perm: 'invoices:write', tx: read,
+export const previewQuickBill = sessionContract('POST', '/sales/quick-bills/preview', 'invoices:write', {
+  tx: read,
   input: billIn,
   output: z.object({
     lines: z.array(z.object({ itemId: idString(), gstRate: z.string(), taxable: moneyString(), cgst: moneyString(), sgst: moneyString(),
@@ -118,8 +114,7 @@ export const previewQuickBill = defineContract({
  * amount (never a reference), where its approval stands, and who held it when. One that won't be finished is thrown
  * away by deleting its draft order, which takes its hold with it.
  */
-export const listHeldQuickBills = defineContract({
-  method: 'GET', path: '/sales/quick-bills/held', auth: 'session', perm: 'invoices:write', tx: read,
+export const listHeldQuickBills = sessionContract('GET', '/sales/quick-bills/held', 'invoices:write', {
   input: listInput(z.object({})),
   output: listOf(z.object({ orderId: idString(), partyId: idString(), partyName: z.string(), items: z.number().int().nonnegative(),
     payments: z.array(z.object({ method: z.enum(['cash', 'card', 'bank']), amount: moneyString() })),

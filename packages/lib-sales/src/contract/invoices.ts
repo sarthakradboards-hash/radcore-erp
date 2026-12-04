@@ -4,8 +4,8 @@
 // and the goods' cost from GDNI to COGS, and draws its number (INV) last. Like every contract file it imports only zod,
 // lib-common and other libraries' contract entries (D5).
 import {
-  cost, dateString, defineContract, gstinString, idString, listInput, listOf, moneyString, percentString, pii,
-  piiRecord, quantityString, READ_TX as read, reason, unitPriceString, WRITE_TX as write,
+  cost, dateString, gstinString, idString, listInput, listOf, moneyString, percentString, pii, piiRecord, quantityString, reason, sessionContract,
+  unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -67,40 +67,33 @@ const POST_ERRORS = [...DRAFT_ERRORS, 'version_changed', 'year_not_open', 'perio
   'company_profile_incomplete', 'buyer_details_required', 'needs_override', 'series_full'] as const;
 
 /** Invoices, newest first, a page at a time. */
-export const listInvoices = defineContract({
-  method: 'GET', path: '/sales/invoices', auth: 'session', perm: 'sales:read', tx: read,
+export const listInvoices = sessionContract('GET', '/sales/invoices', 'sales:read', {
   input: listInput(z.object({ status: status.optional(), partyId: idString().optional() })),
   output: listOf(header),
 });
 /** One invoice, with its frozen issuer and buyer and its lines. */
-export const getInvoice = defineContract({
-  method: 'GET', path: '/sales/invoices/:id', auth: 'session', perm: 'sales:read', tx: read,
+export const getInvoice = sessionContract('GET', '/sales/invoices/:id', 'sales:read', {
   input: z.object({ id: idString() }), output: invoice,
 });
 /** A new draft invoice of a party's posted deliveries' lines. */
-export const createInvoice = defineContract({
-  method: 'POST', path: '/sales/invoices', auth: 'session', perm: 'invoices:write', tx: write,
+export const createInvoice = sessionContract('POST', '/sales/invoices', 'invoices:write', {
   input: invoiceIn, output: z.object({ id: idString() }), errors: [...DRAFT_ERRORS],
 });
 /** A draft invoice, rewritten whole. */
-export const updateInvoice = defineContract({
-  method: 'PUT', path: '/sales/invoices/:id', auth: 'session', perm: 'invoices:write', tx: write,
+export const updateInvoice = sessionContract('PUT', '/sales/invoices/:id', 'invoices:write', {
   input: invoiceIn.extend({ id: idString() }), output: z.object({}), errors: [...DRAFT_ERRORS],
 });
 /** A draft invoice, thrown away: it never had a number. */
-export const deleteInvoice = defineContract({
-  method: 'DELETE', path: '/sales/invoices/:id', auth: 'session', perm: 'invoices:write', tx: write,
+export const deleteInvoice = sessionContract('DELETE', '/sales/invoices/:id', 'invoices:write', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
 /** Posts a draft (F6): the party's credit is checked again, and the price of any line not at its order's (M3-07); the
  * issuer and buyer are frozen, the GST worked out at the rates in force, and its number drawn last. */
-export const postInvoice = defineContract({
-  method: 'POST', path: '/sales/invoices/:id/post', auth: 'session', perm: 'invoices:write', tx: write,
+export const postInvoice = sessionContract('POST', '/sales/invoices/:id/post', 'invoices:write', {
   input: z.object({ id: idString() }), output: z.object({ number: z.string(), total: money() }), errors: [...POST_ERRORS],
 });
 /** Asks for an override of a draft invoice's checks: someone holding sales:override approves it (RAD-38). */
-export const requestInvoiceOverride = defineContract({
-  method: 'POST', path: '/sales/invoices/:id/override', auth: 'session', perm: 'invoices:write', tx: write,
+export const requestInvoiceOverride = sessionContract('POST', '/sales/invoices/:id/override', 'invoices:write', {
   input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }), errors: ['wrong_status', 'no_gst_rate'],
 });
 /** The invoice overrides' approval routes (RAD-38). */
@@ -109,14 +102,12 @@ export const invoiceOverrideApproval = approvalContracts('sales-invoice-override
  * open again. Refused while payments or credits are applied to it (RC-126: receipts are never touched), or a credit
  * note stands against it. */
 /** A filed invoice's buyer GSTIN corrected (M5-04, RAD-154; ADR-010 §5): GSTR-1 reports it in Table 9A. */
-export const amendInvoice = defineContract({
-  method: 'POST', path: '/sales/invoices/:id/amendments', auth: 'session', perm: 'gst:file', tx: write,
+export const amendInvoice = sessionContract('POST', '/sales/invoices/:id/amendments', 'gst:file', {
   input: z.object({ id: idString(), gstin: gstinString(), reason: reason() }), output: z.object({ id: idString() }),
   errors: ['wrong_status', 'not_b2b', 'same_gstin', 'amendment_changes_heads', 'not_filed', 'amendment_window_closed'],
 });
 
-export const cancelInvoice = defineContract({
-  method: 'POST', path: '/sales/invoices/:id/cancel', auth: 'session', perm: 'invoices:cancel', tx: write,
+export const cancelInvoice = sessionContract('POST', '/sales/invoices/:id/cancel', 'invoices:cancel', {
   input: z.object({ id: idString(), businessDate: dateString(), reason: reason() }), output: z.object({}),
   errors: ['wrong_status', 'date_in_future', 'date_before_source', 'period_locked', 'month_filed', 'year_not_open', 'account_inactive', 'still_applied',
     'credit_note_stands', 'irn_live'],
@@ -127,8 +118,7 @@ export const cancelInvoice = defineContract({
 /** PUT /sales/invoices/:id/e-invoice (invoices:write): a posted invoice's e-invoice, entered by hand once (ADR-010 §12,
  * RC-116, D-03): the IRN the portal gave (64 hexadecimal characters), the acknowledgement number and date, and the signed
  * QR text, which the invoice prints as a QR code while the IRN is live. */
-export const recordEInvoice = defineContract({
-  method: 'PUT', path: '/sales/invoices/:id/e-invoice', auth: 'session', perm: 'invoices:write', tx: write,
+export const recordEInvoice = sessionContract('PUT', '/sales/invoices/:id/e-invoice', 'invoices:write', {
   input: z.object({ id: idString(), irn: z.string().trim().regex(/^[0-9a-fA-F]{64}$/, 'An IRN is 64 hexadecimal characters'),
     ackNumber: text(20), ackDate: dateString(), qr: text(4000) }),
   output: z.object({}),
@@ -136,8 +126,7 @@ export const recordEInvoice = defineContract({
 });
 /** POST /sales/invoices/:id/e-invoice/cancel (invoices:write): records that its IRN was cancelled on the portal (within
  * its 24 hours), so the invoice may then be cancelled; the QR no longer prints. */
-export const cancelEInvoice = defineContract({
-  method: 'POST', path: '/sales/invoices/:id/e-invoice/cancel', auth: 'session', perm: 'invoices:write', tx: write,
+export const cancelEInvoice = sessionContract('POST', '/sales/invoices/:id/e-invoice/cancel', 'invoices:write', {
   input: z.object({ id: idString() }),
   output: z.object({}),
   errors: ['no_irn', 'irn_cancelled'],

@@ -2,9 +2,7 @@
 // accounts it may post to, set up under accounts:write; and the expenses themselves, under expenses:read and
 // expenses:write, with an owner's override for cash past the day's limit (ADR-007 §8). Like every contract file it
 // imports only zod, lib-common and lib-platform's contracts (D5).
-import {
-  dateString, dec, defineContract, idString, listInput, listOf, momentString, moneyString, percentString, READ_TX, reason, WRITE_TX,
-} from '@radcore/lib-common';
+import { dateString, dec, idString, listInput, listOf, momentString, moneyString, percentString, reason, sessionContract } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 import { BANK_MATCHED_DB_ERROR } from './contract-bank.ts';
@@ -43,15 +41,13 @@ const category = z.object({
 
 /** GET /expense-categories (expenses:read): every category, by name, with its accounts, for whoever enters expenses (the
  * auditor on #425). Small, so one answer. */
-export const listExpenseCategories = defineContract({
-  method: 'GET', path: '/expense-categories', auth: 'session', perm: 'expenses:read', tx: READ_TX,
+export const listExpenseCategories = sessionContract('GET', '/expense-categories', 'expenses:read', {
   input: z.object({}), output: z.object({ items: z.array(category) }),
 });
 
 /** POST /expense-categories (accounts:write): a category, its credit rule (a new one starts blocked on the screen, ADR-009 §2),
  * and the switched-on ordinary expense accounts it may post to. */
-export const createExpenseCategory = defineContract({
-  method: 'POST', path: '/expense-categories', auth: 'session', perm: 'accounts:write', tx: WRITE_TX,
+export const createExpenseCategory = sessionContract('POST', '/expense-categories', 'accounts:write', {
   input: z.object({ name: name(), credit: z.enum(EXPENSE_CREDIT), blockedClause: clause().nullable(),
     accountIds: accountIds(), defaultTdsSectionId: idString().nullable().optional(), defaultSac: sac().nullable().optional() }).refine(clauseFits, CLAUSE_FITS),
   output: z.object({ id: idString() }),
@@ -61,8 +57,7 @@ export const createExpenseCategory = defineContract({
 
 /** PATCH /expense-categories/:id (accounts:write): its name, its credit rule (the two together), its accounts (the whole
  * list), or switched off or on, with the reason. */
-export const setExpenseCategory = defineContract({
-  method: 'PATCH', path: '/expense-categories/:id', auth: 'session', perm: 'accounts:write', tx: WRITE_TX,
+export const setExpenseCategory = sessionContract('PATCH', '/expense-categories/:id', 'accounts:write', {
   input: z.object({ id: idString(), name: name().optional(), credit: z.enum(EXPENSE_CREDIT).optional(), blockedClause: clause().nullable().optional(),
     accountIds: accountIds().optional(), active: z.boolean().optional(), defaultTdsSectionId: idString().nullable().optional(),
     defaultSac: sac().nullable().optional(), reason: reason() })
@@ -131,40 +126,33 @@ const POST_ERRORS = [...DRAFT_ERRORS, 'wrong_status', 'bill_file_required', 'tax
   'no_gst_rate', 'sac_required'] as const;
 
 /** GET /expenses (expenses:read): newest business date first, a page at a time; by status. */
-export const listExpenses = defineContract({
-  method: 'GET', path: '/expenses', auth: 'session', perm: 'expenses:read', tx: READ_TX,
+export const listExpenses = sessionContract('GET', '/expenses', 'expenses:read', {
   input: listInput(z.object({ status: status.optional() })), output: listOf(header),
 });
 /** GET /expenses/:id (expenses:read): one expense, its lines, and each posted line's credit claimed and why not. */
-export const getExpense = defineContract({
-  method: 'GET', path: '/expenses/:id', auth: 'session', perm: 'expenses:read', tx: READ_TX,
+export const getExpense = sessionContract('GET', '/expenses/:id', 'expenses:read', {
   input: z.object({ id: idString() }), output: expense,
 });
 /** POST /expenses (expenses:write): a new draft. */
-export const createExpense = defineContract({
-  method: 'POST', path: '/expenses', auth: 'session', perm: 'expenses:write', tx: WRITE_TX,
+export const createExpense = sessionContract('POST', '/expenses', 'expenses:write', {
   input: expenseIn, output: z.object({ id: idString() }), errors: [...DRAFT_ERRORS], dbErrors: LINE_SECTION,
 });
 /** PUT /expenses/:id (expenses:write): a draft replaced whole, lines and all. */
-export const replaceExpense = defineContract({
-  method: 'PUT', path: '/expenses/:id', auth: 'session', perm: 'expenses:write', tx: WRITE_TX,
+export const replaceExpense = sessionContract('PUT', '/expenses/:id', 'expenses:write', {
   input: expenseIn.extend({ id: idString() }), output: z.object({}), errors: [...DRAFT_ERRORS, 'wrong_status'], dbErrors: LINE_SECTION,
 });
 /** DELETE /expenses/:id (expenses:write): a draft dropped, and its cash override withdrawn if it waits for one. */
-export const dropExpense = defineContract({
-  method: 'DELETE', path: '/expenses/:id', auth: 'session', perm: 'expenses:write', tx: WRITE_TX,
+export const dropExpense = sessionContract('DELETE', '/expenses/:id', 'expenses:write', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
 /** POST /expenses/:id/post (expenses:write): posts it, or, paid in cash past the day's limit (ADR-007 §8), asks for an
  * owner's override, whose approval posts it. */
-export const postExpense = defineContract({
-  method: 'POST', path: '/expenses/:id/post', auth: 'session', perm: 'expenses:write', tx: WRITE_TX,
+export const postExpense = sessionContract('POST', '/expenses/:id/post', 'expenses:write', {
   input: z.object({ id: idString() }),
   output: z.object({ status: z.enum(['posted', 'pending_approval']), number: z.string().nullable() }), errors: [...POST_ERRORS],
 });
 /** POST /expenses/:id/cancel (expenses:write): a mirror entry dated the cancel's day, only while nothing is applied to it. */
-export const cancelExpense = defineContract({
-  method: 'POST', path: '/expenses/:id/cancel', auth: 'session', perm: 'expenses:write', tx: WRITE_TX,
+export const cancelExpense = sessionContract('POST', '/expenses/:id/cancel', 'expenses:write', {
   input: z.object({ id: idString(), businessDate: dateString(), reason: z.string().trim().min(1).max(500) }), output: z.object({}),
   errors: ['wrong_status', 'date_in_future', 'date_before_source', 'period_locked', 'month_filed', 'year_not_open', 'has_allocations', 'series_full', 'bank_matched',
     'tds_deposited'],

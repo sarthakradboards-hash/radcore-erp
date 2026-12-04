@@ -2,7 +2,7 @@
 // (leads:setup), the enquiries an ignored source set aside (leads:setup), and campaigns, their links and ad spend,
 // with cost per lead (campaigns:read and campaigns:write). Like every contract file it imports only zod and
 // lib-common (D5).
-import { dateString, dec, defineContract, idString, listInput, listOf, momentString, moneyString, READ_TX, WRITE_TX } from '@radcore/lib-common';
+import { dateString, dec, idString, listInput, listOf, momentString, moneyString, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 const name = () => z.string().trim().min(1).max(80);
@@ -17,13 +17,11 @@ const source = z.object({
 });
 
 /** Every lead source, doors' first, then by name. */
-export const listLeadSources = defineContract({
-  method: 'GET', path: '/crm/lead-sources', auth: 'session', perm: 'leads:setup', tx: READ_TX,
+export const listLeadSources = sessionContract('GET', '/crm/lead-sources', 'leads:setup', {
   input: z.object({}), output: z.object({ sources: z.array(source) }),
 });
 /** A source for capture by hand or at the counter (a referral, a trade fair). A door's own source is seeded. */
-export const createLeadSource = defineContract({
-  method: 'POST', path: '/crm/lead-sources', auth: 'session', perm: 'leads:setup', tx: WRITE_TX,
+export const createLeadSource = sessionContract('POST', '/crm/lead-sources', 'leads:setup', {
   input: z.object({ name: name(), channel: z.enum(['manual', 'walk_in']) }), output: z.object({ id: idString() }),
   errors: ['name_taken'], dbErrors: sourceTaken,
 });
@@ -32,8 +30,7 @@ export const createLeadSource = defineContract({
  * made leads, and un-ignoring it brings none back. Only an outside door's source can be ignored (the form, campaigns,
  * Google, Meta and WhatsApp): a person typed the rest, and orders never come in through a source (RC-212).
  */
-export const updateLeadSource = defineContract({
-  method: 'PUT', path: '/crm/lead-sources/:id', auth: 'session', perm: 'leads:setup', tx: WRITE_TX,
+export const updateLeadSource = sessionContract('PUT', '/crm/lead-sources/:id', 'leads:setup', {
   input: z.object({ id: idString(), name: name(), active: z.boolean(), ignored: z.boolean() }), output: z.object({}),
   errors: ['name_taken', 'source_not_ignorable'],
   dbErrors: {
@@ -44,8 +41,7 @@ export const updateLeadSource = defineContract({
 
 /** The enquiries ignored sources set aside, newest first. Each phone is the mask itself, its last 4 kept, as on every
  * lead list (RC-041): nothing disappears unseen, and nothing here is a lead. */
-export const listSetAside = defineContract({
-  method: 'GET', path: '/crm/set-aside', auth: 'session', perm: 'leads:setup', tx: READ_TX,
+export const listSetAside = sessionContract('GET', '/crm/set-aside', 'leads:setup', {
   input: listInput(z.object({ sourceId: idString().optional() })),
   output: listOf(z.object({
     id: idString(), sourceId: idString(), campaignId: idString().nullable(), phone: z.object({ masked: z.string() }),
@@ -60,20 +56,17 @@ const campaign = z.object({
 });
 
 /** Campaigns, newest first. */
-export const listCampaigns = defineContract({
-  method: 'GET', path: '/crm/campaigns', auth: 'session', perm: 'campaigns:read', tx: READ_TX,
+export const listCampaigns = sessionContract('GET', '/crm/campaigns', 'campaigns:read', {
   input: listInput(z.object({ ended: z.boolean().optional() })), output: listOf(campaign),
 });
 /** A campaign, counted under a form or QR source: its link carries a new random token, which grants nothing. */
-export const createCampaign = defineContract({
-  method: 'POST', path: '/crm/campaigns', auth: 'session', perm: 'campaigns:write', tx: WRITE_TX,
+export const createCampaign = sessionContract('POST', '/crm/campaigns', 'campaigns:write', {
   input: z.object({ name: name(), sourceId: idString() }), output: z.object({ id: idString(), path: z.string() }),
   errors: ['name_taken', 'unknown_source'],
   dbErrors: { '23505:ux_campaigns_name_key': { code: 'name_taken', message: 'Another campaign already has this name' } },
 });
 /** Ends a campaign: enquiries through its link still come in, with no campaign. */
-export const endCampaign = defineContract({
-  method: 'POST', path: '/crm/campaigns/:id/end', auth: 'session', perm: 'campaigns:write', tx: WRITE_TX,
+export const endCampaign = sessionContract('POST', '/crm/campaigns/:id/end', 'campaigns:write', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['campaign_ended'],
 });
 
@@ -84,16 +77,14 @@ const spend = z.object({
 });
 
 /** Ad spend entries, newest first: a campaign's or a source's, when given. */
-export const listAdSpend = defineContract({
-  method: 'GET', path: '/crm/ad-spend', auth: 'session', perm: 'campaigns:read', tx: READ_TX,
+export const listAdSpend = sessionContract('GET', '/crm/ad-spend', 'campaigns:read', {
   input: listInput(z.object({ campaignId: idString().optional(), sourceId: idString().optional() })), output: listOf(spend),
 });
 /**
  * What was spent on one campaign or one source over a range of days. It feeds cost per lead only and posts nothing to
  * the books: the Meta or Google bill is booked through purchases, so nothing is counted twice (the architect).
  */
-export const recordAdSpend = defineContract({
-  method: 'POST', path: '/crm/ad-spend', auth: 'session', perm: 'campaigns:write', tx: WRITE_TX,
+export const recordAdSpend = sessionContract('POST', '/crm/ad-spend', 'campaigns:write', {
   input: z.object({ campaignId: idString().optional(), sourceId: idString().optional(), ...range, amount: moneyString(),
     note: z.string().trim().min(1).max(200).nullable() })
     .refine((s) => (s.campaignId === undefined) !== (s.sourceId === undefined), { path: ['campaignId'], error: 'Name a campaign or a source' })
@@ -112,8 +103,7 @@ const cost = z.object({ id: idString(), name: z.string(), spend: moneyString(), 
  * range (entries starting and ending in it), divided by its enquiries received in it; none when it had none. A
  * campaign's enquiries are those through its link; a source's, all of its own.
  */
-export const costPerLead = defineContract({
-  method: 'GET', path: '/crm/cost-per-lead', auth: 'session', perm: 'campaigns:read', tx: READ_TX,
+export const costPerLead = sessionContract('GET', '/crm/cost-per-lead', 'campaigns:read', {
   input: z.object(range).refine((r) => r.toDate >= r.fromDate, { path: ['toDate'], error: 'The range ends on or after it starts' }),
   output: z.object({ campaigns: z.array(cost), sources: z.array(cost) }),
 });

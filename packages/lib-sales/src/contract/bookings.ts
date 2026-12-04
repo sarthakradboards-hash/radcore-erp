@@ -3,11 +3,8 @@
 // Cancelling says what becomes of what's left of the advance: refunded in full (bookings:refund_full), in part
 // (bookings:refund_part), or left as the customer's credit (RC-127). Like every contract file it imports only zod,
 // lib-common and other libraries' contract entries (D5).
-import {
-  dateString, defineContract, idString, listInput, listOf, moneyString, READ_TX as read, reason, WRITE_TX as write,
-} from '@radcore/lib-common';
+import { dateString, idString, listInput, listOf, moneyString, reason, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
-
 
 export const BOOKING_STATUSES = ['booked', 'delivered', 'cancelled'] as const;
 const status = z.enum(BOOKING_STATUSES);
@@ -29,8 +26,7 @@ const bookingRow = z.object({
 });
 
 /** Bookings, newest first, a page at a time: the principal's own at `own` scope. */
-export const listBookings = defineContract({
-  method: 'GET', path: '/sales/bookings', auth: 'session', perm: 'bookings:read', tx: read,
+export const listBookings = sessionContract('GET', '/sales/bookings', 'bookings:read', {
   input: listInput(z.object({ status: status.optional(), orderId: idString().optional(), leadId: idString().optional(),
     // Delivered bookings whose checklist isn't complete (RC-208, the architect).
     checklist: z.literal('incomplete').optional() })),
@@ -40,8 +36,7 @@ export const listBookings = defineContract({
 /** One booking, with its advance read live from its held receipts: what it took in, and what's left of it (taken less
  * what's applied to an invoice or refunded, refunds waiting for approval included). `unitCondition` marks a damaged unit
  * booked under stock.sell_damaged_units. Once delivered, its checklist, and whether it's complete (RC-208). */
-export const getBooking = defineContract({
-  method: 'GET', path: '/sales/bookings/:id', auth: 'session', perm: 'bookings:read', tx: read,
+export const getBooking = sessionContract('GET', '/sales/bookings/:id', 'bookings:read', {
   input: z.object({ id: idString() }),
   output: bookingRow.extend({ cancelReason: z.string().nullable(), advance: z.object({ taken: moneyString(), left: moneyString() }),
     unitCondition: z.string().nullable(),
@@ -54,8 +49,7 @@ export const getBooking = defineContract({
  * delivery would take: ours, at a sellable place, new or used, and promised to no one (`unit_held`). The lead it came
  * from, if named, must be one the person may open (else `not_found`), and becomes converted.
  */
-export const createBooking = defineContract({
-  method: 'POST', path: '/sales/bookings', auth: 'session', perm: 'bookings:write', tx: write,
+export const createBooking = sessionContract('POST', '/sales/bookings', 'bookings:write', {
   input: z.object({ orderLineId: idString(), serialNo: z.string().trim().min(1).max(60), leadId: idString().optional(), advance: money }),
   output: z.object({ id: idString(), number: z.string(), receipt: payment }),
   errors: ['wrong_status', 'booking_one_unit', 'not_serialised', 'unit_unavailable', 'unit_held', 'line_booked', 'advance_required',
@@ -63,8 +57,7 @@ export const createBooking = defineContract({
 });
 
 /** Another advance on a live booking: a receipt held for it, like the first. */
-export const addBookingAdvance = defineContract({
-  method: 'POST', path: '/sales/bookings/:id/advance', auth: 'session', perm: 'bookings:write', tx: write,
+export const addBookingAdvance = sessionContract('POST', '/sales/bookings/:id/advance', 'bookings:write', {
   input: money.extend({ id: idString() }), output: payment, errors: ['wrong_status', 'advance_required', ...MONEY_ERRORS],
 });
 
@@ -75,15 +68,13 @@ export const addBookingAdvance = defineContract({
  * the customer's credit (`credit`). A cash refund past the day's limit waits for an owner (`pending_approval`); the
  * cancellation is done either way.
  */
-export const cancelBooking = defineContract({
-  method: 'POST', path: '/sales/bookings/:id/cancel', auth: 'session', perm: 'bookings:write', tx: write,
+export const cancelBooking = sessionContract('POST', '/sales/bookings/:id/cancel', 'bookings:write', {
   input: z.object({ id: idString(), businessDate: dateString(), reason: reason(), refund: money.omit({ businessDate: true }).optional() }),
   output: z.object({ refunds: z.array(payment), credit: moneyString() }), errors: ['wrong_status', ...MONEY_ERRORS],
 });
 
 /** Later, from a cancelled booking: pays back some or all of what's still held, under the same keys and rule. */
-export const refundBooking = defineContract({
-  method: 'POST', path: '/sales/bookings/:id/refund', auth: 'session', perm: 'bookings:write', tx: write,
+export const refundBooking = sessionContract('POST', '/sales/bookings/:id/refund', 'bookings:write', {
   input: money.extend({ id: idString() }), output: z.object({ refunds: z.array(payment), credit: moneyString() }),
   errors: ['wrong_status', ...MONEY_ERRORS],
 });

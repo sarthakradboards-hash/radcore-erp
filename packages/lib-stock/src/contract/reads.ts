@@ -3,8 +3,8 @@
 // `cost()`, masked without cost:read. Like every contract file it imports only zod, lib-common and other libraries'
 // contract entries (D5).
 import {
-  cost, dateString, defineContract, idString, listInput, listOf, LOCATION_KIND_CODES, momentString, moneyString,
-  quantityString, READ_TX as read, searchText, UNIT_CONDITIONS, UNIT_EVENT_KINDS, UNIT_OWNERSHIPS, unitPriceString,
+  cost, dateString, idString, listInput, listOf, LOCATION_KIND_CODES, momentString, moneyString, quantityString, searchText, sessionContract,
+  UNIT_CONDITIONS, UNIT_EVENT_KINDS, UNIT_OWNERSHIPS, unitPriceString,
 } from '@radcore/lib-common';
 import { exportContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -15,8 +15,7 @@ import { item } from './parts.ts';
  * `search` matches the item's SKU or name. A position's value is kept by item and place, not by batch (ADR-006 §4a), so
  * each row carries its value once and its batches' quantities, "batch unknown" as a `batchId` of null.
  */
-export const listStockOnHand = defineContract({
-  method: 'GET', path: '/stock/positions', auth: 'session', perm: 'stock:read', tx: read,
+export const listStockOnHand = sessionContract('GET', '/stock/positions', 'stock:read', {
   input: listInput(z.object({ itemId: idString().optional(), locationId: idString().optional(), search: searchText().optional() })),
   output: listOf(z.object({
     ...item, unit: z.string(), locationId: idString(), locationName: z.string(), locationKind: z.enum(LOCATION_KIND_CODES),
@@ -34,8 +33,8 @@ const valuationFilter = z.object({ asAt: dateString().optional(), itemId: idStri
  * quantity to a unit price's 6 places, auditor-2 on #503; none at a quantity of 0), and the value of all the filter covers as at that day. Values and rates are
  * `cost()`, masked without cost:read. One REPEATABLE READ snapshot.
  */
-export const stockValuationContract = defineContract({
-  method: 'GET', path: '/reports/stock-valuation', auth: 'session', perm: 'reports:read', tx: { readOnly: true, isolation: 'repeatable read' },
+export const stockValuationContract = sessionContract('GET', '/reports/stock-valuation', 'reports:read', {
+  tx: { readOnly: true, isolation: 'repeatable read' },
   input: listInput(valuationFilter),
   output: listOf(listStockOnHand.output.shape.items.element.extend({ rate: cost(unitPriceString({ signed: true })).nullable() }))
     .extend({ asAt: dateString(), totals: z.object({ value: cost(moneyString({ signed: true })) }) }),
@@ -51,16 +50,14 @@ const unitRow = z.object({
 });
 
 /** GET /stock/units (stock:read): the serialised units, by serial; `search` a prefix of a serial or a chassis number. */
-export const listStockUnits = defineContract({
-  method: 'GET', path: '/stock/units', auth: 'session', perm: 'stock:read', tx: read,
+export const listStockUnits = sessionContract('GET', '/stock/units', 'stock:read', {
   input: listInput(z.object({ itemId: idString().optional(), locationId: idString().optional(), ownership: z.enum(UNIT_OWNERSHIPS).optional(),
     search: z.string().trim().min(1).max(60).optional() })),
   output: listOf(unitRow),
 });
 
 /** GET /stock/units/:id (stock:read): a unit, and its trail, oldest first: each event, where it left the unit, and its document. */
-export const getStockUnit = defineContract({
-  method: 'GET', path: '/stock/units/:id', auth: 'session', perm: 'stock:read', tx: read,
+export const getStockUnit = sessionContract('GET', '/stock/units/:id', 'stock:read', {
   input: z.object({ id: idString() }),
   output: unitRow.extend({ events: z.array(z.object({
     id: idString(), kind: z.enum(UNIT_EVENT_KINDS), businessDate: dateString(), postedAt: momentString(),

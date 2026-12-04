@@ -1,9 +1,7 @@
 // The filed-month lock (M5-08, RAD-156; ADR-009 §5, §9; RC-012), re-exported by ./contract: a month's return marked
 // filed under gst:file, after which nothing it reports changes. Like every contract file it imports only zod and
 // lib-common (D5).
-import {
-  dateString, defineContract, idString, listInput, listOf, momentString, moneyString, principalOut, READ_TX, reason, WRITE_TX,
-} from '@radcore/lib-common';
+import { dateString, idString, listInput, listOf, momentString, moneyString, principalOut, reason, sessionContract } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
@@ -21,16 +19,14 @@ const filing = z.object({
 });
 
 /** GET /gst/filings (gst:returns): the filings marked, newest month first, undone ones too; by return. */
-export const listGstFilings = defineContract({
-  method: 'GET', path: '/gst/filings', auth: 'session', perm: 'gst:returns', tx: READ_TX,
+export const listGstFilings = sessionContract('GET', '/gst/filings', 'gst:returns', {
   input: listInput(z.object({ return: gstReturn.optional() })), output: listOf(filing),
 });
 
 /** POST /gst/filings (gst:file): marks `return` filed for `month`, with the ARN the portal gave and the day it was
  * filed, and keeps what the books said (the snapshot). Only an ended month, the month after the last one filed for that
  * return or `gst.filing_start`'s. It waits for the postings in flight (ADR-009 §7). */
-export const markGstFiling = defineContract({
-  method: 'POST', path: '/gst/filings', auth: 'session', perm: 'gst:file', tx: WRITE_TX,
+export const markGstFiling = sessionContract('POST', '/gst/filings', 'gst:file', {
   input: z.object({ return: gstReturn, month: monthString(), arn: z.string().trim().min(1, 'Enter the ARN').max(40), filedOn: dateString(),
     // 3B's 5.1, as the portal worked it out: paid from the GST Cash Ledger at the settlement (ADR-010 §8). 0 left out.
     interest: heads.optional(), lateFee: heads.optional() })
@@ -47,8 +43,7 @@ const UNDO = ['filing_undone', 'not_latest_filing'] as const;
 
 /** POST /gst/filings/:id/undo-requests (gst:file): asks to undo the latest live filing of its return, with the reason.
  * Someone else holding books:unlock decides it (`gst-filing-undo` approvals, D-06). */
-export const askFilingUndo = defineContract({
-  method: 'POST', path: '/gst/filings/:id/undo-requests', auth: 'session', perm: 'gst:file', tx: WRITE_TX,
+export const askFilingUndo = sessionContract('POST', '/gst/filings/:id/undo-requests', 'gst:file', {
   input: z.object({ id: idString(), reason: reason() }),
   output: z.object({ id: idString(), versionHash: z.string() }),
   errors: [...UNDO],

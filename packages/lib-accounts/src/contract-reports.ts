@@ -1,7 +1,7 @@
 // The accounts reports (M5-14, RAD-160; ADR-009 §13; RC-176), re-exported by ./contract. Each is a GET under
 // reports:read. A report of several figures reads in one read-only REPEATABLE READ snapshot, as the books check does
 // (ADR-006 §7). Like every contract file it imports only zod and lib-common (D5).
-import { ACCOUNT_TYPES, cost, dateString, defineContract, ENTRY_KINDS, idString, listInput, listOf, moneyString } from '@radcore/lib-common';
+import { ACCOUNT_TYPES, cost, dateString, ENTRY_KINDS, idString, listInput, listOf, moneyString, sessionContract } from '@radcore/lib-common';
 import { exportContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
@@ -18,8 +18,8 @@ const asAtFilter = z.object({ asAt: dateString().optional() });
 
 /** GET /reports/trial-balance (reports:read): every account with a balance as at `asAt` (today when left out), its
  * debits less credits shown on its side, and the two columns' totals, which are equal when the books balance. */
-export const trialBalanceContract = defineContract({
-  method: 'GET', path: '/reports/trial-balance', auth: 'session', perm: 'reports:read', tx: snapshot,
+export const trialBalanceContract = sessionContract('GET', '/reports/trial-balance', 'reports:read', {
+  tx: snapshot,
   input: asAtFilter,
   output: z.object({
     asAt: dateString(),
@@ -31,8 +31,8 @@ export const trialBalanceContract = defineContract({
 /** GET /reports/profit-and-loss (reports:read): each income and expense account's movement from `from` to `to`, and
  * the profit (a loss below zero). A closed year reads without its `year_close` entry and that entry's reversal
  * (ADR-009 §6), so its P&L stays what it was before the close. */
-export const profitAndLossContract = defineContract({
-  method: 'GET', path: '/reports/profit-and-loss', auth: 'session', perm: 'reports:read', tx: snapshot,
+export const profitAndLossContract = sessionContract('GET', '/reports/profit-and-loss', 'reports:read', {
+  tx: snapshot,
   input: z.object({ from: dateString(), to: dateString() }),
   output: z.object({
     from: dateString(), to: dateString(),
@@ -46,8 +46,8 @@ export const profitAndLossContract = defineContract({
 /** GET /reports/balance-sheet (reports:read): each asset, liability and equity account's balance as at `asAt` (today
  * when left out), and the profit not yet closed into Retained Earnings (every unclosed year's, to the date). Assets
  * equal liabilities, equity and that profit when the books balance. */
-export const balanceSheetContract = defineContract({
-  method: 'GET', path: '/reports/balance-sheet', auth: 'session', perm: 'reports:read', tx: snapshot,
+export const balanceSheetContract = sessionContract('GET', '/reports/balance-sheet', 'reports:read', {
+  tx: snapshot,
   input: asAtFilter,
   output: z.object({
     asAt: dateString(),
@@ -81,16 +81,16 @@ const ledgerOut = listOf(ledgerLine).extend({
 /** GET /reports/ledger (reports:read): an account's lines over the dates, oldest first by business date then line, a
  * page at a time, each with the running balance. A page's balance starts from one aggregate of every line before it,
  * so the second page opens at the first page's closing balance. */
-export const accountLedgerContract = defineContract({
-  method: 'GET', path: '/reports/ledger', auth: 'session', perm: 'reports:read', tx: snapshot,
+export const accountLedgerContract = sessionContract('GET', '/reports/ledger', 'reports:read', {
+  tx: snapshot,
   input: listInput(accountRange),
   output: ledgerOut,
 });
 
 /** GET /reports/party-ledger (reports:read): a party's lines on every account over the dates (what they owe, and what
  * is owed to them), as the account ledger pages them. Positive balances are owed by the party. */
-export const partyLedgerContract = defineContract({
-  method: 'GET', path: '/reports/party-ledger', auth: 'session', perm: 'reports:read', tx: snapshot,
+export const partyLedgerContract = sessionContract('GET', '/reports/party-ledger', 'reports:read', {
+  tx: snapshot,
   input: listInput(partyRange),
   output: ledgerOut,
 });
@@ -98,8 +98,8 @@ export const partyLedgerContract = defineContract({
 /** GET /reports/cash-book (reports:read): the cash book or a bank book, a money account's ledger (Cash, or an account
  * under Bank) paged as the account ledger is, each line with its entry's other side: the party, else the other accounts
  * it posts to. Any other account is `not_money_account`. */
-export const cashBookContract = defineContract({
-  method: 'GET', path: '/reports/cash-book', auth: 'session', perm: 'reports:read', tx: snapshot,
+export const cashBookContract = sessionContract('GET', '/reports/cash-book', 'reports:read', {
+  tx: snapshot,
   input: listInput(accountRange),
   output: ledgerOut.extend({ items: z.array(ledgerLine.extend({ otherSide: z.string() })) }),
   errors: ['not_money_account'],
@@ -107,8 +107,8 @@ export const cashBookContract = defineContract({
 
 /** GET /reports/day-book (reports:read): every entry over the dates with its lines, oldest first by business date then
  * entry, a page of entries at a time, and the range's debit and credit totals. */
-export const dayBookContract = defineContract({
-  method: 'GET', path: '/reports/day-book', auth: 'session', perm: 'reports:read', tx: snapshot,
+export const dayBookContract = sessionContract('GET', '/reports/day-book', 'reports:read', {
+  tx: snapshot,
   input: listInput(dates),
   output: listOf(z.object({
     entryId: idString(), entryNumber: z.string(), kind: z.enum(ENTRY_KINDS), businessDate: dateString(),
@@ -130,8 +130,8 @@ const ageingFilter = z.object({ side: z.enum(['receivable', 'payable']), on: dat
  * suppliers, on Creditors), a page of parties at a time by name, each with its open bills by days past due as at `on`
  * (today when left out, never before today: `ageing_in_past`), and the whole side's totals. Each bill is what's open on it
  * now; `on` only counts the days. */
-export const ageingContract = defineContract({
-  method: 'GET', path: '/reports/ageing', auth: 'session', perm: 'reports:read', tx: snapshot,
+export const ageingContract = sessionContract('GET', '/reports/ageing', 'reports:read', {
+  tx: snapshot,
   input: listInput(ageingFilter),
   output: listOf(z.object({ partyId: idString(), name: z.string(), ...aged })).extend({ on: dateString(), totals: z.object(aged) }),
   errors: ['ageing_in_past'],
@@ -144,8 +144,8 @@ const earned = { sales: signed(), cost: cost(signed()), profit: cost(signed()) }
 /** GET /reports/profit-by-bill (reports:read): each invoice and credit note dated in the range, oldest first, a page at a
  * time, with its Sales and its Cost of Goods Sold from its own entries (ADR-006: cost moves at the invoice), a
  * cancelled one netting to nothing with its reversal; and the range's totals. */
-export const profitByBillContract = defineContract({
-  method: 'GET', path: '/reports/profit-by-bill', auth: 'session', perm: 'reports:read', tx: snapshot,
+export const profitByBillContract = sessionContract('GET', '/reports/profit-by-bill', 'reports:read', {
+  tx: snapshot,
   input: listInput(dates),
   output: listOf(z.object({ source: z.object({ table: z.enum(['invoices', 'credit_notes']), id: idString() }), number: z.string().nullable(),
     businessDate: dateString(), partyId: idString().nullable(), partyName: z.string().nullable(), ...earned }))
@@ -154,8 +154,8 @@ export const profitByBillContract = defineContract({
 
 /** GET /reports/profit-by-customer (reports:read): the same over the range, summed by the customer on each bill's
  * Debtors line, a page of customers at a time by name; and the range's totals. */
-export const profitByCustomerContract = defineContract({
-  method: 'GET', path: '/reports/profit-by-customer', auth: 'session', perm: 'reports:read', tx: snapshot,
+export const profitByCustomerContract = sessionContract('GET', '/reports/profit-by-customer', 'reports:read', {
+  tx: snapshot,
   input: listInput(dates),
   output: listOf(z.object({ partyId: idString(), name: z.string(), ...earned })).extend({ totals: z.object(earned) }),
 });

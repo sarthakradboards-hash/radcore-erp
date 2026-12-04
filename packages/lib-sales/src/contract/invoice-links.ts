@@ -4,8 +4,7 @@
 // are under invoices:share, at the invoice's scope. Like every contract file it imports only zod, lib-common and other
 // libraries' contract entries (D5).
 import {
-  dateString, defineContract, idString, momentString, moneyString, quantityString, READ_TX as read, unitPriceString,
-  WRITE_TX as write,
+  dateString, defineContract, idString, momentString, moneyString, quantityString, READ_TX as read, sessionContract, unitPriceString,
 } from '@radcore/lib-common';
 import { linkToken } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -16,19 +15,17 @@ const link = z.object({ id: idString(), expiresAt: momentString(), revokedAt: mo
 
 /** A link to a posted invoice. Its token is in `path`'s fragment, shown this once (only its hash is kept), so the answer is
  * never kept for a replay: the web prefixes its own origin. */
-export const shareInvoice = defineContract({
-  method: 'POST', path: '/sales/invoices/:id/links', auth: 'session', perm: 'invoices:share', tx: write, storesAnswer: false,
+export const shareInvoice = sessionContract('POST', '/sales/invoices/:id/links', 'invoices:share', {
+  storesAnswer: false,
   input: z.object({ id: idString() }), output: z.object({ id: idString(), token: z.string(), path: z.string(), expiresAt: momentString() }),
   errors: ['wrong_status'],
 });
 /** An invoice's links, newest first, with no tokens. */
-export const listInvoiceLinks = defineContract({
-  method: 'GET', path: '/sales/invoices/:id/links', auth: 'session', perm: 'invoices:share', tx: read,
+export const listInvoiceLinks = sessionContract('GET', '/sales/invoices/:id/links', 'invoices:share', {
   input: z.object({ id: idString() }), output: z.object({ items: z.array(link) }),
 });
 /** Stops any link on the invoice working, now, whoever made it (so a leaked one can be killed). */
-export const revokeInvoiceLink = defineContract({
-  method: 'DELETE', path: '/sales/invoices/:id/links/:linkId', auth: 'session', perm: 'invoices:share', tx: write,
+export const revokeInvoiceLink = sessionContract('DELETE', '/sales/invoices/:id/links/:linkId', 'invoices:share', {
   input: z.object({ id: idString(), linkId: idString() }), output: z.object({}),
 });
 
