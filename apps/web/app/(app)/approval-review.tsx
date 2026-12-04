@@ -83,14 +83,14 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
 }
 
 /** The requests waiting, oldest first: when, who, and a button that opens one below the table. */
-export function ApprovalQueue({ approval, enabled, p, caption, empty, who, doc, label, children }: {
-  approval: Approval; enabled?: boolean; p: Prefix; caption: string; empty: string; who: (by: Pending['requestedBy']) => string;
+export function ApprovalQueue({ approval, p, caption, empty, who, doc, label, children }: {
+  approval: Approval; p: Prefix; caption: string; empty: string; who: (by: Pending['requestedBy']) => string;
   doc?: Column<Pending>;
   /** The review button's name; `n` numbers it, since two requests by one person in one minute would otherwise share one. */
   label: (r: Pending, n: string) => string;
   children: (r: Pending) => ReactNode;
 }) {
-  const list = useApiList(approval.listPending, { filter: {} }, { enabled: enabled ?? true });
+  const list = useApiList(approval.listPending, { filter: {} });
   const [open, setOpen] = useState<Pending | null>(null);
   const columns: Column<Pending>[] = [
     ...(doc === undefined ? [] : [doc]),

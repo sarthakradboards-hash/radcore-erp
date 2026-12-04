@@ -5,11 +5,10 @@ import { formatDate, formatMoney } from '@radcore/lib-common';
 import { listInvoices } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useState } from 'react';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 import { numberText } from '../shared.tsx';
 import { INVOICE_STATUSES, type InvoiceRow } from './shared.ts';
 
@@ -24,21 +23,12 @@ const columns: Column<InvoiceRow>[] = [
 ];
 
 export default function InvoicesPage() {
-  const mayWrite = useMe().permissions.includes('invoices:write');
   const [show, setShow] = useState<Show>('all');
   const list = useApiList(listInvoices, { filter: show === 'all' ? {} : { status: show } });
   return (
-    <>
-      <h1>{t('sales.invoices.title')}</h1>
-      <p>{t('sales.invoices.intro')}</p>
-      <div className="admin-toolbar">
-        <ChoiceButtons<Show> label={t('sales.status')} value={show} onChange={setShow} options={[
-          { value: 'all', label: t('sales.all') },
-          ...INVOICE_STATUSES.map((s) => ({ value: s, label: t(`sales.invoice.status.${s}`) })),
-        ]} />
-        {mayWrite ? <Link className="kit-button kit-button-primary" href="/sales/invoices/new">{t('sales.invoices.new')}</Link> : null}
-      </div>
-      <DataTable caption={t('sales.invoices.title')} columns={columns} rowKey={(i) => i.id} list={list} empty={t('sales.invoices.empty')} />
-    </>
+    <DocList title={t('sales.invoices.title')} intro={t('sales.invoices.intro')} label={t('sales.status')}
+      show={show} onShow={setShow} all={t('sales.all')} statuses={INVOICE_STATUSES} name={(s) => t(`sales.invoice.status.${s}`)}
+      add={{ may: 'invoices:write', href: '/sales/invoices/new', label: t('sales.invoices.new') }}
+      list={list} columns={columns} empty={t('sales.invoices.empty')} />
   );
 }
