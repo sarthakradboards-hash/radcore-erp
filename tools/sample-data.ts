@@ -79,6 +79,10 @@ async function seed(app: pg.Pool, owner: pg.Pool, password: string): Promise<See
     f as (delete from radcore.second_factors where user_id in (select id from u)),
     r as (delete from radcore.recovery_codes where user_id in (select id from u))
     delete from radcore.pending_sign_ins where user_id in (select id from u)`, [`%@${SAMPLE_DOMAIN}`]);
+  const hash = await (await createPasswords()).hash(password);
+  // Sarthak's own sign-in (4 Dec): every key, as the owner role, so second factor too; added once, never reset.
+  await asOwner(`insert into radcore.users (email, display_name, password_hash, password_set_at, status, role)
+    values ($1, 'Dev', $2, now(), 'active', 'owner') on conflict (email_key) do nothing`, [`dev@${SAMPLE_DOMAIN}`, hash]);
   if ((await asOwner('select 1 from radcore.settings where key = $1', [SAMPLE_MARKER])).length > 0) return 'already';
   // Never over a database with business in it: sample data goes only into an empty copy.
   const [{ n } = { n: 0 }] = await asOwner<{ n: number }>('select (select count(*) from radcore.parties where system_key is null) + (select count(*) from radcore.journal_entries) n');
@@ -87,7 +91,6 @@ async function seed(app: pg.Pool, owner: pg.Pool, password: string): Promise<See
   // One sample person per built-in role, all with the one password; second-factor roles enrol at their first sign-in.
   // The people are the only rows committed before the first service transaction, whose parties the guard above
   // sees; so a run that failed part-way left at most these, and they're taken over here, password and role set again.
-  const hash = await (await createPasswords()).hash(password);
   const roles = await asOwner<{ key: string; name: string }>(
     'select key, name from radcore.roles where key in (select role from radcore.role_templates) order by key');
   const people: Seeded['people'] = [];

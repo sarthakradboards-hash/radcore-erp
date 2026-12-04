@@ -52,5 +52,6 @@ describe.skipIf(!adminUrl)('the sample data', { timeout: 180_000 }, () => {
     expect(await count(factors)).toBe(1);
     expect(await seedSampleData(urls)).toBe('already');
     expect(await count(factors)).toBe(0);
+    expect(await count(`select count(*) n from radcore.users where email = 'dev@${SAMPLE_DOMAIN}' and role = 'owner' and status = 'active'`)).toBe(1);
   });
 });
