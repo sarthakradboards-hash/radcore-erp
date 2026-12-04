@@ -1,6 +1,6 @@
-import { t } from '../../lib/i18n/index.ts';
+import { Launcher } from './launcher.tsx';
 
-// The shell's <main> wraps every screen, so a screen starts at its heading.
+// The shell's <main> wraps every screen, so a screen starts at its heading. Home is the module launcher (RAD-176).
 export default function Home() {
-  return <h1>{t('nav.home')}</h1>;
+  return <Launcher />;
 }

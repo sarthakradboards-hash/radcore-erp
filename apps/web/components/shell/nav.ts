@@ -7,12 +7,14 @@ import type { MessageKey } from '../../lib/i18n/index.ts';
 
 /** `also`: a second key the page needs, when it reads two kinds of record (the bank page: its lines and the money accounts). */
 export type NavPage = { href: string; label: MessageKey; perm: PermissionKey | null; also?: PermissionKey };
-/** `section`: a path prefix whose pages all count as this entry (the admin area's pages). */
-export type NavItem = { label: MessageKey; pages: readonly NavPage[]; section?: string };
+/** `section`: a path prefix whose pages all count as this entry (the admin area's pages), unless another entry lists a
+ * longer match (Masters within /admin). `menu`: the name of the area's own sub-menu. */
+export type NavItem = { label: MessageKey; pages: readonly NavPage[]; section?: string; menu?: MessageKey };
 /** An entry as one person sees it: where it takes them. */
 export type MenuEntry = { href: string; label: MessageKey; section?: string };
 
-/** The admin area's pages, in the order Admin tries them (RAD-57; keys as RAD-35 grants them). */
+/** The admin area's pages, in the order Admin tries them (RAD-57; keys as RAD-35 grants them): people, access and the
+ * company's settings. The masters have their own entry since RAD-176. */
 export const ADMIN_PAGES = [
   { href: '/admin/users', label: 'admin.nav.users', perm: 'users:read' },
   { href: '/admin/roles', label: 'admin.nav.roles', perm: 'roles:read' },
@@ -20,17 +22,31 @@ export const ADMIN_PAGES = [
   { href: '/admin/sessions', label: 'admin.nav.sessions', perm: 'users:read' },
   { href: '/admin/audit', label: 'admin.nav.audit', perm: 'audit:read' },
   { href: '/admin/company', label: 'admin.nav.company', perm: 'company:read' },
-  { href: '/admin/locations', label: 'admin.nav.locations', perm: 'locations:read' },
-  { href: '/admin/items', label: 'admin.nav.items', perm: 'items:read' },
-  { href: '/admin/gst-rates', label: 'admin.nav.gst', perm: 'gst:read' },
-  { href: '/admin/rcm-rules', label: 'gst.nav.rcm', perm: 'gst:read' },
+  { href: '/admin/settings', label: 'admin.nav.settings', perm: 'settings:read' },
+  { href: '/admin/number-series', label: 'admin.nav.series', perm: 'settings:read' },
+] as const satisfies readonly NavPage[];
+
+/** The masters (RAD-176): the lists every document draws on, split out of Admin. Parties and items first, as they're
+ * opened most; the pages keep their /admin addresses, and the menu marks Masters on them (areaOf). */
+export const MASTERS_PAGES = [
   { href: '/admin/parties', label: 'admin.nav.parties', perm: 'parties:read' },
+  { href: '/admin/items', label: 'admin.nav.items', perm: 'items:read' },
+  { href: '/admin/locations', label: 'admin.nav.locations', perm: 'locations:read' },
   { href: '/admin/price-lists', label: 'admin.nav.prices', perm: 'prices:read' },
   { href: '/admin/price-approvals', label: 'admin.nav.priceApprovals', perm: 'prices:approve' },
   { href: '/admin/discount-limits', label: 'admin.nav.discounts', perm: 'prices:read' },
   { href: '/admin/po-limits', label: 'purchases.nav.limits', perm: 'purchasing:read' },
-  { href: '/admin/settings', label: 'admin.nav.settings', perm: 'settings:read' },
-  { href: '/admin/number-series', label: 'admin.nav.series', perm: 'settings:read' },
+  { href: '/admin/gst-rates', label: 'admin.nav.gst', perm: 'gst:read' },
+  { href: '/admin/rcm-rules', label: 'gst.nav.rcm', perm: 'gst:read' },
+] as const satisfies readonly NavPage[];
+
+/** The GST returns and payments (RAD-176), split out of Accounts; the pages keep their /accounts/gst addresses. */
+export const GST_PAGES = [
+  { href: '/accounts/gst/gstr1', label: 'gst.nav.gstr1', perm: 'gst:returns' },
+  { href: '/accounts/gst/gstr3b', label: 'gst.nav.gstr3b', perm: 'gst:returns' },
+  { href: '/accounts/gst/filings', label: 'gst.fil.nav', perm: 'gst:returns' },
+  { href: '/accounts/gst/filings/approvals', label: 'gst.fil.navApprovals', perm: 'books:unlock' },
+  { href: '/accounts/gst/payments', label: 'gst.pay.nav', perm: 'payments:read' },
 ] as const satisfies readonly NavPage[];
 
 /** The accounts area's pages (RAD-100): the journal first, as accounts staff read it most. */
@@ -53,7 +69,6 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/bank', label: 'books.nav.bank', perm: 'bank:read', also: 'money_accounts:read' },
   { href: '/accounts/bank/reconciliation', label: 'books.nav.reconciliation', perm: 'bank:read', also: 'money_accounts:read' },
   { href: '/accounts/transfers', label: 'books.nav.transfers', perm: 'payments:read' },
-  { href: '/accounts/gst/payments', label: 'gst.pay.nav', perm: 'payments:read' },
   { href: '/accounts/expenses', label: 'books.nav.expenses', perm: 'expenses:read' },
   { href: '/accounts/expenses/approvals', label: 'books.nav.expenseApprovals', perm: 'payments:approve', also: 'expenses:read' },
   { href: '/accounts/tds', label: 'books.nav.tdsDeposits', perm: 'tds:read' },
@@ -61,10 +76,6 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/period', label: 'books.nav.period', perm: 'books:lock' },
   { href: '/accounts/period/approvals', label: 'books.nav.unlocks', perm: 'books:unlock' },
   { href: '/accounts/expense-categories', label: 'books.nav.expenseCategories', perm: 'journal:read', also: 'expenses:read' },
-  { href: '/accounts/gst/gstr1', label: 'gst.nav.gstr1', perm: 'gst:returns' },
-  { href: '/accounts/gst/filings', label: 'gst.fil.nav', perm: 'gst:returns' },
-  { href: '/accounts/gst/filings/approvals', label: 'gst.fil.navApprovals', perm: 'books:unlock' },
-  { href: '/accounts/gst/gstr3b', label: 'gst.nav.gstr3b', perm: 'gst:returns' },
   { href: '/accounts/vyapar', label: 'books.nav.vyapar', perm: 'migration:write', also: 'import_files:write' },
   { href: '/accounts/vyapar/opening', label: 'books.nav.opening', perm: 'reports:read' },
 ] as const satisfies readonly NavPage[];
@@ -124,8 +135,10 @@ export const NAV: readonly NavItem[] = [
   { label: 'nav.crm', pages: CRM_PAGES, section: '/crm' },
   { label: 'nav.purchases', pages: PURCHASES_PAGES, section: '/purchases' },
   { label: 'nav.stock', pages: STOCK_PAGES, section: '/stock' },
-  { label: 'nav.accounts', pages: ACCOUNTS_PAGES, section: '/accounts' },
-  { label: 'nav.admin', pages: ADMIN_PAGES, section: '/admin' },
+  { label: 'nav.accounts', pages: ACCOUNTS_PAGES, section: '/accounts', menu: 'books.nav' },
+  { label: 'nav.gst', pages: GST_PAGES, menu: 'gst.navMenu' },
+  { label: 'nav.masters', pages: MASTERS_PAGES, menu: 'admin.nav.masters' },
+  { label: 'nav.admin', pages: ADMIN_PAGES, section: '/admin', menu: 'admin.nav' },
 ];
 
 /** May this person open the page? */
@@ -146,6 +159,23 @@ export function menuFor(items: readonly NavItem[], permissions: readonly string[
   });
 }
 
-/** Whether the screen at `path` belongs to this entry: its own page, or any page in its section. */
-export const isCurrent = (entry: MenuEntry, path: string): boolean =>
-  path === entry.href || (entry.section !== undefined && path.startsWith(`${entry.section}/`));
+/** How closely `path` falls under `prefix`: its length when the path is it or under it, else -1. Home ('/') matches only itself. */
+const depth = (prefix: string, path: string): number =>
+  path === prefix || (prefix !== '/' && path.startsWith(`${prefix}/`)) ? prefix.length : -1;
+const reach = (item: NavItem, path: string): number =>
+  Math.max(item.section === undefined ? -1 : depth(item.section, path), ...item.pages.map((p) => depth(p.href, path)));
+
+/** The menu area the screen at `path` belongs to: the entry with the closest page or section, so /admin/items is
+ * Masters, not Admin, and /accounts/gst/gstr1 is GST. Undefined off every area (/account/sessions). */
+export function areaOf(path: string, items: readonly NavItem[] = NAV): NavItem | undefined {
+  let best: NavItem | undefined;
+  let bestDepth = -1;
+  for (const item of items) {
+    const d = reach(item, path);
+    if (d > bestDepth) { best = item; bestDepth = d; }
+  }
+  return best;
+}
+
+/** Whether the screen at `path` belongs to this entry. */
+export const isCurrent = (entry: MenuEntry, path: string): boolean => areaOf(path)?.label === entry.label;

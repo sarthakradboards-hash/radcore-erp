@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ACCOUNTS_PAGES, ADMIN_PAGES, allowed, currentHref, isCurrent, menuFor, NAV, PURCHASES_PAGES, SALES_PAGES, type NavItem } from './nav.ts';
+import { ACCOUNTS_PAGES, ADMIN_PAGES, allowed, areaOf, currentHref, GST_PAGES, isCurrent, MASTERS_PAGES, menuFor, NAV, PURCHASES_PAGES, SALES_PAGES, type NavItem } from './nav.ts';
 
 const items: NavItem[] = [
   { label: 'nav.home', pages: [{ href: '/', label: 'nav.home', perm: null }] },
@@ -34,12 +34,39 @@ it('lists every admin page with the key its screen reads', () => {
   expect(ADMIN_PAGES.map((p) => [p.href, p.perm])).toEqual([
     ['/admin/users', 'users:read'], ['/admin/roles', 'roles:read'], ['/admin/permissions', 'roles:read'],
     ['/admin/sessions', 'users:read'], ['/admin/audit', 'audit:read'], ['/admin/company', 'company:read'],
-    ['/admin/locations', 'locations:read'], ['/admin/items', 'items:read'],
-    ['/admin/gst-rates', 'gst:read'], ['/admin/rcm-rules', 'gst:read'], ['/admin/parties', 'parties:read'],
-    ['/admin/price-lists', 'prices:read'], ['/admin/price-approvals', 'prices:approve'],
-    ['/admin/discount-limits', 'prices:read'], ['/admin/po-limits', 'purchasing:read'],
     ['/admin/settings', 'settings:read'], ['/admin/number-series', 'settings:read'],
   ]);
+});
+
+it('lists the masters apart from Admin, with the key each screen reads (RAD-176)', () => {
+  expect(MASTERS_PAGES.map((p) => [p.href, p.perm])).toEqual([
+    ['/admin/parties', 'parties:read'], ['/admin/items', 'items:read'], ['/admin/locations', 'locations:read'],
+    ['/admin/price-lists', 'prices:read'], ['/admin/price-approvals', 'prices:approve'],
+    ['/admin/discount-limits', 'prices:read'], ['/admin/po-limits', 'purchasing:read'],
+    ['/admin/gst-rates', 'gst:read'], ['/admin/rcm-rules', 'gst:read'],
+  ]);
+  // Counter staff read parties and items but manage no users: Masters, and no Admin.
+  const labels = menuFor(NAV, ['locations:read', 'items:read', 'parties:read']).map((e) => e.label);
+  expect(labels).toContain('nav.masters');
+  expect(labels).not.toContain('nav.admin');
+  expect(menuFor(NAV, ['locations:read']).find((e) => e.label === 'nav.masters')?.href).toBe('/admin/locations');
+});
+
+it('lists the GST returns and payments apart from Accounts (RAD-176)', () => {
+  expect(GST_PAGES.map((p) => [p.href, p.perm])).toEqual([
+    ['/accounts/gst/gstr1', 'gst:returns'], ['/accounts/gst/gstr3b', 'gst:returns'], ['/accounts/gst/filings', 'gst:returns'],
+    ['/accounts/gst/filings/approvals', 'books:unlock'], ['/accounts/gst/payments', 'payments:read'],
+  ]);
+  expect(menuFor(NAV, ['gst:returns']).map((e) => [e.label, e.href])).toEqual([['nav.home', '/'], ['nav.gst', '/accounts/gst/gstr1']]);
+});
+
+it('puts each screen in the area with the closest page: Masters and GST win inside /admin and /accounts', () => {
+  expect(['/', '/admin/users', '/admin/items', '/admin/items/abc', '/admin/price-lists/x', '/accounts/journal',
+    '/accounts/gst/gstr3b', '/accounts/gst/filings/approvals', '/accounts/gst/payments', '/account/sessions', '/elsewhere']
+    .map((p) => areaOf(p)?.label)).toEqual(['nav.home', 'nav.admin', 'nav.masters', 'nav.masters', 'nav.masters',
+    'nav.accounts', 'nav.gst', 'nav.gst', 'nav.gst', undefined, undefined]);
+  // Every area with a sub-menu names it.
+  expect(NAV.filter((i) => i.section !== undefined || i.pages.length > 1).every((i) => i.menu !== undefined || ['nav.sales', 'nav.crm', 'nav.purchases', 'nav.stock'].includes(i.label))).toBe(true);
 });
 
 it('marks Admin current on any admin page, and Home only on /', () => {
@@ -58,9 +85,9 @@ it('shows Accounts on journal:read, opening the journal, and marks it current on
     ['/accounts/reports/ledger', 'reports:read'], ['/accounts/reports/party-ledger', 'reports:read'], ['/accounts/reports/day-book', 'reports:read'],
     ['/accounts/reports/ageing', 'reports:read'],
     ['/accounts/collect', 'receivables:read'],
-    ['/accounts/payments', 'payments:read'], ['/accounts/bank', 'bank:read'], ['/accounts/bank/reconciliation', 'bank:read'], ['/accounts/transfers', 'payments:read'], ['/accounts/gst/payments', 'payments:read'], ['/accounts/expenses', 'expenses:read'], ['/accounts/expenses/approvals', 'payments:approve'], ['/accounts/tds', 'tds:read'], ['/accounts/tds/rates', 'tds:read'], ['/accounts/period', 'books:lock'],
-    ['/accounts/period/approvals', 'books:unlock'], ['/accounts/expense-categories', 'journal:read'], ['/accounts/gst/gstr1', 'gst:returns'], ['/accounts/gst/filings', 'gst:returns'], ['/accounts/gst/filings/approvals', 'books:unlock'],
-    ['/accounts/gst/gstr3b', 'gst:returns'], ['/accounts/vyapar', 'migration:write'], ['/accounts/vyapar/opening', 'reports:read']]);
+    ['/accounts/payments', 'payments:read'], ['/accounts/bank', 'bank:read'], ['/accounts/bank/reconciliation', 'bank:read'], ['/accounts/transfers', 'payments:read'], ['/accounts/expenses', 'expenses:read'], ['/accounts/expenses/approvals', 'payments:approve'], ['/accounts/tds', 'tds:read'], ['/accounts/tds/rates', 'tds:read'], ['/accounts/period', 'books:lock'],
+    ['/accounts/period/approvals', 'books:unlock'], ['/accounts/expense-categories', 'journal:read'],
+    ['/accounts/vyapar', 'migration:write'], ['/accounts/vyapar/opening', 'reports:read']]);
   const accounts = menuFor(NAV, ['journal:read']).find((e) => e.label === 'nav.accounts');
   expect(accounts?.href).toBe('/accounts/journal');
   expect(menuFor(NAV, ['users:read']).some((e) => e.label === 'nav.accounts')).toBe(false);

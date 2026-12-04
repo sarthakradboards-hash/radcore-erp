@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation';
 import { z } from 'zod';
 import { Dialog, CloseButton } from '../../../components/ui/dialog/dialog.tsx';
 import { Form, SubmitButton } from '../../../components/ui/form/form.tsx';
-import { ADMIN_PAGES, allowed, currentHref, type NavPage } from '../../../components/shell/nav.ts';
+import { allowed, areaOf, currentHref, type NavPage } from '../../../components/shell/nav.ts';
 import { useMe } from '../../../components/shell/session-provider.tsx';
 import { announce } from '../../../components/ui/live-region.tsx';
 import { t } from '../../../lib/i18n/index.ts';
@@ -15,7 +15,7 @@ import './admin.css';
 
 // The pages come from the shell's menu (components/shell/nav.ts), each with the permission its screen reads, so the
 // sub-menu, like the main one, offers only what the person may open (RC-151). The server still checks every request.
-// The admin area and the accounts area (RAD-100) each have one.
+// Each area of the main menu has one.
 export function SectionNav({ label, pages }: { label: string; pages: readonly NavPage[] }) {
   const here = usePathname();
   const { permissions } = useMe();
@@ -33,7 +33,12 @@ export function SectionNav({ label, pages }: { label: string; pages: readonly Na
   );
 }
 
-export const AdminNav = () => <SectionNav label={t('admin.nav')} pages={ADMIN_PAGES} />;
+/** The sub-menu of the area this screen is in: one folder can hold two areas (Masters in /admin, GST in /accounts, RAD-176). */
+export function AreaNav() {
+  const area = areaOf(usePathname());
+  if (area?.menu === undefined) return null;
+  return <SectionNav label={t(area.menu)} pages={area.pages} />;
+}
 
 const CODES = ['own_account', 'last_admin', 'role_not_grantable', 'email_taken', 'role_not_editable', 'matrix_changed',
   'unknown_permission', 'permission_not_held', 'current_session', 'basics_required', 'permission_not_for_role',
