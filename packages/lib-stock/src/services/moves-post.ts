@@ -3,11 +3,11 @@
 // purchase price (`no_estimate` when there's none of these), against the existing `stock_adjustment` account. The entry is netted by account, item and
 // location, so a difference between batches alone posts none (F21).
 import { stockMovements, stockTx } from '@radcore/db/stock';
-import { postEntry, type JournalLine } from '@radcore/lib-accounts';
+import { postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
 import { dec, quantityString, roundMoney, type Money, type Rate, type UnitCondition } from '@radcore/lib-common';
-import { AppError, type Ctx } from '@radcore/lib-platform';
+import { AppError, principalId, type Ctx } from '@radcore/lib-platform';
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
-import { postStock, purchasePriceOf, type PostedMovement, type StockIn, type StockOut } from '../engine/stock.ts';
+import { postStock, purchasePriceOf, reverseStock, type PostedMovement, type StockIn, type StockOut } from '../engine/stock.ts';
 import { averageCost } from './cost.ts';
 
 export type MoveOut = { lineId: string; itemId: string; qty: string; batches: { batchId: string | null; qty: string }[]; serials: string[] };
@@ -91,4 +91,34 @@ async function entryOf(ctx: Ctx, p: { sourceTable: string; sourceId: string; bus
   }
   if (lines.length === 0) return null;
   return (await postEntry(ctx, { kind: p.kind, businessDate: p.businessDate, source: { table: p.sourceTable, id: p.sourceId }, lines })).id;
+}
+
+/** Dr Stock in Hand where the goods went, Cr where they left, by item; none when nothing moved has value (F13, F16). */
+export async function moveEntry(ctx: Ctx, kind: 'stock_transfer' | 'job_work', table: string, id: string, businessDate: string,
+  moved: readonly PostedMovement[]): Promise<string | null> {
+  const lines: JournalLine[] = moved.filter((m) => dec(m.value).gt(0)).map((m) => ({ account: { system: 'stock' }, itemId: m.itemId,
+    locationId: m.locationId, ...(m.direction === 'in' ? { debit: m.value } : { credit: m.value }) }));
+  if (lines.length === 0) return null;
+  return (await postEntry(ctx, { kind, businessDate, source: { table, id }, lines })).id;
+}
+
+/** A cancellation is dated on or after what it cancels (`date_before_source`). */
+export function notBefore(businessDate: string, sourceDate: string, what: string): void {
+  if (businessDate < sourceDate) {
+    throw new AppError('date_before_source', 'A cancellation is dated on or after what it cancels',
+      [{ path: ['businessDate'], code: 'date_before_source', message: `The ${what} is dated ${sourceDate}` }]);
+  }
+}
+
+/** A posted document undone (RC-124): its stock mirror, any of the engine's `movedOn` codes refused as `goods_moved_on`
+ * with `message`, then `between`, then its own entry, if it posted one, reversed. Answers what the document's row is set to. */
+export async function undoMoves(ctx: Ctx, d: { table: string; id: string; businessDate: string; reason: string; postedEntryId: string | null },
+  movedOn: readonly string[], message: string, between?: () => Promise<void>) {
+  await reverseStock(ctx, { sourceTable: d.table, sourceId: d.id, businessDate: d.businessDate }).catch((e: unknown) => {
+    if (e instanceof AppError && movedOn.includes(e.code)) throw new AppError('goods_moved_on', message);
+    throw e;
+  });
+  await between?.();
+  const [own] = d.postedEntryId === null ? [] : await reverseEntriesOf(ctx, { source: { table: d.table, id: d.id }, businessDate: d.businessDate, reason: d.reason });
+  return { status: 'cancelled' as const, cancelledAt: new Date(), cancelledBy: principalId(ctx.principal), cancelReason: d.reason, cancelEntryId: own?.id ?? null };
 }
