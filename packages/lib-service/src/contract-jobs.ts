@@ -85,7 +85,8 @@ export const takeInJob = sessionContract('POST', '/jobs', 'jobs:intake', {
   }).refine((j) => j.itemId !== null || j.modelText !== null, { path: ['modelText'], message: 'Choose the model, or type it' })
     .refine((j) => (j.partyId === null) !== (j.customer === null), { path: ['customer'], message: 'Choose the customer, or add a new one' }),
   output: z.object({ id: idString(), number: z.string() }),
-  errors: ['warranty_override', 'not_a_model', 'type_from_model', 'buyer_has_party', 'company_profile_incomplete'],
+  errors: ['warranty_override', 'not_a_model', 'type_from_model', 'buyer_has_party', 'company_profile_incomplete', 'wrong_file_kind', 'not_ready',
+    'upload_refused'],
 });
 
 /** GET /jobs/queue (jobs:read, at the person's scope): the open jobs by stage, oldest first, with each stage's count. */
