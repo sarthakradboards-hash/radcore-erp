@@ -1,5 +1,5 @@
 {
-  "id": "a0e33a00-839d-4aad-ad21-71ae48cb1e82",
+  "id": "342ed8f0-821e-446f-8449-054c86361f7c",
   "prevId": "e679f521-9ebe-495f-9054-7a9bd4a990dd",
   "version": "7",
   "dialect": "postgresql",
@@ -10259,6 +10259,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "paid_online": {
+          "name": "paid_online",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
         "override_version": {
           "name": "override_version",
           "type": "text",
@@ -10451,6 +10457,10 @@
         "ck_sales_orders_ship_to_address": {
           "name": "ck_sales_orders_ship_to_address",
           "value": "char_length(\"radcore\".\"sales_orders\".\"ship_to_address\") <= 400"
+        },
+        "ck_sales_orders_paid_online": {
+          "name": "ck_sales_orders_paid_online",
+          "value": "\"radcore\".\"sales_orders\".\"paid_online\" >= 0 and \"radcore\".\"sales_orders\".\"paid_online\" <> 'NaN'"
         },
         "ck_sales_orders_override_after": {
           "name": "ck_sales_orders_override_after",
@@ -16284,7 +16294,7 @@
         },
         "ck_channel_orders_taken": {
           "name": "ck_channel_orders_taken",
-          "value": "(\"radcore\".\"channel_orders\".\"status\" = 'taken') = (\"radcore\".\"channel_orders\".\"order_id\" is not null) or \"radcore\".\"channel_orders\".\"status\" = 'held'"
+          "value": "\"radcore\".\"channel_orders\".\"status\" <> 'taken' or \"radcore\".\"channel_orders\".\"order_id\" is not null"
         },
         "ck_channel_orders_rejected": {
           "name": "ck_channel_orders_rejected",

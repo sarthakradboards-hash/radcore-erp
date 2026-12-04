@@ -38,7 +38,7 @@ CREATE TABLE "radcore"."channel_orders" (
 	CONSTRAINT "ck_channel_orders_decision_reason" CHECK (char_length("radcore"."channel_orders"."decision_reason") <= 500),
 	CONSTRAINT "ck_channel_orders_channel" CHECK ("radcore"."channel_orders"."channel" in ('shopify')),
 	CONSTRAINT "ck_channel_orders_status" CHECK ("radcore"."channel_orders"."status" in ('taken', 'held', 'rejected', 'cancelled')),
-	CONSTRAINT "ck_channel_orders_taken" CHECK (("radcore"."channel_orders"."status" = 'taken') = ("radcore"."channel_orders"."order_id" is not null) or "radcore"."channel_orders"."status" = 'held'),
+	CONSTRAINT "ck_channel_orders_taken" CHECK ("radcore"."channel_orders"."status" <> 'taken' or "radcore"."channel_orders"."order_id" is not null),
 	CONSTRAINT "ck_channel_orders_rejected" CHECK ("radcore"."channel_orders"."status" <> 'rejected' or "radcore"."channel_orders"."decision_reason" is not null)
 );
 --> statement-breakpoint
@@ -64,6 +64,7 @@ ALTER TABLE "radcore"."role_templates" DROP CONSTRAINT "ck_role_templates_scope"
 ALTER TABLE "radcore"."sales_orders" ADD COLUMN "ship_to_name" text;--> statement-breakpoint
 ALTER TABLE "radcore"."sales_orders" ADD COLUMN "ship_to_address" text;--> statement-breakpoint
 ALTER TABLE "radcore"."sales_orders" ADD COLUMN "ship_to_state_code" text;--> statement-breakpoint
+ALTER TABLE "radcore"."sales_orders" ADD COLUMN "paid_online" numeric(18, 2);--> statement-breakpoint
 ALTER TABLE "radcore"."channel_order_events" ADD CONSTRAINT "channel_order_events_channel_order_id_channel_orders_id_fk" FOREIGN KEY ("channel_order_id") REFERENCES "radcore"."channel_orders"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "radcore"."channel_orders" ADD CONSTRAINT "channel_orders_order_id_sales_orders_id_fk" FOREIGN KEY ("order_id") REFERENCES "radcore"."sales_orders"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "radcore"."channel_items" ADD CONSTRAINT "channel_items_item_id_items_id_fk" FOREIGN KEY ("item_id") REFERENCES "radcore"."items"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
@@ -76,11 +77,12 @@ ALTER TABLE "radcore"."role_grants" ADD CONSTRAINT "ck_role_grants_scope" CHECK 
 ALTER TABLE "radcore"."role_templates" ADD CONSTRAINT "ck_role_templates_scope" CHECK ("radcore"."role_templates"."scope" in ('all', 'own') and ("radcore"."role_templates"."permission" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'integrations:manage', 'online_orders:review') or "radcore"."role_templates"."scope" = 'all'));--> statement-breakpoint
 ALTER TABLE "radcore"."sales_orders" ADD CONSTRAINT "ck_sales_orders_ship_to_name" CHECK (char_length("radcore"."sales_orders"."ship_to_name") <= 200);--> statement-breakpoint
 ALTER TABLE "radcore"."sales_orders" ADD CONSTRAINT "ck_sales_orders_ship_to_address" CHECK (char_length("radcore"."sales_orders"."ship_to_address") <= 400);--> statement-breakpoint
+ALTER TABLE "radcore"."sales_orders" ADD CONSTRAINT "ck_sales_orders_paid_online" CHECK ("radcore"."sales_orders"."paid_online" >= 0 and "radcore"."sales_orders"."paid_online" <> 'NaN');--> statement-breakpoint
 ALTER TABLE "radcore"."sales_orders" ADD CONSTRAINT "ck_sales_orders_ship_to" CHECK ("radcore"."sales_orders"."ship_to_state_code" ~ '^[0-9]{2}$' or ("radcore"."sales_orders"."ship_to_state_code" is null and "radcore"."sales_orders"."ship_to_name" is null and "radcore"."sales_orders"."ship_to_address" is null));--> statement-breakpoint
 -- RAD-197 (M7-02; ADR-013 §3, §5). Audited like every table (ADR-005 §5, §7c). An order's ship-to address and a customer's
 -- name are personal data: the trail keeps references, not copies.
 SELECT radcore.audit_attach('sales_orders', keep => array['number', 'party_id', 'price_list_id', 'quote_id', 'business_date', 'status',
-  'notes', 'close_reason', 'ship_to_name', 'ship_to_state_code', 'override_version', 'override_after', 'place_of_supply', 'taxable', 'cgst', 'sgst',
+  'notes', 'close_reason', 'ship_to_name', 'ship_to_state_code', 'paid_online', 'override_version', 'override_after', 'place_of_supply', 'taxable', 'cgst', 'sgst',
   'igst', 'round_off', 'total'], redact => array['ship_to_address']);
 --> statement-breakpoint
 SELECT radcore.audit_attach('channel_orders', keep => array['channel', 'external_id', 'label', 'shop_total', 'status', 'source_updated_at',

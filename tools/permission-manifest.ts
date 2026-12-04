@@ -24,6 +24,9 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /hooks/google-leads': 'webhook',
   'POST /hooks/meta-leads': 'webhook',
   'POST /hooks/whatsapp': 'webhook',
+  // The own Shopify store's order webhooks (RAD-197): the app's HMAC under its stored secret.
+  'POST /hooks/shopify/orders-create': 'webhook',
+  'POST /hooks/shopify/orders-cancelled': 'webhook',
   // Your own account (RAD-32, RAD-33, RAD-34, RAD-47): session:read, which every role holds.
   'POST /sign-out': 'session:read',
   'GET /me': 'session:read',
@@ -262,6 +265,11 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /sales/quotes/:id/accept': 'sales:write',
   'POST /sales/quotes/:id/close': 'sales:write',
   'GET /sales/orders': 'sales:read',
+  'GET /sales/online-orders': 'online_orders:review',
+  'POST /sales/online-orders/:id/release': 'online_orders:review',
+  'POST /sales/online-orders/:id/reject': 'online_orders:review',
+  'GET /stock/channel-items': 'integrations:manage',
+  'PUT /stock/channel-items/:id': 'integrations:manage',
   'GET /sales/order-counts': 'sales:read',
   'GET /sales/delivery-return-counts': 'sales:read',
   'GET /sales/orders/:id': 'sales:read',
@@ -512,6 +520,8 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
   'crm.google-lead': 'system google-leads [leads:read, leads:write]',
   'crm.meta-lead': 'system meta-leads [leads:read, leads:write]',
   'crm.whatsapp-message': 'system whatsapp [leads:read, leads:write]',
+  'sales.shopify-order': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
+  'sales.shopify-cancel': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
   'accounts.statement-import': 'user bank:reconcile',
   'accounts.bank-auto-match': 'user bank:reconcile',
   'platform.import': 'user <by input>',
@@ -527,6 +537,8 @@ const STOCK = ['lib-platform', 'lib-stock'];
 const HR = ['lib-hr', 'lib-platform'];
 const CRM = ['lib-crm', 'lib-platform'];
 // lib-crm's outside doors parse with lib-integrations (RAD-107).
+// A Shopify order becomes a confirmed sales order: lib-sales' own checks, with the parties, GST rates and items it reads.
+const SHOPIFY_ORDERS = ['lib-accounts', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
 const CRM_DOORS = ['lib-crm', 'lib-integrations', 'lib-platform'];
 // lib-sales' index reaches lib-crm for its bookings' leads (RAD-117), and through it lib-integrations.
 const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
@@ -770,6 +782,11 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /sales/quotes/:id/accept': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'POST /sales/quotes/:id/close': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /sales/orders': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
+  'GET /sales/online-orders': SHOPIFY_ORDERS,
+  'POST /sales/online-orders/:id/release': SHOPIFY_ORDERS,
+  'POST /sales/online-orders/:id/reject': SHOPIFY_ORDERS,
+  'GET /stock/channel-items': STOCK,
+  'PUT /stock/channel-items/:id': STOCK,
   'GET /sales/order-counts': ['lib-platform', 'lib-sales'],
   'GET /sales/delivery-return-counts': ['lib-platform', 'lib-sales'],
   'GET /sales/orders/:id': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
@@ -1016,6 +1033,8 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'crm.google-lead': CRM_DOORS,
   'crm.meta-lead': CRM_DOORS,
   'crm.whatsapp-message': CRM_DOORS,
+  'sales.shopify-order': SHOPIFY_ORDERS,
+  'sales.shopify-cancel': SHOPIFY_ORDERS,
   'accounts.statement-import': ['lib-accounts', 'lib-platform'],
   'accounts.bank-auto-match': ['lib-accounts', 'lib-platform'],
   'platform.import': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],

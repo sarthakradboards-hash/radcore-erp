@@ -27,7 +27,7 @@ export const channelOrders = radcoreTable('channel_orders', {
   index('ix_channel_orders_status').on(t.status, t.createdAt, t.id),
   check('ck_channel_orders_channel', sql`${t.channel} in ('shopify')`),
   check('ck_channel_orders_status', sql`${t.status} in ('taken', 'held', 'rejected', 'cancelled')`),
-  check('ck_channel_orders_taken', sql`(${t.status} = 'taken') = (${t.orderId} is not null) or ${t.status} = 'held'`),
+  check('ck_channel_orders_taken', sql`${t.status} <> 'taken' or ${t.orderId} is not null`),
   check('ck_channel_orders_rejected', sql`${t.status} <> 'rejected' or ${t.decisionReason} is not null`),
 ]);
 

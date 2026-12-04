@@ -82,6 +82,8 @@ export const salesOrders = radcoreTable('sales_orders', {
   shipToName: boundedText({ max: 200 }),
   shipToAddress: boundedText({ max: 400 }),
   shipToStateCode: text(),
+  // What the customer paid in the online store before the order reached us (RC-138): its credit check takes it as paid now.
+  paidOnline: money(),
   ...override(),
   ...frozenTotals(),
 }, (t) => [

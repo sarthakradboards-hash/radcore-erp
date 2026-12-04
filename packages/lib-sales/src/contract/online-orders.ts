@@ -14,9 +14,9 @@ export const shopifyOrdersCancelledHook = hook('/hooks/shopify/orders-cancelled'
 
 export const ONLINE_ORDER_STATUSES = ['held', 'taken', 'rejected', 'cancelled'] as const;
 
-/** GET /sales/online-orders (online_orders:review): the newest 200 of a status, held by default. */
+/** GET /sales/online-orders (online_orders:review): the newest 200 of a status. */
 export const listOnlineOrders = sessionContract('GET', '/sales/online-orders', 'online_orders:review', {
-  input: z.object({ status: z.enum(ONLINE_ORDER_STATUSES).default('held') }),
+  input: z.object({ status: z.enum(ONLINE_ORDER_STATUSES).optional() }),
   output: z.object({ items: z.array(z.object({ id: idString(), label: z.string().nullable(), customerName: z.string().nullable(),
     shopTotal: moneyString().nullable(), status: z.enum(ONLINE_ORDER_STATUSES), orderId: idString().nullable(),
     reasons: z.array(z.object({ code: z.string(), message: z.string() })), decisionReason: z.string().nullable(), receivedAt: z.string() })) }),
@@ -25,7 +25,7 @@ export const listOnlineOrders = sessionContract('GET', '/sales/online-orders', '
 /** POST /sales/online-orders/:id/release (online_orders:review): takes the held order as it is, through the order's own
  * checks, as a confirmed order. `cannot_release` says what still stops it (an unmapped variant, a check). */
 export const releaseOnlineOrder = sessionContract('POST', '/sales/online-orders/:id/release', 'online_orders:review', {
-  input: z.object({ id: idString() }), output: z.object({ orderId: idString() }), errors: ['wrong_status', 'cannot_release'],
+  input: z.object({ id: idString() }), output: z.object({ orderId: idString() }), errors: ['wrong_status', 'cannot_release', 'year_not_open', 'period_locked'],
 });
 
 /** POST /sales/online-orders/:id/reject (online_orders:review): sets the held order aside, with the reason. */

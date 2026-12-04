@@ -27,6 +27,7 @@ const ORDER = z.object({
   updated_at: z.iso.datetime({ offset: true }),
   cancelled_at: z.iso.datetime({ offset: true }).nullish(),
   taxes_included: z.boolean().default(false),
+  financial_status: z.string().max(30).nullish(),
   currency: z.string().length(3).default('INR'),
   total_price: money.optional(),
   phone: text(30).nullish(),
@@ -44,7 +45,7 @@ const ORDER = z.object({
 });
 
 export type ShopifyOrder = {
-  externalId: string; label: string | null; test: boolean; updatedAt: Date; cancelled: boolean; taxesIncluded: boolean; currency: string;
+  externalId: string; label: string | null; test: boolean; updatedAt: Date; cancelled: boolean; prepaid: boolean; taxesIncluded: boolean; currency: string;
   phone: string | null; email: string | null; name: string | null;
   shipTo: { name: string | null; address: string | null; city: string | null; stateCode: string | null; provinceCode: string | null; pincode: string | null };
   lines: { variantId: string | null; sku: string | null; title: string; qty: number; price: string; discount: string; tax: string[] }[];
@@ -64,7 +65,7 @@ export function parseShopifyOrder(payload: string): ShopifyOrder {
   const name = s?.name || [c?.first_name, c?.last_name].filter(Boolean).join(' ') || null;
   const province = s?.province_code?.toUpperCase() ?? null;
   return {
-    externalId: o.id, label: o.name ?? null, test: o.test, updatedAt: new Date(o.updated_at), cancelled: o.cancelled_at != null,
+    externalId: o.id, label: o.name ?? null, test: o.test, updatedAt: new Date(o.updated_at), cancelled: o.cancelled_at != null, prepaid: o.financial_status === 'paid',
     taxesIncluded: o.taxes_included, currency: o.currency, name,
     phone: s?.phone || c?.phone || o.phone || null, email: c?.email || o.email || null,
     shipTo: { name: s?.name || name, address: [s?.address1, s?.address2].filter(Boolean).join(', ') || null, city: s?.city || null,

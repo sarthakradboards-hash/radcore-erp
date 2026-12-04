@@ -9,7 +9,7 @@
 // shortcut: a payload that doesn't parse is left stored and unprocessed until RAD-196's delivery outcome can show it as refused.
 import { channelOrderEvents, channelOrders, salesOrders, salesTx } from '@radcore/db/sales';
 import { addParty, partyWithPhone } from '@radcore/lib-accounts';
-import { dec, type In, type Out, normalisePhone, percentString, roundQty, roundRate, sum } from '@radcore/lib-common';
+import { dec, type In, type Out, normalisePhone, percentString, roundMoney, roundQty, roundRate, sum } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
 import { parseShopifyOrder, type ShopifyOrder } from '@radcore/lib-integrations';
 import {
@@ -36,8 +36,10 @@ export const shopifyCancelJob = hookJob('sales.shopify-cancel');
 type Reason = { code: string; message: string };
 /** Thrown inside the savepoint so a held order's party and order roll back; it carries the reasons out. */
 class Hold extends Error {
-  constructor(readonly reasons: Reason[]) {
+  reasons: Reason[];
+  constructor(reasons: Reason[]) {
     super('held');
+    this.reasons = reasons;
   }
 }
 const CHANNEL = 'shopify';
@@ -77,16 +79,17 @@ async function takeOrder(ctx: Ctx, o: ShopifyOrder, released: boolean): Promise<
       for (const [n, l] of o.lines.entries()) {
         const itemId = ids[n] ?? '';
         // What the customer paid per unit, after the line's discount; Shopify's India prices include GST, so the rate before it is that over 1 + rate.
-        const net = dec(l.price).times(l.qty).minus(l.discount).div(l.qty);
-        const rate = o.taxesIncluded ? net.div(dec(1).plus(dec((await gstRateFor(ctx, labels.get(itemId)?.hsn ?? '', on)).rate).div(100))) : net;
+        const net = dec(l.price).times(String(l.qty)).minus(l.discount).div(String(l.qty));
+        const rate = o.taxesIncluded ? net.div(dec('1').plus(dec((await gstRateFor(ctx, labels.get(itemId)?.hsn ?? '', on)).rate).div('100'))) : net;
         lines.push({ itemId, qty: roundQty(String(l.qty), 3), rate: roundRate(rate), discountPercent: NO_DISCOUNT });
       }
       const { id: orderId } = await addOrder(ctx, { partyId, businessDate: on, notes: `Shopify order ${o.label ?? o.externalId}`, lines });
-      await salesTx(ctx).update(salesOrders).set({ shipToName: o.shipTo.name, shipToAddress: o.shipTo.address, shipToStateCode: stateCode })
+      const paid = sum(o.lines.map((l) => dec(l.price).times(String(l.qty)).minus(l.discount)));
+      await salesTx(ctx).update(salesOrders).set({ shipToName: o.shipTo.name, shipToAddress: o.shipTo.address, shipToStateCode: stateCode,
+        paidOnline: o.prepaid ? roundMoney(paid) : null })
         .where(eq(salesOrders.id, orderId));
       if (!released) {
         const worked = (await amountsOf(ctx, partyId, on, lines, stateCode)).totals;
-        const paid = sum(o.lines.map((l) => dec(l.price).times(l.qty).minus(l.discount)));
         const shopTax = sum(o.lines.flatMap((l) => l.tax));
         const shopTaxable = o.taxesIncluded ? paid.minus(shopTax) : paid;
         const found: Reason[] = [];
@@ -116,7 +119,7 @@ export async function takeShopifyOrder(ctx: Ctx, delivery: WebhookDelivery): Pro
   if (o === null) return;
   const tx = salesTx(ctx);
   const [fresh] = await tx.insert(channelOrders).values({ channel: CHANNEL, externalId: o.externalId, label: o.label, customerName: o.name,
-    shopTotal: sum(o.lines.map((l) => dec(l.price).times(l.qty).minus(l.discount))).toFixed(2), status: 'held', sourceUpdatedAt: o.updatedAt,
+    shopTotal: sum(o.lines.map((l) => dec(l.price).times(String(l.qty)).minus(l.discount))).toFixed(2), status: 'held', sourceUpdatedAt: o.updatedAt,
     deliveryId: delivery.id }).onConflictDoNothing().returning({ id: channelOrders.id });
   if (fresh === undefined) {
     // Whichever event came first made the row: a cancel before this create, or this order again. Nothing more to make.
@@ -175,7 +178,7 @@ export async function listOnlineOrdersNow(ctx: Ctx, { status }: In<typeof listOn
   const rows = await salesTx(ctx).select({ id: channelOrders.id, label: channelOrders.label, customerName: channelOrders.customerName,
     shopTotal: channelOrders.shopTotal, status: channelOrders.status, orderId: channelOrders.orderId, holdReasons: channelOrders.holdReasons,
     decisionReason: channelOrders.decisionReason, receivedAt: channelOrders.createdAt }).from(channelOrders)
-    .where(eq(channelOrders.status, status)).orderBy(desc(channelOrders.createdAt), desc(channelOrders.id)).limit(200);
+    .where(eq(channelOrders.status, status ?? 'held')).orderBy(desc(channelOrders.createdAt), desc(channelOrders.id)).limit(200);
   return { items: rows.map(({ holdReasons, status: s, ...r }) => ({ ...r, status: z.enum(['held', 'taken', 'rejected', 'cancelled']).parse(s), reasons: reasonsOf(holdReasons) })) };
 }
 
