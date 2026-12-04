@@ -5,25 +5,23 @@
 // (over_approved, the architect on RAD-136). It posts nothing to the books.
 import { after, purchaseOrderLines, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
 import { getCompanyProfile, getPartyById, holdPeriod, lockPeriod } from '@radcore/lib-accounts';
-import { dec, indiaDate, type Money } from '@radcore/lib-common';
+import { dec, type In, type Money, type Out } from '@radcore/lib-common';
 import { gstRateFor, lineTax, placeOfSupply, totalsOf, type LineTax, type Totals } from '@radcore/lib-gst';
 import {
-  AppError, awaitingApproval, decodeCursor, defineSeries, encodeCursor, listScope, momentKey, nextNumber, requestApproval,
-  withdrawPending, type ApprovalSpec, type Ctx,
+  AppError, awaitingApproval, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, pageRows, requestApproval, rowOf, today,
+  withdrawPending, wrongStatus, type ApprovalSpec, type Ctx,
 } from '@radcore/lib-platform';
 import { checkQuantity, itemLabels } from '@radcore/lib-stock';
 import { and, asc, desc, eq } from 'drizzle-orm';
-import { z } from 'zod';
 import type {
   cancelPurchaseOrder, closePurchaseOrder, createPurchaseOrder, deletePurchaseOrder, getPurchaseOrder, listPurchaseOrders, placePurchaseOrder,
   updatePurchaseOrder,
 } from '../contract.ts';
 import { orderLimitOf } from './order-limits.ts';
 import { linesBilled, linesReceived, receivedOf } from './received.ts';
-import { buyingFrom } from './suppliers.ts';
+import { at, labelOf, pageKey, sumOf, taxOrNote } from './shared.ts';
+import { buyingFrom, supplierNames } from './suppliers.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Status = 'draft' | 'placed' | 'closed' | 'cancelled';
 type LineIn = { itemId: string; qty: string; rate: string };
 type Row = typeof purchaseOrders.$inferSelect;
@@ -32,17 +30,10 @@ type LineAmounts = Out<typeof getPurchaseOrder>['lines'][number]['amounts'];
 /** The PO series (ADR-008 §3): PO/YY-YY/NNNNN, drawn as the last step of placing. */
 export const ORDER_SERIES = defineSeries('purchasing.order', 'PO', { digits: 5, label: 'Purchase orders' });
 
-// Newest first: by date, then the moment each was made, then id (as sales orders page).
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
-const notFound = () => new AppError('not_found', 'There is no such purchase order');
-const today = (): string => indiaDate(new Date());
-const wrongStatus = (status: string, what: string) => new AppError('wrong_status', `This purchase order is ${status}, so it can’t be ${what}`);
-
 /** The PO within the principal's scope for `key`, by its maker (ADR-008 §13), else not_found; locked when it's to change. */
 async function orderOf(ctx: Ctx, id: string, key: string, forUpdate = false): Promise<Row> {
-  const q = purchasingTx(ctx).select().from(purchaseOrders).where(eq(purchaseOrders.id, id)).limit(1);
-  const [row] = forUpdate ? await q.for('update') : await q;
-  if (row === undefined) throw notFound();
+  const row = await rowOf(purchasingTx(ctx).select().from(purchaseOrders).where(eq(purchaseOrders.id, id)).limit(1), forUpdate,
+    'There is no such purchase order');
   ctx.see(key, { owner: row.createdBy });
   return row;
 }
@@ -58,9 +49,7 @@ async function checkLines(ctx: Ctx, lines: readonly LineIn[]): Promise<void> {
     if (!item.active) {
       throw new AppError('item_inactive', `${item.name} is switched off`, [{ path: ['lines', n, 'itemId'], code: 'item_inactive', message: 'Choose an item that’s switched on' }]);
     }
-    await checkQuantity(ctx, line.itemId, line.qty).catch((e: unknown) => {
-      throw e instanceof AppError ? new AppError(e.code, e.message, [{ path: ['lines', n, 'qty'], code: e.code, message: e.message }]) : e;
-    });
+    await checkQuantity(ctx, line.itemId, line.qty).catch(at(['lines', n, 'qty']));
   }
 }
 
@@ -85,9 +74,7 @@ async function amountsOf(ctx: Ctx, supplierState: string, on: string, lines: rea
   const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
   const priced: Priced[] = [];
   for (const [n, l] of lines.entries()) {
-    const rate = await gstRateFor(ctx, labels.get(l.itemId)?.hsn ?? '', on).catch((e: unknown) => {
-      throw e instanceof AppError ? new AppError(e.code, e.message, [{ path: ['lines', n, 'itemId'], code: e.code, message: e.message }]) : e;
-    });
+    const rate = await gstRateFor(ctx, labels.get(l.itemId)?.hsn ?? '', on).catch(at(['lines', n, 'itemId']));
     priced.push({ ...lineTax({ ...l, discountPercent: '0', gstPercent: rate.rate }, place.intraState), gstRate: rate.rate, gstRateSource: rate.source });
   }
   return { placeOfSupply: place.state, lines: priced, totals: totalsOf(priced) };
@@ -144,13 +131,12 @@ export const orderApproval: ApprovalSpec<Version> = {
     await place(ctx, await orderOf(ctx, id, 'purchasing:approve', true), true);
   },
   // A refused one stays a draft: its maker changes it or lets it be.
-  async rejected() {},
 };
 
 /** Places a locked draft: its date against the year and the period lock, its supplier and lines again, its tax stored,
  * then its number drawn last. `approved`: by the approval's decision, which records what it approved. */
 async function place(ctx: Ctx, o: Row, approved: boolean): Promise<string> {
-  if (o.status !== 'draft') throw wrongStatus(o.status, 'placed');
+  if (o.status !== 'draft') throw wrongStatus('purchase order', o.status, 'placed');
   await holdPeriod(ctx, o.businessDate);
   const supplier = await buyingFrom(ctx, o.partyId, { goods: true });
   const lines = await linesOf(ctx, o.id);
@@ -169,7 +155,7 @@ async function place(ctx: Ctx, o: Row, approved: boolean): Promise<string> {
 
 /** GET /purchasing/orders (purchasing:read): newest first, a page at a time, the principal's own where that's their scope. */
 export async function listOrdersPage(ctx: Ctx, input: In<typeof listPurchaseOrders>): Promise<Out<typeof listPurchaseOrders>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(DATED_PAGE_KEY, input.after);
   const rows = await purchasingTx(ctx).select({ id: purchaseOrders.id, number: purchaseOrders.number, partyId: purchaseOrders.partyId,
     businessDate: purchaseOrders.businessDate, expectedBy: purchaseOrders.expectedBy, status: purchaseOrders.status, total: purchaseOrders.total,
     createdAt: purchaseOrders.createdAt }).from(purchaseOrders).where(and(
@@ -178,18 +164,14 @@ export async function listOrdersPage(ctx: Ctx, input: In<typeof listPurchaseOrde
     listScope(ctx, 'purchasing:read', purchaseOrders.createdBy),
     after([purchaseOrders.businessDate, purchaseOrders.createdAt, purchaseOrders.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(purchaseOrders.businessDate), desc(purchaseOrders.createdAt), desc(purchaseOrders.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const names = new Map<string, string>();
-  // shortcut: one read per distinct supplier on the page, as lib-sales' partyNames; a batched reader joins lib-accounts
-  // if pages grow.
-  for (const id of new Set(page.map((r) => r.partyId))) names.set(id, (await getPartyById(ctx, { id })).name);
+  const { page, next } = pageRows(rows, input.limit, pageKey);
+  const names = await supplierNames(ctx, page.map((r) => r.partyId));
   const waiting = await awaitingApproval(ctx, orderApproval, page.map((r) => r.id));
-  const last = page.at(-1);
   return {
     items: page.map((r) => ({ id: r.id, number: r.number, supplierId: r.partyId, supplierName: names.get(r.partyId) ?? '',
       businessDate: r.businessDate, expectedBy: r.expectedBy, status: r.status as Status, total: r.total as Money | null,
       awaitingApproval: waiting.has(r.id) })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null,
+    next,
   };
 }
 
@@ -203,14 +185,10 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getPurchaseOrder>
   let header: Out<typeof getPurchaseOrder>['amounts'];
   let lineAmounts: LineAmounts[];
   if (o.status === 'draft') {
-    const worked = await amountsOf(ctx, supplier.stateCode, o.businessDate, lines).catch((e: unknown) => {
-      if (e instanceof AppError && (e.code === 'company_profile_incomplete' || e.code === 'no_gst_rate')) return e;
-      throw e;
-    });
-    if (worked instanceof AppError) {
+    const worked = await taxOrNote(amountsOf(ctx, supplier.stateCode, o.businessDate, lines));
+    if ('note' in worked) {
       const taxed = lines.map((l) => lineTax({ ...l, discountPercent: '0', gstPercent: '0' }, true).taxable);
-      header = { placeOfSupply: null, taxable: taxed.reduce((s, t) => s.plus(dec(t)), dec('0')).toFixed(2), ...none, roundOff: null, total: null,
-        note: worked.code === 'company_profile_incomplete' ? 'Set the company’s state to work out the GST' : worked.message };
+      header = { placeOfSupply: null, taxable: sumOf(taxed).toFixed(2), ...none, roundOff: null, total: null, note: worked.note };
       lineAmounts = taxed.map((taxable) => ({ gstRate: null, gstRateSource: null, taxable, ...none, lineTotal: null }));
     } else {
       header = { ...frozenHeader(worked), note: null };
@@ -229,8 +207,8 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getPurchaseOrder>
     status: o.status as Status, total: o.total as Money | null, awaitingApproval: waiting.has(id), notes: o.notes, amounts: header,
     approvedTotal: o.approvedTotal as Money | null, closedReason: o.closeReason,
     // What has come in against each line: its posted receipts' received quantities, accepted and rejected (M4-02).
-    lines: lines.map((l, i) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, qty: l.qty, rate: l.rate, sku: labels.get(l.itemId)?.sku ?? '',
-      name: labels.get(l.itemId)?.name ?? '', unit: labels.get(l.itemId)?.unit ?? '', received: (got.get(l.id) ?? dec('0')).toFixed(3),
+    lines: lines.map((l, i) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, qty: l.qty, rate: l.rate, ...labelOf(labels.get(l.itemId)),
+      received: (got.get(l.id) ?? dec('0')).toFixed(3),
       amounts: lineAmounts[i] ?? { gstRate: null, gstRateSource: null, taxable: '0.00', ...none, lineTotal: null } })),
   };
 }
@@ -240,9 +218,8 @@ export async function addOrder(ctx: Ctx, input: In<typeof createPurchaseOrder>):
   checkDraftDate(input.businessDate);
   await buyingFrom(ctx, input.supplierId, { goods: true });
   await checkLines(ctx, input.lines);
-  const [row] = await purchasingTx(ctx).insert(purchaseOrders).values({ partyId: input.supplierId, businessDate: input.businessDate,
-    expectedBy: input.expectedBy, notes: input.notes }).returning({ id: purchaseOrders.id });
-  if (row === undefined) throw new Error('the purchase order was not stored');
+  const row = await insertOne(purchasingTx(ctx).insert(purchaseOrders).values({ partyId: input.supplierId, businessDate: input.businessDate,
+    expectedBy: input.expectedBy, notes: input.notes }).returning({ id: purchaseOrders.id }));
   await writeLines(ctx, row.id, input.lines, null);
   return { id: row.id };
 }
@@ -250,7 +227,7 @@ export async function addOrder(ctx: Ctx, input: In<typeof createPurchaseOrder>):
 /** PUT /purchasing/orders/:id (purchasing:write): a draft rewritten whole, or a placed PO's lines changed (ADR-008 §5). */
 export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updatePurchaseOrder>): Promise<Out<typeof updatePurchaseOrder>> {
   const o = await orderOf(ctx, id, 'purchasing:write', true);
-  if (o.status !== 'draft' && o.status !== 'placed') throw wrongStatus(o.status, 'changed');
+  if (o.status !== 'draft' && o.status !== 'placed') throw wrongStatus('purchase order', o.status, 'changed');
   checkDraftDate(input.businessDate);
   await checkLines(ctx, input.lines);
   if (o.status === 'draft') {
@@ -327,7 +304,7 @@ async function placedLines(ctx: Ctx, orderId: string, lines: readonly LineIn[], 
 /** DELETE /purchasing/orders/:id (purchasing:write): a draft thrown away, any request for its approval closed first. */
 export async function dropOrder(ctx: Ctx, { id }: In<typeof deletePurchaseOrder>): Promise<Out<typeof deletePurchaseOrder>> {
   const o = await orderOf(ctx, id, 'purchasing:write', true);
-  if (o.status !== 'draft') throw wrongStatus(o.status, 'deleted: cancel it instead');
+  if (o.status !== 'draft') throw wrongStatus('purchase order', o.status, 'deleted: cancel it instead');
   await withdrawPending(ctx, orderApproval, id);
   await purchasingTx(ctx).delete(purchaseOrders).where(eq(purchaseOrders.id, id));
   return {};
@@ -337,10 +314,10 @@ export async function dropOrder(ctx: Ctx, { id }: In<typeof deletePurchaseOrder>
 export async function placeOrder(ctx: Ctx, { id }: In<typeof placePurchaseOrder>): Promise<Out<typeof placePurchaseOrder>> {
   // ADR-006 §1: the period first, so read the draft's date unlocked, hold the period, then lock the PO and look again.
   const seen = await orderOf(ctx, id, 'purchasing:write');
-  if (seen.status !== 'draft') throw wrongStatus(seen.status, 'placed');
+  if (seen.status !== 'draft') throw wrongStatus('purchase order', seen.status, 'placed');
   await holdPeriod(ctx, seen.businessDate);
   const o = await orderOf(ctx, id, 'purchasing:write', true);
-  if (o.status !== 'draft') throw wrongStatus(o.status, 'placed');
+  if (o.status !== 'draft') throw wrongStatus('purchase order', o.status, 'placed');
   const supplier = await buyingFrom(ctx, o.partyId, { goods: true });
   const lines = await linesOf(ctx, id);
   await checkLines(ctx, lines);
@@ -355,7 +332,7 @@ export async function placeOrder(ctx: Ctx, { id }: In<typeof placePurchaseOrder>
 /** POST /purchasing/orders/:id/close (purchasing:write): a placed PO closed short, with the reason. */
 export async function closeOrder(ctx: Ctx, { id, reason }: In<typeof closePurchaseOrder>): Promise<Out<typeof closePurchaseOrder>> {
   const o = await orderOf(ctx, id, 'purchasing:write', true);
-  if (o.status !== 'placed') throw wrongStatus(o.status, 'closed');
+  if (o.status !== 'placed') throw wrongStatus('purchase order', o.status, 'closed');
   await purchasingTx(ctx).update(purchaseOrders).set({ status: 'closed', closeReason: reason }).where(eq(purchaseOrders.id, id));
   return {};
 }
@@ -363,7 +340,7 @@ export async function closeOrder(ctx: Ctx, { id, reason }: In<typeof closePurcha
 /** POST /purchasing/orders/:id/cancel (purchasing:write): a draft or placed PO cancelled, while nothing has come in. */
 export async function cancelOrder(ctx: Ctx, { id, reason }: In<typeof cancelPurchaseOrder>): Promise<Out<typeof cancelPurchaseOrder>> {
   const o = await orderOf(ctx, id, 'purchasing:write', true);
-  if (o.status !== 'draft' && o.status !== 'placed') throw wrongStatus(o.status, 'cancelled');
+  if (o.status !== 'draft' && o.status !== 'placed') throw wrongStatus('purchase order', o.status, 'cancelled');
   // Cancelled only while nothing has come in against it (M4-02): once goods have, it's closed short instead.
   const got = await receivedOf(ctx, (await linesOf(ctx, id)).map((l) => l.id), { drafts: false });
   if ([...got.values()].some((q) => q.gt(0))) {

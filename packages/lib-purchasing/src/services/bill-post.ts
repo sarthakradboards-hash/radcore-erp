@@ -11,32 +11,29 @@
 //     for what's gone (ADR-006 §4); a billed reject's onto its rejects place
 import { purchaseBillLines, purchaseBills, purchasingTx } from '@radcore/db/purchasing';
 import { getPartyById, holdParty, holdPeriod, reverseTds, JOURNAL_SERIES, lockPeriod, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
-import { dec, indiaDate, roundMoney, roundQty, type Decimal } from '@radcore/lib-common';
-import { AppError, holdSeries, nextNumber, principalId, requestApproval, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
+import { dec, roundMoney, roundQty, type Decimal, type In, type Out } from '@radcore/lib-common';
+import { AppError, holdSeries, nextNumber, principalId, requestApproval, today, wrongStatus, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
 import { creditFrom, inputCredit, supplierKind } from '@radcore/lib-gst';
 import { holdStock, jobWorkLinesFor, postStock, quantitiesAt, revaluesOf, sellableOnHand, type StockRevalue } from '@radcore/lib-stock';
-import { asc, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { cancelPurchaseBill, postPurchaseBill } from '../contract.ts';
 import {
-  amountsOf, BILL_SERIES, checkStated, BILL_TOLERANCE, billOf, checkDraft, holdOrders, inputOf, overPoRate, wrongStatus, type In, type Out, type Row,
+  amountsOf, BILL_SERIES, BILL_TOLERANCE, billOf, chargesPast, checkDraft, checkStated, heads, holdOrders, inputOf, linesOf, overPoRate, pastTolerance,
+  type Row,
 } from './bill-checks.ts';
 import { accrued, jobWorkAccruals, type Accrual } from './bill-job-work.ts';
 import { billedQty } from './billed.ts';
 import { receiptLinesFor } from './receipt-lines.ts';
 import { billDebited, returnedOf } from './received.ts';
 import { billTds } from './bill-tds.ts';
+import { minOf, signed, zero } from './shared.ts';
 import { buyingFrom } from './suppliers.ts';
 
 type Line = typeof purchaseBillLines.$inferSelect;
 type ReceiptLine = Awaited<ReturnType<typeof receiptLinesFor>>[number];
 const SOURCE = 'purchase_bills';
 const refuse = (code: string, message: string, path: (string | number)[]) => new AppError(code, message, [{ path, code, message }]);
-const zero = () => dec('0');
-const heads = (a: { cgst: string; sgst: string; igst: string }) => dec(a.cgst).plus(dec(a.sgst)).plus(dec(a.igst));
-const minOf = (a: Decimal, b: Decimal) => (a.lt(b) ? a : b);
 
-const linesOf = (ctx: Ctx, id: string) => purchasingTx(ctx).select().from(purchaseBillLines).where(eq(purchaseBillLines.billId, id))
-  .orderBy(asc(purchaseBillLines.lineNo));
 const receiptIdsOf = (lines: readonly Line[]) => lines.flatMap((l) => (l.receiptLineId === null ? [] : [l.receiptLineId]));
 
 /** §12's step 2 for a bill: its POs FOR SHARE, then its goods receipts, then its job-work receipts, each in id order,
@@ -54,7 +51,7 @@ type Judged = Awaited<ReturnType<typeof judge>>;
  * receipt line (posted, dated on or before the bill, not billed past what came in), the tax and the stated total, and
  * whether a line or the charges are past the tolerance. */
 async function judge(ctx: Ctx, b: Row, lines: readonly Line[], receipts: readonly ReceiptLine[]) {
-  if (b.status !== 'draft') throw wrongStatus(b.status, 'posted');
+  if (b.status !== 'draft') throw wrongStatus('bill', b.status, 'posted');
   const { po, made, blocked } = await checkDraft(ctx, inputOf(b, lines));
   // A bill of charges only (a transporter's, say) has no goods to spread them over: each posts to its category's account
   // (ADR-009 §2), so each names one.
@@ -107,13 +104,9 @@ async function judge(ctx: Ctx, b: Row, lines: readonly Line[], receipts: readonl
     if (l.kind === 'charge') return false;
     // A job worker's charge against its receipt's charge rate, as goods against their PO's (the architect on RAD-142).
     const against = l.kind === 'job_work' ? made.get(l.jobWorkReceiptLineId ?? '')?.chargeRate : po.get(l.poLineId ?? '')?.rate;
-    const over = overPoRate(l.rate ?? '0', against ?? '0');
-    return over === null || dec(over).gt(tolerance);
+    return pastTolerance(overPoRate(l.rate ?? '0', against ?? '0'), tolerance);
   });
-  const taxableOf = (kind: string) => lines.reduce((s, l, i) => (l.kind === kind ? s.plus(dec(amounts.lines[i]?.taxable ?? '0')) : s), zero());
-  const [goods, charges] = [taxableOf('goods').plus(taxableOf('job_work')), taxableOf('charge')];
-  // A charge's share of the goods (ADR-008 §7); a bill of charges only has no goods to share, so none is past it.
-  const chargesOver = !service && !charges.isZero() && (goods.isZero() || charges.times(100).div(goods).gt(tolerance));
+  const chargesOver = chargesPast(lines, (i) => amounts.lines[i]?.taxable ?? '0', tolerance);
   // Each line's input credit by ADR-009 §2: the supplier's kind against gst.credit_from, and its heads against its state.
   // The GSTIN as printed is the party's (checkDraft); a charge's category may block its credit. A reverse-charge line's
   // credit is on the tax we owe, its supplier's kind passed over (ADR-010 §4): a blocked one still owes it, claiming none.
@@ -214,8 +207,6 @@ async function commit(ctx: Ctx, b: Row, lines: readonly Line[], j: Judged): Prom
   }
   const moved = revalues.length === 0 ? [] : await postStock(ctx, { sourceTable: SOURCE, sourceId: b.id, businessDate: b.businessDate, revalues });
   const t = j.amounts.totals;
-  const signed = (account: JournalLine['account'], v: Decimal, more: Partial<JournalLine> = {}): JournalLine[] =>
-    (v.isZero() ? [] : [{ account, ...more, ...(v.gt(0) ? { debit: roundMoney(v) } : { credit: roundMoney(v.abs()) }) }]);
   const entryLines: JournalLine[] = [
     ...signed({ system: 'grni' }, j.accruals.reduce((s, a) => (a.jobWork ? s : s.plus(a.value)), zero())),
     ...signed({ system: 'jw_accrued' }, j.accruals.reduce((s, a) => (a.jobWork ? s.plus(a.value) : s), zero())),
@@ -296,14 +287,13 @@ export const billApproval: ApprovalSpec<Version> = {
     await commit(ctx, b, lines, await judge(ctx, b, lines, receipts));
   },
   // A refused one stays a draft: its poster puts it right with the supplier, or lets it be.
-  async rejected() {},
 };
 
 /** POST /purchasing/bills/:id/post (bills:write): posted at once within the tolerance, else by asking for approval. */
 export async function postBillNow(ctx: Ctx, { id }: In<typeof postPurchaseBill>): Promise<Out<typeof postPurchaseBill>> {
   // §12: the period first, so the draft is read unlocked to learn its date and sources, then they and it are locked.
   const seen = await billOf(ctx, id, 'bills:write');
-  if (seen.status !== 'draft') throw wrongStatus(seen.status, 'posted');
+  if (seen.status !== 'draft') throw wrongStatus('bill', seen.status, 'posted');
   await holdPeriod(ctx, seen.businessDate);
   await holdSources(ctx, await linesOf(ctx, id));
   const b = await billOf(ctx, id, 'bills:write', true);
@@ -361,8 +351,6 @@ async function undoDifference<T>(ctx: Ctx, b: Row, lines: readonly Line[], busin
   };
   for (const r of original) at(r.itemId, r.locationId, dec(r.value));
   for (const m of moved) at(m.itemId, m.locationId, dec(m.value));
-  const signed = (account: JournalLine['account'], v: Decimal, more: Partial<JournalLine> = {}): JournalLine[] =>
-    (v.isZero() ? [] : [{ account, ...more, ...(v.gt(0) ? { debit: roundMoney(v) } : { credit: roundMoney(v.abs()) }) }]);
   const entryLines = [...[...net.values()].flatMap((p) => signed({ system: 'stock' }, p.value, { itemId: p.itemId, locationId: p.locationId })),
     ...signed({ system: 'cogs' }, cogs.negated())];
   if (entryLines.length > 0) {
@@ -378,8 +366,8 @@ export async function cancelBillNow(ctx: Ctx, { id, businessDate, reason }: In<t
   await holdPeriod(ctx, businessDate);
   await holdSources(ctx, await linesOf(ctx, (await billOf(ctx, id, 'bills:write')).id));
   const b = await billOf(ctx, id, 'bills:write', true);
-  if (b.status !== 'posted') throw wrongStatus(b.status, 'cancelled');
-  if (businessDate > indiaDate(new Date())) throw refuse('date_in_future', 'A cancellation can’t be dated after today', ['businessDate']);
+  if (b.status !== 'posted') throw wrongStatus('bill', b.status, 'cancelled');
+  if (businessDate > today()) throw refuse('date_in_future', 'A cancellation can’t be dated after today', ['businessDate']);
   if (businessDate < b.businessDate) throw refuse('date_before_source', `The bill is dated ${b.businessDate}`, ['businessDate']);
   // A bill a posted supplier return debits stays: its debit note mirrors it (RAD-140). Cancel the return first.
   if (await billDebited(ctx, id)) throw new AppError('bill_returned', 'A supplier return’s debit note is against this bill: cancel that return first');

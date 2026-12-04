@@ -6,25 +6,25 @@
 // Its own number names a batch (ADR-006 §4a), so it draws it before posting: period → PO → receipt → stock → the JV
 // and GRN turns → its number → its batches → the posting (the architect on RAD-141, ADR-008 §12). Cancelling mirrors it.
 import { after, goodsReceiptLines, goodsReceipts, purchaseOrderLines, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
-import { getPartyById, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
-import { dec, indiaDate, roundMoney, type Money, type Quantity } from '@radcore/lib-common';
+import { holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
+import { dec, roundMoney, type In, type Money, type Out, type Quantity } from '@radcore/lib-common';
 import {
-  AppError, decodeCursor, defineSeries, encodeCursor, holdSeries, listScope, momentKey, nextNumber, principalId, type Ctx,
+  AppError, cursorOf, DATED_PAGE_KEY, defineSeries, holdSeries, insertOne, listScope, nextNumber, pageRows, principalId, rowOf, today, wrongStatus,
+  type Ctx,
 } from '@radcore/lib-platform';
 import {
   batchKey, checkPlace, checkQuantity, holdStock, itemFlags, itemLabels, movementBatches, placeNames, postStock, reverseStock, serialKey, unitOwners,
   type StockIn,
 } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import { z } from 'zod';
 import type {
   cancelGoodsReceipt, createGoodsReceipt, deleteGoodsReceipt, getGoodsReceipt, listGoodsReceipts, postGoodsReceipt, updateGoodsReceipt,
 } from '../contract.ts';
 import { billedQty } from './billed.ts';
 import { receivedOf, returnedOf, settleOrder } from './received.ts';
+import { at, labelOf, pageKey, sumOf } from './shared.ts';
+import { supplierNames } from './suppliers.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Row = typeof goodsReceipts.$inferSelect;
 type Arrival = Omit<In<typeof createGoodsReceipt>, 'orderId'>;
 type QcLine = In<typeof postGoodsReceipt>['lines'][number];
@@ -32,17 +32,13 @@ type QcLine = In<typeof postGoodsReceipt>['lines'][number];
 /** The receipt series (ADR-008 §3): GRN/YY-YY/NNNNN, drawn as it posts, and the batch of goods that name none. */
 export const RECEIPT_SERIES = defineSeries('purchasing.receipt', 'GRN', { digits: 5, label: 'Goods receipts' });
 
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
 const SOURCE = 'goods_receipts';
-const today = (): string => indiaDate(new Date());
 const refuse = (code: string, message: string, path: (string | number)[]) => new AppError(code, message, [{ path, code, message }]);
-const wrongStatus = (status: string, what: string) => new AppError('wrong_status', `This receipt is ${status}, so it can’t be ${what}`);
 
 /** The receipt within the principal's scope for `key`, by its maker (ADR-008 §13), else not_found; locked to change it. */
 async function receiptOf(ctx: Ctx, id: string, key: string, forUpdate = false): Promise<Row> {
-  const q = purchasingTx(ctx).select().from(goodsReceipts).where(eq(goodsReceipts.id, id)).limit(1);
-  const [row] = forUpdate ? await q.for('update') : await q;
-  if (row === undefined) throw new AppError('not_found', 'There is no such goods receipt');
+  const row = await rowOf(purchasingTx(ctx).select().from(goodsReceipts).where(eq(goodsReceipts.id, id)).limit(1), forUpdate,
+    'There is no such goods receipt');
   ctx.see(key, { owner: row.createdBy });
   return row;
 }
@@ -76,9 +72,7 @@ async function checkArrival(ctx: Ctx, a: Arrival, { order, lines }: Order, o: { 
     const ordered = lines.get(l.orderLineId);
     if (ordered === undefined) throw refuse('unknown_order_line', 'That line isn’t on this purchase order', ['lines', n, 'orderLineId']);
     if (!dec(l.received).gt(0)) throw refuse('qty_not_positive', 'Enter how many came', ['lines', n, 'received']);
-    await checkQuantity(ctx, ordered.itemId, l.received).catch((e: unknown) => {
-      throw e instanceof AppError ? refuse(e.code, e.message, ['lines', n, 'received']) : e;
-    });
+    await checkQuantity(ctx, ordered.itemId, l.received).catch(at(['lines', n, 'received']));
     asked.set(l.orderLineId, (asked.get(l.orderLineId) ?? dec('0')).plus(dec(l.received)));
   }
   const got = await receivedOf(ctx, [...asked.keys()], { drafts: !o.posting, ...(o.except === undefined ? {} : { except: o.except }) });
@@ -102,9 +96,8 @@ const header = (a: Arrival) => ({ businessDate: a.businessDate, locationId: a.lo
 export async function addReceipt(ctx: Ctx, input: In<typeof createGoodsReceipt>): Promise<Out<typeof createGoodsReceipt>> {
   const order = await orderFor(ctx, input.orderId);
   await checkArrival(ctx, input, order, { posting: false });
-  const [row] = await purchasingTx(ctx).insert(goodsReceipts).values({ orderId: input.orderId, partyId: order.order.partyId, ...header(input) })
-    .returning({ id: goodsReceipts.id });
-  if (row === undefined) throw new Error('the goods receipt was not stored');
+  const row = await insertOne(purchasingTx(ctx).insert(goodsReceipts).values({ orderId: input.orderId, partyId: order.order.partyId,
+    ...header(input) }).returning({ id: goodsReceipts.id }));
   await writeLines(ctx, row.id, input, order.lines);
   return { id: row.id };
 }
@@ -112,7 +105,7 @@ export async function addReceipt(ctx: Ctx, input: In<typeof createGoodsReceipt>)
 /** PUT /purchasing/receipts/:id (inward:write): a draft's arrival rewritten whole. */
 export async function changeReceipt(ctx: Ctx, { id, ...input }: In<typeof updateGoodsReceipt>): Promise<Out<typeof updateGoodsReceipt>> {
   const r = await receiptOf(ctx, id, 'inward:write', true);
-  if (r.status !== 'draft') throw wrongStatus(r.status, 'changed');
+  if (r.status !== 'draft') throw wrongStatus('receipt', r.status, 'changed');
   const order = await orderFor(ctx, r.orderId);
   await checkArrival(ctx, input, order, { except: id, posting: false });
   const tx = purchasingTx(ctx);
@@ -125,7 +118,7 @@ export async function changeReceipt(ctx: Ctx, { id, ...input }: In<typeof update
 /** DELETE /purchasing/receipts/:id (inward:write): a draft thrown away. */
 export async function dropReceipt(ctx: Ctx, { id }: In<typeof deleteGoodsReceipt>): Promise<Out<typeof deleteGoodsReceipt>> {
   const r = await receiptOf(ctx, id, 'inward:write', true);
-  if (r.status !== 'draft') throw wrongStatus(r.status, 'deleted: cancel it instead');
+  if (r.status !== 'draft') throw wrongStatus('receipt', r.status, 'deleted: cancel it instead');
   await purchasingTx(ctx).delete(goodsReceipts).where(eq(goodsReceipts.id, id));
   return {};
 }
@@ -135,7 +128,6 @@ const linesOf = (ctx: Ctx, id: string) => purchasingTx(ctx).select().from(goodsR
 type Line = Awaited<ReturnType<typeof linesOf>>[number];
 type Split = { line: Line; qc: QcLine; accepted: Quantity; rejected: Quantity };
 
-const sumOf = (xs: readonly string[]) => xs.reduce((s, x) => s.plus(dec(x)), dec('0'));
 const sameBatch = (a: string | null, b: string | null) => (a === null || b === null ? a === b : batchKey(a) === batchKey(b));
 
 /**
@@ -165,9 +157,7 @@ async function checkQc(ctx: Ctx, lines: readonly Line[], qc: readonly QcLine[]):
     }
     for (const [b, batch] of q.batches.entries()) {
       for (const part of ['accepted', 'rejected'] as const) {
-        await checkQuantity(ctx, line.itemId, batch[part]).catch((e: unknown) => {
-          throw e instanceof AppError ? refuse(e.code, e.message, ['lines', n, 'batches', b, part]) : e;
-        });
+        await checkQuantity(ctx, line.itemId, batch[part]).catch(at(['lines', n, 'batches', b, part]));
       }
     }
     if (rejected.gt(0) && q.rejectReason === null) throw refuse('reject_reason_required', 'Say why it was rejected', ['lines', n, 'rejectReason']);
@@ -224,11 +214,11 @@ function partIn(s: Split, rejected: boolean, at: { locationId: string; rate: str
 export async function postReceipt(ctx: Ctx, { id, lines: qc }: In<typeof postGoodsReceipt>): Promise<Out<typeof postGoodsReceipt>> {
   // §12: the period first, so read the draft unlocked to learn its date and PO, then lock the PO, then the receipt.
   const seen = await receiptOf(ctx, id, 'inward:qc');
-  if (seen.status !== 'draft') throw wrongStatus(seen.status, 'posted');
+  if (seen.status !== 'draft') throw wrongStatus('receipt', seen.status, 'posted');
   await holdPeriod(ctx, seen.businessDate);
   const order = await orderFor(ctx, seen.orderId, true);
   const r = await receiptOf(ctx, id, 'inward:qc', true);
-  if (r.status !== 'draft') throw wrongStatus(r.status, 'posted');
+  if (r.status !== 'draft') throw wrongStatus('receipt', r.status, 'posted');
   const lines = await linesOf(ctx, id);
   await checkArrival(ctx, { ...r, lines: lines.map((l) => ({ orderLineId: l.orderLineId, received: l.received as Quantity })) }, order,
     { except: id, posting: true });
@@ -276,7 +266,7 @@ export async function cancelReceiptNow(ctx: Ctx, { id, businessDate, reason }: I
   const seen = await receiptOf(ctx, id, 'inward:qc');
   const order = await orderFor(ctx, seen.orderId, true);
   const r = await receiptOf(ctx, id, 'inward:qc', true);
-  if (r.status !== 'posted') throw wrongStatus(r.status, 'cancelled');
+  if (r.status !== 'posted') throw wrongStatus('receipt', r.status, 'cancelled');
   if (businessDate > today()) throw refuse('date_in_future', 'A cancellation can’t be dated after today', ['businessDate']);
   if (businessDate < r.businessDate) throw refuse('date_before_source', `The receipt is dated ${r.businessDate}`, ['businessDate']);
   // A receipt any of it was billed on (RAD-138) or sent back on a posted return (RAD-140) stays: cancel those first.
@@ -307,11 +297,10 @@ const headerCols = { id: goodsReceipts.id, number: goodsReceipts.number, orderId
 type HeaderRow = { id: string; number: string | null; orderId: string; orderNumber: string | null; supplierId: string; businessDate: string;
   status: string; locationId: string; rejectsLocationId: string; supplierRef: string | null; value: string | null };
 
-// Names for a page of receipts. shortcut: one read per distinct supplier on the page, as the PO list does (orders.ts).
+// Names for a page of receipts.
 async function named(ctx: Ctx, rows: readonly HeaderRow[]) {
   const places = await placeNames(ctx, rows.flatMap((r) => [r.locationId, r.rejectsLocationId]));
-  const suppliers = new Map<string, string>();
-  for (const id of new Set(rows.map((r) => r.supplierId))) suppliers.set(id, (await getPartyById(ctx, { id })).name);
+  const suppliers = await supplierNames(ctx, rows.map((r) => r.supplierId));
   return rows.map((r) => ({ id: r.id, number: r.number, orderId: r.orderId, orderNumber: r.orderNumber, supplierId: r.supplierId,
     supplierName: suppliers.get(r.supplierId) ?? '', businessDate: r.businessDate, status: r.status as 'draft' | 'posted' | 'cancelled',
     locationId: r.locationId, locationName: places.get(r.locationId) ?? '', rejectsLocationId: r.rejectsLocationId,
@@ -320,7 +309,7 @@ async function named(ctx: Ctx, rows: readonly HeaderRow[]) {
 
 /** GET /purchasing/receipts (purchasing:read): newest first, a page at a time, the principal's own at `own` scope. */
 export async function listReceiptsPage(ctx: Ctx, input: In<typeof listGoodsReceipts>): Promise<Out<typeof listGoodsReceipts>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(DATED_PAGE_KEY, input.after);
   const f = input.filter;
   const rows = await purchasingTx(ctx).select(headerCols).from(goodsReceipts).innerJoin(purchaseOrders, eq(purchaseOrders.id, goodsReceipts.orderId))
     .where(and(
@@ -330,10 +319,8 @@ export async function listReceiptsPage(ctx: Ctx, input: In<typeof listGoodsRecei
       listScope(ctx, 'purchasing:read', goodsReceipts.createdBy),
       after([goodsReceipts.businessDate, goodsReceipts.createdAt, goodsReceipts.id], key && [key.date, key.at, key.id], 'desc'),
     )).orderBy(desc(goodsReceipts.businessDate), desc(goodsReceipts.createdAt), desc(goodsReceipts.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
-  return { items: await named(ctx, page), next: rows.length > input.limit && last !== undefined
-    ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null };
+  const { page, next } = pageRows(rows, input.limit, pageKey);
+  return { items: await named(ctx, page), next };
 }
 
 type Qc = { batches: QcLine['batches']; serials: QcLine['serials'] };
@@ -369,8 +356,8 @@ export async function getReceiptById(ctx: Ctx, { id }: In<typeof getGoodsReceipt
     const qc = l.qc as Qc | null;
     // A posted line's batches and serials as the inspector named them, the receipt's number for those named none.
     const batchNo = (b: string | null) => b ?? r.number ?? '';
-    return { id: l.id, lineNo: l.lineNo, orderLineId: l.orderLineId, itemId: l.itemId, sku: labels.get(l.itemId)?.sku ?? '',
-      name: labels.get(l.itemId)?.name ?? '', unit: labels.get(l.itemId)?.unit ?? '', rate: l.rate ?? ordered.get(l.orderLineId)?.rate ?? '0',
+    return { id: l.id, lineNo: l.lineNo, orderLineId: l.orderLineId, itemId: l.itemId, ...labelOf(labels.get(l.itemId)),
+      rate: l.rate ?? ordered.get(l.orderLineId)?.rate ?? '0',
       ordered: ordered.get(l.orderLineId)?.qty ?? '0', received: l.received, accepted: l.accepted, rejected: l.rejected,
       acceptedValue: l.acceptedValue as Money | null, rejectedValue: l.rejectedValue as Money | null, rejectReason: l.rejectReason,
       batches: batchesOf(l),
