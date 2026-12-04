@@ -1,9 +1,5 @@
-// Structured logs (RC-077): pino's JSON lines with a level, a time, the service and, inside a request or a job, its
-// request id. Every message is scrubbed and every field goes through safeFields, so no line carries personal data,
-// a token or a failed query's values (RC-007). The process writes to stdout; the host ships it (ADR-004).
-// Log ids, never domain values: neither the key nor the value's shape gives away a personal value under a neutral key,
-// such as `{ customer: 'Asha Rao' }`, so the scrubbing can't catch it. The route handler and every service log only
-// ids: the request id, the route, a record's id (RAD-26).
+// Structured logs (RC-077): pino JSON lines to stdout (ADR-004). Every message is scrubbed and every field goes
+// through safeFields (RC-007). Log ids, never domain values: `{ customer: 'Asha Rao' }` can't be caught (RAD-26).
 import { pino, type DestinationStream, type Level } from 'pino';
 import { safeFields } from './fields.ts';
 import { scrubText } from './scrub.ts';
@@ -22,7 +18,6 @@ export interface Log {
 }
 
 export type LogOptions = {
-  /** LOG_LEVEL from settings (ADR-004). */
   level: Level | 'silent';
   /** "api" or "worker". */
   service: string;
@@ -30,9 +25,7 @@ export type LogOptions = {
   destination?: DestinationStream;
 };
 
-type Pino = pino.Logger;
-
-function wrap(p: Pino): Log {
+function wrap(p: pino.Logger): Log {
   return {
     debug: (m, f) => p.debug(f ?? {}, scrubText(m)),
     info: (m, f) => p.info(f ?? {}, scrubText(m)),
@@ -48,8 +41,6 @@ export function createLog(o: LogOptions): Log {
     level: o.level,
     base: { service: o.service },
     timestamp: pino.stdTimeFunctions.isoTime,
-    // A line's fields are walked whole: errors described, sensitive keys redacted, every string scrubbed, at any
-    // depth and in arrays (fields.ts).
     formatters: { log: safeFields },
   };
   return wrap(o.destination ? pino(options, o.destination) : pino(options));

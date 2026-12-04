@@ -1,7 +1,6 @@
-// Blocks to a PDF (RAD-120): the one file that imports @react-pdf/renderer, run only inside the print pool's threads
-// (pool.ts), never on the api's event loop. Fonts come from the bundled Noto Sans files as bytes, and images are bytes,
-// so the library never fetches anything (ADR-003 §7). Noto Sans's `latin` file has the letters and its `latin-ext`
-// file has ₹ (U+20B9), which the PDF standard fonts lack; every text falls back from one to the other.
+// Blocks to a PDF (RAD-120): the one file that imports @react-pdf/renderer, run only in the print pool's threads.
+// Fonts and images are bytes, so the library never fetches (ADR-003 §7). Noto Sans `latin-ext` has ₹, which the
+// PDF standard fonts lack; every text falls back from `latin` to it.
 import { readFileSync } from 'node:fs';
 import { Document, Font, Image, Page, renderToBuffer, Text, View } from '@react-pdf/renderer';
 import QRCode from 'qrcode';
@@ -26,8 +25,7 @@ export class TooLarge extends Error {
 const LINE = 1.35;
 const GAP = 4;
 /**
- * How tall these blocks run on `paper`, in points, margins aside: lines of text by the width they wrap at, the
- * images and the gaps.
+ * How tall these blocks run on `paper`, in points, margins aside.
  * shortcut: an estimate from character counts, since react-pdf has no auto height and lays out slowly (about 47 A4
  * pages of rows take it past 10 s here). Measure the laid-out page instead if the roll's few spare millimetres or a
  * near-50-page refusal are ever a nuisance.
@@ -115,9 +113,8 @@ export async function renderBlocks(blocks: readonly PrintBlock[], paper: Paper, 
   // Each QR code drawn into a PNG here, in the print thread (the architect on RAD-161: qrcode's PNG, as bytes).
   const drawn = await Promise.all(blocks.map(async (b): Promise<Drawn> => (b.kind !== 'qr' ? b
     : { kind: 'image', width: b.width, png: await QRCode.toBuffer(b.text, { type: 'png', errorCorrectionLevel: 'M' }) })));
-  const size = p.height === null ? [p.width, thermalHeight(blocks)] : [p.width, p.height];
   const doc = h(Document, { title, author: '', creator: 'RadCore', producer: 'RadCore', creationDate: new Date(0), modificationDate: new Date(0) },
-    h(Page, { size: { width: size[0] ?? p.width, height: size[1] ?? p.width }, style: { padding: p.margin, fontFamily: FONTS,
+    h(Page, { size: { width: p.width, height: p.height ?? thermalHeight(blocks) }, style: { padding: p.margin, fontFamily: FONTS,
       fontSize: p.fontSize, lineHeight: LINE } }, drawn.map((b, i) => blockOf(b, paper, i))));
   const pdf = await renderToBuffer(doc);
   if (pagesOf(pdf) > PRINT_LIMITS.pages) throw new TooLarge(`more than ${PRINT_LIMITS.pages} pages`);

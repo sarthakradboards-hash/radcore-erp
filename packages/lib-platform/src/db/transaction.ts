@@ -15,14 +15,12 @@ export const SAMPLE_DATA_MARKER: StoredSetting<unknown> = { key: 'platform.sampl
 const NO_WORKER = 'This runs in the background, and the test copy has no background worker: imports, exports, file uploads, bank '
   + 'statements and emails work on the full system only';
 
-/**
- * Runs `fn` with a Ctx in one transaction of the contract's kind, as `principal`. The settings are read once, first,
- * in the same transaction, so the whole request sees one version of them (RAD-48).
- */
 // A process built without a file store (a test, the relay) gets a ctx.files that says so, rather than no member.
 const noStore = (): Promise<never> => Promise.reject(new Error('this process has no file store (RAD-43)'));
 const NO_FILES: Files = Object.freeze({ presignUpload: noStore, downloadUrl: noStore, viewUrl: noStore });
 
+/** Runs `fn` with a Ctx in one transaction, as `principal`. Settings are read first, in it, so the request sees one
+ * version of them (RAD-48). */
 export function runInTransaction<R>(db: Database, spec: TxSpec, principal: Principal, requestId: string,
   fn: (ctx: Ctx) => Promise<R>, store?: Files): Promise<R> {
   // Each process builds its store once from config.s3 (the api and worker mains) and passes it here (ADR-001 §8).

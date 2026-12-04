@@ -1,6 +1,5 @@
-// A printout's route (RAD-120): its `before` step reads the document at the printer's scope, in a short read of its
-// own, then renders it on the print pool, holding no transaction while it waits (ADR-001 §8). The service answers the
-// bytes; the handler sends them as application/pdf and logs the look at the document (the contract's `print`).
+// A printout's route (RAD-120): `before` reads the document in a short read of its own, then renders it on the print
+// pool holding no transaction (ADR-001 §8); the handler sends application/pdf and logs the looks.
 import type { Look } from '@radcore/lib-common';
 import type { printContract } from '../contract/print.ts';
 import { defineRoute, type Route } from '../route.ts';

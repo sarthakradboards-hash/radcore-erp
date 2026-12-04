@@ -1,5 +1,4 @@
-// The database pool and the job queue (ADR-002 L4's one place for the driver and pg-boss) and the health ping.
-// RAD-28 builds the pool; RAD-26 builds the Drizzle client on it. RAD-44 builds the queue.
+// The database pool, the job queue and the health ping (ADR-002 L4's one place for the driver and pg-boss).
 import { createHmac } from 'node:crypto';
 import { SCHEMA, type Database as Drizzle } from '@radcore/db/schema';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -17,11 +16,8 @@ export type JobQueue = PgBoss;
 /** pg-boss's own tables live in this schema, created by an owner migration (ADR-002 §4), never by the app. */
 const JOB_QUEUE_SCHEMA = 'pgboss';
 
-/**
- * The job queue on its own pool of 4 (ADR-004 §2's connection budget), with the same three timeouts. It never
- * creates or migrates its schema, and never rebuilds an index: the runtime login has no DDL and owns no index
- * (ADR-005, RAD-24). Rebuilding pg-boss's job indexes is an owner task.
- */
+/** The job queue on its own pool of 4 (ADR-004 §2), with the same three timeouts. It never migrates or reindexes:
+ * the runtime login has no DDL and owns no index (ADR-005, RAD-24). */
 export function createJobQueue(db: Database, log: Logger): JobQueue {
   const boss = new PgBoss({
     connectionString: db.url, max: 4, connectionTimeoutMillis: db.poolWaitMs, schema: JOB_QUEUE_SCHEMA,
@@ -53,20 +49,15 @@ export function createPool(db: Database, log: Logger): pg.Pool {
   return pool;
 }
 
-/**
- * The Drizzle client on the pool (RAD-26), with every module's tables and relations. Transactions open on it through
- * the runtime entry only. The schema argument is for tests with tables of their own.
- */
+/** The Drizzle client on the pool (RAD-26). The schema argument is for tests with tables of their own. */
 export function createDatabase(pool: pg.Pool, schema: Readonly<Record<string, unknown>> = SCHEMA): Drizzle {
   releaseWhenLost(pool);
   return drizzle({ client: pool, schema, casing: 'snake_case' });
 }
 
-// A checked-out connection that is lost (a database restart, a dropped network) is released here with its error, so
-// the pool drops it, and its holder's own later release does nothing. pg-pool listens for a connection's errors only
-// while it is idle, so without this the loss would be an unhandled 'error' event. And Drizzle 0.45.4 sends a
-// transaction's BEGIN before its try/finally (node-postgres/session.js), so a connection lost on BEGIN would never be
-// released, and the pool would lose that slot for good. Both were found by RAD-97's fault injection.
+// A lost checked-out connection is released here with its error, so the pool drops it and the holder's later release
+// does nothing. pg-pool listens only while a connection is idle (else an unhandled 'error'), and Drizzle 0.45.4 sends
+// BEGIN before its try/finally, so a connection lost on BEGIN would leak its slot (RAD-97's fault injection).
 function releaseWhenLost(pool: pg.Pool): void {
   const lost = new WeakMap<pg.PoolClient, (err: Error) => void>();
   pool.on('acquire', (client) => {
@@ -85,10 +76,8 @@ function releaseWhenLost(pool: pg.Pool): void {
   });
 }
 
-/**
- * Proves the database answers: opens a new connection (TLS, authentication, startup) and closes it. A pooled idle
- * connection could look alive after the database went away, so the ping never borrows one. No SQL is sent (L2, L3).
- */
+/** Opens and closes a new connection, never a pooled one, which could look alive after the database went away.
+ * No SQL is sent (L2, L3). */
 export async function ping(db: Database): Promise<void> {
   const client = new pg.Client(connection(db));
   // A failed connect emits 'error' as well as rejecting; the rejection is what the caller handles.
@@ -100,10 +89,8 @@ export async function ping(db: Database): Promise<void> {
   }
 }
 
-/**
- * The health check: one ping at a time, its result (success or failure) reused for `ttlMs` after it settles. A burst
- * of /health requests therefore opens at most one connection per `ttlMs`, whatever the request rate.
- */
+/** The health check: one ping at a time, its result reused for `ttlMs` after it settles, so at most one connection
+ * per `ttlMs`. */
 export function createHealthCheck(db: Database,
   { ttlMs = 1500, now = () => performance.now(), probe = ping }: { ttlMs?: number; now?: () => number;
     probe?: (db: Database) => Promise<void> } = {},
@@ -124,10 +111,8 @@ export function createHealthCheck(db: Database,
   };
 }
 
-/** One use of the shared store: a key prefix, how many points a key gets per window, and how long a key that used
- * them all is held. */
-/** `failOpen`: when the store can't answer, let the use through instead of refusing it (the alert repeat check, where
- * a lost alert is worse than a repeated one). Every limit on a request fails closed. */
+/** One use of the shared store. `failOpen` lets a use through when the store can't answer: only the alert repeat
+ * check, where a lost alert is worse than a repeated one; every limit on a request fails closed. */
 type LimitSpec = { prefix: string; points: number; windowSeconds: number; blockSeconds: number; failOpen?: boolean };
 
 /** Counts uses per key. Each answer is how many seconds the key must wait, 0 when it may go now. */
@@ -143,11 +128,9 @@ export type LimiterStore = { limiter(spec: LimitSpec): Limiter; end(): Promise<v
 const seconds = (ms: number) => Math.max(1, Math.ceil(ms / 1000));
 
 /**
- * The shared rate-limit store (ADR-003, RAD-32): rate-limiter-flexible on PostgreSQL, in `ratelimit.limits` (migration
- * 0007), on its own pool of 2 (ADR-004's connection budget). It fails closed: when the store can't be reached, every
- * answer is the whole block, so a limited action is refused. RAD-39 builds its per-IP limits on the same store.
- * Every key is stored as its HMAC-SHA256 under `keySecret` (RATE_LIMIT_KEY, RAD-73), so an email or IP address can't
- * be read back from the table by trying likely values. A new secret makes new keys, so rotating it resets the counts.
+ * The shared rate-limit store (ADR-003, RAD-32): `ratelimit.limits` on its own pool of 2 (ADR-004's budget), failing
+ * closed. Keys are stored as HMAC-SHA256 under RATE_LIMIT_KEY (RAD-73), so an email or IP can't be read back by
+ * guessing; rotating the secret resets the counts.
  */
 export function createLimiterStore(db: Database, log: Logger, keySecret: string): LimiterStore {
   const secret = Buffer.from(keySecret, 'base64');

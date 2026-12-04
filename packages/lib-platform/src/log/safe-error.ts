@@ -4,14 +4,8 @@
 // before any SQL and scrubbed; `detail`, `where`, the SQL and its params are never kept.
 import { scrubText } from './scrub.ts';
 
-export type ErrorDescription = {
-  name: string;
-  message: string;
-  code?: string;
-  table?: string;
-  column?: string;
-  constraint?: string;
-  routine?: string;
+const PG_FIELDS = ['code', 'table', 'column', 'constraint', 'routine'] as const;
+export type ErrorDescription = { name: string; message: string } & Partial<Record<(typeof PG_FIELDS)[number], string>> & {
   /** The stack's frames only: its first line repeats the message. */
   stack?: string;
 };
@@ -29,7 +23,6 @@ const UNQUOTED: [RegExp, string][] = [
   [/^Invalid currency code : [\s\S]*$/, 'Invalid currency code : …'],
 ];
 // Temporal's parse errors (Node 26) name what was wrong, never the text: log.test.ts holds them to that.
-const PG_FIELDS = ['code', 'table', 'column', 'constraint', 'routine'] as const;
 const field = (o: object, k: string): string | undefined => {
   const v: unknown = (o as Record<string, unknown>)[k];
   return typeof v === 'string' && v !== '' ? v : undefined;
