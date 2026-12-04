@@ -258,6 +258,7 @@ export const gst = {
   'gst.fil.err.already_filed': 'This return is already marked filed for that month.',
   'gst.fil.err.date_in_future': 'The filing date is after today.',
   'gst.fil.err.filed_before_month_end': 'A month’s return is filed after the month ends. Check the filing date.',
+  'gst.fil.err.filing_before_cut_over': 'This month is before the cut-over, so its return was filed from Vyapar. Mark only months from the cut-over on.',
   'gst.fil.err.cash_ledger_short': 'The GST cash ledger doesn’t hold enough under every head. Record the GST payments first.',
   'gst.fil.err.credit_time_barred': 'This month claims credit on supplier invoices past the time limit (30 November after their financial year). Reverse that credit in 4(B)(2), then try again.',
   'gst.fil.err.reclaim_exceeds_reversed': 'This month reclaims more credit than earlier filed months reversed. Reduce or remove the reclaim, then try again.',

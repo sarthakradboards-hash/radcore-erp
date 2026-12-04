@@ -10,7 +10,7 @@ export const HEADS = ['igst', 'cgst', 'sgst', 'cess'] as const;
 export const returnName = (r: Filing['return']) => t(`gst.fil.return.${r}`);
 
 const MARK_CODES = ['month_not_ended', 'filing_gap', 'filing_start_not_set', 'already_filed', 'date_in_future', 'filed_before_month_end',
-  'credit_time_barred', 'cash_ledger_short', 'reclaim_exceeds_reversed', 'period_locked', 'month_filed', 'year_not_open', 'account_inactive', 'series_full'] as const;
+  'filing_before_cut_over', 'credit_time_barred', 'cash_ledger_short', 'reclaim_exceeds_reversed', 'period_locked', 'month_filed', 'year_not_open', 'account_inactive', 'series_full'] as const;
 export const MARK_MESSAGES: Partial<Record<string, string>> = Object.fromEntries(MARK_CODES.map((c) => [c, t(`gst.fil.err.${c}`)]));
 // Asking to undo, and deciding it: the engine's own refusals (D-06) among them.
 const UNDO_CODES = ['filing_undone', 'not_latest_filing', 'credit_time_barred', 'cash_ledger_short', 'reclaim_exceeds_reversed', 'period_locked', 'month_filed', 'year_not_open',
