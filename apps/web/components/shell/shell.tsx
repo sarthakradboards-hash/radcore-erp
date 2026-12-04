@@ -1,31 +1,65 @@
 'use client';
-// The frame every signed-in screen lives in (M1-40): a skip link, a sticky header with the menu built from the
-// person's permissions (RC-151), who is signed in with Sign out (RAD-55), and the screen itself as <main>.
+// The frame every signed-in screen lives in (M1-40): a skip link, a left sidebar with the menu built from the person's
+// permissions (RC-151, RAD-176), a sticky top bar with the bell and who is signed in with Sign out (RAD-55), and the
+// screen itself as <main>.
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { t } from '../../lib/i18n/index.ts';
+import { t, type MessageKey } from '../../lib/i18n/index.ts';
 import { SignOutButton } from '../auth/sign-out.tsx';
 import { Menu } from '../ui/dialog/menu.tsx';
 import { Bell } from './bell.tsx';
 import { isCurrent, menuFor, NAV } from './nav.ts';
 import { useMe } from './session-provider.tsx';
 
+/** One line icon per menu entry, drawn on a 24-unit grid in the text colour; an entry with none shows its name alone. */
+const ICONS: Readonly<Partial<Record<MessageKey, string>>> = {
+  'nav.home': 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  'nav.sales': 'M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6',
+  'nav.crm': 'M12 8a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M3 20c0-3 3-5 6-5s6 2 6 5 M16 4a3 3 0 0 1 0 6 M18 15c2 1 3 3 3 5',
+  'nav.purchases': 'M3 6h11v10H3z M14 10h4l3 3v3h-7 M9 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M19 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0',
+  'nav.stock': 'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10',
+  'nav.accounts': 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z M5 17a3 3 0 0 1 3-3h11',
+  'nav.admin': 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+};
+
+function NavIcon({ label }: { label: MessageKey }) {
+  const d = ICONS[label];
+  if (d === undefined) return null;
+  return (
+    <svg className="shell-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20">
+      <path d={d} />
+    </svg>
+  );
+}
+
+/** Up to two letters of the person's name, for the round badge beside it; the name itself is what's announced. */
+const initials = (name: string): string =>
+  name.trim().split(/\s+/).slice(0, 2).map((w) => w.slice(0, 1).toUpperCase()).join('');
+
 export function Shell({ children }: { children: ReactNode }) {
   const me = useMe();
   const path = usePathname();
   const entries = menuFor(NAV, me.permissions);
   return (
-    <>
+    <div className="shell">
       <a className="skip-link" href="#main">{t('shell.skip')}</a>
-      <header className="shell-header">
-        {/* The same entries twice: a row of links, and at phone width one Menu button, so every entry is a tap away and
-            none scrolls out of sight (e2e on #232). CSS shows one; the other is display: none, so it isn't announced. */}
+      {/* The menu lives in the left sidebar (RAD-176). The same entries twice: the sidebar's list, and at phone width one
+          Menu button in its place, so every entry is a tap away (e2e on #232). CSS shows one; the other is display: none,
+          so it isn't announced. */}
+      <div className="shell-side">
+        {/* Named by its visible word, so speech users can say what they see (WCAG 2.5.3); the R badge is decoration. */}
+        <Link className="shell-brand" href="/">
+          <span className="shell-brand-mark" aria-hidden="true">R</span>
+          <span className="shell-brand-name">{t('shell.brand')}</span>
+        </Link>
         <nav aria-label={t('shell.menu')}>
           <ul className="shell-menu-list">
             {entries.map((item) => (
               <li key={item.href}>
-                <Link href={item.href} aria-current={isCurrent(item, path) ? 'page' : undefined}>{t(item.label)}</Link>
+                <Link href={item.href} aria-current={isCurrent(item, path) ? 'page' : undefined}>
+                  <NavIcon label={item.label} />{t(item.label)}
+                </Link>
               </li>
             ))}
           </ul>
@@ -34,13 +68,16 @@ export function Shell({ children }: { children: ReactNode }) {
               items={entries.map((item) => ({ label: t(item.label), href: item.href, current: isCurrent(item, path) }))} />
           </div>
         </nav>
+      </div>
+      <header className="shell-header">
         <div className="shell-user">
           <Bell />
+          <span className="shell-avatar" aria-hidden="true">{initials(me.user.displayName)}</span>
           <p className="shell-user-name">{t('shell.signedInAs', { name: me.user.displayName })}</p>
           <SignOutButton userId={me.user.id} />
         </div>
       </header>
       <main id="main" tabIndex={-1}>{children}</main>
-    </>
+    </div>
   );
 }

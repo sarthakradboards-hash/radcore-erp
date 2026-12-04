@@ -28,46 +28,65 @@ body {
  */
 body .offline-banner { top: env(safe-area-inset-top); }
 
-/* components/shell: the signed-in frame. The header's height is shared with scroll-padding, so a focused field or
-   a jumped-to heading is never hidden under it (WCAG 2.4.11). */
+/* components/shell: the signed-in frame (RAD-176). Wide, a sticky left sidebar holds the menu and the screen sits beside
+   it under a sticky top bar; at phone width the sidebar shrinks to the brand and one Menu button, on the same row as the
+   top bar. The top bar's height is shared with scroll-padding, so a focused field or a jumped-to heading is never hidden
+   under it (WCAG 2.4.11). */
 :root { --shell-header-h: 3.5rem; }
 html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-h) + var(--space-2)); }
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  grid-template-rows: var(--shell-header-h) 1fr;
+  grid-template-areas: "side top" "side main";
+  min-block-size: 100dvh;
+}
+.shell-side {
+  grid-area: side;
+  position: sticky;
+  top: env(safe-area-inset-top);
+  align-self: start;
+  block-size: 100dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-3);
+  background: var(--surface-raised);
+  border-inline-end: 1px solid var(--border-subtle);
+}
+.shell-brand { display: flex; align-items: center; gap: var(--space-3); min-block-size: var(--tap); padding: 0 var(--space-2);
+  color: var(--text); text-decoration: none; font-weight: 700; font-size: var(--text-lg); border-radius: var(--radius-md); }
+.shell-brand-mark { display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; border-radius: var(--radius-md);
+  background: var(--accent); color: var(--on-accent); font-size: var(--text-md); }
+.shell-menu-list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+/* Menu links are standalone targets, so they get the full tap size (WCAG 2.5.8, A-6). */
+.shell-side nav a { display: flex; align-items: center; gap: var(--space-3); min-block-size: var(--tap); padding: 0 var(--space-3);
+  border-radius: var(--radius-md); color: var(--text-muted); font-weight: 500; text-decoration: none; }
+.shell-side nav a:hover { background: var(--surface-selected); color: var(--text); }
+.shell-side nav a[aria-current="page"] { background: var(--surface-selected); color: var(--text); font-weight: 700; }
+.shell-icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .shell-header {
+  grid-area: top;
   position: sticky;
   top: env(safe-area-inset-top);
   z-index: 5;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--space-4);
   min-block-size: var(--shell-header-h);
-  padding: 0 var(--space-4);
-  background: var(--surface-raised);
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 0 var(--space-6);
+  background: var(--surface);
 }
-.shell-header ul { display: flex; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-/* Menu links are standalone targets, so they get the full tap size (WCAG 2.5.8, A-6). */
-.shell-header a { display: inline-flex; align-items: center; min-block-size: var(--tap); padding: 0 var(--space-3);
-  border-radius: var(--radius-sm); }
-.shell-header a[aria-current="page"] { background: var(--surface-selected); color: var(--text); }
-/* One row at any width (the scroll padding above counts on it): the menu shrinks and scrolls within itself when its
-   entries don't fit, and the person's own controls never shrink, so Sign out stays whole (e2e on #226, WCAG 1.4.10).
-   Block padding keeps the links' focus outline inside the scroller. */
-.shell-header nav { min-inline-size: 0; overflow-x: auto; padding-block: var(--space-1); }
-.shell-user { flex-shrink: 0; }
-/* At phone width the menu is one Menu button (RAD-50), so no entry hides in a scroller; wider, it's the row of links. */
 .shell-menu-button { display: none; }
-@media (max-width: 30rem) {
-  .shell-header { gap: var(--space-2); padding-inline: var(--space-3); }
-  .shell-header a { padding-inline: var(--space-2); }
-  .shell-header .shell-menu-list { display: none; }
-  .shell-menu-button { display: block; }
-}
-.shell-user { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--text-muted);
+.shell-user { flex-shrink: 0; display: flex; align-items: center; gap: var(--space-3); color: var(--text-muted);
   font-size: var(--text-sm); }
 .shell-user p { margin: 0; }
-/* Sign out's failure alert hangs just below the header bar instead of inside it, so the sticky header keeps the one
-   row the scroll padding allows for (WCAG 2.4.11; e2e on #176). */
+.shell-avatar { display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border-radius: var(--radius-pill);
+  background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: var(--text-sm); }
+/* Sign out's failure alert hangs just below the top bar instead of inside it, so the sticky bar keeps the one row the
+   scroll padding allows for (WCAG 2.4.11; e2e on #176). */
 .shell-user [role="alert"] {
   position: absolute;
   inset-inline: 0;
@@ -77,12 +96,27 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-h)
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text);
 }
-/* A phone: the name stays for screen readers only, so the header keeps one row of --shell-header-h and the
-   scroll padding still clears it (WCAG 2.4.11). Sign out, and its failure alert, stay in view (auditor-2 on #169). */
+/* A phone: the sidebar becomes the brand and the Menu button at the start of the top row, so no entry hides in a
+   scroller (RAD-50) and the row keeps --shell-header-h. The name stays for screen readers only; Sign out, and its
+   failure alert, stay in view (auditor-2 on #169). */
+@media (max-width: 48rem) {
+  .shell { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "side top" "main main"; }
+  .shell-side { flex-direction: row; align-items: center; gap: var(--space-2); max-block-size: none; overflow: visible;
+    z-index: 6; block-size: var(--shell-header-h); padding: 0 0 0 var(--space-3); border-inline-end: 0;
+    border-block-end: 1px solid var(--border-subtle); }
+  .shell-header { padding-inline: var(--space-3); gap: var(--space-2); background: var(--surface-raised);
+    border-block-end: 1px solid var(--border-subtle); }
+  .shell-side .shell-menu-list { display: none; }
+  .shell-menu-button { display: block; }
+  .shell-brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .shell-avatar { display: none; }
+}
 @media (max-width: 30rem) {
+  .shell-brand { display: none; }
   .shell-user-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-#main { display: block; padding: var(--space-4); }
+#main { grid-area: main; display: block; min-inline-size: 0; padding: var(--space-2) var(--space-6) var(--space-7); }
+@media (max-width: 48rem) { #main { padding: var(--space-4); } }
 #main:focus { outline: none; }
 
 /* Hidden until a keyboard user tabs to it, then shown at the top. */

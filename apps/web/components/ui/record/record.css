@@ -4,7 +4,7 @@
 .record-steps li {
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   color: var(--text-muted);
 }
 .record-steps li[data-state="done"] { color: var(--text); }
@@ -13,7 +13,8 @@
 .record-counts { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 0; }
 .record-card {
   display: grid; gap: var(--space-1); min-inline-size: 8rem; padding: var(--space-3);
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background-color: var(--surface-raised);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background-color: var(--surface-raised);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--shadow) 7%, transparent);
 }
 .record-card dt { color: var(--text-muted); font-size: var(--text-sm); }
 .record-card dd { margin: 0; font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }

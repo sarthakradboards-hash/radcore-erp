@@ -72,7 +72,7 @@ const PAIRS: [fg: string, bg: string, min: number][] = [
   ...['border-field', 'focus'].flatMap((fg) =>
     [...BACKGROUNDS, 'surface-selected'].map((bg): [string, string, number] => [fg, bg, 3])),
 ];
-const DECORATIVE = new Set(['border-subtle']);
+const DECORATIVE = new Set(['border-subtle', 'shadow']);
 
 // Every block that sets a colour is checked with :root's tokens plus its own overrides.
 const check = (css: string): string[] => {
@@ -121,7 +121,7 @@ describe('the token guard', () => {
 
   it('checks an override in another block against :root', () => {
     expect(check(`${root}\n@media (prefers-contrast: more) { :root { --text-muted: light-dark(#999, #a7b0bf); } }`))
-      .toContain('@media (prefers-contrast: more) :root light text-muted on surface: 2.63 < 4.5');
+      .toContain('@media (prefers-contrast: more) :root light text-muted on surface: 2.62 < 4.5');
   });
 
   it('ignores comments and accepts 3-digit hex and spaces inside light-dark()', () => {

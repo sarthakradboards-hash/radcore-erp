@@ -49,6 +49,7 @@ export const core = {
   'shell.menu': 'Main menu',
   'shell.menuButton': 'Menu',
   'shell.signedInAs': 'Signed in as {name}',
+  'shell.brand': 'RadCore',
   'nav.home': 'Home',
   'nav.admin': 'Admin',
   'nav.accounts': 'Accounts',
