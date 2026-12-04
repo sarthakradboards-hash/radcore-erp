@@ -8,6 +8,7 @@ import { useParams } from 'next/navigation';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
+import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { DataTable } from '../../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
@@ -28,17 +29,7 @@ export default function PriceListPage() {
   const start = useApiMutation(startPriceListDraft, { invalidates: [getPriceList, listPriceLists] });
   const l = q.data;
 
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/admin/price-lists">{t('admin.prices.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('admin.prices.missing')}{' '}
-          <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/admin/price-lists">{t('admin.prices.back')}</Link></p>} text={t('admin.prices.missing')} retry={q.refetch} />;
   if (l === undefined) return <p>{t('loading')}</p>;
 
   return (

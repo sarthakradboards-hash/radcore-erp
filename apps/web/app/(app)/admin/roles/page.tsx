@@ -8,10 +8,11 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormActions } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { RadioField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { Form } from '../../../../components/ui/form/form.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -57,7 +58,7 @@ export default function RolesPage() {
           onSubmit={async ({ copyFrom, ...v }) => {
             const { key, droppedKeys } = await create.submit({ ...v, ...(copyFrom === '' ? {} : { copyFrom }) });
             setCreating(false);
-            setTimeout(() => announce(t(droppedKeys.length === 0 ? 'admin.roles.created' : 'admin.roles.created.dropped', { role: v.name })), 0);
+            later(t(droppedKeys.length === 0 ? 'admin.roles.created' : 'admin.roles.created.dropped', { role: v.name }));
             // A copy leaves out keys kept for named roles (pay); the role's page names them (the architect on RAD-83).
             const dropped = droppedKeys.join(',');
             router.push(`/admin/roles/${key}${dropped === '' ? '' : `?dropped=${encodeURIComponent(dropped)}`}`);
@@ -69,10 +70,7 @@ export default function RolesPage() {
             ...roles.map((r) => ({ value: r.key, label: t('admin.roles.from.copy', { role: r.name }), detail: r.description })),
           ]} />
           <TextAreaField name="reason" label={t('admin.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('admin.cancel')}</CloseButton>
-            <SubmitButton>{t('admin.roles.create')}</SubmitButton>
-          </div>
+          <FormActions cancel={t('admin.cancel')} submit={t('admin.roles.create')} />
         </Form>
       </Dialog>
     </>

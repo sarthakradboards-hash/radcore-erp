@@ -8,13 +8,13 @@ import { formatDate, indiaDate } from '@radcore/lib-common';
 import { getGstRateInForce, listGstRates, setGstRate } from '@radcore/lib-gst/contract';
 import { useEffect, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
+import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { asWritten } from '../decimal.ts';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { ApiError, callContract } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';
@@ -30,7 +30,6 @@ const columns: Column<GstRate>[] = [
   { id: 'source', header: t('admin.gst.source'), cell: (r) => r.source },
   { id: 'note', header: t('admin.gst.note'), cell: (r) => r.note ?? '' },
 ];
-const later = (text: string) => setTimeout(() => announce(text), 0);
 
 /** What the supply is, from the kinds the typed rate allows. Changing the rate moves the choice with it. */
 function SupplyKind() {
@@ -96,27 +95,21 @@ export default function GstRatesPage() {
       </Form>
       <p role="status">{found}</p>
 
-      <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }} title={t('admin.gst.add')} description={t('admin.gst.add.hint')}>
-        <Form schema={rateSchema} saved={false} messages={MESSAGES}
-          defaultValues={rateDefaults(editing?.row ?? null, indiaDate(new Date()))}
-          onSubmit={async (v) => {
-            await save.submit(v);
-            setEditing(null);
-            later(t('admin.gst.saved', { hsn: v.hsn, from: formatDate(v.effectiveFrom) }));
-          }}>
-          <TextField name="hsn" label={t('admin.gst.hsn')} hint={t('admin.gst.hsn.hint')} inputMode="numeric" autoComplete="off" />
-          <TextField name="effectiveFrom" label={t('admin.gst.from')} type="date" />
-          <TextField name="rate" label={t('admin.gst.rate.field')} hint={t('admin.gst.rate.hint')} inputMode="decimal" autoComplete="off" />
-          <SupplyKind />
-          <TextField name="source" label={t('admin.gst.source')} hint={t('admin.gst.source.hint')} autoComplete="off" />
-          <TextAreaField name="note" label={t('admin.gst.note.field')} />
-          <TextAreaField name="reason" label={t('admin.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('admin.cancel')}</CloseButton>
-            <SubmitButton>{t('admin.gst.save')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }} title={t('admin.gst.add')}
+        description={t('admin.gst.add.hint')} schema={rateSchema} defaultValues={rateDefaults(editing?.row ?? null, indiaDate(new Date()))}
+        messages={MESSAGES} cancel={t('admin.cancel')} action={t('admin.gst.save')} onSubmit={async (v) => {
+          await save.submit(v);
+          setEditing(null);
+          later(t('admin.gst.saved', { hsn: v.hsn, from: formatDate(v.effectiveFrom) }));
+        }}>
+        <TextField name="hsn" label={t('admin.gst.hsn')} hint={t('admin.gst.hsn.hint')} inputMode="numeric" autoComplete="off" />
+        <TextField name="effectiveFrom" label={t('admin.gst.from')} type="date" />
+        <TextField name="rate" label={t('admin.gst.rate.field')} hint={t('admin.gst.rate.hint')} inputMode="decimal" autoComplete="off" />
+        <SupplyKind />
+        <TextField name="source" label={t('admin.gst.source')} hint={t('admin.gst.source.hint')} autoComplete="off" />
+        <TextAreaField name="note" label={t('admin.gst.note.field')} />
+        <TextAreaField name="reason" label={t('admin.reason')} />
+      </FormDialog>
     </>
   );
 }

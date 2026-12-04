@@ -4,7 +4,7 @@
 import { getInvoice, listInvoices, updateInvoice } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { announce } from '../../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../../admin/decimal.ts';
@@ -34,7 +34,7 @@ export default function EditInvoicePage() {
             rate: asPrice(l.rate), discountPercent: asWritten(l.discountPercent) })) }}
         onSubmit={async (v) => {
           await update.submit({ id, ...v, shipTo: shipTo === null ? null : { ...shipTo, address: String(shipTo.address) } });
-          setTimeout(() => announce(t('sales.invoice.saved')), 0);
+          later(t('sales.invoice.saved'));
           router.push(`/sales/invoices/${id}`);
         }} />
     </>

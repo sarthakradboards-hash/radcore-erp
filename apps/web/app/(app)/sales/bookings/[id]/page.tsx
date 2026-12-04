@@ -10,11 +10,12 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
-import { CountCards, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { Form } from '../../../../../components/ui/form/form.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
+import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { useMoneyAccounts } from '../../money-accounts.ts';
@@ -23,7 +24,6 @@ import { Checklist } from './checklist.tsx';
 import { bookingSteps } from '../../status.ts';
 import { BOOKING_MESSAGES } from '../shared.ts';
 
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const shape = addBookingAdvance.input.shape;
 const advanceSchema = z.object({
   amount: shape.amount, accountId: z.string().min(1, t('sales.booking.advance.account.none')).pipe(shape.accountId), businessDate: dateString(),
@@ -40,16 +40,7 @@ export default function BookingPage() {
   const [dialog, setDialog] = useState<'advance' | 'cancel' | 'refund' | null>(null);
   const booking = q.data;
 
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/sales/bookings">{t('sales.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('sales.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/sales/bookings">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
   if (booking === undefined) return <p>{t('loading')}</p>;
 
   return (
@@ -100,10 +91,7 @@ export default function BookingPage() {
             <TextField name="amount" label={t('sales.booking.advance.amount')} inputMode="decimal" autoComplete="off" />
             <SelectField name="accountId" label={t('sales.booking.advance.account')} placeholder={t('sales.booking.advance.account.none')} options={accounts ?? []} />
             <TextField name="businessDate" label={t('sales.booking.advance.date')} type="date" />
-            <div className="kit-actions">
-              <CloseButton>{t('sales.cancel')}</CloseButton>
-              <SubmitButton>{t('sales.booking.advance.add')}</SubmitButton>
-            </div>
+            <FormActions cancel={t('sales.cancel')} submit={t('sales.booking.advance.add')} />
           </Form>
         )}
       </Dialog>

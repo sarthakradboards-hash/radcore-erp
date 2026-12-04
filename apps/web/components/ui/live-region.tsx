@@ -27,6 +27,9 @@ export function announce(text: string): void {
   setTimeout(() => { if (current.id === id) set({ id, text: '' }); }, CLEAR_AFTER_MS);
 }
 
+/** Says `text` once the dialog that did the work has closed, so the page's region, no longer inert, is the one that speaks. */
+export const later = (text: string) => setTimeout(() => announce(text), 0);
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);

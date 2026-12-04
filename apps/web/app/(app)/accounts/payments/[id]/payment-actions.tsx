@@ -8,17 +8,17 @@ import {
   cancelPaymentContract, getPaymentContract, listPaymentsContract, recordPaymentContract, reverseAllocationContract,
 } from '@radcore/lib-accounts/contract';
 import { z } from 'zod';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormActions, FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { Form } from '../../../../../components/ui/form/form.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { useMoneyAccounts } from '../../../sales/money-accounts.ts';
 import { PAYMENT_MESSAGES } from '../payment-form.tsx';
 import { refundSchema } from '../payment-values.ts';
 
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const refresh = [getPaymentContract, listPaymentsContract] as const;
 // Cancelling words the not-posted refusal as a cancel's: the shared wording is about applying a receipt.
 const CANCEL_MESSAGES = { ...PAYMENT_MESSAGES, not_posted: t('books.pay.err.cancel.not_posted') };
@@ -27,36 +27,27 @@ const dateAndReason = (reason: z.ZodType<string>) => z.object({ businessDate: da
 export function CancelPayment({ id, onClose }: { id: string; onClose: () => void }) {
   const cancel = useApiMutation(cancelPaymentContract, { invalidates: refresh });
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }} title={t('books.pay.cancel.title')} description={t('books.pay.cancel.body')}>
-      <Form schema={dateAndReason(cancelPaymentContract.input.shape.reason)} saved={false} messages={CANCEL_MESSAGES}
-        defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        onSubmit={async (v) => { await cancel.submit({ id, ...v }); onClose(); later(t('books.pay.cancelled')); }}>
-        <TextField name="businessDate" label={t('books.pay.cancel.date')} type="date" />
-        <TextAreaField name="reason" label={t('books.pay.cancel.reason')} />
-        <div className="kit-actions">
-          <CloseButton>{t('books.pay.close')}</CloseButton>
-          <SubmitButton>{t('books.pay.cancel')}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog onOpenChange={(open) => { if (!open) onClose(); }} title={t('books.pay.cancel.title')} description={t('books.pay.cancel.body')}
+      schema={dateAndReason(cancelPaymentContract.input.shape.reason)} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
+      messages={CANCEL_MESSAGES} cancel={t('books.pay.close')} action={t('books.pay.cancel')}
+      onSubmit={async (v) => { await cancel.submit({ id, ...v }); onClose(); later(t('books.pay.cancelled')); }}>
+      <TextField name="businessDate" label={t('books.pay.cancel.date')} type="date" />
+      <TextAreaField name="reason" label={t('books.pay.cancel.reason')} />
+    </FormDialog>
   );
 }
 
 export function ReverseApplication({ allocationId, onClose }: { allocationId: string; onClose: () => void }) {
   const reverse = useApiMutation(reverseAllocationContract, { invalidates: refresh });
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }} title={t('books.pay.alloc.reverse.title')} description={t('books.pay.alloc.reverse.body')}>
-      <Form schema={dateAndReason(reverseAllocationContract.input.shape.reason)} saved={false} messages={PAYMENT_MESSAGES}
-        defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        onSubmit={async (v) => { await reverse.submit({ id: allocationId, ...v }); onClose(); later(t('books.pay.alloc.reversed')); }}>
-        <TextField name="businessDate" label={t('books.pay.alloc.reverse.date')} type="date" />
-        <TextAreaField name="reason" label={t('books.pay.cancel.reason')} />
-        <div className="kit-actions">
-          <CloseButton>{t('books.pay.close')}</CloseButton>
-          <SubmitButton>{t('books.pay.alloc.reverse.save')}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog onOpenChange={(open) => { if (!open) onClose(); }} title={t('books.pay.alloc.reverse.title')}
+      description={t('books.pay.alloc.reverse.body')} schema={dateAndReason(reverseAllocationContract.input.shape.reason)}
+      defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }} messages={PAYMENT_MESSAGES} cancel={t('books.pay.close')}
+      action={t('books.pay.alloc.reverse.save')}
+      onSubmit={async (v) => { await reverse.submit({ id: allocationId, ...v }); onClose(); later(t('books.pay.alloc.reversed')); }}>
+      <TextField name="businessDate" label={t('books.pay.alloc.reverse.date')} type="date" />
+      <TextAreaField name="reason" label={t('books.pay.cancel.reason')} />
+    </FormDialog>
   );
 }
 
@@ -77,10 +68,7 @@ export function RefundReceipt({ receipt, onClose }: { receipt: { id: string; num
           <TextField name="amount" label={t('books.pay.amount')} inputMode="decimal" autoComplete="off" />
           <SelectField name="accountId" label={t('books.pay.account')} placeholder={t('books.pay.account.none')} options={accounts ?? []} />
           <TextField name="reference" label={t('books.pay.reference')} hint={t('books.pay.reference.hint')} autoComplete="off" />
-          <div className="kit-actions">
-            <CloseButton>{t('books.pay.close')}</CloseButton>
-            <SubmitButton>{t('books.pay.refund.save')}</SubmitButton>
-          </div>
+          <FormActions cancel={t('books.pay.close')} submit={t('books.pay.refund.save')} />
         </Form>
       )}
     </Dialog>

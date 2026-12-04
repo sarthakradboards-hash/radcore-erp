@@ -8,11 +8,11 @@ import { getJournal, listJournal, reverseJournal } from '@radcore/lib-accounts/c
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
+import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import '../../../../../components/ui/table/table.css';
@@ -65,17 +65,7 @@ export default function EntryPage() {
   const [reversing, setReversing] = useState(false);
   const e = q.data;
 
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/accounts/journal">{t('books.entry.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('books.entry.missing')}{' '}
-          <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/accounts/journal">{t('books.entry.back')}</Link></p>} text={t('books.entry.missing')} retry={q.refetch} />;
   if (e === undefined) return <p>{t('loading')}</p>;
   // Only a manual journal is reversed here; a document's entry is undone by cancelling its document.
   const manual = e.kind === 'manual';
@@ -113,24 +103,17 @@ export default function EntryPage() {
         </div>
       ) : null}
 
-      <Dialog open={reversing} onOpenChange={setReversing} title={t('books.reverse.title', { number: e.number })}
-        description={t('books.reverse.body')}>
-        <Form schema={reverseSchema} saved={false} messages={JOURNAL_MESSAGES}
-          defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-          onSubmit={async (v) => {
-            const done = await reverse.submit({ id: e.id, ...v });
-            setReversing(false);
-            setTimeout(() => announce(t('books.reverse.done', { number: done.number })), 0);
-            router.push(`/accounts/journal/${done.id}`);
-          }}>
-          <TextField name="businessDate" label={t('books.reverse.date')} hint={t('books.reverse.date.hint')} type="date" />
-          <TextAreaField name="reason" label={t('books.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('books.cancel')}</CloseButton>
-            <SubmitButton>{t('books.reverse')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={reversing} onOpenChange={setReversing} title={t('books.reverse.title', { number: e.number })}
+        description={t('books.reverse.body')} schema={reverseSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
+        messages={JOURNAL_MESSAGES} cancel={t('books.cancel')} action={t('books.reverse')} onSubmit={async (v) => {
+          const done = await reverse.submit({ id: e.id, ...v });
+          setReversing(false);
+          later(t('books.reverse.done', { number: done.number }));
+          router.push(`/accounts/journal/${done.id}`);
+        }}>
+        <TextField name="businessDate" label={t('books.reverse.date')} hint={t('books.reverse.date.hint')} type="date" />
+        <TextAreaField name="reason" label={t('books.reason')} />
+      </FormDialog>
     </>
   );
 }

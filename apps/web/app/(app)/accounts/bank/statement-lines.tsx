@@ -12,7 +12,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { CheckboxesField, RadioField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
@@ -74,7 +74,7 @@ function MatchSeveral({ line, accountId, unmatched, older, headingId, onDone }: 
       onSubmit={async (v) => {
         await match.submit(v);
         onDone();
-        setTimeout(() => announce(t('books.bank.match.done')), 0);
+        later(t('books.bank.match.done'));
       }}>
       <CheckboxesField name="statementLineIds" label={t('books.bank.several.statement')}
         options={unmatched.map((l) => ({ value: l.id, label: `${formatDate(l.valueDate)}, ${l.narration}: ${t(l.direction === 'in' ? 'books.bank.several.in'
@@ -119,7 +119,7 @@ function MatchPanel({ line, accountId, unmatched, older, onClose }: {
         onSubmit={async (v) => {
           await match.submit({ statementLineIds: [line.id], journalLineIds: [v.journalLineId] });
           onClose();
-          setTimeout(() => announce(t('books.bank.match.done')), 0);
+          later(t('books.bank.match.done'));
         }}>
         <RadioField name="journalLineId" label={t('books.bank.match.pick')}
           options={q.data.candidates.map((c) => ({ value: c.journalLineId, label: candidateLabel(c) }))} />

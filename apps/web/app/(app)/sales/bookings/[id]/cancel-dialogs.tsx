@@ -12,16 +12,16 @@ import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { RadioField, SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { useMoneyAccounts } from '../../money-accounts.ts';
 import { BOOKING_MESSAGES } from '../shared.ts';
 import { type Choice, refundFor } from './refund-choice.ts';
 
-const later = (text: string) => setTimeout(() => announce(text), 0);
 
 /** The refund choices this person may make, from the keys they hold; empty when nothing is left to pay back or the accounts can't
  * be read. */
@@ -79,27 +79,22 @@ export function CancelBooking({ id, number, left, open, onOpenChange }: {
   // A key holder's default is to pay nothing back now: no money moves unless they choose it.
   const first: Choice = 'none';
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={t('sales.booking.cancel.title', { number })} description={t('sales.booking.cancel.body')}>
-      <Form schema={cancelSchema} saved={false} messages={BOOKING_MESSAGES}
-        defaultValues={{ businessDate: indiaDate(new Date()), reason: '', choice: first, amount: '', accountId: '' }}
-        onSubmit={async (v) => {
-          const refund = refundFor(v.choice, left, v.amount, v.accountId);
-          const done = await cancel.submit({ id, businessDate: v.businessDate, reason: v.reason, ...(refund === undefined ? {} : { refund }) });
-          onOpenChange(false);
-          later([t('sales.booking.cancelled'),
-            ...done.refunds.map((r) => (r.status === 'posted' && r.number !== null ? t('sales.booking.cancelled.refunded', { number: r.number }) : t('sales.booking.cancelled.waiting'))),
-            ...(dec(done.credit).gt(0) ? [t('sales.booking.cancelled.credit', { amount: formatMoney(done.credit) })] : [])].join(' '));
-        }}>
-        <TextField name="businessDate" label={t('sales.booking.cancel.date')} type="date" />
-        <TextAreaField name="reason" label={t('sales.booking.cancel.reason')} />
-        <p>{dec(left).gt(0) ? t('sales.booking.cancel.left', { amount: formatMoney(left) }) : t('sales.booking.cancel.none.left')}</p>
-        <RefundFields choices={choices} accounts={accounts} withNone />
-        <div className="kit-actions">
-          <CloseButton>{t('sales.cancel')}</CloseButton>
-          <SubmitButton>{t('sales.booking.cancel')}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog open={open} onOpenChange={onOpenChange} title={t('sales.booking.cancel.title', { number })}
+      description={t('sales.booking.cancel.body')} schema={cancelSchema}
+      defaultValues={{ businessDate: indiaDate(new Date()), reason: '', choice: first, amount: '', accountId: '' }} messages={BOOKING_MESSAGES}
+      cancel={t('sales.cancel')} action={t('sales.booking.cancel')} onSubmit={async (v) => {
+        const refund = refundFor(v.choice, left, v.amount, v.accountId);
+        const done = await cancel.submit({ id, businessDate: v.businessDate, reason: v.reason, ...(refund === undefined ? {} : { refund }) });
+        onOpenChange(false);
+        later([t('sales.booking.cancelled'),
+          ...done.refunds.map((r) => (r.status === 'posted' && r.number !== null ? t('sales.booking.cancelled.refunded', { number: r.number }) : t('sales.booking.cancelled.waiting'))),
+          ...(dec(done.credit).gt(0) ? [t('sales.booking.cancelled.credit', { amount: formatMoney(done.credit) })] : [])].join(' '));
+      }}>
+      <TextField name="businessDate" label={t('sales.booking.cancel.date')} type="date" />
+      <TextAreaField name="reason" label={t('sales.booking.cancel.reason')} />
+      <p>{dec(left).gt(0) ? t('sales.booking.cancel.left', { amount: formatMoney(left) }) : t('sales.booking.cancel.none.left')}</p>
+      <RefundFields choices={choices} accounts={accounts} withNone />
+    </FormDialog>
   );
 }
 

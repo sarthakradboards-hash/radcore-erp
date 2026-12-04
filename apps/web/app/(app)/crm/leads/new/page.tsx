@@ -9,7 +9,7 @@ import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { z } from 'zod';
 import { RadioField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { CRM_MESSAGES } from '../../shared.ts';
@@ -35,7 +35,7 @@ export default function NewLeadPage() {
         onSubmit={async (v) => {
           const { id, repeat } = await capture.submit(v);
           const said = !repeat ? t('crm.capture.added') : id === undefined ? t('crm.capture.joinedHidden') : t('crm.capture.joined');
-          setTimeout(() => announce(said), 0);
+          later(said);
           router.push(id === undefined ? '/crm/leads' : `/crm/leads/${id}`);
         }}>
         <TextField name="phone" label={t('crm.capture.phone')} hint={t('crm.capture.phone.hint')} type="tel" inputMode="tel" autoComplete="off" />

@@ -8,12 +8,13 @@ import {
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormActions, FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { Menu, type MenuItem } from '../../../../components/ui/dialog/menu.tsx';
 import { RadioField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { Form } from '../../../../components/ui/form/form.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -22,7 +23,6 @@ import type { LocationKindInfo as Kind, StockLocation as Location } from '../typ
 type Show = 'all' | 'active' | 'inactive';
 type Acting = { kind: 'add' } | { kind: 'edit' | 'toggle'; location: Location } | { kind: 'label'; of: Kind };
 
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const locationSchema = addLocation.input;
 // An empty label puts the kind's default back (the contract's null).
 const labelSchema = z.object({ label: z.string().trim().max(40) });
@@ -96,22 +96,17 @@ export default function LocationsPage() {
         ))}
       </ul>
 
-      <Dialog open={acting?.kind === 'add'} onOpenChange={close} title={t('admin.locations.add')}>
-        <Form schema={locationSchema} defaultValues={{ code: '', name: '', kind: kinds[0]?.kind ?? 'store' }} saved={false}
-          messages={MESSAGES} onSubmit={async (v) => {
-            await add.submit(v);
-            setActing(null);
-            later(t('admin.locations.added', { code: v.code }));
-          }}>
-          <TextField name="code" label={t('admin.locations.col.code')} hint={t('admin.locations.code.hint')} autoComplete="off" />
-          <TextField name="name" label={t('admin.locations.col.name')} autoComplete="off" />
-          <RadioField name="kind" label={t('admin.locations.col.kind')} options={kindOptions} />
-          <div className="kit-actions">
-            <CloseButton>{t('admin.cancel')}</CloseButton>
-            <SubmitButton>{t('admin.locations.add')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={acting?.kind === 'add'} onOpenChange={close} title={t('admin.locations.add')} schema={locationSchema}
+        defaultValues={{ code: '', name: '', kind: kinds[0]?.kind ?? 'store' }} messages={MESSAGES} cancel={t('admin.cancel')}
+        action={t('admin.locations.add')} onSubmit={async (v) => {
+          await add.submit(v);
+          setActing(null);
+          later(t('admin.locations.added', { code: v.code }));
+        }}>
+        <TextField name="code" label={t('admin.locations.col.code')} hint={t('admin.locations.code.hint')} autoComplete="off" />
+        <TextField name="name" label={t('admin.locations.col.name')} autoComplete="off" />
+        <RadioField name="kind" label={t('admin.locations.col.kind')} options={kindOptions} />
+      </FormDialog>
 
       <Dialog open={acting?.kind === 'edit'} onOpenChange={close} title={t('admin.locations.edit.title', { code: editing?.code ?? '' })}>
         {editing === undefined ? null : (
@@ -124,10 +119,7 @@ export default function LocationsPage() {
             <TextField name="code" label={t('admin.locations.col.code')} hint={t('admin.locations.code.hint')} autoComplete="off" />
             <TextField name="name" label={t('admin.locations.col.name')} autoComplete="off" />
             <RadioField name="kind" label={t('admin.locations.col.kind')} options={kindOptions} />
-            <div className="kit-actions">
-              <CloseButton>{t('admin.cancel')}</CloseButton>
-              <SubmitButton>{t('admin.locations.save')}</SubmitButton>
-            </div>
+            <FormActions cancel={t('admin.cancel')} submit={t('admin.locations.save')} />
           </Form>
         )}
       </Dialog>
@@ -149,10 +141,7 @@ export default function LocationsPage() {
               later(t('admin.locations.renamed'));
             }}>
             <TextField name="label" label={t('admin.locations.rename.field')} autoComplete="off" />
-            <div className="kit-actions">
-              <CloseButton>{t('admin.cancel')}</CloseButton>
-              <SubmitButton>{t('admin.locations.rename')}</SubmitButton>
-            </div>
+            <FormActions cancel={t('admin.cancel')} submit={t('admin.locations.rename')} />
           </Form>
         )}
       </Dialog>

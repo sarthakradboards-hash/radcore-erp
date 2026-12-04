@@ -9,9 +9,8 @@ import { completeQuickBill, deleteOrder, listHeldQuickBills, listInvoices } from
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -38,21 +37,16 @@ function Complete({ held, onClose, onDone }: { held: Held; onClose: () => void; 
     codes: z.array(z.string().trim().min(1, t('sales.quick.err.approval')).refine((c) => !looksLikeCardNumber(c), t('sales.quick.err.card.digits'))),
   });
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }} title={t('sales.held.complete.title', { party: held.partyName })} description={t('sales.held.complete.body')}>
-      <Form schema={schema} saved={false} messages={MESSAGES} defaultValues={{ businessDate: indiaDate(new Date()), codes: cards.map(() => '') }}
-        onSubmit={async (v) => {
-          const sold = await complete.submit({ orderId: held.orderId, businessDate: v.businessDate, approvalCodes: v.codes });
-          onClose();
-          onDone(sold);
-        }}>
-        <TextField name="businessDate" label={t('sales.held.complete.date')} type="date" />
-        {cards.map((_, i) => <TextField key={i} name={`codes.${i}`} label={t('sales.held.complete.code', { n: String(i + 1) })} autoComplete="off" />)}
-        <div className="kit-actions">
-          <CloseButton>{t('sales.cancel')}</CloseButton>
-          <SubmitButton>{t('sales.held.complete.save')}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog onOpenChange={(open) => { if (!open) onClose(); }} title={t('sales.held.complete.title', { party: held.partyName })}
+      description={t('sales.held.complete.body')} schema={schema} defaultValues={{ businessDate: indiaDate(new Date()), codes: cards.map(() => '') }}
+      messages={MESSAGES} cancel={t('sales.cancel')} action={t('sales.held.complete.save')} onSubmit={async (v) => {
+        const sold = await complete.submit({ orderId: held.orderId, businessDate: v.businessDate, approvalCodes: v.codes });
+        onClose();
+        onDone(sold);
+      }}>
+      <TextField name="businessDate" label={t('sales.held.complete.date')} type="date" />
+      {cards.map((_, i) => <TextField key={i} name={`codes.${i}`} label={t('sales.held.complete.code', { n: String(i + 1) })} autoComplete="off" />)}
+    </FormDialog>
   );
 }
 

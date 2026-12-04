@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useId, useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import '../../../../../components/ui/table/table.css';
@@ -29,16 +29,7 @@ export default function JobWorkChallanPage() {
   const [cancelling, setCancelling] = useState(false);
   const captionId = useId();
   const c = q.data;
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/stock/job-work">{t('stock.jobWork.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('stock.jobWork.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/stock/job-work">{t('stock.jobWork.back')}</Link></p>} text={t('stock.jobWork.missing')} retry={q.refetch} />;
   if (c === undefined) return <p>{t('loading')}</p>;
   const posted = c.status === 'posted';
   return (

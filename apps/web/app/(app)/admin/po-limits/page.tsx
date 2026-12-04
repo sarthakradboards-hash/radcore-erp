@@ -9,16 +9,16 @@ import { listPurchaseOrderLimits, setPurchaseOrderLimit } from '@radcore/lib-pur
 import { useId, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormActions, FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { Form } from '../../../../components/ui/form/form.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import '../../../../components/ui/table/table.css';
 import { MESSAGES } from '../shared.tsx';
 
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const limit = setPurchaseOrderLimit.input.shape;
 const roleSchema = z.object({ maxTotal: z.string().trim().transform((s) => (s === '' ? null : s)).pipe(limit.maxTotal), reason: limit.reason });
 const defaultSchema = z.object({ maxTotal: limit.maxTotal.unwrap(), reason: limit.reason });
@@ -101,31 +101,23 @@ export default function PurchaseOrderLimitsPage() {
             <TextField name="maxTotal" label={t('purchases.limits.max')} autoComplete="off" inputMode="decimal"
               hint={t(editing.role === null ? 'purchases.limits.max.hint' : 'purchases.limits.max.roleHint')} />
             <TextAreaField name="reason" label={t('admin.reason')} />
-            <div className="kit-actions">
-              <CloseButton>{t('admin.cancel')}</CloseButton>
-              <SubmitButton>{t('purchases.limits.save')}</SubmitButton>
-            </div>
+            <FormActions cancel={t('admin.cancel')} submit={t('purchases.limits.save')} />
           </Form>
         )}
       </Dialog>
 
-      <Dialog open={adding} onOpenChange={close} title={t('purchases.limits.add')} description={t('purchases.limits.change.role')}>
-        <Form schema={addSchema} saved={false} messages={LIMIT_MESSAGES} defaultValues={{ role: '', maxTotal: '', reason: '' }}
-          onSubmit={async (v) => {
-            await set.submit(v);
-            setAdding(false);
-            later(t('purchases.limits.set', { name: nameOf(v.role), max: formatMoney(v.maxTotal) }));
-          }}>
-          <SelectField name="role" label={t('purchases.limits.role')} placeholder={t('purchases.limits.pick')}
-            options={unset.map((r) => ({ value: r.key, label: r.name }))} />
-          <TextField name="maxTotal" label={t('purchases.limits.max')} autoComplete="off" inputMode="decimal" hint={t('purchases.limits.max.roleHint')} />
-          <TextAreaField name="reason" label={t('admin.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('admin.cancel')}</CloseButton>
-            <SubmitButton>{t('purchases.limits.save')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={adding} onOpenChange={close} title={t('purchases.limits.add')} description={t('purchases.limits.change.role')}
+        schema={addSchema} defaultValues={{ role: '', maxTotal: '', reason: '' }} messages={LIMIT_MESSAGES} cancel={t('admin.cancel')}
+        action={t('purchases.limits.save')} onSubmit={async (v) => {
+          await set.submit(v);
+          setAdding(false);
+          later(t('purchases.limits.set', { name: nameOf(v.role), max: formatMoney(v.maxTotal) }));
+        }}>
+        <SelectField name="role" label={t('purchases.limits.role')} placeholder={t('purchases.limits.pick')}
+          options={unset.map((r) => ({ value: r.key, label: r.name }))} />
+        <TextField name="maxTotal" label={t('purchases.limits.max')} autoComplete="off" inputMode="decimal" hint={t('purchases.limits.max.roleHint')} />
+        <TextAreaField name="reason" label={t('admin.reason')} />
+      </FormDialog>
     </>
   );
 }

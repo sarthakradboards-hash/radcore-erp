@@ -4,7 +4,7 @@ import { createDeliveryReturn, listDeliveryReturns } from '@radcore/lib-sales/co
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ReturnForm } from '../return-form.tsx';
@@ -22,7 +22,7 @@ export default function NewDeliveryReturnPage() {
       <ReturnForm labelledBy="new-return" initial={NEW_RETURN} submit={t('sales.return.save')}
         onSubmit={async (v) => {
           const { id } = await create.submit(v);
-          setTimeout(() => announce(t('sales.return.saved')), 0);
+          later(t('sales.return.saved'));
           router.push(`/sales/delivery-returns/${id}`);
         }} />
     </>

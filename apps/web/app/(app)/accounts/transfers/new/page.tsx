@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { useMoneyAccounts } from '../../../sales/money-accounts.ts';
@@ -24,7 +24,7 @@ export default function NewTransferPage() {
       <Form aria-labelledby="record-transfer" schema={transferSchema} saved={false} messages={TRANSFER_MESSAGES} defaultValues={newTransfer()}
         onSubmit={async (v) => {
           const done = await record.submit(v);
-          setTimeout(() => announce(t('books.transfers.done', { number: done.number })), 0);
+          later(t('books.transfers.done', { number: done.number }));
           router.push(`/accounts/transfers/${done.id}`);
         }}>
         <SelectField name="fromAccountId" label={t('books.transfers.from')} placeholder={t('books.transfers.pick')} options={accounts} />

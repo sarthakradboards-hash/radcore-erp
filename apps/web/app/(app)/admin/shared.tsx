@@ -5,11 +5,10 @@ import { AUDIT_RANGE_MAX_DAYS } from '@radcore/lib-platform/contract';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { z } from 'zod';
-import { Dialog, CloseButton } from '../../../components/ui/dialog/dialog.tsx';
-import { Form, SubmitButton } from '../../../components/ui/form/form.tsx';
+import { FormDialog } from '../../../components/ui/dialog/form-dialog.tsx';
 import { allowed, areaOf, currentHref, type NavPage } from '../../../components/shell/nav.ts';
 import { useMe } from '../../../components/shell/session-provider.tsx';
-import { announce } from '../../../components/ui/live-region.tsx';
+import { later } from '../../../components/ui/live-region.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import './admin.css';
 
@@ -72,18 +71,11 @@ export function ConfirmDialog({ open, onOpenChange, title, body, action, onConfi
   onConfirm: () => Promise<string | void>; done: string; messages?: Partial<Record<string, string>>;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={title} description={body}>
-      <Form schema={nothing} defaultValues={{}} saved={false} messages={messages}
-        onSubmit={async () => {
-          const said = await onConfirm();
-          onOpenChange(false);
-          setTimeout(() => announce(said ?? done), 0);
-        }}>
-        <div className="kit-actions">
-          <CloseButton>{t('admin.cancel')}</CloseButton>
-          <SubmitButton>{action}</SubmitButton>
-        </div>
-      </Form>
-    </Dialog>
+    <FormDialog open={open} onOpenChange={onOpenChange} title={title} description={body} schema={nothing} defaultValues={{}}
+      messages={messages} cancel={t('admin.cancel')} action={action} onSubmit={async () => {
+        const said = await onConfirm();
+        onOpenChange(false);
+        later(said ?? done);
+      }} />
   );
 }

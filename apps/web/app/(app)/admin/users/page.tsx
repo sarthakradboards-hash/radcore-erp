@@ -6,15 +6,16 @@
 import { deactivateUser, endUserSessions, inviteUser, listRoles, listSessions, listUsers, reactivateUser, resendInvite, setUserRole } from '@radcore/lib-platform/contract';
 import { useState } from 'react';
 import { z } from 'zod';
-import { Dialog, CloseButton } from '../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormActions, FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { Menu, type MenuItem } from '../../../../components/ui/dialog/menu.tsx';
 import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx';
 import { RadioField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { Form } from '../../../../components/ui/form/form.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { Pii } from '../../../../components/ui/masked.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -28,7 +29,6 @@ const roleOptions = (roles: readonly Role[]) =>
   roles.map((r) => ({ value: r.key, label: r.name, detail: r.description, disabled: !r.grantable }));
 
 // After the dialog has closed, so the page's live region, no longer inert, is the one that speaks.
-const later = (text: string) => setTimeout(() => announce(text), 0);
 
 export default function UsersPage() {
   const [search, setSearch] = useState('');
@@ -100,23 +100,17 @@ export default function UsersPage() {
       ]} />
       <DataTable caption={t('admin.users.title')} columns={columns} rowKey={(u) => u.id} list={list} empty={t('admin.users.empty')} />
 
-      <Dialog open={inviting} onOpenChange={setInviting} title={t('admin.users.invite.title')} description={t('admin.users.invite.hint')}>
-        <Form schema={inviteUser.input.extend({ role: z.string().min(1, t('admin.users.invite.pickRole')) })}
-          defaultValues={{ email: '', displayName: '', role: '' }} saved={false} messages={MESSAGES}
-          onSubmit={async (v) => {
-            await invite.submit(v);
-            setInviting(false);
-            later(t('admin.users.invite.sent', { email: v.email }));
-          }}>
-          <TextField name="email" label={t('admin.users.invite.email')} type="email" autoComplete="off" />
-          <TextField name="displayName" label={t('admin.users.invite.name')} autoComplete="off" />
-          <RadioField name="role" label={t('admin.users.invite.role')} options={roleOptions(roles)} />
-          <div className="kit-actions">
-            <CloseButton>{t('admin.cancel')}</CloseButton>
-            <SubmitButton>{t('admin.users.invite.send')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={inviting} onOpenChange={setInviting} title={t('admin.users.invite.title')} description={t('admin.users.invite.hint')}
+        schema={inviteUser.input.extend({ role: z.string().min(1, t('admin.users.invite.pickRole')) })}
+        defaultValues={{ email: '', displayName: '', role: '' }} messages={MESSAGES} cancel={t('admin.cancel')} action={t('admin.users.invite.send')} onSubmit={async (v) => {
+          await invite.submit(v);
+          setInviting(false);
+          later(t('admin.users.invite.sent', { email: v.email }));
+        }}>
+        <TextField name="email" label={t('admin.users.invite.email')} type="email" autoComplete="off" />
+        <TextField name="displayName" label={t('admin.users.invite.name')} autoComplete="off" />
+        <RadioField name="role" label={t('admin.users.invite.role')} options={roleOptions(roles)} />
+      </FormDialog>
 
       <Dialog open={acting?.kind === 'role'} onOpenChange={close} title={t('admin.users.role.title', { name })}
         description={t('admin.users.role.hint')}>
@@ -130,10 +124,7 @@ export default function UsersPage() {
             }}>
             <RadioField name="role" label={t('admin.users.invite.role')} options={roleOptions(roles)} />
             <TextAreaField name="reason" label={t('admin.reason')} />
-            <div className="kit-actions">
-              <CloseButton>{t('admin.cancel')}</CloseButton>
-              <SubmitButton>{t('admin.users.role.save')}</SubmitButton>
-            </div>
+            <FormActions cancel={t('admin.cancel')} submit={t('admin.users.role.save')} />
           </Form>
         )}
       </Dialog>

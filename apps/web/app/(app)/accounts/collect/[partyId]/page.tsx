@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import '../../../../../components/ui/table/table.css';
+import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { kindText } from '../../shared.tsx';
@@ -33,16 +34,7 @@ export default function PartyStatementPage() {
   const entriesId = useId();
   const billsId = useId();
   const back = <p><Link href="/accounts/collect">{t('books.collect.st.back')}</Link></p>;
-  if (q.error !== null) {
-    return (
-      <>
-        {back}
-        <div role="alert" className="kit-form-alert">
-          {t('books.collect.st.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={back} text={t('books.collect.st.missing')} retry={q.refetch} />;
   const s = q.data;
   if (s === undefined) return <>{back}<p>{t('loading')}</p></>;
   const owed = s.toCollect;

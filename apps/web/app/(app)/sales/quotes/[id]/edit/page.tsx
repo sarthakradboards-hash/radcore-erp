@@ -3,7 +3,7 @@
 import { getQuote, listQuotes, updateQuote } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { announce } from '../../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../../admin/decimal.ts';
@@ -28,7 +28,7 @@ export default function EditQuotePage() {
           lines: quote.lines.map((l) => ({ itemId: l.itemId, qty: asWritten(l.qty), rate: asPrice(l.rate), discountPercent: asWritten(l.discountPercent) })) }}
         onSubmit={async (v) => {
           await update.submit({ id, ...v });
-          setTimeout(() => announce(t('sales.quote.saved')), 0);
+          later(t('sales.quote.saved'));
           router.push(`/sales/quotes/${id}`);
         }} />
     </>

@@ -13,7 +13,7 @@ import { useController } from 'react-hook-form';
 import { z } from 'zod';
 import { CheckboxField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton, useFieldName } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { ApiError, callContract } from '../../../../../lib/api-client.ts';
 import { keyOf } from '../../../../../lib/api/query.ts';
 import { BucketRefused, postToBucket } from '../../../../../lib/files/post-to-bucket.ts';
@@ -160,7 +160,7 @@ export function Checklist({ id, checklist, mayWrite }: { id: string; checklist: 
         onSubmit={async (v) => {
           const done = await saveWhenChecked({ id, ...v });
           await Promise.all([client.invalidateQueries({ queryKey: keyOf(getBooking) }), client.invalidateQueries({ queryKey: keyOf(listBookings) })]);
-          setTimeout(() => announce(done.complete ? t('sales.booking.checklist.saved.complete') : t('sales.booking.checklist.saved')), 0);
+          later(done.complete ? t('sales.booking.checklist.saved.complete') : t('sales.booking.checklist.saved'));
         }}>
         <CheckboxField name="inspected" label={t('sales.booking.checklist.inspected')} />
         <CheckboxField name="briefed" label={t('sales.booking.checklist.briefed')} />

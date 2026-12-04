@@ -13,11 +13,10 @@ import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
-import { CountCards, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
+import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
@@ -27,7 +26,6 @@ import { deliverySteps } from '../../status.ts';
 import { DELIVERY_CANCEL_MESSAGES, DELIVERY_MESSAGES, DocumentLines, PlaceName } from '../shared.tsx';
 import { PrintButtons } from '../../print-buttons.tsx';
 
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelDelivery.input.shape.reason });
 type Dialogs = 'post' | 'cancel' | 'delete' | null;
 
@@ -50,16 +48,7 @@ export default function DeliveryPage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const delivery = q.data;
 
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('sales.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
   if (delivery === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
@@ -109,18 +98,13 @@ export default function DeliveryPage() {
         body={t('sales.delivery.delete.body')} action={t('sales.delete')} done={t('sales.delivery.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/deliveries'); }} />
 
-      <Dialog open={dialog === 'cancel'} onOpenChange={shut} title={t('sales.delivery.cancel.title', { number: delivery.number ?? '' })}
-        description={t('sales.delivery.cancel.body')}>
-        <Form schema={cancelSchema} saved={false} messages={DELIVERY_CANCEL_MESSAGES} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-          onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.delivery.cancelled')); }}>
-          <TextField name="businessDate" label={t('sales.delivery.cancel.date')} type="date" />
-          <TextAreaField name="reason" label={t('sales.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('sales.cancel')}</CloseButton>
-            <SubmitButton>{t('sales.delivery.cancel')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('sales.delivery.cancel.title', { number: delivery.number ?? '' })}
+        description={t('sales.delivery.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
+        messages={DELIVERY_CANCEL_MESSAGES} cancel={t('sales.cancel')} action={t('sales.delivery.cancel')}
+        onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.delivery.cancelled')); }}>
+        <TextField name="businessDate" label={t('sales.delivery.cancel.date')} type="date" />
+        <TextAreaField name="reason" label={t('sales.reason')} />
+      </FormDialog>
     </>
   );
 }

@@ -10,9 +10,10 @@ import { useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { MaskedField, RadioField, SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { announce, later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
@@ -22,7 +23,6 @@ type Lead = z.output<typeof getLead.output>;
 type Lists = z.output<typeof getLeadLists.output>;
 type Open = { open: boolean; onOpenChange: (open: boolean) => void };
 
-const later = (text: string) => setTimeout(() => announce(text), 0);
 /** An empty box means none given: the contract takes the field left out, not an empty string. */
 const emptyIsLeftOut = <T extends z.ZodType<unknown, string | undefined>>(inner: T) =>
   z.string().trim().transform((s) => (s === '' ? undefined : s)).pipe(inner);
@@ -33,10 +33,7 @@ const refresh = [getLead, listLeads];
 
 function Actions({ save }: { save: string }) {
   return (
-    <div className="kit-actions">
-      <CloseButton>{t('crm.cancel')}</CloseButton>
-      <SubmitButton>{save}</SubmitButton>
-    </div>
+    <FormActions cancel={t('crm.cancel')} submit={save} />
   );
 }
 

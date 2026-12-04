@@ -9,12 +9,13 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormActions, FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { Menu, type MenuItem } from '../../../../components/ui/dialog/menu.tsx';
 import { CheckboxField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { Form } from '../../../../components/ui/form/form.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -23,7 +24,6 @@ import type { PriceList } from '../types.ts';
 
 type Show = 'active' | 'inactive' | 'all';
 type Acting = { kind: 'add' } | { kind: 'rename' | 'toggle'; list: PriceList };
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const renameSchema = z.object({ name: createPriceList.input.shape.name });
 // name_taken here is a price list's, not the role screen's wording that MESSAGES carries.
 const LIST_MESSAGES = { ...MESSAGES, name_taken: t('admin.prices.err.name_taken') };
@@ -74,21 +74,16 @@ export default function PriceListsPage() {
       ]} />
       <DataTable caption={t('admin.prices.title')} columns={columns} rowKey={(l) => l.id} list={list} empty={t('admin.prices.empty')} />
 
-      <Dialog open={acting?.kind === 'add'} onOpenChange={close} title={t('admin.prices.add')} description={t('admin.prices.add.hint')}>
-        <Form schema={createPriceList.input} saved={false} messages={LIST_MESSAGES} defaultValues={{ name: '', taxInclusive: true }}
-          onSubmit={async (v) => {
-            await add.submit(v);
-            setActing(null);
-            later(t('admin.prices.added', { name: v.name }));
-          }}>
-          <TextField name="name" label={t('admin.prices.name')} autoComplete="off" />
-          <CheckboxField name="taxInclusive" label={t('admin.prices.taxInclusive')} hint={t('admin.prices.taxInclusive.hint')} />
-          <div className="kit-actions">
-            <CloseButton>{t('admin.cancel')}</CloseButton>
-            <SubmitButton>{t('admin.prices.add')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={acting?.kind === 'add'} onOpenChange={close} title={t('admin.prices.add')} description={t('admin.prices.add.hint')}
+        schema={createPriceList.input} defaultValues={{ name: '', taxInclusive: true }} messages={LIST_MESSAGES} cancel={t('admin.cancel')}
+        action={t('admin.prices.add')} onSubmit={async (v) => {
+          await add.submit(v);
+          setActing(null);
+          later(t('admin.prices.added', { name: v.name }));
+        }}>
+        <TextField name="name" label={t('admin.prices.name')} autoComplete="off" />
+        <CheckboxField name="taxInclusive" label={t('admin.prices.taxInclusive')} hint={t('admin.prices.taxInclusive.hint')} />
+      </FormDialog>
 
       <Dialog open={acting?.kind === 'rename'} onOpenChange={close} title={t('admin.prices.rename.title', { name: target?.name ?? '' })}>
         {target === undefined ? null : (
@@ -99,10 +94,7 @@ export default function PriceListsPage() {
               later(t('admin.prices.renamed', { name }));
             }}>
             <TextField name="name" label={t('admin.prices.name')} autoComplete="off" />
-            <div className="kit-actions">
-              <CloseButton>{t('admin.cancel')}</CloseButton>
-              <SubmitButton>{t('admin.prices.rename')}</SubmitButton>
-            </div>
+            <FormActions cancel={t('admin.cancel')} submit={t('admin.prices.rename')} />
           </Form>
         )}
       </Dialog>

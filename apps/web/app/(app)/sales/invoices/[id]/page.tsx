@@ -11,13 +11,12 @@ import { useParams, useRouter } from 'next/navigation';
 import { Fragment, useId, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { Pii } from '../../../../../components/ui/masked.tsx';
-import { CountCards, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { CountCards, Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import '../../../../../components/ui/table/table.css';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../admin/decimal.ts';
@@ -28,7 +27,6 @@ import { invoiceSteps } from '../../status.ts';
 import { INVOICE_CANCEL_MESSAGES, INVOICE_MESSAGES, type Invoice } from '../shared.ts';
 import { PrintButtons } from '../../print-buttons.tsx';
 
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelInvoice.input.shape.reason });
 type Dialogs = 'post' | 'cancel' | 'delete' | null;
 
@@ -150,16 +148,7 @@ export default function InvoicePage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const invoice = q.data;
 
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/sales/invoices">{t('sales.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('sales.missing')} <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/sales/invoices">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
   if (invoice === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
@@ -203,18 +192,13 @@ export default function InvoicePage() {
         body={t('sales.invoice.delete.body')} action={t('sales.delete')} done={t('sales.invoice.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/invoices'); }} />
 
-      <Dialog open={dialog === 'cancel'} onOpenChange={shut} title={t('sales.invoice.cancel.title', { number: invoice.number ?? '' })}
-        description={t('sales.invoice.cancel.body')}>
-        <Form schema={cancelSchema} saved={false} messages={INVOICE_CANCEL_MESSAGES} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-          onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.invoice.cancelled')); }}>
-          <TextField name="businessDate" label={t('sales.invoice.cancel.date')} type="date" />
-          <TextAreaField name="reason" label={t('sales.reason')} />
-          <div className="kit-actions">
-            <CloseButton>{t('sales.cancel')}</CloseButton>
-            <SubmitButton>{t('sales.invoice.cancel')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('sales.invoice.cancel.title', { number: invoice.number ?? '' })}
+        description={t('sales.invoice.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
+        messages={INVOICE_CANCEL_MESSAGES} cancel={t('sales.cancel')} action={t('sales.invoice.cancel')}
+        onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.invoice.cancelled')); }}>
+        <TextField name="businessDate" label={t('sales.invoice.cancel.date')} type="date" />
+        <TextAreaField name="reason" label={t('sales.reason')} />
+      </FormDialog>
     </>
   );
 }

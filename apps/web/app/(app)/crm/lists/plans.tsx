@@ -6,11 +6,12 @@ import { createPlan, getLeadLists, updatePlan } from '@radcore/lib-crm/contract'
 import { useId, useState } from 'react';
 import { useFieldArray, useFormContext } from 'react-hook-form';
 import { z } from 'zod';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormActions } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { Menu } from '../../../../components/ui/dialog/menu.tsx';
 import { CheckboxField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { Form } from '../../../../components/ui/form/form.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -18,7 +19,6 @@ import { CRM_MESSAGES } from '../shared.ts';
 import { inUse, wholeList, type ListsQuery } from './whole-list.ts';
 
 type Plan = z.output<typeof getLeadLists.output>['plans'][number];
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const stepShape = createPlan.input.shape.steps.element.shape;
 
 const step = z.object({
@@ -93,10 +93,7 @@ export function Plans({ q, mayWrite }: { q: ListsQuery; mayWrite: boolean }) {
             <TextField name="name" label={t('crm.plans.name')} autoComplete="off" />
             <Steps />
             {editing === 'new' ? null : <CheckboxField name="active" label={t('crm.inUse')} hint={t('crm.inUse.hint')} />}
-            <div className="kit-actions">
-              <CloseButton>{t('crm.cancel')}</CloseButton>
-              <SubmitButton>{t(editing === 'new' ? 'crm.add' : 'crm.save')}</SubmitButton>
-            </div>
+            <FormActions cancel={t('crm.cancel')} submit={t(editing === 'new' ? 'crm.add' : 'crm.save')} />
           </Form>
         )}
       </Dialog>

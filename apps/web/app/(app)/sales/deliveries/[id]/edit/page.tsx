@@ -4,7 +4,7 @@ import { getDelivery, listDeliveries, updateDelivery } from '@radcore/lib-sales/
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useMe } from '../../../../../../components/shell/session-provider.tsx';
-import { announce } from '../../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../../admin/decimal.ts';
@@ -35,7 +35,7 @@ export default function EditDeliveryPage() {
           })) }}
         onSubmit={async (v) => {
           await update.submit({ id, ...v });
-          setTimeout(() => announce(t('sales.delivery.saved')), 0);
+          later(t('sales.delivery.saved'));
           router.push(`/sales/deliveries/${id}`);
         }} />
     </>

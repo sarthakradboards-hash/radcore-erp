@@ -10,11 +10,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
+import { FormActions, FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { Form } from '../../../../components/ui/form/form.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useSavedView } from '../../../../components/ui/table/saved-view.ts';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
@@ -27,7 +28,6 @@ import { ITEM_VIEWS, type ItemView } from './views.ts';
 
 type Show = 'active' | 'inactive' | 'all';
 type Acting = { kind: 'add' } | { kind: 'category'; category: ItemCategory | null };
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const categorySchema = createItemCategory.input;
 // name_taken here is a category's, not the role screen's wording that MESSAGES carries.
 const CATEGORY_MESSAGES = { ...MESSAGES, name_taken: t('admin.items.category.taken') };
@@ -133,22 +133,16 @@ export function Items({ initialView }: { initialView: ItemView }) {
         ))}
       </ul>
 
-      <Dialog open={acting?.kind === 'add'} onOpenChange={close} title={t('admin.items.add')}>
-        <Form schema={newItemSchema} saved={false} messages={MESSAGES}
-          defaultValues={{ sku: '', name: '', categoryId: '', hsn: '', unit: '', barcode: '', serialised: false, hasChassis: false, ...newCost.defaults }}
-          onSubmit={async (v) => {
-            const { id } = await add.submit(v);
-            setActing(null);
-            later(t('admin.items.added', { sku: v.sku }));
-            router.push(`/admin/items/${id}`);
-          }}>
-          <ItemFields categories={categories} units={units} withSku cost={newCost.cost} />
-          <div className="kit-actions">
-            <CloseButton>{t('admin.cancel')}</CloseButton>
-            <SubmitButton>{t('admin.items.add')}</SubmitButton>
-          </div>
-        </Form>
-      </Dialog>
+      <FormDialog open={acting?.kind === 'add'} onOpenChange={close} title={t('admin.items.add')} schema={newItemSchema}
+        defaultValues={{ sku: '', name: '', categoryId: '', hsn: '', unit: '', barcode: '', serialised: false, hasChassis: false, ...newCost.defaults }}
+        messages={MESSAGES} cancel={t('admin.cancel')} action={t('admin.items.add')} onSubmit={async (v) => {
+          const { id } = await add.submit(v);
+          setActing(null);
+          later(t('admin.items.added', { sku: v.sku }));
+          router.push(`/admin/items/${id}`);
+        }}>
+        <ItemFields categories={categories} units={units} withSku cost={newCost.cost} />
+      </FormDialog>
 
       <Dialog open={acting?.kind === 'category'} onOpenChange={close}
         title={editingCategory ? t('admin.items.category.rename', { name: editingCategory.name }) : t('admin.items.category.add')}>
@@ -161,10 +155,7 @@ export function Items({ initialView }: { initialView: ItemView }) {
               later(t('admin.items.category.saved', { name }));
             }}>
             <TextField name="name" label={t('admin.items.category.name')} autoComplete="off" />
-            <div className="kit-actions">
-              <CloseButton>{t('admin.cancel')}</CloseButton>
-              <SubmitButton>{t(editingCategory === null ? 'admin.items.category.add' : 'admin.locations.rename')}</SubmitButton>
-            </div>
+            <FormActions cancel={t('admin.cancel')} submit={t(editingCategory === null ? 'admin.items.category.add' : 'admin.locations.rename')} />
           </Form>
         )}
       </Dialog>

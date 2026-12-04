@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { AllocateForm } from '../allocate-form.tsx';
@@ -36,7 +36,7 @@ export default function NewPaymentPage() {
           onSubmit={async (v) => {
             const result = await record.submit(v);
             setDone({ ...result, kind: v.kind, partyId: v.partyId, amount: v.amount, deducts: v.tdsSectionId !== undefined });
-            setTimeout(() => announce(result.status === 'posted' ? t('books.pay.done.posted', { kind: t(`books.pay.done.kind.${v.kind}`), number: result.number ?? '' }) : t('books.pay.done.waiting', { kind: t(`books.pay.done.kind.${v.kind}`) })), 0);
+            later(result.status === 'posted' ? t('books.pay.done.posted', { kind: t(`books.pay.done.kind.${v.kind}`), number: result.number ?? '' }) : t('books.pay.done.waiting', { kind: t(`books.pay.done.kind.${v.kind}`) }));
           }} />
       ) : (
         <section aria-labelledby="payment-done">

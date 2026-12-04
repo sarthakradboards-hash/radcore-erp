@@ -10,11 +10,12 @@ import { listItems } from '@radcore/lib-stock/contract';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { Menu } from '../../../../../components/ui/dialog/menu.tsx';
 import { CheckboxField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../../components/ui/live-region.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
 import { Picker } from '../../../../../components/ui/picker/picker.tsx';
 import { DataTable, type Column } from '../../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../../../../lib/api/query.ts';
@@ -24,7 +25,6 @@ import { ConfirmDialog, MESSAGES } from '../../shared.tsx';
 import type { PriceRate, StockItem } from '../../types.ts';
 import { PriceChanges } from '../changes.tsx';
 
-const later = (text: string) => setTimeout(() => announce(text), 0);
 const rateSchema = z.object({ rate: unitPriceString() });
 const taxSchema = setPriceListTax.input.pick({ taxInclusive: true });
 const DRAFT_MESSAGES = { ...MESSAGES, not_a_draft: t('admin.prices.err.not_a_draft'), unknown_item: t('admin.prices.err.unknown_item') };
@@ -119,10 +119,7 @@ export function Draft({ draftId, name }: { draftId: string; name: string }) {
               later(t('admin.prices.rateSet', { name: target.name }));
             }}>
             <TextField name="rate" label={t('admin.prices.rateFor', { name: target.name })} inputMode="decimal" autoComplete="off" />
-            <div className="kit-actions">
-              <CloseButton>{t('admin.cancel')}</CloseButton>
-              <SubmitButton>{t('admin.prices.setRate')}</SubmitButton>
-            </div>
+            <FormActions cancel={t('admin.cancel')} submit={t('admin.prices.setRate')} />
           </Form>
         )}
       </Dialog>

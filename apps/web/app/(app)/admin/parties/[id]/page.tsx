@@ -13,6 +13,7 @@ import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { Pii } from '../../../../../components/ui/masked.tsx';
+import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog, MESSAGES } from '../../shared.tsx';
@@ -41,17 +42,7 @@ export default function PartyPage() {
   const [toggling, setToggling] = useState(false);
   const p = q.data;
 
-  if (q.error !== null) {
-    return (
-      <>
-        <p><Link href="/admin/parties">{t('admin.parties.back')}</Link></p>
-        <div role="alert" className="kit-form-alert">
-          {t('admin.parties.missing')}{' '}
-          <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
-  }
+  if (q.error !== null) return <Missing back={<p><Link href="/admin/parties">{t('admin.parties.back')}</Link></p>} text={t('admin.parties.missing')} retry={q.refetch} />;
   if (p === undefined) return <p>{t('loading')}</p>;
   const address = [p.addressLine1, p.addressLine2, p.city, p.pincode].filter((v) => v !== null);
 
