@@ -1,9 +1,6 @@
-// The ledger's fixed lists (ADR-006 §2, §3; ADR-005 §4): journal entry kinds, account types and control kinds, which
-// entry kinds may post to each control kind, and the system accounts an owner migration seeds. The database holds
-// the same lists (CHECKs, `posting_rules`, the seeded `accounts`), and a test checks each equals these, since a SQL
-// trigger can't read a TypeScript constant. A ticket that adds an entry kind (M5-03, M5-07) adds it here too.
+// The ledger's fixed lists (ADR-006 §2, §3; ADR-005 §4). The database holds the same (CHECKs, `posting_rules`, the
+// seeded `accounts`), and a test checks they're equal, since a SQL trigger can't read a TypeScript constant.
 
-/** What posted a journal entry: a document's kind, or `manual`, `transfer`, `opening` and `year_close`. */
 export const ENTRY_KINDS = [
   'opening', 'goods_receipt', 'purchase_bill', 'supplier_return', 'delivery', 'delivery_return', 'invoice',
   'credit_note', 'payment_in', 'payment_out', 'expense', 'stock_transfer', 'stock_adjustment', 'job_work',
@@ -36,12 +33,12 @@ export const POSTING_RULES: Readonly<Record<Exclude<ControlKind, 'none'>, readon
   year_close: ['year_close'],
 };
 
-/** A system account: code refers to it by `key`, never by name or id. It can be renamed, never removed or re-keyed. */
+/** Code refers to it by `key`, never by name or id: it can be renamed, never removed or re-keyed. */
 export type SystemAccount = Readonly<{ key: string; name: string; type: AccountType; control: ControlKind }>;
 const acc = (key: string, name: string, type: AccountType, control: ControlKind = 'none'): SystemAccount =>
   Object.freeze({ key, name, type, control });
 
-/** The chart of accounts' system accounts (ADR-006 §2), in the order the screen lists them. */
+/** In the order the screen lists them (ADR-006 §2). */
 export const SYSTEM_ACCOUNTS: readonly SystemAccount[] = [
   acc('cash', 'Cash', 'asset'),
   acc('bank', 'Bank', 'asset'),

@@ -1,5 +1,4 @@
-// The printouts' routes (RAD-120): declarations only. Each renders on lib-platform's print pool in its `before`
-// step, so it mounts only where the api's secrets library is, as every before step does.
+// The printouts' routes (RAD-120): each renders in its `before` step, so it needs the secrets library to mount.
 import { definePrintRoute } from '@radcore/lib-platform';
 import { purchaseOrderPrint, supplierReturnPrint } from '@radcore/lib-purchasing';
 import { printPurchaseOrder, printSupplierReturn } from '@radcore/lib-purchasing/contract';

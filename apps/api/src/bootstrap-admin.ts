@@ -1,6 +1,5 @@
-// `bootstrap-admin` (ADR-004 §3, RAD-32): run once by the deploy job through SSM, as the runtime login. It invites
-// SEED_ADMIN_EMAIL to be the first admin; `--reissue` sends a fresh invite until someone has accepted. It prints one
-// line, naming only a masked address: never a link, a token or a password.
+// `bootstrap-admin` (ADR-004 §3, RAD-32): the deploy job invites SEED_ADMIN_EMAIL as the first admin (`--reissue`
+// until accepted). It prints one line, naming only a masked address: never a link, a token or a password.
 import { createLog } from '@radcore/lib-platform';
 import { runBootstrapAdmin } from '@radcore/lib-platform/runtime';
 

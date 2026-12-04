@@ -1,4 +1,3 @@
-// The api's HTTP server. The generic handler (M1-08) mounts its routes on this app.
 import express from 'express';
 import { createHealthCheck, type Logger, type Stoppable } from '@radcore/lib-platform/runtime';
 import type { Config, Route, Webhook } from '@radcore/lib-platform';
@@ -11,8 +10,7 @@ export type Api = Omit<HandlerDeps, 'log' | 'publicOrigin'> & { routes: readonly
 export function createApp(config: Config, log: Logger, api?: Api): express.Express {
   const app = express();
   app.disable('x-powered-by');
-  // The client's address, for the per-address limits (RAD-39): forwarded-for is believed only from TRUST_PROXY's fixed
-  // addresses (proxy and web, ADR-004 §3), so a client can't name its own address and dodge its limit.
+  // Forwarded-for only from TRUST_PROXY's fixed addresses (ADR-004 §3), so a client can't dodge its limit (RAD-39).
   app.set('trust proxy', config.trustProxy);
   const databaseAnswers = createHealthCheck(config.database);
   // ADR-004 §2: Caddy sends /api/health here; it answers only if the database does, so it's limited per address (RAD-39).
@@ -31,11 +29,10 @@ export function createApp(config: Config, log: Logger, api?: Api): express.Expre
     }
   });
   if (api !== undefined) {
-    // Webhooks first: their own lane, with the raw body, ahead of the browser routes' guards and JSON parser.
+    // Webhooks first: the raw body, ahead of the browser routes' guards and JSON parser.
     mountWebhooks(app, api.webhooks ?? [], { db: api.db, log, alert: api.alert, guards: api.guards, secrets: api.secrets });
     mountRoutes(app, api.routes, { db: api.db, log, authenticate: api.authenticate, publicOrigin: config.publicOrigin,
-      newPasswordCheck: api.newPasswordCheck, files: api.files, secrets: api.secrets, guards: api.guards,
-      alert: api.alert,
+      newPasswordCheck: api.newPasswordCheck, files: api.files, secrets: api.secrets, guards: api.guards, alert: api.alert,
       // Production answers an undeclared code with 500 as ever; elsewhere it's also logged and warned of (RAD-134).
       undeclared: api.undeclared ?? (config.nodeEnv === 'production' ? 'answer' : 'warn') });
   }

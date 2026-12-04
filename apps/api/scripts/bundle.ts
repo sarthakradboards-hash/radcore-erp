@@ -1,19 +1,10 @@
-// RAD-175 (ADR-004 §7): the api's build for the Vercel test copy only (vercel.json's `api` service runs it; production
-// runs src/main.ts as it is). Our workspace packages export TypeScript sources, which Node strips at run time only
-// outside node_modules, and a Vercel function holds them under node_modules, so they're bundled here into plain ESM:
-// - dist/vercel.mjs: the function (src/vercel.ts) with every @radcore package and relative file in it. npm packages
-//   stay external and load from node_modules, which Vercel's file tracing follows from the imports, except pdfkit (below).
-// - dist/render-thread.mjs: the print pool's thread, found beside the bundle.
-// Files read by path at run time aren't shipped with the function (includeFiles didn't bring dist/'s extras), so they're
-// inlined into the bundle (`moved`): the four Noto Sans files the printouts use (render.ts finds them by package name,
-// import.meta.resolve), the development common-password list the review copy checks passwords with (the real list is
-// for staging and production), and pdfkit's sRGB colour profile (PDF/A only).
-// pdfkit is bundled, not external: it loads its standard fonts with a run-time require of its own imports-map names
-// (#standard-fonts/*), which file tracing doesn't follow and includeFiles didn't reach. In the bundle those loaders
-// become static imports, so the fonts are inlined. pdfkit comes in through @react-pdf, which is bundled to reach it; its
-// own @noble packages (a major below the repo's) come with it. Their other dependencies (fontkit, yoga…) stay external.
-// Every run-time path is rewritten in the bundle only (`moved`), and the build fails if its source text has changed.
-// The import isolate's threads aren't built: imports need the worker, which the test copy refuses (needs_worker).
+// RAD-175 (ADR-004 §7): the api's build for the Vercel test copy only. Node won't strip TypeScript under node_modules,
+// where a Vercel function holds our packages, so dist/vercel.mjs bundles every @radcore package (npm packages stay
+// external, found by file tracing) and dist/render-thread.mjs is the print pool's thread, beside it.
+// Files read by path at run time aren't shipped (includeFiles didn't bring them), so `moved` inlines them: the Noto Sans
+// fonts, the development common-password list, and pdfkit's sRGB profile; the build fails if their source text changed.
+// pdfkit (via @react-pdf, with its own older @noble) is bundled, since its run-time require of #standard-fonts/* isn't
+// traced; those become static imports. No import threads: imports need the worker, which the test copy refuses.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +15,6 @@ const PLATFORM = '../../../packages/lib-platform/src/';
 const FONTS = ['latin-400-normal', 'latin-700-normal', 'latin-ext-400-normal', 'latin-ext-700-normal'];
 const inPdfkit = (path: string) => /[\\/]node_modules[\\/]pdfkit[\\/]/.test(path);
 
-/** Bare imports are external, except our own packages (TypeScript), @react-pdf and the pdfkit it uses, and pdfkit's @noble. */
 const npmExternal: Plugin = {
   name: 'npm-external',
   setup(b) {
@@ -39,7 +29,7 @@ const npmExternal: Plugin = {
 const fontPath = (font: string) => fileURLToPath(import.meta.resolve(`@fontsource/noto-sans/files/noto-sans-${font}.woff`));
 const importAs = (name: string, path: string) => `import ${name} from ${JSON.stringify(path)};`;
 
-/** Source text to change in the bundle only: a file, each exact text and its replacement there, and lines put first. */
+// Bundle-only source edits: a file, an exact text and its replacement, and lines put first.
 const MOVES: { file: RegExp; from: string; to: string; head?: string }[] = [
   { file: /[\\/]print[\\/]pool\.ts$/, from: "new URL('./render-thread.ts', import.meta.url)", to: "new URL('./render-thread.mjs', import.meta.url)" },
   { file: /[\\/]print[\\/]render\.ts$/,

@@ -1,16 +1,11 @@
-// Dates, India time and financial years (M1-02). On the wire a date is "YYYY-MM-DD" and a moment is ISO 8601 in
-// UTC (ADR-001 §7a). lib-common never reads the clock (E3): time comes in through a Clock, built by lib-platform
-// from the server's clock, by the web app from the server's time, and by the test fake from a fixed moment.
-//
-// India has one time zone, Asia/Kolkata, at UTC+05:30 with no daylight saving. "Today" is India's today, never the
-// device's or the server's local date (RC-204).
+// Dates, India time and financial years (M1-02): "YYYY-MM-DD" and UTC ISO moments on the wire (ADR-001 §7a). No clock
+// reads here (E3): time comes in through a Clock. "Today" is India's (UTC+05:30, no DST), never the device's (RC-204).
 import { z } from 'zod';
 
 const ZONE = 'Asia/Kolkata';
 
 /** A real calendar date, "YYYY-MM-DD": 31 February and 29 February 2026 are refused (RC-168). */
 export const dateString = () => z.iso.date({ error: 'Enter a real date as YYYY-MM-DD' });
-/** A moment in UTC, "2026-11-06T08:30:00Z", with optional fractions of a second. */
 export const momentString = () => z.iso.datetime({ error: 'Enter a moment in UTC, such as 2026-11-06T08:30:00Z' });
 
 const DATE = dateString();
@@ -19,24 +14,18 @@ function checkDate(s: string): void {
   if (!isRealDate(s)) throw new RangeError(`Not a real date: "${s}"`);
 }
 
-/** Where time comes from. Ctx carries one (M1-08) and the test helpers fake it (M1-31). */
 export interface Clock {
-  /** The current moment. */
   now(): Date;
-  /** Today's date in India, "YYYY-MM-DD". */
-  today(): string;
+  today(): string; // India's, "YYYY-MM-DD"
 }
 
-/** A Clock over a source of the current moment. Each call returns a fresh Date, so no caller can move the clock. */
+/** Each call returns a fresh Date, so no caller can move the clock. */
 export const clockFrom = (now: () => Date): Clock => ({
   now: () => new Date(now().getTime()),
   today: () => indiaDate(now()),
 });
 
-/**
- * The server's time in the browser: the device clock corrected by how far it was from the server when the server's
- * moment arrived. A device set to the wrong day or zone still gets the server's "today" (RC-204).
- */
+/** The server's time in the browser: the device clock corrected by its offset from the server (RC-204). */
 export function serverClock(serverMoment: string, deviceAtReceipt: Date, deviceNow: () => Date): Clock {
   const offsetMs = toMoment(serverMoment).getTime() - deviceAtReceipt.getTime();
   return clockFrom(() => new Date(deviceNow().getTime() + offsetMs));
@@ -63,8 +52,7 @@ export function indiaDate(moment: Date | string): string {
   return `${y}-${m}-${d}`;
 }
 
-// Follow-up times (RC-204). A screen's date-and-time field holds India wall time, "2026-11-07T15:30"; the wire
-// holds the moment in UTC. These two convert between them without the device's time zone.
+// A date-and-time field holds India wall time, "2026-11-07T15:30"; the wire a UTC moment (RC-204).
 const LOCAL = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)$/;
 
 /** India wall time "2026-11-07T15:30" to the moment "2026-11-07T10:00:00.000Z". */
@@ -80,8 +68,7 @@ export function momentToIndiaTime(moment: Date | string): string {
   return `${y}-${m}-${d}T${hh}:${mi}`;
 }
 
-// Financial years and periods. India's financial year runs 1 April to 31 March; a period is a calendar month
-// (GST returns and the period lock).
+// A financial year runs 1 April to 31 March; a period is a calendar month.
 export type Span = { start: string; end: string; label: string };
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0');
@@ -113,13 +100,11 @@ export function addDays(date: string, days: number): string {
   return `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
-/** The periods of a financial year, April to March. */
 export function periodsOf(fy: Span): Span[] {
   const { y } = ymd(fy.start);
   return Array.from({ length: 12 }, (_, i) => period(`${pad(i < 9 ? y : y + 1, 4)}-${pad(((i + 3) % 12) + 1)}-01`));
 }
 
-// Display. Dates as DD-MM-YYYY; moments in India time.
 /** "2026-11-07" as "07-11-2026". */
 export function formatDate(date: string): string {
   checkDate(date);

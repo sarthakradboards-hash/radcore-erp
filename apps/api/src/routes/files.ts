@@ -1,4 +1,4 @@
-// Uploaded files' routes (RAD-43): declarations only. Each kind has its own read and write permissions.
+// Uploaded files' routes (RAD-43): each kind has its own read and write permissions.
 import {
   defineRoute, deliveryNoteFileService, deliveryPhotoFileService, importFileService, itemPictureFileService, photoFileService, purchaseBillFileService, expenseBillFileService,
   resumeFileService, statementFileService,

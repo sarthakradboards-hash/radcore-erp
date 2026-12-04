@@ -1,5 +1,4 @@
-// lib-sales's routes (ADR-001 §6): declarations only. Price lists, their approval and discount limits (RAD-98); quotes,
-// orders, deliveries and delivery returns (RAD-112); invoices (RAD-113); credit notes (RAD-114).
+// lib-sales's routes (ADR-001 §6).
 import { defineApproval, defineImport, defineRoute } from '@radcore/lib-platform';
 import {
   addList, askApproval, changeList, getChanges, getList, getVersion, listLimits, listListsPage, listRatesPage, priceListApproval,

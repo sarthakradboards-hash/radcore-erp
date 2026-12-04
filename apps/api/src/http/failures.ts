@@ -1,12 +1,10 @@
-// What a thrown error answers with (M1-08, ADR-001 §7): by its code only, never message text (RC-216). A platform
-// code keeps its status and the service's message; a declared business code is 422; a database refusal is mapped by
-// its SQLSTATE, or by the contract's own name for it (ADR-005 §9); anything else is the server's 500.
+// What a thrown error answers with (M1-08, ADR-001 §7): by its code only, never message text (RC-216).
 import {
   BUSINESS_RULE_STATUS, PLATFORM_ERRORS, RETRY_AFTER_CODES, type Contract, type Issue, type PlatformErrorCode,
 } from '@radcore/lib-common';
 import { AppError, describeError } from '@radcore/lib-platform';
 
-// PostgreSQL's code for a failure the caller can act on. Every other database error is the server's.
+// The SQLSTATEs a caller can act on; every other database error is the server's.
 const SQLSTATE: Readonly<Record<string, PlatformErrorCode>> = {
   '23505': 'conflict', // unique_violation
   '23503': 'conflict', // foreign_key_violation
@@ -38,7 +36,6 @@ export const limited = (wait: number): Failure => ({ ...platform('rate_limited')
 export const platform = (code: PlatformErrorCode, issues: readonly Issue[] = []): Failure =>
   ({ status: PLATFORM_ERRORS[code], code, message: MESSAGES[code], issues });
 
-/** What a thrown error answers with: by its code only. */
 export function failureOf(err: unknown, declared: readonly string[], dbErrors: Contract['dbErrors'] = {}): Failure {
   if (err instanceof AppError) {
     // A server error's own text is for the log, never the caller.
@@ -55,8 +52,7 @@ export function failureOf(err: unknown, declared: readonly string[], dbErrors: C
     return platform('server_error');
   }
   const { code: sqlstate, constraint } = describeError(err);
-  // A refusal a person can cause, by its SQLSTATE and constraint, mapped by the contract wherever it was raised, at the
-  // statement or at commit, with the contract's message, never the database's (ADR-005 §9). Unmapped, it's a bug.
+  // A refusal a person can cause, mapped by the contract with its own message, never the database's (ADR-005 §9).
   const named = sqlstate === undefined || constraint === undefined ? undefined : dbErrors[`${sqlstate}:${constraint}`];
   if (named !== undefined) return { status: BUSINESS_RULE_STATUS, code: named.code, message: named.message, issues: [] };
   const mapped = sqlstate === undefined ? undefined : SQLSTATE[sqlstate];

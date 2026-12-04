@@ -1,20 +1,16 @@
-// RAD-175 (ADR-004 §7): the api as a Vercel function, on the test copy only (vercel.json's `api` service). It is built
-// once per instance by startFunction, which refuses anything but APP_ENV=review over a database with the sample-data
-// marker. Vercel hands the service the path as asked, /api/…, so the prefix comes off here, as Caddy's route and Next's
-// development rewrite take it off elsewhere.
+// RAD-175 (ADR-004 §7): the api as a Vercel function, on the test copy only; startFunction refuses anything but
+// APP_ENV=review over sample data. Vercel passes /api/… as asked, so the prefix comes off here, as Caddy does elsewhere.
 import express from 'express';
 import { startFunction, startOnDemand } from '@radcore/lib-platform/runtime';
 import { apiApp } from './serve.ts';
 
 const ready = startOnDemand(() => startFunction('api', process.env, async ({ config, pool, log }) => {
   const { app } = await apiApp(config, pool, log);
-  // Vercel's edge sets X-Forwarded-For to the client's address, one hop in front of the function: TRUST_PROXY's fixed
-  // addresses (Caddy's and web's) don't exist here.
+  // Vercel's edge, one hop in front, sets X-Forwarded-For; TRUST_PROXY's addresses don't exist here.
   app.set('trust proxy', 1);
   return app;
 }));
-// Started while the instance loads. startFunction logs a failed start; that request answers 500 through Express, and
-// the next one tries the start again.
+// Started while the instance loads; a failed start is logged, its request answers 500, and the next one retries.
 ready().catch(() => undefined);
 
 const app = express();

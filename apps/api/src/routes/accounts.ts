@@ -1,5 +1,4 @@
-// lib-accounts' routes (ADR-001 §6): declarations only. The company profile (RAD-88), parties (RAD-90), and the chart
-// of accounts and journal (RAD-86), what parties owe (RAD-119), and the period lock and year close (RAD-157).
+// lib-accounts' routes (ADR-001 §6).
 import {
   addParty, allocatePayment, applyCredit, cancelPayment, getPaymentById, listPaymentsPage, reverseAllocation, reverseCreditApplication, cashLimitSpec, changeAccount, changeParty, chartOfAccounts, recordPayment, getCompanyProfile, getPartyById, journalEntryById, journalPage, listPartiesPage, postManual,
   addExpense, cancelExpenseNow, changeExpense, dropExpenseDraft, expenseCashSpec, getExpenseById, listExpensesPage, postExpenseNow,
@@ -101,7 +100,7 @@ export default [
   defineRoute(matchLinesContract, matchLines),
   defineRoute(unmatchContract, unmatch),
   defineRoute(bookChargeContract, bookCharge),
-  // The period lock and year close (RAD-157): the close runs lib-service's books check as at the year's 31 March.
+  // The period lock and year close (RAD-157): the close runs lib-service's books check.
   defineRoute(getPeriodContract, periodState),
   defineRoute(lockPeriodContract, moveLockForward),
   defineRoute(askUnlockContract, askToUnlock),
@@ -117,7 +116,7 @@ export default [
   defineRoute(profitByBillContract, profitByBill),
   defineRoute(profitByCustomerContract, profitByCustomer),
   defineRoute(ageingContract, ageing),
-  // Each report's export (ADR-009 §13): its start route; the worker's export job writes the file.
+  // Each report's export's start route (ADR-009 §13).
   ...defineExport(reportExports),
   // Moving from Vyapar (RAD-162): step 1, the parties.
   ...defineImport(vyaparParties),
