@@ -3,7 +3,7 @@
 // on a key they don't hold; a role holding a key that needs the second factor needs it, and its people sign in again.
 // Each test works on roles of its own (keys t_…, which roles.test leaves out): other files run alongside.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { AppError, loadConfig, roleNeedsSecondFactor, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, createSecrets, loadConfig, roleNeedsSecondFactor, type Ctx, type Principal } from '@radcore/lib-platform';
 import { getPermissionMatrix, listRoles, listUsers } from '@radcore/lib-platform/contract';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { testSettings } from '@radcore/test-helpers';
@@ -243,7 +243,7 @@ describe.skipIf(!url)('custom roles and templates', { timeout: 30_000 }, () => {
     expect(template.map((t) => t.permission)).toEqual(['roles:read', 'users:read']);
     const cfg = loadConfig(testSettings(), 'api');
     const server = await listen(createApp(cfg, { info: () => undefined, error: () => undefined },
-      { db, authenticate: async () => as, routes: platform }), 0, '127.0.0.1');
+      { db, authenticate: async () => as, routes: platform, secrets: createSecrets(cfg.secrets) }), 0, '127.0.0.1');
     try {
       const get = async (path: string) => (await fetch(`http://127.0.0.1:${server.port}${path}`, { headers: { origin: cfg.publicOrigin } })).status;
       expect([await get('/admin/roles'), await get('/admin/permissions')]).toEqual([200, 200]);

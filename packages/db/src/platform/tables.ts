@@ -328,3 +328,18 @@ export const notifications = radcoreTable('notifications', {
   index('ix_notifications_user_at').on(t.userId, t.at, t.id),
   index('ix_notifications_unread').on(t.userId).where(isNull(t.readAt)),
 ]);
+
+/** A phone or browser a person turned push alerts on for (RAD-182): its push-service address and the keys a message to
+ * it is encrypted with (RFC 8291). Theirs alone, under /me. The endpoint is unique, so a device changing hands moves. */
+export const pushSubscriptions = radcoreTable('push_subscriptions', {
+  id: id(),
+  userId: uuid().notNull().references(() => users.id, { onDelete: 'cascade' }),
+  endpoint: text().notNull(),
+  p256dh: text().notNull(),
+  auth: text().notNull(),
+}, (t) => [
+  uniqueIndex('ux_push_subscriptions_endpoint').on(t.endpoint),
+  index('ix_push_subscriptions_user').on(t.userId),
+  check('ck_push_subscriptions_endpoint', sql`${t.endpoint} ~ '^https://[^/]+/' and char_length(${t.endpoint}) <= 2000`),
+  check('ck_push_subscriptions_keys', sql`${t.p256dh} ~ '^[A-Za-z0-9_-]{87}$' and ${t.auth} ~ '^[A-Za-z0-9_-]{22}$'`),
+]);
