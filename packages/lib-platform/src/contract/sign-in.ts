@@ -2,6 +2,7 @@
 // contract file it imports only zod and lib-common (D5), so the browser can load it.
 import {
   defineContract, emailString, idString, listInput, listOf, momentString, newPassword, passwordString,
+  READ_TX as read, WRITE_TX as write,
 } from '@radcore/lib-common';
 import { z } from 'zod';
 
@@ -11,8 +12,6 @@ import { z } from 'zod';
 // rate_limited are platform codes carrying retryAfterSeconds. A new password is marked newPassword(): the handler
 // checks it (15 characters, the bundled list, Pwned Passwords) before the transaction, and a refusal is
 // password_rejected with too_short, breached or same_as_old on the field. Your own account uses session:read.
-const write = { readOnly: false, isolation: 'read committed' } as const;
-const read = { readOnly: true, isolation: 'read committed' } as const;
 const totpCode = () => z.string().regex(/^\d{6}$/, 'Enter the 6-digit code from your app');
 
 /** Step 1. Sets the session cookie on `done`; otherwise a short-lived, HttpOnly pending-sign-in cookie for step 2. */

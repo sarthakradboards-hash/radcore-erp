@@ -4,7 +4,7 @@
 // it, `--reissue` spends the old link and mails a new one, only to the address first invited. Once an admin exists,
 // the command does nothing. The email goes out after the transaction commits (ADR-001 §8), then is marked sent.
 import { createHash, randomBytes } from 'node:crypto';
-import { emailString, normaliseEmail } from '@radcore/lib-common';
+import { emailString, normaliseEmail, WRITE_TX as write } from '@radcore/lib-common';
 import { bootstrap, invites, platformTx, users } from '@radcore/db/platform';
 import type { Database } from '@radcore/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
@@ -27,7 +27,6 @@ type Options = {
 };
 
 const SEED: Principal = Object.freeze({ kind: 'system', name: 'seed', permissions: Object.freeze([]) });
-const write = { readOnly: false, isolation: 'read committed' } as const;
 const INVITE_DAYS = 7;
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 

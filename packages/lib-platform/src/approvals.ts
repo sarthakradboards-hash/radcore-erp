@@ -50,8 +50,8 @@ export type ApprovalSpec<V extends ApprovalVersion = ApprovalVersion> = {
   lockFirst?(ctx: Ctx, recordId: string): Promise<void>;
   /** The record takes effect, in the approval's transaction. */
   approved(ctx: Ctx, recordId: string): Promise<void>;
-  /** The record goes back to its maker, in the rejection's transaction. */
-  rejected(ctx: Ctx, recordId: string, reason: string): Promise<void>;
+  /** The record goes back to its maker, in the rejection's transaction. Left out, a rejection changes nothing on the record. */
+  rejected?(ctx: Ctx, recordId: string, reason: string): Promise<void>;
 };
 
 /** The SHA-256 of a version as JSON with every object's keys sorted, so the same figures always hash the same. */
@@ -193,7 +193,7 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
   // The module's part first, then the status: the approval's audit row is then the transaction's last, so what
   // approved() wrote comes before it by audit_log.seq and never makes the approver a maker of the next approval.
   if (input.decision === 'approve') await spec.approved(ctx, request.recordId);
-  else await spec.rejected(ctx, request.recordId, input.reason);
+  else await spec.rejected?.(ctx, request.recordId, input.reason);
   // A decision changes only the record's status and decision fields, never what is approved (ADR-001 §8b): that's why
   // the maker read can leave its writes out. A spec that breaks the rule fails here, and the decision rolls back.
   const after = await spec.version(ctx, request.recordId, { forUpdate: false });

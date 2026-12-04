@@ -2,11 +2,10 @@
 // zod and lib-common (D5), so the browser can load it. Each person reads and marks only their own, under /me, with
 // session:read, the key every role holds. The bell asks for the unread count every minute, as the shell asks for /me
 // (apps/web's REFRESH_MS).
-import { defineContract, idString, listInput, listOf, momentString } from '@radcore/lib-common';
+import {
+  defineContract, idString, listInput, listOf, momentString, READ_TX as read, WRITE_TX as write,
+} from '@radcore/lib-common';
 import { z } from 'zod';
-
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 
 /** GET /me/notifications/unread: how many of the person's own are unread. */
 export const countMyNotifications = defineContract({

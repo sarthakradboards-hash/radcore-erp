@@ -67,6 +67,22 @@ export function encodeCursor(key: SortKey): string {
   return cursor;
 }
 
+/** The page key of a list newest first by business date, then by when it was saved: most documents'. */
+export const DATED_PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
+/** The page key of a list newest first by when it was saved. */
+export const MOMENT_PAGE_KEY = z.object({ at: momentKey(), id: z.uuid() });
+
+/** The sort key an `after` holds (decodeCursor), or undefined on the first page. */
+export const cursorOf = <S extends z.ZodType>(schema: S, after: string | undefined): z.output<S> | undefined =>
+  after === undefined ? undefined : decodeCursor(schema, after);
+
+/** One page of `rows`, read with `.limit(limit + 1)`, and its `next`: the last row's sort key, or null on the last page. */
+export function pageRows<R>(rows: readonly R[], limit: number, keyOf: (last: R) => SortKey): { page: R[]; next: string | null } {
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  return { page, next: rows.length > limit && last !== undefined ? encodeCursor(keyOf(last)) : null };
+}
+
 /**
  * The cursor schema of a list sorted by `sort` (RAD-47, ui-2's shape): the sort column, its direction, the last
  * row's value in it (checked by `value`, the column's own schema) and `id`, the tiebreak. A cursor made under another

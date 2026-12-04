@@ -3,19 +3,15 @@
 // Nobody deactivates themselves or the last admin. Deactivating ends every session and spends every open invite and
 // reset link, so a disabled person can't get back in by any route. Each change is audited through the users trigger,
 // and a reason the contract asks for is kept with its audit rows by the handler.
-import { normaliseEmail } from '@radcore/lib-common';
+import { type In, normaliseEmail, type Out } from '@radcore/lib-common';
 import { invites, passwordResets, platformTx, roles, users } from '@radcore/db/platform';
 import { and, asc, eq, isNull } from 'drizzle-orm';
-import type { z } from 'zod';
 import type { deactivateUser, inviteUser, reactivateUser, resendInvite } from '../contract.ts';
 import type { Ctx } from '../ctx.ts';
-import { AppError } from '../errors.ts';
+import { AppError, found } from '../errors.ts';
 import { INVITE_EMAIL } from './invite-email.ts';
 import { callerOf, keysByRole, mayGive } from './roles-admin.ts';
 import { endSessionsOf } from './sessions.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 const ADMIN = 'admin';
 const notGrantable = () => new AppError('role_not_grantable', 'You can only act on a role whose permissions you hold yourself');
@@ -44,8 +40,7 @@ export async function invitePerson(ctx: Ctx, { email, displayName, role }: In<ty
 export async function resendPersonInvite(ctx: Ctx, { id }: In<typeof resendInvite>): Promise<Out<typeof resendInvite>> {
   const caller = await callerOf(ctx);
   const tx = platformTx(ctx);
-  const [person] = await tx.select({ status: users.status, role: users.role }).from(users).where(eq(users.id, id)).limit(1);
-  if (person === undefined) throw new AppError('not_found', 'There is no such person');
+  const person = await found(tx.select({ status: users.status, role: users.role }).from(users).where(eq(users.id, id)).limit(1), 'There is no such person');
   if (!mayGive(caller, person.role, (await keysByRole(tx)).get(person.role) ?? [])) throw notGrantable();
   if (person.status !== 'invited') throw new AppError('not_invited', 'This person has already set up their account');
   await ctx.jobs.send(INVITE_EMAIL, { userId: id });
@@ -62,9 +57,8 @@ export async function deactivatePerson(ctx: Ctx, { id }: In<typeof deactivateUse
   const admins = await tx.select({ id: users.id }).from(users).where(and(eq(users.role, ADMIN), eq(users.status, 'active')))
     .orderBy(asc(users.id)).for('update');
   const caller = await callerOf(ctx);
-  const [target] = await tx.select({ role: users.role, status: users.status }).from(users).where(eq(users.id, id)).limit(1)
-    .for('update');
-  if (target === undefined) throw new AppError('not_found', 'There is no such person');
+  const target = await found(tx.select({ role: users.role, status: users.status }).from(users).where(eq(users.id, id)).limit(1)
+    .for('update'), 'There is no such person');
   if (!mayGive(caller, target.role, (await keysByRole(tx)).get(target.role) ?? [])) throw notGrantable();
   if (target.status === 'disabled') throw new AppError('already_disabled', 'This person is already deactivated');
   if (target.role === ADMIN && target.status === 'active' && admins.filter((a) => a.id !== id).length === 0) {
@@ -82,9 +76,8 @@ export async function deactivatePerson(ctx: Ctx, { id }: In<typeof deactivateUse
 export async function reactivatePerson(ctx: Ctx, { id }: In<typeof reactivateUser>): Promise<Out<typeof reactivateUser>> {
   const caller = await callerOf(ctx);
   const tx = platformTx(ctx);
-  const [target] = await tx.select({ role: users.role, status: users.status, hash: users.passwordHash }).from(users)
-    .where(eq(users.id, id)).limit(1).for('update');
-  if (target === undefined) throw new AppError('not_found', 'There is no such person');
+  const target = await found(tx.select({ role: users.role, status: users.status, hash: users.passwordHash }).from(users)
+    .where(eq(users.id, id)).limit(1).for('update'), 'There is no such person');
   if (!mayGive(caller, target.role, (await keysByRole(tx)).get(target.role) ?? [])) throw notGrantable();
   if (target.status !== 'disabled') throw new AppError('not_disabled', 'This person isn’t deactivated');
   const status = target.hash === null ? 'invited' : 'active';

@@ -123,7 +123,7 @@ export function overrideApproval(o: Readonly<{
   parts?: readonly string[];
   read: (ctx: Ctx, documentId: string, opts: { forUpdate: boolean }) => Promise<{ figures: ApprovalVersion; sale: SaleCheck } | null>;
   approved: ApprovalSpec<OverrideVersion>['approved'];
-  rejected: ApprovalSpec<OverrideVersion>['rejected'];
+  rejected: NonNullable<ApprovalSpec<OverrideVersion>['rejected']>;
 }>): ApprovalSpec<OverrideVersion> & { judged(ctx: Ctx, id: string): Promise<Judged | null> } {
   return {
     kind: o.kind,

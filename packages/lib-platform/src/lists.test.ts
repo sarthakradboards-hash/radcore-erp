@@ -3,7 +3,10 @@
 import { cursorString } from '@radcore/lib-common';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { AppError, decodeCursor, encodeCursor, isoMoment, momentKey, sortedCursor } from './index.ts';
+import {
+  AppError, cursorOf, decodeCursor, encodeCursor, found, insertOne, isoMoment, momentKey, pageRows, rowOf, sortedCursor,
+  wrongStatus,
+} from './index.ts';
 
 // ADR-002's worked example: a newest-first invoice list keyed on (invoiceDate, id).
 const InvoiceKey = z.strictObject({ invoiceDate: z.iso.date(), id: z.uuid() });
@@ -101,5 +104,30 @@ describe('a timestamp sort key', () => {
   it('turns the text into the ISO moment an answer carries', () => {
     expect(isoMoment('2026-11-11 08:13:23.563412+00')).toBe('2026-11-11T08:13:23.563Z');
     expect(isoMoment('2026-11-11 13:43:23+05:30')).toBe('2026-11-11T08:13:23.000Z');
+  });
+});
+
+describe('the shared list and row helpers (RAD-177)', () => {
+  const rows = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  it('pageRows keeps `limit` rows and points next at the last one, or null when nothing is left', () => {
+    const more = pageRows(rows, 2, (last) => ({ id: last.id }));
+    expect(more.page).toEqual(rows.slice(0, 2));
+    expect(cursorOf(z.object({ id: z.string() }), more.next ?? undefined)).toEqual({ id: 'b' });
+    expect(pageRows(rows, 3, (last) => ({ id: last.id }))).toEqual({ page: rows, next: null });
+    expect(pageRows([], 3, () => ({}))).toEqual({ page: [], next: null });
+  });
+  it('cursorOf is undefined on the first page', () => {
+    expect(cursorOf(z.object({ id: z.string() }), undefined)).toBeUndefined();
+  });
+  it('found, rowOf and insertOne answer the first row, or refuse', async () => {
+    const sel = Object.assign(Promise.resolve(rows), { for: () => Promise.resolve([rows[2]]) });
+    await expect(found(sel, 'gone')).resolves.toEqual({ id: 'a' });
+    await expect(rowOf(sel, true, 'gone')).resolves.toEqual({ id: 'c' });
+    await expect(found(Promise.resolve([]), 'There is no such order')).rejects.toMatchObject({ code: 'not_found', message: 'There is no such order' });
+    await expect(insertOne(Promise.resolve([]))).rejects.toThrow('the insert returned no row');
+  });
+  it('wrongStatus says what the local copies said', () => {
+    expect(wrongStatus('bill', 'posted', 'deleted').message).toBe('This bill is posted, so it can’t be deleted');
+    expect(wrongStatus('bill', 'posted')).toMatchObject({ code: 'wrong_status', message: 'This bill is posted, so it can’t be changed' });
   });
 });

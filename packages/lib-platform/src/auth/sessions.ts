@@ -4,7 +4,7 @@
 // once it's ended: by sign-out, by the person from their sessions list, by an admin, or by a password, role or status
 // change. Each end is one session_ended security event per session; a sign-in is sign_in (ADR-005 §7c).
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { idString, normaliseEmail } from '@radcore/lib-common';
+import { idString, type In, normaliseEmail, type Out, WRITE_TX as WRITE } from '@radcore/lib-common';
 import { after, pendingSignIns, platformTx, sessions, userSignIns, users } from '@radcore/db/platform';
 import type { Database } from '@radcore/db/schema';
 import { and, desc, eq, gt, isNull, ne, type SQL } from 'drizzle-orm';
@@ -13,7 +13,7 @@ import type { endMySession, endSession, endUserSessions, getMe, listMySessions, 
 import type { Ctx, Principal, SessionCookie } from '../ctx.ts';
 import { runInTransaction } from '../db/transaction.ts';
 import { AppError, RecordedRefusal } from '../errors.ts';
-import { decodeCursor, encodeCursor, isoMoment, momentKey } from '../lists.ts';
+import { cursorOf, isoMoment, momentKey, pageRows } from '../lists.ts';
 import { recordSecurityEvent } from '../security-events.ts';
 import { principalFor } from './principal.ts';
 import { secondFactorStatus } from './second-factor-status.ts';
@@ -26,7 +26,6 @@ export const SESSION_ABSOLUTE_SECONDS = 12 * 60 * 60;
 export type EndedReason = 'sign_out' | 'admin' | 'password_changed' | 'password_reset' | 'role_changed' | 'deactivated';
 
 const LOOKUP: Principal = Object.freeze({ kind: 'system', name: 'session', permissions: Object.freeze([]) });
-const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 // The idle expiry moves at most once a minute, so a burst of requests writes the row once.
 const TOUCH_AFTER_MS = 60_000;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -169,8 +168,6 @@ export async function finishPendingSignIn(ctx: Ctx, cookie: SessionCookie, pendi
   await startSession(ctx, cookie, pending.userId);
 }
 
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Credentials = (ctx: Ctx, input: In<typeof signIn>) => Promise<SignInResult>;
 const FAILED = ['invalid_credentials', 'account_locked'] as const;
 const isFailure = (code: string): code is (typeof FAILED)[number] => (FAILED as readonly string[]).includes(code);
@@ -232,16 +229,14 @@ export async function getMyself(ctx: Ctx): Promise<Out<typeof getMe>> {
 const pageKey = z.strictObject({ lastSeenAt: momentKey(), id: idString() });
 
 async function livePage(ctx: Ctx, where: SQL | undefined, { after: cursor, limit }: { after?: string | undefined; limit: number }) {
-  const key = cursor === undefined ? undefined : decodeCursor(pageKey, cursor);
+  const key = cursorOf(pageKey, cursor);
   const rows = await platformTx(ctx).select({ id: sessions.id, userId: sessions.userId, displayName: users.displayName,
     device: sessions.device, createdAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt,
     idleExpiresAt: sessions.idleExpiresAt, absoluteExpiresAt: sessions.absoluteExpiresAt })
     .from(sessions).innerJoin(users, eq(users.id, sessions.userId))
     .where(and(where, live(new Date()), after([sessions.lastSeenAt, sessions.id], key && [key.lastSeenAt, key.id], 'desc')))
     .orderBy(desc(sessions.lastSeenAt), desc(sessions.id)).limit(limit + 1);
-  const page = rows.slice(0, limit);
-  const last = page.at(-1);
-  return { page, next: rows.length > limit && last ? encodeCursor({ lastSeenAt: last.lastSeenAt, id: last.id }) : null };
+  return pageRows(rows, limit, (last) => ({ lastSeenAt: last.lastSeenAt, id: last.id }));
 }
 
 /** GET /me/sessions. */

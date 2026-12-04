@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { AUDIT_RANGE_MAX_DAYS, securityEvent, type listSecurityEvents } from './contract.ts';
 import type { Ctx } from './ctx.ts';
 import { AppError } from './errors.ts';
-import { decodeCursor, encodeCursor, isoMoment, momentKey } from './lists.ts';
+import { cursorOf, isoMoment, momentKey, pageRows } from './lists.ts';
 
 export type SecurityEvent = z.input<typeof securityEvent>;
 
@@ -37,7 +37,7 @@ export async function listSecurityEventsPage(ctx: Ctx, input: Input): Promise<Ou
   if (addDays(occurred.from, AUDIT_RANGE_MAX_DAYS - 1) < occurred.to) {
     throw new AppError('range_too_long', `Choose a range of at most ${String(AUDIT_RANGE_MAX_DAYS)} days`);
   }
-  const key = input.after === undefined ? undefined : decodeCursor(pageKey, input.after);
+  const key = cursorOf(pageKey, input.after);
   const rows = await platformTx(ctx).select({
     id: eventLog.id, occurredAt: eventLog.occurredAt, seq: eventLog.seq, kind: eventLog.kind, userId: eventLog.userId,
     device: eventLog.device, detail: eventLog.detail, createdBy: eventLog.createdBy, displayName: users.displayName,
@@ -50,8 +50,7 @@ export async function listSecurityEventsPage(ctx: Ctx, input: Input): Promise<Ou
     ))
     .orderBy(desc(eventLog.occurredAt), desc(eventLog.seq))
     .limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
+  const { page, next } = pageRows(rows, input.limit, (last) => ({ occurredAt: last.occurredAt, seq: last.seq }));
   return {
     items: page.map((r) => ({
       id: r.id,
@@ -60,8 +59,7 @@ export async function listSecurityEventsPage(ctx: Ctx, input: Input): Promise<Ou
       device: r.device ?? '',
       ...securityEvent.parse({ kind: r.kind, detail: r.detail }),
     })),
-    next: rows.length > input.limit && last
-      ? encodeCursor({ occurredAt: last.occurredAt, seq: last.seq }) : null,
+    next,
   };
 }
 
