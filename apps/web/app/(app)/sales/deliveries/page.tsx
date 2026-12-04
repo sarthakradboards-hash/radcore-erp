@@ -6,6 +6,7 @@ import { formatDate } from '@radcore/lib-common';
 import { listDeliveries } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useShowFromUrl } from '../../show-from-url.ts';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
@@ -25,7 +26,7 @@ const columns: Column<DeliveryRow>[] = [
 
 export default function DeliveriesPage() {
   const mayWrite = useMe().permissions.includes('deliveries:write');
-  const [show, setShow] = useState<Show>('all');
+  const [show, setShow] = useState<Show>(useShowFromUrl(STATUSES));
   const list = useApiList(listDeliveries, { filter: show === 'all' ? {} : { status: show } });
   return (
     <>

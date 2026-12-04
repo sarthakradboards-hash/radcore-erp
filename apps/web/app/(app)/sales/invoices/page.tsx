@@ -5,6 +5,7 @@ import { formatDate, formatMoney } from '@radcore/lib-common';
 import { listInvoices } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useShowFromUrl } from '../../show-from-url.ts';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
@@ -25,7 +26,7 @@ const columns: Column<InvoiceRow>[] = [
 
 export default function InvoicesPage() {
   const mayWrite = useMe().permissions.includes('invoices:write');
-  const [show, setShow] = useState<Show>('all');
+  const [show, setShow] = useState<Show>(useShowFromUrl(INVOICE_STATUSES));
   const list = useApiList(listInvoices, { filter: show === 'all' ? {} : { status: show } });
   return (
     <>

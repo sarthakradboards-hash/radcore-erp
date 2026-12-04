@@ -5,6 +5,7 @@ import { formatDate, formatMoney, SALES_ORDER_STATUSES } from '@radcore/lib-comm
 import { listOrders } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useShowFromUrl } from '../../show-from-url.ts';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
@@ -25,7 +26,7 @@ const columns: Column<OrderRow>[] = [
 
 export default function OrdersPage() {
   const mayWrite = useMe().permissions.includes('sales:write');
-  const [show, setShow] = useState<Show>('all');
+  const [show, setShow] = useState<Show>(useShowFromUrl(SALES_ORDER_STATUSES));
   const list = useApiList(listOrders, { filter: show === 'all' ? {} : { status: show } });
   return (
     <>

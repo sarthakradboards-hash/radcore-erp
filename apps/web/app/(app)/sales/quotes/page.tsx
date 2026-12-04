@@ -6,6 +6,7 @@ import { listQuotes } from '@radcore/lib-sales/contract';
 import { formatDate, formatMoney } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useShowFromUrl } from '../../show-from-url.ts';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
@@ -27,7 +28,7 @@ const columns: Column<QuoteRow>[] = [
 
 export default function QuotesPage() {
   const mayWrite = useMe().permissions.includes('sales:write');
-  const [show, setShow] = useState<Show>('all');
+  const [show, setShow] = useState<Show>(useShowFromUrl(SALES_QUOTE_STATUSES));
   const list = useApiList(listQuotes, { filter: show === 'all' ? {} : { status: show } });
   return (
     <>

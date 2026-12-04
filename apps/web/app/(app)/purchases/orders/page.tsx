@@ -6,6 +6,7 @@ import { listPurchaseOrders } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
+import { useShowFromUrl } from '../../show-from-url.ts';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
@@ -28,7 +29,7 @@ const columns: Column<Row>[] = [
 
 export default function PurchaseOrdersPage() {
   const mayWrite = useMe().permissions.includes('purchasing:write');
-  const [show, setShow] = useState<Show>('all');
+  const [show, setShow] = useState<Show>(useShowFromUrl(PURCHASE_ORDER_STATUSES));
   const list = useApiList(listPurchaseOrders, { filter: show === 'all' ? {} : { status: show } });
   return (
     <>

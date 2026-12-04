@@ -9,7 +9,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addOrder, cancelOrder, changeOrder, closeOrder, dropOrder, getOrderById, listOrderLimits, listOrdersPage, orderApproval, placeOrder,
+  addOrder, cancelOrder, changeOrder, closeOrder, dropOrder, getOrderById, listOrderLimits, listOrdersPage, orderApproval, placeOrder, purchasingCounts,
   setOrderLimit,
 } from '@radcore/lib-purchasing';
 import { addCategory, addItem } from '@radcore/lib-stock';
@@ -280,6 +280,15 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect(await ids(mine)).toEqual([theirs]);
     expect(await ids(staff)).toEqual([staffs, theirs]);
     expect(await code(run((ctx) => getOrderById(ctx, { id: staffs }), mine))).toBe('not_found');
+    // Home's count (RAD-194) is the list's placed rows in the same scope: theirs once placed, never the staff's.
+    await run((ctx) => placeOrder(ctx, { id: staffs }));
+    expect(await run((ctx) => purchasingCounts(ctx), mine)).toEqual({ ordersPlaced: 0, billsDraft: 0 });
+    await run((ctx) => placeOrder(ctx, { id: theirs }), mine);
+    expect(await run((ctx) => purchasingCounts(ctx), mine)).toEqual({ ordersPlaced: 1, billsDraft: 0 });
+    // It is the list it opens (?status=placed), for each reader; and a person without the key is refused as the list does.
+    const placed = async (as: Principal) => (await run((ctx) => listOrdersPage(ctx, { filter: { status: 'placed' }, limit: 100 }), as)).items.length;
+    expect([await placed(mine), (await run((ctx) => purchasingCounts(ctx))).ordersPlaced >= 2]).toEqual([1, true]);
+    expect(await code(run((ctx) => purchasingCounts(ctx), { kind: 'user', userId: randomUUID(), permissions: ['session:read'] }))).toBe('forbidden');
   });
 
   it('sets a role’s limit and clears it, and refuses a role that doesn’t exist', async () => {
