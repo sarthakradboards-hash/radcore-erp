@@ -4,7 +4,6 @@
 // expires, its token is found by its SHA-256, and an unknown, used or expired link gets one answer. Neither an invite
 // nor a reset starts a session: the person signs in afterwards, second factor included (RAD-64 item 2). A reset ends
 // every session the person has, and a change all but this one (RAD-34); each records password_changed (RAD-31).
-import { createHash } from 'node:crypto';
 import { invites, passwordResets, platformTx, users } from '@radcore/db/platform';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import type { Ctx } from '../ctx.ts';
@@ -12,11 +11,9 @@ import { AppError } from '../errors.ts';
 import { recordSecurityEvent } from '../security-events.ts';
 import type { Lockout } from './lockout.ts';
 import type { Passwords } from './passwords.ts';
-import { endSessionsOf } from './sessions.ts';
+import { endSessionsOf, sha256 } from './sessions.ts';
 
 type Deps = { passwords: Passwords; lockout: Lockout };
-
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const linkGone = () => new AppError('link_expired', 'This link has expired or has already been used. Ask for a new one');
 const sameAsOld = (field: string) => new AppError('password_rejected', 'Choose a password you haven’t used here',
   [{ path: [field], code: 'same_as_old', message: 'That’s your current password. Choose a new one' }]);
