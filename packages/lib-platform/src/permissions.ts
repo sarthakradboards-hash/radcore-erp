@@ -200,6 +200,8 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   // lead can be seen without editing spend. Campaigns are no one's records, so both are all-only; no second factor.
   { key: 'campaigns:read', module: 'Leads', label: 'See campaigns, ad spend and cost per lead', allOnly: true },
   { key: 'campaigns:write', module: 'Leads', label: 'Make and end campaigns, and record ad spend', allOnly: true },
+  // PLACEHOLDER until W1 (RAD-180) lands ADR-011 §5's keys.
+  { key: 'jobs:setup', module: 'Workshop', label: 'Set up product types, models, spare parts and checklists' },
 ].map((p) => Object.freeze(p)));
 
 /**

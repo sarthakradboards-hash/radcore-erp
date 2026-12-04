@@ -5,8 +5,9 @@ import { settings as gstSettings } from '@radcore/lib-gst';
 import { createSettingsScreens, series as platformSeries, settings as platformSettings } from '@radcore/lib-platform';
 import { series as purchasingSeries, settings as purchasingSettings } from '@radcore/lib-purchasing';
 import { series as salesSeries, settings as salesSettings } from '@radcore/lib-sales';
+import { settings as serviceSettings } from '@radcore/lib-service';
 import { series as stockSeries, settings as stockSettings } from '@radcore/lib-stock';
 
-export const API_SETTINGS = [...platformSettings, ...accountsSettings, ...gstSettings, ...salesSettings, ...stockSettings, ...purchasingSettings];
+export const API_SETTINGS = [...platformSettings, ...accountsSettings, ...gstSettings, ...salesSettings, ...stockSettings, ...purchasingSettings, ...serviceSettings];
 export const API_SERIES = [...platformSeries, ...accountsSeries, ...salesSeries, ...stockSeries, ...purchasingSeries];
 export const settingsRoutes = createSettingsScreens(API_SETTINGS, API_SERIES).routes;
