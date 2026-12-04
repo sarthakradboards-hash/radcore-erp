@@ -5,23 +5,17 @@ import { check, date, index, smallint, text, timestamp, uniqueIndex, uuid } from
 import { boundedText, createdMoment, id, json, money, radcoreTable } from '../columns.ts';
 import { accounts, journalEntries } from './tables.ts';
 
-/**
- * The filed-month lock (ADR-009 §5): one row. `gstr1_through` and `gstr3b_through` are each the last day of the latest
- * month that return is filed for. A posting reads it FOR SHARE after the period lock (lockPeriod), and marking or
- * undoing a filing takes it FOR UPDATE, so it waits for the postings in flight. It moves only through
- * radcore.set_filed_lock; the app login may lock the row, never write it.
- */
+/** The filed-month lock (ADR-009 §5): the last day of each return's latest filed month. A posting reads it FOR SHARE
+ * after the period lock; a filing or undo takes it FOR UPDATE, so it waits for postings in flight. It moves only
+ * through radcore.set_filed_lock. */
 export const gstFiledLock = radcoreTable('gst_filed_lock', {
   id: smallint().primaryKey().default(1),
   gstr1Through: date({ mode: 'string' }),
   gstr3bThrough: date({ mode: 'string' }),
 }, (t) => [check('ck_gst_filed_lock_one', sql`${t.id} = 1`)]);
 
-/**
- * A return marked filed (ADR-009 §5): the return, its month (the 1st), the ARN as the portal gives it, the day it was
- * filed, and what the books said then (the snapshot and its SHA-256), kept for good. One live filing per return and
- * month; an undone one keeps its row and snapshot (`undone_at`).
- */
+/** A return marked filed (ADR-009 §5), with what the books said then, kept for good. One live filing per return and
+ * month; an undone one keeps its row. */
 export const gstFilings = radcoreTable('gst_filings', {
   id: id(),
   return: text().notNull(),
@@ -38,12 +32,8 @@ export const gstFilings = radcoreTable('gst_filings', {
   uniqueIndex('ux_gst_filings_live').on(t.return, t.month).where(isNull(t.undoneAt)),
 ]);
 
-/**
- * A request to undo a filing (ADR-009 §5, D-06): asked under gst:file with a reason, approved by someone else holding
- * books:unlock (`gst-filing-undo` approvals). `through_was` is where that return's lock stood when it was asked: the
- * version approved names the lock as it is now, so a request a later filing made stale is refused (`version_changed`).
- * `applied_at` is set once, when the approval marks the filing undone.
- */
+/** A request to undo a filing (ADR-009 §5, D-06), approved by someone else under books:unlock. `through_was`, the lock
+ * when it was asked, is in the approved version, so a later filing makes it stale (`version_changed`). */
 export const filingUndoRequests = radcoreTable('filing_undo_requests', {
   id: id(),
   filingId: uuid().notNull().references(() => gstFilings.id, { onDelete: 'restrict' }),
@@ -52,11 +42,8 @@ export const filingUndoRequests = radcoreTable('filing_undo_requests', {
   appliedAt: timestamp({ withTimezone: true }),
 }, (t) => [index('ix_filing_undo_requests_filing').on(t.filingId)]);
 
-/**
- * Cash paid into the GST portal's cash ledger (M5-07, RAD-164; ADR-010 §8): a challan (its CPIN, and the CIN the bank
- * gave for it), the day, the bank account it was paid from, and how much by head. It posts Dr GST Cash Ledger, Cr
- * the bank (`gst_payment`); the ledger's balance by head is these heads less the cash each filed 3B's settlement used.
- */
+/** Cash paid into the GST portal's cash ledger by challan (M5-07, RAD-164; ADR-010 §8): Dr GST Cash Ledger, Cr the
+ * bank. The ledger's balance by head is these less what each filed 3B's settlement used. */
 export const gstPayments = radcoreTable('gst_payments', {
   id: id(), createdAt: createdMoment(),
   number: text().notNull(),
@@ -65,9 +52,9 @@ export const gstPayments = radcoreTable('gst_payments', {
   cin: text().notNull(),
   accountId: uuid().notNull().references(() => accounts.id, { onDelete: 'restrict' }),
   igst: money().notNull(), cgst: money().notNull(), sgst: money().notNull(), cess: money().notNull(), amount: money().notNull(),
-  // Set by its posting, in the same save, once the payment has an id for the entry to name.
+  // Set by its posting, in the same save.
   postedEntryId: uuid().references(() => journalEntries.id, { onDelete: 'restrict' }),
-  // Cancelled (RAD-164 PR 3; ADR-010 §13): when, why, and the entry mirroring its posting.
+  // RAD-164 PR 3; ADR-010 §13.
   cancelledAt: timestamp({ withTimezone: true }),
   cancelReason: boundedText({ max: 500 }),
   cancelEntryId: uuid().references(() => journalEntries.id, { onDelete: 'restrict' }),
@@ -78,19 +65,15 @@ export const gstPayments = radcoreTable('gst_payments', {
   check('ck_gst_payments_cin', sql`${t.cin} ~ '^[0-9]{14}[A-Z0-9]{4}$'`),
   check('ck_gst_payments_heads', sql`${t.amount} = ${t.igst} + ${t.cgst} + ${t.sgst} + ${t.cess} and ${t.amount} > 0`),
   uniqueIndex('ux_gst_payments_number').on(t.number),
-  // One live payment per CPIN: a cancelled one's CPIN may be recorded again, rightly this time (auditor-2 on #512).
+  // A cancelled one's CPIN may be recorded again (auditor-2 on #512).
   uniqueIndex('ux_gst_payments_cpin').on(t.cpin).where(isNull(t.cancelledAt)),
   index('ix_gst_payments_account').on(t.accountId),
   index('ix_gst_payments_entry').on(t.postedEntryId),
   index('ix_gst_payments_page').on(t.businessDate, t.createdAt, t.id),
 ]);
 
-/**
- * A month's 3B adjustment, entered by a person with its reason (ADR-010 §6, RAD-155): a reversal of credit (4(B)(2),
- * Rule 37's 180 days for example) or a reclaim of credit reversed before (4(D)(1)), by head. It sits on the month's
- * draft 3B, removable until that 3B is filed, and posts with its settlement: a reversal Dr ITC Reversed (Reclaimable),
- * Cr Input GST; a reclaim the reverse. Who entered it is created_by.
- */
+/** A month's 3B adjustment (ADR-010 §6, RAD-155): a reversal of credit (4(B)(2)) or a reclaim (4(D)(1)). Removable until
+ * that 3B is filed; posts with its settlement (Dr ITC Reversed (Reclaimable), Cr Input GST, or the reverse). */
 export const gstAdjustments = radcoreTable('gst_adjustments', {
   id: id(), createdAt: createdMoment(),
   month: date({ mode: 'string' }).notNull(),

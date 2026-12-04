@@ -1,8 +1,6 @@
-// What GSTR-3B reads of purchases (M5-06, RAD-155; ADR-010 §1, §6; ADR-009 §2, §5): every line of a posted or
-// cancelled purchase bill and expense, and every debit of a posted or cancelled supplier return, with the supplier's
-// kind, its credit as posting claimed it (and why none), and its reverse-charge tax. Each counts in its own month: a
-// document dated its business day (sign 1) and, once cancelled, again on its cancel's day (sign -1); a return lowers its
-// bill line's credit in the return's month (sign -1, CA-52), its cancel puts it back. lib-gst reads it here (§1).
+// What GSTR-3B reads of purchases (M5-06, RAD-155; ADR-010 §1, §6; ADR-009 §2, §5): bill, expense and return-debit lines.
+// Each counts on its date (sign 1) and, once cancelled, again on its cancel's day (sign -1); a return lowers its bill
+// line's credit in its own month (CA-52).
 import { sql } from 'drizzle-orm';
 import { boolean, date, integer, numeric, text, uuid } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

@@ -1,6 +1,5 @@
-// GSTR-1 Table 13's documents (M5-04, RAD-154; ADR-010 §3; the architect on #457): every posted or cancelled invoice,
-// credit note and job-work delivery challan (ADR-008 §11), with its number, date, status and the portal's document type.
-// A challan carries no GST line, so it isn't in gst_outward_lines; lib-gst reads documents only through views (§1).
+// GSTR-1 Table 13's documents (M5-04, RAD-154; ADR-010 §3; the architect on #457), job-work challans too (ADR-008 §11),
+// which carry no GST line.
 import { sql } from 'drizzle-orm';
 import { date, text, uuid } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

@@ -1,5 +1,4 @@
-// ADR-005 §7c: every table and view lives in the `radcore` schema, which the trigger functions' search_path names;
-// nothing lands in `public`. Each row is a table or view in `public`. Read by tools/schema.test.ts.
+// ADR-005 §7c: nothing lands in `public`. Each row is a table or view there.
 import { sql } from 'drizzle-orm';
 import { text } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

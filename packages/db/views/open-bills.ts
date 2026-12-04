@@ -1,8 +1,5 @@
-// Each bill still open, receivable or payable (RAD-160, ADR-009 §13; ADR-005 §7a), for the ageing: a charge document
-// (allocatable_documents' `charge` rows: invoices, purchase bills, expenses on credit) posted to Debtors or Creditors
-// with its party, live (neither reversed nor a reversal), less what's been paid on it (v_document_paid). Its due date
-// is its date plus the party's credit days, else the setting accounts.default_credit_days (0 when unset, as
-// lib-accounts' DEFAULT_CREDIT_DAYS). The same rule as lib-accounts' rules/collect.ts openBills, in one read.
+// Each bill still open, for the ageing (RAD-160, ADR-009 §13; ADR-005 §7a): a live charge document less v_document_paid,
+// due after the party's credit days, else accounts.default_credit_days (0). The same rule as rules/collect.ts openBills.
 import { sql } from 'drizzle-orm';
 import { date, numeric, text, uuid } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

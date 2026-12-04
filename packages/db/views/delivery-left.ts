@@ -1,7 +1,5 @@
-// What of each posted delivery is still to invoice (M3-33, RAD-148; M3-07's credit exposure): its lines' selling value
-// with GST, less its posted returns' and less what posted invoices took of it, by delivery and by party: each part
-// counted under its own document's party, as lib-sales' delivered.ts reads them. A party's read filters on party_id,
-// which the planner pushes into each part, and on `left <> 0`, so a long history answers only its open deliveries.
+// What of each posted delivery is still to invoice, with GST (M3-33, RAD-148; M3-07's credit exposure), each part under
+// its own document's party, as delivered.ts reads them. The planner pushes a party_id filter into each part.
 import { sql } from 'drizzle-orm';
 import { numeric, uuid } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

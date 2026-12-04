@@ -1,7 +1,5 @@
-// What has been paid against each document (M3-12, RAD-116; ADR-005 §7a, the architect's ruling): per document, by
-// table and id, its net allocations, its net credit applications and their sum, `paid`. From lib-accounts' two tables
-// alone: it holds no total and no balance, so no document's migration rewrites it. The document's owner subtracts
-// `paid` from its own `total` (lib-sales for invoices), so lib-accounts neither writes nor reads a sales table.
+// What has been paid against each document (M3-12, RAD-116; ADR-005 §7a): net allocations and credit applications, from
+// lib-accounts' tables alone, so no document's migration rewrites it. The document's owner subtracts `paid` itself.
 import { sql } from 'drizzle-orm';
 import { numeric, text, uuid } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

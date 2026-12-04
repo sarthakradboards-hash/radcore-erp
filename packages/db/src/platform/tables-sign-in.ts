@@ -1,14 +1,12 @@
-// lib-platform's sign-in tables (ADR-001 §7a): moved as they were out of tables.ts, which had reached E2's 400 lines
-// (the architect on RAD-92). Named in every list of table files, never by a glob. SQL zone (ADR-002 §3): `sql` only as
-// a CHECK's or generated column's argument.
+// lib-platform's sign-in tables (ADR-001 §7a; the architect on RAD-92). SQL zone (ADR-002 §3): `sql` only as a CHECK's
+// or generated column's argument.
 import { sql } from 'drizzle-orm';
 import { check, index, integer, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, id, radcoreTable } from '../columns.ts';
 import { users } from './tables.ts';
 
-/** When each person last signed in (RAD-36): made with the person by a trigger on users (0031), set when a session
- * starts. Machinery, not row-audited (ADR-005 §7c): a sign-in is already a `sign_in` event. The people list sorts on
- * `sort_key`, epoch for never, since a sort key is never null; text mode keeps its microseconds for the page key. */
+/** When each person last signed in (RAD-36), made by a trigger on users (0031). Not row-audited (ADR-005 §7c).
+ * `sort_key` is epoch for never, since a sort key is never null. */
 export const userSignIns = radcoreTable('user_sign_ins', {
   userId: uuid().primaryKey().references(() => users.id, { onDelete: 'cascade' }),
   lastSignInAt: timestamp({ withTimezone: true }),
@@ -23,7 +21,7 @@ export const sessions = radcoreTable('sessions', {
   userId: uuid().notNull().references(() => users.id, { onDelete: 'restrict' }),
   tokenHash: text().notNull(),
   device: boundedText({ max: 80 }).notNull(),
-  // Read as PostgreSQL's own text: the session lists page on it (lib-platform's momentKey).
+  // Text: the session lists page on it (momentKey).
   lastSeenAt: timestamp({ withTimezone: true, mode: 'string' }).notNull().defaultNow(),
   idleExpiresAt: timestamp({ withTimezone: true }).notNull(),
   absoluteExpiresAt: timestamp({ withTimezone: true }).notNull(),
@@ -37,8 +35,7 @@ export const sessions = radcoreTable('sessions', {
   index('ix_sessions_user_id').on(t.userId),
 ]);
 
-/** A person's TOTP authenticator (RAD-33, D-19): `secret` is the secrets library's ciphertext for this row. Unconfirmed
- * until its first code; `last_step` is the last accepted 30-second step, so a code works once (ADR-003). */
+/** A person's TOTP authenticator (RAD-33, D-19), encrypted for this row. `last_step` makes a code work once (ADR-003). */
 export const secondFactors = radcoreTable('second_factors', {
   id: id(),
   userId: uuid().notNull().references(() => users.id, { onDelete: 'restrict' }),
@@ -50,7 +47,7 @@ export const secondFactors = radcoreTable('second_factors', {
   uniqueIndex('ux_second_factors_user_id').on(t.userId),
 ]);
 
-/** Recovery codes (M1-15, RAD-64): ten per set, each its Argon2id hash. Each works once; a new set replaces them. */
+/** Recovery codes (M1-15, RAD-64), Argon2id hashes, each working once. */
 export const recoveryCodes = radcoreTable('recovery_codes', {
   id: id(),
   userId: uuid().notNull().references(() => users.id, { onDelete: 'restrict' }),
@@ -60,8 +57,7 @@ export const recoveryCodes = radcoreTable('recovery_codes', {
   index('ix_recovery_codes_user_id').on(t.userId),
 ]);
 
-/** A sign-in between its password and its second factor (RAD-33): the pending cookie's token, stored as its SHA-256,
- * for five minutes, spent when the sign-in finishes. */
+/** A sign-in between its password and second factor (RAD-33): the pending cookie's token's SHA-256. */
 export const pendingSignIns = radcoreTable('pending_sign_ins', {
   id: id(),
   userId: uuid().notNull().references(() => users.id, { onDelete: 'restrict' }),

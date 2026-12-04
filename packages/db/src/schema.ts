@@ -1,6 +1,5 @@
-// The schema and the transaction opener (ADR-001 §5, ADR-002 §4). Only lib-platform imports this entry (D7): it builds
-// the Drizzle client on its pool from SCHEMA (db/client.ts), and its runtime entry, which only the apps import (L7),
-// is the one place a transaction opens.
+// The schema and the transaction opener (ADR-001 §5, ADR-002 §4). Only lib-platform imports this entry (D7); its
+// runtime entry, which only the apps import (L7), is the one place a transaction opens.
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import * as accounts from './accounts/tables.ts';
 import * as accountsClose from './accounts/tables-close.ts';
@@ -85,11 +84,7 @@ function check(spec: TxSpec): void {
   if (!spec.readOnly && spec.isolation !== 'read committed') throw new TypeError('A write is read committed');
 }
 
-/**
- * Runs `fn` in one transaction: the contract's access mode and isolation, the request context and statement timeout
- * set first, and `fn` given only the opaque handle. It commits when `fn` resolves and rolls back when it throws; the
- * handle is dead afterwards either way.
- */
+/** Runs `fn` in one transaction, its context set first, given only the opaque handle, which is dead afterwards. */
 export async function openTransaction<R>(db: Database, spec: TxSpec, who: Omit<RequestContext, 'statementTimeoutMs'>,
   fn: (tx: Tx) => Promise<R>): Promise<R> {
   check(spec);
