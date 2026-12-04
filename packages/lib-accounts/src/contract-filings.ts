@@ -37,7 +37,8 @@ export const markGstFiling = defineContract({
     .refine((f) => f.return === 'gstr3b' || (f.interest === undefined && f.lateFee === undefined),
       { path: ['interest'], message: 'Interest and late fee are 3B’s' }),
   output: z.object({ id: idString() }),
-  errors: ['month_not_ended', 'filing_gap', 'filing_start_not_set', 'already_filed', 'date_in_future', 'filed_before_month_end', ...SETTLEMENT],
+  errors: ['month_not_ended', 'filing_gap', 'filing_start_not_set', 'already_filed', 'date_in_future', 'filed_before_month_end',
+    'filing_before_cut_over', ...SETTLEMENT],
   dbErrors: { '23505:ux_gst_filings_live': { code: 'already_filed', message: 'This return is already filed for that month' } },
 });
 

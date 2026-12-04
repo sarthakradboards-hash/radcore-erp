@@ -13,6 +13,7 @@ import { z } from 'zod';
 import type { askFilingUndo, listGstFilings, markGstFiling } from '../contract-filings.ts';
 import { filedLockRow } from './journal.ts';
 import { settle, unsettle, type Heads } from './gst-settlement.ts';
+import { CUT_OVER_DATE } from './cut-over.ts';
 import { lockPeriodForMove } from './period-lock.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
@@ -62,6 +63,12 @@ export async function markFiling(ctx: Ctx, f: In<typeof markGstFiling>): Promise
     .where(and(eq(gstFilings.return, f.return), eq(gstFilings.month, `${month}-01`), isNull(gstFilings.undoneAt))).limit(1);
   if ((await live(f.month)).length > 0) refuse('already_filed', `${f.return.toUpperCase()} is already filed for ${f.month}`);
   if (f.month < start) refuse('filing_gap', `RadCore files from ${start}`);
+  // Each month is filed from one system (the architect on #558): one before the cut-over was filed from Vyapar, and its
+  // carried credit is the opening's (gst_credit_carried), so a RadCore filing for it would give that month two.
+  const cutOver = ctx.settings.get(CUT_OVER_DATE);
+  if (cutOver !== null && first < cutOver) {
+    refuse('filing_before_cut_over', `${f.month} is before the cut-over (${cutOver}): it was filed from Vyapar`);
+  }
   if (f.month > start && (await live(before)).length === 0) refuse('filing_gap', `Mark ${before} filed first`);
   const lines = await gstLinesOf(ctx, first, last);
   // The row first, so the settlement can name it as its source; 3B's own part of the snapshot is set once it's settled.
