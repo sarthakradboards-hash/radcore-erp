@@ -69,6 +69,7 @@ CREATE TABLE "radcore"."jobs" (
     'returned', 'cancelled')),
 	CONSTRAINT "ck_jobs_received" CHECK ("radcore"."jobs"."status" = 'at_counter' or "radcore"."jobs"."party_id" is not null),
 	CONSTRAINT "ck_jobs_model" CHECK ("radcore"."jobs"."item_id" is not null or "radcore"."jobs"."model_text" is not null),
+	CONSTRAINT "ck_jobs_product_type" CHECK ("radcore"."jobs"."status" = 'at_counter' or "radcore"."jobs"."product_type_id" is not null),
 	CONSTRAINT "ck_jobs_warranty" CHECK ("radcore"."jobs"."warranty" in ('warranty', 'out_of_warranty', 'non_warranty')),
 	CONSTRAINT "ck_jobs_items_left" CHECK ("radcore"."jobs"."items_left" <@ array['bag', 'box', 'remote', 'charger', 'other']::text[])
 );

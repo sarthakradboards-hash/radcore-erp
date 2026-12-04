@@ -67,7 +67,7 @@ export const findJobDevice = sessionContract('GET', '/jobs/device', 'jobs:intake
  * POST /jobs (jobs:intake): a device taken in at the desk, received and numbered (`S1043`, drawn last). The customer is
  * one the lookup found (`partyId`), or a new one (`customer`), made unregistered with no credit through lib-accounts'
  * create-only function (`buyer_has_party` if the phone has one already). The model is ours (`itemId`) or typed
- * (`modelText`); its product type is the model's, else the one chosen. A warranty other than the worked-out one needs
+ * (`modelText`); its product type is the model's (`type_from_model` for another), else the one chosen. A warranty other than the worked-out one needs
  * jobs:warranty and a reason (`warranty_override`). Photos and signatures are files uploaded first.
  */
 export const takeInJob = sessionContract('POST', '/jobs', 'jobs:intake', {
@@ -85,7 +85,7 @@ export const takeInJob = sessionContract('POST', '/jobs', 'jobs:intake', {
   }).refine((j) => j.itemId !== null || j.modelText !== null, { path: ['modelText'], message: 'Choose the model, or type it' })
     .refine((j) => (j.partyId === null) !== (j.customer === null), { path: ['customer'], message: 'Choose the customer, or add a new one' }),
   output: z.object({ id: idString(), number: z.string() }),
-  errors: ['warranty_override', 'not_a_model', 'buyer_has_party', 'company_profile_incomplete'],
+  errors: ['warranty_override', 'not_a_model', 'type_from_model', 'buyer_has_party', 'company_profile_incomplete'],
 });
 
 /** GET /jobs/queue (jobs:read, at the person's scope): the open jobs by stage, oldest first, with each stage's count. */

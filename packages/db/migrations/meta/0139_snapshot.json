@@ -1,5 +1,5 @@
 {
-  "id": "559c8a32-d80c-422c-8c58-e3aff78ecfae",
+  "id": "1b560e36-9b82-422f-b4f8-748ce2a6cb39",
   "prevId": "e57d3543-10e5-483b-bd58-2a4c9c00fdbc",
   "version": "7",
   "dialect": "postgresql",
@@ -28011,6 +28011,10 @@
         "ck_jobs_model": {
           "name": "ck_jobs_model",
           "value": "\"radcore\".\"jobs\".\"item_id\" is not null or \"radcore\".\"jobs\".\"model_text\" is not null"
+        },
+        "ck_jobs_product_type": {
+          "name": "ck_jobs_product_type",
+          "value": "\"radcore\".\"jobs\".\"status\" = 'at_counter' or \"radcore\".\"jobs\".\"product_type_id\" is not null"
         },
         "ck_jobs_warranty": {
           "name": "ck_jobs_warranty",

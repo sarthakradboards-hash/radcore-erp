@@ -127,13 +127,15 @@ a conditional update on its status, so two moves can't both win.
 
 ### 4. Customers, devices and warranty
 
-- **The customer is a party**, found by phone (`parties.phone`, E.164, the quick bill's lookup). A repeat customer's
-  party is reused; a new one is made unregistered, with no credit limit, under `jobs:intake`, through a create-only
-  lib-accounts function (`buyer_has_party` when the phone has a party already). The counter form's own
-  details sit on the `at_counter` job; they become or match a party only at "Receive device". The public form never
-  creates a party.
+- **The customer is a party**, found by phone (`parties.phone`, E.164, the quick bill's lookup). The desk finds the
+  customer with POST /jobs/customer (`jobs:intake`): the phone goes in the body, never the URL, and each party returned
+  is recorded in access_log. A repeat customer's party is reused. A new customer is made by lib-accounts' create-only
+  `addDeskCustomer` under `jobs:intake`: an unregistered party with no credit limit, from name, phone, city, PIN and,
+  optionally, email. The counter form's own details sit on the `at_counter` job; they become or match a party only at
+  "Receive device". The public form never creates a party.
 - **The device** is an item (its model, with a `service_models` row: product type and warranty months, W11) and its
-  serial. When the serial is one of our units, the job names that unit.
+  serial. When the serial is one of our units, the job names that unit. A job carries its product type, from its
+  model's or chosen at intake when the model has none, fixed from intake; only a counter form may lack one.
 - **Warranty is worked out from the sale date:** a view `unit_sales` (unit, party, sale date: the business date of
   the invoice that billed its delivery line) gives the date; the job is under warranty if received within the
   model's warranty months of it. A fitted part has the warranty months of its `service_parts` row from the date of the

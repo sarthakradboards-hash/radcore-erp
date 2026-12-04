@@ -94,10 +94,16 @@ export async function takeIn(ctx: Ctx, input: In<typeof takeInJob>): Promise<Out
   if (input.itemId !== null && model === undefined) {
     throw new AppError('not_a_model', 'That item isn’t a model we service', [{ path: ['itemId'], code: 'not_a_model', message: 'Choose a model from the list' }]);
   }
-  const productTypeId = model?.productTypeId ?? input.productTypeId;
-  if (productTypeId !== null && productTypeId === input.productTypeId && (await tx.select({ id: productTypes.id }).from(productTypes)
-    .where(and(eq(productTypes.id, productTypeId), eq(productTypes.active, true)))).length === 0) {
-    throw new AppError('invalid_input', 'There’s no such product type', [{ path: ['productTypeId'], code: 'invalid', message: 'Choose a product type' }]);
+  // The model's type, else the one chosen; fixed from intake (the architect on RAD-180).
+  const fromModel = model?.productTypeId ?? null;
+  if (fromModel !== null && input.productTypeId !== null && input.productTypeId !== fromModel) {
+    throw new AppError('type_from_model', 'This model’s product type is set: it can’t be chosen at the desk',
+      [{ path: ['productTypeId'], code: 'type_from_model', message: 'Leave the product type to the model' }]);
+  }
+  const productTypeId = fromModel ?? input.productTypeId;
+  if (productTypeId === null || (fromModel === null && (await tx.select({ id: productTypes.id }).from(productTypes)
+    .where(and(eq(productTypes.id, productTypeId), eq(productTypes.active, true)))).length === 0)) {
+    throw new AppError('invalid_input', 'Choose the product type', [{ path: ['productTypeId'], code: 'invalid', message: 'Choose the product type' }]);
   }
   const device = await deviceOf(ctx, input.serialNo, input.itemId);
   if (input.warranty !== device.warranty && (!ctx.can('jobs:warranty') || input.warrantyReason === null)) {

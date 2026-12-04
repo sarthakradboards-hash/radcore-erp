@@ -136,9 +136,12 @@ describe.skipIf(!url || !superUrl)('taking a device in at the desk', { timeout: 
     expect(await code(run(async (ctx) => takeIn(ctx, { ...await input(), photoIds: [await file('job_signature')] })))).toBe('wrong_file_kind');
   });
 
-  it('takes the product type chosen at the desk for a model without one', async () => {
+  it('takes the model’s product type, else the one chosen at the desk, and refuses a job without one', async () => {
+    const typed = await setup();
+    expect(await code(run(async (ctx) => takeIn(ctx, { ...await typed.input(), productTypeId: (await setup()).typeId })))).toBe('type_from_model');
     const { input, typeId } = await setup(false);
     expect((await run(jobModels)).types).toEqual(expect.arrayContaining([expect.objectContaining({ id: typeId })]));
+    expect(await code(run(async (ctx) => takeIn(ctx, await input())))).toBe('invalid_input');
     const { id } = await run(async (ctx) => takeIn(ctx, { ...await input(), productTypeId: typeId }));
     expect((await one<{ product_type_id: string }>('select product_type_id from radcore.jobs where id = $1', [id]))?.product_type_id).toBe(typeId);
   });
