@@ -3,28 +3,26 @@ export {
   addAccount, changeAccount, chartOfAccounts, entryDates, journalEntryById, journalPage, postManual, reverseJournalEntry, stockInHand, systemBalance, trialBalance,
 } from './services/books.ts';
 export {
-  addExpenseCategory, categoryPairs, changeExpenseCategory, expenseCategoriesList, type CategoryPair,
+  addExpenseCategory, categoryPairs, changeExpenseCategory, expenseCategoriesList,
 } from './services/expense-categories.ts';
 export {
-  addExpense, cancelExpenseNow, changeExpense, dropExpenseDraft, EXPENSE_SERIES, expenseCashSpec, getExpenseById, listExpensesPage, postExpenseNow,
+  addExpense, cancelExpenseNow, changeExpense, dropExpenseDraft, expenseCashSpec, getExpenseById, listExpensesPage, postExpenseNow,
 } from './services/expenses.ts';
 export { putTdsRate, tdsRatesPage, tdsSectionsList } from './services/tds-rates.ts';
-export { bookTds, defaultTdsSection, reverseTds, setTdsTerms, tdsTermsOf, type TdsLine } from './services/tds-booking.ts';
-export { askToUndoFiling, filingsPage, FILING_FREQUENCY, FILING_START, filingUndoSpec, markFiling, returnFiled } from './services/filings.ts';
+export { bookTds, defaultTdsSection, reverseTds, setTdsTerms, tdsTermsOf } from './services/tds-booking.ts';
+export { askToUndoFiling, filingsPage, filingUndoSpec, markFiling, returnFiled } from './services/filings.ts';
 export { addAdjustment, gstAdjustmentsOf, removeAdjustment } from './services/gst-adjustments.ts';
 export { gstBooksProblems } from './services/gst-books.ts';
-export { cancelGstPaymentNow, GST_PAYMENT_SERIES, gstPaymentsPage, payGst } from './services/gst-payments.ts';
-export { depositTds, TDS_DEPOSIT_SERIES, tdsDeductionsPage, tdsPayableFigures } from './services/tds-deposits.ts';
-export { tdsFor, tdsRound, type TdsBooking, type TdsRate } from './rules/tds.ts';
+export { cancelGstPaymentNow, gstPaymentsPage, payGst } from './services/gst-payments.ts';
+export { depositTds, tdsDeductionsPage, tdsPayableFigures } from './services/tds-deposits.ts';
 export { companyForInvoice, getCompanyProfile, setCompanyProfile } from './services/company.ts';
 export {
   claimedInputGst, holdPeriod, JOURNAL_SERIES, lockPeriod, openFinancialYear, postEntry, postManualJournal, reverseEntriesOf, reverseEntry,
-  type AccountRef, type JournalLine, type NewEntry, type Posted,
+  type JournalLine, type Posted,
 } from './services/journal.ts';
 export {
-  cancelPayment, CASH_PAYMENT_LIMIT, CASH_RECEIPT_LIMIT, cashLimitSpec, DEFAULT_CREDIT_DAYS, heldLeft, moneyAccountRefusal, PAYMENT_SERIES, RECEIPT_SERIES,
+  cancelPayment, cashLimitSpec, DEFAULT_CREDIT_DAYS, heldLeft, moneyAccountRefusal, PAYMENT_SERIES, RECEIPT_SERIES,
   recordCounterReceipt, recordHeldReceipt, recordPayment, refundCredit, refundHeld, systemAccountId,
-  type HeldFor,
 } from './services/payments.ts';
 export { getPaymentById, listPaymentsPage } from './services/payment-reads.ts';
 export { cancelTransfer, recordTransfer, TRANSFER_SERIES, transferById, transfersPage } from './services/transfers.ts';
@@ -35,7 +33,7 @@ export type { StatementLayout } from './services/statement-layouts.ts';
 export { AUTO_MATCH_BATCH, autoMatch, autoMatchBatch, bankAutoMatchJob, bookCharge, bookLinesPage, matchCandidates, matchLines, unmatch } from './services/bank-matching.ts';
 export { reconciliation } from './services/bank-reconciliation.ts';
 export {
-  askToUnlock, closeYear, lockPeriodForMove, moveLockForward, periodState, periodUnlockSpec, YEAR_END_CHECKLIST, type BooksCheck,
+  askToUnlock, closeYear, moveLockForward, periodState, periodUnlockSpec, type BooksCheck,
 } from './services/period-lock.ts';
 export { balanceSheet, profitAndLoss, trialBalanceReport } from './services/reports.ts';
 export { accountLedger, cashBook, dayBook, partyLedger } from './services/ledgers.ts';
@@ -45,9 +43,9 @@ export { profitByBill, profitByCustomer } from './services/profit.ts';
 export { partyReceivable } from './services/receivables.ts';
 export { listMoneyAccountsNow } from './services/money-accounts.ts';
 // A receipt for its printout (RAD-120): lib-sales' template prints it.
-export { receiptForPrint, type ReceiptForPrint } from './services/receipts.ts';
+export { receiptForPrint } from './services/receipts.ts';
 export { partyStatement, toCollectPage } from './services/collect.ts';
-export { remind, remindersPage, type ReminderLink, type ReminderLinkFor } from './services/reminders.ts';
+export { remind, remindersPage, type ReminderLinkFor } from './services/reminders.ts';
 export {
   allocatePayment, applyCredit, creditApplicationsOf, paidOf, reverseAllocation, reverseCreditApplication,
 } from './services/allocations.ts';

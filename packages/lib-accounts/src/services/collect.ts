@@ -3,8 +3,8 @@
 // invoice's entry; it's due the party's credit days after its date, else accounts.default_credit_days.
 import { accounts, accountsTx, journalEntries, journalLines, parties, partyManagers, paymentReminders } from '@radcore/db/accounts';
 import { vSalesDocumentRefs } from '@radcore/db/views';
-import { dec, ENTRY_KINDS, indiaDate } from '@radcore/lib-common';
-import { AppError, type Ctx } from '@radcore/lib-platform';
+import { dec, ENTRY_KINDS, type In, type Out } from '@radcore/lib-common';
+import { found, today, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, inArray, isNotNull, lte, max } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getPartyStatement, listToCollect } from '../contract.ts';
@@ -12,12 +12,8 @@ import { collect, openBills, statement, type PartyLine } from '../rules/collect.
 import { paidOf } from './allocations.ts';
 import { DEFAULT_CREDIT_DAYS } from './payments.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
-
 /** The kinds of entry whose Debtors debit is a bill to collect. */
 const BILL_KINDS = new Set(['invoice']);
-const today = () => indiaDate(new Date());
 const entryKind = z.enum(ENTRY_KINDS);
 
 /** Debtors lines up to `on`, oldest first, each with its entry's number, kind and document; for these parties, or all. */
@@ -52,9 +48,8 @@ const isBillOf = (lines: readonly PartyLine[]) => {
 
 /** What a party owes today: its Debtors lines to today, its open bills and the sums (for its statement and a reminder). */
 export async function partyOwed(ctx: Ctx, id: string, key: 'receivables:read' | 'receivables:remind') {
-  const [party] = await accountsTx(ctx).select({ id: parties.id, name: parties.name, creditDays: parties.creditDays, owner: partyManagers.owner })
-    .from(parties).leftJoin(partyManagers, eq(partyManagers.partyId, parties.id)).where(eq(parties.id, id)).limit(1);
-  if (party === undefined) throw new AppError('not_found', 'There is no such party');
+  const party = await found(accountsTx(ctx).select({ id: parties.id, name: parties.name, creditDays: parties.creditDays, owner: partyManagers.owner })
+    .from(parties).leftJoin(partyManagers, eq(partyManagers.partyId, parties.id)).where(eq(parties.id, id)).limit(1), 'There is no such party');
   // At `own`, only the parties this person manages; outside that scope, as if there were none (the architect on RAD-119).
   ctx.see(key, { owner: party.owner ?? '' });
   if (key !== 'receivables:read') ctx.see('receivables:read', { owner: party.owner ?? '' });

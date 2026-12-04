@@ -3,16 +3,12 @@
 // year's sums come from those rows alone, one indexed read on (party, section, year). Two bookings for one payee take
 // turns on the party's row (holdParty), so two bills can't both catch up the same year. A cancel writes the reversals.
 import { accountsTx, parties, partyTds, tdsDeductions, tdsDepositLines, tdsRates, tdsSections } from '@radcore/db/accounts';
-import { dec, financialYear, roundMoney, type Money } from '@radcore/lib-common';
-import { AppError, type Ctx } from '@radcore/lib-platform';
+import { dec, financialYear, roundMoney, type In, type Money, type Out } from '@radcore/lib-common';
+import { AppError, found, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte } from 'drizzle-orm';
 import { tdsFor } from '../rules/tds.ts';
 import { holdParty } from './parties.ts';
 import type { getPartyTds, setPartyTds } from '../contract-tds.ts';
-import type { z } from 'zod';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 /** One line deducted under a section: its base (the taxable value, before GST, CA-19) and what's payable on it. */
 export type TdsLine = Readonly<{ lineId: string; sectionId: string; base: string; payable: string; path: (string | number)[] }>;
@@ -20,8 +16,7 @@ const refuseAt = (code: string, message: string, path: (string | number)[]) => n
 
 /** PUT /parties/:id/tds: the party's TDS terms, replaced. */
 export async function setTdsTerms(ctx: Ctx, t: In<typeof setPartyTds>): Promise<Out<typeof setPartyTds>> {
-  const [p] = await accountsTx(ctx).select({ id: parties.id }).from(parties).where(eq(parties.id, t.id)).limit(1);
-  if (p === undefined) throw new AppError('not_found', 'There’s no such party');
+  await found(accountsTx(ctx).select({ id: parties.id }).from(parties).where(eq(parties.id, t.id)).limit(1), 'There’s no such party');
   const set = { defaultSectionId: t.defaultSectionId, panInoperative: t.panInoperative };
   await accountsTx(ctx).insert(partyTds).values({ partyId: t.id, ...set }).onConflictDoUpdate({ target: partyTds.partyId, set });
   return {};
@@ -29,9 +24,8 @@ export async function setTdsTerms(ctx: Ctx, t: In<typeof setPartyTds>): Promise<
 
 /** GET /parties/:id/tds: the party's terms, or none set. */
 export async function tdsTermsOf(ctx: Ctx, { id }: In<typeof getPartyTds>): Promise<Out<typeof getPartyTds>> {
-  const [row] = await accountsTx(ctx).select({ id: parties.id, defaultSectionId: partyTds.defaultSectionId, panInoperative: partyTds.panInoperative })
-    .from(parties).leftJoin(partyTds, eq(partyTds.partyId, parties.id)).where(eq(parties.id, id)).limit(1);
-  if (row === undefined) throw new AppError('not_found', 'There’s no such party');
+  const row = await found(accountsTx(ctx).select({ id: parties.id, defaultSectionId: partyTds.defaultSectionId, panInoperative: partyTds.panInoperative })
+    .from(parties).leftJoin(partyTds, eq(partyTds.partyId, parties.id)).where(eq(parties.id, id)).limit(1), 'There’s no such party');
   return { defaultSectionId: row.defaultSectionId, panInoperative: row.panInoperative ?? false };
 }
 

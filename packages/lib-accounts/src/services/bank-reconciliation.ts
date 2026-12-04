@@ -5,15 +5,11 @@
 // reversal net to nothing, so neither is listed.
 //   statement balance = book balance - book lines outstanding + bank lines outstanding (+ what's unexplained)
 import { accountsTx, bankMatchJournalLines, bankMatchStatementLines, bankStatementLines, journalEntries, journalLines } from '@radcore/db/accounts';
-import { dec, roundMoney } from '@radcore/lib-common';
+import { dec, roundMoney, type In, type Out } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lte, not, sum, type Column } from 'drizzle-orm';
-import type { z } from 'zod';
 import type { reconciliationContract } from '../contract-bank.ts';
 import { bankAccount } from './bank-matching.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 // Each list shows at most this many lines; its count and total are always whole.
 const SHOWN = 500;

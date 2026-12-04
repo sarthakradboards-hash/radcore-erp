@@ -4,14 +4,11 @@
 // due date, and the side's the same way, so no page reads a whole ledger and the view is read twice, not once a bucket.
 import { accounts, accountsTx, after, journalLines, parties } from '@radcore/db/accounts';
 import { vOpenBills } from '@radcore/db/views';
-import { addDays, dec, idString, indiaDate, roundMoney, type Decimal } from '@radcore/lib-common';
-import { AppError, decodeCursor, encodeCursor, type Ctx } from '@radcore/lib-platform';
+import { addDays, dec, idString, indiaDate, roundMoney, type Decimal, type In, type Out } from '@radcore/lib-common';
+import { AppError, cursorOf, pageRows, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, inArray, isNotNull, ne, or, sum } from 'drizzle-orm';
 import { z } from 'zod';
 import type { ageingContract } from '../contract-reports.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 const CURSOR = z.object({ name: z.string().max(400), id: idString() });
 const BUCKETS = ['notDue', 'days1to30', 'days31to60', 'days61to90', 'over90'] as const;
@@ -38,7 +35,7 @@ export async function ageing(ctx: Ctx, { filter: { side, on: asked }, after: cur
   // at the day; build it when someone asks for a past ageing.
   if (asked !== undefined && asked < today) throw new AppError('ageing_in_past', 'The ageing is counted from today or a later day');
   const on = asked ?? today;
-  const key = cursor === undefined ? undefined : decodeCursor(CURSOR, cursor);
+  const key = cursorOf(CURSOR, cursor);
   const control = and(eq(accounts.systemKey, side === 'receivable' ? 'debtors' : 'creditors'), isNotNull(journalLines.partyId));
   const ofSide = eq(vOpenBills.side, side);
   // A receivable is what the party owes (debits less credits on Debtors); a payable what's owed to them (on Creditors).
@@ -53,7 +50,7 @@ export async function ageing(ctx: Ctx, { filter: { side, on: asked }, after: cur
   const rows = await tx.select({ id: parties.id, name: parties.name }).from(parties)
     .where(and(or(inArray(parties.id, balanced), inArray(parties.id, billed)), after([parties.name, parties.id], key && [key.name, key.id], 'asc')))
     .orderBy(asc(parties.name), asc(parties.id)).limit(limit + 1);
-  const page = rows.slice(0, limit);
+  const { page, next } = pageRows(rows, limit, (p) => ({ name: p.name, id: p.id }));
   const ids = page.map((p) => p.id);
 
   const balances = new Map((ids.length === 0 ? [] : await tx.select({ partyId: journalLines.partyId, debit: sum(journalLines.debit),
@@ -82,11 +79,10 @@ export async function ageing(ctx: Ctx, { filter: { side, on: asked }, after: cur
     return { balance: roundMoney(balance), notDue: roundMoney(s.notDue), days1to30: roundMoney(s.days1to30), days31to60: roundMoney(s.days31to60),
       days61to90: roundMoney(s.days61to90), over90: roundMoney(s.over90), notOnABill: roundMoney(balance.minus(onBills)) };
   };
-  const last = page.at(-1);
   return {
     on,
     items: page.map((p) => ({ partyId: p.id, name: p.name, ...agedOf(balances.get(p.id) ?? dec('0'), byParty.get(p.id) ?? empty()) })),
-    next: rows.length > limit && last ? encodeCursor({ name: last.name, id: last.id }) : null,
+    next,
     totals: agedOf(owed(whole?.debit ?? null, whole?.credit ?? null), totals),
   };
 }

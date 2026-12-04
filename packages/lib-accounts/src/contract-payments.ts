@@ -1,10 +1,9 @@
 // Receipts, payments and refunds as they're read (M3-12, RAD-116; for ui-2's RAD-126), re-exported by ./contract: a
 // page of them and one with what it's applied to. Under payments:read, all-only, as receipts:print (payments isn't a
 // scoped table). Like every contract file it imports only zod and lib-common (D5).
-import { dateString, defineContract, idString, listInput, listOf, momentString, moneyString } from '@radcore/lib-common';
+import { dateString, defineContract, idString, listInput, listOf, momentString, moneyString, READ_TX } from '@radcore/lib-common';
 import { z } from 'zod';
 
-const read = { readOnly: true, isolation: 'read committed' } as const;
 const kind = z.enum(['receipt', 'payment', 'refund']);
 const status = z.enum(['draft', 'posted', 'cancelled']);
 
@@ -20,7 +19,7 @@ const payment = z.object({
 
 /** GET /payments (payments:read): newest first, a page at a time. */
 export const listPaymentsContract = defineContract({
-  method: 'GET', path: '/payments', auth: 'session', perm: 'payments:read', tx: read,
+  method: 'GET', path: '/payments', auth: 'session', perm: 'payments:read', tx: READ_TX,
   input: listInput(z.object({ kind: kind.optional(), status: status.optional(), partyId: idString().optional() })),
   output: listOf(payment),
 });
@@ -28,7 +27,7 @@ export const listPaymentsContract = defineContract({
 /** GET /payments/:id (payments:read): with its narration, why it was cancelled, what it's applied to (each live
  * allocation: the document, the amount, the date), and what's left of it after those and its posted refunds. */
 export const getPaymentContract = defineContract({
-  method: 'GET', path: '/payments/:id', auth: 'session', perm: 'payments:read', tx: read,
+  method: 'GET', path: '/payments/:id', auth: 'session', perm: 'payments:read', tx: READ_TX,
   input: z.object({ id: idString() }),
   output: payment.extend({
     narration: z.string().nullable(), cancelReason: z.string().nullable(),

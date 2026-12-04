@@ -3,15 +3,12 @@
 // line before its first row, and the range's opening, closing and totals are aggregates too. The route's REPEATABLE
 // READ snapshot keeps them together.
 import { accounts, accountsTx, after, journalEntries, journalLines, parties } from '@radcore/db/accounts';
-import { dec, ENTRY_KINDS, idString, roundMoney, type Decimal } from '@radcore/lib-common';
-import { AppError, decodeCursor, encodeCursor, type Ctx } from '@radcore/lib-platform';
+import { dec, ENTRY_KINDS, idString, roundMoney, type Decimal, type In, type Out } from '@radcore/lib-common';
+import { AppError, cursorOf, found, pageRows, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, gte, inArray, lt, lte, ne, sum, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { accountLedgerContract, cashBookContract, dayBookContract, partyLedgerContract } from '../contract-reports.ts';
 import { takesMoney } from './money-accounts.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 const CURSOR = z.object({ date: z.iso.date(), id: idString() });
 const entryKind = z.enum(ENTRY_KINDS);
@@ -26,7 +23,7 @@ type LedgerIn = { filter: { from: string; to: string }; after?: string | undefin
 
 /** One ledger, the lines `owner` picks (an account's, or a party's on every account), a page at a time. */
 async function ledger(ctx: Ctx, owner: SQL, { filter: { from, to }, after: cursor, limit }: LedgerIn): Promise<Out<typeof accountLedgerContract>> {
-  const key = cursor === undefined ? undefined : decodeCursor(CURSOR, cursor);
+  const key = cursorOf(CURSOR, cursor);
   const order = [journalLines.businessDate, journalLines.id] as const;
   const rows = await accountsTx(ctx).select({ id: journalLines.id, entryId: journalLines.entryId, number: journalEntries.number,
     kind: journalLines.entryKind, date: journalLines.businessDate, table: journalEntries.sourceTable, sourceId: journalEntries.sourceId,
@@ -36,7 +33,7 @@ async function ledger(ctx: Ctx, owner: SQL, { filter: { from, to }, after: curso
     .innerJoin(accounts, eq(accounts.id, journalLines.accountId))
     .where(and(owner, gte(journalLines.businessDate, from), lte(journalLines.businessDate, to), after(order, key && [key.date, key.id], 'asc')))
     .orderBy(asc(journalLines.businessDate), asc(journalLines.id)).limit(limit + 1);
-  const page = rows.slice(0, limit);
+  const { page, next } = pageRows(rows, limit, (r) => ({ date: r.date, id: r.id }));
   const before = await netOf(ctx, and(owner, lt(journalLines.businessDate, from)));
   const opening = before.debit.minus(before.credit);
   const inRange = await netOf(ctx, and(owner, gte(journalLines.businessDate, from), lte(journalLines.businessDate, to)));
@@ -51,23 +48,21 @@ async function ledger(ctx: Ctx, owner: SQL, { filter: { from, to }, after: curso
       source: { table: r.table, id: r.sourceId }, accountId: r.accountId, accountName: r.accountName, partyId: r.partyId,
       debit: roundMoney(r.debit), credit: roundMoney(r.credit), balance: roundMoney(balance) };
   });
-  const last = page.at(-1);
-  return { items, next: rows.length > limit && last ? encodeCursor({ date: last.date, id: last.id }) : null,
-    opening: roundMoney(opening), closing: roundMoney(opening.plus(inRange.debit).minus(inRange.credit)),
+  return { items, next, opening: roundMoney(opening), closing: roundMoney(opening.plus(inRange.debit).minus(inRange.credit)),
     totals: { debit: roundMoney(inRange.debit), credit: roundMoney(inRange.credit) } };
 }
 
 /** GET /reports/ledger: an account's ledger. */
 export async function accountLedger(ctx: Ctx, input: In<typeof accountLedgerContract>): Promise<Out<typeof accountLedgerContract>> {
-  const [a] = await accountsTx(ctx).select({ id: accounts.id }).from(accounts).where(eq(accounts.id, input.filter.accountId)).limit(1);
-  if (a === undefined) throw new AppError('not_found', 'There’s no such account');
+  const a = await found(accountsTx(ctx).select({ id: accounts.id }).from(accounts).where(eq(accounts.id, input.filter.accountId)).limit(1),
+    'There’s no such account');
   return ledger(ctx, eq(journalLines.accountId, a.id), input);
 }
 
 /** GET /reports/party-ledger: a party's lines on every account. */
 export async function partyLedger(ctx: Ctx, input: In<typeof partyLedgerContract>): Promise<Out<typeof partyLedgerContract>> {
-  const [p] = await accountsTx(ctx).select({ id: parties.id }).from(parties).where(eq(parties.id, input.filter.partyId)).limit(1);
-  if (p === undefined) throw new AppError('not_found', 'There’s no such party');
+  const p = await found(accountsTx(ctx).select({ id: parties.id }).from(parties).where(eq(parties.id, input.filter.partyId)).limit(1),
+    'There’s no such party');
   return ledger(ctx, eq(journalLines.partyId, p.id), input);
 }
 
@@ -76,8 +71,8 @@ export async function partyLedger(ctx: Ctx, input: In<typeof partyLedgerContract
 export async function cashBook(ctx: Ctx, input: In<typeof cashBookContract>): Promise<Out<typeof cashBookContract>> {
   const tx = accountsTx(ctx);
   const { accountId } = input.filter;
-  const [a] = await tx.select({ key: accounts.systemKey, parentId: accounts.parentId }).from(accounts).where(eq(accounts.id, accountId)).limit(1);
-  if (a === undefined) throw new AppError('not_found', 'There’s no such account');
+  const a = await found(tx.select({ key: accounts.systemKey, parentId: accounts.parentId }).from(accounts).where(eq(accounts.id, accountId)).limit(1),
+    'There’s no such account');
   const [parent] = a.parentId === null ? [] : await tx.select({ key: accounts.systemKey }).from(accounts).where(eq(accounts.id, a.parentId)).limit(1);
   if (!takesMoney({ key: a.key, parentKey: parent?.key ?? null })) {
     throw new AppError('not_money_account', 'The cash and bank book is for Cash or a bank account: see its ledger instead');
@@ -98,26 +93,25 @@ export async function cashBook(ctx: Ctx, input: In<typeof cashBookContract>): Pr
 /** GET /reports/day-book: the range's entries, a page at a time, each with its lines, and the range's totals. */
 export async function dayBook(ctx: Ctx, { filter: { from, to }, after: cursor, limit }: In<typeof dayBookContract>): Promise<Out<typeof dayBookContract>> {
   const tx = accountsTx(ctx);
-  const key = cursor === undefined ? undefined : decodeCursor(CURSOR, cursor);
+  const key = cursorOf(CURSOR, cursor);
   const rows = await tx.select({ id: journalEntries.id, number: journalEntries.number, kind: journalEntries.kind, date: journalEntries.businessDate,
     table: journalEntries.sourceTable, sourceId: journalEntries.sourceId, reversesEntryId: journalEntries.reversesEntryId }).from(journalEntries)
     .where(and(gte(journalEntries.businessDate, from), lte(journalEntries.businessDate, to),
       after([journalEntries.businessDate, journalEntries.id], key && [key.date, key.id], 'asc')))
     .orderBy(asc(journalEntries.businessDate), asc(journalEntries.id)).limit(limit + 1);
-  const page = rows.slice(0, limit);
+  const { page, next } = pageRows(rows, limit, (e) => ({ date: e.date, id: e.id }));
   const lines = page.length === 0 ? [] : await tx.select({ entryId: journalLines.entryId, accountId: journalLines.accountId,
     accountName: accounts.name, partyId: journalLines.partyId, debit: journalLines.debit, credit: journalLines.credit })
     .from(journalLines).innerJoin(accounts, eq(accounts.id, journalLines.accountId))
     .where(inArray(journalLines.entryId, page.map((e) => e.id))).orderBy(asc(journalLines.entryId), asc(journalLines.lineNo));
   const byEntry = Map.groupBy(lines, (l) => l.entryId);
   const totals = await netOf(ctx, and(gte(journalLines.businessDate, from), lte(journalLines.businessDate, to)));
-  const last = page.at(-1);
   return {
     items: page.map((e) => ({ entryId: e.id, entryNumber: e.number, kind: entryKind.parse(e.kind), businessDate: e.date,
       source: { table: e.table, id: e.sourceId }, reversesEntryId: e.reversesEntryId,
       lines: (byEntry.get(e.id) ?? []).map((l) => ({ accountId: l.accountId, accountName: l.accountName, partyId: l.partyId,
         debit: roundMoney(l.debit), credit: roundMoney(l.credit) })) })),
-    next: rows.length > limit && last ? encodeCursor({ date: last.date, id: last.id }) : null,
+    next,
     totals: { debit: roundMoney(totals.debit), credit: roundMoney(totals.credit) },
   };
 }

@@ -3,15 +3,12 @@
 // stored values. A phone is kept as E.164 and an email in lower case, so a party is found the same way however it was
 // typed. Every write is audited by the table's trigger, with the personal columns redacted.
 import { accountsTx, after, parties, searchWords } from '@radcore/db/accounts';
-import { normaliseEmail, normalisePhone } from '@radcore/lib-common';
-import { AppError, decodeCursor, encodeCursor, type Ctx } from '@radcore/lib-platform';
+import { normaliseEmail, normalisePhone, type In, type Out } from '@radcore/lib-common';
+import { AppError, cursorOf, found, insertOne, pageRows, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { BUYS_FROM_KINDS, PARTY_KINDS, partyTaxIssues, SELLS_TO_KINDS, type createParty, type getParty, type listParties, type setPartyCredit, type updateParty } from '../contract.ts';
 import { setPartyManager } from './party-managers.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 const columns = {
   id: parties.id, name: parties.name, customer: parties.customer, dealer: parties.dealer, franchisee: parties.franchisee,
@@ -43,20 +40,14 @@ const stored = <T extends { phone?: string | null | undefined; email?: string | 
 });
 
 /** ux_parties_gstin's refusal, as the contract's error. */
-async function gstinOnce<T>(write: Promise<T>): Promise<T> {
-  try {
-    return await write;
-  } catch (e) {
-    if ((e as { cause?: { constraint?: string } }).cause?.constraint === 'ux_parties_gstin') {
-      throw new AppError('gstin_taken', 'Another party already has this GSTIN', [{ path: ['gstin'], code: 'taken', message: 'Check the GSTIN' }]);
-    }
-    throw e;
-  }
-}
+const gstinOnce = <T>(write: Promise<T>): Promise<T> => write.catch((e: unknown) => {
+  throw (e as { cause?: { constraint?: string } }).cause?.constraint === 'ux_parties_gstin'
+    ? new AppError('gstin_taken', 'Another party already has this GSTIN', [{ path: ['gstin'], code: 'taken', message: 'Check the GSTIN' }]) : e;
+});
 
 /** GET /parties: by name, then id, so a page key is unique and paging never skips or repeats. */
 export async function listPartiesPage(ctx: Ctx, input: In<typeof listParties>): Promise<Out<typeof listParties>> {
-  const key = input.after === undefined ? undefined : decodeCursor(z.object({ name: z.string().max(200), id: z.uuid() }), input.after);
+  const key = cursorOf(z.object({ name: z.string().max(200), id: z.uuid() }), input.after);
   const { search, kind, active, sellsTo, buysFrom, phone } = input.filter;
   // A phone is pii(): someone who sees it masked can't find people by it (RAD-103).
   if (phone !== undefined && !ctx.shows('whole', 'parties:contact')) {
@@ -79,16 +70,13 @@ export async function listPartiesPage(ctx: Ctx, input: In<typeof listParties>): 
       after([parties.name, parties.id], key && [key.name, key.id], 'asc'),
     ))
     .orderBy(asc(parties.name), asc(parties.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
-  return { items: page.map(answer), next: rows.length > input.limit && last ? encodeCursor({ name: last.name, id: last.id }) : null };
+  const { page, next } = pageRows(rows, input.limit, (r) => ({ name: r.name, id: r.id }));
+  return { items: page.map(answer), next };
 }
 
 /** GET /parties/:id. */
 export async function getPartyById(ctx: Ctx, { id }: In<typeof getParty>): Promise<Out<typeof getParty>> {
-  const [row] = await accountsTx(ctx).select(columns).from(parties).where(eq(parties.id, id)).limit(1);
-  if (row === undefined) throw new AppError('not_found', 'There is no such party');
-  return answer(row);
+  return answer(await found(accountsTx(ctx).select(columns).from(parties).where(eq(parties.id, id)).limit(1), 'There is no such party'));
 }
 
 /** A seeded party (the Counter customer) is code's, kept as seeded: never switched off, re-stated or given credit by hand
@@ -119,9 +107,7 @@ export async function addParty(ctx: Ctx, input: In<typeof createParty>): Promise
   const issues = partyTaxIssues(input);
   if (issues.length > 0) throw new AppError('invalid_input', 'Check the party’s GSTIN, PAN and state', issues);
   const values = { ...(stored(own(input)) as Own), ...flags(input.kinds) };
-  const [row] = await gstinOnce(accountsTx(ctx).insert(parties).values(values).returning({ id: parties.id }));
-  if (row === undefined) throw new Error('The party was not saved');
-  return row;
+  return insertOne(gstinOnce(accountsTx(ctx).insert(parties).values(values).returning({ id: parties.id })));
 }
 
 /** PATCH /parties/:id: the tax rules are checked on the party as it will be, under its row lock. An edit that leaves
@@ -131,10 +117,10 @@ export async function addParty(ctx: Ctx, input: In<typeof createParty>): Promise
  * auditor on #260). */
 export async function changeParty(ctx: Ctx, { id, ...change }: In<typeof updateParty>): Promise<Out<typeof updateParty>> {
   const tx = accountsTx(ctx);
-  const [now] = await tx.select({ gstin: parties.gstin, pan: parties.pan, stateCode: parties.stateCode, composition: parties.composition,
+  const now = await found(tx.select({ gstin: parties.gstin, pan: parties.pan, stateCode: parties.stateCode, composition: parties.composition,
     overseas: parties.overseas, customer: parties.customer, dealer: parties.dealer, franchisee: parties.franchisee, supplier: parties.supplier,
-    systemKey: parties.systemKey }).from(parties).where(eq(parties.id, id)).limit(1).for(change.gstin === undefined ? 'no key update' : 'update');
-  if (now === undefined) throw new AppError('not_found', 'There is no such party');
+    systemKey: parties.systemKey }).from(parties).where(eq(parties.id, id)).limit(1).for(change.gstin === undefined ? 'no key update' : 'update'),
+    'There is no such party');
   if (now.systemKey !== null) throw systemParty();
   const issues = partyTaxIssues({ gstin: change.gstin === undefined ? now.gstin : change.gstin, pan: change.pan === undefined ? now.pan : change.pan,
     stateCode: change.stateCode ?? now.stateCode, composition: change.composition ?? now.composition, overseas: change.overseas ?? now.overseas,
@@ -152,8 +138,8 @@ export async function setCreditTerms(ctx: Ctx, { id, creditDays, creditLimit, ac
   // So does the account manager, who then sees what the party owes at `own` (the architect on RAD-119).
   if (!ctx.can('parties:manage')) throw new AppError('forbidden', 'Setting credit terms needs parties:manage');
   // A system party is refused before anything is written (backend on #304).
-  const [now] = await accountsTx(ctx).select({ systemKey: parties.systemKey }).from(parties).where(eq(parties.id, id)).limit(1).for('no key update');
-  if (now === undefined) throw new AppError('not_found', 'There is no such party');
+  const now = await found(accountsTx(ctx).select({ systemKey: parties.systemKey }).from(parties).where(eq(parties.id, id)).limit(1)
+    .for('no key update'), 'There is no such party');
   if (now.systemKey !== null) throw systemParty();
   await accountsTx(ctx).update(parties).set({ creditDays, creditLimit }).where(eq(parties.id, id));
   if (accountManager !== undefined) await setPartyManager(ctx, id, accountManager);
@@ -167,8 +153,8 @@ export async function setCreditTerms(ctx: Ctx, { id, creditDays, creditLimit, ac
  * wait on it. A party that isn't there answers not_found.
  */
 export async function holdParty(ctx: Ctx, partyId: string): Promise<void> {
-  const [row] = await accountsTx(ctx).select({ id: parties.id }).from(parties).where(eq(parties.id, partyId)).limit(1).for('no key update');
-  if (row === undefined) throw new AppError('not_found', 'There is no such party');
+  await found(accountsTx(ctx).select({ id: parties.id }).from(parties).where(eq(parties.id, partyId)).limit(1).for('no key update'),
+    'There is no such party');
 }
 
 /** The names of these parties, by id, for another library's screen (a batch's supplier on lib-stock's on-hand read).

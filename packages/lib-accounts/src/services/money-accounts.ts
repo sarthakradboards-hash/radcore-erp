@@ -2,12 +2,10 @@
 // added or the card machine's Card settlements. One rule, for the payment service's check (moneyAccount) and for the
 // list a screen offers (GET /money-accounts), so the two never disagree.
 import { accounts, accountsTx } from '@radcore/db/accounts';
+import type { Out } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
 import { asc } from 'drizzle-orm';
-import type { z } from 'zod';
 import type { listMoneyAccounts } from '../contract.ts';
-
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 /** Whether an account takes or pays money: Cash or Bank itself, or one under Bank. Its parent's system key is the caller's. */
 export const takesMoney = (a: { key: string | null; parentKey: string | null }): boolean =>
