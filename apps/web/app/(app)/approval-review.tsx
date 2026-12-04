@@ -1,0 +1,110 @@
+'use client';
+// One approval request under review (RAD-38, RAD-177): who asked and when, the screen's own figures, and Approve (exactly
+// the version shown) or Reject with a reason. The server refuses its own sender, an approver too new, a record changed
+// since it was asked, and anything approving re-checks; the screen only words those refusals.
+import { formatMoment, type Contract } from '@radcore/lib-common';
+import type { approvalContracts } from '@radcore/lib-platform/contract';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import type { z } from 'zod';
+import { ReasonDialog } from '../../components/ui/dialog/reason-dialog.tsx';
+import { DataTable, type Column } from '../../components/ui/table/data-table.tsx';
+import { useApiList, useApiMutation, useApiQuery } from '../../lib/api/query.ts';
+import { t } from '../../lib/i18n/index.ts';
+import { ConfirmDialog } from './admin/shared.tsx';
+
+type Approval = ReturnType<typeof approvalContracts<string>>;
+type Request = z.output<Approval['getApproval']['output']>;
+type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: Request['requestedBy'] };
+type Prefix = 'stock.approvals' | 'purchases.approvals' | 'books.unlocks' | 'books.expense.approvals';
+
+export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages, link, h3, focus, mayApprove, hideActions, refused, children }: {
+  approval: Approval; id: string; refresh: readonly Contract[];
+  /** Where the screen's words are; `ap` for Approve's, when they differ. */
+  p: Prefix | 'admin.approvals'; ap?: Prefix | 'admin.approvals' | 'purchases.bill.approvals';
+  who: (by: Request['requestedBy']) => string; messages: Partial<Record<string, string>>;
+  link?: (recordId: string) => ReactNode; h3?: boolean;
+  /** Focus goes to the heading when a re-read takes Approve away (e2e-playwright on #437, e2e-2 on #439). */
+  focus?: boolean;
+  /** Approve is offered only for figures on screen, and only while they're still the ones asked. */
+  mayApprove?: (a: Request) => boolean; hideActions?: boolean;
+  /** Given, a refused approval re-reads the request, so the figures and Approve follow what changed (e2e-playwright on #428). */
+  refused?: (e: unknown) => unknown;
+  children?: (a: Request) => ReactNode;
+}) {
+  const q = useApiQuery(approval.getApproval, { id });
+  const decided = useApiMutation(approval.decide, { invalidates: [approval.listPending, approval.getApproval, ...refresh] });
+  const [acting, setActing] = useState<'approve' | 'reject' | null>(null);
+  const headingId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const approveButton = useRef<HTMLButtonElement>(null);
+  const close = (open: boolean) => {
+    if (open) return;
+    setActing(null);
+    if (focus === true) setTimeout(() => { if (approveButton.current?.isConnected !== true) heading.current?.focus(); }, 0);
+  };
+  const a = q.data;
+  const may = a !== undefined && !a.changed && (mayApprove?.(a) ?? true);
+  // A WebKit mouse click never focuses the button, so the dialog has nothing to give focus back to.
+  const hadApprove = useRef(false);
+  useEffect(() => {
+    if (focus === true && hadApprove.current && !may) heading.current?.focus();
+    hadApprove.current = may;
+  }, [focus, may]);
+  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (a === undefined) return <p>{t('loading')}</p>;
+  const H = h3 === true ? 'h3' : 'h2';
+  return (
+    <section aria-labelledby={headingId}>
+      <H id={headingId} ref={heading} tabIndex={focus === true ? -1 : undefined}>
+        {t(p === 'admin.approvals' ? 'admin.approvals.review' : `${p}.heading`, { who: who(a.requestedBy), when: formatMoment(a.requestedAt) })}
+      </H>
+      {link === undefined ? null : <p>{link(a.recordId)}</p>}
+      {a.changed ? <p role="alert" className="kit-form-alert">{t(`${p}.changed`)}</p> : null}
+      {children?.(a)}
+      {a.status !== 'pending' ? <p>{t(`${p}.status.${a.status}`)}</p> : hideActions === true ? null : (
+        <div className="kit-actions">
+          {may ? (
+            <button ref={approveButton} type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t(`${ap}.approve`)}</button>
+          ) : null}
+          <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t(`${p}.reject`)}</button>
+        </div>
+      )}
+      <ConfirmDialog open={acting === 'approve'} onOpenChange={close} messages={messages} title={t(`${ap}.approve.title`)}
+        body={t(`${ap}.approve.body`)} action={t(`${ap}.approve`)} done={t(`${ap}.approved`)}
+        onConfirm={async () => {
+          await decided.submit({ id: a.id, decision: 'approve', versionHash: a.versionHash })
+            .catch((e: unknown) => { if (refused === undefined) throw e; void q.refetch(); throw refused(e); });
+        }} />
+      <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={messages} title={t(`${p}.reject.title`)}
+        action={t(`${p}.reject`)} done={t(`${p}.rejected`)}
+        onConfirm={async (reason) => { await decided.submit({ id: a.id, decision: 'reject', reason }); }} />
+    </section>
+  );
+}
+
+/** The requests waiting, oldest first: when, who, and a button that opens one below the table. */
+export function ApprovalQueue({ approval, enabled, p, caption, empty, who, doc, label, children }: {
+  approval: Approval; enabled?: boolean; p: Prefix; caption: string; empty: string; who: (by: Pending['requestedBy']) => string;
+  doc?: Column<Pending>;
+  /** The review button's name; `n` numbers it, since two requests by one person in one minute would otherwise share one. */
+  label: (r: Pending, n: string) => string;
+  children: (r: Pending) => ReactNode;
+}) {
+  const list = useApiList(approval.listPending, { filter: {} }, { enabled: enabled ?? true });
+  const [open, setOpen] = useState<Pending | null>(null);
+  const columns: Column<Pending>[] = [
+    ...(doc === undefined ? [] : [doc]),
+    { id: 'when', header: t(`${p}.col.when`), cell: (r) => formatMoment(r.requestedAt) },
+    { id: 'who', header: t(`${p}.col.who`), cell: (r) => who(r.requestedBy) },
+    { id: 'review', header: t(`${p}.col.actions`), cell: (r) => (
+      <button type="button" className="kit-button" aria-pressed={open?.id === r.id} onClick={() => setOpen(r)}
+        aria-label={label(r, String(list.items.findIndex((x) => x.id === r.id) + 1))}>{t(`${p}.review`)}</button>
+    ) },
+  ];
+  return (
+    <>
+      <DataTable caption={caption} columns={columns} rowKey={(r) => r.id} list={list} empty={empty} />
+      {open === null ? null : <Fragment key={open.id}>{children(open)}</Fragment>}
+    </>
+  );
+}
