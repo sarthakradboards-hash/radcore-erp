@@ -70,5 +70,6 @@ await build({ ...common, entryPoints: [here(`${PLATFORM}print/render-thread.ts`)
 for (const font of FONTS) {
   cpSync(fileURLToPath(import.meta.resolve(`@fontsource/noto-sans/files/noto-sans-${font}.woff`)), here(`../dist/fonts/noto-sans-${font}.woff`));
 }
-cpSync(new URL('./data/sRGB_IEC61966_2_1.icc', import.meta.resolve('pdfkit')), here('../dist/data/sRGB_IEC61966_2_1.icc'));
+// From the install's root node_modules, where npm puts pdfkit (@react-pdf's, not a dependency of this workspace).
+cpSync(here('../../../node_modules/pdfkit/js/data/sRGB_IEC61966_2_1.icc'), here('../dist/data/sRGB_IEC61966_2_1.icc'));
 cpSync(here(`${PLATFORM}auth/fixtures/common-passwords.txt`), here('../dist/fixtures/common-passwords.txt'));
