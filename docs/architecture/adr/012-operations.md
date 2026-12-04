@@ -38,6 +38,8 @@ One table, `tasks`, for every kind of task: a routine's, a project's, a maintena
 | `routine_id` | O1; with a unique index on `(routine_id, due_on)` where it's set |
 | `maintenance_id` | O3; one open task per maintenance plan (§5) |
 
+- **A task made at own scope is owned by its maker.** Only `tasks:allocate` makes a task for someone else, or an
+  unallocated one (`not_own_task`).
 - **Board moves go any way between the three statuses.** Moving to `done` stamps `done_at` and `done_by`; moving out
   of it clears them. A move locks the task's row (`FOR UPDATE`) and never changes its owner.
 - **Allocation (RC-209)** sets the owner by a conditional update: the row changes only if its owner is still the one
@@ -73,6 +75,9 @@ One table, `tasks`, for every kind of task: a routine's, a project's, a maintena
   (a unique index on `tasks.maintenance_id` where status isn't `done`). Marking it done makes the next one in the same
   save, due the done date plus the interval. Starting a plan makes its first task, due its first date. So no job is
   needed and a late visit moves every later one.
+- **A maintenance task's `done` is final:** moving it out of `done` is refused (`next_task_made`), since its next
+  task already exists. A visit marked done by mistake is put right on that next task (its date or its owner). So the
+  one-open-task index is never met as a raw error, and no second "next" is made. O3 tests both refusals.
 - A plan switched off makes no next task; its open task stays until it's done or deleted.
 
 ### 6. Keys and their default roles
