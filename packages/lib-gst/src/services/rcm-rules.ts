@@ -1,14 +1,11 @@
 // Reverse-charge rules by date (M5-03, RAD-153; ADR-010 §4): lib-gst's own table, read by the purchase documents that
 // owe the tax, listed and set under the GST keys like the rates.
 import { gstTx, rcmRules } from '@radcore/db/gst';
+import type { In, Out } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
 import { asc, lte } from 'drizzle-orm';
-import type { z } from 'zod';
 import type { listRcmRules, setRcmRule } from '../contract.ts';
 import type { RcmRule } from '../rules/reverse-charge.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 const columns = { id: rcmRules.id, prefix: rcmRules.prefix, supplier: rcmRules.supplier, effectiveFrom: rcmRules.effectiveFrom, source: rcmRules.source,
   note: rcmRules.note, confirmed: rcmRules.confirmed, withdrawnFrom: rcmRules.withdrawnFrom };
