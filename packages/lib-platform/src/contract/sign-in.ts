@@ -6,12 +6,10 @@ import {
 } from '@radcore/lib-common';
 import { z } from 'zod';
 
-// Sign-in, the second factor, password reset and your own sessions (RAD-32, RAD-33, RAD-34), declared ahead of their
-// services for RAD-55's screens, to ui's shapes on RAD-32. Built to ADR-001 §7a: an unknown and a known email get
-// the same answer; invite and reset tokens travel in the body, never a path or query; account_locked and
-// rate_limited are platform codes carrying retryAfterSeconds. A new password is marked newPassword(): the handler
-// checks it (15 characters, the bundled list, Pwned Passwords) before the transaction, and a refusal is
-// password_rejected with too_short, breached or same_as_old on the field. Your own account uses session:read.
+// Sign-in, the second factor, password reset and your own sessions (RAD-32, RAD-33, RAD-34), to ADR-001 §7a: an unknown
+// and a known email get the same answer; tokens travel in the body, never a path or query; account_locked and
+// rate_limited carry retryAfterSeconds. The handler checks a newPassword() before the transaction (15 characters, the
+// bundled list, Pwned Passwords): password_rejected with too_short, breached or same_as_old on the field.
 const totpCode = () => z.string().regex(/^\d{6}$/, 'Enter the 6-digit code from your app');
 
 /** Step 1. Sets the session cookie on `done`; otherwise a short-lived, HttpOnly pending-sign-in cookie for step 2. */

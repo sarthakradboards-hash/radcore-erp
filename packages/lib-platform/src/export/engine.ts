@@ -59,7 +59,6 @@ export class ExportTooLarge extends Error {
  * if a backlog ever makes honest exports wait that long.
  */
 export const EXPORT_GIVE_UP_MS = 6 * 3_600_000;
-/** When an export queued before now is given up on. */
 const givenUpBefore = (): Date => new Date(Date.now() - EXPORT_GIVE_UP_MS);
 
 /** Rows read per page: the screen's paging, sized so memory stays flat however long the export. */

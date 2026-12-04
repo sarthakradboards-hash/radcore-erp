@@ -25,6 +25,11 @@ export const downloadExport = defineContract({
   input: z.object({ id: idString() }), output: z.object({ url: z.string() }), errors: ['not_ready'],
 });
 
+const startExport = <F extends z.ZodType>(kind: string, perm: `${string}:${string}`, filter: F) => defineContract({
+  method: 'POST', path: `/${kind.replace('.', '/')}/exports`, auth: 'session', perm, tx: write,
+  input: z.object({ filter }), output: z.object({ exportId: idString() }), errors: ['export_in_progress'],
+});
+
 /**
  * A list's export, declared in its module's contract.ts (ADR-001 §8b): `kind` is the list, `<module>.<name>` with
  * the name in lower-case words joined by hyphens, which also names the file; `perm` may start it, and is checked again
@@ -36,13 +41,7 @@ export const downloadExport = defineContract({
 export const exportContract = <F extends z.ZodType>(kind: string, perm: `${string}:${string}`, filter: F,
   columns: readonly string[], pii: Readonly<Partial<Record<string, PiiKind>>> = {}) => {
   for (const c of Object.keys(pii)) if (!columns.includes(c)) throw new TypeError(`${kind}: pii names ${c}, which isn't a column`);
-  return {
-  kind, perm, filter, columns, pii, format: 'csv' as const,
-  start: defineContract({
-    method: 'POST', path: `/${kind.replace('.', '/')}/exports`, auth: 'session', perm, tx: write,
-    input: z.object({ filter }), output: z.object({ exportId: idString() }), errors: ['export_in_progress'],
-  }),
-  };
+  return { kind, perm, filter, columns, pii, format: 'csv' as const, start: startExport(kind, perm, filter) };
 };
 export type ExportContract<F extends z.ZodType = z.ZodType> = ReturnType<typeof exportContract<F>>;
 
@@ -52,11 +51,7 @@ export type ExportContract<F extends z.ZodType = z.ZodType> = ReturnType<typeof 
  * this. Started, polled and downloaded as a list's export is.
  */
 export const workbookContract = <F extends z.ZodType>(kind: string, perm: `${string}:${string}`, filter: F) => ({
-  kind, perm, filter, format: 'xlsx' as const,
-  start: defineContract({
-    method: 'POST', path: `/${kind.replace('.', '/')}/exports`, auth: 'session', perm, tx: write,
-    input: z.object({ filter }), output: z.object({ exportId: idString() }), errors: ['export_in_progress'],
-  }),
+  kind, perm, filter, format: 'xlsx' as const, start: startExport(kind, perm, filter),
 });
 export type WorkbookContract<F extends z.ZodType = z.ZodType> = ReturnType<typeof workbookContract<F>>;
 

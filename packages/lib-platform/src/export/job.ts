@@ -33,26 +33,23 @@ export type ModuleExport = {
   readonly write: (ctx: Ctx, filter: unknown, path: string, cap: number, page?: number) => Promise<number>;
 };
 
+const moduleExport = (c: Pick<ModuleExport, 'kind' | 'perm' | 'start' | 'format'>, pii: ModuleExport['pii'],
+  write: ModuleExport['write']): ModuleExport =>
+  Object.freeze({ kind: c.kind, perm: c.perm, start: c.start, pii, format: c.format, write });
+
 /** A module's export: its contract and the function that gives its rows a page at a time (ADR-001 §8b). */
 export function exportOf<F extends z.ZodType>(contract: ExportContract<F>, rows: ExportRows<z.output<F>>): ModuleExport {
   const def = { kind: contract.kind, columns: contract.columns, rows, pii: contract.pii };
-  return Object.freeze({
-    kind: contract.kind, perm: contract.perm, start: contract.start, pii: contract.pii, format: contract.format,
-    write: (ctx: Ctx, filter: unknown, path: string, cap: number, page?: number) =>
-      writeExportFile(ctx, def, contract.filter.parse(filter), path, cap, page),
-  });
+  return moduleExport(contract, contract.pii, (ctx, filter, path, cap, page) =>
+    writeExportFile(ctx, def, contract.filter.parse(filter), path, cap, page));
 }
 
 /** A workbook export (RAD-92): its contract with the modules' sheets, joined in the worker's job file, the one place
  * that may import every module. Each sheet goes in only when the starter holds its key when the job runs. */
 export function workbookOf<F extends z.ZodType>(contract: WorkbookContract<F>, sheets: readonly ExportSheet<z.output<F>>[]): ModuleExport {
-  const names = new Set(sheets.map((s) => s.name));
-  if (names.size !== sheets.length) throw new Error(`${contract.kind}: two sheets share a name`);
-  return Object.freeze({
-    kind: contract.kind, perm: contract.perm, start: contract.start, pii: {}, format: contract.format,
-    write: (ctx: Ctx, filter: unknown, path: string, cap: number, page?: number) =>
-      writeWorkbookFile(ctx, sheets, contract.filter.parse(filter), path, cap, page),
-  });
+  if (new Set(sheets.map((s) => s.name)).size !== sheets.length) throw new Error(`${contract.kind}: two sheets share a name`);
+  return moduleExport(contract, {}, (ctx, filter, path, cap, page) =>
+    writeWorkbookFile(ctx, sheets, contract.filter.parse(filter), path, cap, page));
 }
 
 /** What the API's start route needs of an export: its kind, its route and its format, never its rows. */
@@ -107,11 +104,8 @@ export function defineExportJob(exports: readonly ModuleExport[], { cap = EXPORT
     if (byKind.has(m.kind)) throw new Error(`export ${m.kind} is declared twice`);
     byKind.set(m.kind, m);
   }
-  const find = (kind: string): ModuleExport => {
-    const m = byKind.get(kind);
-    if (m === undefined) throw new Error(`no export of kind ${kind}`);
-    return m;
-  };
+  const find = (kind: string): ModuleExport =>
+    byKind.get(kind) ?? ((): never => { throw new Error(`no export of kind ${kind}`); })();
   return defineJob({
     name: EXPORT_JOB.name, input: EXPORT_JOB.input,
     principal: { kind: 'user', perm: (input) => find(input.kind).perm },
