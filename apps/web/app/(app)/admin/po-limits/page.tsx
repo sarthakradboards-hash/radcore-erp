@@ -6,7 +6,7 @@
 import { formatMoney } from '@radcore/lib-common';
 import { listRoles } from '@radcore/lib-platform/contract';
 import { listPurchaseOrderLimits, setPurchaseOrderLimit } from '@radcore/lib-purchasing/contract';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
@@ -14,9 +14,9 @@ import { FormActions, FormDialog } from '../../../../components/ui/dialog/form-d
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
+import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import '../../../../components/ui/table/table.css';
 import { MESSAGES } from '../shared.tsx';
 
 const limit = setPurchaseOrderLimit.input.shape;
@@ -28,7 +28,6 @@ const LIMIT_MESSAGES = { ...MESSAGES, unknown_role: t('purchases.limits.err.unkn
 type Editing = { role: string | null; name: string; current: string };
 
 export default function PurchaseOrderLimitsPage() {
-  const captionId = useId();
   const { permissions } = useMe();
   const mayApprove = permissions.includes('purchasing:approve');
   const q = useApiQuery(listPurchaseOrderLimits, {});
@@ -58,34 +57,16 @@ export default function PurchaseOrderLimitsPage() {
           <button type="button" className="kit-button kit-button-primary" onClick={() => setAdding(true)}>{t('purchases.limits.add')}</button>
         </div>
       ) : null}
-      <div className="kit-table">
-        <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-          <table>
-            <caption id={captionId}>{t('purchases.limits.title')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('purchases.limits.role')}</th>
-                <th scope="col" className="kit-numeric">{t('purchases.limits.max')}</th>
-                {mayApprove ? <th scope="col">{t('admin.users.col.actions')}</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.role ?? ''}>
-                  <td>{r.name}</td>
-                  <td className="kit-numeric">{formatMoney(r.current)}</td>
-                  {mayApprove ? (
-                    <td>
-                      <button type="button" className="kit-button" onClick={() => setEditing(r)}
-                        aria-label={t('purchases.limits.changeFor', { name: r.name })}>{t('purchases.limits.change')}</button>
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Table caption={t('purchases.limits.title')} rows={rows} rowKey={(r) => r.role ?? ''} columns={[
+        { header: t('purchases.limits.role'), cell: (r) => r.name },
+        { header: t('purchases.limits.max'), numeric: true, cell: (r) => formatMoney(r.current) },
+        mayApprove && { header: t('admin.users.col.actions'), cell: (r) => (
+          <>
+            <button type="button" className="kit-button" onClick={() => setEditing(r)}
+              aria-label={t('purchases.limits.changeFor', { name: r.name })}>{t('purchases.limits.change')}</button>
+          </>
+        ) },
+      ]} />
 
       <Dialog open={editing !== null} onOpenChange={close} title={t('purchases.limits.change.title', { name: editing?.name ?? '' })}
         description={t(editing?.role === null ? 'purchases.limits.change.default' : 'purchases.limits.change.role')}>

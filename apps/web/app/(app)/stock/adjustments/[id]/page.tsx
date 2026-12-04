@@ -10,12 +10,12 @@ import {
 } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import '../../../../../components/ui/table/table.css';
 import { asWritten } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { CancelDocDialog, docSteps, STOCK_MESSAGES, Value } from '../../shared.tsx';
@@ -32,7 +32,6 @@ export default function StockAdjustmentPage() {
   const cancel = useApiMutation(cancelStockAdjustment, { invalidates: again });
   const remove = useApiMutation(deleteStockAdjustment, { invalidates: [listStockAdjustments, stockAdjustmentApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
-  const captionId = useId();
   const a = q.data;
   if (q.error !== null) return <Missing back={<p><Link href="/stock/adjustments">{t('stock.adjustment.back')}</Link></p>} text={t('stock.adjustment.missing')} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
@@ -49,37 +48,15 @@ export default function StockAdjustmentPage() {
         <dt>{t('stock.date')}</dt><dd>{formatDate(a.businessDate)}</dd>
         <dt>{t('stock.reason')}</dt><dd>{a.reason}</dd>
       </dl>
-      <div className="kit-table">
-        <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-          <table>
-            <caption id={captionId}>{t('stock.lines')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('stock.line.item')}</th>
-                <th scope="col">{t('stock.adjustment.direction')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.adjustment.qty')}</th>
-                <th scope="col">{t('stock.line.batch')}</th>
-                <th scope="col">{t('stock.line.serials')}</th>
-                <th scope="col">{t('stock.adjustment.condition')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.line.value')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {a.lines.map((l) => (
-                <tr key={l.id}>
-                  <td>{l.name} ({l.sku})</td>
-                  <td>{t(l.direction === 'in' ? 'stock.adjustment.direction.in' : 'stock.adjustment.direction.out')}</td>
-                  <td className="kit-numeric">{asWritten(l.qty)}</td>
-                  <td>{l.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asWritten(b.qty)})`).join(', ')}</td>
-                  <td>{l.serials.map((s) => (s.chassisNo === null ? s.serialNo : `${s.serialNo} / ${s.chassisNo}`)).join(', ')}</td>
-                  <td>{l.condition === null ? '' : t(`stock.adjustment.condition.${l.condition}`)}</td>
-                  <td className="kit-numeric"><Value x={l.value} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Table caption={t('stock.lines')} rows={a.lines} rowKey={(l) => l.id} columns={[
+        { header: t('stock.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
+        { header: t('stock.adjustment.direction'), cell: (l) => t(l.direction === 'in' ? 'stock.adjustment.direction.in' : 'stock.adjustment.direction.out') },
+        { header: t('stock.adjustment.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
+        { header: t('stock.line.batch'), cell: (l) => l.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asWritten(b.qty)})`).join(', ') },
+        { header: t('stock.line.serials'), cell: (l) => l.serials.map((s) => (s.chassisNo === null ? s.serialNo : `${s.serialNo} / ${s.chassisNo}`)).join(', ') },
+        { header: t('stock.adjustment.condition'), cell: (l) => l.condition === null ? '' : t(`stock.adjustment.condition.${l.condition}`) },
+        { header: t('stock.line.value'), numeric: true, cell: (l) => <Value x={l.value} /> },
+      ]} />
       <div className="kit-actions">
         {draft && permissions.includes('stock:count') ? (
           <>

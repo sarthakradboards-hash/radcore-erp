@@ -5,11 +5,10 @@ import { formatDate } from '@radcore/lib-common';
 import { getStockUnit } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useId } from 'react';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
+import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import '../../../../../components/ui/table/table.css';
 
 /** A document's page, by the table the trail names; a document without one shows its kind alone. */
 const PAGES: Partial<Record<string, string>> = {
@@ -22,7 +21,6 @@ const PAGES: Partial<Record<string, string>> = {
 export default function StockUnitPage() {
   const { id } = useParams<{ id: string }>();
   const q = useApiQuery(getStockUnit, { id });
-  const captionId = useId();
   const u = q.data;
   const back = <p><Link href="/stock/units">{t('stock.units.back')}</Link></p>;
   if (q.error !== null) return <Missing back={back} text={t('stock.units.missing')} retry={q.refetch} />;
@@ -40,37 +38,16 @@ export default function StockUnitPage() {
         <dt>{t('stock.line.batch')}</dt><dd>{u.batchNo ?? t('stock.batch.none')}</dd>
         {u.promised ? <><dt>{t('stock.units.promised')}</dt><dd>{t('stock.units.promised.yes')}</dd></> : null}
       </dl>
-      <div className="kit-table">
-        <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-          <table>
-            <caption id={captionId}>{t('stock.units.trail')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('stock.col.date')}</th>
-                <th scope="col">{t('stock.units.event')}</th>
-                <th scope="col">{t('stock.place')}</th>
-                <th scope="col">{t('stock.units.condition')}</th>
-                <th scope="col">{t('stock.units.document')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {u.events.map((e) => {
-                const page = PAGES[e.source.table];
-                const kind = t(`stock.units.event.${e.kind}`);
-                return (
-                  <tr key={e.id}>
-                    <td>{formatDate(e.businessDate)}</td>
-                    <td>{kind}</td>
-                    <td>{e.locationName ?? ''}</td>
-                    <td>{e.condition === null ? '' : t(`stock.adjustment.condition.${e.condition}`)}</td>
-                    <td>{page === undefined ? '' : <Link href={`${page}/${e.source.id}`}>{t('stock.units.openDocument')}</Link>}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Table caption={t('stock.units.trail')} rows={u.events} rowKey={(e) => e.id} columns={[
+        { header: t('stock.col.date'), cell: (e) => formatDate(e.businessDate) },
+        { header: t('stock.units.event'), cell: (e) => t(`stock.units.event.${e.kind}`) },
+        { header: t('stock.place'), cell: (e) => e.locationName ?? '' },
+        { header: t('stock.units.condition'), cell: (e) => (e.condition === null ? '' : t(`stock.adjustment.condition.${e.condition}`)) },
+        { header: t('stock.units.document'), cell: (e) => {
+          const page = PAGES[e.source.table];
+          return page === undefined ? '' : <Link href={`${page}/${e.source.id}`}>{t('stock.units.openDocument')}</Link>;
+        } },
+      ]} />
     </>
   );
 }

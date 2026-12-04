@@ -4,7 +4,7 @@
 // accounts:write, each change with a reason. A new one starts blocked, ADR-009 §2's strict default. The server checks the
 // accounts (and the database holds them to ordinary expense accounts); the screen only offers those.
 import { createExpenseCategory, listAccounts, listExpenseCategories, setExpenseCategory } from '@radcore/lib-accounts/contract';
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
@@ -12,9 +12,9 @@ import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx
 import { CheckboxesField, RadioField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import '../../../../components/ui/table/table.css';
 import { blankCategory, CLAUSES, createSchema, editSchema, expenseAccounts, type CategoryValues } from './categories.ts';
 
 type Category = z.output<typeof listExpenseCategories.output>['items'][number];
@@ -83,58 +83,37 @@ function EditDialog({ category, accounts, onDone }: { category: Category; accoun
   );
 }
 
-function Table({ categories, accounts, mayWrite }: { categories: readonly Category[]; accounts: readonly Choice[]; mayWrite: boolean }) {
-  const captionId = useId();
+function Categories({ categories, accounts, mayWrite }: { categories: readonly Category[]; accounts: readonly Choice[]; mayWrite: boolean }) {
   const [acting, setActing] = useState<{ category: Category; action: 'edit' | 'switch' } | null>(null);
   const flip = useApiMutation(setExpenseCategory, { invalidates: refresh });
   const done = () => setActing(null);
   if (categories.length === 0) return <p>{t('books.categories.empty')}</p>;
   const c = acting?.category;
   return (
-    <div className="kit-table">
-      <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-        <table>
-          <caption id={captionId}>{t('books.categories.title')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('books.categories.col.name')}</th>
-              <th scope="col">{t('books.categories.col.credit')}</th>
-              <th scope="col">{t('books.categories.col.accounts')}</th>
-              <th scope="col">{t('books.categories.col.status')}</th>
-              {mayWrite ? <th scope="col">{t('books.categories.col.actions')}</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {categories.map((r) => (
-              <tr key={r.id}>
-                <th scope="row">{r.name}</th>
-                <td>{r.credit === 'allowed' ? t('books.categories.allowed') : t('books.categories.blocked', { clause: r.blockedClause ?? '' })}</td>
-                <td>{r.accounts.map((a) => a.name).join(', ')}</td>
-                <td>{r.active ? t('books.categories.on') : t('books.categories.off')}</td>
-                {mayWrite ? (
-                  <td>
-                    <div className="kit-actions">
-                      <button type="button" className="kit-button" onClick={() => setActing({ category: r, action: 'edit' })}>
-                        {t('books.categories.edit', { name: r.name })}
-                      </button>
-                      <button type="button" className="kit-button" onClick={() => setActing({ category: r, action: 'switch' })}>
-                        {t(r.active ? 'books.categories.switchOff' : 'books.categories.switchOn', { name: r.name })}
-                      </button>
-                    </div>
-                  </td>
-                ) : null}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <>
+      <Table caption={t('books.categories.title')} rows={categories} rowKey={(r) => r.id} columns={[
+        { header: t('books.categories.col.name'), rowHeader: true, cell: (r) => r.name },
+        { header: t('books.categories.col.credit'), cell: (r) => (r.credit === 'allowed' ? t('books.categories.allowed') : t('books.categories.blocked', { clause: r.blockedClause ?? '' })) },
+        { header: t('books.categories.col.accounts'), cell: (r) => r.accounts.map((a) => a.name).join(', ') },
+        { header: t('books.categories.col.status'), cell: (r) => (r.active ? t('books.categories.on') : t('books.categories.off')) },
+        mayWrite && { header: t('books.categories.col.actions'), cell: (r) => (
+          <div className="kit-actions">
+            <button type="button" className="kit-button" onClick={() => setActing({ category: r, action: 'edit' })}>
+              {t('books.categories.edit', { name: r.name })}
+            </button>
+            <button type="button" className="kit-button" onClick={() => setActing({ category: r, action: 'switch' })}>
+              {t(r.active ? 'books.categories.switchOff' : 'books.categories.switchOn', { name: r.name })}
+            </button>
+          </div>
+        ) },
+      ]} />
       {c !== undefined && acting?.action === 'edit' ? <EditDialog key={c.id} category={c} accounts={accounts} onDone={done} /> : null}
       <ReasonDialog open={c !== undefined && acting?.action === 'switch'} onOpenChange={(open) => { if (!open) done(); }} messages={MESSAGES}
         title={c === undefined ? '' : t(c.active ? 'books.categories.switchOff.title' : 'books.categories.switchOn.title', { name: c.name })}
         action={c === undefined ? '' : t(c.active ? 'books.categories.switchOff' : 'books.categories.switchOn', { name: c.name })}
         done={c === undefined ? '' : t(c.active ? 'books.categories.switchOff.done' : 'books.categories.switchOn.done', { name: c.name })}
         onConfirm={async (reason) => { if (c !== undefined) await flip.submit({ id: c.id, active: !c.active, reason }); }} />
-    </div>
+    </>
   );
 }
 
@@ -164,7 +143,7 @@ export default function ExpenseCategoriesPage() {
               <button type="button" className="kit-button kit-button-primary" onClick={() => setAdding(true)}>{t('books.categories.add')}</button>
             </div>
           ) : null}
-          <Table categories={list.data.items} accounts={accounts} mayWrite={mayWrite} />
+          <Categories categories={list.data.items} accounts={accounts} mayWrite={mayWrite} />
           {adding ? <AddDialog accounts={accounts} onDone={() => setAdding(false)} /> : null}
         </>
       )}

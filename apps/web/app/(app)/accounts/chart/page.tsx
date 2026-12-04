@@ -4,14 +4,14 @@
 // screen says which they are, and the manual journal doesn't offer them.
 import { createAccount, listAccounts } from '@radcore/lib-accounts/contract';
 import { ACCOUNT_TYPES } from '@radcore/lib-common';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
+import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import '../../../../components/ui/table/table.css';
 import type { Account } from '../shared.tsx';
 import { accountSchema, blankAccount, groups } from './account-values.ts';
 
@@ -38,31 +38,12 @@ function AddAccount({ accounts, onDone }: { accounts: readonly Account[]; onDone
 }
 
 function TypeTable({ type, accounts, nameOf }: { type: Account['type']; accounts: Account[]; nameOf: (id: string) => string }) {
-  const captionId = useId();
   return (
-    <div className="kit-table">
-      <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-        <table>
-          <caption id={captionId}>{t(`books.type.${type}`)}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('books.chart.name')}</th>
-              <th scope="col">{t('books.chart.under')}</th>
-              <th scope="col">{t('books.chart.posting')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {accounts.map((a) => (
-              <tr key={a.id}>
-                <td>{a.active ? a.name : t('books.chart.off', { name: a.name })}</td>
-                <td>{a.parentId === null ? '' : nameOf(a.parentId)}</td>
-                <td>{t(a.control ? 'books.chart.control' : 'books.chart.manual')}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <Table caption={t(`books.type.${type}`)} rows={accounts} rowKey={(a) => a.id} columns={[
+      { header: t('books.chart.name'), cell: (a) => a.active ? a.name : t('books.chart.off', { name: a.name }) },
+      { header: t('books.chart.under'), cell: (a) => a.parentId === null ? '' : nameOf(a.parentId) },
+      { header: t('books.chart.posting'), cell: (a) => t(a.control ? 'books.chart.control' : 'books.chart.manual') },
+    ]} />
   );
 }
 

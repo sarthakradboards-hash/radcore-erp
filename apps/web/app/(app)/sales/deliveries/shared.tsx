@@ -5,12 +5,11 @@
 import { formatMoney, isMasked, type Masked } from '@radcore/lib-common';
 import type { getDelivery, listDeliveries, listDeliveryReturns } from '@radcore/lib-sales/contract';
 import { listLocationKinds, listLocations } from '@radcore/lib-stock/contract';
-import { useId } from 'react';
 import type { z } from 'zod';
 import { Pii } from '../../../../components/ui/masked.tsx';
+import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import '../../../../components/ui/table/table.css';
 import { asWritten } from '../../admin/decimal.ts';
 import { SALES_MESSAGES } from '../shared.tsx';
 
@@ -53,39 +52,16 @@ const batchesText = (l: Line) => (l.batches.some((b) => b.batchId === null)
 
 /** The lines: item, quantity, where from, serials, and what posting wrote. */
 export function DocumentLines({ caption, lines }: { caption: string; lines: readonly Line[] }) {
-  const captionId = useId();
   return (
-    <div className="kit-table">
-      <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-        <table>
-          <caption id={captionId}>{caption}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('sales.line.item')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.line.qty')}</th>
-              <th scope="col">{t('sales.delivery.col.batches')}</th>
-              <th scope="col">{t('sales.delivery.col.serials')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.delivery.col.taxable')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.delivery.col.gst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.delivery.col.value')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => (
-              <tr key={l.id}>
-                <td>{l.name} ({l.sku})</td>
-                <td className="kit-numeric">{asWritten(l.qty)}</td>
-                <td>{batchesText(l)}</td>
-                <td>{l.serials.length === 0 ? t('sales.delivery.noSerials') : t('sales.delivery.serials', { n: String(l.serials.length) })}</td>
-                <td className="kit-numeric"><Money x={l.taxable} /></td>
-                <td className="kit-numeric"><Money x={l.gst} /></td>
-                <td className="kit-numeric"><Money x={l.value} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <Table caption={caption} rows={lines} rowKey={(l) => l.id} columns={[
+      { header: t('sales.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
+      { header: t('sales.line.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
+      { header: t('sales.delivery.col.batches'), cell: (l) => batchesText(l) },
+      { header: t('sales.delivery.col.serials'), cell: (l) => l.serials.length === 0 ? t('sales.delivery.noSerials') : t('sales.delivery.serials', { n: String(l.serials.length) }) },
+      { header: t('sales.delivery.col.taxable'), numeric: true, cell: (l) => <Money x={l.taxable} /> },
+      { header: t('sales.delivery.col.gst'), numeric: true, cell: (l) => <Money x={l.gst} /> },
+      { header: t('sales.delivery.col.value'), numeric: true, cell: (l) => <Money x={l.value} /> },
+    ]} />
   );
 }
 

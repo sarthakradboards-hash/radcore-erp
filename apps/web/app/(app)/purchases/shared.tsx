@@ -4,10 +4,9 @@
 // sends and word what it refuses. No amount is worked out here (ADR-001, RC-176).
 import { formatMoney } from '@radcore/lib-common';
 import type { getPurchaseOrder } from '@radcore/lib-purchasing/contract';
-import { useId } from 'react';
 import type { z } from 'zod';
+import { Table } from '../../../components/ui/table/table.tsx';
 import { t } from '../../../lib/i18n/index.ts';
-import '../../../components/ui/table/table.css';
 import { asPrice, asWritten } from '../admin/decimal.ts';
 
 type Order = z.output<typeof getPurchaseOrder.output>;
@@ -34,42 +33,17 @@ const money = (x: string | null) => (x === null ? '' : formatMoney(x));
 /** The lines: item, quantity, how much has come in, rate before GST, and the amounts the server worked out. While a draft's
  * tax can't be worked out the tax columns are empty; the PO's note says why. */
 export function OrderLines({ number, lines }: { number: string | null; lines: Order['lines'] }) {
-  const captionId = useId();
   return (
-    <div className="kit-table">
-      <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-        <table>
-          <caption id={captionId}>{number === null ? t('purchases.lines') : t('purchases.lines.of', { number })}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('purchases.line.item')}</th>
-              <th scope="col" className="kit-numeric">{t('purchases.line.qty')}</th>
-              <th scope="col" className="kit-numeric">{t('purchases.line.received')}</th>
-              <th scope="col" className="kit-numeric">{t('purchases.line.rate')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.amounts.taxable')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.amounts.cgst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.amounts.sgst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.amounts.igst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.amounts.lineTotal')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => (
-              <tr key={l.id}>
-                <td>{l.name} ({l.sku})</td>
-                <td className="kit-numeric">{asWritten(l.qty)} {l.unit}</td>
-                <td className="kit-numeric">{asWritten(l.received)}</td>
-                <td className="kit-numeric">{asPrice(l.rate)}</td>
-                <td className="kit-numeric">{money(l.amounts.taxable)}</td>
-                <td className="kit-numeric">{money(l.amounts.cgst)}</td>
-                <td className="kit-numeric">{money(l.amounts.sgst)}</td>
-                <td className="kit-numeric">{money(l.amounts.igst)}</td>
-                <td className="kit-numeric">{money(l.amounts.lineTotal)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <Table caption={number === null ? t('purchases.lines') : t('purchases.lines.of', { number })} rows={lines} rowKey={(l) => l.id} columns={[
+      { header: t('purchases.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
+      { header: t('purchases.line.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
+      { header: t('purchases.line.received'), numeric: true, cell: (l) => asWritten(l.received) },
+      { header: t('purchases.line.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
+      { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },
+      { header: t('sales.amounts.cgst'), numeric: true, cell: (l) => money(l.amounts.cgst) },
+      { header: t('sales.amounts.sgst'), numeric: true, cell: (l) => money(l.amounts.sgst) },
+      { header: t('sales.amounts.igst'), numeric: true, cell: (l) => money(l.amounts.igst) },
+      { header: t('sales.amounts.lineTotal'), numeric: true, cell: (l) => money(l.amounts.lineTotal) },
+    ]} />
   );
 }

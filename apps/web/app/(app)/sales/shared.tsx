@@ -4,10 +4,10 @@
 // draw what it sends and word what it refuses.
 import { formatMoney } from '@radcore/lib-common';
 import type { getQuote, listOrders, listQuotes } from '@radcore/lib-sales/contract';
-import { Fragment, useId } from 'react';
+import { Fragment } from 'react';
 import type { z } from 'zod';
 import { t } from '../../../lib/i18n/index.ts';
-import '../../../components/ui/table/table.css';
+import { Table } from '../../../components/ui/table/table.tsx';
 import { asPrice, asWritten } from '../admin/decimal.ts';
 
 type Quote = z.output<typeof getQuote.output>;
@@ -37,48 +37,17 @@ const money = (x: string | null) => (x === null ? '' : formatMoney(x));
 /** The lines: item, quantity (and for an order, delivered and invoiced), rate before GST, discount, and the amounts. While a
  * draft's tax can't be worked out the tax columns are empty; the document's note says why. */
 export function LinesTable({ number, lines }: { number: string | null; lines: readonly TableLine[] }) {
-  const captionId = useId();
   const progress = lines.some((l) => l.delivered !== undefined);
   return (
-    <div className="kit-table">
-      <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-        <table>
-          <caption id={captionId}>{number === null ? t('sales.lines') : t('sales.lines.of', { number })}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('sales.line.item')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.line.qty')}</th>
-              {progress ? <th scope="col" className="kit-numeric">{t('sales.line.delivered')}</th> : null}
-              {progress ? <th scope="col" className="kit-numeric">{t('sales.line.invoiced')}</th> : null}
-              <th scope="col" className="kit-numeric">{t('sales.line.rate')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.line.discount')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.amounts.taxable')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.amounts.cgst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.amounts.sgst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.amounts.igst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.amounts.lineTotal')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => (
-              <tr key={l.id}>
-                <td>{l.name} ({l.sku})</td>
-                <td className="kit-numeric">{asWritten(l.qty)}</td>
-                {progress ? <td className="kit-numeric">{l.delivered === undefined ? '' : asWritten(l.delivered)}</td> : null}
-                {progress ? <td className="kit-numeric">{l.invoiced === undefined ? '' : asWritten(l.invoiced)}</td> : null}
-                <td className="kit-numeric">{asPrice(l.rate)}</td>
-                <td className="kit-numeric">{asWritten(l.discountPercent)}</td>
-                <td className="kit-numeric">{money(l.amounts.taxable)}</td>
-                <td className="kit-numeric">{money(l.amounts.cgst)}</td>
-                <td className="kit-numeric">{money(l.amounts.sgst)}</td>
-                <td className="kit-numeric">{money(l.amounts.igst)}</td>
-                <td className="kit-numeric">{money(l.amounts.lineTotal)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <Table caption={number === null ? t('sales.lines') : t('sales.lines.of', { number })} rows={lines} rowKey={(l) => l.id} columns={[
+      { header: t('sales.line.item'), cell: (l) => `${l.name} (${l.sku})` },
+      { header: t('sales.line.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
+      progress && { header: t('sales.line.delivered'), numeric: true, cell: (l) => (l.delivered === undefined ? '' : asWritten(l.delivered)) },
+      progress && { header: t('sales.line.invoiced'), numeric: true, cell: (l) => (l.invoiced === undefined ? '' : asWritten(l.invoiced)) },
+      { header: t('sales.line.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
+      { header: t('sales.line.discount'), numeric: true, cell: (l) => asWritten(l.discountPercent) },
+      ...(['taxable', 'cgst', 'sgst', 'igst', 'lineTotal'] as const).map((k) => ({ header: t(`sales.amounts.${k}`), numeric: true, cell: (l: TableLine) => money(l.amounts[k]) })),
+    ]} />
   );
 }
 

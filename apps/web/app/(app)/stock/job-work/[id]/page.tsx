@@ -6,12 +6,12 @@ import { formatDate } from '@radcore/lib-common';
 import { cancelJobWorkChallan, getJobWorkChallan, listJobWorkChallans, listJobWorkReceipts, printJobWorkChallan } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import '../../../../../components/ui/table/table.css';
 import { asWritten } from '../../../admin/decimal.ts';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { CancelDocDialog, statusName, Value } from '../../shared.tsx';
@@ -27,7 +27,6 @@ export default function JobWorkChallanPage() {
   const receipts = useApiList(listJobWorkReceipts, { filter: { challanId: id } }, { limit: 50 });
   const cancel = useApiMutation(cancelJobWorkChallan, { invalidates: [getJobWorkChallan, listJobWorkChallans] });
   const [cancelling, setCancelling] = useState(false);
-  const captionId = useId();
   const c = q.data;
   if (q.error !== null) return <Missing back={<p><Link href="/stock/job-work">{t('stock.jobWork.back')}</Link></p>} text={t('stock.jobWork.missing')} retry={q.refetch} />;
   if (c === undefined) return <p>{t('loading')}</p>;
@@ -47,41 +46,17 @@ export default function JobWorkChallanPage() {
         {c.notes === null ? null : <><dt>{t('stock.jobWork.notes')}</dt><dd>{c.notes}</dd></>}
         {c.cancelReason === null ? null : <><dt>{t('stock.jobWork.cancelReason')}</dt><dd>{c.cancelReason}</dd></>}
       </dl>
-      <div className="kit-table">
-        <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-          <table>
-            <caption id={captionId}>{t('stock.lines')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('stock.line.item')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.jobWork.sent')}</th>
-                <th scope="col">{t('stock.line.batch')}</th>
-                <th scope="col">{t('stock.line.serials')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.jobWork.used')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.jobWork.back.col')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.jobWork.lost')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.jobWork.left')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.line.value')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {c.lines.map((l) => (
-                <tr key={l.id}>
-                  <td>{l.name} ({l.sku})</td>
-                  <td className="kit-numeric">{asWritten(l.qty)}</td>
-                  <td>{l.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asWritten(b.qty)})`).join(', ')}</td>
-                  <td>{l.serials.join(', ')}</td>
-                  <td className="kit-numeric">{asWritten(l.used)}</td>
-                  <td className="kit-numeric">{asWritten(l.back)}</td>
-                  <td className="kit-numeric">{asWritten(l.lost)}</td>
-                  <td className="kit-numeric">{asWritten(l.left)}</td>
-                  <td className="kit-numeric"><Value x={l.value} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Table caption={t('stock.lines')} rows={c.lines} rowKey={(l) => l.id} columns={[
+        { header: t('stock.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
+        { header: t('stock.jobWork.sent'), numeric: true, cell: (l) => asWritten(l.qty) },
+        { header: t('stock.line.batch'), cell: (l) => l.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asWritten(b.qty)})`).join(', ') },
+        { header: t('stock.line.serials'), cell: (l) => l.serials.join(', ') },
+        { header: t('stock.jobWork.used'), numeric: true, cell: (l) => asWritten(l.used) },
+        { header: t('stock.jobWork.back.col'), numeric: true, cell: (l) => asWritten(l.back) },
+        { header: t('stock.jobWork.lost'), numeric: true, cell: (l) => asWritten(l.lost) },
+        { header: t('stock.jobWork.left'), numeric: true, cell: (l) => asWritten(l.left) },
+        { header: t('stock.line.value'), numeric: true, cell: (l) => <Value x={l.value} /> },
+      ]} />
       <h2>{t('stock.jobWork.receipts')}</h2>
       {receipts.items.length === 0 ? <p>{t('stock.jobWork.noReceipts')}</p> : (
         <ul>

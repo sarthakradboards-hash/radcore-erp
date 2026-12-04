@@ -6,12 +6,12 @@ import { dec, formatDate, formatMoney } from '@radcore/lib-common';
 import { cancelJobWorkReceipt, getJobWorkChallan, getJobWorkReceipt, listJobWorkChallans, listJobWorkReceipts } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useMe } from '../../../../../../components/shell/session-provider.tsx';
 import { Missing, StatusBar } from '../../../../../../components/ui/record/record.tsx';
+import { Table } from '../../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
-import '../../../../../../components/ui/table/table.css';
 import { asWritten } from '../../../../admin/decimal.ts';
 import { CancelDocDialog, statusName, Value } from '../../../shared.tsx';
 
@@ -29,7 +29,6 @@ export default function JobWorkReceiptPage() {
   const q = useApiQuery(getJobWorkReceipt, { id });
   const cancel = useApiMutation(cancelJobWorkReceipt, { invalidates: [getJobWorkReceipt, listJobWorkReceipts, getJobWorkChallan, listJobWorkChallans] });
   const [cancelling, setCancelling] = useState(false);
-  const captionId = useId();
   const r = q.data;
   if (q.error !== null) return <Missing back={<p><Link href="/stock/job-work/receipts">{t('stock.jobWork.receipt.back')}</Link></p>} text={t('stock.jobWork.receipt.missing')} retry={q.refetch} />;
   if (r === undefined) return <p>{t('loading')}</p>;
@@ -47,39 +46,16 @@ export default function JobWorkReceiptPage() {
         {r.notes === null ? null : <><dt>{t('stock.jobWork.notes')}</dt><dd>{r.notes}</dd></>}
         {r.cancelReason === null ? null : <><dt>{t('stock.jobWork.cancelReason')}</dt><dd>{r.cancelReason}</dd></>}
       </dl>
-      <div className="kit-table">
-        <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-          <table>
-            <caption id={captionId}>{t('stock.lines')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('stock.jobWork.receipt.input')}</th>
-                <th scope="col">{t('stock.jobWork.receipt.made')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.jobWork.receipt.charge')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.jobWork.receipt.madeValue')}</th>
-                <th scope="col">{t('stock.jobWork.receipt.part.used')}</th>
-                <th scope="col">{t('stock.jobWork.receipt.part.back')}</th>
-                <th scope="col">{t('stock.jobWork.receipt.part.lost')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.jobWork.receipt.lostValue')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.lines.map((l) => (
-                <tr key={l.id}>
-                  <td>{l.input.name} ({l.input.sku})</td>
-                  <td>{l.made === null ? '' : [`${l.made.name} (${l.made.sku}) ${asWritten(l.made.qty)}`, ...l.made.serials].join(', ')}</td>
-                  <td className="kit-numeric">{l.made === null ? '' : formatMoney(l.made.charge)}</td>
-                  <td className="kit-numeric">{l.made === null ? '' : <Value x={l.made.value} />}</td>
-                  <td>{partText(l.used)}</td>
-                  <td>{partText(l.back)}</td>
-                  <td>{partText(l.lost)}</td>
-                  <td className="kit-numeric">{dec(l.lost.qty).isZero() ? '' : <Value x={l.lost.value} />}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Table caption={t('stock.lines')} rows={r.lines} rowKey={(l) => l.id} columns={[
+        { header: t('stock.jobWork.receipt.input'), cell: (l) => <>{l.input.name} ({l.input.sku})</> },
+        { header: t('stock.jobWork.receipt.made'), cell: (l) => l.made === null ? '' : [`${l.made.name} (${l.made.sku}) ${asWritten(l.made.qty)}`, ...l.made.serials].join(', ') },
+        { header: t('stock.jobWork.receipt.charge'), numeric: true, cell: (l) => l.made === null ? '' : formatMoney(l.made.charge) },
+        { header: t('stock.jobWork.receipt.madeValue'), numeric: true, cell: (l) => l.made === null ? '' : <Value x={l.made.value} /> },
+        { header: t('stock.jobWork.receipt.part.used'), cell: (l) => partText(l.used) },
+        { header: t('stock.jobWork.receipt.part.back'), cell: (l) => partText(l.back) },
+        { header: t('stock.jobWork.receipt.part.lost'), cell: (l) => partText(l.lost) },
+        { header: t('stock.jobWork.receipt.lostValue'), numeric: true, cell: (l) => dec(l.lost.qty).isZero() ? '' : <Value x={l.lost.value} /> },
+      ]} />
       {mayWrite && r.status === 'posted' ? (
         <div className="kit-actions">
           <button type="button" className="kit-button" onClick={() => setCancelling(true)}>{t('stock.cancelDoc')}</button>
