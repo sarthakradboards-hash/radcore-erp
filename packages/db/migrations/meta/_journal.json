@@ -953,6 +953,13 @@
       "when": 1795980825345,
       "tag": "0136_opening_balance_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1795983360686,
+      "tag": "0137_opening_gst_credit",
+      "breakpoints": true
     }
   ]
 }
