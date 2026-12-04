@@ -20,6 +20,7 @@ test.beforeAll(async ({ baseURL }) => {
   const item = async (sku: string, name: string) => (await send<{ id: string }>('post', '/items', { sku: `E2E-${R}-${sku}`, name, categoryId,
     hsn: '8714', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: null })).id;
   const { id: typeId } = await send<{ id: string }>('post', '/service/product-types', { name: `E2E wheel ${R}` });
+  await send('put', `/service/product-types/${typeId}/checklist`, { items: ['Tyre', 'Brakes'] });
   for (const m of ['A1', 'B2']) {
     await send('put', `/service/models/${await item(m, `E2E model ${m} ${R}`)}`, { productTypeId: typeId, warrantyMonths: 12 });
   }
@@ -57,4 +58,15 @@ test('the admin opens workshop setup and sees the seeded type and models', async
   await expect(page.getByRole('heading', { level: 1, name: 'Workshop setup' })).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: `E2E model A1 ${R}` })).toContainText(`E2E wheel ${R}`);
   await expectAccessible(page);
+});
+
+test('an emptied checklist is refused on the form, not saved', async ({ page }) => {
+  await page.goto('/admin/workshop');
+  await page.getByRole('button', { name: `Actions for E2E wheel ${R}` }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Checklist')).toHaveValue(/Tyre\s+Brakes/);
+  await dialog.getByLabel('Checklist').fill('');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toContainText('A checklist can’t be emptied here');
 });

@@ -75,7 +75,7 @@ SELECT radcore.audit_attach('service_part_fits', keep => array['part_id'], owner
 SELECT radcore.audit_attach('checklist_items', keep => array['text']);
 --> statement-breakpoint
 -- A part is switched off, never deleted; its fits and a type's checklist are rewritten whole.
-REVOKE DELETE, TRUNCATE ON radcore.service_parts FROM radcore_app;
+REVOKE DELETE, TRUNCATE ON radcore.service_parts, radcore.product_types, radcore.service_models FROM radcore_app;
 --> statement-breakpoint
 REVOKE TRUNCATE ON radcore.service_part_fits, radcore.checklist_items FROM radcore_app;
 --> statement-breakpoint

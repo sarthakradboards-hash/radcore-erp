@@ -49,9 +49,16 @@ export async function setChecklist(ctx: Ctx, { id, items }: In<typeof putCheckli
   return {};
 }
 
-/** PUT /service/models/:itemId. */
+/** PUT /service/models/:itemId: its row is written (and locked) first; a type that would leave a part of another type
+ * fitting it is refused (`model_has_parts`), the write rolled back with the request. */
 export async function setServiceModel(ctx: Ctx, { itemId, ...set }: In<typeof putServiceModel>): Promise<Out<typeof putServiceModel>> {
-  await serviceTx(ctx).insert(serviceModels).values({ itemId, ...set }).onConflictDoUpdate({ target: serviceModels.itemId, set });
+  const tx = serviceTx(ctx);
+  await tx.insert(serviceModels).values({ itemId, ...set }).onConflictDoUpdate({ target: serviceModels.itemId, set });
+  const fitting = await tx.select({ type: serviceParts.productTypeId }).from(servicePartFits)
+    .innerJoin(serviceParts, eq(serviceParts.itemId, servicePartFits.partId)).where(eq(servicePartFits.modelId, itemId));
+  if (fitting.some((f) => f.type !== set.productTypeId)) {
+    throw new AppError('model_has_parts', 'Parts of another product type fit this model: take it off their fits first');
+  }
   return {};
 }
 
@@ -67,7 +74,9 @@ export async function servicePartsOf(ctx: Ctx, { productTypeId }: In<typeof list
   // shortcut: one price lookup per part (lib-sales prices one item at a time); add a batch read if a type's list gets slow.
   for (const p of parts) {
     out.push({ itemId: p.itemId, sku: labels.get(p.itemId)?.sku ?? '', name: labels.get(p.itemId)?.name ?? '', warrantyMonths: p.warrantyMonths,
-      active: p.active, fits: fits.filter((f) => f.partId === p.itemId).map((f) => f.modelId), price: (await salePrice(ctx, { itemId: p.itemId, on })).rate });
+      active: p.active, fits: fits.filter((f) => f.partId === p.itemId).map((f) => f.modelId),
+      // A rate is a price: only with prices:read (ADR-011 §5 keeps prices out of the setup read).
+      price: ctx.can('prices:read') ? (await salePrice(ctx, { itemId: p.itemId, on })).rate : null });
   }
   return { parts: out.toSorted(byName) };
 }
@@ -76,7 +85,7 @@ export async function servicePartsOf(ctx: Ctx, { productTypeId }: In<typeof list
 export async function setServicePart(ctx: Ctx, { itemId, fits, ...set }: In<typeof putServicePart>): Promise<Out<typeof putServicePart>> {
   const tx = serviceTx(ctx);
   const models = fits.length === 0 ? [] : await tx.select({ id: serviceModels.itemId }).from(serviceModels)
-    .where(and(inArray(serviceModels.itemId, fits), eq(serviceModels.productTypeId, set.productTypeId)));
+    .where(and(inArray(serviceModels.itemId, fits), eq(serviceModels.productTypeId, set.productTypeId))).for('share');
   if (models.length !== new Set(fits).size) {
     throw new AppError('model_not_of_type', 'A part fits only models of its own product type',
       [{ path: ['fits'], code: 'not_of_type', message: 'Choose models of this product type' }]);
