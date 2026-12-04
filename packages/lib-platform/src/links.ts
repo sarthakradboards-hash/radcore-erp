@@ -1,12 +1,12 @@
 // Public links (RAD-41, ADR-001 §6a, RC-047): one action on one record, until expiry or revocation. The token is 32
 // random bytes, shown once, carried in the URL fragment (ADR-001 §7a: browsers never send a fragment to a server or in
 // Referer). Only its SHA-256 is stored; everything else names the link by its id (`link:<id>`).
-import { createHash, randomBytes } from 'node:crypto';
 import { recordAccess } from '@radcore/db/log-writers';
 import { platformTx, publicLinks } from '@radcore/db/platform';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { principalId, type Ctx, type Principal } from './ctx.ts';
+import { newToken, sha256 } from './auth/sessions.ts';
 import { AppError, found } from './errors.ts';
 import { defineSetting } from './define-setting.ts';
 import { MODULE_KEY } from './settings.ts';
@@ -17,8 +17,6 @@ export const linkMaxDays = defineSetting('platform.public_link_max_days', z.numb
   description: 'The most days a link sent to a customer or a member of staff stays open.',
   input: { kind: 'integer' },
 });
-
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 export type NewLink = {
   /** As its route contract names it. */
@@ -46,7 +44,7 @@ export async function createLink(ctx: Ctx, link: NewLink): Promise<{ id: string;
   if (link.uses !== undefined && !(Number.isInteger(link.uses) && link.uses >= 1)) {
     throw new TypeError('a link\'s uses must be a whole number of at least 1');
   }
-  const token = randomBytes(32).toString('base64url');
+  const token = newToken();
   const [row] = await platformTx(ctx).insert(publicLinks).values({ action: link.action, recordTable: link.recordTable, recordId: link.recordId,
     tokenHash: sha256(token), expiresAt: link.expiresAt, usesLeft: link.uses ?? null }).returning({ id: publicLinks.id });
   if (row === undefined) throw new Error('the link was not stored');
