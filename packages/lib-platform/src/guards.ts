@@ -1,10 +1,7 @@
-// The request rate limits (RAD-39, ADR-001 §6 "origin and rate guards", §7a): counted in the shared store (ADR-003,
-// RAD-32's rate-limiter-flexible on PostgreSQL), never in process memory, so they hold across restarts and across
-// servers (RC-088). Each key is kept only as its HMAC under RATE_LIMIT_KEY (RAD-73). The store fails closed: when it
-// can't be reached, the answer is the whole block, so the request is refused.
-// - Public and link routes count per client address, for the class their contract names (`rateLimit`).
-// - Signed-in routes count per person (RC-194): one person can't flood the API, wherever they sign in from.
-// Sized for real customers: an office of people behind one address signing in at nine, a customer opening a few links.
+// The request rate limits (RAD-39, ADR-001 §6, §7a): counted in the shared store (ADR-003), so they hold across restarts
+// and servers (RC-088), each key kept only as its HMAC under RATE_LIMIT_KEY (RAD-73). The store fails closed. Public and
+// link routes count per client address and class; signed-in routes per person (RC-194). Sized for an office of people
+// behind one address signing in at nine.
 import type { Limiter, LimiterStore } from './db/client.ts';
 
 type Spec = { points: number; windowSeconds: number; blockSeconds: number };

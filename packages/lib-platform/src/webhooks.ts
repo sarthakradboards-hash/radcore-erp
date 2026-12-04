@@ -46,15 +46,11 @@ export function defineWebhook(contract: Contract, verify: WebhookVerifier, job: 
   return Object.freeze({ contract, source, verify, job, ...stored });
 }
 
-/**
- * Stores a checked delivery once and queues its job, both in `ctx`'s transaction. Returns false for a repeat, which
- * was stored and queued already: it's answered the same and acted on once. A repeat is the same provider id, or the
- * same signed body under another id, since many providers put the id in an unsigned header (auditor-2, RC-084).
- */
+/** Stores a checked delivery once and queues its job; false for a repeat: the same provider id, or the same signed body
+ * under another id, since many providers put the id in an unsigned header (auditor-2, RC-084). */
 export async function takeDelivery(ctx: Ctx, hook: Pick<Webhook, 'source' | 'job'>, raw: Buffer, providerId: string | null): Promise<boolean> {
   const payload = raw.toString('utf8');
   const bodySha256 = createHash('sha256').update(raw).digest('hex');
-  // A provider that sends no id is keyed on its body alone.
   const deliveryId = providerId ?? bodySha256;
   const [row] = await platformTx(ctx).insert(webhookDeliveries).values({ source: hook.source, deliveryId, bodySha256, payload })
     .onConflictDoNothing().returning({ id: webhookDeliveries.id });
@@ -63,10 +59,7 @@ export async function takeDelivery(ctx: Ctx, hook: Pick<Webhook, 'source' | 'job
   return true;
 }
 
-/**
- * A webhook's job: loads its delivery, runs the owning library's service on it, then marks the delivery processed,
- * all in the job's one transaction.
- */
+/** A webhook's job: loads its delivery, runs the owning library's service, marks it processed, in one transaction. */
 export function defineWebhookJob(contract: JobContract<{ id: string }>,
   service: (ctx: Ctx, delivery: WebhookDelivery, meta: JobMeta) => Promise<void>): JobDefinition {
   return defineJob(contract, async (ctx, { id }, meta) => {

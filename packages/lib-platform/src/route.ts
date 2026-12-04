@@ -1,8 +1,5 @@
-// defineRoute(contract, service): a route is its contract and the service that answers it (ADR-001 §6). The compiler
-// checks that the service takes the contract's input and returns its output. Route files hold only these calls, and
-// import it from here, as E1 asks of every define* helper (RAD-26; moved from apps/api for RAD-31, RAD-43, RAD-57).
-// A route whose service needs an outside call, such as a KMS decrypt, declares a `before` step (ADR-001 §8, RAD-33):
-// the handler runs it outside any transaction and hands its result to the service as `meta.before`.
+// defineRoute(contract, service): a route is its contract and the service that answers it (ADR-001 §6, E1, RAD-26).
+// An outside call, such as a KMS decrypt, goes in a `before` step (ADR-001 §8, RAD-33), run outside any transaction.
 import type { Contract } from '@radcore/lib-common';
 import type { Ctx, Principal, SessionCookie } from './ctx.ts';
 import type { Secrets } from './secrets.ts';

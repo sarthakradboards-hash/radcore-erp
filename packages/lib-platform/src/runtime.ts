@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { createAlerter, type Alerter } from './alerts.ts';
 import type { Database } from '@radcore/db/schema';
-import { ConfigError, loadConfig, type Config, type ProcessName } from './config.ts';
+import { ConfigError, loadConfig, LOG_LEVELS, type Config, type ProcessName } from './config.ts';
 import { createDatabase, createJobQueue as createPgBoss, createPool, type JobQueue, type Pool } from './db/client.ts';
 import { runInTransaction, SAMPLE_DATA_MARKER } from './db/transaction.ts';
 import type { FileStore } from './files/store.ts';
@@ -27,10 +27,8 @@ export { startFileStore } from './files/store.ts';
 export { runInTransaction, SAMPLE_DATA_MARKER } from './db/transaction.ts';
 export { relayOutbox } from './outbox.ts';
 
-/**
- * The job queue the apps hold: they start, run and stop it, but can't send to it. pg-boss's data carries who queued
- * each job (RAD-44), so a job is queued only through the outbox (`ctx.jobs.send`) and its relay (auditor-2).
- */
+/** The apps start, run and stop the queue but can't send to it: a job is queued only through the outbox and its relay,
+ * since pg-boss's data carries who queued it (RAD-44, auditor-2). */
 export type AppJobQueue = Omit<JobQueue, 'send' | 'sendAfter' | 'sendThrottled' | 'sendDebounced' | 'insert' | 'publish'>;
 export const createJobQueue = (database: Config['database'], log: Logger): AppJobQueue => createPgBoss(database, log);
 export type { Logger } from './log.ts';
@@ -40,9 +38,8 @@ export type { Pool };
 const refuseEveryone: LoadPrincipal = async () => null;
 
 type QueueOptions = Omit<QueueSettings, 'deadLetter'> & { deadLetter?: string };
-// Create the queue if it's missing, then bring its options up to date. pg-boss's create_queue is INSERT … ON CONFLICT
-// DO NOTHING under an advisory lock, so two workers starting together both succeed. updateQueue can't change a
-// policy, so a changed one is refused rather than silently kept.
+// pg-boss's create_queue is INSERT … ON CONFLICT DO NOTHING under an advisory lock, so two workers starting together
+// both succeed. updateQueue can't change a policy, so a changed one is refused rather than silently kept.
 const ensureQueue = async (queue: AppJobQueue, name: string, { policy, retries, ...rest }: QueueOptions): Promise<void> => {
   const options = { ...rest, retryLimit: retries };
   await queue.createQueue(name, { policy, ...options });
@@ -54,20 +51,15 @@ const ensureQueue = async (queue: AppJobQueue, name: string, { policy, retries, 
   await queue.updateQueue(name, options);
 };
 
-/**
- * RAD-44 (RC-082): start the queue and run every job: its queue with its retries, timeout, overlap guard and clean-up,
- * its dead-letter queue with the alert, and its schedule. Returns how to stop: no new work, attempts in flight finish.
- */
+/** RAD-44 (RC-082): start the queue and run every job, its dead-letter queue and its schedule. Returns how to stop. */
 export async function runJobs(queue: AppJobQueue, jobs: readonly JobDefinition[], log: Logger,
   { db, alert = createAlerter(null, log), stopTimeoutMs = 20_000, loadPrincipal = refuseEveryone, relay = false, files }:
-  { db: Database; alert?: Alerter; stopTimeoutMs?: number; loadPrincipal?: LoadPrincipal;
-    /** The file store from config.s3 (RAD-43): ctx.files in every job, and the whole store before a job's transaction. */ files?: FileStore;
-    /** Also run the outbox relay (the worker does): the one place that sends to pg-boss. */ relay?: boolean },
+  { db: Database; alert?: Alerter; stopTimeoutMs?: number; loadPrincipal?: LoadPrincipal; files?: FileStore; relay?: boolean },
 ): Promise<Stoppable> {
-  // Each attempt is one write transaction as the job's principal, its job id as the request id: its writes commit
-  // together or not at all, and audit rows name the job (ADR-001 §6a, RAD-44 step 3).
+  // One write transaction per attempt as the job's principal, its job id as the request id (ADR-001 §6a, RAD-44 step 3).
   const open: OpenJob = (principal, jobId, work, tx = { readOnly: false, isolation: 'read committed' }) =>
     runInTransaction(db, tx, principal, jobId, work, files);
+  const run = { open, load: loadPrincipal, alert, ...(files === undefined ? {} : { files }) };
   await queue.start();
   for (const job of jobs) {
     const { deadLetter, ...settings } = job.settings;
@@ -77,7 +69,7 @@ export async function runJobs(queue: AppJobQueue, jobs: readonly JobDefinition[]
     await queue.work(job.name, async ([attempt]) => {
       if (attempt === undefined) return;
       try {
-        await job.handle(attempt.data, attempt.id, { open, load: loadPrincipal, alert, ...(files === undefined ? {} : { files }) });
+        await job.handle(attempt.data, attempt.id, run);
       } catch (err) {
         if (!(err instanceof JobRefused)) throw err;
         // Its enqueuer can't run it any more: retrying won't change that, so it ends here, with the alert.
@@ -89,7 +81,7 @@ export async function runJobs(queue: AppJobQueue, jobs: readonly JobDefinition[]
     await queue.work(deadLetter, async ([dead]) => {
       if (dead === undefined) return;
       // The job's own record closed first (its `failed` step, RAD-159); the alert goes either way.
-      await job.handleDead?.(dead.data, dead.id, { open, load: loadPrincipal, alert, ...(files === undefined ? {} : { files }) })
+      await job.handleDead?.(dead.data, dead.id, run)
         .catch(async () => { await alert(`job ${job.name}'s failed step failed too (job ${dead.id})`); });
       // The job's name and id, never its payload.
       await alert(`job ${job.name} failed after all its attempts (job ${dead.id})`);
@@ -121,16 +113,16 @@ export type Host = {
 /** ADR-004 §2: both processes exit within 30 seconds of a stop signal; compose kills at 30. */
 export const STOP_GRACE_MS = 25_000;
 
-type Start = (deps: { config: Config; pool: Pool; log: Logger }) => Promise<Stoppable[]>;
-const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
+type Start<T> = (deps: { config: Config; pool: Pool; log: Logger }) => Promise<T>;
+// Needed before the settings are checked; an unknown LOG_LEVEL logs at info and loadConfig then refuses it.
+const logFor = (name: ProcessName, env: Record<string, string | undefined>) =>
+  createLog({ level: LOG_LEVELS.find((l) => l === env['LOG_LEVEL']) ?? 'info', service: name });
 
 /** Check the settings, open the pool, run `start`, and stop everything cleanly on SIGTERM or SIGINT. */
-export async function startProcess(name: ProcessName, start: Start,
+export async function startProcess(name: ProcessName, start: Start<Stoppable[]>,
   { host = process, log: given, graceMs = STOP_GRACE_MS }: { host?: Host; log?: Logger; graceMs?: number } = {},
 ): Promise<void> {
-  // The logger is needed before the settings are checked, to report them; an unknown LOG_LEVEL logs at info and
-  // loadConfig then refuses it.
-  const log = given ?? createLog({ level: LOG_LEVELS.find((l) => l === host.env['LOG_LEVEL']) ?? 'info', service: name });
+  const log = given ?? logFor(name, host.env);
   let config: Config;
   try {
     config = loadConfig(host.env, name);
@@ -187,13 +179,11 @@ export async function startProcess(name: ProcessName, start: Start,
 }
 
 /**
- * startProcess for a serverless function, the Vercel test copy's (RAD-175, ADR-004 §7): check the settings, open the
- * pool, and run `start` once, but only for APP_ENV review over a database carrying the sample-data marker. Anything
- * else is refused, logged and thrown, so the function never serves. No signals: the platform freezes and ends it.
+ * startProcess for the Vercel test copy's serverless function (RAD-175, ADR-004 §7): runs `start` once, only for
+ * APP_ENV review over a database carrying the sample-data marker; anything else is logged and thrown. No signals.
  */
-export async function startFunction<T>(name: ProcessName, env: Record<string, string | undefined>,
-  start: (deps: { config: Config; pool: Pool; log: Logger }) => Promise<T>): Promise<T> {
-  const log = createLog({ level: LOG_LEVELS.find((l) => l === env['LOG_LEVEL']) ?? 'info', service: name });
+export async function startFunction<T>(name: ProcessName, env: Record<string, string | undefined>, start: Start<T>): Promise<T> {
+  const log = logFor(name, env);
   let pool: Pool | undefined;
   try {
     const config = loadConfig(env, name);
@@ -213,11 +203,8 @@ export async function startFunction<T>(name: ProcessName, env: Record<string, st
   }
 }
 
-/**
- * A function's start, run on its first request and shared by the requests that wait on it. A failed start (the
- * pooler timing out a cold connection) is tried again on the next request, so one slow connect doesn't leave the
- * instance answering 500 until the platform ends it.
- */
+/** A function's start, shared by the requests waiting on it; a failed one (a cold pooler connect timing out) is tried
+ * again on the next request, rather than leaving the instance answering 500. */
 export function startOnDemand<T>(start: () => Promise<T>): () => Promise<T> {
   let started: Promise<T> | undefined;
   return () => (started ??= start().catch((err: unknown) => {

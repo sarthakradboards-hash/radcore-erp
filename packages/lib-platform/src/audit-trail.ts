@@ -4,26 +4,23 @@
 // so its values are masked here for a viewer without cost:read (COST_COLUMNS, ADR-001 §7a).
 import { after, auditLog, changeReasons, onIndiaDays, platformTx } from '@radcore/db/platform';
 import { vAuditedTables } from '@radcore/db/views';
-import { addDays, maskOf } from '@radcore/lib-common';
+import { maskOf } from '@radcore/lib-common';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { AUDIT_RANGE_MAX_DAYS, type listAuditedTables, type listAuditTrail } from './contract.ts';
+import type { listAuditedTables, listAuditTrail } from './contract.ts';
 import type { Ctx } from './ctx.ts';
-import { AppError } from './errors.ts';
-import { cursorOf, isoMoment, momentKey, pageRows } from './lists.ts';
+import { isoMoment, pageRows } from './lists.ts';
 import { principalsOf } from './principals.ts';
+import { auditPageStart } from './security-events.ts';
 
 type Input = z.output<typeof listAuditTrail.input>;
 type Output = z.input<typeof listAuditTrail.output>;
 type Row = Output['items'][number];
 
-// The page key: occurred_at as stored, then seq, which orders one transaction's rows (they share occurred_at).
-const pageKey = z.strictObject({ occurredAt: momentKey(), seq: z.number().int().positive() });
 const REDACTED = '[redacted]';
 
-/** The audited columns that hold a cost, by table (ADR-001 §7a): the audit trail masks their values for a viewer
- * without cost:read. Each cost column joins here in the PR that adds it; tools/cost-columns.test.ts fails on an audited
- * money column that's neither here nor on its list of columns that aren't costs. */
+/** The audited columns that hold a cost, by table (ADR-001 §7a), each added in the PR that adds it:
+ * tools/cost-columns.test.ts fails on an audited money column that's neither here nor on its list of non-costs. */
 export const COST_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   items: Object.freeze(['purchase_price']),
   // Stock at cost: a movement's value and its per-unit rate (ADR-006 §4).
@@ -47,13 +44,10 @@ export const COST_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.
   job_work_receipt_lines: Object.freeze(['used_value', 'lost_value']),
 });
 
-/** listAuditTrail (audit:read): newest first, within a date range of at most AUDIT_RANGE_MAX_DAYS India days. */
+/** listAuditTrail (audit:read): newest first. */
 export async function listAuditTrailPage(ctx: Ctx, input: Input): Promise<Output> {
   const { occurred, tableName, recordId, principal, op } = input.filter;
-  if (addDays(occurred.from, AUDIT_RANGE_MAX_DAYS - 1) < occurred.to) {
-    throw new AppError('range_too_long', `Choose a range of at most ${String(AUDIT_RANGE_MAX_DAYS)} days`);
-  }
-  const key = cursorOf(pageKey, input.after);
+  const key = auditPageStart(occurred, input.after);
   const tx = platformTx(ctx);
   const rows = await tx.select({
     id: auditLog.id, occurredAt: auditLog.occurredAt, seq: auditLog.seq, tableName: auditLog.tableName,

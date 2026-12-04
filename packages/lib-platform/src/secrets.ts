@@ -9,14 +9,14 @@ import {
 } from '@aws-crypto/client-node';
 import { MULTI_REGION_KEY_ARN, type Config } from './config.ts';
 
-/** Where a secret lives. It is bound into the ciphertext. */
+/** Where a secret lives, bound into the ciphertext. */
 export type SecretPlace = { table: string; column: string; rowId: string };
 export type Secrets = {
-  /** Encrypt `value` for one place. The result is base64, to store as text. */
+  /** Base64, to store as text. */
   encrypt(value: string, place: SecretPlace): Promise<string>;
-  /** Decrypt, refusing a ciphertext made for any other place. */
+  /** Refuses a ciphertext made for any other place. */
   decrypt(ciphertext: string, place: SecretPlace): Promise<string>;
-  /** Decrypt and encrypt again under the current key: a new data key, wrapped by today's key (rotation). */
+  /** Rotation: a new data key, wrapped by today's key. */
   reencrypt(ciphertext: string, place: SecretPlace): Promise<string>;
   /** The key new values are wrapped by, stored next to each ciphertext (RAD-65): the KMS key ARN, or `local:<ring>`. */
   readonly keyId: string;

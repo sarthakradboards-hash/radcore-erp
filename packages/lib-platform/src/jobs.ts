@@ -21,8 +21,7 @@ export type JobContract<I> = {
   name: string;
   principal: JobPrincipal<I>;
   input: z.ZodType<I>;
-  /** The job's transaction (ADR-001 §8): read committed and writable unless given, as an export's read-only
-   * `repeatable read` snapshot is (ADR-002 Exports). */
+  /** The job's transaction (ADR-001 §8): read committed and writable unless given (an export's: ADR-002 Exports). */
   tx?: TxSpec;
   /** Attempts after the first. Default 3. */
   retries?: number;
@@ -34,15 +33,12 @@ export type JobContract<I> = {
   oneAtATime?: boolean;
   /** Run on this cron schedule (five fields, so at most once a minute). */
   every?: string;
-  /**
-   * Delete the job row, payload and all, as soon as it completes, and keep failed ones only until the next clean-up
-   * (seconds). For payloads that must not stay in the database, such as a password-reset link (RAD-32).
-   */
+  /** Delete the job row, payload and all, once it completes (failed ones at the next clean-up): for payloads that must
+   * not stay in the database, such as a password-reset link (RAD-32). */
   deleteOnComplete?: boolean;
 };
 
-/** What a job's service gets beside its Ctx and input: its id, and the worker's alerter (RAD-65), for work whose result is an alert.
- * An alert raised here is held and sent only once the job's transaction commits; a rolled-back job sends none (RAD-77). */
+/** Its id and the worker's alerter (RAD-65); an alert is held until the job's transaction commits (RAD-77). */
 export type JobMeta = { jobId: string; alert: Alerter };
 
 /** What pg-boss holds for every job: its input and who queued it (`user:<id>` or `system:<name>`, ADR-001 §6a). */
@@ -57,23 +53,25 @@ export class JobRefused extends Error {
   override name = 'JobRefused';
 }
 
-/** How the worker runs a job's service: in one transaction, with a Ctx for principal (runtime.ts), of kind `tx`
- * (by default, read committed and writable). */
+/** How the worker runs a job's service: in one transaction of kind `tx`, with a Ctx for principal (runtime.ts). */
 export type OpenJob = (principal: Principal, jobId: string, work: (ctx: Ctx) => Promise<void>, tx?: TxSpec) => Promise<void>;
 
-/** What the worker gives a job to run with: its transaction, how to load the enqueuer, the alerter, and the file
- * store when the process has one (RAD-43). */
 type JobRun = { open: OpenJob; load: LoadPrincipal; alert: Alerter; files?: FileStore };
 
-/** Work a job does before its transaction opens, because it reaches the network (ADR-001 §8): checking an upload in
- * S3, say. Its result reaches the service as `meta.before`. */
+/** Network work before the job's transaction opens (ADR-001 §8), such as an upload check; it reaches `meta.before`. */
 export type BeforeJob<I, B> = (input: I, outside: { files: FileStore }) => Promise<B>;
 
-// A worker built without a file store (a test) gives afterCommit one that says so when used, so a step that never
-// touches files, such as the reset email's, runs as before.
+// A worker without a file store (a test) gives afterCommit one that refuses when used; steps that touch no files run.
 const noStore = (): Promise<never> => Promise.reject(new Error('this worker has no file store (RAD-43)'));
 const NO_FILE_STORE: FileStore = Object.freeze({ downloadUrl: noStore, viewUrl: noStore, verifyUpload: noStore, presignUpload: noStore, putFile: noStore,
   readFile: noStore });
+
+export const systemPrincipal = (name: string, permissions: readonly string[]): Principal =>
+  Object.freeze({ kind: 'system', name, permissions: Object.freeze([...permissions]) });
+
+/** A platform job on a schedule: one run at a time, as a system principal holding no permission, with no payload. */
+export const scheduledJob = (name: string, every: string): JobContract<object | null> => ({ name: `platform.${name}`,
+  principal: { kind: 'system', name, permissions: [] }, input: z.strictObject({}).nullable(), every, oneAtATime: true });
 
 /** A job contract with the service that does the work. The worker runs these; nothing else calls `handle`. */
 export type JobDefinition = {
@@ -84,12 +82,11 @@ export type JobDefinition = {
   settings: QueueSettings;
   /** Checks the envelope and its input, settles who the job runs as, then runs the service through open. */
   handle(data: unknown, jobId: string, run: JobRun): Promise<void>;
-  /** For a job that failed every attempt (its dead letter): its `failed` step, if it has one, in a transaction of its
-   * own, so what the job was for isn't left waiting (RAD-159: an import that can't be read is marked refused). */
+  /** A dead letter's `failed` step, in its own transaction, so what the job was for isn't left waiting (RAD-159). */
   handleDead?(data: unknown, jobId: string, run: JobRun): Promise<void>;
 };
 
-/** What pg-boss gets for the queue (its Queue options). */
+/** pg-boss's Queue options. */
 export type QueueSettings = {
   policy: 'standard' | 'singleton';
   /** Attempts after the first (pg-boss's retryLimit). */
@@ -124,13 +121,9 @@ export function queueSettings(c: Omit<JobContract<unknown>, 'principal' | 'input
   };
 }
 
-/**
- * The principal a job's Ctx runs as (ADR-001 §6a). A system job runs as its contract names it. A job for a user runs
- * as the person who queued it, loaded as they are now: if they're gone, or no longer hold the job's permission, it is
- * refused rather than run (a revoked permission fails the job, with the dead-letter alert).
- */
+/** A job for a user runs as its enqueuer as they are now, refused if they're gone or lost its permission (ADR-001 §6a). */
 async function principalOf<I>(name: string, p: JobPrincipal<I>, input: I, by: string, load: LoadPrincipal): Promise<Principal> {
-  if (p.kind === 'system') return Object.freeze({ kind: 'system', name: p.name, permissions: Object.freeze([...p.permissions]) });
+  if (p.kind === 'system') return systemPrincipal(p.name, p.permissions);
   const perm = typeof p.perm === 'string' ? p.perm : p.perm(input);
   const who = by.startsWith('user:') ? await load(by) : null;
   if (who === null) throw new JobRefused(`${name}: queued by ${by}, who can't be loaded as a person now`);
@@ -139,21 +132,14 @@ async function principalOf<I>(name: string, p: JobPrincipal<I>, input: I, by: st
 }
 /** A job's optional steps around its transaction (ADR-001 §8). */
 export type JobSteps<I, B, R> = {
-  /** The network work a job does first, outside any transaction (RAD-43's upload check); its answer reaches the
-   * service as `meta.before`. */
   before?: BeforeJob<I, B>;
   /**
-   * Runs after the service's transaction commits, with what the service returned: the place for an outside call that
-   * needs what the transaction decided (the reset email's recipient and link). `again` opens one more transaction, as
-   * the same principal, to record the call's outcome. A retry runs the service again, which makes this safe to repeat.
-   * It gets the same `deps` as `before` (RAD-47: an export uploads its file here).
+   * After the commit, with the service's result: an outside call needing what the transaction decided (the reset email,
+   * RAD-47's export upload). `again` opens one more transaction to record its outcome. A retry reruns the service too.
    */
   afterCommit?: (result: R, again: (work: (ctx: Ctx) => Promise<void>) => Promise<void>, deps: { files: FileStore }) => Promise<void>;
-  /**
-   * Runs once the job has failed every attempt, in its own transaction, as a system principal named after the job with
-   * no permissions: its enqueuer may be gone by then, and it only closes the job's own record (RAD-159). The runner's
-   * dead-letter alert still goes.
-   */
+  /** After every attempt failed, as a system principal with no permissions (its enqueuer may be gone): it only closes
+   * the job's own record (RAD-159). */
   failed?: (ctx: Ctx, input: I) => Promise<void>;
 };
 
@@ -178,13 +164,10 @@ export function defineJob<I, B = undefined, R = void>(contract: JobContract<I>,
       const input = contract.input.parse(raw);
       const principal = await principalOf(contract.name, contract.principal, input, by, load);
       if (before !== undefined && files === undefined) throw new Error(`${contract.name}: this worker has no file store`);
-      // Outside any transaction: no connection is held while it waits on the network.
-      // Without a `before`, B is undefined, so this is B either way.
+      // Outside any transaction: no connection is held while it waits on the network. Without a `before`, B is undefined.
       const done = (before === undefined || files === undefined ? undefined : await before(input, { files })) as B;
       const ran: { result?: R } = {};
-      // Posting an alert is a network call, so none is made inside the transaction (ADR-001 §8, RAD-77): the service's
-      // alerts wait here, and go only if its work commits. A rollback drops them; the runner's own alerts (a refused
-      // job, a dead letter) say what failed.
+      // No network call inside the transaction (ADR-001 §8, RAD-77): the service's alerts go only if its work commits.
       const held: string[] = [];
       await open(principal, jobId, async (ctx) => {
         ran.result = await service(ctx, input, { jobId, alert: async (message) => { held.push(message); }, before: done });
@@ -197,8 +180,7 @@ export function defineJob<I, B = undefined, R = void>(contract: JobContract<I>,
     },
     ...(failed === undefined ? {} : { handleDead: async (data: unknown, jobId: string, { open }: JobRun) => {
       const input = contract.input.parse(ENVELOPE.parse(data).input);
-      const system = Object.freeze({ kind: 'system', name: `${contract.name}-failed`, permissions: Object.freeze([]) }) satisfies Principal;
-      await open(system, jobId, (ctx) => failed(ctx, input));
+      await open(systemPrincipal(`${contract.name}-failed`, []), jobId, (ctx) => failed(ctx, input));
     } }),
   };
 }

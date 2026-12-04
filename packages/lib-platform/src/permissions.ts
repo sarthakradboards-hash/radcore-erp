@@ -22,6 +22,13 @@ export type Permission = {
   readonly records?: readonly string[];
 };
 
+const tables = (db: string) => (...t: string[]) => t.map((x) => `@radcore/db/${db}#${x}`);
+const sales = tables('sales');
+const purchasing = tables('purchasing');
+const STOCK_DOCS = ['@radcore/db/stock#stockTransfers', '@radcore/db/stock#stockCounts', '@radcore/db/stock#stockAdjustments'];
+const JOB_WORK = ['@radcore/db/stock#jobWorkChallans', '@radcore/db/stock#jobWorkReceipts'];
+const LEADS = ['@radcore/db/crm#leads', '@radcore/db/crm#leadEnquiries', '@radcore/db/crm#leadActivities'];
+
 /** In the order the matrix shows them: by module, then by key. */
 export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'session:read', module: 'My work', label: 'Their own account: profile, password and sessions' },
@@ -94,30 +101,28 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'prices:write', module: 'Prices', label: 'Draft price lists, which price nothing until approved' },
   { key: 'prices:approve', module: 'Prices', label: 'Approve another person’s price list, and set discount limits', secondFactor: true },
   { key: 'sales:read', module: 'Sales', label: 'See quotes, orders, deliveries, delivery returns, invoices and credit notes',
-    records: ['@radcore/db/sales#salesQuotes', '@radcore/db/sales#salesOrders', '@radcore/db/sales#deliveries',
-      '@radcore/db/sales#deliveryReturns', '@radcore/db/sales#invoices', '@radcore/db/sales#creditNotes'] },
+    records: sales('salesQuotes', 'salesOrders', 'deliveries', 'deliveryReturns', 'invoices', 'creditNotes') },
   { key: 'sales:write', module: 'Sales', label: 'Draft and send quotes, and draft, confirm and close orders',
-    records: ['@radcore/db/sales#salesQuotes', '@radcore/db/sales#salesOrders'] },
+    records: sales('salesQuotes', 'salesOrders') },
   { key: 'deliveries:write', module: 'Sales', label: 'Draft and post deliveries, and take delivered goods back before invoicing',
-    records: ['@radcore/db/sales#deliveries', '@radcore/db/sales#deliveryReturns'] },
+    records: sales('deliveries', 'deliveryReturns') },
   // Cancelling a posted delivery or return mirrors its stock and books (RAD-114, the architect's ruling): its own key.
   { key: 'deliveries:cancel', module: 'Sales', label: 'Cancel a posted delivery or delivery return',
-    records: ['@radcore/db/sales#deliveries', '@radcore/db/sales#deliveryReturns'] },
-  { key: 'invoices:write', module: 'Sales', label: 'Draft and post invoices of delivered goods',
-    records: ['@radcore/db/sales#invoices'] },
+    records: sales('deliveries', 'deliveryReturns') },
+  { key: 'invoices:write', module: 'Sales', label: 'Draft and post invoices of delivered goods', records: sales('invoices') },
   // Its own key, so cancelling can be kept from the counter (the architect on RAD-113), without the second factor
   // (Sarthak, 20 Nov). Its route is RAD-114's.
-  { key: 'invoices:cancel', module: 'Sales', label: 'Cancel a posted invoice', records: ['@radcore/db/sales#invoices'] },
+  { key: 'invoices:cancel', module: 'Sales', label: 'Cancel a posted invoice', records: sales('invoices') },
   // A link shows the invoice outside the app to whoever holds it, so sharing is its own key (the architect on RAD-118),
   // without the second factor: it moves no money.
   { key: 'invoices:share', module: 'Sales', label: 'Send a customer a link to a posted invoice, and revoke one',
-    records: ['@radcore/db/sales#invoices'] },
+    records: sales('invoices') },
   // Credit notes (RAD-114, the architect's ruling): drafted at the counter too; every one approved by someone else, with
   // the second factor since it moves money (Sarthak, 20 Nov); cancelling is its own key.
-  { key: 'credit_notes:write', module: 'Sales', label: 'Draft credit notes and send them for approval', records: ['@radcore/db/sales#creditNotes'] },
+  { key: 'credit_notes:write', module: 'Sales', label: 'Draft credit notes and send them for approval', records: sales('creditNotes') },
   { key: 'credit_notes:approve', module: 'Sales', label: 'Approve another person’s credit note, which posts it and pays its refund',
-    secondFactor: true, records: ['@radcore/db/sales#creditNotes'] },
-  { key: 'credit_notes:cancel', module: 'Sales', label: 'Cancel a posted credit note', records: ['@radcore/db/sales#creditNotes'] },
+    secondFactor: true, records: sales('creditNotes') },
+  { key: 'credit_notes:cancel', module: 'Sales', label: 'Cancel a posted credit note', records: sales('creditNotes') },
   { key: 'sales:override', module: 'Sales', label: 'Approve another person’s sale over a credit limit, below cost or over a discount limit',
     secondFactor: true },
   // Who may ask; sales:override approves (RAD-115, Sarthak's "Allow with approval"). No second factor: the approval has it.
@@ -125,30 +130,29 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   // Purchasing (ADR-008 §13, RAD-136): ordinary catalogue keys, scoped by each document's maker, with no second factor,
   // since none moves money (D-19). Approving is someone else's, under its own key.
   { key: 'purchasing:read', module: 'Purchasing', label: 'See purchase orders, goods receipts, bills and supplier returns',
-    records: ['@radcore/db/purchasing#purchaseOrders', '@radcore/db/purchasing#goodsReceipts', '@radcore/db/purchasing#purchaseBills',
-      '@radcore/db/purchasing#supplierReturns'] },
+    records: purchasing('purchaseOrders', 'goodsReceipts', 'purchaseBills', 'supplierReturns') },
   { key: 'purchasing:write', module: 'Purchasing', label: 'Draft, place, change, close short and cancel purchase orders',
-    records: ['@radcore/db/purchasing#purchaseOrders'] },
+    records: purchasing('purchaseOrders') },
   { key: 'purchasing:approve', module: 'Purchasing', label: 'Approve a purchase order above its placer’s limit, and set the limits' },
   // Goods coming in (ADR-008 §6, §13, RAD-137): `inward`, since `receipts` are payments. Recording what arrived is one key;
   // inspecting it, posting it and undoing it is another, which also re-inspects rejects (§9).
-  { key: 'inward:write', module: 'Purchasing', label: 'Record goods that arrived against a purchase order', records: ['@radcore/db/purchasing#goodsReceipts'] },
+  { key: 'inward:write', module: 'Purchasing', label: 'Record goods that arrived against a purchase order', records: purchasing('goodsReceipts') },
   { key: 'inward:qc', module: 'Purchasing', label: 'Inspect and post goods receipts, cancel them, and re-inspect rejects',
-    records: ['@radcore/db/purchasing#goodsReceipts'] },
+    records: purchasing('goodsReceipts') },
   // Supplier bills (M4-03, RAD-138; ADR-008 §13): none needs the second factor, since a bill makes a payable and paying it
   // is M3-12's (D-19). Records by who entered each (created_by).
-  { key: 'bills:write', module: 'Purchasing', label: 'Enter, post and cancel supplier bills', records: ['@radcore/db/purchasing#purchaseBills'] },
+  { key: 'bills:write', module: 'Purchasing', label: 'Enter, post and cancel supplier bills', records: purchasing('purchaseBills') },
   { key: 'bills:approve', module: 'Purchasing', label: 'Approve a supplier bill over the tolerance' },
   // Rejects back to their supplier (ADR-008 §8, §13, RAD-140): the stores send them, accounts raise the debit notes.
   { key: 'supplier_returns:write', module: 'Purchasing', label: 'Return rejects to their supplier, raise debit notes, and undo a return',
-    records: ['@radcore/db/purchasing#supplierReturns'] },
+    records: purchasing('supplierReturns') },
   // Vehicle bookings (M3-13, RAD-117; ADR-007 §5): a booking holds a unit and takes its advance. Scoped by who made it.
   // Refunding a cancelled booking's advance is keyed by how much of what's left (Sarthak, 20 Nov): all of it needs
   // refund_full, a part refund_part; each moves money out, so each needs the second factor (D-19).
   { key: 'bookings:read', module: 'Bookings', label: 'See vehicle bookings and test rides',
-    records: ['@radcore/db/sales#vehicleBookings', '@radcore/db/sales#testRides'] },
+    records: sales('vehicleBookings', 'testRides') },
   { key: 'bookings:write', module: 'Bookings', label: 'Book a vehicle and take its advance, cancel a booking, and schedule test rides',
-    records: ['@radcore/db/sales#vehicleBookings', '@radcore/db/sales#testRides'] },
+    records: sales('vehicleBookings', 'testRides') },
   { key: 'bookings:refund_full', module: 'Bookings', label: 'Refund all of what’s left of a cancelled booking’s advance', secondFactor: true },
   { key: 'bookings:refund_part', module: 'Bookings', label: 'Refund part of what’s left of a cancelled booking’s advance', secondFactor: true },
   { key: 'pii:read', module: 'Personal data', label: 'See personal details unmasked' },
@@ -165,13 +169,12 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   // documents (M4-06, ADR-008 §13) are their makers' (created_by), so stock:read and the keys that move them name them.
   { key: 'locations:read', module: 'Stock', label: 'See locations' },
   { key: 'stock:read', module: 'Stock', label: 'See stock on hand, by place, batch and serial, and stock transfers, counts, adjustments and job work',
-    records: ['@radcore/db/stock#stockTransfers', '@radcore/db/stock#stockCounts', '@radcore/db/stock#stockAdjustments',
-      '@radcore/db/stock#jobWorkChallans', '@radcore/db/stock#jobWorkReceipts'] },
-  { key: 'stock:move', module: 'Stock', label: 'Transfer stock between places, and undo a transfer', records: ['@radcore/db/stock#stockTransfers', '@radcore/db/stock#stockCounts', '@radcore/db/stock#stockAdjustments'] },
-  { key: 'job_work:write', module: 'Stock', label: 'Send goods for job work and receive them back, and undo either', records: ['@radcore/db/stock#jobWorkChallans', '@radcore/db/stock#jobWorkReceipts'] },
-  { key: 'stock:count', module: 'Stock', label: 'Count stock and propose adjustments', records: ['@radcore/db/stock#stockTransfers', '@radcore/db/stock#stockCounts', '@radcore/db/stock#stockAdjustments'] },
+    records: [...STOCK_DOCS, ...JOB_WORK] },
+  { key: 'stock:move', module: 'Stock', label: 'Transfer stock between places, and undo a transfer', records: STOCK_DOCS },
+  { key: 'job_work:write', module: 'Stock', label: 'Send goods for job work and receive them back, and undo either', records: JOB_WORK },
+  { key: 'stock:count', module: 'Stock', label: 'Count stock and propose adjustments', records: STOCK_DOCS },
   { key: 'stock:approve', module: 'Stock', label: 'Approve stock counts, adjustments and transfers that need it, and cancel them',
-    records: ['@radcore/db/stock#stockTransfers', '@radcore/db/stock#stockCounts', '@radcore/db/stock#stockAdjustments'] },
+    records: STOCK_DOCS },
   { key: 'locations:write', module: 'Stock', label: 'Add and change locations, switch them off' },
   // HR (M2-14, RAD-92): the employee master. Writing it reaches HR, so it needs the second factor (D-19); reading is a
   // directory whose contact details stay masked without pii:read. Any role may be granted either (Sarthak, 15 Nov).
@@ -185,8 +188,8 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'masters:export', module: 'Masters', label: 'Export the masters workbook' },
   // Leads (M3-02, RAD-106): granted at `own`, a person sees and captures into their own leads only (E7). A lead's phone
   // and email show with pii:read or leads:contact, which reaches only the leads leads:read lets them open (the architect).
-  { key: 'leads:read', module: 'Leads', label: 'See leads and their enquiries', records: ['@radcore/db/crm#leads', '@radcore/db/crm#leadEnquiries', '@radcore/db/crm#leadActivities'] },
-  { key: 'leads:write', module: 'Leads', label: 'Add and work leads', records: ['@radcore/db/crm#leads', '@radcore/db/crm#leadEnquiries', '@radcore/db/crm#leadActivities'] },
+  { key: 'leads:read', module: 'Leads', label: 'See leads and their enquiries', records: LEADS },
+  { key: 'leads:write', module: 'Leads', label: 'Add and work leads', records: LEADS },
   { key: 'leads:contact', module: 'Leads', label: 'See the phone and email of the leads they may open', allOnly: true, unmasks: true },
   // D-11 (Sarthak, 20 Nov; the architect on RAD-109): with leads:read and leads:write at `own`, also the leads no one
   // owns, and acting on one takes it. A scope on it means nothing, so it's all-only.

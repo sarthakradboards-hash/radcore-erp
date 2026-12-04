@@ -1,27 +1,21 @@
 // The outbox relay (ADR-002 §4, RAD-44): hands jobs queued by `ctx.jobs.send` to pg-boss once their transaction has
-// committed. Each pass runs in one transaction:
-// - it takes the live rows that are due, oldest due first, `FOR UPDATE SKIP LOCKED`, so two workers never take the
-//   same row;
-// - it sends each to pg-boss with pg-boss's job id set to the row's id, and deletes the rows it sent;
-// - a row pg-boss won't take (its queue isn't set up, say) is tried again later, backing off, and after its last try
-//   is set aside with an alert. So a bad row never blocks the jobs behind it.
-// A crash between the send and the delete leaves the row, and the next pass sends it again under the same id, which
-// pg-boss refuses: the job is queued once. There is no ordering guarantee; every job handler is idempotent.
+// committed. Each pass, in one transaction, takes the due rows `FOR UPDATE SKIP LOCKED`, sends each under its row id as
+// the job id, and deletes those sent; a row pg-boss won't take backs off and is finally set aside, so it never blocks
+// the rest. A crash before the delete resends under the same id, which pg-boss refuses. No ordering guarantee.
 import { WRITE_TX as WRITE } from '@radcore/lib-common';
 import { randomUUID } from 'node:crypto';
 import { jobsOutbox, platformTx } from '@radcore/db/platform';
 import type { Database } from '@radcore/db/schema';
 import { and, asc, eq, inArray, isNull, lt, lte } from 'drizzle-orm';
-import { z } from 'zod';
 import { createAlerter, type Alerter } from './alerts.ts';
-import type { Ctx, Principal } from './ctx.ts';
+import type { Ctx } from './ctx.ts';
 import type { JobQueue } from './db/client.ts';
-import type { JobContract, JobEnvelope } from './jobs.ts';
+import { scheduledJob, systemPrincipal, type JobEnvelope } from './jobs.ts';
 import { runInTransaction } from './db/transaction.ts';
 import type { Logger } from './log.ts';
 
-const RELAY: Principal = Object.freeze({ kind: 'system', name: 'outbox-relay', permissions: Object.freeze([]) });
-/** Rows taken per pass; a full pass is followed at once by another. */
+const RELAY = systemPrincipal('outbox-relay', []);
+/** Rows per pass; a full pass is followed at once by another. */
 const OUTBOX_BATCH = 100;
 /** Tries before a row is set aside: with the backoff below, about 8.5 minutes in all. */
 const MAX_ATTEMPTS = 10;
@@ -31,12 +25,10 @@ const backoffMs = (attempts: number): number => Math.min(1000 * 2 ** (attempts -
 export type RelayOptions = {
   batch?: number;
   maxAttempts?: number;
-  /** For tests: the wait before try `attempts + 1`. */
   backoff?: (attempts: number) => number;
   /** Raised once for each row set aside. Log-only by default. */
   alert?: Alerter;
-  /** Only rows of these jobs. Left out, every due row: the worker's relay. A test passes its own jobs' names, because
-   * the outbox is shared by every test file running at once, and a pass over all of it would try their rows (RAD-79). */
+  /** Only rows of these jobs: a test's own, since every test file shares the outbox (RAD-79). */
   only?: readonly string[];
 };
 
@@ -101,17 +93,11 @@ export function startOutboxRelay(db: Database, queue: JobQueue, log: Logger,
   } };
 }
 
-/** How long a set-aside row is kept for someone to look into before the clean-up deletes it: payloads may be personal. */
+/** A set-aside row is kept this long to look into; no longer, as payloads may be personal. */
 const SET_ASIDE_KEEP_MS = 30 * 86_400_000;
 
-/** Deletes set-aside outbox rows past their keep (auditor-2, RAD-44). Daily, one run at a time, as a system principal. */
-export const outboxCleanup: JobContract<object | null> = {
-  name: 'platform.outbox-cleanup',
-  principal: { kind: 'system', name: 'outbox-cleanup', permissions: [] },
-  input: z.strictObject({}).nullable(),
-  every: '41 3 * * *',
-  oneAtATime: true,
-};
+/** Deletes set-aside outbox rows past their keep (auditor-2, RAD-44). Daily. */
+export const outboxCleanup = scheduledJob('outbox-cleanup', '41 3 * * *');
 
 export async function cleanOutbox(ctx: Ctx): Promise<void> {
   await platformTx(ctx).delete(jobsOutbox).where(lt(jobsOutbox.deadAt, new Date(Date.now() - SET_ASIDE_KEEP_MS)));
