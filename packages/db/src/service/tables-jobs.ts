@@ -34,6 +34,8 @@ export const jobs = radcoreTable('jobs', {
   warrantyReason: boundedText({ max: 500 }),
   // The record owner of jobs:read and jobs:work (E7), as a principal id (user:…): a technician sees only theirs. From W3.
   technicianId: text(),
+  // Set at `ready` (ADR-011 §2): repaired, or not (its reason on the job_events row).
+  outcome: text(),
 }, (t) => [
   index('ix_jobs_status').on(t.status, t.createdAt),
   index('ix_jobs_party').on(t.partyId),
@@ -50,6 +52,7 @@ export const jobs = radcoreTable('jobs', {
   // Only a counter form may lack a product type (the architect on RAD-180).
   check('ck_jobs_product_type', sql`${t.status} = 'at_counter' or ${t.productTypeId} is not null`),
   check('ck_jobs_warranty', sql`${t.warranty} in ('warranty', 'out_of_warranty', 'non_warranty')`),
+  check('ck_jobs_outcome', sql`${t.outcome} in ('repaired', 'not_repaired')`),
   check('ck_jobs_items_left', sql`${t.itemsLeft} <@ array['bag', 'box', 'remote', 'charger', 'other']::text[]`),
 ]);
 

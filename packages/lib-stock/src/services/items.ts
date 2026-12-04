@@ -5,7 +5,7 @@ import {
 } from '@radcore/db/stock';
 import type { In, Out, Rate } from '@radcore/lib-common';
 import { AppError, type Ctx, cursorOf, found, insertOne, pageRows, readyFile, viewLinks } from '@radcore/lib-platform';
-import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
   attachItemPicture, createItem, createItemCategory, getItem, listItemCategories, listItems, listUnitsOfMeasure, removeItemPicture,
@@ -122,6 +122,16 @@ export async function getItemById(ctx: Ctx, { id }: In<typeof getItem>): Promise
   const [answer] = await withPictures(ctx, [row]);
   if (answer === undefined) throw new Error('The item was not answered');
   return answer;
+}
+
+/** Each item's first picture as a view link, for another library's picker (the workshop's parts, ADR-011 §6). An item
+ * with no ready picture is left out. */
+export async function itemPictureUrls(ctx: Ctx, ids: readonly string[]): Promise<Map<string, string>> {
+  const pics = ids.length === 0 ? [] : await stockTx(ctx).select({ itemId: itemPictures.itemId, fileId: itemPictures.fileId })
+    .from(itemPictures).where(inArray(itemPictures.itemId, [...ids])).orderBy(desc(itemPictures.position));
+  const first = new Map(pics.map((p) => [p.itemId, p.fileId]));
+  const links = await viewLinks(ctx, 'item_picture', [...first.values()]);
+  return new Map([...first].flatMap(([item, file]) => (links.has(file) ? [[item, links.get(file) ?? '']] : [])));
 }
 
 /** Each item's SKU, name and unit, by id, for another library showing the items it refers to (lib-sales' price lists).

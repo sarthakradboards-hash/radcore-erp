@@ -2,11 +2,11 @@
 // come before GET /jobs/:id, which would otherwise answer for them (Express takes the first match).
 import { defineRoute } from '@radcore/lib-platform';
 import {
-  addProductType, changeProductType, jobById, jobCustomer, jobDevice, jobModels, jobQueue, serviceSetup, servicePartsOf, setChecklist,
+  addProductType, cantFix, changeProductType, diagnose, jobById, jobPartsPicker, jobWork, setJobChecks, setJobParts, jobCustomer, jobDevice, jobModels, jobQueue, serviceSetup, servicePartsOf, setChecklist,
   setServiceModel, setServicePart, takeIn,
 } from '@radcore/lib-service';
 import {
-  createProductType, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
+  createProductType, findJobCustomer, getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, submitDiagnosis, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
   putServiceModel, putServicePart, takeInJob, updateProductType,
 } from '@radcore/lib-service/contract';
 
@@ -24,4 +24,10 @@ export default [
   defineRoute(getJobQueue, jobQueue),
   defineRoute(takeInJob, takeIn),
   defineRoute(getJob, jobById),
+  defineRoute(getJobWork, jobWork),
+  defineRoute(putJobChecks, setJobChecks),
+  defineRoute(listJobParts, jobPartsPicker),
+  defineRoute(putJobParts, setJobParts),
+  defineRoute(submitDiagnosis, diagnose),
+  defineRoute(markCantFix, cantFix),
 ];

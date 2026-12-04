@@ -981,6 +981,13 @@
       "when": 1796419301995,
       "tag": "0140_service_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1796421240933,
+      "tag": "0141_service_diagnosis",
+      "breakpoints": true
     }
   ]
 }
