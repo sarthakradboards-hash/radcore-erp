@@ -3,6 +3,10 @@ import type { Series } from '@radcore/lib-platform';
 import { JOB_SERIES } from './services/numbering.ts';
 
 export { checkBooks, closeYearChecked } from './services/books-check.ts';
+export {
+  addProductType, changeProductType, serviceSetup, servicePartsOf, setChecklist, setServiceModel, setServicePart,
+} from './services/setup.ts';
+export { settings } from './settings.ts';
 
 /** This library's number series, for apps/api's catalogue (RAD-132, ADR-001 §8c). */
 export const series: readonly Series[] = [JOB_SERIES];
