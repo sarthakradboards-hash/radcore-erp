@@ -5,10 +5,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { financialYear, requestFor, type Contract } from '@radcore/lib-common';
 import {
-  changeSeriesPrefix, declaredSeriesKeys, declaredSettingKeys, defineSeries, listSeriesOf, loadConfig, nextNumber, roleNeedsSecondFactor, type Ctx,
+  changeSeriesNext, changeSeriesPrefix, declaredSeriesKeys, declaredSettingKeys, defineSeries, listSeriesOf, loadConfig, nextNumber, roleNeedsSecondFactor, type Ctx,
   type Principal,
 } from '@radcore/lib-platform';
-import { listSettings, setSeriesPrefix, setSetting } from '@radcore/lib-platform/contract';
+import { listSettings, setSeriesNext, setSeriesPrefix, setSetting } from '@radcore/lib-platform/contract';
 import { getPartyList } from '@radcore/lib-sales';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { testSettings } from '@radcore/test-helpers';
@@ -47,7 +47,7 @@ it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
 
 describe.skipIf(!url || !superUrl)('the settings and number-series screens', { timeout: 30_000 }, () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
-  const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  const su = new pg.Pool({ connectionString: superUrl, max: 2 });
   const db = createDatabase(pool);
   const cfg = loadConfig(testSettings(), 'api');
   afterAll(async () => {
@@ -149,7 +149,7 @@ describe.skipIf(!url || !superUrl)('the settings and number-series screens', { t
     const shown = async () => (await run((ctx) => listSeriesOf(ctx, [s]))).series[0];
     const short = (label: string) => label.slice(2);
     expect(await shown()).toEqual({ key: s.key, label: 'Test', prefixThisYear: 'AB', prefixNextYear: 'AB', next: `AB/${short(year.label)}/00001`,
-      thisYearDrawn: false });
+      thisYearDrawn: false, yearly: true, settable: false });
     expect(await change('CD', 'this_year')).toEqual({ fromYear: year.label });
     expect(await run((ctx) => nextNumber(ctx, s, year.start))).toBe(`CD/${short(year.label)}/00001`);
     expect(await code(change('EF', 'this_year'))).toBe('series_in_use');
@@ -173,5 +173,67 @@ describe.skipIf(!url || !superUrl)('the settings and number-series screens', { t
     await api(async (send) => {
       expect((await send(setSeriesPrefix, { key: 'platform.t_nothing', prefix: 'ZZ', from: 'next_year', reason: 'Testing' }))[0]).toBe(404);
     });
+  });
+
+  // ADR-011 §3 (RAD-180, Sarthak 5 Dec "S1043"): the Service No's style. One counter for every year, S and at least 3
+  // digits, and an admin's forward-only next number, audited with its reason.
+  it('numbers a series that never resets as S001 on, across the year end, and moves it forward only', async () => {
+    const s = defineSeries(`platform.t_${letters()}`, 'S', { label: 'Test', digits: 3, yearly: false, settable: true });
+    const draw = (date: string) => run((ctx) => nextNumber(ctx, s, date));
+    expect([await draw('2027-03-31'), await draw('2027-04-01'), await draw('2031-11-14')]).toEqual(['S001', 'S002', 'S003']);
+    const setNext = (next: number) => run((ctx) => changeSeriesNext(ctx, [s], { key: s.key, next, reason: 'Carry on from ServiceFlow' }));
+    expect(await code(setNext(4))).toBe('behind_last_number');
+    expect(await code(setNext(2))).toBe('behind_last_number');
+    expect(await setNext(1044)).toEqual({ next: 'S1044' });
+    expect(await draw('2026-11-14')).toBe('S1044');
+    expect((await run((ctx) => listSeriesOf(ctx, [s]))).series[0]).toMatchObject({ prefixThisYear: 'S', prefixNextYear: 'S', next: 'S1045',
+      thisYearDrawn: true, yearly: false, settable: true });
+    expect(await code(run((ctx) => changeSeriesPrefix(ctx, [s], { key: s.key, prefix: 'SV', from: 'next_year', reason: 'Testing' }))))
+      .toBe('series_not_yearly');
+    const c = await su.connect();
+    try {
+      // The jump is audited with its reason; the app login can't write one, nor skip a number by sending its own.
+      expect((await c.query('select from_number, to_number, reason from radcore.series_jumps where series = $1', [s.key])).rows)
+        .toEqual([{ from_number: 4, to_number: 1044, reason: 'Carry on from ServiceFlow' }]);
+      await c.query('begin');
+      await c.query("set local role radcore_app; set local app.principal = 'system:test'");
+      const tried = await c.query<{ last: number }>("update radcore.number_counters set last = 5000 where series = $1 returning last", [s.key]);
+      expect(tried.rows).toEqual([{ last: 1045 }]);
+      await c.query('savepoint a');
+      expect(await c.query("insert into radcore.series_jumps (series, from_number, to_number, reason) values ($1, 1046, 5000, 'x')", [s.key])
+        .then(() => 'ok', (e: { code?: string }) => e.code)).toBe('42501');
+      await c.query('rollback to savepoint a');
+      expect(await c.query("select radcore.set_series_next($1, 'S', 1000, 'Back')", [s.key]).then(() => 'ok', (e: { code?: string }) => e.code))
+        .toBe('RA001');
+    } finally {
+      await c.query('rollback');
+      c.release();
+    }
+    // A yearly series, or one not declared settable, takes no next number.
+    const yearly = defineSeries(`platform.t_${letters()}`, 'AB', { label: 'Test' });
+    expect(await code(run((ctx) => changeSeriesNext(ctx, [yearly], { key: yearly.key, next: 50, reason: 'Testing' })))).toBe('not_found');
+    expect(() => defineSeries('platform.t_bad', 'AB', { label: 'Test', settable: true })).toThrow(/isn't yearly/);
+    expect(() => defineSeries('platform.t_bad', 'AB', { label: 'Test', digits: 3 })).toThrow(/4 to 9/);
+    await api(async (send) => {
+      expect(await send(setSeriesNext, { key: s.key, next: 10, reason: 'Testing' })).toEqual([404, expect.anything()]);
+    });
+  });
+
+  it('makes a jump and a draw of the same series take turns', async () => {
+    const s = defineSeries(`platform.t_${letters()}`, 'S', { label: 'Test', digits: 3, yearly: false, settable: true });
+    const blocker = await su.connect();
+    try {
+      await blocker.query('begin');
+      await blocker.query("select pg_advisory_xact_lock(hashtextextended('numbering.' || $1, 0))", [s.key]);
+      const pid = (await blocker.query<{ pid: number }>('select pg_backend_pid() as pid')).rows[0]?.pid;
+      const jumped = run((ctx) => changeSeriesNext(ctx, [s], { key: s.key, next: 500, reason: 'Testing' }));
+      await vi.waitFor(async () => expect((await su.query('select pid from pg_stat_activity where $1 = any(pg_blocking_pids(pid))', [pid]))
+        .rowCount).toBe(1), { timeout: 10_000 });
+      await blocker.query('commit');
+      expect(await jumped).toEqual({ next: 'S500' });
+    } finally {
+      blocker.release();
+    }
+    expect(await run((ctx) => nextNumber(ctx, s, '2026-11-14'))).toBe('S500');
   });
 });

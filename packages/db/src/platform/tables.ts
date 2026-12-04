@@ -256,6 +256,16 @@ export const numberCounters = radcoreTable('number_counters', {
   series: text().notNull(), financialYear: text().notNull(), prefix: text().notNull(), last: integer().notNull().default(1),
 }, (t) => [primaryKey({ name: 'pk_number_counters', columns: [t.series, t.financialYear] })]);
 
+/** A forward jump of a series that never resets (ADR-011 §3): written only by radcore.set_series_next, whose row the
+ * counter's trigger needs to let `last` move past the next number. Audited, with why. */
+export const seriesJumps = radcoreTable('series_jumps', {
+  id: id(), series: text().notNull(), fromNumber: integer().notNull(), toNumber: integer().notNull(),
+  reason: boundedText({ max: 500 }).notNull(),
+}, (t) => [
+  index('ix_series_jumps_series').on(t.series, t.fromNumber),
+  check('ck_series_jumps_forward', sql`${t.toNumber} > ${t.fromNumber}`),
+]);
+
 /** A series' prefix history (RAD-132, ADR-006 §3, ADR-001 §8c): a year's first number takes the latest row on or before
  * it, else the declared prefix (the counter's insert trigger). */
 export const seriesPrefixes = radcoreTable('series_prefixes', {
