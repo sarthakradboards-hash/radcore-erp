@@ -3,12 +3,13 @@
 // return takes some back before they're invoiced, into the batches they left with. Both post (stock, units, the
 // journal) and draw their numbers (DC, DR) last. Like every contract file it imports only zod, lib-common and other
 // libraries' contract entries (D5).
-import { cost, dateString, defineContract, idString, listInput, listOf, moneyString, quantityString, reason } from '@radcore/lib-common';
+import {
+  cost, dateString, defineContract, idString, listInput, listOf, moneyString, quantityString, READ_TX as read, reason,
+  WRITE_TX as write,
+} from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 const status = z.enum(['draft', 'posted', 'cancelled']);
 
 /** What the person picked for a line: its batches (null for "batch unknown", a negative-stock delivery's part beyond

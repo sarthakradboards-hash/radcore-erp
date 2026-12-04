@@ -1,9 +1,7 @@
 // lib-sales's entry (ADR-001 §2): its services, for the api's route file and for the libraries that sell.
-export {
-  checkSale, overrideApproval, type OverrideVersion, type SaleCheck, type SaleCheckResult, type SaleLine, type SaleStage,
-} from './services/checks.ts';
+export { checkSale, overrideApproval, type SaleLine } from './services/checks.ts';
 export { discountAllowed, discountLimitFor, listLimits, setLimit } from './services/discounts.ts';
-export { DEFAULT_PRICE_LIST, getPartyList, salePrice, setPartyList } from './services/party-price-lists.ts';
+export { getPartyList, salePrice, setPartyList } from './services/party-price-lists.ts';
 export { vyaparItems } from './services/vyapar-items.ts';
 export { getChanges, listRatesPage } from './services/price-list-views.ts';
 export {
@@ -34,21 +32,16 @@ export { receiptPrint } from './print/receipt.ts';
 export { DOCUMENT_LINK_DAYS, invoiceByLink, invoiceLinks, revokeInvoiceLinkNow, shareInvoiceLink } from './services/invoice-links.ts';
 export { addCreditNote, listCreditNotesPage } from './services/credit-notes.ts';
 export {
-  askCreditNoteApproval, cancelCreditNoteNow, CREDIT_NOTE_SERIES, CREDIT_NOTE_TAX_DEADLINE, creditNoteApprovalSpec, dropCreditNote, getCreditNoteById,
+  askCreditNoteApproval, cancelCreditNoteNow, CREDIT_NOTE_SERIES, creditNoteApprovalSpec, dropCreditNote, getCreditNoteById,
 } from './services/credit-note-post.ts';
 export { cancelDeliveryNow, cancelDeliveryReturnNow } from './services/delivery-cancel.ts';
+export { askInvoiceOverride, dropInvoice, INVOICE_SERIES, invoiceOverride, postInvoiceNow } from './services/invoice-post.ts';
 export {
-  askInvoiceOverride, B2C_DETAILS_BASIS, B2C_DETAILS_LIMIT, dropInvoice, INVOICE_LAG_DAYS, INVOICE_SERIES, invoiceOverride, postInvoiceNow,
-} from './services/invoice-post.ts';
-export {
-  addDeliveryReturn, changeDeliveryReturn, DELIVERY_RETURN_SERIES, dropDeliveryReturn, getDeliveryReturnById, listDeliveryReturnsPage,
-  postDeliveryReturnNow,
+  addDeliveryReturn, changeDeliveryReturn, dropDeliveryReturn, getDeliveryReturnById, listDeliveryReturnsPage, postDeliveryReturnNow,
 } from './services/delivery-returns.ts';
+export { acceptQuoteNow, addQuote, changeQuote, closeQuoteNow, dropQuote, getQuoteById, listQuotesPage, sendQuoteNow } from './services/quotes.ts';
 export {
-  acceptQuoteNow, addQuote, changeQuote, closeQuoteNow, dropQuote, getQuoteById, listQuotesPage, QUOTE_SERIES, sendQuoteNow,
-} from './services/quotes.ts';
-export {
-  addAdvance, addBooking, BOOKING_SERIES, cancelBookingNow, getBookingById, listBookingsPage, refundBookingNow, saveChecklist,
+  addAdvance, addBooking, cancelBookingNow, getBookingById, listBookingsPage, refundBookingNow, saveChecklist,
 } from './services/bookings.ts';
 export { listTestRidesPage, recordRide, scheduleRide } from './services/test-rides.ts';
 export { CARD_ACCOUNT, completeBillNow, holdBillNow, previewBill, quickBill } from './services/quick-bills.ts';

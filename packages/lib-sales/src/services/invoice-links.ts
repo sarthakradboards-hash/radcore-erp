@@ -2,16 +2,16 @@
 // invoices:share at the invoice's scope (the architect's ruling). The link shows the invoice as issued, from its own
 // frozen copy of the issuer and buyer: no party is read. A cancelled invoice's link answers as a dead one does.
 import { invoiceLines, invoices, salesTx } from '@radcore/db/sales';
-import type { Money } from '@radcore/lib-common';
-import { AppError, createLink, defineSetting, linkMaxDays, linkRecord, linkUrl, listLinks, revokeLink, type Ctx } from '@radcore/lib-platform';
+import type { In, Money, Out } from '@radcore/lib-common';
+import {
+  AppError, createLink, type Ctx, defineSetting, linkMaxDays, linkRecord, linkUrl, listLinks, revokeLink, wrongStatus,
+} from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
 import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { listInvoiceLinks, revokeInvoiceLink, shareInvoice, viewInvoiceLink } from '../contract.ts';
-import { invoiceOf, wrongStatus } from './invoices.ts';
+import { invoiceOf, issuedParts } from './invoices.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 const VIEW = 'sales.invoice_view';
 const PATH = '/l/invoice';
 const DAY = 86_400_000;
@@ -30,7 +30,7 @@ export const DOCUMENT_LINK_DAYS = defineSetting('sales.document_link_days', z.nu
 /** POST /sales/invoices/:id/links (invoices:share): a link to a posted invoice, its token shown this once. */
 export async function shareInvoiceLink(ctx: Ctx, { id }: In<typeof shareInvoice>): Promise<Out<typeof shareInvoice>> {
   const inv = await invoiceOf(ctx, id, 'invoices:share');
-  if (inv.status !== 'posted') throw wrongStatus(inv.status, 'shared');
+  if (inv.status !== 'posted') throw wrongStatus('invoice', inv.status, 'shared');
   const days = Math.min(ctx.settings.get(DOCUMENT_LINK_DAYS), ctx.settings.get(linkMaxDays));
   const expiresAt = new Date(Date.now() + days * DAY);
   const link = await createLink(ctx, { action: VIEW, recordTable: 'invoices', recordId: id, expiresAt });
@@ -70,12 +70,7 @@ export async function issuedInvoice(ctx: Ctx, r: typeof invoices.$inferSelect & 
   const lines = await salesTx(ctx).select().from(invoiceLines).where(eq(invoiceLines.invoiceId, r.id)).orderBy(asc(invoiceLines.lineNo));
   const items = await itemLabels(ctx, lines.map((l) => l.itemId));
   return {
-    number: r.number, businessDate: r.businessDate, total: r.total as Money,
-    issuer: { legalName: r.issuerLegalName ?? '', gstin: r.issuerGstin ?? '', addressLine1: r.issuerAddressLine1 ?? '',
-      addressLine2: r.issuerAddressLine2, city: r.issuerCity ?? '', pincode: r.issuerPincode ?? '', stateCode: r.issuerStateCode ?? '' },
-    buyer: { name: r.buyerName ?? '', gstin: r.buyerGstin, addressLine1: r.buyerAddressLine1, addressLine2: r.buyerAddressLine2,
-      city: r.buyerCity, pincode: r.buyerPincode, stateCode: r.buyerStateCode ?? '' },
-    shipTo: r.shipToName === null ? null : { name: r.shipToName, address: r.shipToAddress ?? '', stateCode: r.shipToStateCode ?? '' },
+    number: r.number, businessDate: r.businessDate, total: r.total as Money, ...issuedParts(r),
     placeOfSupply: r.placeOfSupply, taxable: r.taxable as Money, cgst: r.cgst as Money, sgst: r.sgst as Money, igst: r.igst as Money,
     cess: r.cess as Money, roundOff: r.roundOff,
     lines: lines.map((l) => {

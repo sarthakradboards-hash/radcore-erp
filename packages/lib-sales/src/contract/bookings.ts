@@ -3,11 +3,11 @@
 // Cancelling says what becomes of what's left of the advance: refunded in full (bookings:refund_full), in part
 // (bookings:refund_part), or left as the customer's credit (RC-127). Like every contract file it imports only zod,
 // lib-common and other libraries' contract entries (D5).
-import { dateString, defineContract, idString, listInput, listOf, moneyString, reason } from '@radcore/lib-common';
+import {
+  dateString, defineContract, idString, listInput, listOf, moneyString, READ_TX as read, reason, WRITE_TX as write,
+} from '@radcore/lib-common';
 import { z } from 'zod';
 
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 
 export const BOOKING_STATUSES = ['booked', 'delivered', 'cancelled'] as const;
 const status = z.enum(BOOKING_STATUSES);

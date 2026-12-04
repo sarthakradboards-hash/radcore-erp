@@ -3,14 +3,10 @@
 // 18 Nov: "0%, approval needed"), so any discount needs approval unless a role's own limit allows it. An admin can
 // change it without code. M3's quotes and bills ask discountAllowed for each line.
 import { discountLimits, salesTx } from '@radcore/db/sales';
-import { dec, percentString, type DecimalInput, type Percent } from '@radcore/lib-common';
+import { dec, type DecimalInput, type In, type Out, type Percent, percentString } from '@radcore/lib-common';
 import { AppError, defineSetting, saveSetting, type Ctx } from '@radcore/lib-platform';
 import { asc, eq } from 'drizzle-orm';
-import type { z } from 'zod';
 import type { listDiscountLimits, setDiscountLimit } from '../contract.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 /** The limit for a role with none of its own: 0% (D-21, docs/decisions.md). */
 export const defaultDiscountLimit = defineSetting<string>('sales.discount_limit_default', percentString(), '0', {

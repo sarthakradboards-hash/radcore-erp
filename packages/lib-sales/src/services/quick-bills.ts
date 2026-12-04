@@ -8,8 +8,8 @@ import {
   addParty, allocatePayment, companyForInvoice, getCompanyProfile, holdParty, holdPeriod, JOURNAL_SERIES, moneyAccountRefusal, partyWithPhone, RECEIPT_SERIES,
   recordCounterReceipt, systemAccountId, systemPartyId,
 } from '@radcore/lib-accounts';
-import { dec, looksLikeCardNumber, roundMoney, sum, type Money } from '@radcore/lib-common';
-import { AppError, defineSetting, holdSeries, principalId, versionHash, type Ctx } from '@radcore/lib-platform';
+import { dec, type In, looksLikeCardNumber, type Money, type Out, roundMoney, sum } from '@radcore/lib-common';
+import { AppError, type Ctx, defineSetting, found, holdSeries, principalId, versionHash } from '@radcore/lib-platform';
 import { holdStock } from '@radcore/lib-stock';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
@@ -25,8 +25,6 @@ import { heldExposure, orderCheckNow, orderIssues, orderOverride } from './order
 import { addCounterOrder, askOrderOverride, confirmOrderNow, getOrderById, ORDER_SERIES, priced } from './orders.ts';
 import { holdOf, type PlannedPayment } from './quick-bill-holds.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Payment = In<typeof createQuickBill>['payments'][number];
 
 /** Where a card machine's money lands (Sarthak, 22 Nov): the seeded Card settlements account while it's unset, which a
@@ -75,6 +73,10 @@ async function receiptsOf(ctx: Ctx, payments: readonly Payment[]) {
 }
 
 type Receipt = { id: string; number: string; amount: Money };
+/** The Counter customer paid short of its bill (`total`): it pays in full, or names its buyer. */
+const payInFull = (total: string) => new AppError('walk_in_pays_in_full',
+  `The Counter customer pays the whole bill of ${total}: to leave a balance, add the buyer’s name and phone`,
+  [{ path: ['payments'], code: 'walk_in_pays_in_full', message: `Take ${total} in all, or add the buyer’s name and phone` }]);
 type Lines = In<typeof createQuickBill>['lines'];
 
 /** Refuses a principal without every stage's key, naming them all, before anything is written (the architect). */
@@ -107,10 +109,7 @@ async function takeReceipts(ctx: Ctx, partyId: string, businessDate: string, tak
 async function walkInPaysInFull(ctx: Ctx, partyId: string, orderId: string, paid: readonly { amount: string }[]): Promise<void> {
   if (partyId !== await systemPartyId(ctx, 'walk_in')) return;
   const { total } = (await getOrderById(ctx, { id: orderId })).amounts;
-  if (total !== null && dec(sum(paid.map((p) => p.amount))).lt(total)) {
-    throw new AppError('walk_in_pays_in_full', `The Counter customer pays the whole bill of ${total}: to leave a balance, add the buyer’s name and phone`,
-      [{ path: ['payments'], code: 'walk_in_pays_in_full', message: `Take ${total} in all, or add the buyer’s name and phone` }]);
-  }
+  if (total !== null && dec(sum(paid.map((p) => p.amount))).lt(total)) throw payInFull(total);
 }
 
 /** The confirmed order's whole delivery from the place, posted, and its invoice of exactly that delivery, shipped to the
@@ -141,10 +140,7 @@ async function deliverAndBill(ctx: Ctx, s: { orderId: string; partyId: string; b
 async function settle(ctx: Ctx, receipts: readonly Receipt[], s: { partyId: string; invoiceId: string; total: string; businessDate: string }) {
   const { invoiceId, total, businessDate } = s;
   const paid = roundMoney(sum(receipts.map((r) => r.amount)));
-  if (s.partyId === await systemPartyId(ctx, 'walk_in') && dec(paid).lt(total)) {
-    throw new AppError('walk_in_pays_in_full', `The Counter customer pays the whole bill of ${total}: to leave a balance, add the buyer’s name and phone`,
-      [{ path: ['payments'], code: 'walk_in_pays_in_full', message: `Take ${total} in all, or add the buyer’s name and phone` }]);
-  }
+  if (s.partyId === await systemPartyId(ctx, 'walk_in') && dec(paid).lt(total)) throw payInFull(total);
   if (dec(paid).gt(total)) {
     throw new AppError('overpaid', `That’s more than the bill of ${total}`, [{ path: ['payments'], code: 'overpaid', message: 'Pay at most the bill' }]);
   }
@@ -284,11 +280,10 @@ export async function completeBillNow(ctx: Ctx, input: In<typeof completeQuickBi
   const { businessDate } = input;
   // ADR-006 §1: the period first, then the order, locked, in the documents step; its hold with it.
   await holdPeriod(ctx, businessDate);
-  const [order] = await salesTx(ctx).select({ partyId: salesOrders.partyId, businessDate: salesOrders.businessDate, status: salesOrders.status,
+  const order = await found(salesTx(ctx).select({ partyId: salesOrders.partyId, businessDate: salesOrders.businessDate, status: salesOrders.status,
     createdBy: salesOrders.createdBy, approved: salesOrders.overrideVersion, approvedAfter: salesOrders.overrideAfter }).from(salesOrders)
     .where(eq(salesOrders.id, input.orderId))
-    .for('update');
-  if (order === undefined) throw new AppError('not_found', 'There is no such order');
+    .for('update'), 'There is no such order');
   ctx.see('invoices:write', { owner: order.createdBy });
   const hold = await holdOf(ctx, input.orderId, true);
   if (hold === null || order.status !== 'draft') throw new AppError('not_held', 'This order isn’t a quick bill held for approval');

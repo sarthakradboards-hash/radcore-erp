@@ -1,10 +1,10 @@
 // Test rides and a delivered booking's checklist (M3-13, RAD-117; RC-208; the architect's rulings), re-exported by
 // ../contract.ts. Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
-import { defineContract, idString, listInput, listOf, momentString } from '@radcore/lib-common';
+import {
+  defineContract, idString, listInput, listOf, momentString, READ_TX as read, WRITE_TX as write,
+} from '@radcore/lib-common';
 import { z } from 'zod';
 
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 
 /** How a ride went: liked it, not interested, wants another model, didn't turn up, or called off before it happened. */
 export const TEST_RIDE_OUTCOMES = ['liked', 'not_interested', 'wants_another', 'no_show', 'cancelled'] as const;

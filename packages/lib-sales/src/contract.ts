@@ -1,7 +1,8 @@
 // lib-sales's route contracts (ADR-001 §6, §7a): declared once, shared by the API and the web app. Like every contract
 // file it imports only zod, lib-common and other libraries' contract entries (D5), so the browser can load it.
 import {
-  dateString, defineContract, idString, listInput, listOf, percentString, reason, searchText, unitPriceString,
+  dateString, defineContract, idString, listInput, listOf, percentString, READ_TX as read, reason, searchText,
+  unitPriceString, WRITE_TX as write,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -11,8 +12,6 @@ import { z } from 'zod';
 export * from './contract/checks.ts';
 export * from './contract/print.ts';
 
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 
 // Price lists (M2-13, RAD-98). A list's prices are a version: the admin edits a draft, someone else approves it
 // (maker-checker, RAD-38), and only then does it price anything. The version before stays as history.

@@ -3,19 +3,14 @@
 // puts it in force from that day and supersedes the one before. Only a version in force prices anything (priceFor, on
 // a document's business date), so a price never changes without a second person.
 import { after, priceListRates, priceListVersions, priceLists, salesTx, searchWords } from '@radcore/db/sales';
-import { indiaDate, type Rate } from '@radcore/lib-common';
-import {
-  AppError, decodeCursor, encodeCursor, requestApproval, sortedCursor, type ApprovalSpec, type Ctx,
-} from '@radcore/lib-platform';
+import { type In, indiaDate, type Out, type Rate } from '@radcore/lib-common';
+import { AppError, type ApprovalSpec, type Ctx, cursorOf, insertOne, pageRows, requestApproval, sortedCursor } from '@radcore/lib-platform';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
   createPriceList, getPrice, getPriceList, getPriceListVersion, listPriceLists, putPriceListRates, requestPriceListApproval,
   setPriceListTax, startPriceListDraft, updatePriceList,
 } from '../contract.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 const NAME_SORT = { column: 'name', desc: false } as const;
 
@@ -56,7 +51,7 @@ async function withVersions(ctx: Ctx, lists: readonly { id: string; name: string
 
 /** GET /price-lists (prices:read): by name, a page at a time. */
 export async function listListsPage(ctx: Ctx, input: In<typeof listPriceLists>): Promise<Out<typeof listPriceLists>> {
-  const key = input.after === undefined ? undefined : decodeCursor(sortedCursor(NAME_SORT, z.string().max(80)), input.after);
+  const key = cursorOf(sortedCursor(NAME_SORT, z.string().max(80)), input.after);
   const { search, status } = input.filter;
   const rows = await salesTx(ctx).select({ id: priceLists.id, name: priceLists.name, active: priceLists.active, nameKey: priceLists.nameKey })
     .from(priceLists)
@@ -64,10 +59,8 @@ export async function listListsPage(ctx: Ctx, input: In<typeof listPriceLists>):
       status === undefined ? undefined : eq(priceLists.active, status === 'active'),
       after([priceLists.nameKey, priceLists.id], key && [key.value, key.id], 'asc')))
     .orderBy(asc(priceLists.nameKey), asc(priceLists.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
-  return { items: await withVersions(ctx, page),
-    next: rows.length > input.limit && last ? encodeCursor({ ...NAME_SORT, value: last.nameKey, id: last.id }) : null };
+  const { page, next } = pageRows(rows, input.limit, (r) => ({ ...NAME_SORT, value: r.nameKey, id: r.id }));
+  return { items: await withVersions(ctx, page), next };
 }
 
 /** GET /price-lists/:id (prices:read). */
@@ -82,10 +75,8 @@ export async function getList(ctx: Ctx, { id }: In<typeof getPriceList>): Promis
 /** POST /price-lists (prices:write): the list and its first, empty draft. */
 export async function addList(ctx: Ctx, { name, taxInclusive }: In<typeof createPriceList>): Promise<Out<typeof createPriceList>> {
   const tx = salesTx(ctx);
-  const [list] = await refused(tx.insert(priceLists).values({ name }).returning({ id: priceLists.id }));
-  if (list === undefined) throw new Error('the insert returned no row');
-  const [draft] = await tx.insert(priceListVersions).values({ priceListId: list.id, taxInclusive }).returning({ id: priceListVersions.id });
-  if (draft === undefined) throw new Error('the insert returned no row');
+  const list = await insertOne(refused(tx.insert(priceLists).values({ name }).returning({ id: priceLists.id })));
+  const draft = await insertOne(tx.insert(priceListVersions).values({ priceListId: list.id, taxInclusive }).returning({ id: priceListVersions.id }));
   return { id: list.id, draftId: draft.id };
 }
 
@@ -114,9 +105,8 @@ export async function startDraft(ctx: Ctx, { id }: In<typeof startPriceListDraft
   if (draft !== undefined) return { draftId: draft.id };
   const live = versions.find((v) => v.inForceFrom !== null);
   if (live === undefined) throw new Error(`price list ${id} has neither a draft nor a version in force`);
-  const [made] = await tx.insert(priceListVersions).values({ priceListId: id, taxInclusive: live.taxInclusive })
-    .returning({ id: priceListVersions.id });
-  if (made === undefined) throw new Error('the insert returned no row');
+  const made = await insertOne(tx.insert(priceListVersions).values({ priceListId: id, taxInclusive: live.taxInclusive })
+    .returning({ id: priceListVersions.id }));
   const rates = await tx.select({ itemId: priceListRates.itemId, rate: priceListRates.rate }).from(priceListRates)
     .where(eq(priceListRates.versionId, live.id));
   if (rates.length > 0) await tx.insert(priceListRates).values(rates.map((r) => ({ versionId: made.id, ...r })));
@@ -207,9 +197,7 @@ export const priceListApproval: ApprovalSpec<PriceListVersion> = {
       .where(and(eq(priceListVersions.priceListId, v.priceListId), inForceNow));
     await tx.update(priceListVersions).set({ status: 'approved', inForceFrom: today }).where(eq(priceListVersions.id, recordId));
   },
-  async rejected() {
-    // The version stays a draft; the engine records the rejection and its reason.
-  },
+  // Rejected, the version stays a draft; the engine records the rejection and its reason.
 };
 
 /**

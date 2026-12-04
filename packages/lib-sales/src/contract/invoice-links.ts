@@ -3,12 +3,13 @@
 // `platform.public_link_max_days`), until it's revoked or the invoice is cancelled. Making, listing and revoking links
 // are under invoices:share, at the invoice's scope. Like every contract file it imports only zod, lib-common and other
 // libraries' contract entries (D5).
-import { dateString, defineContract, idString, momentString, moneyString, quantityString, unitPriceString } from '@radcore/lib-common';
+import {
+  dateString, defineContract, idString, momentString, moneyString, quantityString, READ_TX as read, unitPriceString,
+  WRITE_TX as write,
+} from '@radcore/lib-common';
 import { linkToken } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 const money = () => moneyString();
 const link = z.object({ id: idString(), expiresAt: momentString(), revokedAt: momentString().nullable(), createdAt: momentString(),
   createdBy: z.string() });

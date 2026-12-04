@@ -9,10 +9,12 @@
 //   discount limit (RAD-98, 0% by default), needs approval: the document's maker's limit, whoever reads it. A stock item
 //   with no cost at all needs it too.
 // The arithmetic is checks-rules.ts's. An override goes through defineApproval (RAD-38) with overrideApproval below.
+import { deliveries, invoices, salesOrders, salesTx } from '@radcore/db/sales';
 import { dec, type DecimalInput, type Money } from '@radcore/lib-common';
 import { DEFAULT_CREDIT_DAYS, getPartyById, partyReceivable } from '@radcore/lib-accounts';
 import { AppError, roleOf, versionHash, type ApprovalSpec, type ApprovalVersion, type Ctx } from '@radcore/lib-platform';
 import { averageCost, purchasePrices } from '@radcore/lib-stock';
+import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { saleCheck } from '../contract/checks.ts';
 import { costResult, creditResult, discountPercent, issuesOf, noListRate, overDiscount, type CheckIssue } from './checks-rules.ts';
@@ -20,7 +22,7 @@ import { counterCustomer } from './delivered.ts';
 import { discountLimitOf } from './discounts.ts';
 
 /** The stages a sale is checked at (RC-061). */
-export type SaleStage = 'confirm' | 'deliver' | 'invoice' | 'handback';
+type SaleStage = 'confirm' | 'deliver' | 'invoice' | 'handback';
 
 /** One line of the sale, as the document holds it. */
 export type SaleLine = Readonly<{
@@ -114,18 +116,23 @@ export type OverrideVersion = { figures: ApprovalVersion; issues: CheckIssue[] }
  * The approval spec for overriding a sale's checks (RAD-38, ADR-001 §8b), for each kind of document to mount with
  * defineApproval and its own approvalContracts. The document says how to read its figures and what it asks checkSale;
  * the issues are worked out as the request is made and as it's decided, so a party that paid in between, or a price that
- * changed, makes the version change and the request go stale (version_changed). `approved` only records that the
- * override was granted: the document posts later, so nothing approving does moves what was approved.
+ * changed, makes the version change and the request go stale (version_changed). Approving only records that the
+ * override was granted, on the document's row (what judged() works out, for `table`'s own documents) or by `approved`: the document posts
+ * later, so nothing approving does moves what was approved. A refusal leaves the document a draft, to change or to ask
+ * again, unless `rejected` says otherwise.
  */
+/** The documents whose row an approved override is recorded on, by table name. */
+const RECORDS: Readonly<Record<string, typeof salesOrders | typeof deliveries | typeof invoices>> = { sales_orders: salesOrders, deliveries, invoices };
+
 export function overrideApproval(o: Readonly<{
   kind: string;
   table: string;
   parts?: readonly string[];
   read: (ctx: Ctx, documentId: string, opts: { forUpdate: boolean }) => Promise<{ figures: ApprovalVersion; sale: SaleCheck } | null>;
-  approved: ApprovalSpec<OverrideVersion>['approved'];
-  rejected: NonNullable<ApprovalSpec<OverrideVersion>['rejected']>;
+  approved?: ApprovalSpec<OverrideVersion>['approved'];
+  rejected?: ApprovalSpec<OverrideVersion>['rejected'];
 }>): ApprovalSpec<OverrideVersion> & { judged(ctx: Ctx, id: string): Promise<Judged | null> } {
-  return {
+  const spec: ApprovalSpec<OverrideVersion> & { judged(ctx: Ctx, id: string): Promise<Judged | null> } = {
     kind: o.kind,
     table: o.table,
     ...(o.parts === undefined ? {} : { parts: o.parts }),
@@ -144,9 +151,36 @@ export function overrideApproval(o: Readonly<{
       const r = await checkSale(ctx, doc.sale);
       return { overrideVersion: versionHash({ figures: doc.figures, issues: r.issues }), overrideAfter: r.credit.after };
     },
-    approved: o.approved,
-    rejected: o.rejected,
+    approved: o.approved ?? (async (ctx, id) => {
+      const judged = await spec.judged(ctx, id);
+      const record = RECORDS[o.table];
+      if (judged !== null && record !== undefined) await salesTx(ctx).update(record).set(judged).where(eq(record.id, id));
+    }),
+    ...(o.rejected === undefined ? {} : { rejected: o.rejected }),
   };
+  return spec;
+}
+
+/** How each check issue reads to the person, for every document the checks stop. */
+const ISSUE_WORDS: Readonly<Record<string, string>> = {
+  over_limit: 'This takes the party over its credit limit',
+  overdue: 'The party has a bill past its credit days',
+  below_cost: 'This line is priced below the item’s cost',
+  cost_unknown: 'This item has no cost to check its price against',
+  no_list_rate: 'This item has no price on the party’s price list to check its discount against',
+  over_discount: 'This line’s discount is more than your limit',
+};
+
+/** A stage's check passes with no issues, or with an override approved for exactly these figures and issues (and no more
+ * owed, refuseGrown); else it's refused, `needs_override`, naming each issue: `This <what> needs … before it’s <done>`. */
+export function overridden(d: { overrideVersion: string | null; overrideAfter: string | null }, figures: ApprovalVersion,
+  r: SaleCheckResult, what: string, done: string): void {
+  if (r.issues.length === 0) return;
+  if (d.overrideVersion === null || d.overrideVersion !== versionHash({ figures, issues: r.issues } satisfies OverrideVersion)) {
+    throw new AppError('needs_override', `This ${what} needs someone else to approve an override before it’s ${done}`,
+      r.issues.map((i) => ({ path: 'line' in i ? ['lines', i.line] : ['partyId'], code: i.code, message: ISSUE_WORDS[i.code] ?? i.code })));
+  }
+  refuseGrown(d.overrideAfter, r, what);
 }
 
 /** The columns an approval sets on its document, beside each other. */
@@ -154,7 +188,7 @@ export type Judged = { overrideVersion: string; overrideAfter: string };
 
 /** An approved over_limit holds only for what the party would owe as it was judged (the architect on RAD-135): owing more
  * now, or no figure recorded, is asked again. A later change of the limit moves neither. */
-export function refuseGrown(approvedAfter: string | null, r: SaleCheckResult, what: string): void {
+function refuseGrown(approvedAfter: string | null, r: SaleCheckResult, what: string): void {
   if (!r.issues.some((i) => i.code === 'over_limit')) return;
   if (approvedAfter !== null && dec(r.credit.after).lte(dec(approvedAfter))) return;
   throw new AppError('version_changed', `The party owes more than when this ${what} was approved: ask for its approval again`);

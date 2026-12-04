@@ -4,23 +4,20 @@
 // the portal is recorded here first. The portal link stays in M9 (M9-03).
 //   locks: the invoice's row alone, FOR UPDATE: nothing here posts, so no period lock
 import { invoices, salesTx } from '@radcore/db/sales';
-import { AppError, type Ctx } from '@radcore/lib-platform';
-import { indiaDate } from '@radcore/lib-common';
+import { AppError, type Ctx, wrongStatus } from '@radcore/lib-platform';
+import { type In, indiaDate, type Out } from '@radcore/lib-common';
 import { eq } from 'drizzle-orm';
-import type { z } from 'zod';
 import type { cancelEInvoice, recordEInvoice } from '../contract.ts';
-import { invoiceOf, wrongStatus } from './invoices.ts';
+import { invoiceOf } from './invoices.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 /** The most a QR code holds at error level M (version 40, byte mode), which the print draws it at: more would fail every
  * reprint (the architect on #481). The IRP's signed QR fits. */
 const QR_MAX_BYTES = 2331;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 /** PUT /sales/invoices/:id/e-invoice: once, on a posted invoice. */
 export async function recordEInvoiceNow(ctx: Ctx, e: In<typeof recordEInvoice>): Promise<Out<typeof recordEInvoice>> {
   const inv = await invoiceOf(ctx, e.id, 'invoices:write', true);
-  if (inv.status !== 'posted') throw wrongStatus(inv.status, 'given an e-invoice');
+  if (inv.status !== 'posted') throw wrongStatus('invoice', inv.status, 'given an e-invoice');
   if (inv.irn !== null) throw new AppError('irn_recorded', 'This invoice’s e-invoice is already entered');
   if (Buffer.byteLength(e.qr, 'utf8') > QR_MAX_BYTES) {
     throw new AppError('qr_too_long', `A QR code holds at most ${String(QR_MAX_BYTES)} bytes: paste the IRP's signed QR text as it is`,

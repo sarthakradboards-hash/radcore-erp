@@ -6,13 +6,13 @@
 // which has gone is closed. Only cancelling (M3-10, RAD-114) changes a posted one.
 import { after, deliveries, deliveryLines, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { holdParty, holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
-import { dec, quantityString, roundMoney, roundQty, type Quantity } from '@radcore/lib-common';
+import { dec, type In, type Out, type Quantity, quantityString, roundMoney, roundQty } from '@radcore/lib-common';
 import {
-  AppError, decodeCursor, defineSeries, encodeCursor, listScope, momentKey, nextNumber, requestApproval, withdrawPending, type Ctx,
+  AppError, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, pageRows, requestApproval, rowOf, today,
+  withdrawPending, wrongStatus,
 } from '@radcore/lib-platform';
 import { checkPlace, checkQuantity, postStock } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import { z } from 'zod';
 import type {
   createDelivery, deleteDelivery, getDelivery, listDeliveries, listToInvoice, postDelivery, requestDeliveryOverride, updateDelivery,
 } from '../contract.ts';
@@ -21,11 +21,9 @@ import { bookingsDelivered, linesDone, lockLiveBookings } from './booking-holds.
 import type { ApprovedThrough } from './checks.ts';
 import { checkDelivery, deliveryLinesOf, deliveryOverride, pricedLines } from './delivery-checks.ts';
 import { checkDate } from './document-rules.ts';
-import { labelled, numberedBatches, today } from './document-lines.ts';
-import { partyNames } from './party-names.ts';
+import { atPath, labelled, numberedBatches } from './document-lines.ts';
+import { datedPage, partyName, partyNames } from './party-names.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type LineIn = In<typeof createDelivery>['lines'][number];
 type Status = 'draft' | 'posted' | 'cancelled';
 
@@ -34,17 +32,12 @@ export const DELIVERY_SERIES = defineSeries('sales.delivery', 'DC', { digits: 5,
 
 const header = { id: deliveries.id, number: deliveries.number, orderId: deliveries.orderId, partyId: deliveries.partyId,
   locationId: deliveries.locationId, businessDate: deliveries.businessDate, status: deliveries.status, notes: deliveries.notes };
-// Newest first: by date, then the moment each was made, then id (e2e-2: same-day ones were in id order, so random).
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
 const q = (s: string) => quantityString().parse(s);
-const wrongStatus = (status: string) => new AppError('wrong_status', `This delivery is ${status}, so it can’t be changed`);
 
 /** The delivery, locked when it's to be written, within the principal's scope for `permission` (else not_found). */
 export async function deliveryOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
-  const sel = salesTx(ctx).select({ ...header, owner: deliveries.owner, createdBy: deliveries.createdBy,
-    overrideVersion: deliveries.overrideVersion, overrideAfter: deliveries.overrideAfter }).from(deliveries).where(eq(deliveries.id, id));
-  const [row] = forUpdate ? await sel.for('update') : await sel;
-  if (row === undefined) throw new AppError('not_found', 'There is no such delivery');
+  const row = await rowOf(salesTx(ctx).select({ ...header, owner: deliveries.owner, createdBy: deliveries.createdBy,
+    overrideVersion: deliveries.overrideVersion, overrideAfter: deliveries.overrideAfter }).from(deliveries).where(eq(deliveries.id, id)), forUpdate, 'There is no such delivery');
   // Its order's owner's, whoever made it (ADR-007 §1).
   ctx.see(permission, { owner: row.owner });
   return row;
@@ -79,9 +72,7 @@ async function checkedLines(ctx: Ctx, orderId: string, lines: readonly LineIn[])
     if (line === undefined) {
       throw new AppError('not_on_source', 'A line isn’t on this order', [{ path: ['lines', n, 'orderLineId'], code: 'not_on_source', message: 'Choose one of the order’s lines' }]);
     }
-    await checkQuantity(ctx, line.itemId, l.qty).catch((e: unknown) => {
-      throw e instanceof AppError ? new AppError(e.code, e.message, [{ path: ['lines', n, 'qty'], code: e.code, message: e.message }]) : e;
-    });
+    await checkQuantity(ctx, line.itemId, l.qty).catch(atPath(['lines', n, 'qty']));
     const total = (asked.get(line.id) ?? dec('0')).plus(dec(l.qty));
     asked.set(line.id, total);
     const left = dec(line.qty).minus(dec(gone.get(line.id) ?? '0'));
@@ -96,7 +87,7 @@ async function checkedLines(ctx: Ctx, orderId: string, lines: readonly LineIn[])
 
 /** GET /sales/deliveries (sales:read): newest first, a page at a time, the principal's own when that's their scope. */
 export async function listDeliveriesPage(ctx: Ctx, input: In<typeof listDeliveries>): Promise<Out<typeof listDeliveries>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(DATED_PAGE_KEY, input.after);
   const rows = await salesTx(ctx).select({ ...header, createdAt: deliveries.createdAt }).from(deliveries).where(and(
     input.filter.status === undefined ? undefined : eq(deliveries.status, input.filter.status),
     input.filter.partyId === undefined ? undefined : eq(deliveries.partyId, input.filter.partyId),
@@ -104,13 +95,8 @@ export async function listDeliveriesPage(ctx: Ctx, input: In<typeof listDeliveri
     listScope(ctx, 'sales:read', deliveries.owner),
     after([deliveries.businessDate, deliveries.createdAt, deliveries.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(deliveries.businessDate), desc(deliveries.createdAt), desc(deliveries.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const names = await partyNames(ctx, page.map((r) => r.partyId));
-  const last = page.at(-1);
-  return {
-    items: page.map((r) => ({ ...r, status: r.status as Status, partyName: names.get(r.partyId) ?? '' })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null,
-  };
+  const { items, next } = await datedPage(ctx, rows, input.limit);
+  return { items: items.map((r) => ({ ...r, status: r.status as Status })), next };
 }
 
 /** GET /sales/deliveries/:id (sales:read). */
@@ -120,9 +106,8 @@ export async function getDeliveryById(ctx: Ctx, { id }: In<typeof getDelivery>):
   const lines = await salesTx(ctx).select({ id: deliveryLines.id, lineNo: deliveryLines.lineNo, orderLineId: deliveryLines.orderLineId,
     itemId: deliveryLines.itemId, qty: deliveryLines.qty, picks: deliveryLines.picks, value: deliveryLines.value, taxable: deliveryLines.taxable,
     gst: deliveryLines.gst }).from(deliveryLines).where(eq(deliveryLines.deliveryId, id)).orderBy(asc(deliveryLines.lineNo));
-  const names = await partyNames(ctx, [d.partyId]);
   const left = await leftToInvoice(ctx, lines, d.status === 'posted');
-  return { ...d, status: d.status as Status, partyName: names.get(d.partyId) ?? '',
+  return { ...d, status: d.status as Status, partyName: await partyName(ctx, d.partyId),
     lines: await numberedBatches(ctx, (await labelled(ctx, lines)).map(({ picks, ...l }) => ({ ...l, ...picksOf(picks),
       qtyToInvoice: left.get(l.id) ?? '0' }))) };
 }
@@ -135,41 +120,42 @@ async function leftToInvoice(ctx: Ctx, lines: readonly { id: string; qty: string
   return new Map(lines.map((l) => [l.id, posted ? roundQty(dec(l.qty).minus(dec(gone.get(l.id)?.qty ?? '0')), 3) : roundQty(dec('0'), 3)]));
 }
 
-/** POST /sales/deliveries (deliveries:write): a draft against a confirmed order, from a place. */
-export async function addDelivery(ctx: Ctx, input: In<typeof createDelivery>): Promise<Out<typeof createDelivery>> {
+/** A draft written whole: a new one (`id` null), or one rewritten, its lines replaced and any override approved for the
+ * old one stale, to ask again. Answers its id. */
+async function drafted(ctx: Ctx, id: string | null, input: In<typeof createDelivery>): Promise<string> {
   const order = await orderFor(ctx, input.orderId);
   checkDate(input.businessDate, today(), { date: order.businessDate, what: 'order' });
   await checkPlace(ctx, input.locationId, { sellable: true });
   const lines = await checkedLines(ctx, order.id, input.lines);
   const tx = salesTx(ctx);
-  const [row] = await tx.insert(deliveries).values({ orderId: order.id, partyId: order.partyId, owner: order.owner, locationId: input.locationId,
-    businessDate: input.businessDate, notes: input.notes }).returning({ id: deliveries.id });
-  if (row === undefined) throw new Error('the insert returned no row');
-  await tx.insert(deliveryLines).values(lines.map((l) => ({ ...l, deliveryId: row.id })));
-  return row;
+  const head = { orderId: order.id, partyId: order.partyId, owner: order.owner, locationId: input.locationId, businessDate: input.businessDate,
+    notes: input.notes };
+  if (id !== null) {
+    await tx.update(deliveries).set({ ...head, overrideVersion: null, overrideAfter: null }).where(eq(deliveries.id, id));
+    await tx.delete(deliveryLines).where(eq(deliveryLines.deliveryId, id));
+  }
+  const deliveryId = id ?? (await insertOne(tx.insert(deliveries).values(head).returning({ id: deliveries.id }))).id;
+  await tx.insert(deliveryLines).values(lines.map((l) => ({ ...l, deliveryId })));
+  return deliveryId;
 }
 
-/** PUT /sales/deliveries/:id (deliveries:write): a draft, rewritten whole. Any override approved for the old one is
- * stale, and asked for again. */
+/** POST /sales/deliveries (deliveries:write): a draft against a confirmed order, from a place. */
+export async function addDelivery(ctx: Ctx, input: In<typeof createDelivery>): Promise<Out<typeof createDelivery>> {
+  return { id: await drafted(ctx, null, input) };
+}
+
+/** PUT /sales/deliveries/:id (deliveries:write): a draft, rewritten whole. */
 export async function changeDelivery(ctx: Ctx, { id, ...input }: In<typeof updateDelivery>): Promise<Out<typeof updateDelivery>> {
   const now = await deliveryOf(ctx, id, 'deliveries:write', true);
-  if (now.status !== 'draft') throw wrongStatus(now.status);
-  const order = await orderFor(ctx, input.orderId);
-  checkDate(input.businessDate, today(), { date: order.businessDate, what: 'order' });
-  await checkPlace(ctx, input.locationId, { sellable: true });
-  const lines = await checkedLines(ctx, order.id, input.lines);
-  const tx = salesTx(ctx);
-  await tx.update(deliveries).set({ orderId: order.id, partyId: order.partyId, owner: order.owner, locationId: input.locationId, businessDate: input.businessDate,
-    notes: input.notes, overrideVersion: null, overrideAfter: null }).where(eq(deliveries.id, id));
-  await tx.delete(deliveryLines).where(eq(deliveryLines.deliveryId, id));
-  await tx.insert(deliveryLines).values(lines.map((l) => ({ ...l, deliveryId: id })));
+  if (now.status !== 'draft') throw wrongStatus('delivery', now.status);
+  await drafted(ctx, id, input);
   return {};
 }
 
 /** DELETE /sales/deliveries/:id (deliveries:write): a draft only; it never had a number. */
 export async function dropDelivery(ctx: Ctx, { id }: In<typeof deleteDelivery>): Promise<Out<typeof deleteDelivery>> {
   const now = await deliveryOf(ctx, id, 'deliveries:write', true);
-  if (now.status !== 'draft') throw wrongStatus(now.status);
+  if (now.status !== 'draft') throw wrongStatus('delivery', now.status);
   // A pending override request goes with it, superseded (the architect on RAD-114).
   await withdrawPending(ctx, deliveryOverride, id);
   await salesTx(ctx).delete(deliveries).where(eq(deliveries.id, id));
@@ -180,7 +166,7 @@ export async function dropDelivery(ctx: Ctx, { id }: In<typeof deleteDelivery>):
  * credit issues. */
 export async function askDeliveryOverride(ctx: Ctx, { id }: In<typeof requestDeliveryOverride>): Promise<Out<typeof requestDeliveryOverride>> {
   const now = await deliveryOf(ctx, id, 'deliveries:write', true);
-  if (now.status !== 'draft') throw wrongStatus(now.status);
+  if (now.status !== 'draft') throw wrongStatus('delivery', now.status);
   return requestApproval(ctx, deliveryOverride, id);
 }
 
@@ -205,7 +191,7 @@ async function postDeliveryFor(ctx: Ctx, id: string, through?: ApprovedThrough):
   const held = (await deliveryOf(ctx, id, 'deliveries:write')).businessDate;
   await holdPeriod(ctx, held);
   const d = await deliveryOf(ctx, id, 'deliveries:write', true);
-  if (d.status !== 'draft') throw new AppError('wrong_status', `This delivery is ${d.status}, so it can’t be posted`);
+  if (d.status !== 'draft') throw wrongStatus('delivery', d.status, 'posted');
   if (d.businessDate !== held) throw new AppError('version_changed', 'This delivery changed while it was being posted: post it again');
   const order = await orderFor(ctx, d.orderId, true);
   checkDate(d.businessDate, today(), { date: order.businessDate, what: 'order' });
@@ -251,7 +237,7 @@ async function postDeliveryFor(ctx: Ctx, id: string, through?: ApprovedThrough):
  * shortcut: a page skips a delivery with nothing left, so it may hold fewer than its limit; a filter on what's left
  * joins the query if pages grow sparse. */
 export async function listToInvoicePage(ctx: Ctx, input: In<typeof listToInvoice>): Promise<Out<typeof listToInvoice>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(DATED_PAGE_KEY, input.after);
   const rows = await salesTx(ctx).select({ id: deliveries.id, number: deliveries.number, partyId: deliveries.partyId,
     businessDate: deliveries.businessDate }).from(deliveries).where(and(
     eq(deliveries.status, 'posted'),
@@ -259,7 +245,7 @@ export async function listToInvoicePage(ctx: Ctx, input: In<typeof listToInvoice
     listScope(ctx, 'sales:read', deliveries.owner),
     after([deliveries.businessDate, deliveries.id], key && [key.date, key.id], 'asc'),
   )).orderBy(asc(deliveries.businessDate), asc(deliveries.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+  const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.businessDate, id: r.id }));
   const lines = page.length === 0 ? [] : await salesTx(ctx).select({ id: deliveryLines.id, deliveryId: deliveryLines.deliveryId,
     lineNo: deliveryLines.lineNo, itemId: deliveryLines.itemId, qty: deliveryLines.qty, taxable: deliveryLines.taxable,
     gst: deliveryLines.gst, picks: deliveryLines.picks }).from(deliveryLines)
@@ -275,13 +261,12 @@ export async function listToInvoicePage(ctx: Ctx, input: In<typeof listToInvoice
   // Each line still to invoice, by quantity, with its item (auditor-3 on #285).
   const qtyLeft = await leftToInvoice(ctx, lines, true, back);
   const open = (await labelled(ctx, lines)).filter((l) => dec(qtyLeft.get(l.id) ?? '0').gt(0));
-  const last = page.at(-1);
   return {
     items: page.filter((r) => (left.get(r.id) ?? dec('0')).gt(0))
       .map((r) => ({ ...r, number: r.number ?? '', partyName: names.get(r.partyId) ?? '', toInvoice: roundMoney(left.get(r.id) ?? dec('0')),
         lines: open.filter((l) => l.deliveryId === r.id).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku, name: l.name,
           qtyToInvoice: qtyLeft.get(l.id) ?? '0' })) })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, id: last.id }) : null,
+    next,
   };
 }
 
