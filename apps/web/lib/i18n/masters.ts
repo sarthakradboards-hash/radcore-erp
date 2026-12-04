@@ -1,6 +1,7 @@
 // The masters screens' text (RAD-99): company, locations, items, GST rates and parties, under admin.*, merged into the
 // English catalogue in index.ts. Kept apart from admin.ts so each file stays within the line limit.
 export const masters = {
+  'admin.nav.masters': 'Masters',
   'admin.company.title': 'Company',
   'admin.company.intro': 'What every invoice prints about the seller. There is one company.',
   'admin.company.unset': 'The company isn’t set up yet. Nothing can be invoiced until it is.',

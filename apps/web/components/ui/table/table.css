@@ -4,10 +4,13 @@
 .report-export { display: grid; gap: var(--space-2); justify-items: start; margin-block: var(--space-3); }
 /* Positioned, so a visually hidden label inside (Pii's "Hidden") stays within the scroller and can't widen the page
    (e2e on #237, WCAG 1.4.10). */
-.kit-table-scroll { overflow-x: auto; position: relative; }
+.kit-table-scroll { overflow-x: auto; position: relative; padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg);
+  background-color: var(--surface-raised); box-shadow: 0 2px 12px color-mix(in srgb, var(--shadow) 7%, transparent); }
 .kit-table-scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .kit-table table { inline-size: 100%; border-collapse: collapse; }
-.kit-table caption { text-align: start; font-weight: 600; padding-block-end: var(--space-2); }
+.kit-table caption { text-align: start; font-weight: 700; padding-block: var(--space-2); }
+.kit-table th { color: var(--text-muted); font-size: var(--text-sm); font-weight: 600; }
+.kit-table tbody tr:last-child > * { border-block-end: 0; }
 .kit-table th, .kit-table td {
   block-size: var(--row-h);
   padding: var(--space-1) var(--space-2);
