@@ -3,10 +3,10 @@
 // posted up to that moment, so a sale after the counting is neither missed nor counted twice; the difference posts,
 // and only once someone other than its counter approves (stock:approve). A count is its counter's (created_by).
 import { after, batches, stockCountLines, stockCounts, stockMovementBatches, stockMovements, stockTx, units } from '@radcore/db/stock';
-import { holdPeriod, lockPeriod, reverseEntriesOf } from '@radcore/lib-accounts';
+import { holdPeriod, lockPeriod } from '@radcore/lib-accounts';
 import { dec, quantityString, roundQty } from '@radcore/lib-common';
 import {
-  AppError, awaitingApproval, decodeCursor, defineSeries, encodeCursor, listScope, momentKey, nextNumber, principalId, requestApproval,
+  AppError, awaitingApproval, decodeCursor, defineSeries, encodeCursor, listScope, momentKey, nextNumber, requestApproval,
   withdrawPending, type ApprovalSpec, type Ctx,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray, isNull, lte } from 'drizzle-orm';
@@ -14,11 +14,10 @@ import { z } from 'zod';
 import type {
   cancelStockCount, createStockCount, deleteStockCount, getStockCount, listStockCounts, requestStockCountApproval, updateStockCount,
 } from '../contract.ts';
-import { reverseStock } from '../engine/stock.ts';
 import { serialKey } from '../engine/units.ts';
 import { batchNumbers, itemLabels } from './items.ts';
-import { checkLines, placeNames, placeOf } from './moves-lines.ts';
-import { postDifferences } from './moves-post.ts';
+import { checkLines, placeNames, placeOf, skuName } from './moves-lines.ts';
+import { notBefore, postDifferences, undoMoves } from './moves-post.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -228,9 +227,7 @@ export const countApprovalSpec: ApprovalSpec<CountVersion> = {
   kind: 'stock-count',
   table: 'stock_counts',
   parts: ['stock_count_lines'],
-  async lockFirst(ctx) {
-    await lockPeriod(ctx);
-  },
+  lockFirst: async (ctx) => { await lockPeriod(ctx); },
   async version(ctx, id, { forUpdate }) {
     const sel = stockTx(ctx).select().from(stockCounts).where(eq(stockCounts.id, id));
     const [c] = forUpdate ? await sel.for('update') : await sel;
@@ -240,12 +237,9 @@ export const countApprovalSpec: ApprovalSpec<CountVersion> = {
       lines: worked.map((w) => ({ itemId: w.row.itemId, batchId: w.row.batchId, found: w.row.found, serials: w.line.serials, book: w.book,
         difference: w.difference })) };
   },
-  async approved(ctx, id) {
-    await postCount(ctx, id);
-  },
-  async rejected() {
-    // A refused count stays a draft, for its counter to change or throw away.
-  },
+  approved: postCount,
+  // A refused count stays a draft, for its counter to change or throw away.
+  rejected: async () => {},
 };
 
 /** POST /stock/counts/:id/approval (stock:count): its serials judged again, then sent to someone else. */
@@ -263,19 +257,10 @@ export async function cancelCountNow(ctx: Ctx, { id, businessDate, reason }: In<
   await holdPeriod(ctx, businessDate);
   const c = await countOf(ctx, id, 'stock:approve', true);
   if (c.status !== 'posted') throw wrongStatus(c.status, 'cancelled');
-  if (businessDate < c.businessDate) {
-    throw new AppError('date_before_source', 'A cancellation is dated on or after what it cancels',
-      [{ path: ['businessDate'], code: 'date_before_source', message: `The count is dated ${c.businessDate}` }]);
-  }
-  await reverseStock(ctx, { sourceTable: 'stock_counts', sourceId: id, businessDate }).catch((e: unknown) => {
-    if (e instanceof AppError && ['units_mismatch', 'unit_held', 'not_reversible'].includes(e.code)) {
-      throw new AppError('goods_moved_on', 'Goods this count posted have moved on since, so it can’t be undone: adjust them instead');
-    }
-    throw e;
-  });
-  const [own] = c.postedEntryId === null ? [] : await reverseEntriesOf(ctx, { source: { table: 'stock_counts', id }, businessDate, reason });
-  await stockTx(ctx).update(stockCounts).set({ status: 'cancelled', cancelledAt: new Date(), cancelledBy: principalId(ctx.principal),
-    cancelReason: reason, cancelEntryId: own?.id ?? null }).where(eq(stockCounts.id, id));
+  notBefore(businessDate, c.businessDate, 'count');
+  const undone = await undoMoves(ctx, { table: 'stock_counts', id, businessDate, reason, postedEntryId: c.postedEntryId },
+    ['units_mismatch', 'unit_held', 'not_reversible'], 'Goods this count posted have moved on since, so it can’t be undone: adjust them instead');
+  await stockTx(ctx).update(stockCounts).set(undone).where(eq(stockCounts.id, id));
   return {};
 }
 
@@ -308,7 +293,6 @@ export async function getCountById(ctx: Ctx, { id }: In<typeof getStockCount>): 
   const pending = c.status === 'draft' && (await awaitingApproval(ctx, countApprovalSpec, [id])).has(id);
   return { id: c.id, number: c.number, locationId: c.locationId, locationName: names.get(c.locationId) ?? '', countedAt: new Date(c.countedAt).toISOString(),
     businessDate: c.businessDate, status: c.status as Status, reason: c.reason, approval: c.status === 'draft' ? (pending ? 'pending' : 'none') : 'approved',
-    lines: worked.map((w) => ({ id: w.row.id, lineNo: w.row.lineNo, itemId: w.row.itemId, sku: labels.get(w.row.itemId)?.sku ?? '',
-      name: labels.get(w.row.itemId)?.name ?? '', batchId: w.row.batchId, batchNo: w.row.batchId === null ? null : batchNos.get(w.row.batchId) ?? null,
+    lines: worked.map((w) => ({ id: w.row.id, lineNo: w.row.lineNo, itemId: w.row.itemId, ...skuName(labels, w.row.itemId), batchId: w.row.batchId, batchNo: w.row.batchId === null ? null : batchNos.get(w.row.batchId) ?? null,
       found: quantityString().parse(w.row.found), book: w.book, difference: w.difference, serials: w.line.serials, value: w.row.value })) };
 }

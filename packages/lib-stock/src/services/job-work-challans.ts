@@ -3,19 +3,20 @@
 // `sent_to_job_work`. Its entry moves Stock in Hand from our place to the job worker's, item by item (F16). Undone by
 // its mirror while no receipt answers it. A challan is its maker's (created_by) for record scope.
 import { after, jobWorkChallanLines, jobWorkChallans, jobWorkChallanStates, locations, stockTx, units } from '@radcore/db/stock';
-import { getPartyById, holdPeriod, partyNames, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
+import { getPartyById, holdPeriod, partyNames } from '@radcore/lib-accounts';
 import { addDays, dec, indiaDate, quantityString, roundMoney, roundQty } from '@radcore/lib-common';
 import {
-  AppError, decodeCursor, defineSeries, defineSetting, encodeCursor, listScope, momentKey, nextNumber, principalId, type Ctx,
+  AppError, decodeCursor, defineSeries, defineSetting, encodeCursor, listScope, momentKey, nextNumber, type Ctx,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import type { cancelJobWorkChallan, createJobWorkChallan, getJobWorkChallan, listJobWorkChallans } from '../contract.ts';
-import { postStock, reverseStock, type PostedMovement } from '../engine/stock.ts';
+import { postStock } from '../engine/stock.ts';
 import { serialKey } from '../engine/units.ts';
 import { batchNumbers, itemLabels } from './items.ts';
 import { accountedFor, answered } from './job-work-accounted.ts';
-import { checkLines, placeNames, placeOf, picksOf } from './moves-lines.ts';
+import { batchIdsOf, checkLines, placeNames, placeOf, picksOf, shownBatches, skuName } from './moves-lines.ts';
+import { moveEntry, notBefore, undoMoves } from './moves-post.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -63,14 +64,6 @@ async function jobWorkerPlace(ctx: Ctx, partyId: string): Promise<string> {
   return place.id;
 }
 
-/** The entry (F16): Dr Stock in Hand at the job worker's place, Cr at ours, by item; none when nothing has value. */
-async function entryOf(ctx: Ctx, id: string, businessDate: string, moved: readonly PostedMovement[]): Promise<string | null> {
-  const lines: JournalLine[] = moved.filter((m) => dec(m.value).gt(0)).map((m) => ({ account: { system: 'stock' }, itemId: m.itemId,
-    locationId: m.locationId, ...(m.direction === 'in' ? { debit: m.value } : { credit: m.value }) }));
-  if (lines.length === 0) return null;
-  return (await postEntry(ctx, { kind: 'job_work', businessDate, source: { table: SOURCE, id }, lines })).id;
-}
-
 /**
  * POST /stock/job-work/challans (job_work:write): posted at once (F16). Not from a job worker's place (`use_job_work`)
  * nor from rejects (`needs_qc`: a reject is re-inspected or returned to its supplier first, the architect on RAD-141).
@@ -102,7 +95,8 @@ export async function addChallan(ctx: Ctx, input: In<typeof createJobWorkChallan
   // Each line moves out of ours, then into the job worker's, in the lines' order (the engine's).
   const outs = moved.filter((m) => m.direction === 'out');
   for (const [n, l] of lines.entries()) await tx.update(jobWorkChallanLines).set({ value: outs[n]?.value ?? roundMoney('0') }).where(eq(jobWorkChallanLines.id, l.id));
-  const entry = await entryOf(ctx, row.id, input.businessDate, moved);
+  // The entry (F16): Dr Stock in Hand at the job worker's place, Cr at ours, by item.
+  const entry = await moveEntry(ctx, 'job_work', SOURCE, row.id, input.businessDate, moved);
   const number = await nextNumber(ctx, JOB_WORK_CHALLAN_SERIES, input.businessDate);
   await tx.update(jobWorkChallans).set({ status: 'posted', number, postedEntryId: entry }).where(eq(jobWorkChallans.id, row.id));
   await tx.insert(jobWorkChallanStates).values({ challanId: row.id });
@@ -114,23 +108,11 @@ export async function cancelChallanNow(ctx: Ctx, { id, businessDate, reason }: I
   await holdPeriod(ctx, businessDate);
   const c = await challanOf(ctx, id, 'job_work:write', true);
   if (c.status !== 'posted') throw wrongStatus(c.status, 'cancelled');
-  if (businessDate < c.businessDate) {
-    throw new AppError('date_before_source', 'A cancellation is dated on or after what it cancels',
-      [{ path: ['businessDate'], code: 'date_before_source', message: `The challan is dated ${c.businessDate}` }]);
-  }
-  const tx = stockTx(ctx);
-  if (await answered(ctx, id)) {
-    throw new AppError('challan_answered', 'A receipt answers this challan: cancel the receipt first');
-  }
-  await reverseStock(ctx, { sourceTable: SOURCE, sourceId: id, businessDate }).catch((e: unknown) => {
-    if (e instanceof AppError && ['units_mismatch', 'unit_held', 'not_reversible'].includes(e.code)) {
-      throw new AppError('goods_moved_on', 'A unit on this challan has moved on since, so it can’t be undone');
-    }
-    throw e;
-  });
-  const [own] = c.postedEntryId === null ? [] : await reverseEntriesOf(ctx, { source: { table: SOURCE, id }, businessDate, reason });
-  await tx.update(jobWorkChallans).set({ status: 'cancelled', cancelledAt: new Date(), cancelledBy: principalId(ctx.principal),
-    cancelReason: reason, cancelEntryId: own?.id ?? null }).where(eq(jobWorkChallans.id, id));
+  notBefore(businessDate, c.businessDate, 'challan');
+  if (await answered(ctx, id)) throw new AppError('challan_answered', 'A receipt answers this challan: cancel the receipt first');
+  const undone = await undoMoves(ctx, { table: SOURCE, id, businessDate, reason, postedEntryId: c.postedEntryId },
+    ['units_mismatch', 'unit_held', 'not_reversible'], 'A unit on this challan has moved on since, so it can’t be undone');
+  await stockTx(ctx).update(jobWorkChallans).set(undone).where(eq(jobWorkChallans.id, id));
   return {};
 }
 
@@ -177,7 +159,7 @@ export async function getChallanById(ctx: Ctx, { id }: In<typeof getJobWorkChall
   const lines = await stockTx(ctx).select().from(jobWorkChallanLines).where(eq(jobWorkChallanLines.challanId, id)).orderBy(asc(jobWorkChallanLines.lineNo));
   const [labels, places, parties, done] = [await itemLabels(ctx, lines.map((l) => l.itemId)), await placeNames(ctx, [c.fromId]),
     await partyNames(ctx, [c.partyId]), await accountedFor(ctx, lines.map((l) => l.id))];
-  const batchNos = await batchNumbers(ctx, lines.flatMap((l) => picksOf<string>(l.picks).batches.flatMap((b) => (b.batchId === null ? [] : [b.batchId]))));
+  const batchNos = await batchNumbers(ctx, lines.flatMap((l) => batchIdsOf(picksOf<string>(l.picks).batches)));
   const out = await stillOut(ctx, c.toId, lines.flatMap((l) => picksOf<string>(l.picks).serials.map((serialNo) => ({ itemId: l.itemId, serialNo }))));
   return {
     id: c.id, number: c.number, fromId: c.fromId, fromName: places.get(c.fromId) ?? '', partyId: c.partyId, partyName: parties.get(c.partyId) ?? '',
@@ -185,10 +167,10 @@ export async function getChallanById(ctx: Ctx, { id }: In<typeof getJobWorkChall
     lines: lines.map((l) => {
       const picks = picksOf<string>(l.picks);
       const d = done.get(l.id) ?? { used: roundQty('0', 3), back: roundQty('0', 3), lost: roundQty('0', 3) };
-      return { id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: labels.get(l.itemId)?.sku ?? '', name: labels.get(l.itemId)?.name ?? '',
+      return { id: l.id, lineNo: l.lineNo, itemId: l.itemId, ...skuName(labels, l.itemId),
         qty: quantityString().parse(l.qty), serials: picks.serials, value: l.value,
         serialsOut: picks.serials.filter((s) => out.has(`${l.itemId} ${serialKey(s)}`)),
-        batches: picks.batches.map((b) => ({ batchId: b.batchId, batchNo: b.batchId === null ? null : batchNos.get(b.batchId) ?? null, qty: b.qty })),
+        batches: shownBatches(picks.batches, batchNos),
         used: d.used, back: d.back, lost: d.lost,
         left: roundQty(dec(l.qty).minus(d.used).minus(d.back).minus(d.lost), 3) };
     }),
