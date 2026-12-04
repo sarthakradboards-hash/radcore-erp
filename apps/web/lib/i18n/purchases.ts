@@ -1,7 +1,6 @@
 // The purchasing screens' text (RAD-143): purchase orders and their approval queue. Every key starts with "purchases.".
 // The amounts and print buttons reuse the sales screens' words (sales.amounts.*, sales.print.*), which read the same.
 export const purchases = {
-  'purchases.nav': 'Purchases',
   'purchases.nav.orders': 'Purchase orders',
   'purchases.nav.approvals': 'Approvals',
   'purchases.nav.limits': 'PO limits',

@@ -1,6 +1,7 @@
 'use client';
-// The frame every signed-in screen lives in (M1-40): a skip link, a left sidebar with the menu built from the person's
-// permissions (RC-151, RAD-176), a sticky top bar with the bell and who is signed in with Sign out (RAD-55), and the
+// The frame every signed-in screen lives in (M1-40): a skip link, a left sidebar with Home and the pages of the module
+// the screen is in, as the person's permissions allow (RC-151; RAD-176: Home's tiles move between modules), a sticky
+// top bar with the bell and who is signed in with Sign out (RAD-55), and the
 // screen itself as <main>.
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -9,7 +10,7 @@ import { t, type MessageKey } from '../../lib/i18n/index.ts';
 import { SignOutButton } from '../auth/sign-out.tsx';
 import { Menu } from '../ui/dialog/menu.tsx';
 import { Bell } from './bell.tsx';
-import { isCurrent, menuFor, NAV } from './nav.ts';
+import { areaOf, currentHref, menuFor, pagesFor } from './nav.ts';
 import { useMe } from './session-provider.tsx';
 
 /** One line icon per menu entry, drawn on a 24-unit grid in the text colour; an entry with none shows its name alone. */
@@ -43,11 +44,16 @@ const initials = (name: string): string =>
 export function Shell({ children }: { children: ReactNode }) {
   const me = useMe();
   const path = usePathname();
-  const entries = menuFor(NAV, me.permissions);
+  const area = areaOf(path);
+  // Off Home and off every module the person may use (/account/sessions), the sidebar holds Home alone.
+  const mod = area !== undefined && area.label !== 'nav.home' && menuFor([area], me.permissions).length > 0 ? area : undefined;
+  const pages = mod === undefined ? [] : pagesFor(mod, me.permissions);
+  const current = path === '/' ? '/' : currentHref(pages.map((p) => p.href), path);
+  const links = [{ href: '/', label: 'nav.home' as const }, ...pages].map((p) => ({ ...p, current: p.href === current }));
   return (
     <div className="shell">
       <a className="skip-link" href="#main">{t('shell.skip')}</a>
-      {/* The menu lives in the left sidebar (RAD-176). The same entries twice: the sidebar's list, and at phone width one
+      {/* The menu lives in the left sidebar (RAD-176). The same links twice: the sidebar's list, and at phone width one
           Menu button in its place, so every entry is a tap away (e2e on #232). CSS shows one; the other is display: none,
           so it isn't announced. */}
       <div className="shell-side">
@@ -58,17 +64,18 @@ export function Shell({ children }: { children: ReactNode }) {
         </Link>
         <nav aria-label={t('shell.menu')}>
           <ul className="shell-menu-list">
-            {entries.map((item) => (
-              <li key={item.href}>
-                <Link href={item.href} aria-current={isCurrent(item, path) ? 'page' : undefined}>
-                  <NavIcon label={item.label} />{t(item.label)}
+            {links.map((link, i) => (
+              <li key={link.href}>
+                {i === 1 ? <p className="shell-module"><NavIcon label={mod!.label} />{t(mod!.label)}</p> : null}
+                <Link href={link.href} aria-current={link.current ? 'page' : undefined}>
+                  <NavIcon label={link.label} />{t(link.label)}
                 </Link>
               </li>
             ))}
           </ul>
           <div className="shell-menu-button">
             <Menu label={t('shell.menuButton')}
-              items={entries.map((item) => ({ label: t(item.label), href: item.href, current: isCurrent(item, path) }))} />
+              items={links.map((link) => ({ label: t(link.label), href: link.href, current: link.current }))} />
           </div>
         </nav>
       </div>

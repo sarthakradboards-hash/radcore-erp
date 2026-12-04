@@ -149,6 +149,16 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect(waiting.items).toEqual([]);
   });
 
+  // RAD-178: page 2 of the to-invoice list takes page 1's cursor, with no delivery twice and none missed.
+  it('pages the deliveries left to invoice with no overlap or gap', async () => {
+    const at = await setup({ stock: '3', rate: '30', ordered: '3' });
+    const ids = [(await deliver(at, '1')).id, (await deliver(at, '1')).id, (await deliver(at, '1')).id];
+    const one = await run((ctx) => listToInvoicePage(ctx, { limit: 2, filter: { partyId: at.partyId } }));
+    const two = await run((ctx) => listToInvoicePage(ctx, { limit: 2, after: one.next ?? '', filter: { partyId: at.partyId } }));
+    expect([one.items.length, two.items.length, two.next]).toEqual([2, 1, null]);
+    expect([...one.items, ...two.items].map((d) => d.id).sort()).toEqual(ids.sort());
+  });
+
   // RC-111 (ADR-007 §4): a delivery is dated neither after today nor before its order.
   it('dates a delivery no earlier than its order and no later than today', async () => {
     const at = await setup({ stock: '1', rate: '30', ordered: '1' });
