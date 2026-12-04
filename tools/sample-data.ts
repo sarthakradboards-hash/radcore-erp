@@ -74,6 +74,11 @@ async function seed(app: pg.Pool, owner: pg.Pool, password: string): Promise<See
       c.release();
     }
   };
+  // Every run (each test-copy redeploy) clears the sample people's authenticators, so they enrol afresh at next sign-in.
+  await asOwner(`with u as (select id from radcore.users where email like $1),
+    f as (delete from radcore.second_factors where user_id in (select id from u)),
+    r as (delete from radcore.recovery_codes where user_id in (select id from u))
+    delete from radcore.pending_sign_ins where user_id in (select id from u)`, [`%@${SAMPLE_DOMAIN}`]);
   if ((await asOwner('select 1 from radcore.settings where key = $1', [SAMPLE_MARKER])).length > 0) return 'already';
   // Never over a database with business in it: sample data goes only into an empty copy.
   const [{ n } = { n: 0 }] = await asOwner<{ n: number }>('select (select count(*) from radcore.parties where system_key is null) + (select count(*) from radcore.journal_entries) n');

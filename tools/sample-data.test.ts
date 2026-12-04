@@ -44,6 +44,13 @@ describe.skipIf(!adminUrl)('the sample data', { timeout: 180_000 }, () => {
       await count('select count(*) n from radcore.payments'),
       await count(`select count(*) n from radcore.settings where key = '${SAMPLE_MARKER}'`),
     ]).toEqual([3, 2, 2, 4, 1]);
+    // An authenticator enrolled since: the next run (a redeploy) clears it, though it seeds nothing.
+    await own.su?.query(`begin; select set_config('app.principal', 'test', true);
+      insert into radcore.second_factors (user_id, secret, secret_key_id, confirmed_at)
+        select id, 'x', 'k', now() from radcore.users where email = 'owner@${SAMPLE_DOMAIN}'; commit`);
+    const factors = "select count(*) n from radcore.second_factors f join radcore.users u on u.id = f.user_id where u.email like '%@sample.radcore.test'";
+    expect(await count(factors)).toBe(1);
     expect(await seedSampleData(urls)).toBe('already');
+    expect(await count(factors)).toBe(0);
   });
 });
