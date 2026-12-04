@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
 
-const CODES = ['name_taken', 'unknown_item', 'unknown_product_type', 'model_not_of_type'] as const;
+const CODES = ['name_taken', 'unknown_item', 'unknown_product_type', 'model_not_of_type', 'model_has_parts'] as const;
 export const WORKSHOP_MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CODES.map((c) => [c, t(`workshop.err.${c}`)]));
 
 export const inUse = (active: boolean) => t(active ? 'workshop.inUse.yes' : 'workshop.inUse.no');

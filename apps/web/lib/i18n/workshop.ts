@@ -2,7 +2,7 @@
 export const workshop = {
   'workshop.nav.setup': 'Workshop setup',
   'workshop.nav.parts': 'Spare parts',
-  'workshop.cannot': 'You can’t set up the workshop: that needs the jobs:setup permission.',
+  'workshop.cannot': 'You can’t set up the workshop: that needs the jobs:setup and items:read permissions.',
   'workshop.inUse': 'In use',
   'workshop.inUse.yes': 'In use',
   'workshop.inUse.no': 'Switched off',
@@ -25,8 +25,10 @@ export const workshop = {
   'workshop.types.edit': 'Edit product type',
   'workshop.types.empty': 'No product types yet.',
   'workshop.types.checklist': 'Checklist',
-  'workshop.types.checklist.hint': 'One item per line, up to 40 lines of 60 characters each. Leave empty for none yet.',
+  'workshop.types.checklist.hint': 'One item per line, 1 to 40 lines of up to 60 characters each. A new type may start with none.',
   'workshop.types.checklist.count': '{n} items',
+  'workshop.types.checklist.required': 'A checklist can’t be emptied here: keep at least one item',
+  'workshop.types.switchedOff': '{name} (switched off)',
   'workshop.types.checklist.tooMany': 'A checklist has at most 40 items',
   'workshop.types.checklist.tooLong': 'Each item is at most 60 characters',
   'workshop.models.title': 'Models',
@@ -61,5 +63,6 @@ export const workshop = {
   'workshop.err.name_taken': 'Another product type already has this name',
   'workshop.err.unknown_item': 'There is no such item',
   'workshop.err.unknown_product_type': 'There is no such product type',
+  'workshop.err.model_has_parts': 'Parts of another product type fit this model: take it off their fits first',
   'workshop.err.model_not_of_type': 'A part fits only models of its own product type',
 } as const;

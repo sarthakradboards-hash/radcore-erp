@@ -33,13 +33,12 @@ export const updateProductType = sessionContract('PUT', '/service/product-types/
 /** The type's checklist, rewritten whole: 1 to 40 lines of up to 60 characters, in order. */
 export const putChecklist = sessionContract('PUT', '/service/product-types/:id/checklist', 'jobs:setup', {
   input: z.object({ id: idString(), items: z.array(z.string().trim().min(1).max(60)).min(1).max(40) }), output: z.object({}),
-  errors: ['unknown_product_type'], dbErrors: { '23503:checklist_items_product_type_id_product_types_id_fk': noType },
 });
 
 /** An item made a model, or its product type and warranty changed. */
 export const putServiceModel = sessionContract('PUT', '/service/models/:itemId', 'jobs:setup', {
   input: z.object({ itemId: idString(), productTypeId: idString().nullable(), warrantyMonths: warrantyMonths() }), output: z.object({}),
-  errors: ['unknown_item', 'unknown_product_type'],
+  errors: ['unknown_item', 'unknown_product_type', 'model_has_parts'],
   dbErrors: { '23503:service_models_item_id_items_id_fk': noItem, '23503:service_models_product_type_id_product_types_id_fk': noType },
 });
 

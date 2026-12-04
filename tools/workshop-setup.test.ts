@@ -16,7 +16,7 @@ import { priceListFrom } from './price-list-fixture.ts';
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
-const SETUP: Principal = { kind: 'system', name: 'test-setup', permissions: ['jobs:setup', 'items:write', 'cost:read'] };
+const SETUP: Principal = { kind: 'system', name: 'test-setup', permissions: ['jobs:setup', 'items:write', 'cost:read', 'prices:read'] };
 const tag = () => randomBytes(4).toString('hex').toUpperCase();
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
@@ -78,6 +78,15 @@ describe.skipIf(!url || !superUrl)('workshop setup', { timeout: 30_000 }, () => 
       servicePartsOf({ ...ctx, settings: new Settings([{ key: 'sales.default_price_list', value: listId }]) }, { productTypeId: typeId }));
     expect(priced.parts).toEqual([expect.objectContaining({ itemId: part, warrantyMonths: 3, active: true, fits: [m1],
       price: '1250.500000' })]);
+    // Without prices:read the rate stays out of the setup read.
+    const hidden = await runInTransaction(db, WRITE, { ...SETUP, permissions: ['jobs:setup'] }, randomUUID(), (ctx) =>
+      servicePartsOf({ ...ctx, settings: new Settings([{ key: 'sales.default_price_list', value: listId }]) }, { productTypeId: typeId }));
+    expect(hidden.parts[0]?.price).toBeNull();
+    // m1 fits a part of this type: another type, or none, would break that, so it is refused; the same type is fine.
+    const { id: otherType } = await type();
+    expect(await refused(as((ctx) => setServiceModel(ctx, { itemId: m1, productTypeId: otherType, warrantyMonths: 12 })))).toBe('model_has_parts');
+    expect(await refused(as((ctx) => setServiceModel(ctx, { itemId: m1, productTypeId: null, warrantyMonths: 12 })))).toBe('model_has_parts');
+    await as((ctx) => setServiceModel(ctx, { itemId: m1, productTypeId: typeId, warrantyMonths: 18 }));
     // Fits rewritten: none now means every model of the type.
     await as((ctx) => setServicePart(ctx, { itemId: part, productTypeId: typeId, warrantyMonths: 3, active: false, fits: [] }));
     expect((await as((ctx) => servicePartsOf(ctx, { productTypeId: typeId }))).parts[0]).toMatchObject({ fits: [], active: false, price: null });

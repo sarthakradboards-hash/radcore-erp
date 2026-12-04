@@ -8,12 +8,12 @@ const terms = (key: string, label: string, description: string) =>
 const days = (key: string, label: string, description: string) =>
   defineSetting(key, z.number().int().min(1).max(60), 2, { label, description, input: { kind: 'integer' } });
 
-export const COMPANY_LINE = terms('service.company_line', 'Workshop line on job documents',
+const COMPANY_LINE = terms('service.company_line', 'Workshop line on job documents',
   'A line printed under the company name on the job receipt and estimate, such as the service centre’s address and hours.');
-export const RECEIPT_TERMS = terms('service.receipt_terms', 'Job receipt terms', 'The terms printed on the job receipt the customer gets when a device is taken in.');
-export const QUOTE_TERMS = terms('service.quote_terms', 'Estimate terms', 'The terms printed on a repair estimate.');
-export const DIAGNOSIS_DAYS = days('service.diagnosis_days', 'Days to diagnose', 'Working time from receiving a device to submitting its diagnosis.');
-export const REPAIR_DAYS = days('service.repair_days', 'Days to repair', 'Working time from the customer’s approval to the repair being done; time waiting for parts is added.');
+const RECEIPT_TERMS = terms('service.receipt_terms', 'Job receipt terms', 'The terms printed on the job receipt the customer gets when a device is taken in.');
+const QUOTE_TERMS = terms('service.quote_terms', 'Estimate terms', 'The terms printed on a repair estimate.');
+const DIAGNOSIS_DAYS = days('service.diagnosis_days', 'Days to diagnose', 'Working time from receiving a device to submitting its diagnosis.');
+const REPAIR_DAYS = days('service.repair_days', 'Days to repair', 'Working time from the customer’s approval to the repair being done; time waiting for parts is added.');
 
 /** This library's settings, for apps/api's catalogue (ADR-001 §8c). */
 export const settings: readonly SettingDef<unknown>[] = [COMPANY_LINE, RECEIPT_TERMS, QUOTE_TERMS, DIAGNOSIS_DAYS, REPAIR_DAYS];
