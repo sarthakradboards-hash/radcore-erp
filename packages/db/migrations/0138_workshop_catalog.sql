@@ -7,7 +7,7 @@ CREATE TABLE "radcore"."product_types" (
 	"name" text NOT NULL,
 	"active" boolean DEFAULT true NOT NULL,
 	"name_key" text GENERATED ALWAYS AS (lower(btrim(regexp_replace(name, '[[:space:]]+', ' ', 'g')))) STORED NOT NULL,
-	CONSTRAINT "ck_product_types_name" CHECK (char_length("radcore"."product_types"."name") <= 60)
+	CONSTRAINT "ck_product_types_name" CHECK (char_length("radcore"."product_types"."name") <= 80)
 );
 --> statement-breakpoint
 CREATE TABLE "radcore"."service_models" (
@@ -79,7 +79,7 @@ REVOKE DELETE, TRUNCATE ON radcore.service_parts FROM radcore_app;
 --> statement-breakpoint
 REVOKE TRUNCATE ON radcore.service_part_fits, radcore.checklist_items FROM radcore_app;
 --> statement-breakpoint
--- PLACEHOLDER until W1 (RAD-180) lands product_types, service_models and ADR-011 §5's keys.
+-- The setup tables W1's intake builds on, and jobs:setup (ADR-011 §5) for admin and the service head; W1 adds the other jobs:* keys.
 SELECT radcore.audit_attach('product_types', keep => array['name', 'active', 'name_key']);
 --> statement-breakpoint
 SELECT radcore.audit_attach('service_models', keep => array['product_type_id', 'warranty_months']);

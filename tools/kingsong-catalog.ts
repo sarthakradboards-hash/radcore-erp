@@ -1,6 +1,7 @@
 // The KingSong electric-unicycle models and spare parts the test copy's sample data loads (RAD-190, ADR-011 §11): part
 // names and the models each fits, from the supplier's parts list; no supplier prices. Each name ends with the models it
-// fits, in brackets ("Controller Kit (14D/14S)"). Prices are made up (samplePrice), clearly not the supplier's.
+// fits, in brackets ("Controller Kit (14D/14S)"). Prices are SAMPLE prices, made up here (samplePrice): the supplier's
+// stay out of this public repo, and the real ones are entered in the app.
 
 export const KINGSONG_MODELS = ['14D', '14M', '14S', '16S', 'S16 Pro', 'S22 Pro'] as const;
 
@@ -184,7 +185,7 @@ export const KINGSONG_PARTS: readonly string[] = [
 /** The models a part's name says it fits. */
 export const fitsOf = (name: string): string[] => /\(([^()]*)\)$/.exec(name)?.[1]?.split('/') ?? [];
 
-/** A made-up sample price by kind of part, in rupees: not the supplier's list. */
+/** A SAMPLE price by kind of part, in rupees, made up here: not the supplier's list. */
 export function samplePrice(name: string): string {
   const n = name.toLowerCase();
   if (n.includes('battery')) return '15000';

@@ -1,5 +1,5 @@
 {
-  "id": "3b8aebd6-6d0b-4481-8ecd-8afd3f551fea",
+  "id": "033f2c76-c715-4489-bd8a-cbe7677190bf",
   "prevId": "e6031538-bf9d-4ef7-a138-d88d885b5a06",
   "version": "7",
   "dialect": "postgresql",
@@ -26727,7 +26727,7 @@
       "checkConstraints": {
         "ck_product_types_name": {
           "name": "ck_product_types_name",
-          "value": "char_length(\"radcore\".\"product_types\".\"name\") <= 60"
+          "value": "char_length(\"radcore\".\"product_types\".\"name\") <= 80"
         }
       },
       "isRLSEnabled": false
