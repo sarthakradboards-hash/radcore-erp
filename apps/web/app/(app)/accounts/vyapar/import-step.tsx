@@ -108,9 +108,11 @@ function Problems({ problems }: { problems: readonly Problem[] }) {
 }
 
 /** `fileLabel` and `checkLabel` name the step's own controls, as the page holds more than one step. `children`: what the
- * step's file holds. `done`: what to say once it's imported, with where to see it. */
-export function ImportStep({ step, title, fileLabel, checkLabel, done, children }: {
+ * step's file holds. `done`: what to say once it's imported, with where to see it. `words`: for a step whose import doesn't
+ * post at once (opening stock waits for its approval), what the question and the finished run say instead. */
+export function ImportStep({ step, title, fileLabel, checkLabel, done, children, words }: {
   step: ImportContract; title: string; fileLabel: string; checkLabel: string; done: ReactNode; children: ReactNode;
+  words?: { ask: (name: string) => string; committed: string };
 }) {
   const headingId = useId();
   const runId = useId();
@@ -145,7 +147,8 @@ export function ImportStep({ step, title, fileLabel, checkLabel, done, children 
       {started === null ? null : (
         <section aria-labelledby={runId}>
           <h3 id={runId} ref={heading} tabIndex={-1}>{t(`books.vyapar.run.${started.commit ? 'commit' : 'check'}`, { name: started.name })}</h3>
-          <p role="status">{statusText(run ?? { status: 'queued', commit: started.commit, rows: null })}</p>
+          <p role="status">{run?.status === 'committed' && words !== undefined ? words.committed
+            : statusText(run ?? { status: 'queued', commit: started.commit, rows: null })}</p>
           {q.error === null || settled ? null : <p role="alert" className="kit-form-alert">{t('books.vyapar.unread')}</p>}
           {run === undefined || run.problems.length === 0 ? null : <Problems problems={run.problems} />}
           {rows === 0 ? null : (
@@ -155,7 +158,7 @@ export function ImportStep({ step, title, fileLabel, checkLabel, done, children 
           )}
           {run?.status !== 'committed' ? null : done}
           <ConfirmDialog open={asking} onOpenChange={setAsking} messages={IMPORT_MESSAGES} title={t('books.vyapar.import.title')}
-            body={t('books.vyapar.import.body', { name: started.name })} action={importLabel(rows)} done={t('books.vyapar.import.started')}
+            body={words === undefined ? t('books.vyapar.import.body', { name: started.name }) : words.ask(started.name)} action={importLabel(rows)} done={t('books.vyapar.import.started')}
             onConfirm={async () => {
               const { id } = await commit.submit({ fileId: started.fileId, commit: true });
               setStarted({ ...started, id, commit: true });
