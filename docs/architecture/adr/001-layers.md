@@ -843,7 +843,8 @@ send-message service calls `whatsapp.send()` from lib-integrations.
   and a `reason()`, under `settings:write`, only for a series declared `settable`. It takes the series'
   turn first and only moves the counter forward (`behind_last_number`).
 - `GET /number-series` (`settings:read`) shows each series' label, the prefix its counter holds this year (else the
-  one it would draw), next year's, and the next number.
+  one it would draw), next year's, and the next number. A non-yearly series ([ADR-011](011-service.md) §3) shows its one
+  prefix and its next number.
 
 ### 9. File size
 

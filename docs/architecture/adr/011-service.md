@@ -88,8 +88,8 @@ a conditional update on its status, so two moves can't both win.
   yearly format doesn't bind it. Series `service.job`, drawn when the job is received (desk intake or "Receive
   device"), last in its save (ADR-006 §1). A counter form has no number, so a discarded one leaves no gap.
 - **Setting the next number** (to carry on from ServiceFlow's last number): `PUT /number-series/:key/next`, with a
-  `reason()`, under `settings:write`. It takes the next number, and may only move the counter forward, past the last
-  number drawn (`behind_last_number`). It takes the series' turn first (`nextNumber`'s advisory lock), so it can't
+  `reason()`, under `settings:write`. It takes the next number, which must be past the last number drawn
+  (`behind_last_number`). It takes the series' turn first (`nextNumber`'s advisory lock), so it can't
   race a draw. Only a series declared `settable` takes it; `service.job` is the only one. Invoice and other GST
   series never are: a jump would break their consecutive numbering (Rule 46).
 - **What W1 adds to lib-platform's series engine,** which today keeps one counter per series and financial year,
@@ -101,13 +101,29 @@ a conditional update on its status, so two moves can't both win.
     slashes;
   - its prefix is the declared one and can't be changed: the prefix route refuses it (`series_not_yearly`), so the
     trigger's prefix-by-year lookup never applies;
-  - **the jump:** the counter's trigger still allows only the next number, and the app login can't move it. A
-    SECURITY DEFINER function (`radcore.set_series_next`, as the period lock's is, 0095) is the one way to move a
-    counter forward. It makes the row if no number has been drawn yet, refuses a number at or behind the next one, and
-    writes an audited `series_jumps` row (series, from, to, the reason) in the same transaction. Only the
-    `settable` check in lib-platform reaches it;
+  - **the jump is safe in the database itself,** not only behind lib-platform's `settable` check, since the app
+    login may execute the function (RAD-87: no code can skip a number):
+    - **which series:** a table `settable_series (series)`, written only by migrations (the app login has SELECT
+      only), holds the series that may jump; W1's migration adds `service.job`. `radcore.set_series_next(series,
+      next, reason)` refuses any series not in it, and works only on its `financial_year = 'all'` row, so it can never
+      move an invoice's or any yearly counter;
+    - **its turn and row:** it takes the series' turn itself (`pg_advisory_xact_lock(hashtextextended('numbering.' ||
+      series, 0))`, `nextNumber`'s key), then locks the counter row, so a direct call can't skip the turn;
+    - **forward only:** the next number must be past the last one drawn (`behind_last_number`). If no number has been
+      drawn yet, it makes the row;
+    - **how the trigger lets it through:** `number_counter_step` admits a jump (keeps the new `last` on an update, or
+      on an insert) only when `current_user` is `number_counters`' owner, the migration owner the function runs as,
+      and the row's year is `all`. The app login can't become that role. A `set_config` setting is never the test,
+      since any login can set one. Every other write still steps by one;
+    - **its record:** it writes a `series_jumps` row (series, from, to, the reason, who, when) in the same
+      transaction. That table is audited, and the app login has SELECT only on it, so only the function writes one;
+    - **grants as 0095's:** `SECURITY DEFINER`, `SET search_path = pg_catalog, radcore, pg_temp`, owned by the
+      migration owner, `REVOKE EXECUTE … FROM PUBLIC`, `GRANT EXECUTE … TO radcore_app`;
+  - **its words:** `series_full` for a non-yearly series says the series' numbers have run out, not this year's;
   - its tests: draws are `S001`, `S002` across a 31 March to 1 April boundary with no reset; a jump to 1044 makes the
-    next `S1044`; a jump backward and a jump on a yearly series are refused; a jump and a draw at once take turns.
+    next `S1044`; a jump backward is refused; a direct call for a yearly series (`sales.invoice`) or a series not in
+    `settable_series` is refused by the database; a direct UPDATE of the counter by the app login still steps by one;
+    a jump and a draw at once take turns.
 
 ### 4. Customers, devices and warranty
 
