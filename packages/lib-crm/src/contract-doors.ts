@@ -1,9 +1,7 @@
 // The outside doors into lead capture (M3-03, RAD-107; ADR-001 §8a), re-exported by contract.ts. One public form door,
 // with the captcha (RC-054: no second, captcha-less door), and one webhook per provider, each with its own proof.
-import { defineContract, emailString, phoneString } from '@radcore/lib-common';
+import { defineContract, emailString, phoneString, WRITE_TX } from '@radcore/lib-common';
 import { z } from 'zod';
-
-const write = { readOnly: false, isolation: 'read committed' } as const;
 
 /**
  * An enquiry from the public form (the website links to or frames RadCore's enquiry page, which posts here). The
@@ -12,7 +10,7 @@ const write = { readOnly: false, isolation: 'read committed' } as const;
  * The answer says nothing about any lead.
  */
 export const submitEnquiry = defineContract({
-  method: 'POST', path: '/public/enquiries', auth: 'public', rateLimit: 'enquiry', perm: null, tx: write,
+  method: 'POST', path: '/public/enquiries', auth: 'public', rateLimit: 'enquiry', perm: null, tx: WRITE_TX,
   input: z.object({
     phone: phoneString(),
     name: z.string().trim().min(1).max(120).optional(),
@@ -26,7 +24,7 @@ export const submitEnquiry = defineContract({
   output: z.object({}), errors: ['captcha_failed'],
 });
 
-const hook = (path: string) => defineContract({ method: 'POST', path, auth: 'webhook', perm: null, tx: write,
+const hook = (path: string) => defineContract({ method: 'POST', path, auth: 'webhook', perm: null, tx: WRITE_TX,
   input: z.unknown(), output: z.object({}) });
 
 /** Google Ads lead forms: proved by the form's `google_key`, its own secret (crm.google_lead_key). */
