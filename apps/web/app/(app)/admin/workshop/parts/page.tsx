@@ -41,7 +41,9 @@ function Photo({ itemId, name }: { itemId: string; name: string }) {
 }
 
 export default function SparePartsPage() {
-  const may = useMe().permissions.includes('jobs:setup');
+  // The item picker and the photo read items (items:read), so the page needs both keys.
+  const { permissions } = useMe();
+  const may = permissions.includes('jobs:setup') && permissions.includes('items:read');
   const setup = useApiQuery(getServiceSetup, {}, { enabled: may });
   const types = (setup.data?.types ?? []).filter((x) => x.active);
   const [picked, setPicked] = useState('');
