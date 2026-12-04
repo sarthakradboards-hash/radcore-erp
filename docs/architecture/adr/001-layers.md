@@ -78,8 +78,8 @@ lib-common's single `.` entry is already browser-safe.
 | lib-stock | items and units of measure, locations, units by serial, stock engine (in, out, transfer), reservations, transfers, counts, adjustments, job work |
 | lib-payroll | payroll runs, payslips, salary history, advances |
 | lib-purchasing | purchase orders, goods receipt and QC, purchase bills, supplier returns and debit notes, imports and landed cost |
-| lib-sales | price lists, credit and price checks, quotes, orders, deliveries, invoices, credit notes, quick bill, vehicle bookings and test rides, invoice and estimate links, printouts |
-| lib-service | job cards, warranty rules, fault codes, supplier warranty claims; the books check across modules (§7) |
+| lib-sales | price lists, credit and price checks, quotes, orders, deliveries, invoices, credit notes, quick bill, vehicle bookings and test rides, invoice links, printouts |
+| lib-service | job cards, warranty rules, estimates and their links, supplier warranty claims ([ADR-011](011-service.md)); the books check across modules (§7) |
 
 Each module keeps its own dashboard. A flow that writes into several modules lives in the lowest library that may
 depend on all of them, and calls their services. For example, the quick bill lives in lib-sales and calls
