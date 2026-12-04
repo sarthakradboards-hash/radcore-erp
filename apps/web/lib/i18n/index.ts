@@ -8,6 +8,7 @@ import { approvals } from './approvals.ts';
 import { collect } from './collect.ts';
 import { creditNotes } from './credit-notes.ts';
 import { crm } from './crm.ts';
+import { dashboard } from './dashboard.ts';
 import { deliveries } from './deliveries.ts';
 import { expenses } from './expenses.ts';
 import { expenseEntries } from './expense-entries.ts';
@@ -57,6 +58,7 @@ export const core = {
   'nav.stock': 'Stock',
   'nav.crm': 'CRM',
   'nav.purchases': 'Purchases',
+  'nav.dashboard': 'Dashboard',
   'nav.masters': 'Masters',
   'nav.gst': 'GST',
   'home.lede': 'Open a module. You see the ones your role can use.',
@@ -125,7 +127,7 @@ export const core = {
 
 // Spreading lets a later key silently replace an earlier one (TypeScript allows it), so index.test.ts checks that the
 // catalogues share no key: a clash once put the account page's words on the admin Sessions page.
-const en = { ...core, ...admin, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...stock, ...purchases, ...purchaseBills, ...kit } as const;
+const en = { ...core, ...admin, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard } as const;
 
 export type MessageKey = keyof typeof en;
 

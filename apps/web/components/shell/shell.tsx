@@ -15,6 +15,7 @@ import { useMe } from './session-provider.tsx';
 /** One line icon per menu entry, drawn on a 24-unit grid in the text colour; an entry with none shows its name alone. */
 const ICONS: Readonly<Partial<Record<MessageKey, string>>> = {
   'nav.home': 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  'nav.dashboard': 'M4 20V12 M10 20V5 M16 20v-8 M22 20H2',
   'nav.sales': 'M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6',
   'nav.crm': 'M12 8a3 3 0 1 1-6 0a3 3 0 1 1 6 0 M3 20c0-3 3-5 6-5s6 2 6 5 M16 4a3 3 0 0 1 0 6 M18 15c2 1 3 3 3 5',
   'nav.purchases': 'M3 6h11v10H3z M14 10h4l3 3v3h-7 M9 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0 M19 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0',

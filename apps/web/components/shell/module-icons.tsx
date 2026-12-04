@@ -51,6 +51,13 @@ const DRAWINGS: Readonly<Partial<Record<MessageKey, ReactNode>>> = {
       <rect x="19" y="33" width="10" height="3" rx="1.5" fill="#fff" />
     </>
   ),
+  'nav.dashboard': (
+    <>
+      <rect x="6" y="24" width="9" height="16" rx="3" fill={TEAL} />
+      <rect x="19" y="12" width="9" height="28" rx="3" fill={PURPLE} />
+      <rect x="32" y="18" width="9" height="22" rx="3" fill={ORANGE} />
+    </>
+  ),
   'nav.gst': (
     <>
       <rect x="6" y="6" width="26" height="34" rx="5" fill={TEAL} />

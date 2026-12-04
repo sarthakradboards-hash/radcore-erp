@@ -57,7 +57,7 @@ it('lists the GST returns and payments apart from Accounts (RAD-176)', () => {
     ['/accounts/gst/gstr1', 'gst:returns'], ['/accounts/gst/gstr3b', 'gst:returns'], ['/accounts/gst/filings', 'gst:returns'],
     ['/accounts/gst/filings/approvals', 'books:unlock'], ['/accounts/gst/payments', 'payments:read'],
   ]);
-  expect(menuFor(NAV, ['gst:returns']).map((e) => [e.label, e.href])).toEqual([['nav.home', '/'], ['nav.gst', '/accounts/gst/gstr1']]);
+  expect(menuFor(NAV, ['gst:returns']).map((e) => [e.label, e.href])).toEqual([['nav.home', '/'], ['nav.dashboard', '/dashboard'], ['nav.gst', '/accounts/gst/gstr1']]);
 });
 
 it('puts each screen in the area with the closest page: Masters and GST win inside /admin and /accounts', () => {
@@ -65,8 +65,8 @@ it('puts each screen in the area with the closest page: Masters and GST win insi
     '/accounts/gst/gstr3b', '/accounts/gst/filings/approvals', '/accounts/gst/payments', '/account/sessions', '/elsewhere']
     .map((p) => areaOf(p)?.label)).toEqual(['nav.home', 'nav.admin', 'nav.masters', 'nav.masters', 'nav.masters',
     'nav.accounts', 'nav.gst', 'nav.gst', 'nav.gst', undefined, undefined]);
-  // Every area with a sub-menu names it.
-  expect(NAV.filter((i) => i.section !== undefined || i.pages.length > 1).every((i) => i.menu !== undefined || ['nav.sales', 'nav.crm', 'nav.purchases', 'nav.stock'].includes(i.label))).toBe(true);
+  // Every area with a sub-menu names it. The dashboard's two pages are one link, offered on either key.
+  expect(NAV.filter((i) => i.section !== undefined || i.pages.length > 1).every((i) => i.menu !== undefined || ['nav.sales', 'nav.crm', 'nav.purchases', 'nav.stock', 'nav.dashboard'].includes(i.label))).toBe(true);
 });
 
 it('marks Admin current on any admin page, and Home only on /', () => {
@@ -142,4 +142,11 @@ it('offers the bank page only with both of its keys (e2e-2 on #439)', () => {
   const bank = ACCOUNTS_PAGES.find((p) => p.href === '/accounts/bank');
   expect(bank !== undefined && allowed(bank, ['bank:read'])).toBe(false);
   expect(bank !== undefined && allowed(bank, ['bank:read', 'money_accounts:read'])).toBe(true);
+});
+
+it('offers the dashboard on reports:read or gst:returns, and on neither not at all (RAD-176)', () => {
+  const dash = (permissions: string[]) => menuFor(NAV, permissions).find((e) => e.label === 'nav.dashboard')?.href;
+  expect(dash(['reports:read'])).toBe('/dashboard');
+  expect(dash(['gst:returns'])).toBe('/dashboard');
+  expect(dash(['sales:read', 'cost:read'])).toBeUndefined();
 });

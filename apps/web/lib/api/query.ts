@@ -1,10 +1,10 @@
 'use client';
 // The data layer (M1-42, ADR-001 §7 and §7a): TanStack Query over the typed client. Screens read and save only
-// through these four hooks. The option builders are exported so the tests drive them with TanStack's own observers.
+// through these hooks. The option builders are exported so the tests drive them with TanStack's own observers.
 import type { Contract } from '@radcore/lib-common';
 import {
   infiniteQueryOptions, keepPreviousData, MutationCache, onlineManager, QueryCache, QueryClient, queryOptions,
-  useInfiniteQuery, useMutation, useQuery, useQueryClient,
+  useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient,
 } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { z } from 'zod';
@@ -130,6 +130,11 @@ export const apiMutationOptions = <C extends Contract>(client: QueryClient, c: C
 export function useApiQuery<C extends Contract>(c: C, input: In<C>,
   opts: { enabled?: boolean; refetchInterval?: number; staleTime?: number; initialData?: Out<C> } = {}) {
   return useQuery({ ...apiQueryOptions(c, input), ...opts });
+}
+
+/** The same read with several inputs at once (the dashboard's months), each cached as useApiQuery's would be. */
+export function useApiQueries<C extends Contract>(c: C, inputs: readonly In<C>[], opts: { enabled?: boolean } = {}) {
+  return useQueries({ queries: inputs.map((input) => ({ ...apiQueryOptions(c, input), enabled: opts.enabled ?? true })) });
 }
 
 /**

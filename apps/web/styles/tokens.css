@@ -16,6 +16,15 @@
   --accent: light-dark(#5b3fd6, #a78bfa);           /* links and primary buttons: soft purple */
   --on-accent: light-dark(#ffffff, #0e0f1c);        /* text on --accent */
   --danger: light-dark(#b42318, #ff9289);
+  /* The dashboard (RAD-176): chart marks, 3:1 on cards; and the KPI cards' pastel tints, which hold body text. */
+  --chart-1: light-dark(#7c4ddb, #a78bfa);
+  --chart-2: light-dark(#0f8a7e, #2dd4bf);
+  --chart-3: light-dark(#c2276e, #f472b6);
+  --chart-4: light-dark(#b45309, #fbbf24);
+  --tint-1: light-dark(#ede9fe, #2d2550);
+  --tint-2: light-dark(#ccfbf1, #123b38);
+  --tint-3: light-dark(#fce7f3, #3d1a30);
+  --tint-4: light-dark(#e0f2fe, #102f45);
   --ok: light-dark(#17734b, #63d69f);
   --warn: light-dark(#8a5200, #f2b964);             /* amber dark enough to read as text */
   --shadow: light-dark(#1e2235, #000000);           /* card shadows, mixed down to a few per cent; decorative */

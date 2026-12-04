@@ -130,6 +130,8 @@ export const STOCK_PAGES = [
 
 export const NAV: readonly NavItem[] = [
   { label: 'nav.home', pages: [{ href: '/', label: 'nav.home', perm: null }] },
+  // The dashboard (RAD-176): offered to whoever reads any of its figures; each card checks its own key.
+  { label: 'nav.dashboard', pages: [{ href: '/dashboard', label: 'nav.dashboard', perm: 'reports:read' }, { href: '/dashboard', label: 'nav.dashboard', perm: 'gst:returns' }] },
   // The owner holds audit:read alone (RAD-35), so Admin opens on the audit trail for them.
   { label: 'nav.sales', pages: SALES_PAGES, section: '/sales' },
   { label: 'nav.crm', pages: CRM_PAGES, section: '/crm' },
