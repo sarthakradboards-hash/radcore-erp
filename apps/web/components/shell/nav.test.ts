@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ACCOUNTS_PAGES, ADMIN_PAGES, allowed, areaOf, currentHref, GST_PAGES, isCurrent, MASTERS_PAGES, menuFor, NAV, PURCHASES_PAGES, SALES_PAGES, type NavItem } from './nav.ts';
+import { ACCOUNTS_PAGES, ADMIN_PAGES, allowed, areaOf, currentHref, GST_PAGES, MASTERS_PAGES, menuFor, NAV, pagesFor, PURCHASES_PAGES, SALES_PAGES, type NavItem } from './nav.ts';
 
 const items: NavItem[] = [
   { label: 'nav.home', pages: [{ href: '/', label: 'nav.home', perm: null }] },
@@ -65,8 +65,6 @@ it('puts each screen in the area with the closest page: Masters and GST win insi
     '/accounts/gst/gstr3b', '/accounts/gst/filings/approvals', '/accounts/gst/payments', '/account/sessions', '/elsewhere']
     .map((p) => areaOf(p)?.label)).toEqual(['nav.home', 'nav.admin', 'nav.masters', 'nav.masters', 'nav.masters',
     'nav.accounts', 'nav.gst', 'nav.gst', 'nav.gst', undefined, undefined]);
-  // Every area with a sub-menu names it. The dashboard's two pages are one link, offered on either key.
-  expect(NAV.filter((i) => i.section !== undefined || i.pages.length > 1).every((i) => i.menu !== undefined || ['nav.sales', 'nav.crm', 'nav.purchases', 'nav.stock', 'nav.dashboard'].includes(i.label))).toBe(true);
 });
 
 it('marks Admin current on any admin page, and Home only on /', () => {
@@ -74,7 +72,7 @@ it('marks Admin current on any admin page, and Home only on /', () => {
   expect(home?.href).toBe('/');
   expect(admin?.href).toBe('/admin/audit');
   expect(['/', '/admin/users', '/admin/audit', '/administer'].map((p) =>
-    [home !== undefined && isCurrent(home, p), admin !== undefined && isCurrent(admin, p)]))
+    [home !== undefined && areaOf(p)?.label === home.label, admin !== undefined && areaOf(p)?.label === admin.label]))
     .toEqual([[true, false], [false, true], [false, true], [false, false]]);
 });
 
@@ -91,7 +89,7 @@ it('shows Accounts on journal:read, opening the journal, and marks it current on
   const accounts = menuFor(NAV, ['journal:read']).find((e) => e.label === 'nav.accounts');
   expect(accounts?.href).toBe('/accounts/journal');
   expect(menuFor(NAV, ['users:read']).some((e) => e.label === 'nav.accounts')).toBe(false);
-  expect(['/accounts/chart', '/accounts/journal/new', '/account/sessions'].map((p) => accounts !== undefined && isCurrent(accounts, p)))
+  expect(['/accounts/chart', '/accounts/journal/new', '/account/sessions'].map((p) => accounts !== undefined && areaOf(p)?.label === accounts.label))
     .toEqual([true, true, false]);
 });
 
@@ -103,7 +101,7 @@ it('shows Sales on sales:read, opening quotes, and marks it current on its pages
   const sales = menuFor(NAV, ['sales:read']).find((e) => e.label === 'nav.sales');
   expect(sales?.href).toBe('/sales/quotes');
   expect(menuFor(NAV, ['journal:read']).some((e) => e.label === 'nav.sales')).toBe(false);
-  expect(['/sales/orders/abc', '/sales/quotes/new', '/accounts/journal'].map((p) => sales !== undefined && isCurrent(sales, p)))
+  expect(['/sales/orders/abc', '/sales/quotes/new', '/accounts/journal'].map((p) => sales !== undefined && areaOf(p)?.label === sales.label))
     .toEqual([true, true, false]);
 });
 
@@ -115,7 +113,7 @@ it('shows Purchases on purchasing:read, opening the orders, with the goods recei
   const purchases = menuFor(NAV, ['purchasing:read']).find((e) => e.label === 'nav.purchases');
   expect(purchases?.href).toBe('/purchases/orders');
   expect(menuFor(NAV, ['sales:read']).some((e) => e.label === 'nav.purchases')).toBe(false);
-  expect(['/purchases/receipts/new', '/purchases/orders', '/sales/orders'].map((p) => purchases !== undefined && isCurrent(purchases, p))).toEqual([true, true, false]);
+  expect(['/purchases/receipts/new', '/purchases/orders', '/sales/orders'].map((p) => purchases !== undefined && areaOf(p)?.label === purchases.label)).toEqual([true, true, false]);
 });
 
 it('marks only the closest page of a section as current (e2e-2 on #470)', () => {
@@ -149,4 +147,13 @@ it('offers the dashboard on reports:read or gst:returns, and on neither not at a
   expect(dash(['reports:read'])).toBe('/dashboard');
   expect(dash(['gst:returns'])).toBe('/dashboard');
   expect(dash(['sales:read', 'cost:read'])).toBeUndefined();
+});
+
+it("lists an area's pages the person may open, a page offered on either of two keys once (RAD-176 sidebar)", () => {
+  const dashboard = NAV.find((i) => i.label === 'nav.dashboard')!;
+  expect(pagesFor(dashboard, ['reports:read', 'gst:returns']).map((p) => p.href)).toEqual(['/dashboard']);
+  expect(pagesFor(dashboard, ['gst:returns']).map((p) => p.href)).toEqual(['/dashboard']);
+  expect(pagesFor(dashboard, ['sales:read'])).toEqual([]);
+  const gst = NAV.find((i) => i.label === 'nav.gst')!;
+  expect(pagesFor(gst, ['gst:returns', 'payments:read']).map((p) => p.href)).toEqual(['/accounts/gst/gstr1', '/accounts/gst/gstr3b', '/accounts/gst/filings', '/accounts/gst/payments']);
 });

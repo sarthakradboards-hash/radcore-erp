@@ -1,7 +1,6 @@
 // The sales screens' text (RAD-125): quotes and orders, merged into the English catalogue in index.ts. "sales." keeps
 // them apart from the other areas' words.
 export const sales = {
-  'sales.nav': 'Sales',
   'sales.nav.quotes': 'Quotes',
   'sales.nav.orders': 'Orders',
   'sales.cancel': 'Keep it',

@@ -13,6 +13,7 @@ import {
 } from '@radcore/lib-platform';
 import { checkPlace, checkQuantity, postStock } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { z } from 'zod';
 import type {
   createDelivery, deleteDelivery, getDelivery, listDeliveries, listToInvoice, postDelivery, requestDeliveryOverride, updateDelivery,
 } from '../contract.ts';
@@ -33,6 +34,8 @@ export const DELIVERY_SERIES = defineSeries('sales.delivery', 'DC', { digits: 5,
 const header = { id: deliveries.id, number: deliveries.number, orderId: deliveries.orderId, partyId: deliveries.partyId,
   locationId: deliveries.locationId, businessDate: deliveries.businessDate, status: deliveries.status, notes: deliveries.notes };
 const q = (s: string) => quantityString().parse(s);
+/** The to-invoice list's page key: it sorts by date then id, with no saved-at moment (RAD-178). */
+const TO_INVOICE_KEY = z.object({ date: z.iso.date(), id: z.uuid() });
 
 /** The delivery, locked when it's to be written, within the principal's scope for `permission` (else not_found). */
 export async function deliveryOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
@@ -237,7 +240,7 @@ async function postDeliveryFor(ctx: Ctx, id: string, through?: ApprovedThrough):
  * shortcut: a page skips a delivery with nothing left, so it may hold fewer than its limit; a filter on what's left
  * joins the query if pages grow sparse. */
 export async function listToInvoicePage(ctx: Ctx, input: In<typeof listToInvoice>): Promise<Out<typeof listToInvoice>> {
-  const key = cursorOf(DATED_PAGE_KEY, input.after);
+  const key = cursorOf(TO_INVOICE_KEY, input.after);
   const rows = await salesTx(ctx).select({ id: deliveries.id, number: deliveries.number, partyId: deliveries.partyId,
     businessDate: deliveries.businessDate }).from(deliveries).where(and(
     eq(deliveries.status, 'posted'),

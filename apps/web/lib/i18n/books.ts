@@ -1,7 +1,6 @@
 // The accounts screens' text (RAD-100): the journal and the chart of accounts, merged into the English catalogue in
 // index.ts. "books." keeps them apart from the personal account pages' "account." words.
 export const books = {
-  'books.nav': 'Accounts',
   'books.nav.journal': 'Journal',
   'books.nav.chart': 'Chart of accounts',
   'books.unknown': 'Unknown',
