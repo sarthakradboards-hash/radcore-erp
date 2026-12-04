@@ -15,6 +15,7 @@
     "@radcore/lib-accounts": "*",
     "@radcore/lib-common": "*",
     "@radcore/lib-crm": "*",
+    "@radcore/lib-ops": "*",
     "@radcore/lib-gst": "*",
     "@radcore/lib-platform": "*",
     "@radcore/lib-purchasing": "*",
