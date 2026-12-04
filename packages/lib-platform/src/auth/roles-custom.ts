@@ -4,19 +4,16 @@
 // away a key they don't hold, a key kept for named roles goes to no other, the admin role and the caller's own aren't
 // edited. A role's second-factor setting follows its keys (role-rules.ts). Every write is audited through the roles,
 // role_grants and users triggers, pointing at the typed reason the handler keeps first.
+import type { In, Out } from '@radcore/lib-common';
 import { platformTx, roleGrants, roles, roleTemplates, users } from '@radcore/db/platform';
 import { and, count, eq, inArray, like } from 'drizzle-orm';
-import type { z } from 'zod';
 import type { createRole, deleteRole, resetRole, updateRole } from '../contract.ts';
 import type { Ctx } from '../ctx.ts';
 import { recordChangeReason } from '../change-reasons.ts';
-import { AppError } from '../errors.ts';
+import { AppError, found } from '../errors.ts';
 import { SIGNED_IN_BASICS } from '../permissions.ts';
 import { afterGrantsChanged } from './role-rules.ts';
 import { ADMIN, CATALOG, callerOf, matrixVersion, setRoleGrants, type Tx } from './roles-admin.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 /** A key made from the name: lower-case letters and `_`, as ck_roles_key allows. A name with no Latin letters (हिसाब)
  * gets `role`. */
@@ -51,8 +48,7 @@ async function sameNameRefused<T>(write: Promise<T>): Promise<T> {
 
 /** The role's row, locked, so two changes to one role take turns. */
 async function lockedRole(tx: Tx, key: string) {
-  const [role] = await tx.select({ key: roles.key }).from(roles).where(eq(roles.key, key)).limit(1).for('update');
-  if (role === undefined) throw new AppError('not_found', 'There is no such role');
+  const role = await found(tx.select({ key: roles.key }).from(roles).where(eq(roles.key, key)).limit(1).for('update'), 'There is no such role');
   return role;
 }
 

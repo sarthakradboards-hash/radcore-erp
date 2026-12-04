@@ -1,10 +1,7 @@
 // The export contracts (RAD-47 part 2), re-exported by lib-platform's contract entry. Like every contract file it
 // imports only zod and lib-common (D5), so the browser can load it.
-import { defineContract, idString, type PiiKind } from '@radcore/lib-common';
+import { defineContract, idString, READ_TX as read, type PiiKind, WRITE_TX as write } from '@radcore/lib-common';
 import { z } from 'zod';
-
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 
 /** An export's row cap (RAD-47, ADR-002 Exports): just under a spreadsheet's 1,048,576 rows, so any export opens
  * whole. Past it the export fails `too_large` and keeps no file; it's never cut short (RC-086). */

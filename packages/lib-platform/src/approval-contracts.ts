@@ -1,10 +1,9 @@
 // The approval contracts (maker-checker, RAD-38, ADR-001 §8b), re-exported by ./contract. Like every contract file it
 // imports only zod and lib-common (D5), so the browser can load it.
-import { defineContract, idString, listInput, listOf, momentString, principalOut } from '@radcore/lib-common';
+import {
+  defineContract, idString, listInput, listOf, momentString, principalOut, READ_TX as read, WRITE_TX as write,
+} from '@radcore/lib-common';
 import { z } from 'zod';
-
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 
 /**
  * One kind of approval's three routes (maker-checker, RAD-38, ADR-001 §8b, RC-037), under one static permission: a

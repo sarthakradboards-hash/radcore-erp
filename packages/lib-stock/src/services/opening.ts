@@ -224,9 +224,7 @@ export const openingApprovalSpec: ApprovalSpec<OpeningVersion> = {
   kind: 'opening-balances',
   table: 'opening_balances',
   parts: ['opening_balance_lines', 'opening_balance_accounts'],
-  async lockFirst(ctx) {
-    await lockPeriod(ctx);
-  },
+  lockFirst: async (ctx) => { await lockPeriod(ctx); },
   async version(ctx, id, { forUpdate }) {
     const sel = stockTx(ctx).select().from(openingBalances).where(eq(openingBalances.id, id));
     const [doc] = forUpdate ? await sel.for('update') : await sel;

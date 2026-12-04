@@ -5,15 +5,12 @@
 // sight that shows nothing (ADR-001 §7a, the architect on RAD-106): it describes only records the viewer may see, every
 // personal field in it is masked, and it logs no look; a record it can't describe shows the kind's label.
 // Each person reads, counts and marks only their own (the /me routes).
+import type { In, Out } from '@radcore/lib-common';
 import { after, notifications, platformTx } from '@radcore/db/platform';
 import { and, desc, eq, inArray, isNull, count } from 'drizzle-orm';
-import { z } from 'zod';
 import type { countMyNotifications, listMyNotifications, markMyNotificationsRead } from './contract/notifications.ts';
 import type { Ctx } from './ctx.ts';
-import { decodeCursor, encodeCursor, isoMoment, momentKey } from './lists.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
+import { cursorOf, isoMoment, MOMENT_PAGE_KEY, pageRows } from './lists.ts';
 
 /** One kind of notification: about a record of one table, with the words to show when the record can't be described. */
 export type NotificationKind = Readonly<{
@@ -63,13 +60,13 @@ export async function unreadNotifications(ctx: Ctx): Promise<Out<typeof countMyN
 export async function myNotificationsPage(ctx: Ctx, input: In<typeof listMyNotifications>): Promise<Out<typeof listMyNotifications>> {
   const me = viewerOf(ctx);
   if (me === null) return { items: [], next: null };
-  const key = input.after === undefined ? undefined : decodeCursor(z.object({ at: momentKey(), id: z.uuid() }), input.after);
+  const key = cursorOf(MOMENT_PAGE_KEY, input.after);
   const rows = await platformTx(ctx).select({ id: notifications.id, kind: notifications.kind, table: notifications.recordTable,
     recordId: notifications.recordId, at: notifications.at, readAt: notifications.readAt }).from(notifications)
     .where(and(eq(notifications.userId, me), input.filter.unread === true ? isNull(notifications.readAt) : undefined,
       after([notifications.at, notifications.id], key && [key.at, key.id], 'desc')))
     .orderBy(desc(notifications.at), desc(notifications.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+  const { page, next } = pageRows(rows, input.limit, (last) => ({ at: last.at, id: last.id }));
   // Each kind describes its own records in one call: the viewer's keys (can, see), so it tells them only of records
   // they may read, but a sight that shows nothing, so no describer can unmask a field, however it's written.
   const blind: Ctx = Object.freeze({ ...ctx, shows: () => false });
@@ -88,11 +85,10 @@ export async function myNotificationsPage(ctx: Ctx, input: In<typeof listMyNotif
       if (text !== undefined) texts.set(r.id, text);
     }
   }
-  const last = page.at(-1);
   return {
     items: page.map((r) => ({ id: r.id, kind: r.kind, record: { table: r.table, id: r.recordId },
       text: texts.get(r.id) ?? kinds.get(r.kind)?.label ?? UNKNOWN, at: isoMoment(r.at), readAt: r.readAt?.toISOString() ?? null })),
-    next: rows.length > input.limit && last ? encodeCursor({ at: last.at, id: last.id }) : null,
+    next,
   };
 }
 

@@ -82,6 +82,9 @@ export const dateRange = () => z.object({ from: dateString().optional(), to: dat
 /** Who did something, as the screens show it (lib-platform's principalsOf): a person's name, or null for a link or the
  * system. A display name isn't pii(). The audit trail, security events, approvals and the journal answer the same. */
 export const principalOut = z.object({ kind: z.enum(['user', 'system', 'link']), id: z.string(), displayName: z.string().nullable() });
+/** A route's input as its service gets it, and its answer as the service gives it. */
+export type In<C extends { input: z.ZodType }> = z.output<C['input']>;
+export type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 /** A list's output: `{ items, next }`, `next` null on the last page. There is no total count (RC-176). */
 export const listOf = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), next: z.string().nullable() });
 
@@ -89,6 +92,9 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** A permission key, "module:action". M1-17 lists them and says which roles hold them. */
 export type PermissionKey = `${string}:${string}`;
 type ReadTx = { readOnly: true; isolation: 'read committed' | 'repeatable read'; statementTimeoutMs?: number };
+/** The usual read and write transactions; a contract or job names its own only to change one. */
+export const READ_TX = Object.freeze({ readOnly: true, isolation: 'read committed' } as const);
+export const WRITE_TX = Object.freeze({ readOnly: false, isolation: 'read committed' } as const);
 type WriteTx = { readOnly: false; isolation: 'read committed'; statementTimeoutMs?: number };
 /** Who may call it (ADR-001 §6a). A public route names its rate-limit class (M1-21). */
 type Access =

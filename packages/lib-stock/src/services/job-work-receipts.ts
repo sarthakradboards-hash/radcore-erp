@@ -4,20 +4,21 @@
 // (`received_from_job_work`). Its number names the made goods' batch (RC-130). Its charges accrue to Job Work Charges
 // to be Billed. Undone by its mirror while what it brought in is still where it went. A receipt is its maker's.
 import { after, jobWorkChallanLines, jobWorkChallanStates, jobWorkChallans, jobWorkReceiptLines, jobWorkReceipts, stockTx } from '@radcore/db/stock';
-import { holdPeriod, JOURNAL_SERIES, partyNames, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
+import { holdPeriod, JOURNAL_SERIES, partyNames, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, quantityString, roundMoney, roundQty, roundRate, type Money, type Quantity } from '@radcore/lib-common';
 import {
-  AppError, decodeCursor, defineSeries, encodeCursor, holdSeries, listScope, momentKey, nextNumber, principalId, type Ctx,
+  AppError, decodeCursor, defineSeries, encodeCursor, holdSeries, listScope, momentKey, nextNumber, type Ctx,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { cancelJobWorkReceipt, createJobWorkReceipt, getJobWorkReceipt, listJobWorkReceipts } from '../contract.ts';
-import { holdStock, postStock, reverseStock, type PostedMovement } from '../engine/stock.ts';
+import { holdStock, postStock, type PostedMovement } from '../engine/stock.ts';
 import { serialKey } from '../engine/units.ts';
 import { batchNumbers, itemLabels } from './items.ts';
 import { accountedFor } from './job-work-accounted.ts';
 import { challanOf } from './job-work-challans.ts';
-import { checkLines, placeNames, placeOf, picksOf } from './moves-lines.ts';
+import { batchIdsOf, checkLines, placeNames, placeOf, picksOf, shownBatches, skuName } from './moves-lines.ts';
+import { notBefore, undoMoves } from './moves-post.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -216,20 +217,11 @@ export async function cancelReceiptNow(ctx: Ctx, { id, businessDate, reason }: I
   await challanOf(ctx, seen.challanId, 'job_work:write', true);
   const r = await receiptOf(ctx, id, 'job_work:write', true);
   if (r.status !== 'posted') throw wrongStatus('receipt', r.status, 'cancelled');
-  if (businessDate < r.businessDate) {
-    throw new AppError('date_before_source', 'A cancellation is dated on or after what it cancels',
-      [{ path: ['businessDate'], code: 'date_before_source', message: `The receipt is dated ${r.businessDate}` }]);
-  }
-  await reverseStock(ctx, { sourceTable: SOURCE, sourceId: id, businessDate }).catch((e: unknown) => {
-    if (e instanceof AppError && ['not_enough_stock', 'units_mismatch', 'unit_held', 'not_reversible'].includes(e.code)) {
-      throw new AppError('goods_moved_on', 'What this receipt brought in has moved on since, so it can’t be undone');
-    }
-    throw e;
-  });
-  const [own] = r.postedEntryId === null ? [] : await reverseEntriesOf(ctx, { source: { table: SOURCE, id }, businessDate, reason });
+  notBefore(businessDate, r.businessDate, 'receipt');
+  const undone = await undoMoves(ctx, { table: SOURCE, id, businessDate, reason, postedEntryId: r.postedEntryId },
+    ['not_enough_stock', 'units_mismatch', 'unit_held', 'not_reversible'], 'What this receipt brought in has moved on since, so it can’t be undone');
   const tx = stockTx(ctx);
-  await tx.update(jobWorkReceipts).set({ status: 'cancelled', cancelledAt: new Date(), cancelledBy: principalId(ctx.principal),
-    cancelReason: reason, cancelEntryId: own?.id ?? null }).where(eq(jobWorkReceipts.id, id));
+  await tx.update(jobWorkReceipts).set(undone).where(eq(jobWorkReceipts.id, id));
   const lines = await tx.select({ id: jobWorkChallanLines.id, qty: jobWorkChallanLines.qty }).from(jobWorkChallanLines)
     .where(eq(jobWorkChallanLines.challanId, r.challanId));
   await closeIfDone(ctx, r.challanId, new Map(lines.map((l) => [l.id, l])));
@@ -275,13 +267,12 @@ export async function getReceiptById(ctx: Ctx, { id }: In<typeof getJobWorkRecei
     .where(eq(jobWorkReceiptLines.receiptId, id)).orderBy(asc(jobWorkReceiptLines.lineNo));
   const labels = await itemLabels(ctx, lines.flatMap(({ line, inputItemId }) => [inputItemId, ...(line.madeItemId === null ? [] : [line.madeItemId])]));
   const batchNos = await batchNumbers(ctx, lines.flatMap(({ line }) => [line.usedPicks, line.backPicks, line.lostPicks]
-    .flatMap((p) => picksOf<string>(p).batches.flatMap((b) => (b.batchId === null ? [] : [b.batchId])))));
+    .flatMap((p) => batchIdsOf(picksOf<string>(p).batches))));
   const [places, parties] = [await placeNames(ctx, [r.locationId]), await partyNames(ctx, c === undefined ? [] : [c.partyId])];
-  const item = (itemId: string) => ({ itemId, sku: labels.get(itemId)?.sku ?? '', name: labels.get(itemId)?.name ?? '' });
+  const item = (itemId: string) => ({ itemId, ...skuName(labels, itemId) });
   const part = (qty: string, picks: unknown) => {
     const p = picksOf<string>(picks);
-    return { qty: quantityString().parse(qty), serials: p.serials,
-      batches: p.batches.map((b) => ({ batchId: b.batchId, batchNo: b.batchId === null ? null : batchNos.get(b.batchId) ?? null, qty: b.qty })) };
+    return { qty: quantityString().parse(qty), serials: p.serials, batches: shownBatches(p.batches, batchNos) };
   };
   return {
     id: r.id, number: r.number, challanId: r.challanId, challanNumber: c?.number ?? '', partyId: c?.partyId ?? '',

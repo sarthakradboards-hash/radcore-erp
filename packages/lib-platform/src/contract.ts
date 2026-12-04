@@ -1,8 +1,8 @@
 // lib-platform's route contracts (ADR-001 §6, §7a): declared once, shared by the API and the web app. Like every
 // contract file it imports only zod and lib-common (D5), so the browser can load it.
 import {
-  dateString, defineContract, emailString, idString, listInput, listOf, momentString, pii, piiRecord, principalOut, reason,
-  searchText, sortInput,
+  dateString, defineContract, emailString, idString, listInput, listOf, momentString, pii, piiRecord, principalOut,
+  READ_TX as read, reason, searchText, sortInput, WRITE_TX as write,
 } from '@radcore/lib-common';
 import { z } from 'zod';
 export {
@@ -46,9 +46,6 @@ export * from './contract/client-errors.ts';
 export * from './contract/settings.ts';
 // Printouts (RAD-120).
 export * from './contract/print.ts';
-
-const write = { readOnly: false, isolation: 'read committed' } as const;
-const read = { readOnly: true, isolation: 'read committed' } as const;
 
 // The admin routes (RAD-57's screens), declared ahead of their services, to ui-2's shapes on RAD-32, RAD-34,
 // RAD-36, RAD-30 and RAD-31. Admin only: users:*, roles:* and audit:read. The server decides every

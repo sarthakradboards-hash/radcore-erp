@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { AUDIT_RANGE_MAX_DAYS, type listAuditedTables, type listAuditTrail } from './contract.ts';
 import type { Ctx } from './ctx.ts';
 import { AppError } from './errors.ts';
-import { decodeCursor, encodeCursor, isoMoment, momentKey } from './lists.ts';
+import { cursorOf, isoMoment, momentKey, pageRows } from './lists.ts';
 import { principalsOf } from './principals.ts';
 
 type Input = z.output<typeof listAuditTrail.input>;
@@ -53,7 +53,7 @@ export async function listAuditTrailPage(ctx: Ctx, input: Input): Promise<Output
   if (addDays(occurred.from, AUDIT_RANGE_MAX_DAYS - 1) < occurred.to) {
     throw new AppError('range_too_long', `Choose a range of at most ${String(AUDIT_RANGE_MAX_DAYS)} days`);
   }
-  const key = input.after === undefined ? undefined : decodeCursor(pageKey, input.after);
+  const key = cursorOf(pageKey, input.after);
   const tx = platformTx(ctx);
   const rows = await tx.select({
     id: auditLog.id, occurredAt: auditLog.occurredAt, seq: auditLog.seq, tableName: auditLog.tableName,
@@ -70,14 +70,13 @@ export async function listAuditTrailPage(ctx: Ctx, input: Input): Promise<Output
     ))
     .orderBy(desc(auditLog.occurredAt), desc(auditLog.seq))
     .limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+  const { page, next } = pageRows(rows, input.limit, (last) => ({ occurredAt: last.occurredAt, seq: last.seq }));
   // The names of the people on this page, in one read.
   const principalOf = await principalsOf(ctx, page.map((r) => r.createdBy));
   // The reasons on this page, in one read (RAD-36): the rows hold only their ids.
   const reasonIds = [...new Set(page.map((r) => r.reasonId).filter((r): r is string => r !== null))];
   const reasons = new Map(reasonIds.length === 0 ? [] : (await tx.select({ id: changeReasons.id, reason: changeReasons.reason })
     .from(changeReasons).where(inArray(changeReasons.id, reasonIds))).map((c) => [c.id, c.reason]));
-  const last = page.at(-1);
   const seesCost = ctx.shows('cost');
   return {
     items: page.map((r) => ({
@@ -90,7 +89,7 @@ export async function listAuditTrailPage(ctx: Ctx, input: Input): Promise<Output
       changed: changedOf(r.op, r.changed, seesCost ? [] : COST_COLUMNS[r.tableName] ?? []),
       reason: r.reasonId === null ? null : reasons.get(r.reasonId) ?? null,
     })),
-    next: rows.length > input.limit && last ? encodeCursor({ occurredAt: last.occurredAt, seq: last.seq }) : null,
+    next,
   };
 }
 

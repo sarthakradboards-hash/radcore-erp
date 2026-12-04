@@ -6,7 +6,7 @@ import { files, platformTx } from '@radcore/db/platform';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Ctx } from '../ctx.ts';
-import { AppError } from '../errors.ts';
+import { AppError, found } from '../errors.ts';
 import type { BeforeJob, JobContract, JobMeta } from '../jobs.ts';
 import { recordSecurityEvent } from '../security-events.ts';
 import { FILE_KINDS, isViewKind, type FileKind } from './kinds.ts';
@@ -66,9 +66,8 @@ const fileServices = (kind: FileKind) => Object.freeze({
   },
 
   async downloadLink(ctx: Ctx, { id }: { id: string }) {
-    const [row] = await platformTx(ctx).select({ key: files.storeKey, filename: files.filename, status: files.status })
-      .from(files).where(and(eq(files.id, id), eq(files.kind, kind)));
-    if (row === undefined) throw new AppError('not_found', 'Not found');
+    const row = await found(platformTx(ctx).select({ key: files.storeKey, filename: files.filename, status: files.status })
+      .from(files).where(and(eq(files.id, id), eq(files.kind, kind))), 'Not found');
     if (row.status === 'refused') {
       throw new AppError('upload_refused', 'This file didn\'t pass its check (size, type or content). Upload it again');
     }

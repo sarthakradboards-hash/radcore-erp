@@ -3,10 +3,10 @@
 // it. A found serialised unit names its serial, its condition and, where the item keeps one, its chassis number, and is
 // `received` with the adjustment's number as its batch. An adjustment is its maker's (created_by).
 import { after, batches, items, stockAdjustmentLines, stockAdjustments, stockTx, units } from '@radcore/db/stock';
-import { holdPeriod, JOURNAL_SERIES, lockPeriod, reverseEntriesOf } from '@radcore/lib-accounts';
+import { holdPeriod, JOURNAL_SERIES, lockPeriod } from '@radcore/lib-accounts';
 import { dec, quantityString, type UnitCondition } from '@radcore/lib-common';
 import {
-  AppError, awaitingApproval, decodeCursor, defineSeries, encodeCursor, holdSeries, listScope, momentKey, nextNumber, principalId, requestApproval,
+  AppError, awaitingApproval, decodeCursor, defineSeries, encodeCursor, holdSeries, listScope, momentKey, nextNumber, requestApproval,
   withdrawPending, type ApprovalSpec, type Ctx,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
@@ -15,11 +15,11 @@ import type {
   cancelStockAdjustment, createStockAdjustment, deleteStockAdjustment, getStockAdjustment, listStockAdjustments,
   requestStockAdjustmentApproval, updateStockAdjustment,
 } from '../contract.ts';
-import { holdStock, reverseStock } from '../engine/stock.ts';
+import { holdStock } from '../engine/stock.ts';
 import { serialKey } from '../engine/units.ts';
 import { batchNumbers, itemLabels } from './items.ts';
-import { checkLines, picksOf, placeNames, placeOf } from './moves-lines.ts';
-import { postDifferences } from './moves-post.ts';
+import { batchIdsOf, checkLines, picksOf, placeNames, placeOf, shownBatches, skuName } from './moves-lines.ts';
+import { postDifferences, undoMoves } from './moves-post.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -169,21 +169,16 @@ export const adjustmentApprovalSpec: ApprovalSpec<AdjustmentVersion> = {
   kind: 'stock-adjustment',
   table: 'stock_adjustments',
   parts: ['stock_adjustment_lines'],
-  async lockFirst(ctx) {
-    await lockPeriod(ctx);
-  },
+  lockFirst: async (ctx) => { await lockPeriod(ctx); },
   async version(ctx, id, { forUpdate }) {
     const sel = stockTx(ctx).select().from(stockAdjustments).where(eq(stockAdjustments.id, id));
     const [a] = forUpdate ? await sel.for('update') : await sel;
     if (a === undefined || (!ctx.can('stock:count', { owner: a.createdBy }) && !ctx.can('stock:approve', { owner: a.createdBy }))) return null;
     return { locationId: a.locationId, businessDate: a.businessDate, reason: a.reason, lines: (await linesOf(ctx, id)).map((l) => l.line) };
   },
-  async approved(ctx, id) {
-    await postAdjustment(ctx, id);
-  },
-  async rejected() {
-    // A refused adjustment stays a draft, for its maker to change or throw away.
-  },
+  approved: postAdjustment,
+  // A refused adjustment stays a draft, for its maker to change or throw away.
+  rejected: async () => {},
 };
 
 /** POST /stock/adjustments/:id/approval (stock:count): sent to someone else; nothing posts until then. */
@@ -199,15 +194,9 @@ export async function cancelAdjustmentNow(ctx: Ctx, { id, businessDate, reason }
   const a = await adjustmentOf(ctx, id, 'stock:approve', true);
   if (a.status !== 'posted') throw wrongStatus(a.status, 'cancelled');
   if (businessDate < a.businessDate) throw refuse('date_before_source', `The adjustment is dated ${a.businessDate}`, ['businessDate']);
-  await reverseStock(ctx, { sourceTable: 'stock_adjustments', sourceId: id, businessDate }).catch((e: unknown) => {
-    if (e instanceof AppError && ['units_mismatch', 'unit_held', 'not_reversible'].includes(e.code)) {
-      throw new AppError('goods_moved_on', 'Goods this adjustment posted have moved on since, so it can’t be undone: adjust them instead');
-    }
-    throw e;
-  });
-  const [own] = a.postedEntryId === null ? [] : await reverseEntriesOf(ctx, { source: { table: 'stock_adjustments', id }, businessDate, reason });
-  await stockTx(ctx).update(stockAdjustments).set({ status: 'cancelled', cancelledAt: new Date(), cancelledBy: principalId(ctx.principal),
-    cancelReason: reason, cancelEntryId: own?.id ?? null }).where(eq(stockAdjustments.id, id));
+  const undone = await undoMoves(ctx, { table: 'stock_adjustments', id, businessDate, reason, postedEntryId: a.postedEntryId },
+    ['units_mismatch', 'unit_held', 'not_reversible'], 'Goods this adjustment posted have moved on since, so it can’t be undone: adjust them instead');
+  await stockTx(ctx).update(stockAdjustments).set(undone).where(eq(stockAdjustments.id, id));
   return {};
 }
 
@@ -235,11 +224,11 @@ export async function getAdjustmentById(ctx: Ctx, { id }: In<typeof getStockAdju
   const a = await adjustmentOf(ctx, id, 'stock:read');
   const lines = await linesOf(ctx, id);
   const [labels, names] = [await itemLabels(ctx, lines.map((l) => l.line.itemId)), await placeNames(ctx, [a.locationId])];
-  const batchNos = await batchNumbers(ctx, lines.flatMap((l) => l.line.batches.flatMap((b) => (b.batchId === null ? [] : [b.batchId]))));
+  const batchNos = await batchNumbers(ctx, lines.flatMap((l) => batchIdsOf(l.line.batches)));
   const pending = a.status === 'draft' && (await awaitingApproval(ctx, adjustmentApprovalSpec, [id])).has(id);
   return { id: a.id, number: a.number, locationId: a.locationId, locationName: names.get(a.locationId) ?? '', businessDate: a.businessDate,
     status: a.status as Status, reason: a.reason, approval: a.status === 'draft' ? (pending ? 'pending' : 'none') : 'approved',
-    lines: lines.map((l) => ({ id: l.row.id, lineNo: l.row.lineNo, itemId: l.line.itemId, sku: labels.get(l.line.itemId)?.sku ?? '',
-      name: labels.get(l.line.itemId)?.name ?? '', direction: l.line.direction, qty: l.line.qty, condition: l.line.condition, serials: l.line.serials,
-      value: l.row.value, batches: l.line.batches.map((b) => ({ batchId: b.batchId, batchNo: b.batchId === null ? null : batchNos.get(b.batchId) ?? null, qty: b.qty })) })) };
+    lines: lines.map((l) => ({ id: l.row.id, lineNo: l.row.lineNo, itemId: l.line.itemId, ...skuName(labels, l.line.itemId),
+      direction: l.line.direction, qty: l.line.qty, condition: l.line.condition, serials: l.line.serials, value: l.row.value,
+      batches: shownBatches(l.line.batches, batchNos) })) };
 }
