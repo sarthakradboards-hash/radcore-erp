@@ -25,7 +25,8 @@ const HEADS = ['taxable', 'igst', 'cgst', 'sgst', 'cess'] as const;
 type Sum = Record<(typeof HEADS)[number] | 'qty', Decimal>;
 const zero = (): Sum => ({ taxable: dec('0'), igst: dec('0'), cgst: dec('0'), sgst: dec('0'), cess: dec('0'), qty: dec('0') });
 const add = (s: Sum, l: OutwardLine, sign: 1 | -1) => { for (const h of [...HEADS, 'qty'] as const) s[h] = s[h].plus(dec(l[h]).times(sign)); };
-const out = (s: Sum): Tax => ({ taxable: roundMoney(s.taxable), igst: roundMoney(s.igst), cgst: roundMoney(s.cgst), sgst: roundMoney(s.sgst),
+/** Summed heads as money. */
+export const out = (s: Record<keyof Tax, Decimal>): Tax => ({ taxable: roundMoney(s.taxable), igst: roundMoney(s.igst), cgst: roundMoney(s.cgst), sgst: roundMoney(s.sgst),
   cess: roundMoney(s.cess) });
 
 /** Sums lines into groups by `key`, in the order each group first appears. */

@@ -1,14 +1,14 @@
 // lib-gst's route contracts (ADR-001 §6, §7a): declared once, shared by the API and the web app. Like every contract
 // file it imports only zod and lib-common (D5), so the browser can load it.
-import { dateString, dec, defineContract, idString, listInput, listOf, moneyString, percentString, reason } from '@radcore/lib-common';
+import {
+  dateString, dec, defineContract, idString, listInput, listOf, moneyString, percentString, READ_TX, reason, WRITE_TX,
+} from '@radcore/lib-common';
 import { exportContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
-const read = { readOnly: true, isolation: 'read committed' } as const;
 // A return's several reads in one snapshot (ADR-006 §7, as RAD-160's reports): no commit lands between its outward and
 // inward lines, or its lines and its documents (auditor-2 on #486).
 const snapshot = { readOnly: true, isolation: 'repeatable read' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 
 /** An HSN code as a rate row holds it: 2, 4, 6 or 8 digits (a chapter, heading, sub-heading or tariff item). */
 const rateHsn = () => z.string().regex(/^[0-9]{2}([0-9]{2}){0,3}$/, 'An HSN code is 2, 4, 6 or 8 digits');
@@ -25,7 +25,7 @@ const rateRow = z.object({
 /** GET /gst/rates (gst:read): every rate row by HSN, then start date, a page at a time; `hsn` narrows to codes that
  * start with it. */
 export const listGstRates = defineContract({
-  method: 'GET', path: '/gst/rates', auth: 'session', perm: 'gst:read', tx: read,
+  method: 'GET', path: '/gst/rates', auth: 'session', perm: 'gst:read', tx: READ_TX,
   input: listInput(z.object({ hsn: z.string().regex(/^[0-9]{1,8}$/, 'Digits only').optional() })),
   output: listOf(rateRow),
 });
@@ -33,7 +33,7 @@ export const listGstRates = defineContract({
 /** GET /gst/rates/in-force (gst:read): the rate an item with this HSN takes on this date (RC-115): the row in force with
  * the newest start, a longer code breaking a tie. no_gst_rate: no row covers it, which is never read as 0%. */
 export const getGstRateInForce = defineContract({
-  method: 'GET', path: '/gst/rates/in-force', auth: 'session', perm: 'gst:read', tx: read,
+  method: 'GET', path: '/gst/rates/in-force', auth: 'session', perm: 'gst:read', tx: READ_TX,
   input: z.object({ hsn: itemHsn(), on: dateString() }), output: rateRow, errors: ['no_gst_rate'],
 });
 
@@ -41,7 +41,7 @@ export const getGstRateInForce = defineContract({
  * code and date again corrects that row (audited, with the person's reason); a new date adds a row. `supplyKind`: taxable
  * above 0%, else nil-rated unless it says exempt or non-GST (rate_supply_kind when they don't agree). */
 export const setGstRate = defineContract({
-  method: 'PUT', path: '/gst/rates', auth: 'session', perm: 'gst:write', tx: write,
+  method: 'PUT', path: '/gst/rates', auth: 'session', perm: 'gst:write', tx: WRITE_TX,
   input: z.object({
     hsn: rateHsn(), effectiveFrom: dateString(), rate: percentString(),
     source: z.string().trim().min(1, 'Name the notification this rate comes from').max(200),
@@ -63,7 +63,7 @@ const rcmRule = z.object({
  * notified good's HSN) starts with a rule's prefix, from a supplier it covers, on or after its date, owes the tax
  * itself; each rule says whether the CA has confirmed it. */
 export const listRcmRules = defineContract({
-  method: 'GET', path: '/gst/rcm-rules', auth: 'session', perm: 'gst:read', tx: read,
+  method: 'GET', path: '/gst/rcm-rules', auth: 'session', perm: 'gst:read', tx: READ_TX,
   input: z.object({}), output: z.object({ items: z.array(rcmRule) }),
 });
 
@@ -71,7 +71,7 @@ export const listRcmRules = defineContract({
  * supplier and date again corrects that rule, or withdraws it from a day (audited, with the person's reason); a rule
  * is never deleted. */
 export const setRcmRule = defineContract({
-  method: 'PUT', path: '/gst/rcm-rules', auth: 'session', perm: 'gst:write', tx: write,
+  method: 'PUT', path: '/gst/rcm-rules', auth: 'session', perm: 'gst:write', tx: WRITE_TX,
   input: z.object({
     prefix: z.string().regex(/^[0-9]{2,8}$/, 'A SAC or HSN prefix is 2 to 8 digits'), supplier: z.enum(RCM_SUPPLIERS), effectiveFrom: dateString(),
     source: z.string().trim().min(1, 'Name the notification this rule comes from').max(200),
@@ -162,7 +162,7 @@ export const getGstr3b = defineContract({
  * unpaid 180 days on from the supplier's invoice date (Rule 37), as at `asAt` (ADR-010 §10): the CA's monthly Rule 37 check. A reversal of one is
  * a 4(B)(2) adjustment. */
 export const listUnpaidCredit = defineContract({
-  method: 'GET', path: '/gst/returns/gstr3b/unpaid', auth: 'session', perm: 'gst:returns', tx: read,
+  method: 'GET', path: '/gst/returns/gstr3b/unpaid', auth: 'session', perm: 'gst:returns', tx: READ_TX,
   input: z.object({ asAt: dateString() }),
   output: z.object({ items: z.array(z.object({ documentTable: z.enum(['purchase_bills', 'expenses']), documentId: idString(), number: z.string().nullable(),
     businessDate: dateString(), invoiceDate: dateString(), partyId: idString(), partyName: z.string(), unpaid: signed(), credit: signed(), days: z.number().int() })) }),
