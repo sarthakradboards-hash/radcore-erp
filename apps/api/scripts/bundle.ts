@@ -4,18 +4,18 @@
 // - dist/vercel.mjs: the function (src/vercel.ts) with every @radcore package and relative file in it. npm packages
 //   stay external and load from node_modules, which Vercel's file tracing follows from the imports, except pdfkit (below).
 // - dist/render-thread.mjs: the print pool's thread, found beside the bundle.
-// - dist/fonts/: the four Noto Sans files the printouts use. render.ts finds them by package name at run time
-//   (import.meta.resolve), which file tracing can't see, so in the bundle it reads them here by path instead.
-// - dist/data/: pdfkit's sRGB colour profile, which it reads beside itself by path (PDF/A only).
-// - dist/fixtures/common-passwords.txt: the development list the review copy checks passwords with, where
-//   common-passwords.ts looks for it beside the bundle (the real list is for staging and production).
+// Files read by path at run time aren't shipped with the function (includeFiles didn't bring dist/'s extras), so they're
+// inlined into the bundle (`moved`): the four Noto Sans files the printouts use (render.ts finds them by package name,
+// import.meta.resolve), the development common-password list the review copy checks passwords with (the real list is
+// for staging and production), and pdfkit's sRGB colour profile (PDF/A only).
 // pdfkit is bundled, not external: it loads its standard fonts with a run-time require of its own imports-map names
 // (#standard-fonts/*), which file tracing doesn't follow and includeFiles didn't reach. In the bundle those loaders
 // become static imports, so the fonts are inlined. pdfkit comes in through @react-pdf, which is bundled to reach it; its
 // own @noble packages (a major below the repo's) come with it. Their other dependencies (fontkit, yoga…) stay external.
 // Every run-time path is rewritten in the bundle only (`moved`), and the build fails if its source text has changed.
 // The import isolate's threads aren't built: imports need the worker, which the test copy refuses (needs_worker).
-import { cpSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, type BuildOptions, type Plugin } from 'esbuild';
 
@@ -36,21 +36,30 @@ const npmExternal: Plugin = {
   },
 };
 
-/** Source text to change in the bundle only: a file, and each exact text and its replacement there. */
-const MOVES: { file: RegExp; from: string; to: string }[] = [
+const fontPath = (font: string) => fileURLToPath(import.meta.resolve(`@fontsource/noto-sans/files/noto-sans-${font}.woff`));
+const importAs = (name: string, path: string) => `import ${name} from ${JSON.stringify(path)};`;
+
+/** Source text to change in the bundle only: a file, each exact text and its replacement there, and lines put first. */
+const MOVES: { file: RegExp; from: string; to: string; head?: string }[] = [
   { file: /[\\/]print[\\/]pool\.ts$/, from: "new URL('./render-thread.ts', import.meta.url)", to: "new URL('./render-thread.mjs', import.meta.url)" },
-  { file: /[\\/]print[\\/]render\.ts$/, from: 'new URL(import.meta.resolve(`@fontsource/noto-sans/files/noto-sans-${name}.woff`))',
-    to: 'new URL(`./fonts/noto-sans-${name}.woff`, import.meta.url)' },
+  { file: /[\\/]print[\\/]render\.ts$/,
+    from: "readFileSync(new URL(import.meta.resolve(`@fontsource/noto-sans/files/noto-sans-${name}.woff`))).toString('base64')",
+    to: '__notoSans[name]',
+    head: `${FONTS.map((f, i) => importAs(`__notoSans${i}`, fontPath(f))).join('\n')}
+const __notoSans: Record<string, string> = { ${FONTS.map((f, i) => `'${f}': __notoSans${i}`).join(', ')} };` },
+  { file: /[\\/]auth[\\/]common-passwords\.ts$/, from: 'return read(COMMON_PASSWORDS_FIXTURE);', to: 'return parse(__commonPasswords);',
+    head: importAs('__commonPasswords', here(`${PLATFORM}auth/fixtures/common-passwords.txt`)) },
 ];
 const STANDARD_FONT = /require\$1\('#standard-fonts\/(\w+)'\)/g;
+const ICC_READ = 'fs.readFileSync(ICC_PROFILE_PATH)';
 const moved: Plugin = {
   name: 'moved',
   setup(b) {
-    for (const { file, from, to } of MOVES) {
+    for (const { file, from, to, head } of MOVES) {
       b.onLoad({ filter: file }, (args) => {
         const source = readFileSync(args.path, 'utf8');
         if (!source.includes(from)) throw new Error(`${args.path} no longer has ${from}: update scripts/bundle.ts`);
-        return { contents: source.replace(from, to), loader: 'ts' };
+        return { contents: `${head ?? ''}\n${source.replace(from, () => to)}`, loader: 'ts' };
       });
     }
     // pdfkit's 14 standard-font loaders, each `() => require$1('#standard-fonts/Name')`, become static imports.
@@ -59,17 +68,16 @@ const moved: Plugin = {
       const names = [...source.matchAll(STANDARD_FONT)].map((m) => m[1] ?? '');
       if (names.length !== 14) throw new Error(`pdfkit.node.mjs loads ${names.length} standard fonts, not 14: update scripts/bundle.ts`);
       const imports = names.map((n) => `import __standardFont${n} from './standard-fonts/${n}.mjs';`).join('\n');
-      return { contents: `${imports}\n${source.replace(STANDARD_FONT, (_, n: string) => `__standardFont${n}`)}`, loader: 'js' };
+      // Its sRGB colour profile (PDF/A only), read beside itself by path, is inlined the same way.
+      if (!source.includes(ICC_READ)) throw new Error(`pdfkit.node.mjs no longer has ${ICC_READ}: update scripts/bundle.ts`);
+      const icc = importAs('__iccProfile', join(dirname(args.path), 'data', 'sRGB_IEC61966_2_1.icc'));
+      const contents = source.replace(STANDARD_FONT, (_, n: string) => `__standardFont${n}`).replace(ICC_READ, 'Buffer.from(__iccProfile)');
+      return { contents: `${imports}\n${icc}\n${contents}`, loader: 'js' };
     });
   },
 };
 
-const common: BuildOptions = { bundle: true, platform: 'node', format: 'esm', target: 'node24', logLevel: 'info', plugins: [npmExternal, moved] };
+const common: BuildOptions = { bundle: true, platform: 'node', format: 'esm', target: 'node24', logLevel: 'info',
+  loader: { '.woff': 'base64', '.txt': 'text', '.icc': 'binary' }, plugins: [npmExternal, moved] };
 await build({ ...common, entryPoints: [here('../src/vercel.ts')], outfile: here('../dist/vercel.mjs') });
 await build({ ...common, entryPoints: [here(`${PLATFORM}print/render-thread.ts`)], outfile: here('../dist/render-thread.mjs') });
-for (const font of FONTS) {
-  cpSync(fileURLToPath(import.meta.resolve(`@fontsource/noto-sans/files/noto-sans-${font}.woff`)), here(`../dist/fonts/noto-sans-${font}.woff`));
-}
-// From the install's root node_modules, where npm puts pdfkit (@react-pdf's, not a dependency of this workspace).
-cpSync(here('../../../node_modules/pdfkit/js/data/sRGB_IEC61966_2_1.icc'), here('../dist/data/sRGB_IEC61966_2_1.icc'));
-cpSync(here(`${PLATFORM}auth/fixtures/common-passwords.txt`), here('../dist/fixtures/common-passwords.txt'));
