@@ -11,7 +11,7 @@ import type { Ctx } from '../ctx.ts';
 import { AppError, found } from '../errors.ts';
 import { INVITE_EMAIL } from './invite-email.ts';
 import { callerOf, keysByRole, mayGive } from './roles-admin.ts';
-import { endSessionsOf } from './sessions.ts';
+import { endSessionsOf, notSelf } from './sessions.ts';
 
 const ADMIN = 'admin';
 const notGrantable = () => new AppError('role_not_grantable', 'You can only act on a role whose permissions you hold yourself');
@@ -24,7 +24,7 @@ export async function invitePerson(ctx: Ctx, { email, displayName, role }: In<ty
   if (known === undefined) {
     throw new AppError('invalid_input', 'Choose a role from the list', [{ path: ['role'], code: 'unknown_role', message: 'Not a role' }]);
   }
-  if (!mayGive(caller, role, (await keysByRole(tx)).get(role) ?? [])) throw notGrantable();
+  if (!mayGive(caller, role, await keysByRole(tx))) throw notGrantable();
   const address = normaliseEmail(email);
   const [taken] = await tx.select({ id: users.id }).from(users).where(eq(users.emailKey, address)).limit(1);
   if (taken !== undefined) throw new AppError('email_taken', 'Someone already has this address');
@@ -41,7 +41,7 @@ export async function resendPersonInvite(ctx: Ctx, { id }: In<typeof resendInvit
   const caller = await callerOf(ctx);
   const tx = platformTx(ctx);
   const person = await found(tx.select({ status: users.status, role: users.role }).from(users).where(eq(users.id, id)).limit(1), 'There is no such person');
-  if (!mayGive(caller, person.role, (await keysByRole(tx)).get(person.role) ?? [])) throw notGrantable();
+  if (!mayGive(caller, person.role, await keysByRole(tx))) throw notGrantable();
   if (person.status !== 'invited') throw new AppError('not_invited', 'This person has already set up their account');
   await ctx.jobs.send(INVITE_EMAIL, { userId: id });
   return {};
@@ -49,9 +49,7 @@ export async function resendPersonInvite(ctx: Ctx, { id }: In<typeof resendInvit
 
 /** POST /admin/users/:id/deactivate (users:write): no sign-in, no session, no open link. */
 export async function deactivatePerson(ctx: Ctx, { id }: In<typeof deactivateUser>): Promise<Out<typeof deactivateUser>> {
-  if (ctx.principal.kind === 'user' && ctx.principal.userId === id) {
-    throw new AppError('own_account', 'Nobody deactivates their own account');
-  }
+  notSelf(ctx, id, 'Nobody deactivates their own account');
   const tx = platformTx(ctx);
   // As a role change: the active admins are locked first, in one order, and the caller is read after the lock.
   const admins = await tx.select({ id: users.id }).from(users).where(and(eq(users.role, ADMIN), eq(users.status, 'active')))
@@ -59,7 +57,7 @@ export async function deactivatePerson(ctx: Ctx, { id }: In<typeof deactivateUse
   const caller = await callerOf(ctx);
   const target = await found(tx.select({ role: users.role, status: users.status }).from(users).where(eq(users.id, id)).limit(1)
     .for('update'), 'There is no such person');
-  if (!mayGive(caller, target.role, (await keysByRole(tx)).get(target.role) ?? [])) throw notGrantable();
+  if (!mayGive(caller, target.role, await keysByRole(tx))) throw notGrantable();
   if (target.status === 'disabled') throw new AppError('already_disabled', 'This person is already deactivated');
   if (target.role === ADMIN && target.status === 'active' && admins.filter((a) => a.id !== id).length === 0) {
     throw new AppError('last_admin', 'Someone has to stay an admin: give another person the admin role first');
@@ -78,7 +76,7 @@ export async function reactivatePerson(ctx: Ctx, { id }: In<typeof reactivateUse
   const tx = platformTx(ctx);
   const target = await found(tx.select({ role: users.role, status: users.status, hash: users.passwordHash }).from(users)
     .where(eq(users.id, id)).limit(1).for('update'), 'There is no such person');
-  if (!mayGive(caller, target.role, (await keysByRole(tx)).get(target.role) ?? [])) throw notGrantable();
+  if (!mayGive(caller, target.role, await keysByRole(tx))) throw notGrantable();
   if (target.status !== 'disabled') throw new AppError('not_disabled', 'This person isn’t deactivated');
   const status = target.hash === null ? 'invited' : 'active';
   await tx.update(users).set({ status }).where(eq(users.id, id));

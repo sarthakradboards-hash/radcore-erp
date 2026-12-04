@@ -1,7 +1,8 @@
 // The HSN summary over any dates (RAD-160, ADR-009 §13), as GSTR-1's Table 12 sums a month (ADR-010 §3): by part (B2B
 // for a buyer with a GSTIN, else B2C), the HSN's first `digits` digits, the unit and the rate, net of credit notes (a value
 // note moves no quantity). Pure, over the database's sums by full HSN, so the rounding up to fewer digits is tested here.
-import { dec, roundMoney, type Decimal, type Money } from '@radcore/lib-common';
+import { dec, type Decimal, type Money } from '@radcore/lib-common';
+import { out } from './gstr1.ts';
 
 /** One group the database summed: a part, a full HSN, a unit, a rate and a document table, with its heads. */
 export type HsnSum = { b2b: boolean; documentTable: string; hsn: string; uqc: string; gstRate: string; qty: string; taxable: string; igst: string;
@@ -28,9 +29,7 @@ export function hsnSummary(sums: readonly HsnSum[], digits: number): { rows: Hsn
     }
     groups.set(key, at);
   }
-  const money = (s: Sums) => ({ taxable: roundMoney(s.taxable), igst: roundMoney(s.igst), cgst: roundMoney(s.cgst), sgst: roundMoney(s.sgst),
-    cess: roundMoney(s.cess) });
-  const rows = [...groups.values()].map(({ head, s }) => ({ ...head, qty: s.qty.toFixed(), ...money(s) }))
+  const rows = [...groups.values()].map(({ head, s }) => ({ ...head, qty: s.qty.toFixed(), ...out(s) }))
     .toSorted((a, b) => a.part.localeCompare(b.part) || a.hsn.localeCompare(b.hsn) || a.uqc.localeCompare(b.uqc) || dec(a.rate).cmp(dec(b.rate)));
-  return { rows, totals: money(total) };
+  return { rows, totals: out(total) };
 }

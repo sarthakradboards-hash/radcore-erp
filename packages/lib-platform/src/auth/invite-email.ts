@@ -2,13 +2,13 @@
 // so a rolled-back invite queues nothing. The job mints a one-time link for a person still invited, spending any link
 // they had, and emails it after its transaction commits; a second transaction records it as sent. Run again with the
 // same job id, it finds its own sent link and sends nothing more. The payload is the person's id, never their address.
-import { createHash, randomBytes } from 'node:crypto';
 import { idString } from '@radcore/lib-common';
 import { invites, platformTx, users } from '@radcore/db/platform';
 import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { defineJob, type JobContract, type JobDefinition } from '../jobs.ts';
 import type { Mailer } from '../mail.ts';
+import { newToken, sha256 } from './sessions.ts';
 
 export const INVITE_EMAIL: JobContract<{ userId: string }> = {
   name: 'platform.invite-email',
@@ -17,7 +17,6 @@ export const INVITE_EMAIL: JobContract<{ userId: string }> = {
 };
 /** An invite lasts a week, as the first admin's does (ADR-004 §3). */
 const INVITE_DAYS = 7;
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 type ToSend = { to: string; token: string; jobId: string } | null;
 
@@ -34,7 +33,7 @@ export function inviteEmailJob({ mailer, publicOrigin }: { mailer: Mailer; publi
     if (person === undefined) return null;
     // Every link the person had stops working, this job's unsent one included: only the newest invite opens.
     await tx.update(invites).set({ usedAt: new Date(), jobId: null }).where(and(eq(invites.userId, userId), isNull(invites.usedAt)));
-    const token = randomBytes(32).toString('base64url');
+    const token = newToken();
     await tx.insert(invites).values({ userId, tokenHash: sha256(token), jobId,
       expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000) });
     return { to: person.email, token, jobId };

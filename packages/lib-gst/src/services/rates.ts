@@ -1,15 +1,12 @@
 // GST rates by date (M2-12, RAD-91; ADR-001 §5: lib-gst's). Rates come from our own table, built from the official
 // notifications (RAD-81: no GST package or its data). The rule for which row applies (RC-115) is gstRateFor's.
 import { after, gstRates, gstTx } from '@radcore/db/gst';
-import { dec } from '@radcore/lib-common';
+import { dec, type In, type Out } from '@radcore/lib-common';
 import { AppError, decodeCursor, encodeCursor, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, inArray, like, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getGstRateInForce, listGstRates, setGstRate } from '../contract.ts';
 import { prefixesOf, rowInForce } from '../rules/rates.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 const columns = {
   id: gstRates.id, hsn: gstRates.hsn, effectiveFrom: gstRates.effectiveFrom, rate: gstRates.rate, source: gstRates.source, note: gstRates.note,

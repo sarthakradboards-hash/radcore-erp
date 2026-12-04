@@ -6,7 +6,7 @@ import { dec, financialYear, roundMoney, type Money } from '@radcore/lib-common'
 export type SupplierKind = 'regular' | 'composition' | 'unregistered';
 /** Why a line claims nothing: the supplier's kind isn't in `gst.credit_from`, its category's credit is blocked
  * (section 17(5)), its tax heads don't fit the supplier's state, or it's booked past section 16(4)'s limit. */
-export type NoCredit = 'supplier_kind' | 'blocked' | 'state' | 'time_barred';
+type NoCredit = 'supplier_kind' | 'blocked' | 'state' | 'time_barred';
 export type Credit = { cgst: Money; sgst: Money; igst: Money; reason: NoCredit | null };
 
 export const supplierKind = (p: { gstin: string | null; composition: boolean }): SupplierKind =>

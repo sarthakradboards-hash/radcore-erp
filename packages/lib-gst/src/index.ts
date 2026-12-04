@@ -1,10 +1,9 @@
 // lib-gst's entry (ADR-001 §2): its services, for the api's route file and for the libraries that charge GST.
 export { gstRateFor, listRatesPage, putGstRate, rateInForce } from './services/rates.ts';
-export { prefixesOf, rowInForce } from './rules/rates.ts';
 // A document's line tax and totals, a sale's and a purchase's alike (RAD-136).
 export { lineTax, placeOfSupply, toRupee, totalsOf, type LineTax, type Totals } from './rules/tax.ts';
 // Input credit (RAD-139, ADR-009 §2): the one rule bills and expenses call, and the setting it reads.
-export { inputCredit, supplierKind, type Credit, type NoCredit, type SupplierKind } from './rules/credit.ts';
+export { inputCredit, supplierKind, type Credit } from './rules/credit.ts';
 export { CREDIT_FROM, creditFrom } from './services/credit.ts';
 // Reverse charge (RAD-153, ADR-010 §4): the rule purchases call, and its rules by date.
 export { isReverseCharge, type RcmParty, type RcmRule } from './rules/reverse-charge.ts';

@@ -3,7 +3,6 @@
 // runtime login, as system:seed. The permanent bootstrap record makes the invite once ever; until someone accepts
 // it, `--reissue` spends the old link and mails a new one, only to the address first invited. Once an admin exists,
 // the command does nothing. The email goes out after the transaction commits (ADR-001 §8), then is marked sent.
-import { createHash, randomBytes } from 'node:crypto';
 import { emailString, normaliseEmail, WRITE_TX as write } from '@radcore/lib-common';
 import { bootstrap, invites, platformTx, users } from '@radcore/db/platform';
 import type { Database } from '@radcore/db/schema';
@@ -14,6 +13,7 @@ import { createDatabase, createPool } from '../db/client.ts';
 import { runInTransaction } from '../db/transaction.ts';
 import type { Logger } from '../log.ts';
 import { mailerFor, maskEmail, type Mailer } from '../mail.ts';
+import { newToken, sha256 } from './sessions.ts';
 
 export type BootstrapOutcome = 'invited' | 'reissued' | 'already_bootstrapped' | 'admin_exists';
 
@@ -28,7 +28,6 @@ type Options = {
 
 const SEED: Principal = Object.freeze({ kind: 'system', name: 'seed', permissions: Object.freeze([]) });
 const INVITE_DAYS = 7;
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 type Minted = { outcome: 'invited' | 'reissued'; to: string; token: string; inviteId: string };
 
@@ -63,7 +62,7 @@ export async function bootstrapAdmin(db: Database, { email, reissue, mailer, pub
       await tx.update(invites).set({ usedAt: new Date() }).where(and(eq(invites.userId, userId), isNull(invites.usedAt)));
       outcome = 'reissued';
     }
-    const token = randomBytes(32).toString('base64url');
+    const token = newToken();
     const [invite] = await tx.insert(invites).values({ userId, tokenHash: sha256(token),
       expiresAt: new Date(Date.now() + INVITE_DAYS * 86_400_000) }).returning({ id: invites.id });
     return { outcome, to: seed, token, inviteId: invite?.id ?? '' };

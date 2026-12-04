@@ -11,15 +11,16 @@ type Work = Record<Head, Decimal>;
 /** 6.1: what each credit head paid of each tax head, the cash by head (reverse charge's included), and the credit left. */
 export type SetOff = { paid: Record<Head, ByHead>; cash: ByHead; carried: ByHead };
 
-const work = (x: ByHead): Work => ({ igst: dec(x.igst), cgst: dec(x.cgst), sgst: dec(x.sgst), cess: dec(x.cess) });
-const money = (x: Work): ByHead => ({ igst: roundMoney(x.igst), cgst: roundMoney(x.cgst), sgst: roundMoney(x.sgst), cess: roundMoney(x.cess) });
-const none = (): Work => ({ igst: dec('0'), cgst: dec('0'), sgst: dec('0'), cess: dec('0') });
+export const eachHead = <T>(f: (h: Head) => T): Record<Head, T> => ({ igst: f('igst'), cgst: f('cgst'), sgst: f('sgst'), cess: f('cess') });
+const work = (x: ByHead): Work => eachHead((h) => dec(x[h]));
+const money = (x: Work): ByHead => eachHead((h) => roundMoney(x[h]));
+const none = (): Work => eachHead(() => dec('0'));
 
 /** ADR-010 §7's steps 1 to 7, over the month's `liability` (forward charge), `reverseCharge` tax and `credit` available. */
 export function setOff(o: { liability: ByHead; reverseCharge: ByHead; credit: ByHead }): SetOff {
   const owed = work(o.liability);
   const credit = work(o.credit);
-  const paid: Record<Head, Work> = { igst: none(), cgst: none(), sgst: none(), cess: none() };
+  const paid: Record<Head, Work> = eachHead(none);
   const use = (from: Head, to: Head, upTo?: Decimal) => {
     const amount = Decimal.min(credit[from], owed[to], upTo ?? owed[to]);
     if (amount.lte(0)) return;
@@ -42,7 +43,5 @@ export function setOff(o: { liability: ByHead; reverseCharge: ByHead; credit: By
   use('cess', 'cess');
   // 6 and 7. Reverse-charge tax, and the rest, in cash by head; credit left over carries forward.
   const rc = work(o.reverseCharge);
-  const cash = { igst: owed.igst.plus(rc.igst), cgst: owed.cgst.plus(rc.cgst), sgst: owed.sgst.plus(rc.sgst), cess: owed.cess.plus(rc.cess) };
-  return { paid: { igst: money(paid.igst), cgst: money(paid.cgst), sgst: money(paid.sgst), cess: money(paid.cess) }, cash: money(cash),
-    carried: money(credit) };
+  return { paid: eachHead((h) => money(paid[h])), cash: money(eachHead((h) => owed[h].plus(rc[h]))), carried: money(credit) };
 }

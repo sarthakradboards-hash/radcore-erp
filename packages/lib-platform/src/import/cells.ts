@@ -21,15 +21,18 @@ export function parseAmountCell(cell: string): string | undefined {
   return negative && /[1-9]/.test(plain) ? `-${plain}` : plain;
 }
 
-/** A zod cell schema for an amount: checks the shape and gives the decimal string, for a row schema. */
-export const amountCell = () => z.string().transform((cell, ctx) => {
-  const v = parseAmountCell(cell);
+/** A zod cell schema for a row schema: the cell parsed, or an issue quoting it. */
+const cellOf = (parse: (cell: string) => string | undefined, why: string) => () => z.string().transform((cell, ctx) => {
+  const v = parse(cell);
   if (v === undefined) {
-    ctx.addIssue({ code: 'custom', message: `"${cell.slice(0, 30)}" isn't an amount` });
+    ctx.addIssue({ code: 'custom', message: `"${cell.slice(0, 30)}" ${why}` });
     return z.NEVER;
   }
   return v;
 });
+
+/** An amount cell, as its decimal string. */
+export const amountCell = cellOf(parseAmountCell, "isn't an amount");
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october',
   'november', 'december'];
@@ -60,15 +63,8 @@ export function parseDateCell(cell: string): string | undefined {
 }
 const DATE = dateString();
 
-/** A zod cell schema for a date: checks it is a real date and gives YYYY-MM-DD, for a row schema. */
-export const dateCell = () => z.string().transform((cell, ctx) => {
-  const v = parseDateCell(cell);
-  if (v === undefined) {
-    ctx.addIssue({ code: 'custom', message: `"${cell.slice(0, 30)}" isn't a real date. Write it as DD-MM-YYYY` });
-    return z.NEVER;
-  }
-  return v;
-});
+/** A real date's cell, as YYYY-MM-DD. */
+export const dateCell = cellOf(parseDateCell, "isn't a real date. Write it as DD-MM-YYYY");
 
 export type RowError = { row: number; column: string; message: string };
 export type ImportResult<T> = { rows: { row: number; value: T }[]; errors: RowError[] };
