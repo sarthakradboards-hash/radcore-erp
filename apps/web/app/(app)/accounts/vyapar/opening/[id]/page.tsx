@@ -39,6 +39,7 @@ function Decide({ recordId, linesRead, onGone }: { recordId: string; linesRead: 
   const decided = useApiMutation(decide, { invalidates: [listPending, getApproval, getOpeningBalance, listOpeningBalances] });
   const [acting, setActing] = useState<'approve' | 'reject' | null>(null);
   const approveButton = useRef<HTMLButtonElement>(null);
+  const rejectButton = useRef<HTMLButtonElement>(null);
   const a = found === undefined ? undefined : q.data;
   const approvable = a !== undefined && mayApprove({ pending: a.status === 'pending', changed: a.changed, linesRead, seesCosts });
   // A decision, or a refresh, can take the buttons away, so focus goes to the document's heading, not the body.
@@ -47,10 +48,13 @@ function Decide({ recordId, linesRead, onGone }: { recordId: string; linesRead: 
     if (had.current && !approvable) onGone();
     had.current = approvable;
   }, [approvable, onGone]);
-  const close = (open: boolean) => {
+  // The dialog hands focus back to the button that opened it. Only if that button has gone (a decision took it away, or
+  // the request changed) does the document's heading take it, so cancelling Reject, with no Approve beside it, stays put.
+  const closing = (which: 'approve' | 'reject') => (open: boolean) => {
     if (open) return;
     setActing(null);
-    setTimeout(() => { if (approveButton.current?.isConnected !== true) onGone(); }, 0);
+    const opener = which === 'approve' ? approveButton : rejectButton;
+    setTimeout(() => { if (opener.current?.isConnected !== true) onGone(); }, 0);
   };
   if (pending.error !== null || q.error !== null) {
     return (
@@ -69,16 +73,16 @@ function Decide({ recordId, linesRead, onGone }: { recordId: string; linesRead: 
         {approvable
           ? <button ref={approveButton} type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t('books.opening.approve')}</button>
           : null}
-        <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t('books.opening.reject')}</button>
+        <button ref={rejectButton} type="button" className="kit-button" onClick={() => setActing('reject')}>{t('books.opening.reject')}</button>
       </div>
-      <ConfirmDialog open={acting === 'approve'} onOpenChange={close} messages={DECIDE_MESSAGES} title={t('books.opening.approve.title')}
+      <ConfirmDialog open={acting === 'approve'} onOpenChange={closing('approve')} messages={DECIDE_MESSAGES} title={t('books.opening.approve.title')}
         body={t('books.opening.approve.body')} action={t('books.opening.approve')} done={t('books.opening.approved')}
         onConfirm={async () => {
           // A refusal re-reads the request, so Approve follows what changed.
           await decided.submit({ id: a.id, decision: 'approve', versionHash: a.versionHash })
             .catch((e: unknown) => { void q.refetch(); throw e; });
         }} />
-      <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={DECIDE_MESSAGES} title={t('books.opening.reject.title')}
+      <ReasonDialog open={acting === 'reject'} onOpenChange={closing('reject')} messages={DECIDE_MESSAGES} title={t('books.opening.reject.title')}
         description={t('books.opening.reject.body')} action={t('books.opening.reject')} done={t('books.opening.rejected')}
         onConfirm={async (reason) => { await decided.submit({ id: a.id, decision: 'reject', reason }); }} />
     </>
