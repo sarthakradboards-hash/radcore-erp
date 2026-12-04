@@ -61,6 +61,9 @@ describe.skipIf(!adminUrl)('the Vyapar account balances step', { timeout: 120_00
       from radcore.accounts a, p where a.system_key = 'bank' returning id`, []);
     await account('capital', `insert into radcore.accounts (name, type) select 'Made-up capital', 'equity' from p returning id`, []);
     await account('loan', `insert into radcore.accounts (name, type) select 'Made-up loan', 'liability' from p returning id`, []);
+    // Two floats whose names differ only by a no-break space: the database keys them apart, this step alike.
+    await account('float', `insert into radcore.accounts (name, type) select 'Made-up float', 'asset' from p returning id`, []);
+    await account('float2', `insert into radcore.accounts (name, type) select $1, 'asset' from p returning id`, ['Made-up float']);
     own.ids = ids;
     const people = new Map<string, Principal & { kind: 'user' }>();
     // The approver holds no cost:read: account balances aren't costs, so they don't need it.
@@ -133,7 +136,7 @@ describe.skipIf(!adminUrl)('the Vyapar account balances step', { timeout: 120_00
       'Made-up loan,-5,'].join('\n'));
     expect((await run(importer, bad, false)).problems).toEqual([{ row: 11, column: 'Debit', message: 'Write the amount on its own side, not below nothing' }]);
     const read = await upload([HEADER, 'Cash,25000,', 'Made-up nothing,100,', 'Debtors,5000,', 'Stock in Hand,900,', 'Opening Balance Equity,,100',
-      'Made-up loan,100,100', 'Made-up capital,,', 'cash ,10,'].join('\n'));
+      'Made-up loan,100,100', 'Made-up capital,,', 'cash ,10,', 'made-up float,10,'].join('\n'));
     expect((await run(importer, read, false)).problems).toEqual([
       { row: 3, column: 'Account', message: 'There’s no account with this code or name' },
       { row: 4, column: 'Account', message: 'A party’s balance comes in with its unpaid bills, not as an account’s' },
@@ -142,6 +145,8 @@ describe.skipIf(!adminUrl)('the Vyapar account balances step', { timeout: 120_00
       { row: 7, column: 'Credit', message: 'Write the balance as a debit or a credit, one of them' },
       { row: 8, column: 'Debit', message: 'Write the balance as a debit or a credit, one of them' },
       { row: 9, column: 'Account', message: 'This account is on another row: give it one row' },
+      // Two accounts whose names key alike here (a no-break space): the name names neither (auditor-2 on #558).
+      { row: 10, column: 'Account', message: 'Two accounts have this name: write its code instead' },
     ]);
 
     // A clean sheet, by code, by name in another case and with spaces, and a GST head: a document waiting for approval.

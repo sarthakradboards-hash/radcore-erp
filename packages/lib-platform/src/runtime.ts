@@ -194,21 +194,34 @@ export async function startProcess(name: ProcessName, start: Start,
 export async function startFunction<T>(name: ProcessName, env: Record<string, string | undefined>,
   start: (deps: { config: Config; pool: Pool; log: Logger }) => Promise<T>): Promise<T> {
   const log = createLog({ level: LOG_LEVELS.find((l) => l === env['LOG_LEVEL']) ?? 'info', service: name });
+  let pool: Pool | undefined;
   try {
     const config = loadConfig(env, name);
     if (config.appEnv !== 'review') throw new Error(`a ${name} function runs only on the test copy (APP_ENV review), not ${config.appEnv}`);
-    const pool = createPool(config.database, log);
+    pool = createPool(config.database, log);
     const marked = await runInTransaction(createDatabase(pool), { readOnly: true, isolation: 'read committed' },
       { kind: 'system', name: `${name}-start`, permissions: [] }, randomUUID(), async (ctx) => ctx.settings.get(SAMPLE_DATA_MARKER) !== null);
-    if (!marked) {
-      await pool.end();
-      throw new Error('the database has no sample-data marker: the test copy runs over sample data only (ADR-004 §7)');
-    }
+    if (!marked) throw new Error('the database has no sample-data marker: the test copy runs over sample data only (ADR-004 §7)');
     const started = await start({ config, pool, log });
     log.info(`${name}: started as a function (APP_ENV ${config.appEnv})`);
     return started;
   } catch (err) {
     log.error(`${name}: the function did not start`, err);
+    // A failed start may be tried again (startOnDemand), so its pool mustn't keep a pooler connection open.
+    await pool?.end().catch(() => undefined);
     throw err;
   }
+}
+
+/**
+ * A function's start, run on its first request and shared by the requests that wait on it. A failed start (the
+ * pooler timing out a cold connection) is tried again on the next request, so one slow connect doesn't leave the
+ * instance answering 500 until the platform ends it.
+ */
+export function startOnDemand<T>(start: () => Promise<T>): () => Promise<T> {
+  let started: Promise<T> | undefined;
+  return () => (started ??= start().catch((err: unknown) => {
+    started = undefined;
+    throw err;
+  }));
 }

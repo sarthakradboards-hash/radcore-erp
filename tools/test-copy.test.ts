@@ -3,7 +3,7 @@
 // there. In a database of its own: the marker refuses every job, which every other file's tests send.
 import { randomUUID } from 'node:crypto';
 import { AppError } from '@radcore/lib-platform';
-import { createDatabase, runInTransaction, SAMPLE_DATA_MARKER, startFunction } from '@radcore/lib-platform/runtime';
+import { createDatabase, runInTransaction, SAMPLE_DATA_MARKER, startFunction, startOnDemand } from '@radcore/lib-platform/runtime';
 import { testPassword, testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -20,6 +20,18 @@ const started = (env: Record<string, string | undefined>) => startFunction('api'
 it('refuses any APP_ENV but review, and a refused setting, before touching the database', async () => {
   expect(await started(testSettings(SILENT))).toMatch(/runs only on the test copy \(APP_ENV review\), not development/);
   expect(await started(testSettings({ ...SILENT, APP_ENV: 'review' }))).toMatch(/NODE_ENV must be production/);
+});
+
+it('shares one start between waiting requests, and tries a failed start again on the next', async () => {
+  let runs = 0;
+  const ready = startOnDemand(async () => {
+    runs += 1;
+    if (runs === 1) throw new Error('Connection terminated due to connection timeout');
+    return `start ${runs}`;
+  });
+  const first = await Promise.all([ready(), ready()].map((p) => p.then((v) => v, (e: unknown) => String(e))));
+  expect(first).toEqual(['Error: Connection terminated due to connection timeout', 'Error: Connection terminated due to connection timeout']);
+  expect([await ready(), await ready(), runs]).toEqual(['start 2', 'start 2', 2]);
 });
 
 it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {

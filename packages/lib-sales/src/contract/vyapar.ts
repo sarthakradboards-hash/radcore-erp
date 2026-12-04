@@ -5,4 +5,4 @@
 import { importContract } from '@radcore/lib-platform/contract';
 
 /** Step 2, items: POST /imports/sales/vyapar-items and GET /imports/sales/vyapar-items/:id, after the parties. */
-export const vyaparItemsContract = importContract('sales.vyapar-items', 'migration:write');
+export const vyaparItemsContract = importContract('sales.vyapar-items', 'migration:write', ['opening_closed']);

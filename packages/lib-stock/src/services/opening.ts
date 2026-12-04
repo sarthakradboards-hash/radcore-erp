@@ -9,7 +9,7 @@ import {
   after, items, locations, openingBalanceLines, openingBalances, stockTx, units, unitsOfMeasure,
 } from '@radcore/db/stock';
 import { dec, quantityString, roundMoney, roundRate, skuString, type Money } from '@radcore/lib-common';
-import { CUT_OVER_DATE, holdPeriod, JOURNAL_SERIES, lockPeriod, OPENING_SERIES, postEntry, type JournalLine } from '@radcore/lib-accounts';
+import { CUT_OVER_DATE, OPENING_CLOSED_ON, holdPeriod, JOURNAL_SERIES, lockPeriod, OPENING_SERIES, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import {
   amountCell, AppError, decodeCursor, encodeCursor, holdSeries, importOf, isoMoment, momentKey, nextNumber, principalId, principalsOf,
   requestApproval, uncommitImport, versionHash, type ApprovalSpec, type Ctx, type ImportRow, type RowError,
@@ -283,7 +283,7 @@ export async function openingBalancesPage(ctx: Ctx, input: In<typeof listOpening
   const page = rows.slice(0, input.limit);
   const last = page.at(-1);
   return { items: await headers(ctx, page), next: rows.length > input.limit && last ? encodeCursor({ at: last.createdAt, id: last.id }) : null,
-    cutOverDate: ctx.settings.get(CUT_OVER_DATE) };
+    cutOverDate: ctx.settings.get(CUT_OVER_DATE), closedOn: ctx.settings.get(OPENING_CLOSED_ON) };
 }
 
 /** GET /opening-balances/:id. */

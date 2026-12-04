@@ -23,13 +23,20 @@ describe.skipIf(!adminUrl)('the sample data', { timeout: 180_000 }, () => {
     await own.db?.drop();
   }, 120_000);
 
-  it('seeds a month of buying, selling and expenses with the books clean, marks the database, and then does nothing', async () => {
+  it('finishes after a run that failed part-way, seeding a month with the books clean, marks the database, then does nothing', async () => {
     const urls = { appUrl: own.db?.appUrl ?? '', ownerUrl: own.db?.ownerUrl ?? '', password: 'sample-password-for-this-test-only' };
+    const count = async (sql: string) => Number((await own.su?.query<{ n: string }>(sql))?.rows[0]?.n);
+    // A first run whose app login can't connect: the people are committed, nothing else (the Supabase run, RAD-175).
+    await expect(seedSampleData({ ...urls, appUrl: 'postgres://radcore_app@127.0.0.1:1/nowhere' })).rejects.toThrow();
+    const people = "select count(*) n from radcore.users where email like '%@sample.radcore.test'";
+    expect([await count(people) > 0, await count('select count(*) n from radcore.parties where system_key is null')]).toEqual([true, 0]);
+    const before = await count(people);
+
     const seeded = await seedSampleData(urls);
-    if (seeded === 'already') throw new Error('a fresh database has no marker');
+    if (seeded === 'already') throw new Error('a part-done run leaves no marker');
     expect(seeded.month).toBe('2026-10');
     expect(seeded.people.map((p) => p.email)).toContain(`owner@${SAMPLE_DOMAIN}`);
-    const count = async (sql: string) => Number((await own.su?.query<{ n: string }>(sql))?.rows[0]?.n);
+    expect(await count(people)).toBe(before); // taken over, not doubled
     expect([
       await count("select count(*) n from radcore.invoices where status = 'posted'"),
       await count("select count(*) n from radcore.purchase_bills where status = 'posted'"),
