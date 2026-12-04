@@ -2,24 +2,20 @@
 // books:lock, and back only when someone else holding books:unlock approves (D-06). A year closes once the lock is at or
 // past its 31 March, so nothing in it can change while the close reads it, and its `year_close` entry (F20) moves the
 // year's income and expenses to Retained Earnings. Every move takes ADR-006 §1's step 1 with the period lock FOR UPDATE
-// (lockPeriodForMove), so it waits for the postings in flight.
+// (lockPeriod), so it waits for the postings in flight.
 // The close runs read committed, not ADR-009 §6's repeatable read: a write can't (ADR-002 §4), and it needn't, since
 // once the lock row is held FOR UPDATE and the lock is at or past 31 March, nothing dated in the year can commit.
 import {
-  accounts, accountsTx, company, financialYears, journalEntries, journalLines, periodUnlockRequests, setPeriodLock, yearCloses,
+  accounts, accountsTx, financialYears, journalEntries, journalLines, periodUnlockRequests, setPeriodLock, yearCloses,
 } from '@radcore/db/accounts';
-import { dec, financialYear, indiaDate, roundMoney } from '@radcore/lib-common';
-import { AppError, defineSetting, principalsOf, requestApproval, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
+import { dec, financialYear, roundMoney, type In, type Out } from '@radcore/lib-common';
+import { AppError, defineSetting, found, insertOne, principalsOf, requestApproval, today, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
 import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import type { askUnlockContract, closeYearContract, getPeriodContract, lockPeriodContract } from '../contract-period.ts';
-import { filedLockRow, lockPeriod, periodLockRow, postEntry, reverseEntry, type JournalLine } from './journal.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
+import { lockPeriod, periodLockRow, postEntry, reverseEntry, type JournalLine } from './journal.ts';
 
 const refuse = (code: string, message: string): never => { throw new AppError(code, message); };
-const today = () => indiaDate(new Date());
 
 /** CA-25's list until the CA says otherwise (ADR-009 §6, §8): the items a close must tick, separated by semicolons. */
 export const YEAR_END_CHECKLIST = defineSetting('accounts.year_end_checklist', z.string().trim().min(1).max(1000),
@@ -29,20 +25,6 @@ export const YEAR_END_CHECKLIST = defineSetting('accounts.year_end_checklist', z
     input: { kind: 'text' },
   });
 const checklistOf = (ctx: Ctx) => ctx.settings.get(YEAR_END_CHECKLIST).split(';').map((s) => s.trim()).filter((s) => s !== '');
-
-/**
- * ADR-009 §7's step 1 for a move of a lock: the company profile FOR SHARE, then the period lock and the filed-month row,
- * the one being moved FOR UPDATE and the other FOR SHARE (`period` for a move of the period lock, a close or a reopen;
- * `filed` for marking or undoing a filing). So it waits for the postings in flight and none starts until it commits.
- * Like lockPeriod it takes locks and refuses nothing, so an approval's lockFirst can call it for a reject too. Answers
- * where the period lock stands.
- */
-export async function lockPeriodForMove(ctx: Ctx, which: 'period' | 'filed'): Promise<string | null> {
-  await accountsTx(ctx).select({ id: company.id }).from(company).for('share');
-  const [lock] = await periodLockRow(ctx).for(which === 'period' ? 'update' : 'share');
-  await filedLockRow(ctx).for(which === 'filed' ? 'update' : 'share');
-  return lock?.through ?? null;
-}
 
 /** The live (not reopened) closes, by their year's start. */
 async function liveCloses(ctx: Ctx) {
@@ -68,7 +50,7 @@ export async function periodState(ctx: Ctx): Promise<Out<typeof getPeriodContrac
 
 /** POST /books/period/lock: forward only, to a day before today (ADR-009 §6). */
 export async function moveLockForward(ctx: Ctx, { through }: In<typeof lockPeriodContract>): Promise<Out<typeof lockPeriodContract>> {
-  const lock = await lockPeriodForMove(ctx, 'period');
+  const lock = await lockPeriod(ctx, 'period');
   if (through >= today()) refuse('lock_in_future', 'Lock the books only through a day before today');
   if (lock !== null && through <= lock) {
     refuse('lock_not_forward', `The books are locked through ${lock}: ask to move the lock back instead`);
@@ -96,9 +78,8 @@ export async function askToUnlock(ctx: Ctx, r: In<typeof askUnlockContract>): Pr
   // ADR-009 §7's step 1 as a posting takes it: the company, then the period lock, both FOR SHARE.
   const lock = await lockPeriod(ctx);
   await checkUnlock(ctx, r.kind, r.through, lock);
-  const [row] = await accountsTx(ctx).insert(periodUnlockRequests)
-    .values({ kind: r.kind, through: r.through, reason: r.reason, lockWas: lock ?? '' }).returning({ id: periodUnlockRequests.id });
-  if (row === undefined) throw new Error('The request was not saved');
+  const row = await insertOne(accountsTx(ctx).insert(periodUnlockRequests)
+    .values({ kind: r.kind, through: r.through, reason: r.reason, lockWas: lock ?? '' }).returning({ id: periodUnlockRequests.id }));
   return requestApproval(ctx, periodUnlockSpec, row.id);
 }
 
@@ -119,13 +100,10 @@ export const periodUnlockSpec: ApprovalSpec<UnlockVersion> = {
     const [lock] = r.appliedAt === null ? await periodLockRow(ctx) : [{ through: r.lockWas }];
     return { kind: r.kind, through: r.through, reason: r.reason, lockedThrough: lock?.through ?? null };
   },
-  async lockFirst(ctx) {
-    await lockPeriodForMove(ctx, 'period');
-  },
+  lockFirst: async (ctx) => { await lockPeriod(ctx, 'period'); },
   async approved(ctx, id) {
     const tx = accountsTx(ctx);
-    const [r] = await tx.select().from(periodUnlockRequests).where(eq(periodUnlockRequests.id, id)).limit(1);
-    if (r === undefined) return refuse('not_found', 'There’s no such request');
+    const r = await found(tx.select().from(periodUnlockRequests).where(eq(periodUnlockRequests.id, id)).limit(1), 'There’s no such request');
     const kind = z.enum(['move_back', 'reopen_year']).parse(r.kind);
     // The closes may have changed since it was asked (a year closed since): judged again, under the lock.
     await checkUnlock(ctx, kind, r.through, r.lockWas);
@@ -133,7 +111,6 @@ export const periodUnlockSpec: ApprovalSpec<UnlockVersion> = {
     await setPeriodLock(ctx.tx, r.through);
     await tx.update(periodUnlockRequests).set({ appliedAt: new Date() }).where(eq(periodUnlockRequests.id, id));
   },
-  async rejected() {},
 };
 
 /** Reverses the year's close, dated its 31 March (ADR-006 §3's one exception), and marks it reopened by `requestId`. */
@@ -156,7 +133,7 @@ export type BooksCheck = (ctx: Ctx, asAt: string) => Promise<readonly unknown[]>
 export async function closeYear(ctx: Ctx, input: In<typeof closeYearContract>, booksCheck: BooksCheck): Promise<Out<typeof closeYearContract>> {
   const tx = accountsTx(ctx);
   const year = financialYear(input.start);
-  const lock = await lockPeriodForMove(ctx, 'period');
+  const lock = await lockPeriod(ctx, 'period');
   const [open] = await tx.select({ start: financialYears.start }).from(financialYears).where(eq(financialYears.start, year.start)).limit(1);
   if (open === undefined) refuse('year_not_open', `The financial year ${year.label} isn’t open`);
   if (lock === null || lock < year.end) refuse('lock_before_year_end', `Lock the books through ${year.end} before closing ${year.label}`);
@@ -171,8 +148,7 @@ export async function closeYear(ctx: Ctx, input: In<typeof closeYearContract>, b
   if ((await booksCheck(ctx, year.end)).length > 0) {
     refuse('books_check_failed', `The books check finds problems as at ${year.end}: put them right before closing`);
   }
-  const [row] = await tx.insert(yearCloses).values({ fyStart: year.start, ticks: checklist }).returning({ id: yearCloses.id });
-  if (row === undefined) throw new Error('The close was not saved');
+  const row = await insertOne(tx.insert(yearCloses).values({ fyStart: year.start, ticks: checklist }).returning({ id: yearCloses.id }));
   const lines = await closingLines(ctx, year.start);
   const entry = lines.length === 0 ? null
     : await postEntry(ctx, { kind: 'year_close', businessDate: year.end, source: { table: 'year_closes', id: row.id }, lines });

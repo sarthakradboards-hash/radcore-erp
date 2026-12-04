@@ -16,7 +16,7 @@ import { balancedAmounts, swapSides } from './posting.ts';
 export const JOURNAL_SERIES = defineSeries('accounts.journal', 'JV', { digits: 7, label: 'Journal entries' });
 
 /** An account, by its system key (`{ system: 'cash' }`) or, for one people added, its id. */
-export type AccountRef = Readonly<{ system: string } | { id: string }>;
+type AccountRef = Readonly<{ system: string } | { id: string }>;
 /** One side of an entry: exactly one of debit and credit, above zero. */
 export type JournalLine = Readonly<{
   account: AccountRef; debit?: Money; credit?: Money; partyId?: string; itemId?: string; locationId?: string;
@@ -47,11 +47,14 @@ export const filedLockRow = (ctx: Ctx) => accountsTx(ctx).select({ gstr1: gstFil
  * change under it (the architect on RAD-113); before it's set there's no row. An approval's lockFirst takes these
  * before its record and leaves the checks to its posting (the auditor on #275): a reject must never be refused by
  * them. Answers where the lock stands.
+ * For a move of a lock (ADR-009 §7's step 1), the row being moved is taken FOR UPDATE instead: `period` for a move of
+ * the period lock, a close or a reopen; `filed` for marking or undoing a filing. So it waits for the postings in flight
+ * and none starts until it commits.
  */
-export async function lockPeriod(ctx: Ctx): Promise<string | null> {
+export async function lockPeriod(ctx: Ctx, move?: 'period' | 'filed'): Promise<string | null> {
   await accountsTx(ctx).select({ id: company.id }).from(company).for('share');
-  const [lock] = await periodLockRow(ctx).for('share');
-  await filedLockRow(ctx).for('share');
+  const [lock] = await periodLockRow(ctx).for(move === 'period' ? 'update' : 'share');
+  await filedLockRow(ctx).for(move === 'filed' ? 'update' : 'share');
   return lock?.through ?? null;
 }
 

@@ -1,16 +1,13 @@
 // lib-accounts' route contracts (ADR-001 §6, §7a): declared once, shared by the API and the web app. Like every
 // contract file it imports only zod and lib-common (D5), so the browser can load it.
 import {
-  ACCOUNT_TYPES, CONTROL_KINDS, dateRange, dateString, dec, defineContract, emailString, ENTRY_KINDS, gstinString, idString,
-  listInput, listOf, momentString, moneyString, panString, phoneString, pii, piiRecord, principalOut, reason, searchText,
-  stateCodeString,
+  ACCOUNT_TYPES, CONTROL_KINDS, dateRange, dateString, dec, defineContract, emailString, ENTRY_KINDS, gstinString, idString, listInput, listOf,
+  momentString, moneyString, panString, phoneString, pii, piiRecord, principalOut, READ_TX, reason, searchText, stateCodeString, WRITE_TX,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
-import { BANK_MATCHED_DB_ERROR } from './contract-bank.ts';
+import { BANK_MATCHED_DB_ERROR, datedReason } from './contract-bank.ts';
+import { NO_SECTION } from './contract-tds.ts';
 import { z } from 'zod';
-
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 
 /** What the company profile holds (M2-02, RAD-88): everything an invoice prints about the seller. The state is the
  * GSTIN's own (its first two characters), so it's answered, never sent. */
@@ -25,7 +22,7 @@ const companyFields = z.object({
 
 /** GET /admin/company: the company profile, or null until it's set. Nothing is invoiced while it's null (RC-112). */
 export const getCompany = defineContract({
-  method: 'GET', path: '/admin/company', auth: 'session', perm: 'company:read', tx: read,
+  method: 'GET', path: '/admin/company', auth: 'session', perm: 'company:read', tx: READ_TX,
   input: z.object({}),
   output: z.object({ company: companyFields.extend({ stateCode: z.string().length(2) }).nullable() }),
 });
@@ -33,7 +30,7 @@ export const getCompany = defineContract({
 /** PUT /admin/company: sets the one company's profile, every field at once (D-02 option A: there is no second
  * company to create, RC-010). A change is audited with the person's reason. */
 export const setCompany = defineContract({
-  method: 'PUT', path: '/admin/company', auth: 'session', perm: 'company:write', tx: write,
+  method: 'PUT', path: '/admin/company', auth: 'session', perm: 'company:write', tx: WRITE_TX,
   input: companyFields.extend({ reason: reason() }),
   output: z.object({ stateCode: z.string().length(2) }),
 });
@@ -106,7 +103,7 @@ const party = piiRecord('parties', z.object({
 
 /** GET /parties (parties:read): by name, a page at a time, searched by name or GSTIN, filtered by kind and active. */
 export const listParties = defineContract({
-  method: 'GET', path: '/parties', auth: 'session', perm: 'parties:read', tx: read,
+  method: 'GET', path: '/parties', auth: 'session', perm: 'parties:read', tx: READ_TX,
   input: listInput(z.object({ search: searchText().optional(), kind: z.enum(PARTY_KINDS).optional(), active: z.boolean().optional(),
     // The parties a sale may name (SELLS_TO_KINDS): for the sales screens' pickers, a dealer or franchisee too (RAD-131).
     sellsTo: z.literal(true).optional(),
@@ -120,14 +117,14 @@ export const listParties = defineContract({
 
 /** GET /parties/:id (parties:read). */
 export const getParty = defineContract({
-  method: 'GET', path: '/parties/:id', auth: 'session', perm: 'parties:read', tx: read,
+  method: 'GET', path: '/parties/:id', auth: 'session', perm: 'parties:read', tx: READ_TX,
   input: z.object({ id: idString() }), output: party,
 });
 
 /** POST /parties (parties:write). Credit terms aren't here: they're set with parties:manage (setPartyCredit).
  * gstin_taken: a GSTIN names one party. */
 export const createParty = defineContract({
-  method: 'POST', path: '/parties', auth: 'session', perm: 'parties:write', tx: write,
+  method: 'POST', path: '/parties', auth: 'session', perm: 'parties:write', tx: WRITE_TX,
   // Overseas: a supplier abroad of services paid in rupees, under reverse charge (ADR-010 §4, RAD-153).
   input: z.object({ ...partyFields, overseas: z.boolean().optional() }).superRefine((p, c) => {
     for (const i of partyTaxIssues(p)) c.addIssue({ code: 'custom', path: i.path, message: i.message });
@@ -138,7 +135,7 @@ export const createParty = defineContract({
 /** PATCH /parties/:id (parties:write): any of a party's own fields; the tax rules are checked on the party as it
  * will be. A party is switched off (`active: false`), never deleted (ADR-005 §3). */
 export const updateParty = defineContract({
-  method: 'PATCH', path: '/parties/:id', auth: 'session', perm: 'parties:write', tx: write,
+  method: 'PATCH', path: '/parties/:id', auth: 'session', perm: 'parties:write', tx: WRITE_TX,
   input: z.object(partyFields).partial().extend({ id: idString(), overseas: z.boolean().optional(), active: z.boolean().optional() }),
   output: z.object({}), errors: ['gstin_taken', 'system_party'],
 });
@@ -147,7 +144,7 @@ export const updateParty = defineContract({
  * reason. The only way to change them (M2-11); the Vyapar parties import (migration:write, ADR-009 §14) sets a new
  * party's first terms, until accounts.opening_closed_on closes it. */
 export const setPartyCredit = defineContract({
-  method: 'PUT', path: '/parties/:id/credit', auth: 'session', perm: 'parties:manage', tx: write,
+  method: 'PUT', path: '/parties/:id/credit', auth: 'session', perm: 'parties:manage', tx: WRITE_TX,
   input: z.object({ id: idString(), creditDays: z.number().int().min(0).max(365).nullable(), creditLimit: moneyString().nullable(),
     // Who manages the party (a person's id), or null for no one; left out, it stays as it is (RAD-119).
     accountManager: idString().nullable().optional(),
@@ -170,7 +167,7 @@ const account = z.object({
 /** GET /accounts (journal:read): every account, by code where it has one, then by name. The chart is small, so it's
  * one answer, not pages. */
 export const listAccounts = defineContract({
-  method: 'GET', path: '/accounts', auth: 'session', perm: 'journal:read', tx: read,
+  method: 'GET', path: '/accounts', auth: 'session', perm: 'journal:read', tx: READ_TX,
   input: z.object({}), output: z.object({ items: z.array(account) }),
 });
 
@@ -178,7 +175,7 @@ export const listAccounts = defineContract({
  * for a screen's payment picker (RAD-116, the architect's ruling): each one's code, name and whether it's cash, and no
  * balance, so it needs no journal:read. The chart is small, so it's one answer. */
 export const listMoneyAccounts = defineContract({
-  method: 'GET', path: '/money-accounts', auth: 'session', perm: 'money_accounts:read', tx: read,
+  method: 'GET', path: '/money-accounts', auth: 'session', perm: 'money_accounts:read', tx: READ_TX,
   input: z.object({}),
   output: z.object({ items: z.array(z.object({ id: idString(), code: z.string().nullable(), name: z.string(), cash: z.boolean() })) }),
 });
@@ -189,7 +186,7 @@ const accountCode = () => z.string().regex(/^[0-9A-Z][0-9A-Z.-]{0,11}$/, 'Use up
 /** PATCH /accounts/:id (accounts:write): an account's code (null clears it), switched off or on, with the reason.
  * A system account is never switched off, and another only while its balance is zero (the architect on RAD-86). */
 export const setAccount = defineContract({
-  method: 'PATCH', path: '/accounts/:id', auth: 'session', perm: 'accounts:write', tx: write,
+  method: 'PATCH', path: '/accounts/:id', auth: 'session', perm: 'accounts:write', tx: WRITE_TX,
   input: z.object({ id: idString(), code: accountCode().nullable().optional(), active: z.boolean().optional(), reason: reason() })
     .refine((a) => a.code !== undefined || a.active !== undefined, 'Change the code, switch the account, or both'),
   output: z.object({}),
@@ -200,7 +197,7 @@ export const setAccount = defineContract({
  * that isn't a control account, whose type it takes (ADR-006 §2; the architect on RAD-152). Its control kind is always
  * `none`, and no system key is ever set here. */
 export const createAccount = defineContract({
-  method: 'POST', path: '/accounts', auth: 'session', perm: 'accounts:write', tx: write,
+  method: 'POST', path: '/accounts', auth: 'session', perm: 'accounts:write', tx: WRITE_TX,
   input: z.object({ name: z.string().trim().min(1, 'Name it').max(120), parentId: idString(), code: accountCode().optional() }),
   output: z.object({ id: idString() }),
   errors: ['parent_not_group', 'duplicate_account', 'code_taken', 'system_account_insert'],
@@ -217,14 +214,14 @@ const entry = z.object({
 
 /** GET /journal (journal:read): newest business date first, then number, a page at a time; by dates and kind. */
 export const listJournal = defineContract({
-  method: 'GET', path: '/journal', auth: 'session', perm: 'journal:read', tx: read,
+  method: 'GET', path: '/journal', auth: 'session', perm: 'journal:read', tx: READ_TX,
   input: listInput(dateRange().and(z.object({ kind: z.enum(ENTRY_KINDS).optional() }))),
   output: listOf(entry),
 });
 
 /** GET /journal/:id (journal:read): one entry, its reason and its lines, each a debit or a credit. */
 export const getJournal = defineContract({
-  method: 'GET', path: '/journal/:id', auth: 'session', perm: 'journal:read', tx: read,
+  method: 'GET', path: '/journal/:id', auth: 'session', perm: 'journal:read', tx: READ_TX,
   input: z.object({ id: idString() }),
   output: entry.extend({ reason: z.string().nullable(), lines: z.array(z.object({
     lineNo: z.number().int(), account: z.object({ id: idString(), name: z.string() }), debit: moneyString(), credit: moneyString(),
@@ -241,7 +238,7 @@ const manualLine = z.object({ accountId: idString(), debit: moneyString().option
 
 /** POST /journal (journal:post): a manual journal on ordinary accounts, with the reason it was made (RC-093). */
 export const postJournal = defineContract({
-  method: 'POST', path: '/journal', auth: 'session', perm: 'journal:post', tx: write,
+  method: 'POST', path: '/journal', auth: 'session', perm: 'journal:post', tx: WRITE_TX,
   input: z.object({ businessDate: dateString(), reason: reason(), lines: z.array(manualLine).min(2, 'Enter two lines or more').max(200) }),
   output: z.object({ id: idString(), number: z.string() }),
   errors: ['control_account', 'unbalanced', 'invalid_line', 'unknown_account', 'account_inactive', 'period_locked',
@@ -251,8 +248,8 @@ export const postJournal = defineContract({
 /** POST /journal/:id/reverse (journal:reverse): a manual journal's lines swapped, dated `businessDate`, with the reason.
  * A document's entry is reversed by cancelling the document, never here (ADR-006 §3): reverse_through_document. */
 export const reverseJournal = defineContract({
-  method: 'POST', path: '/journal/:id/reverse', auth: 'session', perm: 'journal:reverse', tx: write,
-  input: z.object({ id: idString(), businessDate: dateString(), reason: reason() }),
+  method: 'POST', path: '/journal/:id/reverse', auth: 'session', perm: 'journal:reverse', tx: WRITE_TX,
+  input: datedReason(),
   output: z.object({ id: idString(), number: z.string() }),
   errors: ['reverse_through_document', 'already_reversed', 'reversal_not_reversible', 'period_locked', 'month_filed', 'year_not_open', 'bank_matched'],
   dbErrors: BANK_MATCHED_DB_ERROR,
@@ -262,6 +259,8 @@ export const reverseJournal = defineContract({
 // payments:write needs the second factor (D-19); cash past a day's limit waits for payments:approve.
 
 /** A refund of a credit, checked by the database when it posts, each rule by name (RAD-114, the architect's build rules). */
+/** A document named by its table, one `allocatable_documents` lists. */
+const documentTable = () => z.string().regex(/^[a-z][a-z0-9_]*$/, 'Not a document table');
 const CREDIT_REFUND_DB_ERRORS = {
   'RA006:refund_credit_not_posted': { code: 'credit_not_posted', message: 'Refund a credit note only once it’s posted' },
   'RA006:refund_credit_party_mismatch': { code: 'refund_other_party', message: 'A refund goes back to the credit note’s party' },
@@ -279,13 +278,13 @@ const CREDIT_REFUND_ERRORS = ['credit_not_posted', 'wrong_credit', 'exceeds_cred
 /** What a payment's TDS can refuse when it posts, on its own save or at its cash-limit approval (bookTds, RAD-158). */
 const PAYMENT_TDS_ERRORS = ['tds_mismatch', 'tds_overseas', 'no_tds_rate', 'tds_payee_mismatch'] as const;
 export const recordPaymentContract = defineContract({
-  method: 'POST', path: '/payments', auth: 'session', perm: 'payments:write', tx: write,
+  method: 'POST', path: '/payments', auth: 'session', perm: 'payments:write', tx: WRITE_TX,
   input: z.object({
     kind: z.enum(['receipt', 'payment', 'refund']), partyId: idString(), businessDate: dateString(), amount: moneyString(),
     // A payment's TDS is worked out from its section on the gross amount (the architect on RAD-158); `tds`, if given, is
     // checked against it. A receipt's `tds` is what the customer held back, as typed.
     tds: moneyString().optional(), tdsSectionId: idString().optional(), accountId: idString(), refundOf: idString().optional(),
-    credit: z.object({ table: z.string().regex(/^[a-z][a-z0-9_]*$/, 'Not a document table'), id: idString() }).optional(),
+    credit: z.object({ table: documentTable(), id: idString() }).optional(),
     narration: z.string().trim().min(1).max(500).optional(),
     // The money's own trail (RAD-115): a card machine's approval code, a UPI UTR, a cheque number.
     reference: z.string().trim().min(1).max(40).optional(),
@@ -295,13 +294,13 @@ export const recordPaymentContract = defineContract({
     'refund_other_party', 'date_before_source', 'exceeds_receipt', 'unknown_account', 'not_money_account', 'account_inactive', 'not_draft',
     'refund_through_owner', 'series_full', 'looks_like_card_number', ...PAYMENT_TDS_ERRORS, 'unknown_section', ...CREDIT_REFUND_ERRORS],
   dbErrors: { ...CREDIT_REFUND_DB_ERRORS,
-    '23503:payment_tds_section_id_tds_sections_id_fk': { code: 'unknown_section', message: 'There is no such TDS section' } },
+    '23503:payment_tds_section_id_tds_sections_id_fk': NO_SECTION },
 });
 
 /** POST /payments/:id/cancel: cancels a posted payment by a mirror entry dated `businessDate`, with the reason. */
 export const cancelPaymentContract = defineContract({
-  method: 'POST', path: '/payments/:id/cancel', auth: 'session', perm: 'payments:write', tx: write,
-  input: z.object({ id: idString(), businessDate: dateString(), reason: reason() }),
+  method: 'POST', path: '/payments/:id/cancel', auth: 'session', perm: 'payments:write', tx: WRITE_TX,
+  input: datedReason(),
   output: z.object({}),
   errors: ['not_posted', 'date_before_source', 'date_in_future', 'has_refunds', 'has_allocations', 'period_locked', 'month_filed', 'year_not_open',
     'already_reversed', 'bank_matched', 'tds_deposited'],
@@ -317,7 +316,6 @@ export const cashLimitApproval = approvalContracts('cash-limit', 'payments:appro
 
 // Allocations and credit applications (M3-12, RAD-116 part 2; ADR-005 §7a). A document is named by its table, one
 // `allocatable_documents` lists, and its id. The rules the database checks at commit answer by name (dbErrors, §9).
-const documentTable = () => z.string().regex(/^[a-z][a-z0-9_]*$/, 'Not a document table');
 const ALLOCATION_DB_ERRORS = {
   'RA006:allocation_exceeds_document': { code: 'exceeds_document', message: 'That’s more than is left to pay on it' },
   'RA006:allocation_exceeds_payment': { code: 'exceeds_payment', message: 'That’s more than is left of the payment' },
@@ -343,7 +341,7 @@ const CREDIT_DB_ERRORS = {
 /** POST /payments/:id/allocations: applies a posted receipt (to customers' charges) or payment (to suppliers') to
  * documents, within what's left of each, gross of TDS held back (F8). */
 export const allocatePaymentContract = defineContract({
-  method: 'POST', path: '/payments/:id/allocations', auth: 'session', perm: 'payments:write', tx: write,
+  method: 'POST', path: '/payments/:id/allocations', auth: 'session', perm: 'payments:write', tx: WRITE_TX,
   input: z.object({ id: idString(), businessDate: dateString(), lines: z.array(z.object({ documentTable: documentTable(), documentId: idString(), amount: moneyString() }))
     .min(1, 'Apply it to one document or more').max(50) }),
   output: z.object({ ids: z.array(idString()) }),
@@ -354,15 +352,15 @@ export const allocatePaymentContract = defineContract({
 
 /** POST /allocations/:id/reverse: undoes one allocation, whole, once, dated and with a reason (the architect on RAD-116). */
 export const reverseAllocationContract = defineContract({
-  method: 'POST', path: '/allocations/:id/reverse', auth: 'session', perm: 'payments:write', tx: write,
-  input: z.object({ id: idString(), businessDate: dateString(), reason: reason() }), output: z.object({ id: idString() }),
+  method: 'POST', path: '/allocations/:id/reverse', auth: 'session', perm: 'payments:write', tx: WRITE_TX,
+  input: datedReason(), output: z.object({ id: idString() }),
   errors: ['already_reversed', 'date_in_future', 'date_before_source', 'period_locked', 'month_filed', 'year_not_open'],
   dbErrors: { '23505:ux_payment_allocations_reverses': { code: 'already_reversed', message: 'That allocation is already reversed' } },
 });
 
 /** POST /credit-applications: applies a posted credit (a credit note) to a posted charge on its side, of its party. */
 export const applyCreditContract = defineContract({
-  method: 'POST', path: '/credit-applications', auth: 'session', perm: 'payments:write', tx: write,
+  method: 'POST', path: '/credit-applications', auth: 'session', perm: 'payments:write', tx: WRITE_TX,
   input: z.object({ creditTable: documentTable(), creditId: idString(), documentTable: documentTable(), documentId: idString(),
     amount: moneyString(), businessDate: dateString() }),
   output: z.object({ id: idString() }),
@@ -373,8 +371,8 @@ export const applyCreditContract = defineContract({
 
 /** POST /credit-applications/:id/reverse: undoes one credit application, whole, once, dated and with a reason. */
 export const reverseCreditApplicationContract = defineContract({
-  method: 'POST', path: '/credit-applications/:id/reverse', auth: 'session', perm: 'payments:write', tx: write,
-  input: z.object({ id: idString(), businessDate: dateString(), reason: reason() }), output: z.object({ id: idString() }),
+  method: 'POST', path: '/credit-applications/:id/reverse', auth: 'session', perm: 'payments:write', tx: WRITE_TX,
+  input: datedReason(), output: z.object({ id: idString() }),
   errors: ['already_reversed', 'date_in_future', 'date_before_source', 'period_locked', 'month_filed', 'year_not_open'],
   dbErrors: { '23505:ux_credit_applications_reverses': { code: 'already_reversed', message: 'That credit application is already reversed' } },
 });

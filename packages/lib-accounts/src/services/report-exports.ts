@@ -4,15 +4,14 @@
 // and statements end with their totals.
 // shortcut: an entry's kind is written as its code (payment_in); the screen's words live in the web's messages. Move
 // the labels to lib-common if an accountant asks for them in the file.
-import { accountsTx, parties } from '@radcore/db/accounts';
 import { exportOf, type Ctx, type ExportRow, type ModuleExport } from '@radcore/lib-platform';
-import { inArray } from 'drizzle-orm';
 import {
   accountLedgerExport, ageingExport, balanceSheetExport, cashBookExport, dayBookExport, partyLedgerExport, profitAndLossExport, profitByBillExport,
   profitByCustomerExport, trialBalanceExport,
 } from '../contract-reports.ts';
 import { ageing } from './ageing.ts';
 import { accountLedger, cashBook, dayBook, partyLedger } from './ledgers.ts';
+import { partyNames as namesOf } from './parties.ts';
 import { profitByBill, profitByCustomer } from './profit.ts';
 import { balanceSheet, profitAndLoss, trialBalanceReport } from './reports.ts';
 
@@ -20,12 +19,7 @@ type Page = { after?: string; limit: number };
 const whole = (items: readonly ExportRow[]) => ({ items, next: null });
 
 /** The parties' names by id, for a page's lines. */
-async function partyNames(ctx: Ctx, ids: readonly (string | null)[]): Promise<Map<string, string>> {
-  const want = [...new Set(ids.filter((id): id is string => id !== null))];
-  if (want.length === 0) return new Map();
-  const rows = await accountsTx(ctx).select({ id: parties.id, name: parties.name }).from(parties).where(inArray(parties.id, want));
-  return new Map(rows.map((p) => [p.id, p.name]));
-}
+const partyNames = (ctx: Ctx, ids: readonly (string | null)[]) => namesOf(ctx, [...new Set(ids.filter((id): id is string => id !== null))]);
 
 const trialBalanceRows = async (ctx: Ctx, filter: { asAt?: string | undefined }) => {
   const tb = await trialBalanceReport(ctx, filter);
@@ -52,18 +46,24 @@ const balanceSheetRows = async (ctx: Ctx, filter: { asAt?: string | undefined })
     { Section: 'Equity', Code: null, Account: 'Profit not yet closed', Amount: bs.totals.profitNotClosed }]);
 };
 
-type Ledger = Awaited<ReturnType<typeof accountLedger>>;
-/** A ledger's page as rows: the opening balance before its first page's lines, the closing one after its last's. */
-async function ledgerRows(ctx: Ctx, from: string, to: string, page: Page, read: (p: Page) => Promise<Ledger>) {
-  const l = await read(page);
-  const names = await partyNames(ctx, l.items.map((i) => i.partyId));
-  const rows: ExportRow[] = l.items.map((i) => ({ Date: i.businessDate, Entry: i.entryNumber, Kind: i.kind, Account: i.accountName,
-    Party: i.partyId === null ? null : names.get(i.partyId) ?? null, Debit: i.debit, Credit: i.credit, Balance: i.balance }));
+type Ledger = { opening: string; closing: string; next: string | null; totals: { debit: string; credit: string } };
+/** A ledger's rows with the opening balance before its first page's lines and the closing one after its last's; `blank`
+ * is a row of its columns, in order. */
+function withEdges(l: Ledger, rows: ExportRow[], blank: ExportRow, from: string, to: string, page: Page) {
   const edge = (date: string, entry: string, balance: string, debit: string | null, credit: string | null): ExportRow =>
-    ({ Date: date, Entry: entry, Kind: null, Account: null, Party: null, Debit: debit, Credit: credit, Balance: balance });
+    ({ ...blank, Date: date, Entry: entry, Debit: debit, Credit: credit, Balance: balance });
   if (page.after === undefined) rows.unshift(edge(from, 'Opening balance', l.opening, null, null));
   if (l.next === null) rows.push(edge(to, 'Closing balance', l.closing, l.totals.debit, l.totals.credit));
   return { items: rows, next: l.next };
+}
+
+/** A ledger's page as rows. */
+async function ledgerRows(ctx: Ctx, from: string, to: string, page: Page, read: (p: Page) => ReturnType<typeof accountLedger>) {
+  const l = await read(page);
+  const names = await partyNames(ctx, l.items.map((i) => i.partyId));
+  return withEdges(l, l.items.map((i) => ({ Date: i.businessDate, Entry: i.entryNumber, Kind: i.kind, Account: i.accountName,
+    Party: i.partyId === null ? null : names.get(i.partyId) ?? null, Debit: i.debit, Credit: i.credit, Balance: i.balance })),
+  { Date: null, Entry: null, Kind: null, Account: null, Party: null, Debit: null, Credit: null, Balance: null }, from, to, page);
 }
 
 const accountLedgerRows = (ctx: Ctx, filter: { accountId: string; from: string; to: string }, page: Page) =>
@@ -73,13 +73,9 @@ const partyLedgerRows = (ctx: Ctx, filter: { partyId: string; from: string; to: 
 
 const cashBookRows = async (ctx: Ctx, filter: { accountId: string; from: string; to: string }, page: Page) => {
   const b = await cashBook(ctx, { filter, ...page });
-  const rows: ExportRow[] = b.items.map((i) => ({ Date: i.businessDate, Entry: i.entryNumber, Kind: i.kind, 'Other side': i.otherSide,
-    Debit: i.debit, Credit: i.credit, Balance: i.balance }));
-  const edge = (date: string, entry: string, balance: string, debit: string | null, credit: string | null): ExportRow =>
-    ({ Date: date, Entry: entry, Kind: null, 'Other side': null, Debit: debit, Credit: credit, Balance: balance });
-  if (page.after === undefined) rows.unshift(edge(filter.from, 'Opening balance', b.opening, null, null));
-  if (b.next === null) rows.push(edge(filter.to, 'Closing balance', b.closing, b.totals.debit, b.totals.credit));
-  return { items: rows, next: b.next };
+  return withEdges(b, b.items.map((i) => ({ Date: i.businessDate, Entry: i.entryNumber, Kind: i.kind, 'Other side': i.otherSide,
+    Debit: i.debit, Credit: i.credit, Balance: i.balance })),
+  { Date: null, Entry: null, Kind: null, 'Other side': null, Debit: null, Credit: null, Balance: null }, filter.from, filter.to, page);
 };
 
 const dayBookRows = async (ctx: Ctx, filter: { from: string; to: string }, page: Page) => {

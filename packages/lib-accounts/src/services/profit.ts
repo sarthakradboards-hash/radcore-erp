@@ -5,14 +5,11 @@
 // the day it was cancelled. Every figure is an aggregate in the database; costs are cost(), masked by the output path.
 import { accounts, accountsTx, after, journalEntries, journalLines, parties } from '@radcore/db/accounts';
 import { vSalesDocumentRefs } from '@radcore/db/views';
-import { dec, idString, roundMoney, type Decimal } from '@radcore/lib-common';
-import { decodeCursor, encodeCursor, type Ctx } from '@radcore/lib-platform';
+import { dec, idString, roundMoney, type Decimal, type In, type Out } from '@radcore/lib-common';
+import { cursorOf, pageRows, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, gte, inArray, lte, sum, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { profitByBillContract, profitByCustomerContract } from '../contract-reports.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 const BILLS = ['invoices', 'credit_notes'] as const;
 const billTable = z.enum(BILLS);
@@ -57,12 +54,12 @@ const totalsOf = async (ctx: Ctx, from: string, to: string) =>
 export async function profitByBill(ctx: Ctx, { filter: { from, to }, after: cursor, limit }: In<typeof profitByBillContract>):
   Promise<Out<typeof profitByBillContract>> {
   const tx = accountsTx(ctx);
-  const key = cursor === undefined ? undefined : decodeCursor(ENTRY_KEY, cursor);
+  const key = cursorOf(ENTRY_KEY, cursor);
   const rows = await tx.select({ id: journalEntries.id, date: journalEntries.businessDate, table: journalEntries.sourceTable, sourceId: journalEntries.sourceId })
     .from(journalEntries).where(and(inArray(journalEntries.sourceTable, [...BILLS]), inRange(from, to),
       after([journalEntries.businessDate, journalEntries.id], key && [key.date, key.id], 'asc')))
     .orderBy(asc(journalEntries.businessDate), asc(journalEntries.id)).limit(limit + 1);
-  const page = rows.slice(0, limit);
+  const { page, next } = pageRows(rows, limit, (e) => ({ date: e.date, id: e.id }));
   const ids = page.map((e) => e.id);
   const byEntry = ids.length === 0 ? new Map<string, Figures>()
     : await figures(ctx, inArray(journalEntries.id, ids), 'entry');
@@ -72,7 +69,6 @@ export async function profitByBill(ctx: Ctx, { filter: { from, to }, after: curs
   const sourceIds = [...new Set(page.map((e) => e.sourceId))];
   const numbers = sourceIds.length === 0 ? [] : await tx.select({ table: vSalesDocumentRefs.documentTable, id: vSalesDocumentRefs.documentId,
     number: vSalesDocumentRefs.number }).from(vSalesDocumentRefs).where(inArray(vSalesDocumentRefs.documentId, sourceIds));
-  const last = page.at(-1);
   return {
     items: page.map((e) => {
       const who = customers.find((c) => c.entryId === e.id);
@@ -80,7 +76,7 @@ export async function profitByBill(ctx: Ctx, { filter: { from, to }, after: curs
         number: numbers.find((n) => n.table === e.table && n.id === e.sourceId)?.number ?? null,
         partyId: who?.partyId ?? null, partyName: who?.name ?? null, ...out(byEntry.get(e.id) ?? none()) };
     }),
-    next: rows.length > limit && last ? encodeCursor({ date: last.date, id: last.id }) : null,
+    next,
     totals: await totalsOf(ctx, from, to),
   };
 }
@@ -89,7 +85,7 @@ export async function profitByBill(ctx: Ctx, { filter: { from, to }, after: curs
 export async function profitByCustomer(ctx: Ctx, { filter: { from, to }, after: cursor, limit }: In<typeof profitByCustomerContract>):
   Promise<Out<typeof profitByCustomerContract>> {
   const tx = accountsTx(ctx);
-  const key = cursor === undefined ? undefined : decodeCursor(PARTY_KEY, cursor);
+  const key = cursorOf(PARTY_KEY, cursor);
   // The customers with a bill in the range, by name: each bill entry's Debtors line.
   const rows = await tx.select({ id: parties.id, name: parties.name }).from(journalLines)
     .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId)).innerJoin(accounts, eq(accounts.id, journalLines.accountId))
@@ -97,15 +93,14 @@ export async function profitByCustomer(ctx: Ctx, { filter: { from, to }, after: 
     .where(and(eq(accounts.systemKey, 'debtors'), inArray(journalEntries.sourceTable, [...BILLS]), inRange(from, to),
       after([parties.name, parties.id], key && [key.name, key.id], 'asc')))
     .groupBy(parties.id).orderBy(asc(parties.name), asc(parties.id)).limit(limit + 1);
-  const page = rows.slice(0, limit);
+  const { page, next } = pageRows(rows, limit, (p) => ({ name: p.name, id: p.id }));
   const ids = page.map((p) => p.id);
   const byParty = ids.length === 0 ? new Map<string, Figures>()
     : await figures(ctx, and(inRange(from, to), inArray(journalLines.entryId,
       tx.select({ id: journalLines.entryId }).from(journalLines).where(inArray(journalLines.partyId, ids)))), 'party');
-  const last = page.at(-1);
   return {
     items: page.map((p) => ({ partyId: p.id, name: p.name, ...out(byParty.get(p.id) ?? none()) })),
-    next: rows.length > limit && last ? encodeCursor({ name: last.name, id: last.id }) : null,
+    next,
     totals: await totalsOf(ctx, from, to),
   };
 }

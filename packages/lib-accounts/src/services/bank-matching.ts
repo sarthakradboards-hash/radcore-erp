@@ -8,15 +8,13 @@ import {
   accounts, accountsTx, after, bankMatches, bankMatchJournalLines, bankMatchStatementLines, bankStatementLines, expenses, journalEntries, journalLines, parties,
   payments, transfers,
 } from '@radcore/db/accounts';
-import { addDays, dec, idString, indiaDate, roundMoney } from '@radcore/lib-common';
-import { AppError, decodeCursor, defineSetting, describeError, encodeCursor, type Ctx, type JobContract } from '@radcore/lib-platform';
+import { addDays, dec, idString, roundMoney, type In, type Out } from '@radcore/lib-common';
+import { AppError, cursorOf, defineSetting, describeError, found, insertOne, pageRows, today, type Ctx, type JobContract } from '@radcore/lib-platform';
 import { and, asc, between, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, not, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { bookChargeContract, listBookLinesContract, listMatchCandidatesContract, matchLinesContract, unmatchContract } from '../contract-bank.ts';
 import { lockPeriod, postEntry, reverseEntry } from './journal.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 const refuse = (code: string, message: string): never => { throw new AppError(code, message); };
 
 /** ADR-009 §12's bank.match_days (a setting's key names its module): how far either side of a bank line's value date a book line may be dated to be its candidate. */
@@ -62,8 +60,7 @@ const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 /** GET /bank/statement-lines/:id/candidates: the unmatched live book lines on the line's account of its signed amount,
  * dated within bank.match_days, ranked (ADR-009 §12). */
 export async function matchCandidates(ctx: Ctx, { id }: In<typeof listMatchCandidatesContract>): Promise<Out<typeof listMatchCandidatesContract>> {
-  const [line] = await accountsTx(ctx).select().from(bankStatementLines).where(eq(bankStatementLines.id, id)).limit(1);
-  if (line === undefined) return refuse('not_found', 'There’s no such statement line');
+  const line = await found(accountsTx(ctx).select().from(bankStatementLines).where(eq(bankStatementLines.id, id)).limit(1), 'There’s no such statement line');
   return { candidates: (await candidatesFor(ctx, line)).slice(0, 50) };
 }
 
@@ -217,8 +214,7 @@ async function matchAs(kind: 'manual' | 'auto', ctx: Ctx, m: In<typeof matchLine
   if (!bankTotal.eq(bookTotal)) {
     refuse('match_unbalanced', `The statement lines come to ${roundMoney(bankTotal)} and the book lines to ${roundMoney(bookTotal)}`);
   }
-  const [row] = await tx.insert(bankMatches).values({ accountId, kind }).returning({ id: bankMatches.id });
-  if (row === undefined) throw new Error('The match was not saved');
+  const row = await insertOne(tx.insert(bankMatches).values({ accountId, kind }).returning({ id: bankMatches.id }));
   // Each side's links in id order, so two overlapping matches meet the unique indexes in one order (auditor-2 on #454).
   await tx.insert(bankMatchStatementLines).values(bank.map((b) => b.id).toSorted().map((statementLineId) => ({ matchId: row.id, statementLineId })));
   await tx.insert(bankMatchJournalLines).values(books.map((b) => b.id).toSorted().map((journalLineId) => ({ matchId: row.id, journalLineId })));
@@ -231,15 +227,15 @@ export async function unmatch(ctx: Ctx, { id, reason }: In<typeof unmatchContrac
   const tx = accountsTx(ctx);
   // The period first (ADR-006 §1): a charge the match booked is reversed in this save.
   await lockPeriod(ctx);
-  const [match] = await tx.select({ unmatchedAt: bankMatches.unmatchedAt }).from(bankMatches).where(eq(bankMatches.id, id)).limit(1).for('update');
-  if (match === undefined) return refuse('not_found', 'There’s no such match');
+  const match = await found(tx.select({ unmatchedAt: bankMatches.unmatchedAt }).from(bankMatches).where(eq(bankMatches.id, id)).limit(1).for('update'),
+    'There’s no such match');
   if (match.unmatchedAt !== null) refuse('not_matched', 'This match is already undone');
   await tx.delete(bankMatchStatementLines).where(eq(bankMatchStatementLines.matchId, id));
   await tx.delete(bankMatchJournalLines).where(eq(bankMatchJournalLines.matchId, id));
   // A bank charge or interest this match booked is reversed, dated today, so it's booked once (RC-210, ADR-009 §12).
   const [charge] = await tx.select({ id: journalEntries.id }).from(journalEntries).where(and(eq(journalEntries.sourceTable, 'bank_matches'),
     eq(journalEntries.sourceId, id), eq(journalEntries.kind, 'bank_charge'), isNull(journalEntries.reversesEntryId))).limit(1);
-  if (charge !== undefined) await reverseEntry(ctx, { entryId: charge.id, businessDate: indiaDate(new Date()), reason });
+  if (charge !== undefined) await reverseEntry(ctx, { entryId: charge.id, businessDate: today(), reason });
   await tx.update(bankMatches).set({ unmatchedAt: new Date(), unmatchReason: reason }).where(eq(bankMatches.id, id));
   return {};
 }
@@ -254,8 +250,7 @@ export async function unmatch(ctx: Ctx, { id, reason }: In<typeof unmatchContrac
 export async function bookCharge(ctx: Ctx, c: In<typeof bookChargeContract>): Promise<Out<typeof bookChargeContract>> {
   const tx = accountsTx(ctx);
   await lockPeriod(ctx);
-  const [line] = await tx.select().from(bankStatementLines).where(eq(bankStatementLines.id, c.id)).limit(1).for('update');
-  if (line === undefined) return refuse('not_found', 'There’s no such statement line');
+  const line = await found(tx.select().from(bankStatementLines).where(eq(bankStatementLines.id, c.id)).limit(1).for('update'), 'There’s no such statement line');
   const [taken] = await tx.select({ id: bankMatchStatementLines.matchId }).from(bankMatchStatementLines)
     .where(eq(bankMatchStatementLines.statementLineId, line.id)).limit(1);
   if (taken !== undefined) refuse('already_matched', 'This line is already matched: unmatch it first');
@@ -267,8 +262,7 @@ export async function bookCharge(ctx: Ctx, c: In<typeof bookChargeContract>): Pr
   if (account === undefined || account.control !== 'none' || account.type !== (out ? 'expense' : 'income')) {
     refuse('not_a_charge_account', out ? 'Book a bank charge to an expense account' : 'Book interest to an income account');
   }
-  const [match] = await tx.insert(bankMatches).values({ accountId: line.accountId, kind: 'manual' }).returning({ id: bankMatches.id });
-  if (match === undefined) throw new Error('The match was not saved');
+  const match = await insertOne(tx.insert(bankMatches).values({ accountId: line.accountId, kind: 'manual' }).returning({ id: bankMatches.id }));
   const amount = roundMoney(line.amount);
   const entry = await postEntry(ctx, { kind: 'bank_charge', businessDate: line.valueDate, source: { table: 'bank_matches', id: match.id },
     lines: out ? [{ account: { id: c.accountId }, debit: amount }, { account: { id: line.accountId }, credit: amount }]
@@ -296,7 +290,7 @@ export async function bookLinesPage(ctx: Ctx, input: In<typeof listBookLinesCont
   const { from, to, direction, amount } = input.filter;
   await bankAccount(ctx, id);
   const tx = accountsTx(ctx);
-  const key = input.after === undefined ? undefined : decodeCursor(z.object({ date: z.iso.date(), id: z.uuid() }), input.after);
+  const key = cursorOf(z.object({ date: z.iso.date(), id: z.uuid() }), input.after);
   const rows = await tx.select({ id: journalLines.id, entryId: journalLines.entryId, date: journalLines.businessDate, debit: journalLines.debit,
     credit: journalLines.credit, number: journalEntries.number, kind: journalEntries.kind, sourceTable: journalEntries.sourceTable,
     sourceId: journalEntries.sourceId }).from(journalLines).innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
@@ -310,8 +304,7 @@ export async function bookLinesPage(ctx: Ctx, input: In<typeof listBookLinesCont
         : direction === 'in' ? eq(journalLines.debit, amount) : or(eq(journalLines.debit, amount), eq(journalLines.credit, amount)),
       after([journalLines.businessDate, journalLines.id], key && [key.date, key.id], 'desc')))
     .orderBy(desc(journalLines.businessDate), desc(journalLines.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
+  const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.date, id: r.id }));
   const docs = await documentsOf(ctx, page.map((r) => ({ table: r.sourceTable, id: r.sourceId })));
   return {
     items: page.map((r) => {
@@ -321,6 +314,6 @@ export async function bookLinesPage(ctx: Ctx, input: In<typeof listBookLinesCont
         amount: roundMoney(into ? r.debit : r.credit), source: { table: r.sourceTable, id: r.sourceId, number: doc?.number ?? null }, reference: doc?.reference ?? null,
         party: doc?.party ?? null };
     }),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.date, id: last.id }) : null,
+    next,
   };
 }

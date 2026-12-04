@@ -3,22 +3,20 @@
 // payment or refund. Cash past a day's limit (RC-114, CA-24) stays a draft and asks an owner, through defineApproval;
 // the approval posts it. A posted one is cancelled only by a mirror entry dated the cancellation's day (ADR-007 §6).
 import { accounts, accountsTx, parties, payments, paymentTds } from '@radcore/db/accounts';
-import { dec, indiaDate, looksLikeCardNumber, moneyString, roundMoney, sum, type Money } from '@radcore/lib-common';
-import { AppError, awaitingApproval, defineSeries, defineSetting, nextNumber, principalId, requestApproval, type ApprovalSpec, type Ctx }
-  from '@radcore/lib-platform';
+import { dec, looksLikeCardNumber, moneyString, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
+import {
+  AppError, awaitingApproval, defineSeries, defineSetting, found, nextNumber, principalId, requestApproval, today, type ApprovalSpec, type Ctx,
+} from '@radcore/lib-platform';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { cancelPaymentContract, recordPaymentContract } from '../contract.ts';
-import { madeAdvance, paymentUsed } from './allocations.ts';
+import { dated, madeAdvance, paymentUsed } from './allocations.ts';
 import { takesMoney } from './money-accounts.ts';
 import { cashPaidOn } from './expense-cash.ts';
 import { holdPeriod, lockPeriod, postEntry, reverseEntry, type JournalLine } from './journal.ts';
 import { refuseIfMatched } from './bank-matching.ts';
 import { holdParty } from './parties.ts';
 import { bookTds, reverseTds } from './tds-booking.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 export const RECEIPT_SERIES = defineSeries('accounts.receipt', 'RV', { label: 'Receipts' });
 export const PAYMENT_SERIES = defineSeries('accounts.payment', 'PV', { label: 'Payments and refunds' });
@@ -44,7 +42,6 @@ export const DEFAULT_CREDIT_DAYS = defineSetting('accounts.default_credit_days',
 });
 
 const refuse = (code: string, message: string): never => { throw new AppError(code, message); };
-const today = () => indiaDate(new Date());
 
 /** The money account a payment moves: Cash, Bank, or a bank account under Bank. */
 export async function moneyAccount(ctx: Ctx, id: string): Promise<{ cash: boolean }> {
@@ -123,8 +120,8 @@ async function post(ctx: Ctx, id: string): Promise<{ number: string }> {
   const tx = accountsTx(ctx);
   // The period lock first, then the payment's row (ADR-006 §1). An approval holds the period already, through
   // cashLimitSpec's lockFirst, before the engine locks the row (the architect on RAD-114); holding it again is free.
-  const [dated] = await tx.select({ businessDate: payments.businessDate }).from(payments).where(eq(payments.id, id)).limit(1);
-  if (dated !== undefined) await holdPeriod(ctx, dated.businessDate);
+  const [seen] = await tx.select({ businessDate: payments.businessDate }).from(payments).where(eq(payments.id, id)).limit(1);
+  if (seen !== undefined) await holdPeriod(ctx, seen.businessDate);
   const [p] = await tx.select().from(payments).where(and(eq(payments.id, id), eq(payments.status, 'draft'))).limit(1).for('update');
   if (p === undefined) return refuse('not_draft', 'This is already posted or cancelled');
   if (p.refundOfId !== null) {
@@ -183,14 +180,9 @@ export const cashLimitSpec: ApprovalSpec<{ kind: string; partyId: string; busine
   },
   // The period's locks first, before the engine locks the payment (the architect on RAD-114), refusing nothing: a
   // reject must go through whatever the period says, and an approval's post() checks the date under the same locks.
-  async lockFirst(ctx) {
-    await lockPeriod(ctx);
-  },
-  async approved(ctx, id) {
-    await post(ctx, id);
-  },
-  // A refused one stays a draft, unposted: its maker changes it or lets it be.
-  async rejected() {},
+  lockFirst: async (ctx) => { await lockPeriod(ctx); },
+  approved: async (ctx, id) => { await post(ctx, id); },
+  // A refused one stays a draft, unposted: its maker changes it or lets it be (no `rejected`).
 };
 
 /** For a document's own service (bookings' key rule, RAD-117; the architect's ruling): what's left of each posted
@@ -309,11 +301,9 @@ async function record(ctx: Ctx, input: In<typeof recordPaymentContract>, heldFor
 /** POST /payments/:id/cancel: a mirror entry dated the cancellation's day, and the payment cancelled with its reason. */
 export async function cancelPayment(ctx: Ctx, c: In<typeof cancelPaymentContract>): Promise<Out<typeof cancelPaymentContract>> {
   const tx = accountsTx(ctx);
-  if (c.businessDate > today()) refuse('date_in_future', 'The date is after today');
   // The period lock first, then the payment's row (ADR-006 §1, the auditor on #234).
-  await holdPeriod(ctx, c.businessDate);
-  const [p] = await tx.select().from(payments).where(eq(payments.id, c.id)).limit(1).for('update');
-  if (p === undefined) return refuse('not_found', 'There’s no such payment');
+  await dated(ctx, c.businessDate);
+  const p = await found(tx.select().from(payments).where(eq(payments.id, c.id)).limit(1).for('update'), 'There’s no such payment');
   if (p.status !== 'posted' || p.postedEntryId === null) return refuse('not_posted', 'Only a posted payment is cancelled');
   if (c.businessDate < p.businessDate) refuse('date_before_source', 'A cancellation is dated on or after what it cancels');
   const [refund] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.refundOfId, p.id), eq(payments.status, 'posted'))).limit(1);

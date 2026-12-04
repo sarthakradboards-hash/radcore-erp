@@ -3,15 +3,12 @@
 // cut-over, so nothing else posts into the old books, and from then every import step answers opening_closed. Nothing
 // in the app reopens it: the setting isn't in the settings screen's catalogue, and this route only ever sets it. A later
 // fix is an ordinary document (an adjustment, a journal, a credit note).
-import { addDays, dateString, indiaDate } from '@radcore/lib-common';
+import { addDays, dateString, indiaDate, type Out } from '@radcore/lib-common';
 import { AppError, saveSetting, type Ctx } from '@radcore/lib-platform';
-import type { z } from 'zod';
 import type { closeOpeningContract } from '../contract-vyapar.ts';
 import { CUT_OVER_DATE } from './cut-over.ts';
-import { lockPeriodForMove } from './period-lock.ts';
+import { lockPeriod } from './journal.ts';
 import { setPeriodLock } from '@radcore/db/accounts';
-
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 /** The day the opening import was closed, or null while it's open: a stored setting that isn't declared with
  * defineSetting, so it's in no catalogue and the settings screen can neither show, change nor clear it. Only
@@ -34,7 +31,7 @@ export async function closeOpening(ctx: Ctx): Promise<Out<typeof closeOpeningCon
   const today = indiaDate(new Date());
   const dayBefore = addDays(cutOver, -1);
   if (dayBefore >= today) throw new AppError('lock_in_future', `Close the opening import after the cut-over (${cutOver}), once its tie-out is signed`);
-  const lock = await lockPeriodForMove(ctx, 'period');
+  const lock = await lockPeriod(ctx, 'period');
   const through = lock !== null && lock > dayBefore ? lock : dayBefore;
   if (through !== lock) await setPeriodLock(ctx.tx, through);
   await saveSetting(ctx, OPENING_CLOSED_ON, today);

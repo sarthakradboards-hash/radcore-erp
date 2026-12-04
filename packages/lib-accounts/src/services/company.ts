@@ -3,7 +3,7 @@
 // companyForInvoice first, so nothing is invoiced before the GSTIN, address and state are set, and the state is
 // always the GSTIN's own: there is no default to fall back on (RC-112).
 import { accountsTx, company, parties } from '@radcore/db/accounts';
-import { AppError, type Ctx } from '@radcore/lib-platform';
+import { AppError, insertOne, type Ctx } from '@radcore/lib-platform';
 import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { getCompany, setCompany } from '../contract.ts';
@@ -27,9 +27,8 @@ export async function getCompanyProfile(ctx: Ctx): Promise<z.input<typeof getCom
 export async function setCompanyProfile(ctx: Ctx, input: z.output<typeof setCompany.input>): Promise<z.input<typeof setCompany.output>> {
   const { legalName, gstin, addressLine1, addressLine2, city, pincode } = input;
   const values = { legalName, gstin, addressLine1, addressLine2, city, pincode };
-  const [row] = await accountsTx(ctx).insert(company).values({ id: ONE, ...values })
-    .onConflictDoUpdate({ target: company.id, set: values }).returning({ stateCode: company.stateCode });
-  if (row === undefined) throw new Error('The company profile was not saved');
+  const row = await insertOne(accountsTx(ctx).insert(company).values({ id: ONE, ...values })
+    .onConflictDoUpdate({ target: company.id, set: values }).returning({ stateCode: company.stateCode }));
   // The Counter customer buys at the shop, so its state is the company's: its quick bill's order is then taxed as its
   // invoice, shipped to the shop, is (auditor-2 on #304, RAD-115).
   await accountsTx(ctx).update(parties).set({ stateCode: row.stateCode }).where(eq(parties.systemKey, 'walk_in'));

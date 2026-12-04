@@ -8,14 +8,13 @@
 // state or abroad, owed to RCM Payable, its credit waiting in RCM Credit Pending for the payment (F31).
 //   locks (ADR-009 §7): the period FOR SHARE → the expense → its party (cash limit only) → the series, the journal's first
 import { accounts, accountsTx, after, expenseCategories, expenseCategoryAccounts, expenseLines, expenses, parties } from '@radcore/db/accounts';
-import { dec, indiaDate, roundMoney, type Decimal, type Money } from '@radcore/lib-common';
+import { dec, roundMoney, type Decimal, type In, type Money, type Out } from '@radcore/lib-common';
 import { creditFrom, gstRateFor, inputCredit, isReverseCharge, lineTax, rcmRulesOn, supplierKind, type Credit } from '@radcore/lib-gst';
 import {
-  AppError, awaitingApproval, decodeCursor, defineSeries, encodeCursor, holdSeries, isoMoment, listScope, momentKey, nextNumber, principalId, readyFile,
-  requestApproval, withdrawPending, type ApprovalSpec, type Ctx,
+  AppError, awaitingApproval, cursorOf, DATED_PAGE_KEY, defineSeries, holdSeries, isoMoment, listScope, nextNumber, pageRows, principalId,
+  readyFile, requestApproval, rowOf, today, withdrawPending, wrongStatus, type ApprovalSpec, type Ctx,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import { z } from 'zod';
 import type { cancelExpense, createExpense, dropExpense, getExpense, listExpenses, postExpense, replaceExpense } from '../contract-expenses.ts';
 import { getCompanyProfile } from './company.ts';
 import { holdPeriod, JOURNAL_SERIES, lockPeriod, postEntry, reverseEntry, type JournalLine } from './journal.ts';
@@ -25,25 +24,19 @@ import { cashPaidOn } from './expense-cash.ts';
 import { bookTds, defaultTdsSection, reverseTds } from './tds-booking.ts';
 import { CASH_PAYMENT_LIMIT, moneyAccount } from './payments.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Row = typeof expenses.$inferSelect;
 type Draft = In<typeof createExpense>;
 
 /** Expenses' numbers: EX/YY-YY/NNNN, drawn as the last step of posting. */
 export const EXPENSE_SERIES = defineSeries('accounts.expense', 'EX', { label: 'Expenses' });
 const SOURCE = 'expenses';
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
-const today = () => indiaDate(new Date());
 const zero = () => dec('0');
+const m = (v: string) => roundMoney(v);
 const refuseAt = (code: string, message: string, path: (string | number)[]) => new AppError(code, message, [{ path, code, message }]);
-const wrongStatus = (status: string, what: string) => new AppError('wrong_status', `This expense is ${status}, so it can’t be ${what}`);
 
 /** The expense within the principal's scope for `key`, by its maker, else not_found; locked when it's to change. */
 async function expenseOf(ctx: Ctx, id: string, key: string, forUpdate = false): Promise<Row> {
-  const q = accountsTx(ctx).select().from(expenses).where(eq(expenses.id, id)).limit(1);
-  const [row] = forUpdate ? await q.for('update') : await q;
-  if (row === undefined) throw new AppError('not_found', 'There’s no such expense');
+  const row = await rowOf(accountsTx(ctx).select().from(expenses).where(eq(expenses.id, id)).limit(1), forUpdate, 'There’s no such expense');
   ctx.see(key, { owner: row.createdBy });
   return row;
 }
@@ -124,7 +117,7 @@ export async function addExpense(ctx: Ctx, e: Draft): Promise<Out<typeof createE
 /** PUT /expenses/:id: a draft replaced whole. */
 export async function changeExpense(ctx: Ctx, { id, ...e }: In<typeof replaceExpense>): Promise<Out<typeof replaceExpense>> {
   const row = await expenseOf(ctx, id, 'expenses:write', true);
-  if (row.status !== 'draft') throw wrongStatus(row.status, 'changed');
+  if (row.status !== 'draft') throw wrongStatus('expense', row.status);
   const { sections, sacs } = await checkDraft(ctx, e);
   const tx = accountsTx(ctx);
   await tx.update(expenses).set(headerOf(e)).where(eq(expenses.id, id));
@@ -136,15 +129,16 @@ export async function changeExpense(ctx: Ctx, { id, ...e }: In<typeof replaceExp
 /** DELETE /expenses/:id: a draft dropped, its cash override withdrawn if one waits. */
 export async function dropExpenseDraft(ctx: Ctx, { id }: In<typeof dropExpense>): Promise<Out<typeof dropExpense>> {
   const row = await expenseOf(ctx, id, 'expenses:write', true);
-  if (row.status !== 'draft') throw wrongStatus(row.status, 'dropped');
+  if (row.status !== 'draft') throw wrongStatus('expense', row.status, 'dropped');
   await withdrawPending(ctx, expenseCashSpec, id);
   await accountsTx(ctx).delete(expenses).where(eq(expenses.id, id));
   return {};
 }
 
+const lineRows = (ctx: Ctx, id: string) =>
+  accountsTx(ctx).select().from(expenseLines).where(eq(expenseLines.expenseId, id)).orderBy(asc(expenseLines.lineNo));
 const draftOf = async (ctx: Ctx, e: Row): Promise<{ draft: Draft; lines: (typeof expenseLines.$inferSelect)[] }> => {
-  const lines = await accountsTx(ctx).select().from(expenseLines).where(eq(expenseLines.expenseId, e.id)).orderBy(asc(expenseLines.lineNo));
-  const m = (v: string) => roundMoney(v);
+  const lines = await lineRows(ctx, e.id);
   return { lines, draft: { businessDate: e.businessDate, supplierId: e.partyId, supplierInvoiceNumber: e.supplierInvoiceNumber,
     supplierInvoiceDate: e.supplierInvoiceDate, supplierGstin: e.supplierGstin, payFromAccountId: e.payFromAccountId, statedTotal: m(e.statedTotal),
     fileId: e.fileId, notes: e.notes, lines: lines.map((l) => ({ categoryId: l.categoryId, accountId: l.accountId, description: l.description,
@@ -180,7 +174,7 @@ async function post(ctx: Ctx, id: string, approved: boolean): Promise<Out<typeof
   const seen = await expenseOf(ctx, id, key);
   await holdPeriod(ctx, seen.businessDate);
   const e = await expenseOf(ctx, id, key, true);
-  if (e.status !== 'draft') throw wrongStatus(e.status, 'posted');
+  if (e.status !== 'draft') throw wrongStatus('expense', e.status, 'posted');
   const { draft, lines } = await draftOf(ctx, e);
   const { party, cash, blocked, sections, sacs } = await checkDraft(ctx, draft);
   if (e.fileId === null) throw refuseAt('bill_file_required', 'Attach the supplier’s bill before posting it', ['fileId']);
@@ -289,21 +283,15 @@ export const expenseCashSpec: ApprovalSpec<Version> = {
     const [e] = forUpdate ? await q.for('update') : await q;
     // Its poster asks (expenses:write) and an owner decides (payments:approve); outside both, there's no such expense.
     if (e === undefined || (!ctx.can('expenses:write', { owner: e.createdBy }) && !ctx.can('payments:approve', { owner: e.createdBy }))) return null;
-    const lines = await accountsTx(ctx).select().from(expenseLines).where(eq(expenseLines.expenseId, id)).orderBy(asc(expenseLines.lineNo));
-    const m = (v: string) => roundMoney(v);
+    const lines = await lineRows(ctx, id);
     return { businessDate: e.businessDate, partyId: e.partyId, payFromAccountId: e.payFromAccountId, statedTotal: m(e.statedTotal), fileId: e.fileId,
       supplierGstin: e.supplierGstin, supplierInvoiceNumber: e.supplierInvoiceNumber, supplierInvoiceDate: e.supplierInvoiceDate,
       lines: lines.map((l) => ({ categoryId: l.categoryId, accountId: l.accountId, taxable: m(l.taxable), cgst: m(l.cgst), sgst: m(l.sgst), igst: m(l.igst),
         tdsSectionId: l.tdsSectionId })) };
   },
   // The period's locks first, before the engine locks the expense, refusing nothing; posting checks under the same locks.
-  async lockFirst(ctx) {
-    await lockPeriod(ctx);
-  },
-  async approved(ctx, id) {
-    await post(ctx, id, true);
-  },
-  async rejected() {},
+  lockFirst: async (ctx) => { await lockPeriod(ctx); },
+  approved: async (ctx, id) => { await post(ctx, id, true); },
 };
 
 /** POST /expenses/:id/post. */
@@ -315,7 +303,7 @@ export async function cancelExpenseNow(ctx: Ctx, c: In<typeof cancelExpense>): P
   if (c.businessDate > today()) throw refuseAt('date_in_future', 'The date is after today', ['businessDate']);
   await holdPeriod(ctx, c.businessDate);
   const e = await expenseOf(ctx, c.id, 'expenses:write', true);
-  if (e.status !== 'posted' || e.postedEntryId === null) throw wrongStatus(e.status, 'cancelled');
+  if (e.status !== 'posted' || e.postedEntryId === null) throw wrongStatus('expense', e.status, 'cancelled');
   if (c.businessDate < e.businessDate) throw refuseAt('date_before_source', 'A cancellation is dated on or after what it cancels', ['businessDate']);
   // Matched to the bank statement: unmatch first (ADR-009 §12). The row is held FOR UPDATE, so a match waits or is seen.
   await refuseIfMatched(ctx, e.postedEntryId);
@@ -329,18 +317,16 @@ export async function cancelExpenseNow(ctx: Ctx, c: In<typeof cancelExpense>): P
 
 /** GET /expenses: newest business date first, then the moment entered, then id. */
 export async function listExpensesPage(ctx: Ctx, input: In<typeof listExpenses>): Promise<Out<typeof listExpenses>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(DATED_PAGE_KEY, input.after);
   const rows = await accountsTx(ctx).select().from(expenses).where(and(
     input.filter.status === undefined ? undefined : eq(expenses.status, input.filter.status),
     listScope(ctx, 'expenses:read', expenses.createdBy),
     after([expenses.businessDate, expenses.createdAt, expenses.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(expenses.businessDate), desc(expenses.createdAt), desc(expenses.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+  const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.businessDate, at: r.createdAt, id: r.id }));
   const waiting = await awaitingApproval(ctx, expenseCashSpec, page.map((r) => r.id));
   const names = await partyNames(ctx, page.flatMap((r) => (r.partyId === null ? [] : [r.partyId])));
-  const last = page.at(-1);
-  return { items: page.map((r) => headerOut(r, waiting.has(r.id), names)),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null };
+  return { items: page.map((r) => headerOut(r, waiting.has(r.id), names)), next };
 }
 
 const headerOut = (r: Row, waiting: boolean, names: ReadonlyMap<string, string>) => ({ id: r.id, number: r.number, status: r.status as 'draft',
@@ -353,7 +339,6 @@ export async function getExpenseById(ctx: Ctx, { id }: In<typeof getExpense>): P
   const e = await expenseOf(ctx, id, 'expenses:read');
   const { lines } = await draftOf(ctx, e);
   const waiting = await awaitingApproval(ctx, expenseCashSpec, [id]);
-  const m = (v: string) => roundMoney(v) as Money;
   const names = await partyNames(ctx, e.partyId === null ? [] : [e.partyId]);
   return { ...headerOut(e, waiting.has(id), names), supplierInvoiceDate: e.supplierInvoiceDate, supplierGstin: e.supplierGstin,
     payFromAccountId: e.payFromAccountId, fileId: e.fileId, notes: e.notes, cancelReason: e.cancelReason,
