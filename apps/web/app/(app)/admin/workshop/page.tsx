@@ -22,17 +22,21 @@ type Setup = z.output<typeof getServiceSetup.output>;
 type Type = Setup['types'][number];
 type Model = Setup['models'][number];
 
-const typeSchema = z.object({
+// A type that has a checklist keeps one: the server takes 1 to 40 lines, so an emptied box is refused here, not "saved".
+const typeSchema = (hasChecklist: boolean) => z.object({
   name: createProductType.input.shape.name,
   active: z.boolean(),
   checklist: z.string().transform((s) => s.split('\n').map((l) => l.trim()).filter((l) => l !== ''))
-    .pipe(z.array(z.string().max(60, t('workshop.types.checklist.tooLong'))).max(40, t('workshop.types.checklist.tooMany'))),
+    .pipe(z.array(z.string().max(60, t('workshop.types.checklist.tooLong'))).min(hasChecklist ? 1 : 0, t('workshop.types.checklist.required'))
+      .max(40, t('workshop.types.checklist.tooMany'))),
 });
 const modelSchema = z.object({ itemId: z.string().min(1, t('workshop.models.item.hint')), productTypeId: z.string(), warrantyMonths: monthsField });
 const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
 
 export default function WorkshopSetupPage() {
-  const may = useMe().permissions.includes('jobs:setup');
+  // The model picker reads items (items:read), so the page needs both keys.
+  const { permissions } = useMe();
+  const may = permissions.includes('jobs:setup') && permissions.includes('items:read');
   const q = useApiQuery(getServiceSetup, {}, { enabled: may });
   const refresh = { invalidates: [getServiceSetup] };
   const create = useApiMutation(createProductType, refresh);
@@ -61,7 +65,9 @@ export default function WorkshopSetupPage() {
     ) },
   ];
   if (!may) return <><h1>{t('workshop.setup.title')}</h1><p className="admin-notice">{t('workshop.cannot')}</p></>;
-  const typeOptions = [{ value: '', label: t('workshop.models.type.none') }, ...types.filter((x) => x.active).map((x) => ({ value: x.id, label: x.name }))];
+  // Active types, and the edited model's own type even if switched off, so the box shows what the form holds.
+  const typeOptions = (own: string | null) => [{ value: '', label: t('workshop.models.type.none') },
+    ...types.filter((x) => x.active || x.id === own).map((x) => ({ value: x.id, label: x.active ? x.name : t('workshop.types.switchedOff', { name: x.name }) }))];
   return (
     <>
       <h1>{t('workshop.setup.title')}</h1>
@@ -76,7 +82,7 @@ export default function WorkshopSetupPage() {
         list={wholeList(q, (s) => s.models)} />
       <Dialog open={type !== null} onOpenChange={(o) => { if (!o) setType(null); }} title={t(type === 'new' ? 'workshop.types.add' : 'workshop.types.edit')}>
         {type === null ? null : (
-          <Form schema={typeSchema} saved={false} messages={WORKSHOP_MESSAGES}
+          <Form schema={typeSchema(type !== 'new' && type.checklist.length > 0)} saved={false} messages={WORKSHOP_MESSAGES}
             defaultValues={type === 'new' ? { name: '', active: true, checklist: '' } : { name: type.name, active: type.active, checklist: type.checklist.join('\n') }}
             onSubmit={async ({ name, active, checklist: items }) => {
               const id = type === 'new' ? (await create.submit({ name })).id : type.id;
@@ -107,7 +113,7 @@ export default function WorkshopSetupPage() {
               <PickedField name="itemId" label={t('workshop.models.item')} hint={t('workshop.models.item.hint')} initial={null}
                 useSearch={useItems} optionLabel={(i) => i.name} optionDetail={(i) => i.sku} />
             ) : null}
-            <SelectField name="productTypeId" label={t('workshop.col.type')} options={typeOptions} />
+            <SelectField name="productTypeId" label={t('workshop.col.type')} options={typeOptions(editModel === 'new' ? null : editModel.productTypeId)} />
             <TextField name="warrantyMonths" label={t('workshop.models.warranty')} hint={t('workshop.models.warranty.hint')} inputMode="numeric" autoComplete="off" />
             <FormActions cancel={t('workshop.cancel')} submit={t(editModel === 'new' ? 'workshop.add' : 'workshop.save')} />
           </Form>
