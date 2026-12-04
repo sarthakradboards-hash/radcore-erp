@@ -559,6 +559,8 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       'GET /admin/security-events': { filter: { occurred: { from: DATE, to: DATE } }, limit: 50 },
       'GET /price-lists/:id/price': { itemId: item, on: DATE },
       'GET /stock/on-hand': { itemId: item, locationId: ids['stores']?.[0] ?? '', limit: 50 },
+      // Any type's parts: one with none answers an empty list.
+      'GET /service/parts': { productTypeId: randomUUID() },
     };
     return known[path] ?? {};
   };

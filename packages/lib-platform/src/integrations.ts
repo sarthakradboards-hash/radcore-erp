@@ -8,18 +8,16 @@ import { listIntegrationDeliveries, listIntegrationSources, retryIntegrationDeli
 import type { Ctx } from './ctx.ts';
 import { AppError } from './errors.ts';
 import { cursorOf, isoMoment, MOMENT_PAGE_KEY, pageRows } from './lists.ts';
-import { defineRoute, type Route } from './route.ts';
 import { STUCK_AFTER_MS } from './webhooks-watch.ts';
 import type { Webhook } from './webhooks.ts';
 
 const stuck = (): SQL | undefined => and(isNull(webhookDeliveries.processedAt), lt(webhookDeliveries.createdAt, new Date(Date.now() - STUCK_AFTER_MS).toISOString()));
 const withOutcome = (outcome: 'refused' | 'held'): SQL | undefined => eq(webhookDeliveries.outcome, outcome);
 
-/** The three routes, for the webhooks the api mounts. */
-export function integrationRoutes(hooks: readonly Webhook[]): readonly Route[] {
+/** GET /integrations/sources, for the webhooks the api mounts. */
+export const sourcesOf = (hooks: readonly Webhook[]) => {
   const byName = new Map(hooks.map((h) => [h.source, h]));
-
-  async function sources(ctx: Ctx): Promise<Out<typeof listIntegrationSources>> {
+  return async (ctx: Ctx): Promise<Out<typeof listIntegrationSources>> => {
     const tx = platformTx(ctx);
     const countBy = async (where: SQL | undefined) => new Map((await tx.select({ source: webhookDeliveries.source, n: count() })
       .from(webhookDeliveries).where(where).groupBy(webhookDeliveries.source)).map((r) => [r.source, r.n]));
@@ -41,9 +39,11 @@ export function integrationRoutes(hooks: readonly Webhook[]): readonly Route[] {
       return { source, secretSet: secret === undefined ? null : set.has(secret), lastDeliveryAt: at == null ? null : isoMoment(at),
         stuck: stuckN.get(source) ?? 0, refused: refusedN.get(source) ?? 0, held: heldN.get(source) ?? 0, lastRefusal: reasons.get(source) ?? null };
     }) };
-  }
+  };
+};
 
-  async function deliveries(ctx: Ctx, input: In<typeof listIntegrationDeliveries>): Promise<Out<typeof listIntegrationDeliveries>> {
+/** GET /integrations/deliveries. */
+export async function listDeliveries(ctx: Ctx, input: In<typeof listIntegrationDeliveries>): Promise<Out<typeof listIntegrationDeliveries>> {
     const { source, status } = input.filter;
     const key = cursorOf(MOMENT_PAGE_KEY, input.after);
     const rows = await platformTx(ctx).select({ id: webhookDeliveries.id, source: webhookDeliveries.source, at: webhookDeliveries.createdAt,
@@ -55,9 +55,12 @@ export function integrationRoutes(hooks: readonly Webhook[]): readonly Route[] {
     const { page, next } = pageRows(rows, input.limit, (last) => ({ at: last.at, id: last.id }));
     return { items: page.map((r) => ({ id: r.id, source: r.source, receivedAt: isoMoment(r.at), processedAt: r.processedAt?.toISOString() ?? null,
       outcome: r.outcome as 'done' | 'held' | 'stale' | 'refused' | null, note: r.note })), next };
-  }
+}
 
-  async function retry(ctx: Ctx, { id }: In<typeof retryIntegrationDelivery>): Promise<Record<string, never>> {
+/** POST /integrations/deliveries/:id/retry, for the webhooks the api mounts. */
+export const retryDelivery = (hooks: readonly Webhook[]) => {
+  const byName = new Map(hooks.map((h) => [h.source, h]));
+  return async (ctx: Ctx, { id }: In<typeof retryIntegrationDelivery>): Promise<Record<string, never>> => {
     const [row] = await platformTx(ctx).select({ source: webhookDeliveries.source, processedAt: webhookDeliveries.processedAt })
       .from(webhookDeliveries).where(eq(webhookDeliveries.id, id)).for('update');
     if (row === undefined) throw new AppError('not_found', 'There is no such delivery');
@@ -66,7 +69,5 @@ export function integrationRoutes(hooks: readonly Webhook[]): readonly Route[] {
     if (hook === undefined) throw new AppError('not_retryable', 'Nothing handles this source any more');
     await ctx.jobs.send(hook.job, { id });
     return {};
-  }
-
-  return [defineRoute(listIntegrationSources, sources), defineRoute(listIntegrationDeliveries, deliveries), defineRoute(retryIntegrationDelivery, retry)];
-}
+  };
+};

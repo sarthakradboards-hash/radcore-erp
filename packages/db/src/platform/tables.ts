@@ -269,6 +269,22 @@ export const numberCounters = radcoreTable('number_counters', {
   series: text().notNull(), financialYear: text().notNull(), prefix: text().notNull(), last: integer().notNull().default(1),
 }, (t) => [primaryKey({ name: 'pk_number_counters', columns: [t.series, t.financialYear] })]);
 
+/** The series that may jump forward (ADR-011 §3): written only by migrations, with the prefix a jump's first row takes.
+ * radcore.set_series_next refuses any other series. Audited. */
+export const settableSeries = radcoreTable('settable_series', {
+  series: text().primaryKey(), prefix: text().notNull(),
+});
+
+/** A forward jump of a series that never resets (ADR-011 §3): written only by radcore.set_series_next, in the same
+ * transaction as the jump. Audited, with why. */
+export const seriesJumps = radcoreTable('series_jumps', {
+  id: id(), series: text().notNull(), fromNumber: integer().notNull(), toNumber: integer().notNull(),
+  reason: boundedText({ max: 500 }).notNull(),
+}, (t) => [
+  index('ix_series_jumps_series').on(t.series, t.fromNumber),
+  check('ck_series_jumps_forward', sql`${t.toNumber} > ${t.fromNumber}`),
+]);
+
 /** A series' prefix history (RAD-132, ADR-006 §3, ADR-001 §8c): a year's first number takes the latest row on or before
  * it, else the declared prefix (the counter's insert trigger). */
 export const seriesPrefixes = radcoreTable('series_prefixes', {

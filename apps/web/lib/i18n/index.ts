@@ -32,6 +32,7 @@ import { tdsDeposits } from './tds-deposits.ts';
 import { tds } from './tds.ts';
 import { transfers } from './transfers.ts';
 import { vyapar } from './vyapar.ts';
+import { workshop } from './workshop.ts';
 
 /** The app's own text; the admin screens', the masters', the accounts screens' and the kit's are in admin.ts, masters.ts,
  * books.ts and kit.ts. */
@@ -128,7 +129,7 @@ export const core = {
 
 // Spreading lets a later key silently replace an earlier one (TypeScript allows it), so index.test.ts checks that the
 // catalogues share no key: a clash once put the account page's words on the admin Sessions page.
-const en = { ...core, ...admin, ...integrations, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard } as const;
+const en = { ...core, ...admin, ...integrations, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...workshop } as const;
 
 export type MessageKey = keyof typeof en;
 

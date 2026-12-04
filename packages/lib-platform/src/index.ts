@@ -55,7 +55,7 @@ export { describeError, type ErrorDescription } from './log/safe-error.ts';
 export { routeOf, scrubText } from './log/scrub.ts';
 export { createSecrets, expiringBefore, SecretPlaceMismatch, type SecretPlace, type Secrets } from './secrets.ts';
 export { declaredSeriesKeys, defineSeries, holdSeries, nextNumber, seriesOrder, type Series } from './numbering.ts';
-export { changeSeriesPrefix, changeSetting, createSettingsScreens, listSeriesOf, listSettingsOf } from './settings-admin.ts';
+export { changeSeriesNext, changeSeriesPrefix, changeSetting, createSettingsScreens, listSeriesOf, listSettingsOf } from './settings-admin.ts';
 export { declaredSettingKeys, defineSetting, type SettingDef, type SettingInput } from './define-setting.ts';
 export { settingRow, Settings, type SettingRow } from './settings.ts';
 export { saveSetting } from './settings-store.ts';
@@ -70,7 +70,7 @@ export { cleanOutbox, outboxCleanup } from './outbox.ts';
 export { listAuditedTablesList, listAuditTrailPage } from './audit-trail.ts';
 export { listSecurityEventsPage, recordSecurityEvent, type EventSubject, type SecurityEvent } from './security-events.ts';
 export { secretsExpiryWatch, watchSecretExpiry } from './secrets-watch.ts';
-export { integrationRoutes } from './integrations.ts';
+export { listDeliveries, retryDelivery, sourcesOf } from './integrations.ts';
 export { STUCK_AFTER_MS, watchStuckDeliveries, webhookStuckWatch } from './webhooks-watch.ts';
 export {
   defineWebhook, defineWebhookJob, takeDelivery, webhookDelivery, type DeliveryOutcome, type Webhook, type WebhookCheck, type WebhookDelivery,

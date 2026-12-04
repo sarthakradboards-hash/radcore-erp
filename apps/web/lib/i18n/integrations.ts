@@ -36,7 +36,7 @@ export const integrations = {
   'integrations.state.stale': 'Older than what we hold',
   'integrations.state.refused': 'Refused',
   'integrations.retry': 'Send again',
-  'integrations.retry.label': 'Send {source} delivery of {when} again',
+  'integrations.retry.label': 'Send again: {source} delivery of {when}',
   'integrations.retry.done': 'Delivery sent again',
   'integrations.err.not_retryable': 'This delivery was already dealt with, or nothing handles it any more.',
 } as const;

@@ -6,7 +6,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { defineContract, requestFor, type Contract } from '@radcore/lib-common';
 import {
-  defineWebhook, defineWebhookJob, integrationRoutes, loadConfig, watchSecretExpiry, webhookDelivery, type Ctx, type Principal,
+  defineRoute, defineWebhook, defineWebhookJob, listDeliveries, loadConfig, retryDelivery, sourcesOf, watchSecretExpiry, webhookDelivery, type Ctx, type Principal,
 } from '@radcore/lib-platform';
 import { listIntegrationDeliveries, listIntegrationSources, retryIntegrationDelivery } from '@radcore/lib-platform/contract';
 import { createDatabase, relayOutbox, runInTransaction, runJobs } from '@radcore/lib-platform/runtime';
@@ -50,7 +50,7 @@ describe.skipIf(!url || !superUrl)('integration status and outcomes', { timeout:
       handled(delivery.payload);
       // The payload's shape is checked as a provider's parser does: a JSON or zod failure is a refusal, not a retry.
       const body = BODY.parse(JSON.parse(delivery.payload));
-      if (body.kind === 'held') return { outcome: 'held', note: 'A test order waits for a person' };
+      return body.kind === 'held' ? { outcome: 'held' as const, note: 'A test order waits for a person' } : undefined;
     })], logger(), { db }));
   });
   afterAll(async () => {
@@ -59,11 +59,13 @@ describe.skipIf(!url || !superUrl)('integration status and outcomes', { timeout:
     await su.end();
   });
 
-  async function sql<T extends pg.QueryResultRow>(text: string, values: unknown[] = []): Promise<T[]> {
+  async function sql<T extends pg.QueryResultRow>(text: string, values: unknown[] = [], backdated = false): Promise<T[]> {
     const c = await su.connect();
     try {
       await c.query('begin');
       await c.query("set local app.principal = 'system:test'");
+      // The stamp trigger sets created_at to now(); a delivery that has been waiting for an hour needs it switched off.
+      if (backdated) await c.query('set local session_replication_role = replica');
       const { rows } = await c.query<T>(text, values);
       await c.query('commit');
       return rows;
@@ -78,7 +80,7 @@ describe.skipIf(!url || !superUrl)('integration status and outcomes', { timeout:
   const store = async (payload: string, ago = 0): Promise<string> => (await sql<{ id: string }>(
     `insert into radcore.webhook_deliveries (source, delivery_id, body_sha256, payload, created_at)
      values ($1, $2, $3, $4, now() - make_interval(mins => $5)) returning id`,
-    [hook.source, randomUUID(), createHash('sha256').update(randomUUID()).digest('hex'), payload, ago]))[0]?.id ?? '';
+    [hook.source, randomUUID(), createHash('sha256').update(randomUUID()).digest('hex'), payload, ago], ago > 0))[0]?.id ?? '';
   const row = async (id: string) => (await sql<{ outcome: string | null; note: string | null; processed: boolean }>(
     'select outcome, note, processed_at is not null as processed from radcore.webhook_deliveries where id = $1', [id]))[0];
   const relay = () => relayOutbox(db, state.queue ?? (() => { throw new Error('no queue'); })(), logger(), { only: [job.name] });
@@ -89,7 +91,8 @@ describe.skipIf(!url || !superUrl)('integration status and outcomes', { timeout:
   const as = <R>(p: Principal, fn: (ctx: Ctx) => Promise<R>) => runInTransaction(db, { readOnly: false, isolation: 'read committed' }, p, randomUUID(), fn);
 
   async function api<T>(who: Principal, fn: (send: (c: Contract, input: unknown) => Promise<[number, Record<string, unknown>]>) => Promise<T>): Promise<T> {
-    const server = await listen(createApp(config(), logger(), { db, authenticate: async () => who, routes: integrationRoutes([hook]), webhooks: [] }),
+    const server = await listen(createApp(config(), logger(), { db, authenticate: async () => who, routes: [defineRoute(listIntegrationSources, sourcesOf([hook])), defineRoute(listIntegrationDeliveries, listDeliveries),
+      defineRoute(retryIntegrationDelivery, retryDelivery([hook]))], webhooks: [] }),
       0, '127.0.0.1');
     try {
       return await fn(async (c, input) => {
@@ -102,12 +105,12 @@ describe.skipIf(!url || !superUrl)('integration status and outcomes', { timeout:
       await server.stop();
     }
   }
-  const sourcesOf = (who: Principal) => api(who, async (send) => {
+  const statusOf = (who: Principal) => api(who, async (send) => {
     const [status, body] = await send(listIntegrationSources, {});
     return [status, (body['sources'] as { source: string; [k: string]: unknown }[] | undefined)?.find((s) => s.source === hook.source)] as const;
   });
 
-  it('ends a delivery done, held or refused (never retrying a refusal), and shows each source's status and deliveries without payloads', async () => {
+  it('ends a delivery done, held or refused (never retrying a refusal), and shows each source’s status and deliveries without payloads', async () => {
     const ok = await store(JSON.stringify({ kind: 'ok' }));
     const held = await store(JSON.stringify({ kind: 'held' }));
     const bad = await store('not json at all {');
@@ -128,11 +131,11 @@ describe.skipIf(!url || !superUrl)('integration status and outcomes', { timeout:
     // Then the status the screen reads: counts from the four above and a stuck one, never a payload.
     await sql("insert into radcore.integration_secrets (name, ciphertext, key_id) values ($1, 'x', 'local:test') on conflict do nothing", [secretName]);
     await store(JSON.stringify({ kind: 'ok' }), 90);
-    const [status, found] = await sourcesOf(person('integrations:read'));
+    const [status, found] = await statusOf(person('integrations:read'));
     expect(status).toBe(200);
     expect(found).toMatchObject({ source: hook.source, secretSet: true, stuck: 1, refused: 2, held: 1 });
     expect(JSON.stringify(found)).not.toContain('"payload"');
-    expect((await sourcesOf(person('integrations:retry')))[0]).toBe(403);
+    expect((await statusOf(person('integrations:retry')))[0]).toBe(403);
     // And its deliveries, filtered, without payloads.
     await api(person('integrations:read'), async (send) => {
       const list = async (status?: string) => {
