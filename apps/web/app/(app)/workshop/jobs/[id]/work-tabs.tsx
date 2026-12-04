@@ -14,6 +14,7 @@ import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
+import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
@@ -23,9 +24,12 @@ const refresh = [getJob, getJobWork, listJobParts] as const;
 const MESSAGES: Partial<Record<string, string>> = {
   wrong_status: t('service.err.wrong_status'), not_a_part: t('service.err.not_a_part'), unknown_product_type: t('service.err.unknown_product_type'),
 };
-type Tab = { id: string; editable: boolean };
+type Tab = { id: string; status: string };
+/** The tabs write only while the job is in diagnosis, for someone who may work it. */
+const useEditable = (status: string) => useMe().permissions.includes('jobs:work') && status === 'diagnosis';
 
-export function ChecklistTab({ id, editable }: Tab) {
+export function ChecklistTab({ id, status }: Tab) {
+  const editable = useEditable(status);
   const work = useApiQuery(getJobWork, { id });
   const save = useApiMutation(putJobChecks, { invalidates: refresh });
   const [ticks, setTicks] = useState<Record<number, boolean>>({});
@@ -80,7 +84,8 @@ export function ChecklistTab({ id, editable }: Tab) {
   );
 }
 
-export function PartsTab({ id, editable }: Tab) {
+export function PartsTab({ id, status }: Tab) {
+  const editable = useEditable(status);
   const work = useApiQuery(getJobWork, { id });
   const picker = useApiQuery(listJobParts, { id }, { enabled: editable });
   const save = useApiMutation(putJobParts, { invalidates: refresh });
@@ -138,7 +143,8 @@ export function PartsTab({ id, editable }: Tab) {
 const noteSchema = z.object({ note: submitDiagnosis.input.shape.note });
 const reasonSchema = z.object({ reason: markCantFix.input.shape.reason });
 
-export function DiagnosisTab({ id, editable }: Tab) {
+export function DiagnosisTab({ id, status }: Tab) {
+  const editable = useEditable(status);
   const work = useApiQuery(getJobWork, { id });
   const submit = useApiMutation(submitDiagnosis, { invalidates: refresh });
   const cant = useApiMutation(markCantFix, { invalidates: refresh });
