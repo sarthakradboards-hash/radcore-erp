@@ -334,7 +334,7 @@ the original ids, which §7's coverage index still names.
 | M7-06 (RAD-198) | slice | WhatsApp opt-out | STOP recorded by number, never a lead; START only from the customer; every send checks it. | M7-06 | M7-00 |
 | M7-04 (RAD-199) | slice | Shopify stock push | Available stock pushed within a minute of any movement, debounced. | M7-04 | M7-02 |
 | M7-08 (RAD-200) | slice | Meta and Google checks | Meta leads fetched, check connection, token expiry warning, catch-up; Google test leads apart. | M7-08 | M7-00 |
-| M7-03 (RAD-201) | slice | Shopify edits, payments, refunds | Paid online recorded as paid; edits in Shopify's order; refunds as credit-note drafts. | M7-03 | M7-02, D-21 |
+| M7-03 (RAD-201) | slice | Shopify edits, payments, refunds | Paid online recorded as paid; edits in Shopify's order; refunds as credit-note drafts. | M7-03 | M7-02 |
 | M7-07 (RAD-202) | slice | WhatsApp automatic sending | Approved templates sent by themselves; statuses; a timeout is "unknown". Replaces click-to-send. | M7-07 | M7-06 |
 | M7-10 (RAD-203) | e2e | Journey: an online order | Flow 4 for Shopify, end to end. | M7-10 (Shopify part) | M7-02, M7-03, M7-04 |
 | M7-11 (RAD-204) | slice | Shape-recorded fixtures | Real payloads recorded on staging, kept as shape only, replacing the synthetic ones. | M7-01 (part) | M8-11 |

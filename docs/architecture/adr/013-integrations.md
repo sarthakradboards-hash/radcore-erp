@@ -132,8 +132,9 @@ path) or rejects it with a reason. RC-212 still applies: the lead-sources "ignor
     at the Shopify location;
   - it clears each row only if it hasn't been marked again since it was read.
 
-  "Available" means on hand less held, summed over the places in the setting `stock.shopify_places`. With that
-  setting empty, nothing is pushed.
+  "Available" means on hand less held, summed over the places in the setting `stock.shopify_places`. Sarthak's
+  answer (5 Dec) is the warehouse only, so an admin sets it to the warehouse place when the store is connected. With
+  the setting empty, nothing is pushed.
 
 ### 7. Secrets and settings
 
@@ -158,12 +159,15 @@ path) or rejects it with a reason. RC-212 still applies: the lead-sources "ignor
 ### 8. Shopify money
 
 - **A paid-online order is recorded as paid (RC-138).** Each successful Shopify transaction becomes a receipt into
-  `sales.shopify_account`, a seeded Shopify settlements account (as card payments use `card_settlements`). The receipt
-  is set against the order's invoice when it's made. The payout into the bank, less Shopify's fee as an expense, is
-  booked from the payout report, as card settlements are.
+  `sales.shopify_account`, a seeded Shopify settlements account (as card payments use `card_settlements`). There is one
+  settlements account whatever gateway Shopify used; no gateway is named (Sarthak, 5 Dec). The receipt is set against
+  the order's invoice when it's made. The payout into the bank, less the fee as an expense, is booked from the payout
+  report, as card settlements are.
 - **A refund** becomes a credit-note draft for approval (`credit_notes:approve`), with a payment out of the settlements
   account. Nothing reduces an issued invoice directly.
-- **Edits after confirming follow D-21:** proposed in the M7 plan, for Sarthak to decide.
+- **Edits after confirming (D-21, Sarthak, 5 Dec):** before delivery, quantity, line and address changes apply to
+  the order by themselves (a new version, through the order's own checks). After a delivery or the invoice, any edit
+  or cancel is held for a person (§5), and a refund becomes the credit-note draft above.
 
 ### 9. Fixtures and fake servers (RC-143)
 
@@ -202,7 +206,8 @@ path) or rejects it with a reason. RC-212 still applies: the lead-sources "ignor
 | `integrations:manage` | the Shopify item map, message templates, run a connection check or catch-up | admin, owner |
 | `online_orders:review` | release or reject a held online order | admin, owner, sales, stores |
 
-All are all-only keys. None moves money by itself, so none needs the second factor. A released order still passes the
+All are all-only keys, with these defaults as Sarthak approved them (5 Dec). None moves money by itself, so none
+needs the second factor. A released order still passes the
 order's own checks.
 
 Sending a message uses the key that shares the record it's about: `jobs:share`, `invoices:share` or
