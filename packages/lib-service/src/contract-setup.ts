@@ -6,7 +6,7 @@ import { idString, sessionContract, unitPriceString } from '@radcore/lib-common'
 import { z } from 'zod';
 
 const warrantyMonths = () => z.number().int().min(0).max(120);
-const typeName = () => z.string().trim().min(1).max(60);
+const typeName = () => z.string().trim().min(1).max(80);
 const nameTaken = { '23505:ux_product_types_name_key': { code: 'name_taken', message: 'Another product type already has this name' } } as const;
 const noItem = { code: 'unknown_item', message: 'There is no such item' } as const;
 const noType = { code: 'unknown_product_type', message: 'There is no such product type' } as const;
