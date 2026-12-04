@@ -87,6 +87,7 @@ differs from plan.md, this log and the ADR win.
 | 2026-12-05 | **Fitted parts are issued from stock** when they're fitted, can't be deleted, and aren't restocked when the bill is cancelled | Sarthak, approving the M6 plan ("Approve as drafted") | [ADR-011](architecture/adr/011-service.md) §6; RAD-185, RAD-187 |
 | 2026-12-05 | **Only ServiceFlow's parts catalog is brought over.** Its open jobs are closed in ServiceFlow before the switch; no job or history comes across | Sarthak, approving the M6 plan ("Approve as drafted") | [ADR-011](architecture/adr/011-service.md) §11; RAD-190 |
 | 2026-12-05 | **WhatsApp is click-to-send now:** the app opens WhatsApp with the message and link typed in, and the person sends it. Automatic sending is M7's | Sarthak, approving the M6 plan ("Approve as drafted") | [ADR-011](architecture/adr/011-service.md) §7; RAD-184; M7-07 |
+| 2026-12-05 | **The Service No keeps ServiceFlow's style:** `S` and the number, at least 3 digits (S001…S999, S1000…), never reset by financial year. An admin sets the next number, forward only, to carry on from ServiceFlow's last one. Sarthak also confirmed the service bill as a GST invoice and fitted parts issued from stock ("we need financing to be proper") | Sarthak, in chat, via the coordinator ("S1043") | [ADR-011](architecture/adr/011-service.md) §3; RAD-180 |
 
 **Still open**, and recorded here when decided:
 - Whether the Vercel test copy fits the Hobby plan's non-commercial terms, or needs Pro (ADR-004 §7).
