@@ -42,6 +42,8 @@ export const listNumberSeries = sessionContract('GET', '/number-series', 'settin
   output: z.object({ thisYear: year, nextYear: year, series: z.array(z.object({
     key: seriesKey(), label: z.string(), prefixThisYear: z.string(), prefixNextYear: z.string(), next: z.string(),
     thisYearDrawn: z.boolean(),
+    yearly: z.boolean(), // false: never resets, one prefix (ADR-011 §3)
+    settable: z.boolean(), // takes PUT /number-series/:key/next
   })) }),
 });
 
@@ -55,5 +57,13 @@ export const setSeriesPrefix = sessionContract('PUT', '/number-series/:key/prefi
     reason: reason(),
   }),
   output: z.object({ fromYear: z.string() }),
-  errors: ['series_in_use'],
+  errors: ['series_in_use', 'series_not_yearly'],
+});
+
+/** PUT /number-series/:key/next (settings:write, ADR-011 §3): the next number of a series that never resets and is
+ * declared settable (the Service No), to carry on from another system's. Forward only (`behind_last_number`). */
+export const setSeriesNext = sessionContract('PUT', '/number-series/:key/next', 'settings:write', {
+  input: z.object({ key: seriesKey(), next: z.int().min(1).max(999_999_999), reason: reason() }),
+  output: z.object({ next: z.string() }),
+  errors: ['behind_last_number'],
 });

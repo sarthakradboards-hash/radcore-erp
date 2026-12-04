@@ -87,6 +87,8 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'PUT /settings/:key': 'settings:write',
   'GET /number-series': 'settings:read',
   'PUT /number-series/:key/prefix': 'settings:write',
+  // The Service No's next number, forward only (RAD-180, ADR-011 §3).
+  'PUT /number-series/:key/next': 'settings:write',
   // The company profile (RAD-88): one company, set by whoever holds company:write.
   'GET /admin/company': 'company:read',
   'PUT /admin/company': 'company:write',
@@ -600,6 +602,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'PUT /settings/:key': SETTINGS,
   'GET /number-series': SETTINGS,
   'PUT /number-series/:key/prefix': SETTINGS,
+  'PUT /number-series/:key/next': SETTINGS,
   'GET /admin/company': ['lib-accounts', 'lib-platform'],
   'PUT /admin/company': ['lib-accounts', 'lib-platform'],
   'GET /gst/rates': ['lib-gst', 'lib-platform'],

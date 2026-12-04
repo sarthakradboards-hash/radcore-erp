@@ -18,6 +18,12 @@ export async function drawCounter(tx: Tx, o: { turn: string; series: string; fin
   return (result as unknown as { rows: { last: number; prefix: string }[] }).rows[0];
 }
 
+/** Moves a series that never resets past its next number (ADR-011 §3) through its SECURITY DEFINER function (0138),
+ * which takes the series' turn and writes the audited jump: the counter's trigger lets nothing else skip a number. */
+export async function setSeriesNext(tx: Tx, o: { series: string; next: number; reason: string }): Promise<void> {
+  await rawOf(tx).execute(sql`select radcore.set_series_next(${o.series}, ${o.next}::integer, ${o.reason})`);
+}
+
 /** Moves the period lock (M5-09, RAD-157) through its SECURITY DEFINER function (0095): the app login can't write it. */
 export async function setPeriodLock(tx: Tx, through: string): Promise<void> {
   await rawOf(tx).execute(sql`select radcore.set_period_lock(${through}::date)`);
