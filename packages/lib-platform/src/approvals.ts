@@ -1,16 +1,14 @@
-// Maker-checker (RAD-38, RC-037): the one approval rule every module uses. A module asks for approval of one record;
-// a second person approves or rejects it. The engine knows no module (ADR-001 §8b): each kind supplies its
-// ApprovalSpec, which says what version of the record is being approved and what approval or rejection does.
+// Maker-checker (RAD-38, RC-037): the one approval rule every module uses. The engine knows no module (ADR-001 §8b):
+// each kind supplies its ApprovalSpec, saying what version of the record is approved and what a decision does.
 //   request ─► the record's version, hashed ─► a pending row (an older pending request for it is superseded)
 //   decide  ─► the record, locked and within the approver's scope (else not_found) ─► lock the request ─► still pending
 //           ─► not the requester, and no change by them to the record or its parts since its last approval (audit log)
 //           ─► the approver's account predates the request
 //           ─► approve only: the record still hashes to the requested version, and the approver's screen saw it
 //           ─► the module's approved() or rejected() ─► record the decision (only while still pending), same transaction
-// A module's route file spreads `...defineApproval(contracts, spec)` (ADR-001 §8b), with its `approvalContracts`.
 import { createHash } from 'node:crypto';
 import { approvals, auditLog, platformTx, users } from '@radcore/db/platform';
-import { and, asc, eq, gt, inArray, isNull, like, or } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, like, or, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { approvalContracts } from './approval-contracts.ts';
 import { principalId, type Ctx } from './ctx.ts';
@@ -27,25 +25,19 @@ export type ApprovalSpec<V extends ApprovalVersion = ApprovalVersion> = {
   readonly kind: string;
   /** The record's own table (`purchase_orders`), audited, keyed by the record's id. */
   readonly table: string;
-  /** Its part tables (`purchase_order_lines`), each attached with `owner =>` its record's key column and
-   * `owner_table =>` the record's table, so their audit rows carry the record's id and every write to one locks the
-   * record first. A change to a part is a change to the record (ADR-001 §8b). */
+  /** Its part tables, each attached with `owner =>` and `owner_table =>`, so their audit rows carry the record's id and
+   * a write to one locks the record first. A change to a part is a change to the record (ADR-001 §8b). */
   readonly parts?: readonly string[];
   /**
-   * Exactly what the approver is shown and approves, as plain JSON values (money and quantities as strings): the
-   * figures, not the whole row. With `forUpdate`, it locks the record's row, so nothing changes it between the check
-   * and the decision.
-   * Null when there's no such record, or it's outside the principal's record scope (ctx.can, M1-17): the engine then
-   * answers not_found and leaves it out of the pending list, so an approver sees and decides only what they may.
+   * Exactly what the approver approves, as plain JSON (money and quantities as strings); `forUpdate` locks the record.
+   * Null when there's no such record or it's outside the principal's scope (M1-17): not_found, and left off the list.
    * shortcut: record scope arrives with RAD-35's ctx.can; until then a module's version() finds any record, and
    * RAD-35 adds the test that an out-of-scope approver gets 404.
    */
   version(ctx: Ctx, recordId: string, options: { forUpdate: boolean }): Promise<V | null>;
   /**
-   * What the decision locks before the record, for a spec whose approved() posts (the architect on RAD-114): the period
-   * lock, so a decision takes its locks in ADR-006 §1's one order, the period before the documents (lib-accounts'
-   * lockPeriod, which lib-platform can't call). It takes locks and refuses nothing: it runs for a reject too, and before
-   * version()'s scope check, so any refusal is the posting's, in approved() (the auditor on #275).
+   * Locks taken before the record, for a spec whose approved() posts: the period lock, in ADR-006 §1's order (the
+   * architect on RAD-114). It refuses nothing: it runs for a reject too, before version()'s scope check (the auditor on #275).
    */
   lockFirst?(ctx: Ctx, recordId: string): Promise<void>;
   /** The record takes effect, in the approval's transaction. */
@@ -65,10 +57,7 @@ export function versionHash(version: ApprovalVersion): string {
 const notFound = () => new AppError('not_found', 'Not found');
 const notPending = () => new AppError('not_pending', 'This request was already decided, or a newer one replaced it');
 
-/**
- * Asks for a second person's approval of the record as it is now. A pending request for the same record is
- * superseded, so an edit followed by a new request starts afresh. Returns the request's id and the version's hash.
- */
+/** Asks for a second person's approval of the record as it is now, superseding a pending request for it. */
 export async function requestApproval<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string,
 ): Promise<{ id: string; versionHash: string }> {
   const version = await spec.version(ctx, recordId, { forUpdate: true });
@@ -82,9 +71,8 @@ export async function requestApproval<V extends ApprovalVersion>(ctx: Ctx, spec:
 }
 
 /**
- * Closes the record's pending request, if any, as superseded: a new request replaces it (requestApproval), or its maker
- * throws the draft away (the architect on RAD-114), so no request is left waiting on a record that's gone. Its decision
- * then answers not_pending. The caller holds the record's lock.
+ * Closes the record's pending request as superseded: a new request replaces it, or its maker throws the draft away
+ * (the architect on RAD-114). Its decision then answers not_pending. The caller holds the record's lock.
  */
 export async function withdrawPending<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string): Promise<void> {
   await platformTx(ctx).update(approvals).set({ status: 'superseded', decidedAt: new Date() })
@@ -108,26 +96,21 @@ export async function listPendingApprovals<V extends ApprovalVersion>(ctx: Ctx, 
     next: null };
 }
 
-/** Which of these records have a request still waiting for a decision (not approved, refused or superseded). */
-export async function awaitingApproval<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordIds: readonly string[]):
-  Promise<ReadonlySet<string>> {
+async function recordsWhere(ctx: Ctx, kind: string, which: SQL, recordIds: readonly string[]): Promise<ReadonlySet<string>> {
   if (recordIds.length === 0) return new Set();
   const rows = await platformTx(ctx).select({ recordId: approvals.recordId }).from(approvals)
-    .where(and(eq(approvals.kind, spec.kind), isNull(approvals.decidedAt), inArray(approvals.recordId, [...recordIds])));
+    .where(and(eq(approvals.kind, kind), which, inArray(approvals.recordId, [...recordIds])));
   return new Set(rows.map((r) => r.recordId));
 }
 
-/** Which of these records an approval was ever given for: a request of this kind for it was approved (a posted
- * franchisee transfer's, RAD-141). Sound only for a spec whose approved() makes its record final (posts or places it),
- * so no later request can arise for it; a kind whose record can be asked about again after approving needs the latest
- * request's status instead (backend's owner read on #367). */
-export async function approvedFor<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordIds: readonly string[]):
-  Promise<ReadonlySet<string>> {
-  if (recordIds.length === 0) return new Set();
-  const rows = await platformTx(ctx).select({ recordId: approvals.recordId }).from(approvals)
-    .where(and(eq(approvals.kind, spec.kind), eq(approvals.status, 'approved'), inArray(approvals.recordId, [...recordIds])));
-  return new Set(rows.map((r) => r.recordId));
-}
+/** Which of these records have a request still waiting for a decision. */
+export const awaitingApproval = <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordIds: readonly string[]) =>
+  recordsWhere(ctx, spec.kind, isNull(approvals.decidedAt), recordIds);
+
+/** Which of these records a request of this kind was ever approved for (RAD-141). Sound only for a spec whose approved()
+ * makes its record final; one that can be asked about again needs the latest request's status (backend on #367). */
+export const approvedFor = <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordIds: readonly string[]) =>
+  recordsWhere(ctx, spec.kind, eq(approvals.status, 'approved'), recordIds);
 
 /** A request with the record as it is now: `changed` when it no longer hashes to the version requested. */
 export async function showApproval<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, id: string) {
@@ -151,11 +134,8 @@ export type Decision =
   | { decision: 'reject'; reason: string };
 
 /**
- * A second person's decision on a pending request (RC-037). Refused with not_found when the record is outside the
- * approver's scope, `not_pending` once it's decided or superseded, `own_request` for the requester,
- * `approver_too_new` when the approver's account was made after the request (so a requester can't invite someone new
- * to approve their own), and, on approval, `version_changed` when the record no longer hashes to the requested
- * version or the approver's screen showed another.
+ * A second person's decision on a pending request (RC-037). `approver_too_new` when the approver's account was made
+ * after the request, so a requester can't invite someone new to approve their own.
  */
 export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, id: string, input: Decision,
 ): Promise<{ status: 'approved' | 'rejected' }> {
@@ -166,9 +146,8 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
   const [found] = await tx.select({ recordId: approvals.recordId, decidedAt: approvals.decidedAt }).from(approvals)
     .where(and(eq(approvals.id, id), eq(approvals.kind, spec.kind)));
   if (found === undefined) throw notFound();
-  // What the spec locks first (the period, for a posting: ADR-006 §1), then the record, locked, then the request:
-  // requestApproval locks the record and the request in the same order, so a request and a decision at once never
-  // deadlock (auditor). Outside the approver's scope the record is not found, for either decision.
+  // lockFirst (the period: ADR-006 §1), the record, then the request: requestApproval locks record and request in the
+  // same order, so a request and a decision at once never deadlock (auditor).
   await spec.lockFirst?.(ctx, found.recordId);
   const version = await spec.version(ctx, found.recordId, { forUpdate: true });
   // A request closed with its record (a draft thrown away, withdrawPending) is not pending, not missing.
@@ -194,14 +173,12 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
   // approved() wrote comes before it by audit_log.seq and never makes the approver a maker of the next approval.
   if (input.decision === 'approve') await spec.approved(ctx, request.recordId);
   else await spec.rejected?.(ctx, request.recordId, input.reason);
-  // A decision changes only the record's status and decision fields, never what is approved (ADR-001 §8b): that's why
-  // the maker read can leave its writes out. A spec that breaks the rule fails here, and the decision rolls back.
+  // A decision never changes what is approved (ADR-001 §8b), which is why the maker read can leave its writes out.
   const after = await spec.version(ctx, request.recordId, { forUpdate: false });
   if (after === null || versionHash(after) !== versionHash(version)) {
-    throw new Error(`approval ${spec.kind}: its ${input.decision === 'approve' ? 'approved' : 'rejected'}() changed what is approved`);
+    throw new Error(`approval ${spec.kind}: its ${status}() changed what is approved`);
   }
-  // Only while still pending, so of two decisions at once only one is recorded (the row lock already orders them);
-  // the other rolls back, its module part with it.
+  // Only while still pending, so of two decisions at once only one is recorded; the other rolls back with its module part.
   const [decided] = await tx.update(approvals).set({ status, decidedBy: me, decidedAt: new Date(),
     ...(input.decision === 'reject' ? { reason: input.reason } : {}) })
     .where(and(eq(approvals.id, id), isNull(approvals.decidedAt))).returning({ id: approvals.id });
@@ -210,19 +187,16 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
 }
 
 /**
- * Everyone who changed the record or one of its parts since its last approval, or ever if it was never approved, as
- * the audit log records them (ADR-001 §8b): the record's own rows, and its parts' rows by owner_id. Only people: a
- * job isn't a maker. "Since" is by audit_log.seq, taken when each row is written, not occurred_at (its transaction's
- * start): a save that began before the approval but wrote after it still counts (auditor). The approving transaction's
- * own writes (approved()) come before its status change, so they don't. Left over: a part written before the approval
- * but committed after it (§8b's known limit).
+ * Every person who changed the record or its parts since its last approval (or ever), per the audit log (ADR-001 §8b).
+ * "Since" is by audit_log.seq, taken at write time, not occurred_at: a save begun before the approval but written after
+ * it still counts (auditor). Left over: a part written before the approval but committed after it (§8b's known limit).
  */
 async function makersSinceApproval<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string): Promise<string[]> {
   const tx = platformTx(ctx);
   const decided = await tx.select({ id: approvals.id, status: approvals.status, by: approvals.decidedBy }).from(approvals)
     .where(and(eq(approvals.kind, spec.kind), eq(approvals.recordId, recordId), inArray(approvals.status, ['approved', 'rejected'])));
-  // Each decision's own audit row (its status change, written by the decider): its seq bounds "since", and its
-  // transaction (decider and time) marks what approved() or rejected() wrote, which is the decision, not a change.
+  // Each decision's own audit row (by the decider): its seq bounds "since", and its transaction (decider and time) marks
+  // what approved() or rejected() wrote, which is the decision, not a change.
   const decisions = decided.length === 0 ? [] : await tx.select({ id: auditLog.recordId, by: auditLog.createdBy,
     at: auditLog.occurredAt, seq: auditLog.seq }).from(auditLog)
     .where(and(eq(auditLog.tableName, 'approvals'), inArray(auditLog.recordId, decided.map((d) => d.id))));
@@ -236,8 +210,7 @@ async function makersSinceApproval<V extends ApprovalVersion>(ctx: Ctx, spec: Ap
     or(and(eq(auditLog.tableName, spec.table), eq(auditLog.recordId, recordId)),
       parts.length === 0 ? undefined : and(inArray(auditLog.tableName, [...parts]), eq(auditLog.ownerId, recordId)))))
     .groupBy(auditLog.createdBy, auditLog.occurredAt);
-  // A rejection's rejected() wrote the record as the rejecter, and that's no change of theirs (auditor): reject, fix
-  // and approve again by the same person must work.
+  // A rejecter's rejected() write is no change of theirs (auditor): reject, fix and approve again by them must work.
   const inDecision = (r: { by: string; at: string }) => byDecider.some((d) => d.by === r.by && d.at === r.at);
   return [...new Set(rows.filter((r) => !inDecision(r)).map((r) => r.by))];
 }
@@ -245,10 +218,7 @@ async function makersSinceApproval<V extends ApprovalVersion>(ctx: Ctx, spec: Ap
 type ApprovalContracts = ReturnType<typeof approvalContracts>;
 const KIND_PATH = /^\/approvals\/([a-z][a-z0-9-]*)$/;
 
-/**
- * One kind of approval's three routes (ADR-001 §8b): the module's `approvalContracts(kind, perm)` with its spec. A
- * route file spreads them: `...defineApproval(purchasing.contracts.poApproval, purchasing.poApproval)`.
- */
+/** One kind's three routes (ADR-001 §8b); a route file spreads `...defineApproval(contracts, spec)`. */
 export function defineApproval<V extends ApprovalVersion>(contracts: ApprovalContracts, spec: ApprovalSpec<V>): readonly Route[] {
   const kind = KIND_PATH.exec(contracts.listPending.path)?.[1];
   if (kind !== spec.kind) throw new TypeError(`approval ${spec.kind}: its contracts are for ${String(kind)}`);

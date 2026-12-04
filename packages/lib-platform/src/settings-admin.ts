@@ -1,12 +1,11 @@
 // The settings and number-series screens' services (RAD-132, ADR-001 §8c). apps/api composes every library's settings
-// and series and hands them in, as it composes routes, since lib-platform imports no module. A change applies from the
-// next request (a Ctx reads settings once); the handler keeps its reason, and the tables' audit triggers the old and new.
+// and series and hands them in, since lib-platform imports no module.
 import { numberCounters, platformTx, seriesPrefixes, settings } from '@radcore/db/platform';
-import { financialYear, type In, indiaDate, type Out } from '@radcore/lib-common';
+import { financialYear, type In, type Out } from '@radcore/lib-common';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { listNumberSeries, listSettings, setSeriesPrefix, setSetting } from './contract/settings.ts';
-import type { Ctx } from './ctx.ts';
+import { type Ctx, today } from './ctx.ts';
 import { AppError } from './errors.ts';
 import { formatNumber, type Series } from './numbering.ts';
 import { principalsOf } from './principals.ts';
@@ -14,8 +13,7 @@ import { defineRoute } from './route.ts';
 import { storeSetting } from './settings-store.ts';
 import type { SettingDef } from './define-setting.ts';
 
-/** The settings screens' four routes over apps/api's composed settings and series, built once at start, as
- * createClientErrors' are: a route file imports no catalogue (E1). */
+/** The screens' four routes, built once at start, as createClientErrors' are: a route file imports no catalogue (E1). */
 export function createSettingsScreens(catalogue: readonly SettingDef<unknown>[], series: readonly Series[]) {
   return Object.freeze({ routes: [
     defineRoute(listSettings, (ctx) => listSettingsOf(ctx, catalogue)),
@@ -26,7 +24,6 @@ export function createSettingsScreens(catalogue: readonly SettingDef<unknown>[],
 }
 
 const json = z.json();
-const today = () => indiaDate(new Date());
 const nextYear = (start: string) => financialYear(`${Number(start.slice(0, 4)) + 1}-04-01`);
 
 /** GET /settings: each setting with its value now, its default and its last change. */
@@ -84,11 +81,8 @@ export async function listSeriesOf(ctx: Ctx, catalogue: readonly Series[]): Prom
     }) };
 }
 
-/**
- * PUT /number-series/:key/prefix: from next year, always; from this year only while it has drawn no number. This year's
- * counter row is made ahead if it's absent (no number drawn, `last` 0) and locked, so this and the year's first number
- * take turns, then given the prefix (ADR-001 §8c, ADR-006 §3).
- */
+/** PUT /number-series/:key/prefix: from this year only while it has drawn no number. This year's counter row is made
+ * ahead if absent and locked, so this and the year's first number take turns (ADR-001 §8c, ADR-006 §3). */
 export async function changeSeriesPrefix(ctx: Ctx, catalogue: readonly Series[], input: In<typeof setSeriesPrefix>):
   Promise<Out<typeof setSeriesPrefix>> {
   const s = catalogue.find((c) => c.key === input.key);

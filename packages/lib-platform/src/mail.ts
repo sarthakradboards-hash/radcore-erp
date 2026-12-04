@@ -1,6 +1,5 @@
-// Sending email (M1-14, ADR-003, ADR-004): invite and password-reset links. Services and jobs take a Mailer, so tests,
-// development and CI use one that sends nothing. A message carries a one-time link, so neither mailer ever logs its
-// text; only a masked address is logged. The SES identity and production access are a devops step (Gate 0).
+// Sending email (M1-14, ADR-003, ADR-004): invite and password-reset links. A message carries a one-time link, so
+// neither mailer ever logs its text; only a masked address is logged.
 import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
 import type { Config } from './config.ts';
 import type { Logger } from './log.ts';

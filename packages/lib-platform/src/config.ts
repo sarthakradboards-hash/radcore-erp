@@ -8,6 +8,7 @@ const APP_ENVS = ['development', 'ci', 'review', 'staging', 'production'] as con
 export type AppEnv = (typeof APP_ENVS)[number];
 type Env = Record<string, string | undefined>;
 
+export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 const ALL = APP_ENVS;
 const DEV_CI = ['development', 'ci'] as const;
 const LOCAL_KEY_ENVS = ['development', 'ci', 'review'] as const;
@@ -21,11 +22,8 @@ const ip = z.union([z.ipv4(), z.ipv6()]);
 const localKey = z.string().refine((v) => /^[A-Za-z0-9+/_-]+={0,2}$/.test(v) && Buffer.from(v, 'base64').length >= 32,
   { message: 'must be at least 32 random bytes, base64 encoded' });
 const text = z.string().min(1);
-/**
- * A multi-Region KMS key's full ARN (ADR-004 §4). The SDK's MRK-aware strict keyring encrypts with a bare `mrk-…` id
- * or an alias, but decrypts only when the configured id is the full ARN, so anything else would make every stored
- * secret unreadable (auditor-2, RAD-42).
- */
+// A multi-Region KMS key's full ARN (ADR-004 §4): the SDK's MRK-aware strict keyring decrypts only with the full ARN,
+// so a bare `mrk-…` id or alias would make every stored secret unreadable (auditor-2, RAD-42).
 export const MULTI_REGION_KEY_ARN = /^arn:aws[a-z-]*:kms:[a-z]{2}(-[a-z]+)+-\d:\d{12}:key\/mrk-[0-9a-f]{32}$/;
 
 // Each setting's format, and where it is required (ADR-004 §5's "Required in" and "Read by" columns).
@@ -54,7 +52,7 @@ const SETTINGS = {
   TURNSTILE_SECRET: { format: text, in: DEPLOYED, by: 'api', secret: true },
   ALERT_WEBHOOK_URL: { format: url(/^https:$/), in: DEPLOYED, secret: true },
   HEARTBEAT_URL: { format: url(/^https:$/), in: DEPLOYED, by: 'worker', secret: true },
-  LOG_LEVEL: { format: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']), in: ALL },
+  LOG_LEVEL: { format: z.enum(LOG_LEVELS), in: ALL },
 } satisfies Record<string, { format: z.ZodType<unknown, string>; in: readonly AppEnv[]; by?: ProcessName; secret?: true }>;
 type Name = keyof typeof SETTINGS;
 
@@ -79,7 +77,7 @@ export type Config = {
   turnstile: { siteKey: string | null; secret: string | null };
   alertWebhookUrl: string | null;
   heartbeatUrl: string | null;
-  logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
+  logLevel: (typeof LOG_LEVELS)[number];
 };
 
 export class ConfigError extends Error {
@@ -98,11 +96,12 @@ export function loadConfig(env: Env, proc: ProcessName): Config {
   const parsedAppEnv = z.enum(APP_ENVS).safeParse(get('APP_ENV'));
   // An unreadable APP_ENV is judged as production, the strictest.
   const appEnv: AppEnv = parsedAppEnv.success ? parsedAppEnv.data : 'production';
-  const deployed = (DEPLOYED as readonly AppEnv[]).includes(appEnv);
+  const isIn = (envs: readonly AppEnv[]) => envs.includes(appEnv);
+  const deployed = isIn(DEPLOYED);
 
   for (const [name, s] of Object.entries(SETTINGS) as [Name, (typeof SETTINGS)[Name]][]) {
     const value = get(name);
-    const needed = (s.in as readonly AppEnv[]).includes(appEnv) && (!('by' in s) || s.by === proc);
+    const needed = isIn(s.in) && (!('by' in s) || s.by === proc);
     if (value === null) {
       if (needed) problems.push(`${name} is required when APP_ENV is ${appEnv}${'by' in s ? ` (read by ${s.by})` : ''}`);
       continue;
@@ -121,7 +120,7 @@ export function loadConfig(env: Env, proc: ProcessName): Config {
       if (get(name) !== null) problems.push(`${name} must not be set when APP_ENV is ${appEnv} (the instance role reaches S3)`);
     }
   }
-  const devOrCi = (DEV_CI as readonly AppEnv[]).includes(appEnv);
+  const devOrCi = isIn(DEV_CI);
   if (get('NODE_ENV') === 'production' && devOrCi) problems.push(`APP_ENV ${appEnv} can't run with NODE_ENV production`);
   // ADR-004 §5: NODE_ENV is production outside development and CI, so no library takes a development path there.
   if (get('NODE_ENV') !== 'production' && !devOrCi) problems.push(`NODE_ENV must be production when APP_ENV is ${appEnv}`);

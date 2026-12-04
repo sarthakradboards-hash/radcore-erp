@@ -24,9 +24,8 @@ export async function principalsOf(ctx: Ctx, keys: readonly string[]): Promise<(
   };
 }
 
-/** A principal's role as it is now: a person's, by their key ("user:<id>"); a job, a link or anyone else has none. What
- * a document's maker may do (their discount limit, the architect on RAD-112) is judged by it, whoever reads the
- * document. */
+/** A person's role as it is now, by their key ("user:<id>"); anyone else has none. A maker's limits are judged by it
+ * (the architect on RAD-112). */
 export async function roleOf(ctx: Ctx, key: string): Promise<string | undefined> {
   const id = key.replace(/^user:/, '');
   if (!key.startsWith('user:') || !isUserId(id)) return undefined;
@@ -34,8 +33,7 @@ export async function roleOf(ctx: Ctx, key: string): Promise<string | undefined>
   return row?.role;
 }
 
-/** Whether this person has an account and it's switched on: for a library that names a person (a party's account
- * manager, RAD-119), since it can't read the users table itself. */
+/** Whether this person's account exists and is on, for a library that names a person (RAD-119). */
 export async function isActiveUser(ctx: Ctx, userId: string): Promise<boolean> {
   if (!isUserId(userId)) return false;
   const [person] = await platformTx(ctx).select({ id: users.id }).from(users).where(and(eq(users.id, userId), eq(users.status, 'active'))).limit(1);
@@ -43,10 +41,8 @@ export async function isActiveUser(ctx: Ctx, userId: string): Promise<boolean> {
 }
 
 /**
- * The people holdsKey passes for `key`, by name: an active user whose role grants it, at any scope, own or all. For a
- * library that offers a choice of person (who may hold a lead, RAD-109) to match the check its save makes, since it
- * can't read the users table itself. Only ids and display names, as principalsOf answers: no email, no role. By display
- * name (never null), then id, so the order is stable.
+ * The active people whose role grants `key` at any scope, as holdsKey passes them (a lead's holder, RAD-109): ids and
+ * display names only, no email or role, by name then id.
  * shortcut: not paged, as a dealership's staff is tens of people; page it if a role ever lists hundreds.
  */
 export async function peopleHolding(ctx: Ctx, key: string): Promise<{ id: string; displayName: string }[]> {

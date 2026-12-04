@@ -5,14 +5,10 @@ import type { LimiterStore } from './db/client.ts';
 import { createOutbound, type Transport } from './http/outbound.ts';
 import type { Logger } from './log.ts';
 
-/**
- * Raises an alert for people to act on. The message must already be safe to show: never a payload or a secret. A
- * `key` names what failed (`api POST /sales/invoices/:id server_error`): one alert per key is posted per hour.
- */
+/** The message must already be safe to show: never a payload or a secret. One alert per `key` is posted per hour. */
 export type Alerter = (message: string, key?: string) => Promise<void>;
 
-// RC-158: repeats are counted per key in the shared store, so they're held across restarts and across servers. A
-// route template, never a full URL, so one failing route is one key. If the store can't answer, the alert posts.
+// RC-158: repeats are counted per key in the shared store, across restarts and servers; if it can't answer, it posts.
 const REPEATS = { prefix: 'alert', points: 1, windowSeconds: 3600, blockSeconds: 0, failOpen: true } as const;
 
 /** ADR-004 §2: the worker sends one every 5 minutes; the outside monitor alerts after 15 without one. */
@@ -25,13 +21,9 @@ const ALERT_WINDOW_MS = 5 * 60_000;
 const originOf = (url: string): string => new URL(url).origin;
 
 /**
- * An alert is always logged first, as `ALERT: <message>`. With ALERT_WEBHOOK_URL set it is also posted there as
- * `{ "text": … }` (the shape Slack and Google Chat incoming webhooks take). A failed send is logged and not thrown:
- * the log line already carries the alert, and the caller (a dead-letter worker) has nothing better to do with it.
- *
- * Bursts are capped: at most `burst` alerts are posted per `windowMs`. The next one posts a single notice that the
- * cap was reached, and the rest are only logged until the window ends, so a mass failure (a provider down, a
- * thousand jobs dead-lettering) doesn't flood the channel or get the webhook rate-limited.
+ * Logs `ALERT: <message>`, then posts `{ "text": … }` (Slack's and Google Chat's shape) to ALERT_WEBHOOK_URL if set; a
+ * failed send is logged, not thrown. At most `burst` are posted per `windowMs`, then one notice, so a mass failure
+ * doesn't flood the channel or get the webhook rate-limited.
  */
 export function createAlerter(webhookUrl: string | null, log: Logger,
   { transport, burst = ALERT_BURST, windowMs = ALERT_WINDOW_MS, repeats }:
@@ -70,9 +62,9 @@ export function createAlerter(webhookUrl: string | null, log: Logger,
 }
 
 /**
- * Pings HEARTBEAT_URL now and every `everyMs` until stopped. A missed ping is logged; the outside monitor's alert on
- * silence is the real signal. shortcut: this proves the process and its network are up, not that jobs run; move it
- * onto the job queue as a scheduled job once jobs get their ctx (M1-08).
+ * Pings HEARTBEAT_URL now and every `everyMs` until stopped; the outside monitor's alert on silence is the signal.
+ * shortcut: this proves the process and its network are up, not that jobs run; move it onto the job queue as a
+ * scheduled job once jobs get their ctx (M1-08).
  */
 export function startHeartbeat(url: string | null, log: Logger,
   { everyMs = HEARTBEAT_EVERY_MS, transport }: { everyMs?: number; transport?: Transport } = {},

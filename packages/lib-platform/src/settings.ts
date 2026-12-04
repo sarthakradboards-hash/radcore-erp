@@ -1,10 +1,9 @@
-// Typed settings (M1-30, RC-161). A library declares each of its settings once, with a zod schema and the value used
-// when nobody has set it; the `settings` table (packages/db/src/platform/tables.ts) stores only what an admin
-// changed, as JSON. A request reads every row once, when its Ctx is built (M1-08), and services get typed values from
-// that one read: no setting is fetched twice in a request, and no request sees a half-applied change.
+// Typed settings (M1-30, RC-161): the `settings` table stores only what an admin changed, as JSON. A request reads every
+// row once, when its Ctx is built (M1-08), so no request sees a half-applied change.
 import type { z } from 'zod';
 
-const KEY = /^(platform|hr|gst|ops|accounts|crm|stock|payroll|purchasing|sales|service)\.[a-z][a-z0-9_]*$/;
+/** `<module>.<name>`: a setting's, series', notification kind's and link action's key, as the tables' CHECKs have it. */
+export const MODULE_KEY = /^(platform|hr|gst|ops|accounts|crm|stock|payroll|purchasing|sales|service)\.[a-z][a-z0-9_]*$/;
 
 /** What a request's settings need of a setting: its key, schema and default. Its label, description and check are
  * define-setting.ts's (ADR-001 §8c), kept apart so this file, which ctx.ts reads, doesn't read ctx.ts. */
@@ -12,7 +11,7 @@ export type StoredSetting<T> = Readonly<{ key: string; schema: z.ZodType<T>; fal
 
 /** Throws at load time on a bad key or a default its own schema refuses. */
 export function checkSetting<T>(key: string, schema: z.ZodType<T>, fallback: T): void {
-  if (!KEY.test(key)) throw new TypeError(`Setting key "${key}" must be <module>.<name> in lower case`);
+  if (!MODULE_KEY.test(key)) throw new TypeError(`Setting key "${key}" must be <module>.<name> in lower case`);
   schema.parse(fallback);
 }
 

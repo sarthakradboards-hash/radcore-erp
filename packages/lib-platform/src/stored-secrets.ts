@@ -1,7 +1,6 @@
-// An integration's secret by its name (RAD-107, the architect): a provider's webhook key, app secret or verify token,
-// in `integration_secrets`. Read in a short transaction of its own and decrypted after it closes, since a decrypt is a
-// KMS call in staging and production; read for each request, so a rotated secret applies at once. Set by the owner
-// login with tools/set-secret.ts (storeSecret), which reads the value from stdin only.
+// An integration's secret by its name (RAD-107, the architect), in `integration_secrets`: read in a short transaction
+// and decrypted after it closes, since a decrypt is a KMS call; read per request, so a rotated secret applies at once.
+// Set by the owner login with tools/set-secret.ts, which reads the value from stdin only.
 import { integrationSecrets, platformTx } from '@radcore/db/platform';
 import { eq } from 'drizzle-orm';
 import type { Ctx } from './ctx.ts';

@@ -1,6 +1,5 @@
-// What every service gets (ADR-001 §5, §6a, RAD-26): the request's opaque transaction, who it runs as, its id, and
-// the settings.
-// `ctx.tx` has no members, so a service can only hand it to its own module transaction (`salesTx(ctx)`) (T1).
+// What every service gets (ADR-001 §5, §6a, RAD-26). `ctx.tx` has no members, so a service can only hand it to its own
+// module transaction (`salesTx(ctx)`) (T1).
 import type { Tx } from '@radcore/db/schema';
 import { indiaDate, type Sight } from '@radcore/lib-common';
 import type { z } from 'zod';
@@ -30,14 +29,10 @@ export type Jobs = {
   send<I>(job: QueuedJob<I>, input: I): Promise<void>;
 };
 
-/**
- * The file store's two signing calls (RAD-43, ADR-001 §8): they sign locally and send nothing, so they're safe inside a
- * transaction. Checking an upload and the server's own put reach S3, so they run outside one (a job, or after commit).
- */
+/** The file store's signing calls (RAD-43, ADR-001 §8): local, so safe inside a transaction; the rest reach S3. */
 export type Files = Pick<FileStore, 'presignUpload' | 'downloadUrl' | 'viewUrl'>;
 
-/** A record as record scope reads it (RAD-35): who owns it, named as audit rows name a principal (`user:<id>`), which
- * is usually its `created_by`. */
+/** A record's owner as audit rows name a principal (`user:<id>`), usually its `created_by` (RAD-35). */
 export type Owned = { readonly owner: string };
 
 /** One sign-in cookie: the token the request already holds, and a change applied once the transaction commits. */
@@ -68,20 +63,15 @@ export type Ctx = {
   readonly cookie?: SessionCookie;
   /** `ctx.files.presignUpload(kind, type)` and `ctx.files.downloadUrl(key, name)`: links, never bytes. */
   readonly files: Files;
-  /**
-   * Record scope (RAD-35, ADR-001 §6a): may this principal use `permission` on `record`? A system principal needs the
-   * key and reaches every record; a person needs the key, and owns the record when their role holds it only at `own`.
-   * Without a record it asks only whether the key is held at all.
-   */
+  /** Record scope (RAD-35, ADR-001 §6a): may this principal use `permission` on `record` (or at all, without one)? */
   can(permission: string, record?: Owned): boolean;
   /** As `can`, but a record outside the principal's scope throws not_found: the same answer as no such record, so
    * nobody learns that a record they may not see exists (404, not 403; RAD-7). */
   see(permission: string, record: Owned): void;
   /**
-   * May this request be shown a kind of personal data (`whole`, `last4`, `pay`), given a record's own key if it names
-   * one (`seenWith`, RAD-90)? The same answer the handler masks the answer with, so a service that searches or sorts
-   * by a personal field asks it too, and the two can't disagree (the auditor on #166). The handler sets it per request,
-   * Sec-Fetch-Site included (ADR-005 §7c); a job's or a test's Ctx answers from the principal's keys.
+   * May this request be shown a kind of personal data, given a record's `seenWith` key (RAD-90)? The handler masks with
+   * the same answer, so a service searching or sorting by a personal field can't disagree (the auditor on #166). Set
+   * per request, Sec-Fetch-Site included (ADR-005 §7c).
    */
   readonly shows: Sight;
 };
