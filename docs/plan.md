@@ -277,37 +277,46 @@ Expenses, bank, TDS, GST returns and locks, reports, year close, Vyapar import a
 | M5-22 | e2e 👁 | Journey: a month in accounts | Receipts, payments, expenses, bank match, GSTR-1 and 3B, mark filed, lock. |  Flow 9 | Plan flow 9 | - |
 | M5-23 | e2e 👁 | Journey: moving from Vyapar | Masked rehearsal files: dry run, import, compare. |  Flow 12 | Plan flow 12 | - |
 
-### M6: People, operations, service, dashboards (25 tickets)
+### M6: People, operations, service, dashboards (vertical slices)
 
-HR, attendance, leave, payroll, operations, workshop, privacy jobs, dashboards. Runs beside M5.
+Replaced on 5 Dec 2026 by the M6 plan Sarthak approved ("Approve as drafted"; [decisions log](decisions.md)). Each
+ticket is a vertical slice: one thing a user can do from start to finish, with its migration, service, API, screen and
+its own e2e, in one or two PRs. The workshop comes first, built to [ADR-011](architecture/adr/011-service.md). The
+"Replaces" column keeps the original M6 ids, which §7's coverage index still names.
 
-| ID | Role | Ticket | Acceptance criteria | Covers | Doc reference | Waits on |
-|---|---|---|---|---|---|---|
-| M6-01 | architect | Payroll scope design | What is built and what is bought (D-13), policies (D-14), statutory items in scope. | - | Handover D-13, D-14 | D-13, D-14 |
-| M6-02 | backend | Hiring | Openings, applicants, interviews; hiring creates the employee without salary or sign-in, which need employees:manage. | RC-094 | Plan p.9 HR | - |
-| M6-03 | backend | Employees, salary and bank | Salary history by date; bank details encrypted and masked; a bank change audited with before and after and needs a second person; reveals logged. | RC-036, RC-043 | Security appendix E19 | D-20 |
-| M6-04 | backend | Attendance | Register and import; clock-in with location check, time window, missing clock-out and night shift rules; HR's mark wins; holiday calendar; weekly-off rule. | RC-099, RC-101, RC-178 | Plan flow 10 | D-14 |
-| M6-05 | backend | Leave | Types, balance checked when asked, accrual, carry forward, encashment, leaver pro-rata; approver is not the person asking. | RC-179 | Plan flow 10 | D-14 |
-| M6-06 | backend | Payroll calculation | Paid by the day across a raise; rules as they stood that month; a reopened month reverses in its own month; changes into an approved month refused. | RC-013, RC-098, RC-100 | Register | - |
-| M6-07 | backend | Payroll approval and self-pay guards | Preparer, approver and payer are different people; approval is of the exact figures seen; no advance to yourself; nobody unlinks their own employee record. | RC-034, RC-035 | Security appendix E4, E18 | D-06 |
-| M6-08 | backend | Salary structure, PF and ESIC | Structure, UAN and ESIC numbers, contribution periods, employer parts. | RC-104 | Register | D-13 |
-| M6-09 | backend | Professional tax, LWF and the statutory notice | PT by state slab including February; LWF; screens say which statutory items are not modelled. | RC-102, RC-103 | Register | D-13 |
-| M6-10 | backend | Payslips and the bank list | Payslip links revocable and short-lived, no net pay in the WhatsApp text; bank list leaves out people without account details. | RC-049, RC-166 | Register | - |
-| M6-11 | backend | Leaving the company | Sign-in switched off; final settlement of advances, leave and notice. | RC-092, RC-180 | Register | - |
-| M6-12 | backend | Payroll tests pinned | Statutory figures pinned by hand-worked tests. | RC-167 | Register | - |
-| M6-13 | backend | Operations | Routines make tasks by job, never on opening a screen; task board moves; projects; allocation safe against two people at once; project owner rules; assets and maintenance. | RC-177, RC-209 | Plan flow 11 | - |
-| M6-14 | backend | Workshop job cards | Take-in by serial; warranty from sale date for vehicle and parts; estimate approved from a link; a fitted part cannot be deleted; cancelling the service bill does not restock fitted parts; hand-back goes through the credit check. | RC-064 | Plan flow 8 | - |
-| M6-15 | backend | Supplier warranty claims | No duplicates, capped; supplier credit booked from a document with GST. | RC-182 | Plan flow 8 | - |
-| M6-16 | backend | Erasure and retention | Anonymise and erase on request; retention jobs per D-12; audit keeps references, not copies. | RC-011 | Handover D-12 | D-12 |
-| M6-17 | backend | Dashboards and home | Sales, marketing, accounts, stores, HR, operations, owner summary, home 'waiting at each step'; read-only. | - | Plan p.9 | - |
-| M6-20 | ui 👁 | HR screens | Openings, applicants, employees, attendance register that never wipes unsaved marks, leave. | RC-105 | Plan p.9 | - |
-| M6-21 | ui 👁 | Payroll and My work screens | Runs, approval, payslips; My work with clock-in, leave, tasks, payslips. | - | Plan p.6 | - |
-| M6-22 | ui 👁 | Operations screens | Boards, projects, allocation, assets. | - | Plan p.9 | - |
-| M6-23 | ui 👁 | Workshop screens | Job card, estimate page, claims, service reports. | - | Plan p.9 | - |
-| M6-24 | ui 👁 | Dashboards and home screens | Charts with tables behind them. | - | Plan p.9 | - |
-| M6-25 | e2e 👁 | Journey: a vehicle in the workshop | Take-in, diagnosis, estimate link, warranty and paid parts, hand-back bill, supplier claim. |  Flow 8 | Plan flow 8 | - |
-| M6-26 | e2e 👁 | Journey: a payroll month | Clock-ins, leave, run, approve by another person, pay, payslip link. |  Flow 10 | Plan flow 10 | - |
-| M6-27 | e2e 👁 | Journey: daily operations | Routine creates tasks, ticked in My work, maintenance rolls forward. |  Flow 11 | Plan flow 11 | - |
+| ID | Role | Ticket | What a user can do when it merges | Replaces | Waits on |
+|---|---|---|---|---|---|
+| W0 (RAD-179) | architect | Workshop design | ADR-011: job statuses and moves, Service No, keys and roles, how jobs use parties, items, stock, the quick bill, payments, links, files and printouts. | - | - |
+| W1 (RAD-180) | slice | Take in a device at the desk | Customer by phone, device by model or serial with warranty from the sale date, issue, items left, photos, both signatures; a Service No (S-series, next number settable); the inbound receipt; the job queue by stage. | M6-14, M6-23 | W0 |
+| W2 (RAD-181) | slice | Customer QR self-intake and the counter check | The counter QR poster, the customer's own form, "At the counter", "Receive device", discard a form. | M6-14 | W1 |
+| W3 (RAD-182) | slice | Technicians, auto-assignment and the job alarm | Product-type expertise, round-robin assignment, reassignment with a reason; a technician sees only their own jobs, with no prices or contacts; new-job alarm and phone push. | M6-14 | W1 |
+| W4 (RAD-183) | slice | Diagnosis | Checklist per product type, diagnosis note, parts that fit the model (no prices), "can't be fixed". | M6-14 | W1, W11 |
+| W5 (RAD-184) | slice | Estimate and customer approval | Pricing, an optional service charge, sending, approval with a signature or decline by link or recorded, revising, the quotation print, send on WhatsApp. | M6-14 | W4 |
+| W6 (RAD-185) | slice | Parts on order and stock | Part on order with an expected date (clock paused), received back to repair; a fitted part is issued from stock and can't be deleted; "blocked on parts". | M6-14 | W5 |
+| W7 (RAD-186) | slice | Deadlines and overdue alerts | Diagnosis and completion days as settings, pauses, deadline states, time-left bar, Overdue tile, computed TAT and days open. | M6-14 | W5, W6 |
+| W8 (RAD-187) | slice | Hand-back | The service bill as a GST invoice with the credit check, payment, warranty at ₹0, the payment receipt; unrepaired, back to repair, reopen, cancel, payment correction. | M6-14 | W6 |
+| W9 (RAD-188) | slice | Customer tracking page | Status in customer words, the quote and its answer, documents per stage, photos while in intake; no staff names or costs. | M6-14 | W5 |
+| W10 (RAD-189) | slice | Service register and reports | The live register with filters, columns and export; the service dashboard. | M6-17, M6-23, M6-24 (service) | W8 |
+| W11 (RAD-190) | slice | Workshop setup and the KingSong catalog | Product types, models with warranty months, spare parts and what they fit, checklists, numbering, deadlines, document texts; sample KingSong parts on the test copy. | M6-14 | W1 |
+| W12 (RAD-191) | slice | Supplier warranty claims | Claim a failed part from its supplier, no duplicates, capped at what was fitted; supplier credit booked from their document with GST; the whole workshop journey e2e. | M6-15, M6-25 | W8 |
+| O1 | slice | Routines and My work | Routines make tasks by job, never on opening a screen; ticked in My work. | M6-13, M6-22, M6-27 | - |
+| O2 | slice | Task board and projects | Board moves, projects, allocation safe against two people at once. | M6-13, M6-22 | O1 |
+| O3 | slice | Assets and maintenance | Assets, maintenance rolling forward. | M6-13, M6-22, M6-27 | O1 |
+| D1 | slice | Home: waiting at each step | Each role's home shows what waits at each step. | M6-17, M6-24 | - |
+| D2 | slice | Owner and module dashboards | Owner summary and the sales, accounts, stores and HR dashboards; read-only, charts with tables behind. | M6-17, M6-24 | D1 |
+| H1 | slice | Hiring | Hiring creates the employee. | M6-01, M6-02, M6-20 | D-13, D-14 |
+| H2 | slice | Salary history and bank details | Salary by date; bank details with a second person (D-20). | M6-03 | D-13, D-14 |
+| H3 | slice | Attendance | Attendance, with clock-in in My work. | M6-04, M6-20, M6-21 | D-14 |
+| H4 | slice | Leave | Leave types, balances, approval. | M6-05, M6-20 | D-14 |
+| P1 | slice | A payroll month | Run, approve by another person, pay. | M6-06, M6-07, M6-12, M6-21, M6-26 | D-13, D-14 |
+| P2 | slice | PF, ESIC, PT and LWF | The statutory deductions. | M6-08, M6-09 | D-13 |
+| P3 | slice | Payslips and the bank list | Payslip links and the bank list. | M6-10 | D-13, D-14 |
+| H5 | slice | Leaving the company | Sign-in off, final settlement. | M6-11 | D-14 |
+| M6-16 | backend | Erasure and retention | On hold: D-12 keeps all data, and erasure on request waits for the lawyer (D-09). | - | D-09, D-12 |
+
+Order: W0; W1, then W11 beside it; W3 and W4, then W5 to W10 and W12 as their inputs land. O1 to O3 and D1 can run
+beside the workshop. People slices start only after D-13 and D-14. One session per ticket, at most 3 coding at once.
+Operations, dashboards and people get their RAD ids when they're opened.
 
 ### M7: Integrations (10 tickets)
 

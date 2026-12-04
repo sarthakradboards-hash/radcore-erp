@@ -281,6 +281,9 @@ builds this and changes only the rule, not the shape, when CA-04 answers.
   - the plain cancel undoes it, the units back in their condition before: putting goods back in rejects needs no QC.
 - **Job work locations** are reached only by job work's own documents (§11): a plain transfer to or from one is
   refused (`use_job_work`).
+- **The workshop's bay** (`service_bay`) is reached only by the job's own documents ([ADR-011](011-service.md) §6):
+  a plain transfer to or from one, a count, an adjustment or opening stock there, and a plain cancel of a fitting
+  transfer are refused (`use_job`).
 - **A transfer can be undone (RC-124).** Cancelling it mirrors it at the same values, dated the cancellation's day.
   It's refused if the goods are no longer where it put them, or a unit on it has moved since (`goods_moved_on`).
 - **No approval, except into a franchisee's store when an admin turns it on.** Plan flow 7 asks a reason of a transfer
