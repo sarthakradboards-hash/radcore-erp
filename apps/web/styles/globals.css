@@ -228,3 +228,24 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.1
 .bell-list li[data-unread="true"] { font-weight: 600; }
 .bell-new { padding: 0 var(--space-1); border: 1px solid currentColor; border-radius: var(--radius-sm); font-size: var(--text-sm); }
 .bell-when { color: var(--text-muted); font-size: var(--text-sm); font-weight: 400; }
+
+/* app/(app)/launcher.tsx: Home's module tiles (RAD-176). The grid reflows by width, two tiles across at 320 px. The tile
+   is one link named by its text; the focus ring is the page's own, drawn round the whole tile. */
+.launcher { display: grid; gap: var(--space-5); max-inline-size: 60rem; margin-inline: auto; padding-block: var(--space-5); }
+.launcher h1, .launcher-lede { margin: 0; }
+.launcher-lede { color: var(--text-muted); margin-block-start: calc(-1 * var(--space-3)); }
+.launcher-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: var(--space-5) var(--space-3);
+  margin: 0; padding: 0; list-style: none; }
+.launcher-tile { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-2);
+  border-radius: calc(var(--radius-md) * 2); color: var(--text); text-decoration: none; }
+.launcher-icon { display: grid; place-items: center; inline-size: 6.5rem; block-size: 6.5rem; border-radius: calc(var(--radius-md) * 2);
+  background: var(--surface-raised); border: 1px solid var(--border-subtle);
+  /* --shadow (#574) is dark in both themes; before it lands, --text stands in, which glows in dark. */
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow, var(--text)) 9%, transparent);
+  transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.launcher-tile:hover .launcher-icon { transform: translateY(-2px); box-shadow: 0 10px 24px color-mix(in srgb, var(--shadow, var(--text)) 14%, transparent); }
+.launcher-name { font-weight: 600; text-align: center; }
+@media (max-width: 30rem) {
+  .launcher-icon { inline-size: 5.25rem; block-size: 5.25rem; }
+  .launcher-icon svg { inline-size: 44px; block-size: 44px; }
+}

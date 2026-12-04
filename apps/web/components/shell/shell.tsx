@@ -21,6 +21,8 @@ const ICONS: Readonly<Partial<Record<MessageKey, string>>> = {
   'nav.stock': 'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10',
   'nav.accounts': 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z M5 17a3 3 0 0 1 3-3h11',
   'nav.admin': 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  'nav.masters': 'M4 5h16v4H4z M4 11h16v4H4z M4 17h16v3H4z M7 7h1 M7 13h1',
+  'nav.gst': 'M6 3h12v18l-3-2-3 2-3-2-3 2z M9 14l6-6 M9.5 8.5h.01 M14.5 13.5h.01',
 };
 
 function NavIcon({ label }: { label: MessageKey }) {
