@@ -9,6 +9,14 @@ export type Supplier = { name: string; stateCode: string; gstin: string | null; 
 export const servicesOnly = (name: string) => new AppError('overseas_services_only', `${name} is an overseas supplier of services: it takes no goods`,
   [{ path: ['supplierId'], code: 'overseas_services_only', message: 'An overseas supplier bills services only' }]);
 
+/** Each supplier's name, by id, for a page of documents. shortcut: one read per distinct supplier, as lib-sales'
+ * partyNames; a batched reader joins lib-accounts if pages grow. */
+export async function supplierNames(ctx: Ctx, ids: readonly string[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  for (const id of new Set(ids)) names.set(id, (await getPartyById(ctx, { id })).name);
+  return names;
+}
+
 /** The supplier, if it's one we buy from and switched on. Answers its name, state, GSTIN (null if unregistered), PAN,
  * whether it's a composition dealer (no input credit, ADR-009 §2) and whether it's overseas. `goods`: for a document of
  * goods (a purchase order), which an overseas supplier never takes. */

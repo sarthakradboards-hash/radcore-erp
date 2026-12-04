@@ -5,7 +5,7 @@
 // (over_approved, the architect on RAD-136). It posts nothing to the books.
 import { after, purchaseOrderLines, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
 import { getCompanyProfile, getPartyById, holdPeriod, lockPeriod } from '@radcore/lib-accounts';
-import { dec, indiaDate, type Money } from '@radcore/lib-common';
+import { dec, type Money } from '@radcore/lib-common';
 import { gstRateFor, lineTax, placeOfSupply, totalsOf, type LineTax, type Totals } from '@radcore/lib-gst';
 import {
   AppError, awaitingApproval, decodeCursor, defineSeries, encodeCursor, listScope, momentKey, nextNumber, requestApproval,
@@ -20,7 +20,8 @@ import type {
 } from '../contract.ts';
 import { orderLimitOf } from './order-limits.ts';
 import { linesBilled, linesReceived, receivedOf } from './received.ts';
-import { buyingFrom } from './suppliers.ts';
+import { at, today } from './shared.ts';
+import { buyingFrom, supplierNames } from './suppliers.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -35,7 +36,6 @@ export const ORDER_SERIES = defineSeries('purchasing.order', 'PO', { digits: 5, 
 // Newest first: by date, then the moment each was made, then id (as sales orders page).
 const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
 const notFound = () => new AppError('not_found', 'There is no such purchase order');
-const today = (): string => indiaDate(new Date());
 const wrongStatus = (status: string, what: string) => new AppError('wrong_status', `This purchase order is ${status}, so it can’t be ${what}`);
 
 /** The PO within the principal's scope for `key`, by its maker (ADR-008 §13), else not_found; locked when it's to change. */
@@ -58,9 +58,7 @@ async function checkLines(ctx: Ctx, lines: readonly LineIn[]): Promise<void> {
     if (!item.active) {
       throw new AppError('item_inactive', `${item.name} is switched off`, [{ path: ['lines', n, 'itemId'], code: 'item_inactive', message: 'Choose an item that’s switched on' }]);
     }
-    await checkQuantity(ctx, line.itemId, line.qty).catch((e: unknown) => {
-      throw e instanceof AppError ? new AppError(e.code, e.message, [{ path: ['lines', n, 'qty'], code: e.code, message: e.message }]) : e;
-    });
+    await checkQuantity(ctx, line.itemId, line.qty).catch(at(['lines', n, 'qty']));
   }
 }
 
@@ -85,9 +83,7 @@ async function amountsOf(ctx: Ctx, supplierState: string, on: string, lines: rea
   const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
   const priced: Priced[] = [];
   for (const [n, l] of lines.entries()) {
-    const rate = await gstRateFor(ctx, labels.get(l.itemId)?.hsn ?? '', on).catch((e: unknown) => {
-      throw e instanceof AppError ? new AppError(e.code, e.message, [{ path: ['lines', n, 'itemId'], code: e.code, message: e.message }]) : e;
-    });
+    const rate = await gstRateFor(ctx, labels.get(l.itemId)?.hsn ?? '', on).catch(at(['lines', n, 'itemId']));
     priced.push({ ...lineTax({ ...l, discountPercent: '0', gstPercent: rate.rate }, place.intraState), gstRate: rate.rate, gstRateSource: rate.source });
   }
   return { placeOfSupply: place.state, lines: priced, totals: totalsOf(priced) };
@@ -179,10 +175,7 @@ export async function listOrdersPage(ctx: Ctx, input: In<typeof listPurchaseOrde
     after([purchaseOrders.businessDate, purchaseOrders.createdAt, purchaseOrders.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(purchaseOrders.businessDate), desc(purchaseOrders.createdAt), desc(purchaseOrders.id)).limit(input.limit + 1);
   const page = rows.slice(0, input.limit);
-  const names = new Map<string, string>();
-  // shortcut: one read per distinct supplier on the page, as lib-sales' partyNames; a batched reader joins lib-accounts
-  // if pages grow.
-  for (const id of new Set(page.map((r) => r.partyId))) names.set(id, (await getPartyById(ctx, { id })).name);
+  const names = await supplierNames(ctx, page.map((r) => r.partyId));
   const waiting = await awaitingApproval(ctx, orderApproval, page.map((r) => r.id));
   const last = page.at(-1);
   return {

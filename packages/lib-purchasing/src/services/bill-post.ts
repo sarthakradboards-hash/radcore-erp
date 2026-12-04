@@ -11,7 +11,7 @@
 //     for what's gone (ADR-006 §4); a billed reject's onto its rejects place
 import { purchaseBillLines, purchaseBills, purchasingTx } from '@radcore/db/purchasing';
 import { getPartyById, holdParty, holdPeriod, reverseTds, JOURNAL_SERIES, lockPeriod, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
-import { dec, indiaDate, roundMoney, roundQty, type Decimal } from '@radcore/lib-common';
+import { dec, roundMoney, roundQty, type Decimal } from '@radcore/lib-common';
 import { AppError, holdSeries, nextNumber, principalId, requestApproval, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
 import { creditFrom, inputCredit, supplierKind } from '@radcore/lib-gst';
 import { holdStock, jobWorkLinesFor, postStock, quantitiesAt, revaluesOf, sellableOnHand, type StockRevalue } from '@radcore/lib-stock';
@@ -25,15 +25,14 @@ import { billedQty } from './billed.ts';
 import { receiptLinesFor } from './receipt-lines.ts';
 import { billDebited, returnedOf } from './received.ts';
 import { billTds } from './bill-tds.ts';
+import { minOf, signed, today, zero } from './shared.ts';
 import { buyingFrom } from './suppliers.ts';
 
 type Line = typeof purchaseBillLines.$inferSelect;
 type ReceiptLine = Awaited<ReturnType<typeof receiptLinesFor>>[number];
 const SOURCE = 'purchase_bills';
 const refuse = (code: string, message: string, path: (string | number)[]) => new AppError(code, message, [{ path, code, message }]);
-const zero = () => dec('0');
 const heads = (a: { cgst: string; sgst: string; igst: string }) => dec(a.cgst).plus(dec(a.sgst)).plus(dec(a.igst));
-const minOf = (a: Decimal, b: Decimal) => (a.lt(b) ? a : b);
 
 const linesOf = (ctx: Ctx, id: string) => purchasingTx(ctx).select().from(purchaseBillLines).where(eq(purchaseBillLines.billId, id))
   .orderBy(asc(purchaseBillLines.lineNo));
@@ -214,8 +213,6 @@ async function commit(ctx: Ctx, b: Row, lines: readonly Line[], j: Judged): Prom
   }
   const moved = revalues.length === 0 ? [] : await postStock(ctx, { sourceTable: SOURCE, sourceId: b.id, businessDate: b.businessDate, revalues });
   const t = j.amounts.totals;
-  const signed = (account: JournalLine['account'], v: Decimal, more: Partial<JournalLine> = {}): JournalLine[] =>
-    (v.isZero() ? [] : [{ account, ...more, ...(v.gt(0) ? { debit: roundMoney(v) } : { credit: roundMoney(v.abs()) }) }]);
   const entryLines: JournalLine[] = [
     ...signed({ system: 'grni' }, j.accruals.reduce((s, a) => (a.jobWork ? s : s.plus(a.value)), zero())),
     ...signed({ system: 'jw_accrued' }, j.accruals.reduce((s, a) => (a.jobWork ? s.plus(a.value) : s), zero())),
@@ -361,8 +358,6 @@ async function undoDifference<T>(ctx: Ctx, b: Row, lines: readonly Line[], busin
   };
   for (const r of original) at(r.itemId, r.locationId, dec(r.value));
   for (const m of moved) at(m.itemId, m.locationId, dec(m.value));
-  const signed = (account: JournalLine['account'], v: Decimal, more: Partial<JournalLine> = {}): JournalLine[] =>
-    (v.isZero() ? [] : [{ account, ...more, ...(v.gt(0) ? { debit: roundMoney(v) } : { credit: roundMoney(v.abs()) }) }]);
   const entryLines = [...[...net.values()].flatMap((p) => signed({ system: 'stock' }, p.value, { itemId: p.itemId, locationId: p.locationId })),
     ...signed({ system: 'cogs' }, cogs.negated())];
   if (entryLines.length > 0) {
@@ -379,7 +374,7 @@ export async function cancelBillNow(ctx: Ctx, { id, businessDate, reason }: In<t
   await holdSources(ctx, await linesOf(ctx, (await billOf(ctx, id, 'bills:write')).id));
   const b = await billOf(ctx, id, 'bills:write', true);
   if (b.status !== 'posted') throw wrongStatus(b.status, 'cancelled');
-  if (businessDate > indiaDate(new Date())) throw refuse('date_in_future', 'A cancellation can’t be dated after today', ['businessDate']);
+  if (businessDate > today()) throw refuse('date_in_future', 'A cancellation can’t be dated after today', ['businessDate']);
   if (businessDate < b.businessDate) throw refuse('date_before_source', `The bill is dated ${b.businessDate}`, ['businessDate']);
   // A bill a posted supplier return debits stays: its debit note mirrors it (RAD-140). Cancel the return first.
   if (await billDebited(ctx, id)) throw new AppError('bill_returned', 'A supplier return’s debit note is against this bill: cancel that return first');

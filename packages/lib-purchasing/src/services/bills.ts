@@ -16,6 +16,7 @@ import {
   type BillIn, type BillOut, type In, type LineAmounts, type LineIn, type Out, type Status,
 } from './bill-checks.ts';
 import { billApproval } from './bill-post.ts';
+import { supplierNames } from './suppliers.ts';
 
 /** Writes a draft's lines afresh, numbered from 1 in the order sent; a goods line takes its PO line's item, a job
  * worker's charge its receipt line's made item. */
@@ -102,10 +103,7 @@ export async function listBillsPage(ctx: Ctx, input: In<typeof listPurchaseBills
       after([purchaseBills.businessDate, purchaseBills.createdAt, purchaseBills.id], key && [key.date, key.at, key.id], 'desc'),
     )).orderBy(desc(purchaseBills.businessDate), desc(purchaseBills.createdAt), desc(purchaseBills.id)).limit(input.limit + 1);
   const page = rows.slice(0, input.limit);
-  // shortcut: one read per distinct supplier on the page, as lib-sales' partyNames; a batched reader joins lib-accounts
-  // if pages grow.
-  const names = new Map<string, string>();
-  for (const id of new Set(page.map((r) => r.partyId))) names.set(id, (await getPartyById(ctx, { id })).name);
+  const names = await supplierNames(ctx, page.map((r) => r.partyId));
   const waiting = await awaitingApproval(ctx, billApproval, page.map((r) => r.id));
   const last = page.at(-1);
   return {

@@ -6,8 +6,8 @@
 // Its own number names a batch (ADR-006 §4a), so it draws it before posting: period → PO → receipt → stock → the JV
 // and GRN turns → its number → its batches → the posting (the architect on RAD-141, ADR-008 §12). Cancelling mirrors it.
 import { after, goodsReceiptLines, goodsReceipts, purchaseOrderLines, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
-import { getPartyById, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
-import { dec, indiaDate, roundMoney, type Money, type Quantity } from '@radcore/lib-common';
+import { holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
+import { dec, roundMoney, type Money, type Quantity } from '@radcore/lib-common';
 import {
   AppError, decodeCursor, defineSeries, encodeCursor, holdSeries, listScope, momentKey, nextNumber, principalId, type Ctx,
 } from '@radcore/lib-platform';
@@ -22,6 +22,8 @@ import type {
 } from '../contract.ts';
 import { billedQty } from './billed.ts';
 import { receivedOf, returnedOf, settleOrder } from './received.ts';
+import { at, sumOf, today } from './shared.ts';
+import { supplierNames } from './suppliers.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -34,7 +36,6 @@ export const RECEIPT_SERIES = defineSeries('purchasing.receipt', 'GRN', { digits
 
 const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
 const SOURCE = 'goods_receipts';
-const today = (): string => indiaDate(new Date());
 const refuse = (code: string, message: string, path: (string | number)[]) => new AppError(code, message, [{ path, code, message }]);
 const wrongStatus = (status: string, what: string) => new AppError('wrong_status', `This receipt is ${status}, so it can’t be ${what}`);
 
@@ -76,9 +77,7 @@ async function checkArrival(ctx: Ctx, a: Arrival, { order, lines }: Order, o: { 
     const ordered = lines.get(l.orderLineId);
     if (ordered === undefined) throw refuse('unknown_order_line', 'That line isn’t on this purchase order', ['lines', n, 'orderLineId']);
     if (!dec(l.received).gt(0)) throw refuse('qty_not_positive', 'Enter how many came', ['lines', n, 'received']);
-    await checkQuantity(ctx, ordered.itemId, l.received).catch((e: unknown) => {
-      throw e instanceof AppError ? refuse(e.code, e.message, ['lines', n, 'received']) : e;
-    });
+    await checkQuantity(ctx, ordered.itemId, l.received).catch(at(['lines', n, 'received']));
     asked.set(l.orderLineId, (asked.get(l.orderLineId) ?? dec('0')).plus(dec(l.received)));
   }
   const got = await receivedOf(ctx, [...asked.keys()], { drafts: !o.posting, ...(o.except === undefined ? {} : { except: o.except }) });
@@ -135,7 +134,6 @@ const linesOf = (ctx: Ctx, id: string) => purchasingTx(ctx).select().from(goodsR
 type Line = Awaited<ReturnType<typeof linesOf>>[number];
 type Split = { line: Line; qc: QcLine; accepted: Quantity; rejected: Quantity };
 
-const sumOf = (xs: readonly string[]) => xs.reduce((s, x) => s.plus(dec(x)), dec('0'));
 const sameBatch = (a: string | null, b: string | null) => (a === null || b === null ? a === b : batchKey(a) === batchKey(b));
 
 /**
@@ -165,9 +163,7 @@ async function checkQc(ctx: Ctx, lines: readonly Line[], qc: readonly QcLine[]):
     }
     for (const [b, batch] of q.batches.entries()) {
       for (const part of ['accepted', 'rejected'] as const) {
-        await checkQuantity(ctx, line.itemId, batch[part]).catch((e: unknown) => {
-          throw e instanceof AppError ? refuse(e.code, e.message, ['lines', n, 'batches', b, part]) : e;
-        });
+        await checkQuantity(ctx, line.itemId, batch[part]).catch(at(['lines', n, 'batches', b, part]));
       }
     }
     if (rejected.gt(0) && q.rejectReason === null) throw refuse('reject_reason_required', 'Say why it was rejected', ['lines', n, 'rejectReason']);
@@ -307,11 +303,10 @@ const headerCols = { id: goodsReceipts.id, number: goodsReceipts.number, orderId
 type HeaderRow = { id: string; number: string | null; orderId: string; orderNumber: string | null; supplierId: string; businessDate: string;
   status: string; locationId: string; rejectsLocationId: string; supplierRef: string | null; value: string | null };
 
-// Names for a page of receipts. shortcut: one read per distinct supplier on the page, as the PO list does (orders.ts).
+// Names for a page of receipts.
 async function named(ctx: Ctx, rows: readonly HeaderRow[]) {
   const places = await placeNames(ctx, rows.flatMap((r) => [r.locationId, r.rejectsLocationId]));
-  const suppliers = new Map<string, string>();
-  for (const id of new Set(rows.map((r) => r.supplierId))) suppliers.set(id, (await getPartyById(ctx, { id })).name);
+  const suppliers = await supplierNames(ctx, rows.map((r) => r.supplierId));
   return rows.map((r) => ({ id: r.id, number: r.number, orderId: r.orderId, orderNumber: r.orderNumber, supplierId: r.supplierId,
     supplierName: suppliers.get(r.supplierId) ?? '', businessDate: r.businessDate, status: r.status as 'draft' | 'posted' | 'cancelled',
     locationId: r.locationId, locationName: places.get(r.locationId) ?? '', rejectsLocationId: r.rejectsLocationId,

@@ -8,8 +8,8 @@
 // closed. Cancelling reverses its debit note's applications, then mirrors it.
 // Lock order (§12): period → its POs → its receipts → the return → its bills → stock → the JV, SR and DBN turns → numbers.
 import { after, purchaseOrderLines, purchasingTx, supplierReturnLines, supplierReturns } from '@radcore/db/purchasing';
-import { creditApplicationsOf, getPartyById, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
-import { dec, indiaDate, roundMoney, type Decimal, type Money, type Quantity } from '@radcore/lib-common';
+import { creditApplicationsOf, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
+import { dec, roundMoney, type Money, type Quantity } from '@radcore/lib-common';
 import {
   AppError, decodeCursor, defineSeries, encodeCursor, holdSeries, listScope, momentKey, nextNumber, principalId, type Ctx,
 } from '@radcore/lib-platform';
@@ -27,7 +27,8 @@ import {
 } from './debit-notes.ts';
 import { lockOrdersFor, receiptSources, receivedOf, returnedOf, settleOrders } from './received.ts';
 import { receiptLinesFor } from './receipt-lines.ts';
-import { buyingFrom } from './suppliers.ts';
+import { at, signed, sumOf, today } from './shared.ts';
+import { buyingFrom, supplierNames } from './suppliers.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -42,10 +43,8 @@ export const RETURN_SERIES = defineSeries('purchasing.return', 'SR', { digits: 5
 
 const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
 const SOURCE = 'supplier_returns';
-const today = (): string => indiaDate(new Date());
 const refuse = (code: string, message: string, path: (string | number)[]) => new AppError(code, message, [{ path, code, message }]);
 const wrongStatus = (status: string, what: string) => new AppError('wrong_status', `This return is ${status}, so it can’t be ${what}`);
-const sumOf = (xs: readonly string[]) => xs.reduce((s, x) => s.plus(dec(x)), dec('0'));
 
 /** The return within the principal's scope for `key`, by its maker (ADR-008 §13), else not_found; locked to change it. */
 async function returnOf(ctx: Ctx, id: string, key: string, forUpdate = false): Promise<Row> {
@@ -85,7 +84,7 @@ async function checkDraft(ctx: Ctx, d: Draft, o: { except?: string; posting: boo
     if (r.supplierId !== d.supplierId) throw refuse('other_supplier', 'Those goods came from another supplier', ['lines', n, 'receiptLineId']);
     if (!dec(l.qty).gt(0)) throw refuse('qty_not_positive', 'Enter how many go back', ['lines', n, 'qty']);
     for (const [path, q] of [[['lines', n, 'qty'], l.qty], ...l.batches.map((b, i) => [['lines', n, 'batches', i, 'qty'], b.qty] as const)] as const) {
-      await checkQuantity(ctx, r.itemId, q).catch((e: unknown) => { throw e instanceof AppError ? refuse(e.code, e.message, [...path]) : e; });
+      await checkQuantity(ctx, r.itemId, q).catch(at([...path]));
     }
     if (!sumOf(l.batches.map((b) => b.qty)).eq(dec(l.qty))) {
       throw refuse('batches_mismatch', 'The batches add up to how many go back', ['lines', n, 'batches']);
@@ -205,8 +204,6 @@ export async function postReturn(ctx: Ctx, { id }: In<typeof postSupplierReturn>
   const rateOf = (l: Line) => receipt.get(l.receiptLineId)?.rate ?? '0';
   const accrued = lines.map((_, i) => splits[i]?.unbilledValue ?? ('0.00' as Money));
   const value = roundMoney(accrued.reduce((s, v) => s.plus(dec(v)), dec('0')));
-  const signed = (account: JournalLine['account'], v: Decimal, more: Partial<JournalLine> = {}): JournalLine[] =>
-    (v.isZero() ? [] : [{ account, ...more, ...(v.gt(0) ? { debit: roundMoney(v) } : { credit: roundMoney(v.abs()) }) }]);
   const docs: JournalLine[] = [
     ...signed({ system: 'grni' }, dec(value)),
     ...(dn === null ? [] : [...signed({ system: 'creditors' }, dec(dn.total), { partyId: r.partyId }),
@@ -276,11 +273,10 @@ export async function cancelReturnNow(ctx: Ctx, { id, businessDate, reason }: In
 type HeaderRow = { id: string; number: string | null; partyId: string; businessDate: string; status: string; locationId: string;
   debitNoteNumber: string | null; total: string | null };
 
-// Names for a page of returns. shortcut: one read per distinct supplier on the page, as the receipts list does.
+// Names for a page of returns.
 async function named(ctx: Ctx, rows: readonly HeaderRow[]) {
   const places = await placeNames(ctx, rows.map((r) => r.locationId));
-  const suppliers = new Map<string, string>();
-  for (const id of new Set(rows.map((r) => r.partyId))) suppliers.set(id, (await getPartyById(ctx, { id })).name);
+  const suppliers = await supplierNames(ctx, rows.map((r) => r.partyId));
   return rows.map((r) => ({ id: r.id, number: r.number, supplierId: r.partyId, supplierName: suppliers.get(r.partyId) ?? '',
     businessDate: r.businessDate, status: r.status as 'draft' | 'posted' | 'cancelled', locationId: r.locationId,
     locationName: places.get(r.locationId) ?? '', debitNoteNumber: r.debitNoteNumber,

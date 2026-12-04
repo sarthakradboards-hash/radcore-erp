@@ -3,7 +3,7 @@
 // the tax worked out from the bill's own lines at the supplier's invoice date (RC-056).
 import { purchaseBillLines, purchaseBills, purchaseOrderLines, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
 import { categoryPairs, defaultTdsSection, getCompanyProfile } from '@radcore/lib-accounts';
-import { dec, indiaDate, percentString, roundMoney, type Money } from '@radcore/lib-common';
+import { dec, percentString, roundMoney, type Money } from '@radcore/lib-common';
 import { gstRateFor, isReverseCharge, lineTax, placeOfSupply, rcmRulesOn, totalsOf, type LineTax, type RcmParty } from '@radcore/lib-gst';
 import { AppError, defineSeries, defineSetting, listScope, momentKey, readyFile, type Ctx } from '@radcore/lib-platform';
 import { checkQuantity, itemLabels, jobWorkLinesFor } from '@radcore/lib-stock';
@@ -11,6 +11,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { createPurchaseBill, getPurchaseBill } from '../contract.ts';
 import { receiptLinesFor } from './receipt-lines.ts';
+import { at, today } from './shared.ts';
 import { buyingFrom, servicesOnly } from './suppliers.ts';
 
 export type In<C extends { input: z.ZodType }> = z.output<C['input']>;
@@ -36,10 +37,9 @@ export const BILL_TOLERANCE = defineSetting<string>('purchasing.bill_tolerance_p
 
 // Newest first: by date, then the moment each was entered, then id (as purchase orders page).
 export const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
-const today = (): string => indiaDate(new Date());
 const notFound = () => new AppError('not_found', 'There is no such purchase bill');
+const refuse = (code: string, message: string, path: (string | number)[]) => new AppError(code, message, [{ path, code, message }]);
 export const wrongStatus = (status: string, what: string) => new AppError('wrong_status', `This bill is ${status}, so it can’t be ${what}`);
-const refuseAt = (code: string, message: string, path: (string | number)[]) => new AppError(code, message, [{ path, code, message }]);
 
 /** The bill within the principal's scope for `key`, by its maker (ADR-008 §13), else not_found; locked when it's to change. */
 export async function billOf(ctx: Ctx, id: string, key: string, forUpdate = false): Promise<Row> {
@@ -69,14 +69,14 @@ export type JobWorkLine = Awaited<ReturnType<typeof jobWorkLinesFor>>[number];
  * line (placed or closed, the supplier's own), each job worker's charge's receipt line (posted, the job worker's own, with
  * goods made), their quantities, and the file. Answers each goods line's PO line and each charge's job-work line. */
 export async function checkDraft(ctx: Ctx, b: BillIn): Promise<{ po: Map<string, PoLine>; made: Map<string, JobWorkLine>; blocked: boolean[]; sections: (string | null)[] }> {
-  if (b.businessDate > today()) throw refuseAt('date_in_future', 'The date is after today', ['businessDate']);
+  if (b.businessDate > today()) throw refuse('date_in_future', 'The date is after today', ['businessDate']);
   if (b.supplierInvoiceDate > b.businessDate) {
-    throw refuseAt('supplier_date_after_bill', 'The supplier’s date is after the bill’s own', ['supplierInvoiceDate']);
+    throw refuse('supplier_date_after_bill', 'The supplier’s date is after the bill’s own', ['supplierInvoiceDate']);
   }
   const supplier = await buyingFrom(ctx, b.supplierId);
   // The GSTIN as printed must be the party's own, or none for an unregistered supplier (ADR-008 §7).
   if ((b.supplierGstin ?? null) !== supplier.gstin) {
-    throw refuseAt('gstin_mismatch', supplier.gstin === null ? `${supplier.name} has no GSTIN on record` : `${supplier.name}’s GSTIN is ${supplier.gstin}`,
+    throw refuse('gstin_mismatch', supplier.gstin === null ? `${supplier.name} has no GSTIN on record` : `${supplier.name}’s GSTIN is ${supplier.gstin}`,
       ['supplierGstin']);
   }
   // An overseas supplier bills services only: charges, never goods or a job worker's charge on goods (ADR-010 §4).
@@ -87,35 +87,31 @@ export async function checkDraft(ctx: Ctx, b: BillIn): Promise<{ po: Map<string,
     { forUpdate: false })).map((r) => [r.id, r]));
   for (const { l, n } of goods) {
     const line = po.get(l.poLineId);
-    if (line === undefined) throw refuseAt('unknown_po_line', 'There is no such purchase order line', ['lines', n, 'poLineId']);
+    if (line === undefined) throw refuse('unknown_po_line', 'There is no such purchase order line', ['lines', n, 'poLineId']);
     if (line.status !== 'placed' && line.status !== 'closed') {
-      throw refuseAt('po_not_placed', `That purchase order is ${line.status}: only a placed one is billed`, ['lines', n, 'poLineId']);
+      throw refuse('po_not_placed', `That purchase order is ${line.status}: only a placed one is billed`, ['lines', n, 'poLineId']);
     }
-    if (line.partyId !== b.supplierId) throw refuseAt('other_supplier', 'That purchase order is another supplier’s', ['lines', n, 'poLineId']);
+    if (line.partyId !== b.supplierId) throw refuse('other_supplier', 'That purchase order is another supplier’s', ['lines', n, 'poLineId']);
     if (l.receiptLineId !== null) {
       // The receipt line it bills, once the goods are in: posted, and for this very PO line (ADR-008 §7).
       const r = received.get(l.receiptLineId);
-      if (r === undefined) throw refuseAt('unknown_receipt_line', 'There is no such goods receipt line', ['lines', n, 'receiptLineId']);
-      if (r.status !== 'posted') throw refuseAt('receipt_not_posted', `That goods receipt is ${r.status}: only a posted one is billed`,
+      if (r === undefined) throw refuse('unknown_receipt_line', 'There is no such goods receipt line', ['lines', n, 'receiptLineId']);
+      if (r.status !== 'posted') throw refuse('receipt_not_posted', `That goods receipt is ${r.status}: only a posted one is billed`,
         ['lines', n, 'receiptLineId']);
-      if (r.orderLineId !== l.poLineId) throw refuseAt('not_this_po_line', 'That goods receipt line is for another order line', ['lines', n, 'receiptLineId']);
+      if (r.orderLineId !== l.poLineId) throw refuse('not_this_po_line', 'That goods receipt line is for another order line', ['lines', n, 'receiptLineId']);
     }
-    await checkQuantity(ctx, line.itemId, l.qty).catch((e: unknown) => {
-      throw e instanceof AppError ? refuseAt(e.code, e.message, ['lines', n, 'qty']) : e;
-    });
+    await checkQuantity(ctx, line.itemId, l.qty).catch(at(['lines', n, 'qty']));
   }
   const jobWork = b.lines.flatMap((l, n) => (l.kind === 'job_work' ? [{ l, n }] : []));
   const made = new Map((await jobWorkLinesFor(ctx, jobWork.map((x) => x.l.jobWorkReceiptLineId), { lock: false })).map((r) => [r.id, r]));
   for (const { l, n } of jobWork) {
-    const at = ['lines', n, 'jobWorkReceiptLineId'];
+    const path = ['lines', n, 'jobWorkReceiptLineId'];
     const r = made.get(l.jobWorkReceiptLineId);
     // Only a line that made goods has a charge to bill (ADR-008 §11).
-    if (r?.madeItemId == null) throw refuseAt('unknown_receipt_line', 'There is no such job-work receipt line with goods made', at);
-    if (r.status !== 'posted') throw refuseAt('receipt_not_posted', `That job-work receipt is ${r.status}: only a posted one is billed`, at);
-    if (r.partyId !== b.supplierId) throw refuseAt('other_supplier', 'That job work was another job worker’s', at);
-    await checkQuantity(ctx, r.madeItemId, l.qty).catch((e: unknown) => {
-      throw e instanceof AppError ? refuseAt(e.code, e.message, ['lines', n, 'qty']) : e;
-    });
+    if (r?.madeItemId == null) throw refuse('unknown_receipt_line', 'There is no such job-work receipt line with goods made', path);
+    if (r.status !== 'posted') throw refuse('receipt_not_posted', `That job-work receipt is ${r.status}: only a posted one is billed`, path);
+    if (r.partyId !== b.supplierId) throw refuse('other_supplier', 'That job work was another job worker’s', path);
+    await checkQuantity(ctx, r.madeItemId, l.qty).catch(at(['lines', n, 'qty']));
   }
   if (b.fileId !== null) await readyFile(ctx, 'purchase_bill', b.fileId, { wrongKind: ['fileId'] });
   const { blocked, categoryTds } = await chargeCategories(ctx, b.lines);
@@ -137,8 +133,8 @@ async function chargeCategories(ctx: Ctx, lines: readonly LineIn[]): Promise<{ b
   for (const { l, n } of named) {
     if (l.kind !== 'charge') continue;
     const pair = pairs.get(`${l.expenseCategoryId ?? ''}:${l.expenseAccountId ?? ''}`);
-    if (pair === undefined) throw refuseAt('not_in_category', 'Name an expense category and one of the accounts it posts to', ['lines', n, 'expenseAccountId']);
-    if (!pair.active) throw refuseAt('category_inactive', 'That expense category or account is switched off', ['lines', n, 'expenseCategoryId']);
+    if (pair === undefined) throw refuse('not_in_category', 'Name an expense category and one of the accounts it posts to', ['lines', n, 'expenseAccountId']);
+    if (!pair.active) throw refuse('category_inactive', 'That expense category or account is switched off', ['lines', n, 'expenseCategoryId']);
     blocked[n] = pair.blocked;
     categoryTds[n] = pair.defaultTds;
   }
@@ -185,9 +181,7 @@ export async function amountsOf(ctx: Ctx, supplier: RcmParty & { stateCode: stri
   for (const [n, l] of lines.entries()) {
     // A job worker's charge is a service, taxed at its own SAC, not its made item's HSN.
     const hsn = l.kind === 'goods' ? labels.get(l.itemId ?? '')?.hsn ?? '' : l.hsn ?? '';
-    const rate = await gstRateFor(ctx, hsn, on).catch((e: unknown) => {
-      throw e instanceof AppError ? refuseAt(e.code, e.message, ['lines', n]) : e;
-    });
+    const rate = await gstRateFor(ctx, hsn, on).catch(at(['lines', n]));
     const t = l.kind === 'charge' ? lineTax({ qty: '1', rate: l.amount ?? '0', discountPercent: '0', gstPercent: rate.rate }, place.intraState)
       : lineTax({ qty: l.qty ?? '0', rate: l.rate ?? '0', discountPercent: '0', gstPercent: rate.rate }, place.intraState);
     if (l.kind === 'charge' && isReverseCharge(hsn, supplier, on, rules)) {
@@ -209,10 +203,10 @@ export function checkStated(a: Awaited<ReturnType<typeof amountsOf>>, stated: st
   const ours = roundMoney(a.lines.reduce((s, l) => (l.reverseCharge === null ? s
     : s.plus(dec(l.reverseCharge.cgst)).plus(dec(l.reverseCharge.sgst)).plus(dec(l.reverseCharge.igst))), dec('0')));
   if (!dec(ours).isZero() && !off(ours)) {
-    throw refuseAt('rcm_bill_has_tax', 'The supplier’s bill charges GST on a reverse-charge service: that tax is ours to pay, so ask for a bill without it',
+    throw refuse('rcm_bill_has_tax', 'The supplier’s bill charges GST on a reverse-charge service: that tax is ours to pay, so ask for a bill without it',
       ['statedTotal']);
   }
-  throw refuseAt('total_mismatch', `The bill works out at ${a.totals.total}, not the ${stated} it states: put it right with the supplier`, ['statedTotal']);
+  throw refuse('total_mismatch', `The bill works out at ${a.totals.total}, not the ${stated} it states: put it right with the supplier`, ['statedTotal']);
 }
 
 /** How far a billed rate is above its PO rate, in percent to two places (0 at or below it); null for a free item's line

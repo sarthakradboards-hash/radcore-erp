@@ -9,15 +9,15 @@ import { dec, roundMoney, type Decimal, type Money } from '@radcore/lib-common';
 import { lineTax, totalsOf, type LineTax } from '@radcore/lib-gst';
 import { AppError, defineSeries, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { accrued } from './bill-job-work.ts';
 import { billedQty } from './billed.ts';
 import { debitedOf, unbilledReturnedOf } from './received.ts';
+import { minOf, zero } from './shared.ts';
 
 /** Debit notes' numbers (ADR-008 §3): DBN/YY-YY/NNNNN, drawn as a return with a billed part posts. */
 export const DEBIT_NOTE_SERIES = defineSeries('purchasing.debit_note', 'DBN', { digits: 5, label: 'Debit notes' });
 
 const SOURCE = 'supplier_returns';
-const zero = () => dec('0');
-const minOf = (a: Decimal, b: Decimal) => (a.lt(b) ? a : b);
 
 type BillPart = { billId: string; billNumber: string; billDate: string; billLineId: string; receiptLineId: string; qty: Decimal; rate: string;
   gstRate: string | null; placeOfSupply: string; claimable: boolean; owed: string };
@@ -60,8 +60,8 @@ export type Accrued = { received: string; accepted: string | null; rejected: str
 
 /** A pool's value between two positions from its top, telescoping as a bill's shares do from the bottom (bill-post.ts),
  * so whichever document takes a pool's last unit clears exactly what's left of it. */
-const fromTop = (value: string | null, size: Decimal, taken0: Decimal, taken1: Decimal): Decimal => (size.isZero() ? zero()
-  : dec(roundMoney(dec(value ?? '0').times(size.minus(taken0)).div(size))).minus(dec(roundMoney(dec(value ?? '0').times(size.minus(taken1)).div(size)))));
+const fromTop = (value: string | null, size: Decimal, taken0: Decimal, taken1: Decimal): Decimal =>
+  accrued(value ?? '0', size, size.minus(taken1), size.minus(taken0));
 
 /**
  * What a return's unbilled part clears from Goods Received Not Billed (F4, the architect on RAD-140): the receipt line's
