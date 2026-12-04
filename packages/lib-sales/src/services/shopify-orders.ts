@@ -13,7 +13,7 @@ import { dec, type In, type Out, normalisePhone, percentString, roundMoney, roun
 import { gstRateFor } from '@radcore/lib-gst';
 import { parseShopifyOrder, type ShopifyOrder } from '@radcore/lib-integrations';
 import {
-  AppError, defineSetting, type Ctx, type JobContract, today, webhookDelivery, webhookDeliveryById, type WebhookDelivery, wrongStatus,
+  AppError, defineSetting, isoMoment, type Ctx, type JobContract, today, webhookDelivery, webhookDeliveryById, type WebhookDelivery, wrongStatus,
 } from '@radcore/lib-platform';
 import { itemLabels, noteChannelVariants } from '@radcore/lib-stock';
 import { and, desc, eq } from 'drizzle-orm';
@@ -179,7 +179,7 @@ export async function listOnlineOrdersNow(ctx: Ctx, { status }: In<typeof listOn
     shopTotal: channelOrders.shopTotal, status: channelOrders.status, orderId: channelOrders.orderId, holdReasons: channelOrders.holdReasons,
     decisionReason: channelOrders.decisionReason, receivedAt: channelOrders.createdAt }).from(channelOrders)
     .where(eq(channelOrders.status, status ?? 'held')).orderBy(desc(channelOrders.createdAt), desc(channelOrders.id)).limit(200);
-  return { items: rows.map(({ holdReasons, status: s, ...r }) => ({ ...r, status: z.enum(['held', 'taken', 'rejected', 'cancelled']).parse(s), reasons: reasonsOf(holdReasons) })) };
+  return { items: rows.map(({ holdReasons, status: s, ...r }) => ({ ...r, receivedAt: isoMoment(r.receivedAt), status: z.enum(['held', 'taken', 'rejected', 'cancelled']).parse(s), reasons: reasonsOf(holdReasons) })) };
 }
 
 async function heldRow(ctx: Ctx, id: string) {
