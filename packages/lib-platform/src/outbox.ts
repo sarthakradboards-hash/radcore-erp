@@ -7,6 +7,7 @@
 //   is set aside with an alert. So a bad row never blocks the jobs behind it.
 // A crash between the send and the delete leaves the row, and the next pass sends it again under the same id, which
 // pg-boss refuses: the job is queued once. There is no ordering guarantee; every job handler is idempotent.
+import { WRITE_TX as WRITE } from '@radcore/lib-common';
 import { randomUUID } from 'node:crypto';
 import { jobsOutbox, platformTx } from '@radcore/db/platform';
 import type { Database } from '@radcore/db/schema';
@@ -20,7 +21,6 @@ import { runInTransaction } from './db/transaction.ts';
 import type { Logger } from './log.ts';
 
 const RELAY: Principal = Object.freeze({ kind: 'system', name: 'outbox-relay', permissions: Object.freeze([]) });
-const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 /** Rows taken per pass; a full pass is followed at once by another. */
 const OUTBOX_BATCH = 100;
 /** Tries before a row is set aside: with the backoff below, about 8.5 minutes in all. */

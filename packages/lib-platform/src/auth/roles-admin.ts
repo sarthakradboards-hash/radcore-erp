@@ -9,20 +9,18 @@
 // Every key is read fresh on each request and job (RAD-35), so a change applies at once in every process, and each one
 // is audited through the roles, role_grants and users triggers, each row pointing at the typed reason, which the
 // handler keeps first (change-reasons.ts).
+import type { In, Out } from '@radcore/lib-common';
 import { createHash } from 'node:crypto';
 import { platformTx, roleGrants, roles, roleTemplates, users } from '@radcore/db/platform';
 import { and, asc, count, eq, inArray } from 'drizzle-orm';
-import type { z } from 'zod';
 import type { getPermissionMatrix, listRoles, setRolePermissions, setUserRole } from '../contract.ts';
 import type { Ctx } from '../ctx.ts';
-import { AppError } from '../errors.ts';
+import { AppError, found } from '../errors.ts';
 import { PERMISSIONS, SIGNED_IN_BASICS } from '../permissions.ts';
 import { principalFor } from './principal.ts';
 import { afterGrantsChanged } from './role-rules.ts';
 import { endSessionsOf } from './sessions.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 export type Tx = ReturnType<typeof platformTx>;
 
 export const ADMIN = 'admin';
@@ -98,8 +96,7 @@ export async function setRoleGrants(ctx: Ctx, { key, grants, version }: In<typeo
   const caller = await callerOf(ctx);
   const tx = platformTx(ctx);
   // The role's row is locked, so two changes to one role take turns, and the second sees the first's version.
-  const [role] = await tx.select({ key: roles.key }).from(roles).where(eq(roles.key, key)).limit(1).for('update');
-  if (role === undefined) throw new AppError('not_found', 'There is no such role');
+  await found(tx.select({ key: roles.key }).from(roles).where(eq(roles.key, key)).limit(1).for('update'), 'There is no such role');
   if (key === ADMIN) throw new AppError('role_not_editable', 'The admin role holds every permission and can’t be changed');
   if (key === caller.role) throw new AppError('role_not_editable', 'Nobody changes what their own role may do');
   if ((await matrixVersion(tx)) !== version) {
@@ -153,8 +150,7 @@ export async function changeUserRole(ctx: Ctx, { id, role }: In<typeof setUserRo
   const admins = await tx.select({ id: users.id }).from(users).where(and(eq(users.role, ADMIN), eq(users.status, 'active')))
     .orderBy(asc(users.id)).for('update');
   const caller = await callerOf(ctx);
-  const [target] = await tx.select({ role: users.role }).from(users).where(eq(users.id, id)).limit(1).for('update');
-  if (target === undefined) throw new AppError('not_found', 'There is no such person');
+  const target = await found(tx.select({ role: users.role }).from(users).where(eq(users.id, id)).limit(1).for('update'), 'There is no such person');
   const [known] = await tx.select({ key: roles.key }).from(roles).where(eq(roles.key, role)).limit(1);
   if (known === undefined) {
     throw new AppError('invalid_input', 'Choose a role from the list', [{ path: ['role'], code: 'unknown_role', message: 'Not a role' }]);

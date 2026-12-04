@@ -12,7 +12,7 @@ import { idString } from '@radcore/lib-common';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { principalId, type Ctx } from '../ctx.ts';
-import { AppError } from '../errors.ts';
+import { AppError, found } from '../errors.ts';
 import { readyFile } from '../files/service.ts';
 import { defineJob, type JobDefinition } from '../jobs.ts';
 import { defineRoute, type Route } from '../route.ts';
@@ -142,10 +142,9 @@ async function startImport(ctx: Ctx, m: ModuleImport, { fileId, commit }: { file
 
 /** The run, for the person who started it. */
 async function runOf(ctx: Ctx, m: ModuleImport, { id }: { id: string }) {
-  const [row] = await platformTx(ctx).select({ id: importRuns.id, commit: importRuns.commit, status: importRuns.status, rows: importRuns.rows,
+  const row = await found(platformTx(ctx).select({ id: importRuns.id, commit: importRuns.commit, status: importRuns.status, rows: importRuns.rows,
     problems: importRuns.problems }).from(importRuns)
-    .where(and(eq(importRuns.id, id), eq(importRuns.step, m.step), eq(importRuns.createdBy, principalId(ctx.principal)))).limit(1);
-  if (row === undefined) throw new AppError('not_found', 'There’s no such import');
+    .where(and(eq(importRuns.id, id), eq(importRuns.step, m.step), eq(importRuns.createdBy, principalId(ctx.principal)))).limit(1), 'There’s no such import');
   return { ...row, status: z.enum(['queued', 'checked', 'refused', 'committed']).parse(row.status), problems: z.array(PROBLEM).parse(row.problems) };
 }
 const PROBLEM = z.object({ row: z.number(), column: z.string(), message: z.string() });

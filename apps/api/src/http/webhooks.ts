@@ -5,6 +5,7 @@
 // couldn't pass anyway (the hook's precheck, no secret needed), and only then is its hook's stored secret read, outside
 // any write, so a rotated secret applies at once, and the signature checked.
 // A hook with a handshake also answers the provider's GET subscription check on the same path.
+import { WRITE_TX as WRITE, READ_TX as READ } from '@radcore/lib-common';
 import { randomUUID } from 'node:crypto';
 import type { Principal, RequestGuards, Secrets, Webhook } from '@radcore/lib-platform';
 import { storedSecret, takeDelivery } from '@radcore/lib-platform';
@@ -15,8 +16,6 @@ type Database = Parameters<typeof runInTransaction>[0];
 
 // The intake writes only the delivery and its outbox row; the job runs as the webhook's own system principal.
 const INTAKE: Principal = Object.freeze({ kind: 'system', name: 'webhook-intake', permissions: Object.freeze([]) });
-const WRITE = { readOnly: false, isolation: 'read committed' } as const;
-const READ = { readOnly: true, isolation: 'read committed' } as const;
 
 const answer = (res: Response, status: number, code: string, message: string, requestId: string) =>
   res.status(status).json({ code, message, issues: [], requestId });

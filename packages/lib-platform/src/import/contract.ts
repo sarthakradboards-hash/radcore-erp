@@ -1,10 +1,7 @@
 // The import contracts (RAD-162; ADR-009 §14, ADR-001 §8b), re-exported by lib-platform's contract entry. Like every
 // contract file it imports only zod and lib-common (D5), so the browser can load it.
-import { defineContract, idString } from '@radcore/lib-common';
+import { defineContract, idString, READ_TX as read, WRITE_TX as write } from '@radcore/lib-common';
 import { z } from 'zod';
-
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 
 /** A problem with the file: the row as a spreadsheet shows it (the header's row is where a missing column is), the
  * column, and what to fix. Row 0 is the file as a whole (it can't be read). */

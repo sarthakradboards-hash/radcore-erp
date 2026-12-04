@@ -17,6 +17,27 @@ export class AppError extends Error {
   }
 }
 
+/** The first row a read found, or not_found with `message`: `const row = await found(tx.select()…, 'There is no such
+ * order')`. */
+export async function found<T>(rows: PromiseLike<readonly T[]>, message: string): Promise<T> {
+  const [row] = await rows;
+  if (row === undefined) throw new AppError('not_found', message);
+  return row;
+}
+
+/** The row a read found, locked FOR UPDATE when it's to be written, or not_found with `message`. */
+export const rowOf = <T>(sel: PromiseLike<readonly T[]> & { for(strength: 'update'): PromiseLike<readonly T[]> },
+  forUpdate: boolean, message: string): Promise<T> => found(forUpdate ? sel.for('update') : sel, message);
+/** The one row an insert's `.returning()` gave back. */
+export async function insertOne<T>(insert: PromiseLike<readonly T[]>): Promise<T> {
+  const [row] = await insert;
+  if (row === undefined) throw new Error('the insert returned no row');
+  return row;
+}
+/** `This <noun> is <status>, so it can’t be <what>`, as wrong_status. */
+export const wrongStatus = (noun: string, status: string, what = 'changed') =>
+  new AppError('wrong_status', `This ${noun} is ${status}, so it can’t be ${what}`);
+
 /**
  * A refusal whose transaction still commits, for its record: a failed sign-in's security event (RAD-34). The handler
  * honours it only on the key-exempt routes, which claim no saved-once key; elsewhere it rolls back like any AppError.

@@ -13,8 +13,10 @@
 // commits (RAD-34, RAD-33).
 // Still to come, each with its ticket: rate guards (M1-21) and webhooks' own lane (M1-27).
 import { randomUUID } from 'node:crypto';
-import { BUSINESS_RULE_STATUS, maskedInputPath, maskOutput, newPasswordFields, piiPlan, reasonFields, PASSWORD_MIN_LENGTH,
-  readInput, sightOf, type Look } from '@radcore/lib-common';
+import {
+  BUSINESS_RULE_STATUS, maskedInputPath, maskOutput, newPasswordFields, PASSWORD_MIN_LENGTH, piiPlan, READ_TX as READ,
+  readInput, reasonFields, sightOf, type Look, WRITE_TX as WRITE,
+} from '@radcore/lib-common';
 import { claimSavedOnce, cookieFor, deviceOf, isRateLimitClass, linkPrincipal, originAllowed,
   recordChangeReason, RecordedRefusal, recordLinkAccess, recordLooks, useLink, type Files, type Principal, type RequestGuards,
   type Route, type Secrets, type SessionCookie, type SignInCookie,
@@ -51,8 +53,6 @@ export type HandlerDeps = {
   alert?: Alerter | undefined;
   undeclared?: UndeclaredMode | undefined; // An undeclared code answers 500; `warn` also logs and warns (undeclared.ts).
 };
-const READ = { readOnly: true, isolation: 'read committed' } as const;
-const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 
 // What the person reads under the field when the new-password check refuses (ADR-001 §7a).
 const PASSWORD_REFUSALS: Readonly<Record<'too_short' | 'breached', string>> = {

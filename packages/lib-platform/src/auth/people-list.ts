@@ -9,7 +9,7 @@ import { z } from 'zod';
 import type { listUsers } from '../contract.ts';
 import type { Ctx } from '../ctx.ts';
 import { AppError } from '../errors.ts';
-import { decodeCursor, encodeCursor, momentKey, sortedCursor } from '../lists.ts';
+import { decodeCursor, momentKey, pageRows, sortedCursor } from '../lists.ts';
 import { SECOND_FACTOR_KEYS } from '../permissions.ts';
 
 type In = z.output<typeof listUsers.input>;
@@ -48,7 +48,8 @@ export async function listPeople(ctx: Ctx, input: In): Promise<Out> {
     ))
     .orderBy(...(sort.desc ? [desc(column), desc(users.id)] : [asc(column), asc(users.id)]))
     .limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+  const { page, next } = pageRows(rows, input.limit,
+    (last) => ({ column: sort.column, desc: sort.desc, value: String(last.sortValue), id: last.id }));
   // D-19 for the page in two reads: who has a factor, and which roles need one, by roleNeedsSecondFactor's rule: the
   // role's own setting, or any key it holds that needs the factor (the auditor on #146).
   const ids = page.map((r) => r.id);
@@ -57,14 +58,12 @@ export async function listPeople(ctx: Ctx, input: In): Promise<Out> {
   const needs = new Set((await tx.select({ key: roles.key }).from(roles)
     .leftJoin(roleGrants, and(eq(roleGrants.role, roles.key), inArray(roleGrants.permission, [...SECOND_FACTOR_KEYS])))
     .where(or(eq(roles.secondFactorRequired, true), isNotNull(roleGrants.permission)))).map((r) => r.key));
-  const last = page.at(-1);
   return {
     items: page.map((r) => ({
       id: r.id, displayName: r.displayName, email: r.email, status: z.enum(['invited', 'active', 'disabled']).parse(r.status),
       role: r.role, lastSignInAt: r.lastSignInAt?.toISOString() ?? null, self: r.id === self,
       secondFactor: enrolled.has(r.id) ? 'enrolled' : needs.has(r.role) ? 'enrolment_required' : 'not_required',
     })),
-    next: rows.length > input.limit && last
-      ? encodeCursor({ column: sort.column, desc: sort.desc, value: String(last.sortValue), id: last.id }) : null,
+    next,
   };
 }

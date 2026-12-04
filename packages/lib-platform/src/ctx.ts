@@ -2,7 +2,7 @@
 // the settings.
 // `ctx.tx` has no members, so a service can only hand it to its own module transaction (`salesTx(ctx)`) (T1).
 import type { Tx } from '@radcore/db/schema';
-import type { Sight } from '@radcore/lib-common';
+import { indiaDate, type Sight } from '@radcore/lib-common';
 import type { z } from 'zod';
 import type { FileStore } from './files/store.ts';
 import type { Settings } from './settings.ts';
@@ -89,3 +89,5 @@ export type Ctx = {
 /** How audit rows and `app.principal` name a principal: `user:<id>` or `system:<name>`. */
 export const principalId = (p: Principal): string =>
   (p.kind === 'user' ? `user:${p.userId}` : p.kind === 'link' ? `link:${p.linkId}` : `system:${p.name}`);
+/** Today's date in India, as a business date is written. */
+export const today = (): string => indiaDate(new Date());
