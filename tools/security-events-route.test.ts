@@ -2,7 +2,7 @@
 // app login. audit:read reads the list; anyone else is refused before the transaction, and a signed-out caller is 401.
 // Here in tools/ because server code may not call fetch (ADR-002 L8).
 import { randomUUID } from 'node:crypto';
-import { loadConfig, type Principal } from '@radcore/lib-platform';
+import { createSecrets, loadConfig, type Principal } from '@radcore/lib-platform';
 import { createDatabase } from '@radcore/lib-platform/runtime';
 import { testPassword, testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
@@ -27,7 +27,7 @@ describe.skipIf(!url)('GET /admin/security-events', () => {
   afterAll(async () => { await pool.end(); });
 
   async function get(principal: Principal | null, input: object) {
-    const server = await listen(createApp(config(), logger(), { db, authenticate: async () => principal, routes: platform }),
+    const server = await listen(createApp(config(), logger(), { db, authenticate: async () => principal, routes: platform, secrets: createSecrets(config().secrets) }),
       0, '127.0.0.1');
     try {
       const res = await fetch(`http://127.0.0.1:${server.port}/admin/security-events?input=${encodeURIComponent(JSON.stringify(input))}`);

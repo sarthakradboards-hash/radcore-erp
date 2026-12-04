@@ -4,7 +4,7 @@ import {
   endPersonSessions, getMyself, listAllSessions, markNotificationsRead, myNotificationsPage, unreadNotifications,
   exportDownload, exportStatus, listAuditedTablesList, listAuditTrailPage, listOwnSessions, listSecurityEventsPage,
   invitePerson, listPeople, listRolesFor, permissionMatrix, reactivatePerson, renameRole, requestPasswordReset, resendPersonInvite,
-  resetRoleToTemplate, setRoleGrants, startMastersExport,
+  resetRoleToTemplate, setRoleGrants, startMastersExport, addPushSubscription, deletePushSubscription, pushKey, pushKeyBefore,
 } from '@radcore/lib-platform';
 import * as contract from '@radcore/lib-platform/contract';
 
@@ -14,6 +14,9 @@ export default [
   defineRoute(contract.countMyNotifications, unreadNotifications),
   defineRoute(contract.listMyNotifications, myNotificationsPage),
   defineRoute(contract.markMyNotificationsRead, markNotificationsRead),
+  defineRoute(contract.getPushKey, pushKey, { before: pushKeyBefore }),
+  defineRoute(contract.savePushSubscription, addPushSubscription),
+  defineRoute(contract.removePushSubscription, deletePushSubscription),
   defineRoute(contract.listMySessions, listOwnSessions),
   defineRoute(contract.endMySession, endOwnSession),
   defineRoute(contract.listSessions, listAllSessions),
