@@ -26,7 +26,8 @@ files and printouts. This ADR says how, and adds only what the workshop itself n
 ### 1. Where it lives
 
 **lib-service** (ADR-001 §3, rank 8) owns the job card and everything only the workshop uses. It has its own tables in
-`packages/db/src/service/`, one tables file per family (§11). It calls lib-sales, lib-stock and lib-accounts services.
+`packages/db/src/service/`, one tables file per family (§11). It calls lib-sales, lib-stock, lib-accounts and lib-purchasing (§10)
+services.
 Nothing calls lib-service. It needs no lib-ops: technicians are users (§5). ADR-001 §3's lib-sales row loses "estimate
 links", which are the job's (§7).
 
@@ -87,9 +88,11 @@ a conditional update on its status, so two moves can't both win.
   gap.
 - **Setting the next number** (to continue ServiceFlow's numbers): `PUT /number-series/:key/next`, with a `reason()`,
   under `settings:write`. It takes the year and the next number; it may only move a year's counter forward (past the
-  last number drawn) and is refused otherwise (`behind_last_number`). Only a series declared `settable` takes it
+  last number drawn) and is refused otherwise (`behind_last_number`). It takes the series' turn first (`nextNumber`'s
+  advisory lock), so it can't race a draw. Only a series declared `settable` takes it
   (`defineSeries(..., { settable: true })`); `service.job` is the only one. Invoice and other GST series never are:
-  a jump would break their consecutive numbering (Rule 46). W1 builds it in lib-platform.
+  a jump would break their consecutive numbering (Rule 46). W1 builds it in lib-platform, beside the prefix route
+  (ADR-001 §8c).
 
 ### 4. Customers, devices and warranty
 
@@ -147,6 +150,15 @@ a conditional update on its status, so two moves can't both win.
   through lib-stock's route-less `transferForJob`, under `jobs:work` rather than `stock:move`. Serials move with it.
   The job keeps the fitted part (`job_parts`: item, quantity, units, the transfer). A fitted part can't be deleted
   (RC-064), and only a part on the approved estimate can be fitted (`not_approved`).
+- **The bay holds only what's fitted and not yet billed,** so only the job's own documents reach it, as only job
+  work's reach a job-work place (ADR-008 §9):
+  - into it, only `transferForJob`. A plain transfer to or from a `service_bay` place is refused (`use_job`), and so
+    are a count, an adjustment and opening stock there. A fitting transfer has no plain cancel (`use_job`): a fitted
+    part never goes back unbilled;
+  - out of it, only a delivery whose order has `source = 'job'` (below), and that delivery's lines pick exactly the
+    batches and serials the job's fitting transfers put there, so one job's bill can't take another's part. Any
+    other order delivering from a bay is refused (`use_job`);
+  - goods that come back on a credit note go to a place that isn't a bay.
 - **The hand-back bill is a GST tax invoice** (Sarthak, 5 Dec), made by lib-sales' quick bill (ADR-007 §11), called
   route-less from the hand-back: the job's party, the bay as its place, the fitted parts at their approved rates with
   their serials, the approved service lines, and the payments taken now. So the order, delivery, invoice, receipts,
@@ -154,7 +166,14 @@ a conditional update on its status, so two moves can't both win.
   The job names its order and invoice. Tax is at the shop: parts are handed over there and the repair is done there.
 - **Service lines** (the service charge, labour) are items with `stocked = false` and a SAC as HSN. Their delivery
   lines move no stock and post no Goods Delivered Not Invoiced. W5 adds the column; W8 teaches deliveries. A service
-  charge is always added by hand, never by itself.
+  charge is always added by hand, never by itself. How they meet the checks and the returns:
+  - **below cost** doesn't apply: a non-stock item has no cost, so it's never `cost_unknown`;
+  - **list rate:** each service item is on the price list like any item (W11's setup), and its rate on a line is
+    judged as any line's is (ADR-007 §9): below the list is a discount, and no list rate is `no_list_rate`. The
+    estimate shows the issues the bill would raise (the quick bill's preview), so the service head sees them before
+    sending;
+  - **GSTR-1:** a service item's unit is `NA`, GSTN's UQC for services, which W5 seeds in `units_of_measure`, so
+    Table 12 never meets `uqc_missing` (ADR-010 §3).
 - **Warranty lines** (§4) reach the quick bill marked `warranty`, at rate 0. The discount, below-cost and no-list-rate
   checks skip them, since `jobs:warranty` decided them; the credit check doesn't. Only lib-service sets the mark; no
   route takes it. A job wholly under warranty bills ₹0 and takes no payment.
@@ -234,10 +253,10 @@ lib-service's tables split by family, so no two slices write one file; each is n
 | W2 | RAD-181 | the counter form door and `at_counter`; "Receive device"; the poster with its QR; `service.counter_form_hours` and its job |
 | W3 | RAD-182 | `tables-staff.ts`: `technician_skills`, `assignment_turns`; round-robin by product type; reassignment; the new-job alarm through lib-platform's notifications; phone push as Web Push, carrying only the Service No |
 | W4 | RAD-183 | `tables-work.ts`: `job_checks`, `job_parts` (picked); the checklist and diagnosis; can't be fixed |
-| W5 | RAD-184 | `tables-estimates.ts`; `items.stocked` and the service-charge item; the estimate printout; the job's link with the estimate and its answer; `service.track_link_days`; click-to-send |
-| W6 | RAD-185 | `part_waits` (in `tables-work.ts`); `transferForJob`; fitting; "blocked on parts"; `service.bay`, `service.parts_place` |
+| W5 | RAD-184 | `tables-estimates.ts`; `items.stocked`, the `NA` unit and the service-charge item; the estimate printout; the job's link with the estimate and its answer; `service.track_link_days`; click-to-send |
+| W6 | RAD-185 | `part_waits` (in `tables-work.ts`); `transferForJob`; fitting; the bay closed to other stock documents (`use_job`); "blocked on parts"; `service.bay`, `service.parts_place` |
 | W7 | RAD-186 | §8: its two settings, the time-left bar, the Overdue tile |
-| W8 | RAD-187 | the hand-back through the quick bill; `stocked = false` deliveries; the `warranty` line mark; `source = 'job'` and `fitted_parts`; Bill again; unrepaired, back to repair, reopen, cancel |
+| W8 | RAD-187 | the hand-back through the quick bill; `stocked = false` deliveries; the `warranty` line mark; `source = 'job'`, `fitted_parts` and deliveries from the bay only for a job; Bill again; unrepaired, back to repair, reopen, cancel |
 | W9 | RAD-188 | the rest of the tracking page on that link: status in the customer's words, documents per stage, photo upload |
 | W10 | RAD-189 | the register and the service dashboard, read from views; export under `jobs:reports` |
 | W11 | RAD-190 | `tables-catalog.ts`: `service_parts` and what they fit, `checklist_items`; the setup screens; `service.receipt_terms`, `service.quote_terms`; the KingSong parts list as sample data on the test copy |
