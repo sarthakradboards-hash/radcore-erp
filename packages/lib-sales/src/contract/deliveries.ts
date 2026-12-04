@@ -3,10 +3,7 @@
 // return takes some back before they're invoiced, into the batches they left with. Both post (stock, units, the
 // journal) and draw their numbers (DC, DR) last. Like every contract file it imports only zod, lib-common and other
 // libraries' contract entries (D5).
-import {
-  cost, dateString, defineContract, idString, listInput, listOf, moneyString, quantityString, READ_TX as read, reason,
-  WRITE_TX as write,
-} from '@radcore/lib-common';
+import { cost, dateString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
@@ -45,48 +42,40 @@ const deliveryIn = z.object({ orderId: idString(), locationId: idString(), busin
   lines: lines(deliveryLineIn) });
 
 /** Deliveries, newest first, a page at a time. */
-export const listDeliveries = defineContract({
-  method: 'GET', path: '/sales/deliveries', auth: 'session', perm: 'sales:read', tx: read,
+export const listDeliveries = sessionContract('GET', '/sales/deliveries', 'sales:read', {
   input: listInput(z.object({ status: status.optional(), partyId: idString().optional(), orderId: idString().optional() })),
   output: listOf(delivery.omit({ lines: true })),
 });
 /** One delivery with its lines. */
-export const getDelivery = defineContract({
-  method: 'GET', path: '/sales/deliveries/:id', auth: 'session', perm: 'sales:read', tx: read,
+export const getDelivery = sessionContract('GET', '/sales/deliveries/:id', 'sales:read', {
   input: z.object({ id: idString() }), output: delivery,
 });
 /** A new draft delivery against a confirmed order's lines. */
-export const createDelivery = defineContract({
-  method: 'POST', path: '/sales/deliveries', auth: 'session', perm: 'deliveries:write', tx: write,
+export const createDelivery = sessionContract('POST', '/sales/deliveries', 'deliveries:write', {
   input: deliveryIn, output: z.object({ id: idString() }), errors: [...DRAFT_ERRORS],
 });
 /** A draft delivery, rewritten whole. */
-export const updateDelivery = defineContract({
-  method: 'PUT', path: '/sales/deliveries/:id', auth: 'session', perm: 'deliveries:write', tx: write,
+export const updateDelivery = sessionContract('PUT', '/sales/deliveries/:id', 'deliveries:write', {
   input: deliveryIn.extend({ id: idString() }), output: z.object({}), errors: [...DRAFT_ERRORS],
 });
 /** A draft delivery, thrown away: it never had a number. */
-export const deleteDelivery = defineContract({
-  method: 'DELETE', path: '/sales/deliveries/:id', auth: 'session', perm: 'deliveries:write', tx: write,
+export const deleteDelivery = sessionContract('DELETE', '/sales/deliveries/:id', 'deliveries:write', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
 /** Posts a draft (F5): the party's credit is checked again (M3-07), then the goods go out at the average through Goods
  * Delivered Not Invoiced, and its number is drawn last. Over the credit check it needs an approved override. */
-export const postDelivery = defineContract({
-  method: 'POST', path: '/sales/deliveries/:id/post', auth: 'session', perm: 'deliveries:write', tx: write,
+export const postDelivery = sessionContract('POST', '/sales/deliveries/:id/post', 'deliveries:write', {
   input: z.object({ id: idString() }), output: z.object({ number: z.string() }), errors: [...POST_ERRORS, 'needs_override'],
 });
 /** Asks for an override of a draft delivery's credit check: someone holding sales:override approves it (RAD-38). */
-export const requestDeliveryOverride = defineContract({
-  method: 'POST', path: '/sales/deliveries/:id/override', auth: 'session', perm: 'deliveries:write', tx: write,
+export const requestDeliveryOverride = sessionContract('POST', '/sales/deliveries/:id/override', 'deliveries:write', {
   input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }), errors: ['wrong_status', 'no_gst_rate'],
 });
 /** The delivery overrides' approval routes (RAD-38). */
 export const deliveryOverrideApproval = approvalContracts('sales-delivery-override', 'sales:override');
 
 /** The posted deliveries not yet fully invoiced, oldest first (ADR-007 §4): what's waiting for its invoice. */
-export const listToInvoice = defineContract({
-  method: 'GET', path: '/sales/deliveries/to-invoice', auth: 'session', perm: 'sales:read', tx: read,
+export const listToInvoice = sessionContract('GET', '/sales/deliveries/to-invoice', 'sales:read', {
   input: listInput(z.object({ partyId: idString().optional() })),
   output: listOf(z.object({ id: idString(), number: z.string(), partyId: idString(), partyName: z.string(), businessDate: dateString(),
     toInvoice: moneyString(),
@@ -107,42 +96,35 @@ const returnIn = z.object({ deliveryId: idString(), locationId: idString(), busi
   lines: lines(returnLineIn) });
 
 /** Delivery returns, newest first, a page at a time. */
-export const listDeliveryReturns = defineContract({
-  method: 'GET', path: '/sales/delivery-returns', auth: 'session', perm: 'sales:read', tx: read,
+export const listDeliveryReturns = sessionContract('GET', '/sales/delivery-returns', 'sales:read', {
   input: listInput(z.object({ status: status.optional(), deliveryId: idString().optional() })),
   output: listOf(deliveryReturn.omit({ lines: true })),
 });
 /** How many delivery returns are in each status, within the principal's scope as the list is: a screen's counts
  * (RC-176: a list has no total; auditor-3 on #288). A delivery's own when `deliveryId` is given. */
-export const countDeliveryReturns = defineContract({
-  method: 'GET', path: '/sales/delivery-return-counts', auth: 'session', perm: 'sales:read', tx: read,
+export const countDeliveryReturns = sessionContract('GET', '/sales/delivery-return-counts', 'sales:read', {
   input: z.object({ deliveryId: idString().optional() }),
   output: z.object({ byStatus: z.record(status, z.number().int().nonnegative()) }),
 });
 /** One delivery return with its lines. */
-export const getDeliveryReturn = defineContract({
-  method: 'GET', path: '/sales/delivery-returns/:id', auth: 'session', perm: 'sales:read', tx: read,
+export const getDeliveryReturn = sessionContract('GET', '/sales/delivery-returns/:id', 'sales:read', {
   input: z.object({ id: idString() }), output: deliveryReturn,
 });
 /** A new draft return of a posted delivery's lines, into the batches they left with. */
-export const createDeliveryReturn = defineContract({
-  method: 'POST', path: '/sales/delivery-returns', auth: 'session', perm: 'deliveries:write', tx: write,
+export const createDeliveryReturn = sessionContract('POST', '/sales/delivery-returns', 'deliveries:write', {
   input: returnIn, output: z.object({ id: idString() }), errors: [...DRAFT_ERRORS],
 });
 /** A draft return, rewritten whole. */
-export const updateDeliveryReturn = defineContract({
-  method: 'PUT', path: '/sales/delivery-returns/:id', auth: 'session', perm: 'deliveries:write', tx: write,
+export const updateDeliveryReturn = sessionContract('PUT', '/sales/delivery-returns/:id', 'deliveries:write', {
   input: returnIn.extend({ id: idString() }), output: z.object({}), errors: [...DRAFT_ERRORS],
 });
 /** A draft return, thrown away. */
-export const deleteDeliveryReturn = defineContract({
-  method: 'DELETE', path: '/sales/delivery-returns/:id', auth: 'session', perm: 'deliveries:write', tx: write,
+export const deleteDeliveryReturn = sessionContract('DELETE', '/sales/delivery-returns/:id', 'deliveries:write', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
 /** Posts a draft return (F5's variant): the goods come back at their share of what they went out at, and Goods
  * Delivered Not Invoiced releases the same; its number is drawn last. */
-export const postDeliveryReturn = defineContract({
-  method: 'POST', path: '/sales/delivery-returns/:id/post', auth: 'session', perm: 'deliveries:write', tx: write,
+export const postDeliveryReturn = sessionContract('POST', '/sales/delivery-returns/:id/post', 'deliveries:write', {
   input: z.object({ id: idString() }), output: z.object({ number: z.string() }), errors: [...POST_ERRORS],
 });
 
@@ -155,12 +137,10 @@ const CANCEL_ERRORS = ['wrong_status', 'date_in_future', 'date_before_source', '
 const cancelIn = z.object({ id: idString(), businessDate: dateString(), reason: reason() });
 /** Cancels a posted delivery while nothing on it is invoiced or taken back: its goods come back at the values they went out
  * at, its units with them, and an order it closed opens again. */
-export const cancelDelivery = defineContract({
-  method: 'POST', path: '/sales/deliveries/:id/cancel', auth: 'session', perm: 'deliveries:cancel', tx: write,
+export const cancelDelivery = sessionContract('POST', '/sales/deliveries/:id/cancel', 'deliveries:cancel', {
   input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS, 'delivery_in_use'],
 });
 /** Cancels a posted delivery return: its goods go back out to the customer at the values they came back at (RC-207). */
-export const cancelDeliveryReturn = defineContract({
-  method: 'POST', path: '/sales/delivery-returns/:id/cancel', auth: 'session', perm: 'deliveries:cancel', tx: write,
+export const cancelDeliveryReturn = sessionContract('POST', '/sales/delivery-returns/:id/cancel', 'deliveries:cancel', {
   input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS, 'over_quantity'],
 });

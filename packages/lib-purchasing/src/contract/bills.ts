@@ -6,7 +6,7 @@
 // or charges above it as a share of the goods, waits for someone else's approval under bills:approve, which posts it.
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
 import {
-  dateString, defineContract, gstinString, idString, listInput, listOf, moneyString, quantityString, READ_TX, reason, unitPriceString, WRITE_TX,
+  dateString, gstinString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -115,35 +115,29 @@ const posted = z.object({ status: z.enum(['posted', 'pending_approval']), number
   versionHash: z.string().nullable() });
 
 /** Purchase bills, newest first, a page at a time; the principal's own where that's their scope. */
-export const listPurchaseBills = defineContract({
-  method: 'GET', path: '/purchasing/bills', auth: 'session', perm: 'purchasing:read', tx: READ_TX,
+export const listPurchaseBills = sessionContract('GET', '/purchasing/bills', 'purchasing:read', {
   // `open`: only posted bills with something still to pay, for applying a payment out to them (RAD-143).
   input: listInput(z.object({ status: status.optional(), supplierId: idString().optional(), open: z.literal(true).optional() })),
   output: listOf(header),
 });
 /** One purchase bill, with its lines, how each stands against its PO rate, and its amounts. */
-export const getPurchaseBill = defineContract({
-  method: 'GET', path: '/purchasing/bills/:id', auth: 'session', perm: 'purchasing:read', tx: READ_TX,
+export const getPurchaseBill = sessionContract('GET', '/purchasing/bills/:id', 'purchasing:read', {
   input: z.object({ id: idString() }), output: bill,
 });
 /** A new draft bill. */
-export const createPurchaseBill = defineContract({
-  method: 'POST', path: '/purchasing/bills', auth: 'session', perm: 'bills:write', tx: WRITE_TX,
+export const createPurchaseBill = sessionContract('POST', '/purchasing/bills', 'bills:write', {
   input: supplierDated(billShape), output: z.object({ id: idString() }), errors: [...DRAFT_ERRORS], dbErrors: BILL_DB_ERRORS,
 });
 /** A draft rewritten whole: its receipt lines named once the goods are in, its file attached. */
-export const updatePurchaseBill = defineContract({
-  method: 'PUT', path: '/purchasing/bills/:id', auth: 'session', perm: 'bills:write', tx: WRITE_TX,
+export const updatePurchaseBill = sessionContract('PUT', '/purchasing/bills/:id', 'bills:write', {
   input: supplierDated(billShape.extend({ id: idString() })), output: z.object({}), errors: [...DRAFT_ERRORS], dbErrors: BILL_DB_ERRORS,
 });
 /** A draft thrown away: any request for its approval is closed first. */
-export const deletePurchaseBill = defineContract({
-  method: 'DELETE', path: '/purchasing/bills/:id', auth: 'session', perm: 'bills:write', tx: WRITE_TX,
+export const deletePurchaseBill = sessionContract('DELETE', '/purchasing/bills/:id', 'bills:write', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
 /** Posts a draft: at once within the tolerance, else by asking for approval. */
-export const postPurchaseBill = defineContract({
-  method: 'POST', path: '/purchasing/bills/:id/post', auth: 'session', perm: 'bills:write', tx: WRITE_TX,
+export const postPurchaseBill = sessionContract('POST', '/purchasing/bills/:id/post', 'bills:write', {
   input: z.object({ id: idString() }), output: posted, errors: [...POST_ERRORS], dbErrors: BILL_DB_ERRORS,
 });
 /** The bills' approval routes (RAD-38): someone other than the poster, holding bills:approve, decides, and approving
@@ -157,8 +151,7 @@ export const purchaseBillApproval = approvalContracts('purchase-bill', 'bills:ap
     'no_gst_rate', 'company_profile_incomplete', 'total_mismatch', 'rcm_bill_has_tax', 'series_full'], BILL_DB_ERRORS);
 /** Cancels a posted bill by a mirror entry dated `businessDate`, with the reason: only while nothing is applied to it
  * and no supplier return has debited it. */
-export const cancelPurchaseBill = defineContract({
-  method: 'POST', path: '/purchasing/bills/:id/cancel', auth: 'session', perm: 'bills:write', tx: WRITE_TX,
+export const cancelPurchaseBill = sessionContract('POST', '/purchasing/bills/:id/cancel', 'bills:write', {
   input: z.object({ id: idString(), businessDate: dateString(), reason: reason() }), output: z.object({}),
   errors: ['wrong_status', 'date_before_source', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'still_applied', 'bill_returned', 'tds_deposited',
     'nothing_to_revalue', 'account_inactive'],

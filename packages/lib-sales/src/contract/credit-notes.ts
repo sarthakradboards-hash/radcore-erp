@@ -4,10 +4,7 @@
 // Dr Sales and Output GST (GST Borne on Late Credit Notes past section 34's limit), Cr Debtors, the round-off, and for
 // goods Dr Stock, Cr COGS; it applies to its invoice, and pays any counter refund drafted with it. Like every contract
 // file it imports only zod, lib-common and other libraries' contract entries (D5).
-import {
-  cost, dateString, defineContract, idString, listInput, listOf, moneyString, quantityString, READ_TX as read, reason,
-  WRITE_TX as write,
-} from '@radcore/lib-common';
+import { cost, dateString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
@@ -80,29 +77,24 @@ const CREDIT_REFUND_DB_ERRORS = {
 } as const;
 
 /** Credit notes, newest first, a page at a time. */
-export const listCreditNotes = defineContract({
-  method: 'GET', path: '/sales/credit-notes', auth: 'session', perm: 'sales:read', tx: read,
+export const listCreditNotes = sessionContract('GET', '/sales/credit-notes', 'sales:read', {
   input: listInput(z.object({ status: status.optional(), invoiceId: idString().optional() })),
   output: listOf(header),
 });
 /** One credit note with its lines. */
-export const getCreditNote = defineContract({
-  method: 'GET', path: '/sales/credit-notes/:id', auth: 'session', perm: 'sales:read', tx: read,
+export const getCreditNote = sessionContract('GET', '/sales/credit-notes/:id', 'sales:read', {
   input: z.object({ id: idString() }), output: note,
 });
 /** A new draft credit note against a posted invoice. */
-export const createCreditNote = defineContract({
-  method: 'POST', path: '/sales/credit-notes', auth: 'session', perm: 'credit_notes:write', tx: write,
+export const createCreditNote = sessionContract('POST', '/sales/credit-notes', 'credit_notes:write', {
   input: noteIn, output: z.object({ id: idString() }), errors: [...DRAFT_ERRORS, 'not_money_account'],
 });
 /** A draft credit note, thrown away: it never had a number. */
-export const deleteCreditNote = defineContract({
-  method: 'DELETE', path: '/sales/credit-notes/:id', auth: 'session', perm: 'credit_notes:write', tx: write,
+export const deleteCreditNote = sessionContract('DELETE', '/sales/credit-notes/:id', 'credit_notes:write', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
 /** Sends a draft for approval: someone holding credit_notes:approve approves it, which posts it (RAD-38). */
-export const requestCreditNoteApproval = defineContract({
-  method: 'POST', path: '/sales/credit-notes/:id/approval', auth: 'session', perm: 'credit_notes:write', tx: write,
+export const requestCreditNoteApproval = sessionContract('POST', '/sales/credit-notes/:id/approval', 'credit_notes:write', {
   input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }),
   errors: ['wrong_status', 'exceeds_invoice', 'invoice_cancelled', 'not_on_source', 'over_quantity', 'quantity_too_precise'],
 });
@@ -115,8 +107,7 @@ export const creditNoteApproval = approvalContracts('credit-note', 'credit_notes
   CREDIT_REFUND_DB_ERRORS);
 /** Cancels a posted credit note (ADR-007 §6): its entry mirrored on the cancellation's day, goods back out again at the
  * value they came back at (RC-207). Refused while it's applied or refunded: reverse those first. */
-export const cancelCreditNote = defineContract({
-  method: 'POST', path: '/sales/credit-notes/:id/cancel', auth: 'session', perm: 'credit_notes:cancel', tx: write,
+export const cancelCreditNote = sessionContract('POST', '/sales/credit-notes/:id/cancel', 'credit_notes:cancel', {
   input: z.object({ id: idString(), businessDate: dateString(), reason: reason() }), output: z.object({}),
   errors: ['wrong_status', 'date_in_future', 'date_before_source', 'period_locked', 'month_filed', 'year_not_open', 'account_inactive', 'still_applied',
     'not_enough_stock', 'units_mismatch', 'already_reversed', 'not_reversible'],

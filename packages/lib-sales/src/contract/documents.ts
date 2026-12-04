@@ -3,12 +3,11 @@
 // not after today, and an order not before its quote. Like every contract file it imports only zod, lib-common and
 // other libraries' contract entries (D5).
 import {
-  dateString, defineContract, idString, listInput, listOf, moneyString, percentString, quantityString,
-  READ_TX as read, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES, unitPriceString, WRITE_TX as write,
+  dateString, idString, listInput, listOf, moneyString, percentString, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
+  sessionContract, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
-
 
 /** A line as sent: an item, how many, at what rate per unit before GST, less a discount. */
 export const lineIn = z.object({
@@ -45,54 +44,45 @@ const quoteIn = z.object({ partyId: idString(), businessDate: dateString(), vali
 const quoteRow = quote.omit({ lines: true, amounts: true }).extend({ total: moneyString().nullable() });
 
 /** Quotes, newest first, a page at a time. */
-export const listQuotes = defineContract({
-  method: 'GET', path: '/sales/quotes', auth: 'session', perm: 'sales:read', tx: read,
+export const listQuotes = sessionContract('GET', '/sales/quotes', 'sales:read', {
   input: listInput(z.object({ status: z.enum(SALES_QUOTE_STATUSES).optional(), partyId: idString().optional() })),
   output: listOf(quoteRow),
 });
 /** How many quotes are in each status, within the principal's scope as the list is: a screen's count cards (ADR-001,
  * RC-176: a list has no total). A party's own when `partyId` is given. */
-export const countQuotes = defineContract({
-  method: 'GET', path: '/sales/quote-counts', auth: 'session', perm: 'sales:read', tx: read,
+export const countQuotes = sessionContract('GET', '/sales/quote-counts', 'sales:read', {
   input: z.object({ partyId: idString().optional() }),
   output: z.object({ byStatus: z.record(z.enum(SALES_QUOTE_STATUSES), z.number().int().nonnegative()) }),
 });
 /** One quote with its lines, and the order it became (`orderId`, read through the order's quote_id; null when there's
  * none, or it's an order the principal may not open). */
-export const getQuote = defineContract({
-  method: 'GET', path: '/sales/quotes/:id', auth: 'session', perm: 'sales:read', tx: read,
+export const getQuote = sessionContract('GET', '/sales/quotes/:id', 'sales:read', {
   input: z.object({ id: idString() }), output: quote.extend({ orderId: idString().nullable() }),
 });
 /** A new draft quote. */
-export const createQuote = defineContract({
-  method: 'POST', path: '/sales/quotes', auth: 'session', perm: 'sales:write', tx: write,
+export const createQuote = sessionContract('POST', '/sales/quotes', 'sales:write', {
   input: quoteIn, output: z.object({ id: idString() }), errors: [...DOCUMENT_ERRORS, 'counter_customer_only'],
 });
 /** A draft quote, rewritten whole. */
-export const updateQuote = defineContract({
-  method: 'PUT', path: '/sales/quotes/:id', auth: 'session', perm: 'sales:write', tx: write,
+export const updateQuote = sessionContract('PUT', '/sales/quotes/:id', 'sales:write', {
   input: quoteIn.extend({ id: idString() }), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'counter_customer_only'],
 });
 /** A draft quote, thrown away: it never had a number, so it leaves no gap. */
-export const deleteQuote = defineContract({
-  method: 'DELETE', path: '/sales/quotes/:id', auth: 'session', perm: 'sales:write', tx: write,
+export const deleteQuote = sessionContract('DELETE', '/sales/quotes/:id', 'sales:write', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
 /** Sends a draft: its number is drawn, last (§3), and it's no longer edited. */
-export const sendQuote = defineContract({
-  method: 'POST', path: '/sales/quotes/:id/send', auth: 'session', perm: 'sales:write', tx: write,
+export const sendQuote = sessionContract('POST', '/sales/quotes/:id/send', 'sales:write', {
   input: z.object({ id: idString() }), output: z.object({ number: z.string() }),
   errors: ['wrong_status', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'company_profile_incomplete', 'no_gst_rate', 'series_full'],
 });
 /** The party accepted a sent quote: it makes a draft order with its lines, dated `businessDate` (not before the quote). */
-export const acceptQuote = defineContract({
-  method: 'POST', path: '/sales/quotes/:id/accept', auth: 'session', perm: 'sales:write', tx: write,
+export const acceptQuote = sessionContract('POST', '/sales/quotes/:id/accept', 'sales:write', {
   input: z.object({ id: idString(), businessDate: dateString() }), output: z.object({ orderId: idString() }),
   errors: ['wrong_status', 'date_in_future', 'date_before_source'],
 });
 /** The party declined a sent quote, or it expired. */
-export const closeQuote = defineContract({
-  method: 'POST', path: '/sales/quotes/:id/close', auth: 'session', perm: 'sales:write', tx: write,
+export const closeQuote = sessionContract('POST', '/sales/quotes/:id/close', 'sales:write', {
   input: z.object({ id: idString(), outcome: z.enum(['declined', 'expired']) }), output: z.object({}), errors: ['wrong_status'],
 });
 
@@ -110,65 +100,55 @@ const orderIn = z.object({ partyId: idString(), businessDate: dateString(), note
 const orderRow = order.omit({ lines: true, amounts: true, override: true }).extend({ total: moneyString().nullable() });
 
 /** Orders, newest first, a page at a time. `quoteId` is the orders a quote became (RAD-125's link from a quote). */
-export const listOrders = defineContract({
-  method: 'GET', path: '/sales/orders', auth: 'session', perm: 'sales:read', tx: read,
+export const listOrders = sessionContract('GET', '/sales/orders', 'sales:read', {
   input: listInput(z.object({ status: z.enum(SALES_ORDER_STATUSES).optional(), partyId: idString().optional(), quoteId: idString().optional() })),
   output: listOf(orderRow),
 });
 /** How many orders are in each status, within the principal's scope as the list is: a screen's count cards. A party's
  * own when `partyId` is given. */
-export const countOrders = defineContract({
-  method: 'GET', path: '/sales/order-counts', auth: 'session', perm: 'sales:read', tx: read,
+export const countOrders = sessionContract('GET', '/sales/order-counts', 'sales:read', {
   input: z.object({ partyId: idString().optional() }),
   output: z.object({ byStatus: z.record(z.enum(SALES_ORDER_STATUSES), z.number().int().nonnegative()) }),
 });
 /** One order with its lines. */
-export const getOrder = defineContract({
-  method: 'GET', path: '/sales/orders/:id', auth: 'session', perm: 'sales:read', tx: read,
+export const getOrder = sessionContract('GET', '/sales/orders/:id', 'sales:read', {
   input: z.object({ id: idString() }), output: order,
 });
 /** A new draft order. */
-export const createOrder = defineContract({
-  method: 'POST', path: '/sales/orders', auth: 'session', perm: 'sales:write', tx: write,
+export const createOrder = sessionContract('POST', '/sales/orders', 'sales:write', {
   input: orderIn, output: z.object({ id: idString() }), errors: [...DOCUMENT_ERRORS, 'counter_customer_only'],
 });
 /** A draft order, rewritten whole; a confirmed one's lines too, through the checks again (§1), refused if they'd need an
  * override (`change_over_checks`): only a draft gets one. */
-export const updateOrder = defineContract({
-  method: 'PUT', path: '/sales/orders/:id', auth: 'session', perm: 'sales:write', tx: write,
+export const updateOrder = sessionContract('PUT', '/sales/orders/:id', 'sales:write', {
   input: orderIn.extend({ id: idString() }), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'change_over_checks', 'no_gst_rate', 'order_delivered', 'company_profile_incomplete', 'version_changed',
     'period_locked', 'month_filed', 'year_not_open', 'booking_live', 'counter_customer_only', 'quick_bill_held'],
 });
 /** A draft order, thrown away. */
-export const deleteOrder = defineContract({
-  method: 'DELETE', path: '/sales/orders/:id', auth: 'session', perm: 'sales:write', tx: write,
+export const deleteOrder = sessionContract('DELETE', '/sales/orders/:id', 'sales:write', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
 /** Confirms a draft after the credit and price checks (M3-07): its number is drawn, last (§3). With an issue it needs an
  * approved override (needs_override, naming each issue). */
-export const confirmOrder = defineContract({
-  method: 'POST', path: '/sales/orders/:id/confirm', auth: 'session', perm: 'sales:write', tx: write,
+export const confirmOrder = sessionContract('POST', '/sales/orders/:id/confirm', 'sales:write', {
   input: z.object({ id: idString() }), output: z.object({ number: z.string() }),
   errors: ['wrong_status', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'needs_override', 'no_gst_rate', 'version_changed',
     'company_profile_incomplete', 'series_full', 'quick_bill_held'],
 });
 /** Asks for an override of a draft order's issues: someone holding sales:override approves it (RAD-38). */
-export const requestOrderOverride = defineContract({
-  method: 'POST', path: '/sales/orders/:id/override', auth: 'session', perm: 'sales:write', tx: write,
+export const requestOrderOverride = sessionContract('POST', '/sales/orders/:id/override', 'sales:write', {
   input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }),
   errors: ['wrong_status', 'no_gst_rate', 'company_profile_incomplete'],
 });
 /** The overrides' approval routes (RAD-38): the pending list, one request, and the decision. */
 export const orderOverrideApproval = approvalContracts('sales-order-override', 'sales:override');
 /** Closes a confirmed order. With lines undelivered it's closed short, and needs a reason (RC-125). */
-export const closeOrder = defineContract({
-  method: 'POST', path: '/sales/orders/:id/close', auth: 'session', perm: 'sales:write', tx: write,
+export const closeOrder = sessionContract('POST', '/sales/orders/:id/close', 'sales:write', {
   input: z.object({ id: idString(), reason: reason().optional() }), output: z.object({ short: z.boolean() }),
   errors: ['wrong_status', 'reason_required', 'booking_live'],
 });
 /** Cancels a confirmed order nothing has been delivered on, with a reason. */
-export const cancelOrder = defineContract({
-  method: 'POST', path: '/sales/orders/:id/cancel', auth: 'session', perm: 'sales:write', tx: write,
+export const cancelOrder = sessionContract('POST', '/sales/orders/:id/cancel', 'sales:write', {
   input: z.object({ id: idString(), reason: reason() }), output: z.object({}),
   errors: ['wrong_status', 'order_delivered', 'booking_live'],
 });

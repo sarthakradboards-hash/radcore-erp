@@ -1,7 +1,7 @@
 // Bank statements (M5-11, RAD-159; ADR-009 §11; RC-135, RC-136), re-exported by ./contract. The file is uploaded as a
 // `statement` (statement_files:write), then imported under bank:reconcile: the worker reads, checks and stores its lines,
 // all or nothing. Like every contract file it imports only zod and lib-common (D5).
-import { dateString, defineContract, idString, listInput, listOf, momentString, moneyString, READ_TX, reason, WRITE_TX } from '@radcore/lib-common';
+import { dateString, idString, listInput, listOf, momentString, moneyString, reason, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 const column = () => z.string().trim().min(1, 'Enter the column’s heading as the bank’s file has it').max(100);
@@ -15,8 +15,7 @@ export const statementFormat = z.object({
 
 /** GET /bank/accounts/:id/statement-format (bank:read): the layout the account's statements were last read by, or null
  * before its first import. */
-export const getStatementFormatContract = defineContract({
-  method: 'GET', path: '/bank/accounts/:id/statement-format', auth: 'session', perm: 'bank:read', tx: READ_TX,
+export const getStatementFormatContract = sessionContract('GET', '/bank/accounts/:id/statement-format', 'bank:read', {
   input: z.object({ id: idString() }),
   output: z.object({ format: statementFormat.nullable() }),
   errors: ['not_a_bank_account'],
@@ -25,8 +24,7 @@ export const getStatementFormatContract = defineContract({
 /** POST /bank/statement-imports (bank:reconcile): imports an uploaded statement (a ready `statement` file) into a bank
  * account, read by `format` (kept for the account's next upload) or by the one kept. The worker does the rest: GET the
  * import to see what was new, already present or refused. */
-export const importStatementContract = defineContract({
-  method: 'POST', path: '/bank/statement-imports', auth: 'session', perm: 'bank:reconcile', tx: WRITE_TX,
+export const importStatementContract = sessionContract('POST', '/bank/statement-imports', 'bank:reconcile', {
   input: z.object({ accountId: idString(), fileId: idString(), format: statementFormat.optional() }),
   output: z.object({ id: idString() }),
   errors: ['not_a_bank_account', 'statement_format_required', 'upload_refused', 'not_ready', 'wrong_file_kind'],
@@ -40,22 +38,19 @@ const importOut = z.object({
 
 /** GET /bank/statement-imports (bank:read): an account's imports (or every account's), newest first, each with how many
  * rows refused it and whether it can be undone now (RAD-159, e2e-2): the way back to an import after a reload. */
-export const listStatementImportsContract = defineContract({
-  method: 'GET', path: '/bank/statement-imports', auth: 'session', perm: 'bank:read', tx: READ_TX,
+export const listStatementImportsContract = sessionContract('GET', '/bank/statement-imports', 'bank:read', {
   input: listInput(z.object({ accountId: idString().optional() })),
   output: listOf(importOut.omit({ refusals: true }).extend({ refused: z.number().int().min(0), undoable: z.boolean() })),
 });
 
 /** GET /bank/statement-imports/:id (bank:read): where an import stands, and every row that refused it. */
-export const getStatementImportContract = defineContract({
-  method: 'GET', path: '/bank/statement-imports/:id', auth: 'session', perm: 'bank:read', tx: READ_TX,
+export const getStatementImportContract = sessionContract('GET', '/bank/statement-imports/:id', 'bank:read', {
   input: z.object({ id: idString() }),
   output: importOut,
 });
 
 /** POST /bank/statement-imports/:id/undo (bank:reconcile): takes an import's lines out again, with the reason. */
-export const undoStatementImportContract = defineContract({
-  method: 'POST', path: '/bank/statement-imports/:id/undo', auth: 'session', perm: 'bank:reconcile', tx: WRITE_TX,
+export const undoStatementImportContract = sessionContract('POST', '/bank/statement-imports/:id/undo', 'bank:reconcile', {
   input: z.object({ id: idString(), reason: reason() }),
   output: z.object({}),
   errors: ['not_imported', 'statement_in_use'],
@@ -68,8 +63,7 @@ export const undoStatementImportContract = defineContract({
 });
 
 /** GET /bank/statement-lines (bank:read): an account's statement lines, newest first, a page at a time. */
-export const listStatementLinesContract = defineContract({
-  method: 'GET', path: '/bank/statement-lines', auth: 'session', perm: 'bank:read', tx: READ_TX,
+export const listStatementLinesContract = sessionContract('GET', '/bank/statement-lines', 'bank:read', {
   input: listInput(z.object({ accountId: idString().optional() })),
   output: listOf(z.object({
     id: idString(), accountId: idString(), importId: idString(), rowNo: z.number().int(), valueDate: dateString(), narration: z.string(),
@@ -101,8 +95,7 @@ const postingDocument = z.object({ table: z.string(), id: idString(), number: z.
 /** GET /bank/statement-lines/:id/candidates (bank:read): the book lines a statement line may match, best first: the
  * same signed amount on its account, dated within `accounts.bank_match_days`, unmatched and live, ranked by reference, then the
  * party's name in the narration (`whole`, or a `word` of five letters or more), then the nearest date. */
-export const listMatchCandidatesContract = defineContract({
-  method: 'GET', path: '/bank/statement-lines/:id/candidates', auth: 'session', perm: 'bank:read', tx: READ_TX,
+export const listMatchCandidatesContract = sessionContract('GET', '/bank/statement-lines/:id/candidates', 'bank:read', {
   input: z.object({ id: idString() }),
   output: z.object({ candidates: z.array(z.object({
     journalLineId: idString(), entryId: idString(), entryNumber: z.string(), kind: z.string(), businessDate: dateString(),
@@ -113,8 +106,7 @@ export const listMatchCandidatesContract = defineContract({
 
 /** POST /bank/matches (bank:reconcile): one or more statement lines with one or more book lines of one bank account,
  * their signed totals equal (RC-210). */
-export const matchLinesContract = defineContract({
-  method: 'POST', path: '/bank/matches', auth: 'session', perm: 'bank:reconcile', tx: WRITE_TX,
+export const matchLinesContract = sessionContract('POST', '/bank/matches', 'bank:reconcile', {
   input: z.object({ statementLineIds: z.array(idString()).min(1).max(50), journalLineIds: z.array(idString()).min(1).max(50) }),
   output: z.object({ id: idString() }),
   errors: ['already_matched', 'entry_reversed', 'match_unbalanced', 'not_this_account'],
@@ -122,8 +114,7 @@ export const matchLinesContract = defineContract({
 });
 
 /** POST /bank/matches/:id/unmatch (bank:reconcile): undoes a match, with the reason, at any time. */
-export const unmatchContract = defineContract({
-  method: 'POST', path: '/bank/matches/:id/unmatch', auth: 'session', perm: 'bank:reconcile', tx: WRITE_TX,
+export const unmatchContract = sessionContract('POST', '/bank/matches/:id/unmatch', 'bank:reconcile', {
   input: z.object({ id: idString(), reason: reason() }),
   output: z.object({}),
   // A bank charge the match booked is reversed, dated today: the journal engine's refusals.
@@ -133,8 +124,7 @@ export const unmatchContract = defineContract({
 /** POST /bank/statement-lines/:id/charge (bank:reconcile): a bank charge (a line out, to an expense account) or interest
  * (a line in, to an income account) with no book entry, booked from the line and matched to it (ADR-009 §12, RC-210).
  * Unmatching reverses it. */
-export const bookChargeContract = defineContract({
-  method: 'POST', path: '/bank/statement-lines/:id/charge', auth: 'session', perm: 'bank:reconcile', tx: WRITE_TX,
+export const bookChargeContract = sessionContract('POST', '/bank/statement-lines/:id/charge', 'bank:reconcile', {
   input: z.object({ id: idString(), accountId: idString() }),
   output: z.object({ matchId: idString(), entry: z.string() }),
   errors: ['already_matched', 'not_a_charge_account', 'account_inactive', 'period_locked', 'month_filed', 'year_not_open', 'series_full', 'match_unbalanced',
@@ -145,8 +135,7 @@ export const bookChargeContract = defineContract({
 /** GET /bank/accounts/:id/book-lines (bank:read): a bank account's book lines not yet matched, of live entries, newest
  * first, a page at a time, filtered by dates, direction (`in`, money into the account) and amount: the many entries a
  * person picks for one match (RC-210; the architect on RAD-165). */
-export const listBookLinesContract = defineContract({
-  method: 'GET', path: '/bank/accounts/:id/book-lines', auth: 'session', perm: 'bank:read', tx: READ_TX,
+export const listBookLinesContract = sessionContract('GET', '/bank/accounts/:id/book-lines', 'bank:read', {
   input: listInput(z.object({ from: dateString().optional(), to: dateString().optional(), direction: z.enum(['in', 'out']).optional(),
     amount: moneyString().optional() })).extend({ id: idString() }),
   output: listOf(z.object({
@@ -161,8 +150,7 @@ export const listBookLinesContract = defineContract({
  * GL-132): the book balance and the statement's, the book lines the bank hasn't shown by then and the bank lines the books
  * haven't (each listed, at most 500, with their whole count and signed total), and what they leave unexplained (the
  * bank's balance before the books began, say). Null statement figures before the account's first statement line. */
-export const reconciliationContract = defineContract({
-  method: 'GET', path: '/bank/accounts/:id/reconciliation', auth: 'session', perm: 'bank:read', tx: READ_TX,
+export const reconciliationContract = sessionContract('GET', '/bank/accounts/:id/reconciliation', 'bank:read', {
   input: z.object({ id: idString(), asAt: dateString() }),
   output: z.object({
     asAt: dateString(), bookBalance: moneyString({ signed: true }), statementBalance: moneyString({ signed: true }).nullable(),

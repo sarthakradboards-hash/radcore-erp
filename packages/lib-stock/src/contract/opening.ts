@@ -3,8 +3,7 @@
 // (RC-038, GL-056). Values are costs, masked without cost:read (RAD-89). Like every contract file it imports only zod,
 // lib-common and other libraries' contract entries (D5).
 import {
-  cost, dateString, defineContract, idString, listInput, listOf, momentString, moneyString, principalOut,
-  quantityString, READ_TX as read,
+  cost, dateString, idString, listInput, listOf, momentString, moneyString, principalOut, quantityString, sessionContract,
 } from '@radcore/lib-common';
 import { approvalContracts, importContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -38,22 +37,19 @@ const header = z.object({
 /** GET /opening-balances (reports:read): the opening documents, newest first, a page at a time, of one kind or both;
  * with the cut-over date (null until it's set) and the day the import was closed (null while open), which the screens
  * can't read from settings. */
-export const listOpeningBalances = defineContract({
-  method: 'GET', path: '/opening-balances', auth: 'session', perm: 'reports:read', tx: read,
+export const listOpeningBalances = sessionContract('GET', '/opening-balances', 'reports:read', {
   input: listInput(z.object({ kind: kind.optional() })),
   output: listOf(header).extend({ cutOverDate: dateString().nullable(), closedOn: dateString().nullable() }),
 });
 
 /** GET /opening-balances/:id (reports:read): one document's header, its line count and its total. */
-export const getOpeningBalance = defineContract({
-  method: 'GET', path: '/opening-balances/:id', auth: 'session', perm: 'reports:read', tx: read,
+export const getOpeningBalance = sessionContract('GET', '/opening-balances/:id', 'reports:read', {
   input: z.object({ id: idString() }), output: header,
 });
 
 /** GET /opening-balances/:id/lines (reports:read): its lines in file order, a page at a time, each with its item's and
  * place's names, and a serialised item's units. */
-export const listOpeningBalanceLines = defineContract({
-  method: 'GET', path: '/opening-balances/:id/lines', auth: 'session', perm: 'reports:read', tx: read,
+export const listOpeningBalanceLines = sessionContract('GET', '/opening-balances/:id/lines', 'reports:read', {
   input: listInput(z.object({})).extend({ id: idString() }),
   output: listOf(z.object({
     lineNo: z.number().int().positive(), itemId: idString(), sku: z.string(), itemName: z.string(), locationId: idString(),
@@ -64,8 +60,7 @@ export const listOpeningBalanceLines = defineContract({
 
 /** GET /opening-balances/:id/accounts (reports:read): an account-balances document's lines in file order, a page at a
  * time, each with its account's code and name. */
-export const listOpeningBalanceAccounts = defineContract({
-  method: 'GET', path: '/opening-balances/:id/accounts', auth: 'session', perm: 'reports:read', tx: read,
+export const listOpeningBalanceAccounts = sessionContract('GET', '/opening-balances/:id/accounts', 'reports:read', {
   input: listInput(z.object({})).extend({ id: idString() }),
   output: listOf(z.object({
     lineNo: z.number().int().positive(), accountId: idString(), code: z.string().nullable(), name: z.string(), debit: moneyString(), credit: moneyString(),

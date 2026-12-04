@@ -1,8 +1,6 @@
 // lib-gst's route contracts (ADR-001 §6, §7a): declared once, shared by the API and the web app. Like every contract
 // file it imports only zod and lib-common (D5), so the browser can load it.
-import {
-  dateString, dec, defineContract, idString, listInput, listOf, moneyString, percentString, READ_TX, reason, WRITE_TX,
-} from '@radcore/lib-common';
+import { dateString, dec, idString, listInput, listOf, moneyString, percentString, reason, sessionContract } from '@radcore/lib-common';
 import { exportContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
@@ -24,24 +22,21 @@ const rateRow = z.object({
 
 /** GET /gst/rates (gst:read): every rate row by HSN, then start date, a page at a time; `hsn` narrows to codes that
  * start with it. */
-export const listGstRates = defineContract({
-  method: 'GET', path: '/gst/rates', auth: 'session', perm: 'gst:read', tx: READ_TX,
+export const listGstRates = sessionContract('GET', '/gst/rates', 'gst:read', {
   input: listInput(z.object({ hsn: z.string().regex(/^[0-9]{1,8}$/, 'Digits only').optional() })),
   output: listOf(rateRow),
 });
 
 /** GET /gst/rates/in-force (gst:read): the rate an item with this HSN takes on this date (RC-115): the row in force with
  * the newest start, a longer code breaking a tie. no_gst_rate: no row covers it, which is never read as 0%. */
-export const getGstRateInForce = defineContract({
-  method: 'GET', path: '/gst/rates/in-force', auth: 'session', perm: 'gst:read', tx: READ_TX,
+export const getGstRateInForce = sessionContract('GET', '/gst/rates/in-force', 'gst:read', {
   input: z.object({ hsn: itemHsn(), on: dateString() }), output: rateRow, errors: ['no_gst_rate'],
 });
 
 /** PUT /gst/rates (gst:write): the rate for an HSN code from a date, with the notification it comes from. The same
  * code and date again corrects that row (audited, with the person's reason); a new date adds a row. `supplyKind`: taxable
  * above 0%, else nil-rated unless it says exempt or non-GST (rate_supply_kind when they don't agree). */
-export const setGstRate = defineContract({
-  method: 'PUT', path: '/gst/rates', auth: 'session', perm: 'gst:write', tx: WRITE_TX,
+export const setGstRate = sessionContract('PUT', '/gst/rates', 'gst:write', {
   input: z.object({
     hsn: rateHsn(), effectiveFrom: dateString(), rate: percentString(),
     source: z.string().trim().min(1, 'Name the notification this rate comes from').max(200),
@@ -62,16 +57,14 @@ const rcmRule = z.object({
 /** GET /gst/rcm-rules (gst:read): every reverse-charge rule, by prefix, supplier and start date. A line whose SAC (or a
  * notified good's HSN) starts with a rule's prefix, from a supplier it covers, on or after its date, owes the tax
  * itself; each rule says whether the CA has confirmed it. */
-export const listRcmRules = defineContract({
-  method: 'GET', path: '/gst/rcm-rules', auth: 'session', perm: 'gst:read', tx: READ_TX,
+export const listRcmRules = sessionContract('GET', '/gst/rcm-rules', 'gst:read', {
   input: z.object({}), output: z.object({ items: z.array(rcmRule) }),
 });
 
 /** PUT /gst/rcm-rules (gst:write): a rule for a code prefix and supplier from a date, with its source. The same prefix,
  * supplier and date again corrects that rule, or withdraws it from a day (audited, with the person's reason); a rule
  * is never deleted. */
-export const setRcmRule = defineContract({
-  method: 'PUT', path: '/gst/rcm-rules', auth: 'session', perm: 'gst:write', tx: WRITE_TX,
+export const setRcmRule = sessionContract('PUT', '/gst/rcm-rules', 'gst:write', {
   input: z.object({
     prefix: z.string().regex(/^[0-9]{2,8}$/, 'A SAC or HSN prefix is 2 to 8 digits'), supplier: z.enum(RCM_SUPPLIERS), effectiveFrom: dateString(),
     source: z.string().trim().min(1, 'Name the notification this rule comes from').max(200),
@@ -95,8 +88,8 @@ const noteDoc = gstDoc.extend({ buyerGstin: z.string().nullable(), invoiceNumber
 /** GET /reports/hsn-summary (reports:read; RAD-160, ADR-009 §13): the HSN summary over any dates, as GSTR-1's Table 12
  * sums a month: by part (B2B for a buyer with a GSTIN, else B2C), the HSN's first gst.hsn_digits digits, the unit and the
  * rate, net of credit notes, with the totals. From the posted invoices and notes; a note past section 34's limit isn't in it. */
-export const hsnSummaryContract = defineContract({
-  method: 'GET', path: '/reports/hsn-summary', auth: 'session', perm: 'reports:read', tx: snapshot,
+export const hsnSummaryContract = sessionContract('GET', '/reports/hsn-summary', 'reports:read', {
+  tx: snapshot,
   input: z.object({ from: dateString(), to: dateString() }),
   output: z.object({ from: dateString(), to: dateString(),
     rows: z.array(tax.extend({ part: z.enum(['b2b', 'b2c']), hsn: z.string(), uqc: z.string(), rate: z.string(), qty: z.string() })), totals: tax }),
@@ -105,8 +98,8 @@ export const hsnSummaryContract = defineContract({
 
 /** GET /gst/returns/gstr1 (gst:returns): GSTR-1 for a month (YYYY-MM), by ADR-010 §3's tables, from the month's posted
  * invoices and credit notes. A note past section 34's limit is in no table; a cancelled document is only in Table 13. */
-export const getGstr1 = defineContract({
-  method: 'GET', path: '/gst/returns/gstr1', auth: 'session', perm: 'gst:returns', tx: snapshot,
+export const getGstr1 = sessionContract('GET', '/gst/returns/gstr1', 'gst:returns', {
+  tx: snapshot,
   input: z.object({ month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/, 'A month is YYYY-MM') }),
   output: z.object({
     month: z.string(),
@@ -132,8 +125,8 @@ export const getGstr1 = defineContract({
 /** GET /gst/returns/gstr1/file (gst:returns): the month's GSTR-1 as GSTN's portal file (v5.0 "Save GSTR1 data" JSON),
  * to save as `fileName` and upload. Refused before any file is built when a GSTIN's check digit, a place of supply, a
  * unit (UQC) or Table 13's ranges are wrong (ADR-010 §10), every problem named in `issues`. */
-export const getGstr1File = defineContract({
-  method: 'GET', path: '/gst/returns/gstr1/file', auth: 'session', perm: 'gst:returns', tx: snapshot,
+export const getGstr1File = sessionContract('GET', '/gst/returns/gstr1/file', 'gst:returns', {
+  tx: snapshot,
   input: z.object({ month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/, 'A month is YYYY-MM') }),
   output: z.object({ fileName: z.string(), file: z.record(z.string(), z.unknown()) }),
   errors: ['gstin_check_digit', 'uqc_unknown', 'state_code', 'doc_ranges', 'company_profile_incomplete'],
@@ -145,8 +138,8 @@ const byHead = z.object({ igst: heads, cgst: heads, sgst: heads, cess: heads });
 
 /** GET /gst/returns/gstr3b (gst:returns): GSTR-3B for a month (YYYY-MM), by ADR-010 §6's boxes and CA-13's mapping, with
  * 6.1 worked out by §7's set-off. Built from the month's documents, never stored until it's filed. */
-export const getGstr3b = defineContract({
-  method: 'GET', path: '/gst/returns/gstr3b', auth: 'session', perm: 'gst:returns', tx: snapshot,
+export const getGstr3b = sessionContract('GET', '/gst/returns/gstr3b', 'gst:returns', {
+  tx: snapshot,
   input: z.object({ month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/, 'A month is YYYY-MM') }),
   output: z.object({
     month: z.string(),
@@ -161,8 +154,7 @@ export const getGstr3b = defineContract({
 /** GET /gst/returns/gstr3b/unpaid (gst:returns): bills and expenses whose input credit was claimed and that are still
  * unpaid 180 days on from the supplier's invoice date (Rule 37), as at `asAt` (ADR-010 §10): the CA's monthly Rule 37 check. A reversal of one is
  * a 4(B)(2) adjustment. */
-export const listUnpaidCredit = defineContract({
-  method: 'GET', path: '/gst/returns/gstr3b/unpaid', auth: 'session', perm: 'gst:returns', tx: READ_TX,
+export const listUnpaidCredit = sessionContract('GET', '/gst/returns/gstr3b/unpaid', 'gst:returns', {
   input: z.object({ asAt: dateString() }),
   output: z.object({ items: z.array(z.object({ documentTable: z.enum(['purchase_bills', 'expenses']), documentId: idString(), number: z.string().nullable(),
     businessDate: dateString(), invoiceDate: dateString(), partyId: idString(), partyName: z.string(), unpaid: signed(), credit: signed(), days: z.number().int() })) }),
