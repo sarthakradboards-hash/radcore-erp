@@ -90,6 +90,13 @@ describe.skipIf(!adminUrl)('the filed-month lock', { timeout: 60_000 }, () => {
     expect(await code(mark('gstr3b', '2025-04', '2099-01-01'))).toBe('date_in_future');
     // A month not ended yet, without reading the run date (RC-156): its last day is after any run's today.
     expect(await code(mark('gstr3b', '2099-01', '2099-02-01'))).toBe('month_not_ended');
+    // A month before the cut-over was filed from Vyapar: one system per month (auditor-2 on #561).
+    await su().query(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.settings (key, value) select 'accounts.cut_over_date', '"2025-05-01"' from p`);
+    expect(await code(mark('gstr3b', '2025-04', '2025-05-20'))).toBe('filing_before_cut_over');
+    expect(await code(mark('gstr1', '2025-04', '2025-05-11'))).toBe('filing_before_cut_over');
+    await su().query(`with p as (select set_config('app.principal', 'system:test', true))
+      delete from radcore.settings s using p where s.key = 'accounts.cut_over_date'`);
     expect(await code(mark('gstr3b', '2025-04', '2025-05-20'))).toBe('ok');
     expect(await code(mark('gstr3b', '2025-04', '2025-05-20'))).toBe('already_filed');
 
