@@ -54,7 +54,7 @@ export { describeError, type ErrorDescription } from './log/safe-error.ts';
 export { routeOf, scrubText } from './log/scrub.ts';
 export { createSecrets, expiringBefore, SecretPlaceMismatch, type SecretPlace, type Secrets } from './secrets.ts';
 export { declaredSeriesKeys, defineSeries, holdSeries, nextNumber, seriesOrder, type Series } from './numbering.ts';
-export { changeSeriesPrefix, changeSetting, createSettingsScreens, listSeriesOf, listSettingsOf } from './settings-admin.ts';
+export { changeSeriesNext, changeSeriesPrefix, changeSetting, createSettingsScreens, listSeriesOf, listSettingsOf } from './settings-admin.ts';
 export { declaredSettingKeys, defineSetting, type SettingDef, type SettingInput } from './define-setting.ts';
 export { settingRow, Settings, type SettingRow } from './settings.ts';
 export { saveSetting } from './settings-store.ts';
