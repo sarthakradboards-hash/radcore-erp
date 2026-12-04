@@ -6,17 +6,11 @@ import {
 import { z } from 'zod';
 
 /**
- * One kind of approval's three routes (maker-checker, RAD-38, ADR-001 §8b, RC-037), under one static permission: a
- * module's contract.ts declares `approvalContracts('purchase-order', 'purchasing:approve')`, and its route file spreads
- * `...defineApproval(contracts, spec)`.
- * - listPending: the oldest pending requests within the approver's scope.
- * - `requestedBy` and `decidedBy` are principals with the person's name (principalOut), not stored keys.
- * - getApproval: one request with the record's version as it is now. `versionHash` is what was requested,
- *   `currentHash` what the record hashes to now, and `changed` says they differ (then it can only be rejected).
- * - decide: approve the version the screen showed (`versionHash`), or reject with a reason. Refused with
- *   `own_request`, `approver_too_new`, `version_changed` or `not_pending`, and whatever the module's `approved()` may
- *   refuse, named in `approvedErrors` (a payment's posting: `period_locked`, for one), so it's a 422, never a 500, and
- *   what the database refuses then, mapped by `dbErrors`.
+ * One kind of approval's three routes (RAD-38, RC-037) under one permission: a module declares
+ * `approvalContracts('purchase-order', 'purchasing:approve')` and its route file spreads `...defineApproval(contracts, spec)`.
+ * getApproval's `changed` says the record no longer hashes to the requested `versionHash`: then it can only be rejected.
+ * decide approves the version the screen showed, or rejects with a reason. `approvedErrors` names what the module's
+ * `approved()` may refuse (`period_locked`, say), so it's a 422, never a 500; `dbErrors` maps the database's refusals.
  */
 export const approvalContracts = <K extends string>(kind: K, perm: `${string}:${string}`, approvedErrors: readonly string[] = [],
   dbErrors: Readonly<Record<string, Readonly<{ code: string; message: string }>>> = {}) => {

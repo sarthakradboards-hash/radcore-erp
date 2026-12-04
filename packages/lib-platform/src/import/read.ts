@@ -32,6 +32,7 @@ export class ImportFileError extends Error {
 export type Table = { header: string[]; rows: string[][]; lines?: readonly number[] };
 
 const MB = (n: number) => `${Math.round(n / 1024 / 1024)} MB`;
+const TOO_LARGE = `The file is larger than ${MB(IMPORT_LIMITS.maxBytes)}. Split it and import each part.`;
 
 // chardet's names to the WHATWG labels TextDecoder takes (Node's full ICU). Anything else is refused, not guessed.
 const ENCODINGS: Record<string, string> = {
@@ -218,9 +219,7 @@ export async function collectUpload(source: AsyncIterable<Uint8Array>): Promise<
   let size = 0;
   for await (const chunk of source) {
     size += chunk.length;
-    if (size > IMPORT_LIMITS.maxBytes) {
-      throw new ImportFileError(`The file is larger than ${MB(IMPORT_LIMITS.maxBytes)}. Split it and import each part.`);
-    }
+    if (size > IMPORT_LIMITS.maxBytes) throw new ImportFileError(TOO_LARGE);
     chunks.push(chunk);
   }
   return Buffer.concat(chunks, size);
@@ -229,9 +228,7 @@ export async function collectUpload(source: AsyncIterable<Uint8Array>): Promise<
 /** Reads an uploaded CSV or .xlsx file, chosen by its first bytes, never by its name. In this thread: callers use
  * isolate.ts's readTable, which runs this in a worker. */
 export async function parseTable(bytes: Uint8Array): Promise<Table> {
-  if (bytes.length > IMPORT_LIMITS.maxBytes) {
-    throw new ImportFileError(`The file is larger than ${MB(IMPORT_LIMITS.maxBytes)}. Split it and import each part.`);
-  }
+  if (bytes.length > IMPORT_LIMITS.maxBytes) throw new ImportFileError(TOO_LARGE);
   const zip = bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
   return zip ? readExcel(bytes) : readCsv(bytes);
 }
