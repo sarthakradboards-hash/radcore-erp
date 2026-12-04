@@ -74,19 +74,24 @@ async function seed(app: pg.Pool, owner: pg.Pool, password: string): Promise<See
       c.release();
     }
   };
-  // Every run (each test-copy redeploy) clears the sample people's authenticators, so they enrol afresh at next sign-in.
-  await asOwner(`with u as (select id from radcore.users where email like $1),
+  const dev = `dev@${SAMPLE_DOMAIN}`;
+  // Every run (each test-copy redeploy) clears the sample people's authenticators, so they enrol afresh at next sign-in;
+  // dev@ keeps its own (Sarthak, 4 Dec).
+  await asOwner(`with u as (select id from radcore.users where email like $1 and email <> $2),
     f as (delete from radcore.second_factors where user_id in (select id from u)),
     r as (delete from radcore.recovery_codes where user_id in (select id from u))
-    delete from radcore.pending_sign_ins where user_id in (select id from u)`, [`%@${SAMPLE_DOMAIN}`]);
+    delete from radcore.pending_sign_ins where user_id in (select id from u)`, [`%@${SAMPLE_DOMAIN}`, dev]);
+  const marked = (await asOwner('select 1 from radcore.settings where key = $1', [SAMPLE_MARKER])).length > 0;
+  if (!marked) {
+    // Never over a database with business in it: sample data goes only into an empty copy.
+    const [{ n } = { n: 0 }] = await asOwner<{ n: number }>('select (select count(*) from radcore.parties where system_key is null) + (select count(*) from radcore.journal_entries) n');
+    if (Number(n) > 0) throw new Error('This database already holds parties or journal entries: sample data goes only into an empty test copy');
+  }
   const hash = await (await createPasswords()).hash(password);
   // Sarthak's own sign-in (4 Dec): every key, as the owner role, so second factor too; added once, never reset.
   await asOwner(`insert into radcore.users (email, display_name, password_hash, password_set_at, status, role)
-    values ($1, 'Dev', $2, now(), 'active', 'owner') on conflict (email_key) do nothing`, [`dev@${SAMPLE_DOMAIN}`, hash]);
-  if ((await asOwner('select 1 from radcore.settings where key = $1', [SAMPLE_MARKER])).length > 0) return 'already';
-  // Never over a database with business in it: sample data goes only into an empty copy.
-  const [{ n } = { n: 0 }] = await asOwner<{ n: number }>('select (select count(*) from radcore.parties where system_key is null) + (select count(*) from radcore.journal_entries) n');
-  if (Number(n) > 0) throw new Error('This database already holds parties or journal entries: sample data goes only into an empty test copy');
+    values ($1, 'Dev', $2, now(), 'active', 'owner') on conflict (email_key) do nothing`, [dev, hash]);
+  if (marked) return 'already';
 
   // One sample person per built-in role, all with the one password; second-factor roles enrol at their first sign-in.
   // The people are the only rows committed before the first service transaction, whose parties the guard above

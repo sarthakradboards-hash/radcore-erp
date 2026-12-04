@@ -44,14 +44,18 @@ describe.skipIf(!adminUrl)('the sample data', { timeout: 180_000 }, () => {
       await count('select count(*) n from radcore.payments'),
       await count(`select count(*) n from radcore.settings where key = '${SAMPLE_MARKER}'`),
     ]).toEqual([3, 2, 2, 4, 1]);
-    // An authenticator enrolled since: the next run (a redeploy) clears it, though it seeds nothing.
+    // Authenticators enrolled since: the next run (a redeploy) clears the sample people's, though it seeds nothing;
+    // dev@'s and a non-sample person's stay.
     await own.su?.query(`begin; select set_config('app.principal', 'test', true);
+      insert into radcore.users (email, display_name, password_hash, password_set_at, status, role)
+        select 'someone@example.test', 'Someone', password_hash, now(), 'active', 'owner' from radcore.users where email = 'owner@${SAMPLE_DOMAIN}';
       insert into radcore.second_factors (user_id, secret, secret_key_id, confirmed_at)
-        select id, 'x', 'k', now() from radcore.users where email = 'owner@${SAMPLE_DOMAIN}'; commit`);
-    const factors = "select count(*) n from radcore.second_factors f join radcore.users u on u.id = f.user_id where u.email like '%@sample.radcore.test'";
-    expect(await count(factors)).toBe(1);
+        select id, 'x', 'k', now() from radcore.users where email in ('owner@${SAMPLE_DOMAIN}', 'dev@${SAMPLE_DOMAIN}', 'someone@example.test'); commit`);
+    const factors = "select coalesce(string_agg(u.email, ',' order by u.email), '') e from radcore.second_factors f join radcore.users u on u.id = f.user_id";
+    const enrolled = async () => (await own.su?.query<{ e: string }>(factors))?.rows[0]?.e;
+    expect(await enrolled()).toBe(`dev@${SAMPLE_DOMAIN},owner@${SAMPLE_DOMAIN},someone@example.test`);
     expect(await seedSampleData(urls)).toBe('already');
-    expect(await count(factors)).toBe(0);
+    expect(await enrolled()).toBe(`dev@${SAMPLE_DOMAIN},someone@example.test`);
     expect(await count(`select count(*) n from radcore.users where email = 'dev@${SAMPLE_DOMAIN}' and role = 'owner' and status = 'active'`)).toBe(1);
   });
 });
