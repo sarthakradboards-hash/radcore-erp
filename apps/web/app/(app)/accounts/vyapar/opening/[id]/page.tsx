@@ -3,8 +3,10 @@
 // reports:read, and, while it waits, its approval under migration:approve by someone other than its maker. Values are
 // costs: masked without cost:read, and then Approve isn't offered (the server refuses cost_hidden). Its lines can't
 // change after the import, so what's shown is what's approved. Approving posts it; rejecting, with a reason, ends it.
-import { asWritten, formatDate, formatMoment } from '@radcore/lib-common';
-import { getOpeningBalance, listOpeningBalanceLines, listOpeningBalances, openingBalancesApproval } from '@radcore/lib-stock/contract';
+import { asWritten, dec, formatDate, formatMoment, formatMoney } from '@radcore/lib-common';
+import {
+  getOpeningBalance, listOpeningBalanceAccounts, listOpeningBalanceLines, listOpeningBalances, openingBalancesApproval,
+} from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -16,10 +18,11 @@ import { useApiList, useApiMutation, useApiQuery } from '../../../../../../lib/a
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../../admin/shared.tsx';
 import { Value } from '../../../../stock/shared.tsx';
-import { DECIDE_MESSAGES, mayApprove, openingKind, openingStatus, unitsText } from '../opening-values.ts';
+import { DECIDE_MESSAGES, equityText, mayApprove, openingKind, openingStatus, unitsText } from '../opening-values.ts';
 
 const { listPending, getApproval, decide } = openingBalancesApproval;
 type Line = z.output<typeof listOpeningBalanceLines.output>['items'][number];
+type Account = z.output<typeof listOpeningBalanceAccounts.output>['items'][number];
 
 const columns: Column<Line>[] = [
   { id: 'line', header: t('books.opening.line.n'), numeric: true, cell: (l) => String(l.lineNo) },
@@ -30,9 +33,18 @@ const columns: Column<Line>[] = [
   { id: 'units', header: t('books.opening.line.units'), cell: (l) => unitsText(l.units) },
 ];
 
-/** The decision on the waiting request for this document: found among the pending ones (one per kind at most). */
-function Decide({ recordId, linesRead, onGone }: { recordId: string; linesRead: boolean; onGone: () => void }) {
-  const seesCosts = useMe().permissions.includes('cost:read');
+const accountColumns: Column<Account>[] = [
+  { id: 'line', header: t('books.opening.line.n'), numeric: true, cell: (l) => String(l.lineNo) },
+  { id: 'account', header: t('books.opening.account'), cell: (l) => (l.code === null ? l.name : t('books.opening.line.named', { code: l.code, name: l.name })) },
+  { id: 'debit', header: t('books.opening.debit'), numeric: true, cell: (l) => (dec(l.debit).isZero() ? '' : formatMoney(l.debit)) },
+  { id: 'credit', header: t('books.opening.credit'), numeric: true, cell: (l) => (dec(l.credit).isZero() ? '' : formatMoney(l.credit)) },
+];
+
+/** The decision on the waiting request for this document: found among the pending ones (one per kind at most). Stock's
+ * values are costs, so approving it needs cost:read; account balances hold none. */
+function Decide({ recordId, linesRead, needsCosts, onGone }: { recordId: string; linesRead: boolean; needsCosts: boolean; onGone: () => void }) {
+  const hasCosts = useMe().permissions.includes('cost:read');
+  const seesCosts = !needsCosts || hasCosts;
   const pending = useApiList(listPending, { filter: {} });
   const found = pending.items.find((r) => r.recordId === recordId);
   const q = useApiQuery(getApproval, { id: found?.id ?? '' }, { enabled: found !== undefined });
@@ -94,7 +106,10 @@ export default function OpeningBalancePage() {
   const { permissions } = useMe();
   const mayRead = permissions.includes('reports:read');
   const q = useApiQuery(getOpeningBalance, { id }, { enabled: mayRead });
-  const lines = useApiList(listOpeningBalanceLines, { id, filter: {} }, { enabled: mayRead });
+  const kind = q.data?.kind;
+  const lines = useApiList(listOpeningBalanceLines, { id, filter: {} }, { enabled: mayRead && kind === 'stock' });
+  const accounts = useApiList(listOpeningBalanceAccounts, { id, filter: {} }, { enabled: mayRead && kind === 'balances' });
+  const shown = kind === 'balances' ? accounts : lines;
   const heading = useRef<HTMLHeadingElement>(null);
   const [toHeading] = useState(() => () => { setTimeout(() => heading.current?.focus(), 0); });
   const headingId = useId();
@@ -130,7 +145,13 @@ export default function OpeningBalancePage() {
         <dt>{t('books.opening.col.status')}</dt><dd>{openingStatus(d.status)}</dd>
         <dt>{t('books.opening.col.date')}</dt><dd>{formatDate(d.businessDate)}</dd>
         <dt>{t('books.opening.col.lines')}</dt><dd>{d.lines}</dd>
-        <dt>{t('books.opening.col.value')}</dt><dd><Value x={d.totals.value} /></dd>
+        {d.kind === 'stock' ? <><dt>{t('books.opening.col.value')}</dt><dd><Value x={d.totals.value} /></dd></> : (
+          <>
+            <dt>{t('books.opening.debits')}</dt><dd>{d.totals.debit === null ? '' : formatMoney(d.totals.debit)}</dd>
+            <dt>{t('books.opening.credits')}</dt><dd>{d.totals.credit === null ? '' : formatMoney(d.totals.credit)}</dd>
+            <dt>{t('books.opening.equity')}</dt><dd>{equityText(d.totals.equity)}</dd>
+          </>
+        )}
         <dt>{t('books.opening.col.committed')}</dt><dd>{t('books.opening.by', { who: who(d.committedBy), when: formatMoment(d.committedAt) })}</dd>
         {d.decidedBy === null || d.decidedAt === null ? null : (
           <><dt>{t('books.opening.decided')}</dt><dd>{t('books.opening.by', { who: who(d.decidedBy), when: formatMoment(d.decidedAt) })}</dd></>
@@ -138,8 +159,10 @@ export default function OpeningBalancePage() {
         {d.reason === null ? null : <><dt>{t('books.opening.reason')}</dt><dd>{d.reason}</dd></>}
       </dl>
       {d.status !== 'draft' ? null : !permissions.includes('migration:approve') ? <p>{t('books.opening.approval.waiting')}</p>
-        : <Decide recordId={d.id} linesRead={!lines.isPending && lines.error === null} onGone={toHeading} />}
-      <DataTable caption={t('books.opening.lines')} columns={columns} rowKey={(l) => String(l.lineNo)} list={lines} empty={t('books.opening.lines.empty')} />
+        : <Decide recordId={d.id} linesRead={!shown.isPending && shown.error === null} needsCosts={d.kind === 'stock'} onGone={toHeading} />}
+      {d.kind === 'balances'
+        ? <DataTable caption={t('books.opening.lines')} columns={accountColumns} rowKey={(l) => String(l.lineNo)} list={accounts} empty={t('books.opening.lines.empty')} />
+        : <DataTable caption={t('books.opening.lines')} columns={columns} rowKey={(l) => String(l.lineNo)} list={lines} empty={t('books.opening.lines.empty')} />}
     </>
   );
 }

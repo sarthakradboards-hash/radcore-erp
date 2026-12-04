@@ -3,10 +3,14 @@
 // step's section lands with its API: the parties (RAD-162's #529), the items (#544), then the opening stock (#553).
 import { vyaparPartiesContract } from '@radcore/lib-accounts/contract';
 import { vyaparItemsContract } from '@radcore/lib-sales/contract';
+import { listOpeningBalances } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
+import { formatDate } from '@radcore/lib-common';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ImportStep } from './import-step.tsx';
+import { OpeningBalancesStep } from './opening-balances-step.tsx';
 import { OpeningStockStep } from './opening-stock-step.tsx';
 
 /** The parties sheet's headings, as lib-accounts' row schema names them. They're the file's own words, so not translated. */
@@ -18,11 +22,22 @@ const ITEM_COLUMNS = ['SKU', 'Name', 'Category', 'HSN', 'GST Rate', 'Unit', 'Bar
 export default function VyaparPage() {
   const { permissions } = useMe();
   const mayRun = permissions.includes('migration:write') && permissions.includes('import_files:write');
+  const mayRead = permissions.includes('reports:read');
+  // The cut-over date and the day the import closed come with the opening documents' list; the screens can't read
+  // settings. Unread (no reports:read, or it failed), the steps still draw and the server refuses what's closed.
+  const info = useApiQuery(listOpeningBalances, { filter: {}, limit: 1 }, { enabled: mayRead && mayRun });
+  const closedOn = info.data?.closedOn ?? null;
+  const cutOver = info.data?.cutOverDate;
   return (
     <>
       <h1>{t('books.vyapar.title')}</h1>
       <p>{t('books.vyapar.intro')}</p>
-      {!mayRun ? <p>{t('books.vyapar.none')}</p> : (
+      {!mayRun ? <p>{t('books.vyapar.none')}</p> : mayRead && info.isPending ? <p>{t('loading')}</p> : closedOn !== null ? (
+        <>
+          <p role="status">{t('books.vyapar.closed', { date: formatDate(closedOn) })}</p>
+          <p><Link href="/accounts/vyapar/opening">{t('books.vyapar.stock.see')}</Link></p>
+        </>
+      ) : (
         <>
           <ImportStep step={vyaparPartiesContract} title={t('books.vyapar.parties.title')} fileLabel={t('books.vyapar.parties.file')}
             checkLabel={t('books.vyapar.parties.check')}
@@ -47,7 +62,8 @@ export default function VyaparPage() {
             <p>{t('books.vyapar.items.cost')}{permissions.includes('cost:read') ? null : ` ${t('books.vyapar.items.noCost')}`}</p>
             <p>{t('books.vyapar.items.prices')}</p>
           </ImportStep>
-          <OpeningStockStep mayRead={permissions.includes('reports:read')} />
+          <OpeningStockStep mayRead={mayRead} cutOver={cutOver} />
+          <OpeningBalancesStep mayRead={mayRead} cutOver={cutOver} />
         </>
       )}
     </>

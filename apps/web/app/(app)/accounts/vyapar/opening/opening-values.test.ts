@@ -1,6 +1,6 @@
 import { openingBalancesApproval } from '@radcore/lib-stock/contract';
 import { expect, it } from 'vitest';
-import { DECIDE_MESSAGES, mayApprove, openingStatus, unitsText } from './opening-values.ts';
+import { DECIDE_MESSAGES, equityText, mayApprove, openingStatus, unitsText } from './opening-values.ts';
 
 it('words every refusal a decision declares, bar the one whose own words name the line', () => {
   const unworded = (openingBalancesApproval.decide.errors ?? []).filter((code) => DECIDE_MESSAGES[code] === undefined);
@@ -18,4 +18,11 @@ it('offers Approve only for a current, pending request whose lines and values ar
 it('calls a draft waiting, and shows each unit’s chassis beside its serial', () => {
   expect(openingStatus('draft')).toBe('Waiting for approval');
   expect(unitsText([{ serialNo: 'S1', chassisNo: 'C1' }, { serialNo: 'S2', chassisNo: null }])).toBe('S1 (chassis C1); S2');
+});
+
+it('says which side Opening Balance Equity takes, and nothing for a document that has no such total', () => {
+  expect(equityText('1250.50')).toBe('₹1,250.50 credit');
+  expect(equityText('-90.00')).toBe('₹90.00 debit');
+  expect(equityText('0.00')).toBe('Nothing: the accounts balance');
+  expect(equityText(null)).toBe('');
 });
