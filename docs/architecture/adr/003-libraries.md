@@ -110,6 +110,7 @@ exceptions in §5. All were checked on npm on 6 Nov 2026, and OSV showed no advi
 |---|---|---|---|---|
 | Lint | eslint | 9.39.5 | MIT | no linter. ESLint 10 waits: eslint-plugin-react, pulled in by eslint-config-next, supports `^9.7` |
 | TypeScript lint | typescript-eslint | 8.72.0 | MIT | none |
+| The api's bundle for the Vercel test copy only (RAD-175, ADR-004 §7; apps/api/scripts/bundle.ts). It was already in the lockfile under drizzle-kit and vitest; production runs the sources unbundled | esbuild | 0.28.2 | MIT | none |
 | Next and React lint rules (includes `react/no-danger`) | eslint-config-next | **16.4.5** (Next's release set, §5) | MIT | none |
 | Drizzle lint rules | eslint-plugin-drizzle | 0.2.3 | Apache-2.0 | none. Its stable is from 2023, but it is published from the Drizzle monorepo alongside 1.0 (§4) |
 | Import boundaries | dependency-cruiser | 18.7.0 | MIT | none (ADR-001 D1 to D9) |
@@ -214,6 +215,13 @@ A dependency is added in the PR that first needs it. **That PR also adds its row
   - The exception covers the packages Vercel published as that release: `next`, `eslint-config-next`,
     `@next/env`, `@next/eslint-plugin-next` and the `@next/swc-*` binaries.
   - `eslint-config-next` must match `next`'s version.
+- **`cross-spawn` 7.1.2** (29 Nov 2026) is taken at once (RAD-175). It fixes GHSA-ghv9-86vm-4v8m, a critical
+  command injection on Windows when spawning batch files, in every 7.0.x. Our 7.0.6 is dev tooling only (eslint,
+  and Stryker through execa), but the team's machines run Windows.
+  - The exception is that exact version alone. Its dependencies and MIT licence are 7.0.6's, so no other package
+    rides in on it.
+  - It lapses when C9 passes it anyway, on 13 Dec 2026. The next change to this section drops it here and from
+    `AGE_EXCEPTIONS`.
 
 **A known advisory C5 lets through (not an exception):**
 - `esbuild` 0.18.20, pulled in by drizzle-kit through `@esbuild-kit/core-utils`, is in the range of

@@ -1,11 +1,12 @@
 // The runtime entry: starts and stops the api and worker processes. Only apps/api and apps/worker import it (L7).
 // RAD-28: settings are checked before anything starts (RC-081), a stray error or a lost database connection doesn't
 // end the process (RC-078), and a stop signal lets work in flight finish before exit (RC-079).
+import { randomUUID } from 'node:crypto';
 import { createAlerter, type Alerter } from './alerts.ts';
 import type { Database } from '@radcore/db/schema';
 import { ConfigError, loadConfig, type Config, type ProcessName } from './config.ts';
-import { createJobQueue as createPgBoss, createPool, type JobQueue, type Pool } from './db/client.ts';
-import { runInTransaction } from './db/transaction.ts';
+import { createDatabase, createJobQueue as createPgBoss, createPool, type JobQueue, type Pool } from './db/client.ts';
+import { runInTransaction, SAMPLE_DATA_MARKER } from './db/transaction.ts';
 import type { FileStore } from './files/store.ts';
 import { JobRefused, type JobDefinition, type JobEnvelope, type LoadPrincipal, type OpenJob, type QueueSettings } from './jobs.ts';
 import type { Logger } from './log.ts';
@@ -23,7 +24,7 @@ export { authenticateSession } from './auth/sessions.ts';
 export { mailerFor } from './mail.ts';
 export { createDatabase, createHealthCheck } from './db/client.ts';
 export { startFileStore } from './files/store.ts';
-export { runInTransaction } from './db/transaction.ts';
+export { runInTransaction, SAMPLE_DATA_MARKER } from './db/transaction.ts';
 export { relayOutbox } from './outbox.ts';
 
 /**
@@ -33,6 +34,7 @@ export { relayOutbox } from './outbox.ts';
 export type AppJobQueue = Omit<JobQueue, 'send' | 'sendAfter' | 'sendThrottled' | 'sendDebounced' | 'insert' | 'publish'>;
 export const createJobQueue = (database: Config['database'], log: Logger): AppJobQueue => createPgBoss(database, log);
 export type { Logger } from './log.ts';
+export type { Pool };
 
 // A process that names no loader can run no job for a person: it fails closed. The worker passes loadPrincipal (RAD-35).
 const refuseEveryone: LoadPrincipal = async () => null;
@@ -182,4 +184,44 @@ export async function startProcess(name: ProcessName, start: Start,
     return;
   }
   log.info(`${name}: started (APP_ENV ${config.appEnv})`);
+}
+
+/**
+ * startProcess for a serverless function, the Vercel test copy's (RAD-175, ADR-004 §7): check the settings, open the
+ * pool, and run `start` once, but only for APP_ENV review over a database carrying the sample-data marker. Anything
+ * else is refused, logged and thrown, so the function never serves. No signals: the platform freezes and ends it.
+ */
+export async function startFunction<T>(name: ProcessName, env: Record<string, string | undefined>,
+  start: (deps: { config: Config; pool: Pool; log: Logger }) => Promise<T>): Promise<T> {
+  const log = createLog({ level: LOG_LEVELS.find((l) => l === env['LOG_LEVEL']) ?? 'info', service: name });
+  let pool: Pool | undefined;
+  try {
+    const config = loadConfig(env, name);
+    if (config.appEnv !== 'review') throw new Error(`a ${name} function runs only on the test copy (APP_ENV review), not ${config.appEnv}`);
+    pool = createPool(config.database, log);
+    const marked = await runInTransaction(createDatabase(pool), { readOnly: true, isolation: 'read committed' },
+      { kind: 'system', name: `${name}-start`, permissions: [] }, randomUUID(), async (ctx) => ctx.settings.get(SAMPLE_DATA_MARKER) !== null);
+    if (!marked) throw new Error('the database has no sample-data marker: the test copy runs over sample data only (ADR-004 §7)');
+    const started = await start({ config, pool, log });
+    log.info(`${name}: started as a function (APP_ENV ${config.appEnv})`);
+    return started;
+  } catch (err) {
+    log.error(`${name}: the function did not start`, err);
+    // A failed start may be tried again (startOnDemand), so its pool mustn't keep a pooler connection open.
+    await pool?.end().catch(() => undefined);
+    throw err;
+  }
+}
+
+/**
+ * A function's start, run on its first request and shared by the requests that wait on it. A failed start (the
+ * pooler timing out a cold connection) is tried again on the next request, so one slow connect doesn't leave the
+ * instance answering 500 until the platform ends it.
+ */
+export function startOnDemand<T>(start: () => Promise<T>): () => Promise<T> {
+  let started: Promise<T> | undefined;
+  return () => (started ??= start().catch((err: unknown) => {
+    started = undefined;
+    throw err;
+  }));
 }

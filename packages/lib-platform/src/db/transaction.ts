@@ -3,10 +3,17 @@
 import { jobsOutbox, platformTx, settings as settingsTable } from '@radcore/db/platform';
 import { openTransaction, type Database, type TxSpec } from '@radcore/db/schema';
 import { sightOf } from '@radcore/lib-common';
+import { z } from 'zod';
 import { principalId, type Ctx, type Files, type Jobs, type Owned, type Principal } from '../ctx.ts';
 import { AppError } from '../errors.ts';
 import { mayUse } from '../scope.ts';
-import { Settings } from '../settings.ts';
+import { Settings, type StoredSetting } from '../settings.ts';
+
+/** The row the test copy's seed writes last (tools/sample-data.ts): this database holds sample data only (ADR-004 §7). */
+export const SAMPLE_DATA_MARKER: StoredSetting<unknown> = { key: 'platform.sample_data', schema: z.unknown(), fallback: null };
+// The test copy runs no worker (ADR-004 §7), so a queued job would never run: refused at the send, with the reason.
+const NO_WORKER = 'This runs in the background, and the test copy has no background worker: imports, exports, file uploads, bank '
+  + 'statements and emails work on the full system only';
 
 /**
  * Runs `fn` with a Ctx in one transaction of the contract's kind, as `principal`. The settings are read once, first,
@@ -26,6 +33,7 @@ export function runInTransaction<R>(db: Database, spec: TxSpec, principal: Princ
     // The outbox row is written with the request's own transaction: it commits or rolls back with the save.
     const jobs: Jobs = Object.freeze({
       send: async (job, input) => {
+        if (rows.some((r) => r.key === SAMPLE_DATA_MARKER.key)) throw new AppError('needs_worker', NO_WORKER);
         await platformTx({ tx }).insert(jobsOutbox).values({ name: job.name, data: job.input.parse(input),
           principal: principalId(principal), requestId });
       },

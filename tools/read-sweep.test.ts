@@ -30,7 +30,7 @@ import {
 } from '@radcore/lib-sales';
 import {
   addAdjustment, addCategory, addChallan, addCount, addItem, addItemPicture, addPlace, addReceipt as addJobWorkReceipt, addTransfer, askAdjustmentApproval,
-  askCountApproval, cancelTransferNow, getChallanById, openingApprovalSpec, vyaparOpeningStock,
+  askCountApproval, cancelTransferNow, getChallanById, openingApprovalSpec, vyaparOpeningBalances, vyaparOpeningStock,
 } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
@@ -515,8 +515,15 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       add(['GET /imports/stock/vyapar-opening-stock/:id'], stocked.id);
       // An opening document with no lines yet, asked to be approved.
       const { rows: [opening] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
-        insert into radcore.opening_balances (kind, business_date) select 'balances', '2026-11-30' from p returning id`);
-      add(['GET /opening-balances/:id', 'GET /opening-balances/:id/lines'], opening?.id ?? '');
+        insert into radcore.opening_balances (kind, business_date) select 'stock', '2026-11-30' from p returning id`);
+      add(['GET /opening-balances/:id', 'GET /opening-balances/:id/lines', 'GET /opening-balances/:id/accounts'], opening?.id ?? '');
+      // The account balances step waits for a committed opening stock run (a stand-in) and a cut-over date, as above.
+      await su.query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.import_runs (step, file_id, commit,
+        status, sha256, rows) select 'stock.vyapar-opening-stock', $1, true, 'committed', repeat('0', 64), 0 from p`, [file?.id ?? '']);
+      const [startBalances] = defineImport(vyaparOpeningBalances);
+      const balanced = await run(async (ctx) => startBalances?.service({ ...ctx, settings: cutOver }, { fileId: file?.id ?? '', commit: false },
+        { before: undefined }) as Promise<{ id: string }>);
+      add(['GET /imports/accounts/vyapar-opening-balances/:id'], balanced.id);
       add(['GET /approvals/opening-balances/:id'], (await run((ctx) => requestApproval(ctx, openingApprovalSpec, opening?.id ?? ''))).id);
     });
     return ids;

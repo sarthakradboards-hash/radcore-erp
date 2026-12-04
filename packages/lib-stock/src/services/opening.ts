@@ -8,8 +8,8 @@
 import {
   after, items, locations, openingBalanceLines, openingBalances, stockTx, units, unitsOfMeasure,
 } from '@radcore/db/stock';
-import { addDays, dec, quantityString, roundMoney, roundRate, skuString, type Money } from '@radcore/lib-common';
-import { CUT_OVER_DATE, holdPeriod, JOURNAL_SERIES, lockPeriod, OPENING_SERIES, postEntry, type JournalLine } from '@radcore/lib-accounts';
+import { dec, quantityString, roundMoney, roundRate, skuString, type Money } from '@radcore/lib-common';
+import { CUT_OVER_DATE, OPENING_CLOSED_ON, holdPeriod, JOURNAL_SERIES, lockPeriod, OPENING_SERIES, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import {
   amountCell, AppError, decodeCursor, encodeCursor, holdSeries, importOf, isoMoment, momentKey, nextNumber, principalId, principalsOf,
   requestApproval, uncommitImport, versionHash, type ApprovalSpec, type Ctx, type ImportRow, type RowError,
@@ -17,15 +17,18 @@ import {
 import { and, asc, count, desc, eq, gt, inArray, sum } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getOpeningBalance, listOpeningBalanceLines, listOpeningBalances } from '../contract/opening.ts';
-import { vyaparOpeningStockContract } from '../contract/opening.ts';
+import { vyaparOpeningBalancesContract, vyaparOpeningStockContract } from '../contract/opening.ts';
 import { holdStock, postStock } from '../engine/stock.ts';
 import { chassisKey, serialKey } from '../engine/units.ts';
 import { quantityFits } from '../rules/quantity.ts';
+import { balanceLines, balanceTotals, BalancesRow, checkBalances, postBalances, writeBalances } from './opening-balances.ts';
+import { openingDate, openingGate } from './opening-gate.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
-const STEP = vyaparOpeningStockContract.step;
+// Each kind's import step, whose commit a rejection undoes.
+const STEP = { stock: vyaparOpeningStockContract.step, balances: vyaparOpeningBalancesContract.step } as const;
 
 // A list of serial or chassis numbers in one cell, ";" between them: printable ASCII, as the units table keeps them.
 const numbers = (max: number) => z.string().transform((v) => v.split(';').map((s) => s.trim()).filter((s) => s !== ''))
@@ -38,27 +41,12 @@ const Row = z.object({
   'Quantity': z.string().trim().regex(/^[0-9]+(\.[0-9]{1,3})?$/, 'Write the quantity, such as 4 or 2.5'),
   // The agreed value of the whole line, in rupees and paise.
   'Value': amountCell().refine((v) => !v.startsWith('-'), 'A value isn’t below nothing')
-    .refine((v) => /^[0-9]+(\.[0-9]{1,2})?$/.test(v), 'Write the value to the paise, such as 52000.50'),
+    .refine((v) => /^-?[0-9]+(\.[0-9]{1,2})?$/.test(v), 'Write the value to the paise, such as 52000.50'),
   'Serials': numbers(60),
   'Chassis': numbers(40),
 });
 type StockRow = z.output<typeof Row>;
 
-/** The day before the cut-over, which every opening entry is dated; the step's gate makes sure there is one. */
-function openingDate(ctx: Ctx): string {
-  const cutOver = ctx.settings.get(CUT_OVER_DATE);
-  if (cutOver === null) throw new AppError('cut_over_not_set', 'Set the cut-over date in Settings first: opening balances are dated the day before it');
-  return addDays(cutOver, -1);
-}
-
-/** The step's gate, for a dry run and a commit alike: a cut-over date, and no opening stock waiting or posted. */
-async function open(ctx: Ctx): Promise<void> {
-  openingDate(ctx);
-  const [found] = await stockTx(ctx).select({ status: openingBalances.status }).from(openingBalances)
-    .where(and(eq(openingBalances.kind, 'stock'), inArray(openingBalances.status, ['draft', 'posted']))).limit(1);
-  if (found?.status === 'draft') throw new AppError('opening_pending', 'The opening stock imported before is waiting for approval: approve or reject it first');
-  if (found?.status === 'posted') throw new AppError('opening_posted', 'The opening stock is already approved and posted');
-}
 
 type Item = { id: string; serialised: boolean; hasChassis: boolean; active: boolean; decimals: number };
 type Place = { id: string; active: boolean };
@@ -161,7 +149,13 @@ async function write(ctx: Ctx, rows: readonly ImportRow<StockRow>[]): Promise<vo
 }
 
 /** The opening stock step, after the items, for the API's routes and the worker's import job. */
-export const vyaparOpeningStock = importOf(vyaparOpeningStockContract, Row, { check, write, open, after: 'sales.vyapar-items' });
+export const vyaparOpeningStock = importOf(vyaparOpeningStockContract, Row, { check, write, open: (ctx) => openingGate(ctx, 'stock'),
+  after: 'sales.vyapar-items' });
+
+/** The account balances step (./opening-balances.ts), after the opening stock: its commit asks for this approval too. */
+export const vyaparOpeningBalances = importOf(vyaparOpeningBalancesContract, BalancesRow, { check: checkBalances,
+  write: async (ctx, rows) => { await requestApproval(ctx, openingApprovalSpec, await writeBalances(ctx, rows)); },
+  open: (ctx) => openingGate(ctx, 'balances'), after: vyaparOpeningStockContract.step });
 
 const unitsOf = z.array(z.object({ serialNo: z.string(), chassisNo: z.string().nullable() }));
 /** A document's lines as posting reads them, with what checking them again needs. */
@@ -229,7 +223,7 @@ async function totalsOf(ctx: Ctx, ids: readonly string[]): Promise<Map<string, {
 export const openingApprovalSpec: ApprovalSpec<OpeningVersion> = {
   kind: 'opening-balances',
   table: 'opening_balances',
-  parts: ['opening_balance_lines'],
+  parts: ['opening_balance_lines', 'opening_balance_accounts'],
   async lockFirst(ctx) {
     await lockPeriod(ctx);
   },
@@ -237,6 +231,10 @@ export const openingApprovalSpec: ApprovalSpec<OpeningVersion> = {
     const sel = stockTx(ctx).select().from(openingBalances).where(eq(openingBalances.id, id));
     const [doc] = forUpdate ? await sel.for('update') : await sel;
     if (doc === undefined) return null;
+    if (doc.kind === 'balances') {
+      const lines = await balanceLines(ctx, id);
+      return { kind: doc.kind, businessDate: doc.businessDate, lines: lines.length, digest: versionHash(lines) };
+    }
     const lines = await stockTx(ctx).select({ lineNo: openingBalanceLines.lineNo, itemId: openingBalanceLines.itemId, locationId: openingBalanceLines.locationId,
       qty: openingBalanceLines.qty, value: openingBalanceLines.value, units: openingBalanceLines.units }).from(openingBalanceLines)
       .where(eq(openingBalanceLines.openingId, id)).orderBy(asc(openingBalanceLines.lineNo));
@@ -244,13 +242,18 @@ export const openingApprovalSpec: ApprovalSpec<OpeningVersion> = {
       digest: versionHash(lines.map((l) => ({ ...l, units: unitsOf.parse(l.units) }))) };
   },
   async approved(ctx, id) {
-    await postOpening(ctx, id);
+    const [doc] = await stockTx(ctx).select({ kind: openingBalances.kind, status: openingBalances.status, businessDate: openingBalances.businessDate })
+      .from(openingBalances).where(eq(openingBalances.id, id)).for('update');
+    if (doc === undefined) throw new AppError('not_found', 'There are no such opening balances');
+    if (doc.status !== 'draft') throw new AppError('wrong_status', `These opening balances are ${doc.status} already`);
+    if (doc.kind === 'balances') await postBalances(ctx, id, doc.businessDate);
+    else await postOpening(ctx, id);
   },
   async rejected(ctx, id, reason) {
     const tx = stockTx(ctx);
     const [doc] = await tx.update(openingBalances).set({ status: 'rejected', rejectReason: reason, decidedAt: new Date(), decidedBy: principalId(ctx.principal) })
       .where(and(eq(openingBalances.id, id), eq(openingBalances.status, 'draft'))).returning({ kind: openingBalances.kind });
-    if (doc?.kind === 'stock') await uncommitImport(ctx, STEP, `Its opening document was rejected: ${reason}`);
+    if (doc !== undefined) await uncommitImport(ctx, STEP[doc.kind === 'balances' ? 'balances' : 'stock'], `Its opening document was rejected: ${reason}`);
   },
 };
 
@@ -258,9 +261,14 @@ const LIST_KEY = z.object({ at: momentKey(), id: z.uuid() });
 type Doc = typeof openingBalances.$inferSelect;
 async function headers(ctx: Ctx, docs: readonly Doc[]): Promise<Out<typeof getOpeningBalance>[]> {
   const totals = await totalsOf(ctx, docs.map((d) => d.id));
+  const balances = await balanceTotals(ctx, docs.filter((d) => d.kind === 'balances').map((d) => d.id));
   const who = await principalsOf(ctx, docs.flatMap((d) => [d.createdBy, ...(d.decidedBy === null ? [] : [d.decidedBy])]));
   return docs.map((d) => ({ id: d.id, kind: z.enum(['stock', 'balances']).parse(d.kind), status: z.enum(['draft', 'posted', 'rejected']).parse(d.status),
-    number: d.number, businessDate: d.businessDate, lines: totals.get(d.id)?.lines ?? 0, totals: { value: totals.get(d.id)?.value ?? roundMoney('0') },
+    number: d.number, businessDate: d.businessDate,
+    ...(d.kind === 'balances'
+      ? { lines: balances.get(d.id)?.lines ?? 0, totals: { value: null, debit: balances.get(d.id)?.debit ?? roundMoney('0'),
+        credit: balances.get(d.id)?.credit ?? roundMoney('0'), equity: balances.get(d.id)?.equity ?? roundMoney('0') } }
+      : { lines: totals.get(d.id)?.lines ?? 0, totals: { value: totals.get(d.id)?.value ?? roundMoney('0'), debit: null, credit: null, equity: null } }),
     committedBy: who(d.createdBy), committedAt: isoMoment(d.createdAt), decidedBy: d.decidedBy === null ? null : who(d.decidedBy),
     decidedAt: d.decidedAt === null ? null : d.decidedAt.toISOString(), reason: d.rejectReason }));
 }
@@ -275,7 +283,7 @@ export async function openingBalancesPage(ctx: Ctx, input: In<typeof listOpening
   const page = rows.slice(0, input.limit);
   const last = page.at(-1);
   return { items: await headers(ctx, page), next: rows.length > input.limit && last ? encodeCursor({ at: last.createdAt, id: last.id }) : null,
-    cutOverDate: ctx.settings.get(CUT_OVER_DATE) };
+    cutOverDate: ctx.settings.get(CUT_OVER_DATE), closedOn: ctx.settings.get(OPENING_CLOSED_ON) };
 }
 
 /** GET /opening-balances/:id. */

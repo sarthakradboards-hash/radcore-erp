@@ -13,8 +13,9 @@ const COMMON_PASSWORDS_FILE = join(import.meta.dirname, '..', '..', 'data', 'com
 export const COMMON_PASSWORDS_FIXTURE = join(import.meta.dirname, 'fixtures', 'common-passwords.txt');
 const DEPLOYED: readonly AppEnv[] = ['staging', 'production'];
 
-const read = (file: string): ReadonlySet<string> => new Set(readFileSync(file, 'utf8').split(/\r?\n/)
+const parse = (text: string): ReadonlySet<string> => new Set(text.split(/\r?\n/)
   .filter((line) => line.trim() !== '' && !line.startsWith('#')).map((line) => line.toLowerCase()));
+const read = (file: string) => parse(readFileSync(file, 'utf8'));
 
 /** Loaded once at start-up. A deployed api without the real list refuses to start. */
 export function loadCommonPasswords(appEnv: AppEnv, log: Logger, file = COMMON_PASSWORDS_FILE): ReadonlySet<string> {

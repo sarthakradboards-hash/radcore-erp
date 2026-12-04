@@ -21,7 +21,7 @@ describe('the item contracts', () => {
     const all = Object.values(contracts).filter((c) => 'path' in c)
       .filter((c) => !['/stock/', '/books/', '/reports/', '/opening-balances'].some((p) => c.path.startsWith(p)));
     const opening = Object.values(contracts).filter((c) => 'path' in c).filter((c) => c.path.startsWith('/opening-balances'));
-    expect(opening.map((c) => [c.method, c.perm])).toEqual([['GET', 'reports:read'], ['GET', 'reports:read'], ['GET', 'reports:read']]);
+    expect(opening.map((c) => [c.method, c.perm])).toEqual([['GET', 'reports:read'], ['GET', 'reports:read'], ['GET', 'reports:read'], ['GET', 'reports:read']]);
     expect(all.every((c) => c.perm === (c.method === 'GET' ? 'items:read' : 'items:write'))).toBe(true);
     expect(all.every((c) => c.tx.readOnly === (c.method === 'GET'))).toBe(true);
   });

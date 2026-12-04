@@ -335,15 +335,20 @@ Until production is up, people try v2 on a test copy on Vercel (D-01). It never 
   Actions secret, never from a function. Any branch's workflow could read that secret (GitHub Free has no
   branch-restricted environments for private repositories). That is accepted only because the database holds
   sample data.
+- **Supabase's own roles keep `CONNECT`.** The migrations revoke it from `PUBLIC` (ADR-005 §7c), and the owner is
+  `radcore_owner`. On Supabase that shuts out its `postgres` user and its services. So the same CI job grants
+  `CONNECT` back right after migrating, as the owner login, to those of Supabase's roles that exist: postgres,
+  pgbouncer for the pooler's auth query, authenticator, supabase_storage_admin and the rest. Production keeps the
+  lock-down unchanged.
 
 **What doesn't run there, and is therefore tested in CI instead:**
-- **The long-running worker, so pg-boss doesn't run.** Nothing queued is ever processed: imports, large exports,
-  PDF printouts, webhook processing (deliveries are stored but never acted on), the statements mailbox, the
-  one-minute schedule and the outbox relay. Vercel's free cron runs once a day, and it isn't wired to jobs: the
-  code keeps one path.
-- **Request bodies over 4.5 MB**, Vercel's function limit. Files go straight to storage by presigned POST. Where
-  Supabase Storage's S3 API accepts that POST, uploads work on the test copy; either way, the POST's size and type
-  conditions are proven in CI against SeaweedFS.
+- **The long-running worker, so pg-boss doesn't run.** Anything that would queue a job is refused at once with
+  `needs_worker` (422), never queued and left: imports, exports, file uploads (each is checked by the worker before
+  use), bank statements, mail, and the schedule and outbox relay. Webhook deliveries are stored but never acted on.
+  Vercel's free cron runs once a day, and it isn't wired to jobs: the code keeps one path. Printing a document is
+  not a job: it runs in the api's own print thread (RAD-120), so prints work on the test copy (RAD-175).
+- **Request bodies over 4.5 MB**, Vercel's function limit. Files go straight to storage by presigned POST, and the
+  POST's size and type conditions are proven in CI against SeaweedFS.
 - **Mail.** The test copy sends none.
 
 CI covers every one of these on PostgreSQL 16 with SeaweedFS (M0-08), so nothing goes untested. It's only that a

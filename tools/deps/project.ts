@@ -6,9 +6,10 @@ import type { AgeException, Lock, Manifest, Project } from './checks.ts';
 const read = (file: string) => readFileSync(file, 'utf8');
 const json = <T>(file: string) => JSON.parse(read(file)) as T;
 
-/** ADR-003 §5's named exceptions to the 14-day rule: Next's 16.4.5 release set. tools/deps.test.ts ties each to §5's text. */
-export const AGE_EXCEPTIONS: AgeException[] = ['next', 'eslint-config-next', '@next/env', '@next/eslint-plugin-next', '@next/swc-*']
-  .map((name) => ({ name, version: '16.4.5' }));
+/** ADR-003 §5's named exceptions to the 14-day rule: Next's 16.4.5 release set, and cross-spawn 7.1.2 (RAD-175, a
+ * critical advisory's only fix; it lapses on 13 Dec 2026, when 7.1.2 is 14 days old). tools/deps.test.ts ties each to §5's text. */
+export const AGE_EXCEPTIONS: AgeException[] = [...['next', 'eslint-config-next', '@next/env', '@next/eslint-plugin-next', '@next/swc-*']
+  .map((name) => ({ name, version: '16.4.5' })), { name: 'cross-spawn', version: '7.1.2' }];
 
 /** The root package.json and every workspace's, from the root's `workspaces` globs (`dir/*`). */
 function manifests(root: string): Manifest[] {

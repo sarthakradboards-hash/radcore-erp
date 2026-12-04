@@ -1,0 +1,27 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["bom1"],
+  "services": {
+    "web": {
+      "root": "apps/web/",
+      "framework": "nextjs",
+      "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != review-copy ]"
+    },
+    "api": {
+      "root": "apps/api/",
+      "framework": "express",
+      "buildCommand": "npm run build:vercel",
+      "entrypoint": "vercel-entry.mjs",
+      "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != review-copy ]",
+      "functions": {
+        "vercel-entry.mjs": {
+          "includeFiles": "dist/**"
+        }
+      }
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "api" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ]
+}

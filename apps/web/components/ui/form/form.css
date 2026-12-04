@@ -1,6 +1,8 @@
 /* Forms (M1-43). Tokens only, from styles/tokens.css. */
 .kit-form { display: grid; gap: var(--space-4); max-inline-size: 40rem; }
-.kit-form > .kit-button { justify-self: start; }
+/* The form's controls, disabled until it's ready; no box of its own, so they're laid out as the form's children. */
+.kit-form-controls { display: contents; }
+.kit-form-controls > .kit-button { justify-self: start; }
 
 .kit-form-alert:empty { display: none; }
 /* A refusal under the button that asked, outside a form’s own grid, stands clear of it and of what follows. */

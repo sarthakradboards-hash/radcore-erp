@@ -6,6 +6,8 @@
 # Build output and local state
 node_modules/
 .next/
+# The api's bundle for the Vercel test copy (apps/api/scripts/bundle.ts, RAD-175): built by Vercel, never committed.
+apps/api/dist/
 next-env.d.ts
 *.tsbuildinfo
 coverage/

@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=../../.env --watch src/main.ts",
     "bootstrap-admin": "node --env-file-if-exists=../../.env src/bootstrap-admin.ts",
+    "build:vercel": "node scripts/bundle.ts",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@types/express": "5.0.6",
+    "esbuild": "0.28.2",
     "zod": "4.6.7"
   }
 }

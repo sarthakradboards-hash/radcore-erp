@@ -37,7 +37,9 @@ const specs = (value: unknown, path: string): [string, unknown][] =>
     : [[path, value]];
 
 it('has only .ts and .tsx source under apps/ and packages/', () => {
-  expect(files.filter((f) => /\.(c|m)?jsx?$|\.(c|m)ts$/.test(f))).toEqual([]);
+  // RAD-175: Vercel needs the api's entrypoint to exist before it builds, so a plain-JS stub hands on the bundle.
+  const VERCEL_ENTRY_STUB = 'apps/api/vercel-entry.mjs';
+  expect(files.filter((f) => /\.(c|m)?jsx?$|\.(c|m)ts$/.test(f) && f.replaceAll('\\', '/') !== VERCEL_ENTRY_STUB)).toEqual([]);
 });
 
 it('declares no package.json "imports" aliases', () => {
