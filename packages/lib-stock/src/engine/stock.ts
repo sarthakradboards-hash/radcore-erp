@@ -18,7 +18,7 @@ import {
 } from '@radcore/db/stock';
 import { holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, roundMoney, roundQty, roundRate, type Money, type Quantity, type Rate } from '@radcore/lib-common';
-import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
+import { AppError, defineSetting, insertOne, type Ctx } from '@radcore/lib-platform';
 import {
   checkHeld, checkUnits, lockUnits, oneCondition, refuseDamaged, serialKey, serialisedItems, writeUnitEvents, type InUnitEvent,
   type MoveUnitEvent, type OutUnitEvent,
@@ -225,20 +225,14 @@ export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMoveme
   const conditions = await oneCondition(ctx, deliveryLines);
   const events: UnitEventRow[] = [];
   const lastId = () => posted.at(-1)?.id ?? '';
-  const tx = stockTx(ctx);
   const base = { sourceTable: p.sourceTable, sourceId: p.sourceId, businessDate: p.businessDate };
   const posted: PostedMovement[] = [];
   const write = async (m: { itemId: string; locationId: string; sourceLineId?: string | null | undefined;
     direction: PostedMovement['direction']; qty: Quantity; value: Money; rate?: Rate },
   rows: readonly { batchId: string | null; qty: Quantity }[]) => {
-    const [row] = await tx.insert(stockMovements).values({ ...base, itemId: m.itemId, locationId: m.locationId,
-      sourceLineId: m.sourceLineId ?? null, direction: m.direction, qty: m.qty, value: m.value, rate: m.rate ?? null })
-      .returning({ id: stockMovements.id });
-    if (row === undefined) throw new Error('the movement insert returned no row');
-    if (rows.length > 0) {
-      await tx.insert(stockMovementBatches).values(rows.map((b) => ({ movementId: row.id, itemId: m.itemId, batchId: b.batchId, qty: b.qty })));
-    }
-    posted.push({ id: row.id, itemId: m.itemId, locationId: m.locationId, direction: m.direction, qty: m.qty, value: m.value });
+    const id = await insertMovement(ctx, { ...base, itemId: m.itemId, locationId: m.locationId, sourceLineId: m.sourceLineId ?? null,
+      direction: m.direction, qty: m.qty, value: m.value, rate: m.rate ?? null }, rows);
+    posted.push({ id, itemId: m.itemId, locationId: m.locationId, direction: m.direction, qty: m.qty, value: m.value });
   };
   for (const t of transfers) {
     const value = await issueValue(ctx, t.itemId, t.from, t.qty, p.businessDate, false);
@@ -322,8 +316,13 @@ function revaluationLines(m: PostedMovement): JournalLine[] {
     : [{ ...stock, debit: amount }, { ...cogs, credit: amount }];
 }
 
-// The unit event that undoes one on a movement being mirrored (§5): goods that went out come back, and goods that came
-// back go out again, on the sale they were on. Any other kind isn't cancelled by a document's mirror.
+/** A movement and its batches, written; answers its id. */
+async function insertMovement(ctx: Ctx, m: typeof stockMovements.$inferInsert, rows: readonly { batchId: string | null; qty: string }[]) {
+  const tx = stockTx(ctx);
+  const { id } = await insertOne(tx.insert(stockMovements).values(m).returning({ id: stockMovements.id }));
+  if (rows.length > 0) await tx.insert(stockMovementBatches).values(rows.map((b) => ({ movementId: id, itemId: m.itemId, batchId: b.batchId, qty: b.qty })));
+  return id;
+}
 
 /**
  * A document's cancellation (ADR-006 §4, §6; RC-207): the mirror of each of its movements, dated `businessDate`, at the
@@ -362,16 +361,10 @@ export async function reverseStock(ctx: Ctx, p: { sourceTable: string; sourceId:
       throw new AppError('not_enough_stock', 'The goods have gone since, so this can’t be cancelled');
     }
     const value = roundMoney(m.direction === 'revalue' ? dec(m.value).negated() : m.value);
-    const [row] = await tx.insert(stockMovements).values({ ...base, itemId: m.itemId, locationId: m.locationId, sourceLineId: m.sourceLineId,
-      direction, qty, value, rate: direction === 'in' ? roundRate(dec(value).div(dec(qty))) : null, reversesMovementId: m.id })
-      .returning({ id: stockMovements.id });
-    if (row === undefined) throw new Error('the mirror insert returned no row');
-    const batchRows = rows.filter((b) => b.movementId === m.id);
-    if (batchRows.length > 0) {
-      await tx.insert(stockMovementBatches).values(batchRows.map((b) => ({ movementId: row.id, itemId: m.itemId, batchId: b.batchId, qty: b.qty })));
-    }
-    mirrors.set(m.id, row.id);
-    posted.push({ id: row.id, itemId: m.itemId, locationId: m.locationId, direction, qty, value });
+    const id = await insertMovement(ctx, { ...base, itemId: m.itemId, locationId: m.locationId, sourceLineId: m.sourceLineId, direction, qty, value,
+      rate: direction === 'in' ? roundRate(dec(value).div(dec(qty))) : null, reversesMovementId: m.id }, rows.filter((b) => b.movementId === m.id));
+    mirrors.set(m.id, id);
+    posted.push({ id, itemId: m.itemId, locationId: m.locationId, direction, qty, value });
   }
   const undone: UnitEventRow[] = [];
   for (const e of events) {

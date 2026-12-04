@@ -3,8 +3,8 @@
 import {
   after, batches, itemCategories, itemPictures, items, searchWords, stockMovementBatches, stockMovements, stockTx, units, unitsOfMeasure,
 } from '@radcore/db/stock';
-import type { Rate } from '@radcore/lib-common';
-import { AppError, decodeCursor, encodeCursor, readyFile, viewLinks, type Ctx } from '@radcore/lib-platform';
+import type { In, Out, Rate } from '@radcore/lib-common';
+import { AppError, type Ctx, cursorOf, found, insertOne, pageRows, readyFile, viewLinks } from '@radcore/lib-platform';
 import { and, asc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
@@ -13,8 +13,6 @@ import type {
 } from '../contract.ts';
 import { quantityFits } from '../rules/quantity.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Tx = ReturnType<typeof stockTx>;
 
 const itemColumns = {
@@ -82,10 +80,8 @@ export async function listCategories(ctx: Ctx): Promise<Out<typeof listItemCateg
 
 /** POST /item-categories. */
 export async function addCategory(ctx: Ctx, { name }: In<typeof createItemCategory>): Promise<Out<typeof createItemCategory>> {
-  const [row] = await uniquely(stockTx(ctx).insert(itemCategories).values({ name }).returning({ id: itemCategories.id }),
-    { ux_item_categories_name_key: nameTaken() });
-  if (row === undefined) throw new Error('The category was not saved');
-  return row;
+  return insertOne(uniquely(stockTx(ctx).insert(itemCategories).values({ name }).returning({ id: itemCategories.id }),
+    { ux_item_categories_name_key: nameTaken() }));
 }
 
 /** PATCH /item-categories/:id. */
@@ -104,7 +100,7 @@ export async function listItemsPage(ctx: Ctx, input: In<typeof listItems>): Prom
 
 /** GET /items' page without its pictures, for the masters workbook, which signs no picture links (auditor-2 on #205). */
 export async function listItemRows(ctx: Ctx, input: In<typeof listItems>): Promise<{ items: ItemRow[]; next: string | null }> {
-  const key = input.after === undefined ? undefined : decodeCursor(z.object({ name: z.string().max(200), id: z.uuid() }), input.after);
+  const key = cursorOf(z.object({ name: z.string().max(200), id: z.uuid() }), input.after);
   const { search, categoryId, active } = input.filter;
   // Words in the name or SKU, or the whole text as a scanned barcode, whatever its case.
   const words = searchWords([items.name, items.sku], search);
@@ -116,15 +112,13 @@ export async function listItemRows(ctx: Ctx, input: In<typeof listItems>): Promi
       after([items.name, items.id], key && [key.name, key.id], 'asc'),
     ))
     .orderBy(asc(items.name), asc(items.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
-  return { items: page, next: rows.length > input.limit && last ? encodeCursor({ name: last.name, id: last.id }) : null };
+  const { page, next } = pageRows(rows, input.limit, (last) => ({ name: last.name, id: last.id }));
+  return { items: page, next };
 }
 
 /** GET /items/:id. */
 export async function getItemById(ctx: Ctx, { id }: In<typeof getItem>): Promise<Out<typeof getItem>> {
-  const [row] = await stockTx(ctx).select(itemColumns).from(items).where(eq(items.id, id)).limit(1);
-  if (row === undefined) throw new AppError('not_found', 'There is no such item');
+  const row = await found(stockTx(ctx).select(itemColumns).from(items).where(eq(items.id, id)).limit(1), 'There is no such item');
   const [answer] = await withPictures(ctx, [row]);
   if (answer === undefined) throw new Error('The item was not answered');
   return answer;
@@ -197,8 +191,7 @@ export async function purchasePrices(ctx: Ctx, ids: readonly string[]): Promise<
  * place (the auditor on #178: the next after the last could be 8, past the CHECK). */
 export async function addItemPicture(ctx: Ctx, { id, fileId }: In<typeof attachItemPicture>): Promise<Out<typeof attachItemPicture>> {
   const tx = stockTx(ctx);
-  const [item] = await tx.select({ id: items.id }).from(items).where(eq(items.id, id)).limit(1).for('update');
-  if (item === undefined) throw new AppError('not_found', 'There is no such item');
+  await found(tx.select({ id: items.id }).from(items).where(eq(items.id, id)).limit(1).for('update'), 'There is no such item');
   await readyFile(ctx, 'item_picture', fileId);
   const taken = new Set((await tx.select({ position: itemPictures.position }).from(itemPictures).where(eq(itemPictures.itemId, id)))
     .map((p) => p.position));
@@ -222,19 +215,16 @@ export async function addItem(ctx: Ctx, input: In<typeof createItem>): Promise<O
   mayWriteCost(ctx, input);
   const tx = stockTx(ctx);
   await checkRefs(tx, input);
-  const [row] = await uniquely(tx.insert(items).values(input).returning({ id: items.id }),
-    { ux_items_sku_key: skuTaken(), ux_items_barcode_key: barcodeTaken() });
-  if (row === undefined) throw new Error('The item was not saved');
-  return row;
+  return insertOne(uniquely(tx.insert(items).values(input).returning({ id: items.id }),
+    { ux_items_sku_key: skuTaken(), ux_items_barcode_key: barcodeTaken() }));
 }
 
 /** PATCH /items/:id. The item's row is locked, so two changes take turns and the chassis rule sees the latest. */
 export async function changeItem(ctx: Ctx, { id, ...change }: In<typeof updateItem>): Promise<Out<typeof updateItem>> {
   mayWriteCost(ctx, change);
   const tx = stockTx(ctx);
-  const [now] = await tx.select({ serialised: items.serialised, hasChassis: items.hasChassis, unit: items.unit }).from(items)
-    .where(eq(items.id, id)).limit(1).for('update');
-  if (now === undefined) throw new AppError('not_found', 'There is no such item');
+  const now = await found(tx.select({ serialised: items.serialised, hasChassis: items.hasChassis, unit: items.unit }).from(items)
+    .where(eq(items.id, id)).limit(1).for('update'), 'There is no such item');
   const next = { serialised: change.serialised ?? now.serialised, hasChassis: change.hasChassis ?? now.hasChassis };
   if (next.hasChassis && !next.serialised) {
     throw new AppError('chassis_needs_serial', 'Only a serialised item can have a chassis number', field('hasChassis', 'needs_serial', 'Make the item serialised first'));
@@ -268,9 +258,8 @@ export async function changeItem(ctx: Ctx, { id, ...change }: In<typeof updateIt
  * `quantity_too_precise`. Every stock document calls this for each line (M2-05 onward), and lists the code.
  */
 export async function checkQuantity(ctx: Ctx, itemId: string, quantity: string): Promise<void> {
-  const [row] = await stockTx(ctx).select({ decimals: unitsOfMeasure.decimals, unit: unitsOfMeasure.name }).from(items)
-    .innerJoin(unitsOfMeasure, eq(unitsOfMeasure.code, items.unit)).where(eq(items.id, itemId)).limit(1);
-  if (row === undefined) throw new AppError('not_found', 'There is no such item');
+  const row = await found(stockTx(ctx).select({ decimals: unitsOfMeasure.decimals, unit: unitsOfMeasure.name }).from(items)
+    .innerJoin(unitsOfMeasure, eq(unitsOfMeasure.code, items.unit)).where(eq(items.id, itemId)).limit(1), 'There is no such item');
   if (!quantityFits(quantity, row.decimals)) {
     throw new AppError('quantity_too_precise', row.decimals === 0
       ? `${row.unit} are counted whole: enter a quantity without decimals`

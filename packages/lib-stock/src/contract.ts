@@ -1,13 +1,10 @@
 // lib-stock's route contracts (ADR-001 §6, §7a): declared once, shared by the API and the web app. Like every contract
 // file it imports only zod and lib-common (D5), so the browser can load it.
 import {
-  cost, cursorString, dateString, UNIT_CONDITIONS, defineContract, idString, listInput, listOf, LOCATION_KIND_CODES, locationKindLabel, quantityString,
-  searchText, skuString, unitPriceString,
+  cost, cursorString, dateString, defineContract, idString, listInput, listOf, LOCATION_KIND_CODES, locationKindLabel,
+  quantityString, READ_TX as read, searchText, skuString, UNIT_CONDITIONS, unitPriceString, WRITE_TX as write,
 } from '@radcore/lib-common';
 import { z } from 'zod';
-
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 
 const unitCode = () => z.string().regex(/^[A-Z]{3}$/, 'Choose a unit');
 const hsnString = () => z.string().regex(/^[0-9]{4}([0-9]{2}){0,2}$/, 'Enter the 4, 6 or 8-digit HSN code');
@@ -216,7 +213,6 @@ export const getOnHand = defineContract({
       heldForThis: z.boolean(), batchId: idString().nullable(), batchNo: z.string().nullable() })).nullable(),
   }),
 });
-
 
 // Transfers, counts and adjustments (M4-06, RAD-141), in a file of their own.
 export * from './contract/job-work.ts';

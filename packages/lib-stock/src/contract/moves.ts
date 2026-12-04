@@ -6,32 +6,17 @@
 // only when someone else approves (stock:approve). Every one is cancelled by its mirror, never deleted once posted.
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
 import {
-  cost, dateString, defineContract, idString, listInput, listOf, momentString, moneyString, quantityString, reason, UNIT_CONDITIONS,
+  cost, dateString, defineContract, idString, listInput, listOf, momentString, moneyString, quantityString,
+  READ_TX as read, reason, UNIT_CONDITIONS, WRITE_TX as write,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
+import { batchesIn, batchesOut, cancelIn, LINE_ERRORS, lineOut, lines, POSTING_ERRORS, serialsIn } from './parts.ts';
 
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 const status = z.enum(['draft', 'posted', 'cancelled']);
 const money = () => moneyString();
 
-/** What a line moves: an item's quantity, in the batches it's picked from ("batch unknown" is null), and for a
- * serialised item the serials. */
-const batchesIn = z.array(z.object({ batchId: idString().nullable(), qty: quantityString() })).max(50);
-const serialsIn = z.array(z.string().trim().min(1).max(60)).max(1000);
 const moveLineIn = z.object({ itemId: idString(), qty: quantityString(), batches: batchesIn, serials: serialsIn });
-const lines = <T extends z.ZodType>(line: T) => z.array(line).min(1, 'Add at least one line').max(200, 'At most 200 lines');
-const batchesOut = z.array(z.object({ batchId: idString().nullable(), batchNo: z.string().nullable(), qty: quantityString() }));
-/** A line as a screen shows it: its item's SKU and name, and its value at cost, for those who may see cost. */
-const lineOut = { id: idString(), lineNo: z.number().int().positive(), itemId: idString(), sku: z.string(), name: z.string() };
-const cancelIn = z.object({ id: idString(), businessDate: dateString(), reason: reason() });
-
-// What the stock engine and the ledger refuse as a document posts (ADR-006 §4, §6).
-const POSTING_ERRORS = ['year_not_open', 'period_locked', 'month_filed', 'account_inactive', 'not_enough_stock', 'batches_mismatch', 'units_mismatch',
-  'serial_twice', 'not_serialised', 'unit_held', 'no_estimate'] as const;
-// What a draft's places and lines are refused for.
-const LINE_ERRORS = ['unknown_location', 'location_inactive', 'unknown_item', 'quantity_too_precise', 'qty_not_positive', 'date_in_future'] as const;
 // A cancellation: dated on or after what it undoes, and only while what it moved is still where it went (§9).
 const CANCEL_ERRORS = ['wrong_status', 'date_in_future', 'date_before_source', 'goods_moved_on', 'year_not_open', 'period_locked', 'month_filed',
   'account_inactive', 'not_enough_stock'] as const;

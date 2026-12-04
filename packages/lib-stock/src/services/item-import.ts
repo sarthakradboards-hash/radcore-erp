@@ -3,7 +3,7 @@
 // it reaches both (ADR-002 §4: a module's transaction reads and writes its own tables).
 import { itemCategories, items, stockTx, unitsOfMeasure } from '@radcore/db/stock';
 import type { Rate } from '@radcore/lib-common';
-import type { Ctx, RowError } from '@radcore/lib-platform';
+import { insertOne, type Ctx, type RowError } from '@radcore/lib-platform';
 import { inArray } from 'drizzle-orm';
 import { addItem } from './items.ts';
 
@@ -61,10 +61,8 @@ export async function writeSheetItems(ctx: Ctx, rows: readonly SheetItem[]): Pro
     const name = r.category;
     let categoryId = categories.get(name);
     if (categoryId === undefined) {
-      const [row] = await stockTx(ctx).insert(itemCategories).values({ name })
-        .onConflictDoUpdate({ target: itemCategories.nameKey, set: { name: itemCategories.name } }).returning({ id: itemCategories.id });
-      if (row === undefined) throw new Error('The category was not saved');
-      categoryId = row.id;
+      categoryId = (await insertOne(stockTx(ctx).insert(itemCategories).values({ name })
+        .onConflictDoUpdate({ target: itemCategories.nameKey, set: { name: itemCategories.name } }).returning({ id: itemCategories.id }))).id;
       categories.set(name, categoryId);
     }
     const { id } = await addItem(ctx, { sku: r.sku, name: r.name, categoryId, hsn: r.hsn, unit: r.unit, barcode: r.barcode,

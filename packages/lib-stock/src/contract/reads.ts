@@ -3,14 +3,12 @@
 // `cost()`, masked without cost:read. Like every contract file it imports only zod, lib-common and other libraries'
 // contract entries (D5).
 import {
-  cost, dateString, defineContract, idString, listInput, listOf, LOCATION_KIND_CODES, momentString, moneyString, quantityString, searchText,
-  UNIT_CONDITIONS, UNIT_EVENT_KINDS, UNIT_OWNERSHIPS, unitPriceString,
+  cost, dateString, defineContract, idString, listInput, listOf, LOCATION_KIND_CODES, momentString, moneyString,
+  quantityString, READ_TX as read, searchText, UNIT_CONDITIONS, UNIT_EVENT_KINDS, UNIT_OWNERSHIPS, unitPriceString,
 } from '@radcore/lib-common';
 import { exportContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
-
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const item = { itemId: idString(), sku: z.string(), name: z.string() };
+import { item } from './parts.ts';
 
 /**
  * GET /stock/positions (stock:read): what's on hand, a row per item and place holding any, by SKU then place code.
