@@ -4,12 +4,13 @@ import { gstTx } from '@radcore/db/gst';
 import { vGstAdjustments, vGstCompany, vGstCreditCarried, vGstUnpaidCredit, vGstDocumentsIssued, vGstInvoiceAmendments, vGstInwardLines, vGstOutwardLines } from '@radcore/db/views';
 import { addDays, dec, financialYear, moneyString, roundMoney } from '@radcore/lib-common';
 import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
-import { and, asc, desc, eq, gte, inArray, lt, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, lte, type AnyColumn } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getGstr1, getGstr1File, getGstr3b, listUnpaidCredit } from '../contract.ts';
 import { buildGstr1, type InvoiceAmendment, type IssuedDocument, type OutwardLine } from '../rules/gstr1.ts';
 import { fileProblems, gstr1File } from '../rules/gstr1-file.ts';
 import { buildGstr3b, type InwardLine } from '../rules/gstr3b.ts';
+import { eachHead } from '../rules/set-off.ts';
 
 /** B2C large (Table 5): an inter-state invoice to a buyer with no GSTIN above this, invoice by invoice. 1,00,000 is the
  * limit from 1 August 2024; the CA confirms it before the first return. */
@@ -39,16 +40,18 @@ const monthAfter = (month: string): string => {
   const [y, m] = month.split('-').map((x) => Number.parseInt(x, 10));
   return m === 12 ? `${(y ?? 0) + 1}-01-01` : `${y ?? 0}-${String((m ?? 0) + 1).padStart(2, '0')}-01`;
 };
+/** A date column within `month`. */
+const inMonth = (column: AnyColumn, month: string) => and(gte(column, `${month}-01`), lt(column, monthAfter(month)));
+const outwardOf = (ctx: Ctx, month: string) => gstTx(ctx).select().from(vGstOutwardLines).where(inMonth(vGstOutwardLines.documentDate, month));
+const inwardOf = (ctx: Ctx, month: string) => gstTx(ctx).select().from(vGstInwardLines).where(inMonth(vGstInwardLines.documentDate, month));
 
 /** GET /gst/returns/gstr1: the month's lines, by each document's own business date, into ADR-010 §3's tables. */
 export async function gstr1Of(ctx: Ctx, { month }: z.output<(typeof getGstr1)['input']>): Promise<z.input<(typeof getGstr1)['output']>> {
-  const rows = await gstTx(ctx).select().from(vGstOutwardLines)
-    .where(and(gte(vGstOutwardLines.documentDate, `${month}-01`), lt(vGstOutwardLines.documentDate, monthAfter(month))));
+  const rows = await outwardOf(ctx, month);
   const issued = await gstTx(ctx).select({ documentType: vGstDocumentsIssued.documentType, documentNumber: vGstDocumentsIssued.documentNumber,
     status: vGstDocumentsIssued.status }).from(vGstDocumentsIssued)
-    .where(and(gte(vGstDocumentsIssued.documentDate, `${month}-01`), lt(vGstDocumentsIssued.documentDate, monthAfter(month))));
-  const amendments = await gstTx(ctx).select().from(vGstInvoiceAmendments)
-    .where(and(gte(vGstInvoiceAmendments.businessDate, `${month}-01`), lt(vGstInvoiceAmendments.businessDate, monthAfter(month))));
+    .where(inMonth(vGstDocumentsIssued.documentDate, month));
+  const amendments = await gstTx(ctx).select().from(vGstInvoiceAmendments).where(inMonth(vGstInvoiceAmendments.businessDate, month));
   const amended = [...new Set(amendments.map((a) => a.invoiceId ?? ''))];
   const amendedLines = amended.length === 0 ? [] : await gstTx(ctx).select().from(vGstOutwardLines)
     .where(and(eq(vGstOutwardLines.documentTable, 'invoices'), inArray(vGstOutwardLines.documentId, amended)));
@@ -60,29 +63,25 @@ export async function gstr1Of(ctx: Ctx, { month }: z.output<(typeof getGstr1)['i
 /** GET /gst/returns/gstr3b: the month's outward lines (as GSTR-1 reads them) and inward lines, each by its own date, into
  * ADR-010 §6's boxes and 6.1's set-off, from the credit the latest filed 3B before it carried forward (§7). */
 export async function gstr3bOf(ctx: Ctx, { month }: z.output<(typeof getGstr3b)['input']>): Promise<z.input<(typeof getGstr3b)['output']>> {
-  const outward = await gstTx(ctx).select().from(vGstOutwardLines)
-    .where(and(gte(vGstOutwardLines.documentDate, `${month}-01`), lt(vGstOutwardLines.documentDate, monthAfter(month))));
-  const inward = await gstTx(ctx).select().from(vGstInwardLines)
-    .where(and(gte(vGstInwardLines.documentDate, `${month}-01`), lt(vGstInwardLines.documentDate, monthAfter(month))));
+  const outward = await outwardOf(ctx, month);
+  const inward = await inwardOf(ctx, month);
   const [carried] = await gstTx(ctx).select().from(vGstCreditCarried).where(lt(vGstCreditCarried.month, `${month}-01`))
     .orderBy(desc(vGstCreditCarried.month)).limit(1);
   const head = (x: string | null | undefined) => roundMoney(x ?? '0');
   const adjustments = await gstTx(ctx).select().from(vGstAdjustments).where(eq(vGstAdjustments.month, `${month}-01`));
   const total = (kind: string) => {
     const of = adjustments.filter((a) => a.kind === kind);
-    const by = (h: 'igst' | 'cgst' | 'sgst' | 'cess') => roundMoney(of.reduce((s, a) => s.plus(dec(a[h] ?? '0')), dec('0')));
-    return { igst: by('igst'), cgst: by('cgst'), sgst: by('sgst'), cess: by('cess') };
+    return eachHead((h) => roundMoney(of.reduce((s, a) => s.plus(dec(a[h] ?? '0')), dec('0'))));
   };
-  return { month, ...buildGstr3b(outward as OutwardLine[], inward as InwardLine[], { broughtForward: { igst: head(carried?.igst), cgst: head(carried?.cgst),
-    sgst: head(carried?.sgst), cess: head(carried?.cess) }, reversed: total('reversal'), reclaimed: total('reclaim') }) };
+  return { month, ...buildGstr3b(outward as OutwardLine[], inward as InwardLine[], { broughtForward: eachHead((h) => head(carried?.[h])),
+    reversed: total('reversal'), reclaimed: total('reclaim') }) };
 }
 
 /** Section 16(4) for a 3B filed on `filedOn` (ADR-010 §10, CA-12): the credit its month's lines claim, by head, on
  * supplier invoices whose financial year ended before the 30 November just gone, net of returns and cancels. Marking the
  * 3B filed refuses it unless 4(B)(2) reverses at least that much (credit_time_barred). */
 export async function timeBarredCredit(ctx: Ctx, month: string, filedOn: string) {
-  const lines = await gstTx(ctx).select().from(vGstInwardLines)
-    .where(and(gte(vGstInwardLines.documentDate, `${month}-01`), lt(vGstInwardLines.documentDate, monthAfter(month))));
+  const lines = await inwardOf(ctx, month);
   const late = lines.filter((l) => l.creditReason === null && l.supplierInvoiceDate !== null
     && `${financialYear(l.supplierInvoiceDate).end.slice(0, 4)}-11-30` < filedOn);
   const by = (h: 'creditIgst' | 'creditCgst' | 'creditSgst') => roundMoney(late.reduce((s, l) => s.plus(dec(l[h] ?? '0').times(l.sign ?? 1)), dec('0')));

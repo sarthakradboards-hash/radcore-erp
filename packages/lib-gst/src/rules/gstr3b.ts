@@ -4,8 +4,8 @@
 // them through gst_credit_carried and gst_month_adjustments).
 // shortcut: 3.2 counts inter-state sales to buyers with no GSTIN only; a composition buyer isn't known on the line yet.
 import { dec, roundMoney, type Decimal } from '@radcore/lib-common';
-import type { OutwardLine, Tax } from './gstr1.ts';
-import { setOff, type ByHead } from './set-off.ts';
+import { out, type OutwardLine } from './gstr1.ts';
+import { eachHead, setOff, type ByHead } from './set-off.ts';
 
 /** A purchase line as gst_inward_lines answers it: its sign (1, or -1 for a return or a cancel) and month by date. */
 export type InwardLine = {
@@ -22,21 +22,15 @@ const add = (w: Work, x: { taxable?: string; igst: string; cgst: string; sgst: s
   for (const h of ['igst', 'cgst', 'sgst'] as const) w[h] = w[h].plus(dec(x[h]).times(sign));
   w.cess = w.cess.plus(dec(x.cess ?? '0').times(sign));
 };
-const tax = (w: Work): Tax => ({ taxable: roundMoney(w.taxable), igst: roundMoney(w.igst), cgst: roundMoney(w.cgst), sgst: roundMoney(w.sgst),
-  cess: roundMoney(w.cess) });
-const heads = (w: Work): ByHead => ({ igst: roundMoney(w.igst), cgst: roundMoney(w.cgst), sgst: roundMoney(w.sgst), cess: roundMoney(w.cess) });
-const sum = (rows: readonly Work[]): Work => rows.reduce((s, w) => { add(s, { taxable: w.taxable.toFixed(), igst: w.igst.toFixed(),
-  cgst: w.cgst.toFixed(), sgst: w.sgst.toFixed(), cess: w.cess.toFixed() }, 1); return s; }, zero());
+const heads = (w: Work): ByHead => eachHead((h) => roundMoney(w[h]));
+const sum = (rows: readonly Work[]): Work => rows.reduce((s, w) => ({ taxable: s.taxable.plus(w.taxable), ...eachHead((h) => s[h].plus(w[h])) }), zero());
 /** A head never below 0: a month whose notes or returns outrun its sales or credit pays nothing back (auditor-2 on #483). */
 const floor0 = (x: string): Decimal => (dec(x).isNegative() ? dec('0') : dec(x));
-const atLeast0 = (h: ByHead): ByHead => ({ igst: roundMoney(floor0(h.igst)), cgst: roundMoney(floor0(h.cgst)), sgst: roundMoney(floor0(h.sgst)),
-  cess: roundMoney(floor0(h.cess)) });
+const atLeast0 = (x: ByHead): ByHead => eachHead((h) => roundMoney(floor0(x[h])));
 
 /** A head's 4(C) plus 4(D)(1) below 0, as a positive amount (0 otherwise): reversals beyond the month's own credit. */
-export const shortfall = (x: ByHead): ByHead => atLeast0({ igst: roundMoney(dec(x.igst).negated()), cgst: roundMoney(dec(x.cgst).negated()),
-  sgst: roundMoney(dec(x.sgst).negated()), cess: roundMoney(dec(x.cess).negated()) });
-const plusHeads = (x: ByHead, y: ByHead): ByHead => ({ igst: roundMoney(dec(x.igst).plus(dec(y.igst))), cgst: roundMoney(dec(x.cgst).plus(dec(y.cgst))),
-  sgst: roundMoney(dec(x.sgst).plus(dec(y.sgst))), cess: roundMoney(dec(x.cess).plus(dec(y.cess))) });
+export const shortfall = (x: ByHead): ByHead => atLeast0(eachHead((h) => roundMoney(dec(x[h]).negated())));
+const plusHeads = (x: ByHead, y: ByHead): ByHead => eachHead((h) => roundMoney(dec(x[h]).plus(dec(y[h]))));
 
 const rcmOf = (l: InwardLine) => ({ cgst: l.rcmCgst ?? '0', sgst: l.rcmSgst ?? '0', igst: l.rcmIgst ?? '0' });
 const creditOf = (l: InwardLine) => ({ cgst: l.creditCgst ?? '0', sgst: l.creditSgst ?? '0', igst: l.creditIgst ?? '0' });
@@ -80,14 +74,11 @@ export function buildGstr3b(outward: readonly OutwardLine[], inward: readonly In
   const b1 = box(inward.filter((l) => l.creditReason === 'blocked'), ownTax);
   const d2 = box(inward.filter((l) => l.creditReason === 'state' || l.creditReason === 'time_barred'), ownTax);
   const available = sum([a2, a3, a5]);
-  const asWork = (x: ByHead | undefined): Work => (x === undefined ? zero() : { taxable: dec('0'), igst: dec(x.igst), cgst: dec(x.cgst), sgst: dec(x.sgst),
-    cess: dec(x.cess) });
+  const asWork = (x: ByHead | undefined): Work => (x === undefined ? zero() : { taxable: dec('0'), ...eachHead((h) => dec(x[h])) });
   const b2 = asWork(o.reversed);
   const d1 = asWork(o.reclaimed);
   const reversed = sum([b1, b2]);
-  const net = zero();
-  add(net, { igst: available.igst.minus(reversed.igst).toFixed(), cgst: available.cgst.minus(reversed.cgst).toFixed(),
-    sgst: available.sgst.minus(reversed.sgst).toFixed(), cess: available.cess.minus(reversed.cess).toFixed() }, 1);
+  const net: Work = { taxable: dec('0'), ...eachHead((h) => available[h].minus(reversed[h])) };
   // Table 5: a composition supplier's lines and every 0% line bought, by inter- or intra-state.
   const t5Value = (intra: boolean) => {
     const w = zero();
@@ -107,7 +98,7 @@ export function buildGstr3b(outward: readonly OutwardLine[], inward: readonly In
   const t61 = setOff({ liability: plusHeads(atLeast0(heads(taxable)), short), reverseCharge: atLeast0(heads(reverseCharge)), credit: creditAvailable });
 
   return {
-    t31: { a: tax(taxable), b: tax(zero()), c: tax(outOf(['nil', 'exempt'])), d: tax(reverseCharge), e: tax(outOf(['non_gst'])) },
+    t31: { a: out(taxable), b: out(zero()), c: out(outOf(['nil', 'exempt'])), d: out(reverseCharge), e: out(outOf(['non_gst'])) },
     t32: [...t32.entries()].toSorted(([a], [b]) => a.localeCompare(b)).map(([placeOfSupply, w]) => ({ placeOfSupply, taxable: roundMoney(w.taxable),
       igst: roundMoney(w.igst) })),
     t4: { a2: heads(a2), a3: heads(a3), a5: heads(a5), b1: heads(b1), b2: heads(b2), c: heads(net), d1: heads(d1), d2: heads(d2) },

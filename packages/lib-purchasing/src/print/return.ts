@@ -6,14 +6,13 @@ import { getCompanyProfile, getPartyById } from '@radcore/lib-accounts';
 import { amountInWords, dec, formatDate, formatMoney } from '@radcore/lib-common';
 import { AppError, type Ctx, type PrintBlock, type PrintDef } from '@radcore/lib-platform';
 import { getReturnById } from '../services/returns.ts';
+import { fromUs, oneLine, signedFor, toSupplier, type Detail } from './order.ts';
 
-type Detail = string | { masked: string } | null;
 // Statutory: the stored details in full. The service answers them unmasked (masking is the route's, on the way out).
 const plain = (v: Detail): string => {
   if (v !== null && typeof v === 'object') throw new Error('a party’s stored detail came back masked');
   return v ?? '';
 };
-const oneLine = (parts: readonly string[]) => parts.filter((p) => p !== '').join(', ');
 
 async function returnOf(ctx: Ctx, id: string) {
   const r = await getReturnById(ctx, { id });
@@ -34,16 +33,11 @@ export const supplierReturnPrint: PrintDef<Awaited<ReturnType<typeof returnOf>>>
     const billed = m.lines.flatMap((l) => l.billed);
     const blocks: PrintBlock[] = [
       { kind: 'heading', text: `${m.debitNote === null ? 'Supplier return' : 'Debit note'}${m.status === 'cancelled' ? ' (cancelled)' : ''}` },
-      ...(c === null ? [] : [{ kind: 'text', text: c.legalName, bold: true } as const,
-        { kind: 'text', text: oneLine([c.addressLine1, c.addressLine2 ?? '', `${c.city} ${c.pincode}`]) } as const,
-        { kind: 'pairs', rows: [['GSTIN', c.gstin], ['State code', c.stateCode]] } as const]),
+      ...fromUs(c),
       { kind: 'pairs', rows: [...(m.debitNote === null ? [] : [['Debit note no.', m.debitNote.number ?? ''] as const]), ['Return no.', m.number ?? ''],
         ['Date', formatDate(m.businessDate)],
         ...(billed.length === 0 ? [] : [['Against bills', [...new Set(billed.map((b) => b.billNumber))].join(', ')] as const])] },
-      { kind: 'text', text: 'To', bold: true },
-      { kind: 'text', text: m.supplier.name },
-      ...(m.supplier.address === '' ? [] : [{ kind: 'text', text: m.supplier.address } as const]),
-      { kind: 'pairs', rows: [['GSTIN', m.supplier.gstin ?? 'Unregistered'], ['State code', m.supplier.stateCode]] },
+      ...toSupplier(m.supplier),
       { kind: 'table', columns: [{ label: '#', share: 0.6, onThermal: false }, { label: 'Item', share: 4 }, { label: 'Receipt', share: 2, onThermal: false },
         { label: 'Qty', share: 1.2, align: 'right' }, { label: 'Rate', share: 1.8, align: 'right' }, { label: 'Value', share: 2, align: 'right' }],
       rows: m.lines.map((l) => [String(l.lineNo), `${l.name} (${l.sku})${l.serials.length === 0 ? '' : `: ${l.serials.join(', ')}`}`,
@@ -63,8 +57,7 @@ export const supplierReturnPrint: PrintDef<Awaited<ReturnType<typeof returnOf>>>
         { kind: 'text', text: amountInWords(d.total), small: true } as const]),
       { kind: 'text', text: `Reason: ${m.reason}`, small: true },
       ...(m.notes === null ? [] : [{ kind: 'text', text: m.notes, small: true } as const]),
-      ...(c === null ? [] : [{ kind: 'rule' } as const, { kind: 'text', text: `For ${c.legalName}`, align: 'right', bold: true } as const,
-        { kind: 'text', text: 'Authorised signatory', align: 'right', small: true } as const]),
+      ...signedFor(c),
     ];
     return blocks;
   },

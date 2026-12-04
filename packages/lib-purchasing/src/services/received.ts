@@ -37,11 +37,12 @@ export async function receivedOf(ctx: Ctx, orderLineIds: readonly string[], o: {
 /** Each receipt line's quantity gone back on supplier returns: posted ones', and drafts' too when `drafts` (a draft's
  * own lines left out by `except`). For a return's limit, and a bill's (ADR-008 §7: less rejects returned before they
  * were billed). A line nothing went back on is 0. */
-export async function returnedOf(ctx: Ctx, receiptLineIds: readonly string[], o: { drafts: boolean; except?: string }):
+export async function returnedOf(ctx: Ctx, receiptLineIds: readonly string[], o: { drafts: boolean; except?: string; unbilled?: true }):
   Promise<Map<string, Decimal>> {
   const back = new Map(receiptLineIds.map((id) => [id, dec('0')]));
   if (receiptLineIds.length === 0) return back;
-  const rows = await purchasingTx(ctx).select({ id: supplierReturnLines.receiptLineId, qty: sum(supplierReturnLines.qty) })
+  const rows = await purchasingTx(ctx).select({ id: supplierReturnLines.receiptLineId,
+    qty: sum(o.unbilled ? supplierReturnLines.unbilledQty : supplierReturnLines.qty) })
     .from(supplierReturnLines).innerJoin(supplierReturns, eq(supplierReturns.id, supplierReturnLines.returnId))
     .where(and(inArray(supplierReturnLines.receiptLineId, [...new Set(receiptLineIds)]),
       inArray(supplierReturns.status, o.drafts ? ['draft', 'posted'] : ['posted']),
@@ -69,19 +70,6 @@ export async function linesReceived(ctx: Ctx, orderLineIds: readonly string[]): 
     .innerJoin(goodsReceipts, eq(goodsReceipts.id, goodsReceiptLines.receiptId))
     .where(and(inArray(goodsReceiptLines.orderLineId, [...orderLineIds]), ne(goodsReceipts.status, 'cancelled')));
   return new Set(rows.map((r) => r.id));
-}
-
-/** Each receipt line's quantity posted supplier returns sent back unbilled (RAD-140): what's left unbilled of it is what
- * came in, less what bills billed, less this. A line nothing went back on is 0. */
-export async function unbilledReturnedOf(ctx: Ctx, receiptLineIds: readonly string[]): Promise<Map<string, Decimal>> {
-  const back = new Map(receiptLineIds.map((id) => [id, dec('0')]));
-  if (receiptLineIds.length === 0) return back;
-  const rows = await purchasingTx(ctx).select({ id: supplierReturnLines.receiptLineId, qty: sum(supplierReturnLines.unbilledQty) })
-    .from(supplierReturnLines).innerJoin(supplierReturns, eq(supplierReturns.id, supplierReturnLines.returnId))
-    .where(and(inArray(supplierReturnLines.receiptLineId, [...new Set(receiptLineIds)]), eq(supplierReturns.status, 'posted')))
-    .groupBy(supplierReturnLines.receiptLineId);
-  for (const r of rows) back.set(r.id, dec(r.qty ?? '0'));
-  return back;
 }
 
 /** Each bill line's quantity posted supplier returns have debited (RAD-140), so a later return debits only what's left of

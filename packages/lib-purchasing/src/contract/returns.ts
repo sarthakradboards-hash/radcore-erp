@@ -8,12 +8,12 @@
 // the replacement comes in on the same PO (Sarthak, 23 Nov, "Yes, same order"); a PO closed short stays closed. A
 // return is undone by cancelling it. Like every contract file it imports only zod, lib-common and other libraries'
 // contract entries (D5).
-import { dateString, defineContract, idString, listInput, listOf, moneyString, quantityString, reason, unitPriceString } from '@radcore/lib-common';
+import {
+  dateString, defineContract, idString, listInput, listOf, moneyString, quantityString, READ_TX, reason, unitPriceString, WRITE_TX,
+} from '@radcore/lib-common';
 import { printContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 const status = z.enum(['draft', 'posted', 'cancelled']);
 const money = () => moneyString();
 
@@ -88,29 +88,29 @@ const POST_ERRORS = [...DRAFT_ERRORS, 'year_not_open', 'period_locked', 'month_f
 
 /** Supplier returns, newest first, a page at a time; the principal's own where that's their scope. */
 export const listSupplierReturns = defineContract({
-  method: 'GET', path: '/purchasing/returns', auth: 'session', perm: 'purchasing:read', tx: read,
+  method: 'GET', path: '/purchasing/returns', auth: 'session', perm: 'purchasing:read', tx: READ_TX,
   input: listInput(z.object({ status: status.optional(), supplierId: idString().optional() })),
   output: listOf(header),
 });
 /** One return with its lines, each split into its unbilled and billed parts, and its debit note. */
 export const getSupplierReturn = defineContract({
-  method: 'GET', path: '/purchasing/returns/:id', auth: 'session', perm: 'purchasing:read', tx: read,
+  method: 'GET', path: '/purchasing/returns/:id', auth: 'session', perm: 'purchasing:read', tx: READ_TX,
   input: z.object({ id: idString() }), output: supplierReturn,
 });
 /** A new draft return. Each line is at most what came in on its receipt line, less what's gone back on other returns,
  * posted or in draft (`over_received`). */
 export const createSupplierReturn = defineContract({
-  method: 'POST', path: '/purchasing/returns', auth: 'session', perm: 'supplier_returns:write', tx: write,
+  method: 'POST', path: '/purchasing/returns', auth: 'session', perm: 'supplier_returns:write', tx: WRITE_TX,
   input: returnIn, output: z.object({ id: idString() }), errors: [...DRAFT_ERRORS],
 });
 /** A draft rewritten whole. */
 export const updateSupplierReturn = defineContract({
-  method: 'PUT', path: '/purchasing/returns/:id', auth: 'session', perm: 'supplier_returns:write', tx: write,
+  method: 'PUT', path: '/purchasing/returns/:id', auth: 'session', perm: 'supplier_returns:write', tx: WRITE_TX,
   input: returnIn.omit({ supplierId: true }).extend({ id: idString() }), output: z.object({}), errors: [...DRAFT_ERRORS],
 });
 /** A draft thrown away: it never had a number. */
 export const deleteSupplierReturn = defineContract({
-  method: 'DELETE', path: '/purchasing/returns/:id', auth: 'session', perm: 'supplier_returns:write', tx: write,
+  method: 'DELETE', path: '/purchasing/returns/:id', auth: 'session', perm: 'supplier_returns:write', tx: WRITE_TX,
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
 /**
@@ -121,7 +121,7 @@ export const deleteSupplierReturn = defineContract({
  * received quantities fall by what went back, so a PO its receipts closed opens again for the replacement.
  */
 export const postSupplierReturn = defineContract({
-  method: 'POST', path: '/purchasing/returns/:id/post', auth: 'session', perm: 'supplier_returns:write', tx: write,
+  method: 'POST', path: '/purchasing/returns/:id/post', auth: 'session', perm: 'supplier_returns:write', tx: WRITE_TX,
   input: z.object({ id: idString() }),
   output: z.object({ number: z.string(), debitNoteNumber: z.string().nullable() }), errors: [...POST_ERRORS],
 });
@@ -132,7 +132,7 @@ export const postSupplierReturn = defineContract({
  * ordered), and while the supplier has refunded the debit note (`still_applied`).
  */
 export const cancelSupplierReturn = defineContract({
-  method: 'POST', path: '/purchasing/returns/:id/cancel', auth: 'session', perm: 'supplier_returns:write', tx: write,
+  method: 'POST', path: '/purchasing/returns/:id/cancel', auth: 'session', perm: 'supplier_returns:write', tx: WRITE_TX,
   input: z.object({ id: idString(), businessDate: dateString(), reason: reason() }), output: z.object({}),
   errors: ['wrong_status', 'date_in_future', 'date_before_source', 'year_not_open', 'period_locked', 'month_filed', 'account_inactive', 'replacement_received',
     'still_applied', 'units_mismatch', 'not_reversible', 'already_reversed'],

@@ -5,13 +5,11 @@
 // the approval places it. Like every contract file it imports only zod, lib-common and other libraries' contract
 // entries (D5).
 import {
-  dateString, defineContract, idString, listInput, listOf, moneyString, PURCHASE_ORDER_STATUSES, quantityString, reason, unitPriceString,
+  dateString, defineContract, idString, listInput, listOf, moneyString, PURCHASE_ORDER_STATUSES, quantityString, READ_TX, reason, unitPriceString, WRITE_TX,
 } from '@radcore/lib-common';
 import { approvalContracts, printContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 const status = z.enum(PURCHASE_ORDER_STATUSES);
 const money = () => moneyString().nullable();
 const roleKey = () => z.string().regex(/^[a-z][a-z_]{1,31}$/, 'Not a role');
@@ -64,18 +62,18 @@ const placed = z.object({ status: z.enum(['placed', 'pending_approval']), number
 
 /** Purchase orders, newest first, a page at a time; the principal's own where that's their scope. */
 export const listPurchaseOrders = defineContract({
-  method: 'GET', path: '/purchasing/orders', auth: 'session', perm: 'purchasing:read', tx: read,
+  method: 'GET', path: '/purchasing/orders', auth: 'session', perm: 'purchasing:read', tx: READ_TX,
   input: listInput(z.object({ status: status.optional(), supplierId: idString().optional() })),
   output: listOf(header),
 });
 /** One purchase order, with its lines and amounts. */
 export const getPurchaseOrder = defineContract({
-  method: 'GET', path: '/purchasing/orders/:id', auth: 'session', perm: 'purchasing:read', tx: read,
+  method: 'GET', path: '/purchasing/orders/:id', auth: 'session', perm: 'purchasing:read', tx: READ_TX,
   input: z.object({ id: idString() }), output: order,
 });
 /** A new draft purchase order. */
 export const createPurchaseOrder = defineContract({
-  method: 'POST', path: '/purchasing/orders', auth: 'session', perm: 'purchasing:write', tx: write,
+  method: 'POST', path: '/purchasing/orders', auth: 'session', perm: 'purchasing:write', tx: WRITE_TX,
   input: orderIn, output: z.object({ id: idString() }), errors: [...DRAFT_ERRORS],
 });
 /**
@@ -88,18 +86,18 @@ export const createPurchaseOrder = defineContract({
  * removed or given another item (`po_billed`, RAD-138).
  */
 export const updatePurchaseOrder = defineContract({
-  method: 'PUT', path: '/purchasing/orders/:id', auth: 'session', perm: 'purchasing:write', tx: write,
+  method: 'PUT', path: '/purchasing/orders/:id', auth: 'session', perm: 'purchasing:write', tx: WRITE_TX,
   input: expectedAfter(orderShape.extend({ id: idString() })), output: z.object({}),
   errors: [...DRAFT_ERRORS, 'no_gst_rate', 'company_profile_incomplete', 'over_approved', 'fixed_once_placed', 'po_received', 'po_billed'],
 });
 /** A draft thrown away: it never had a number, and any request for its approval is closed first. */
 export const deletePurchaseOrder = defineContract({
-  method: 'DELETE', path: '/purchasing/orders/:id', auth: 'session', perm: 'purchasing:write', tx: write,
+  method: 'DELETE', path: '/purchasing/orders/:id', auth: 'session', perm: 'purchasing:write', tx: WRITE_TX,
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
 /** Places a draft: at once within its placer's limit, else by asking for approval. */
 export const placePurchaseOrder = defineContract({
-  method: 'POST', path: '/purchasing/orders/:id/place', auth: 'session', perm: 'purchasing:write', tx: write,
+  method: 'POST', path: '/purchasing/orders/:id/place', auth: 'session', perm: 'purchasing:write', tx: WRITE_TX,
   input: z.object({ id: idString() }), output: placed, errors: [...PLACE_ERRORS],
 });
 /** The purchase orders' approval routes (RAD-38): someone other than the placer, holding purchasing:approve, decides,
@@ -111,12 +109,12 @@ export const purchaseOrderApproval = approvalContracts('purchase-order', 'purcha
     'overseas_services_only', 'item_inactive']);
 /** Closes a placed PO with lines still to come, with the reason (closed short). */
 export const closePurchaseOrder = defineContract({
-  method: 'POST', path: '/purchasing/orders/:id/close', auth: 'session', perm: 'purchasing:write', tx: write,
+  method: 'POST', path: '/purchasing/orders/:id/close', auth: 'session', perm: 'purchasing:write', tx: WRITE_TX,
   input: z.object({ id: idString(), reason: reason() }), output: z.object({}), errors: ['wrong_status'],
 });
 /** Cancels a draft or placed PO while nothing has been received against it. */
 export const cancelPurchaseOrder = defineContract({
-  method: 'POST', path: '/purchasing/orders/:id/cancel', auth: 'session', perm: 'purchasing:write', tx: write,
+  method: 'POST', path: '/purchasing/orders/:id/cancel', auth: 'session', perm: 'purchasing:write', tx: WRITE_TX,
   input: z.object({ id: idString(), reason: reason() }), output: z.object({}), errors: ['wrong_status', 'po_received'],
 });
 /** A placed PO's A4 printout, or on the roll (RAD-120's engine). It isn't a tax document, so the supplier's personal
@@ -126,13 +124,13 @@ export const printPurchaseOrder = printContract('/purchasing/orders/:id/pdf', 'p
 /** The PO limits (ADR-008 §5): each role's own, and the default a role without one takes (purchasing.order_limit_default,
  * 0 until set, so every PO is approved: Sarthak, 22 Nov). */
 export const listPurchaseOrderLimits = defineContract({
-  method: 'GET', path: '/purchasing/order-limits', auth: 'session', perm: 'purchasing:read', tx: read, input: z.object({}),
+  method: 'GET', path: '/purchasing/order-limits', auth: 'session', perm: 'purchasing:read', tx: READ_TX, input: z.object({}),
   output: z.object({ defaultMaxTotal: moneyString(), roles: z.array(z.object({ role: z.string(), maxTotal: moneyString() })) }),
 });
 /** Sets a role's PO limit, or the default when `role` is null; a null limit removes a role's own, so it takes the
  * default again, and a null default resets it to 0. As the discount limits are set (the architect on RAD-136). */
 export const setPurchaseOrderLimit = defineContract({
-  method: 'PUT', path: '/purchasing/order-limits', auth: 'session', perm: 'purchasing:approve', tx: write,
+  method: 'PUT', path: '/purchasing/order-limits', auth: 'session', perm: 'purchasing:approve', tx: WRITE_TX,
   input: z.object({ role: roleKey().nullable(), maxTotal: moneyString().nullable(), reason: reason() }), output: z.object({}),
   errors: ['unknown_role'],
 });

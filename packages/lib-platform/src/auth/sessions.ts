@@ -30,7 +30,9 @@ const LOOKUP: Principal = Object.freeze({ kind: 'system', name: 'session', permi
 const TOUCH_AFTER_MS = 60_000;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+/** A link's or session's token: 32 random bytes; only its SHA-256 is stored. */
+export const newToken = () => randomBytes(32).toString('base64url');
+export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const live = (now: Date) => and(isNull(sessions.endedAt), gt(sessions.idleExpiresAt, now), gt(sessions.absoluteExpiresAt, now));
 const idleUntil = (now: Date, absolute: Date) => new Date(Math.min(now.getTime() + SESSION_IDLE_SECONDS * 1000, absolute.getTime()));
 const signedOut = () => new AppError('signed_out', 'Please sign in');
@@ -57,13 +59,9 @@ export type SessionCookieKind = {
   tokenIn(header: string | undefined): string | null;
 };
 
-/**
- * A sign-in cookie for this PUBLIC_ORIGIN: `session`, or `pending` between the password and the second factor. A
- * deployed origin is https (config insists), and there it's `__Host-radcore_<kind>`, Secure. Over plain http, which
- * only development and CI use, it's `radcore_<kind>` and not Secure: WebKit stores a Secure cookie from
- * http://127.0.0.1 but never sends it back (checked 11 Nov 2026 with Playwright's WebKit; Chromium and Firefox do
- * send it), so Safari could never stay signed in during development.
- */
+/** `session`, or `pending` between password and second factor: `__Host-radcore_<kind>`, Secure, on https (every deployed
+ * origin); `radcore_<kind>`, not Secure, on dev/CI http, since WebKit never sends back a Secure cookie it stored from
+ * http://127.0.0.1 (checked 11 Nov 2026), so Safari couldn't stay signed in. */
 export function cookieFor(publicOrigin: string, kind: 'session' | 'pending'): SessionCookieKind {
   const secure = publicOrigin.startsWith('https://');
   const name = secure ? `__Host-radcore_${kind}` : `radcore_${kind}`;
@@ -124,7 +122,7 @@ export const cookieOf = (ctx: Ctx): SessionCookie => {
  * browser already had ends, so none lingers on a shared computer. */
 async function startSession(ctx: Ctx, cookie: SessionCookie, userId: string): Promise<void> {
   if (cookie.incoming !== null) await end(ctx, eq(sessions.tokenHash, sha256(cookie.incoming)), 'sign_out');
-  const token = randomBytes(32).toString('base64url');
+  const token = newToken();
   const now = new Date();
   const absolute = new Date(now.getTime() + SESSION_ABSOLUTE_SECONDS * 1000);
   // The people list shows it (RAD-36). The row is made with the person; the upsert also covers one made before it.
@@ -138,7 +136,7 @@ async function startSession(ctx: Ctx, cookie: SessionCookie, userId: string): Pr
 
 /** After the password, when a second factor is still to come: a five-minute pending sign-in and its cookie. */
 async function beginPendingSignIn(ctx: Ctx, cookie: SessionCookie, userId: string): Promise<void> {
-  const token = randomBytes(32).toString('base64url');
+  const token = newToken();
   const expires = new Date(Date.now() + PENDING_SIGN_IN_SECONDS * 1000);
   await platformTx(ctx).insert(pendingSignIns).values({ userId, tokenHash: sha256(token), expiresAt: expires });
   cookie.pending.set(token, expires);
@@ -247,15 +245,24 @@ export async function listOwnSessions(ctx: Ctx, input: In<typeof listMySessions>
     lastSeenAt: isoMoment(s.lastSeenAt), device: s.device })), next };
 }
 
-/** DELETE /me/sessions/:id: another of your own sessions. Someone else's answers not_found. */
-export async function endOwnSession(ctx: Ctx, { id }: In<typeof endMySession>): Promise<Out<typeof endMySession>> {
-  const { userId, sessionId } = own(ctx);
-  if (id === sessionId) throw new AppError('current_session', 'To end this session, sign out');
-  if (await end(ctx, and(eq(sessions.id, id), eq(sessions.userId, userId)), 'sign_out') === 0) {
-    throw new AppError('not_found', 'That session has already ended');
+/** Ends session `id`, never the caller's current one; not_found once it has ended, or if `where` doesn't pick it. */
+async function endOne(ctx: Ctx, id: string, where: SQL | undefined, reason: EndedReason): Promise<Record<string, never>> {
+  if (ctx.principal.kind === 'user' && id === ctx.principal.sessionId) {
+    throw new AppError('current_session', 'To end this session, sign out');
   }
+  const ended = await end(ctx, and(eq(sessions.id, id), where), reason);
+  if (ended === 0) throw new AppError('not_found', 'That session has already ended');
   return {};
 }
+
+/** Refuses an admin action on the caller's own account. */
+export function notSelf(ctx: Ctx, id: string, message: string): void {
+  if (ctx.principal.kind === 'user' && ctx.principal.userId === id) throw new AppError('own_account', message);
+}
+
+/** DELETE /me/sessions/:id: another of your own sessions. Someone else's answers not_found. */
+export const endOwnSession = async (ctx: Ctx, { id }: In<typeof endMySession>): Promise<Out<typeof endMySession>> =>
+  endOne(ctx, id, eq(sessions.userId, own(ctx).userId), 'sign_out');
 
 /** GET /admin/sessions (users:read). */
 export async function listAllSessions(ctx: Ctx, input: In<typeof listSessions>): Promise<Out<typeof listSessions>> {
@@ -268,18 +275,11 @@ export async function listAllSessions(ctx: Ctx, input: In<typeof listSessions>):
 }
 
 /** DELETE /admin/sessions/:id (users:write): anyone's session but your current one. */
-export async function endAnySession(ctx: Ctx, { id }: In<typeof endSession>): Promise<Out<typeof endSession>> {
-  if (ctx.principal.kind === 'user' && id === ctx.principal.sessionId) {
-    throw new AppError('current_session', 'To end this session, sign out');
-  }
-  if (await end(ctx, eq(sessions.id, id), 'admin') === 0) throw new AppError('not_found', 'That session has already ended');
-  return {};
-}
+export const endAnySession = async (ctx: Ctx, { id }: In<typeof endSession>): Promise<Out<typeof endSession>> =>
+  endOne(ctx, id, undefined, 'admin');
 
 /** POST /admin/users/:id/sessions/end (users:write): every session of one person, never your own account. */
 export async function endPersonSessions(ctx: Ctx, { id }: In<typeof endUserSessions>): Promise<Out<typeof endUserSessions>> {
-  if (ctx.principal.kind === 'user' && id === ctx.principal.userId) {
-    throw new AppError('own_account', 'To end your own sessions, use your sessions page');
-  }
+  notSelf(ctx, id, 'To end your own sessions, use your sessions page');
   return { ended: await endSessionsOf(ctx, id, 'admin') };
 }

@@ -16,11 +16,8 @@ import { FILE_KINDS, fileKeys, type FileKind } from './files/kinds.ts';
 const permissionKeys = z.array(z.string().regex(/^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$/, 'Not a permission key')).max(500).refine((keys) => keys.every((k, i) => i === 0 || (keys[i - 1] ?? '') < k),
   { error: 'Permission keys are sorted and appear once each' });
 
-/**
- * GET /me (RAD-34, for RAD-50's shell, RAD-52's per-minute refresh and RAD-55's signed-out dialog): who is signed
- * in, what they may do now, and when their session ends. No session answers 401 `signed_out`; it never redirects.
- * No roles, email or phone: permissions are enough, and every screen fetches this.
- */
+/** GET /me (RAD-34; RAD-50, RAD-52, RAD-55): who is signed in, what they may do, and when their session ends. No session
+ * answers 401 `signed_out`, never a redirect. No roles, email or phone: every screen fetches this. */
 export const getMe = defineContract({
   method: 'GET', path: '/me', auth: 'session',
   perm: 'session:read', // held by every role: any signed-in person may read their own session
@@ -37,20 +34,16 @@ export const getMe = defineContract({
   }),
 });
 
-// Sign-in, the second factor, password reset and your own account's routes live in ./contract/sign-in.ts.
 export * from './contract/sign-in.ts';
-// Your own notifications (M3-17, RAD-121).
 export * from './contract/notifications.ts';
-// The browser's error report (RC-158).
 export * from './contract/client-errors.ts';
 export * from './contract/settings.ts';
-// Printouts (RAD-120).
 export * from './contract/print.ts';
 
-// The admin routes (RAD-57's screens), declared ahead of their services, to ui-2's shapes on RAD-32, RAD-34,
-// RAD-36, RAD-30 and RAD-31. Admin only: users:*, roles:* and audit:read. The server decides every
-// self-escalation rule (M1-18) and says so in flags (`self`, `grantable`, `editable`) and named refusals; the
-// screens only show them. Every change that removes access or power takes a typed reason, kept in its audit row.
+
+// The admin routes (RAD-57's screens): users:*, roles:* and audit:read. The server decides every self-escalation rule
+// (M1-18) and says so in flags (`self`, `grantable`, `editable`) and named refusals. Every change that removes access
+// or power takes a typed reason, kept in its audit row.
 const roleKey = () => z.string().regex(/^[a-z][a-z_]{1,31}$/, 'Not a role');
 const userStatus = z.enum(['invited', 'active', 'disabled']); // the users table's own check
 
@@ -143,12 +136,10 @@ export const setRolePermissions = defineContract({
 const roleName = () => z.string().trim().min(1, 'Name the role').max(60);
 const roleDescription = () => z.string().trim().max(500);
 
-/** A new role: blank, holding only the signed-in basics, or a copy of `copyFrom`'s grants and scopes (never its people
- * or its second-factor setting, which follows its keys). Its key is made from its name and never changes. A copy
- * can't carry a key the caller doesn't hold (permission_not_held). A key kept for named roles (D-20: pay:read) is left
- * out and named in `droppedKeys`, never silently (the architect on RAD-83); that is the only reason a key is dropped
- * (permission_not_for_role), and `[]` when none was. name_taken: two roles never share a name, whatever the case or
- * spacing. */
+/** A new role: blank (the signed-in basics only) or a copy of `copyFrom`'s grants and scopes, never its people. Its key
+ * comes from its name and never changes. A copy can't carry a key the caller doesn't hold (permission_not_held); a key
+ * kept for named roles (D-20) is left out and named in `droppedKeys`, never silently (the architect on RAD-83).
+ * name_taken ignores case and spacing. */
 export const createRole = defineContract({
   method: 'POST', path: '/admin/roles', auth: 'session', perm: 'roles:write', tx: write,
   input: z.object({ name: roleName(), description: roleDescription(), copyFrom: roleKey().optional(), reason: reason() }),
@@ -271,36 +262,6 @@ const eventUnion = z.discriminatedUnion('kind', [
 /** One security event as recorded: its kind and that kind's detail. Typed plainly, so lint's D7 walk stays small. */
 export const securityEvent: z.ZodType<z.output<typeof eventUnion>, z.input<typeof eventUnion>> = eventUnion;
 
-/** The routes that record security events, and which (RC-031's register, RAD-31). Each route's ticket proves its own
- * rows: RAD-32 and RAD-34 sign-in, passwords and sessions; RAD-33 the second factor; exports and downloads when they're
- * declared (RAD-47 part 2, RAD-43 part 2); RAD-35 and RAD-36 the role change and deactivation, which end sessions. */
-export const SECURITY_EVENT_ROUTES = {
-  // A sign-in ends the session the browser already had (RAD-34), so each finishing step can write session_ended.
-  'POST /sign-in': ['sign_in', 'sign_in_failed', 'session_ended'],
-  'POST /sign-in/second-factor': ['sign_in', 'sign_in_failed', 'session_ended'],
-  'POST /sign-in/second-factor/enrolment/confirm': ['second_factor_changed', 'sign_in', 'session_ended'],
-  'POST /invites/accept': ['password_changed'],
-  'POST /password-reset': ['password_changed', 'session_ended'],
-  'POST /me/password': ['password_changed', 'session_ended'],
-  'POST /sign-out': ['session_ended'],
-  'DELETE /me/sessions/:id': ['session_ended'],
-  'DELETE /admin/sessions/:id': ['session_ended'],
-  'POST /admin/users/:id/sessions/end': ['session_ended'],
-  'POST /me/second-factor/recovery-codes': ['second_factor_changed'],
-  'POST /admin/users/:id/second-factor/remove': ['second_factor_changed', 'session_ended'],
-  'PUT /admin/users/:id/role': ['session_ended'],
-  'POST /admin/users/:id/deactivate': ['session_ended'],
-  'POST /files/photo/:id/download': ['download'],
-  'POST /files/resume/:id/download': ['download'],
-  'POST /files/statement/:id/download': ['download'],
-  'POST /files/import/:id/download': ['download'],
-  'POST /files/delivery-photo/:id/download': ['download'],
-  'POST /files/delivery-note/:id/download': ['download'],
-  'POST /files/purchase-bill/:id/download': ['download'],
-  'POST /files/expense-bill/:id/download': ['download'],
-  'POST /exports/:id/download': ['download'],
-} as const satisfies Record<string, readonly (typeof SECURITY_EVENT_KINDS)[number][]>;
-
 /** Security events (RAD-31's event_log), newest first on (occurred_at desc, seq desc), the audit viewer's second tab.
  * `principal` is the account the event concerns; with none, the system principal that acted (a job's export);
  * otherwise null, such as a failed sign-in that matched nobody. */
@@ -314,16 +275,10 @@ export const listSecurityEvents = defineContract({
 });
 
 export { approvalContracts } from './approval-contracts.ts';
-/**
- * A kind of uploaded file's three routes (RAD-43, RC-096): each kind has its own `<kind>_files:read` and `:write`, so a
- * role that may attach bill photos can't open statements. The browser uploads straight to S3 (RC-191):
- * 1. startUpload: a 5-minute presigned POST for one file of an allowed type, and the file's id (status `pending`);
- * 2. the browser POSTs the file to `url` with `fields`;
- * 3. confirmUpload: the file is `checking` while a job checks its size, type and first bytes in S3;
- * 4. downloadLink: a 60-second link, for a `ready` file only, recorded as a `download` security event. A file still checking answers `not_ready`; one the
- *    check refused answers `upload_refused`.
- * Every answer is `Cache-Control: no-store` (the handler's), and so is the download itself (the link's).
- */
+/** A kind of uploaded file's routes (RAD-43, RC-096), under its own `<kind>_files:read` and `:write`. The browser uploads
+ * straight to S3 (RC-191): startUpload gives a 5-minute presigned POST and the file's id (`pending`); confirmUpload makes
+ * it `checking` while a job checks it in S3; downloadLink is a 60-second link to a `ready` file, recorded as a `download`
+ * security event. Every answer, and the download itself, is `Cache-Control: no-store`. */
 const fileContracts = <K extends FileKind>(kind: K) => {
   const types = [...FILE_KINDS[kind].types] as [string, ...string[]];
   const params = z.object({ id: idString() });
@@ -370,12 +325,34 @@ export const expenseBillFiles = fileContracts('expense_bill');
 const pictureRoutes = fileContracts('item_picture');
 export const itemPictureFiles = Object.freeze({ startUpload: pictureRoutes.startUpload, confirmUpload: pictureRoutes.confirmUpload });
 
+const fileDownloads = [photoFiles, resumeFiles, statementFiles, importFiles, deliveryPhotoFiles, deliveryNoteFiles,
+  purchaseBillFiles, expenseBillFiles].map((f) => `POST ${f.downloadLink.path}`);
+
+/** The routes that record security events, and which (RC-031's register, RAD-31). Each route's ticket proves its own
+ * rows (RAD-32, RAD-33, RAD-34, RAD-35, RAD-36, RAD-43 and RAD-47 part 2). */
+export const SECURITY_EVENT_ROUTES = {
+  // A sign-in ends the session the browser already had (RAD-34), so each finishing step can write session_ended.
+  'POST /sign-in': ['sign_in', 'sign_in_failed', 'session_ended'],
+  'POST /sign-in/second-factor': ['sign_in', 'sign_in_failed', 'session_ended'],
+  'POST /sign-in/second-factor/enrolment/confirm': ['second_factor_changed', 'sign_in', 'session_ended'],
+  'POST /invites/accept': ['password_changed'],
+  'POST /password-reset': ['password_changed', 'session_ended'],
+  'POST /me/password': ['password_changed', 'session_ended'],
+  'POST /sign-out': ['session_ended'],
+  'DELETE /me/sessions/:id': ['session_ended'],
+  'DELETE /admin/sessions/:id': ['session_ended'],
+  'POST /admin/users/:id/sessions/end': ['session_ended'],
+  'POST /me/second-factor/recovery-codes': ['second_factor_changed'],
+  'POST /admin/users/:id/second-factor/remove': ['second_factor_changed', 'session_ended'],
+  'PUT /admin/users/:id/role': ['session_ended'],
+  'POST /admin/users/:id/deactivate': ['session_ended'],
+  ...Object.fromEntries(fileDownloads.map((r) => [r, ['download'] as const])),
+  'POST /exports/:id/download': ['download'],
+} as const satisfies Record<string, readonly (typeof SECURITY_EVENT_KINDS)[number][]>;
+
 /** ADR-001 §7a's fixed lists, as "METHOD /path". The generic handler accepts `idempotency: 'exempt'` and
  * `storesAnswer: false` only from these routes, and the permission manifest test (M1-19) fails on any other. */
 export const KEY_EXEMPT_ROUTES = ['POST /sign-in', 'POST /sign-out', 'POST /sign-in/second-factor',
   'POST /sign-in/second-factor/enrolment/confirm'] as const;
 export const ANSWER_NOT_STORED_ROUTES = ['POST /sign-in/second-factor/enrolment', 'POST /me/second-factor/recovery-codes',
-  'POST /files/photo/:id/download',
-  'POST /files/resume/:id/download', 'POST /files/statement/:id/download', 'POST /files/import/:id/download',
-  'POST /files/delivery-photo/:id/download', 'POST /files/delivery-note/:id/download', 'POST /files/purchase-bill/:id/download',
-  'POST /files/expense-bill/:id/download', 'POST /exports/:id/download', 'POST /sales/invoices/:id/links', 'POST /parties/:id/reminders'] as const;
+  ...fileDownloads, 'POST /exports/:id/download', 'POST /sales/invoices/:id/links', 'POST /parties/:id/reminders'] as const;

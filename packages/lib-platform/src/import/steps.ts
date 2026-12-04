@@ -100,19 +100,15 @@ export async function uncommitImport(ctx: Ctx, step: string, reason: string): Pr
   await tx.update(importRuns).set({ status: 'refused', problems: [{ row: 0, column: '', message: reason }] }).where(eq(importRuns.id, run.id));
 }
 
-/** Whether `step` has a committed run. */
-async function committed(ctx: Ctx, step: string): Promise<boolean> {
+/** Whether `step` has a committed run, of a file with this hash when one is given. */
+async function committed(ctx: Ctx, step: string, sha256?: string): Promise<boolean> {
   const [row] = await platformTx(ctx).select({ id: importRuns.id }).from(importRuns)
-    .where(and(eq(importRuns.step, step), eq(importRuns.status, 'committed'))).limit(1);
+    .where(and(eq(importRuns.step, step), eq(importRuns.status, 'committed'),
+      sha256 === undefined ? undefined : eq(importRuns.sha256, sha256))).limit(1);
   return row !== undefined;
 }
-/** Whether `step` has a committed run of a file with this hash, or of any file when the step is once only. */
-async function committedAlready(ctx: Ctx, m: ModuleImport, sha256: string | undefined): Promise<boolean> {
-  const [row] = await platformTx(ctx).select({ id: importRuns.id }).from(importRuns)
-    .where(and(eq(importRuns.step, m.step), eq(importRuns.status, 'committed'), m.once === true || sha256 === undefined ? undefined
-      : eq(importRuns.sha256, sha256))).limit(1);
-  return row !== undefined;
-}
+/** A commit of this file already, or of any file when the step is once only. */
+const committedAlready = (ctx: Ctx, m: ModuleImport, sha256: string) => committed(ctx, m.step, m.once === true ? undefined : sha256);
 /** The newest dry run of this file for `step` that found no problems: its file's hash, or undefined. */
 async function cleanDryRun(ctx: Ctx, step: string, fileId: string): Promise<string | undefined> {
   const [row] = await platformTx(ctx).select({ sha256: importRuns.sha256 }).from(importRuns)

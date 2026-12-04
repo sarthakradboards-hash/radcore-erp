@@ -6,10 +6,20 @@ import { amountInWords, dec, formatDate, formatMoney } from '@radcore/lib-common
 import { AppError, type Ctx, type PrintBlock, type PrintDef } from '@radcore/lib-platform';
 import { getOrderById } from '../services/orders.ts';
 
-type Detail = string | { masked: string } | null;
+export type Detail = string | { masked: string } | null;
+type Company = Awaited<ReturnType<typeof getCompanyProfile>>['company'];
 const text = (v: Detail): string => (v === null ? '' : typeof v === 'string' ? v : v.masked);
-const oneLine = (parts: readonly string[]) => parts.filter((p) => p !== '').join(', ');
+export const oneLine = (parts: readonly string[]) => parts.filter((p) => p !== '').join(', ');
 const rupees = (x: string | null): string => (x === null ? '—' : formatMoney(x));
+// What the supplier return's printout shares with this one: us at the top, the supplier under To, and our signature.
+export const fromUs = (c: Company): PrintBlock[] => (c === null ? [] : [{ kind: 'text', text: c.legalName, bold: true },
+  { kind: 'text', text: oneLine([c.addressLine1, c.addressLine2 ?? '', `${c.city} ${c.pincode}`]) },
+  { kind: 'pairs', rows: [['GSTIN', c.gstin], ['State code', c.stateCode]] }]);
+export const toSupplier = (s: { name: string; address: string; gstin: string | null; stateCode: string }): PrintBlock[] => [
+  { kind: 'text', text: 'To', bold: true }, { kind: 'text', text: s.name }, ...(s.address === '' ? [] : [{ kind: 'text', text: s.address } as const]),
+  { kind: 'pairs', rows: [['GSTIN', s.gstin ?? 'Unregistered'], ['State code', s.stateCode]] }];
+export const signedFor = (c: Company): PrintBlock[] => (c === null ? [] : [{ kind: 'rule' },
+  { kind: 'text', text: `For ${c.legalName}`, align: 'right', bold: true }, { kind: 'text', text: 'Authorised signatory', align: 'right', small: true }]);
 
 async function orderOf(ctx: Ctx, id: string) {
   const o = await getOrderById(ctx, { id });
@@ -32,15 +42,10 @@ export const purchaseOrderPrint: PrintDef<Awaited<ReturnType<typeof orderOf>>> =
       .filter(([, v]) => v !== null && !dec(v).isZero()).map(([label, v]) => ({ label, value: rupees(v) }));
     const blocks: PrintBlock[] = [
       { kind: 'heading', text: 'Purchase order' },
-      ...(c === null ? [] : [{ kind: 'text', text: c.legalName, bold: true } as const,
-        { kind: 'text', text: oneLine([c.addressLine1, c.addressLine2 ?? '', `${c.city} ${c.pincode}`]) } as const,
-        { kind: 'pairs', rows: [['GSTIN', c.gstin], ['State code', c.stateCode]] } as const]),
+      ...fromUs(c),
       { kind: 'pairs', rows: [['PO no.', m.number ?? ''], ['Date', formatDate(m.businessDate)],
         ...(m.expectedBy === null ? [] : [['Expected by', formatDate(m.expectedBy)] as const])] },
-      { kind: 'text', text: 'To', bold: true },
-      { kind: 'text', text: m.supplier.name },
-      ...(m.supplier.address === '' ? [] : [{ kind: 'text', text: m.supplier.address } as const]),
-      { kind: 'pairs', rows: [['GSTIN', m.supplier.gstin ?? 'Unregistered'], ['State code', m.supplier.stateCode]] },
+      ...toSupplier(m.supplier),
       { kind: 'table', columns: [{ label: '#', share: 0.6, onThermal: false }, { label: 'Item', share: 4 }, { label: 'Qty', share: 1.2, align: 'right' },
         { label: 'Rate', share: 1.8, align: 'right' }, { label: 'GST', share: 1, align: 'right', onThermal: false }, { label: 'Amount', share: 2, align: 'right' }],
       rows: m.lines.map((l) => [String(l.lineNo), `${l.name} (${l.sku})`, `${dec(l.qty).toString()} ${l.unit}`.trim(), rupees(l.rate),
@@ -48,8 +53,7 @@ export const purchaseOrderPrint: PrintDef<Awaited<ReturnType<typeof orderOf>>> =
       { kind: 'totals', rows: [{ label: 'Taxable value', value: rupees(a.taxable) }, ...taxes, { label: 'Total', value: rupees(a.total), strong: true }] },
       ...(a.total === null ? [] : [{ kind: 'text', text: amountInWords(a.total), small: true } as const]),
       ...(m.notes === null ? [] : [{ kind: 'text', text: m.notes, small: true } as const]),
-      ...(c === null ? [] : [{ kind: 'rule' } as const, { kind: 'text', text: `For ${c.legalName}`, align: 'right', bold: true } as const,
-        { kind: 'text', text: 'Authorised signatory', align: 'right', small: true } as const]),
+      ...signedFor(c),
     ];
     return blocks;
   },

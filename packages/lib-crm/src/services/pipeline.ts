@@ -8,29 +8,26 @@
 import {
   after, crmTx, followUpPlanSteps, followUpPlans, leadActivities, leadLostReasons, leads, notInNonEmpty, quickReplies,
 } from '@radcore/db/crm';
-import { addDays, indiaDate, maskOf, normaliseEmail } from '@radcore/lib-common';
+import { addDays, type In, maskOf, normaliseEmail, type Out } from '@radcore/lib-common';
 import {
-  AppError, decodeCursor, defineNotification, encodeCursor, holdsKey, isoMoment, listScope, momentKey, notify, peopleHolding, principalId, principalsOf,
-  roleOf, type Ctx, type JobContract,
+  AppError, type Ctx, cursorOf, found, holdsKey, isoMoment, type JobContract, listScope, MOMENT_PAGE_KEY, notify, pageRows, peopleHolding,
+  principalId, principalsOf, roleOf, today,
 } from '@radcore/lib-platform';
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
   assignLead, followUpLead, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
 } from '../contract.ts';
+import { leadNotice } from './leads.ts';
 import { fillReply } from './reply-rules.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Stage = (typeof LEAD_STAGES)[number];
 
-const today = () => indiaDate(new Date());
 const ENDED: readonly Stage[] = ['converted', 'lost'];
-const PAGE_KEY = z.object({ at: momentKey(), id: z.uuid() });
 
 /** GET /leads (leads:read): latest enquiry first, a page at a time, only the principal's own at `own` scope. */
 export async function listLeadsPage(ctx: Ctx, input: In<typeof listLeads>): Promise<Out<typeof listLeads>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(MOMENT_PAGE_KEY, input.after);
   const f = input.filter;
   const me = ctx.principal.kind === 'user' ? principalId(ctx.principal) : '';
   const rows = await crmTx(ctx).select({ id: leads.id, name: leads.name, phone: leads.phone, stage: leads.stage, owner: leads.owner,
@@ -41,15 +38,14 @@ export async function listLeadsPage(ctx: Ctx, input: In<typeof listLeads>): Prom
     unownedToo(ctx, listScope(ctx, 'leads:read', leads.owner)),
     after([leads.lastEnquiryAt, leads.id], key && [key.at, key.id], 'desc'),
   )).orderBy(desc(leads.lastEnquiryAt), desc(leads.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
+  const { page, next } = pageRows(rows, input.limit, (l) => ({ at: l.lastEnquiryAt, id: l.id }));
   // Each owner as a person, by name, as the activities' `by` is (RAD-109); the rows are already within leads:read's scope.
   const who = await principalsOf(ctx, page.flatMap((r) => (r.owner === null ? [] : [r.owner])));
   return {
     // The column is read as PostgreSQL's text, kept so for the page key's microseconds; the answer is an ISO moment.
     items: page.map((r) => ({ ...r, owner: r.owner === null ? null : who(r.owner), phone: maskOf(r.phone, 'last4'), stage: r.stage as Stage,
       lastEnquiryAt: isoMoment(r.lastEnquiryAt) })),
-    next: rows.length > input.limit && last ? encodeCursor({ at: last.lastEnquiryAt, id: last.id }) : null,
+    next,
   };
 }
 
@@ -63,17 +59,15 @@ const unownedToo = (ctx: Ctx, scope: SQL | undefined) =>
  */
 async function leadFor(ctx: Ctx, id: string) {
   const tx = crmTx(ctx);
-  const [seen] = await tx.select({ owner: leads.owner }).from(leads).where(eq(leads.id, id));
-  if (seen === undefined) throw new AppError('not_found', 'There is no such lead');
+  const seen = await found(tx.select({ owner: leads.owner }).from(leads).where(eq(leads.id, id)), 'There is no such lead');
   if (seen.owner === null && !ctx.can('leads:write', { owner: '' })) {
     if (ctx.principal.kind !== 'user' || !ctx.can('leads:unassigned')) throw new AppError('not_found', 'There is no such lead');
     const [taken] = await tx.update(leads).set({ owner: principalId(ctx.principal), followUpToldOn: null })
       .where(and(eq(leads.id, id), isNull(leads.owner))).returning({ id: leads.id });
     if (taken === undefined) throw new AppError('lead_taken', 'Someone else has just taken this lead');
   }
-  const [lead] = await tx.select({ name: leads.name, owner: leads.owner, stage: leads.stage, followUpOn: leads.followUpOn,
-    planId: leads.planId, planStep: leads.planStep }).from(leads).where(eq(leads.id, id)).for('update');
-  if (lead === undefined) throw new AppError('not_found', 'There is no such lead');
+  const lead = await found(tx.select({ name: leads.name, owner: leads.owner, stage: leads.stage, followUpOn: leads.followUpOn,
+    planId: leads.planId, planStep: leads.planStep }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
   ctx.see('leads:write', { owner: lead.owner ?? '' });
   return lead;
 }
@@ -166,8 +160,7 @@ export async function leadHolders(ctx: Ctx): Promise<Out<typeof listLeadHolders>
 export async function assignLeadOwner(ctx: Ctx, { id, owner }: In<typeof assignLead>): Promise<Out<typeof assignLead>> {
   if (!ctx.can('leads:write', { owner: '' })) throw new AppError('forbidden', 'Only someone who works every lead may hand one on');
   const tx = crmTx(ctx);
-  const [lead] = await tx.select({ id: leads.id }).from(leads).where(eq(leads.id, id)).for('update');
-  if (lead === undefined) throw new AppError('not_found', 'There is no such lead');
+  await found(tx.select({ id: leads.id }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
   const to = owner === null ? null : `user:${owner}`;
   if (owner !== null) {
     if (await roleOf(ctx, to ?? '') === undefined) {
@@ -183,16 +176,8 @@ export async function assignLeadOwner(ctx: Ctx, { id, owner }: In<typeof assignL
   return {};
 }
 
-/** A follow-up due, to the lead's owner: its name, else its phone's last 4, as for a repeat enquiry. */
-export const followUpDue = defineNotification('crm.follow_up_due', {
-  table: 'leads', label: 'A follow-up is due',
-  async describe(ctx, ids) {
-    const rows = await crmTx(ctx).select({ id: leads.id, name: leads.name, phone: leads.phone, owner: leads.owner })
-      .from(leads).where(inArray(leads.id, [...ids]));
-    const seen = rows.filter((r) => ctx.can('leads:read', { owner: r.owner ?? '' }));
-    return new Map(seen.map((r) => [r.id, `Follow up ${r.name ?? maskOf(r.phone, 'last4').masked}`]));
-  },
-});
+/** A follow-up due, to the lead's owner, as for a repeat enquiry. */
+export const followUpDue = leadNotice('crm.follow_up_due', 'A follow-up is due', (who) => `Follow up ${who}`);
 
 /** Each morning, every owned lead still in the pipeline whose follow-up has come, told once per follow-up date. A
  * follow-up moved to a day already past is told on the next morning's run, so up to a day late. */

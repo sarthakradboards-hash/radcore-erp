@@ -1,25 +1,18 @@
 // Roles, the permission matrix, and a person's role (M1-18, RAD-36, RC-033, RC-095). Nobody gives themselves more
-// power:
-// - only an admin gives or takes away the admin role, and nobody changes their own role;
-// - nobody gives a role, or takes one away, unless they hold every key it holds (the auditor on #139), so no role
-//   passes on, or takes away, keys the caller doesn't hold;
-// - the admin role isn't edited (it holds every key), nor the caller's own role;
-// - nobody grants or removes a key they don't hold;
-// - no role loses the signed-in basics, and a key kept for named roles goes to no other (D-20: pay).
-// Every key is read fresh on each request and job (RAD-35), so a change applies at once in every process, and each one
-// is audited through the roles, role_grants and users triggers, each row pointing at the typed reason, which the
-// handler keeps first (change-reasons.ts).
-import type { In, Out } from '@radcore/lib-common';
-import { createHash } from 'node:crypto';
+// power: only an admin gives or takes the admin role; nobody gives or takes a role unless they hold all its keys (the
+// auditor on #139), nor grants or removes a key they don't hold; neither the admin role nor the caller's own is edited;
+// no role loses the signed-in basics; a key kept for named roles goes to no other (D-20: pay). Keys are read fresh on
+// each request and job (RAD-35); each change is audited by the roles, role_grants and users triggers (change-reasons.ts).
 import { platformTx, roleGrants, roles, roleTemplates, users } from '@radcore/db/platform';
 import { and, asc, count, eq, inArray } from 'drizzle-orm';
 import type { getPermissionMatrix, listRoles, setRolePermissions, setUserRole } from '../contract.ts';
 import type { Ctx } from '../ctx.ts';
+import type { In, Out } from '@radcore/lib-common';
 import { AppError, found } from '../errors.ts';
 import { PERMISSIONS, SIGNED_IN_BASICS } from '../permissions.ts';
 import { principalFor } from './principal.ts';
 import { afterGrantsChanged } from './role-rules.ts';
-import { endSessionsOf } from './sessions.ts';
+import { endSessionsOf, notSelf, sha256 } from './sessions.ts';
 
 export type Tx = ReturnType<typeof platformTx>;
 
@@ -47,14 +40,15 @@ export async function keysByRole(tx: Tx): Promise<Map<string, string[]>> {
 
 /** Whether the caller may give this role to someone, or take it away: only an admin for admin, and only someone who
  * holds every key the role holds, so nobody passes on a key they don't have. */
-export const mayGive = (caller: { role: string; permissions: readonly string[] }, role: string, keys: readonly string[]) =>
-  (role !== ADMIN || caller.role === ADMIN) && keys.every((k) => caller.permissions.includes(k));
+export const mayGive = (caller: { role: string; permissions: readonly string[] }, role: string,
+  keys: ReadonlyMap<string, readonly string[]>) =>
+  (role !== ADMIN || caller.role === ADMIN) && (keys.get(role) ?? []).every((k) => caller.permissions.includes(k));
 
 /** The matrix's version: the SHA-256 of every grant. Any write changes it, so a stale editor is caught. */
 export async function matrixVersion(tx: Tx): Promise<string> {
   const rows = await tx.select({ role: roleGrants.role, permission: roleGrants.permission, scope: roleGrants.scope })
     .from(roleGrants).orderBy(asc(roleGrants.role), asc(roleGrants.permission));
-  return createHash('sha256').update(rows.map((r) => `${r.role} ${r.permission} ${r.scope}`).join('\n')).digest('hex');
+  return sha256(rows.map((r) => `${r.role} ${r.permission} ${r.scope}`).join('\n'));
 }
 
 const keyIssues = (grants: readonly string[], bad: readonly string[], code: string, message: (k: string) => string) =>
@@ -71,7 +65,7 @@ export async function listRolesFor(ctx: Ctx): Promise<Out<typeof listRoles>> {
   const people = new Map(held.map((h) => [h.role, h.n]));
   const keys = await keysByRole(tx);
   const builtIn = new Set((await tx.select({ role: roleTemplates.role }).from(roleTemplates)).map((t) => t.role));
-  return { roles: rows.map((r) => ({ ...r, userCount: people.get(r.key) ?? 0, grantable: mayGive(caller, r.key, keys.get(r.key) ?? []),
+  return { roles: rows.map((r) => ({ ...r, userCount: people.get(r.key) ?? 0, grantable: mayGive(caller, r.key, keys),
     builtIn: builtIn.has(r.key) })) };
 }
 
@@ -141,9 +135,7 @@ export async function setRoleGrants(ctx: Ctx, { key, grants, version }: In<typeo
 /** PUT /admin/users/:id/role (users:write): someone else's role. It ends their sessions, so the new role's keys and
  * second-factor rule (D-19) apply from their next sign-in. */
 export async function changeUserRole(ctx: Ctx, { id, role }: In<typeof setUserRole>): Promise<Out<typeof setUserRole>> {
-  if (ctx.principal.kind === 'user' && ctx.principal.userId === id) {
-    throw new AppError('own_account', 'Nobody changes their own role');
-  }
+  notSelf(ctx, id, 'Nobody changes their own role');
   const tx = platformTx(ctx);
   // The active admins are locked first, in one order, so two admins demoting each other at once take turns, and the
   // second finds it's no longer an admin. The caller's role is read after the lock.
@@ -160,7 +152,7 @@ export async function changeUserRole(ctx: Ctx, { id, role }: In<typeof setUserRo
   }
   // Both roles' keys must be the caller's own: giving a role passes its keys on, and taking one away removes them.
   const keys = await keysByRole(tx);
-  if (!mayGive(caller, role, keys.get(role) ?? []) || !mayGive(caller, target.role, keys.get(target.role) ?? [])) {
+  if (!mayGive(caller, role, keys) || !mayGive(caller, target.role, keys)) {
     throw new AppError('role_not_grantable', 'You can only give or take away a role whose permissions you hold yourself');
   }
   if (target.role === role) return { sessionsEnded: 0 };

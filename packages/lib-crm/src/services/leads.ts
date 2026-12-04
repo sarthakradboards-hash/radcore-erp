@@ -11,17 +11,13 @@
 // A person who holds leads:unassigned (D-11) also opens the leads no one owns, and their repeat enquiry on one takes it;
 // a form or a platform never does (the architect on RAD-109).
 import { campaigns, crmTx, leadActivities, leadEnquiries, leadSetAsides, leadSources, leads } from '@radcore/db/crm';
-import { indiaDate, maskOf, normaliseEmail, normalisePhone } from '@radcore/lib-common';
-import { AppError, defineNotification, notify, principalId, principalsOf, type Ctx } from '@radcore/lib-platform';
+import { type In, indiaDate, maskOf, normaliseEmail, normalisePhone, type Out } from '@radcore/lib-common';
+import { AppError, type Ctx, defineNotification, found, notify, principalId, principalsOf } from '@radcore/lib-platform';
 import { and, desc, eq, inArray } from 'drizzle-orm';
-import type { z } from 'zod';
 import type { getLead, LEAD_SOURCES, LEAD_STAGES } from '../contract.ts';
 
 // lead_enquiries.message's cap, in characters (code points, as char_length counts them).
 const MESSAGE_MAX = 2000;
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 /** One enquiry, from whichever door it came in by. */
 export type Capture = Readonly<{
@@ -63,17 +59,19 @@ async function sourceOf(ctx: Ctx, c: Capture): Promise<{ id: string; channel: st
   return { ...door, campaignId: null };
 }
 
-/** A repeat enquiry, to the lead's owner: the lead's name, else its phone's last four digits, whoever views it. The
+/** A notice about a lead, to its owner: the lead's name, else its phone's last four digits, whoever views it. The
  * whole number shows only on the lead itself, where the look is logged (ADR-005 §7c; auditor-2 on #241). */
-export const repeatEnquiry = defineNotification('crm.repeat_enquiry', {
-  table: 'leads', label: 'A lead enquired again',
+export const leadNotice = (kind: string, label: string, text: (who: string) => string) => defineNotification(kind, {
+  table: 'leads', label,
   async describe(ctx, ids) {
     const rows = await crmTx(ctx).select({ id: leads.id, name: leads.name, phone: leads.phone, owner: leads.owner })
       .from(leads).where(inArray(leads.id, [...ids]));
     const seen = rows.filter((r) => ctx.can('leads:read', { owner: r.owner ?? '' }));
-    return new Map(seen.map((r) => [r.id, `${r.name ?? maskOf(r.phone, 'last4').masked} enquired again`]));
+    return new Map(seen.map((r) => [r.id, text(r.name ?? maskOf(r.phone, 'last4').masked)]));
   },
 });
+/** A repeat enquiry. */
+export const repeatEnquiry = leadNotice('crm.repeat_enquiry', 'A lead enquired again', (who) => `${who} enquired again`);
 
 /** Takes an enquiry, and POST /leads (leads:write): a new lead for a new number, else the number's lead, told and
  * brought forward. */
@@ -123,10 +121,9 @@ type Stage = (typeof LEAD_STAGES)[number];
  * one doesn't take it. */
 export async function leadById(ctx: Ctx, { id }: In<typeof getLead>): Promise<Out<typeof getLead>> {
   const tx = crmTx(ctx);
-  const [lead] = await tx.select({ id: leads.id, name: leads.name, phone: leads.phone, email: leads.email, owner: leads.owner,
+  const lead = await found(tx.select({ id: leads.id, name: leads.name, phone: leads.phone, email: leads.email, owner: leads.owner,
     followUpOn: leads.followUpOn, notes: leads.notes, stage: leads.stage, lostReasonId: leads.lostReasonId, value: leads.value,
-    score: leads.score, planId: leads.planId, planStep: leads.planStep }).from(leads).where(eq(leads.id, id));
-  if (lead === undefined) throw new AppError('not_found', 'There is no such lead');
+    score: leads.score, planId: leads.planId, planStep: leads.planStep }).from(leads).where(eq(leads.id, id)), 'There is no such lead');
   if (!ctx.can('leads:read', { owner: lead.owner ?? '' }) && !(lead.owner === null && ctx.can('leads:unassigned'))) {
     throw new AppError('not_found', 'There is no such lead');
   }
