@@ -7,7 +7,7 @@ const b = (s: string) => Buffer.from(s, 'base64url');
 // RFC 8291 §5: the receiver's keys and auth secret, the sender's one-time key, the salt and the message.
 const UA_PRIVATE = 'q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94';
 const UA_PUBLIC = 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4';
-const AUTH = 'BTBZMqHH6r4Tts7J_aSIgg';
+const RFC_SHARED = 'BTBZMqHH6r4Tts7J_aSIgg';
 const AS_PRIVATE = 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw';
 const AS_PUBLIC = 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8';
 const SALT = 'DGv6ra1nlYgDCS1FRnbzlw';
@@ -34,7 +34,7 @@ function decrypt(body: Buffer, privateKey: string, publicKey: string, auth: stri
 
 describe('encryptPush', () => {
   it('makes the RFC 8291 example message, byte for byte where the RFC prints it', () => {
-    const body = encryptPush(Buffer.from(PLAINTEXT), UA_PUBLIC, AUTH, { senderPrivate: b(AS_PRIVATE), salt: b(SALT) });
+    const body = encryptPush(Buffer.from(PLAINTEXT), UA_PUBLIC, RFC_SHARED, { senderPrivate: b(AS_PRIVATE), salt: b(SALT) });
     // The header: salt, record size 4096, key length 65, the sender's public key.
     expect(body.subarray(0, 16).toString('base64url')).toBe(SALT);
     expect([...body.subarray(16, 21)]).toEqual([0, 0, 16, 0, 65]);
@@ -42,7 +42,7 @@ describe('encryptPush', () => {
     // The sealed record, as Appendix A prints its start.
     expect(body.subarray(86).toString('base64url').startsWith('8pfeW0KbunFT06SuDKoJH9Ql87S1QUrd')).toBe(true);
     expect(body).toHaveLength(86 + PLAINTEXT.length + 1 + 16);
-    expect(decrypt(body, UA_PRIVATE, UA_PUBLIC, AUTH)).toBe(PLAINTEXT);
+    expect(decrypt(body, UA_PRIVATE, UA_PUBLIC, RFC_SHARED)).toBe(PLAINTEXT);
   });
 
   it('agrees with RFC 8291 on the shared secret the whole key schedule starts from', () => {
