@@ -128,7 +128,8 @@ a conditional update on its status, so two moves can't both win.
 ### 4. Customers, devices and warranty
 
 - **The customer is a party**, found by phone (`parties.phone`, E.164, the quick bill's lookup). A repeat customer's
-  party is reused; a new one is made unregistered, with no credit limit, under `parties:write`. The counter form's own
+  party is reused; a new one is made unregistered, with no credit limit, under `jobs:intake`, through a create-only
+  lib-accounts function (`buyer_has_party` when the phone has a party already). The counter form's own
   details sit on the `at_counter` job; they become or match a party only at "Receive device". The public form never
   creates a party.
 - **The device** is an item (its model, with a `service_models` row: product type and warranty months, W11) and its

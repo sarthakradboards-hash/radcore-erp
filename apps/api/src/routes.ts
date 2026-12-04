@@ -11,8 +11,8 @@ import gst from './routes/gst.ts';
 import platform from './routes/platform.ts';
 import print from './routes/print.ts';
 import purchasing from './routes/purchasing.ts';
-import service from './routes/service.ts';
 import sales from './routes/sales.ts';
+import service from './routes/service.ts';
 import { settingsRoutes } from './catalogue.ts';
 import stock from './routes/stock.ts';
 

@@ -293,13 +293,15 @@ export const deliveryNoteFiles = fileContracts('delivery_note');
 export const purchaseBillFiles = fileContracts('purchase_bill');
 /** An expense's bill as it came (RAD-152), under the expenses keys. */
 export const expenseBillFiles = fileContracts('expense_bill');
+export const jobPhotoFiles = fileContracts('job_photo');
+export const jobSignatureFiles = fileContracts('job_signature');
 /** Item pictures (RAD-89) upload and confirm with items:write; they have no download route, since they're seen through
  * the item's own answer, as inline view links (ADR-004 §2). */
 const pictureRoutes = fileContracts('item_picture');
 export const itemPictureFiles = Object.freeze({ startUpload: pictureRoutes.startUpload, confirmUpload: pictureRoutes.confirmUpload });
 
 const fileDownloads = [photoFiles, resumeFiles, statementFiles, importFiles, deliveryPhotoFiles, deliveryNoteFiles,
-  purchaseBillFiles, expenseBillFiles].map((f) => `POST ${f.downloadLink.path}`);
+  purchaseBillFiles, expenseBillFiles, jobPhotoFiles, jobSignatureFiles].map((f) => `POST ${f.downloadLink.path}`);
 
 /** The routes that record security events, and which (RC-031's register, RAD-31). Each route's ticket proves its own
  * rows (RAD-32, RAD-33, RAD-34, RAD-35, RAD-36, RAD-43 and RAD-47 part 2). */
