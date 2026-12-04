@@ -1,8 +1,7 @@
-// The one way server code calls an outside service (ADR-002 L8, RAD-66; ADR-003 §3): every URL is checked against
-// the client's exact origins before it is sent, including redirects and URLs taken from responses; the host must
-// resolve only to global unicast addresses, and the connection goes to the address that was checked; the credential
-// travels only in Authorization, never in a URL (RC-213); logs carry the origin and route, never a query, header or
-// body. This file is L8's zone, the only server file allowed node:https.
+// The one way server code calls an outside service (ADR-002 L8, RAD-66; ADR-003 §3): every URL, redirects included,
+// is checked against exact origins; the host must resolve only to global unicast addresses, and the socket goes to
+// the checked one; the credential travels only in Authorization (RC-213); logs carry origin and route only.
+// L8's zone, the only server file allowed node:https.
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { Agent, request as httpsRequest } from 'node:https';
 import { BlockList, isIP, isIPv4, isIPv6, type LookupFunction } from 'node:net';
@@ -99,10 +98,7 @@ export function isGlobalUnicast(address: string): boolean {
 
 // Settle with `work`, or fail when the call's deadline passes first.
 const within = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> => new Promise<T>((resolve, reject) => {
-  if (signal.aborted) {
-    reject(signal.reason);
-    return;
-  }
+  if (signal.aborted) return reject(signal.reason);
   signal.addEventListener('abort', () => reject(signal.reason), { once: true });
   work.then(resolve, reject);
 });
@@ -111,8 +107,7 @@ const within = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> => new Pro
 const agent = new Agent({ keepAlive: false });
 
 /** DNS through the system resolver; the socket through node:https, pinned to the checked address. */
-// Exported for tools/outbound-tls.test.ts only, which runs it against a real TLS server. It isn't on lib-platform's
-// entry: a send without createOutbound's checks would skip the origin and address rules.
+// Exported for tools/outbound-tls.test.ts only, never on the entry: it skips createOutbound's checks.
 export const nodeTransport: Transport = {
   resolve: (hostname) => dnsLookup(hostname, { all: true, verbatim: true }),
   send: (url, to, { method, headers, body, signal, maxBytes }) => new Promise((resolve, reject) => {
@@ -164,9 +159,8 @@ const header = (headers: Headers, name: string): string | undefined => {
 /** A client for one integration (ADR-002 L8). `transport` is for tests. */
 export function createOutbound(options: OutboundOptions, { log, transport = nodeTransport }:
   { log: Logger; transport?: Transport }): Outbound {
-  const { name, credential = null, credentialParams = [], logPath = true } = options;
-  const timeoutMs = options.timeoutMs ?? OUTBOUND_TIMEOUT_MS;
-  const maxBytes = options.maxBytes ?? OUTBOUND_MAX_BYTES;
+  const { name, credential = null, credentialParams = [], logPath = true, timeoutMs = OUTBOUND_TIMEOUT_MS,
+    maxBytes = OUTBOUND_MAX_BYTES } = options;
   const allowed = new Set<string>();
   for (const origin of options.allowedOrigins) {
     const u = URL.canParse(origin) ? new URL(origin) : null;

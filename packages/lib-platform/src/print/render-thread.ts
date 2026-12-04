@@ -1,6 +1,5 @@
-// A print pool thread (RAD-120): renders each job it's sent and answers the PDF's bytes, or why not. It loads the PDF
-// library and the fonts once, when it starts, so a print pays none of that. Started by pool.ts with no environment
-// and MARK as its workerData, so a test runner's own thread that loads this file never takes the branch below.
+// A print pool thread (RAD-120): loads the PDF library and fonts once, then renders each job it's sent. pool.ts
+// starts it with MARK as workerData, so a test runner's thread that loads this file never takes the branch below.
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import type { Paper } from '../contract/print.ts';
 import type { PrintBlock } from './blocks.ts';

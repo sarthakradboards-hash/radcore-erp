@@ -1,8 +1,6 @@
-// The print pool (RAD-120, the architect's ruling): PDFs render in the api's own request, but off its event loop, in
-// a small set of node:worker_threads threads kept warm with the PDF library and the fonts loaded. Each render has
-// PRINT_LIMITS.renderMs: past it the thread is terminated and replaced, and the caller gets server_error. Each thread's
-// heap is capped (resourceLimits), and it starts with no environment, so no credential is in reach (as the parsers').
-// Each thread runs render-thread.ts, marked with MARK so only the pool's own threads ever take its branch.
+// The print pool (RAD-120, the architect's ruling): PDFs render in the api's request but off its event loop, on warm
+// worker threads. Past PRINT_LIMITS.renderMs a thread is terminated and replaced (server_error). Each thread's heap is
+// capped, and it starts with no environment, so no credential is in reach (as the parsers').
 import { Worker } from 'node:worker_threads';
 import type { Paper } from '../contract/print.ts';
 import { AppError } from '../errors.ts';
@@ -48,20 +46,15 @@ export function createPrintPool({ size = 2, renderMs = PRINT_LIMITS.renderMs, he
       }
       pump();
     });
-    // Past its heap (ERR_WORKER_OUT_OF_MEMORY) or a throw as it loads: kept for the job's failure, which the handler
-    // logs, so it never reaches the process as an unhandled 'error' (the auditor on #317). Its exit follows.
+    // Out of heap or a throw as it loads: kept for the job's failure, never an unhandled 'error' (the auditor on #317).
     worker.on('error', (e: Error) => {
       t.error = e.message;
     });
     worker.on('exit', () => {
       const stopped = failed(`the print thread stopped${t.error === null ? '' : `: ${t.error}`}`);
-      if (t.doing !== null) {
-        clearTimeout(t.doing.timer);
-        t.doing.reject(stopped);
-        t.doing = null;
-      }
-      // One that never got ready (its library or fonts didn't load) isn't restarted in a loop: what's waiting fails,
-      // and the next print starts a thread again.
+      if (t.doing !== null) fail(t.doing, stopped);
+      t.doing = null;
+      // One that never got ready isn't restarted in a loop: what's waiting fails, and the next print starts one again.
       if (!t.ready) {
         drop(t);
         if (!threads.some((x) => x.ready)) for (const w of queue.splice(0)) fail(w, stopped);

@@ -1,7 +1,5 @@
 // The upload routes' services and the upload check (RAD-43, RC-096, RC-191). The browser sends the bytes straight to
-// S3; this records what the app knows about them. Only the presigning calls run in a request's transaction
-// (ctx.files); checking the upload in S3 is a network call, so a job does it before its own transaction opens
-// (ADR-001 §8), and records `ready` or `refused` in it.
+// S3; checking them there is a network call, so a job does it before its transaction opens (ADR-001 §8).
 import { files, platformTx } from '@radcore/db/platform';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
@@ -13,6 +11,10 @@ import { FILE_KINDS, isViewKind, type FileKind } from './kinds.ts';
 import { UploadRefused } from './store.ts';
 
 type CheckInput = { id: string; kind: FileKind; key: string };
+const mustBeReady = (status: string) => {
+  if (status === 'refused') throw new AppError('upload_refused', 'This file didn\'t pass its check (size, type or content). Upload it again');
+  if (status !== 'ready') throw new AppError('not_ready', 'This file is still being checked. Try again in a moment');
+};
 type Checked = { ok: true; size: number } | { ok: false };
 
 /** Queued by confirmUpload. The id, kind and key come from the file's row, never from the browser. */
@@ -68,10 +70,7 @@ const fileServices = (kind: FileKind) => Object.freeze({
   async downloadLink(ctx: Ctx, { id }: { id: string }) {
     const row = await found(platformTx(ctx).select({ key: files.storeKey, filename: files.filename, status: files.status })
       .from(files).where(and(eq(files.id, id), eq(files.kind, kind))), 'Not found');
-    if (row.status === 'refused') {
-      throw new AppError('upload_refused', 'This file didn\'t pass its check (size, type or content). Upload it again');
-    }
-    if (row.status !== 'ready') throw new AppError('not_ready', 'This file is still being checked. Try again in a moment');
+    mustBeReady(row.status);
     // Every link handed out is a download (RC-031): the event commits with this answer, or neither does.
     await recordSecurityEvent(ctx, { kind: 'download', detail: { fileId: id } },
       { userId: ctx.principal.kind === 'user' ? ctx.principal.userId : null, device: null });
@@ -94,17 +93,13 @@ export async function readyFile(ctx: Ctx, kind: FileKind, id: string, o: { wrong
       message: `Upload it as a ${kind.replaceAll('_', ' ')}` }]);
   }
   if (row === undefined || row.kind !== kind) throw new AppError('not_found', 'Not found');
-  if (row.status === 'refused') throw new AppError('upload_refused', 'This file didn\'t pass its check (size, type or content). Upload it again');
-  if (row.status !== 'ready') throw new AppError('not_ready', 'This file is still being checked. Try again in a moment');
+  mustBeReady(row.status);
   // Its stored key and checked type too, for a worker job that reads it (a bank statement, RAD-159).
   return { id, key: row.key, contentType: row.contentType };
 }
 
-/**
- * View links for a view kind's files (item pictures, RAD-89; ADR-004 §2): inline, as the checked content type, and
- * with no download event, since such a file isn't sensitive. Every other kind is a download (RC-031), so asking for
- * one here is a mistake in the code, not the request. A file that isn't ready, or is another kind, gets no link.
- */
+/** View links for a view kind's ready files (item pictures, RAD-89; ADR-004 §2): inline, with no download event, since
+ * such a file isn't sensitive. Any other kind is a download (RC-031), so asking here is a code mistake. */
 export async function viewLinks(ctx: Ctx, kind: FileKind, ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
   if (!isViewKind(kind)) throw new TypeError(`${kind} files are downloaded, with an event, not viewed`);
   if (ids.length === 0) return new Map();
