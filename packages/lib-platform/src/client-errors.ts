@@ -75,7 +75,8 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/stock/on-hand',
   '/stock/transfers', '/stock/transfers/[id]', '/stock/transfers/new',
   '/stock/units',
-  '/stock/units/[id]'] as const;
+  '/stock/units/[id]',
+  '/workshop/intake', '/workshop/jobs', '/workshop/jobs/[id]'] as const;
 
 /** The error classes an alert may name; any other is counted as `Error`. */
 export const ERROR_CLASSES = ['TypeError', 'ReferenceError', 'RangeError', 'SyntaxError', 'ChunkLoadError'] as const;

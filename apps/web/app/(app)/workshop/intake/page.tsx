@@ -1,0 +1,177 @@
+'use client';
+// Taking a device in at the desk (RAD-180 on lib-service's contracts, jobs:intake): the customer found by phone, the
+// device and its warranty, what was left with it, photos and both signatures; saving numbers the job (S…) and offers the
+// receipt. Empty answers are sent as null; the server holds every rule (the model, the warranty, the files).
+import { ITEMS_LEFT, WARRANTIES, findJobCustomer, findJobDevice, listJobModels, printJobReceipt, takeInJob } from '@radcore/lib-service/contract';
+import Link from 'next/link';
+import { useState } from 'react';
+import { useFormContext, useWatch } from 'react-hook-form';
+import { z } from 'zod';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { CheckboxesField, RadioField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
+import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
+import { callContract } from '../../../../lib/api-client.ts';
+import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
+import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
+import { PrintButtons } from '../../sales/print-buttons.tsx';
+import { PhotoPicker, SignaturePad } from './uploads.tsx';
+
+type Found = z.output<typeof findJobCustomer.output>['customers'];
+type Models = z.output<typeof listJobModels.output>;
+
+const MESSAGES = Object.fromEntries(['warranty_override', 'not_a_model', 'type_from_model', 'buyer_has_party', 'company_profile_incomplete', 'not_ready',
+  'upload_refused', 'wrong_file_kind'].map((code) => [code, t(`jobs.err.${code}` as MessageKey)]));
+
+const schema = z.object({
+  phone: z.string().regex(/^[6-9][0-9]{9}$/, t('jobs.intake.phone.err')),
+  partyId: z.string(), name: z.string().trim(), email: z.string().trim(), pincode: z.string().trim(), city: z.string().trim(),
+  itemId: z.string(), modelText: z.string().trim(), productTypeId: z.string(),
+  serialNo: z.string().trim(), colour: z.string().trim(), issue: z.string().trim().min(1, t('jobs.intake.issue')), note: z.string().trim(),
+  itemsLeft: z.array(z.enum(ITEMS_LEFT)),
+  warranty: z.enum(WARRANTIES), warrantyReason: z.string().trim(),
+  photoIds: z.array(z.string()), customerSignatureId: z.string().min(1, t('jobs.intake.sign.needed')),
+  receiverSignatureId: z.string().min(1, t('jobs.intake.sign.needed')),
+}).refine((v) => v.partyId !== '' || v.name !== '', { path: ['name'], message: t('jobs.intake.name.err') });
+type Values = z.input<typeof schema>;
+const BLANK: Values = { phone: '', partyId: '', name: '', email: '', pincode: '', city: '', itemId: '', modelText: '', productTypeId: '', serialNo: '', colour: '',
+  issue: '', note: '', itemsLeft: [], warranty: 'non_warranty', warrantyReason: '', photoIds: [], customerSignatureId: '', receiverSignatureId: '' };
+const orNull = (s: string) => (s === '' ? null : s);
+
+/** The customer: the phone looked up, then one of those found chosen, or a new one's details. */
+function CustomerStep() {
+  const { control, getValues, setValue } = useFormContext<Values>();
+  const partyId = useWatch({ control, name: 'partyId' });
+  const find = useApiMutation(findJobCustomer);
+  const [found, setFound] = useState<Found | null>(null);
+  const [problem, setProblem] = useState('');
+  const look = async () => {
+    setProblem('');
+    const phone = getValues('phone');
+    if (!/^[6-9][0-9]{9}$/.test(phone)) { setProblem(t('jobs.intake.phone.err')); return; }
+    try {
+      const { customers } = await find.submit({ phone });
+      setFound(customers);
+      setValue('partyId', customers.length === 1 ? customers[0]?.id ?? '' : '');
+    } catch {
+      setProblem(t('jobs.err.offline'));
+    }
+  };
+  return (
+    <fieldset className="kit-field">
+      <legend>{t('jobs.intake.customer')}</legend>
+      <TextField name="phone" label={t('jobs.intake.phone')} hint={t('jobs.intake.phone.hint')} inputMode="numeric" autoComplete="off" maxLength={10} />
+      <button type="button" className="kit-button" disabled={find.isPending} onClick={() => void look()}>{t('jobs.intake.find')}</button>
+      {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
+      {found === null ? null : found.length === 0 ? <p role="status">{t('jobs.intake.none')}</p> : (
+        <RadioField name="partyId" label={t('jobs.intake.found')}
+          options={[...found.map((c) => ({ value: c.id, label: c.name, detail: c.jobs.length === 0 ? undefined
+            : `${t('jobs.intake.pastJobs', { n: String(c.jobs.length) })}: ${c.jobs.map((j) => t('jobs.intake.pastJob', { number: j.number ?? '', model: j.model,
+              status: t(`jobs.status.${j.status}` as MessageKey) })).join('; ')}` })), { value: '', label: t('jobs.intake.new') }]} />
+      )}
+      {partyId !== '' || found === null ? null : (
+        <>
+          <TextField name="name" label={t('jobs.intake.name')} autoComplete="off" />
+          <TextField name="email" label={t('jobs.intake.email')} type="email" autoComplete="off" />
+          <TextField name="pincode" label={t('jobs.intake.pincode')} inputMode="numeric" autoComplete="off" maxLength={6} />
+          <TextField name="city" label={t('jobs.intake.city')} autoComplete="off" />
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+/** The device: a model of ours or one typed, its product type when the model has none, its serial and the warranty. */
+function DeviceStep({ models }: { models: Models }) {
+  const { control, getValues, setValue } = useFormContext<Values>();
+  const [itemId, serialNo, warranty] = useWatch({ control, name: ['itemId', 'serialNo', 'warranty'] });
+  const [worked, setWorked] = useState<{ warranty: Values['warranty']; line: string } | null>(null);
+  const model = models.items.find((m) => m.itemId === itemId);
+  const typeKnown = model?.productTypeId != null;
+  const check = async () => {
+    const d = await callContract(findJobDevice, { ...(serialNo === '' ? {} : { serialNo }), ...(getValues('itemId') === '' ? {} : { itemId: getValues('itemId') }) });
+    const said = t(`jobs.warranty.${d.warranty}` as MessageKey);
+    setWorked({ warranty: d.warranty, line: d.soldOn === null ? t('jobs.intake.serial.notOurs', { warranty: said }) : t('jobs.intake.serial.sold', { date: d.soldOn, warranty: said }) });
+    setValue('warranty', d.warranty);
+    later(said);
+  };
+  return (
+    <fieldset className="kit-field">
+      <legend>{t('jobs.intake.device')}</legend>
+      <SelectField name="itemId" label={t('jobs.intake.model')} placeholder={t('jobs.intake.model.other')}
+        options={models.items.map((m) => ({ value: m.itemId, label: m.name }))} />
+      {itemId === '' ? <TextField name="modelText" label={t('jobs.intake.modelText')} autoComplete="off" /> : null}
+      {typeKnown ? null : (
+        <SelectField name="productTypeId" label={t('jobs.intake.productType')} placeholder={t('jobs.intake.productType.pick')}
+          options={models.types.map((x) => ({ value: x.id, label: x.name }))} />
+      )}
+      <TextField name="serialNo" label={t('jobs.intake.serial')} autoComplete="off" />
+      <button type="button" className="kit-button" onClick={() => void check()}>{t('jobs.intake.serial.check')}</button>
+      {worked === null ? null : <p role="status">{worked.line}</p>}
+      <TextField name="colour" label={t('jobs.intake.colour')} autoComplete="off" />
+      <TextAreaField name="issue" label={t('jobs.intake.issue')} rows={3} />
+      <TextAreaField name="note" label={t('jobs.intake.note')} rows={2} />
+      <CheckboxesField name="itemsLeft" label={t('jobs.intake.left')} options={ITEMS_LEFT.map((v) => ({ value: v, label: t(`jobs.left.${v}` as MessageKey) }))} />
+      <RadioField name="warranty" label={t('jobs.intake.warranty')} options={WARRANTIES.map((v) => ({ value: v, label: t(`jobs.warranty.${v}` as MessageKey) }))} />
+      {worked === null || worked.warranty === warranty ? null : (
+        <TextField name="warrantyReason" label={t('jobs.intake.warrantyReason')} hint={t('jobs.intake.warrantyReason.hint')} autoComplete="off" />
+      )}
+    </fieldset>
+  );
+}
+
+export default function IntakePage() {
+  const { permissions } = useMe();
+  const may = permissions.includes('jobs:intake');
+  const models = useApiQuery(listJobModels, {}, { enabled: may });
+  const save = useApiMutation(takeInJob);
+  const [done, setDone] = useState<{ id: string; number: string } | null>(null);
+  // Starting another remounts the form, so nothing of the last one stays in it.
+  const [round, setRound] = useState(0);
+  if (!may) return <><h1>{t('jobs.intake.title')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'jobs:intake' })}</p></>;
+  if (done !== null) {
+    return (
+      <>
+        <h1>{t('jobs.intake.title')}</h1>
+        <p role="status">{t('jobs.intake.done', { number: done.number })}</p>
+        <div className="kit-actions">
+          <PrintButtons contract={printJobReceipt} id={done.id} papers={['a4']} label={t('jobs.intake.print')} />
+          {permissions.includes('jobs:read') ? <Link className="kit-button" href={`/workshop/jobs/${done.id}`}>{t('jobs.intake.open')}</Link> : null}
+          <button type="button" className="kit-button" onClick={() => { setDone(null); setRound((n) => n + 1); }}>{t('jobs.intake.another')}</button>
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <h1 id="intake">{t('jobs.intake.title')}</h1>
+      <p>{t('jobs.intake.intro')}</p>
+      {models.data === undefined ? <p role="status">{t('loading')}</p> : (
+        <Form key={round} schema={schema} saved={false} messages={MESSAGES} defaultValues={BLANK} aria-labelledby="intake"
+          onSubmit={async (v) => {
+            const newCustomer = v.partyId === '';
+            const result = await save.submit({
+              partyId: orNull(v.partyId),
+              customer: newCustomer ? { phone: v.phone, name: v.name, email: orNull(v.email), pincode: orNull(v.pincode), city: orNull(v.city) } : null,
+              itemId: orNull(v.itemId), modelText: v.itemId === '' ? orNull(v.modelText) : null, productTypeId: orNull(v.productTypeId),
+              serialNo: orNull(v.serialNo), colour: orNull(v.colour), issue: v.issue, note: orNull(v.note), itemsLeft: v.itemsLeft,
+              warranty: v.warranty, warrantyReason: orNull(v.warrantyReason), photoIds: v.photoIds,
+              customerSignatureId: v.customerSignatureId, receiverSignatureId: v.receiverSignatureId,
+            });
+            setDone(result);
+            later(t('jobs.intake.done', { number: result.number }));
+          }}>
+          <CustomerStep />
+          <DeviceStep models={models.data} />
+          <PhotoPicker />
+          <fieldset className="kit-field">
+            <legend>{t('jobs.intake.signatures')}</legend>
+            <SignaturePad name="customerSignatureId" label={t('jobs.intake.sign.customer')} />
+            <SignaturePad name="receiverSignatureId" label={t('jobs.intake.sign.receiver')} />
+          </fieldset>
+          <SubmitButton>{t('jobs.intake.save')}</SubmitButton>
+        </Form>
+      )}
+    </>
+  );
+}

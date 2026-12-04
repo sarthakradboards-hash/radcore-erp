@@ -110,6 +110,12 @@ const CRM_PAGES = [
 ] as const satisfies readonly NavPage[];
 
 /** The purchasing area's pages (RAD-143): purchase orders first, then the goods receipts (RAD-143); the approval queue for those who decide. */
+/** The workshop's desk (RAD-180, ADR-011): taking a device in, and the jobs. */
+const WORKSHOP_PAGES = [
+  { href: '/workshop/intake', label: 'jobs.nav.intake', perm: 'jobs:intake' },
+  { href: '/workshop/jobs', label: 'jobs.nav.queue', perm: 'jobs:read' },
+] as const satisfies readonly NavPage[];
+
 export const PURCHASES_PAGES = [
   { href: '/purchases/orders', label: 'purchases.nav.orders', perm: 'purchasing:read' },
   { href: '/purchases/receipts', label: 'inward.nav.receipts', perm: 'purchasing:read' },
@@ -139,6 +145,7 @@ export const NAV: readonly NavItem[] = [
   { label: 'nav.crm', pages: CRM_PAGES, section: '/crm' },
   { label: 'nav.purchases', pages: PURCHASES_PAGES, section: '/purchases' },
   { label: 'nav.stock', pages: STOCK_PAGES, section: '/stock' },
+  { label: 'nav.workshop', pages: WORKSHOP_PAGES, section: '/workshop' },
   { label: 'nav.accounts', pages: ACCOUNTS_PAGES, section: '/accounts' },
   { label: 'nav.gst', pages: GST_PAGES },
   { label: 'nav.masters', pages: MASTERS_PAGES },
