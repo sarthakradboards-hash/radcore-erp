@@ -2,7 +2,7 @@
 // contract file it imports only zod and lib-common (D5), so the browser can load it.
 import {
   defineContract, emailString, idString, listInput, listOf, momentString, newPassword, passwordString,
-  READ_TX as read, WRITE_TX as write,
+  sessionContract, WRITE_TX as write,
 } from '@radcore/lib-common';
 import { z } from 'zod';
 
@@ -58,9 +58,8 @@ export const confirmSecondFactorEnrolment = defineContract({
 });
 
 /** Clears the session cookie. */
-export const signOut = defineContract({
-  method: 'POST', path: '/sign-out', auth: 'session', perm: 'session:read', idempotency: 'exempt',
-  tx: write, input: z.object({}), output: z.object({}),
+export const signOut = sessionContract('POST', '/sign-out', 'session:read', { idempotency: 'exempt',
+  input: z.object({}), output: z.object({}),
 });
 
 /** The same answer, in the same time, for any address; the email is queued for the worker (ADR-001 §7a). */
@@ -87,9 +86,8 @@ export const resetPassword = defineContract({
 });
 
 /** Signed in: change your own password. Ends your other sessions and keeps this one (M1-16). */
-export const changePassword = defineContract({
-  method: 'POST', path: '/me/password', auth: 'session', perm: 'session:read',
-  tx: write, input: z.object({ currentPassword: passwordString(), newPassword: newPassword() }),
+export const changePassword = sessionContract('POST', '/me/password', 'session:read', {
+  input: z.object({ currentPassword: passwordString(), newPassword: newPassword() }),
   output: z.object({ otherSessionsEnded: z.number().int().nonnegative() }),
   errors: ['invalid_credentials', 'password_rejected'],
 });
@@ -97,16 +95,14 @@ export const changePassword = defineContract({
 /** Signed in: ten new recovery codes for a current authenticator code, and the old set stops working (M1-15). It's
  * how someone whose enrolment answer was lost gets codes again. The answer holds the codes, so saved-once stores none
  * (storesAnswer: false) and a repeated key answers answer_not_kept. */
-export const newRecoveryCodes = defineContract({
-  method: 'POST', path: '/me/second-factor/recovery-codes', auth: 'session', perm: 'session:read', storesAnswer: false,
-  tx: write, input: z.object({ code: totpCode() }), output: z.object({ recoveryCodes: z.array(z.string()).length(10) }),
+export const newRecoveryCodes = sessionContract('POST', '/me/second-factor/recovery-codes', 'session:read', {
+  storesAnswer: false,
+  input: z.object({ code: totpCode() }), output: z.object({ recoveryCodes: z.array(z.string()).length(10) }),
   errors: ['second_factor_invalid', 'no_second_factor'],
 });
 
 /** Your own sessions. Ending another person's belongs to admin (RAD-57). */
-export const listMySessions = defineContract({
-  method: 'GET', path: '/me/sessions', auth: 'session', perm: 'session:read', tx: read,
-  input: listInput(z.object({})),
+export const listMySessions = sessionContract('GET', '/me/sessions', 'session:read', { input: listInput(z.object({})),
   output: listOf(z.object({
     id: idString(), current: z.boolean(), createdAt: momentString(), lastSeenAt: momentString(),
     device: z.string().max(80), // a short user-agent summary ("Chrome on Android"); no IP
@@ -115,7 +111,6 @@ export const listMySessions = defineContract({
 
 /** Another person's id answers not_found. The current session answers current_session: that's sign-out, which
  * clears the cookie. */
-export const endMySession = defineContract({
-  method: 'DELETE', path: '/me/sessions/:id', auth: 'session', perm: 'session:read', tx: write,
+export const endMySession = sessionContract('DELETE', '/me/sessions/:id', 'session:read', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['current_session'],
 });

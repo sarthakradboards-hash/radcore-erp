@@ -1,6 +1,6 @@
 // The import contracts (RAD-162; ADR-009 §14, ADR-001 §8b), re-exported by lib-platform's contract entry. Like every
 // contract file it imports only zod and lib-common (D5), so the browser can load it.
-import { defineContract, idString, READ_TX as read, WRITE_TX as write } from '@radcore/lib-common';
+import { idString, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 /** A problem with the file: the row as a spreadsheet shows it (the header's row is where a missing column is), the
@@ -25,14 +25,11 @@ export const importContract = <const E extends readonly string[] = []>(step: str
   const path = `/imports/${step.replace('.', '/')}`;
   return {
     step, perm,
-    start: defineContract({
-      method: 'POST', path, auth: 'session', perm, tx: write,
+    start: sessionContract('POST', path, perm, {
       input: z.object({ fileId: idString(), commit: z.boolean() }), output: z.object({ id: idString() }),
       errors: ['import_not_dry_run', 'import_step_order', 'import_committed', 'wrong_file_kind', 'upload_refused', 'not_ready', ...(errors ?? [])],
     }),
-    get: defineContract({
-      method: 'GET', path: `${path}/:id`, auth: 'session', perm, tx: read,
-      input: z.object({ id: idString() }),
+    get: sessionContract('GET', `${path}/:id`, perm, { input: z.object({ id: idString() }),
       output: z.object({ id: idString(), commit: z.boolean(), status: z.enum(['queued', 'checked', 'refused', 'committed']),
         rows: z.number().int().nonnegative().nullable(), problems: z.array(importProblem) }),
     }),

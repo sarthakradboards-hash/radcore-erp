@@ -1,6 +1,6 @@
 // The export contracts (RAD-47 part 2), re-exported by lib-platform's contract entry. Like every contract file it
 // imports only zod and lib-common (D5), so the browser can load it.
-import { defineContract, idString, READ_TX as read, type PiiKind, WRITE_TX as write } from '@radcore/lib-common';
+import { idString, type PiiKind, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 /** An export's row cap (RAD-47, ADR-002 Exports): just under a spreadsheet's 1,048,576 rows, so any export opens
@@ -10,9 +10,7 @@ const exportStatus = z.enum(['queued', 'ready', 'failed']);
 
 /** An export's progress, for the person who started it; anyone else's id answers not_found. `failure` says why a
  * failed one failed: `too_large` means more than EXPORT_MAX_ROWS rows, so the screen asks to narrow the filter. */
-export const getExport = defineContract({
-  method: 'GET', path: '/exports/:id', auth: 'session', perm: 'session:read', tx: read,
-  input: z.object({ id: idString() }),
+export const getExport = sessionContract('GET', '/exports/:id', 'session:read', { input: z.object({ id: idString() }),
   output: z.object({ status: exportStatus, rows: z.number().int().nonnegative().nullable(),
     failure: z.enum(['too_large', 'failed']).nullable() }),
 });
@@ -20,13 +18,11 @@ export const getExport = defineContract({
 /** A short-lived link that downloads a ready export as an attachment, for the person who started it; recorded as a
  * `download` security event (RC-031). Not yet ready, or failed: not_ready. The link is live, so saved-once keeps no
  * answer (ADR-001 §7a, RC-132). */
-export const downloadExport = defineContract({
-  method: 'POST', path: '/exports/:id/download', auth: 'session', perm: 'session:read', storesAnswer: false, tx: write,
+export const downloadExport = sessionContract('POST', '/exports/:id/download', 'session:read', { storesAnswer: false,
   input: z.object({ id: idString() }), output: z.object({ url: z.string() }), errors: ['not_ready'],
 });
 
-const startExport = <F extends z.ZodType>(kind: string, perm: `${string}:${string}`, filter: F) => defineContract({
-  method: 'POST', path: `/${kind.replace('.', '/')}/exports`, auth: 'session', perm, tx: write,
+const startExport = <F extends z.ZodType>(kind: string, perm: `${string}:${string}`, filter: F) => sessionContract('POST', `/${kind.replace('.', '/')}/exports`, perm, {
   input: z.object({ filter }), output: z.object({ exportId: idString() }), errors: ['export_in_progress'],
 });
 
