@@ -1,6 +1,5 @@
-// ADR-006 §4a (RAD-93): each item, location and batch's quantity on hand, the `in` batch rows less the `out` ones. A
-// null batch is "batch unknown", below zero only after a delivery in negative-stock mode. Read by lib-stock's reports
-// and recall query, and by the commit check's test.
+// ADR-006 §4a (RAD-93): each item, location and batch's quantity on hand. A null batch is "batch unknown", below zero
+// only after a delivery in negative-stock mode.
 import { sql } from 'drizzle-orm';
 import { numeric, uuid } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

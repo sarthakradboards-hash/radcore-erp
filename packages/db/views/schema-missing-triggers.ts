@@ -1,8 +1,5 @@
-// ADR-005 §5, §7c (RAD-30): every table has the who-and-when trigger, and every table the audit trigger but the three
-// logs (not audited, so audit rows aren't audited in turn) and the machinery ADR-005 §7c names (saved_once, jobs_outbox, webhook_deliveries, sessions,
-// change_reasons, user_sign_ins, number_counters, pending_document_checks, stock_positions, notifications),
-// both attached by radcore.audit_attach in its migration. Each row is a table missing one, named.
-// Read by tools/schema.test.ts.
+// ADR-005 §5, §7c (RAD-30): every table has the who-and-when trigger, and the audit trigger but for the logs and the
+// machinery §7c names. Each row is a table missing one.
 import { sql } from 'drizzle-orm';
 import { text } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

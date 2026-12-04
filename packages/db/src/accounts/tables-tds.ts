@@ -1,12 +1,10 @@
-// lib-accounts' TDS (M5-10, RAD-158; ADR-009 §4): the sections and their rates by date, like GST's (M2-12). Beside
-// ./tables.ts, one file per document family (ADR-009 §10). SQL zone (ADR-002 §3): `sql` only as a CHECK's argument.
+// lib-accounts' TDS (M5-10, RAD-158; ADR-009 §4, §10). SQL zone (ADR-002 §3): `sql` only as a CHECK's argument.
 import { sql } from 'drizzle-orm';
 import { boolean, check, date, index, primaryKey, text, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { boundedText, createdMoment, id, money, percent, radcoreTable } from '../columns.ts';
 import { accounts, journalEntries, parties, payments } from './tables.ts';
 
-/** A TDS section (CA-18): its code, its name, the section of the Income-tax Act 2025 and the 1961 section it replaces,
- * and the payee it's for: `individual` (a PAN's fourth letter P or H), `other`, or `any`. Seeded; never deleted. */
+/** A TDS section (CA-18), seeded: `individual` is a PAN's fourth letter P or H. */
 export const tdsSections = radcoreTable('tds_sections', {
   id: id(),
   code: text().notNull(),
@@ -20,9 +18,8 @@ export const tdsSections = radcoreTable('tds_sections', {
   uniqueIndex('ux_tds_sections_code').on(t.code),
 ]);
 
-/** A section's rate from a date (ADR-009 §4): the rate and the no-PAN rate (CA-20), the single and yearly limits, and
- * whether crossing the yearly limit taxes the year's `whole` base or only its `excess`. A later row supersedes; a wrong
- * one is corrected in place, audited with its reason; never deleted. Unconfirmed until the CA signs it (D-08). */
+/** A section's rate from a date (ADR-009 §4; no-PAN: CA-20): crossing the yearly limit taxes the `whole` base or the
+ * `excess`. Corrected in place, never deleted; unconfirmed until the CA signs it (D-08). */
 export const tdsRates = radcoreTable('tds_rates', {
   id: id(),
   sectionId: uuid().notNull().references(() => tdsSections.id, { onDelete: 'restrict' }),
@@ -37,38 +34,28 @@ export const tdsRates = radcoreTable('tds_rates', {
   confirmed: boolean().notNull().default(false),
 }, (t) => [
   check('ck_tds_rates_limit_kind', sql`${t.limitKind} in ('whole', 'excess')`),
-  // An excess row taxes only the year's base over its yearly limit, so it has one.
   check('ck_tds_rates_excess', sql`${t.limitKind} = 'whole' or ${t.yearlyLimit} is not null`),
   check('ck_tds_rates_no_pan', sql`${t.rateNoPan} >= ${t.rate}`),
   uniqueIndex('ux_tds_rates_section_from').on(t.sectionId, t.effectiveFrom),
 ]);
 
-/** A party's TDS terms (ADR-009 §4; RAD-158): its default section, which a bill or expense line takes unless it names
- * another, and whether its PAN is inoperative, so it's deducted at the no-PAN rate (CA-20). Kept beside the party, not on
- * it, so the parties table and these don't import each other. */
+/** A party's TDS terms (ADR-009 §4; RAD-158; CA-20), beside the party so the two tables don't import each other. */
 export const partyTds = radcoreTable('party_tds', {
   partyId: uuid().primaryKey().references(() => parties.id, { onDelete: 'restrict' }),
   defaultSectionId: uuid().references(() => tdsSections.id, { onDelete: 'restrict' }),
   panInoperative: boolean().notNull().default(false),
 }, (t) => [index('ix_party_tds_section').on(t.defaultSectionId)]);
 
-/**
- * A payment's TDS section (ADR-009 §4, the architect on RAD-158): an advance paid under it deducts by the year's sums
- * when it posts, as a booking does, on its gross amount. `expected` is the TDS the person typed, if any: the posting
- * refuses a different figure (tds_mismatch).
- */
+/** A payment's TDS section (ADR-009 §4, the architect on RAD-158): an advance deducts on its gross as it posts. A
+ * different figure from `expected` is refused (tds_mismatch). */
 export const paymentTds = radcoreTable('payment_tds', {
   paymentId: uuid().primaryKey().references(() => payments.id, { onDelete: 'restrict' }),
   sectionId: uuid().notNull().references(() => tdsSections.id, { onDelete: 'restrict' }),
   expected: money(),
 }, (t) => [index('ix_payment_tds_section').on(t.sectionId)]);
 
-/**
- * Every booking line with a TDS section (ADR-009 §4), written with the posting, even one that deducts nothing: its
- * document and line, payee, section, financial year and month, the base, the rate it took with the payee's PAN as it
- * stood, whether that was the no-PAN rate, and the amount. A cancel writes a reversal (base and amount negated, naming the
- * row it reverses), so the year's sums are one indexed read on (party, section, year).
- */
+/** Every booking line with a TDS section (ADR-009 §4), even one deducting nothing. A cancel writes a negated reversal,
+ * so the year's sums are one indexed read on (party, section, year). */
 export const tdsDeductions = radcoreTable('tds_deductions', {
   id: id(), createdAt: createdMoment(),
   sourceTable: text().notNull(),
@@ -86,18 +73,15 @@ export const tdsDeductions = radcoreTable('tds_deductions', {
 }, (t) => [
   check('ck_tds_deductions_source_table', sql`${t.sourceTable} ~ '^[a-z][a-z0-9_]*$'`),
   check('ck_tds_deductions_year', sql`extract(month from ${t.financialYear}) = 4 and extract(day from ${t.financialYear}) = 1`),
-  // A booking deducts zero or more; only its reversal is negative.
   check('ck_tds_deductions_sign', sql`(${t.reversesId} is null) = (${t.base} >= 0 and ${t.amount} >= 0)`),
   index('ix_tds_deductions_year').on(t.partyId, t.sectionId, t.financialYear),
   index('ix_tds_deductions_source').on(t.sourceTable, t.sourceId),
   index('ix_tds_deductions_section').on(t.sectionId),
-  // A row is reversed once.
   uniqueIndex('ux_tds_deductions_reverses').on(t.reversesId),
 ]);
 
-/** A TDS deposit (ADR-009 §4, F18): a challan paid from a bank account on its date, paying the deductions it names, each
- * in full. Posted at once (Dr TDS Payable, Cr the bank); its number from `accounts.tds_deposit`. Its correction waits on
- * CA-22 (M7), so it's never cancelled here. */
+/** A TDS deposit (ADR-009 §4, F18): a challan paying deductions in full, posted at once (Dr TDS Payable, Cr the bank).
+ * Never cancelled here: its correction waits on CA-22 (M7). */
 export const tdsDeposits = radcoreTable('tds_deposits', {
   id: id(), createdAt: createdMoment(),
   number: text().notNull(),
@@ -106,7 +90,7 @@ export const tdsDeposits = radcoreTable('tds_deposits', {
   bsrCode: text().notNull(),
   accountId: uuid().notNull().references(() => accounts.id, { onDelete: 'restrict' }),
   amount: money().notNull(),
-  // Set by its posting, in the same save, once the deposit has an id for the entry to name.
+  // Set by its posting, in the same save.
   postedEntryId: uuid().references(() => journalEntries.id, { onDelete: 'restrict' }),
 }, (t) => [
   check('ck_tds_deposits_bsr_code', sql`${t.bsrCode} ~ '^[0-9]{7}$'`),
@@ -117,7 +101,7 @@ export const tdsDeposits = radcoreTable('tds_deposits', {
   index('ix_tds_deposits_page').on(t.businessDate, t.createdAt, t.id),
 ]);
 
-/** The deductions a deposit pays. A deduction is deposited once (the unique key), and a reversal never. */
+/** A deduction is deposited once, and a reversal never. */
 export const tdsDepositLines = radcoreTable('tds_deposit_lines', {
   depositId: uuid().notNull().references(() => tdsDeposits.id, { onDelete: 'restrict' }),
   deductionId: uuid().notNull().references(() => tdsDeductions.id, { onDelete: 'restrict' }),

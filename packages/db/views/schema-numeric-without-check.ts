@@ -1,5 +1,4 @@
-// ADR-005 §1: every numeric column carries its CHECK, `ck_<table>_<column>`. Each row is a column without one, so a
-// numeric column declared outside the helpers shows up here. Read by tools/schema.test.ts.
+// ADR-005 §1: every numeric column carries its CHECK, `ck_<table>_<column>`. Each row is a column without one.
 import { sql } from 'drizzle-orm';
 import { text } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

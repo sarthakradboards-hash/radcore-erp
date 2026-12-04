@@ -1,5 +1,4 @@
-// ADR-005 §3: each foreign key's columns lead an index, or the primary key (RC-029). Each row is a foreign key without
-// one. Read by tools/schema.test.ts.
+// ADR-005 §3: each foreign key's columns lead an index (RC-029). Each row is a foreign key without one.
 import { sql } from 'drizzle-orm';
 import { text } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

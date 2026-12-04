@@ -1,15 +1,14 @@
-// lib-accounts' expenses (M5-02, RAD-152; ADR-009 §3): the categories and the accounts each may post to. Beside
-// ./tables.ts, one file per document family (ADR-009 §10). SQL zone (ADR-002 §3): `sql` only as a CHECK's argument or a
-// generated column.
+// lib-accounts' expenses (M5-02, RAD-152; ADR-009 §3, §10). SQL zone (ADR-002 §3): `sql` only as a CHECK's argument or
+// a generated column.
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, foreignKey, index, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { boundedText, createdMoment, id, money, percent, radcoreTable } from '../columns.ts';
+import { boolean, check, date, foreignKey, index, primaryKey, smallint, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boundedText, createdMoment, id, money, percent, postingColumns, radcoreTable } from '../columns.ts';
 import { files } from '../platform/tables.ts';
 import { tdsSections } from './tables-tds.ts';
 import { accounts, journalEntries, parties } from './tables.ts';
 
-/** An expense category (ADR-009 §2, §3): whether its input GST may be claimed, and where blocked, the clause of section
- * 17(5) that blocks it (CA-05). A new one starts blocked. Switched off, never deleted. */
+/** An expense category (ADR-009 §2, §3): whether its input GST may be claimed, else the 17(5) clause that blocks it
+ * (CA-05). Switched off, never deleted. */
 export const expenseCategories = radcoreTable('expense_categories', {
   id: id(),
   name: boundedText({ max: 80 }).notNull(),
@@ -17,23 +16,21 @@ export const expenseCategories = radcoreTable('expense_categories', {
   credit: text().notNull().default('blocked'),
   blockedClause: text(),
   active: boolean().notNull().default(true),
-  // The TDS section its lines take when their supplier names none (ADR-009 §4, RAD-158).
+  // ADR-009 §4, RAD-158.
   defaultTdsSectionId: uuid().references(() => tdsSections.id, { onDelete: 'restrict' }),
-  // The SAC its lines take when they name none (ADR-010 §4, RAD-153), for the reverse-charge rules.
+  // ADR-010 §4, RAD-153: for the reverse-charge rules.
   defaultSac: text(),
 }, (t) => [
   index('ix_expense_categories_tds_section').on(t.defaultTdsSectionId),
   check('ck_expense_categories_default_sac', sql`${t.defaultSac} is null or ${t.defaultSac} ~ '^[0-9]{4}([0-9]{2}){0,2}$'`),
   check('ck_expense_categories_credit', sql`${t.credit} in ('allowed', 'blocked')`),
-  // 17(5)'s clauses, (a) to (i), and only (b)'s sub-clauses, as "(b)(i)".
   check('ck_expense_categories_clause', sql`(${t.credit} = 'blocked') = (${t.blockedClause} is not null)
     and (${t.blockedClause} is null or ${t.blockedClause} ~ '^\\((a|aa|ab|c|d|e|f|fa|g|h|i)\\)$|^\\(b\\)(\\((i|ii|iii)\\))?$')`),
   uniqueIndex('ux_expense_categories_name_key').on(t.nameKey),
 ]);
 
 /** The accounts a category may post to (ADR-009 §3): ordinary expense accounts only, held by the composite key to
- * `accounts (id, type, control_kind)` with the row's copies fixed by CHECK, so no category points at Bank, a control
- * account or an income account. An expense line names one of these rows, so no other account is reachable. */
+ * `accounts (id, type, control_kind)` with the copies fixed by CHECK. An expense line names one of these rows. */
 export const expenseCategoryAccounts = radcoreTable('expense_category_accounts', {
   categoryId: uuid().notNull().references(() => expenseCategories.id, { onDelete: 'restrict' }),
   accountId: uuid().notNull(),
@@ -47,12 +44,8 @@ export const expenseCategoryAccounts = radcoreTable('expense_category_accounts',
   index('ix_expense_category_accounts_account').on(t.accountId, t.accountType, t.accountControlKind),
 ]);
 
-/**
- * An expense (M5-02, ADR-009 §3): a supplier's bill for a cost, paid at once from Cash or a bank account
- * (`pay_from_account_id`), or on credit to the supplier (none). `stated_total` is the bill's total as printed; `total` is
- * what the supplier is owed, the whole of it on credit and nothing when paid at once, since payments apply to it
- * (allocatable_documents reads `party_id`, `status`, `total` and `business_date`), net of its TDS (`tds`). Its owner is its maker (`created_by`).
- */
+/** An expense (M5-02, ADR-009 §3): a supplier's bill, paid at once (`pay_from_account_id`) or on credit. `total` is what
+ * the supplier is owed, which payments apply to (allocatable_documents). Its owner is its maker (`created_by`). */
 export const expenses = radcoreTable('expenses', {
   id: id(), createdAt: createdMoment(),
   number: text().unique(),
@@ -65,19 +58,12 @@ export const expenses = radcoreTable('expenses', {
   status: text().notNull().default('draft'),
   statedTotal: money().notNull(),
   total: money().notNull(),
-  // The TDS held back at posting (ADR-009 §4, RAD-158): on credit the supplier is owed the bill less it.
+  // Held back at posting (ADR-009 §4, RAD-158).
   tds: money().notNull().default('0'),
   fileId: uuid().references(() => files.id, { onDelete: 'restrict' }),
   notes: boundedText({ max: 500 }),
-  postedEntryId: uuid().references(() => journalEntries.id, { onDelete: 'restrict' }),
-  cancelledAt: timestamp({ withTimezone: true }),
-  cancelledBy: text(),
-  cancelReason: boundedText({ max: 500 }),
-  cancelEntryId: uuid().references(() => journalEntries.id, { onDelete: 'restrict' }),
+  ...postingColumns(() => journalEntries.id, { cancelled: 'cancelEntryId', posted: 'withEntry' }),
 }, (t) => [
-  check('ck_expenses_status', sql`${t.status} in ('draft', 'posted', 'cancelled')`),
-  check('ck_expenses_posted', sql`(${t.status} = 'draft') = (${t.number} is null) and (${t.status} = 'draft') = (${t.postedEntryId} is null)`),
-  check('ck_expenses_cancelled', sql`(${t.status} = 'cancelled') = (${t.cancelEntryId} is not null)`),
   // On credit the supplier is owed the bill less its TDS; paid at once, nothing (ADR-009 §3; the architect on RAD-158).
   check('ck_expenses_owed', sql`(${t.payFromAccountId} is null and ${t.partyId} is not null and ${t.total} = ${t.statedTotal} - ${t.tds})
     or (${t.payFromAccountId} is not null and ${t.total} = 0)`),
@@ -87,14 +73,11 @@ export const expenses = radcoreTable('expenses', {
   index('ix_expenses_party').on(t.partyId),
   index('ix_expenses_pay_from').on(t.payFromAccountId),
   index('ix_expenses_file').on(t.fileId),
-  index('ix_expenses_posted_entry').on(t.postedEntryId),
-  index('ix_expenses_cancel_entry').on(t.cancelEntryId),
   index('ix_expenses_page').on(t.businessDate, t.createdAt, t.id),
 ]);
 
-/** An expense's line (ADR-009 §2, §3): its category and one of that category's accounts (a composite key, so no other
- * account is reachable), the taxable value, the rate and the tax by head as printed, and, set at posting, the input
- * credit claimed by head and why none (as purchase bill lines, for ADR-010's 3B). */
+/** An expense's line (ADR-009 §2, §3): one of its category's accounts, the tax as printed, and the input credit claimed
+ * at posting, as purchase bill lines' (for 3B). */
 export const expenseLines = radcoreTable('expense_lines', {
   id: id(),
   expenseId: uuid().notNull().references(() => expenses.id, { onDelete: 'cascade' }),
@@ -106,11 +89,11 @@ export const expenseLines = radcoreTable('expense_lines', {
   gstRate: percent().notNull(),
   cgst: money().notNull(), sgst: money().notNull(), igst: money().notNull(),
   creditCgst: money(), creditSgst: money(), creditIgst: money(), creditReason: text(),
-  // The TDS section it's deducted under (ADR-009 §4, RAD-158).
+  // ADR-009 §4, RAD-158.
   tdsSectionId: uuid().references(() => tdsSections.id, { onDelete: 'restrict' }),
-  // Its SAC (ADR-010 §4, RAD-153): its own or its category's default; what the reverse-charge rules read.
+  // Its own or its category's (ADR-010 §4, RAD-153), for the reverse-charge rules.
   sac: text(),
-  // A reverse-charge line's tax by head, worked out at posting: we owe it, not the supplier, whose bill shows none.
+  // A reverse-charge line's tax, which we owe, worked out at posting.
   rcmCgst: money(), rcmSgst: money(), rcmIgst: money(),
 }, (t) => [
   index('ix_expense_lines_tds_section').on(t.tdsSectionId),

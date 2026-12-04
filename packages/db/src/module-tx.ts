@@ -1,13 +1,8 @@
-// The module transaction (ADR-002 §4, ADR-001 §5 T1): a runtime object, not a type alias. Each module's entry
-// (`@radcore/db/<module>`) builds one from its own tables, `salesTx = moduleTx({ ...tables, ...relations })`, and only
-// that module's library may import it (D7). It wraps the request's transaction and exposes only:
-// - `query.<own table>`: relational reads, whose where and orderBy callbacks get operators without `sql` or
-//   `notInArray`, and which refuse `extras` (raw SQL);
-// - `select()`: the query builder, not checked at run time (D7 limits what it can read: only the owner imports a table);
-// - `insert`, `update`, `delete`: own tables only, by type and at run time; an update or delete must have a filter;
-// - `transaction(cb)`: a savepoint, whose `cb` gets a module transaction again.
-// It has no `execute`, `_`, `$with` or driver handle, and the builders it hands out have no `session` or `_` members:
-// those don't exist on the objects, so no cast reaches the pool's client. Everything refuses to run once its
+// The module transaction (ADR-002 §4, ADR-001 §5 T1), built by each module's entry from its own tables; only that
+// module's library may import it (D7). It exposes only: `query.<own table>` (callbacks get no `sql` or `notInArray`;
+// `extras` refused), `select()` (unchecked: D7 limits what it can read), `insert`/`update`/`delete` on own tables (an
+// update or delete needs a filter), and `transaction(cb)`, a savepoint. No `execute`, `_`, `$with`, driver handle or
+// builder `session`: they don't exist on the objects, so no cast reaches the pool's client. All refuse to run once the
 // transaction has ended.
 import { getOperators, getOrderByOperators, getTableName, type ExtractTablesWithRelations, type SQL } from 'drizzle-orm';
 import type { PgDeleteBase, PgInsertBuilder, PgQueryResultHKT, PgTable, PgUpdateBuilder } from 'drizzle-orm/pg-core';
@@ -63,10 +58,9 @@ function safeConfig(config: QueryConfig | undefined): QueryConfig | undefined {
 
 const unbounded = (what: string) => new UnboundedWriteError(`${what} needs a filter: an empty or missing where would write every row`);
 
-// Every member that runs the query. catch and finally call then, and _prepare is what execute uses.
+// catch and finally call then; execute uses _prepare.
 const RUNS = new Set<PropertyKey>(['then', 'catch', 'finally', 'execute', 'prepare', '_prepare']);
-// A builder holds its session (and with it the pool's client), its config (the where a guard checked) and its dialect;
-// nothing outside Drizzle may reach them.
+// The session (the pool's client), the config (the where a guard checked) and the dialect stay inside Drizzle.
 const hidden = (prop: PropertyKey) => prop === 'session' || prop === 'config' || prop === 'dialect'
   || (typeof prop === 'string' && prop.startsWith('_'));
 const sealed = (): never => {
@@ -74,12 +68,8 @@ const sealed = (): never => {
 };
 const isBuilder = (v: unknown): v is object => typeof v === 'object' && v !== null && 'session' in v;
 
-/**
- * A Drizzle builder as a module transaction hands it out: no session or `_` members; a query that runs only while
- * its transaction is alive (`alive` throws once it ended); and, for an update or delete (`write` names it), no run at
- * all before a `.where()` with a condition. Builders it returns are sealed the same way. Methods run on the builder
- * itself, so Drizzle's own calls inside them are untouched.
- */
+/** A builder as handed out: hidden members, runs only while `alive`, and for a `write` not before a `.where()` with a
+ * condition. Builders it returns are sealed alike; methods run on the target, so Drizzle's own calls are untouched. */
 function seal<B extends object>(builder: B, alive: () => void, write?: string): B {
   let filtered = write === undefined;
   const proxy: B = new Proxy(builder, {

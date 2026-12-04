@@ -1,9 +1,5 @@
-// ADR-005 §7c (RAD-30, M6-16: references, not copies): every column of an audited table is listed when its trigger is
-// attached, as kept or redacted, so nothing reaches the append-only audit_log by default. Each row is a column that
-// breaks that: one listed nowhere (the primary key and the four audit columns aside), one listed both ways, or one
-// named like a secret (hash, secret, token, ciphertext, password) and able to hold one (not a time, date, boolean or
-// number, so password_set_at is fine) that isn't redacted. A migration that adds a column attaches its table again.
-// Read by tools/schema.test.ts.
+// ADR-005 §7c (RAD-30, M6-16): every audited column is listed as kept or redacted when its trigger is attached. Each row
+// breaks that: listed nowhere, listed both ways, or named like a secret, able to hold one, and not redacted.
 import { sql } from 'drizzle-orm';
 import { text } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

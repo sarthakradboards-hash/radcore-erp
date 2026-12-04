@@ -1,12 +1,6 @@
-// The credit each month carried forward into the next one's 3B (M5-06, RAD-155; ADR-010 §7), two ways:
-// - each filed 3B: 6.1's credit left after the set-off, as the live filing's snapshot keeps it (RAD-164 settles from
-//   that snapshot), found through its filing row whatever day it was filed, so a month filed late still passes its
-//   credit on and none is spent twice;
-// - the month before the cut-over (RAD-162; ADR-009 §14, the architect on #558): filed from Vyapar, so its carried
-//   credit is what the posted account-balances opening brought in on each Input GST head, the portal's electronic
-//   credit ledger after that filing. Read from the entry, so it can't drift from the books; only a posted entry that
-//   wasn't reversed counts.
-// The next month's 3B starts from the latest of them before it. lib-gst reads it here, never lib-accounts' tables (§1).
+// The credit each month carried into the next one's 3B (M5-06, RAD-155; ADR-010 §7, §1): each filed 3B's 6.1 credit
+// left, from the live filing's snapshot (RAD-164), so a month filed late still passes it on; and for the month before
+// the cut-over (RAD-162; the architect on #558), what the unreversed posted opening brought in on each Input GST head.
 import { sql } from 'drizzle-orm';
 import { date, numeric } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

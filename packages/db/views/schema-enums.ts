@@ -1,5 +1,4 @@
-// ADR-005 §4: no PostgreSQL enum type; a growing list is a lookup table, a state machine a CHECK (RC-044). Each row is
-// an enum. Read by tools/schema.test.ts.
+// ADR-005 §4: no PostgreSQL enum type (RC-044). Each row is an enum.
 import { sql } from 'drizzle-orm';
 import { text } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

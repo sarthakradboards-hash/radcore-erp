@@ -1,7 +1,5 @@
-// What GSTR-1 reads (M5-04, RAD-154; ADR-010 §1, §2, §3): every line of a posted or cancelled invoice and credit note,
-// with its document's frozen buyer, place of supply and dates, and, for a credit note, the invoice it lowers. Amounts
-// as stored, a note's positive: the builder takes it off. Each line's supply kind is its own, frozen at posting (the
-// architect on RAD-154: read, never guessed from the rate).
+// What GSTR-1 reads (M5-04, RAD-154; ADR-010 §1, §2, §3): invoice and credit note lines, a note's amounts positive. The
+// supply kind is read, never guessed from the rate (the architect on RAD-154).
 import { sql } from 'drizzle-orm';
 import { boolean, date, numeric, text, uuid } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';
@@ -32,7 +30,7 @@ export const vGstOutwardLines = radcore.view('gst_outward_lines', {
   sgst: numeric(),
   igst: numeric(),
   cess: numeric(),
-  // The document's own total: an invoice's, or a credit note's (not its invoice's), for 9B's note value (the auditor on #457).
+  // A credit note's own total, not its invoice's, for 9B (the auditor on #457).
   documentValue: numeric(),
 }).as(sql`select 'invoices' as document_table, i.id as document_id, i.number as document_number, i.status, i.business_date as document_date,
     i.id as invoice_id, i.number as invoice_number, i.business_date as invoice_date, i.total as invoice_value, i.buyer_gstin, i.place_of_supply,

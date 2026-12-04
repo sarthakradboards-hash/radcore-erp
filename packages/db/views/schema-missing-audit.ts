@@ -1,5 +1,4 @@
-// ADR-005 §5: every table has created_at, created_by, updated_at and updated_by. Each row is a table missing one.
-// Read by tools/schema.test.ts.
+// ADR-005 §5: every table has the four audit columns. Each row is a table missing one.
 import { sql } from 'drizzle-orm';
 import { text } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

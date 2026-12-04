@@ -5,12 +5,8 @@ import { check, date, index, text, timestamp, uniqueIndex, uuid } from 'drizzle-
 import { boundedText, id, json, radcoreTable } from '../columns.ts';
 import { financialYears } from './tables.ts';
 
-/**
- * A request to move the period lock back, or to reopen the latest closed year with the lock going back to `through`
- * (ADR-009 §6; D-06). Asked under books:lock and approved by someone else holding books:unlock (`period-unlock`
- * approvals). `lock_was` is where the lock stood when it was asked: the version approved names the lock as it is now,
- * so a request the lock moved past is stale (`version_changed`). `applied_at` is set once, when the approval moves it.
- */
+/** A request to move the period lock back, or reopen the latest closed year (ADR-009 §6; D-06), approved by someone else
+ * under books:unlock. `lock_was` is in the approved version, so a request the lock moved past is stale. */
 export const periodUnlockRequests = radcoreTable('period_unlock_requests', {
   id: id(),
   kind: text().notNull(),
@@ -23,11 +19,8 @@ export const periodUnlockRequests = radcoreTable('period_unlock_requests', {
   check('ck_period_unlock_requests_back', sql`${t.through} < ${t.lockWas}`),
 ]);
 
-/**
- * A year's close (F20; ADR-009 §6): who closed it and the year-end checklist they ticked. Its `year_close` entry names
- * this row as its source, so a year reopened and closed again posts a new entry. One live close a year: a reopened one
- * keeps its row, with the request that reopened it.
- */
+/** A year's close (F20; ADR-009 §6) and its ticked checklist. Its `year_close` entry's source, so a year closed again
+ * posts a new entry. One live close a year. */
 export const yearCloses = radcoreTable('year_closes', {
   id: id(),
   fyStart: date({ mode: 'string' }).notNull().references(() => financialYears.start, { onDelete: 'restrict' }),

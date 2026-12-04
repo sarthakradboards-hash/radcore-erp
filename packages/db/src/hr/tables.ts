@@ -4,11 +4,7 @@ import { sql } from 'drizzle-orm';
 import { boolean, date, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import { boundedText, id, radcoreTable } from '../columns.ts';
 
-/**
- * A person who works here: their code, name, contact details, designation and joining date. The phone (kept in E.164,
- * `+919876543210`) and the email are personal data: the contract marks them pii(), and the audit redacts them. Switched
- * off, never deleted (ADR-005 §3, D-12). The code is unique whatever its case or spacing (`code_key`).
- */
+/** A person who works here. Phone (E.164) and email are pii(). Switched off, never deleted (ADR-005 §3, D-12). */
 export const employees = radcoreTable('employees', {
   id: id(),
   code: boundedText({ max: 20 }).notNull(),

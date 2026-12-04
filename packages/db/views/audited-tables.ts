@@ -1,6 +1,4 @@
-// RAD-30 part 2: the tables the audit trigger watches, by name, for the audit viewer's table filter
-// (listAuditedTables). A table is audited when its migration ran radcore.audit_attach with capture on, which gives it
-// the `audit_row` trigger; machinery attached with capture off (saved_once, jobs_outbox) has none, so it isn't listed.
+// RAD-30 part 2: the tables with the `audit_row` trigger (audit_attach with capture on), for the audit viewer's filter.
 import { sql } from 'drizzle-orm';
 import { text } from 'drizzle-orm/pg-core';
 import { radcore } from '../src/columns.ts';

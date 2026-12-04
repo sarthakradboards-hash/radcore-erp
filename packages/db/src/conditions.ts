@@ -1,6 +1,5 @@
-// Conditions Drizzle gets wrong for this codebase (ADR-002 §4). Drizzle 0.45.4's `notInArray(col, [])` is `sql\`true\``,
-// which would turn an update or delete into a whole-table write, so `notInArray` is off L1's allowlist and this is
-// the way to exclude a list.
+// Drizzle 0.45.4's `notInArray(col, [])` is `true`, a whole-table update or delete, so it's off L1's allowlist and this
+// is the way to exclude a list (ADR-002 §4).
 import { notInArray, type Column, type SQL } from 'drizzle-orm';
 
 /** `col NOT IN (list)`, refusing an empty list instead of matching every row. */
