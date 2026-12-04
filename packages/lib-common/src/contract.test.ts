@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   checkInput, dateRange, defineContract, errorEnvelope, gstinString, idString, listInput, listOf, MAX_CURSOR_LENGTH, MAX_LIMIT,
-  readInput, sortInput,
+  READ_TX, readInput, sessionContract, sortInput, WRITE_TX,
   newPassword, newPasswordFields, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordLength, passwordString, requestFor,
   searchText,
 } from './index.ts';
@@ -268,5 +268,16 @@ describe('a contract’s dbErrors', () => {
       .toThrow(/which its errors don't list/);
     expect(() => defineContract({ ...base, dbErrors: { 'RA6:x': { code: 'exceeds_document', message: 'm' } } })).toThrow(/SQLSTATE/);
     expect(() => defineContract({ ...base, dbErrors: { 'RA006:x': { code: 'exceeds_document', message: ' ' } } })).toThrow(/message/);
+  });
+});
+
+describe('sessionContract (RAD-177)', () => {
+  const io = { input: z.object({}), output: z.object({}) };
+  it('signs in, needs perm, and reads on a GET, writes otherwise', () => {
+    expect(sessionContract('GET', '/a', 'x:read', io)).toEqual(defineContract({ method: 'GET', path: '/a', auth: 'session', perm: 'x:read', tx: READ_TX, ...io }));
+    expect(sessionContract('DELETE', '/a', 'x:write', io).tx).toBe(WRITE_TX);
+  });
+  it('keeps a tx it is given', () => {
+    expect(sessionContract('POST', '/a', 'x:read', { ...io, tx: READ_TX }).tx).toBe(READ_TX);
   });
 });

@@ -1,8 +1,8 @@
 // lib-platform's route contracts (ADR-001 §6, §7a): declared once, shared by the API and the web app. Like every
 // contract file it imports only zod and lib-common (D5), so the browser can load it.
 import {
-  dateString, defineContract, emailString, idString, listInput, listOf, momentString, pii, piiRecord, principalOut,
-  READ_TX as read, reason, searchText, sortInput, WRITE_TX as write,
+  dateString, emailString, idString, listInput, listOf, momentString, pii, piiRecord, principalOut, reason,
+  searchText, sessionContract, sortInput,
 } from '@radcore/lib-common';
 import { z } from 'zod';
 export {
@@ -18,10 +18,8 @@ const permissionKeys = z.array(z.string().regex(/^[a-z][a-z0-9_]*:[a-z][a-z0-9_]
 
 /** GET /me (RAD-34; RAD-50, RAD-52, RAD-55): who is signed in, what they may do, and when their session ends. No session
  * answers 401 `signed_out`, never a redirect. No roles, email or phone: every screen fetches this. */
-export const getMe = defineContract({
-  method: 'GET', path: '/me', auth: 'session',
-  perm: 'session:read', // held by every role: any signed-in person may read their own session
-  tx: { readOnly: true, isolation: 'read committed' },
+// session:read is held by every role: any signed-in person may read their own session.
+export const getMe = sessionContract('GET', '/me', 'session:read', {
   input: z.object({}),
   output: z.object({
     user: z.object({ id: idString(), displayName: z.string() }),
@@ -50,8 +48,7 @@ const userStatus = z.enum(['invited', 'active', 'disabled']); // the users table
 /** People, any status. `self` marks the caller's own row: no role change or deactivate there. The address is masked
  * without pii:read, and each one shown is logged as a look at the person (RAD-103); without it, search matches names
  * only and the address sort is refused (`needs_pii_read`). */
-export const listUsers = defineContract({
-  method: 'GET', path: '/admin/users', auth: 'session', perm: 'users:read', tx: read,
+export const listUsers = sessionContract('GET', '/admin/users', 'users:read', {
   input: listInput(z.object({ search: searchText().optional(), status: userStatus.optional(), role: roleKey().optional() }),
     sortInput(['displayName', 'email', 'lastSignInAt'])),
   output: listOf(piiRecord('users', z.object({
@@ -63,21 +60,18 @@ export const listUsers = defineContract({
 
 /** Sends an invite link (the worker emails it); the person sets their own password (M1-14). The answer holds no
  * token or link. role_not_grantable: only admin grants admin (M1-18). */
-export const inviteUser = defineContract({
-  method: 'POST', path: '/admin/users', auth: 'session', perm: 'users:write', tx: write,
+export const inviteUser = sessionContract('POST', '/admin/users', 'users:write', {
   input: z.object({ email: emailString(), displayName: z.string().trim().min(1, 'Enter a name').max(120), role: roleKey() }),
   output: z.object({ id: idString() }), errors: ['email_taken', 'role_not_grantable'],
 });
 
 /** A new link for an invited person; the old one stops working. */
-export const resendInvite = defineContract({
-  method: 'POST', path: '/admin/users/:id/invite', auth: 'session', perm: 'users:write', tx: write,
+export const resendInvite = sessionContract('POST', '/admin/users/:id/invite', 'users:write', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['not_invited'],
 });
 
 /** Ends that person's sessions (M1-16). Nobody changes their own role (M1-18). */
-export const setUserRole = defineContract({
-  method: 'PUT', path: '/admin/users/:id/role', auth: 'session', perm: 'users:write', tx: write,
+export const setUserRole = sessionContract('PUT', '/admin/users/:id/role', 'users:write', {
   input: z.object({ id: idString(), role: roleKey(), reason: reason() }),
   output: z.object({ sessionsEnded: z.number().int().nonnegative() }),
   errors: ['own_account', 'role_not_grantable', 'last_admin'],
@@ -85,8 +79,7 @@ export const setUserRole = defineContract({
 
 /** Disabled: every session ends and open invite and reset links stop working. role_not_grantable: only an admin
  * deactivates an admin. */
-export const deactivateUser = defineContract({
-  method: 'POST', path: '/admin/users/:id/deactivate', auth: 'session', perm: 'users:write', tx: write,
+export const deactivateUser = sessionContract('POST', '/admin/users/:id/deactivate', 'users:write', {
   input: z.object({ id: idString(), reason: reason() }),
   output: z.object({ sessionsEnded: z.number().int().nonnegative() }),
   errors: ['own_account', 'last_admin', 'already_disabled', 'role_not_grantable'],
@@ -94,15 +87,13 @@ export const deactivateUser = defineContract({
 
 /** Back to active, or to invited if no password was ever set. role_not_grantable: only an admin reactivates an
  * admin (RC-033). */
-export const reactivateUser = defineContract({
-  method: 'POST', path: '/admin/users/:id/reactivate', auth: 'session', perm: 'users:write', tx: write,
+export const reactivateUser = sessionContract('POST', '/admin/users/:id/reactivate', 'users:write', {
   input: z.object({ id: idString(), reason: reason() }), output: z.object({ status: userStatus }),
   errors: ['not_disabled', 'role_not_grantable'],
 });
 
 /** The roles, unpaged. `grantable`: may the caller give this role to someone. */
-export const listRoles = defineContract({
-  method: 'GET', path: '/admin/roles', auth: 'session', perm: 'roles:read', tx: read, input: z.object({}),
+export const listRoles = sessionContract('GET', '/admin/roles', 'roles:read', { input: z.object({}),
   output: z.object({ roles: z.array(z.object({
     key: roleKey(), name: z.string(), description: z.string(), userCount: z.number().int().nonnegative(),
     secondFactorRequired: z.boolean(), grantable: z.boolean(),
@@ -112,8 +103,7 @@ export const listRoles = defineContract({
 
 /** The whole matrix. A role is `editable: false` when it is admin (it holds every permission) or the caller's own
  * role; `version` changes on every matrix write, so two admins can't overwrite each other. */
-export const getPermissionMatrix = defineContract({
-  method: 'GET', path: '/admin/permissions', auth: 'session', perm: 'roles:read', tx: read, input: z.object({}),
+export const getPermissionMatrix = sessionContract('GET', '/admin/permissions', 'roles:read', { input: z.object({}),
   output: z.object({
     version: z.string(),
     permissions: z.array(z.object({ key: z.string(), module: z.string(), label: z.string() })),
@@ -124,8 +114,7 @@ export const getPermissionMatrix = defineContract({
 /** Replaces one role's grants. It applies at once in every process (RC-095) and is audited with its reason.
  * permission_not_held: nobody grants a key they don't hold themselves. basics_required: no role loses the signed-in
  * basics (session:read). permission_not_for_role: a key kept for named roles (D-20: pay, admin and owner only). */
-export const setRolePermissions = defineContract({
-  method: 'PUT', path: '/admin/roles/:key/permissions', auth: 'session', perm: 'roles:write', tx: write,
+export const setRolePermissions = sessionContract('PUT', '/admin/roles/:key/permissions', 'roles:write', {
   input: z.object({ key: roleKey(), grants: permissionKeys, version: z.string(), reason: reason() }),
   output: z.object({ version: z.string() }),
   errors: ['role_not_editable', 'matrix_changed', 'unknown_permission', 'permission_not_held', 'basics_required',
@@ -140,8 +129,7 @@ const roleDescription = () => z.string().trim().max(500);
  * comes from its name and never changes. A copy can't carry a key the caller doesn't hold (permission_not_held); a key
  * kept for named roles (D-20) is left out and named in `droppedKeys`, never silently (the architect on RAD-83).
  * name_taken ignores case and spacing. */
-export const createRole = defineContract({
-  method: 'POST', path: '/admin/roles', auth: 'session', perm: 'roles:write', tx: write,
+export const createRole = sessionContract('POST', '/admin/roles', 'roles:write', {
   input: z.object({ name: roleName(), description: roleDescription(), copyFrom: roleKey().optional(), reason: reason() }),
   output: z.object({ key: roleKey(), droppedKeys: permissionKeys }),
   errors: ['name_taken', 'permission_not_held'],
@@ -149,8 +137,7 @@ export const createRole = defineContract({
 
 /** A role's name or description; a built-in role keeps its key. Not the admin role, nor the caller's own, nor one
  * holding a key the caller doesn't (permission_not_held). */
-export const updateRole = defineContract({
-  method: 'PATCH', path: '/admin/roles/:key', auth: 'session', perm: 'roles:write', tx: write,
+export const updateRole = sessionContract('PATCH', '/admin/roles/:key', 'roles:write', {
   input: z.object({ key: roleKey(), name: roleName().optional(), description: roleDescription().optional(), reason: reason() }),
   output: z.object({}), errors: ['role_not_editable', 'name_taken', 'permission_not_held'],
 });
@@ -158,23 +145,20 @@ export const updateRole = defineContract({
 /** A custom role nobody holds, and holding no key the caller doesn't (permission_not_held). role_in_use while anyone
  * holds it, deactivated people included; a built-in role can't be. A
  * POST, not a DELETE: a DELETE's input travels in the URL, and the reason is the person's own words. */
-export const deleteRole = defineContract({
-  method: 'POST', path: '/admin/roles/:key/delete', auth: 'session', perm: 'roles:write', tx: write,
+export const deleteRole = sessionContract('POST', '/admin/roles/:key/delete', 'roles:write', {
   input: z.object({ key: roleKey(), reason: reason() }), output: z.object({}), errors: ['role_not_deletable', 'role_in_use', 'permission_not_held'],
 });
 
 /** A built-in role's grants back to its template, as one change, under setRolePermissions' rules (a key the caller
  * doesn't hold is neither given nor taken away). not_a_template: a custom role has none. */
-export const resetRole = defineContract({
-  method: 'POST', path: '/admin/roles/:key/reset', auth: 'session', perm: 'roles:write', tx: write,
+export const resetRole = sessionContract('POST', '/admin/roles/:key/reset', 'roles:write', {
   input: z.object({ key: roleKey(), version: z.string(), reason: reason() }), output: z.object({ version: z.string() }),
   errors: ['not_a_template', 'role_not_editable', 'matrix_changed', 'permission_not_held', 'basics_required',
     'permission_not_for_role'],
 });
 
 /** Every live session, or one person's, newest activity first. No IP, as on listMySessions. */
-export const listSessions = defineContract({
-  method: 'GET', path: '/admin/sessions', auth: 'session', perm: 'users:read', tx: read,
+export const listSessions = sessionContract('GET', '/admin/sessions', 'users:read', {
   input: listInput(z.object({ userId: idString().optional() })),
   output: listOf(z.object({
     id: idString(), user: z.object({ id: idString(), displayName: z.string() }),
@@ -184,21 +168,18 @@ export const listSessions = defineContract({
 });
 
 /** Ends anyone's session (M1-16). Your own current one answers current_session: that's sign-out. */
-export const endSession = defineContract({
-  method: 'DELETE', path: '/admin/sessions/:id', auth: 'session', perm: 'users:write', tx: write,
+export const endSession = sessionContract('DELETE', '/admin/sessions/:id', 'users:write', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['current_session'],
 });
 
 /** "Sign out everywhere" for one person, such as after a lost phone. Not your own account: use your sessions page. */
-export const endUserSessions = defineContract({
-  method: 'POST', path: '/admin/users/:id/sessions/end', auth: 'session', perm: 'users:write', tx: write,
+export const endUserSessions = sessionContract('POST', '/admin/users/:id/sessions/end', 'users:write', {
   input: z.object({ id: idString() }), output: z.object({ ended: z.number().int().nonnegative() }), errors: ['own_account'],
 });
 
 /** Removes a person's second factor and recovery codes, such as after a lost phone (M1-15), and ends their sessions.
  * A role that needs one (D-19) enrols again at the next sign-in. Not your own account. */
-export const removeSecondFactor = defineContract({
-  method: 'POST', path: '/admin/users/:id/second-factor/remove', auth: 'session', perm: 'users:write', tx: write,
+export const removeSecondFactor = sessionContract('POST', '/admin/users/:id/second-factor/remove', 'users:write', {
   input: z.object({ id: idString(), reason: reason() }), output: z.object({}), errors: ['own_account', 'no_second_factor'],
 });
 
@@ -211,9 +192,7 @@ const auditRange = () => z.object({ from: dateString(), to: dateString() })
 /** The audit trail (RAD-30 part 2), newest first, keyset on (occurred_at desc, seq desc): one save's rows share
  * occurred_at, and seq keeps them in the order written. Secret and personal-data columns are stored, and so arrive,
  * as "[redacted]" (the architect on RAD-30: references, not copies), so the screen never sees a raw personal value. */
-export const listAuditTrail = defineContract({
-  method: 'GET', path: '/admin/audit', auth: 'session', perm: 'audit:read', tx: read,
-  input: listInput(z.object({
+export const listAuditTrail = sessionContract('GET', '/admin/audit', 'audit:read', { input: listInput(z.object({
     occurred: auditRange(),
     tableName: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/, 'Choose a table from the list').optional(),
     recordId: z.string().max(64).optional(),
@@ -231,8 +210,7 @@ export const listAuditTrail = defineContract({
 });
 
 /** The audited tables, for the viewer's filter. */
-export const listAuditedTables = defineContract({
-  method: 'GET', path: '/admin/audit/tables', auth: 'session', perm: 'audit:read', tx: read,
+export const listAuditedTables = sessionContract('GET', '/admin/audit/tables', 'audit:read', {
   input: z.object({}), output: z.object({ tables: z.array(z.string()) }),
 });
 
@@ -265,8 +243,7 @@ export const securityEvent: z.ZodType<z.output<typeof eventUnion>, z.input<typeo
 /** Security events (RAD-31's event_log), newest first on (occurred_at desc, seq desc), the audit viewer's second tab.
  * `principal` is the account the event concerns; with none, the system principal that acted (a job's export);
  * otherwise null, such as a failed sign-in that matched nobody. */
-export const listSecurityEvents = defineContract({
-  method: 'GET', path: '/admin/security-events', auth: 'session', perm: 'audit:read', tx: read,
+export const listSecurityEvents = sessionContract('GET', '/admin/security-events', 'audit:read', {
   input: listInput(z.object({ occurred: auditRange(), kind: securityEventKind.optional(), principal: idString().optional() })),
   output: listOf(z.object({
     id: idString(), occurredAt: momentString(), principal: principalOut.nullable(), device: z.string().max(80),
@@ -286,23 +263,19 @@ const fileContracts = <K extends FileKind>(kind: K) => {
   // A path is lower-case words and hyphens: item_picture's routes are under /files/item-picture.
   const at = `/files/${kind.replaceAll('_', '-')}`;
   return Object.freeze({
-    startUpload: defineContract({
-      method: 'POST', path: at, auth: 'session', perm: keys.write, tx: write,
-      input: z.object({
+    startUpload: sessionContract('POST', at, keys.write, { input: z.object({
         // The name it's shown and downloaded under; never a path or a key.
         filename: z.string().trim().min(1, 'Name the file').max(255).regex(/^[^\p{Cc}]+$/u, 'Not a file name'),
         contentType: z.enum(types, { error: 'This kind of file isn\'t accepted here' }),
       }),
       output: z.object({ id: idString(), url: z.url(), fields: z.record(z.string(), z.string()) }),
     }),
-    confirmUpload: defineContract({
-      method: 'POST', path: `${at}/:id/confirm`, auth: 'session', perm: keys.write, tx: write,
+    confirmUpload: sessionContract('POST', `${at}/:id/confirm`, keys.write, {
       input: params, output: z.object({ status: z.literal('checking') }), errors: ['not_pending'],
     }),
     // A POST in a write transaction: each link records a `download` security event (RC-031), which a read-only
     // transaction can't write. The browser sends a new Idempotency-Key per click.
-    downloadLink: defineContract({
-      method: 'POST', path: `${at}/:id/download`, auth: 'session', perm: keys.read, tx: write,
+    downloadLink: sessionContract('POST', `${at}/:id/download`, keys.read, {
       // The answer is a live presigned link: saved-once keeps the key but never the link (RC-132), so a repeated key
       // answers answer_not_kept and the browser asks again with a new one.
       storesAnswer: false,

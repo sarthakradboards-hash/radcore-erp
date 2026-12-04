@@ -89,7 +89,8 @@ type Access =
 export type Idempotency = 'exempt' | undefined;
 
 export type ContractSpec<M extends Method, I extends z.ZodType, O extends z.ZodType, E extends string,
-  X extends Idempotency = undefined> = Access & {
+  X extends Idempotency = undefined> = Access & RouteSpec<M, I, O, E, X>;
+type RouteSpec<M extends Method, I extends z.ZodType, O extends z.ZodType, E extends string, X extends Idempotency> = {
   method: M;
   /** Lower-case segments and `:name` parameters, each a key of the input: "/sales/invoices/:id". */
   path: string;
@@ -185,6 +186,14 @@ export function defineContract<const M extends Method, I extends z.ZodType, O ex
   if (spec.print === undefined) wireExact(`${at} output`, spec.output);
   return Object.freeze({ ...spec, errors, params, dbErrors: Object.freeze({ ...dbErrors }) });
 }
+
+/** A signed-in route needing `perm`: tx is READ_TX for a GET and WRITE_TX otherwise, unless `spec` names its own. */
+export const sessionContract = <const M extends Method, I extends z.ZodType, O extends z.ZodType,
+  const E extends string = never, const X extends Idempotency = undefined>(method: M, path: string, perm: PermissionKey,
+  spec: Omit<RouteSpec<M, I, O, E, X>, 'method' | 'path' | 'tx'> & Partial<Pick<RouteSpec<M, I, O, E, X>, 'tx'>>):
+  Contract<M, I, O, E, X> => defineContract<M, I, O, E, X>({
+  method, path, auth: 'session', perm, tx: (method === 'GET' ? READ_TX : WRITE_TX) as RouteSpec<M, I, O, E, X>['tx'], ...spec,
+});
 
 type Sent = { method: Method; path: string; body: string | undefined };
 

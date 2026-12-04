@@ -1,8 +1,6 @@
 // The approval contracts (maker-checker, RAD-38, ADR-001 §8b), re-exported by ./contract. Like every contract file it
 // imports only zod and lib-common (D5), so the browser can load it.
-import {
-  defineContract, idString, listInput, listOf, momentString, principalOut, READ_TX as read, WRITE_TX as write,
-} from '@radcore/lib-common';
+import { idString, listInput, listOf, momentString, principalOut, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 /**
@@ -21,18 +19,13 @@ export const approvalContracts = <K extends string>(kind: K, perm: `${string}:${
   });
   const hash = () => z.string().regex(/^[0-9a-f]{64}$/, 'Not a version');
   return Object.freeze({
-    listPending: defineContract({
-      method: 'GET', path: `/approvals/${kind}`, auth: 'session', perm, tx: read,
-      input: listInput(z.object({})),
+    listPending: sessionContract('GET', `/approvals/${kind}`, perm, { input: listInput(z.object({})),
       output: listOf(z.object({ id: idString(), recordId: idString(), requestedBy: principalOut, requestedAt: momentString() })),
     }),
-    getApproval: defineContract({
-      method: 'GET', path: `/approvals/${kind}/:id`, auth: 'session', perm, tx: read,
-      input: z.object({ id: idString() }),
+    getApproval: sessionContract('GET', `/approvals/${kind}/:id`, perm, { input: z.object({ id: idString() }),
       output: request.extend({ version: z.json(), versionHash: hash(), currentHash: hash(), changed: z.boolean() }),
     }),
-    decide: defineContract({
-      method: 'POST', path: `/approvals/${kind}/:id/decision`, auth: 'session', perm, tx: write,
+    decide: sessionContract('POST', `/approvals/${kind}/:id/decision`, perm, {
       input: z.object({ id: idString(), decision: z.enum(['approve', 'reject']), versionHash: hash().optional(),
         reason: z.string().trim().min(1, 'Say why, in your own words').max(500).optional() })
         .refine((d) => d.decision === 'reject' || d.versionHash !== undefined, { path: ['versionHash'], error: 'Approve the version you saw' })
