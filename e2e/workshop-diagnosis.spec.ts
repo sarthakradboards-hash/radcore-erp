@@ -10,6 +10,8 @@ import { apiSignIn, seedPerson } from './people.ts';
 const R = randomUUID().slice(0, 6).toUpperCase();
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
 let api: APIRequestContext;
+// Saving the job before its photo and signatures are checked answers 422 not_ready; the save is retried.
+test.use({ expectedStatuses: [422] });
 
 async function send<T>(method: 'post' | 'put', url: string, data: unknown): Promise<T> {
   const r = await api[method](`/api${url}`, { headers: { 'idempotency-key': randomUUID() }, data });
@@ -49,6 +51,7 @@ async function takeIn(page: Page, issue: string): Promise<string> {
   await expect(page.getByText('1 of 3 added')).toBeVisible();
   for (const who of ['Customer’s signature', 'Receiver’s signature']) {
     const group = page.getByRole('group', { name: who });
+    await group.scrollIntoViewIfNeeded();
     const box = (await group.getByRole('img', { name: who }).boundingBox())!;
     await page.mouse.move(box.x + 20, box.y + 40);
     await page.mouse.down();
@@ -59,9 +62,9 @@ async function takeIn(page: Page, issue: string): Promise<string> {
   }
   await expect(async () => {
     await page.getByRole('button', { name: 'Save and number the job' }).click();
-    await expect(page.getByText(/Taken in as S\d{3,}/)).toBeVisible({ timeout: 4000 });
+    await expect(page.locator('#main').getByRole('status').filter({ hasText: /Taken in as S\d{3,}/ })).toBeVisible({ timeout: 4000 });
   }).toPass({ timeout: 60_000 });
-  const number = /S\d{3,}/.exec(await page.getByText(/Taken in as S\d{3,}/).innerText())?.[0] ?? '';
+  const number = /S\d{3,}/.exec(await page.locator('#main').getByRole('status').filter({ hasText: /Taken in as S\d{3,}/ }).innerText())?.[0] ?? '';
   await page.goto('/workshop/jobs');
   await page.getByRole('row').filter({ hasText: number }).getByRole('link', { name: number }).click();
   await expect(page.getByRole('heading', { level: 1, name: `Job ${number}` })).toBeVisible();
@@ -92,7 +95,7 @@ test('a diagnosis with parts: checklist ticked, parts that fit, diagnosis submit
   await expect(page.getByRole('button', { name: 'Submit diagnosis' })).toBeVisible();
   await page.getByRole('button', { name: 'Submit diagnosis' }).click();
   await expect(page.getByText('Write the diagnosis')).toBeVisible();
-  await page.getByLabel('Diagnosis', { exact: true }).fill('Motor worn; needs the fitting part');
+  await page.getByRole('textbox', { name: 'Diagnosis', exact: true }).fill('Motor worn; needs the fitting part');
   await page.getByRole('button', { name: 'Submit diagnosis' }).click();
   await expect(page.getByText(/Diagnosed on/)).toBeVisible();
   await expect(page.getByText('Motor worn; needs the fitting part')).toBeVisible();
