@@ -11,7 +11,7 @@ import { and, eq, gt } from 'drizzle-orm';
 import type { z } from 'zod';
 import { EXPORT_MAX_ROWS, type downloadExport, type getExport } from './contract.ts';
 import { principalId, type Ctx } from '../ctx.ts';
-import { AppError } from '../errors.ts';
+import { AppError, found } from '../errors.ts';
 import { recordLooks } from '../looks.ts';
 import { recordSecurityEvent } from '../security-events.ts';
 import { csvWriter } from './csv.ts';
@@ -145,12 +145,11 @@ export async function writeWorkbookFile<F>(ctx: Ctx, sheets: readonly ExportShee
 
 /** The person's own export, or not_found: an export is only ever its starter's. */
 async function ownExport(ctx: Ctx, id: string) {
-  const [row] = await platformTx(ctx).select({ id: dataExports.id, kind: dataExports.kind, status: dataExports.status,
+  const row = await found(platformTx(ctx).select({ id: dataExports.id, kind: dataExports.kind, status: dataExports.status,
     rows: dataExports.rows, storeKey: dataExports.storeKey, failure: dataExports.failure, createdAt: dataExports.createdAt,
     format: dataExports.format })
     .from(dataExports)
-    .where(and(eq(dataExports.id, id), eq(dataExports.createdBy, principalId(ctx.principal)))).limit(1);
-  if (row === undefined) throw new AppError('not_found', 'There is no such export');
+    .where(and(eq(dataExports.id, id), eq(dataExports.createdBy, principalId(ctx.principal)))).limit(1), 'There is no such export');
   return row;
 }
 

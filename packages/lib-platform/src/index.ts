@@ -1,5 +1,5 @@
 export { ConfigError, loadConfig, type AppEnv, type Config, type ProcessName } from './config.ts';
-export { principalId, type Ctx, type Files, type Owned, type Principal, type SessionCookie, type SignInCookie } from './ctx.ts';
+export { principalId, today, type Ctx, type Files, type Owned, type Principal, type SessionCookie, type SignInCookie } from './ctx.ts';
 export { holdsKey, roleNeedsSecondFactor } from './auth/principal.ts';
 export { changeUserRole, listRolesFor, permissionMatrix, setRoleGrants } from './auth/roles-admin.ts';
 export { deactivatePerson, invitePerson, reactivatePerson, resendPersonInvite } from './auth/people-admin.ts';
@@ -7,7 +7,7 @@ export { createCustomRole, deleteCustomRole, renameRole, resetRoleToTemplate } f
 export { listPeople } from './auth/people-list.ts';
 export { assignRole } from './auth/roles.ts';
 export { createClientErrors, ERROR_CLASSES, pageOf, WEB_PAGES } from './client-errors.ts';
-export { AppError, RecordedRefusal } from './errors.ts';
+export { AppError, found, insertOne, RecordedRefusal, rowOf, wrongStatus } from './errors.ts';
 export {
   ADDRESS_LIMITS, createRequestGuards, isRateLimitClass, PERSON_LIMIT, type RateLimitClass, type RequestGuards,
 } from './guards.ts';
@@ -27,7 +27,7 @@ export {
   type ApprovalSpec,
   type ApprovalVersion, type Decision,
 } from './approvals.ts';
-export { decodeCursor, encodeCursor, isoMoment, listScope, momentKey, sortedCursor, type SortKey } from './lists.ts';
+export { cursorOf, DATED_PAGE_KEY, decodeCursor, encodeCursor, isoMoment, listScope, MOMENT_PAGE_KEY, momentKey, pageRows, sortedCursor, type SortKey } from './lists.ts';
 export { originAllowed } from './origin.ts';
 export { isActiveUser, peopleHolding, principalsOf, roleOf } from './principals.ts';
 export {

@@ -2,7 +2,7 @@
 // fresh from the database on every request and every job, never cached, so a changed role or grant applies at once in
 // every process (RC-095). Sessions (RAD-34) and the worker's user jobs (RAD-44 3b) both load a person this way.
 import { randomUUID } from 'node:crypto';
-import { idString } from '@radcore/lib-common';
+import { idString, READ_TX as READ } from '@radcore/lib-common';
 import { platformTx, roleGrants, roles, users } from '@radcore/db/platform';
 import type { Database } from '@radcore/db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -12,7 +12,6 @@ import type { LoadPrincipal } from '../jobs.ts';
 import { SECOND_FACTOR_KEYS } from '../permissions.ts';
 
 const LOADER: Principal = Object.freeze({ kind: 'system', name: 'principal-loader', permissions: Object.freeze([]) });
-const READ = { readOnly: true, isolation: 'read committed' } as const;
 
 /**
  * The principal for an active person, as their role is now: its keys, and which of them reach only their own records.

@@ -12,11 +12,11 @@
 //   (ADR-001 §8) seals or opens it outside any transaction. The service then locks the row and refuses with
 //   `conflict` if its ciphertext changed in between, such as a re-enrolment. The plaintext lives only in this request.
 // - Enrolment, removal and new codes are security events, holding references only, never the secret or a code.
+import type { In, Out } from '@radcore/lib-common';
 import { randomInt, randomUUID } from 'node:crypto';
 import { platformTx, recoveryCodes, secondFactors, users } from '@radcore/db/platform';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { Secret, TOTP } from 'otpauth';
-import type { z } from 'zod';
 import type {
   confirmSecondFactorEnrolment, newRecoveryCodes, removeSecondFactor, startSecondFactorEnrolment, verifySecondFactor,
 } from '../contract.ts';
@@ -57,8 +57,6 @@ const newCode = () => Array.from({ length: 3 }, () => Array.from({ length: 4 },
 // As typed: any case, with or without its dashes and spaces.
 const plain = (code: string) => code.toLowerCase().replace(/[\s-]/g, '');
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 /** What a `before` step opened: the factor's row, the ciphertext it read, and the secret, or null for no factor. */
 type Opened = { factorId: string; ciphertext: string; secret: string } | null;
 /** What enrolment's `before` step sealed: the new row's id, the secret, and its ciphertext. */

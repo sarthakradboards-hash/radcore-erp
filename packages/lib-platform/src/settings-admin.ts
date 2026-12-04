@@ -2,7 +2,7 @@
 // and series and hands them in, as it composes routes, since lib-platform imports no module. A change applies from the
 // next request (a Ctx reads settings once); the handler keeps its reason, and the tables' audit triggers the old and new.
 import { numberCounters, platformTx, seriesPrefixes, settings } from '@radcore/db/platform';
-import { financialYear, indiaDate } from '@radcore/lib-common';
+import { financialYear, type In, indiaDate, type Out } from '@radcore/lib-common';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { listNumberSeries, listSettings, setSeriesPrefix, setSetting } from './contract/settings.ts';
@@ -24,9 +24,6 @@ export function createSettingsScreens(catalogue: readonly SettingDef<unknown>[],
     defineRoute(setSeriesPrefix, (ctx, input) => changeSeriesPrefix(ctx, series, input)),
   ] });
 }
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 const json = z.json();
 const today = () => indiaDate(new Date());

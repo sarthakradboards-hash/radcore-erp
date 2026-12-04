@@ -3,7 +3,7 @@
 import { platformTx, roles, users } from '@radcore/db/platform';
 import { eq } from 'drizzle-orm';
 import type { Ctx } from '../ctx.ts';
-import { AppError } from '../errors.ts';
+import { AppError, found } from '../errors.ts';
 import { endSessionsOf } from './sessions.ts';
 
 /**
@@ -13,8 +13,7 @@ import { endSessionsOf } from './sessions.ts';
  */
 export async function assignRole(ctx: Ctx, userId: string, role: string): Promise<void> {
   const tx = platformTx(ctx);
-  const [known] = await tx.select({ key: roles.key }).from(roles).where(eq(roles.key, role)).limit(1);
-  if (known === undefined) throw new AppError('not_found', 'There is no such role');
+  await found(tx.select({ key: roles.key }).from(roles).where(eq(roles.key, role)).limit(1), 'There is no such role');
   // role_since says when they gained it, which the approval rules read (the architect on RAD-35).
   const changed = await tx.update(users).set({ role, roleSince: new Date() }).where(eq(users.id, userId)).returning({ id: users.id });
   if (changed.length === 0) throw new AppError('not_found', 'There is no such person');

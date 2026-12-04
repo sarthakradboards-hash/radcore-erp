@@ -1,11 +1,11 @@
 // The settings and number-series prefixes routes (RAD-132, ADR-001 §8c), for ui-2's screens (M3-27). Every setting a
 // library declares, with its label, description, value and default, under settings:read; a change under settings:write
 // with a reason. A series' prefix changes from the next financial year, or this one before its first number.
-import { dateString, defineContract, momentString, principalOut, reason } from '@radcore/lib-common';
+import {
+  dateString, defineContract, momentString, principalOut, READ_TX as read, reason, WRITE_TX as write,
+} from '@radcore/lib-common';
 import { z } from 'zod';
 
-const write = { readOnly: false, isolation: 'read committed' } as const;
-const read = { readOnly: true, isolation: 'read committed' } as const;
 const settingKey = () => z.string().regex(/^[a-z]+\.[a-z][a-z0-9_]*$/, 'Not a setting key');
 const seriesKey = () => z.string().regex(/^[a-z]+\.[a-z][a-z0-9_]*$/, 'Not a number series');
 

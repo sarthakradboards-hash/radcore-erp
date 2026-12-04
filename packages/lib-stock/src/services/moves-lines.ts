@@ -45,3 +45,11 @@ export async function checkLines(ctx: Ctx, lines: readonly { itemId: string; qty
 /** A line's batches and serials as its `picks` column keeps them. */
 export type Picks<S> = { batches: { batchId: string | null; qty: string }[]; serials: S[] };
 export const picksOf = <S>(json: unknown): Picks<S> => json as Picks<S>;
+/** The batch ids picks name, "batch unknown" left out. */
+export const batchIdsOf = (bs: readonly { batchId: string | null }[]): string[] => bs.flatMap((b) => (b.batchId === null ? [] : [b.batchId]));
+/** Picked batches as a page shows them, each with its number. */
+export const shownBatches = <Q>(bs: readonly { batchId: string | null; qty: Q }[], batchNos: ReadonlyMap<string, string>) =>
+  bs.map((b) => ({ batchId: b.batchId, batchNo: b.batchId === null ? null : batchNos.get(b.batchId) ?? null, qty: b.qty }));
+/** A line's item SKU and name, blank where unknown. */
+export const skuName = (labels: ReadonlyMap<string, { sku: string; name: string }>, itemId: string) =>
+  ({ sku: labels.get(itemId)?.sku ?? '', name: labels.get(itemId)?.name ?? '' });
