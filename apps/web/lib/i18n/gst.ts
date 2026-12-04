@@ -3,7 +3,6 @@
 export const gst = {
   'gst.nav.rcm': 'Reverse-charge rules',
   'gst.pay.nav': 'GST payments',
-  'gst.navMenu': 'GST',
   'gst.pay.title': 'GST payments',
   'gst.pay.intro': 'Money paid into the portal’s GST cash ledger by challan. Record a challan once it is paid, so you have its CIN. Filing GSTR-3B spends this cash.',
   'gst.pay.cannot': 'You can’t see GST payments.',

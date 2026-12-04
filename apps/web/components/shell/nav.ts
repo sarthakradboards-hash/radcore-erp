@@ -8,8 +8,8 @@ import type { MessageKey } from '../../lib/i18n/index.ts';
 /** `also`: a second key the page needs, when it reads two kinds of record (the bank page: its lines and the money accounts). */
 export type NavPage = { href: string; label: MessageKey; perm: PermissionKey | null; also?: PermissionKey };
 /** `section`: a path prefix whose pages all count as this entry (the admin area's pages), unless another entry lists a
- * longer match (Masters within /admin). `menu`: the name of the area's own sub-menu. */
-export type NavItem = { label: MessageKey; pages: readonly NavPage[]; section?: string; menu?: MessageKey };
+ * longer match (Masters within /admin). */
+export type NavItem = { label: MessageKey; pages: readonly NavPage[]; section?: string };
 /** An entry as one person sees it: where it takes them. */
 export type MenuEntry = { href: string; label: MessageKey; section?: string };
 
@@ -97,7 +97,7 @@ export const SALES_PAGES = [
 ] as const satisfies readonly NavPage[];
 
 /** The CRM area's pages (RAD-122): leads first, as the sales team works them most. */
-export const CRM_PAGES = [
+const CRM_PAGES = [
   { href: '/crm/leads', label: 'crm.nav.leads', perm: 'leads:read' },
   { href: '/crm/board', label: 'crm.nav.board', perm: 'leads:read' },
   { href: '/crm/lists', label: 'crm.nav.lists', perm: 'leads:setup' },
@@ -118,7 +118,7 @@ export const PURCHASES_PAGES = [
 ] as const satisfies readonly NavPage[];
 
 /** The stock area's pages (RAD-144): counts first, as stores work them most; the queue for those who approve. */
-export const STOCK_PAGES = [
+const STOCK_PAGES = [
   { href: '/stock/on-hand', label: 'stock.nav.onHand', perm: 'stock:read' },
   { href: '/stock/units', label: 'stock.nav.units', perm: 'stock:read' },
   { href: '/stock/counts', label: 'stock.nav.counts', perm: 'stock:read' },
@@ -137,10 +137,10 @@ export const NAV: readonly NavItem[] = [
   { label: 'nav.crm', pages: CRM_PAGES, section: '/crm' },
   { label: 'nav.purchases', pages: PURCHASES_PAGES, section: '/purchases' },
   { label: 'nav.stock', pages: STOCK_PAGES, section: '/stock' },
-  { label: 'nav.accounts', pages: ACCOUNTS_PAGES, section: '/accounts', menu: 'books.nav' },
-  { label: 'nav.gst', pages: GST_PAGES, menu: 'gst.navMenu' },
-  { label: 'nav.masters', pages: MASTERS_PAGES, menu: 'admin.nav.masters' },
-  { label: 'nav.admin', pages: ADMIN_PAGES, section: '/admin', menu: 'admin.nav' },
+  { label: 'nav.accounts', pages: ACCOUNTS_PAGES, section: '/accounts' },
+  { label: 'nav.gst', pages: GST_PAGES },
+  { label: 'nav.masters', pages: MASTERS_PAGES },
+  { label: 'nav.admin', pages: ADMIN_PAGES, section: '/admin' },
 ];
 
 /** May this person open the page? */
@@ -151,6 +151,10 @@ export const allowed = (page: NavPage, permissions: readonly string[]): boolean 
  * marked beside /accounts/bank/reconciliation (e2e-2 on #470). */
 export const currentHref = (hrefs: readonly string[], path: string): string | undefined =>
   hrefs.filter((h) => path === h || path.startsWith(`${h}/`)).toSorted((a, b) => b.length - a.length)[0];
+
+/** The pages of one area this person may open, each once (a page offered under either of two keys is listed twice). */
+export const pagesFor = (item: NavItem, permissions: readonly string[]): NavPage[] =>
+  item.pages.filter((p, i, all) => allowed(p, permissions) && all.findIndex((q) => q.href === p.href && allowed(q, permissions)) === i);
 
 /** The menu one person sees: each entry they can use at all, pointing at the first of its pages they may open. */
 export function menuFor(items: readonly NavItem[], permissions: readonly string[]): MenuEntry[] {
@@ -178,6 +182,3 @@ export function areaOf(path: string, items: readonly NavItem[] = NAV): NavItem |
   }
   return best;
 }
-
-/** Whether the screen at `path` belongs to this entry. */
-export const isCurrent = (entry: MenuEntry, path: string): boolean => areaOf(path)?.label === entry.label;
