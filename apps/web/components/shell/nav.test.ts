@@ -44,6 +44,7 @@ it('lists the masters apart from Admin, with the key each screen reads (RAD-176)
     ['/admin/price-lists', 'prices:read'], ['/admin/price-approvals', 'prices:approve'],
     ['/admin/discount-limits', 'prices:read'], ['/admin/po-limits', 'purchasing:read'],
     ['/admin/gst-rates', 'gst:read'], ['/admin/rcm-rules', 'gst:read'],
+    ['/admin/workshop', 'jobs:setup'], ['/admin/workshop/parts', 'jobs:setup'],
   ]);
   // Counter staff read parties and items but manage no users: Masters, and no Admin.
   const labels = menuFor(NAV, ['locations:read', 'items:read', 'parties:read']).map((e) => e.label);

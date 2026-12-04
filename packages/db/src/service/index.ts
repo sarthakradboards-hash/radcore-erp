@@ -1,7 +1,11 @@
 // The service module's entry (ADR-001 §5): only lib-service imports it (D7).
 import { moduleTx } from '../module-tx.ts';
+import * as catalog from './tables-catalog.ts';
+import * as setup from './tables-setup.ts';
 
 export { notInNonEmpty } from '../conditions.ts';
+export * from './tables-catalog.ts';
+export * from './tables-setup.ts';
 
-/** service's module transaction: `serviceTx(ctx)` reads, and writes only, service's own tables (ADR-002 §4). It has none yet. */
-export const serviceTx = moduleTx({});
+/** service's module transaction: `serviceTx(ctx)` reads, and writes only, service's own tables (ADR-002 §4). */
+export const serviceTx = moduleTx({ ...setup, ...catalog });
