@@ -8,7 +8,7 @@ import { dateString, formatDate, formatMoney, indiaDate, isMasked } from '@radco
 import { cancelCreditNote, deleteCreditNote, getCreditNote, listCreditNotes, requestCreditNoteApproval } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
@@ -16,7 +16,7 @@ import { TextAreaField, TextField } from '../../../../../components/ui/form/fiel
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { Pii } from '../../../../../components/ui/masked.tsx';
 import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
-import '../../../../../components/ui/table/table.css';
+import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../admin/decimal.ts';
@@ -33,42 +33,18 @@ type Dialogs = 'send' | 'cancel' | 'delete' | null;
 const money = (x: string | null) => (x === null ? '' : formatMoney(x));
 
 function Lines({ c }: { c: CreditNote }) {
-  const captionId = useId();
   const goods = c.kind === 'goods';
   return (
-    <div className="kit-table">
-      <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-        <table>
-          <caption id={captionId}>{c.number === null ? t('sales.lines') : t('sales.lines.of', { number: c.number })}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('sales.line.item')}</th>
-              {goods ? <th scope="col" className="kit-numeric">{t('sales.credit.col.qty')}</th> : null}
-              <th scope="col" className="kit-numeric">{t('sales.credit.col.taxable')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.amounts.cgst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.amounts.sgst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.amounts.igst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.amounts.lineTotal')}</th>
-              {goods ? <th scope="col" className="kit-numeric">{t('sales.credit.col.cost')}</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {c.lines.map((l) => (
-              <tr key={l.id}>
-                <td>{l.name} ({l.sku})</td>
-                {goods ? <td className="kit-numeric">{l.qty === null ? '' : asWritten(l.qty)}</td> : null}
-                <td className="kit-numeric">{money(l.taxable)}</td>
-                <td className="kit-numeric">{money(l.cgst)}</td>
-                <td className="kit-numeric">{money(l.sgst)}</td>
-                <td className="kit-numeric">{money(l.igst)}</td>
-                <td className="kit-numeric">{money(l.lineTotal)}</td>
-                {goods ? <td className="kit-numeric">{l.cost === null ? '' : isMasked(l.cost) ? <Pii value={l.cost} /> : formatMoney(l.cost)}</td> : null}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <Table caption={c.number === null ? t('sales.lines') : t('sales.lines.of', { number: c.number })} rows={c.lines} rowKey={(l) => l.id} columns={[
+      { header: t('sales.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
+      goods && { header: t('sales.credit.col.qty'), numeric: true, cell: (l) => l.qty === null ? '' : asWritten(l.qty) },
+      { header: t('sales.credit.col.taxable'), numeric: true, cell: (l) => money(l.taxable) },
+      { header: t('sales.amounts.cgst'), numeric: true, cell: (l) => money(l.cgst) },
+      { header: t('sales.amounts.sgst'), numeric: true, cell: (l) => money(l.sgst) },
+      { header: t('sales.amounts.igst'), numeric: true, cell: (l) => money(l.igst) },
+      { header: t('sales.amounts.lineTotal'), numeric: true, cell: (l) => money(l.lineTotal) },
+      goods && { header: t('sales.credit.col.cost'), numeric: true, cell: (l) => l.cost === null ? '' : isMasked(l.cost) ? <Pii value={l.cost} /> : formatMoney(l.cost) },
+    ]} />
   );
 }
 

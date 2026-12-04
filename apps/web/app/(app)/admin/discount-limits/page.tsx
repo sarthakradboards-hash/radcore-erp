@@ -4,7 +4,7 @@
 // without approval, so only prices:approve (which the server grants only with the second factor) sets one, with a reason.
 import { listRoles } from '@radcore/lib-platform/contract';
 import { listDiscountLimits, setDiscountLimit } from '@radcore/lib-sales/contract';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
@@ -12,9 +12,9 @@ import { FormActions, FormDialog } from '../../../../components/ui/dialog/form-d
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
+import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import '../../../../components/ui/table/table.css';
 import { asWritten } from '../decimal.ts';
 import { MESSAGES } from '../shared.tsx';
 
@@ -29,7 +29,6 @@ const LIMIT_MESSAGES = { ...MESSAGES, unknown_role: t('admin.discounts.err.unkno
 type Editing = { role: string | null; name: string; current: string };
 
 export default function DiscountLimitsPage() {
-  const captionId = useId();
   const { permissions } = useMe();
   const mayApprove = permissions.includes('prices:approve');
   const q = useApiQuery(listDiscountLimits, {});
@@ -59,34 +58,16 @@ export default function DiscountLimitsPage() {
           <button type="button" className="kit-button kit-button-primary" onClick={() => setAdding(true)}>{t('admin.discounts.add')}</button>
         </div>
       ) : null}
-      <div className="kit-table">
-        <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-          <table>
-            <caption id={captionId}>{t('admin.discounts.title')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('admin.discounts.role')}</th>
-                <th scope="col" className="kit-numeric">{t('admin.discounts.max')}</th>
-                {mayApprove ? <th scope="col">{t('admin.users.col.actions')}</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.role ?? ''}>
-                  <td>{r.name}</td>
-                  <td className="kit-numeric">{percent(r.current)}</td>
-                  {mayApprove ? (
-                    <td>
-                      <button type="button" className="kit-button" onClick={() => setEditing(r)}
-                        aria-label={t('admin.discounts.changeFor', { name: r.name })}>{t('admin.discounts.change')}</button>
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Table caption={t('admin.discounts.title')} rows={rows} rowKey={(r) => r.role ?? ''} columns={[
+        { header: t('admin.discounts.role'), cell: (r) => r.name },
+        { header: t('admin.discounts.max'), numeric: true, cell: (r) => percent(r.current) },
+        mayApprove && { header: t('admin.users.col.actions'), cell: (r) => (
+          <>
+            <button type="button" className="kit-button" onClick={() => setEditing(r)}
+              aria-label={t('admin.discounts.changeFor', { name: r.name })}>{t('admin.discounts.change')}</button>
+          </>
+        ) },
+      ]} />
 
       <Dialog open={editing !== null} onOpenChange={close} title={t('admin.discounts.change.title', { name: editing?.name ?? '' })}
         description={t(editing?.role === null ? 'admin.discounts.change.default' : 'admin.discounts.change.role')}>

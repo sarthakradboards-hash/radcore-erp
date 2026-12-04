@@ -5,12 +5,12 @@
 // refetched on focus or reconnect, so a tab left open doesn't count as more looks.
 import { dec, formatDate, formatMoney, stateName } from '@radcore/lib-common';
 import { viewInvoiceLink } from '@radcore/lib-sales/contract';
-import { useId, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { takeLinkToken } from '../../../../components/auth/link-token.ts';
+import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../(app)/admin/decimal.ts';
-import '../../../../components/ui/table/table.css';
 import './invoice.css';
 
 type View = NonNullable<ReturnType<typeof useApiQuery<typeof viewInvoiceLink>>['data']>;
@@ -33,50 +33,25 @@ const money = (x: string | null) => (x === null ? '' : formatMoney(x));
 const address = (parts: readonly (string | null)[]) => parts.filter((p): p is string => p !== null && p !== '').join(', ');
 
 function Lines({ v }: { v: View }) {
-  const captionId = useId();
   return (
-    <div className="kit-table">
-      <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-        <table>
-          <caption id={captionId}>{t('sales.public.lines')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('sales.public.col.item')}</th>
-              <th scope="col">{t('sales.public.col.hsn')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.public.col.qty')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.public.col.rate')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.public.col.discount')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.public.col.taxable')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.public.col.gst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.public.col.cgst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.public.col.sgst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.public.col.igst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.public.col.total')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {v.lines.map((l) => (
-              <tr key={l.lineNo}>
-                <td>
-                  {l.name} ({l.sku})
-                  {l.unitCondition === null ? null : <><br /><small>{t(`sales.public.condition.${l.unitCondition}`)}</small></>}
-                </td>
-                <td>{l.hsn ?? ''}</td>
-                <td className="kit-numeric">{asWritten(l.qty)} {l.unit}</td>
-                <td className="kit-numeric">{asPrice(l.rate)}</td>
-                <td className="kit-numeric">{asWritten(l.discountPercent)}</td>
-                <td className="kit-numeric">{money(l.taxable)}</td>
-                <td className="kit-numeric">{l.gstRate === null ? '' : asWritten(l.gstRate)}</td>
-                <td className="kit-numeric">{money(l.cgst)}</td>
-                <td className="kit-numeric">{money(l.sgst)}</td>
-                <td className="kit-numeric">{money(l.igst)}</td>
-                <td className="kit-numeric">{money(l.lineTotal)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <Table caption={t('sales.public.lines')} rows={v.lines} rowKey={(l) => String(l.lineNo)} columns={[
+      { header: t('sales.public.col.item'), cell: (l) => (
+        <>
+          {l.name} ({l.sku})
+          {l.unitCondition === null ? null : <><br /><small>{t(`sales.public.condition.${l.unitCondition}`)}</small></>}
+        </>
+      ) },
+      { header: t('sales.public.col.hsn'), cell: (l) => l.hsn ?? '' },
+      { header: t('sales.public.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
+      { header: t('sales.public.col.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
+      { header: t('sales.public.col.discount'), numeric: true, cell: (l) => asWritten(l.discountPercent) },
+      { header: t('sales.public.col.taxable'), numeric: true, cell: (l) => money(l.taxable) },
+      { header: t('sales.public.col.gst'), numeric: true, cell: (l) => l.gstRate === null ? '' : asWritten(l.gstRate) },
+      { header: t('sales.public.col.cgst'), numeric: true, cell: (l) => money(l.cgst) },
+      { header: t('sales.public.col.sgst'), numeric: true, cell: (l) => money(l.sgst) },
+      { header: t('sales.public.col.igst'), numeric: true, cell: (l) => money(l.igst) },
+      { header: t('sales.public.col.total'), numeric: true, cell: (l) => money(l.lineTotal) },
+    ]} />
   );
 }
 

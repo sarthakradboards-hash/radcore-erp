@@ -9,12 +9,12 @@ import {
 } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import '../../../../../components/ui/table/table.css';
 import { asWritten } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { CancelDocDialog, docSteps, STOCK_MESSAGES, Value } from '../../shared.tsx';
@@ -31,7 +31,6 @@ export default function StockCountPage() {
   const cancel = useApiMutation(cancelStockCount, { invalidates: again });
   const remove = useApiMutation(deleteStockCount, { invalidates: [listStockCounts, stockCountApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
-  const captionId = useId();
   const c = q.data;
   if (q.error !== null) return <Missing back={<p><Link href="/stock/counts">{t('stock.count.back')}</Link></p>} text={t('stock.count.missing')} retry={q.refetch} />;
   if (c === undefined) return <p>{t('loading')}</p>;
@@ -49,37 +48,15 @@ export default function StockCountPage() {
         <dt>{t('stock.date')}</dt><dd>{formatDate(c.businessDate)}</dd>
         <dt>{t('stock.reason')}</dt><dd>{c.reason}</dd>
       </dl>
-      <div className="kit-table">
-        <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-          <table>
-            <caption id={captionId}>{t('stock.lines')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('stock.line.item')}</th>
-                <th scope="col">{t('stock.line.batch')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.count.found')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.count.book')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.count.difference')}</th>
-                <th scope="col">{t('stock.line.serials')}</th>
-                <th scope="col" className="kit-numeric">{t('stock.line.value')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {c.lines.map((l) => (
-                <tr key={l.id}>
-                  <td>{l.name} ({l.sku})</td>
-                  <td>{l.batchNo ?? t('stock.batch.none')}</td>
-                  <td className="kit-numeric">{asWritten(l.found)}</td>
-                  <td className="kit-numeric">{asWritten(l.book)}</td>
-                  <td className="kit-numeric">{asWritten(l.difference)}</td>
-                  <td>{l.serials.join(', ')}</td>
-                  <td className="kit-numeric"><Value x={l.value} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Table caption={t('stock.lines')} rows={c.lines} rowKey={(l) => l.id} columns={[
+        { header: t('stock.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
+        { header: t('stock.line.batch'), cell: (l) => l.batchNo ?? t('stock.batch.none') },
+        { header: t('stock.count.found'), numeric: true, cell: (l) => asWritten(l.found) },
+        { header: t('stock.count.book'), numeric: true, cell: (l) => asWritten(l.book) },
+        { header: t('stock.count.difference'), numeric: true, cell: (l) => asWritten(l.difference) },
+        { header: t('stock.line.serials'), cell: (l) => l.serials.join(', ') },
+        { header: t('stock.line.value'), numeric: true, cell: (l) => <Value x={l.value} /> },
+      ]} />
       <div className="kit-actions">
         {draft && permissions.includes('stock:count') ? (
           <>

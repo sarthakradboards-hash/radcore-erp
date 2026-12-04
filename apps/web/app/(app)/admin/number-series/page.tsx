@@ -5,7 +5,7 @@
 // one for this year is offered only while no number has been drawn in it (the server holds the same line: series_in_use).
 import { listNumberSeries, setSeriesPrefix } from '@radcore/lib-platform/contract';
 import { formatDate } from '@radcore/lib-common';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
@@ -13,9 +13,9 @@ import { FormActions } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { RadioField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
+import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import '../../../../components/ui/table/table.css';
 import { MESSAGES } from '../shared.tsx';
 import type { Series } from '../settings/types.ts';
 
@@ -25,7 +25,6 @@ const schema = z.object({ prefix: z.string().trim().toUpperCase().pipe(shape.pre
 const SERIES_MESSAGES = { ...MESSAGES, series_in_use: t('admin.series.err.in_use') };
 
 export default function NumberSeriesPage() {
-  const captionId = useId();
   const mayWrite = useMe().permissions.includes('settings:write');
   const q = useApiQuery(listNumberSeries, {});
   const save = useApiMutation(setSeriesPrefix, { invalidates: [listNumberSeries] });
@@ -41,38 +40,18 @@ export default function NumberSeriesPage() {
     <>
       <h1>{t('admin.series.title')}</h1>
       <p>{t('admin.series.intro', { year: thisYear.label })}</p>
-      <div className="kit-table">
-        <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-          <table>
-            <caption id={captionId}>{t('admin.series.title')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('admin.series.col.series')}</th>
-                <th scope="col">{t('admin.series.col.thisYear', { year: thisYear.label })}</th>
-                <th scope="col">{t('admin.series.col.nextYear', { year: nextYear.label })}</th>
-                <th scope="col">{t('admin.series.col.next')}</th>
-                {mayWrite ? <th scope="col">{t('admin.users.col.actions')}</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {data.series.map((s) => (
-                <tr key={s.key}>
-                  <td>{s.label}</td>
-                  <td>{s.prefixThisYear}</td>
-                  <td>{s.prefixNextYear}</td>
-                  <td>{s.next}</td>
-                  {mayWrite ? (
-                    <td>
-                      <button type="button" className="kit-button" onClick={() => setChanging(s)}
-                        aria-label={t('admin.series.changeFor', { name: s.label })}>{t('admin.series.change')}</button>
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Table caption={t('admin.series.title')} rows={data.series} rowKey={(s) => s.key} columns={[
+        { header: t('admin.series.col.series'), cell: (s) => s.label },
+        { header: t('admin.series.col.thisYear', { year: thisYear.label }), cell: (s) => s.prefixThisYear },
+        { header: t('admin.series.col.nextYear', { year: nextYear.label }), cell: (s) => s.prefixNextYear },
+        { header: t('admin.series.col.next'), cell: (s) => s.next },
+        mayWrite && { header: t('admin.users.col.actions'), cell: (s) => (
+          <>
+            <button type="button" className="kit-button" onClick={() => setChanging(s)}
+              aria-label={t('admin.series.changeFor', { name: s.label })}>{t('admin.series.change')}</button>
+          </>
+        ) },
+      ]} />
 
       <Dialog open={changing !== null} onOpenChange={(open) => { if (!open) setChanging(null); }}
         title={t('admin.series.change.title', { name: changing?.label ?? '' })} description={t('admin.series.change.body', { when: formatDate(nextYear.start), year: nextYear.label })}>

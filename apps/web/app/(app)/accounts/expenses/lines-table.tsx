@@ -4,8 +4,7 @@
 // page and on its cash approval, where the lines are the approval's own version.
 import { formatMoney, formatNumber } from '@radcore/lib-common';
 import { listExpenseCategories } from '@radcore/lib-accounts/contract';
-import { useId } from 'react';
-import '../../../../components/ui/table/table.css';
+import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { creditWords, lineName, taxOf, type Line } from './expense-values.ts';
@@ -13,36 +12,20 @@ import { creditWords, lineName, taxOf, type Line } from './expense-values.ts';
 type Shown = Pick<Line, 'categoryId' | 'accountId' | 'taxable' | 'cgst' | 'sgst' | 'igst'> & Partial<Pick<Line, 'description' | 'credit' | 'reverseCharge'>>;
 
 export function LinesTable({ caption, lines, posted = false }: { caption: string; lines: readonly Shown[]; posted?: boolean }) {
-  const captionId = useId();
   const categories = useApiQuery(listExpenseCategories, {});
   const reverse = lines.some((l) => l.reverseCharge != null);
   const amounts = ['taxable', 'cgst', 'sgst', 'igst'] as const;
   return (
-    <div className="kit-table">
-      <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-        <table>
-          <caption id={captionId}>{caption}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('books.expense.line.for')}</th>
-              {amounts.map((a) => <th key={a} scope="col" className="kit-numeric">{t(`books.expense.line.${a}`)}</th>)}
-              {posted ? <th scope="col">{t('books.expense.line.credit')}</th> : null}
-              {reverse ? <th scope="col" className="kit-numeric">{t('books.expense.line.reverse')}</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l, n) => (
-              <tr key={n}>
-                <td>{categories.data === undefined ? t(categories.error === null ? 'loading' : 'books.expense.unnamed') : lineName(categories.data.items, l)}
-                  {l.description == null ? '' : ` (${l.description})`}</td>
-                {amounts.map((a) => <td key={a} className="kit-numeric">{formatNumber(l[a], 2)}</td>)}
-                {posted ? <td>{creditWords(l.credit ?? null)}</td> : null}
-                {reverse ? <td className="kit-numeric">{l.reverseCharge == null ? '' : formatMoney(taxOf(l.reverseCharge))}</td> : null}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <Table caption={caption} rows={lines.map((l, n) => ({ l, n }))} rowKey={({ n }) => String(n)} columns={[
+      { header: t('books.expense.line.for'), cell: ({ l }) => (
+        <>
+          {categories.data === undefined ? t(categories.error === null ? 'loading' : 'books.expense.unnamed') : lineName(categories.data.items, l)}
+          {l.description == null ? '' : ` (${l.description})`}
+        </>
+      ) },
+      ...amounts.map((a) => ({ header: t(`books.expense.line.${a}`), numeric: true, cell: ({ l }: { l: Shown }) => formatNumber(l[a], 2) })),
+      posted && { header: t('books.expense.line.credit'), cell: ({ l }) => creditWords(l.credit ?? null) },
+      reverse && { header: t('books.expense.line.reverse'), numeric: true, cell: ({ l }) => (l.reverseCharge == null ? '' : formatMoney(taxOf(l.reverseCharge))) },
+    ]} />
   );
 }

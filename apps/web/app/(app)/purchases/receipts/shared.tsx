@@ -5,11 +5,10 @@
 import { formatMoney } from '@radcore/lib-common';
 import type { getGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/contract';
 import { listLocationKinds, listLocations } from '@radcore/lib-stock/contract';
-import { useId } from 'react';
 import type { z } from 'zod';
+import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import '../../../../components/ui/table/table.css';
 import { asWritten } from '../../admin/decimal.ts';
 import { SALES_MESSAGES } from '../../sales/shared.tsx';
 
@@ -51,42 +50,18 @@ const batchText = (b: ReceiptLine['batches'][number]) => (b.batchNo === '' ? t('
 
 /** The lines: item, ordered, received, and what QC wrote (accepted and rejected with their values, batches, units, why). */
 export function ReceiptLines({ caption, lines }: { caption: string; lines: readonly ReceiptLine[] }) {
-  const captionId = useId();
   // What QC wrote: the quantity, and beside it the value the stock and the ledger carry (empty on a draft).
   const done = (qty: string | null, value: string | null) => (qty === null ? '' : value === null ? asWritten(qty) : `${asWritten(qty)} (${formatMoney(value)})`);
   return (
-    <div className="kit-table">
-      <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-        <table>
-          <caption id={captionId}>{caption}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('inward.line.item')}</th>
-              <th scope="col" className="kit-numeric">{t('inward.line.ordered')}</th>
-              <th scope="col" className="kit-numeric">{t('inward.line.received')}</th>
-              <th scope="col" className="kit-numeric">{t('inward.line.accepted')}</th>
-              <th scope="col" className="kit-numeric">{t('inward.line.rejected')}</th>
-              <th scope="col">{t('inward.line.batches')}</th>
-              <th scope="col">{t('inward.line.units')}</th>
-              <th scope="col">{t('inward.line.reason')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => (
-              <tr key={l.id}>
-                <td>{l.name} ({l.sku})</td>
-                <td className="kit-numeric">{asWritten(l.ordered)}</td>
-                <td className="kit-numeric">{asWritten(l.received)}</td>
-                <td className="kit-numeric">{done(l.accepted, l.acceptedValue)}</td>
-                <td className="kit-numeric">{done(l.rejected, l.rejectedValue)}</td>
-                <td>{l.batches.length === 0 ? t('inward.line.noBatches') : l.batches.map(batchText).join(', ')}</td>
-                <td>{l.serials.length === 0 ? t('inward.line.units.none') : t('inward.line.units.n', { n: String(l.serials.length) })}</td>
-                <td>{l.rejectReason ?? ''}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <Table caption={caption} rows={lines} rowKey={(l) => l.id} columns={[
+      { header: t('inward.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
+      { header: t('inward.line.ordered'), numeric: true, cell: (l) => asWritten(l.ordered) },
+      { header: t('inward.line.received'), numeric: true, cell: (l) => asWritten(l.received) },
+      { header: t('inward.line.accepted'), numeric: true, cell: (l) => done(l.accepted, l.acceptedValue) },
+      { header: t('inward.line.rejected'), numeric: true, cell: (l) => done(l.rejected, l.rejectedValue) },
+      { header: t('inward.line.batches'), cell: (l) => l.batches.length === 0 ? t('inward.line.noBatches') : l.batches.map(batchText).join(', ') },
+      { header: t('inward.line.units'), cell: (l) => l.serials.length === 0 ? t('inward.line.units.none') : t('inward.line.units.n', { n: String(l.serials.length) }) },
+      { header: t('inward.line.reason'), cell: (l) => l.rejectReason ?? '' },
+    ]} />
   );
 }

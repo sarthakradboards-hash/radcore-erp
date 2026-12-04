@@ -5,10 +5,9 @@
 // A reverse-charge charge (RAD-169 on RAD-153, ADR-010 §4) shows the GST we pay ourselves, by head, as the server reports it.
 import { dec, formatMoney } from '@radcore/lib-common';
 import type { getPurchaseBill } from '@radcore/lib-purchasing/contract';
-import { useId } from 'react';
 import type { z } from 'zod';
+import { Table } from '../../../../components/ui/table/table.tsx';
 import { t } from '../../../../lib/i18n/index.ts';
-import '../../../../components/ui/table/table.css';
 import { asPrice, asWritten } from '../../admin/decimal.ts';
 
 export type Bill = z.output<typeof getPurchaseBill.output>;
@@ -32,128 +31,52 @@ const rcmTax = ({ reverseCharge: r }: Bill['lines'][number]['amounts']) => {
 
 /** The match view: each goods line against its PO line and receipt line, then the charges. */
 export function MatchView({ bill }: { bill: Bill }) {
-  const goodsId = useId();
-  const chargesId = useId();
-  const jobWorkId = useId();
   const goods = bill.lines.filter((l) => l.kind === 'goods');
   const charges = bill.lines.filter((l) => l.kind === 'charge');
   const jobWork = bill.lines.filter((l) => l.kind === 'job_work');
   const rcm = charges.some((l) => l.amounts.reverseCharge !== null);
   return (
     <>
-      <div className="kit-table">
-        <div className="kit-table-scroll" role="region" aria-labelledby={goodsId} tabIndex={0}>
-          <table>
-            <caption id={goodsId}>{t('purchases.bill.match')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('purchases.bill.col.item')}</th>
-                <th scope="col">{t('purchases.bill.col.po')}</th>
-                <th scope="col">{t('purchases.bill.col.received')}</th>
-                <th scope="col" className="kit-numeric">{t('purchases.bill.col.qty')}</th>
-                <th scope="col" className="kit-numeric">{t('purchases.bill.col.poRate')}</th>
-                <th scope="col" className="kit-numeric">{t('purchases.bill.col.rate')}</th>
-                <th scope="col" className="kit-numeric">{t('purchases.bill.col.over')}</th>
-                <th scope="col">{t('purchases.bill.col.verdict')}</th>
-                <th scope="col" className="kit-numeric">{t('sales.amounts.taxable')}</th>
-                <th scope="col" className="kit-numeric">{t('purchases.bill.col.gst')}</th>
-                <th scope="col" className="kit-numeric">{t('purchases.bill.col.lineTotal')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {goods.map((l) => (
-                <tr key={l.id}>
-                  <td>{l.name} ({l.sku})</td>
-                  <td>{l.poNumber}</td>
-                  <td>{l.receiptLineId === null ? t('purchases.bill.notReceived') : t('purchases.bill.received')}</td>
-                  <td className="kit-numeric">{asWritten(l.qty)} {l.unit}</td>
-                  <td className="kit-numeric">{asPrice(l.poRate)}</td>
-                  <td className="kit-numeric">{asPrice(l.rate)}</td>
-                  <td className="kit-numeric">{l.overPoRate === null ? t('purchases.bill.freeItem') : `${asWritten(l.overPoRate)}%`}</td>
-                  <td>{l.overTolerance ? <strong>{t('purchases.bill.pastTolerance')}</strong> : t('purchases.bill.withinTolerance')}</td>
-                  <td className="kit-numeric">{money(l.amounts.taxable)}</td>
-                  <td className="kit-numeric">{tax(l.amounts)}</td>
-                  <td className="kit-numeric">{money(l.amounts.lineTotal)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Table caption={t('purchases.bill.match')} rows={goods} rowKey={(l) => l.id} columns={[
+        { header: t('purchases.bill.col.item'), cell: (l) => <>{l.name} ({l.sku})</> },
+        { header: t('purchases.bill.col.po'), cell: (l) => l.poNumber },
+        { header: t('purchases.bill.col.received'), cell: (l) => l.receiptLineId === null ? t('purchases.bill.notReceived') : t('purchases.bill.received') },
+        { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
+        { header: t('purchases.bill.col.poRate'), numeric: true, cell: (l) => asPrice(l.poRate) },
+        { header: t('purchases.bill.col.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
+        { header: t('purchases.bill.col.over'), numeric: true, cell: (l) => l.overPoRate === null ? t('purchases.bill.freeItem') : `${asWritten(l.overPoRate)}%` },
+        { header: t('purchases.bill.col.verdict'), cell: (l) => l.overTolerance ? <strong>{t('purchases.bill.pastTolerance')}</strong> : t('purchases.bill.withinTolerance') },
+        { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },
+        { header: t('purchases.bill.col.gst'), numeric: true, cell: (l) => tax(l.amounts) },
+        { header: t('purchases.bill.col.lineTotal'), numeric: true, cell: (l) => money(l.amounts.lineTotal) },
+      ]} />
       {charges.length === 0 ? null : (
-        <div className="kit-table">
-          <div className="kit-table-scroll" role="region" aria-labelledby={chargesId} tabIndex={0}>
-            <table>
-              <caption id={chargesId}>{t('purchases.bill.charges')}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t('purchases.bill.col.charge')}</th>
-                  <th scope="col">{t('purchases.bill.col.hsn')}</th>
-                  <th scope="col" className="kit-numeric">{t('sales.amounts.taxable')}</th>
-                  <th scope="col" className="kit-numeric">{t('purchases.bill.col.gst')}</th>
-                  {rcm ? <th scope="col" className="kit-numeric">{t('purchases.bill.col.rcm')}</th> : null}
-                  <th scope="col" className="kit-numeric">{t('purchases.bill.col.lineTotal')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {charges.map((l) => (
-                  <tr key={l.id}>
-                    <td>{t(`purchases.bill.charge.${l.charge}`)}: {l.description}</td>
-                    <td>{l.hsn}</td>
-                    <td className="kit-numeric">{money(l.amounts.taxable)}</td>
-                    <td className="kit-numeric">{tax(l.amounts)}</td>
-                    {rcm ? <td className="kit-numeric">{rcmTax(l.amounts)}</td> : null}
-                    <td className="kit-numeric">{money(l.amounts.lineTotal)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <Table caption={t('purchases.bill.charges')} rows={charges} rowKey={(l) => l.id} columns={[
+          { header: t('purchases.bill.col.charge'), cell: (l) => <>{t(`purchases.bill.charge.${l.charge}`)}: {l.description}</> },
+          { header: t('purchases.bill.col.hsn'), cell: (l) => l.hsn },
+          { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },
+          { header: t('purchases.bill.col.gst'), numeric: true, cell: (l) => tax(l.amounts) },
+          rcm && { header: t('purchases.bill.col.rcm'), numeric: true, cell: (l) => rcmTax(l.amounts) },
+          { header: t('purchases.bill.col.lineTotal'), numeric: true, cell: (l) => money(l.amounts.lineTotal) },
+        ]} />
       )}
       {rcm ? <p className="admin-notice">{t('purchases.bill.rcm.note')}</p> : null}
       {jobWork.length === 0 ? null : (
         // A job worker's charges (#408), against the charge rate their job-work receipt recorded. Its four reference fields are
         // null for a reader who can't see that receipt, so they show nothing then.
-        <div className="kit-table">
-          <div className="kit-table-scroll" role="region" aria-labelledby={jobWorkId} tabIndex={0}>
-            <table>
-              <caption id={jobWorkId}>{t('purchases.bill.jobWork')}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t('purchases.bill.jobWork.made')}</th>
-                  <th scope="col">{t('purchases.bill.jobWork.receipt')}</th>
-                  <th scope="col" className="kit-numeric">{t('purchases.bill.col.qty')}</th>
-                  <th scope="col" className="kit-numeric">{t('purchases.bill.jobWork.chargeRate')}</th>
-                  <th scope="col" className="kit-numeric">{t('purchases.bill.col.rate')}</th>
-                  <th scope="col" className="kit-numeric">{t('purchases.bill.jobWork.over')}</th>
-                  <th scope="col">{t('purchases.bill.col.verdict')}</th>
-                  <th scope="col">{t('purchases.bill.col.hsn')}</th>
-                  <th scope="col" className="kit-numeric">{t('sales.amounts.taxable')}</th>
-                  <th scope="col" className="kit-numeric">{t('purchases.bill.col.gst')}</th>
-                  <th scope="col" className="kit-numeric">{t('purchases.bill.col.lineTotal')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {jobWork.map((l) => (
-                  <tr key={l.id}>
-                    <td>{l.name} ({l.sku})</td>
-                    <td>{l.receiptNumber ?? ''}</td>
-                    <td className="kit-numeric">{asWritten(l.qty)} {l.unit}</td>
-                    <td className="kit-numeric">{l.chargeRate === null ? '' : asPrice(l.chargeRate)}</td>
-                    <td className="kit-numeric">{asPrice(l.rate)}</td>
-                    <td className="kit-numeric">{l.overChargeRate === null ? '' : `${asWritten(l.overChargeRate)}%`}</td>
-                    <td>{l.overTolerance === null ? '' : l.overTolerance ? <strong>{t('purchases.bill.pastTolerance')}</strong> : t('purchases.bill.withinTolerance')}</td>
-                    <td>{l.hsn}</td>
-                    <td className="kit-numeric">{money(l.amounts.taxable)}</td>
-                    <td className="kit-numeric">{tax(l.amounts)}</td>
-                    <td className="kit-numeric">{money(l.amounts.lineTotal)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <Table caption={t('purchases.bill.jobWork')} rows={jobWork} rowKey={(l) => l.id} columns={[
+          { header: t('purchases.bill.jobWork.made'), cell: (l) => <>{l.name} ({l.sku})</> },
+          { header: t('purchases.bill.jobWork.receipt'), cell: (l) => l.receiptNumber ?? '' },
+          { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
+          { header: t('purchases.bill.jobWork.chargeRate'), numeric: true, cell: (l) => l.chargeRate === null ? '' : asPrice(l.chargeRate) },
+          { header: t('purchases.bill.col.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
+          { header: t('purchases.bill.jobWork.over'), numeric: true, cell: (l) => l.overChargeRate === null ? '' : `${asWritten(l.overChargeRate)}%` },
+          { header: t('purchases.bill.col.verdict'), cell: (l) => l.overTolerance === null ? '' : l.overTolerance ? <strong>{t('purchases.bill.pastTolerance')}</strong> : t('purchases.bill.withinTolerance') },
+          { header: t('purchases.bill.col.hsn'), cell: (l) => l.hsn },
+          { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },
+          { header: t('purchases.bill.col.gst'), numeric: true, cell: (l) => tax(l.amounts) },
+          { header: t('purchases.bill.col.lineTotal'), numeric: true, cell: (l) => money(l.amounts.lineTotal) },
+        ]} />
       )}
       {bill.chargesOverTolerance ? <p className="admin-notice">{t('purchases.bill.chargesPast')}</p> : null}
     </>

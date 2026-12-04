@@ -11,9 +11,9 @@ import { CheckboxesField, TextAreaField, TextField } from '../../../../component
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { announce, later } from '../../../../components/ui/live-region.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import '../../../../components/ui/table/table.css';
 import { PERIOD_MESSAGES, yearAction, type Year } from './years.ts';
 
 const forwardSchema = lockPeriodContract.input;
@@ -105,46 +105,27 @@ function ReopenDialog({ year, onDone }: { year: Year; onDone: () => void }) {
 }
 
 function Years({ years, checklist }: { years: readonly Year[]; checklist: readonly string[] }) {
-  const captionId = useId();
   const [acting, setActing] = useState<{ year: Year; action: 'close' | 'reopen' } | null>(null);
   const today = indiaDate(new Date());
   if (years.length === 0) return <p>{t('books.period.years.empty')}</p>;
   return (
-    <div className="kit-table">
-      <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-        <table>
-          <caption id={captionId}>{t('books.period.years')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('books.period.col.year')}</th>
-              <th scope="col">{t('books.period.col.status')}</th>
-              <th scope="col">{t('books.period.col.actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {years.map((y) => {
-              const action = yearAction(years, y.start, today);
-              return (
-                <tr key={y.start}>
-                  <th scope="row">{y.label}</th>
-                  <td>{y.closed === null ? t('books.period.open')
-                    : t('books.period.closedBy', { who: y.closed.by.displayName ?? t('books.period.someone'), when: formatMoment(y.closed.at) })}</td>
-                  <td>
-                    {action === null ? null : (
-                      <button type="button" className="kit-button" onClick={() => setActing({ year: y, action })}>
-                        {t(action === 'close' ? 'books.period.close' : 'books.period.reopen', { year: y.label })}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+    <>
+      <Table caption={t('books.period.years')} rows={years} rowKey={(y) => y.start} columns={[
+        { header: t('books.period.col.year'), rowHeader: true, cell: (y) => y.label },
+        { header: t('books.period.col.status'), cell: (y) => (y.closed === null ? t('books.period.open')
+          : t('books.period.closedBy', { who: y.closed.by.displayName ?? t('books.period.someone'), when: formatMoment(y.closed.at) })) },
+        { header: t('books.period.col.actions'), cell: (y) => {
+          const action = yearAction(years, y.start, today);
+          return action === null ? null : (
+            <button type="button" className="kit-button" onClick={() => setActing({ year: y, action })}>
+              {t(action === 'close' ? 'books.period.close' : 'books.period.reopen', { year: y.label })}
+            </button>
+          );
+        } },
+      ]} />
       {acting?.action === 'close' ? <CloseDialog key={acting.year.start} year={acting.year} checklist={checklist} onDone={() => setActing(null)} /> : null}
       {acting?.action === 'reopen' ? <ReopenDialog key={acting.year.start} year={acting.year} onDone={() => setActing(null)} /> : null}
-    </div>
+    </>
   );
 }
 

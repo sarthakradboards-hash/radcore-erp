@@ -7,52 +7,34 @@ import { dec, formatDate, formatMoment, formatMoney, formatNumber, indiaDate, su
 import { getJournal, listJournal, reverseJournal } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
+import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import '../../../../../components/ui/table/table.css';
 import { JOURNAL_MESSAGES, kindText, postedBy, type EntryDetail } from '../../shared.tsx';
 
 const reverseSchema = reverseJournal.input.omit({ id: true });
 
 function Lines({ e }: { e: EntryDetail }) {
-  const captionId = useId();
   return (
-    <div className="kit-table">
-      <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-        <table>
-          <caption id={captionId}>{t('books.entry.lines', { number: e.number })}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('books.entry.account')}</th>
-              <th scope="col" className="kit-numeric">{t('books.entry.debit')}</th>
-              <th scope="col" className="kit-numeric">{t('books.entry.credit')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {e.lines.map((l) => (
-              <tr key={l.lineNo}>
-                <td>{l.account.name}</td>
-                <td className="kit-numeric">{dec(l.debit).isZero() ? '' : formatNumber(l.debit, 2)}</td>
-                <td className="kit-numeric">{dec(l.credit).isZero() ? '' : formatNumber(l.credit, 2)}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">{t('books.entry.totals')}</th>
-              <td className="kit-numeric">{formatNumber(sum(e.lines.map((l) => l.debit)), 2)}</td>
-              <td className="kit-numeric">{formatNumber(sum(e.lines.map((l) => l.credit)), 2)}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-    </div>
+    <Table caption={t('books.entry.lines', { number: e.number })} rows={e.lines} rowKey={(l) => String(l.lineNo)} columns={[
+      { header: t('books.entry.account'), cell: (l) => l.account.name },
+      { header: t('books.entry.debit'), numeric: true, cell: (l) => (dec(l.debit).isZero() ? '' : formatNumber(l.debit, 2)) },
+      { header: t('books.entry.credit'), numeric: true, cell: (l) => (dec(l.credit).isZero() ? '' : formatNumber(l.credit, 2)) },
+    ]} foot={(
+      <tfoot>
+        <tr>
+          <th scope="row">{t('books.entry.totals')}</th>
+          <td className="kit-numeric">{formatNumber(sum(e.lines.map((l) => l.debit)), 2)}</td>
+          <td className="kit-numeric">{formatNumber(sum(e.lines.map((l) => l.credit)), 2)}</td>
+        </tr>
+      </tfoot>
+    )} />
   );
 }
 

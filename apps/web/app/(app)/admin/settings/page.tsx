@@ -5,12 +5,12 @@
 // never rewrites what's already posted, which the page says once, above the list.
 import { formatMoment } from '@radcore/lib-common';
 import { listSettings } from '@radcore/lib-platform/contract';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { Menu } from '../../../../components/ui/dialog/menu.tsx';
+import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import '../../../../components/ui/table/table.css';
 import type { Setting } from './types.ts';
 import { EditSetting, ResetSetting } from './edit.tsx';
 import { SettingValue } from './value.tsx';
@@ -18,7 +18,6 @@ import { SettingValue } from './value.tsx';
 const who = (p: Setting['changedBy']) => (p === null ? '' : p.displayName ?? t('admin.audit.unknown'));
 
 export default function SettingsPage() {
-  const captionId = useId();
   const mayWrite = useMe().permissions.includes('settings:write');
   const q = useApiQuery(listSettings, {});
   const [editing, setEditing] = useState<Setting | null>(null);
@@ -32,40 +31,20 @@ export default function SettingsPage() {
     <>
       <h1>{t('admin.settings.title')}</h1>
       <p>{t('admin.settings.intro')}</p>
-      <div className="kit-table">
-        <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-          <table>
-            <caption id={captionId}>{t('admin.settings.title')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('admin.settings.col.setting')}</th>
-                <th scope="col">{t('admin.settings.col.value')}</th>
-                <th scope="col">{t('admin.settings.col.default')}</th>
-                <th scope="col">{t('admin.settings.col.changed')}</th>
-                {mayWrite ? <th scope="col">{t('admin.users.col.actions')}</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((s) => (
-                <tr key={s.key}>
-                  <td><strong>{s.label}</strong><br />{s.description}</td>
-                  <td><SettingValue input={s.input} value={s.value} /></td>
-                  <td><SettingValue input={s.input} value={s.default} /></td>
-                  <td>{s.changed && s.changedAt !== null ? t('admin.settings.changedBy', { who: who(s.changedBy), when: formatMoment(s.changedAt) }) : t('admin.settings.neverChanged')}</td>
-                  {mayWrite ? (
-                    <td>
-                      <Menu label={t('admin.settings.actionsFor', { name: s.label })} items={[
-                        { label: t('admin.settings.change'), onSelect: () => setEditing(s) },
-                        { label: t('admin.settings.reset'), onSelect: () => setResetting(s), disabled: !s.changed },
-                      ]} />
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Table caption={t('admin.settings.title')} rows={rows} rowKey={(s) => s.key} columns={[
+        { header: t('admin.settings.col.setting'), cell: (s) => <><strong>{s.label}</strong><br />{s.description}</> },
+        { header: t('admin.settings.col.value'), cell: (s) => <SettingValue input={s.input} value={s.value} /> },
+        { header: t('admin.settings.col.default'), cell: (s) => <SettingValue input={s.input} value={s.default} /> },
+        { header: t('admin.settings.col.changed'), cell: (s) => s.changed && s.changedAt !== null ? t('admin.settings.changedBy', { who: who(s.changedBy), when: formatMoment(s.changedAt) }) : t('admin.settings.neverChanged') },
+        mayWrite && { header: t('admin.users.col.actions'), cell: (s) => (
+          <>
+            <Menu label={t('admin.settings.actionsFor', { name: s.label })} items={[
+              { label: t('admin.settings.change'), onSelect: () => setEditing(s) },
+              { label: t('admin.settings.reset'), onSelect: () => setResetting(s), disabled: !s.changed },
+            ]} />
+          </>
+        ) },
+      ]} />
       <EditSetting setting={editing} onClose={() => setEditing(null)} />
       <ResetSetting setting={resetting} onClose={() => setResetting(null)} />
     </>

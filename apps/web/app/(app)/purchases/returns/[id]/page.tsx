@@ -9,16 +9,16 @@ import {
 } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import '../../../../../components/ui/table/table.css';
 import { asPrice, asWritten } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
@@ -42,7 +42,6 @@ export default function SupplierReturnPage() {
   const cancel = useApiMutation(cancelSupplierReturn, { invalidates: again });
   const remove = useApiMutation(deleteSupplierReturn, { invalidates: [listSupplierReturns] });
   const [dialog, setDialog] = useState<Dialogs>(null);
-  const linesId = useId();
   const r = q.data;
   const back = <p><Link href="/purchases/returns">{t('purchases.return.back')}</Link></p>;
   if (q.error !== null) return <Missing back={back} text={t('purchases.return.missing')} retry={q.refetch} />;
@@ -65,46 +64,25 @@ export default function SupplierReturnPage() {
         <dt>{t('purchases.return.unbilledValue')}</dt><dd>{formatMoney(r.unbilledValue)}</dd>
         {r.cancelReason === null ? null : <><dt>{t('purchases.bill.cancelReason')}</dt><dd>{r.cancelReason}</dd></>}
       </dl>
-      <div className="kit-table">
-        <div className="kit-table-scroll" role="region" aria-labelledby={linesId} tabIndex={0}>
-          <table>
-            <caption id={linesId}>{t('purchases.return.lines')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('purchases.bill.col.item')}</th>
-                <th scope="col">{t('purchases.return.receipt')}</th>
-                <th scope="col" className="kit-numeric">{t('purchases.bill.col.qty')}</th>
-                <th scope="col">{t('purchases.return.batchesAndUnits')}</th>
-                <th scope="col">{t('purchases.return.unbilled')}</th>
-                <th scope="col">{t('purchases.return.billed')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.lines.map((l) => (
-                <tr key={l.id}>
-                  <td>{l.name} ({l.sku})</td>
-                  <td>{l.receiptId === null ? '' : <Link href={`/purchases/receipts/${l.receiptId}`}>{l.receiptNumber}</Link>}</td>
-                  <td className="kit-numeric">{asWritten(l.qty)} {l.unit}</td>
-                  <td>{[...l.batches.map((b) => `${b.batchNo} (${asWritten(b.qty)})`), ...l.serials].join(', ')}</td>
-                  <td>{t('purchases.return.unbilledPart', { qty: asWritten(l.unbilledQty), rate: asPrice(l.rate), value: formatMoney(l.unbilledValue) })}</td>
-                  <td>
-                    {l.billed.length === 0 ? t('purchases.none') : (
-                      <ul>
-                        {l.billed.map((b) => (
-                          <li key={b.billLineId}>
-                            <Link href={`/purchases/bills/${b.billId}`}>{b.billNumber}</Link>: {t('purchases.return.billedPart',
-                              { qty: asWritten(b.qty), rate: asPrice(b.rate), taxable: formatMoney(b.taxable), gst: gst(b) })}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </td>
-                </tr>
+      <Table caption={t('purchases.return.lines')} rows={r.lines} rowKey={(l) => l.id} columns={[
+        { header: t('purchases.bill.col.item'), cell: (l) => <>{l.name} ({l.sku})</> },
+        { header: t('purchases.return.receipt'), cell: (l) => l.receiptId === null ? '' : <Link href={`/purchases/receipts/${l.receiptId}`}>{l.receiptNumber}</Link> },
+        { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
+        { header: t('purchases.return.batchesAndUnits'), cell: (l) => [...l.batches.map((b) => `${b.batchNo} (${asWritten(b.qty)})`), ...l.serials].join(', ') },
+        { header: t('purchases.return.unbilled'), cell: (l) => t('purchases.return.unbilledPart', { qty: asWritten(l.unbilledQty), rate: asPrice(l.rate), value: formatMoney(l.unbilledValue) }) },
+        { header: t('purchases.return.billed'), cell: (l) => (
+          l.billed.length === 0 ? t('purchases.none') : (
+            <ul>
+              {l.billed.map((b) => (
+                <li key={b.billLineId}>
+                  <Link href={`/purchases/bills/${b.billId}`}>{b.billNumber}</Link>: {t('purchases.return.billedPart',
+                    { qty: asWritten(b.qty), rate: asPrice(b.rate), taxable: formatMoney(b.taxable), gst: gst(b) })}
+                </li>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </ul>
+          )
+        ) },
+      ]} />
       <h2>{t('purchases.return.debitNote')}</h2>
       {dn === null ? <p>{t('purchases.return.noDebit')}</p> : (
         <dl className="admin-facts" aria-label={t('purchases.return.debitNote')}>

@@ -7,13 +7,13 @@ import { dateString, formatDate, formatMoney, indiaDate } from '@radcore/lib-com
 import { reverseCreditApplicationContract } from '@radcore/lib-accounts/contract';
 import { getCreditNote, getInvoice, listCreditNotes } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
-import '../../../../../components/ui/table/table.css';
+import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { CREDIT_MESSAGES, type CreditNote } from '../shared.tsx';
@@ -45,46 +45,23 @@ function Reverse({ app, onClose }: { app: Application; onClose: () => void }) {
 }
 
 export function Applications({ applications }: { applications: CreditNote['applications'] }) {
-  const captionId = useId();
   const mayReverse = useMe().permissions.includes('payments:write');
   const [reversing, setReversing] = useState<Application | null>(null);
   if (applications.length === 0) return <p>{t('sales.credit.apps.none')}</p>;
   return (
     <>
-      <div className="kit-table">
-        <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-          <table>
-            <caption id={captionId}>{t('sales.credit.apps.title')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('sales.credit.apps.invoice')}</th>
-                <th scope="col" className="kit-numeric">{t('sales.credit.apps.amount')}</th>
-                <th scope="col">{t('sales.credit.apps.date')}</th>
-                <th scope="col">{t('sales.credit.apps.status')}</th>
-                {mayReverse ? <th scope="col">{t('sales.credit.apps.action')}</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {applications.map((a) => (
-                <tr key={a.id}>
-                  <td><Link href={`/sales/invoices/${a.documentId}`}>{a.documentNumber ?? t('sales.draft')}</Link></td>
-                  <td className="kit-numeric">{formatMoney(a.amount)}</td>
-                  <td>{formatDate(a.businessDate)}</td>
-                  <td>{a.reversed ? t('sales.credit.apps.reversed.status') : t('sales.credit.apps.applied')}</td>
-                  {mayReverse ? (
-                    <td>
-                      {a.reversed ? null : (
-                        <button type="button" className="kit-button" aria-label={t('sales.credit.apps.reverse.for', { number: a.documentNumber ?? '' })}
-                          onClick={() => setReversing(a)}>{t('sales.credit.apps.reverse')}</button>
-                      )}
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Table caption={t('sales.credit.apps.title')} rows={applications} rowKey={(a) => a.id} columns={[
+        { header: t('sales.credit.apps.invoice'), cell: (a) => <Link href={`/sales/invoices/${a.documentId}`}>{a.documentNumber ?? t('sales.draft')}</Link> },
+        { header: t('sales.credit.apps.amount'), numeric: true, cell: (a) => formatMoney(a.amount) },
+        { header: t('sales.credit.apps.date'), cell: (a) => formatDate(a.businessDate) },
+        { header: t('sales.credit.apps.status'), cell: (a) => a.reversed ? t('sales.credit.apps.reversed.status') : t('sales.credit.apps.applied') },
+        mayReverse && { header: t('sales.credit.apps.action'), cell: (a) => (
+          a.reversed ? null : (
+            <button type="button" className="kit-button" aria-label={t('sales.credit.apps.reverse.for', { number: a.documentNumber ?? '' })}
+              onClick={() => setReversing(a)}>{t('sales.credit.apps.reverse')}</button>
+          )
+        ) },
+      ]} />
       {reversing === null ? null : <Reverse app={reversing} onClose={() => setReversing(null)} />}
     </>
   );

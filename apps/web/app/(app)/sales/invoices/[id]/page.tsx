@@ -8,15 +8,15 @@ import { dateString, formatDate, formatMoney, indiaDate, isMasked, stateName, ty
 import { cancelInvoice, deleteInvoice, getInvoice, listInvoices, postInvoice, printInvoice, requestInvoiceOverride } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { Fragment, useId, useState } from 'react';
+import { Fragment, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Pii } from '../../../../../components/ui/masked.tsx';
 import { CountCards, Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
-import '../../../../../components/ui/table/table.css';
 import { later } from '../../../../../components/ui/live-region.tsx';
+import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../admin/decimal.ts';
@@ -48,49 +48,22 @@ function Totals({ i }: { i: Invoice }) {
 }
 
 function Lines({ i }: { i: Invoice }) {
-  const captionId = useId();
   // The condition shows only when some unit billed isn't new: it prints on the invoice and the buyer's copy (RAD-112).
   const condition = i.lines.some((l) => l.unitCondition !== null);
   return (
-    <div className="kit-table">
-      <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-        <table>
-          <caption id={captionId}>{i.number === null ? t('sales.lines') : t('sales.lines.of', { number: i.number })}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('sales.line.item')}</th>
-              {condition ? <th scope="col">{t('sales.invoice.col.condition')}</th> : null}
-              <th scope="col">{t('sales.invoice.hsn')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.line.qty')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.line.rate')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.line.discount')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.invoice.taxable')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.invoice.cgst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.invoice.sgst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.invoice.igst')}</th>
-              <th scope="col" className="kit-numeric">{t('sales.invoice.lineTotal')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {i.lines.map((l) => (
-              <tr key={l.id}>
-                <td>{l.name} ({l.sku})</td>
-                {condition ? <td>{l.unitCondition === null ? '' : t(`sales.invoice.condition.${l.unitCondition}`)}</td> : null}
-                <td>{l.hsn ?? ''}</td>
-                <td className="kit-numeric">{asWritten(l.qty)}</td>
-                <td className="kit-numeric">{asPrice(l.rate)}</td>
-                <td className="kit-numeric">{asWritten(l.discountPercent)}</td>
-                <td className="kit-numeric">{money(l.taxable)}</td>
-                <td className="kit-numeric">{money(l.cgst)}</td>
-                <td className="kit-numeric">{money(l.sgst)}</td>
-                <td className="kit-numeric">{money(l.igst)}</td>
-                <td className="kit-numeric">{money(l.lineTotal)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <Table caption={i.number === null ? t('sales.lines') : t('sales.lines.of', { number: i.number })} rows={i.lines} rowKey={(l) => l.id} columns={[
+      { header: t('sales.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
+      condition && { header: t('sales.invoice.col.condition'), cell: (l) => l.unitCondition === null ? '' : t(`sales.invoice.condition.${l.unitCondition}`) },
+      { header: t('sales.invoice.hsn'), cell: (l) => l.hsn ?? '' },
+      { header: t('sales.line.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
+      { header: t('sales.line.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
+      { header: t('sales.line.discount'), numeric: true, cell: (l) => asWritten(l.discountPercent) },
+      { header: t('sales.invoice.taxable'), numeric: true, cell: (l) => money(l.taxable) },
+      { header: t('sales.invoice.cgst'), numeric: true, cell: (l) => money(l.cgst) },
+      { header: t('sales.invoice.sgst'), numeric: true, cell: (l) => money(l.sgst) },
+      { header: t('sales.invoice.igst'), numeric: true, cell: (l) => money(l.igst) },
+      { header: t('sales.invoice.lineTotal'), numeric: true, cell: (l) => money(l.lineTotal) },
+    ]} />
   );
 }
 
