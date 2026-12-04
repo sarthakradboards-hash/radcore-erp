@@ -89,6 +89,8 @@ differs from plan.md, this log and the ADR win.
 | 2026-12-05 | **WhatsApp is click-to-send now:** the app opens WhatsApp with the message and link typed in, and the person sends it. Automatic sending is M7's | Sarthak, approving the M6 plan ("Approve as drafted") | [ADR-011](architecture/adr/011-service.md) §7; RAD-184; M7-07 |
 | 2026-12-05 | **The Service No keeps ServiceFlow's style:** `S` and the number, at least 3 digits (S001…S999, S1000…), never reset by financial year. An admin sets the next number, forward only, to carry on from ServiceFlow's last one. Sarthak also confirmed the service bill as a GST invoice and fitted parts issued from stock ("we need financing to be proper") | Sarthak, in chat, via the coordinator ("S1043") | [ADR-011](architecture/adr/011-service.md) §3; RAD-180 |
 
+| 2026-12-05 | **M7 starts without waiting for Sarthak,** as vertical slices built to ADR-013 against synthetic fixtures and fake servers; connecting the real accounts waits for him. plan.md's M7 table is replaced by the slices, and Amazon and Flipkart stay later | Sarthak, via the coordinator | [ADR-013](architecture/adr/013-integrations.md); plan.md §6 M7 (RAD-195) |
+
 **Still open**, and recorded here when decided:
 - Whether the Vercel test copy fits the Hobby plan's non-commercial terms, or needs Pro (ADR-004 §7).
 - The other D-items, by milestone, as listed in plan.md §4.
