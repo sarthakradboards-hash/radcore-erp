@@ -1,0 +1,45 @@
+// An online store's orders (M7-02, RAD-197; ADR-013 §3, §5): one row per outside order, keyed by (channel, external id), so
+// whichever event arrives first makes it. A cancel that comes before its create makes the row `cancelled`; an order
+// RadCore can't take as it stands is `held` for a person (online_orders:review) with its reasons, never guessed.
+import { sql } from 'drizzle-orm';
+import { check, index, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boundedText, createdMoment, id, json, money, radcoreTable } from '../columns.ts';
+import { salesOrders } from './tables.ts';
+
+export const channelOrders = radcoreTable('channel_orders', {
+  id: id(), createdAt: createdMoment(),
+  channel: text().notNull(),
+  externalId: boundedText({ max: 40 }).notNull(),
+  // The store's own name for it ("#1001") and who it's for, so the held list needs no payload.
+  label: boundedText({ max: 40 }),
+  customerName: boundedText({ max: 200 }),
+  shopTotal: money(),
+  status: text().notNull(),
+  // The newest event applied, by the store's own clock (ADR-013 §3): an older or equal one is skipped.
+  sourceUpdatedAt: timestamp({ withTimezone: true }).notNull(),
+  orderId: uuid().unique().references(() => salesOrders.id, { onDelete: 'restrict' }),
+  // The stored delivery that made it, which a release works from again.
+  deliveryId: uuid(),
+  holdReasons: json().notNull().default([]),
+  decisionReason: boundedText({ max: 500 }),
+}, (t) => [
+  uniqueIndex('ux_channel_orders_external').on(t.channel, t.externalId),
+  index('ix_channel_orders_status').on(t.status, t.createdAt, t.id),
+  check('ck_channel_orders_channel', sql`${t.channel} in ('shopify')`),
+  check('ck_channel_orders_status', sql`${t.status} in ('taken', 'held', 'rejected', 'cancelled')`),
+  check('ck_channel_orders_taken', sql`(${t.status} = 'taken') = (${t.orderId} is not null) or ${t.status} = 'held'`),
+  check('ck_channel_orders_rejected', sql`${t.status} <> 'rejected' or ${t.decisionReason} is not null`),
+]);
+
+/** Each event a store sent for an order, and what became of it: applied, held for a person, or skipped as stale. */
+export const channelOrderEvents = radcoreTable('channel_order_events', {
+  id: id(), createdAt: createdMoment(),
+  channelOrderId: uuid().notNull().references(() => channelOrders.id, { onDelete: 'cascade' }),
+  topic: boundedText({ max: 40 }).notNull(),
+  deliveryId: uuid().notNull(),
+  sourceUpdatedAt: timestamp({ withTimezone: true }).notNull(),
+  outcome: text().notNull(),
+}, (t) => [
+  index('ix_channel_order_events_order').on(t.channelOrderId, t.createdAt),
+  check('ck_channel_order_events_outcome', sql`${t.outcome} in ('applied', 'held', 'stale')`),
+]);

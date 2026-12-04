@@ -1,0 +1,34 @@
+// The online store's orders (M7-02, RAD-197; ADR-013 §2, §5), re-exported by ../contract.ts: Shopify's two order webhooks,
+// each proved by its own signature, and the held-orders list a person releases from or rejects (online_orders:review).
+// Like every contract file it imports only zod and lib-common (D5).
+import { defineContract, idString, moneyString, reason, sessionContract, WRITE_TX } from '@radcore/lib-common';
+import { z } from 'zod';
+
+const hook = (path: string) => defineContract({ method: 'POST', path, auth: 'webhook', perm: null, tx: WRITE_TX,
+  input: z.unknown(), output: z.object({}) });
+
+/** Shopify's orders/create, proved by `X-Shopify-Hmac-Sha256` under the app's secret (sales.shopify_webhook_secret). */
+export const shopifyOrdersCreateHook = hook('/hooks/shopify/orders-create');
+/** Shopify's orders/cancelled, proved the same way. */
+export const shopifyOrdersCancelledHook = hook('/hooks/shopify/orders-cancelled');
+
+export const ONLINE_ORDER_STATUSES = ['held', 'taken', 'rejected', 'cancelled'] as const;
+
+/** GET /sales/online-orders (online_orders:review): the newest 200 of a status, held by default. */
+export const listOnlineOrders = sessionContract('GET', '/sales/online-orders', 'online_orders:review', {
+  input: z.object({ status: z.enum(ONLINE_ORDER_STATUSES).default('held') }),
+  output: z.object({ items: z.array(z.object({ id: idString(), label: z.string().nullable(), customerName: z.string().nullable(),
+    shopTotal: moneyString().nullable(), status: z.enum(ONLINE_ORDER_STATUSES), orderId: idString().nullable(),
+    reasons: z.array(z.object({ code: z.string(), message: z.string() })), decisionReason: z.string().nullable(), receivedAt: z.string() })) }),
+});
+
+/** POST /sales/online-orders/:id/release (online_orders:review): takes the held order as it is, through the order's own
+ * checks, as a confirmed order. `cannot_release` says what still stops it (an unmapped variant, a check). */
+export const releaseOnlineOrder = sessionContract('POST', '/sales/online-orders/:id/release', 'online_orders:review', {
+  input: z.object({ id: idString() }), output: z.object({ orderId: idString() }), errors: ['wrong_status', 'cannot_release'],
+});
+
+/** POST /sales/online-orders/:id/reject (online_orders:review): sets the held order aside, with the reason. */
+export const rejectOnlineOrder = sessionContract('POST', '/sales/online-orders/:id/reject', 'online_orders:review', {
+  input: z.object({ id: idString(), reason: reason() }), output: z.object({}), errors: ['wrong_status'],
+});

@@ -13,10 +13,10 @@ import {
   cancelDeliveryNow, cancelDeliveryReturnNow,
   deliveryReturnCounts, orderCounts, quoteCounts,
   addAdvance, addBooking, cancelBookingNow, getBookingById, listBookingsPage, refundBookingNow,
-  listTestRidesPage, recordRide, saveChecklist, scheduleRide, quickBill, holdBillNow, completeBillNow, previewBill, heldBillsPage,
+  listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, listTestRidesPage, recordRide, saveChecklist, scheduleRide, quickBill, holdBillNow, completeBillNow, previewBill, heldBillsPage,
 } from '@radcore/lib-sales';
 import {
-  createPriceList, getPrice, getPriceList, getPriceListChanges, getPriceListVersion, listDiscountLimits, listPriceListRates, listPriceLists, priceListApproval as
+  listOnlineOrders, rejectOnlineOrder, releaseOnlineOrder, createPriceList, getPrice, getPriceList, getPriceListChanges, getPriceListVersion, listDiscountLimits, listPriceListRates, listPriceLists, priceListApproval as
   priceListApprovalContracts, putPriceListRates, requestPriceListApproval, setDiscountLimit, setPriceListTax, startPriceListDraft,
   updatePriceList, acceptQuote, cancelOrder, closeOrder, closeQuote, confirmOrder, createOrder, createQuote, deleteOrder, deleteQuote,
   getOrder, getQuote, listOrders, listQuotes, sendQuote, updateOrder, updateQuote, orderOverrideApproval, requestOrderOverride,
@@ -131,6 +131,9 @@ export default [
   defineRoute(completeQuickBill, completeBillNow),
   defineRoute(previewQuickBill, previewBill),
   defineRoute(listHeldQuickBills, heldBillsPage),
+  defineRoute(listOnlineOrders, listOnlineOrdersNow),
+  defineRoute(releaseOnlineOrder, releaseOnlineOrderNow),
+  defineRoute(rejectOnlineOrder, rejectOnlineOrderNow),
   // Moving from Vyapar (RAD-162): step 2, the items, after the parties.
   ...defineImport(vyaparItems),
 ];
