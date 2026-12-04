@@ -83,16 +83,31 @@ a conditional update on its status, so two moves can't both win.
 
 ### 3. The Service No
 
-- Series `service.job`, prefix `S`, drawn when the job is received (desk intake or "Receive device"), last in its
-  save (ADR-006 §1). ADR-007 §3's format: `S/26-27/00042`. A counter form has no number, so a discarded one leaves no
-  gap.
-- **Setting the next number** (to continue ServiceFlow's numbers): `PUT /number-series/:key/next`, with a `reason()`,
-  under `settings:write`. It takes the year and the next number; it may only move a year's counter forward (past the
-  last number drawn) and is refused otherwise (`behind_last_number`). It takes the series' turn first (`nextNumber`'s
-  advisory lock), so it can't race a draw. Only a series declared `settable` takes it
-  (`defineSeries(..., { settable: true })`); `service.job` is the only one. Invoice and other GST series never are:
-  a jump would break their consecutive numbering (Rule 46). W1 builds it in lib-platform, beside the prefix route
-  (ADR-001 §8c).
+- **ServiceFlow's style, carried on** (Sarthak, 5 Dec, "S1043"): `S` and the number, at least 3 digits (`S001` to
+  `S999`, then `S1000`), with no year, **never reset by financial year.** It isn't a GST document, so ADR-007 §3's
+  yearly format doesn't bind it. Series `service.job`, drawn when the job is received (desk intake or "Receive
+  device"), last in its save (ADR-006 §1). A counter form has no number, so a discarded one leaves no gap.
+- **Setting the next number** (to carry on from ServiceFlow's last number): `PUT /number-series/:key/next`, with a
+  `reason()`, under `settings:write`. It takes the next number, and may only move the counter forward, past the last
+  number drawn (`behind_last_number`). It takes the series' turn first (`nextNumber`'s advisory lock), so it can't
+  race a draw. Only a series declared `settable` takes it; `service.job` is the only one. Invoice and other GST
+  series never are: a jump would break their consecutive numbering (Rule 46).
+- **What W1 adds to lib-platform's series engine,** which today keeps one counter per series and financial year,
+  steps it only by one, always prints `PREFIX/YY-YY/N`, and pads to 4 digits at least:
+  - `defineSeries(key, prefix, { label, digits: 3, yearly: false, settable: true })`. `yearly: false` allows 3
+    digits (yearly series keep 4 to 9) and a `max` of 9 digits;
+  - a non-yearly series keeps **one counter row**, under the fixed year key `all` in `number_counters.financial_year`;
+    `nextNumber` ignores the business date's year for it, and `formatNumber` prints `S` and the padded number, with no
+    slashes;
+  - its prefix is the declared one and can't be changed: the prefix route refuses it (`series_not_yearly`), so the
+    trigger's prefix-by-year lookup never applies;
+  - **the jump:** the counter's trigger still allows only the next number, and the app login can't move it. A
+    SECURITY DEFINER function (`radcore.set_series_next`, as the period lock's is, 0095) is the one way to move a
+    counter forward. It makes the row if no number has been drawn yet, refuses a number at or behind the next one, and
+    writes an audited `series_jumps` row (series, from, to, the reason) in the same transaction. Only the
+    `settable` check in lib-platform reaches it;
+  - its tests: draws are `S001`, `S002` across a 31 March to 1 April boundary with no reset; a jump to 1044 makes the
+    next `S1044`; a jump backward and a jump on a yearly series are refused; a jump and a draw at once take turns.
 
 ### 4. Customers, devices and warranty
 
@@ -249,7 +264,7 @@ lib-service's tables split by family, so no two slices write one file; each is n
 
 | Slice | Ticket | Builds |
 |---|---|---|
-| W1 | RAD-180 | `tables-jobs.ts`: `jobs`, `job_events`, `job_photos`, `job_signatures`; `tables-setup.ts`: `product_types`, `service_models`; the `service.job` series and setting the next number (§3); the `unit_sales` view; `job_photo` and `job_signature` file kinds (`jobs:*` keys); the job receipt printout; the queue by status; the keys of §5 |
+| W1 | RAD-180 | `tables-jobs.ts`: `jobs`, `job_events`, `job_photos`, `job_signatures`; `tables-setup.ts`: `product_types`, `service_models`; the `service.job` series, a non-yearly series and setting its next number (§3); the `unit_sales` view; `job_photo` and `job_signature` file kinds (`jobs:*` keys); the job receipt printout; the queue by status; the keys of §5 |
 | W2 | RAD-181 | the counter form door and `at_counter`; "Receive device"; the poster with its QR; `service.counter_form_hours` and its job |
 | W3 | RAD-182 | `tables-staff.ts`: `technician_skills`, `assignment_turns`; round-robin by product type; reassignment; the new-job alarm through lib-platform's notifications; phone push as Web Push, carrying only the Service No |
 | W4 | RAD-183 | `tables-work.ts`: `job_checks`, `job_parts` (picked); the checklist and diagnosis; can't be fixed |
@@ -276,7 +291,7 @@ lib-service's tables split by family, so no two slices write one file; each is n
 - lib-sales and lib-stock each gain a small, route-less entry for lib-service (`transferForJob`; the quick bill's
   `warranty` mark and `source`), plus non-stock items. These are reviewed as lib-sales and lib-stock changes.
 - Parts sit in the bay, valued in stock, from fitting to the bill. The bay's stock is what's fitted and not yet billed.
-- Year-wise numbering resets the Service No each April, as every other series does.
+- The Service No is the one series that never resets by year: it carries on from ServiceFlow's numbers.
 
 ## Alternatives considered
 
