@@ -1,7 +1,7 @@
 // lib-platform's tables (ADR-001 §3). SQL zone (ADR-002 §3): `sql` only as a CHECK's argument.
 import { isNotNull, isNull, sql } from 'drizzle-orm';
 import { boolean, check, index, integer, primaryKey, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
-import { boundedText, id, json, radcoreTable } from '../columns.ts';
+import { boundedText, createdMoment, id, json, radcoreTable } from '../columns.ts';
 
 /** Settings, and nothing else (RC-161): one row per defineSetting, keyed `<module>.<name>`. Job state and the period
  * lock have tables of their own, so none can overwrite another. */
@@ -83,7 +83,7 @@ export const roles = radcoreTable('roles', {
 }, (t) => [check('ck_roles_key', sql`${t.key} ~ '^[a-z][a-z_]{1,31}$'`), uniqueIndex('ux_roles_name_key').on(t.nameKey)]);
 
 // An allOnly key (parties:contact, RAD-90, ...) is granted only at `all`.
-const scopeCheck = (name: string, t: { permission: AnyPgColumn; scope: AnyPgColumn }) => check(`ck_${name}_scope`, sql`${t.scope} in ('all', 'own') and (${t.permission} not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file') or ${t.scope} = 'all')`);
+const scopeCheck = (name: string, t: { permission: AnyPgColumn; scope: AnyPgColumn }) => check(`ck_${name}_scope`, sql`${t.scope} in ('all', 'own') and (${t.permission} not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'integrations:read', 'integrations:retry', 'integrations:manage') or ${t.scope} = 'all')`);
 
 /** The built-in roles' templates (RAD-83): the grants each shipped with, seeded; a reset restores them. */
 export const roleTemplates = radcoreTable('role_templates', {
@@ -145,18 +145,31 @@ export const jobsOutbox = radcoreTable('jobs_outbox', {
  * the outbox. Two unique indexes are the replay guard: the provider's id, and the signed body's SHA-256, as many send
  * the id in an unsigned header a resender could change (auditor-2, RC-084). The read-only login can't read it. */
 export const webhookDeliveries = radcoreTable('webhook_deliveries', {
-  id: id(),
+  id: id(), createdAt: createdMoment(),
   source: text().notNull(),
   deliveryId: text().notNull(),
   bodySha256: text().notNull(),
   payload: text().notNull(),
   processedAt: timestamp({ withTimezone: true }),
+  // How the job ended (ADR-013 §4), set with processed_at; `note` says why for held, stale and refused.
+  outcome: text(),
+  note: boundedText({ max: 500 }),
 }, (t) => [
+  check('ck_webhook_deliveries_outcome', sql`${t.outcome} in ('done', 'held', 'stale', 'refused')`),
   uniqueIndex('ux_webhook_deliveries_source_delivery_id').on(t.source, t.deliveryId),
   uniqueIndex('ux_webhook_deliveries_source_body_sha256').on(t.source, t.bodySha256),
   check('ck_webhook_deliveries_body_sha256', sql`${t.bodySha256} ~ '^[0-9a-f]{64}$'`),
   index('ix_webhook_deliveries_unprocessed').on(t.createdAt).where(isNull(t.processedAt)),
 ]);
+/** What each outside source's last connection check found (ADR-013 §7, RC-213): one row per source, written by the checks
+ * (M7-08) and read by the daily expiry watch. It holds no secret, only when a token ends where the provider says. */
+export const integrationChecks = radcoreTable('integration_checks', {
+  source: text().primaryKey(),
+  checkedAt: timestamp({ withTimezone: true }).notNull(),
+  okAt: timestamp({ withTimezone: true }),
+  errorCode: text(),
+  expiresAt: timestamp({ withTimezone: true }),
+});
 /** Approvals (maker-checker, RAD-38, RC-037): an approval goes through only if the record still hashes to
  * `version_digest` and the approver's screen saw the same. A new request supersedes the pending one. */
 export const approvals = radcoreTable('approvals', {

@@ -37,6 +37,7 @@ export * from './contract/notifications.ts';
 export * from './contract/client-errors.ts';
 export * from './contract/settings.ts';
 export * from './contract/print.ts';
+export * from './contract/integrations.ts';
 
 
 // The admin routes (RAD-57's screens): users:*, roles:* and audit:read. The server decides every self-escalation rule

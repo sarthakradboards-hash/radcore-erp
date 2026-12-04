@@ -19,7 +19,7 @@ describe('the shared proof', () => {
   });
 
   it('passes a body signed with the app secret, and nothing else', () => {
-    const raw = Buffer.from(fixture('whatsapp-messages.json'));
+    const raw = Buffer.from(fixture('whatsapp/messages.basic.json'));
     const signed = `sha256=${createHmac('sha256', 'app-secret').update(raw).digest('hex')}`;
     expect(hubSignature(raw, headers({ 'x-hub-signature-256': signed }), 'app-secret')).toEqual({ valid: true, deliveryId: null });
     // Another secret, an altered body, no header, an old sha1 header, and no stored secret are all refused.
@@ -52,7 +52,7 @@ describe('the shared proof', () => {
 });
 
 describe('Google lead forms', () => {
-  const raw = Buffer.from(fixture('google-lead.json'));
+  const raw = Buffer.from(fixture('google/lead.basic.json'));
 
   it('takes a lead only with the form’s own key, never without one, keyed on the lead id (RC-054)', () => {
     expect(googleLeadCheck(raw, headers({}), 'a-key-set-on-the-form')).toEqual({ valid: true,
@@ -76,20 +76,20 @@ describe('Google lead forms', () => {
 
 describe('Meta lead ads', () => {
   it('names each lead a notification holds, and none for another object', () => {
-    expect(leadgenNotices(fixture('meta-leadgen-notification.json')))
+    expect(leadgenNotices(fixture('meta/leadgen.notice.json')))
       .toEqual([{ leadgenId: '444444444444', formId: '444444444444', pageId: '444444444444' }]);
     expect(leadgenNotices(JSON.stringify({ object: 'instagram', entry: [] }))).toEqual([]);
   });
 
   it('reads a fetched lead’s standard fields', () => {
-    expect(parseMetaLead(fixture('meta-lead.json'))).toEqual({ id: '444444444444', phone: '+919812345678', name: 'Asha Menon',
+    expect(parseMetaLead(fixture('meta/lead.basic.json'))).toEqual({ id: '444444444444', phone: '+919812345678', name: 'Asha Menon',
       email: 'asha@example.test', createdAt: new Date('2026-01-03T10:00:00Z') });
   });
 });
 
 describe('WhatsApp messages', () => {
   it('reads each message with its sender’s number and name, the text kept as written, and skips status updates', () => {
-    expect(whatsappMessages(fixture('whatsapp-messages.json'))).toEqual([
+    expect(whatsappMessages(fixture('whatsapp/messages.basic.json'))).toEqual([
       { phone: '+919700011122', name: 'Ravi Kumar', text: 'Is the blue scooter in stock? <b>Call me</b>', at: new Date(1_767_436_800_000) },
       { phone: '+919700033344', name: 'Meera', text: undefined, at: new Date(1_767_436_860_000) },
     ]);

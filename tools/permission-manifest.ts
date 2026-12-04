@@ -24,6 +24,10 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /hooks/google-leads': 'webhook',
   'POST /hooks/meta-leads': 'webhook',
   'POST /hooks/whatsapp': 'webhook',
+  // Outside services' status and retry (ADR-013, RAD-196).
+  'GET /integrations/sources': 'integrations:read',
+  'GET /integrations/deliveries': 'integrations:read',
+  'POST /integrations/deliveries/:id/retry': 'integrations:retry',
   // Your own account (RAD-32, RAD-33, RAD-34, RAD-47): session:read, which every role holds.
   'POST /sign-out': 'session:read',
   'GET /me': 'session:read',
@@ -671,6 +675,9 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /bank/matches/:id/unmatch': ['lib-accounts', 'lib-platform'],
   'POST /bank/statement-lines/:id/charge': ['lib-accounts', 'lib-platform'],
   'GET /books/period': ['lib-accounts', 'lib-platform'],
+  'GET /integrations/sources': ['lib-platform'],
+  'GET /integrations/deliveries': ['lib-platform'],
+  'POST /integrations/deliveries/:id/retry': ['lib-platform'],
   'GET /reports/trial-balance': ['lib-accounts', 'lib-platform'],
   'GET /reports/profit-and-loss': ['lib-accounts', 'lib-platform'],
   'GET /reports/balance-sheet': ['lib-accounts', 'lib-platform'],

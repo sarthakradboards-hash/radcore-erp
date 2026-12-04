@@ -39,6 +39,10 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'audit:read', module: 'Admin', label: 'Read the audit trail and security events' },
   { key: 'settings:read', module: 'Admin', label: 'See the business’s settings and its number-series prefixes' },
   { key: 'settings:write', module: 'Admin', label: 'Change the business’s settings and its number-series prefixes', secondFactor: true },
+  // Outside services (ADR-013 §11, RAD-196): company-wide, so all-only. None moves money, so none takes the second factor.
+  { key: 'integrations:read', module: 'Admin', label: 'See each outside service’s status, and its stuck and refused deliveries', allOnly: true },
+  { key: 'integrations:retry', module: 'Admin', label: 'Send a stuck delivery’s work again', allOnly: true },
+  { key: 'integrations:manage', module: 'Admin', label: 'Set up outside services: the Shopify item map, message templates, connection checks', allOnly: true },
   { key: 'company:read', module: 'Company', label: 'See the company’s name, GSTIN and address' },
   { key: 'company:write', module: 'Company', label: 'Set the company’s name, GSTIN and address, which every invoice prints', secondFactor: true },
   { key: 'gst:read', module: 'GST', label: 'See GST rates by HSN and date' },

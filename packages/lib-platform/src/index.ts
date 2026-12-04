@@ -49,6 +49,7 @@ export {
   createOutbound, isGlobalUnicast, OutboundRefused, type Outbound, type OutboundInit, type OutboundOptions, type OutboundResponse,
   type Transport,
 } from './http/outbound.ts';
+export { recordingTransport, type FakeAnswer, type Sent } from './http/fake-outside.ts';
 export { createLog, type Fields, type Log, type LogOptions } from './log/logger.ts';
 export { describeError, type ErrorDescription } from './log/safe-error.ts';
 export { routeOf, scrubText } from './log/scrub.ts';
@@ -69,9 +70,10 @@ export { cleanOutbox, outboxCleanup } from './outbox.ts';
 export { listAuditedTablesList, listAuditTrailPage } from './audit-trail.ts';
 export { listSecurityEventsPage, recordSecurityEvent, type EventSubject, type SecurityEvent } from './security-events.ts';
 export { secretsExpiryWatch, watchSecretExpiry } from './secrets-watch.ts';
+export { integrationRoutes } from './integrations.ts';
 export { STUCK_AFTER_MS, watchStuckDeliveries, webhookStuckWatch } from './webhooks-watch.ts';
 export {
-  defineWebhook, defineWebhookJob, takeDelivery, webhookDelivery, type Webhook, type WebhookCheck, type WebhookDelivery,
+  defineWebhook, defineWebhookJob, takeDelivery, webhookDelivery, type DeliveryOutcome, type Webhook, type WebhookCheck, type WebhookDelivery,
   type WebhookHandshake, type WebhookPrecheck, type WebhookVerifier,
 } from './webhooks.ts';
 export { storedSecret, storeSecret, type ReadOnce } from './stored-secrets.ts';
