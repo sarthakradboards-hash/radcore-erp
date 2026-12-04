@@ -15,7 +15,7 @@
       "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != review-copy ]",
       "functions": {
         "vercel-entry.mjs": {
-          "includeFiles": "{dist/**,../../node_modules/@node-rs/argon2-linux-x64-gnu/**,../../node_modules/pdfkit/package.json,../../node_modules/pdfkit/js/standard-fonts/**,../../node_modules/pdfkit/js/data/**}"
+          "includeFiles": "dist/**"
         }
       }
     }
