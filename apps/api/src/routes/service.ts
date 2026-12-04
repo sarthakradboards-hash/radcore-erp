@@ -2,12 +2,12 @@
 // come before GET /jobs/:id, which would otherwise answer for them (Express takes the first match).
 import { defineRoute } from '@radcore/lib-platform';
 import {
-  addProductType, changeProductType, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
+  addProductType, cantFix, changeProductType, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
   setServiceModel, setServicePart, takeIn,
 } from '@radcore/lib-service';
 import { jobPhotoFiles, jobSignatureFiles } from '@radcore/lib-platform/contract';
 import {
-  ackJobAlarm, createProductType, getJobAlarm, getTechnicians, putTechnician, reassignJob, removeTechnician, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
+  ackJobAlarm, createProductType, getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, submitDiagnosis, getJobAlarm, getTechnicians, putTechnician, reassignJob, removeTechnician, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
   putServiceModel, putServicePart, takeInJob, updateProductType,
 } from '@radcore/lib-service/contract';
 
@@ -34,4 +34,10 @@ export default [
   // A job's files download only for someone who may see the job (own scope: its technician).
   defineRoute(jobPhotoFiles.downloadLink, jobPhotoLink),
   defineRoute(jobSignatureFiles.downloadLink, jobSignatureLink),
+  defineRoute(getJobWork, jobWork),
+  defineRoute(putJobChecks, setJobChecks),
+  defineRoute(listJobParts, jobPartsPicker),
+  defineRoute(putJobParts, setJobParts),
+  defineRoute(submitDiagnosis, diagnose),
+  defineRoute(markCantFix, cantFix),
 ];
