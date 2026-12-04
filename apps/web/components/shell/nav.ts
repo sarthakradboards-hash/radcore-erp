@@ -135,6 +135,7 @@ export const NAV: readonly NavItem[] = [
   // The owner holds audit:read alone (RAD-35), so Admin opens on the audit trail for them.
   { label: 'nav.sales', pages: SALES_PAGES, section: '/sales' },
   { label: 'nav.crm', pages: CRM_PAGES, section: '/crm' },
+  { label: 'nav.tasks', pages: [{ href: '/tasks', label: 'tasks.nav.board', perm: 'tasks:read' }] },
   { label: 'nav.purchases', pages: PURCHASES_PAGES, section: '/purchases' },
   { label: 'nav.stock', pages: STOCK_PAGES, section: '/stock' },
   { label: 'nav.accounts', pages: ACCOUNTS_PAGES, section: '/accounts' },

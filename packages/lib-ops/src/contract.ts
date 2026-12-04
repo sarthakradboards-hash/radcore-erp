@@ -1,1 +1,53 @@
-export {};
+// lib-ops's route contracts (ADR-001 §6, §7a): declared once, shared by the API and the web app. Like every contract
+// file it imports only zod and lib-common (D5), so the browser can load it. RAD-193 (M6-O2): projects and the task
+// board. A task's owner is the person it's allocated to; none is "not allocated yet".
+import { dateString, idString, listInput, listOf, principalOut, sessionContract } from '@radcore/lib-common';
+import { z } from 'zod';
+
+/** A task's column on the board. Done stamps when; moving it back clears that. */
+export const TASK_STATUSES = ['todo', 'doing', 'done'] as const;
+const status = z.enum(TASK_STATUSES);
+const title = () => z.string().trim().min(1, 'Enter a title').max(200);
+
+/** Open projects, by name. */
+export const listProjects = sessionContract('GET', '/tasks/projects', 'tasks:read', {
+  input: z.object({}),
+  output: z.object({ items: z.array(z.object({ id: idString(), name: z.string() })) }),
+});
+
+/** A new project. project_taken: an open one has this name, whatever its case. */
+export const addProject = sessionContract('POST', '/tasks/projects', 'tasks:allocate', {
+  input: z.object({ name: z.string().trim().min(1, 'Enter a name').max(120) }),
+  output: z.object({ id: idString() }), errors: ['project_taken'],
+});
+
+/** A project's tasks in one column, soonest due first (no date last); only the principal's own at `own` scope. */
+export const listTasks = sessionContract('GET', '/tasks', 'tasks:read', {
+  input: listInput(z.object({ project: idString(), status })),
+  output: listOf(z.object({ id: idString(), title: z.string(), status, owner: principalOut.nullable(), dueOn: dateString().nullable() })),
+});
+
+/** A new task on a project, in To do. Left unallocated unless `owner` is given (that needs tasks:allocate). */
+export const addTask = sessionContract('POST', '/tasks', 'tasks:write', {
+  input: z.object({ project: idString(), title: title(), dueOn: dateString().optional(), owner: idString().optional() }),
+  output: z.object({ id: idString() }), errors: ['unknown_project', 'unknown_person'],
+});
+
+/** A task moved to another column. */
+export const moveTask = sessionContract('POST', '/tasks/:id/move', 'tasks:write', {
+  input: z.object({ id: idString(), status }),
+  output: z.object({}),
+});
+
+/** A task allocated to a person. `from` is the owner the screen showed (null: none); task_taken when it's no longer
+ * that, so of two people allocating one task at once only the first wins. */
+export const allocateTask = sessionContract('POST', '/tasks/:id/allocate', 'tasks:allocate', {
+  input: z.object({ id: idString(), from: idString().nullable(), to: idString() }),
+  output: z.object({}), errors: ['task_taken', 'unknown_person'],
+});
+
+/** The people a task can go to: active users who hold tasks:read, by name. */
+export const listTaskPeople = sessionContract('GET', '/tasks/people', 'tasks:allocate', {
+  input: z.object({}),
+  output: z.object({ items: z.array(z.object({ id: idString(), displayName: z.string() })) }),
+});
