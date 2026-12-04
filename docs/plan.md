@@ -299,8 +299,8 @@ its own e2e, in one or two PRs. The workshop comes first, built to [ADR-011](arc
 | W10 (RAD-189) | slice | Service register and reports | The live register with filters, columns and export; the service dashboard. | M6-17, M6-23, M6-24 (service) | W8 |
 | W11 (RAD-190) | slice | Workshop setup and the KingSong catalog | Product types, models with warranty months, spare parts and what they fit, checklists, numbering, deadlines, document texts; sample KingSong parts on the test copy. | M6-14 | W1 |
 | W12 (RAD-191) | slice | Supplier warranty claims | Claim a failed part from its supplier, no duplicates, capped at what was fitted; supplier credit booked from their document with GST; the whole workshop journey e2e. | M6-15, M6-25 | W8 |
-| O1 | slice | Routines and My work | Routines make tasks by job, never on opening a screen; ticked in My work. | M6-13, M6-22, M6-27 | - |
-| O2 | slice | Task board and projects | Board moves, projects, allocation safe against two people at once. | M6-13, M6-22 | O1 |
+| O1 (RAD-192) | slice | Routines and My work | Routines make tasks by job, never on opening a screen; ticked in My work. | M6-13, M6-22, M6-27 | - |
+| O2 (RAD-193) | slice | Task board and projects | Board moves, projects, allocation safe against two people at once. | M6-13, M6-22 | O1 |
 | O3 | slice | Assets and maintenance | Assets, maintenance rolling forward. | M6-13, M6-22, M6-27 | O1 |
 | D1 | slice | Home: waiting at each step | Each role's home shows what waits at each step. | M6-17, M6-24 | - |
 | D2 | slice | Owner and module dashboards | Owner summary and the sales, accounts, stores and HR dashboards; read-only, charts with tables behind. | M6-17, M6-24 | D1 |
@@ -318,22 +318,31 @@ Order: W0; W1, then W11 beside it; W3 and W4, then W5 to W10 and W12 as their in
 beside the workshop. People slices start only after D-13 and D-14. One session per ticket, at most 3 coding at once.
 Operations, dashboards and people get their RAD ids when they're opened.
 
-### M7: Integrations (10 tickets)
+### M7: Integrations (vertical slices)
 
-Shopify, Amazon/Flipkart, WhatsApp, Meta and Google on the webhook framework, with recorded real payloads.
+Replaced on 5 Dec 2026, when Sarthak approved starting M7 without waiting for him ([decisions log](decisions.md)). Each
+ticket is a vertical slice, as in M6, built to [ADR-013](architecture/adr/013-integrations.md). Every slice is built and
+tested against synthetic fixtures and fake servers. Connecting a real account (Shopify, the WhatsApp number, the Meta
+app, Google keys, the statements mailbox) is Sarthak's, and only that part waits for him. The "Replaces" column keeps
+the original ids, which §7's coverage index still names.
 
-| ID | Role | Ticket | Acceptance criteria | Covers | Doc reference | Waits on |
-|---|---|---|---|---|---|---|
-| M7-01 | backend | Real payload fixtures | Recorded real payloads for every source, run through the production path (inbox, queue, service). | RC-143 | Register | external accounts |
-| M7-02 | backend | Shopify orders | Cancel before create handled; replays refused; test orders, wrong totals or tax held; delivery address per order; channel item map used. | RC-067, RC-139, RC-140, RC-141 | Security appendix E10 | - |
-| M7-03 | backend | Shopify edits, payments, refunds | Later edits and refunds applied (rule from D-21); orders paid online recorded as paid. | RC-085, RC-138 | Register | D-21 |
-| M7-04 | backend | Shopify stock push | Available stock per SKU pushed by a debounced job. | RC-183 | Register | - |
-| M7-05 | backend | Amazon and Flipkart reports | Import needs its own permission; blank prices refused; orders held for review. | RC-065 | Security appendix E11 | - |
-| M7-06 | backend | WhatsApp opt-out | STOP recorded as opt-out, never as a new consenting lead. | RC-068 | Register | - |
-| M7-07 | backend | WhatsApp sending | Approved templates; delivered, read and failed statuses; a timeout is 'unknown', not 'not sent'. | RC-184 | Register | WhatsApp number |
-| M7-08 | backend | Meta and Google connection checks | Check-connection buttons; token expiry warnings; catch-up fetch of missed leads. | - | v1 PROGRESS 13 Oct | - |
-| M7-09 | ui 👁 | Integration screens | Source status, stuck events with retry, Shopify item map. | - | Plan p.9 | - |
-| M7-10 | e2e 👁 | Journey: an online order | Shopify order in, delivered, invoiced, one stock number; marketplace report import. |  Flow 4 | Plan flow 4 | - |
+| ID | Role | Ticket | What a user can do when it merges | Replaces | Waits on |
+|---|---|---|---|---|---|
+| M7-00 (RAD-195) | architect | Integrations rules | ADR-013: verification, idempotency and order, outcomes and retries, outbound queues and "unknown", secrets, fixtures. | - | - |
+| M7-01 (RAD-196) | slice | Integration status and the fixture harness | Each source's status, stuck and refused deliveries with retry; delivery outcomes; the expiry watch; fixture layout and the fake transport. | M7-01 (part), M7-09 | M7-00 |
+| M7-02 (RAD-197) | slice | Shopify orders | Signed orders in as confirmed orders; item map; held orders; cancel before create; own delivery address. | M7-02, M7-09 (part) | M7-00 |
+| M7-06 (RAD-198) | slice | WhatsApp opt-out | STOP recorded by number, never a lead; START only from the customer; every send checks it. | M7-06 | M7-00 |
+| M7-04 (RAD-199) | slice | Shopify stock push | Available stock pushed within a minute of any movement, debounced. | M7-04 | M7-02 |
+| M7-08 (RAD-200) | slice | Meta and Google checks | Meta leads fetched, check connection, token expiry warning, catch-up; Google test leads apart. | M7-08 | M7-00 |
+| M7-03 (RAD-201) | slice | Shopify edits, payments, refunds | Paid online recorded as paid; edits in Shopify's order; refunds as credit-note drafts. | M7-03 | M7-02 |
+| M7-07 (RAD-202) | slice | WhatsApp automatic sending | Approved templates sent by themselves; statuses; a timeout is "unknown". Replaces click-to-send. | M7-07 | M7-06 |
+| M7-10 (RAD-203) | e2e | Journey: an online order | Flow 4 for Shopify, end to end. | M7-10 (Shopify part) | M7-02, M7-03, M7-04 |
+| M7-11 (RAD-204) | slice | Shape-recorded fixtures | Real payloads recorded on staging, kept as shape only, replacing the synthetic ones. | M7-01 (part) | M8-11 |
+| M7-12 (RAD-205) | slice | Bank statements by email | Moved from M5-12 (27 Nov). | M5-12 | AWS account (M8-01) |
+| M7-05 (RAD-206) | backend | Amazon and Flipkart reports | Later: not opened until the company sells on a marketplace. | M7-05, M7-10 (marketplace part) | Sarthak |
+
+Order: M7-00; then M7-01, M7-02 and M7-06 side by side; M7-04 and M7-08 as sessions free up; M7-03 and M7-07; M7-10.
+M7-11, M7-12 and M7-05 wait for outside accounts. At most 3 coding at once.
 
 ### M8: Hosting, release and go-live gates (26 tickets)
 
