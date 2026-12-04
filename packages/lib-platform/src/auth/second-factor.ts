@@ -1,17 +1,10 @@
 // The second sign-in factor (M1-15, RAD-33, D-19, ADR-001 §7a, ADR-003): a TOTP authenticator and ten single-use
-// recovery codes.
-// - After the password, a person who has a factor, or whose role needs one, gets a five-minute pending sign-in, not a
-//   session (sessions.ts). The verify step takes a TOTP code or a recovery code and starts the session.
-// - Someone who needs a factor but has none enrols during sign-in: start answers the otpauth URI; confirm takes the
-//   first code, signs them in and answers the recovery codes, which are shown once.
-// - Signed in, a person makes new recovery codes with a current code. An admin removes someone's factor after a lost
-//   phone, and they enrol again at the next sign-in.
-// - TOTP is SHA-1, 6 digits, 30-second steps, ±1 step, with a 20-byte secret. The last accepted step is stored, so a
-//   code works once. Attempts are limited per account. Recovery codes are stored as Argon2id hashes.
-// - The secret is kept by the secrets library, a KMS call in staging and production, so each route's `before` step
-//   (ADR-001 §8) seals or opens it outside any transaction. The service then locks the row and refuses with
-//   `conflict` if its ciphertext changed in between, such as a re-enrolment. The plaintext lives only in this request.
-// - Enrolment, removal and new codes are security events, holding references only, never the secret or a code.
+// recovery codes. After the password, someone with a factor, or whose role needs one, gets a pending sign-in, not a
+// session; one with none enrols during sign-in. An admin removes a lost phone's factor. TOTP: SHA-1, 6 digits, 30 s,
+// ±1 step, 20-byte secret; the last accepted step is stored, so a code works once. Recovery codes are Argon2id hashes.
+// The secret is sealed by the secrets library (KMS when deployed), so each `before` step (ADR-001 §8) seals or opens it
+// outside any transaction, and the service refuses with `conflict` if the locked row's ciphertext changed in between.
+// Enrolment, removal and new codes are security events holding references only, never the secret or a code.
 import type { In, Out } from '@radcore/lib-common';
 import { randomInt, randomUUID } from 'node:crypto';
 import { platformTx, recoveryCodes, secondFactors, users } from '@radcore/db/platform';
@@ -27,7 +20,7 @@ import type { BeforeDeps } from '../route.ts';
 import type { Secrets } from '../secrets.ts';
 import { recordSecurityEvent } from '../security-events.ts';
 import type { Passwords } from './passwords.ts';
-import { cookieOf, endSessionsOf, finishPendingSignIn, pendingSignIn } from './sessions.ts';
+import { cookieOf, endSessionsOf, finishPendingSignIn, notSelf, pendingSignIn } from './sessions.ts';
 
 /** Five tries per account in 15 minutes, then 15 minutes' wait: a 6-digit code can't be guessed in reach of it. */
 export const SECOND_FACTOR_ATTEMPTS = Object.freeze({ points: 5, windowSeconds: 900, blockSeconds: 900 });
@@ -222,9 +215,7 @@ export function createSecondFactor({ passwords, attempts, now = () => new Date()
     /** POST /admin/users/:id/second-factor/remove (users:write): someone else's factor and codes, after a lost phone,
      * and every session they have. The handler keeps the typed reason, which the change's audit rows point at. */
     async remove(ctx: Ctx, { id }: In<typeof removeSecondFactor>): Promise<Out<typeof removeSecondFactor>> {
-      if (ctx.principal.kind === 'user' && ctx.principal.userId === id) {
-        throw new AppError('own_account', 'Another admin has to remove your own second factor');
-      }
+      notSelf(ctx, id, 'Another admin has to remove your own second factor');
       const tx = platformTx(ctx);
       const removed = await tx.delete(secondFactors).where(eq(secondFactors.userId, id)).returning({ id: secondFactors.id });
       if (removed.length === 0) throw new AppError('no_second_factor', 'This person has no second factor to remove');
