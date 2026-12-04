@@ -1,4 +1,5 @@
 // The opening balances screens' words (RAD-170 on RAD-162's #553; ADR-009 §14).
+import { formatMoney } from '@radcore/lib-common';
 import { t } from '../../../../../lib/i18n/index.ts';
 
 /** The approval's refusals. opening_changed is left out on purpose: the server's own words name the line that changed. */
@@ -10,6 +11,14 @@ export type OpeningStatus = 'draft' | 'posted' | 'rejected';
 /** A draft is one waiting for its approval: nothing is posted. */
 export const openingStatus = (s: OpeningStatus) => t(`books.opening.status.${s}`);
 export const openingKind = (k: 'stock' | 'balances') => t(`books.opening.kind.${k}`);
+
+/** What Opening Balance Equity takes, as a signed amount: a credit above nothing, a debit below it. */
+export const equityText = (equity: string | null): string => {
+  if (equity === null) return '';
+  if (/^-?0(\.0+)?$/.test(equity)) return t('books.opening.equity.none');
+  return equity.startsWith('-') ? t('books.opening.equity.debit', { amount: formatMoney(equity.slice(1)) })
+    : t('books.opening.equity.credit', { amount: formatMoney(equity) });
+};
 
 /** A serialised line's units: each serial, with its chassis number where it has one. */
 export const unitsText = (units: readonly { serialNo: string; chassisNo: string | null }[]) =>
