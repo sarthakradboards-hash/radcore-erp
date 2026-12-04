@@ -16,6 +16,9 @@ import { workerJobs } from '../apps/worker/src/worker-jobs.ts';
 import { PERMISSIONS, type Permission } from '../packages/lib-platform/src/permissions.ts';
 import { JOB_PRINCIPALS, ROUTE_CHECKS } from './permission-manifest.ts';
 
+/** The push job's dependencies, which these tests never use: they list the jobs, not run them. */
+const NO_PUSH = { secrets: undefined as never, outbound: () => undefined as never, publicOrigin: 'http://127.0.0.1' };
+
 /** What a route checks, in the manifest's words: its key; `public`, with any key it also names, which shouldn't be
  * there; or `link <action>`, the one action a public link may take (RAD-41). */
 function checkOf(r: Pick<Route, 'contract'>): string {
@@ -70,7 +73,7 @@ describe('the permission manifest', () => {
   // The webhooks too (RAD-107): their own lane, mounted beside the routes.
   const mountedRoutes = async () => Object.fromEntries([...(await apiList()), ...webhooks]
     .map((r) => [`${r.contract.method} ${r.contract.path}`, checkOf(r)]));
-  const mountedJobs = () => Object.fromEntries(workerJobs({ mailer: { send: async () => undefined }, publicOrigin: cfg.publicOrigin })
+  const mountedJobs = () => Object.fromEntries(workerJobs({ mailer: { send: async () => undefined }, publicOrigin: cfg.publicOrigin }, NO_PUSH)
     .map((j) => [j.name, principalOf(j)]));
 
   it('matches every route the api mounts, line for line', async () => {

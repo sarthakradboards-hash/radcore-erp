@@ -33,6 +33,9 @@ export { isActiveUser, peopleHolding, principalsOf, roleOf } from './principals.
 export {
   defineNotification, markNotificationsRead, myNotificationsPage, notify, unreadNotifications, type NotificationKind,
 } from './notifications.ts';
+export type { PushDeps } from './push-job.ts';
+export { PUSH_ORIGINS, PUSH_SECRET } from './push.ts';
+export { addPushSubscription, deletePushSubscription, pushKey, pushKeyBefore } from './push-subscriptions.ts';
 export { defineRoute, type BeforeDeps, type Route } from './route.ts';
 // Printouts (RAD-120): a document's template lays out blocks, and the print pool renders them off the event loop.
 export { PAPERS, PRINT_LIMITS, type PrintBlock, type PrintDef } from './print/blocks.ts';

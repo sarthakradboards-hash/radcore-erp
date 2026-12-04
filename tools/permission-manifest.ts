@@ -39,6 +39,9 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /me/notifications/unread': 'session:read',
   'GET /me/notifications': 'session:read',
   'POST /me/notifications/read': 'session:read',
+  'GET /me/push/key': 'session:read',
+  'POST /me/push-subscriptions': 'session:read',
+  'POST /me/push-subscriptions/remove': 'session:read',
   'GET /exports/:id': 'session:read',
   'POST /exports/:id/download': 'session:read',
   // Admin: people and sessions (RAD-33, RAD-34, RAD-36).
@@ -510,6 +513,7 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
   'platform.file-check': 'system file-check []',
   'platform.password-reset-email': 'system password-reset []',
   'platform.invite-email': 'system invites []',
+  'platform.push-notification': 'system push []',
   'platform.export': 'user <by input>',
   'crm.follow-ups-due': 'system follow-ups-due [leads:read]',
   'crm.form-enquiry': 'system enquiry-form [leads:read, leads:write]',
@@ -560,6 +564,9 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /me/notifications/unread': PLATFORM,
   'GET /me/notifications': PLATFORM,
   'POST /me/notifications/read': PLATFORM,
+  'GET /me/push/key': PLATFORM,
+  'POST /me/push-subscriptions': PLATFORM,
+  'POST /me/push-subscriptions/remove': PLATFORM,
   'GET /exports/:id': PLATFORM,
   'POST /exports/:id/download': PLATFORM,
   'GET /admin/users': PLATFORM,
@@ -1015,6 +1022,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'platform.file-check': PLATFORM,
   'platform.password-reset-email': PLATFORM,
   'platform.invite-email': PLATFORM,
+  'platform.push-notification': PLATFORM,
   // The export job runs every export, the masters workbook's sheets from lib-stock and lib-hr among them (RAD-92).
   // lib-stock's entry holds its stock engine too, which posts revaluations through lib-accounts (RAD-93).
   'platform.export': ['lib-accounts', 'lib-gst', 'lib-hr', 'lib-platform', 'lib-stock'],
