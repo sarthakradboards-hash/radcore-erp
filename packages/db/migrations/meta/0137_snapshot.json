@@ -1,5 +1,5 @@
 {
-  "id": "54960ae8-25de-4af1-8d91-0dd732e933bb",
+  "id": "3b8aebd6-6d0b-4481-8ecd-8afd3f551fea",
   "prevId": "e6031538-bf9d-4ef7-a138-d88d885b5a06",
   "version": "7",
   "dialect": "postgresql",
@@ -26784,7 +26784,23 @@
           "default": 0
         }
       },
-      "indexes": {},
+      "indexes": {
+        "ix_service_models_product_type": {
+          "name": "ix_service_models_product_type",
+          "columns": [
+            {
+              "expression": "product_type_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "service_models_item_id_items_id_fk": {
           "name": "service_models_item_id_items_id_fk",

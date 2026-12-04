@@ -64,6 +64,7 @@ ALTER TABLE "radcore"."service_part_fits" ADD CONSTRAINT "service_part_fits_mode
 ALTER TABLE "radcore"."service_parts" ADD CONSTRAINT "service_parts_item_id_items_id_fk" FOREIGN KEY ("item_id") REFERENCES "radcore"."items"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "radcore"."service_parts" ADD CONSTRAINT "service_parts_product_type_id_product_types_id_fk" FOREIGN KEY ("product_type_id") REFERENCES "radcore"."product_types"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_product_types_name_key" ON "radcore"."product_types" USING btree ("name_key");--> statement-breakpoint
+CREATE INDEX "ix_service_models_product_type" ON "radcore"."service_models" USING btree ("product_type_id");--> statement-breakpoint
 CREATE INDEX "ix_service_part_fits_model" ON "radcore"."service_part_fits" USING btree ("model_id");--> statement-breakpoint
 CREATE INDEX "ix_service_parts_product_type" ON "radcore"."service_parts" USING btree ("product_type_id");--> statement-breakpoint
 -- RAD-190 (ADR-011 §6, §11): the workshop's catalog, audited like every table (ADR-005 §5).

@@ -43,7 +43,11 @@ describe.skipIf(!adminUrl)('the sample data', { timeout: 180_000 }, () => {
       await count("select count(*) n from radcore.expenses where status = 'posted'"),
       await count('select count(*) n from radcore.payments'),
       await count(`select count(*) n from radcore.settings where key = '${SAMPLE_MARKER}'`),
-    ]).toEqual([3, 2, 2, 4, 1]);
+      // The workshop's KingSong catalog (RAD-190): 6 models, 174 parts, every part fitting at least one model.
+      await count('select count(*) n from radcore.service_models'),
+      await count('select count(*) n from radcore.service_parts'),
+      await count('select count(*) n from radcore.service_parts p where not exists (select 1 from radcore.service_part_fits f where f.part_id = p.item_id)'),
+    ]).toEqual([3, 2, 2, 4, 1, 6, 174, 0]);
     // Authenticators enrolled since: the next run (a redeploy) clears the sample people's, though it seeds nothing;
     // dev@'s and a non-sample person's stay.
     await own.su?.query(`begin; select set_config('app.principal', 'test', true);
