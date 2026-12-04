@@ -30,7 +30,8 @@ test('an admin takes audit:read from a role: its holder\'s open tab loses the Ad
   await context.addCookies((await own.storageState()).cookies);
   await own.dispose();
   await page.goto('/');
-  const adminEntry = page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Admin' });
+  // Home's tiles are how a person moves between modules (RAD-176).
+  const adminEntry = page.getByRole('navigation', { name: 'Modules' }).getByRole('link', { name: 'Admin' });
   await expect(adminEntry).toHaveAttribute('href', '/admin/audit');
 
   // The admin takes audit:read away.

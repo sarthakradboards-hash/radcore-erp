@@ -1,6 +1,5 @@
 // The admin screens' text (RAD-57), merged into the English catalogue in index.ts.
 export const admin = {
-  'admin.nav': 'Admin',
   'admin.nav.users': 'People',
   'admin.nav.roles': 'Roles',
   'admin.nav.permissions': 'Permissions',

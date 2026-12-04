@@ -1,6 +1,5 @@
 // The stock screens' text (RAD-144): counts, adjustments and their approval queue. Every key starts with "stock.".
 export const stock = {
-  'stock.nav': 'Stock',
   'stock.nav.counts': 'Counts',
   'stock.nav.adjustments': 'Adjustments',
   'stock.nav.approvals': 'Approvals',
