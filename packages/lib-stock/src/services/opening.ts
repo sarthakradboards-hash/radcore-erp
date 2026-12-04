@@ -8,11 +8,11 @@
 import {
   after, items, locations, openingBalanceLines, openingBalances, stockTx, units, unitsOfMeasure,
 } from '@radcore/db/stock';
-import { dec, quantityString, roundMoney, roundRate, skuString, type Money } from '@radcore/lib-common';
+import { dec, type In, type Money, type Out, quantityString, roundMoney, roundRate, skuString } from '@radcore/lib-common';
 import { CUT_OVER_DATE, OPENING_CLOSED_ON, holdPeriod, JOURNAL_SERIES, lockPeriod, OPENING_SERIES, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import {
-  amountCell, AppError, decodeCursor, encodeCursor, holdSeries, importOf, isoMoment, momentKey, nextNumber, principalId, principalsOf,
-  requestApproval, uncommitImport, versionHash, type ApprovalSpec, type Ctx, type ImportRow, type RowError,
+  amountCell, AppError, type ApprovalSpec, type Ctx, cursorOf, found, holdSeries, insertOne, importOf, type ImportRow, isoMoment, MOMENT_PAGE_KEY,
+  nextNumber, pageRows, principalId, principalsOf, requestApproval, type RowError, uncommitImport, versionHash,
 } from '@radcore/lib-platform';
 import { and, asc, count, desc, eq, gt, inArray, sum } from 'drizzle-orm';
 import { z } from 'zod';
@@ -21,11 +21,8 @@ import { vyaparOpeningBalancesContract, vyaparOpeningStockContract } from '../co
 import { holdStock, postStock } from '../engine/stock.ts';
 import { chassisKey, serialKey } from '../engine/units.ts';
 import { quantityFits } from '../rules/quantity.ts';
-import { balanceLines, balanceTotals, BalancesRow, checkBalances, postBalances, writeBalances } from './opening-balances.ts';
+import { balanceLines, balanceTotals, BalancesRow, checkBalances, LINE_KEY, postBalances, writeBalances } from './opening-balances.ts';
 import { openingDate, openingGate } from './opening-gate.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 // Each kind's import step, whose commit a rejection undoes.
 const STEP = { stock: vyaparOpeningStockContract.step, balances: vyaparOpeningBalancesContract.step } as const;
@@ -46,7 +43,6 @@ const Row = z.object({
   'Chassis': numbers(40),
 });
 type StockRow = z.output<typeof Row>;
-
 
 type Item = { id: string; serialised: boolean; hasChassis: boolean; active: boolean; decimals: number };
 type Place = { id: string; active: boolean };
@@ -135,8 +131,7 @@ async function check(ctx: Ctx, rows: readonly ImportRow<StockRow>[]): Promise<Ro
 async function write(ctx: Ctx, rows: readonly ImportRow<StockRow>[]): Promise<void> {
   const names = await namesOf(ctx, rows);
   const tx = stockTx(ctx);
-  const [doc] = await tx.insert(openingBalances).values({ kind: 'stock', businessDate: openingDate(ctx) }).returning({ id: openingBalances.id });
-  if (doc === undefined) throw new Error('The opening stock was not saved');
+  const doc = await insertOne(tx.insert(openingBalances).values({ kind: 'stock', businessDate: openingDate(ctx) }).returning({ id: openingBalances.id }));
   const lines = rows.map(({ value: v }, n) => {
     const item = names.items.get(v['SKU'].toUpperCase());
     const place = names.places.get(v['Place'].toUpperCase());
@@ -181,20 +176,17 @@ async function stillFits(ctx: Ctx, lines: Awaited<ReturnType<typeof postingLines
 }
 
 /** Posts an approved opening stock: its stock, then the journal's and OB's turns, then its number, which names the
- * batches its stock comes in (ADR-006 §1 for a batch-naming document), then the movements and the opening entry. */
-async function postOpening(ctx: Ctx, id: string): Promise<void> {
+ * batches its stock comes in (ADR-006 §1 for a batch-naming document), then the movements and the opening entry. Its
+ * row is locked and judged a draft by the approval's approved(). */
+async function postOpening(ctx: Ctx, id: string, businessDate: string): Promise<void> {
   if (!ctx.can('cost:read')) throw new AppError('cost_hidden', 'Approving opening stock needs cost:read: its values would be hidden from you');
-  const tx = stockTx(ctx);
-  const [doc] = await tx.select().from(openingBalances).where(eq(openingBalances.id, id)).for('update');
-  if (doc === undefined) throw new AppError('not_found', 'There are no such opening balances');
-  if (doc.status !== 'draft') throw new AppError('wrong_status', `These opening balances are ${doc.status} already`);
-  await holdPeriod(ctx, doc.businessDate);
+  await holdPeriod(ctx, businessDate);
   const lines = await postingLines(ctx, id);
   await stillFits(ctx, lines);
   await holdStock(ctx, lines.map((l) => ({ itemId: l.itemId, locationId: l.locationId, serials: l.units.map((u) => u.serialNo) })));
   await holdSeries(ctx, [JOURNAL_SERIES, OPENING_SERIES]);
-  const number = await nextNumber(ctx, OPENING_SERIES, doc.businessDate);
-  const moved = await postStock(ctx, { sourceTable: 'opening_balances', sourceId: id, businessDate: doc.businessDate,
+  const number = await nextNumber(ctx, OPENING_SERIES, businessDate);
+  const moved = await postStock(ctx, { sourceTable: 'opening_balances', sourceId: id, businessDate,
     ins: lines.map((l) => ({ itemId: l.itemId, locationId: l.locationId, sourceLineId: l.id, qty: quantityString().parse(l.qty),
       rate: roundRate(dec(l.value).div(dec(l.qty))), value: roundMoney(l.value), batches: [{ batchNo: number, qty: quantityString().parse(l.qty) }],
       units: l.units.map((u) => ({ serialNo: u.serialNo, batchNo: number, ...(u.chassisNo === null ? {} : { chassisNo: u.chassisNo }) })),
@@ -202,9 +194,9 @@ async function postOpening(ctx: Ctx, id: string): Promise<void> {
   const stock: JournalLine[] = moved.filter((m) => !dec(m.value).isZero())
     .map((m) => ({ account: { system: 'stock' }, itemId: m.itemId, locationId: m.locationId, debit: m.value }));
   const total = roundMoney(moved.reduce((t, m) => t.plus(dec(m.value)), dec('0')));
-  const entry = stock.length === 0 ? null : await postEntry(ctx, { kind: 'opening', businessDate: doc.businessDate,
+  const entry = stock.length === 0 ? null : await postEntry(ctx, { kind: 'opening', businessDate,
     source: { table: 'opening_balances', id }, lines: [...stock, { account: { system: 'opening_equity' }, credit: total }] });
-  await tx.update(openingBalances).set({ status: 'posted', number, postedEntryId: entry?.id ?? null, decidedAt: new Date(),
+  await stockTx(ctx).update(openingBalances).set({ status: 'posted', number, postedEntryId: entry?.id ?? null, decidedAt: new Date(),
     decidedBy: principalId(ctx.principal) }).where(eq(openingBalances.id, id));
 }
 
@@ -240,12 +232,11 @@ export const openingApprovalSpec: ApprovalSpec<OpeningVersion> = {
       digest: versionHash(lines.map((l) => ({ ...l, units: unitsOf.parse(l.units) }))) };
   },
   async approved(ctx, id) {
-    const [doc] = await stockTx(ctx).select({ kind: openingBalances.kind, status: openingBalances.status, businessDate: openingBalances.businessDate })
-      .from(openingBalances).where(eq(openingBalances.id, id)).for('update');
-    if (doc === undefined) throw new AppError('not_found', 'There are no such opening balances');
+    const doc = await found(stockTx(ctx).select({ kind: openingBalances.kind, status: openingBalances.status, businessDate: openingBalances.businessDate })
+      .from(openingBalances).where(eq(openingBalances.id, id)).for('update'), 'There are no such opening balances');
     if (doc.status !== 'draft') throw new AppError('wrong_status', `These opening balances are ${doc.status} already`);
     if (doc.kind === 'balances') await postBalances(ctx, id, doc.businessDate);
-    else await postOpening(ctx, id);
+    else await postOpening(ctx, id, doc.businessDate);
   },
   async rejected(ctx, id, reason) {
     const tx = stockTx(ctx);
@@ -255,7 +246,6 @@ export const openingApprovalSpec: ApprovalSpec<OpeningVersion> = {
   },
 };
 
-const LIST_KEY = z.object({ at: momentKey(), id: z.uuid() });
 type Doc = typeof openingBalances.$inferSelect;
 async function headers(ctx: Ctx, docs: readonly Doc[]): Promise<Out<typeof getOpeningBalance>[]> {
   const totals = await totalsOf(ctx, docs.map((d) => d.id));
@@ -273,37 +263,32 @@ async function headers(ctx: Ctx, docs: readonly Doc[]): Promise<Out<typeof getOp
 
 /** GET /opening-balances: newest first, with the cut-over date. */
 export async function openingBalancesPage(ctx: Ctx, input: In<typeof listOpeningBalances>): Promise<Out<typeof listOpeningBalances>> {
-  const key = input.after === undefined ? undefined : decodeCursor(LIST_KEY, input.after);
+  const key = cursorOf(MOMENT_PAGE_KEY, input.after);
   const rows = await stockTx(ctx).select().from(openingBalances).where(and(
     input.filter.kind === undefined ? undefined : eq(openingBalances.kind, input.filter.kind),
     after([openingBalances.createdAt, openingBalances.id], key && [key.at, key.id], 'desc'),
   )).orderBy(desc(openingBalances.createdAt), desc(openingBalances.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
-  return { items: await headers(ctx, page), next: rows.length > input.limit && last ? encodeCursor({ at: last.createdAt, id: last.id }) : null,
+  const { page, next } = pageRows(rows, input.limit, (last) => ({ at: last.createdAt, id: last.id }));
+  return { items: await headers(ctx, page), next,
     cutOverDate: ctx.settings.get(CUT_OVER_DATE), closedOn: ctx.settings.get(OPENING_CLOSED_ON) };
 }
 
 /** GET /opening-balances/:id. */
 export async function openingBalanceById(ctx: Ctx, { id }: In<typeof getOpeningBalance>): Promise<Out<typeof getOpeningBalance>> {
-  const [doc] = await stockTx(ctx).select().from(openingBalances).where(eq(openingBalances.id, id)).limit(1);
-  const [out] = doc === undefined ? [] : await headers(ctx, [doc]);
-  if (out === undefined) throw new AppError('not_found', 'There are no such opening balances');
-  return out;
+  const doc = await found(stockTx(ctx).select().from(openingBalances).where(eq(openingBalances.id, id)).limit(1), 'There are no such opening balances');
+  return found(headers(ctx, [doc]), 'There are no such opening balances');
 }
 
-const LINE_KEY = z.object({ lineNo: z.number().int().positive() });
 /** GET /opening-balances/:id/lines: in file order. */
 export async function openingBalanceLinesPage(ctx: Ctx, input: In<typeof listOpeningBalanceLines>): Promise<Out<typeof listOpeningBalanceLines>> {
-  const key = input.after === undefined ? undefined : decodeCursor(LINE_KEY, input.after);
+  const key = cursorOf(LINE_KEY, input.after);
   const rows = await stockTx(ctx).select({ lineNo: openingBalanceLines.lineNo, itemId: items.id, sku: items.sku, itemName: items.name,
     locationId: locations.id, placeCode: locations.code, placeName: locations.name, qty: openingBalanceLines.qty, value: openingBalanceLines.value,
     units: openingBalanceLines.units }).from(openingBalanceLines).innerJoin(items, eq(items.id, openingBalanceLines.itemId))
     .innerJoin(locations, eq(locations.id, openingBalanceLines.locationId))
     .where(and(eq(openingBalanceLines.openingId, input.id), key === undefined ? undefined : gt(openingBalanceLines.lineNo, key.lineNo)))
     .orderBy(asc(openingBalanceLines.lineNo)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
+  const { page, next } = pageRows(rows, input.limit, (last) => ({ lineNo: last.lineNo }));
   return { items: page.map((r) => ({ ...r, qty: quantityString().parse(r.qty), value: roundMoney(r.value), units: unitsOf.parse(r.units) })),
-    next: rows.length > input.limit && last ? encodeCursor({ lineNo: last.lineNo }) : null };
+    next };
 }

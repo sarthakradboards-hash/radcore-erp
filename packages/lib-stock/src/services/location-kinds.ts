@@ -1,15 +1,9 @@
 // Location kinds as screens show them (RAD-92): the fixed LOCATION_KINDS with each label from its setting. Renaming
 // writes one setting; putting the default back removes it. Labels come from ctx.settings, read once per request.
-import { LOCATION_KIND_CODES, LOCATION_KINDS } from '@radcore/lib-common';
+import { type In, LOCATION_KIND_CODES, LOCATION_KINDS, type Out } from '@radcore/lib-common';
 import { AppError, saveSetting, type Ctx } from '@radcore/lib-platform';
-import type { z } from 'zod';
 import type { listLocationKinds, setLocationKindLabel } from '../contract.ts';
-import { KIND_LABELS } from '../location-kinds.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
-
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+import { KIND_LABELS, same } from '../location-kinds.ts';
 
 /** GET /stock/location-kinds (locations:read). */
 export async function listKinds(ctx: Ctx): Promise<Out<typeof listLocationKinds>> {

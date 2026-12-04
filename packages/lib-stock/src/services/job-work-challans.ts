@@ -2,24 +2,22 @@
 // worker's own place (kind `job_work`, found by its party), posted at once through the engine, serialised inputs going
 // `sent_to_job_work`. Its entry moves Stock in Hand from our place to the job worker's, item by item (F16). Undone by
 // its mirror while no receipt answers it. A challan is its maker's (created_by) for record scope.
-import { after, jobWorkChallanLines, jobWorkChallans, jobWorkChallanStates, locations, stockTx, units } from '@radcore/db/stock';
+import { jobWorkChallanLines, jobWorkChallans, jobWorkChallanStates, locations, stockTx, units } from '@radcore/db/stock';
 import { getPartyById, holdPeriod, partyNames } from '@radcore/lib-accounts';
-import { addDays, dec, indiaDate, quantityString, roundMoney, roundQty } from '@radcore/lib-common';
+import { addDays, dec, type In, type Out, quantityString, roundMoney, roundQty } from '@radcore/lib-common';
 import {
-  AppError, decodeCursor, defineSeries, defineSetting, encodeCursor, listScope, momentKey, nextNumber, type Ctx,
+  AppError, type Ctx, defineSeries, defineSetting, insertOne, listScope, nextNumber, rowOf, today, wrongStatus,
 } from '@radcore/lib-platform';
-import { and, asc, desc, eq, inArray, lte } from 'drizzle-orm';
+import { and, asc, eq, inArray, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import type { cancelJobWorkChallan, createJobWorkChallan, getJobWorkChallan, listJobWorkChallans } from '../contract.ts';
 import { postStock } from '../engine/stock.ts';
 import { serialKey } from '../engine/units.ts';
 import { batchNumbers, itemLabels } from './items.ts';
 import { accountedFor, answered } from './job-work-accounted.ts';
-import { batchIdsOf, checkLines, placeNames, placeOf, picksOf, shownBatches, skuName } from './moves-lines.ts';
+import { batchIdsOf, checkLines, datedPage, newestFirst, placeNames, placeOf, picksOf, shownBatches, skuName } from './moves-lines.ts';
 import { moveEntry, notBefore, undoMoves } from './moves-post.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Status = 'posted' | 'cancelled';
 
 /** Job work challans' numbers (ADR-008 §3): JWC/26-27/00001, drawn as one posts. */
@@ -32,8 +30,6 @@ export const JOB_WORK_RETURN_DAYS = defineSetting('stock.job_work_return_days', 
 });
 
 const SOURCE = 'job_work_challans';
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
-const wrongStatus = (status: string, what: string) => new AppError('wrong_status', `This challan is ${status}, so it can’t be ${what}`);
 
 /**
  * The posted challan with whether it's closed, both locked when it's to be written, within the principal's scope for
@@ -42,8 +38,7 @@ const wrongStatus = (status: string, what: string) => new AppError('wrong_status
 export async function challanOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
   const sel = stockTx(ctx).select({ challan: jobWorkChallans, closed: jobWorkChallanStates.closed }).from(jobWorkChallans)
     .innerJoin(jobWorkChallanStates, eq(jobWorkChallanStates.challanId, jobWorkChallans.id)).where(eq(jobWorkChallans.id, id));
-  const [row] = forUpdate ? await sel.for('update') : await sel;
-  if (row === undefined) throw new AppError('not_found', 'There is no such challan');
+  const row = await rowOf(sel, forUpdate, 'There is no such challan');
   ctx.see(permission, { owner: row.challan.createdBy });
   return { ...row.challan, closed: row.closed };
 }
@@ -84,9 +79,8 @@ export async function addChallan(ctx: Ctx, input: In<typeof createJobWorkChallan
   await placeOf(ctx, toId, 'partyId');
   await checkLines(ctx, input.lines);
   const tx = stockTx(ctx);
-  const [row] = await tx.insert(jobWorkChallans).values({ fromId: input.fromId, toId, partyId: input.partyId, businessDate: input.businessDate,
-    notes: input.notes }).returning({ id: jobWorkChallans.id });
-  if (row === undefined) throw new Error('the insert returned no row');
+  const row = await insertOne(tx.insert(jobWorkChallans).values({ fromId: input.fromId, toId, partyId: input.partyId,
+    businessDate: input.businessDate, notes: input.notes }).returning({ id: jobWorkChallans.id }));
   const lines = await tx.insert(jobWorkChallanLines).values(input.lines.map((l, n) => ({ challanId: row.id, lineNo: n + 1, itemId: l.itemId,
     qty: l.qty, picks: { batches: l.batches, serials: l.serials } }))).returning({ id: jobWorkChallanLines.id });
   const moved = await postStock(ctx, { sourceTable: SOURCE, sourceId: row.id, businessDate: input.businessDate,
@@ -107,7 +101,7 @@ export async function addChallan(ctx: Ctx, input: In<typeof createJobWorkChallan
 export async function cancelChallanNow(ctx: Ctx, { id, businessDate, reason }: In<typeof cancelJobWorkChallan>): Promise<Out<typeof cancelJobWorkChallan>> {
   await holdPeriod(ctx, businessDate);
   const c = await challanOf(ctx, id, 'job_work:write', true);
-  if (c.status !== 'posted') throw wrongStatus(c.status, 'cancelled');
+  if (c.status !== 'posted') throw wrongStatus('challan', c.status, 'cancelled');
   notBefore(businessDate, c.businessDate, 'challan');
   if (await answered(ctx, id)) throw new AppError('challan_answered', 'A receipt answers this challan: cancel the receipt first');
   const undone = await undoMoves(ctx, { table: SOURCE, id, businessDate, reason, postedEntryId: c.postedEntryId },
@@ -119,17 +113,17 @@ export async function cancelChallanNow(ctx: Ctx, { id, businessDate, reason }: I
 /** An open challan's age in days, and whether it's past stock.job_work_return_days (section 143). */
 const ageOf = (ctx: Ctx, c: { businessDate: string; status: string; closed: boolean }) => {
   const open = c.status === 'posted' && !c.closed;
-  const days = Math.max(0, Math.round((Date.parse(indiaDate(new Date())) - Date.parse(c.businessDate)) / 86_400_000));
+  const days = Math.max(0, Math.round((Date.parse(today()) - Date.parse(c.businessDate)) / 86_400_000));
   return { open, ageDays: open ? days : 0, pastReturnDays: open && days > ctx.settings.get(JOB_WORK_RETURN_DAYS) };
 };
 
 /** GET /stock/job-work/challans (stock:read): newest first, a page at a time, the principal's own at `own` scope. */
 export async function listChallansPage(ctx: Ctx, input: In<typeof listJobWorkChallans>): Promise<Out<typeof listJobWorkChallans>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const keyset = newestFirst(jobWorkChallans, input.after);
   const f = input.filter;
   const open = f.open === true || f.pastReturnDays === true;
   // Past its return days: dated on or before today less the setting's days.
-  const lastDay = addDays(indiaDate(new Date()), -ctx.settings.get(JOB_WORK_RETURN_DAYS) - 1);
+  const lastDay = addDays(today(), -ctx.settings.get(JOB_WORK_RETURN_DAYS) - 1);
   const rows = await stockTx(ctx).select({ id: jobWorkChallans.id, number: jobWorkChallans.number, fromId: jobWorkChallans.fromId,
     partyId: jobWorkChallans.partyId, businessDate: jobWorkChallans.businessDate, status: jobWorkChallans.status, closed: jobWorkChallanStates.closed,
     createdAt: jobWorkChallans.createdAt }).from(jobWorkChallans)
@@ -140,16 +134,12 @@ export async function listChallansPage(ctx: Ctx, input: In<typeof listJobWorkCha
     open ? and(eq(jobWorkChallans.status, 'posted'), eq(jobWorkChallanStates.closed, false)) : undefined,
     f.pastReturnDays === true ? lte(jobWorkChallans.businessDate, lastDay) : undefined,
     listScope(ctx, 'stock:read', jobWorkChallans.createdBy),
-    after([jobWorkChallans.businessDate, jobWorkChallans.createdAt, jobWorkChallans.id], key && [key.date, key.at, key.id], 'desc'),
-  )).orderBy(desc(jobWorkChallans.businessDate), desc(jobWorkChallans.createdAt), desc(jobWorkChallans.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+    keyset.after,
+  )).orderBy(...keyset.order).limit(input.limit + 1);
+  const { page, next } = datedPage(rows, input.limit);
   const [places, parties] = [await placeNames(ctx, page.map((r) => r.fromId)), await partyNames(ctx, page.map((r) => r.partyId))];
-  const last = page.at(-1);
-  return {
-    items: page.map((r) => ({ id: r.id, number: r.number ?? '', fromId: r.fromId, fromName: places.get(r.fromId) ?? '', partyId: r.partyId,
-      partyName: parties.get(r.partyId) ?? '', businessDate: r.businessDate, status: r.status as Status, ...ageOf(ctx, r) })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null,
-  };
+  return { items: page.map((r) => ({ id: r.id, number: r.number ?? '', fromId: r.fromId, fromName: places.get(r.fromId) ?? '', partyId: r.partyId,
+    partyName: parties.get(r.partyId) ?? '', businessDate: r.businessDate, status: r.status as Status, ...ageOf(ctx, r) })), next };
 }
 
 /** GET /stock/job-work/challans/:id (stock:read): with each line's sending and what's been accounted for of it. */

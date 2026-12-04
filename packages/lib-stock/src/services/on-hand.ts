@@ -3,16 +3,13 @@
 // posting checks every batch and unit again (RA007, RA008), so a unit someone takes meanwhile is refused there.
 import { batches, items, locations, stockMovementBatches, stockMovements, stockTx, units } from '@radcore/db/stock';
 import { partyNames } from '@radcore/lib-accounts';
-import { dec, LOCATION_KIND_CODES, LOCATION_KINDS, roundQty, UNIT_CONDITIONS, type Quantity } from '@radcore/lib-common';
-import { AppError, decodeCursor, encodeCursor, type Ctx } from '@radcore/lib-platform';
+import { dec, type In, LOCATION_KIND_CODES, LOCATION_KINDS, type Out, type Quantity, roundQty, UNIT_CONDITIONS } from '@radcore/lib-common';
+import { type Ctx, cursorOf, found, pageRows } from '@radcore/lib-platform';
 import { and, asc, eq, gt, inArray, isNull, like, or, sum as total } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getOnHand } from '../contract.ts';
 import { chassisKey, SELL_DAMAGED_UNITS, serialKey } from '../engine/units.ts';
 import { batchQuantities, netQty } from '../rules/on-hand.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 // A unit in any of these can be picked, and a damaged one too where stock.sell_damaged_units allows it (Sarthak on RAD-112).
 const PICKABLE = ['new', 'demo', 'used'] as const;
@@ -24,8 +21,7 @@ export const prefix = (key: string) => `${[...key].map((c) => ('%_'.includes(c) 
 /** GET /stock/on-hand. */
 export async function onHand(ctx: Ctx, input: In<typeof getOnHand>): Promise<Out<typeof getOnHand>> {
   const tx = stockTx(ctx);
-  const [item] = await tx.select({ serialised: items.serialised }).from(items).where(eq(items.id, input.itemId)).limit(1);
-  if (item === undefined) throw new AppError('not_found', 'There is no such item');
+  const item = await found(tx.select({ serialised: items.serialised }).from(items).where(eq(items.id, input.itemId)).limit(1), 'There is no such item');
   const here = and(eq(stockMovements.itemId, input.itemId), eq(stockMovements.locationId, input.locationId));
   // Each direction's total, here and by batch: rules/on-hand.ts nets them.
   const moved = await tx.select({ direction: stockMovements.direction, qty: total(stockMovements.qty) }).from(stockMovements)
@@ -49,7 +45,7 @@ export async function onHand(ctx: Ctx, input: In<typeof getOnHand>): Promise<Out
 /** The serialised units free to pick here: ours, in a pickable condition, here, and promised to no other order line. */
 async function pickable(ctx: Ctx, input: In<typeof getOnHand>) {
   const line = input.forDocument?.split(':')[1] ?? null;
-  const key = input.after === undefined ? undefined : decodeCursor(z.object({ serialKey: z.string().max(80), id: z.uuid() }), input.after);
+  const key = cursorOf(z.object({ serialKey: z.string().max(80), id: z.uuid() }), input.after);
   const rows = await stockTx(ctx).select({ id: units.id, serialNo: units.serialNo, serialKey: units.serialKey, chassisNo: units.chassisNo,
     condition: units.condition, promisedTo: units.promisedTo, batchId: units.batchId, batchNo: batches.batchNo }).from(units)
     .leftJoin(batches, eq(batches.id, units.batchId))
@@ -59,11 +55,10 @@ async function pickable(ctx: Ctx, input: In<typeof getOnHand>) {
       input.q === undefined ? undefined : or(like(units.serialKey, prefix(serialKey(input.q))), like(units.chassisKey, prefix(chassisKey(input.q)))),
       key === undefined ? undefined : or(gt(units.serialKey, key.serialKey), and(eq(units.serialKey, key.serialKey), gt(units.id, key.id)))))
     .orderBy(asc(units.serialKey), asc(units.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
+  const { page, next } = pageRows(rows, input.limit, (last) => ({ serialKey: last.serialKey, id: last.id }));
   return { items: page.map((u) => ({ unitId: u.id, serialNo: u.serialNo, chassisNo: u.chassisNo, condition: conditionOf.parse(u.condition),
     heldForThis: line !== null && u.promisedTo === line, batchId: u.batchId, batchNo: u.batchNo })),
-    next: rows.length > input.limit && last ? encodeCursor({ serialKey: last.serialKey, id: last.id }) : null };
+    next };
 }
 
 /** Where each item is on hand at a sellable kind of location (LOCATION_KINDS, RAD-138): the positions holding more than

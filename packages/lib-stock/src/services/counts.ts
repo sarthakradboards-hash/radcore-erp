@@ -2,39 +2,32 @@
 // `counted_at`. Lines for one item and batch are summed into one (RC-123). Each line's book quantity is the movements
 // posted up to that moment, so a sale after the counting is neither missed nor counted twice; the difference posts,
 // and only once someone other than its counter approves (stock:approve). A count is its counter's (created_by).
-import { after, batches, stockCountLines, stockCounts, stockMovementBatches, stockMovements, stockTx, units } from '@radcore/db/stock';
+import { stockCountLines, stockCounts, stockMovementBatches, stockMovements, stockTx, units } from '@radcore/db/stock';
 import { holdPeriod, lockPeriod } from '@radcore/lib-accounts';
-import { dec, quantityString, roundQty } from '@radcore/lib-common';
+import { dec, type In, type Out, quantityString, roundQty } from '@radcore/lib-common';
 import {
-  AppError, awaitingApproval, decodeCursor, defineSeries, encodeCursor, listScope, momentKey, nextNumber, requestApproval,
-  withdrawPending, type ApprovalSpec, type Ctx,
+  AppError, type ApprovalSpec, awaitingApproval, type Ctx, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
+  withdrawPending, wrongStatus,
 } from '@radcore/lib-platform';
-import { and, asc, desc, eq, inArray, isNull, lte } from 'drizzle-orm';
-import { z } from 'zod';
+import { and, asc, eq, inArray, isNull, lte } from 'drizzle-orm';
 import type {
   cancelStockCount, createStockCount, deleteStockCount, getStockCount, listStockCounts, requestStockCountApproval, updateStockCount,
 } from '../contract.ts';
 import { serialKey } from '../engine/units.ts';
-import { batchNumbers, itemLabels } from './items.ts';
-import { checkLines, placeNames, placeOf, skuName } from './moves-lines.ts';
+import { batchNumbers, batchOwners, itemLabels } from './items.ts';
+import { checkLines, datedPage, newestFirst, placeNames, placeOf, skuName } from './moves-lines.ts';
 import { notBefore, postDifferences, undoMoves } from './moves-post.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Status = 'draft' | 'posted' | 'cancelled';
 type CountIn = In<typeof createStockCount>;
 type Line = { itemId: string; batchId: string | null; found: string; serials: string[] };
 
 /** Stock counts' numbers (ADR-008 §3): SC/26-27/00001, drawn as one posts. */
 export const COUNT_SERIES = defineSeries('stock.count', 'SC', { digits: 5, label: 'Stock counts' });
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
-const wrongStatus = (status: string, what: string) => new AppError('wrong_status', `This count is ${status}, so it can’t be ${what}`);
 const keyOf = (itemId: string, batchId: string | null) => `${itemId} ${batchId ?? ''}`;
 
 async function countOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
-  const sel = stockTx(ctx).select().from(stockCounts).where(eq(stockCounts.id, id));
-  const [row] = forUpdate ? await sel.for('update') : await sel;
-  if (row === undefined) throw new AppError('not_found', 'There is no such count');
+  const row = await rowOf(stockTx(ctx).select().from(stockCounts).where(eq(stockCounts.id, id)), forUpdate, 'There is no such count');
   ctx.see(permission, { owner: row.createdBy });
   return row;
 }
@@ -59,10 +52,9 @@ async function checkCount(ctx: Ctx, input: CountIn): Promise<Line[]> {
   await checkLines(ctx, input.lines);
   const lines = mergeLines(input.lines);
   const batchIds = lines.flatMap((l) => (l.batchId === null ? [] : [l.batchId]));
-  const known = new Map(batchIds.length === 0 ? [] : (await stockTx(ctx).select({ id: batches.id, itemId: batches.itemId }).from(batches)
-    .where(inArray(batches.id, batchIds))).map((b) => [b.id, b.itemId]));
+  const known = await batchOwners(ctx, batchIds);
   for (const [n, l] of lines.entries()) {
-    if (l.batchId !== null && known.get(l.batchId) !== l.itemId) {
+    if (l.batchId !== null && known.get(l.batchId)?.itemId !== l.itemId) {
       throw new AppError('unknown_batch', 'That batch isn’t this item’s', [{ path: ['lines', n, 'batchId'], code: 'unknown', message: 'Choose a batch of this item' }]);
     }
     const keys = l.serials.map(serialKey);
@@ -151,9 +143,8 @@ async function writeLines(ctx: Ctx, countId: string, lines: readonly Line[]): Pr
 /** POST /stock/counts (stock:count): a draft, its lines merged. */
 export async function addCount(ctx: Ctx, input: In<typeof createStockCount>): Promise<Out<typeof createStockCount>> {
   const lines = await withUnlisted(ctx, input.locationId, input.countedAt, await checkCount(ctx, input));
-  const [row] = await stockTx(ctx).insert(stockCounts).values({ locationId: input.locationId, countedAt: input.countedAt,
-    businessDate: input.businessDate, reason: input.reason }).returning({ id: stockCounts.id });
-  if (row === undefined) throw new Error('the insert returned no row');
+  const row = await insertOne(stockTx(ctx).insert(stockCounts).values({ locationId: input.locationId, countedAt: input.countedAt,
+    businessDate: input.businessDate, reason: input.reason }).returning({ id: stockCounts.id }));
   await writeLines(ctx, row.id, lines);
   return row;
 }
@@ -161,7 +152,7 @@ export async function addCount(ctx: Ctx, input: In<typeof createStockCount>): Pr
 /** PUT /stock/counts/:id (stock:count): a draft rewritten whole. */
 export async function changeCount(ctx: Ctx, { id, ...input }: In<typeof updateStockCount>): Promise<Out<typeof updateStockCount>> {
   const now = await countOf(ctx, id, 'stock:count', true);
-  if (now.status !== 'draft') throw wrongStatus(now.status, 'changed');
+  if (now.status !== 'draft') throw wrongStatus('count', now.status);
   const lines = await withUnlisted(ctx, input.locationId, input.countedAt, await checkCount(ctx, input));
   const tx = stockTx(ctx);
   await tx.delete(stockCountLines).where(eq(stockCountLines.countId, id));
@@ -174,7 +165,7 @@ export async function changeCount(ctx: Ctx, { id, ...input }: In<typeof updateSt
 /** DELETE /stock/counts/:id (stock:count): a draft, its pending request closed with it (withdrawPending). */
 export async function dropCount(ctx: Ctx, { id }: In<typeof deleteStockCount>): Promise<Out<typeof deleteStockCount>> {
   const now = await countOf(ctx, id, 'stock:count', true);
-  if (now.status !== 'draft') throw wrongStatus(now.status, 'deleted');
+  if (now.status !== 'draft') throw wrongStatus('count', now.status, 'deleted');
   await withdrawPending(ctx, countApprovalSpec, id);
   await stockTx(ctx).delete(stockCounts).where(eq(stockCounts.id, id));
   return {};
@@ -185,7 +176,7 @@ async function postCount(ctx: Ctx, id: string): Promise<void> {
   const tx = stockTx(ctx);
   const [c] = await tx.select().from(stockCounts).where(eq(stockCounts.id, id)).for('update');
   if (c === undefined || !ctx.can('stock:approve', { owner: c.createdBy })) throw new AppError('not_found', 'There is no such count');
-  if (c.status !== 'draft') throw wrongStatus(c.status, 'posted');
+  if (c.status !== 'draft') throw wrongStatus('count', c.status, 'posted');
   await holdPeriod(ctx, c.businessDate);
   await placeOf(ctx, c.locationId, 'locationId');
   const worked = await workedLines(ctx, c);
@@ -239,13 +230,12 @@ export const countApprovalSpec: ApprovalSpec<CountVersion> = {
   },
   approved: postCount,
   // A refused count stays a draft, for its counter to change or throw away.
-  rejected: async () => {},
 };
 
 /** POST /stock/counts/:id/approval (stock:count): its serials judged again, then sent to someone else. */
 export async function askCountApproval(ctx: Ctx, { id }: In<typeof requestStockCountApproval>): Promise<Out<typeof requestStockCountApproval>> {
   const c = await countOf(ctx, id, 'stock:count', true);
-  if (c.status !== 'draft') throw wrongStatus(c.status, 'sent for approval');
+  if (c.status !== 'draft') throw wrongStatus('count', c.status, 'sent for approval');
   const rows = await stockTx(ctx).select().from(stockCountLines).where(eq(stockCountLines.countId, id)).orderBy(asc(stockCountLines.lineNo));
   await checkCount(ctx, { locationId: c.locationId, countedAt: c.countedAt, businessDate: c.businessDate, reason: c.reason,
     lines: rows.map((r) => ({ itemId: r.itemId, batchId: r.batchId, qty: quantityString().parse(r.found), serials: r.serials as string[] })) });
@@ -256,7 +246,7 @@ export async function askCountApproval(ctx: Ctx, { id }: In<typeof requestStockC
 export async function cancelCountNow(ctx: Ctx, { id, businessDate, reason }: In<typeof cancelStockCount>): Promise<Out<typeof cancelStockCount>> {
   await holdPeriod(ctx, businessDate);
   const c = await countOf(ctx, id, 'stock:approve', true);
-  if (c.status !== 'posted') throw wrongStatus(c.status, 'cancelled');
+  if (c.status !== 'posted') throw wrongStatus('count', c.status, 'cancelled');
   notBefore(businessDate, c.businessDate, 'count');
   const undone = await undoMoves(ctx, { table: 'stock_counts', id, businessDate, reason, postedEntryId: c.postedEntryId },
     ['units_mismatch', 'unit_held', 'not_reversible'], 'Goods this count posted have moved on since, so it can’t be undone: adjust them instead');
@@ -266,22 +256,19 @@ export async function cancelCountNow(ctx: Ctx, { id, businessDate, reason }: In<
 
 /** GET /stock/counts (stock:read): newest first, the principal's own at `own` scope. */
 export async function listCountsPage(ctx: Ctx, input: In<typeof listStockCounts>): Promise<Out<typeof listStockCounts>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const keyset = newestFirst(stockCounts, input.after);
   const rows = await stockTx(ctx).select({ id: stockCounts.id, number: stockCounts.number, locationId: stockCounts.locationId,
     countedAt: stockCounts.countedAt, businessDate: stockCounts.businessDate, status: stockCounts.status, createdAt: stockCounts.createdAt })
     .from(stockCounts).where(and(
       input.filter.status === undefined ? undefined : eq(stockCounts.status, input.filter.status),
       input.filter.locationId === undefined ? undefined : eq(stockCounts.locationId, input.filter.locationId),
       listScope(ctx, 'stock:read', stockCounts.createdBy),
-      after([stockCounts.businessDate, stockCounts.createdAt, stockCounts.id], key && [key.date, key.at, key.id], 'desc'),
-    )).orderBy(desc(stockCounts.businessDate), desc(stockCounts.createdAt), desc(stockCounts.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+      keyset.after,
+    )).orderBy(...keyset.order).limit(input.limit + 1);
+  const { page, next } = datedPage(rows, input.limit);
   const names = await placeNames(ctx, page.map((r) => r.locationId));
-  const last = page.at(-1);
-  return {
-    items: page.map((r) => ({ ...r, countedAt: new Date(r.countedAt).toISOString(), status: r.status as Status, locationName: names.get(r.locationId) ?? '' })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null,
-  };
+  return { items: page.map((r) => ({ ...r, countedAt: new Date(r.countedAt).toISOString(), status: r.status as Status,
+    locationName: names.get(r.locationId) ?? '' })), next };
 }
 
 /** GET /stock/counts/:id (stock:read): its lines, their differences and where its approval stands. */

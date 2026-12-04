@@ -2,17 +2,14 @@
 // and the serialised units, with each one's trail. Quantities and values come from the movements, as getOnHand's do
 // (the architect on RAD-112): in less out, a revaluation moving value and no quantity.
 import { after, batches, items, locations, searchWords, stockMovementBatches, stockMovements, stockTx, unitEvents, units } from '@radcore/db/stock';
-import { dec, indiaDate, LOCATION_KIND_CODES, roundMoney, roundRate, UNIT_CONDITIONS, UNIT_EVENT_KINDS, UNIT_OWNERSHIPS } from '@radcore/lib-common';
-import { AppError, decodeCursor, encodeCursor, type Ctx } from '@radcore/lib-platform';
+import { dec, type In, indiaDate, LOCATION_KIND_CODES, type Out, roundMoney, roundRate, UNIT_CONDITIONS, UNIT_EVENT_KINDS, UNIT_OWNERSHIPS } from '@radcore/lib-common';
+import { type Ctx, cursorOf, found, pageRows } from '@radcore/lib-platform';
 import { and, asc, eq, inArray, isNull, like, lte, ne, or, sum as total, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getStockUnit, listStockOnHand, listStockUnits, stockValuationContract } from '../contract.ts';
 import { chassisKey, serialKey } from '../engine/units.ts';
 import { batchQuantities, netQty } from '../rules/on-hand.ts';
 import { prefix } from './on-hand.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 const POSITION_KEY = z.object({ sku: z.string().max(200), code: z.string().max(80), itemId: z.uuid(), locationId: z.uuid() });
 const UNIT_KEY = z.object({ serialKey: z.string().max(80), id: z.uuid() });
@@ -33,7 +30,7 @@ export const listPositions = (ctx: Ctx, input: In<typeof listStockOnHand>): Prom
 async function positionsPage(ctx: Ctx, input: In<typeof listStockOnHand>, asAt?: string): Promise<Out<typeof listStockOnHand>> {
   const tx = stockTx(ctx);
   const f = input.filter;
-  const key = input.after === undefined ? undefined : decodeCursor(POSITION_KEY, input.after);
+  const key = cursorOf(POSITION_KEY, input.after);
   const m = stockMovements;
   const dated = asAt === undefined ? undefined : lte(m.businessDate, asAt);
   const within = and(f.itemId === undefined ? undefined : eq(m.itemId, f.itemId), f.locationId === undefined ? undefined : eq(m.locationId, f.locationId), dated);
@@ -50,15 +47,13 @@ async function positionsPage(ctx: Ctx, input: In<typeof listStockOnHand>, asAt?:
     .where(and(or(isNull(ins.qty), isNull(outs.qty), ne(ins.qty, outs.qty)), searchWords([items.sku, items.name], f.search),
       after([items.skuKey, locations.codeKey, items.id, locations.id], key && [key.sku, key.code, key.itemId, key.locationId], 'asc')))
     .orderBy(asc(items.skuKey), asc(locations.codeKey), asc(items.id), asc(locations.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+  const { page, next } = pageRows(rows, input.limit, (last) => ({ sku: last.skuKey, code: last.codeKey, itemId: last.itemId, locationId: last.locationId }));
   const [values, batchRows] = await Promise.all([positionValues(ctx, page, dated), positionBatches(ctx, page, dated)]);
-  const last = page.at(-1);
   return {
     items: page.map((r) => ({ itemId: r.itemId, sku: r.sku, name: r.name, unit: r.unit, locationId: r.locationId, locationName: r.locationName,
       locationKind: kindOf.parse(r.kind), qty: netQty([{ direction: 'in', qty: r.inQty }, { direction: 'out', qty: r.outQty }]),
       value: values.get(pairKey(r.itemId, r.locationId)) ?? roundMoney('0'), batches: batchRows.get(pairKey(r.itemId, r.locationId)) ?? [] })),
-    next: rows.length > input.limit && last
-      ? encodeCursor({ sku: last.skuKey, code: last.codeKey, itemId: last.itemId, locationId: last.locationId }) : null,
+    next,
   };
 }
 
@@ -136,7 +131,7 @@ const unitOut = (u: { id: string; serialNo: string; chassisNo: string | null; it
 /** GET /stock/units: by serial, `search` a prefix of a serial or a chassis number. */
 export async function listUnitsPage(ctx: Ctx, input: In<typeof listStockUnits>): Promise<Out<typeof listStockUnits>> {
   const f = input.filter;
-  const key = input.after === undefined ? undefined : decodeCursor(UNIT_KEY, input.after);
+  const key = cursorOf(UNIT_KEY, input.after);
   const rows = await unitsFrom(ctx).where(and(
     f.itemId === undefined ? undefined : eq(units.itemId, f.itemId),
     f.locationId === undefined ? undefined : eq(units.locationId, f.locationId),
@@ -144,15 +139,13 @@ export async function listUnitsPage(ctx: Ctx, input: In<typeof listStockUnits>):
     f.search === undefined ? undefined : or(like(units.serialKey, prefix(serialKey(f.search))), like(units.chassisKey, prefix(chassisKey(f.search)))),
     after([units.serialKey, units.id], key && [key.serialKey, key.id], 'asc'),
   )).orderBy(asc(units.serialKey), asc(units.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
-  return { items: page.map(unitOut), next: rows.length > input.limit && last ? encodeCursor({ serialKey: last.serialKey, id: last.id }) : null };
+  const { page, next } = pageRows(rows, input.limit, (last) => ({ serialKey: last.serialKey, id: last.id }));
+  return { items: page.map(unitOut), next };
 }
 
 /** GET /stock/units/:id: the unit, and its events oldest first. */
 export async function getUnitById(ctx: Ctx, { id }: In<typeof getStockUnit>): Promise<Out<typeof getStockUnit>> {
-  const [u] = await unitsFrom(ctx).where(eq(units.id, id)).limit(1);
-  if (u === undefined) throw new AppError('not_found', 'There is no such unit');
+  const u = await found(unitsFrom(ctx).where(eq(units.id, id)).limit(1), 'There is no such unit');
   const events = await stockTx(ctx).select({ id: unitEvents.id, kind: unitEvents.kind, businessDate: unitEvents.businessDate, postedAt: unitEvents.postedAt,
     locationId: unitEvents.locationId, locationName: locations.name, condition: unitEvents.condition, sourceTable: unitEvents.sourceTable,
     sourceId: unitEvents.sourceId }).from(unitEvents).leftJoin(locations, eq(locations.id, unitEvents.locationId))

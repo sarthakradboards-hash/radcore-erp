@@ -8,16 +8,15 @@
 // An account is found by its code, else by its name whatever its case or spacing, against lib-accounts' chart (accounts
 // are its tables: ADR-002 §4), read once.
 import { openingBalanceAccounts, openingBalances, stockTx } from '@radcore/db/stock';
-import { dec, roundMoney, type Money } from '@radcore/lib-common';
+import { dec, type In, type Money, type Out, roundMoney } from '@radcore/lib-common';
 import { chartOfAccounts, holdPeriod, JOURNAL_SERIES, OPENING_SERIES, postEntry, type JournalLine } from '@radcore/lib-accounts';
-import { amountCell, AppError, decodeCursor, encodeCursor, holdSeries, nextNumber, principalId, type Ctx, type ImportRow, type RowError } from '@radcore/lib-platform';
+import {
+  amountCell, AppError, type Ctx, cursorOf, holdSeries, insertOne, type ImportRow, nextNumber, pageRows, principalId, type RowError,
+} from '@radcore/lib-platform';
 import { and, asc, count, eq, gt, inArray, sum } from 'drizzle-orm';
 import { z } from 'zod';
 import type { listOpeningBalanceAccounts } from '../contract/opening.ts';
 import { openingDate } from './opening-gate.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 // An amount to the paise, not below nothing; a blank cell is nothing on that side.
 const side = z.string().trim().transform((v) => (v === '' ? '0' : v)).pipe(amountCell())
@@ -87,8 +86,7 @@ export async function checkBalances(ctx: Ctx, rows: readonly ImportRow<BalancesR
 export async function writeBalances(ctx: Ctx, rows: readonly ImportRow<BalancesRow>[]): Promise<string> {
   const { find } = await accountsOf(ctx);
   const tx = stockTx(ctx);
-  const [doc] = await tx.insert(openingBalances).values({ kind: 'balances', businessDate: openingDate(ctx) }).returning({ id: openingBalances.id });
-  if (doc === undefined) throw new Error('The account balances were not saved');
+  const doc = await insertOne(tx.insert(openingBalances).values({ kind: 'balances', businessDate: openingDate(ctx) }).returning({ id: openingBalances.id }));
   const lines = rows.map(({ value: v }, n) => {
     const a = find(v);
     if (a === undefined) throw new Error('A checked row lost its account');
@@ -140,18 +138,17 @@ export async function balanceTotals(ctx: Ctx, ids: readonly string[]): Promise<M
     equity: roundMoney(dec(r.debit ?? '0').minus(dec(r.credit ?? '0'))) }]));
 }
 
-const LINE_KEY = z.object({ lineNo: z.number().int().positive() });
+export const LINE_KEY = z.object({ lineNo: z.number().int().positive() });
 /** GET /opening-balances/:id/accounts: in file order. */
 export async function openingBalanceAccountsPage(ctx: Ctx, input: In<typeof listOpeningBalanceAccounts>): Promise<Out<typeof listOpeningBalanceAccounts>> {
-  const key = input.after === undefined ? undefined : decodeCursor(LINE_KEY, input.after);
+  const key = cursorOf(LINE_KEY, input.after);
   const rows = await stockTx(ctx).select({ lineNo: openingBalanceAccounts.lineNo, accountId: openingBalanceAccounts.accountId,
     debit: openingBalanceAccounts.debit, credit: openingBalanceAccounts.credit }).from(openingBalanceAccounts)
     .where(and(eq(openingBalanceAccounts.openingId, input.id), key === undefined ? undefined : gt(openingBalanceAccounts.lineNo, key.lineNo)))
     .orderBy(asc(openingBalanceAccounts.lineNo)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
+  const { page, next } = pageRows(rows, input.limit, (last) => ({ lineNo: last.lineNo }));
   const { byId } = await accountsOf(ctx);
   return { items: page.map((r) => ({ ...r, code: byId.get(r.accountId)?.code ?? null, name: byId.get(r.accountId)?.name ?? '',
     debit: roundMoney(r.debit), credit: roundMoney(r.credit) })),
-    next: rows.length > input.limit && last ? encodeCursor({ lineNo: last.lineNo }) : null };
+    next };
 }

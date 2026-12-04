@@ -2,11 +2,12 @@
 // opening stock, and the opening-balances documents it makes, each posted only when a second person approves it
 // (RC-038, GL-056). Values are costs, masked without cost:read (RAD-89). Like every contract file it imports only zod,
 // lib-common and other libraries' contract entries (D5).
-import { cost, dateString, defineContract, idString, listInput, listOf, momentString, moneyString, principalOut, quantityString } from '@radcore/lib-common';
+import {
+  cost, dateString, defineContract, idString, listInput, listOf, momentString, moneyString, principalOut,
+  quantityString, READ_TX as read,
+} from '@radcore/lib-common';
 import { approvalContracts, importContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
-
-const read = { readOnly: true, isolation: 'read committed' } as const;
 
 /** What stops an opening step starting, a dry run or a commit: the opening import closed, no cut-over date yet, or this
  * step's opening already waiting for approval or approved. */
