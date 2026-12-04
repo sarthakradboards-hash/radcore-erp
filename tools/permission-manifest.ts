@@ -79,6 +79,8 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'PUT /settings/:key': 'settings:write',
   'GET /number-series': 'settings:read',
   'PUT /number-series/:key/prefix': 'settings:write',
+  // The Service No's next number, forward only (RAD-180, ADR-011 §3).
+  'PUT /number-series/:key/next': 'settings:write',
   // The company profile (RAD-88): one company, set by whoever holds company:write.
   'GET /admin/company': 'company:read',
   'PUT /admin/company': 'company:write',
@@ -519,7 +521,7 @@ const CRM = ['lib-crm', 'lib-platform'];
 // lib-crm's outside doors parse with lib-integrations (RAD-107).
 const CRM_DOORS = ['lib-crm', 'lib-integrations', 'lib-platform'];
 // lib-sales' index reaches lib-crm for its bookings' leads (RAD-117), and through it lib-integrations.
-const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-stock'];
+const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
 const BOOKINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
 // lib-purchasing's POs read parties and the company (lib-accounts), tax (lib-gst) and items (lib-stock) (RAD-136).
 const PURCHASING = ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-purchasing', 'lib-stock'];
@@ -583,6 +585,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'PUT /settings/:key': SETTINGS,
   'GET /number-series': SETTINGS,
   'PUT /number-series/:key/prefix': SETTINGS,
+  'PUT /number-series/:key/next': SETTINGS,
   'GET /admin/company': ['lib-accounts', 'lib-platform'],
   'PUT /admin/company': ['lib-accounts', 'lib-platform'],
   'GET /gst/rates': ['lib-gst', 'lib-platform'],

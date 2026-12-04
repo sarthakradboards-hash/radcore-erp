@@ -15,18 +15,29 @@ const seriesPrefix = () => z.string().regex(/^[A-Z0-9]{1,4}$/, 'Use 1 to 4 capit
 // series no rule bounds takes more: the journal numbers nearly every document's entry (the architect on #171).
 const DIGITS = 5;
 
-/** One numbering series: its key (`<module>.<name>`), label, declared prefix, and digits. */
-export type Series = Readonly<{ key: string; label: string; prefix: string; digits: number; max: number }>;
+/** One numbering series: its key (`<module>.<name>`), label, declared prefix, and digits. A series that isn't `yearly`
+ * (ADR-011 §3, the Service No) never resets: one counter under the year key `all`, printed as prefix and number, its
+ * prefix fixed. Only a `settable` one takes an admin's next number. */
+export type Series = Readonly<{ key: string; label: string; prefix: string; digits: number; max: number; yearly: boolean; settable: boolean }>;
+
+/** The year key of a series that never resets (`number_counters.financial_year`). */
+export const ALL_YEARS = 'all';
 
 // Every series declared in this process, by key: the tools test checks apps/api composes each one (ADR-001 §8c).
 const declared = new Set<string>();
 
 /** Declares a series. Throws at load time on a bad key, prefix, label or digit count. */
-export function defineSeries(key: string, prefix: string, { digits = DIGITS, label }: { digits?: number; label: string }): Series {
+export function defineSeries(key: string, prefix: string, { digits = DIGITS, label, yearly = true, settable = false }:
+  { digits?: number; label: string; yearly?: boolean; settable?: boolean }): Series {
   if (!MODULE_KEY.test(key)) throw new TypeError(`Series key "${key}" must be <module>.<name> in lower case`);
-  if (!Number.isInteger(digits) || digits < 4 || digits > 9) throw new TypeError(`Series ${key}: 4 to 9 digits`);
+  const least = yearly ? 4 : 3;
+  if (!Number.isInteger(digits) || digits < least || digits > 9) throw new TypeError(`Series ${key}: ${least} to 9 digits`);
   if (label.trim() === '') throw new TypeError(`Series ${key} needs a label`);
-  const series: Series = Object.freeze({ key, label, prefix: seriesPrefix().parse(prefix), digits, max: 10 ** digits - 1 });
+  // A yearly series' jump would break its consecutive numbering (Rule 46), so only one that never resets is settable.
+  if (settable && yearly) throw new TypeError(`Series ${key}: only a series that isn't yearly is settable`);
+  // Padding is the least a number prints: one that never resets grows past it (S999, S1000) up to 9 digits.
+  const max = 10 ** (yearly ? digits : 9) - 1;
+  const series: Series = Object.freeze({ key, label, prefix: seriesPrefix().parse(prefix), digits, max, yearly, settable });
   declared.add(key);
   return series;
 }
@@ -34,16 +45,17 @@ export function defineSeries(key: string, prefix: string, { digits = DIGITS, lab
 /** The keys of every series declared so far in this process (for the composition test). */
 export const declaredSeriesKeys = (): readonly string[] => [...declared].toSorted();
 
-/** A number as it prints: prefix, the year's short label and the zero-padded count, such as "JV/26-27/00042". */
-export const formatNumber = (series: Series, prefix: string, year: string, n: number) =>
-  `${prefix}/${year.slice(2)}/${String(n).padStart(series.digits, '0')}`;
+/** A number as it prints: prefix, the year's short label and the zero-padded count, such as "JV/26-27/00042"; a
+ * series that isn't yearly, prefix and count only, such as "S1043". */
+export const formatNumber = (series: Series, prefix: string, year: string, n: number) => series.yearly
+  ? `${prefix}/${year.slice(2)}/${String(n).padStart(series.digits, '0')}` : `${prefix}${String(n).padStart(series.digits, '0')}`;
 
 // ADR-006 §1 step 6 (the architect on RAD-115): every save draws its series in one order, so two saves never wait on
 // each other the opposite way round: the quote's and order's (every flow draws them before posting), the journal, then
 // the rest by key. The turn is an advisory lock, not the counter's row, which a year's first number creates.
 const FIRST = ['sales.quote', 'sales.order', 'accounts.journal'];
 const rank = (key: string) => (FIRST.includes(key) ? FIRST.indexOf(key) : FIRST.length);
-const turnOf = (key: string) => `numbering.${key}`;
+export const turnOf = (key: string) => `numbering.${key}`;
 
 /** Series keys in the one order every save takes them, each once. */
 export const seriesOrder = (keys: readonly string[]): string[] =>
@@ -59,12 +71,12 @@ export async function holdSeries(ctx: Ctx, series: readonly Series[]): Promise<v
 
 /** The series' next number for `businessDate`'s financial year, in one query; its row stays locked to the end. */
 export async function nextNumber(ctx: Ctx, series: Series, businessDate: string): Promise<string> {
-  const year = financialYear(businessDate).label;
+  const year = series.yearly ? financialYear(businessDate).label : ALL_YEARS;
   // The series' turn first (step 6), in the same statement; the trigger picks the prefix and counts (0038, RAD-132).
   const row = await drawCounter(ctx.tx, { turn: turnOf(series.key), series: series.key, financialYear: year, prefix: series.prefix });
   if (row === undefined) throw new Error(`${series.key}: no number was drawn`);
   if (row.last > series.max) {
-    throw new AppError('series_full', `This year's ${series.key} numbers have run out. Ask an admin to start a new series`);
+    throw new AppError('series_full', `The ${series.key} numbers have run out. Ask an admin to start a new series`);
   }
   return formatNumber(series, row.prefix, year, row.last);
 }

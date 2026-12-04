@@ -960,6 +960,13 @@
       "when": 1795983360686,
       "tag": "0137_opening_gst_credit",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1796416652752,
+      "tag": "0138_series_jumps",
+      "breakpoints": true
     }
   ]
 }
