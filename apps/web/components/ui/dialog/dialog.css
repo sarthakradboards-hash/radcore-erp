@@ -17,7 +17,8 @@
   background: var(--surface-raised);
   color: var(--text);
   border: 1px solid var(--border-field);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow) 14%, transparent);
 }
 /* The dialog's own offline warning (e2e-2 on #499). It sticks to the dialog's very top, not below its padding, so nothing
    scrolls past above it; and while it shows, a field scrolled to for focus stops clear of it (WCAG 2.4.11).
@@ -43,7 +44,8 @@
   background: var(--surface-raised);
   color: var(--text);
   border: 1px solid var(--border-field);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow) 14%, transparent);
 }
 .kit-menu-item {
   display: flex;
