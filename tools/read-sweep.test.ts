@@ -17,6 +17,7 @@ import {
   createClientErrors, createSecrets, decideApproval, defineImport, loadConfig, requestApproval, Settings, startMastersExport, type Ctx, type FileStore, type Principal, type Route,
 } from '@radcore/lib-platform';
 import { createAuth, createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { takeIn } from '@radcore/lib-service';
 import { PERMISSIONS } from '../packages/lib-platform/src/permissions.ts';
 import {
   addBill, postBillNow, addOrder as addPurchaseOrder, addReceipt as addGoodsReceipt, cancelReceiptNow as cancelGoodsReceipt, getOrderById as getPurchaseOrder, getReceiptById,
@@ -525,6 +526,20 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         { before: undefined }) as Promise<{ id: string }>);
       add(['GET /imports/accounts/vyapar-opening-balances/:id'], balanced.id);
       add(['GET /approvals/opening-balances/:id'], (await run((ctx) => requestApproval(ctx, openingApprovalSpec, opening?.id ?? ''))).id);
+    });
+    await step('job', async () => {
+      // A model we service and two signatures (W11's setup and the desk's uploads), then a device not ours taken in.
+      const made = async (text: string, values: unknown[]) => (await su.query<{ id: string }>(`with p as (select set_config('app.principal',
+        'system:test', true)) ${text}`, values)).rows[0]?.id ?? '';
+      const type = await made(`insert into radcore.product_types (name) select $1 from p returning id`, [`Sweep ${tag()}`]);
+      await made(`insert into radcore.service_models (item_id, product_type_id, warranty_months) select $1, $2, 12 from p
+        on conflict (item_id) do update set product_type_id = excluded.product_type_id returning item_id as id`, [base.serial, type]);
+      const signature = () => made(`insert into radcore.files (kind, store_key, filename, content_type, size, status)
+        select 'job_signature', $1, 'sign.png', 'image/png', 2048, 'ready' from p returning id`, [`job_signature/${randomUUID()}`]);
+      const { id } = await run(async (ctx) => takeIn(ctx, { partyId: base.customer, customer: null, itemId: base.serial, modelText: null,
+        productTypeId: null, serialNo: `NOT-OURS-${tag()}`, colour: null, issue: 'Sweep', note: null, itemsLeft: [], warranty: 'non_warranty',
+        warrantyReason: null, photoIds: [], customerSignatureId: await signature(), receiverSignatureId: await signature() }));
+      add(['GET /jobs/:id', 'GET /jobs/:id/pdf'], id);
     });
     return ids;
   }

@@ -546,6 +546,8 @@ const CRM = ['lib-crm', 'lib-platform'];
 const CRM_DOORS = ['lib-crm', 'lib-integrations', 'lib-platform'];
 // lib-sales' index reaches lib-crm for its bookings' leads (RAD-117), and through it lib-integrations.
 const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
+// lib-service's desk reads parties and the company (lib-accounts, with its lib-gst) and items (lib-stock) (RAD-180).
+const SERVICE_DESK = ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-service', 'lib-stock'];
 // lib-service's routes reach the libraries its entry does (the books check among them).
 const SERVICE = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-service', 'lib-stock'];
 const BOOKINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
@@ -887,13 +889,13 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /files/job-signature': PLATFORM,
   'POST /files/job-signature/:id/confirm': PLATFORM,
   'POST /files/job-signature/:id/download': PLATFORM,
-  'POST /jobs/customer': SERVICE,
-  'GET /jobs/models': SERVICE,
-  'GET /jobs/device': SERVICE,
-  'POST /jobs': SERVICE,
-  'GET /jobs/queue': SERVICE,
-  'GET /jobs/:id': SERVICE,
-  'GET /jobs/:id/pdf': SERVICE,
+  'POST /jobs/customer': SERVICE_DESK,
+  'GET /jobs/models': SERVICE_DESK,
+  'GET /jobs/device': SERVICE_DESK,
+  'POST /jobs': SERVICE_DESK,
+  'GET /jobs/queue': SERVICE_DESK,
+  'GET /jobs/:id': SERVICE_DESK,
+  'GET /jobs/:id/pdf': SERVICE_DESK,
   'POST /files/resume': PLATFORM,
   'POST /files/resume/:id/confirm': PLATFORM,
   'POST /files/resume/:id/download': PLATFORM,

@@ -103,7 +103,7 @@ a conditional update on its status, so two moves can't both win.
     trigger's prefix-by-year lookup never applies;
   - **the jump is safe in the database itself,** not only behind lib-platform's `settable` check, since the app
     login may execute the function (RAD-87: no code can skip a number):
-    - **which series:** a table `settable_series (series)`, written only by migrations (the app login has SELECT
+    - **which series:** a table `settable_series (series, prefix)`, written only by migrations (the app login has SELECT
       only), holds the series that may jump; W1's migration adds `service.job`. `radcore.set_series_next(series,
       next, reason)` refuses any series not in it, and works only on its `financial_year = 'all'` row, so it can never
       move an invoice's or any yearly counter;
