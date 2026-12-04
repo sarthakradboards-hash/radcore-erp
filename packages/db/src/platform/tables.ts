@@ -256,8 +256,14 @@ export const numberCounters = radcoreTable('number_counters', {
   series: text().notNull(), financialYear: text().notNull(), prefix: text().notNull(), last: integer().notNull().default(1),
 }, (t) => [primaryKey({ name: 'pk_number_counters', columns: [t.series, t.financialYear] })]);
 
-/** A forward jump of a series that never resets (ADR-011 §3): written only by radcore.set_series_next, whose row the
- * counter's trigger needs to let `last` move past the next number. Audited, with why. */
+/** The series that may jump forward (ADR-011 §3): written only by migrations, with the prefix a jump's first row takes.
+ * radcore.set_series_next refuses any other series. Audited. */
+export const settableSeries = radcoreTable('settable_series', {
+  series: text().primaryKey(), prefix: text().notNull(),
+});
+
+/** A forward jump of a series that never resets (ADR-011 §3): written only by radcore.set_series_next, in the same
+ * transaction as the jump. Audited, with why. */
 export const seriesJumps = radcoreTable('series_jumps', {
   id: id(), series: text().notNull(), fromNumber: integer().notNull(), toNumber: integer().notNull(),
   reason: boundedText({ max: 500 }).notNull(),

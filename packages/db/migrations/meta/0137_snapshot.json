@@ -1,6 +1,6 @@
 {
-  "id": "d2fdc0f1-9270-4ad3-bb20-9665a1930a8c",
-  "prevId": "e6031538-bf9d-4ef7-a138-d88d885b5a06",
+  "id": "e1f208cb-dddd-4695-b983-fc1ea90a4d5e",
+  "prevId": "d2fdc0f1-9270-4ad3-bb20-9665a1930a8c",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -7272,6 +7272,59 @@
           "value": "\"radcore\".\"series_prefixes\".\"prefix\" ~ '^[A-Z0-9]{1,4}$'"
         }
       },
+      "isRLSEnabled": false
+    },
+    "radcore.settable_series": {
+      "name": "settable_series",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "series": {
+          "name": "series",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "prefix": {
+          "name": "prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "radcore.settings": {

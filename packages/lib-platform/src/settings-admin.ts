@@ -120,6 +120,6 @@ export async function changeSeriesNext(ctx: Ctx, catalogue: readonly Series[], i
   if (input.next <= last + 1) {
     throw new AppError('behind_last_number', `The next number is already ${formatNumber(s, s.prefix, ALL_YEARS, last + 1)}: it can only move forward`);
   }
-  await setSeriesNext(ctx.tx, { series: s.key, prefix: s.prefix, next: input.next, reason: input.reason });
+  await setSeriesNext(ctx.tx, { series: s.key, next: input.next, reason: input.reason });
   return { next: formatNumber(s, s.prefix, ALL_YEARS, input.next) };
 }

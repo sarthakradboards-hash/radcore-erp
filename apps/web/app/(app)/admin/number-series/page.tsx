@@ -23,7 +23,8 @@ import type { Series } from '../settings/types.ts';
 const shape = setSeriesPrefix.input.shape;
 // Capitals are what a prefix is, so typing lower case reads as the capitals; the server's rule still decides.
 const schema = z.object({ prefix: z.string().trim().toUpperCase().pipe(shape.prefix), from: shape.from, reason: shape.reason });
-const SERIES_MESSAGES = { ...MESSAGES, series_in_use: t('admin.series.err.in_use') };
+const SERIES_MESSAGES = { ...MESSAGES, series_in_use: t('admin.series.err.in_use'),
+  series_not_yearly: t('admin.series.err.not_yearly') };
 const nextSchema = z.object({ next: z.string().trim().regex(/^[0-9]+$/, t('admin.series.next.digits')).transform(Number)
   .pipe(setSeriesNext.input.shape.next), reason: shape.reason });
 const NEXT_MESSAGES = { ...MESSAGES, behind_last_number: t('admin.series.err.behind') };

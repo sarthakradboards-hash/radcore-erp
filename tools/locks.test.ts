@@ -17,7 +17,7 @@ it('locks.ts makes exactly its pinned statements, every value bound', () => {
     'sql`with turn as (select pg_advisory_xact_lock(hashtextextended(${o.turn}, 0))) insert into radcore.number_counters (series, financial_year, prefix) '
       + 'select ${o.series}, ${o.financialYear}, ${o.prefix} from turn on conflict (series, financial_year) do update set last = radcore.number_counters.last '
       + 'returning last, prefix`',
-    'sql`select radcore.set_series_next(${o.series}, ${o.prefix}, ${o.next}::integer, ${o.reason})`',
+    'sql`select radcore.set_series_next(${o.series}, ${o.next}::integer, ${o.reason})`',
     'sql`select radcore.set_period_lock(${through}::date)`',
     'sql`select radcore.set_filed_lock(${ret}, ${through}::date)`',
   ]);

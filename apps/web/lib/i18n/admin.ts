@@ -274,4 +274,5 @@ export const admin = {
   'admin.series.next.done': '{name} will number {next} next',
   'admin.series.err.behind': 'That’s not past the next number. It can only move forward.',
   'admin.series.err.in_use': 'This year has already drawn a number, so its prefix can’t change now. Change it from next year.',
+  'admin.series.err.not_yearly': 'This series never resets, so its prefix stays as it is.',
 } as const;
