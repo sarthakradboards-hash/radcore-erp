@@ -9,15 +9,15 @@
 // Lock order (§12): period → its POs → its receipts → the return → its bills → stock → the JV, SR and DBN turns → numbers.
 import { after, purchaseOrderLines, purchasingTx, supplierReturnLines, supplierReturns } from '@radcore/db/purchasing';
 import { creditApplicationsOf, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
-import { dec, roundMoney, type Money, type Quantity } from '@radcore/lib-common';
+import { dec, roundMoney, type In, type Money, type Out, type Quantity } from '@radcore/lib-common';
 import {
-  AppError, decodeCursor, defineSeries, encodeCursor, holdSeries, listScope, momentKey, nextNumber, principalId, type Ctx,
+  AppError, cursorOf, DATED_PAGE_KEY, defineSeries, holdSeries, insertOne, listScope, nextNumber, pageRows, principalId, rowOf, today, wrongStatus,
+  type Ctx,
 } from '@radcore/lib-platform';
 import {
   batchOwners, checkPlace, checkQuantity, holdStock, itemFlags, itemLabels, placeNames, postStock, reverseStock, serialKey, type StockOut,
 } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import { z } from 'zod';
 import type {
   cancelSupplierReturn, createSupplierReturn, deleteSupplierReturn, getSupplierReturn, listSupplierReturns, postSupplierReturn,
   updateSupplierReturn,
@@ -27,11 +27,9 @@ import {
 } from './debit-notes.ts';
 import { lockOrdersFor, receiptSources, receivedOf, returnedOf, settleOrders } from './received.ts';
 import { receiptLinesFor } from './receipt-lines.ts';
-import { at, signed, sumOf, today } from './shared.ts';
+import { at, labelOf, pageKey, signed, sumOf } from './shared.ts';
 import { buyingFrom, supplierNames } from './suppliers.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Row = typeof supplierReturns.$inferSelect;
 type Draft = Omit<In<typeof createSupplierReturn>, 'supplierId'> & { supplierId: string };
 type LineIn = Draft['lines'][number];
@@ -41,16 +39,13 @@ type ReceiptLine = Awaited<ReturnType<typeof receiptLinesFor>>[number];
 /** The returns series (ADR-008 §3): SR/YY-YY/NNNNN, drawn as it posts. */
 export const RETURN_SERIES = defineSeries('purchasing.return', 'SR', { digits: 5, label: 'Supplier returns' });
 
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
 const SOURCE = 'supplier_returns';
 const refuse = (code: string, message: string, path: (string | number)[]) => new AppError(code, message, [{ path, code, message }]);
-const wrongStatus = (status: string, what: string) => new AppError('wrong_status', `This return is ${status}, so it can’t be ${what}`);
 
 /** The return within the principal's scope for `key`, by its maker (ADR-008 §13), else not_found; locked to change it. */
 async function returnOf(ctx: Ctx, id: string, key: string, forUpdate = false): Promise<Row> {
-  const q = purchasingTx(ctx).select().from(supplierReturns).where(eq(supplierReturns.id, id)).limit(1);
-  const [row] = forUpdate ? await q.for('update') : await q;
-  if (row === undefined) throw new AppError('not_found', 'There is no such supplier return');
+  const row = await rowOf(purchasingTx(ctx).select().from(supplierReturns).where(eq(supplierReturns.id, id)).limit(1), forUpdate,
+    'There is no such supplier return');
   ctx.see(key, { owner: row.createdBy });
   return row;
 }
@@ -127,9 +122,8 @@ const header = (d: Draft) => ({ businessDate: d.businessDate, locationId: d.loca
 /** POST /purchasing/returns (supplier_returns:write): a new draft. */
 export async function addReturn(ctx: Ctx, input: In<typeof createSupplierReturn>): Promise<Out<typeof createSupplierReturn>> {
   const receipt = await checkDraft(ctx, input, { posting: false });
-  const [row] = await purchasingTx(ctx).insert(supplierReturns).values({ partyId: input.supplierId, ...header(input) })
-    .returning({ id: supplierReturns.id });
-  if (row === undefined) throw new Error('the supplier return was not stored');
+  const row = await insertOne(purchasingTx(ctx).insert(supplierReturns).values({ partyId: input.supplierId, ...header(input) })
+    .returning({ id: supplierReturns.id }));
   await writeLines(ctx, row.id, input, receipt);
   return { id: row.id };
 }
@@ -137,7 +131,7 @@ export async function addReturn(ctx: Ctx, input: In<typeof createSupplierReturn>
 /** PUT /purchasing/returns/:id (supplier_returns:write): a draft rewritten whole. */
 export async function changeReturn(ctx: Ctx, { id, ...input }: In<typeof updateSupplierReturn>): Promise<Out<typeof updateSupplierReturn>> {
   const r = await returnOf(ctx, id, 'supplier_returns:write', true);
-  if (r.status !== 'draft') throw wrongStatus(r.status, 'changed');
+  if (r.status !== 'draft') throw wrongStatus('return', r.status, 'changed');
   const d = { ...input, supplierId: r.partyId };
   const receipt = await checkDraft(ctx, d, { except: id, posting: false });
   const tx = purchasingTx(ctx);
@@ -150,7 +144,7 @@ export async function changeReturn(ctx: Ctx, { id, ...input }: In<typeof updateS
 /** DELETE /purchasing/returns/:id (supplier_returns:write): a draft thrown away. */
 export async function dropReturn(ctx: Ctx, { id }: In<typeof deleteSupplierReturn>): Promise<Out<typeof deleteSupplierReturn>> {
   const r = await returnOf(ctx, id, 'supplier_returns:write', true);
-  if (r.status !== 'draft') throw wrongStatus(r.status, 'deleted: cancel it instead');
+  if (r.status !== 'draft') throw wrongStatus('return', r.status, 'deleted: cancel it instead');
   await purchasingTx(ctx).delete(supplierReturns).where(eq(supplierReturns.id, id));
   return {};
 }
@@ -165,13 +159,13 @@ const lockOrders = async (ctx: Ctx, lines: readonly Line[]) => {
 export async function postReturn(ctx: Ctx, { id }: In<typeof postSupplierReturn>): Promise<Out<typeof postSupplierReturn>> {
   // §12: the period first, so read the draft unlocked to learn its date and sources, then lock its POs, its receipts, itself.
   const seen = await returnOf(ctx, id, 'supplier_returns:write');
-  if (seen.status !== 'draft') throw wrongStatus(seen.status, 'posted');
+  if (seen.status !== 'draft') throw wrongStatus('return', seen.status, 'posted');
   await holdPeriod(ctx, seen.businessDate);
   const first = await linesOf(ctx, id);
   const { orders } = await lockOrders(ctx, first);
   await receiptLinesFor(ctx, first.map((l) => l.receiptLineId), { forUpdate: true });
   const r = await returnOf(ctx, id, 'supplier_returns:write', true);
-  if (r.status !== 'draft') throw wrongStatus(r.status, 'posted');
+  if (r.status !== 'draft') throw wrongStatus('return', r.status, 'posted');
   const lines = await linesOf(ctx, id);
   const draft = { ...r, supplierId: r.partyId, lines: asDraftLines(lines) };
   const receipt = await checkDraft(ctx, draft, { except: id, posting: true });
@@ -203,7 +197,7 @@ export async function postReturn(ctx: Ctx, { id }: In<typeof postSupplierReturn>
   // bill's price difference on goods no longer on hand does (ADR-006 §4).
   const rateOf = (l: Line) => receipt.get(l.receiptLineId)?.rate ?? '0';
   const accrued = lines.map((_, i) => splits[i]?.unbilledValue ?? ('0.00' as Money));
-  const value = roundMoney(accrued.reduce((s, v) => s.plus(dec(v)), dec('0')));
+  const value = roundMoney(sumOf(accrued));
   const docs: JournalLine[] = [
     ...signed({ system: 'grni' }, dec(value)),
     ...(dn === null ? [] : [...signed({ system: 'creditors' }, dec(dn.total), { partyId: r.partyId }),
@@ -243,7 +237,7 @@ export async function cancelReturnNow(ctx: Ctx, { id, businessDate, reason }: In
   // checked and settled whatever the canceller may read (auditor-2 on #379).
   const { sources, orders } = await lockOrders(ctx, first);
   const r = await returnOf(ctx, id, 'supplier_returns:write', true);
-  if (r.status !== 'posted') throw wrongStatus(r.status, 'cancelled');
+  if (r.status !== 'posted') throw wrongStatus('return', r.status, 'cancelled');
   await lockDebitedBills(ctx, id);
   if (businessDate > today()) throw refuse('date_in_future', 'A cancellation can’t be dated after today', ['businessDate']);
   if (businessDate < r.businessDate) throw refuse('date_before_source', `The return is dated ${r.businessDate}`, ['businessDate']);
@@ -285,7 +279,7 @@ async function named(ctx: Ctx, rows: readonly HeaderRow[]) {
 
 /** GET /purchasing/returns (purchasing:read): newest first, a page at a time, the principal's own at `own` scope. */
 export async function listReturnsPage(ctx: Ctx, input: In<typeof listSupplierReturns>): Promise<Out<typeof listSupplierReturns>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(DATED_PAGE_KEY, input.after);
   const f = input.filter;
   const rows = await purchasingTx(ctx).select({ id: supplierReturns.id, number: supplierReturns.number, partyId: supplierReturns.partyId,
     businessDate: supplierReturns.businessDate, status: supplierReturns.status, locationId: supplierReturns.locationId,
@@ -296,10 +290,8 @@ export async function listReturnsPage(ctx: Ctx, input: In<typeof listSupplierRet
       listScope(ctx, 'purchasing:read', supplierReturns.createdBy),
       after([supplierReturns.businessDate, supplierReturns.createdAt, supplierReturns.id], key && [key.date, key.at, key.id], 'desc'),
     )).orderBy(desc(supplierReturns.businessDate), desc(supplierReturns.createdAt), desc(supplierReturns.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
-  return { items: await named(ctx, page), next: rows.length > input.limit && last !== undefined
-    ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null };
+  const { page, next } = pageRows(rows, input.limit, pageKey);
+  return { items: await named(ctx, page), next };
 }
 
 type BilledOut = Out<typeof getSupplierReturn>['lines'][number]['billed'][number];
@@ -340,8 +332,7 @@ export async function getReturnById(ctx: Ctx, { id }: In<typeof getSupplierRetur
     const worked = draft?.splits?.find((s) => s.lineId === l.id);
     const unbilledQty = l.unbilledQty ?? worked?.unbilledQty.toFixed(3) ?? l.qty;
     return { id: l.id, lineNo: l.lineNo, receiptLineId: l.receiptLineId, receiptId: src?.receiptId ?? null, receiptNumber: src?.receiptNumber ?? null,
-      orderLineId: src?.orderLineId ?? null, itemId: l.itemId, sku: labels.get(l.itemId)?.sku ?? '', name: labels.get(l.itemId)?.name ?? '',
-      unit: labels.get(l.itemId)?.unit ?? '', qty: l.qty,
+      orderLineId: src?.orderLineId ?? null, itemId: l.itemId, ...labelOf(labels.get(l.itemId)), qty: l.qty,
       batches: p.batches.map((b) => ({ batchId: b.batchId, batchNo: numbers.get(b.batchId)?.batchNo ?? '', qty: b.qty })), serials: p.serials,
       rate, unbilledQty, unbilledValue: (l.unbilledValue ?? worked?.unbilledValue ?? roundMoney(dec(unbilledQty).times(dec(rate)))) as Money,
       billed: billedOf(l.id) };
@@ -356,6 +347,6 @@ export async function getReturnById(ctx: Ctx, { id }: In<typeof getSupplierRetur
   const applications = (await creditApplicationsOf(ctx, SOURCE, id)).map((a) => ({ id: a.id, documentId: a.documentId,
     documentNumber: billNumbers.get(a.documentId) ?? null, amount: a.amount, businessDate: a.businessDate, reversed: a.reversed }));
   return { ...(shown as NonNullable<typeof shown>), reason: r.reason, notes: r.notes, lines: out,
-    unbilledValue: (r.unbilledValue ?? roundMoney(out.reduce((s, l) => s.plus(dec(l.unbilledValue)), dec('0')))) as Money,
+    unbilledValue: (r.unbilledValue ?? roundMoney(sumOf(out.map((l) => l.unbilledValue)))) as Money,
     debitNote, amountsNote: draft?.note ?? null, applications, cancelReason: r.cancelReason };
 }

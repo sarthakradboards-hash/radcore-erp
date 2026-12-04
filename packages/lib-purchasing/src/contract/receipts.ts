@@ -5,11 +5,11 @@
 // GRN/YY-YY/NNNNN, with Dr Stock in Hand, Cr Goods Received Not Billed. Rejects never enter the selling average
 // (RC-205). A posted receipt is cancelled by its mirror, only while nothing on it has been billed, returned or moved on.
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
-import { dateString, defineContract, idString, listInput, listOf, moneyString, quantityString, reason, unitPriceString } from '@radcore/lib-common';
+import {
+  dateString, defineContract, idString, listInput, listOf, moneyString, quantityString, READ_TX, reason, unitPriceString, WRITE_TX,
+} from '@radcore/lib-common';
 import { z } from 'zod';
 
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 const status = z.enum(['draft', 'posted', 'cancelled']);
 const lines = <T extends z.ZodType>(line: T) => z.array(line).min(1, 'Add at least one line').max(200, 'At most 200 lines');
 
@@ -77,30 +77,30 @@ const POST_ERRORS = [...ARRIVAL_ERRORS, 'qc_mismatch', 'reject_reason_required',
 
 /** Goods receipts, newest first, a page at a time; the principal's own where that's their scope. */
 export const listGoodsReceipts = defineContract({
-  method: 'GET', path: '/purchasing/receipts', auth: 'session', perm: 'purchasing:read', tx: read,
+  method: 'GET', path: '/purchasing/receipts', auth: 'session', perm: 'purchasing:read', tx: READ_TX,
   input: listInput(z.object({ status: status.optional(), supplierId: idString().optional(), orderId: idString().optional() })),
   output: listOf(header),
 });
 /** One receipt with its lines, their QC and their values. */
 export const getGoodsReceipt = defineContract({
-  method: 'GET', path: '/purchasing/receipts/:id', auth: 'session', perm: 'purchasing:read', tx: read,
+  method: 'GET', path: '/purchasing/receipts/:id', auth: 'session', perm: 'purchasing:read', tx: READ_TX,
   input: z.object({ id: idString() }), output: receipt,
 });
 /** Records what arrived against a placed PO, as a draft: nothing is in stock yet. Each line is at most what's left of
  * its PO line, counting every receipt of it posted or in draft (`over_ordered`: extra goods need a PO line of their
  * own, with no tolerance). */
 export const createGoodsReceipt = defineContract({
-  method: 'POST', path: '/purchasing/receipts', auth: 'session', perm: 'inward:write', tx: write,
+  method: 'POST', path: '/purchasing/receipts', auth: 'session', perm: 'inward:write', tx: WRITE_TX,
   input: arrivalIn, output: z.object({ id: idString() }), errors: [...ARRIVAL_ERRORS],
 });
 /** A draft's arrival rewritten whole. */
 export const updateGoodsReceipt = defineContract({
-  method: 'PUT', path: '/purchasing/receipts/:id', auth: 'session', perm: 'inward:write', tx: write,
+  method: 'PUT', path: '/purchasing/receipts/:id', auth: 'session', perm: 'inward:write', tx: WRITE_TX,
   input: arrivalIn.omit({ orderId: true }).extend({ id: idString() }), output: z.object({}), errors: [...ARRIVAL_ERRORS],
 });
 /** A draft thrown away: it never had a number. */
 export const deleteGoodsReceipt = defineContract({
-  method: 'DELETE', path: '/purchasing/receipts/:id', auth: 'session', perm: 'inward:write', tx: write,
+  method: 'DELETE', path: '/purchasing/receipts/:id', auth: 'session', perm: 'inward:write', tx: WRITE_TX,
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
 /**
@@ -111,14 +111,14 @@ export const deleteGoodsReceipt = defineContract({
  * can come in again. Every line of the draft is inspected in the one save (`qc_mismatch` for a line left out).
  */
 export const postGoodsReceipt = defineContract({
-  method: 'POST', path: '/purchasing/receipts/:id/post', auth: 'session', perm: 'inward:qc', tx: write,
+  method: 'POST', path: '/purchasing/receipts/:id/post', auth: 'session', perm: 'inward:qc', tx: WRITE_TX,
   input: z.object({ id: idString(), lines: lines(qcLineIn) }),
   output: z.object({ number: z.string() }), errors: [...POST_ERRORS],
 });
 /** Cancels a posted receipt by its mirror, at the same values, dated the cancellation's day: only while nothing on it
  * has been billed, returned or moved on (`receipt_in_use`). Its PO lines' received quantities fall back with it. */
 export const cancelGoodsReceipt = defineContract({
-  method: 'POST', path: '/purchasing/receipts/:id/cancel', auth: 'session', perm: 'inward:qc', tx: write,
+  method: 'POST', path: '/purchasing/receipts/:id/cancel', auth: 'session', perm: 'inward:qc', tx: WRITE_TX,
   input: z.object({ id: idString(), businessDate: dateString(), reason: reason() }), output: z.object({}),
   errors: ['wrong_status', 'date_in_future', 'date_before_source', 'year_not_open', 'period_locked', 'month_filed', 'receipt_in_use', 'account_inactive',
     'not_enough_stock'],

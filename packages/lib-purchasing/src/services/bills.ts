@@ -6,16 +6,19 @@
 import { after, purchaseBillLines, purchaseBills, purchasingTx } from '@radcore/db/purchasing';
 import { vDocumentPaid } from '@radcore/db/views';
 import { getPartyById, paidOf } from '@radcore/lib-accounts';
-import { dec, roundMoney, type Money } from '@radcore/lib-common';
-import { AppError, awaitingApproval, decodeCursor, encodeCursor, listScope, withdrawPending, type Ctx } from '@radcore/lib-platform';
+import { dec, roundMoney, type In, type Money, type Out } from '@radcore/lib-common';
+import {
+  awaitingApproval, cursorOf, DATED_PAGE_KEY, insertOne, listScope, pageRows, withdrawPending, wrongStatus, type Ctx,
+} from '@radcore/lib-platform';
 import { itemLabels, jobWorkLinesFor } from '@radcore/lib-stock';
-import { and, asc, desc, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
 import type { createPurchaseBill, deletePurchaseBill, getPurchaseBill, listPurchaseBills, updatePurchaseBill } from '../contract.ts';
 import {
-  amountsOf, BILL_TOLERANCE, billOf, checkDraft, holdJobWork, holdOrders, jobWorkLineIdsOf, overPoRate, PAGE_KEY, poLineIdsOf, poLinesOf, wrongStatus,
-  type BillIn, type BillOut, type In, type LineAmounts, type LineIn, type Out, type Status,
+  amountsOf, BILL_TOLERANCE, billOf, chargesPast, checkDraft, holdJobWork, holdOrders, jobWorkLineIdsOf, linesOf, overPoRate, pastTolerance,
+  poLineIdsOf, poLinesOf, type BillIn, type BillOut, type LineAmounts, type LineIn, type Status,
 } from './bill-checks.ts';
 import { billApproval } from './bill-post.ts';
+import { labelOf, pageKey, sumOf, taxOrNote } from './shared.ts';
 import { supplierNames } from './suppliers.ts';
 
 /** Writes a draft's lines afresh, numbered from 1 in the order sent; a goods line takes its PO line's item, a job
@@ -46,8 +49,7 @@ export async function addBill(ctx: Ctx, input: In<typeof createPurchaseBill>): P
   await holdOrders(ctx, poLineIdsOf(input.lines));
   await holdJobWork(ctx, jobWorkLineIdsOf(input.lines));
   const checked = await checkDraft(ctx, input);
-  const [row] = await purchasingTx(ctx).insert(purchaseBills).values(header(input)).returning({ id: purchaseBills.id });
-  if (row === undefined) throw new Error('the purchase bill was not stored');
+  const row = await insertOne(purchasingTx(ctx).insert(purchaseBills).values(header(input)).returning({ id: purchaseBills.id }));
   await writeLines(ctx, row.id, input.lines, checked);
   return { id: row.id };
 }
@@ -56,13 +58,13 @@ export async function addBill(ctx: Ctx, input: In<typeof createPurchaseBill>): P
 export async function changeBill(ctx: Ctx, { id, ...input }: In<typeof updatePurchaseBill>): Promise<Out<typeof updatePurchaseBill>> {
   // §12: the draft read unlocked to learn the POs it names now, then those and the new ones locked, then the bill.
   const seen = await billOf(ctx, id, 'bills:write');
-  if (seen.status !== 'draft') throw wrongStatus(seen.status, 'changed');
+  if (seen.status !== 'draft') throw wrongStatus('bill', seen.status, 'changed');
   const named = await purchasingTx(ctx).select({ id: purchaseBillLines.poLineId, jobWork: purchaseBillLines.jobWorkReceiptLineId })
     .from(purchaseBillLines).where(eq(purchaseBillLines.billId, id));
   await holdOrders(ctx, [...named.flatMap((l) => (l.id === null ? [] : [l.id])), ...poLineIdsOf(input.lines)]);
   await holdJobWork(ctx, [...named.flatMap((l) => (l.jobWork === null ? [] : [l.jobWork])), ...jobWorkLineIdsOf(input.lines)]);
   const b = await billOf(ctx, id, 'bills:write', true);
-  if (b.status !== 'draft') throw wrongStatus(b.status, 'changed');
+  if (b.status !== 'draft') throw wrongStatus('bill', b.status, 'changed');
   const checked = await checkDraft(ctx, input);
   await purchasingTx(ctx).update(purchaseBills).set(header(input)).where(eq(purchaseBills.id, id));
   await writeLines(ctx, id, input.lines, checked);
@@ -72,7 +74,7 @@ export async function changeBill(ctx: Ctx, { id, ...input }: In<typeof updatePur
 /** DELETE /purchasing/bills/:id (bills:write): a draft thrown away. */
 export async function dropBill(ctx: Ctx, { id }: In<typeof deletePurchaseBill>): Promise<Out<typeof deletePurchaseBill>> {
   const b = await billOf(ctx, id, 'bills:write', true);
-  if (b.status !== 'draft') throw wrongStatus(b.status, 'deleted: cancel it instead');
+  if (b.status !== 'draft') throw wrongStatus('bill', b.status, 'deleted: cancel it instead');
   // A pending request goes with it, superseded, as a purchase order's does (the architect on RAD-114).
   await withdrawPending(ctx, billApproval, id);
   await purchasingTx(ctx).delete(purchaseBills).where(eq(purchaseBills.id, id));
@@ -85,7 +87,7 @@ const openOf = (status: string, total: string | null, paid: string | null): Mone
 
 /** GET /purchasing/bills (purchasing:read): newest first, a page at a time, the principal's own where that's their scope. */
 export async function listBillsPage(ctx: Ctx, input: In<typeof listPurchaseBills>): Promise<Out<typeof listPurchaseBills>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(DATED_PAGE_KEY, input.after);
   const rows = await purchasingTx(ctx).select({ id: purchaseBills.id, number: purchaseBills.number, partyId: purchaseBills.partyId,
     businessDate: purchaseBills.businessDate, status: purchaseBills.status, supplierInvoiceNumber: purchaseBills.supplierInvoiceNumber,
     supplierInvoiceDate: purchaseBills.supplierInvoiceDate, total: purchaseBills.total, owed: purchaseBills.owed, createdAt: purchaseBills.createdAt,
@@ -102,16 +104,15 @@ export async function listBillsPage(ctx: Ctx, input: In<typeof listPurchaseBills
       listScope(ctx, 'purchasing:read', purchaseBills.createdBy),
       after([purchaseBills.businessDate, purchaseBills.createdAt, purchaseBills.id], key && [key.date, key.at, key.id], 'desc'),
     )).orderBy(desc(purchaseBills.businessDate), desc(purchaseBills.createdAt), desc(purchaseBills.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+  const { page, next } = pageRows(rows, input.limit, pageKey);
   const names = await supplierNames(ctx, page.map((r) => r.partyId));
   const waiting = await awaitingApproval(ctx, billApproval, page.map((r) => r.id));
-  const last = page.at(-1);
   return {
     items: page.map((r) => ({ id: r.id, number: r.number, supplierId: r.partyId, supplierName: names.get(r.partyId) ?? '',
       businessDate: r.businessDate, status: r.status as Status, supplierInvoiceNumber: r.supplierInvoiceNumber,
       supplierInvoiceDate: r.supplierInvoiceDate, total: r.total as Money | null,
       awaitingApproval: waiting.has(r.id), open: openOf(r.status, r.owed, r.paid) })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null,
+    next,
   };
 }
 
@@ -119,7 +120,7 @@ export async function listBillsPage(ctx: Ctx, input: In<typeof listPurchaseBills
  * amounts, worked out now while a draft, as stored once posted. */
 export async function getBillById(ctx: Ctx, { id }: In<typeof getPurchaseBill>): Promise<BillOut> {
   const b = await billOf(ctx, id, 'purchasing:read');
-  const lines = await purchasingTx(ctx).select().from(purchaseBillLines).where(eq(purchaseBillLines.billId, id)).orderBy(asc(purchaseBillLines.lineNo));
+  const lines = await linesOf(ctx, id);
   const supplier = await getPartyById(ctx, { id: b.partyId });
   const po = await poLinesOf(ctx, lines.flatMap((l) => (l.poLineId === null ? [] : [l.poLineId])));
   const labels = await itemLabels(ctx, lines.flatMap((l) => (l.itemId === null ? [] : [l.itemId])));
@@ -130,14 +131,10 @@ export async function getBillById(ctx: Ctx, { id }: In<typeof getPurchaseBill>):
   let amounts: BillOut['amounts'];
   let lineAmounts: LineAmounts[];
   if (b.status === 'draft') {
-    const worked = await amountsOf(ctx, supplier, b.supplierInvoiceDate, lines).catch((e: unknown) => {
-      if (e instanceof AppError && (e.code === 'company_profile_incomplete' || e.code === 'no_gst_rate')) return e;
-      throw e;
-    });
-    if (worked instanceof AppError) {
+    const worked = await taxOrNote(amountsOf(ctx, supplier, b.supplierInvoiceDate, lines));
+    if ('note' in worked) {
       const taxable = lines.map((l) => (l.kind !== 'charge' ? roundMoney(dec(l.qty ?? '0').times(dec(l.rate ?? '0'))) : roundMoney(l.amount ?? '0')));
-      amounts = { placeOfSupply: null, taxable: roundMoney(taxable.reduce((s, t) => s.plus(dec(t)), dec('0'))), ...none, roundOff: null, total: null,
-        note: worked.code === 'company_profile_incomplete' ? 'Set the company’s state to work out the GST' : worked.message, reverseCharge: null };
+      amounts = { placeOfSupply: null, taxable: roundMoney(sumOf(taxable)), ...none, roundOff: null, total: null, note: worked.note, reverseCharge: null };
       lineAmounts = taxable.map((t) => ({ gstRate: null, gstRateSource: null, taxable: t, ...none, lineTotal: null, reverseCharge: null }));
     } else {
       const t = worked.totals;
@@ -160,11 +157,7 @@ export async function getBillById(ctx: Ctx, { id }: In<typeof getPurchaseBill>):
     amounts = { ...amounts, reverseCharge: { cgst: sum('cgst'), sgst: sum('sgst'), igst: sum('igst') } };
   }
   // The charges as a share of the goods' taxable value: past the tolerance, the bill needs approval (ADR-008 §7).
-  const goodsValue = lines.reduce((s, l, i) => (l.kind !== 'charge' ? s.plus(dec(lineAmounts[i]?.taxable ?? '0')) : s), dec('0'));
-  const charges = lines.reduce((s, l, i) => (l.kind === 'charge' ? s.plus(dec(lineAmounts[i]?.taxable ?? '0')) : s), dec('0'));
-  // A bill of charges only has no goods to share them (RAD-152), so it's never past this.
-  const chargesOverTolerance = !lines.every((l) => l.kind === 'charge') && !charges.isZero()
-    && (goodsValue.isZero() || charges.times(100).div(goodsValue).gt(tolerance));
+  const chargesOverTolerance = chargesPast(lines, (i) => lineAmounts[i]?.taxable ?? '0', tolerance);
   const empty = { gstRate: null, gstRateSource: null, taxable: '0.00', ...none, lineTotal: null, reverseCharge: null };
   return {
     id: b.id, number: b.number, supplierId: b.partyId, supplierName: supplier.name, businessDate: b.businessDate, status: b.status as Status,
@@ -184,15 +177,14 @@ export async function getBillById(ctx: Ctx, { id }: In<typeof getPurchaseBill>):
         const r = made.get(l.jobWorkReceiptLineId ?? '');
         const over = r === undefined ? null : overPoRate(l.rate ?? '0', r.chargeRate ?? '0');
         return { kind: 'job_work' as const, id: l.id, lineNo: l.lineNo, jobWorkReceiptLineId: l.jobWorkReceiptLineId ?? '', itemId: l.itemId ?? '',
-          sku: item?.sku ?? '', name: item?.name ?? '', unit: item?.unit ?? '', qty: l.qty ?? '0', rate: l.rate ?? '0', hsn: l.hsn ?? '',
-          chargeRate: r?.chargeRate ?? null, receiptNumber: r?.receiptNumber ?? null, overChargeRate: over,
-          overTolerance: r === undefined ? null : over === null || dec(over).gt(tolerance), amounts: a };
+          ...labelOf(item), qty: l.qty ?? '0', rate: l.rate ?? '0', hsn: l.hsn ?? '', chargeRate: r?.chargeRate ?? null,
+          receiptNumber: r?.receiptNumber ?? null, overChargeRate: over, overTolerance: r === undefined ? null : pastTolerance(over, tolerance), amounts: a };
       }
       const p = po.get(l.poLineId ?? '');
       const over = overPoRate(l.rate ?? '0', p?.rate ?? '0');
       return { kind: 'goods' as const, id: l.id, lineNo: l.lineNo, poLineId: l.poLineId ?? '', receiptLineId: l.receiptLineId, itemId: l.itemId ?? '',
-        sku: item?.sku ?? '', name: item?.name ?? '', unit: item?.unit ?? '', qty: l.qty ?? '0', rate: l.rate ?? '0', poRate: p?.rate ?? '0',
-        poNumber: p?.orderNumber ?? '', overPoRate: over, overTolerance: over === null || dec(over).gt(tolerance), amounts: a };
+        ...labelOf(item), qty: l.qty ?? '0', rate: l.rate ?? '0', poRate: p?.rate ?? '0', poNumber: p?.orderNumber ?? '', overPoRate: over,
+        overTolerance: pastTolerance(over, tolerance), amounts: a };
     }),
   };
 }

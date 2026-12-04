@@ -3,19 +3,16 @@
 // the tax worked out from the bill's own lines at the supplier's invoice date (RC-056).
 import { purchaseBillLines, purchaseBills, purchaseOrderLines, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
 import { categoryPairs, defaultTdsSection, getCompanyProfile } from '@radcore/lib-accounts';
-import { dec, percentString, roundMoney, type Money } from '@radcore/lib-common';
+import { dec, percentString, roundMoney, type Decimal, type In, type Money, type Out } from '@radcore/lib-common';
 import { gstRateFor, isReverseCharge, lineTax, placeOfSupply, rcmRulesOn, totalsOf, type LineTax, type RcmParty } from '@radcore/lib-gst';
-import { AppError, defineSeries, defineSetting, listScope, momentKey, readyFile, type Ctx } from '@radcore/lib-platform';
+import { AppError, defineSeries, defineSetting, listScope, readyFile, rowOf, today, type Ctx } from '@radcore/lib-platform';
 import { checkQuantity, itemLabels, jobWorkLinesFor } from '@radcore/lib-stock';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { z } from 'zod';
 import type { createPurchaseBill, getPurchaseBill } from '../contract.ts';
 import { receiptLinesFor } from './receipt-lines.ts';
-import { at, today } from './shared.ts';
+import { at } from './shared.ts';
 import { buyingFrom, servicesOnly } from './suppliers.ts';
 
-export type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-export type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 export type Status = 'draft' | 'posted' | 'cancelled';
 export type BillIn = In<typeof createPurchaseBill>;
 export type LineIn = BillIn['lines'][number];
@@ -35,22 +32,21 @@ export const BILL_TOLERANCE = defineSetting<string>('purchasing.bill_tolerance_p
   input: { kind: 'percent' },
 });
 
-// Newest first: by date, then the moment each was entered, then id (as purchase orders page).
-export const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
-const notFound = () => new AppError('not_found', 'There is no such purchase bill');
 const refuse = (code: string, message: string, path: (string | number)[]) => new AppError(code, message, [{ path, code, message }]);
-export const wrongStatus = (status: string, what: string) => new AppError('wrong_status', `This bill is ${status}, so it can’t be ${what}`);
 
 /** The bill within the principal's scope for `key`, by its maker (ADR-008 §13), else not_found; locked when it's to change. */
 export async function billOf(ctx: Ctx, id: string, key: string, forUpdate = false): Promise<Row> {
-  const q = purchasingTx(ctx).select().from(purchaseBills).where(eq(purchaseBills.id, id)).limit(1);
-  const [row] = forUpdate ? await q.for('update') : await q;
-  if (row === undefined) throw notFound();
+  const row = await rowOf(purchasingTx(ctx).select().from(purchaseBills).where(eq(purchaseBills.id, id)).limit(1), forUpdate,
+    'There is no such purchase bill');
   ctx.see(key, { owner: row.createdBy });
   return row;
 }
 
-export type PoLine = { id: string; orderId: string; orderNumber: string | null; status: string; partyId: string; itemId: string; rate: string;
+/** A bill's lines, in order. */
+export const linesOf = (ctx: Ctx, id: string) => purchasingTx(ctx).select().from(purchaseBillLines).where(eq(purchaseBillLines.billId, id))
+  .orderBy(asc(purchaseBillLines.lineNo));
+
+type PoLine = { id: string; orderId: string; orderNumber: string | null; status: string; partyId: string; itemId: string; rate: string;
   owner: string };
 /** The PO lines these goods lines name, by id: only those whose PO the principal may read (purchasing:read, by its
  * maker, ADR-008 §13); one outside that scope is left out, as if there were none. */
@@ -166,6 +162,7 @@ export async function holdOrders(ctx: Ctx, poLineIds: readonly string[]): Promis
 
 
 type Heads = { cgst: Money; sgst: Money; igst: Money };
+export const heads = (a: { cgst: string; sgst: string; igst: string }) => dec(a.cgst).plus(dec(a.sgst)).plus(dec(a.igst));
 type Taxed = LineTax & { gstRate: string; gstRateSource: string; reverseCharge: Heads | null };
 /** The bill's tax from its own lines (RC-056): each at the rate in force on the supplier's invoice date for its item's HSN,
  * or its charge's HSN or SAC; the supplier sells, we buy, so the place of supply is ours (§7, as a PO's). A charge under
@@ -200,8 +197,7 @@ export async function amountsOf(ctx: Ctx, supplier: RcmParty & { stateCode: stri
 export function checkStated(a: Awaited<ReturnType<typeof amountsOf>>, stated: string): void {
   const off = (more: Money | '0') => dec(a.totals.total).plus(dec(more)).minus(dec(stated)).abs().gte(1);
   if (!off('0')) return;
-  const ours = roundMoney(a.lines.reduce((s, l) => (l.reverseCharge === null ? s
-    : s.plus(dec(l.reverseCharge.cgst)).plus(dec(l.reverseCharge.sgst)).plus(dec(l.reverseCharge.igst))), dec('0')));
+  const ours = roundMoney(a.lines.reduce((s, l) => (l.reverseCharge === null ? s : s.plus(heads(l.reverseCharge))), dec('0')));
   if (!dec(ours).isZero() && !off(ours)) {
     throw refuse('rcm_bill_has_tax', 'The supplier’s bill charges GST on a reverse-charge service: that tax is ours to pay, so ask for a bill without it',
       ['statedTotal']);
@@ -215,6 +211,15 @@ export function overPoRate(rate: string, poRate: string): string | null {
   if (dec(rate).lte(dec(poRate))) return '0.00';
   if (dec(poRate).isZero()) return null;
   return dec(rate).minus(dec(poRate)).times(100).div(dec(poRate)).toFixed(2);
+}
+/** Whether a line `over` its PO's or its receipt's charge rate (overPoRate) is past the tolerance. */
+export const pastTolerance = (over: string | null, tolerance: Decimal) => over === null || dec(over).gt(tolerance);
+/** Whether the charges, as a share of the goods' taxable value, are past the tolerance (ADR-008 §7). A bill of charges
+ * only has no goods to share them (RAD-152), so it's never past it. */
+export function chargesPast(lines: readonly { kind: string }[], taxable: (i: number) => string, tolerance: Decimal): boolean {
+  const of = (charge: boolean) => lines.reduce((s, l, i) => ((l.kind === 'charge') === charge ? s.plus(dec(taxable(i))) : s), dec('0'));
+  const [goods, charges] = [of(false), of(true)];
+  return !lines.every((l) => l.kind === 'charge') && !charges.isZero() && (goods.isZero() || charges.times(100).div(goods).gt(tolerance));
 }
 
 /** The stored draft as its save sent it, for the draft's checks again. */

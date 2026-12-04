@@ -2,19 +2,17 @@
 export {
   addOrder, cancelOrder, changeOrder, closeOrder, dropOrder, getOrderById, listOrdersPage, ORDER_SERIES, orderApproval, placeOrder,
 } from './services/orders.ts';
-export { listOrderLimits, ORDER_LIMIT_DEFAULT, orderLimitOf, setOrderLimit } from './services/order-limits.ts';
+export { listOrderLimits, setOrderLimit } from './services/order-limits.ts';
 export {
   addReceipt, cancelReceiptNow, changeReceipt, dropReceipt, getReceiptById, listReceiptsPage, postReceipt, RECEIPT_SERIES,
 } from './services/receipts.ts';
 export { receiptLinesFor } from './services/receipt-lines.ts';
 export { grniByReceiptLine, jwcbClearedByLine } from './services/grni.ts';
 export { purchaseOrderPrint } from './print/order.ts';
-export {
-  addReturn, cancelReturnNow, changeReturn, dropReturn, getReturnById, listReturnsPage, postReturn, RETURN_SERIES,
-} from './services/returns.ts';
+export { addReturn, cancelReturnNow, changeReturn, dropReturn, getReturnById, listReturnsPage, postReturn } from './services/returns.ts';
 export { supplierReturnPrint } from './print/return.ts';
 export { addBill, changeBill, dropBill, getBillById, listBillsPage } from './services/bills.ts';
-export { BILL_SERIES, BILL_TOLERANCE, overPoRate } from './services/bill-checks.ts';
+export { BILL_SERIES, overPoRate } from './services/bill-checks.ts';
 export { billApproval, cancelBillNow, postBillNow } from './services/bill-post.ts';
 
 // This library's settings and number series, for apps/api's catalogue (RAD-132, ADR-001 §8c).

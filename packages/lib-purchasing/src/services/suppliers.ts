@@ -3,7 +3,7 @@
 import { BUYS_FROM_KINDS, getPartyById } from '@radcore/lib-accounts';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 
-export type Supplier = { name: string; stateCode: string; gstin: string | null; pan: string | null; composition: boolean; overseas: boolean };
+type Supplier = { name: string; stateCode: string; gstin: string | null; pan: string | null; composition: boolean; overseas: boolean };
 
 /** An overseas supplier sells us services in rupees only, never goods (ADR-010 §4, RAD-153). */
 export const servicesOnly = (name: string) => new AppError('overseas_services_only', `${name} is an overseas supplier of services: it takes no goods`,

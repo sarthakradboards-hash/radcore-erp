@@ -72,10 +72,6 @@ export async function linesReceived(ctx: Ctx, orderLineIds: readonly string[]): 
   return new Set(rows.map((r) => r.id));
 }
 
-/** Each receipt line's quantity posted supplier returns sent back unbilled (RAD-140): what's left unbilled of it is what
- * came in, less what bills billed, less this. A line nothing went back on is 0. */
-export const unbilledReturnedOf = (ctx: Ctx, receiptLineIds: readonly string[]) => returnedOf(ctx, receiptLineIds, { drafts: false, unbilled: true });
-
 /** Each bill line's quantity posted supplier returns have debited (RAD-140), so a later return debits only what's left of
  * it. A line nothing was debited on is 0. */
 export async function debitedOf(ctx: Ctx, billLineIds: readonly string[]): Promise<Map<string, Decimal>> {
