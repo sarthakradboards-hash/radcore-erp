@@ -299,8 +299,8 @@ its own e2e, in one or two PRs. The workshop comes first, built to [ADR-011](arc
 | W10 (RAD-189) | slice | Service register and reports | The live register with filters, columns and export; the service dashboard. | M6-17, M6-23, M6-24 (service) | W8 |
 | W11 (RAD-190) | slice | Workshop setup and the KingSong catalog | Product types, models with warranty months, spare parts and what they fit, checklists, numbering, deadlines, document texts; sample KingSong parts on the test copy. | M6-14 | W1 |
 | W12 (RAD-191) | slice | Supplier warranty claims | Claim a failed part from its supplier, no duplicates, capped at what was fitted; supplier credit booked from their document with GST; the whole workshop journey e2e. | M6-15, M6-25 | W8 |
-| O1 | slice | Routines and My work | Routines make tasks by job, never on opening a screen; ticked in My work. | M6-13, M6-22, M6-27 | - |
-| O2 | slice | Task board and projects | Board moves, projects, allocation safe against two people at once. | M6-13, M6-22 | O1 |
+| O1 (RAD-192) | slice | Routines and My work | Routines make tasks by job, never on opening a screen; ticked in My work. | M6-13, M6-22, M6-27 | - |
+| O2 (RAD-193) | slice | Task board and projects | Board moves, projects, allocation safe against two people at once. | M6-13, M6-22 | O1 |
 | O3 | slice | Assets and maintenance | Assets, maintenance rolling forward. | M6-13, M6-22, M6-27 | O1 |
 | D1 | slice | Home: waiting at each step | Each role's home shows what waits at each step. | M6-17, M6-24 | - |
 | D2 | slice | Owner and module dashboards | Owner summary and the sales, accounts, stores and HR dashboards; read-only, charts with tables behind. | M6-17, M6-24 | D1 |
