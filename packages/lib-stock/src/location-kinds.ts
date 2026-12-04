@@ -4,7 +4,8 @@
 import { LOCATION_KIND_CODES, LOCATION_KINDS, locationKindLabel, type LocationKind } from '@radcore/lib-common';
 import { defineSetting, type SettingDef } from '@radcore/lib-platform';
 
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Whether two labels look the same: without case or outer spaces. */
+export const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Each kind's label setting. A label another kind already shows is refused, however it's changed (RAD-132). */
 export const KIND_LABELS: Readonly<Record<LocationKind, SettingDef<string>>> = Object.freeze(Object.fromEntries(

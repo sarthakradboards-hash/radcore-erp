@@ -3,25 +3,22 @@
 // inputs used and lost, out of the job worker's place (units `scrapped`); and those back unused, moved home
 // (`received_from_job_work`). Its number names the made goods' batch (RC-130). Its charges accrue to Job Work Charges
 // to be Billed. Undone by its mirror while what it brought in is still where it went. A receipt is its maker's.
-import { after, jobWorkChallanLines, jobWorkChallanStates, jobWorkChallans, jobWorkReceiptLines, jobWorkReceipts, stockTx } from '@radcore/db/stock';
-import { holdPeriod, JOURNAL_SERIES, partyNames, postEntry, type JournalLine } from '@radcore/lib-accounts';
-import { dec, quantityString, roundMoney, roundQty, roundRate, type Money, type Quantity } from '@radcore/lib-common';
 import {
-  AppError, decodeCursor, defineSeries, encodeCursor, holdSeries, listScope, momentKey, nextNumber, type Ctx,
-} from '@radcore/lib-platform';
-import { and, asc, desc, eq } from 'drizzle-orm';
-import { z } from 'zod';
+  jobWorkChallanLines, jobWorkChallans, jobWorkChallanStates, jobWorkReceiptLines, jobWorkReceipts, stockTx,
+} from '@radcore/db/stock';
+import { holdPeriod, JOURNAL_SERIES, partyNames, postEntry, type JournalLine } from '@radcore/lib-accounts';
+import { dec, type In, type Money, type Out, type Quantity, quantityString, roundMoney, roundQty, roundRate } from '@radcore/lib-common';
+import { AppError, type Ctx, defineSeries, holdSeries, insertOne, listScope, nextNumber, rowOf, wrongStatus } from '@radcore/lib-platform';
+import { and, asc, eq } from 'drizzle-orm';
 import type { cancelJobWorkReceipt, createJobWorkReceipt, getJobWorkReceipt, listJobWorkReceipts } from '../contract.ts';
 import { holdStock, postStock, type PostedMovement } from '../engine/stock.ts';
 import { serialKey } from '../engine/units.ts';
 import { batchNumbers, itemLabels } from './items.ts';
 import { accountedFor } from './job-work-accounted.ts';
 import { challanOf } from './job-work-challans.ts';
-import { batchIdsOf, checkLines, placeNames, placeOf, picksOf, shownBatches, skuName } from './moves-lines.ts';
+import { batchIdsOf, checkLines, datedPage, newestFirst, placeNames, placeOf, picksOf, shownBatches, skuName } from './moves-lines.ts';
 import { notBefore, undoMoves } from './moves-post.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Status = 'posted' | 'cancelled';
 type Part = { qty: Quantity; batches: { batchId: string | null; qty: Quantity }[]; serials: string[] };
 
@@ -29,17 +26,13 @@ type Part = { qty: Quantity; batches: { batchId: string | null; qty: Quantity }[
 export const JOB_WORK_RECEIPT_SERIES = defineSeries('stock.job_work_receipt', 'JWR', { digits: 5, label: 'Job work receipts' });
 
 const SOURCE = 'job_work_receipts';
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
 const ZERO = roundQty('0', 3);
 const positive = (p: { qty: string }) => dec(p.qty).gt(0);
-const wrongStatus = (what: string, status: string, doing: string) => new AppError('wrong_status', `This ${what} is ${status}, so it can’t be ${doing}`);
 const at = (n: number, field: string) => ['lines', n, field];
 
 /** The receipt, locked when it's to be written, within the principal's scope for `permission` (else not_found). */
 async function receiptOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
-  const sel = stockTx(ctx).select().from(jobWorkReceipts).where(eq(jobWorkReceipts.id, id));
-  const [row] = forUpdate ? await sel.for('update') : await sel;
-  if (row === undefined) throw new AppError('not_found', 'There is no such receipt');
+  const row = await rowOf(stockTx(ctx).select().from(jobWorkReceipts).where(eq(jobWorkReceipts.id, id)), forUpdate, 'There is no such receipt');
   ctx.see(permission, { owner: row.createdBy });
   return row;
 }
@@ -118,9 +111,8 @@ export async function addReceipt(ctx: Ctx, input: In<typeof createJobWorkReceipt
     .from(jobWorkChallanLines).where(eq(jobWorkChallanLines.challanId, c.id))).map((l) => [l.id, l]));
   await checkReceipt(ctx, input, challanLines);
 
-  const [row] = await tx.insert(jobWorkReceipts).values({ challanId: c.id, locationId: input.locationId, businessDate: input.businessDate,
-    notes: input.notes }).returning({ id: jobWorkReceipts.id });
-  if (row === undefined) throw new Error('the insert returned no row');
+  const row = await insertOne(tx.insert(jobWorkReceipts).values({ challanId: c.id, locationId: input.locationId,
+    businessDate: input.businessDate, notes: input.notes }).returning({ id: jobWorkReceipts.id }));
   const lines = await tx.insert(jobWorkReceiptLines).values(input.lines.map((l, n) => ({ receiptId: row.id, lineNo: n + 1,
     challanLineId: l.challanLineId, madeItemId: l.made?.itemId ?? null, madeQty: l.made?.qty ?? null, chargeRate: l.made?.chargeRate ?? null,
     madeSerials: l.made === null ? null : l.made.serials, used: l.used.qty, usedPicks: pick(l.used), back: l.back.qty, backPicks: pick(l.back),
@@ -230,7 +222,7 @@ export async function cancelReceiptNow(ctx: Ctx, { id, businessDate, reason }: I
 
 /** GET /stock/job-work/receipts (stock:read): newest first, a page at a time, the principal's own at `own` scope. */
 export async function listReceiptsPage(ctx: Ctx, input: In<typeof listJobWorkReceipts>): Promise<Out<typeof listJobWorkReceipts>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const keyset = newestFirst(jobWorkReceipts, input.after);
   const f = input.filter;
   const rows = await stockTx(ctx).select({ id: jobWorkReceipts.id, number: jobWorkReceipts.number, challanId: jobWorkReceipts.challanId,
     challanNumber: jobWorkChallans.number, partyId: jobWorkChallans.partyId, locationId: jobWorkReceipts.locationId,
@@ -240,17 +232,13 @@ export async function listReceiptsPage(ctx: Ctx, input: In<typeof listJobWorkRec
       f.challanId === undefined ? undefined : eq(jobWorkReceipts.challanId, f.challanId),
       f.partyId === undefined ? undefined : eq(jobWorkChallans.partyId, f.partyId),
       listScope(ctx, 'stock:read', jobWorkReceipts.createdBy),
-      after([jobWorkReceipts.businessDate, jobWorkReceipts.createdAt, jobWorkReceipts.id], key && [key.date, key.at, key.id], 'desc'),
-    )).orderBy(desc(jobWorkReceipts.businessDate), desc(jobWorkReceipts.createdAt), desc(jobWorkReceipts.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+      keyset.after,
+    )).orderBy(...keyset.order).limit(input.limit + 1);
+  const { page, next } = datedPage(rows, input.limit);
   const [places, parties] = [await placeNames(ctx, page.map((r) => r.locationId)), await partyNames(ctx, page.map((r) => r.partyId))];
-  const last = page.at(-1);
-  return {
-    items: page.map((r) => ({ id: r.id, number: r.number ?? '', challanId: r.challanId, challanNumber: r.challanNumber ?? '', partyId: r.partyId,
-      partyName: parties.get(r.partyId) ?? '', locationId: r.locationId, locationName: places.get(r.locationId) ?? '', businessDate: r.businessDate,
-      status: r.status as Status })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null,
-  };
+  return { items: page.map((r) => ({ id: r.id, number: r.number ?? '', challanId: r.challanId, challanNumber: r.challanNumber ?? '',
+    partyId: r.partyId, partyName: parties.get(r.partyId) ?? '', locationId: r.locationId, locationName: places.get(r.locationId) ?? '',
+    businessDate: r.businessDate, status: r.status as Status })), next };
 }
 
 /** GET /stock/job-work/receipts/:id (stock:read): line by line; its values are cost(), its charges shown. */

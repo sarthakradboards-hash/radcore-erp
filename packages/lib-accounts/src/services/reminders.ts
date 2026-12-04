@@ -3,19 +3,17 @@
 // (ADR-001 §7a). Sending it by WhatsApp waits for M7. Its link to the oldest overdue invoice is made by the module that
 // owns invoices (lib-sales' remindWithLink, RAD-118): the row keeps only the link's id, never its token.
 import { accountsTx, parties, partyManagers, paymentReminders } from '@radcore/db/accounts';
-import { dec, formatDate, formatMoney } from '@radcore/lib-common';
-import { AppError, principalsOf, type Ctx } from '@radcore/lib-platform';
+import { dec, formatDate, formatMoney, type In, type Out } from '@radcore/lib-common';
+import { AppError, found, insertOne, principalsOf, type Ctx } from '@radcore/lib-platform';
 import { desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { REMINDER_CHANNELS, type listReminders, type NO_LINK_REASONS, type recordReminder } from '../contract.ts';
 import { partyOwed } from './collect.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 const channelOf = z.enum(REMINDER_CHANNELS);
 
 /** A reminder's link, or why there's none. */
-export type ReminderLink = { link: { id: string; path: string; expiresAt: string } | null; noLink: (typeof NO_LINK_REASONS)[number] | null };
+type ReminderLink = { link: { id: string; path: string; expiresAt: string } | null; noLink: (typeof NO_LINK_REASONS)[number] | null };
 /** Makes the link for a reminder from the party's open bills, the oldest due first. */
 export type ReminderLinkFor = (ctx: Ctx, bills: readonly { table: string; id: string }[]) => Promise<ReminderLink>;
 
@@ -25,10 +23,8 @@ export async function remind(ctx: Ctx, { id, channel, note }: In<typeof recordRe
   const { party, owed, bills } = await partyOwed(ctx, id, 'receivables:remind');
   if (!dec(owed.outstanding).gt(0)) throw new AppError('nothing_owed', 'This party owes nothing to remind them of');
   const { link, noLink } = await linkFor(ctx, [...bills].sort((a, b) => a.due.localeCompare(b.due) || a.date.localeCompare(b.date)));
-  const [row] = await accountsTx(ctx).insert(paymentReminders).values({ partyId: party.id, outstanding: owed.outstanding, overdue: owed.overdue,
-    oldestDue: owed.oldestDue, channel, note: note ?? null, linkId: link?.id ?? null })
-    .returning({ id: paymentReminders.id, asAt: paymentReminders.asAt });
-  if (row === undefined) throw new Error('The reminder was not stored');
+  const row = await insertOne(accountsTx(ctx).insert(paymentReminders).values({ partyId: party.id, outstanding: owed.outstanding, overdue: owed.overdue,
+    oldestDue: owed.oldestDue, channel, note: note ?? null, linkId: link?.id ?? null }).returning({ id: paymentReminders.id, asAt: paymentReminders.asAt }));
   const overdue = owed.oldestDue === null ? '' : `, of which ${formatMoney(owed.overdue)} has been due since ${formatDate(owed.oldestDue)}`;
   return { id: row.id, asAt: row.asAt.toISOString(), channel, note: note ?? null, outstanding: owed.outstanding, overdue: owed.overdue,
     // The text names no link: the screen adds its own origin to link.path when it sends one.
@@ -38,9 +34,8 @@ export async function remind(ctx: Ctx, { id, channel, note }: In<typeof recordRe
 /** GET /parties/:id/reminders: the latest first. shortcut: paged by position, as a party's reminders are few. */
 export async function remindersPage(ctx: Ctx, { id, after, limit }: In<typeof listReminders>): Promise<Out<typeof listReminders>> {
   // The party's scope first: at `own`, only a party this person manages (the architect on RAD-119).
-  const [party] = await accountsTx(ctx).select({ owner: partyManagers.owner }).from(parties).leftJoin(partyManagers, eq(partyManagers.partyId, parties.id))
-    .where(eq(parties.id, id)).limit(1);
-  if (party === undefined) throw new AppError('not_found', 'There is no such party');
+  const party = await found(accountsTx(ctx).select({ owner: partyManagers.owner }).from(parties)
+    .leftJoin(partyManagers, eq(partyManagers.partyId, parties.id)).where(eq(parties.id, id)).limit(1), 'There is no such party');
   ctx.see('receivables:read', { owner: party.owner ?? '' });
   const start = after === undefined ? 0 : Number(after);
   const rows = await accountsTx(ctx).select().from(paymentReminders).where(eq(paymentReminders.partyId, id))

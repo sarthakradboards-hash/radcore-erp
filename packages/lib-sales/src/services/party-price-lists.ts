@@ -4,16 +4,13 @@
 // rate below the list counts against the maker's discount limit like a discount does. An item the list doesn't price
 // stores no list rate, and its line needs approval (no_list_rate, the architect's #256).
 import { partyPriceLists, priceLists, salesTx } from '@radcore/db/sales';
-import type { Rate } from '@radcore/lib-common';
+import type { In, Out, Rate } from '@radcore/lib-common';
 import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import type { getPartyPriceList, getSalePrice, setPartyPriceList } from '../contract.ts';
 import { getPartyById } from '@radcore/lib-accounts';
+import type { getPartyPriceList, getSalePrice, setPartyPriceList } from '../contract.ts';
 import { priceFor } from './price-lists.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 /** The list a party with none of its own is sold from (admin); none set, or switched off since: no list, so each priced
  * line has no list rate and needs approval (no_list_rate, #256). */
@@ -22,12 +19,12 @@ export const DEFAULT_PRICE_LIST = defineSetting('sales.default_price_list', z.uu
   description: 'The list a party with none of its own is sold from. With none, a priced line has no list rate and needs approval.',
   input: { kind: 'reference', record: 'price_list' },
   // An existing, active list (ADR-001 §8c). getPartyList treats one switched off since as none.
-  check: async (ctx, id) => {
-    if (id === null) return null;
-    const [list] = await salesTx(ctx).select({ active: priceLists.active }).from(priceLists).where(eq(priceLists.id, id)).limit(1);
-    return list?.active === true ? null : 'Choose a price list that exists and is switched on';
-  },
+  check: async (ctx, id) => (id === null || await activeList(ctx, id) ? null : 'Choose a price list that exists and is switched on'),
 });
+
+/** Whether a list exists and is switched on. */
+const activeList = async (ctx: Ctx, id: string): Promise<boolean> =>
+  (await salesTx(ctx).select({ active: priceLists.active }).from(priceLists).where(eq(priceLists.id, id)))[0]?.active === true;
 
 /** GET /sales/party-price-lists/:partyId (prices:read): the party's own list, or the default it takes. A default
  * switched off since it was chosen reads as none (ADR-001 §8c, the auditor on #264). */
@@ -41,8 +38,7 @@ export async function getPartyList(ctx: Ctx, { partyId }: In<typeof getPartyPric
 /** The default list, or none while it's unset or switched off since it was chosen. */
 async function defaultListOf(ctx: Ctx): Promise<string | null> {
   const fallback = ctx.settings.get(DEFAULT_PRICE_LIST);
-  const [list] = fallback === null ? [] : await salesTx(ctx).select({ active: priceLists.active }).from(priceLists).where(eq(priceLists.id, fallback));
-  return list?.active === true ? fallback : null;
+  return fallback !== null && await activeList(ctx, fallback) ? fallback : null;
 }
 
 /** PUT /sales/party-price-lists/:partyId (prices:approve): the party's own list, or none (null) to take the default.
@@ -57,8 +53,7 @@ export async function setPartyList(ctx: Ctx, { partyId, priceListId }: In<typeof
     await tx.delete(partyPriceLists).where(eq(partyPriceLists.partyId, partyId));
     return {};
   }
-  const [list] = await tx.select({ active: priceLists.active }).from(priceLists).where(eq(priceLists.id, priceListId));
-  if (list?.active !== true) {
+  if (!await activeList(ctx, priceListId)) {
     throw new AppError('unknown_price_list', 'There is no such price list, or it’s switched off',
       [{ path: ['priceListId'], code: 'unknown', message: 'Choose a price list in use' }]);
   }

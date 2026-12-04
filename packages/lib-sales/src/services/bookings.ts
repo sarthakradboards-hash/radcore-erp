@@ -10,10 +10,10 @@
 // - Its delivery's side (the booking delivered, the hold ended) is in booking-holds.ts.
 import { after, salesOrderLines, salesOrders, salesTx, vehicleBookings } from '@radcore/db/sales';
 import { heldLeft, holdParty, holdPeriod, JOURNAL_SERIES, PAYMENT_SERIES, RECEIPT_SERIES, recordHeldReceipt, refundHeld } from '@radcore/lib-accounts';
-import { dec, roundMoney } from '@radcore/lib-common';
+import { dec, type In, type Out, roundMoney } from '@radcore/lib-common';
 import { bookingCancelled, bookingMade, holdLead } from '@radcore/lib-crm';
 import {
-  AppError, decodeCursor, defineSeries, encodeCursor, holdSeries, listScope, nextNumber, readyFile, type Ctx,
+  AppError, type Ctx, cursorOf, defineSeries, found, holdSeries, listScope, nextNumber, pageRows, readyFile, rowOf, today, wrongStatus,
 } from '@radcore/lib-platform';
 import { checkPlace, postUnitEvents, releasePromises, SELL_DAMAGED_UNITS, unitFor } from '@radcore/lib-stock';
 import { and, desc, eq, isNull, or } from 'drizzle-orm';
@@ -24,11 +24,9 @@ import type {
 import { otherLiveBooking } from './booking-holds.ts';
 import { bookable } from './booking-rules.ts';
 import { checkDate } from './document-rules.ts';
-import { labelled, today } from './document-lines.ts';
-import { partyNames } from './party-names.ts';
+import { labelled } from './document-lines.ts';
+import { partyName, partyNames } from './party-names.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Status = (typeof BOOKING_STATUSES)[number];
 
 /** Bookings' numbers: BK/26-27/00001, drawn when one is made. */
@@ -36,7 +34,6 @@ export const BOOKING_SERIES = defineSeries('sales.booking', 'BK', { digits: 5, l
 
 const TABLE = 'vehicle_bookings';
 const heldFor = (id: string) => ({ table: TABLE, id });
-const notFound = () => new AppError('not_found', 'There is no such booking');
 const own = { id: vehicleBookings.id, number: vehicleBookings.number, orderId: vehicleBookings.orderId,
   orderLineId: vehicleBookings.orderLineId, itemId: vehicleBookings.itemId, serialNo: vehicleBookings.serialNo,
   leadId: vehicleBookings.leadId, businessDate: vehicleBookings.businessDate, status: vehicleBookings.status };
@@ -46,12 +43,10 @@ const PAGE_KEY = z.object({ date: z.iso.date(), id: z.uuid() });
 /** The booking, locked when it's to be written, within the principal's scope for `permission` (else not_found), with its
  * order's party. Only the booking's row is locked: the order is read apart. */
 async function bookingOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
-  const q = salesTx(ctx).select({ ...own, cancelReason: vehicleBookings.cancelReason, owner: vehicleBookings.createdBy,
+  const row = await rowOf(salesTx(ctx).select({ ...own, cancelReason: vehicleBookings.cancelReason, owner: vehicleBookings.createdBy,
     checklistInspected: vehicleBookings.checklistInspected, checklistBriefed: vehicleBookings.checklistBriefed,
     checklistWarranty: vehicleBookings.checklistWarranty, checklistPhotoId: vehicleBookings.checklistPhotoId,
-    checklistNoteId: vehicleBookings.checklistNoteId }).from(vehicleBookings).where(eq(vehicleBookings.id, id));
-  const [row] = forUpdate ? await q.for('update') : await q;
-  if (row === undefined) throw notFound();
+    checklistNoteId: vehicleBookings.checklistNoteId }).from(vehicleBookings).where(eq(vehicleBookings.id, id)), forUpdate, 'There is no such booking');
   const { owner, checklistInspected, checklistBriefed, checklistWarranty, checklistPhotoId, checklistNoteId, ...booking } = row;
   ctx.see(permission, { owner });
   const [order] = await salesTx(ctx).select({ partyId: salesOrders.partyId }).from(salesOrders).where(eq(salesOrders.id, booking.orderId));
@@ -62,7 +57,7 @@ async function bookingOf(ctx: Ctx, id: string, permission: string, forUpdate = f
 
 /** GET /sales/bookings (bookings:read): newest first, a page at a time, the principal's own when that's their scope. */
 export async function listBookingsPage(ctx: Ctx, input: In<typeof listBookings>): Promise<Out<typeof listBookings>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(PAGE_KEY, input.after);
   const f = input.filter;
   const rows = await salesTx(ctx).select(header).from(vehicleBookings).innerJoin(salesOrders, eq(salesOrders.id, vehicleBookings.orderId))
     .where(and(
@@ -73,14 +68,10 @@ export async function listBookingsPage(ctx: Ctx, input: In<typeof listBookings>)
       listScope(ctx, 'bookings:read', vehicleBookings.createdBy),
       after([vehicleBookings.businessDate, vehicleBookings.id], key && [key.date, key.id], 'desc'),
     )).orderBy(desc(vehicleBookings.businessDate), desc(vehicleBookings.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+  const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.businessDate, id: r.id }));
   const names = await partyNames(ctx, page.map((r) => r.partyId));
-  const last = page.at(-1);
-  return {
-    // Each row's item by its SKU and name (labelled, as documents' lines are), so a booking screen needs no getItem.
-    items: (await labelled(ctx, page)).map((r) => ({ ...r, status: r.status as Status, partyName: names.get(r.partyId) ?? '' })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, id: last.id }) : null,
-  };
+  // Each row's item by its SKU and name (labelled, as documents' lines are), so a booking screen needs no getItem.
+  return { items: (await labelled(ctx, page)).map((r) => ({ ...r, status: r.status as Status, partyName: names.get(r.partyId) ?? '' })), next };
 }
 
 /** A delivered booking's checklist that isn't done (RC-208): any part unticked or missing. */
@@ -95,11 +86,10 @@ const checklistOf = (c: { checklistInspected: boolean; checklistBriefed: boolean
 export async function getBookingById(ctx: Ctx, { id }: In<typeof getBooking>): Promise<Out<typeof getBooking>> {
   const b = await bookingOf(ctx, id, 'bookings:read');
   const { taken, left } = await heldLeft(ctx, heldFor(id));
-  const names = await partyNames(ctx, [b.partyId]);
   // The unit as it stands, so a damaged one booked under stock.sell_damaged_units shows as damaged.
   const { unit } = await unitFor(ctx, b.itemId, b.serialNo);
   const [labels] = await labelled(ctx, [{ itemId: b.itemId }]);
-  return { ...b, sku: labels?.sku ?? '', name: labels?.name ?? '', partyName: names.get(b.partyId) ?? '', advance: { taken, left },
+  return { ...b, sku: labels?.sku ?? '', name: labels?.name ?? '', partyName: await partyName(ctx, b.partyId), advance: { taken, left },
     unitCondition: unit?.condition ?? null };
 }
 
@@ -128,16 +118,13 @@ export async function addBooking(ctx: Ctx, input: In<typeof createBooking>): Pro
   await holdPeriod(ctx, advance.businessDate);
   const tx = salesTx(ctx);
   // The order, locked, within the principal's sight, then its line.
-  const [line] = await tx.select({ orderId: salesOrderLines.orderId, itemId: salesOrderLines.itemId, qty: salesOrderLines.qty })
-    .from(salesOrderLines).where(eq(salesOrderLines.id, input.orderLineId));
-  if (line === undefined) throw new AppError('not_found', 'There is no such order line');
-  const [order] = await tx.select({ status: salesOrders.status, partyId: salesOrders.partyId, owner: salesOrders.createdBy })
-    .from(salesOrders).where(eq(salesOrders.id, line.orderId)).for('update');
-  if (order === undefined) throw new AppError('not_found', 'There is no such order line');
+  const line = await found(tx.select({ orderId: salesOrderLines.orderId, itemId: salesOrderLines.itemId, qty: salesOrderLines.qty })
+    .from(salesOrderLines).where(eq(salesOrderLines.id, input.orderLineId)), 'There is no such order line');
+  const order = await found(tx.select({ status: salesOrders.status, partyId: salesOrders.partyId, owner: salesOrders.createdBy })
+    .from(salesOrders).where(eq(salesOrders.id, line.orderId)).for('update'), 'There is no such order line');
   ctx.see('sales:read', { owner: order.owner });
   // Again under the order's lock: a rewrite committed since the first read may have replaced the line (auditor-2 on #286).
-  const [still] = await tx.select({ id: salesOrderLines.id }).from(salesOrderLines).where(eq(salesOrderLines.id, input.orderLineId));
-  if (still === undefined) throw new AppError('not_found', 'There is no such order line');
+  await found(tx.select({ id: salesOrderLines.id }).from(salesOrderLines).where(eq(salesOrderLines.id, input.orderLineId)), 'There is no such order line');
   if (order.status !== 'confirmed') throw new AppError('wrong_status', `This order is ${order.status}: only a confirmed order's line is booked`);
   if (!dec(line.qty).eq(1)) {
     throw new AppError('booking_one_unit', 'A booking holds one vehicle: book a line of quantity 1',
@@ -220,7 +207,7 @@ export async function cancelBookingNow(ctx: Ctx, { id, businessDate, reason, ref
   checkDate(businessDate, today());
   await holdPeriod(ctx, businessDate);
   const b = await bookingOf(ctx, id, 'bookings:write', true);
-  if (b.status !== 'booked') throw new AppError('wrong_status', `This booking is ${b.status}, so it can’t be cancelled`);
+  if (b.status !== 'booked') throw wrongStatus('booking', b.status, 'cancelled');
   checkDate(businessDate, today(), { date: b.businessDate, what: 'booking' });
   const tx = salesTx(ctx);
   // The lead, locked right after the booking, then judged under that lock: back to interested only when this was its

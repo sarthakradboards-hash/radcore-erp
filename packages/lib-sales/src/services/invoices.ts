@@ -3,36 +3,30 @@
 // delivery line than is still out (not taken back, not already invoiced), at its order line's rate and discount unless
 // the person sets another.
 import { after, deliveries, deliveryLines, invoiceAmendments, invoiceLines, invoices, salesOrderLines, salesTx } from '@radcore/db/sales';
-import { dec, type Money } from '@radcore/lib-common';
-import { AppError, decodeCursor, encodeCursor, listScope, momentKey, principalId, type Ctx } from '@radcore/lib-platform';
+import { dec, type In, type Money, type Out } from '@radcore/lib-common';
+import {
+  AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, rowOf, today, wrongStatus,
+} from '@radcore/lib-platform';
 import { checkQuantity, soldCondition, soldUnits } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import { z } from 'zod';
+import { datedPage, partyName } from './party-names.ts';
 import type { createInvoice, getInvoice, listInvoices, updateInvoice } from '../contract.ts';
 import { picksOf, returnedOf, type Returned } from './delivered.ts';
 import { checkDate } from './document-rules.ts';
 import { invoiceOwner } from './invoice-rules.ts';
 import { listRatesOf, priceListOf } from './party-price-lists.ts';
-import { labelled, numberedBatches, sellingTo, today } from './document-lines.ts';
-import { partyNames } from './party-names.ts';
+import { atPath, labelled, numberedBatches, sellingTo } from './document-lines.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 export type LineIn = In<typeof createInvoice>['lines'][number];
 type Status = 'draft' | 'posted' | 'cancelled';
 
 const header = { id: invoices.id, number: invoices.number, partyId: invoices.partyId, businessDate: invoices.businessDate,
   status: invoices.status, notes: invoices.notes, total: invoices.total };
-// Newest first: by date, then the moment each was made, then id (e2e-2: same-day ones were in id order, so random).
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
-export const wrongStatus = (status: string, what = 'changed') => new AppError('wrong_status', `This invoice is ${status}, so it can’t be ${what}`);
 
 /** The invoice, locked when it's to be written, within the principal's scope for `permission` (else not_found), by its
  * owner (ADR-007 §7). */
 export async function invoiceOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
-  const sel = salesTx(ctx).select().from(invoices).where(eq(invoices.id, id));
-  const [row] = forUpdate ? await sel.for('update') : await sel;
-  if (row === undefined) throw new AppError('not_found', 'There is no such invoice');
+  const row = await rowOf(salesTx(ctx).select().from(invoices).where(eq(invoices.id, id)), forUpdate, 'There is no such invoice');
   ctx.see(permission, { owner: row.owner });
   return row;
 }
@@ -100,9 +94,7 @@ export async function checkedLines(ctx: Ctx, partyId: string, lines: readonly Li
       throw new AppError('other_party', 'An invoice bills one party’s deliveries', [{ path, code: 'other_party', message: 'This delivery is another party’s' }]);
     }
     seen.add(line.id);
-    await checkQuantity(ctx, line.itemId, l.qty).catch((e: unknown) => {
-      throw e instanceof AppError ? new AppError(e.code, e.message, [{ path: ['lines', n, 'qty'], code: e.code, message: e.message }]) : e;
-    });
+    await checkQuantity(ctx, line.itemId, l.qty).catch(atPath(['lines', n, 'qty']));
     const was = gone.get(line.id);
     if (was === undefined) throw new Error(`delivery line ${line.id} has no answer`);
     const out = dec(line.qty).minus(dec(was.qty));
@@ -125,27 +117,18 @@ export async function checkedLines(ctx: Ctx, partyId: string, lines: readonly Li
   return rows;
 }
 
-const stored = (lines: readonly CheckedLine[]) => lines.map((l) => ({ lineNo: l.lineNo, deliveryLineId: l.deliveryLineId, itemId: l.itemId,
-  qty: l.qty, rate: l.rate, discountPercent: l.discountPercent, listRate: l.listRate, listVersionId: l.listVersionId }));
-const shipToColumns = (s: In<typeof createInvoice>['shipTo']) =>
-  ({ shipToName: s?.name ?? null, shipToAddress: s?.address ?? null, shipToStateCode: s?.stateCode ?? null });
 
 /** GET /sales/invoices (sales:read): newest first, a page at a time, the principal's own when that's their scope. */
 export async function listInvoicesPage(ctx: Ctx, input: In<typeof listInvoices>): Promise<Out<typeof listInvoices>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(DATED_PAGE_KEY, input.after);
   const rows = await salesTx(ctx).select({ ...header, createdAt: invoices.createdAt }).from(invoices).where(and(
     input.filter.status === undefined ? undefined : eq(invoices.status, input.filter.status),
     input.filter.partyId === undefined ? undefined : eq(invoices.partyId, input.filter.partyId),
     listScope(ctx, 'sales:read', invoices.owner),
     after([invoices.businessDate, invoices.createdAt, invoices.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(invoices.businessDate), desc(invoices.createdAt), desc(invoices.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const names = await partyNames(ctx, page.map((r) => r.partyId));
-  const last = page.at(-1);
-  return {
-    items: page.map((r) => ({ ...r, status: r.status as Status, partyName: names.get(r.partyId) ?? '' })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null,
-  };
+  const { items, next } = await datedPage(ctx, rows, input.limit);
+  return { items: items.map((r) => ({ ...r, status: r.status as Status })), next };
 }
 
 /** Each delivery line's batches as its goods left, with their numbers, and its units still out (ui-2 on #298). */
@@ -157,6 +140,15 @@ async function goodsOf(ctx: Ctx, deliveryLineIds: readonly string[]) {
   return new Map(picked.map((p) => [p.id, { batches: p.batches, units: out.get(p.id) ?? [] }]));
 }
 
+/** An invoice's ship-to, and its issuer and buyer as frozen onto it when it posted. */
+export const issuedParts = (r: typeof invoices.$inferSelect) => ({
+  shipTo: r.shipToName === null ? null : { name: r.shipToName, address: r.shipToAddress ?? '', stateCode: r.shipToStateCode ?? '' },
+  issuer: { legalName: r.issuerLegalName ?? '', gstin: r.issuerGstin ?? '', addressLine1: r.issuerAddressLine1 ?? '',
+    addressLine2: r.issuerAddressLine2, city: r.issuerCity ?? '', pincode: r.issuerPincode ?? '', stateCode: r.issuerStateCode ?? '' },
+  buyer: { name: r.buyerName ?? '', gstin: r.buyerGstin, addressLine1: r.buyerAddressLine1, addressLine2: r.buyerAddressLine2,
+    city: r.buyerCity, pincode: r.buyerPincode, stateCode: r.buyerStateCode ?? '' },
+});
+
 /** GET /sales/invoices/:id (sales:read): with its frozen issuer and buyer, once posted. */
 export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): Promise<Out<typeof getInvoice>> {
   const r = await invoiceOf(ctx, id, 'sales:read');
@@ -167,7 +159,6 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
     cessPerUnitAmount: invoiceLines.cessPerUnitAmount, lineTotal: invoiceLines.lineTotal, cost: invoiceLines.cost,
     deliveryTaxable: invoiceLines.deliveryTaxable, deliveryGst: invoiceLines.deliveryGst, unitCondition: invoiceLines.unitCondition })
     .from(invoiceLines).where(eq(invoiceLines.invoiceId, id)).orderBy(asc(invoiceLines.lineNo));
-  const names = await partyNames(ctx, [r.partyId]);
   const frozen = r.status !== 'draft';
   // A draft's units' condition is read as it stands; a posted line's is the one it carries (the architect on RAD-112).
   const live = frozen ? new Map<string, string | null>() : await soldCondition(ctx, lines.map((l) => l.deliveryLineId));
@@ -176,13 +167,10 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
     unitCondition: (frozen ? l.unitCondition : live.get(l.deliveryLineId) ?? null) as 'demo' | 'used' | 'damaged' | null,
     goods: goods.get(l.deliveryLineId) ?? { batches: [], units: [] } }));
   return {
-    id: r.id, number: r.number, partyId: r.partyId, partyName: names.get(r.partyId) ?? '', businessDate: r.businessDate,
-    status: r.status as Status, notes: r.notes, total: r.total as Money,
-    shipTo: r.shipToName === null ? null : { name: r.shipToName, address: r.shipToAddress ?? '', stateCode: r.shipToStateCode ?? '' },
-    issuer: frozen ? { legalName: r.issuerLegalName ?? '', gstin: r.issuerGstin ?? '', addressLine1: r.issuerAddressLine1 ?? '',
-      addressLine2: r.issuerAddressLine2, city: r.issuerCity ?? '', pincode: r.issuerPincode ?? '', stateCode: r.issuerStateCode ?? '' } : null,
-    buyer: frozen ? { name: r.buyerName ?? '', gstin: r.buyerGstin, addressLine1: r.buyerAddressLine1, addressLine2: r.buyerAddressLine2,
-      city: r.buyerCity, pincode: r.buyerPincode, stateCode: r.buyerStateCode ?? '' } : null,
+    id: r.id, number: r.number, partyId: r.partyId, partyName: await partyName(ctx, r.partyId), businessDate: r.businessDate,
+    status: r.status as Status, notes: r.notes, total: r.total as Money, ...issuedParts(r),
+    // A draft has no issuer or buyer yet: they're frozen onto it as it posts.
+    ...(frozen ? {} : { issuer: null, buyer: null }),
     amendedGstin: frozen ? await amendedGstinOf(ctx, r.id) : null,
     placeOfSupply: r.placeOfSupply,
     eInvoice: r.irn === null ? null : { irn: r.irn, ackNumber: r.irnAckNumber ?? '', ackDate: r.irnAckDate ?? '', qr: r.irnQr ?? '',
@@ -191,32 +179,35 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
   };
 }
 
-/** POST /sales/invoices (invoices:write): a draft of a party's posted deliveries' lines. */
-export async function addInvoice(ctx: Ctx, input: In<typeof createInvoice>): Promise<Out<typeof createInvoice>> {
+/** A draft written whole: a new one (`id` null), or one rewritten, its lines replaced and any override approved for the
+ * old one stale. Answers its id. */
+async function drafted(ctx: Ctx, id: string | null, input: In<typeof createInvoice>): Promise<string> {
   checkDate(input.businessDate, today());
   await sellingTo(ctx, input.partyId);
   const priceListId = await priceListOf(ctx, input.partyId);
   const lines = await checkedLines(ctx, input.partyId, input.lines, { priceListId, on: input.businessDate });
   const tx = salesTx(ctx);
-  const [row] = await tx.insert(invoices).values({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes,
-    owner: ownerOf(ctx, lines), priceListId, ...shipToColumns(input.shipTo) }).returning({ id: invoices.id });
-  if (row === undefined) throw new Error('the insert returned no row');
-  await tx.insert(invoiceLines).values(stored(lines).map((l) => ({ ...l, invoiceId: row.id })));
-  return row;
+  const head = { partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, owner: ownerOf(ctx, lines), priceListId,
+    shipToName: input.shipTo?.name ?? null, shipToAddress: input.shipTo?.address ?? null, shipToStateCode: input.shipTo?.stateCode ?? null };
+  if (id !== null) {
+    await tx.update(invoices).set({ ...head, overrideVersion: null, overrideAfter: null }).where(eq(invoices.id, id));
+    await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, id));
+  }
+  const invoiceId = id ?? (await insertOne(tx.insert(invoices).values(head).returning({ id: invoices.id }))).id;
+  await tx.insert(invoiceLines).values(lines.map((l) => ({ lineNo: l.lineNo, deliveryLineId: l.deliveryLineId, itemId: l.itemId, qty: l.qty,
+    rate: l.rate, discountPercent: l.discountPercent, listRate: l.listRate, listVersionId: l.listVersionId, invoiceId })));
+  return invoiceId;
 }
 
-/** PUT /sales/invoices/:id (invoices:write): a draft, rewritten whole. Any override approved for the old one is stale. */
+/** POST /sales/invoices (invoices:write): a draft of a party's posted deliveries' lines. */
+export async function addInvoice(ctx: Ctx, input: In<typeof createInvoice>): Promise<Out<typeof createInvoice>> {
+  return { id: await drafted(ctx, null, input) };
+}
+
+/** PUT /sales/invoices/:id (invoices:write): a draft, rewritten whole. */
 export async function changeInvoice(ctx: Ctx, { id, ...input }: In<typeof updateInvoice>): Promise<Out<typeof updateInvoice>> {
   const now = await invoiceOf(ctx, id, 'invoices:write', true);
-  if (now.status !== 'draft') throw wrongStatus(now.status);
-  checkDate(input.businessDate, today());
-  await sellingTo(ctx, input.partyId);
-  const priceListId = await priceListOf(ctx, input.partyId);
-  const lines = await checkedLines(ctx, input.partyId, input.lines, { priceListId, on: input.businessDate });
-  const tx = salesTx(ctx);
-  await tx.update(invoices).set({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, ...shipToColumns(input.shipTo),
-    owner: ownerOf(ctx, lines), priceListId, overrideVersion: null, overrideAfter: null }).where(eq(invoices.id, id));
-  await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, id));
-  await tx.insert(invoiceLines).values(stored(lines).map((l) => ({ ...l, invoiceId: id })));
+  if (now.status !== 'draft') throw wrongStatus('invoice', now.status);
+  await drafted(ctx, id, input);
   return {};
 }

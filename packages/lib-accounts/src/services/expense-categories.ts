@@ -1,15 +1,16 @@
 // Expense categories (M5-02, RAD-152; ADR-009 §2, §3): each one's credit rule and the accounts it may post to. The
 // database holds those to ordinary expense accounts (the composite key); this names the account a person picked wrong.
 import { accounts, accountsTx, expenseCategories, expenseCategoryAccounts, notInNonEmpty } from '@radcore/db/accounts';
-import { AppError, type Ctx } from '@radcore/lib-platform';
+import type { In, Out } from '@radcore/lib-common';
+import { AppError, found, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import type { z } from 'zod';
 import type { createExpenseCategory, listExpenseCategories, setExpenseCategory } from '../contract-expenses.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
-const constraintOf = (e: unknown) => (e as { cause?: { constraint?: string } }).cause?.constraint;
-const nameTaken = () => new AppError('name_taken', 'Another category has this name', [{ path: ['name'], code: 'taken', message: 'Choose another name' }]);
+/** ux_expense_categories_name_key's refusal, as the contract's error. */
+const nameOnce = (e: unknown): never => {
+  throw (e as { cause?: { constraint?: string } }).cause?.constraint === 'ux_expense_categories_name_key'
+    ? new AppError('name_taken', 'Another category has this name', [{ path: ['name'], code: 'taken', message: 'Choose another name' }]) : e;
+};
 
 /** Each picked account must be a switched-on ordinary expense account. */
 async function checkAccounts(ctx: Ctx, ids: readonly string[]): Promise<void> {
@@ -58,9 +59,7 @@ export async function addExpenseCategory(ctx: Ctx, c: In<typeof createExpenseCat
   const tx = accountsTx(ctx);
   const [row] = await tx.insert(expenseCategories).values({ name: c.name, credit: c.credit, blockedClause: c.blockedClause,
     defaultTdsSectionId: c.defaultTdsSectionId ?? null, defaultSac: c.defaultSac ?? null })
-    .returning({ id: expenseCategories.id }).catch((e: unknown) => {
-      throw constraintOf(e) === 'ux_expense_categories_name_key' ? nameTaken() : e;
-    });
+    .returning({ id: expenseCategories.id }).catch(nameOnce);
   const id = row?.id ?? '';
   await tx.insert(expenseCategoryAccounts).values(c.accountIds.map((accountId) => ({ categoryId: id, accountId })));
   return { id };
@@ -69,16 +68,14 @@ export async function addExpenseCategory(ctx: Ctx, c: In<typeof createExpenseCat
 /** PATCH /expense-categories/:id: a new account list replaces the old, keeping the links that stay. */
 export async function changeExpenseCategory(ctx: Ctx, c: In<typeof setExpenseCategory>): Promise<Out<typeof setExpenseCategory>> {
   const tx = accountsTx(ctx);
-  const [found] = await tx.select({ id: expenseCategories.id }).from(expenseCategories).where(eq(expenseCategories.id, c.id)).for('update');
-  if (found === undefined) throw new AppError('not_found', 'There’s no such expense category');
+  await found(tx.select({ id: expenseCategories.id }).from(expenseCategories).where(eq(expenseCategories.id, c.id)).for('update'),
+    'There’s no such expense category');
   const set = { ...(c.name === undefined ? {} : { name: c.name }), ...(c.active === undefined ? {} : { active: c.active }),
     ...(c.defaultTdsSectionId === undefined ? {} : { defaultTdsSectionId: c.defaultTdsSectionId }),
     ...(c.defaultSac === undefined ? {} : { defaultSac: c.defaultSac }),
     ...(c.credit === undefined ? {} : { credit: c.credit, blockedClause: c.credit === 'allowed' ? null : c.blockedClause ?? null }) };
   if (Object.keys(set).length > 0) {
-    await tx.update(expenseCategories).set(set).where(eq(expenseCategories.id, c.id)).catch((e: unknown) => {
-      throw constraintOf(e) === 'ux_expense_categories_name_key' ? nameTaken() : e;
-    });
+    await tx.update(expenseCategories).set(set).where(eq(expenseCategories.id, c.id)).catch(nameOnce);
   }
   if (c.accountIds !== undefined) {
     await checkAccounts(ctx, c.accountIds);

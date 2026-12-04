@@ -11,23 +11,20 @@ import { creditNoteLines, creditNotes, salesTx } from '@radcore/db/sales';
 import {
   applyCredit, holdParty, holdPeriod, JOURNAL_SERIES, lockPeriod, PAYMENT_SERIES, postEntry, refundCredit, reverseEntriesOf, type JournalLine,
 } from '@radcore/lib-accounts';
-import { dec, quantityString, roundMoney, roundRate } from '@radcore/lib-common';
+import { dec, type In, type Out, quantityString, roundMoney, roundRate } from '@radcore/lib-common';
 import {
-  AppError, awaitingApproval, defineSeries, defineSetting, holdSeries, nextNumber, principalId, requestApproval, withdrawPending, type ApprovalSpec,
-  type Ctx,
+  AppError, type ApprovalSpec, awaitingApproval, type Ctx, defineSeries, defineSetting, found, holdSeries, nextNumber, principalId,
+  requestApproval, today, withdrawPending, wrongStatus,
 } from '@radcore/lib-platform';
 import { checkPlace, holdStock, postStock, reverseStock, type PostedMovement } from '@radcore/lib-stock';
 import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { cancelCreditNote, deleteCreditNote, getCreditNote, requestCreditNoteApproval } from '../contract.ts';
 import { isLate, isMonthDay, refundRoom } from './credit-note-rules.ts';
-import { creditNoteShown, draftedLines, invoiceToCredit, noteFigures, noteOf, unpaidOf, wrongNoteStatus, type NoteLineIn } from './credit-notes.ts';
+import { creditNoteShown, draftedLines, invoiceToCredit, noteFigures, type NoteLineIn, noteOf, unpaidOf } from './credit-notes.ts';
 import { checkDate } from './document-rules.ts';
-import { today } from './document-lines.ts';
 import { totalsOf } from './invoice-rules.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Kind = 'value' | 'goods';
 
 /** Credit notes' numbers (ADR-007 §3): CN/26-27/00001, drawn when a note posts. */
@@ -76,14 +73,12 @@ function entryLines(partyId: string, t: ReturnType<typeof totalsOf>, late: boole
 /** Posts an approved draft. The engine has held the period (lockFirst), then locked the note's row (version). */
 async function postNote(ctx: Ctx, id: string): Promise<void> {
   const tx = salesTx(ctx);
-  const [dated] = await tx.select({ businessDate: creditNotes.businessDate }).from(creditNotes).where(eq(creditNotes.id, id));
-  if (dated === undefined) throw new AppError('not_found', 'There is no such credit note');
+  const dated = await found(tx.select({ businessDate: creditNotes.businessDate }).from(creditNotes).where(eq(creditNotes.id, id)), 'There is no such credit note');
   await holdPeriod(ctx, dated.businessDate);
-  const [note] = await tx.select().from(creditNotes).where(eq(creditNotes.id, id)).for('update');
-  if (note === undefined) throw new AppError('not_found', 'There is no such credit note');
+  const note = await found(tx.select().from(creditNotes).where(eq(creditNotes.id, id)).for('update'), 'There is no such credit note');
   // The approver's: the approval's read found it within their scope too.
   ctx.see('credit_notes:approve', { owner: note.owner });
-  if (note.status !== 'draft') throw wrongNoteStatus(note.status, 'posted');
+  if (note.status !== 'draft') throw wrongStatus('credit note', note.status, 'posted');
   // ADR-006 §1's documents step: the invoice, locked, and what's left of it read again under that lock.
   const inv = await invoiceToCredit(ctx, note.invoiceId, 'credit_notes:approve', true);
   // ADR-006 §1's step 3: a counter refund's cash limit takes the party, so it's taken here, before the stock engine's
@@ -167,12 +162,8 @@ export const creditNoteApprovalSpec: ApprovalSpec<NoteVersion> = {
       amounts: w instanceof AppError ? null : { taxable: w.totals.taxable, cgst: w.totals.cgst, sgst: w.totals.sgst, igst: w.totals.igst,
         total: w.totals.total, late: w.late } };
   },
-  async approved(ctx, id) {
-    await postNote(ctx, id);
-  },
-  async rejected() {
-    // A refused note stays a draft, for its maker to throw away or send again.
-  },
+  approved: postNote,
+  // Rejected, a note stays a draft, for its maker to throw away or send again.
 };
 
 /** GET /sales/credit-notes/:id (sales:read): the note, and where its approval stands. Approving posts it, so a note past
@@ -217,7 +208,7 @@ async function draftShown(ctx: Ctx, note: Shown): Promise<Shown> {
 /** POST /sales/credit-notes/:id/approval (credit_notes:write): asks someone holding credit_notes:approve to approve it. */
 export async function askCreditNoteApproval(ctx: Ctx, { id }: In<typeof requestCreditNoteApproval>): Promise<Out<typeof requestCreditNoteApproval>> {
   const now = await noteOf(ctx, id, 'credit_notes:write', true);
-  if (now.status !== 'draft') throw wrongNoteStatus(now.status, 'sent for approval');
+  if (now.status !== 'draft') throw wrongStatus('credit note', now.status, 'sent for approval');
   // Still within what's left of its invoice: another note may have posted since it was drafted.
   await noteFigures(ctx, await invoiceToCredit(ctx, now.invoiceId, 'credit_notes:write'), now.kind as Kind, await draftedLines(ctx, id));
   return requestApproval(ctx, creditNoteApprovalSpec, id);
@@ -229,7 +220,7 @@ export async function askCreditNoteApproval(ctx: Ctx, { id }: In<typeof requestC
 export async function cancelCreditNoteNow(ctx: Ctx, { id, businessDate, reason }: In<typeof cancelCreditNote>): Promise<Out<typeof cancelCreditNote>> {
   await holdPeriod(ctx, businessDate);
   const note = await noteOf(ctx, id, 'credit_notes:cancel', true);
-  if (note.status !== 'posted') throw wrongNoteStatus(note.status, 'cancelled');
+  if (note.status !== 'posted') throw wrongStatus('credit note', note.status, 'cancelled');
   checkDate(businessDate, today(), { date: note.businessDate, what: 'credit note' });
   if (note.locationId !== null) await reverseStock(ctx, { sourceTable: 'credit_notes', sourceId: id, businessDate });
   const [own] = await reverseEntriesOf(ctx, { source: { table: 'credit_notes', id }, businessDate, reason });
@@ -242,7 +233,7 @@ export async function cancelCreditNoteNow(ctx: Ctx, { id, businessDate, reason }
 /** DELETE /sales/credit-notes/:id (credit_notes:write): a draft only. */
 export async function dropCreditNote(ctx: Ctx, { id }: In<typeof deleteCreditNote>): Promise<Out<typeof deleteCreditNote>> {
   const now = await noteOf(ctx, id, 'credit_notes:write', true);
-  if (now.status !== 'draft') throw wrongNoteStatus(now.status);
+  if (now.status !== 'draft') throw wrongStatus('credit note', now.status);
   // A pending approval request goes with it, superseded (the architect on RAD-114, auditor-3's finding).
   await withdrawPending(ctx, creditNoteApprovalSpec, id);
   await salesTx(ctx).delete(creditNotes).where(eq(creditNotes.id, id));

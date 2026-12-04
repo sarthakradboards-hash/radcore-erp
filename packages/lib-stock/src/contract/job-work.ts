@@ -6,30 +6,19 @@
 // never deleted. Quantities and charges are the documents' own; stock values are cost(), masked without cost:read.
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
 import {
-  cost, dateString, defineContract, idString, listInput, listOf, moneyString, quantityString, reason, unitPriceString,
+  cost, dateString, defineContract, idString, listInput, listOf, moneyString, quantityString, READ_TX as read, unitPriceString,
+  WRITE_TX as write,
 } from '@radcore/lib-common';
 import { printContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
+import { batchesIn, batchesOut, cancelIn, item, LINE_ERRORS, lineOut, lines, POSTING_ERRORS, serialsIn } from './parts.ts';
 
-const read = { readOnly: true, isolation: 'read committed' } as const;
-const write = { readOnly: false, isolation: 'read committed' } as const;
 const status = z.enum(['posted', 'cancelled']);
 const notes = z.string().trim().min(1).max(500).nullable();
 
-/** What moves: a quantity, from the batches it's picked from ("batch unknown" is null), and a serialised item's serials. */
-const batchesIn = z.array(z.object({ batchId: idString().nullable(), qty: quantityString() })).max(50);
-const serialsIn = z.array(z.string().trim().min(1).max(60)).max(1000);
 const partIn = z.object({ qty: quantityString(), batches: batchesIn, serials: serialsIn });
-const lines = <T extends z.ZodType>(line: T) => z.array(line).min(1, 'Add at least one line').max(200, 'At most 200 lines');
-const batchesOut = z.array(z.object({ batchId: idString().nullable(), batchNo: z.string().nullable(), qty: quantityString() }));
-const item = { itemId: idString(), sku: z.string(), name: z.string() };
-const cancelIn = z.object({ id: idString(), businessDate: dateString(), reason: reason() });
-
-// What the stock engine and the ledger refuse as a document posts (ADR-006 §4, §6).
-const POSTING_ERRORS = ['year_not_open', 'period_locked', 'month_filed', 'account_inactive', 'not_enough_stock', 'batches_mismatch', 'units_mismatch',
-  'serial_twice', 'not_serialised', 'unit_held', 'no_estimate', 'series_full'] as const;
-// What a document's places and lines are refused for.
-const LINE_ERRORS = ['unknown_location', 'location_inactive', 'unknown_item', 'quantity_too_precise', 'qty_not_positive', 'date_in_future'] as const;
+// A number drawn as it posts can run out (series_full).
+const POSTED_ERRORS = [...POSTING_ERRORS, 'series_full'] as const;
 
 // ---- Challans ----
 
@@ -42,7 +31,7 @@ const challanHeader = z.object({
 });
 /** A challan line: what went, and what its receipts have accounted for of it, made from, used, back and lost. */
 const challanLine = z.object({
-  id: idString(), lineNo: z.number().int().positive(), ...item, qty: quantityString(), batches: batchesOut, serials: z.array(z.string()),
+  ...lineOut, qty: quantityString(), batches: batchesOut, serials: z.array(z.string()),
   used: quantityString(), back: quantityString(), lost: quantityString(), left: quantityString(),
   // Of `serials`, those still at the job worker's place: the ones a receipt can still account for (ui on RAD-144).
   serialsOut: z.array(z.string()),
@@ -74,7 +63,7 @@ export const createJobWorkChallan = defineContract({
   input: z.object({ fromId: idString(), partyId: idString(), businessDate: dateString(), notes,
     lines: lines(z.object({ itemId: idString(), ...partIn.shape })) }),
   output: z.object({ id: idString(), number: z.string() }),
-  errors: ['unknown_party', 'no_job_work_place', 'use_job_work', 'needs_qc', ...LINE_ERRORS, ...POSTING_ERRORS],
+  errors: ['unknown_party', 'no_job_work_place', 'use_job_work', 'needs_qc', ...LINE_ERRORS, ...POSTED_ERRORS],
 });
 /** Undoes a challan with no receipt answering it (`challan_answered` otherwise): its mirror, dated the cancellation's
  * day, on or after the challan's; refused once a unit it sent has moved on since (`goods_moved_on`). */
@@ -145,7 +134,7 @@ export const createJobWorkReceipt = defineContract({
   }),
   output: z.object({ id: idString(), number: z.string() }),
   errors: ['unknown_challan', 'wrong_status', 'not_on_challan', 'over_challan', 'made_without_use', 'used_without_made', 'use_job_work', 'needs_qc',
-    'date_before_source', ...LINE_ERRORS, ...POSTING_ERRORS],
+    'date_before_source', ...LINE_ERRORS, ...POSTED_ERRORS],
 });
 /** Undoes a receipt while what it brought in is still where it went (`goods_moved_on` otherwise): its mirror, dated
  * the cancellation's day, which opens the challan's lines again. Refused once a purchase bill names its charges

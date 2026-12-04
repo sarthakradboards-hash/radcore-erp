@@ -2,16 +2,13 @@
 // a version's rates, and what a version changes against the version in force, which the approver reads beside the
 // approval's hash so no one approves blind (RC-037). Kept apart from price-lists.ts so only these reads reach lib-stock.
 import { after, priceListRates, priceListVersions, priceLists, salesTx } from '@radcore/db/sales';
-import { dec } from '@radcore/lib-common';
-import { decodeCursor, encodeCursor, type Ctx } from '@radcore/lib-platform';
+import { dec, type In, type Out } from '@radcore/lib-common';
+import { type Ctx, cursorOf, pageRows } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getPriceListChanges, listPriceListRates } from '../contract.ts';
 import { inForceNow, notFound, versionRow } from './price-lists.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 // An item gone from the items table can't be: price_list_rates.item_id is a foreign key that restricts deletes.
 const labelOf = (labels: Awaited<ReturnType<typeof itemLabels>>, itemId: string) =>
@@ -20,15 +17,13 @@ const labelOf = (labels: Awaited<ReturnType<typeof itemLabels>>, itemId: string)
 /** GET /price-lists/versions/:id/rates (prices:read): by item id, a page at a time. */
 export async function listRatesPage(ctx: Ctx, input: In<typeof listPriceListRates>): Promise<Out<typeof listPriceListRates>> {
   if (await versionRow(ctx, input.id, false) === undefined) throw notFound();
-  const key = input.after === undefined ? undefined : decodeCursor(z.object({ itemId: z.uuid() }), input.after);
+  const key = cursorOf(z.object({ itemId: z.uuid() }), input.after);
   const rows = await salesTx(ctx).select({ itemId: priceListRates.itemId, rate: priceListRates.rate }).from(priceListRates)
     .where(and(eq(priceListRates.versionId, input.id), after([priceListRates.itemId], key && [key.itemId], 'asc')))
     .orderBy(asc(priceListRates.itemId)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+  const { page, next } = pageRows(rows, input.limit, (r) => ({ itemId: r.itemId }));
   const labels = await itemLabels(ctx, page.map((r) => r.itemId));
-  const last = page.at(-1);
-  return { items: page.map((r) => ({ ...labelOf(labels, r.itemId), rate: r.rate })),
-    next: rows.length > input.limit && last ? encodeCursor({ itemId: last.itemId }) : null };
+  return { items: page.map((r) => ({ ...labelOf(labels, r.itemId), rate: r.rate })), next };
 }
 
 /**

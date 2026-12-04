@@ -5,9 +5,10 @@
 //   POST /bank/statement-imports -> queued -> job: read file (before) -> readStatement -> chainToStored -> imported | refused
 // Nothing posts: statement lines aren't ledger rows.
 import { accountsTx, after, bankMatchStatementLines, bankStatementLines, statementFormats, statementImports } from '@radcore/db/accounts';
-import { idString } from '@radcore/lib-common';
+import { idString, type In, type Out } from '@radcore/lib-common';
 import {
-  AppError, decodeCursor, encodeCursor, ImportFileError, isoMoment, momentKey, readPdf, readTable, readyFile, type BeforeJob, type Ctx, type JobContract, type JobMeta, type Table,
+  AppError, cursorOf, found, ImportFileError, insertOne, isoMoment, MOMENT_PAGE_KEY, pageRows, readPdf, readTable, readyFile, type BeforeJob, type Ctx,
+  type JobContract, type JobMeta, type Table,
 } from '@radcore/lib-platform';
 import { and, asc, between, desc, eq, gt, inArray, lt } from 'drizzle-orm';
 import { z } from 'zod';
@@ -19,8 +20,6 @@ import { STATEMENT_LAYOUTS, type StatementLayout } from './statement-layouts.ts'
 import { bankAccount, bankAutoMatchJob, matchesOfLines } from './bank-matching.ts';
 import { chainToStored, readStatement, type Refusal, type StatementFormat, type StatementLine } from './statement-read.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 const refuse = (code: string, message: string): never => { throw new AppError(code, message); };
 
 const formatColumns = {
@@ -68,8 +67,7 @@ export async function importStatement(ctx: Ctx, r: In<typeof importStatementCont
     const [kept] = await tx.select({ id: statementFormats.accountId }).from(statementFormats).where(eq(statementFormats.accountId, r.accountId)).limit(1);
     if (kept === undefined) refuse('statement_format_required', 'Say which columns hold the date, narration, amounts and balance: this account’s first statement');
   }
-  const [row] = await tx.insert(statementImports).values({ accountId: r.accountId, fileId: r.fileId }).returning({ id: statementImports.id });
-  if (row === undefined) throw new Error('The import was not saved');
+  const row = await insertOne(tx.insert(statementImports).values({ accountId: r.accountId, fileId: r.fileId }).returning({ id: statementImports.id }));
   await ctx.jobs.send(statementImportJob, { importId: row.id, key: file.key, contentType: file.contentType });
   return { id: row.id };
 }
@@ -153,14 +151,10 @@ const refusalsOf = z.array(z.object({ row: z.number(), column: z.string(), code:
 
 /** GET /bank/statement-imports/:id. */
 export async function statementImportById(ctx: Ctx, { id }: In<typeof getStatementImportContract>): Promise<Out<typeof getStatementImportContract>> {
-  const [r] = await accountsTx(ctx).select().from(statementImports).where(eq(statementImports.id, id)).limit(1);
-  if (r === undefined) return refuse('not_found', 'There’s no such import');
+  const r = await found(accountsTx(ctx).select().from(statementImports).where(eq(statementImports.id, id)).limit(1), 'There’s no such import');
   return { id: r.id, accountId: r.accountId, fileId: r.fileId, status: z.enum(['queued', 'imported', 'refused', 'undone']).parse(r.status),
     newLines: r.newLines, presentLines: r.presentLines, refusals: refusalsOf.parse(r.refusals ?? []), createdAt: isoMoment(r.createdAt) };
 }
-
-// Newest first: the moment each was asked for (its microseconds kept, momentKey), then id.
-const IMPORTS_KEY = z.object({ at: momentKey(), id: z.uuid() });
 
 /** Which of these imports have a line in a live match (RAD-165): those can't be undone (`statement_in_use`). */
 async function importsInUse(ctx: Ctx, importIds: readonly string[]): Promise<Set<string>> {
@@ -171,15 +165,15 @@ async function importsInUse(ctx: Ctx, importIds: readonly string[]): Promise<Set
   return new Set(rows.map((r) => r.id));
 }
 
-/** GET /bank/statement-imports: newest first, a page at a time; `undoable` while imported and no line is matched. */
+/** GET /bank/statement-imports: newest first (the moment each was asked for, its microseconds kept, then id), a page at a
+ * time; `undoable` while imported and no line is matched. */
 export async function statementImportsPage(ctx: Ctx, input: In<typeof listStatementImportsContract>): Promise<Out<typeof listStatementImportsContract>> {
-  const key = input.after === undefined ? undefined : decodeCursor(IMPORTS_KEY, input.after);
+  const key = cursorOf(MOMENT_PAGE_KEY, input.after);
   const rows = await accountsTx(ctx).select().from(statementImports).where(and(
     input.filter.accountId === undefined ? undefined : eq(statementImports.accountId, input.filter.accountId),
     after([statementImports.createdAt, statementImports.id], key && [key.at, key.id], 'desc'),
   )).orderBy(desc(statementImports.createdAt), desc(statementImports.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
+  const { page, next } = pageRows(rows, input.limit, (r) => ({ at: r.createdAt, id: r.id }));
   const inUse = await importsInUse(ctx, page.map((r) => r.id));
   return {
     items: page.map((r) => {
@@ -187,7 +181,7 @@ export async function statementImportsPage(ctx: Ctx, input: In<typeof listStatem
       return { id: r.id, accountId: r.accountId, fileId: r.fileId, status, newLines: r.newLines, presentLines: r.presentLines,
         refused: refusalsOf.parse(r.refusals ?? []).length, undoable: status === 'imported' && !inUse.has(r.id), createdAt: isoMoment(r.createdAt) };
     }),
-    next: rows.length > input.limit && last ? encodeCursor({ at: last.createdAt, id: last.id }) : null,
+    next,
   };
 }
 
@@ -196,11 +190,11 @@ export async function undoStatementImport(ctx: Ctx, { id }: In<typeof undoStatem
   const tx = accountsTx(ctx);
   // The account's import lock first, as an import's job takes it, so an undo and a job's chain check on the same account
   // take turns: the job never judges a file against lines being taken out (auditor-2 on #434).
-  const [owner] = await tx.select({ accountId: statementImports.accountId }).from(statementImports).where(eq(statementImports.id, id)).limit(1);
-  if (owner === undefined) return refuse('not_found', 'There’s no such import');
+  const owner = await found(tx.select({ accountId: statementImports.accountId }).from(statementImports).where(eq(statementImports.id, id)).limit(1),
+    'There’s no such import');
   await tx.select({ id: statementFormats.accountId }).from(statementFormats).where(eq(statementFormats.accountId, owner.accountId)).for('update');
-  const [r] = await tx.select({ status: statementImports.status }).from(statementImports).where(eq(statementImports.id, id)).limit(1).for('update');
-  if (r === undefined) return refuse('not_found', 'There’s no such import');
+  const r = await found(tx.select({ status: statementImports.status }).from(statementImports).where(eq(statementImports.id, id)).limit(1).for('update'),
+    'There’s no such import');
   if (r.status !== 'imported') refuse('not_imported', 'Only an imported statement can be undone');
   // Its lines FOR UPDATE, by id, before the check: a match takes them FOR UPDATE too, so one in flight finishes first and
   // is seen here, or waits behind this undo's delete (auditor-2 on #454). Lock order: format, import, lines.
@@ -214,17 +208,15 @@ export async function undoStatementImport(ctx: Ctx, { id }: In<typeof undoStatem
 
 /** GET /bank/statement-lines: newest first, then the statement's own order backwards, so a page key is unique. */
 export async function statementLinesPage(ctx: Ctx, input: In<typeof listStatementLinesContract>): Promise<Out<typeof listStatementLinesContract>> {
-  const key = input.after === undefined ? undefined : decodeCursor(z.object({ date: z.iso.date(), seq: z.number().int() }), input.after);
+  const key = cursorOf(z.object({ date: z.iso.date(), seq: z.number().int() }), input.after);
   const rows = await accountsTx(ctx).select({ id: bankStatementLines.id, accountId: bankStatementLines.accountId, importId: bankStatementLines.importId,
     seq: bankStatementLines.seq, ...lineColumns }).from(bankStatementLines)
     .where(and(input.filter.accountId === undefined ? undefined : eq(bankStatementLines.accountId, input.filter.accountId),
       after([bankStatementLines.valueDate, bankStatementLines.seq], key && [key.date, key.seq], 'desc')))
     .orderBy(desc(bankStatementLines.valueDate), desc(bankStatementLines.seq)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
+  const { page, next } = pageRows(rows, input.limit, (l) => ({ date: l.valueDate, seq: l.seq }));
   const matched = await matchesOfLines(ctx, page.map((l) => l.id));
   return { items: page.map((l) => ({ id: l.id, accountId: l.accountId, importId: l.importId, rowNo: l.rowNo, valueDate: l.valueDate,
     narration: l.narration, reference: l.reference, direction: l.direction === 'in' ? 'in' : 'out', amount: l.amount, balance: l.balance,
-    matchId: matched.get(l.id) ?? null })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.valueDate, seq: last.seq }) : null };
+    matchId: matched.get(l.id) ?? null })), next };
 }

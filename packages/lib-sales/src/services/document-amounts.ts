@@ -8,6 +8,7 @@ import { dec, roundMoney } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
+import { atPath } from './document-lines.ts';
 import { lineTax, placeOfSupply, totalsOf, type LineTax, type Totals } from './invoice-rules.ts';
 
 type Line = { itemId: string; qty: string; rate: string; discountPercent: string };
@@ -28,9 +29,7 @@ export async function amountsOf(ctx: Ctx, partyId: string, on: string, lines: re
   const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
   const priced: PricedLine[] = [];
   for (const [n, l] of lines.entries()) {
-    const rate = await gstRateFor(ctx, labels.get(l.itemId)?.hsn ?? '', on).catch((e: unknown) => {
-      throw e instanceof AppError ? new AppError(e.code, e.message, [{ path: ['lines', n, 'itemId'], code: e.code, message: e.message }]) : e;
-    });
+    const rate = await gstRateFor(ctx, labels.get(l.itemId)?.hsn ?? '', on).catch(atPath(['lines', n, 'itemId']));
     priced.push({ ...lineTax({ ...l, gstPercent: rate.rate }, place.intraState), gstRate: rate.rate, gstRateSource: rate.source });
   }
   return { placeOfSupply: place.state, lines: priced, totals: totalsOf(priced) };

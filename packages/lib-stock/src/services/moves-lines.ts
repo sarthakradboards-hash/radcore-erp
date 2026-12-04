@@ -1,9 +1,9 @@
 // What transfers, counts and adjustments share (M4-06, RAD-141; ADR-008 §9, §10): their places, each line's item and
 // quantity, and the picks a line stores (its batches, and its serials or found units) as the engine takes them.
-import { locations, stockTx } from '@radcore/db/stock';
+import { after, locations, stockTx } from '@radcore/db/stock';
 import { LOCATION_KINDS, type LocationKind } from '@radcore/lib-common';
-import { AppError, type Ctx } from '@radcore/lib-platform';
-import { eq, inArray } from 'drizzle-orm';
+import { AppError, cursorOf, DATED_PAGE_KEY, pageRows, type Ctx } from '@radcore/lib-platform';
+import { desc, eq, inArray, type AnyColumn } from 'drizzle-orm';
 import { checkQuantity } from './items.ts';
 
 export type Place = { id: string; name: string; kind: LocationKind; sellable: boolean };
@@ -53,3 +53,13 @@ export const shownBatches = <Q>(bs: readonly { batchId: string | null; qty: Q }[
 /** A line's item SKU and name, blank where unknown. */
 export const skuName = (labels: ReadonlyMap<string, { sku: string; name: string }>, itemId: string) =>
   ({ sku: labels.get(itemId)?.sku ?? '', name: labels.get(itemId)?.name ?? '' });
+
+/** A document list's keyset, newest first by date, then when it was saved, then id: the condition and the order. */
+export function newestFirst(t: { businessDate: AnyColumn; createdAt: AnyColumn; id: AnyColumn }, cursor: string | undefined) {
+  const key = cursorOf(DATED_PAGE_KEY, cursor);
+  return { after: after([t.businessDate, t.createdAt, t.id], key && [key.date, key.at, key.id], 'desc'),
+    order: [desc(t.businessDate), desc(t.createdAt), desc(t.id)] as const };
+}
+/** A newest-first list's page, read with `.limit(limit + 1)`, and its `next`. */
+export const datedPage = <R extends { businessDate: string; createdAt: string; id: string }>(rows: readonly R[], limit: number) =>
+  pageRows(rows, limit, (l) => ({ date: l.businessDate, at: l.createdAt, id: l.id }));

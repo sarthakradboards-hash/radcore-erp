@@ -5,22 +5,17 @@
 // constraint name, which the route's contract maps to a code (ADR-005 §9). A mistake is undone by a reverse row.
 import { accountsTx, creditApplications, paymentAllocations, payments } from '@radcore/db/accounts';
 import { vDocumentPaid } from '@radcore/db/views';
-import { dec, indiaDate, roundMoney, sum, type Money } from '@radcore/lib-common';
-import { AppError, type Ctx } from '@radcore/lib-platform';
+import { dec, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
+import { AppError, found, today, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import type { z } from 'zod';
 import type {
   allocatePaymentContract, applyCreditContract, reverseAllocationContract, reverseCreditApplicationContract,
 } from '../contract.ts';
 import { holdPeriod } from './journal.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
-
 const refuse = (code: string, message: string): never => { throw new AppError(code, message); };
-const today = () => indiaDate(new Date());
 /** A ledger row's date (ADR-005 §6): not after today, then the period lock, shared, before any other lock (§7a). */
-async function dated(ctx: Ctx, businessDate: string): Promise<void> {
+export async function dated(ctx: Ctx, businessDate: string): Promise<void> {
   if (businessDate > today()) refuse('date_in_future', 'The date is after today');
   await holdPeriod(ctx, businessDate);
 }
@@ -38,7 +33,6 @@ export async function paymentUsed(ctx: Ctx, paymentId: string) {
   return { allocated: net(applied), refunded: sum(refunded.map((r) => r.amount)) };
 }
 
-/** POST /payments/:id/allocations: applies a posted receipt or payment to documents, within what's left of it. */
 /** The payments under a TDS section each save made, by its ctx (one per transaction). */
 const advancesOf = new WeakMap<Ctx, Set<string>>();
 /** For payments.ts: this save made a payment under a TDS section, so it isn't applied in this save. */
@@ -46,11 +40,11 @@ export function madeAdvance(ctx: Ctx, paymentId: string): void {
   advancesOf.set(ctx, (advancesOf.get(ctx) ?? new Set()).add(paymentId));
 }
 
+/** POST /payments/:id/allocations: applies a posted receipt or payment to documents, within what's left of it. */
 export async function allocatePayment(ctx: Ctx, a: In<typeof allocatePaymentContract>): Promise<Out<typeof allocatePaymentContract>> {
   await dated(ctx, a.businessDate);
   const tx = accountsTx(ctx);
-  const [p] = await tx.select().from(payments).where(eq(payments.id, a.id)).limit(1).for('update');
-  if (p === undefined) return refuse('not_found', 'There’s no such payment');
+  const p = await found(tx.select().from(payments).where(eq(payments.id, a.id)).limit(1).for('update'), 'There’s no such payment');
   if (a.businessDate < p.businessDate) refuse('date_before_source', 'An allocation is dated on or after its payment');
   if (p.kind === 'refund') refuse('not_allocatable', 'A refund pays a receipt back; it isn’t applied to documents');
   if (p.status !== 'posted') refuse('not_posted', 'Only a posted payment is applied');
@@ -74,9 +68,8 @@ export async function reverseAllocation(ctx: Ctx, { id, businessDate }: In<typeo
   Promise<Out<typeof reverseAllocationContract>> {
   await dated(ctx, businessDate);
   const tx = accountsTx(ctx);
-  const [row] = await tx.select().from(paymentAllocations).where(and(eq(paymentAllocations.id, id), eq(paymentAllocations.direction, 'apply')))
-    .limit(1);
-  if (row === undefined) return refuse('not_found', 'There’s no such allocation');
+  const row = await found(tx.select().from(paymentAllocations).where(and(eq(paymentAllocations.id, id), eq(paymentAllocations.direction, 'apply')))
+    .limit(1), 'There’s no such allocation');
   // The payment first, as an apply locks it, before the check locks the document (ADR-005 §7a).
   await tx.select({ id: payments.id }).from(payments).where(eq(payments.id, row.paymentId)).for('update');
   if (businessDate < row.businessDate) refuse('date_before_source', 'A reversal is dated on or after what it reverses');
@@ -100,15 +93,13 @@ export async function reverseCreditApplication(ctx: Ctx, { id, businessDate }: I
   Promise<Out<typeof reverseCreditApplicationContract>> {
   await dated(ctx, businessDate);
   const tx = accountsTx(ctx);
-  const [row] = await tx.select().from(creditApplications)
-    .where(and(eq(creditApplications.id, id), eq(creditApplications.direction, 'apply'))).limit(1);
-  if (row === undefined) return refuse('not_found', 'There’s no such credit application');
+  const row = await found(tx.select().from(creditApplications)
+    .where(and(eq(creditApplications.id, id), eq(creditApplications.direction, 'apply'))).limit(1), 'There’s no such credit application');
   if (businessDate < row.businessDate) refuse('date_before_source', 'A reversal is dated on or after what it reverses');
   // The credit is another module's row, so its lock is the check's, taken before the charge's (§7a).
   const [reversal] = await tx.insert(creditApplications).values({ creditTable: row.creditTable, creditId: row.creditId,
     documentTable: row.documentTable, documentId: row.documentId, direction: 'reverse', amount: row.amount, reversesId: row.id,
-    businessDate })
-    .returning({ id: creditApplications.id });
+    businessDate }).returning({ id: creditApplications.id });
   return { id: reversal?.id ?? refuse('server_error', 'The reversal was not stored') };
 }
 

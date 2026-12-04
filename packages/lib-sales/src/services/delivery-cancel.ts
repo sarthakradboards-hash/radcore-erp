@@ -10,21 +10,16 @@ import {
   deliveries, deliveryLines, deliveryReturnLines, deliveryReturns, salesOrderLines, salesOrders, salesTx,
 } from '@radcore/db/sales';
 import { holdPeriod, reverseEntriesOf } from '@radcore/lib-accounts';
-import { dec } from '@radcore/lib-common';
-import { AppError, principalId, type Ctx } from '@radcore/lib-platform';
+import { dec, type In, type Out } from '@radcore/lib-common';
+import { AppError, type Ctx, principalId, today, wrongStatus } from '@radcore/lib-platform';
 import { reverseStock } from '@radcore/lib-stock';
 import { eq } from 'drizzle-orm';
-import type { z } from 'zod';
 import type { cancelDelivery, cancelDeliveryReturn } from '../contract.ts';
 import { deliveryOf } from './deliveries.ts';
 import { netDelivered, orderDelivered, picksOf, returnedOf } from './delivered.ts';
 import { bookingsBack, lockLiveBookings } from './booking-holds.ts';
 import { returnOf } from './delivery-returns.ts';
 import { checkDate } from './document-rules.ts';
-import { today } from './document-lines.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 const cancelled = (ctx: Ctx, reason: string, cancelEntryId: string | undefined) => {
   if (cancelEntryId === undefined) throw new Error('a posted document has an entry to reverse');
@@ -53,7 +48,7 @@ async function settleOrder(ctx: Ctx, orderId: string, order: { status: string; c
 export async function cancelDeliveryNow(ctx: Ctx, { id, businessDate, reason }: In<typeof cancelDelivery>): Promise<Out<typeof cancelDelivery>> {
   await holdPeriod(ctx, businessDate);
   const d = await deliveryOf(ctx, id, 'deliveries:cancel', true);
-  if (d.status !== 'posted') throw new AppError('wrong_status', `This delivery is ${d.status}, so it can’t be cancelled`);
+  if (d.status !== 'posted') throw wrongStatus('delivery', d.status, 'cancelled');
   checkDate(businessDate, today(), { date: d.businessDate, what: 'delivery' });
   const order = await lockedOrder(ctx, d.orderId);
   const tx = salesTx(ctx);
@@ -80,7 +75,7 @@ export async function cancelDeliveryReturnNow(ctx: Ctx, { id, businessDate, reas
   Promise<Out<typeof cancelDeliveryReturn>> {
   await holdPeriod(ctx, businessDate);
   const r = await returnOf(ctx, id, 'deliveries:cancel', true);
-  if (r.status !== 'posted') throw new AppError('wrong_status', `This return is ${r.status}, so it can’t be cancelled`);
+  if (r.status !== 'posted') throw wrongStatus('return', r.status, 'cancelled');
   checkDate(businessDate, today(), { date: r.businessDate, what: 'return' });
   const tx = salesTx(ctx);
   const [delivery] = await tx.select({ orderId: deliveries.orderId, owner: deliveries.owner }).from(deliveries)

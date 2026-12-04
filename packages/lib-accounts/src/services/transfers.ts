@@ -4,19 +4,18 @@
 //   record: both money accounts, not the same -> draft row -> entry `transfer` (Dr to, Cr from) -> number -> posted
 //   cancel: the period, the row FOR UPDATE -> the entry mirrored, dated that day -> cancelled
 import { accounts, accountsTx, after, transfers } from '@radcore/db/accounts';
-import { dec, indiaDate, roundMoney } from '@radcore/lib-common';
-import { AppError, decodeCursor, defineSeries, encodeCursor, isoMoment, momentKey, nextNumber, principalId, type Ctx } from '@radcore/lib-platform';
+import { dec, roundMoney, type In, type Out } from '@radcore/lib-common';
+import {
+  AppError, cursorOf, DATED_PAGE_KEY, defineSeries, found, insertOne, isoMoment, nextNumber, pageRows, principalId, type Ctx,
+} from '@radcore/lib-platform';
 import { and, desc, eq, inArray, or } from 'drizzle-orm';
-import { z } from 'zod';
 import type { cancelTransferContract, getTransferContract, listTransfersContract, recordTransferContract } from '../contract-transfers.ts';
-import { holdPeriod, postEntry, reverseEntry } from './journal.ts';
+import { dated } from './allocations.ts';
+import { postEntry, reverseEntry } from './journal.ts';
 import { refuseIfMatched } from './bank-matching.ts';
 import { moneyAccount } from './payments.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 const refuse = (code: string, message: string): never => { throw new AppError(code, message); };
-const today = () => indiaDate(new Date());
 
 /** A transfer's numbering series (RAD-87): "TR/26-27/00001". */
 export const TRANSFER_SERIES = defineSeries('accounts.transfer', 'TR', { label: 'Transfers between own accounts' });
@@ -25,14 +24,12 @@ export const TRANSFER_SERIES = defineSeries('accounts.transfer', 'TR', { label: 
 export async function recordTransfer(ctx: Ctx, t: In<typeof recordTransferContract>): Promise<Out<typeof recordTransferContract>> {
   if (!dec(t.amount).gt(0)) refuse('amount_not_positive', 'Enter an amount above 0');
   if (t.fromAccountId === t.toAccountId) refuse('same_account', 'Move money from one account to another one');
-  if (t.businessDate > today()) refuse('date_in_future', 'The date is after today');
-  await holdPeriod(ctx, t.businessDate);
+  await dated(ctx, t.businessDate);
   await moneyAccount(ctx, t.fromAccountId);
   await moneyAccount(ctx, t.toAccountId);
   const tx = accountsTx(ctx);
-  const [row] = await tx.insert(transfers).values({ businessDate: t.businessDate, fromAccountId: t.fromAccountId, toAccountId: t.toAccountId,
-    amount: roundMoney(t.amount), reference: t.reference ?? null, notes: t.notes ?? null }).returning({ id: transfers.id });
-  if (row === undefined) throw new Error('The transfer was not saved');
+  const row = await insertOne(tx.insert(transfers).values({ businessDate: t.businessDate, fromAccountId: t.fromAccountId, toAccountId: t.toAccountId,
+    amount: roundMoney(t.amount), reference: t.reference ?? null, notes: t.notes ?? null }).returning({ id: transfers.id }));
   const entry = await postEntry(ctx, { kind: 'transfer', businessDate: t.businessDate, source: { table: 'transfers', id: row.id },
     lines: [{ account: { id: t.toAccountId }, debit: roundMoney(t.amount) }, { account: { id: t.fromAccountId }, credit: roundMoney(t.amount) }] });
   const number = await nextNumber(ctx, TRANSFER_SERIES, t.businessDate);
@@ -42,11 +39,9 @@ export async function recordTransfer(ctx: Ctx, t: In<typeof recordTransferContra
 
 /** POST /transfers/:id/cancel: the period first, then the row (ADR-006 §1), then the mirror, dated `businessDate`. */
 export async function cancelTransfer(ctx: Ctx, c: In<typeof cancelTransferContract>): Promise<Out<typeof cancelTransferContract>> {
-  if (c.businessDate > today()) refuse('date_in_future', 'The date is after today');
-  await holdPeriod(ctx, c.businessDate);
+  await dated(ctx, c.businessDate);
   const tx = accountsTx(ctx);
-  const [t] = await tx.select().from(transfers).where(eq(transfers.id, c.id)).limit(1).for('update');
-  if (t === undefined) return refuse('not_found', 'There’s no such transfer');
+  const t = await found(tx.select().from(transfers).where(eq(transfers.id, c.id)).limit(1).for('update'), 'There’s no such transfer');
   if (t.status !== 'posted' || t.postedEntryId === null) return refuse('not_posted', 'Only a posted transfer is cancelled');
   if (c.businessDate < t.businessDate) refuse('date_before_source', 'A cancellation is dated on or after what it cancels');
   // Matched to the bank statement: unmatch first (ADR-009 §12). The row is held FOR UPDATE, so a match waits or is seen.
@@ -77,20 +72,17 @@ async function shownOf(ctx: Ctx, rows: readonly Row[]) {
   });
 }
 
-// Newest first: by date, then the moment each was recorded (its microseconds kept, momentKey), then id.
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
-
-/** GET /transfers: posted and cancelled ones (a draft lives only inside its own save), newest first. */
+/** GET /transfers: posted and cancelled ones (a draft lives only inside its own save), newest first: by date, then the
+ * moment each was recorded (its microseconds kept, momentKey), then id. */
 export async function transfersPage(ctx: Ctx, input: In<typeof listTransfersContract>): Promise<Out<typeof listTransfersContract>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(DATED_PAGE_KEY, input.after);
   const account = input.filter.accountId;
   const rows = await select(ctx).where(and(
     account === undefined ? undefined : or(eq(transfers.fromAccountId, account), eq(transfers.toAccountId, account)),
     after([transfers.businessDate, transfers.createdAt, transfers.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(transfers.businessDate), desc(transfers.createdAt), desc(transfers.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
-  return { items: page.map(await shownOf(ctx, page)), next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, at: last.recordedAt, id: last.id }) : null };
+  const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.businessDate, at: r.recordedAt, id: r.id }));
+  return { items: page.map(await shownOf(ctx, page)), next };
 }
 
 /** GET /transfers/:id. */

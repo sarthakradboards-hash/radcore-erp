@@ -2,41 +2,34 @@
 // reason, goods damaged, lost or found. Nothing changes until someone else approves (stock:approve), and approving posts
 // it. A found serialised unit names its serial, its condition and, where the item keeps one, its chassis number, and is
 // `received` with the adjustment's number as its batch. An adjustment is its maker's (created_by).
-import { after, batches, items, stockAdjustmentLines, stockAdjustments, stockTx, units } from '@radcore/db/stock';
+import { stockAdjustmentLines, stockAdjustments, stockTx, units } from '@radcore/db/stock';
 import { holdPeriod, JOURNAL_SERIES, lockPeriod } from '@radcore/lib-accounts';
-import { dec, quantityString, type UnitCondition } from '@radcore/lib-common';
+import { dec, type In, type Out, quantityString, type UnitCondition } from '@radcore/lib-common';
 import {
-  AppError, awaitingApproval, decodeCursor, defineSeries, encodeCursor, holdSeries, listScope, momentKey, nextNumber, requestApproval,
-  withdrawPending, type ApprovalSpec, type Ctx,
+  AppError, type ApprovalSpec, awaitingApproval, type Ctx, defineSeries, holdSeries, insertOne, listScope, nextNumber, requestApproval,
+  rowOf, withdrawPending, wrongStatus,
 } from '@radcore/lib-platform';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import { z } from 'zod';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type {
   cancelStockAdjustment, createStockAdjustment, deleteStockAdjustment, getStockAdjustment, listStockAdjustments,
   requestStockAdjustmentApproval, updateStockAdjustment,
 } from '../contract.ts';
 import { holdStock } from '../engine/stock.ts';
 import { serialKey } from '../engine/units.ts';
-import { batchNumbers, itemLabels } from './items.ts';
-import { batchIdsOf, checkLines, picksOf, placeNames, placeOf, shownBatches, skuName } from './moves-lines.ts';
+import { batchNumbers, batchOwners, itemFlags, itemLabels } from './items.ts';
+import { batchIdsOf, checkLines, datedPage, newestFirst, picksOf, placeNames, placeOf, shownBatches, skuName } from './moves-lines.ts';
 import { postDifferences, undoMoves } from './moves-post.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Status = 'draft' | 'posted' | 'cancelled';
 type AdjustmentIn = In<typeof createStockAdjustment>;
 type Serial = { serialNo: string; chassisNo: string | null };
 
 /** Stock adjustments' numbers (ADR-008 §3): SA/26-27/00001. */
 export const ADJUSTMENT_SERIES = defineSeries('stock.adjustment', 'SA', { digits: 5, label: 'Stock adjustments' });
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
-const wrongStatus = (status: string, what: string) => new AppError('wrong_status', `This adjustment is ${status}, so it can’t be ${what}`);
 const refuse = (code: string, message: string, path: (string | number)[]) => new AppError(code, message, [{ path, code, message }]);
 
 async function adjustmentOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
-  const sel = stockTx(ctx).select().from(stockAdjustments).where(eq(stockAdjustments.id, id));
-  const [row] = forUpdate ? await sel.for('update') : await sel;
-  if (row === undefined) throw new AppError('not_found', 'There is no such adjustment');
+  const row = await rowOf(stockTx(ctx).select().from(stockAdjustments).where(eq(stockAdjustments.id, id)), forUpdate, 'There is no such adjustment');
   ctx.see(permission, { owner: row.createdBy });
   return row;
 }
@@ -47,14 +40,12 @@ async function checkAdjustment(ctx: Ctx, input: Pick<AdjustmentIn, 'locationId' 
   await placeOf(ctx, input.locationId, 'locationId');
   await checkLines(ctx, input.lines);
   const itemIds = [...new Set(input.lines.map((l) => l.itemId))];
-  const flags = new Map((await stockTx(ctx).select({ id: items.id, serialised: items.serialised, hasChassis: items.hasChassis }).from(items)
-    .where(inArray(items.id, itemIds))).map((i) => [i.id, i]));
+  const flags = await itemFlags(ctx, itemIds);
   const batchIds = input.lines.flatMap((l) => l.batches.flatMap((b) => (b.batchId === null ? [] : [b.batchId])));
-  const known = new Map(batchIds.length === 0 ? [] : (await stockTx(ctx).select({ id: batches.id, itemId: batches.itemId }).from(batches)
-    .where(inArray(batches.id, batchIds))).map((b) => [b.id, b.itemId]));
+  const known = await batchOwners(ctx, batchIds);
   for (const [n, l] of input.lines.entries()) {
     for (const [b, batch] of l.batches.entries()) {
-      if (batch.batchId !== null && known.get(batch.batchId) !== l.itemId) throw refuse('unknown_batch', 'That batch isn’t this item’s', ['lines', n, 'batches', b, 'batchId']);
+      if (batch.batchId !== null && known.get(batch.batchId)?.itemId !== l.itemId) throw refuse('unknown_batch', 'That batch isn’t this item’s', ['lines', n, 'batches', b, 'batchId']);
     }
     if (l.direction === 'in' && l.serials.length === 0 && l.batches.some((b) => b.batchId === null)) {
       throw refuse('unknown_batch', 'Goods found come in to their batch, not as batch unknown', ['lines', n, 'batches']);
@@ -95,9 +86,8 @@ async function writeLines(ctx: Ctx, adjustmentId: string, lines: AdjustmentIn['l
 /** POST /stock/adjustments (stock:count): a draft. */
 export async function addAdjustment(ctx: Ctx, input: In<typeof createStockAdjustment>): Promise<Out<typeof createStockAdjustment>> {
   await checkAdjustment(ctx, input);
-  const [row] = await stockTx(ctx).insert(stockAdjustments).values({ locationId: input.locationId, businessDate: input.businessDate,
-    reason: input.reason }).returning({ id: stockAdjustments.id });
-  if (row === undefined) throw new Error('the insert returned no row');
+  const row = await insertOne(stockTx(ctx).insert(stockAdjustments).values({ locationId: input.locationId, businessDate: input.businessDate,
+    reason: input.reason }).returning({ id: stockAdjustments.id }));
   await writeLines(ctx, row.id, input.lines);
   return row;
 }
@@ -105,7 +95,7 @@ export async function addAdjustment(ctx: Ctx, input: In<typeof createStockAdjust
 /** PUT /stock/adjustments/:id (stock:count): a draft rewritten whole. */
 export async function changeAdjustment(ctx: Ctx, { id, ...input }: In<typeof updateStockAdjustment>): Promise<Out<typeof updateStockAdjustment>> {
   const now = await adjustmentOf(ctx, id, 'stock:count', true);
-  if (now.status !== 'draft') throw wrongStatus(now.status, 'changed');
+  if (now.status !== 'draft') throw wrongStatus('adjustment', now.status);
   await checkAdjustment(ctx, input);
   const tx = stockTx(ctx);
   await tx.delete(stockAdjustmentLines).where(eq(stockAdjustmentLines.adjustmentId, id));
@@ -117,7 +107,7 @@ export async function changeAdjustment(ctx: Ctx, { id, ...input }: In<typeof upd
 /** DELETE /stock/adjustments/:id (stock:count): a draft, its pending request closed with it (withdrawPending). */
 export async function dropAdjustment(ctx: Ctx, { id }: In<typeof deleteStockAdjustment>): Promise<Out<typeof deleteStockAdjustment>> {
   const now = await adjustmentOf(ctx, id, 'stock:count', true);
-  if (now.status !== 'draft') throw wrongStatus(now.status, 'deleted');
+  if (now.status !== 'draft') throw wrongStatus('adjustment', now.status, 'deleted');
   await withdrawPending(ctx, adjustmentApprovalSpec, id);
   await stockTx(ctx).delete(stockAdjustments).where(eq(stockAdjustments.id, id));
   return {};
@@ -142,7 +132,7 @@ async function postAdjustment(ctx: Ctx, id: string): Promise<void> {
   const tx = stockTx(ctx);
   const [a] = await tx.select().from(stockAdjustments).where(eq(stockAdjustments.id, id)).for('update');
   if (a === undefined || !ctx.can('stock:approve', { owner: a.createdBy })) throw new AppError('not_found', 'There is no such adjustment');
-  if (a.status !== 'draft') throw wrongStatus(a.status, 'posted');
+  if (a.status !== 'draft') throw wrongStatus('adjustment', a.status, 'posted');
   await holdPeriod(ctx, a.businessDate);
   const lines = await linesOf(ctx, id);
   await checkAdjustment(ctx, { locationId: a.locationId, lines: lines.map((l) => l.line) });
@@ -178,13 +168,12 @@ export const adjustmentApprovalSpec: ApprovalSpec<AdjustmentVersion> = {
   },
   approved: postAdjustment,
   // A refused adjustment stays a draft, for its maker to change or throw away.
-  rejected: async () => {},
 };
 
 /** POST /stock/adjustments/:id/approval (stock:count): sent to someone else; nothing posts until then. */
 export async function askAdjustmentApproval(ctx: Ctx, { id }: In<typeof requestStockAdjustmentApproval>): Promise<Out<typeof requestStockAdjustmentApproval>> {
   const a = await adjustmentOf(ctx, id, 'stock:count', true);
-  if (a.status !== 'draft') throw wrongStatus(a.status, 'sent for approval');
+  if (a.status !== 'draft') throw wrongStatus('adjustment', a.status, 'sent for approval');
   return requestApproval(ctx, adjustmentApprovalSpec, id);
 }
 
@@ -192,7 +181,7 @@ export async function askAdjustmentApproval(ctx: Ctx, { id }: In<typeof requestS
 export async function cancelAdjustmentNow(ctx: Ctx, { id, businessDate, reason }: In<typeof cancelStockAdjustment>): Promise<Out<typeof cancelStockAdjustment>> {
   await holdPeriod(ctx, businessDate);
   const a = await adjustmentOf(ctx, id, 'stock:approve', true);
-  if (a.status !== 'posted') throw wrongStatus(a.status, 'cancelled');
+  if (a.status !== 'posted') throw wrongStatus('adjustment', a.status, 'cancelled');
   if (businessDate < a.businessDate) throw refuse('date_before_source', `The adjustment is dated ${a.businessDate}`, ['businessDate']);
   const undone = await undoMoves(ctx, { table: 'stock_adjustments', id, businessDate, reason, postedEntryId: a.postedEntryId },
     ['units_mismatch', 'unit_held', 'not_reversible'], 'Goods this adjustment posted have moved on since, so it can’t be undone: adjust them instead');
@@ -202,21 +191,17 @@ export async function cancelAdjustmentNow(ctx: Ctx, { id, businessDate, reason }
 
 /** GET /stock/adjustments (stock:read): newest first, the principal's own at `own` scope. */
 export async function listAdjustmentsPage(ctx: Ctx, input: In<typeof listStockAdjustments>): Promise<Out<typeof listStockAdjustments>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const keyset = newestFirst(stockAdjustments, input.after);
   const rows = await stockTx(ctx).select({ id: stockAdjustments.id, number: stockAdjustments.number, locationId: stockAdjustments.locationId,
     businessDate: stockAdjustments.businessDate, status: stockAdjustments.status, createdAt: stockAdjustments.createdAt }).from(stockAdjustments).where(and(
     input.filter.status === undefined ? undefined : eq(stockAdjustments.status, input.filter.status),
     input.filter.locationId === undefined ? undefined : eq(stockAdjustments.locationId, input.filter.locationId),
     listScope(ctx, 'stock:read', stockAdjustments.createdBy),
-    after([stockAdjustments.businessDate, stockAdjustments.createdAt, stockAdjustments.id], key && [key.date, key.at, key.id], 'desc'),
-  )).orderBy(desc(stockAdjustments.businessDate), desc(stockAdjustments.createdAt), desc(stockAdjustments.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+    keyset.after,
+  )).orderBy(...keyset.order).limit(input.limit + 1);
+  const { page, next } = datedPage(rows, input.limit);
   const names = await placeNames(ctx, page.map((r) => r.locationId));
-  const last = page.at(-1);
-  return {
-    items: page.map((r) => ({ ...r, status: r.status as Status, locationName: names.get(r.locationId) ?? '' })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null,
-  };
+  return { items: page.map((r) => ({ ...r, status: r.status as Status, locationName: names.get(r.locationId) ?? '' })), next };
 }
 
 /** GET /stock/adjustments/:id (stock:read): its lines, their values once posted, and where its approval stands. */

@@ -3,14 +3,12 @@
 // so no check here can race another request.
 import { after, locations, searchWords, stockTx } from '@radcore/db/stock';
 import { getPartyById } from '@radcore/lib-accounts';
-import { LOCATION_KINDS, type LocationKind } from '@radcore/lib-common';
-import { AppError, decodeCursor, encodeCursor, sortedCursor, type Ctx } from '@radcore/lib-platform';
+import { type In, type Out } from '@radcore/lib-common';
+import { AppError, type Ctx, cursorOf, found, insertOne, pageRows, sortedCursor } from '@radcore/lib-platform';
 import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { addLocation, listLocations, updateLocation } from '../contract.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
+import { placeOf } from './moves-lines.ts';
 
 const CODE_SORT = { column: 'code', desc: false } as const;
 
@@ -33,7 +31,7 @@ async function sameCodeRefused<T>(write: Promise<T>): Promise<T> {
 
 /** GET /stock/locations (locations:read): by code, a page at a time; a page key is the code's key and the id. */
 export async function listPlaces(ctx: Ctx, input: In<typeof listLocations>): Promise<Out<typeof listLocations>> {
-  const key = input.after === undefined ? undefined : decodeCursor(sortedCursor(CODE_SORT, z.string().max(20)), input.after);
+  const key = cursorOf(sortedCursor(CODE_SORT, z.string().max(20)), input.after);
   const { search, kind, status } = input.filter;
   const rows = await stockTx(ctx).select({ id: locations.id, code: locations.code, name: locations.name, kind: locations.kind,
     active: locations.active, codeKey: locations.codeKey }).from(locations)
@@ -45,13 +43,12 @@ export async function listPlaces(ctx: Ctx, input: In<typeof listLocations>): Pro
     ))
     .orderBy(asc(locations.codeKey), asc(locations.id))
     .limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
+  const { page, next } = pageRows(rows, input.limit, (last) => ({ ...CODE_SORT, value: last.codeKey, id: last.id }));
   return {
     // The CHECK holds kind to LOCATION_KINDS, and the output check confirms it before commit.
     items: page.map((r) => ({ id: r.id, code: r.code, name: r.name, kind: r.kind as Out<typeof listLocations>['items'][number]['kind'],
       active: r.active })),
-    next: rows.length > input.limit && last ? encodeCursor({ ...CODE_SORT, value: last.codeKey, id: last.id }) : null,
+    next,
   };
 }
 
@@ -79,9 +76,8 @@ async function checkJobWorker(ctx: Ctx, kind: string, partyId: string | null): P
 export async function addPlace(ctx: Ctx, input: In<typeof addLocation>): Promise<Out<typeof addLocation>> {
   const partyId = input.partyId ?? null;
   await checkJobWorker(ctx, input.kind, partyId);
-  const [row] = await sameCodeRefused(stockTx(ctx).insert(locations)
-    .values({ code: input.code, name: input.name, kind: input.kind, partyId }).returning({ id: locations.id }));
-  if (row === undefined) throw new Error('the insert returned no row');
+  const row = await insertOne(sameCodeRefused(stockTx(ctx).insert(locations)
+    .values({ code: input.code, name: input.name, kind: input.kind, partyId }).returning({ id: locations.id })));
   return { id: row.id };
 }
 
@@ -92,14 +88,14 @@ export async function updatePlace(ctx: Ctx, input: In<typeof updateLocation>): P
   const tx = stockTx(ctx);
   if (fields.kind !== undefined || fields.partyId !== undefined) {
     // The place as it would be, judged whole: a kind changed to or from job work moves its party with it.
-    const [now] = await tx.select({ kind: locations.kind, partyId: locations.partyId }).from(locations).where(eq(locations.id, id)).for('update');
-    if (now === undefined) throw new AppError('not_found', 'There is no such location');
+    const now = await found(tx.select({ kind: locations.kind, partyId: locations.partyId }).from(locations).where(eq(locations.id, id))
+      .for('update'), 'There is no such location');
     await checkJobWorker(ctx, fields.kind ?? now.kind, fields.partyId === undefined ? now.partyId : fields.partyId);
   }
-  const found = Object.keys(changes).length === 0
+  const hit = Object.keys(changes).length === 0
     ? await tx.select({ id: locations.id }).from(locations).where(eq(locations.id, id))
     : await sameCodeRefused(tx.update(locations).set(changes).where(eq(locations.id, id)).returning({ id: locations.id }));
-  if (found.length === 0) throw new AppError('not_found', 'There is no such location');
+  if (hit.length === 0) throw new AppError('not_found', 'There is no such location');
   return {};
 }
 
@@ -109,20 +105,14 @@ export async function updatePlace(ctx: Ctx, input: In<typeof updateLocation>): P
  * (`not_a_rejects_place`, a goods receipt's, ADR-008 §6). A stock document calls it before it posts (M3-08 on). `path`
  * names the field the refusal points at. */
 export async function checkPlace(ctx: Ctx, id: string, o: { sellable?: boolean; rejects?: boolean; path?: string } = {}): Promise<void> {
-  const path = [o.path ?? 'locationId'];
-  const [row] = await stockTx(ctx).select({ active: locations.active, kind: locations.kind }).from(locations).where(eq(locations.id, id)).limit(1);
-  if (row === undefined) {
-    throw new AppError('unknown_location', 'There is no such location', [{ path, code: 'unknown', message: 'Choose a location' }]);
-  }
-  if (!row.active) {
-    throw new AppError('location_inactive', 'This location is switched off', [{ path, code: 'inactive', message: 'Choose another location' }]);
-  }
-  if (o.sellable === true && LOCATION_KINDS[row.kind as LocationKind]?.sellable !== true) {
+  const path = o.path ?? 'locationId';
+  const place = await placeOf(ctx, id, path);
+  if (o.sellable === true && !place.sellable) {
     throw new AppError('place_not_sellable', 'Goods are sold only from a sellable place',
-      [{ path, code: 'not_sellable', message: 'Move the goods to a sellable place first' }]);
+      [{ path: [path], code: 'not_sellable', message: 'Move the goods to a sellable place first' }]);
   }
-  if (o.rejects === true && row.kind !== 'rejected') {
+  if (o.rejects === true && place.kind !== 'rejected') {
     throw new AppError('not_a_rejects_place', 'Rejected goods go to a rejects place',
-      [{ path, code: 'not_a_rejects_place', message: 'Choose a place of kind Rejected' }]);
+      [{ path: [path], code: 'not_a_rejects_place', message: 'Choose a place of kind Rejected' }]);
   }
 }

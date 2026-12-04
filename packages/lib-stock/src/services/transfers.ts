@@ -3,14 +3,14 @@
 // franchisee's place while `stock.franchisee_transfer_approval` is on (Sarthak, default off), the transfer waits as a
 // draft for someone else's approval (stock:approve), and approving posts it. Undone by its mirror (RC-124). A transfer
 // is its maker's (created_by) for record scope.
-import { after, stockTransferLines, stockTransfers, stockTx, unitEvents } from '@radcore/db/stock';
+import { stockTransferLines, stockTransfers, stockTx, unitEvents } from '@radcore/db/stock';
 import { holdPeriod, lockPeriod } from '@radcore/lib-accounts';
-import { quantityString, roundMoney, type UnitCondition } from '@radcore/lib-common';
+import { type In, type Out, quantityString, roundMoney, type UnitCondition } from '@radcore/lib-common';
 import {
-  AppError, approvedFor, awaitingApproval, decodeCursor, defineSeries, defineSetting, encodeCursor, listScope, momentKey, nextNumber,
-  requestApproval, withdrawPending, type ApprovalSpec, type Ctx,
+  AppError, type ApprovalSpec, approvedFor, awaitingApproval, type Ctx, defineSeries, defineSetting, insertOne, listScope, nextNumber,
+  requestApproval, rowOf, withdrawPending, wrongStatus,
 } from '@radcore/lib-platform';
-import { and, asc, desc, eq, or } from 'drizzle-orm';
+import { and, asc, eq, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
   cancelStockTransfer, createStockTransfer, deleteStockTransfer, getStockTransfer, listStockTransfers, requalifyStockTransfer,
@@ -20,11 +20,11 @@ import { conditionBefore } from '../engine/undo.ts';
 import { postUnitEvents } from '../engine/units.ts';
 import { postStock } from '../engine/stock.ts';
 import { batchNumbers, itemLabels } from './items.ts';
-import { batchIdsOf, checkLines, placeNames, placeOf, picksOf, shownBatches, skuName, type Place } from './moves-lines.ts';
+import {
+  batchIdsOf, checkLines, datedPage, newestFirst, placeNames, placeOf, picksOf, shownBatches, skuName, type Place,
+} from './moves-lines.ts';
 import { moveEntry, notBefore, undoMoves } from './moves-post.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Status = 'draft' | 'posted' | 'cancelled';
 
 /** Stock transfers' numbers (ADR-008 §3): ST/26-27/00001, drawn as one posts. */
@@ -38,14 +38,10 @@ export const FRANCHISEE_TRANSFER_APPROVAL = defineSetting('stock.franchisee_tran
 
 const header = { id: stockTransfers.id, number: stockTransfers.number, fromId: stockTransfers.fromId, toId: stockTransfers.toId,
   businessDate: stockTransfers.businessDate, status: stockTransfers.status, reason: stockTransfers.reason, createdAt: stockTransfers.createdAt };
-const PAGE_KEY = z.object({ date: z.iso.date(), at: momentKey(), id: z.uuid() });
-const wrongStatus = (status: string, what: string) => new AppError('wrong_status', `This transfer is ${status}, so it can’t be ${what}`);
 
 /** The transfer, locked when it's to be written, within the principal's scope for `permission` (else not_found). */
 async function transferOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
-  const sel = stockTx(ctx).select().from(stockTransfers).where(eq(stockTransfers.id, id));
-  const [row] = forUpdate ? await sel.for('update') : await sel;
-  if (row === undefined) throw new AppError('not_found', 'There is no such transfer');
+  const row = await rowOf(stockTx(ctx).select().from(stockTransfers).where(eq(stockTransfers.id, id)), forUpdate, 'There is no such transfer');
   ctx.see(permission, { owner: row.createdBy });
   return row;
 }
@@ -103,7 +99,7 @@ async function postTransfer(ctx: Ctx, id: string): Promise<string> {
   if (t === undefined || !(t.requalified ? may('inward:qc') : may('stock:move') || may('stock:approve'))) {
     throw new AppError('not_found', 'There is no such transfer');
   }
-  if (t.status !== 'draft') throw wrongStatus(t.status, 'posted');
+  if (t.status !== 'draft') throw wrongStatus('transfer', t.status, 'posted');
   const [from, to] = [await placeOf(ctx, t.fromId, 'fromId'), await placeOf(ctx, t.toId, 'toId')];
   if (t.requalified) checkRequalify(from, to);
   else checkRoute(from, to);
@@ -151,15 +147,13 @@ export const transferApprovalSpec: ApprovalSpec<TransferVersion> = {
   },
   approved: async (ctx, id) => { await postTransfer(ctx, id); },
   // A refused transfer stays a draft, for its maker to throw away or send again.
-  rejected: async () => {},
 };
 
 /** A transfer and its lines, written as drafted. */
 async function insertTransfer(ctx: Ctx, input: In<typeof createStockTransfer>, extra: { requalified?: true; condition?: 'new' | 'used' }) {
   const tx = stockTx(ctx);
-  const [row] = await tx.insert(stockTransfers).values({ fromId: input.fromId, toId: input.toId, businessDate: input.businessDate,
-    reason: input.reason, ...extra }).returning({ id: stockTransfers.id });
-  if (row === undefined) throw new Error('the insert returned no row');
+  const row = await insertOne(tx.insert(stockTransfers).values({ fromId: input.fromId, toId: input.toId, businessDate: input.businessDate,
+    reason: input.reason, ...extra }).returning({ id: stockTransfers.id }));
   await tx.insert(stockTransferLines).values(input.lines.map((l, n) => ({ transferId: row.id, lineNo: n + 1, itemId: l.itemId, qty: l.qty,
     picks: { batches: l.batches, serials: l.serials } })));
   return row;
@@ -192,14 +186,14 @@ export async function requalifyTransfer(ctx: Ctx, input: In<typeof requalifyStoc
 /** POST /stock/transfers/:id/approval (stock:move): a waiting transfer sent again, after a refusal. */
 export async function askTransferApproval(ctx: Ctx, { id }: In<typeof requestStockTransferApproval>): Promise<Out<typeof requestStockTransferApproval>> {
   const t = await transferOf(ctx, id, 'stock:move', true);
-  if (t.status !== 'draft') throw wrongStatus(t.status, 'sent for approval');
+  if (t.status !== 'draft') throw wrongStatus('transfer', t.status, 'sent for approval');
   return requestApproval(ctx, transferApprovalSpec, id);
 }
 
 /** DELETE /stock/transfers/:id (stock:move): a waiting draft, with its pending request closed (withdrawPending). */
 export async function dropTransfer(ctx: Ctx, { id }: In<typeof deleteStockTransfer>): Promise<Out<typeof deleteStockTransfer>> {
   const t = await transferOf(ctx, id, 'stock:move', true);
-  if (t.status !== 'draft') throw wrongStatus(t.status, 'deleted');
+  if (t.status !== 'draft') throw wrongStatus('transfer', t.status, 'deleted');
   await withdrawPending(ctx, transferApprovalSpec, id);
   await stockTx(ctx).delete(stockTransfers).where(eq(stockTransfers.id, id));
   return {};
@@ -210,7 +204,7 @@ export async function dropTransfer(ctx: Ctx, { id }: In<typeof deleteStockTransf
 export async function cancelTransferNow(ctx: Ctx, { id, businessDate, reason }: In<typeof cancelStockTransfer>): Promise<Out<typeof cancelStockTransfer>> {
   await holdPeriod(ctx, businessDate);
   const t = await transferOf(ctx, id, 'stock:move', true);
-  if (t.status !== 'posted') throw wrongStatus(t.status, 'cancelled');
+  if (t.status !== 'posted') throw wrongStatus('transfer', t.status, 'cancelled');
   notBefore(businessDate, t.businessDate, 'transfer');
   const undone = await undoMoves(ctx, { table: 'stock_transfers', id, businessDate, reason, postedEntryId: t.postedEntryId },
     ['not_enough_stock', 'units_mismatch', 'unit_held', 'not_reversible'],
@@ -230,22 +224,18 @@ export async function cancelTransferNow(ctx: Ctx, { id, businessDate, reason }: 
 
 /** GET /stock/transfers (stock:read): newest first, a page at a time, the principal's own at `own` scope. */
 export async function listTransfersPage(ctx: Ctx, input: In<typeof listStockTransfers>): Promise<Out<typeof listStockTransfers>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const keyset = newestFirst(stockTransfers, input.after);
   const f = input.filter;
   const rows = await stockTx(ctx).select(header).from(stockTransfers).where(and(
     f.status === undefined ? undefined : eq(stockTransfers.status, f.status),
     // A place's transfers, out of it or into it (auditor-2 on #339).
     f.locationId === undefined ? undefined : or(eq(stockTransfers.fromId, f.locationId), eq(stockTransfers.toId, f.locationId)),
     listScope(ctx, 'stock:read', stockTransfers.createdBy),
-    after([stockTransfers.businessDate, stockTransfers.createdAt, stockTransfers.id], key && [key.date, key.at, key.id], 'desc'),
-  )).orderBy(desc(stockTransfers.businessDate), desc(stockTransfers.createdAt), desc(stockTransfers.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+    keyset.after,
+  )).orderBy(...keyset.order).limit(input.limit + 1);
+  const { page, next } = datedPage(rows, input.limit);
   const names = await placeNames(ctx, page.flatMap((r) => [r.fromId, r.toId]));
-  const last = page.at(-1);
-  return {
-    items: page.map((r) => ({ ...r, status: r.status as Status, fromName: names.get(r.fromId) ?? '', toName: names.get(r.toId) ?? '' })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, at: last.createdAt, id: last.id }) : null,
-  };
+  return { items: page.map((r) => ({ ...r, status: r.status as Status, fromName: names.get(r.fromId) ?? '', toName: names.get(r.toId) ?? '' })), next };
 }
 
 /** GET /stock/transfers/:id (stock:read): with its lines, their values once posted, and where its approval stands. */

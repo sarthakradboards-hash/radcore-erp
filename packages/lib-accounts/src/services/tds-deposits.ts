@@ -3,8 +3,8 @@
 // one of its bookings (reverseTds, which holds the same row) can't reverse it at the same moment.
 //   locks (ADR-009 §7): the period FOR SHARE → the payees' party rows, by id → the series, the journal's first
 import { accounts, accountsTx, after, journalLines, parties, tdsDeductions, tdsDepositLines, tdsDeposits } from '@radcore/db/accounts';
-import { dec, indiaDate, roundMoney } from '@radcore/lib-common';
-import { AppError, decodeCursor, defineSeries, encodeCursor, holdSeries, nextNumber, type Ctx } from '@radcore/lib-platform';
+import { dec, roundMoney, type In, type Out } from '@radcore/lib-common';
+import { AppError, cursorOf, defineSeries, holdSeries, nextNumber, pageRows, today, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, not, sum } from 'drizzle-orm';
 import { z } from 'zod';
 import type { listTdsDeductions, recordTdsDeposit } from '../contract-tds.ts';
@@ -12,16 +12,13 @@ import { holdPeriod, JOURNAL_SERIES, postEntry } from './journal.ts';
 import { holdParty } from './parties.ts';
 import { moneyAccount } from './payments.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
-
 /** TDS deposits' numbers: TD/YY-YY/NNNN. */
 export const TDS_DEPOSIT_SERIES = defineSeries('accounts.tds_deposit', 'TD', { label: 'TDS deposits' });
 const refuseAt = (code: string, message: string, path: (string | number)[]) => new AppError(code, message, [{ path, code, message }]);
 
 /** POST /tds/deposits. */
 export async function depositTds(ctx: Ctx, d: In<typeof recordTdsDeposit>): Promise<Out<typeof recordTdsDeposit>> {
-  if (d.businessDate > indiaDate(new Date())) throw refuseAt('date_in_future', 'The date is after today', ['businessDate']);
+  if (d.businessDate > today()) throw refuseAt('date_in_future', 'The date is after today', ['businessDate']);
   await holdPeriod(ctx, d.businessDate);
   if ((await moneyAccount(ctx, d.accountId)).cash) throw refuseAt('not_bank_account', 'TDS is deposited from a bank account', ['accountId']);
   const tx = accountsTx(ctx);
@@ -61,7 +58,7 @@ export async function depositTds(ctx: Ctx, d: In<typeof recordTdsDeposit>): Prom
 const PAGE_KEY = z.object({ date: z.iso.date(), id: z.uuid() });
 /** GET /tds/deductions: newest business date first, then id. */
 export async function tdsDeductionsPage(ctx: Ctx, input: In<typeof listTdsDeductions>): Promise<Out<typeof listTdsDeductions>> {
-  const key = input.after === undefined ? undefined : decodeCursor(PAGE_KEY, input.after);
+  const key = cursorOf(PAGE_KEY, input.after);
   const tx = accountsTx(ctx);
   // The rows a reversal names: an uncorrelated subquery, so the table needs no alias.
   const reversed = tx.select({ id: tdsDeductions.reversesId }).from(tdsDeductions).where(isNotNull(tdsDeductions.reversesId));
@@ -73,12 +70,9 @@ export async function tdsDeductionsPage(ctx: Ctx, input: In<typeof listTdsDeduct
         not(inArray(tdsDeductions.id, reversed))) : undefined,
       after([tdsDeductions.businessDate, tdsDeductions.id], key && [key.date, key.id], 'desc'),
     )).orderBy(desc(tdsDeductions.businessDate), desc(tdsDeductions.id)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
+  const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.d.businessDate, id: r.d.id }));
   return { items: page.map(({ d, deposited, partyName }) => ({ id: d.id, sourceTable: d.sourceTable, sourceId: d.sourceId, partyId: d.partyId, partyName,
-    sectionId: d.sectionId,
-    businessDate: d.businessDate, base: d.base, rate: d.rate, amount: roundMoney(d.amount), deposited: deposited !== null })),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.d.businessDate, id: last.d.id }) : null };
+    sectionId: d.sectionId, businessDate: d.businessDate, base: d.base, rate: d.rate, amount: roundMoney(d.amount), deposited: deposited !== null })), next };
 }
 
 /** For the books check (ADR-009 §4), as at a date: TDS Payable, credits less debits, less the lines of `payroll` entries

@@ -8,25 +8,20 @@
 // (irn_live, ADR-010 §12): its cancellation on the portal is recorded first.
 import { invoiceLines, invoices, salesTx } from '@radcore/db/sales';
 import { holdPeriod, paidOf, reverseEntry } from '@radcore/lib-accounts';
-import { dec } from '@radcore/lib-common';
-import { AppError, principalId, type Ctx } from '@radcore/lib-platform';
+import { dec, type In, type Out } from '@radcore/lib-common';
+import { AppError, type Ctx, principalId, today, wrongStatus } from '@radcore/lib-platform';
 import { eq } from 'drizzle-orm';
-import type { z } from 'zod';
 import type { cancelInvoice } from '../contract.ts';
 import { hasCreditNotes, holdDeliveriesOf } from './delivered.ts';
 import { checkDate } from './document-rules.ts';
-import { today } from './document-lines.ts';
-import { invoiceOf, wrongStatus } from './invoices.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
+import { invoiceOf } from './invoices.ts';
 
 /** POST /sales/invoices/:id/cancel (invoices:cancel). In ADR-006 §1's order: the period (and the company profile), the
  * invoice, then the deliveries it billed by id, so a return or another invoice of them waits for the cancellation. */
 export async function cancelInvoiceNow(ctx: Ctx, { id, businessDate, reason }: In<typeof cancelInvoice>): Promise<Out<typeof cancelInvoice>> {
   await holdPeriod(ctx, businessDate);
   const inv = await invoiceOf(ctx, id, 'invoices:cancel', true);
-  if (inv.status !== 'posted' || inv.postedEntryId === null) throw wrongStatus(inv.status, 'cancelled');
+  if (inv.status !== 'posted' || inv.postedEntryId === null) throw wrongStatus('invoice', inv.status, 'cancelled');
   if (inv.irn !== null && inv.irnCancelledAt === null) {
     throw new AppError('irn_live', 'Its IRN is live: cancel it on the portal, record that, then cancel the invoice');
   }

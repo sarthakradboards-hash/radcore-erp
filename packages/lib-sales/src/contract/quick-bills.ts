@@ -3,15 +3,16 @@
 // one place and its invoice, each through its own service; then every receipt is applied to the invoice. Whatever isn't
 // paid stays on the party's credit, which each stage's credit check judges (an advance already lowers what's owed).
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
-import { dateString, defineContract, idString, listInput, listOf, momentString, moneyString, principalOut } from '@radcore/lib-common';
+import {
+  dateString, defineContract, idString, listInput, listOf, momentString, moneyString, principalOut, READ_TX as read,
+  WRITE_TX as write,
+} from '@radcore/lib-common';
 import { z } from 'zod';
 import { createDelivery, picks, postDelivery } from './deliveries.ts';
 import { confirmOrder, createOrder, lineIn } from './documents.ts';
 import { createInvoice, postInvoice } from './invoices.ts';
 
-const write = { readOnly: false, isolation: 'read committed' } as const;
 // as const, so the client types these as reads and sends no idempotency key (ui-2, via the coordinator).
-const read = { readOnly: true, isolation: 'read committed' } as const;
 const reference = () => z.string().trim().min(1).max(40);
 
 /** How a payment is made: cash; a card, by the machine's approval code alone (never card digits: Sarthak); or into a

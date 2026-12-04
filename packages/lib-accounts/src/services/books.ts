@@ -1,16 +1,13 @@
 // The chart of accounts and the journal as RAD-86's routes answer them (M2-16's screens; ADR-006 §2, §3). Reads, and
 // the engine's own manual journal and reversal: nothing here writes the books except through journal.ts.
 import { accounts, accountsTx, after, journalEntries, journalLines } from '@radcore/db/accounts';
-import { ACCOUNT_TYPES, CONTROL_KINDS, dec, ENTRY_KINDS, roundMoney } from '@radcore/lib-common';
-import { AppError, decodeCursor, encodeCursor, principalsOf, type Ctx } from '@radcore/lib-platform';
+import { ACCOUNT_TYPES, CONTROL_KINDS, dec, ENTRY_KINDS, roundMoney, type In, type Out } from '@radcore/lib-common';
+import { AppError, cursorOf, found, pageRows, principalsOf, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, eq, gte, inArray, lte, sum } from 'drizzle-orm';
 import { z } from 'zod';
 import type { createAccount, getJournal, listAccounts, listJournal, postJournal, reverseJournal, setAccount } from '../contract.ts';
 import { periodLockRow, postManualJournal, reverseEntry, type Posted } from './journal.ts';
 import { refuseIfMatched } from './bank-matching.ts';
-
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
 /** GET /accounts: every account, by code where it has one, then by name. */
 export async function chartOfAccounts(ctx: Ctx): Promise<Out<typeof listAccounts>> {
@@ -56,6 +53,9 @@ export async function entryDates(ctx: Ctx, ids: readonly string[]): Promise<Map<
   return new Map(rows.map((r) => [r.id, r.date]));
 }
 
+const constraintOf = (e: unknown) => (e as { cause?: { constraint?: string } }).cause?.constraint;
+const codeTaken = () => new AppError('code_taken', 'Another account has this code', [{ path: ['code'], code: 'taken', message: 'Choose another code' }]);
+
 /**
  * PATCH /accounts/:id: an account's code, and switching it off or on (the architect on RAD-86). Switching off reads
  * the balance with the period lock's row held FOR UPDATE, ADR-006 §1's step 1: postings hold it FOR SHARE, so the
@@ -64,8 +64,7 @@ export async function entryDates(ctx: Ctx, ids: readonly string[]): Promise<Map<
 export async function changeAccount(ctx: Ctx, { id, code, active }: In<typeof setAccount>): Promise<Out<typeof setAccount>> {
   const tx = accountsTx(ctx);
   if (active === false) await periodLockRow(ctx).for('update');
-  const [row] = await tx.select({ systemKey: accounts.systemKey }).from(accounts).where(eq(accounts.id, id)).limit(1);
-  if (row === undefined) throw new AppError('not_found', 'There’s no such account');
+  const row = await found(tx.select({ systemKey: accounts.systemKey }).from(accounts).where(eq(accounts.id, id)).limit(1), 'There’s no such account');
   if (active === false) {
     if (row.systemKey !== null) throw new AppError('system_account', 'A system account is never switched off');
     const [held] = await tx.select({ debit: sum(journalLines.debit), credit: sum(journalLines.credit) }).from(journalLines)
@@ -74,15 +73,8 @@ export async function changeAccount(ctx: Ctx, { id, code, active }: In<typeof se
       throw new AppError('account_not_empty', 'The account still holds a balance: move it to another account first');
     }
   }
-  try {
-    await tx.update(accounts).set({ ...(code === undefined ? {} : { code }), ...(active === undefined ? {} : { active }) })
-      .where(eq(accounts.id, id));
-  } catch (e) {
-    if ((e as { cause?: { constraint?: string } }).cause?.constraint === 'ux_accounts_code') {
-      throw new AppError('code_taken', 'Another account has this code', [{ path: ['code'], code: 'taken', message: 'Choose another code' }]);
-    }
-    throw e;
-  }
+  await tx.update(accounts).set({ ...(code === undefined ? {} : { code }), ...(active === undefined ? {} : { active }) })
+    .where(eq(accounts.id, id)).catch((e: unknown) => { throw constraintOf(e) === 'ux_accounts_code' ? codeTaken() : e; });
   return {};
 }
 
@@ -99,15 +91,12 @@ export async function addAccount(ctx: Ctx, { name, parentId, code }: In<typeof c
   }
   const [row] = await tx.insert(accounts).values({ name, type: parent.type, parentId, ...(code === undefined ? {} : { code }) })
     .returning({ id: accounts.id }).catch((e: unknown) => {
-      const constraint = (e as { cause?: { constraint?: string } }).cause?.constraint;
+      const constraint = constraintOf(e);
       if (constraint === 'ux_accounts_name_key') {
         throw new AppError('duplicate_account', 'The chart already has an account of this name',
           [{ path: ['name'], code: 'taken', message: 'Choose another name' }]);
       }
-      if (constraint === 'ux_accounts_code') {
-        throw new AppError('code_taken', 'Another account has this code', [{ path: ['code'], code: 'taken', message: 'Choose another code' }]);
-      }
-      throw e;
+      throw constraint === 'ux_accounts_code' ? codeTaken() : e;
     });
   return { id: row?.id ?? '' };
 }
@@ -139,8 +128,7 @@ async function shownOf(ctx: Ctx, rows: readonly EntryRow[]) {
 
 /** GET /journal: newest business date first, then number, so a page key is unique and paging never skips or repeats. */
 export async function journalPage(ctx: Ctx, input: In<typeof listJournal>): Promise<Out<typeof listJournal>> {
-  const key = input.after === undefined ? undefined
-    : decodeCursor(z.object({ date: z.iso.date(), number: z.string().max(40) }), input.after);
+  const key = cursorOf(z.object({ date: z.iso.date(), number: z.string().max(40) }), input.after);
   const { from, to, kind } = input.filter;
   const rows = await accountsTx(ctx).select(entryColumns).from(journalEntries)
     .where(and(
@@ -150,18 +138,14 @@ export async function journalPage(ctx: Ctx, input: In<typeof listJournal>): Prom
       after([journalEntries.businessDate, journalEntries.number], key && [key.date, key.number], 'desc'),
     ))
     .orderBy(desc(journalEntries.businessDate), desc(journalEntries.number)).limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
-  const show = await shownOf(ctx, page);
-  return { items: page.map(show),
-    next: rows.length > input.limit && last ? encodeCursor({ date: last.businessDate, number: last.number }) : null };
+  const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.businessDate, number: r.number }));
+  return { items: page.map(await shownOf(ctx, page)), next };
 }
 
 /** GET /journal/:id: the entry, its reason, and its lines with each account's name. */
 export async function journalEntryById(ctx: Ctx, { id }: In<typeof getJournal>): Promise<Out<typeof getJournal>> {
   const tx = accountsTx(ctx);
-  const [row] = await tx.select(entryColumns).from(journalEntries).where(eq(journalEntries.id, id)).limit(1);
-  if (row === undefined) throw new AppError('not_found', 'There’s no such entry');
+  const row = await found(tx.select(entryColumns).from(journalEntries).where(eq(journalEntries.id, id)).limit(1), 'There’s no such entry');
   const lines = await tx.select({ lineNo: journalLines.lineNo, accountId: journalLines.accountId, name: accounts.name,
     debit: journalLines.debit, credit: journalLines.credit, partyId: journalLines.partyId, itemId: journalLines.itemId,
     locationId: journalLines.locationId }).from(journalLines).innerJoin(accounts, eq(accounts.id, journalLines.accountId))
@@ -182,9 +166,8 @@ export function postManual(ctx: Ctx, j: In<typeof postJournal>): Promise<Posted>
  * document's entry is reversed by cancelling the document (ADR-006 §3), which keeps the two in step: reversed here, the
  * document would stay posted and its own cancel would then fail (the auditor on #207). */
 export async function reverseJournalEntry(ctx: Ctx, r: In<typeof reverseJournal>): Promise<Posted> {
-  const [entry] = await accountsTx(ctx).select({ kind: journalEntries.kind }).from(journalEntries)
-    .where(eq(journalEntries.id, r.id)).limit(1);
-  if (entry === undefined) throw new AppError('not_found', 'There’s no such entry');
+  const entry = await found(accountsTx(ctx).select({ kind: journalEntries.kind }).from(journalEntries).where(eq(journalEntries.id, r.id)).limit(1),
+    'There’s no such entry');
   if (entry.kind !== 'manual') {
     throw new AppError('reverse_through_document', 'This entry belongs to a document: cancel the document to reverse it');
   }

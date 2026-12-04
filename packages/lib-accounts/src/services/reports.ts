@@ -2,16 +2,12 @@
 // sheet. Each is one grouped read of journal_lines by account, added up in the database; the route's REPEATABLE READ
 // snapshot keeps its figures together (ADR-006 §7).
 import { accounts, accountsTx, journalLines } from '@radcore/db/accounts';
-import { ACCOUNT_TYPES, dec, indiaDate, roundMoney, type Decimal } from '@radcore/lib-common';
-import { AppError, type Ctx } from '@radcore/lib-platform';
+import { ACCOUNT_TYPES, dec, roundMoney, type Decimal, type In, type Out } from '@radcore/lib-common';
+import { AppError, today, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, gte, inArray, lte, ne, sum, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { balanceSheetContract, profitAndLossContract, trialBalanceContract } from '../contract-reports.ts';
 
-type In<C extends { input: z.ZodType }> = z.output<C['input']>;
-type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
-
-const today = () => indiaDate(new Date());
 const accountType = z.enum(ACCOUNT_TYPES);
 
 /** Each account's debits less credits over the lines `where` picks, with what a statement shows of it: one grouped read. */
