@@ -55,6 +55,13 @@ export const integrations = {
   'integrations.catchup.hint': 'Digits only. Fetches the form’s leads since the last one received, skipping any already here.',
   'integrations.catchup.asked': 'Catching up. New leads appear in Leads.',
   'integrations.noaccess': 'You do not have access to the integrations screen.',
+  'integrations.push.title': 'Stock sent to the online store',
+  'integrations.push.last': 'Last sent: {when}',
+  'integrations.push.failed': 'Items whose last send failed',
+  'integrations.push.empty': 'No item failed its last send.',
+  'integrations.push.col.item': 'Item',
+  'integrations.push.col.error': 'Why',
+  'integrations.push.col.at': 'When',
   'integrations.err.other': 'The delivery could not be sent again. Please try once more.',
   'integrations.err.not_retryable': 'This delivery was already dealt with, or nothing handles it any more.',
 } as const;

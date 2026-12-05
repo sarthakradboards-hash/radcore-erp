@@ -16,7 +16,7 @@ export const listChannelItems = sessionContract('GET', '/stock/channel-items', '
 /** GET /stock/channel-stock (integrations:manage): when stock was last pushed to the store, and the items whose last push failed. */
 export const getChannelStockStatus = sessionContract('GET', '/stock/channel-stock', 'integrations:manage', {
   input: z.object({}),
-  output: z.object({ lastPushAt: z.iso.datetime().nullable(), failed: z.array(z.object({ itemId: idString(), error: z.string(), at: z.iso.datetime() })) }),
+  output: z.object({ lastPushAt: z.iso.datetime().nullable(), failed: z.array(z.object({ itemId: idString(), sku: z.string(), name: z.string(), error: z.string(), at: z.iso.datetime() })) }),
 });
 
 /** PUT /stock/channel-items/:id (integrations:manage): maps the variant to an item, or unmaps it with null. */

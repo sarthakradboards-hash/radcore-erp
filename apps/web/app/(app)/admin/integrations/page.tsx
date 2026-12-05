@@ -4,6 +4,7 @@
 import { catchUpMetaLeads, checkMetaConnection } from '@radcore/lib-crm/contract';
 import { listIntegrationDeliveries, listIntegrationSources, retryIntegrationDelivery } from '@radcore/lib-platform/contract';
 import { formatMoment, type Out } from '@radcore/lib-common';
+import { getChannelStockStatus } from '@radcore/lib-stock/contract';
 import { useRef, useState } from 'react';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
@@ -13,9 +14,11 @@ import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/que
 import { t } from '../../../../lib/i18n/index.ts';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { ChoiceButtons } from '../shared.tsx';
+import { wholeList } from '../workshop/shared.ts';
 
 type Source = Out<typeof listIntegrationSources>['sources'][number];
 type Delivery = Out<typeof listIntegrationDeliveries>['items'][number];
+type Push = Out<typeof getChannelStockStatus>['failed'][number];
 type Status = 'all' | 'stuck' | 'refused' | 'held';
 
 /** A source's own words: the route its deliveries arrive on, named for the people who set it up. */
@@ -42,6 +45,25 @@ function connection(c: Source['check']): string {
 /** Without the read key the screen says so, rather than showing empty tables over two refusals. */
 export default function IntegrationsPage() {
   return useMe().permissions.includes('integrations:read') ? <Integrations /> : <><h1>{t('integrations.title')}</h1><p>{t('integrations.noaccess')}</p></>;
+}
+
+/** The stock sent to the online store (RAD-199): when it last went, and the items whose last push failed. It asks only with the key
+ * that reads it, so a person with the screen's read key alone sees nothing here. */
+function StockPush() {
+  const push = useApiQuery(getChannelStockStatus, {});
+  const columns: Column<Push>[] = [
+    { id: 'item', header: t('integrations.push.col.item'), cell: (f) => `${f.sku} ${f.name}` },
+    { id: 'error', header: t('integrations.push.col.error'), cell: (f) => f.error },
+    { id: 'at', header: t('integrations.push.col.at'), cell: (f) => formatMoment(f.at) },
+  ];
+  return (
+    <>
+      <h2>{t('integrations.push.title')}</h2>
+      {push.data === undefined ? null : <p>{t('integrations.push.last', { when: moment(push.data.lastPushAt) })}</p>}
+      <DataTable caption={t('integrations.push.failed')} columns={columns} rowKey={(f) => f.itemId} empty={t('integrations.push.empty')}
+        list={wholeList(push, (d) => d.failed)} />
+    </>
+  );
 }
 
 function Integrations() {
@@ -116,6 +138,7 @@ function Integrations() {
         options={(['all', 'stuck', 'refused', 'held'] as const).map((v) => ({ value: v, label: t(`integrations.filter.${v}`) }))} />
       <div role="status" ref={statusLine} tabIndex={-1}>{refusal ?? said}</div>
       <DataTable caption={t('integrations.deliveries')} columns={deliveryColumns} rowKey={(d) => d.id} list={list} empty={t('integrations.deliveries.empty')} />
+      {mayManage ? <StockPush /> : null}
     </>
   );
 }
