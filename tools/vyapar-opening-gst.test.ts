@@ -73,7 +73,7 @@ describe.skipIf(!adminUrl)('the GST credit brought forward at the cut-over', { t
   const files: FileStore = {
     readFile: async (key) => new TextEncoder().encode(stored.get(key) ?? ''),
     putFile: async () => { throw new Error('not used here'); },
-    downloadUrl: async () => '', viewUrl: async () => '', verifyUpload: async () => ({ size: 0, contentType: '' }),
+    downloadUrl: async () => '', viewUrl: async () => '', releaseStaged: async () => undefined, deleteStaged: async () => undefined, verifyUpload: async () => ({ size: 0, contentType: '' }),
     presignUpload: async () => ({ key: '', url: '', fields: {} }),
   };
   const queued = new Map<string, unknown>();

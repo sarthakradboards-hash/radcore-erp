@@ -63,7 +63,7 @@ export type BeforeJob<I, B> = (input: I, outside: { files: FileStore }) => Promi
 
 // A worker without a file store (a test) gives afterCommit one that refuses when used; steps that touch no files run.
 const noStore = (): Promise<never> => Promise.reject(new Error('this worker has no file store (RAD-43)'));
-const NO_FILE_STORE: FileStore = Object.freeze({ downloadUrl: noStore, viewUrl: noStore, verifyUpload: noStore, presignUpload: noStore, putFile: noStore,
+const NO_FILE_STORE: FileStore = Object.freeze({ downloadUrl: noStore, viewUrl: noStore, verifyUpload: noStore, releaseStaged: noStore, deleteStaged: noStore, presignUpload: noStore, putFile: noStore,
   readFile: noStore });
 
 export const systemPrincipal = (name: string, permissions: readonly string[]): Principal =>

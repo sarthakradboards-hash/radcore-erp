@@ -3,7 +3,9 @@ import type { Series } from '@radcore/lib-platform';
 import { JOB_SERIES } from './services/numbering.ts';
 
 export { checkBooks, closeYearChecked } from './services/books-check.ts';
-export { jobById, jobCustomer, jobDevice, jobModels, jobQueue, takeIn } from './services/jobs.ts';
+export { jobById, jobCustomer, jobDevice, jobModels, jobQueue, receiveForm, takeIn } from './services/jobs.ts';
+export { afterFormFilesMoved, counterFormFiles, moveFormFiles } from './services/counter-files.ts';
+export { counterFormsSweep, counterForms, createCounterForm, discardForm, sweepCounterForms, type Captcha } from './services/counter.ts';
 export { jobPhotoLink, jobSignatureLink } from './services/job-files.ts';
 export { jobReceiptPrint } from './print/receipt.ts';
 export { dropTechnician, jobAlarm, jobSeen, reassign, setTechnician, technicianSetup } from './services/technicians.ts';

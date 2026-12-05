@@ -22,5 +22,10 @@ const place = (key: string, label: string, description: string) =>
 export const PARTS_PLACE = place('service.parts_place', 'The parts store', 'The place spare parts are issued from when fitted to a job, as a place id.');
 export const BAY = place('service.bay', 'The service bay', 'The place a fitted part waits in until it is billed, as a place id. It must be of kind Service bay.');
 
+export const COUNTER_FORM_HOURS = defineSetting('service.counter_form_hours', z.number().int().min(1).max(24), 24,
+  { label: 'Hours a counter form waits', description: 'A form the customer filled in at the QR poster that isn’t received within this many hours is deleted. At most 24: the file store’s incoming/ area drops a day-old file.',
+    input: { kind: 'integer' } });
+
+
 /** This library's settings, for apps/api's catalogue (ADR-001 §8c). */
-export const settings: readonly SettingDef<unknown>[] = [COMPANY_LINE, RECEIPT_TERMS, QUOTE_TERMS, DIAGNOSIS_DAYS, REPAIR_DAYS, PARTS_PLACE, BAY];
+export const settings: readonly SettingDef<unknown>[] = [COMPANY_LINE, RECEIPT_TERMS, QUOTE_TERMS, DIAGNOSIS_DAYS, REPAIR_DAYS, COUNTER_FORM_HOURS, PARTS_PLACE, BAY];

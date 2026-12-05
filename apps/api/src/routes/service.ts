@@ -3,14 +3,14 @@
 import { defineRoute } from '@radcore/lib-platform';
 import {
   blockedOnParts, cancelPartOrder, fitPart, jobSupply, orderPart, receivePart, resumeRepair,
-  answerEstimateNow, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
+  answerEstimateNow, counterForms, discardForm, receiveForm, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
   addProductType, cantFix, changeProductType, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
   setServiceModel, setServicePart, takeIn,
 } from '@radcore/lib-service';
 import { jobPhotoFiles, jobSignatureFiles } from '@radcore/lib-platform/contract';
 import {
   cancelJobPartOrder, fitJobPart, getJobSupply, listBlockedOnParts, orderJobPart, receiveJobPart, resumeJobRepair,
-  answerEstimate, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate,
+  answerEstimate, discardCounterForm, listCounterForms, receiveCounterForm, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate,
   ackJobAlarm, createProductType, getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis, getJobAlarm, getTechnicians, putTechnician, reassignJob, removeTechnician, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
   putServiceModel, putServicePart, takeInJob, updateProductType,
 } from '@radcore/lib-service/contract';
@@ -29,12 +29,15 @@ export default [
   defineRoute(getTechnicians, technicianSetup),
   defineRoute(putTechnician, setTechnician),
   defineRoute(removeTechnician, dropTechnician),
+  defineRoute(listCounterForms, counterForms),
   defineRoute(getJobQueue, jobQueue),
   defineRoute(listBlockedOnParts, blockedOnParts),
   defineRoute(getJobAlarm, jobAlarm),
   defineRoute(takeInJob, takeIn),
   defineRoute(getJob, jobById),
   defineRoute(reassignJob, reassign),
+  defineRoute(receiveCounterForm, receiveForm),
+  defineRoute(discardCounterForm, discardForm),
   defineRoute(ackJobAlarm, jobSeen),
   // A job's files download only for someone who may see the job (own scope: its technician).
   defineRoute(jobPhotoFiles.downloadLink, jobPhotoLink),
