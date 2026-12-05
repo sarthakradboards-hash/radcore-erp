@@ -2,7 +2,7 @@
 // references only. The text is built on reading, by the kind's `describe`, with the viewer's keys but a sight that shows
 // nothing (ADR-001 §7a, the architect on RAD-106). Each person reads, counts and marks only their own (the /me routes).
 import type { In, Out } from '@radcore/lib-common';
-import { after, notifications, platformTx } from '@radcore/db/platform';
+import { after, notifications, platformTx, users } from '@radcore/db/platform';
 import { and, desc, eq, inArray, isNull, count } from 'drizzle-orm';
 import type { countMyNotifications, listMyNotifications, markMyNotificationsRead } from './contract/notifications.ts';
 import type { Ctx } from './ctx.ts';
@@ -36,6 +36,9 @@ export function defineNotification(kind: string, spec: Omit<NotificationKind, 'k
 
 /** Raises a notification for a person about a record, in the caller's transaction: none if the save rolls back. */
 export async function notify(ctx: Ctx, kind: NotificationKind, n: Readonly<{ to: string; recordId: string; push?: string }>): Promise<void> {
+  // A person who is not active (invited, disabled) gets nothing, in the app or on a phone.
+  const [to] = await platformTx(ctx).select({ status: users.status }).from(users).where(eq(users.id, n.to));
+  if (to?.status !== 'active') return;
   await platformTx(ctx).insert(notifications).values({ userId: n.to, kind: kind.kind, recordTable: kind.table, recordId: n.recordId });
   // `push`: the same alert to the person's phones, after this save commits (RAD-182). Only a short text, such as a Service No.
   if (n.push !== undefined) await ctx.jobs.send(PUSH_NOTIFICATION, { userId: n.to, text: n.push });

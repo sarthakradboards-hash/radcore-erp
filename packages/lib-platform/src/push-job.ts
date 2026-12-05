@@ -14,7 +14,7 @@ import { storedSecret, type ReadOnce } from './stored-secrets.ts';
 export const PUSH_NOTIFICATION: JobContract<{ userId: string; text: string }> = {
   name: 'platform.push-notification',
   principal: { kind: 'system', name: 'push', permissions: [] },
-  input: z.object({ userId: idString(), text: z.string().trim().min(1).max(200) }),
+  input: z.object({ userId: idString(), text: z.string().trim().min(1).max(12) }),
   timeoutSeconds: 60,
 };
 
@@ -46,9 +46,16 @@ export function pushNotificationJob({ secrets, outbound, publicOrigin, now = () 
     let failed = 0;
     for (const d of devices) {
       const vapid = vapidHeader(key, new URL(d.endpoint).origin, publicOrigin, now());
+      let body: Buffer;
+      try {
+        body = encryptPush(message, d.p256dh, d.auth);
+      } catch {
+        gone.push(d.id); // a key that can't be used never will: the device is dropped, the others still get theirs
+        continue;
+      }
       const answer = await outbound({ scheme: 'vapid', token: vapid.slice('vapid '.length) }).request(d.endpoint, { method: 'POST',
         headers: { 'content-encoding': 'aes128gcm', 'content-type': 'application/octet-stream', ttl: '3600', urgency: 'high' },
-        body: encryptPush(message, d.p256dh, d.auth) }).catch(() => ({ status: 599 }));
+        body }).catch(() => ({ status: 599 }));
       if (answer.status === 404 || answer.status === 410) gone.push(d.id);
       else if (answer.status < 200 || answer.status > 299) failed += 1;
     }
