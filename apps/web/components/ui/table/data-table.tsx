@@ -11,6 +11,21 @@ import { t } from '../../../lib/i18n/index.ts';
 
 const features = tableFeatures({ rowSortingFeature });
 
+/** The colour a status word wears (RAD-207): draft grey, sent blue, accepted green, declined red, expired amber. The word
+ * stays in the badge, so colour is never the only signal. A status not named here is grey. */
+const TONES = [
+  ['ok', /^(accepted|approved|received|paid|done|completed?|delivered|invoiced|active|filed|recorded|reconciled|running)$/],
+  ['danger', /^(declined|rejected|cancell?ed|failed|reversed|void|overdue|blocked)$/],
+  ['warn', /^(expired|awaiting\w*|pending\w*|held|partial\w*)$/],
+  ['info', /^(sent|placed|confirmed|posted|open|submitted|in_progress|ready|issued)$/],
+] as const;
+const toneOf = (status: string): string => TONES.find(([, re]) => re.test(status))?.[0] ?? 'neutral';
+/** Rows that carry a string `status` show it in a badge when the column is the status column. */
+const statusOf = (row: unknown): string | undefined => {
+  const s = (row as { status?: unknown }).status;
+  return typeof s === 'string' ? s : undefined;
+};
+
 type ColumnBase<T> = {
   header: string;
   cell: (row: T) => ReactNode;
@@ -51,10 +66,12 @@ type Props<T, K extends string> = {
   empty?: string;
   /** What "N shown" counts when it isn't the rows: the records a page holds, where one makes several rows. */
   count?: number;
+  /** The main action (a "New quote" link), offered in the empty state. */
+  action?: ReactNode;
 };
 
 export function DataTable<T extends RowData, K extends string = string>(
-  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length }: Props<T, K>,
+  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action }: Props<T, K>,
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
@@ -105,19 +122,32 @@ export function DataTable<T extends RowData, K extends string = string>(
             {table.getRowModel().rows.map((row) => (
               <tr key={row.id}>
                 {columns.map((c) => (
-                  <td key={c.id} className={c.numeric === true ? 'kit-numeric' : undefined}>{c.cell(row.original)}</td>
+                  <td key={c.id} className={c.numeric === true ? 'kit-numeric' : undefined}>
+                    {c.id === 'status' && statusOf(row.original) !== undefined
+                      ? <span className="kit-badge" data-tone={toneOf(statusOf(row.original)!)}>{c.cell(row.original)}</span>
+                      : c.cell(row.original)}
+                  </td>
                 ))}
               </tr>
             ))}
             {list.items.length === 0 && list.error === null ? (
-              <tr><td colSpan={columns.length}>{list.isPending ? t('loading') : empty}</td></tr>
+              <tr><td colSpan={columns.length}>
+                {list.isPending ? t('loading') : (
+                  <div className="kit-empty">
+                    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="32" height="32"><path d="M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10" /></svg>
+                    <p>{empty}</p>
+                    {action}
+                  </div>
+                )}
+              </td></tr>
             ) : null}
           </tbody>
         </table>
       </div>
       {list.error === null ? null : (
         <div role="alert" className="kit-form-alert kit-table-error">
-          {t('kit.table.error')}{' '}
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="24" height="24"><path d="M12 3l10 18H2z M12 10v5 M12 18h.01" /></svg>
+          <span>{t('kit.table.error')} {t('kit.table.errorHint')}</span>{' '}
           {/* It goes away while the list reloads, so focus moves to the table first. */}
           <button type="button" className="kit-button" onClick={() => { region.current?.focus(); list.refetch(); }}>{t('kit.table.retry')}</button>
         </div>

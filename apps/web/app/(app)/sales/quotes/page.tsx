@@ -12,7 +12,7 @@ import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { DocList } from '../../doc-list.tsx';
 import { numberText, type QuoteRow } from '../shared.tsx';
-import { StatusCounts } from '../status-counts.tsx';
+import { useStatusCounts } from '../status-counts.tsx';
 
 type Show = (typeof SALES_QUOTE_STATUSES)[number] | 'all';
 
@@ -27,13 +27,12 @@ const columns: Column<QuoteRow>[] = [
 
 export default function QuotesPage() {
   const [show, setShow] = useState<Show>(useShowFromUrl(SALES_QUOTE_STATUSES));
+  const counts = useStatusCounts('quote');
   const list = useApiList(listQuotes, { filter: show === 'all' ? {} : { status: show } });
   return (
     <DocList title={t('sales.quotes.title')} intro={t('sales.quotes.intro')} label={t('sales.status')}
       show={show} onShow={setShow} all={t('sales.all')} statuses={SALES_QUOTE_STATUSES} name={(s) => t(`sales.quote.status.${s}`)}
       add={{ may: 'sales:write', href: '/sales/quotes/new', label: t('sales.quotes.new') }}
-      list={list} columns={columns} empty={t('sales.quotes.empty')}>
-      <StatusCounts kind="quote" />
-    </DocList>
+      counts={counts} list={list} columns={columns} empty={t('sales.quotes.empty')} />
   );
 }
