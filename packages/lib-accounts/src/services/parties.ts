@@ -104,6 +104,14 @@ export async function partiesWithPhone(ctx: Ctx, phone: string): Promise<{ id: s
     .where(and(eq(parties.phone, p), isNull(parties.systemKey), eq(parties.active, true))).orderBy(asc(parties.name), asc(parties.id));
 }
 
+/** The parties whose name holds this text, any case, other than a system party, at most 200: the workshop register's
+ * customer search (RAD-189). A job's own customer name is on its row already, so this adds no one's name to a screen. */
+export async function partyIdsNamed(ctx: Ctx, text: string): Promise<string[]> {
+  const rows = await accountsTx(ctx).select({ id: parties.id }).from(parties)
+    .where(and(searchWords([parties.name], text), isNull(parties.systemKey))).limit(200);
+  return rows.map((r) => r.id);
+}
+
 /** Whether `id` is a customer the desk may take a device in for: a real party (not a system one) that is switched on. */
 export async function isDeskCustomer(ctx: Ctx, id: string): Promise<boolean> {
   const [row] = await accountsTx(ctx).select({ id: parties.id }).from(parties)

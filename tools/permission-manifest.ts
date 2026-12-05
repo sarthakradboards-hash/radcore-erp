@@ -421,6 +421,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /jobs': 'jobs:intake',
   'GET /jobs/queue': 'jobs:read',
   'GET /jobs/register': 'jobs:read',
+  'POST /service/job-register/exports': 'jobs:reports',
   'GET /jobs/:id': 'jobs:read',
   'GET /jobs/:id/pdf': 'jobs:read',
   // Technicians and the new-job alarm (RAD-182): set up and reassigned under jobs:assign; a technician's own alarm under jobs:work.
@@ -1047,6 +1048,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /jobs': SERVICE_DESK,
   'GET /jobs/queue': SERVICE_DESK,
   'GET /jobs/register': SERVICE_DESK,
+  'POST /service/job-register/exports': SERVICE_DESK,
   'GET /jobs/:id': SERVICE_DESK,
   'GET /jobs/:id/pdf': SERVICE_DESK,
   'GET /service/technicians': SERVICE_DESK,
@@ -1249,7 +1251,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'service.counter-form-files': ['lib-platform', 'lib-service'],
   // The export job runs every export, the masters workbook's sheets from lib-stock and lib-hr among them (RAD-92).
   // lib-stock's entry holds its stock engine too, which posts revaluations through lib-accounts (RAD-93).
-  'platform.export': ['lib-accounts', 'lib-gst', 'lib-hr', 'lib-platform', 'lib-stock'],
+  'platform.export': ['lib-accounts', 'lib-gst', 'lib-hr', 'lib-platform', 'lib-service', 'lib-stock'],
   'crm.follow-ups-due': CRM,
   'ops.routine-tasks': OPS,
   'crm.form-enquiry': CRM_DOORS,

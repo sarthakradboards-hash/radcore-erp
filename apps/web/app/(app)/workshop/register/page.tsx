@@ -4,7 +4,7 @@
 // sort. Service No and Stage are always shown; the other columns are the person's to choose. No price or contact is
 // here: the API sends none (a technician reads the same list, at their own jobs).
 import { formatMoment } from '@radcore/lib-common';
-import { DAYS_OPEN_BANDS, listJobRegister, WARRANTIES, getTechnicians } from '@radcore/lib-service/contract';
+import { DAYS_OPEN_BANDS, jobRegisterExport, listJobRegister, WARRANTIES, getTechnicians } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { useId, useState } from 'react';
 import type { z } from 'zod';
@@ -13,6 +13,7 @@ import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
 import { DataTable, type Column, type SortOf } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
+import { ExportButton } from '../../accounts/reports/export-button.tsx';
 import { ChoiceButtons } from '../../admin/shared.tsx';
 
 type Row = z.output<typeof listJobRegister.output>['items'][number];
@@ -117,6 +118,7 @@ export default function JobRegisterPage() {
           ))}
         </fieldset>
       </details>
+      <ExportButton contract={jobRegisterExport} filter={filter} />
       <DataTable caption={t('jobs.register.title')} columns={columns} rowKey={(j) => j.id} list={list} sort={sort} onSortChange={setSort}
         empty={t('jobs.register.empty')} />
     </>

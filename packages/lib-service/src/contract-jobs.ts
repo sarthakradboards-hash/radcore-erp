@@ -2,7 +2,7 @@
 // contract file it imports only zod and lib-common (D5), so the browser can load it. A job card answers no price,
 // payment, balance or customer contact (ADR-011 §5): a technician reads it too.
 import { dateString, emailString, idString, listInput, listOf, momentString, principalOut, searchText, sessionContract, sortInput } from '@radcore/lib-common';
-import { printContract } from '@radcore/lib-platform/contract';
+import { exportContract, printContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
 /** A job's status (ADR-011 §2); the open ones, in the queue's order of stages. */
@@ -118,13 +118,19 @@ const registerRow = jobRow.extend({
  * newest first unless sorted. `state` is open (not yet handed back, returned or cancelled) or closed; `from` and `to` are
  * the dates it came in; `band` is its days open and only open jobs have one. No price or contact, as the queue.
  */
+const registerFilter = z.object({
+  search: searchText().optional(), state: z.enum(['open', 'closed']).optional(), technician: idString().optional(),
+  from: dateString().optional(), to: dateString().optional(), warranty: warranty.optional(), band: z.enum(DAYS_OPEN_BANDS).optional(),
+});
 export const listJobRegister = sessionContract('GET', '/jobs/register', 'jobs:read', {
-  input: listInput(z.object({
-    search: searchText().optional(), state: z.enum(['open', 'closed']).optional(), technician: idString().optional(),
-    from: dateString().optional(), to: dateString().optional(), warranty: warranty.optional(), band: z.enum(DAYS_OPEN_BANDS).optional(),
-  }), sortInput(['receivedAt', 'status', 'warranty'])),
+  input: listInput(registerFilter, sortInput(['receivedAt', 'status', 'warranty'])),
   output: listOf(registerRow),
 });
+
+/** POST /service/job-register/exports (jobs:reports; RAD-189): the register as the screen's filter shows it, as a CSV file,
+ * newest first. The key is its own: seeing the register (jobs:read) isn't leaving with it. No price or contact is in it. */
+export const jobRegisterExport = exportContract('service.job-register', 'jobs:reports', registerFilter,
+  ['Service No', 'Stage', 'Customer', 'Model', 'Serial number', 'Issue', 'Warranty', 'Technician', 'Received', 'Closed', 'Days open']);
 
 /** GET /jobs/:id (jobs:read, at the person's scope): the job card as taken in, with its history. */
 export const getJob = sessionContract('GET', '/jobs/:id', 'jobs:read', {

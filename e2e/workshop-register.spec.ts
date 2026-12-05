@@ -1,6 +1,7 @@
 // RAD-189 (ADR-011 §11, M6-W10): the job register narrows by search, open or closed, warranty, days open and the dates a
 // job came in, sorts by received, and lets the person choose columns. The model, type and jobs are new each run.
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { APIRequestContext } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedReadyFile } from './people.ts';
@@ -77,4 +78,33 @@ test('the register narrows by search, state, warranty, days open and dates, and 
   await expect(table.getByRole('row').nth(1)).toContainText(numbers.covered);
   await table.getByRole('columnheader', { name: 'Received' }).getByRole('button').click();
   await expect(table.getByRole('row').nth(1)).toContainText(numbers.plain);
+});
+
+test('the export is behind its own key: a file for the one who holds jobs:reports, no button for the counter', async ({ page, baseURL, browser }) => {
+  test.setTimeout(120_000);
+  await page.goto('/workshop/register');
+  await page.getByRole('searchbox', { name: 'Search by Service No, serial, model or issue' }).fill(`Register ${R}`);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByRole('table', { name: 'Job register' }).getByRole('row')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Export as CSV' }).click();
+  await expect(page.getByText('The file is ready.')).toBeVisible({ timeout: 60_000 });
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download the CSV file' }).click();
+  const csv = readFileSync((await (await download).path()), 'utf8');
+  expect(csv).toContain('Service No,Stage,Customer,Model');
+  expect(csv).toContain(numbers.plain);
+  expect(csv).toContain(numbers.covered);
+
+  // The counter sees the register (jobs:read) but holds no jobs:reports, so no export.
+  const counter = await apiSignIn(baseURL!, (await seedPerson('counter', { name: `E2E Counter ${R}` })).email);
+  const ctx = await browser.newContext({ storageState: await counter.storageState() });
+  try {
+    const other = await ctx.newPage();
+    await other.goto('/workshop/register');
+    await expect(other.getByRole('heading', { level: 1, name: 'Job register' })).toBeVisible();
+    await expect(other.getByRole('button', { name: 'Export as CSV' })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+    await counter.dispose();
+  }
 });

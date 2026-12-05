@@ -1,10 +1,11 @@
 // lib-service's routes: workshop setup (RAD-190), the desk's intake and job queue (RAD-180), and technicians (RAD-182). The fixed /jobs paths
 // come before GET /jobs/:id, which would otherwise answer for them (Express takes the first match).
-import { defineRoute } from '@radcore/lib-platform';
+import { defineExport, defineRoute } from '@radcore/lib-platform';
 import {
   answerEstimateNow, counterForms, declineByLink, discardForm, jobByLink, receiveForm, shareJobLink, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
   addProductType, cantFix, changeProductType, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobRegister, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
   setServiceModel, setServicePart, takeIn,
+  serviceExports,
 } from '@radcore/lib-service';
 import { jobPhotoFiles, jobSignatureFiles } from '@radcore/lib-platform/contract';
 import {
@@ -14,6 +15,7 @@ import {
 } from '@radcore/lib-service/contract';
 
 export default [
+  ...defineExport(serviceExports),
   defineRoute(shareJob, shareJobLink),
   defineRoute(viewJobLink, jobByLink),
   defineRoute(declineJobLink, declineByLink),

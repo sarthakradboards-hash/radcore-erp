@@ -3,11 +3,12 @@
 // read (§8), never stored. A technician sees only the jobs assigned to them, as on the queue.
 import { after, jobs, notInNonEmpty, onIndiaDays, searchWords, serviceTx } from '@radcore/db/service';
 import { vJobTimes } from '@radcore/db/views';
+import { partyIdsNamed } from '@radcore/lib-accounts';
 import { addDays, indiaDate, type In, type Out } from '@radcore/lib-common';
 import {
   decodeCursor, isoMoment, listScope, momentKey, pageRows, principalsOf, sortedCursor, today, type Ctx,
 } from '@radcore/lib-platform';
-import { and, asc, desc, eq, inArray, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { listJobRegister } from '../contract.ts';
 import { rowsOf } from './jobs.ts';
@@ -41,11 +42,13 @@ export async function jobRegister(ctx: Ctx, input: In<typeof listJobRegister>): 
   };
   const state: SQL | undefined = f.band !== undefined || f.state === 'open' ? notInNonEmpty(jobs.status, FINAL) : f.state === 'closed' ? inArray(jobs.status, FINAL) : undefined;
   const tx = serviceTx(ctx);
+  // The search also finds a customer by name, whole text.
+  const named = f.search === undefined || f.search.trim() === '' ? [] : await partyIdsNamed(ctx, f.search);
   const rows = await tx.select({ job: jobs, receivedAt: vJobTimes.receivedAt, closedAt: vJobTimes.closedAt, sortValue: column }).from(jobs)
     .innerJoin(vJobTimes, eq(vJobTimes.jobId, jobs.id))
     .where(and(
       listScope(ctx, 'jobs:read', jobs.technicianId), state,
-      searchWords([jobs.number, jobs.serialNo, jobs.modelText, jobs.issue], f.search),
+      or(searchWords([jobs.number, jobs.serialNo, jobs.modelText, jobs.issue], f.search), named.length === 0 ? undefined : inArray(jobs.partyId, named)),
       f.technician === undefined ? undefined : eq(jobs.technicianId, `user:${f.technician}`),
       f.warranty === undefined ? undefined : eq(jobs.warranty, f.warranty),
       onIndiaDays(vJobTimes.receivedAt, came),
