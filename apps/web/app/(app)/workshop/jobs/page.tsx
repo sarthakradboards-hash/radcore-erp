@@ -1,0 +1,50 @@
+'use client';
+// The job queue (RAD-180, jobs:read at the person's scope: a technician sees the jobs assigned to them): the open jobs by
+// stage with a count strip, oldest first. A stage's button narrows the table to it.
+import { getJobQueue } from '@radcore/lib-service/contract';
+import Link from 'next/link';
+import { useState } from 'react';
+import type { z } from 'zod';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import { useApiQuery } from '../../../../lib/api/query.ts';
+import { formatMoment } from '@radcore/lib-common';
+import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
+import { wholeList } from '../../admin/workshop/shared.ts';
+
+type Row = z.output<typeof getJobQueue.output>['jobs'][number];
+const status = (s: string) => t(`jobs.status.${s}` as MessageKey);
+
+export default function JobQueuePage() {
+  const may = useMe().permissions.includes('jobs:read');
+  const q = useApiQuery(getJobQueue, {}, { enabled: may });
+  const [stage, setStage] = useState<string>('');
+  const counts = q.data?.counts ?? [];
+  const columns: Column<Row>[] = [
+    { id: 'number', header: t('jobs.queue.col.number'), cell: (j) => <Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link> },
+    { id: 'customer', header: t('jobs.queue.col.customer'), cell: (j) => j.customer ?? '—' },
+    { id: 'model', header: t('jobs.queue.col.model'), cell: (j) => j.model },
+    { id: 'issue', header: t('jobs.queue.col.issue'), cell: (j) => j.issue },
+    { id: 'warranty', header: t('jobs.queue.col.warranty'), cell: (j) => t(`jobs.warranty.${j.warranty}` as MessageKey) },
+    { id: 'status', header: t('jobs.queue.col.status'), cell: (j) => status(j.status) },
+    { id: 'received', header: t('jobs.queue.col.received'), cell: (j) => formatMoment(j.receivedAt) },
+  ];
+  if (!may) return <><h1>{t('jobs.queue.title')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p></>;
+  const total = counts.reduce((n, c) => n + c.n, 0);
+  return (
+    <>
+      <h1>{t('jobs.queue.title')}</h1>
+      <p>{t('jobs.queue.intro')}</p>
+      <div role="group" aria-label={t('jobs.queue.counts')} className="kit-actions">
+        <button type="button" className="kit-button" aria-pressed={stage === ''} onClick={() => setStage('')}>{t('jobs.queue.all', { n: String(total) })}</button>
+        {counts.map((c) => (
+          <button key={c.status} type="button" className="kit-button" aria-pressed={stage === c.status} onClick={() => setStage(c.status)}>
+            {t('jobs.queue.stage', { status: status(c.status), n: String(c.n) })}
+          </button>
+        ))}
+      </div>
+      <DataTable caption={t('jobs.queue.title')} columns={columns} rowKey={(j) => j.id} empty={t('jobs.queue.empty')}
+        list={wholeList(q, (d) => d.jobs.filter((j) => stage === '' || j.status === stage))} />
+    </>
+  );
+}

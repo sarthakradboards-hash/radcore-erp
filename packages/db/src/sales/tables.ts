@@ -78,10 +78,17 @@ export const salesOrders = radcoreTable('sales_orders', {
   status: text().notNull().default('draft'),
   notes: boundedText({ max: 500 }),
   closeReason: boundedText({ max: 500 }),
+  // Where this order's goods go, when it has its own address (an online order, RC-139): its state decides the place of supply.
+  shipToName: boundedText({ max: 200 }),
+  shipToAddress: boundedText({ max: 400 }),
+  shipToStateCode: text(),
+  // What the customer paid in the online store before the order reached us (RC-138): its credit check takes it as paid now.
+  paidOnline: money(),
   ...override(),
   ...frozenTotals(),
 }, (t) => [
   ...totalsChecks('sales_orders', t),
+  check('ck_sales_orders_ship_to', sql`${t.shipToStateCode} ~ '^[0-9]{2}$' or (${t.shipToStateCode} is null and ${t.shipToName} is null and ${t.shipToAddress} is null)`),
   index('ix_sales_orders_price_list').on(t.priceListId),
   index('ix_sales_orders_party').on(t.partyId),
   index('ix_sales_orders_date').on(t.businessDate, t.createdAt, t.id),

@@ -1,5 +1,5 @@
 {
-  "id": "3c29b2f2-5c74-477c-b466-4681650cbe69",
+  "id": "8922cb89-94f1-4083-bd17-06f04fa4878a",
   "prevId": "640ea68c-c857-45d5-984c-e62f17f3393a",
   "version": "7",
   "dialect": "postgresql",
@@ -6069,6 +6069,93 @@
         "ck_jobs_outbox_attempts": {
           "name": "ck_jobs_outbox_attempts",
           "value": "\"radcore\".\"jobs_outbox\".\"attempts\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.message_optouts": {
+      "name": "message_optouts",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "word_at": {
+          "name": "word_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opted_out_at": {
+          "name": "opted_out_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ux_message_optouts_phone": {
+          "name": "ux_message_optouts_phone",
+          "columns": [
+            {
+              "expression": "phone",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_message_optouts_phone": {
+          "name": "ck_message_optouts_phone",
+          "value": "\"radcore\".\"message_optouts\".\"phone\" ~ '^\\+[1-9][0-9]{6,14}$'"
         }
       },
       "isRLSEnabled": false
@@ -27960,137 +28047,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "radcore.counter_form_details": {
-      "name": "counter_form_details",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "reference": {
-          "name": "reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "city": {
-          "name": "city",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pincode": {
-          "name": "pincode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "counter_form_details_job_id_jobs_id_fk": {
-          "name": "counter_form_details_job_id_jobs_id_fk",
-          "tableFrom": "counter_form_details",
-          "tableTo": "jobs",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "job_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "counter_form_details_reference_unique": {
-          "name": "counter_form_details_reference_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "reference"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "ck_counter_form_details_reference": {
-          "name": "ck_counter_form_details_reference",
-          "value": "char_length(\"radcore\".\"counter_form_details\".\"reference\") <= 8"
-        },
-        "ck_counter_form_details_name": {
-          "name": "ck_counter_form_details_name",
-          "value": "char_length(\"radcore\".\"counter_form_details\".\"name\") <= 200"
-        },
-        "ck_counter_form_details_phone": {
-          "name": "ck_counter_form_details_phone",
-          "value": "char_length(\"radcore\".\"counter_form_details\".\"phone\") <= 10"
-        },
-        "ck_counter_form_details_email": {
-          "name": "ck_counter_form_details_email",
-          "value": "char_length(\"radcore\".\"counter_form_details\".\"email\") <= 254"
-        },
-        "ck_counter_form_details_city": {
-          "name": "ck_counter_form_details_city",
-          "value": "char_length(\"radcore\".\"counter_form_details\".\"city\") <= 100"
-        },
-        "ck_counter_form_details_pincode": {
-          "name": "ck_counter_form_details_pincode",
-          "value": "char_length(\"radcore\".\"counter_form_details\".\"pincode\") <= 6"
-        }
-      },
       "isRLSEnabled": false
     },
     "radcore.job_events": {

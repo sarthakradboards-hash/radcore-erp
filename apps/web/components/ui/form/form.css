@@ -58,3 +58,5 @@
 .kit-check-row { display: flex; gap: var(--space-2); align-items: center; min-block-size: var(--tap); }
 .kit-check-row input { inline-size: 1.25rem; block-size: 1.25rem; min-block-size: 0; padding: 0; flex: none; }
 .kit-check-row label { font-weight: 400; }
+/* The workshop desk's signature pad (RAD-180): a canvas the finger or pen draws on, so it must not scroll the page. */
+.signature-pad { border: 1px solid var(--border-field); border-radius: var(--radius-md); touch-action: none; max-inline-size: 100%; background: #fff; }

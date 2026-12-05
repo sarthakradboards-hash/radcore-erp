@@ -59,6 +59,13 @@ export async function takeDelivery(ctx: Ctx, hook: Pick<Webhook, 'source' | 'job
   return true;
 }
 
+/** A stored delivery by its id, for a person's release of what its job held (ADR-013 §5); null when none is stored. */
+export async function webhookDeliveryById(ctx: Ctx, id: string): Promise<WebhookDelivery | null> {
+  const [row] = await platformTx(ctx).select({ id: webhookDeliveries.id, source: webhookDeliveries.source, deliveryId: webhookDeliveries.deliveryId,
+    payload: webhookDeliveries.payload }).from(webhookDeliveries).where(eq(webhookDeliveries.id, id));
+  return row ?? null;
+}
+
 /** A webhook's job: loads its delivery, runs the owning library's service, marks it processed, in one transaction. */
 export function defineWebhookJob(contract: JobContract<{ id: string }>,
   service: (ctx: Ctx, delivery: WebhookDelivery, meta: JobMeta) => Promise<void>): JobDefinition {

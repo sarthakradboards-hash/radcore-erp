@@ -144,6 +144,10 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   // is M3-12's (D-19). Records by who entered each (created_by).
   { key: 'bills:write', module: 'Purchasing', label: 'Enter, post and cancel supplier bills', records: purchasing('purchaseBills') },
   { key: 'bills:approve', module: 'Purchasing', label: 'Approve a supplier bill over the tolerance' },
+  // Integrations (ADR-013 §11, RAD-197): all-only, no second factor, since none moves money by itself. A released online order
+  // still passes the order's own checks.
+  { key: 'integrations:manage', module: 'Integrations', label: 'Map the online store’s items to ours', allOnly: true },
+  { key: 'online_orders:review', module: 'Integrations', label: 'Release or reject online orders held for review', allOnly: true },
   // Rejects back to their supplier (ADR-008 §8, §13, RAD-140): the stores send them, accounts raise the debit notes.
   { key: 'supplier_returns:write', module: 'Purchasing', label: 'Return rejects to their supplier, raise debit notes, and undo a return',
     records: purchasing('supplierReturns') },

@@ -1,0 +1,43 @@
+{
+  "id": 5001000000001,
+  "name": "#SYN1001",
+  "test": false,
+  "updated_at": "2026-12-05T11:00:00+05:30",
+  "cancelled_at": "2026-12-05T11:00:00+05:30",
+  "taxes_included": true,
+  "currency": "INR",
+  "total_price": "2360.00",
+  "phone": null,
+  "email": "buyer.one@example.test",
+  "customer": {
+    "first_name": "Test",
+    "last_name": "Buyer",
+    "phone": "+919810012345",
+    "email": "buyer.one@example.test"
+  },
+  "shipping_address": {
+    "name": "Test Buyer",
+    "address1": "12 Synthetic Lane",
+    "address2": "Block B",
+    "city": "Pune",
+    "province_code": "MH",
+    "zip": "411001",
+    "phone": "+919810012345"
+  },
+  "line_items": [
+    {
+      "variant_id": 7001000000001,
+      "sku": "SYN-HELMET-M",
+      "title": "Synthetic helmet",
+      "quantity": 2,
+      "price": "1180.00",
+      "total_discount": "0.00",
+      "tax_lines": [
+        {
+          "price": "360.00"
+        }
+      ]
+    }
+  ],
+  "financial_status": "paid"
+}

@@ -36,6 +36,7 @@ export {
 export type { PushDeps } from './push-job.ts';
 export { PUSH_ORIGINS, PUSH_SECRET } from './push.ts';
 export { addPushSubscription, deletePushSubscription, pushKey, pushKeyBefore } from './push-subscriptions.ts';
+export { optedOutAt, recordOptOut, refuseIfOptedOut } from './message-optouts.ts';
 export { defineRoute, type BeforeDeps, type Route } from './route.ts';
 // Printouts (RAD-120): a document's template lays out blocks, and the print pool renders them off the event loop.
 export { PAPERS, PRINT_LIMITS, type PrintBlock, type PrintDef } from './print/blocks.ts';
@@ -74,7 +75,7 @@ export { listSecurityEventsPage, recordSecurityEvent, type EventSubject, type Se
 export { secretsExpiryWatch, watchSecretExpiry } from './secrets-watch.ts';
 export { STUCK_AFTER_MS, watchStuckDeliveries, webhookStuckWatch } from './webhooks-watch.ts';
 export {
-  defineWebhook, defineWebhookJob, takeDelivery, webhookDelivery, type Webhook, type WebhookCheck, type WebhookDelivery,
+  defineWebhook, defineWebhookJob, takeDelivery, webhookDelivery, webhookDeliveryById, type Webhook, type WebhookCheck, type WebhookDelivery,
   type WebhookHandshake, type WebhookPrecheck, type WebhookVerifier,
 } from './webhooks.ts';
 export { storedSecret, storeSecret, type ReadOnce } from './stored-secrets.ts';
