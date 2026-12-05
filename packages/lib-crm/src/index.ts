@@ -4,6 +4,7 @@ export {
   whatsappMessageJob,
 } from './services/doors.ts';
 export { catchUpMeta, checkMeta, metaCatchUpJob, metaCheckJob, metaFetchJob, NO_META, type MetaDeps } from './services/meta-leads.ts';
+export { settings, whatsappSendJob, whatsappTemplatesSyncJob, type WhatsappDeps } from './services/whatsapp-send.ts';
 export {
   addLostReason, addPlan, addQuickReply, changeLostReason, changePlan, changeQuickReply, leadLists,
 } from './services/lead-lists.ts';

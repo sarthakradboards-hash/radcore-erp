@@ -24,7 +24,12 @@ export function fakeGraph(now: () => Date = () => new Date()): Transport {
         return answer(200, { data: { is_valid: true, ...(days === undefined ? {} : { expires_at: Math.floor(now().getTime() / 1000) + Number(days) * 86_400 }) } });
       }
       const form = /^\/(\d+)\/leads$/.exec(path)?.[1];
-      if (init.method === 'GET' && form !== undefined) return answer(200, { data: [lead(`${form}1`), lead(`${form}2`)] });
+      // A form whose id ends in 9 has its two leads on two pages, to show the catch-up follows the cursor.
+      if (init.method === 'GET' && form !== undefined) {
+        if (!form.endsWith('9')) return answer(200, { data: [lead(`${form}1`), lead(`${form}2`)] });
+        return url.searchParams.get('after') === null ? answer(200, { data: [lead(`${form}1`)], paging: { cursors: { after: 'p2' }, next: 'next' } })
+          : answer(200, { data: [lead(`${form}2`)], paging: { cursors: { after: 'p2' } } });
+      }
       const one = /^\/(\d+)$/.exec(path)?.[1];
       if (init.method === 'GET' && one !== undefined) return answer(200, lead(one));
       return answer(404, { error: { code: 100, message: 'Unknown path' } });

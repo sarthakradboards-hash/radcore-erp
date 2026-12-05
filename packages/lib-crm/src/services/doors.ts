@@ -9,10 +9,10 @@
 import { normalisePhone, type In } from '@radcore/lib-common';
 import { createHash } from 'node:crypto';
 import {
-  leadgenNotices, parseGoogleLead, optKeyword, turnstilePasses, whatsappMessages,
+  leadgenNotices, parseGoogleLead, optKeyword, turnstilePasses, whatsappMessages, whatsappStatuses,
 } from '@radcore/lib-integrations';
 import {
-  AppError, defineRoute, recordOptOut, takeDelivery, TEST_NOTE, webhookDelivery, type Ctx, type DeliveryOutcome, type JobContract, type Outbound,
+  AppError, applyMessageStatus, defineRoute, recordOptOut, takeDelivery, TEST_NOTE, webhookDelivery, type Ctx, type DeliveryOutcome, type JobContract, type Outbound,
   type WebhookDelivery,
 } from '@radcore/lib-platform';
 import { submitEnquiry } from '../contract-doors.ts';
@@ -71,6 +71,8 @@ export async function googleLead(ctx: Ctx, delivery: WebhookDelivery): Promise<v
 
 /** WhatsApp's job: each message an enquiry, its text kept as the person wrote it (RC-173). */
 export async function whatsappMessage(ctx: Ctx, delivery: WebhookDelivery): Promise<void> {
+  // Delivery receipts for the messages we sent: each moves its message forward only (RAD-202).
+  for (const s of whatsappStatuses(delivery.payload)) await applyMessageStatus(ctx, s.id, s.status, s.code);
   for (const m of whatsappMessages(delivery.payload)) {
     // STOP and START are the customer's own word on messages (RC-068): recorded by number, never an enquiry, so an unknown
     // number makes no lead and a known lead is neither made due nor moved.

@@ -6,4 +6,7 @@ export { fakeGraph } from './fake-graph.ts';
 export { GRAPH_ORIGIN, GRAPH_VERSION, leadgenNotices, parseMetaLead, parseMetaLeads, parseMetaToken, type LeadgenNotice, type MetaLead, type MetaToken } from './meta.ts';
 export { parseShopifyOrder, shopifySigned, shopifySignature, type ShopifyOrder } from './shopify.ts';
 export { TURNSTILE_ORIGIN, TURNSTILE_TEST_SECRETS, turnstilePasses, turnstileSecretFor } from './turnstile.ts';
-export { optKeyword, whatsappMessages, type WhatsappMessage } from './whatsapp.ts';
+export {
+  optKeyword, sendAnswer, templateRequest, templatesRequest, templateStates, WHATSAPP_ORIGIN, whatsappMessages, whatsappStatuses, type WhatsappMessage,
+  type WhatsappStatus,
+} from './whatsapp.ts';

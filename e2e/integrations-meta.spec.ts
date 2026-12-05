@@ -52,3 +52,14 @@ test('a Meta lead is fetched, the connection is checked, and a catch-up adds a m
   { timeout: 60_000 }).toBe(2);
   expect(await leads([kept, missed])).toBe(2);
 });
+
+test.describe('a refused check', () => {
+  test.use({ expectedStatuses: [403] });
+  test('says so beside its button', async ({ page }) => {
+    await page.route('**/api/integrations/meta/check', (route) => route.fulfill({ status: 403, contentType: 'application/json',
+      body: JSON.stringify({ code: 'forbidden', message: 'You may not check the connection.', issues: [], requestId: 'e2e' }) }));
+    await page.goto('/admin/integrations');
+    await page.getByRole('button', { name: 'Check connection' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'You may not check the connection.' })).toBeVisible();
+  });
+});

@@ -1,5 +1,5 @@
 {
-  "id": "eea9dc97-06b6-4e7f-bf20-ad1b9d740331",
+  "id": "79f99c79-ee1f-4577-8f1d-b1887ee7682c",
   "prevId": "d1ec1048-42a0-4a55-b23f-fdda28179f85",
   "version": "7",
   "dialect": "postgresql",
@@ -4430,7 +4430,7 @@
           "name": "delivery_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "received_at": {
           "name": "received_at",
@@ -14142,6 +14142,338 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "radcore.message_templates": {
+      "name": "message_templates",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "language": {
+          "name": "language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "params": {
+          "name": "params",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "approval": {
+          "name": "approval",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        }
+      },
+      "indexes": {
+        "ux_message_templates_name_language": {
+          "name": "ux_message_templates_name_language",
+          "columns": [
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "language",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_message_templates_name": {
+          "name": "ck_message_templates_name",
+          "value": "\"radcore\".\"message_templates\".\"name\" ~ '^[a-z][a-z0-9_]{0,59}$'"
+        },
+        "ck_message_templates_language": {
+          "name": "ck_message_templates_language",
+          "value": "\"radcore\".\"message_templates\".\"language\" ~ '^[a-z]{2}(_[A-Z]{2})?$'"
+        },
+        "ck_message_templates_params": {
+          "name": "ck_message_templates_params",
+          "value": "\"radcore\".\"message_templates\".\"params\" between 0 and 10"
+        },
+        "ck_message_templates_approval": {
+          "name": "ck_message_templates_approval",
+          "value": "\"radcore\".\"message_templates\".\"approval\" in ('pending', 'approved', 'rejected')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.outbound_messages": {
+      "name": "outbound_messages",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "template_id": {
+          "name": "template_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "params": {
+          "name": "params",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'queued'"
+        },
+        "provider_id": {
+          "name": "provider_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error_code": {
+          "name": "error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "about_table": {
+          "name": "about_table",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "about_id": {
+          "name": "about_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sending_at": {
+          "name": "sending_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ux_outbound_messages_provider_id": {
+          "name": "ux_outbound_messages_provider_id",
+          "columns": [
+            {
+              "expression": "provider_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_outbound_messages_template": {
+          "name": "ix_outbound_messages_template",
+          "columns": [
+            {
+              "expression": "template_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_outbound_messages_about": {
+          "name": "ix_outbound_messages_about",
+          "columns": [
+            {
+              "expression": "about_table",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "about_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_outbound_messages_created_by": {
+          "name": "ix_outbound_messages_created_by",
+          "columns": [
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_outbound_messages_sending": {
+          "name": "ix_outbound_messages_sending",
+          "columns": [
+            {
+              "expression": "sending_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "outbound_messages_template_id_message_templates_id_fk": {
+          "name": "outbound_messages_template_id_message_templates_id_fk",
+          "tableFrom": "outbound_messages",
+          "tableTo": "message_templates",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "template_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_outbound_messages_phone": {
+          "name": "ck_outbound_messages_phone",
+          "value": "\"radcore\".\"outbound_messages\".\"phone\" ~ '^\\+[1-9][0-9]{6,14}$'"
+        },
+        "ck_outbound_messages_status": {
+          "name": "ck_outbound_messages_status",
+          "value": "\"radcore\".\"outbound_messages\".\"status\" in ('queued', 'sending', 'sent', 'delivered', 'read', 'failed', 'unknown')"
+        },
+        "ck_outbound_messages_about": {
+          "name": "ck_outbound_messages_about",
+          "value": "(\"radcore\".\"outbound_messages\".\"about_table\" is null) = (\"radcore\".\"outbound_messages\".\"about_id\" is null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "radcore.projects": {

@@ -38,8 +38,12 @@ export type MetaLead = { id: string; phone: string | undefined; name: string | u
 
 export const parseMetaLead = (body: string): MetaLead => leadOf(LEAD.parse(JSON.parse(body)));
 
-/** A form's leads, one page of a `/{form}/leads` answer. */
-export const parseMetaLeads = (body: string): MetaLead[] => z.object({ data: z.array(LEAD).max(100) }).parse(JSON.parse(body)).data.map(leadOf);
+/** A form's leads, one page of a `/{form}/leads` answer, and the cursor of the next page (null on the last). */
+export function parseMetaLeads(body: string): { leads: MetaLead[]; after: string | null } {
+  const page = z.object({ data: z.array(LEAD).max(100), paging: z.object({ cursors: z.object({ after: z.string() }).optional(), next: z.string().optional() }).optional() })
+    .parse(JSON.parse(body));
+  return { leads: page.data.map(leadOf), after: page.paging?.next === undefined ? null : (page.paging.cursors?.after ?? null) };
+}
 
 /** What Meta says of the page token (`/debug_token`): whether it works, and when it ends (`expires_at` is Unix seconds,
  * 0 or absent for a token that doesn't). */

@@ -122,6 +122,26 @@ describe.skipIf(!url || !superUrl)('Meta leads, catch-up and check', { timeout: 
     expect(await sql('select count(*) as n from radcore.meta_lead_waits where form_id = $1', [form])).toEqual([{ n: '2' }]);
   });
 
+  it('recovers a lead whose fetch was lost: a repeated notice fetches it, and so does a catch-up', async () => {
+    await setToken(`recover-${randomBytes(4).toString('hex')}-90d`);
+    const form = digits(8);
+    const [byNotice, byCatchUp] = [`${form}1`, `${form}2`];
+    // Two waits left unfetched, as when the fetch job dead-lettered.
+    await sql(`insert into radcore.meta_lead_waits (leadgen_id, form_id, page_id, received_at) select unnest($1::text[]), $2, '1', now()`, [[byNotice, byCatchUp], form]);
+    await wait(byNotice, form);
+    await until(async () => (await leadsOf([byNotice])).length === 1);
+    await asPerson((ctx) => catchUpMeta(ctx, { formId: form }));
+    await until(async () => (await leadsOf([byCatchUp])).length === 1);
+    expect(await sql('select count(*) as n from radcore.meta_lead_waits where form_id = $1 and fetched_at is null', [form])).toEqual([{ n: '0' }]);
+  });
+
+  it('follows the catch-up’s pages', async () => {
+    await setToken(`pages-${randomBytes(4).toString('hex')}-90d`);
+    const form = `${digits(7)}9`;
+    await asPerson((ctx) => catchUpMeta(ctx, { formId: form }));
+    await until(async () => (await leadsOf([`${form}1`, `${form}2`])).length === 2);
+  });
+
   it('records the token’s check: working with its end, then refused, then no token', async () => {
     const check = async (until_: (r: Record<string, unknown>) => boolean) => {
       await asPerson((ctx) => checkMeta(ctx));
