@@ -327,6 +327,9 @@ const noTableExports = {
     // A bound on the walk, not on what is checked: an entry's types reach a table within a few hops
     // (Promise<SalesTx>, (fn: (tx: SalesTx) => T) => T, { tables: { invoices } }).
     const MAX_DEPTH = 8;
+    const PRIMITIVE = ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.BooleanLike
+      | ts.TypeFlags.EnumLike | ts.TypeFlags.ESSymbolLike | ts.TypeFlags.Void | ts.TypeFlags.Undefined | ts.TypeFlags.Null
+      | ts.TypeFlags.Never | ts.TypeFlags.Any | ts.TypeFlags.Unknown;
     const PROPERTY_DEPTH = 6;
     // Structure only: array and tuple elements, never a generic's type arguments. drizzle types a row as
     // `InferSelectModel<Table<T>>`, so following type arguments would find a table inside every plain row type.
@@ -353,6 +356,10 @@ const noTableExports = {
         const args = [...(type.aliasTypeArguments ?? []), ...(type.target ? checker.getTypeArguments(type) : [])];
         return args.some((t) => carries(t, best, depth + 1));
       }
+      // A primitive or a literal carries nothing, and `getProperties` on one would build String's or Number's whole apparent
+      // members; an array or tuple is its elements, and walking Array's methods built a type per method per element type.
+      if (type.flags & PRIMITIVE) return false;
+      if (checker.isArrayType(type) || checker.isTupleType(type)) return checker.getTypeArguments(type).some((t) => carries(t, best, depth + 1));
       const awaited = checker.getAwaitedType(type);
       const next = [
         ...(type.isUnionOrIntersection() ? type.types : []),
