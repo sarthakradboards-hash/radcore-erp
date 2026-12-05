@@ -144,6 +144,8 @@ test('hand back unrepaired, reopen, cancel and reopen again', async ({ page }) =
     await d.getByLabel('Reason').fill('The customer changed their mind');
     await d.getByRole('button', { name: submit }).click();
     await expect(page.getByText(said).first()).toBeVisible();
+    // The corner message sits over a dialog's buttons until it clears (RAD-207).
+    await expect(page.getByRole('status')).toHaveAttribute('data-empty', 'true', { timeout: 10_000 });
   };
   await ask('Reopen job', 'Reopen', 'Job reopened.');
   await ask('Cancel job', 'Cancel job', 'Job cancelled.');
