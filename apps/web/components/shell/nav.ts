@@ -130,12 +130,19 @@ const STOCK_PAGES = [
   { href: '/stock/approvals', label: 'stock.nav.approvals', perm: 'stock:approve' },
 ] as const satisfies readonly NavPage[];
 
+/** The workshop's pages (RAD-182): a technician's own jobs, and the service head's technicians. */
+const WORKSHOP_PAGES = [
+  { href: '/service/my-jobs', label: 'tech.nav.jobs', perm: 'jobs:read' },
+  { href: '/service/technicians', label: 'tech.nav.technicians', perm: 'jobs:assign' },
+] as const satisfies readonly NavPage[];
+
 export const NAV: readonly NavItem[] = [
   { label: 'nav.home', pages: [{ href: '/', label: 'nav.home', perm: null }] },
   // The dashboard (RAD-176): offered to whoever reads any of its figures; each card checks its own key.
   { label: 'nav.dashboard', pages: [{ href: '/dashboard', label: 'nav.dashboard', perm: 'reports:read' }, { href: '/dashboard', label: 'nav.dashboard', perm: 'gst:returns' }] },
   // The owner holds audit:read alone (RAD-35), so Admin opens on the audit trail for them.
   { label: 'nav.sales', pages: SALES_PAGES, section: '/sales' },
+  { label: 'nav.workshop', pages: WORKSHOP_PAGES, section: '/service' },
   { label: 'nav.crm', pages: CRM_PAGES, section: '/crm' },
   { label: 'nav.purchases', pages: PURCHASES_PAGES, section: '/purchases' },
   { label: 'nav.stock', pages: STOCK_PAGES, section: '/stock' },

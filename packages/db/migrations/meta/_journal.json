@@ -988,6 +988,13 @@
       "when": 1796428709374,
       "tag": "0141_service_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1796430465506,
+      "tag": "0146_technicians",
+      "breakpoints": true
     }
   ]
 }

@@ -48,6 +48,11 @@ async function withDb<T>(work: (db: pg.Client) => Promise<T>): Promise<T> {
   }
 }
 
+/** A file already checked and ready, of `kind`, for a journey that saves a record naming files without uploading any. */
+export const seedReadyFile = (kind: string): Promise<string> => withDb(async (db) => (await db.query<{ id: string }>(
+  `insert into radcore.files (kind, store_key, filename, content_type, size, status) values ($1, $2, 'f.png', 'image/png', 2048, 'ready') returning id`,
+  [kind, `${kind}/${randomUUID()}`])).rows[0]?.id ?? '');
+
 /** Every built-in role, as the database has them. */
 export const builtInRoles = (): Promise<{ key: string; name: string }[]> => withDb(async (db) =>
   (await db.query<{ key: string; name: string }>(

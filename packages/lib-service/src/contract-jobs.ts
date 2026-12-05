@@ -84,7 +84,8 @@ export const takeInJob = sessionContract('POST', '/jobs', 'jobs:intake', {
     customerSignatureId: idString(), receiverSignatureId: idString(),
   }).refine((j) => j.itemId !== null || j.modelText !== null, { path: ['modelText'], message: 'Choose the model, or type it' })
     .refine((j) => (j.partyId === null) !== (j.customer === null), { path: ['customer'], message: 'Choose the customer, or add a new one' }),
-  output: z.object({ id: idString(), number: z.string() }),
+  // The technician the round robin gave it to (W3), or none: nobody is set up for its product type.
+  output: z.object({ id: idString(), number: z.string(), technician: z.string().nullable() }),
   errors: ['warranty_override', 'not_a_model', 'type_from_model', 'buyer_has_party', 'company_profile_incomplete', 'wrong_file_kind', 'not_ready',
     'upload_refused'],
 });
