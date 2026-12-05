@@ -178,6 +178,8 @@ A dependency is added in the PR that first needs it. **That PR also adds its row
   | `language-subtag-registry` (via eslint-config-next's eslint-plugin-jsx-a11y) | CC0-1.0 | a public-domain data file of language tags; dev tooling only. Added by RAD-13 from the real lockfile |
   | `@fontsource/noto-sans` (§2's font row) | OFL-1.1 | a font licence: the font files are bundled and embedded in PDFs, which OFL-1.1 allows; no code (RAD-120) |
   | `png-js` (via @react-pdf/renderer's image) | none declared; MIT on npm's registry | its lockfile entry carries no `license` field, so the licence check can't read one; npm's registry record for 2.0.0 says MIT (the architect, RAD-120) |
+  | `nodemailer` (via mailauth and mailparser) | MIT-0 | public-domain-equivalent, no attribution needed; it is only its address parser that runs, and nothing sends mail through it (RAD-205) |
+  | `@zone-eu/mailsplit` (via mailparser) | `(MIT OR EUPL-1.1+)`; chosen: MIT | both are open licences; MIT is the one we take (RAD-205) |
 
 - **Maintenance:** a release in the last 12 months, or a stated reason in its row (decimal.js, pino-http, cmdk and
   eslint-plugin-drizzle carry one). It must have no open advisory without a fix (C5). Its install scripts, if any,
@@ -222,6 +224,10 @@ A dependency is added in the PR that first needs it. **That PR also adds its row
     rides in on it.
   - It lapses when C9 passes it anyway, on 13 Dec 2026. The next change to this section drops it here and from
     `AGE_EXCEPTIONS`.
+
+- **`joi` 18.3.2 and `fast-xml-parser` 5.12.1** are pinned by `overrides` (RAD-205). mailauth 8.0.4 resolves joi 18.3.0 (GHSA-4528-x5fx-h6hg, high) and
+  fast-xml-parser 5.11.2 (GHSA-474x-hrwr-fgx4, GHSA-7cfw-w2rf-f3jc, moderate), which C5 refuses. Both fixes are older than 15 days, so C9 passes them.
+  - They drop when mailauth is upgraded to a release that depends on them.
 
 **A known advisory C5 lets through (not an exception):**
 - `esbuild` 0.18.20, pulled in by drizzle-kit through `@esbuild-kit/core-utils`, is in the range of
