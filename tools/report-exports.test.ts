@@ -51,7 +51,7 @@ describe.skipIf(!url || !superUrl)('the accounts reports’ exports', { timeout:
     },
     readFile: async () => { throw new Error('not used here'); },
     downloadUrl: async (key) => `https://files.test/${key}`, viewUrl: async (key) => `https://files.test/${key}`,
-    verifyUpload: async () => ({ size: 0, contentType: '' }), presignUpload: async () => ({ key: '', url: '', fields: {} }),
+    releaseStaged: async () => undefined, deleteStaged: async () => undefined, verifyUpload: async () => ({ size: 0, contentType: '' }), presignUpload: async () => ({ key: '', url: '', fields: {} }),
   };
   const q = async (text: string, values: unknown[] = []) => (await su.query<{ id: string }>(
     `with p as (select set_config('app.principal', 'system:test', true)) ${text}`, values)).rows[0]?.id ?? '';

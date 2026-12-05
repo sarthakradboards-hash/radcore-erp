@@ -1,5 +1,5 @@
 {
-  "id": "e912bf00-5791-44ab-bbfe-425d4a479b8d",
+  "id": "04c9acca-f2f5-4941-b365-1b8161610300",
   "prevId": "e94c5237-76a3-4e12-8fc8-bc46661f1017",
   "version": "7",
   "dialect": "postgresql",
@@ -11765,13 +11765,6 @@
         },
         "active": {
           "name": "active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "stocked": {
-          "name": "stocked",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -29952,7 +29945,13 @@
           "name": "item_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "quantity": {
           "name": "quantity",
@@ -30027,16 +30026,16 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "estimate_lines_item_id_items_id_fk": {
-          "name": "estimate_lines_item_id_items_id_fk",
+        "estimate_lines_item_id_service_parts_item_id_fk": {
+          "name": "estimate_lines_item_id_service_parts_item_id_fk",
           "tableFrom": "estimate_lines",
-          "tableTo": "items",
+          "tableTo": "service_parts",
           "schemaTo": "radcore",
           "columnsFrom": [
             "item_id"
           ],
           "columnsTo": [
-            "id"
+            "item_id"
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
@@ -30046,13 +30045,17 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "ck_estimate_lines_description": {
+          "name": "ck_estimate_lines_description",
+          "value": "char_length(\"radcore\".\"estimate_lines\".\"description\") <= 100"
+        },
         "ck_estimate_lines_rate": {
           "name": "ck_estimate_lines_rate",
           "value": "\"radcore\".\"estimate_lines\".\"rate\" >= 0 and \"radcore\".\"estimate_lines\".\"rate\" <> 'NaN'"
         },
         "ck_estimate_lines_kind": {
           "name": "ck_estimate_lines_kind",
-          "value": "\"radcore\".\"estimate_lines\".\"kind\" in ('part', 'service')"
+          "value": "(\"radcore\".\"estimate_lines\".\"kind\" = 'part' and \"radcore\".\"estimate_lines\".\"item_id\" is not null) or (\"radcore\".\"estimate_lines\".\"kind\" = 'service' and \"radcore\".\"estimate_lines\".\"description\" is not null)"
         },
         "ck_estimate_lines_quantity": {
           "name": "ck_estimate_lines_quantity",
@@ -30211,6 +30214,137 @@
         "ck_estimates_sent": {
           "name": "ck_estimates_sent",
           "value": "(\"radcore\".\"estimates\".\"status\" = 'draft') = (\"radcore\".\"estimates\".\"hash\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.counter_form_details": {
+      "name": "counter_form_details",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "reference": {
+          "name": "reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pincode": {
+          "name": "pincode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "counter_form_details_job_id_jobs_id_fk": {
+          "name": "counter_form_details_job_id_jobs_id_fk",
+          "tableFrom": "counter_form_details",
+          "tableTo": "jobs",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "job_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "counter_form_details_reference_unique": {
+          "name": "counter_form_details_reference_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "reference"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_counter_form_details_reference": {
+          "name": "ck_counter_form_details_reference",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"reference\") <= 8"
+        },
+        "ck_counter_form_details_name": {
+          "name": "ck_counter_form_details_name",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"name\") <= 200"
+        },
+        "ck_counter_form_details_phone": {
+          "name": "ck_counter_form_details_phone",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"phone\") <= 10"
+        },
+        "ck_counter_form_details_email": {
+          "name": "ck_counter_form_details_email",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"email\") <= 254"
+        },
+        "ck_counter_form_details_city": {
+          "name": "ck_counter_form_details_city",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"city\") <= 100"
+        },
+        "ck_counter_form_details_pincode": {
+          "name": "ck_counter_form_details_pincode",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"pincode\") <= 6"
         }
       },
       "isRLSEnabled": false

@@ -82,6 +82,11 @@ export async function listOrdersPage(ctx: Ctx, input: In<typeof listOrders>): Pr
 }
 
 /** GET /sales/orders/:id (sales:read). */
+/** Takes the order's row lock, so a delivery being made at the same time waits for what the caller does next. */
+export async function lockOrder(ctx: Ctx, id: string): Promise<void> {
+  await orderOf(ctx, id, 'sales:read', true);
+}
+
 export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promise<Out<typeof getOrder>> {
   const row = await orderOf(ctx, id, 'sales:read');
   const lines = await salesTx(ctx).select().from(salesOrderLines).where(eq(salesOrderLines.orderId, id)).orderBy(asc(salesOrderLines.lineNo));

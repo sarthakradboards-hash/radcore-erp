@@ -11,6 +11,7 @@ import { PLATFORM_ERRORS } from '@radcore/lib-common';
 import { createClientErrors, loadConfig, type Route } from '@radcore/lib-platform';
 import { createAuth } from '@radcore/lib-platform/runtime';
 import { createEnquiryForm } from '@radcore/lib-crm';
+import { createCounterForm } from '@radcore/lib-service';
 import { testSettings } from '@radcore/test-helpers';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -121,7 +122,8 @@ describe('AppError codes', () => {
     const auth = await createAuth(loadConfig(testSettings(), 'api'), log);
     let routes: readonly Route[];
     try {
-      routes = apiRoutes(auth, createClientErrors(log), createEnquiryForm({ outbound: { request: () => Promise.reject(new Error('no network in this test')) }, secret: 'unused' }));
+      routes = apiRoutes(auth, createClientErrors(log), createEnquiryForm({ outbound: { request: () => Promise.reject(new Error('no network in this test')) }, secret: 'unused' }),
+        createCounterForm(() => Promise.resolve(false)));
     } finally {
       await auth.store.stop();
     }
