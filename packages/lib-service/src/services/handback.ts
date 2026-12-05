@@ -1,9 +1,9 @@
 // Hand-back and the steps around it (ADR-011 §2; W8 RAD-187): repair done, back to repair, hand back unrepaired, cancel and
 // reopen. Every move locks the job first (§9) and goes through `moveJob`, which keeps the history row.
-import { jobDiagnoses, jobs, serviceTx } from '@radcore/db/service';
+import { jobDiagnoses, jobParts, jobs, serviceTx } from '@radcore/db/service';
 import type { In, Out } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import type { cancelJob, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair } from '../contract.ts';
 import { moveJob } from './work.ts';
 
@@ -42,6 +42,9 @@ export async function returnUnrepaired(ctx: Ctx, { id }: In<typeof handBackUnrep
 /** POST /jobs/:id/cancel. */
 export async function cancel(ctx: Ctx, { id, reason }: In<typeof cancelJob>): Promise<Out<typeof cancelJob>> {
   const job = await lock(ctx, id, 'jobs:cancel', ['diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready']);
+  // A part fitted from stock sits in the bay until it is billed; cancelling would strand it (ADR-011 §6).
+  const [fitted] = await serviceTx(ctx).select({ id: jobParts.id }).from(jobParts).where(and(eq(jobParts.jobId, id), isNotNull(jobParts.transferId))).limit(1);
+  if (fitted !== undefined) throw new AppError('parts_fitted', 'A part is fitted to this job, so it can’t be cancelled');
   await moveJob(ctx, id, job.status, { status: 'cancelled', outcome: null }, reason);
   return {};
 }

@@ -7,7 +7,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, linkPrincipal, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { counterForms, discardForm, receiveForm, setTechnician, sweepCounterForms } from '@radcore/lib-service';
-import { addFormFile, takeCounterForm } from '../packages/lib-service/src/services/counter.ts';
+import { addFormFile, confirmFiles, takeCounterForm } from '../packages/lib-service/src/services/counter.ts';
 import { COUNTER_FORM_LINK } from '../packages/lib-service/src/contract-counter.ts';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -120,7 +120,16 @@ describe.skipIf(!url || !superUrl)('the counter form', { timeout: 60_000 }, () =
     await asLink((ctx) => addFormFile(ctx, { filename: 's.png', contentType: 'image/png' }, 'signature'));
     expect(await code(asLink((ctx) => addFormFile(ctx, { filename: 's.png', contentType: 'image/png' }, 'signature')))).toBe('too_many_files');
     expect((await su.query('select position from radcore.job_photos where job_id = $1 order by position', [id])).rows.map((r: { position: number }) => r.position)).toEqual([0, 1, 2]);
+    const fileIds = (await su.query('select file_id from radcore.job_photos where job_id = $1 union select file_id from radcore.job_signatures where job_id = $1', [id]))
+      .rows.map((r: { file_id: string }) => r.file_id);
+    expect(fileIds).toHaveLength(4);
+    // The confirm queues each file's check as a staged one.
+    await asLink(confirmFiles);
+    expect((await su.query("select data from radcore.jobs_outbox where name = 'platform.file-check' and data->>'id' = any($1::text[])", [fileIds])).rows)
+      .toEqual(fileIds.map(() => ({ data: expect.objectContaining({ staged: true }) })));
     await as(head, (ctx) => discardForm(ctx, { id }));
+    // The form's files' rows go with it, not left pointing at removed objects.
+    expect((await su.query('select count(*)::int as n from radcore.files where id = any($1::uuid[])', [fileIds])).rows[0]).toMatchObject({ n: 0 });
     expect(await code(asLink((ctx) => addFormFile(ctx, photo, 'photo')))).toBe('not_found');
   });
 

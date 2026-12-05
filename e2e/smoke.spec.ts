@@ -4,7 +4,7 @@ import { expect, expectAccessible, test } from './fixtures.ts';
 
 test('the sign-in page loads with no console errors, no failed requests and no serious accessibility issues', async ({ page }) => {
   await page.goto('/sign-in');
-  await expect(page).toHaveTitle('Sign in · RadCore');
+  await expect(page).toHaveTitle('Sign in · Radboards');
   await expect(page.getByRole('main')).toBeVisible();
   await expectAccessible(page);
 });

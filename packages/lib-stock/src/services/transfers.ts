@@ -3,14 +3,14 @@
 // franchisee's place while `stock.franchisee_transfer_approval` is on (Sarthak, default off), the transfer waits as a
 // draft for someone else's approval (stock:approve), and approving posts it. Undone by its mirror (RC-124). A transfer
 // is its maker's (created_by) for record scope.
-import { stockTransferLines, stockTransfers, stockTx, unitEvents } from '@radcore/db/stock';
+import { locations, stockTransferLines, stockTransfers, stockTx, unitEvents } from '@radcore/db/stock';
 import { holdPeriod, lockPeriod } from '@radcore/lib-accounts';
 import { type In, type Out, quantityString, roundMoney, type UnitCondition } from '@radcore/lib-common';
 import {
   AppError, type ApprovalSpec, approvedFor, awaitingApproval, type Ctx, defineSeries, defineSetting, insertOne, listScope, nextNumber,
   requestApproval, rowOf, withdrawPending, wrongStatus,
 } from '@radcore/lib-platform';
-import { and, asc, eq, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
   cancelStockTransfer, createStockTransfer, deleteStockTransfer, getStockTransfer, listStockTransfers, requalifyStockTransfer,
@@ -56,10 +56,11 @@ function notSame(from: Place, to: Place): void {
  * Where a transfer may go (§9): never to the same place, never to or from a job work place (its own documents, §11),
  * and out of `rejected` only to another `rejected` place (the architect on RAD-141): through demo or in transit, rejects
  * would reach a selling shelf in two hops. Rejects leave only by a supplier return, M4-02's re-inspection under inward:qc,
- * or an approved write-off.
+ * or an approved write-off. A service bay is reached only by a job's own fitting (`viaJob`, ADR-011 §6).
  */
-function checkRoute(from: Place, to: Place): void {
+function checkRoute(from: Place, to: Place, viaJob = false): void {
   notSame(from, to);
+  if (!viaJob) notBay(from, to);
   if (from.kind === 'job_work' || to.kind === 'job_work') {
     throw new AppError('use_job_work', 'Goods go to and from a job worker on a job work challan and receipt',
       [{ path: [from.kind === 'job_work' ? 'fromId' : 'toId'], code: 'use_job_work', message: 'Use job work for this place' }]);
@@ -70,9 +71,16 @@ function checkRoute(from: Place, to: Place): void {
   }
 }
 
+/** A service bay holds only what is fitted to a job and not yet billed (ADR-011 §6): a plain document may not use it. */
+function notBay(from: Place, to: Place): void {
+  const bay = from.kind === 'service_bay' ? 'fromId' : to.kind === 'service_bay' ? 'toId' : null;
+  if (bay !== null) throw new AppError('use_job', 'The service bay takes only the parts fitted to a job', [{ path: [bay], code: 'use_job', message: 'Fit the part on its job' }]);
+}
+
 /** A re-inspection's route (§9): out of a rejects place, into a sellable one, never the same place. */
 function checkRequalify(from: Place, to: Place): void {
   notSame(from, to);
+  notBay(from, to);
   if (from.kind !== 'rejected') {
     throw new AppError('not_a_rejects_place', 'A re-inspection takes goods out of a rejects place',
       [{ path: ['fromId'], code: 'not_a_rejects_place', message: 'Choose a place of kind Rejected' }]);
@@ -90,19 +98,19 @@ function checkRequalify(from: Place, to: Place): void {
 }
 
 /** Posts a draft transfer: its stock, its entry, its lines' values and its number, last (ADR-008 §12). */
-async function postTransfer(ctx: Ctx, id: string): Promise<string> {
+async function postTransfer(ctx: Ctx, id: string, viaJob = false): Promise<string> {
   const tx = stockTx(ctx);
   const [t] = await tx.select().from(stockTransfers).where(eq(stockTransfers.id, id)).for('update');
   // Its maker posting it at once (stock:move, or inward:qc for a re-inspection), or its approver approving it
   // (stock:approve), within scope.
   const may = (key: string) => t !== undefined && ctx.can(key, { owner: t.createdBy });
-  if (t === undefined || !(t.requalified ? may('inward:qc') : may('stock:move') || may('stock:approve'))) {
+  if (t === undefined || !(viaJob || (t.requalified ? may('inward:qc') : may('stock:move') || may('stock:approve')))) {
     throw new AppError('not_found', 'There is no such transfer');
   }
   if (t.status !== 'draft') throw wrongStatus('transfer', t.status, 'posted');
   const [from, to] = [await placeOf(ctx, t.fromId, 'fromId'), await placeOf(ctx, t.toId, 'toId')];
   if (t.requalified) checkRequalify(from, to);
-  else checkRoute(from, to);
+  else checkRoute(from, to, viaJob);
   const lines = await tx.select().from(stockTransferLines).where(eq(stockTransferLines.transferId, id)).orderBy(asc(stockTransferLines.lineNo));
   // Into `demo`, serialised units take condition `demo` (F13); out of it they keep it.
   const moved = await postStock(ctx, { sourceTable: 'stock_transfers', sourceId: id, businessDate: t.businessDate,
@@ -173,6 +181,19 @@ export async function addTransfer(ctx: Ctx, input: In<typeof createStockTransfer
   return { id: row.id, number: await postTransfer(ctx, row.id), approval: null };
 }
 
+/** A part issued to a job (ADR-011 §6, RAD-185): from the parts store into the service bay, posted at once under the caller's
+ * own key (jobs:work, checked by lib-service) rather than stock:move. The only way into a bay; it has no plain cancel. */
+export async function transferForJob(ctx: Ctx, input: In<typeof createStockTransfer>): Promise<{ id: string; number: string }> {
+  await holdPeriod(ctx, input.businessDate);
+  const [from, to] = [await placeOf(ctx, input.fromId, 'fromId'), await placeOf(ctx, input.toId, 'toId')];
+  // The setting names the bay; a place of another kind would let jobs:work move stock without stock:move.
+  if (to.kind !== 'service_bay') throw new AppError('places_not_set', 'The service bay setting must name a place of kind Service bay', [{ path: ['toId'], code: 'places_not_set', message: 'Choose a service bay' }]);
+  checkRoute(from, to, true);
+  await checkLines(ctx, input.lines);
+  const row = await insertTransfer(ctx, input, {});
+  return { id: row.id, number: await postTransfer(ctx, row.id, true) };
+}
+
 /** POST /stock/transfers/requalify (inward:qc): rejects inspected again and moved back to a sellable place, posted at
  * once (§9, the architect on RAD-137). */
 export async function requalifyTransfer(ctx: Ctx, input: In<typeof requalifyStockTransfer>): Promise<Out<typeof requalifyStockTransfer>> {
@@ -205,6 +226,9 @@ export async function cancelTransferNow(ctx: Ctx, { id, businessDate, reason }: 
   await holdPeriod(ctx, businessDate);
   const t = await transferOf(ctx, id, 'stock:move', true);
   if (t.status !== 'posted') throw wrongStatus('transfer', t.status, 'cancelled');
+  // Read as they stand, switched off or not: a transfer already posted into a place must still be refused by its kind.
+  const [bay] = await stockTx(ctx).select({ id: locations.id }).from(locations).where(and(inArray(locations.id, [t.fromId, t.toId]), eq(locations.kind, 'service_bay')));
+  if (bay !== undefined) throw new AppError('use_job', 'A part fitted to a job never goes back unbilled', [{ path: ['id'], code: 'use_job', message: 'Fitted parts are billed on the job' }]);
   notBefore(businessDate, t.businessDate, 'transfer');
   const undone = await undoMoves(ctx, { table: 'stock_transfers', id, businessDate, reason, postedEntryId: t.postedEntryId },
     ['not_enough_stock', 'units_mismatch', 'unit_held', 'not_reversible'],

@@ -10,7 +10,7 @@ import { recordSecurityEvent } from '../security-events.ts';
 import { FILE_KINDS, isViewKind, type FileKind } from './kinds.ts';
 import { UploadRefused } from './store.ts';
 
-type CheckInput = { id: string; kind: FileKind; key: string; staged?: boolean };
+type CheckInput = { id: string; kind: FileKind; key: string; staged?: boolean | undefined };
 const mustBeReady = (status: string) => {
   if (status === 'refused') throw new AppError('upload_refused', 'This file didn\'t pass its check (size, type or content). Upload it again');
   if (status !== 'ready') throw new AppError('not_ready', 'This file is still being checked. Try again in a moment');
@@ -21,7 +21,7 @@ type Checked = { ok: true; size: number } | { ok: false };
 export const fileCheck: JobContract<CheckInput> = {
   name: 'platform.file-check',
   principal: { kind: 'system', name: 'file-check', permissions: [] },
-  input: z.strictObject({ id: z.uuid(), kind: z.enum(Object.keys(FILE_KINDS) as [FileKind, ...FileKind[]]), key: z.string().min(1) }),
+  input: z.strictObject({ id: z.uuid(), kind: z.enum(Object.keys(FILE_KINDS) as [FileKind, ...FileKind[]]), key: z.string().min(1), staged: z.boolean().optional() }),
 };
 
 /** Before the job's transaction: the S3 check. A refusal is its answer; any other failure (S3 down) is retried. */
@@ -94,6 +94,11 @@ export async function confirmPendingFiles(ctx: Ctx, ids: readonly string[], stag
 export async function storeKeys(ctx: Ctx, ids: readonly string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   return (await platformTx(ctx).select({ key: files.storeKey }).from(files).where(inArray(files.id, [...ids]))).map((r) => r.key);
+}
+
+/** Removes these files' rows once nothing refers to them (a deleted counter form's, RAD-181); their objects go by the job that removes the staged copies. */
+export async function dropFiles(ctx: Ctx, ids: readonly string[]): Promise<void> {
+  if (ids.length > 0) await platformTx(ctx).delete(files).where(inArray(files.id, [...ids]));
 }
 
 /** Gives each of these files its record key, `<kind>/<file row id>` (a counter form's, when its device is received,

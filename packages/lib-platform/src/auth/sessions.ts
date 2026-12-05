@@ -5,7 +5,7 @@
 // change. Each end is one session_ended security event per session; a sign-in is sign_in (ADR-005 §7c).
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { idString, type In, normaliseEmail, type Out, WRITE_TX as WRITE } from '@radcore/lib-common';
-import { after, pendingSignIns, platformTx, sessions, userSignIns, users } from '@radcore/db/platform';
+import { after, pendingSignIns, platformTx, roles, sessions, userSignIns, users } from '@radcore/db/platform';
 import type { Database } from '@radcore/db/schema';
 import { and, desc, eq, gt, isNull, ne, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
@@ -211,12 +211,13 @@ export async function endCurrentSession(ctx: Ctx): Promise<Record<string, never>
 /** GET /me. */
 export async function getMyself(ctx: Ctx): Promise<Out<typeof getMe>> {
   const { userId, sessionId } = own(ctx);
-  const [row] = await platformTx(ctx).select({ displayName: users.displayName, idle: sessions.idleExpiresAt,
+  const [row] = await platformTx(ctx).select({ displayName: users.displayName, roleName: roles.name, idle: sessions.idleExpiresAt,
     absolute: sessions.absoluteExpiresAt }).from(sessions).innerJoin(users, eq(users.id, sessions.userId))
+    .innerJoin(roles, eq(roles.key, users.role))
     .where(eq(sessions.id, sessionId)).limit(1);
   if (row === undefined) throw signedOut();
   return {
-    user: { id: userId, displayName: row.displayName },
+    user: { id: userId, displayName: row.displayName, roleName: row.roleName },
     permissions: [...ctx.principal.permissions].toSorted(),
     session: { idleExpiresAt: row.idle.toISOString(), absoluteExpiresAt: row.absolute.toISOString() },
     secondFactor: await secondFactorStatus(ctx, userId),

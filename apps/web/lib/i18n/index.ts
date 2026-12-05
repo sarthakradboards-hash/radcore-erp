@@ -35,6 +35,7 @@ import { tds } from './tds.ts';
 import { transfers } from './transfers.ts';
 import { tasks } from './tasks.ts';
 import { vyapar } from './vyapar.ts';
+import { counter } from './counter.ts';
 import { technicians } from './technicians.ts';
 import { whatsapp } from './whatsapp.ts';
 import { workshop } from './workshop.ts';
@@ -59,7 +60,12 @@ export const core = {
   'shell.menuButton': 'Menu',
   'shell.modulePages': '{module} pages',
   'shell.signedInAs': 'Signed in as {name}',
-  'shell.brand': 'RadCore',
+  'shell.profile': 'Account menu for {name}',
+  'theme.label': 'Theme',
+  'theme.light': 'Light',
+  'theme.dark': 'Dark',
+  'theme.system': 'System',
+  'shell.brand': 'Radboards',
   'nav.home': 'Home',
   'nav.admin': 'Admin',
   'nav.accounts': 'Accounts',
@@ -157,7 +163,7 @@ export const core = {
 
 // Spreading lets a later key silently replace an earlier one (TypeScript allows it), so index.test.ts checks that the
 // catalogues share no key: a clash once put the account page's words on the admin Sessions page.
-const en = { ...core, ...admin, ...integrations, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...ops, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...whatsapp, ...workshop, ...technicians, ...tasks, ...jobs, ...service } as const;
+const en = { ...core, ...admin, ...integrations, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...ops, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...whatsapp, ...workshop, ...technicians, ...tasks, ...jobs, ...service, ...counter } as const;
 
 export type MessageKey = keyof typeof en;
 
