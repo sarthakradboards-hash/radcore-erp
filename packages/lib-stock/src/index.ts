@@ -21,7 +21,7 @@ export { stockBooksFigures } from './services/books-check.ts';
 export { booksProblems } from './rules/books.ts';
 export { averageCost } from './services/cost.ts';
 export { listKinds, setKindLabel } from './services/location-kinds.ts';
-export { addPlace, checkPlace, listPlaces, updatePlace } from './services/locations.ts';
+export { addPlace, checkPlace, isServiceBay, listPlaces, updatePlace } from './services/locations.ts';
 export { placeNames } from './services/moves-lines.ts';
 export { stockSheets } from './sheets.ts';
 export {

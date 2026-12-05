@@ -116,3 +116,8 @@ export async function checkPlace(ctx: Ctx, id: string, o: { sellable?: boolean; 
       [{ path: [path], code: 'not_a_rejects_place', message: 'Choose a place of kind Rejected' }]);
   }
 }
+
+/** Whether the place is of kind `service_bay` (the service bay setting's check, RAD-185). */
+export async function isServiceBay(ctx: Ctx, id: string): Promise<boolean> {
+  return (await placeOf(ctx, id, 'id')).kind === 'service_bay';
+}

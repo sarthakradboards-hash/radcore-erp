@@ -1,6 +1,7 @@
 // The workshop's settings (ADR-011 §7, §8, §11; W11, RAD-190): the texts printed on its documents, and the days its
 // deadlines allow (the clock that reads them is W7's).
 import { defineSetting, type SettingDef } from '@radcore/lib-platform';
+import { isServiceBay } from '@radcore/lib-stock';
 import { z } from 'zod';
 
 const terms = (key: string, label: string, description: string) =>
@@ -20,7 +21,10 @@ const place = (key: string, label: string, description: string) =>
   defineSetting(key, z.string().regex(PLACE, 'A place id'), '', { label, description, input: { kind: 'text' } });
 /** Where fitted parts come from, and the bay they go to (ADR-011 §6, W6 RAD-185): place ids; with either unset, no part is fitted. */
 export const PARTS_PLACE = place('service.parts_place', 'The parts store', 'The place spare parts are issued from when fitted to a job, as a place id.');
-export const BAY = place('service.bay', 'The service bay', 'The place a fitted part waits in until it is billed, as a place id. It must be of kind Service bay.');
+export const BAY = defineSetting('service.bay', z.string().regex(PLACE, 'A place id'), '', {
+  label: 'The service bay', description: 'The place a fitted part waits in until it is billed, as a place id. It must be of kind Service bay.', input: { kind: 'text' },
+  check: async (ctx, id) => (id === '' || await isServiceBay(ctx, id).catch(() => false) ? null : 'Choose a place of kind Service bay'),
+});
 
 export const COUNTER_FORM_HOURS = defineSetting('service.counter_form_hours', z.number().int().min(1).max(24), 24,
   { label: 'Hours a counter form waits', description: 'A form the customer filled in at the QR poster that isn’t received within this many hours is deleted. At most 24: the file store’s incoming/ area drops a day-old file.',

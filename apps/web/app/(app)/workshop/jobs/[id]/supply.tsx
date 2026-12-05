@@ -3,7 +3,7 @@
 // cancelled, resume by hand, and the parts of the approved estimate fitted from stock. Never a price. Every save refreshes the card.
 import { formatDate } from '@radcore/lib-common';
 import { cancelJobPartOrder, fitJobPart, getJob, getJobSupply, listBlockedOnParts, listJobParts, orderJobPart, receiveJobPart, resumeJobRepair } from '@radcore/lib-service/contract';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { SelectField, TextField } from '../../../../../components/ui/form/fields.tsx';
@@ -16,7 +16,7 @@ import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 const refresh = [getJob, getJobSupply, listBlockedOnParts] as const;
 const OWN = new Set(['wrong_status', 'not_approved', 'already_fitted', 'places_not_set', 'not_enough_stock']);
 /** The refusal in the screen's words where it has them, else the server's own message. */
-const say = (e: unknown) => (e instanceof ApiError ? (OWN.has(e.code) ? t(`supply.err.${e.code}` as MessageKey) : e.code === 'not_a_part' ? t('service.err.not_a_part') : e.envelope.message) : t('service.err.unknown'));
+const say = (e: unknown) => (e instanceof ApiError ? (e.code === 'batches_mismatch' ? t('supply.err.not_enough_stock') : OWN.has(e.code) ? t(`supply.err.${e.code}` as MessageKey) : e.code === 'not_a_part' ? t('service.err.not_a_part') : e.envelope.message) : t('service.err.unknown'));
 const MESSAGES = { wrong_status: t('supply.err.wrong_status'), not_a_part: t('service.err.not_a_part') };
 const orderSchema = z.object({
   itemId: z.string().min(1, t('supply.choose')),
@@ -36,16 +36,20 @@ export function Supply({ id, status }: { id: string; status: string }) {
   const [ordering, setOrdering] = useState(false);
   const [serials, setSerials] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  // Focus moves here when a save lands (the button that was pressed may be gone), and into the order form when it opens.
+  const top = useRef<HTMLHeadingElement>(null);
+  const form = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (ordering) form.current?.focus(); }, [ordering]);
   const data = supply.data;
   if (supply.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
   if (data === undefined) return null;
   // The failure is shown beside the work, and the screen reader hears what was done.
-  const run = (go: () => Promise<unknown>, done: string) => { setError(null); go().then(() => later(done), (e: unknown) => setError(say(e))); };
+  const run = (go: () => Promise<unknown>, done: string) => { setError(null); go().then(() => { later(done); top.current?.focus(); }, (e: unknown) => setError(say(e))); };
   const open = ['diagnosis', 'quote', 'approval', 'repair', 'parts'].includes(status);
   const mayFit = may && ['repair', 'parts'].includes(status);
   return (
     <>
-      <h2>{t('supply.title')}</h2>
+      <h2 ref={top} tabIndex={-1}>{t('supply.title')}</h2>
       <p role="alert" className="kit-form-alert">{error}</p>
       {data.orders.length === 0 ? <p>{t('supply.none')}</p> : (
         <ul>
@@ -70,11 +74,13 @@ export function Supply({ id, status }: { id: string; status: string }) {
       {!may || !open ? null : !ordering ? (
         <button type="button" className="kit-button" onClick={() => setOrdering(true)}>{t('supply.order')}</button>
       ) : (
+        <div ref={form} tabIndex={-1}>
         <Form schema={orderSchema} saved={false} messages={MESSAGES} defaultValues={{ itemId: '', count: '1', expectedOn: '' }}
           onSubmit={async (v) => {
             await order.submit({ id, itemId: v.itemId, count: Number(v.count), expectedOn: v.expectedOn === '' ? null : v.expectedOn });
             setOrdering(false);
             later(t('supply.ordered'));
+            top.current?.focus();
           }}>
           <SelectField name="itemId" label={t('supply.part')} placeholder={t('supply.choose')}
             options={(parts.data?.parts ?? []).map((p) => ({ value: p.itemId, label: `${p.name} (${p.sku})` }))} />
@@ -85,6 +91,7 @@ export function Supply({ id, status }: { id: string; status: string }) {
             <SubmitButton>{t('supply.place')}</SubmitButton>
           </div>
         </Form>
+        </div>
       )}
       <h2>{t('supply.fit.title')}</h2>
       {data.fit.length === 0 ? <p>{t('supply.fit.none')}</p> : (

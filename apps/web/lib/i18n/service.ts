@@ -106,7 +106,7 @@ export const service = {
   'supply.received': 'Received',
   'supply.receivedFor': 'Mark {name} received',
   'supply.cancel': 'Cancel order',
-  'supply.cancelFor': 'Cancel the order for {name}',
+  'supply.cancelFor': 'Cancel order for {name}',
   'supply.resume': 'Resume repair',
   'supply.ordered': 'Ordered. The job waits for the part.',
   'supply.done': 'Saved.',
