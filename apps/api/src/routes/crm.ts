@@ -4,13 +4,13 @@ import {
   addLostReason, addPlan, addQuickReply, assignLeadOwner, captureEnquiry, leadHolders, changeLostReason, changePlan, changeQuickReply, followUpDone,
   leadById, leadLists, listLeadsPage, moveLeadStage, putOnPlan, quickReplyText, updateLeadDetails,
   addAdSpend, addCampaign, addLeadSource, adSpendPage, campaignsPage, changeLeadSource, costPerLeadIn, endCampaignNow, leadSourcesList,
-  setAsidePage,
+  setAsidePage, catchUpMeta, checkMeta,
 } from '@radcore/lib-crm';
 import {
   assignLead, captureLead, createLostReason, createPlan, createQuickReply, followUpLead, getLead, getLeadLists, listLeadHolders, listLeads, moveLead,
   planLead, quickReply, updateLead, updateLostReason, updatePlan, updateQuickReply,
   costPerLead, createCampaign, createLeadSource, endCampaign, listAdSpend, listCampaigns, listLeadSources, listSetAside, recordAdSpend,
-  updateLeadSource,
+  updateLeadSource, catchUpMetaLeads, checkMetaConnection,
 } from '@radcore/lib-crm/contract';
 
 export default [
@@ -42,4 +42,6 @@ export default [
   defineRoute(listAdSpend, adSpendPage),
   defineRoute(recordAdSpend, addAdSpend),
   defineRoute(costPerLead, costPerLeadIn),
+  defineRoute(checkMetaConnection, checkMeta),
+  defineRoute(catchUpMetaLeads, catchUpMeta),
 ];

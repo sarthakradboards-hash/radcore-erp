@@ -1,11 +1,14 @@
 'use client';
 // Integrations (ADR-013, RAD-196): each outside source's status, and its deliveries, with a stuck one sent again. The
 // server decides who may read and retry; no secret is ever shown or typed here, only whether one is set.
+import { catchUpMetaLeads, checkMetaConnection } from '@radcore/lib-crm/contract';
 import { listIntegrationDeliveries, listIntegrationSources, retryIntegrationDelivery } from '@radcore/lib-platform/contract';
 import { formatMoment, type Out } from '@radcore/lib-common';
 import { getChannelStockStatus } from '@radcore/lib-stock/contract';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../../../lib/api-client.ts';
+import { TextField } from '../../../../components/ui/form/fields.tsx';
+import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -22,6 +25,22 @@ type Status = 'all' | 'stuck' | 'refused' | 'held';
 const sourceLabel = (source: string): string => source.includes('google') ? t('integrations.source.google') : source.includes('meta') ? t('integrations.source.meta')
     : source.includes('whatsapp') ? t('integrations.source.whatsapp') : source;
 const moment = (at: string | null) => (at === null ? t('integrations.never') : formatMoment(at));
+const META = 'POST /hooks/meta-leads';
+/** A token that ends within this many days is warned of (ADR-013 §7, RC-213); the daily watch alerts on the same day. */
+const WARN_DAYS = 14;
+const DAY_MS = 86_400_000;
+/** What the last connection check found, in words: working (with its end, warned of when near), or why not. */
+function connection(c: Source['check']): string {
+  if (c === null) return t('integrations.check.never');
+  if (!c.ok) {
+    return c.errorCode === 'token_missing' ? t('integrations.check.err.token_missing') : c.errorCode === 'token_rejected' ? t('integrations.check.err.token_rejected')
+      : c.errorCode === 'unreachable' ? t('integrations.check.err.unreachable') : t('integrations.check.err.meta_error');
+  }
+  if (c.expiresAt === null) return t('integrations.check.ok');
+  const days = Math.ceil((new Date(c.expiresAt).getTime() - Date.now()) / DAY_MS);
+  return days <= WARN_DAYS ? t('integrations.check.soon', { date: formatMoment(c.expiresAt), days: String(Math.max(days, 0)) })
+    : t('integrations.check.okUntil', { date: formatMoment(c.expiresAt) });
+}
 
 /** Without the read key the screen says so, rather than showing empty tables over two refusals. */
 export default function IntegrationsPage() {
@@ -48,15 +67,25 @@ function StockPush() {
 }
 
 function Integrations() {
-  const sources = useApiQuery(listIntegrationSources, {});
+  const mayManage = useMe().permissions.includes('integrations:manage');
+  // A check runs in the worker, so the sources are read again for a little while after one is asked for.
+  const [checking, setChecking] = useState(false);
+  const sources = useApiQuery(listIntegrationSources, {}, checking ? { refetchInterval: 2000 } : {});
+  useEffect(() => {
+    if (!checking) return undefined;
+    const timer = setTimeout(() => setChecking(false), 15_000);
+    return () => clearTimeout(timer);
+  }, [checking]);
+  const check = useApiMutation(checkMetaConnection);
+  const [asked, setAsked] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>('all');
   const [source, setSource] = useState<string | undefined>();
   const list = useApiList(listIntegrationDeliveries, { filter: { ...(source === undefined ? {} : { source }), ...(status === 'all' ? {} : { status }) } });
   const retry = useApiMutation(retryIntegrationDelivery, { invalidates: [listIntegrationDeliveries, listIntegrationSources] });
   const [said, setSaid] = useState<string | null>(null);
+  const catchUp = useApiMutation(catchUpMetaLeads);
   const statusLine = useRef<HTMLDivElement>(null);
   const mayRetry = useMe().permissions.includes('integrations:retry');
-  const mayManage = useMe().permissions.includes('integrations:manage');
 
   const sourceColumns: Column<Source>[] = [
     { id: 'source', header: t('integrations.col.source'), cell: (s) => (
@@ -66,6 +95,8 @@ function Integrations() {
     { id: 'secret', header: t('integrations.col.secret'), cell: (s) => (s.secretSet === null ? t('integrations.secret.none')
       : s.secretSet ? t('integrations.secret.set') : t('integrations.secret.unset')) },
     { id: 'last', header: t('integrations.col.last'), cell: (s) => moment(s.lastDeliveryAt) },
+    { id: 'test', header: t('integrations.col.test'), cell: (s) => (s.lastTestAt === null ? '' : formatMoment(s.lastTestAt)) },
+    { id: 'connection', header: t('integrations.col.connection'), cell: (s) => (s.source === META ? connection(s.check) : '') },
     { id: 'stuck', header: t('integrations.col.stuck'), numeric: true, cell: (s) => s.stuck },
     { id: 'refused', header: t('integrations.col.refused'), numeric: true, cell: (s) => s.refused },
     { id: 'held', header: t('integrations.col.held'), numeric: true, cell: (s) => s.held },
@@ -87,6 +118,7 @@ function Integrations() {
   // not_retryable has its own words; any other refusal (forbidden, not found, a failed call) is the server's own message.
   const refusal = retry.error === null || retry.error === undefined ? null : retry.error instanceof ApiError
     ? (retry.error.envelope.code === 'not_retryable' ? t('integrations.err.not_retryable') : retry.error.message) : t('integrations.err.other');
+  const checkRefusal = check.error === null || check.error === undefined ? null : check.error instanceof ApiError ? check.error.message : t('integrations.err.other');
 
   return (
     <>
@@ -95,6 +127,22 @@ function Integrations() {
       <DataTable caption={t('integrations.title')} columns={sourceColumns} rowKey={(s) => s.source} empty={t('integrations.sources.empty')}
         list={{ items: sources.data?.sources ?? [], hasNextPage: false, fetchNextPage: () => undefined, isFetchingNextPage: false,
           isPending: sources.isPending, error: sources.error, refetch: () => void sources.refetch() }} />
+      {mayManage ? (
+        <section aria-labelledby="meta-title">
+          <h2 id="meta-title">{t('integrations.meta.title')}</h2>
+          <button type="button" className="kit-button" aria-disabled={check.isPending || undefined} onClick={() => {
+            if (check.isPending) return;
+            setAsked(null);
+            check.submit({}).then(() => { setChecking(true); setAsked(t('integrations.check.asked')); }).catch(() => undefined);
+          }}>{t('integrations.check')}</button>
+          <div role="status">{checkRefusal ?? asked}</div>
+          <Form schema={catchUpMetaLeads.input} defaultValues={{ formId: '' }} saved={t('integrations.catchup.asked')}
+            onSubmit={async (v) => { await catchUp.submit(v); }}>
+            <TextField name="formId" label={t('integrations.catchup.form')} hint={t('integrations.catchup.hint')} autoComplete="off" inputMode="numeric" />
+            <SubmitButton>{t('integrations.catchup')}</SubmitButton>
+          </Form>
+        </section>
+      ) : null}
       <h2>{t('integrations.deliveries')}</h2>
       <ChoiceButtons label={t('integrations.filter')} value={status} onChange={setStatus}
         options={(['all', 'stuck', 'refused', 'held'] as const).map((v) => ({ value: v, label: t(`integrations.filter.${v}`) }))} />
