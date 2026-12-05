@@ -147,4 +147,23 @@ describe.skipIf(!url || !superUrl)('Shopify stock push', { timeout: 60_000 }, ()
     await racing.handle({ input: null, by: 'system:schedule' }, randomUUID(), { open, load: async () => null, alert: async () => undefined });
     expect(await dirty(s.itemId)).toBe(true);
   });
+  it('marks both places of a transfer, once each, and a mapping at the same moment as a movement both commit', async () => {
+    const s = await setup();
+    state.places = s.a;
+    await as((ctx) => mapChannelItemNow(ctx, { id: s.channelItemId, itemId: s.itemId }));
+    await post(s.itemId, s.a, '6');
+    await run();
+    expect(await dirty(s.itemId)).toBe(false);
+    const [{ id: batchId = '' } = {}] = await sql<{ id: string }>('select b.batch_id as id from radcore.stock_movement_batches b join radcore.stock_movements m on m.id = b.movement_id where m.item_id = $1 limit 1', [s.itemId]);
+    await as((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: '2026-11-15',
+      transfers: [{ itemId: s.itemId, from: s.a, to: s.b, qty: q('2'), batches: [{ batchId, qty: q('2') }] }] }));
+    expect((await sql<{ location_id: string }>('select location_id from radcore.channel_stock_dirty where item_id = $1', [s.itemId])).map((r) => r.location_id).sort())
+      .toEqual([s.a, s.b].sort());
+    // A second variant of the item mapped while the item moves at a counted place: neither transaction fails on the mark.
+    await run();
+    const [{ id: second = '' } = {}] = await sql<{ id: string }>("insert into radcore.channel_items (channel, external_id, sku, title) values ('shopify', $1, $2, 'Helmet') returning id",
+      [String(randomBytes(6).readUIntBE(0, 6)), `V-${tag()}`]);
+    await Promise.all([as((ctx) => mapChannelItemNow(ctx, { id: second, itemId: s.itemId })), post(s.itemId, s.a, '1')]);
+    expect(await dirty(s.itemId)).toBe(true);
+  });
 });

@@ -287,6 +287,8 @@ export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMoveme
     await postEntry(ctx, { kind: 'revaluation', businessDate: p.businessDate, source: { table: p.sourceTable, id: p.sourceId },
       lines: revalued.flatMap(revaluationLines) });
   }
+  // A mapped item is pushed to the store within a minute (RC-183): every place the posting moved, marked once, in (item, place) order (ADR-013 §6).
+  await markStockDirty(ctx, posted);
   return posted;
 }
 
@@ -321,7 +323,6 @@ function revaluationLines(m: PostedMovement): JournalLine[] {
 async function insertMovement(ctx: Ctx, m: typeof stockMovements.$inferInsert, rows: readonly { batchId: string | null; qty: string }[]) {
   const tx = stockTx(ctx);
   const { id } = await insertOne(tx.insert(stockMovements).values(m).returning({ id: stockMovements.id }));
-  await markStockDirty(ctx, [{ itemId: m.itemId, locationId: m.locationId }]); // a mapped item is pushed to the store within a minute (RC-183)
   if (rows.length > 0) await tx.insert(stockMovementBatches).values(rows.map((b) => ({ movementId: id, itemId: m.itemId, batchId: b.batchId, qty: b.qty })));
   return id;
 }
@@ -390,6 +391,8 @@ export async function reverseStock(ctx: Ctx, p: { sourceTable: string; sourceId:
     else undone.push({ ...unit, inMovementId: mirrorOut, ...(await goneUnit(ctx, e.itemId, e.serialNo)) });
   }
   await writeUnitEvents(ctx, base, undone);
+  // A mapped item is pushed to the store within a minute (RC-183): every place the posting moved, marked once, in (item, place) order (ADR-013 §6).
+  await markStockDirty(ctx, posted);
   return posted;
 }
 

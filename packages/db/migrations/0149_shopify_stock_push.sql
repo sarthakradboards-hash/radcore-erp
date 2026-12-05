@@ -32,5 +32,13 @@ SELECT radcore.audit_attach('channel_stock_dirty', keep => array['item_id', 'loc
 --> statement-breakpoint
 SELECT radcore.audit_attach('channel_stock_pushes', keep => array['item_id', 'pushed_qty', 'error']);
 --> statement-breakpoint
+CREATE FUNCTION radcore.touch_marked_at() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, radcore AS $$
+BEGIN
+  NEW.marked_at := clock_timestamp();
+  RETURN NEW;
+END $$;
+--> statement-breakpoint
+CREATE TRIGGER touch_marked_at BEFORE UPDATE ON radcore.channel_stock_dirty FOR EACH ROW EXECUTE FUNCTION radcore.touch_marked_at();
+--> statement-breakpoint
 -- The marks and the last answers are only ever written by the push; nobody empties them.
 REVOKE TRUNCATE ON radcore.channel_stock_dirty, radcore.channel_stock_pushes FROM radcore_app;

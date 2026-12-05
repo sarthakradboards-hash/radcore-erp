@@ -39,6 +39,7 @@ async function claimStockPushes(ctx: Ctx): Promise<Claimed> {
   const dirty = [...byItem.entries()].slice(0, 200);
   if (dirty.length === 0) return { location, work: [] };
   const onHand = await quantitiesAt(ctx, dirty.flatMap(([itemId]) => places.map((p) => ({ itemId, locationId: p }))));
+  // Only a serialised unit can be promised to an order line (checkHeld, units.ts), so the held units are all there is to take off.
   const held = await tx.select({ itemId: units.itemId, locationId: units.locationId }).from(units)
     .where(and(inArray(units.itemId, dirty.map(([itemId]) => itemId)), isNotNull(units.promisedTo), inArray(units.locationId, places)));
   return { location, work: dirty.map(([itemId, d]) => {
@@ -87,20 +88,25 @@ export function shopifyPushJob({ secrets, origin, outbound }: ShopifyPushDeps): 
       const client = outbound(shop, TOKEN_CREDENTIAL(token));
       for (const w of claimed.work) {
         const error = await pushOne(client, shop, claimed.location, w);
+        if (error === RATE_LIMITED) return; // the marks stay for the next minute: a limit isn't a failure of these items
         await again((c) => recordPush(c, w, error === null ? null : { error }));
       }
     } });
 }
 
 /** One item: its inventory item from the variant, then the absolute quantity. Answers the error text, or null when it was set. */
+const RATE_LIMITED = 'rate limited';
 async function pushOne(client: Outbound, shop: string, location: string, w: Work): Promise<string | null> {
+  if (!/^\d{1,20}$/.test(w.variantId)) return 'The variant id isn’t a number';
   try {
     const variant = await client.request(`${shop}${SHOPIFY_API}/variants/${w.variantId}.json`);
+    if (variant.status === 429) return RATE_LIMITED;
     if (variant.status !== 200) return `Shopify answered ${String(variant.status)} for the variant`;
     const inventoryItem = z.object({ variant: z.object({ inventory_item_id: z.number().int().positive() }) }).safeParse(JSON.parse(variant.body.toString('utf8')));
     if (!inventoryItem.success) return 'Shopify’s answer for the variant had no inventory item';
     const set = await client.request(`${shop}${SHOPIFY_API}/inventory_levels/set.json`, { method: 'POST', headers: { 'content-type': 'application/json' },
       body: `{"location_id":${location},"inventory_item_id":${String(inventoryItem.data.variant.inventory_item_id)},"available":${dec(w.qty).floor().toFixed(0)}}` });
+    if (set.status === 429) return RATE_LIMITED;
     return set.status >= 200 && set.status < 300 ? null : `Shopify answered ${String(set.status)}`;
   } catch (e) {
     return e instanceof Error ? e.message.slice(0, 200) : 'The call failed';
