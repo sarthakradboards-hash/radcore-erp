@@ -7,6 +7,7 @@ import { ModuleIcon } from '../../components/shell/module-icons.tsx';
 import { menuFor, NAV } from '../../components/shell/nav.ts';
 import { useMe } from '../../components/shell/session-provider.tsx';
 import { t } from '../../lib/i18n/index.ts';
+import { HomeNumbers } from './home-numbers.tsx';
 import { Waiting } from './waiting.tsx';
 
 export function Launcher() {
@@ -16,6 +17,7 @@ export function Launcher() {
     <div className="launcher">
       <h1>{t('nav.home')}</h1>
       <p className="launcher-lede">{t('home.lede')}</p>
+      <HomeNumbers />
       <Waiting />
       <nav aria-label={t('home.modules')}>
         <ul className="launcher-grid">

@@ -3,7 +3,7 @@
 // Pass it `useApiList(...)` as `list`. There is no total and no last page to jump to (RC-176); "Show more" works until
 // the server says there is no next page, so no list stops at a fixed size (RC-086).
 import { rowSortingFeature, tableFeatures, useTable, type ColumnDef, type RowData, type SortingState } from '@tanstack/react-table';
-import { useId, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import '../form/form.css'; // .kit-button
 import './table.css';
@@ -75,6 +75,16 @@ export function DataTable<T extends RowData, K extends string = string>(
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLTableSectionElement>(null);
+  const [filter, setFilter] = useState('');
+  // RAD-208: a box over the rows shown so far, for every list; it hides rows by their text, so no screen wires it. The server's own
+  // search and dates stay on the screens whose lists have them. shortcut: rows loaded so far only, as "Show more" loads the rest.
+  useEffect(() => {
+    const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const row of body.current?.querySelectorAll<HTMLTableRowElement>('tr[data-row]') ?? []) {
+      row.hidden = !words.every((w) => (row.textContent ?? '').toLowerCase().includes(w));
+    }
+  });
   const defs = useMemo(() => columns.map((c): ColumnDef<typeof features, T> => ({
     id: c.id, header: c.header, accessorFn: () => null, enableSorting: c.sortable === true,
   })), [columns]);
@@ -94,6 +104,12 @@ export function DataTable<T extends RowData, K extends string = string>(
 
   return (
     <div className="kit-table">
+      {list.items.length > 5 ? (
+        <label className="kit-table-filter">{t('find.table.filter')}
+          <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} aria-describedby={`${captionId}-hint`} />
+          <span id={`${captionId}-hint`} className="visually-hidden">{t('find.table.filterHint')}</span>
+        </label>
+      ) : null}
       {/* Scrolls sideways on a narrow screen; focusable so a keyboard can scroll it too. */}
       <div ref={region} className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
         <table>
@@ -118,9 +134,9 @@ export function DataTable<T extends RowData, K extends string = string>(
               </tr>
             ))}
           </thead>
-          <tbody>
+          <tbody ref={body}>
             {table.getRowModel().rows.map((row) => (
-              <tr key={row.id}>
+              <tr key={row.id} data-row>
                 {columns.map((c) => (
                   <td key={c.id} className={c.numeric === true ? 'kit-numeric' : undefined}>
                     {c.id === 'status' && statusOf(row.original) !== undefined
@@ -132,7 +148,10 @@ export function DataTable<T extends RowData, K extends string = string>(
             ))}
             {list.items.length === 0 && list.error === null ? (
               <tr><td colSpan={columns.length}>
-                {list.isPending ? t('loading') : (
+                {list.isPending ? (
+                  <div aria-busy="true"><span role="status" className="visually-hidden">{t('loading')}</span>
+                    {[0, 1, 2, 3, 4].map((i) => <div key={i} className="kit-skeleton" aria-hidden="true" />)}</div>
+                ) : (
                   <div className="kit-empty">
                     <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="32" height="32"><path d="M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10" /></svg>
                     <p>{empty}</p>
