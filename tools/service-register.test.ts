@@ -52,8 +52,9 @@ describe.skipIf(!url || !superUrl)('the job register', { timeout: 60_000 }, () =
     const type = await one<{ id: string }>(system('insert into radcore.product_types (name) select $1 from p returning id'), [`Unicycle ${tag()}`]);
     await su.query(system('insert into radcore.service_models (item_id, product_type_id, warranty_months) select $1, $2, 12 from p'), [itemId, type?.id]);
     const phone = mobile();
+    const who = `Asha ${tag()}`;
     const make = async (serial: string, warranty: 'warranty' | 'non_warranty', partyId: string | null) => run(async (ctx) => takeIn(ctx, {
-      partyId, customer: partyId === null ? { phone, name: 'Asha Rao', email: null, pincode: '411001', city: 'Pune' } : null,
+      partyId, customer: partyId === null ? { phone, name: who, email: null, pincode: '411001', city: 'Pune' } : null,
       itemId, modelText: null, productTypeId: null, serialNo: serial, colour: null, issue: `Won’t start ${serial}`, note: null, itemsLeft: [],
       warranty, warrantyReason: warranty === 'warranty' ? 'Goodwill' : null,
       photoIds: [], customerSignatureId: await file('job_signature'), receiverSignatureId: await file('job_signature') }));
@@ -64,13 +65,13 @@ describe.skipIf(!url || !superUrl)('the job register', { timeout: 60_000 }, () =
     // The third was handed back: its history ends in handed_back and so does the job.
     await su.query(system(`insert into radcore.job_events (job_id, from_status, to_status) select $1, 'diagnosis', 'handed_back' from p`), [c.id]);
     await su.query(system(`update radcore.jobs set status = 'handed_back', outcome = 'repaired' where id = $1 and (select 1 from p) = 1`), [c.id]);
-    return { a, b, c, modelName };
+    return { a, b, c, who, modelName };
   }
   const list = (filter: object, extra: object = {}, as: Principal = desk) => run((ctx) => jobRegister(ctx,
     listJobRegister.input.parse({ filter, limit: 50, ...extra })), as);
 
   it('lists received jobs newest first, and narrows by search, open or closed, warranty and the dates they came in', async () => {
-    const { a, b, c, modelName } = await jobsOfOne();
+    const { a, b, c, who, modelName } = await jobsOfOne();
     const mine = (r: Awaited<ReturnType<typeof list>>) => r.items.filter((j) => [a.id, b.id, c.id].includes(j.id));
     // The catalog model's name finds all three, though no job has the model typed.
     expect(mine(await list({ search: modelName })).map((j) => j.id).toSorted()).toEqual([a.id, b.id, c.id].toSorted());
@@ -79,7 +80,7 @@ describe.skipIf(!url || !superUrl)('the job register', { timeout: 60_000 }, () =
     const all = await list({}, {}, desk);
     expect(mine(all).map((j) => j.number)).toEqual([c.number, b.number, a.number]);
     expect(mine(all).find((j) => j.id === c.id)).toMatchObject({ status: 'handed_back', band: null, daysOpen: 0 });
-    expect(mine(all).find((j) => j.id === a.id)).toMatchObject({ status: 'diagnosis', band: 'green', closedAt: null, customer: 'Asha Rao' });
+    expect(mine(all).find((j) => j.id === a.id)).toMatchObject({ status: 'diagnosis', band: 'green', closedAt: null, customer: who });
     expect(mine(await list({ state: 'open' })).map((j) => j.id).toSorted()).toEqual([a.id, b.id].toSorted());
     expect(mine(await list({ state: 'closed' })).map((j) => j.id)).toEqual([c.id]);
     expect(mine(await list({ warranty: 'warranty' })).map((j) => j.id)).toEqual([b.id]);
@@ -90,6 +91,25 @@ describe.skipIf(!url || !superUrl)('the job register', { timeout: 60_000 }, () =
     expect(mine(await list({ band: 'green' })).map((j) => j.id).toSorted()).toEqual([a.id, b.id].toSorted());
     expect(mine(await list({ band: 'amber' }))).toHaveLength(0);
     expect(mine(await list({ band: 'red' }))).toHaveLength(0);
+  });
+
+  it('finds a job by its customer’s name too', async () => {
+    const { a, b, c, who } = await jobsOfOne();
+    expect((await list({ search: who })).items.map((j) => j.id).toSorted()).toEqual([a.id, b.id, c.id].toSorted());
+    expect((await list({ search: `${who} nobody` })).items).toEqual([]);
+  });
+
+  it('pages by received time, newest first and oldest first, two pages, with no row repeated or skipped', async () => {
+    const { a, b, c, who } = await jobsOfOne();
+    for (const desc of [true, false]) {
+      const sort = { column: 'receivedAt' as const, desc };
+      const filter = { search: who };
+      const first = await list(filter, { limit: 2, sort });
+      expect(first.next).not.toBeNull();
+      const second = await list(filter, { limit: 2, sort, after: first.next ?? '' });
+      expect(second.next).toBeNull();
+      expect([...first.items, ...second.items].map((j) => j.id)).toEqual(desc ? [c.id, b.id, a.id] : [a.id, b.id, c.id]);
+    }
   });
 
   it('sorts by status either way and pages with a cursor that does not repeat or skip a row', async () => {

@@ -1,6 +1,7 @@
 // RAD-189 (ADR-011 §11, M6-W10): the job register narrows by search, open or closed, warranty, days open and the dates a
 // job came in, sorts by received, and lets the person choose columns. The model, type and jobs are new each run.
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { APIRequestContext } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedReadyFile } from './people.ts';
@@ -67,6 +68,12 @@ test('the register narrows by search, state, warranty, days open and dates, and 
   await page.getByLabel('In from').fill('2999-01-01');
   await expect(page.getByText('No jobs match.')).toBeVisible();
   await page.getByLabel('In from').fill('');
+  // A reversed range is said to be one.
+  await page.getByLabel('In from').fill('2999-01-01');
+  await page.getByLabel('In to').fill('2000-01-01');
+  await expect(page.getByText('is after the “In to” date')).toBeVisible();
+  await page.getByLabel('In to').fill('');
+  await page.getByLabel('In from').fill('');
   await expect(table.getByRole('row')).toHaveCount(3);
 
   // Columns: the serial number is not shown until chosen. Received sorts, and the newest is first.
@@ -77,4 +84,54 @@ test('the register narrows by search, state, warranty, days open and dates, and 
   await expect(table.getByRole('row').nth(1)).toContainText(numbers.covered);
   await table.getByRole('columnheader', { name: 'Received' }).getByRole('button').click();
   await expect(table.getByRole('row').nth(1)).toContainText(numbers.plain);
+  // The choice is remembered: after a reload the serial number is still shown.
+  await page.reload();
+  await expect(table.getByRole('columnheader', { name: 'Serial number' })).toBeVisible();
+  await page.getByText('Columns', { exact: true }).click();
+  await expect(page.getByRole('group', { name: /Show these columns/ }).getByRole('checkbox', { name: 'Serial number' })).toBeChecked();
+});
+
+test('the export is behind its own key: a file for the one who holds jobs:reports, no button for the counter', async ({ page, baseURL, browser }) => {
+  test.setTimeout(120_000);
+  await page.goto('/workshop/register');
+  await page.getByRole('searchbox', { name: 'Search by Service No, serial, model or issue' }).fill(`Register ${R}`);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByRole('table', { name: 'Job register' }).getByRole('row')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Export as CSV' }).click();
+  await expect(page.getByText('The file is ready.')).toBeVisible({ timeout: 60_000 });
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download the CSV file' }).click();
+  const csv = readFileSync((await (await download).path()), 'utf8');
+  expect(csv).toContain('Service No,Stage,Customer,Model');
+  expect(csv).toContain(numbers.plain);
+  expect(csv).toContain(numbers.covered);
+
+  // The counter sees the register (jobs:read) but holds no jobs:reports, so no export.
+  const counter = await apiSignIn(baseURL!, (await seedPerson('counter', { name: `E2E Counter ${R}` })).email);
+  const ctx = await browser.newContext({ storageState: await counter.storageState() });
+  try {
+    const other = await ctx.newPage();
+    await other.goto('/workshop/register');
+    await expect(other.getByRole('heading', { level: 1, name: 'Job register' })).toBeVisible();
+    await expect(other.getByRole('button', { name: 'Export as CSV' })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+    await counter.dispose();
+  }
+});
+
+test('the column chooser still works when the browser refuses storage', async ({ page }) => {
+  await page.addInitScript(() => {
+    const refuse = () => { throw new DOMException('refused', 'SecurityError'); };
+    Storage.prototype.getItem = refuse;
+    Storage.prototype.setItem = refuse;
+  });
+  await page.goto('/workshop/register');
+  const table = page.getByRole('table', { name: 'Job register' });
+  await expect(table.getByRole('columnheader', { name: 'Customer' })).toBeVisible();
+  await page.getByText('Columns', { exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Serial number' }).check();
+  await expect(table.getByRole('columnheader', { name: 'Serial number' })).toBeVisible();
+  await page.getByRole('group', { name: /Show these columns/ }).getByRole('checkbox', { name: 'Customer' }).uncheck();
+  await expect(table.getByRole('columnheader', { name: 'Customer' })).toHaveCount(0);
 });
