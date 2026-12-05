@@ -26,7 +26,8 @@ export async function routineHolders(ctx: Ctx): Promise<Out<typeof listRoutineHo
 
 /** POST /ops/routines (routines:setup). */
 export async function routineAdd(ctx: Ctx, input: In<typeof addRoutine>): Promise<Out<typeof addRoutine>> {
-  if (!await isActiveUser(ctx, input.assignee)) {
+  // The picker's own list: an active person who sees tasks, else the routine would make tasks they can't see.
+  if (!(await peopleHolding(ctx, 'tasks:read')).some((p) => p.id === input.assignee)) {
     throw new AppError('unknown_person', 'There is no such person', [{ path: ['assignee'], code: 'unknown', message: 'Choose a person' }]);
   }
   const [row] = await opsTx(ctx).insert(routines).values({ title: input.title, assignee: `user:${input.assignee}`, every: input.every,

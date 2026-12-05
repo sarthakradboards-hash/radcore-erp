@@ -13,7 +13,9 @@ import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
+import { ApiError } from '../../../../lib/api-client.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
+import { wholeList } from '../../admin/workshop/shared.ts';
 
 type Routine = z.output<typeof listRoutines.output>['items'][number];
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -40,6 +42,12 @@ export default function RoutinesPage() {
   const refresh = { invalidates: [listRoutines] };
   const create = useApiMutation(addRoutine, refresh);
   const setActive = useApiMutation(setRoutineActive, refresh);
+  const [problem, setProblem] = useState('');
+  const toggle = (r: Routine) => {
+    setProblem('');
+    setActive.submit({ id: r.id, active: !r.active }).then(() => later(t(r.active ? 'ops.routines.pausedDone' : 'ops.routines.resumedDone', { title: r.title })),
+      (e: unknown) => setProblem(e instanceof ApiError ? e.message : t('error.title')));
+  };
   const columns: Column<Routine>[] = [
     { id: 'title', header: t('ops.col.task'), cell: (r) => r.title },
     { id: 'person', header: t('ops.routines.col.person'), cell: (r) => r.assigneeName ?? t('ops.routines.nobody') },
@@ -48,7 +56,7 @@ export default function RoutinesPage() {
     { id: 'status', header: t('ops.col.status'), cell: (r) => t(r.active ? 'ops.routines.running' : 'ops.routines.paused') },
     { id: 'actions', header: t('ops.col.actions'), cell: (r) => (
       <Menu label={t('ops.routines.actionsFor', { title: r.title })} items={[{ label: t(r.active ? 'ops.routines.pause' : 'ops.routines.resume'),
-        onSelect: () => void setActive.submit({ id: r.id, active: !r.active }) }]} />
+        onSelect: () => toggle(r) }]} />
     ) },
   ];
   if (!maySetUp) return <><h1>{t('ops.routines.title')}</h1><p className="admin-notice">{t('ops.routines.cannot')}</p></>;
@@ -59,10 +67,8 @@ export default function RoutinesPage() {
       <div className="admin-toolbar">
         <button type="button" className="kit-button kit-button-primary" onClick={() => setAdding(true)}>{t('ops.routines.add')}</button>
       </div>
-      <DataTable caption={t('ops.routines.title')} columns={columns} rowKey={(r) => r.id} empty={t('ops.routines.empty')} list={{
-        items: q.data?.items ?? [], hasNextPage: false, fetchNextPage: () => undefined, isFetchingNextPage: false,
-        isPending: q.isPending, error: q.error, refetch: () => void q.refetch(),
-      }} />
+      {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
+      <DataTable caption={t('ops.routines.title')} columns={columns} rowKey={(r) => r.id} empty={t('ops.routines.empty')} list={wholeList(q, (d) => d.items)} />
       <Dialog open={adding} onOpenChange={setAdding} title={t('ops.routines.add')}>
         <Form schema={formSchema} saved={false} messages={{ unknown_person: t('ops.err.unknown_person') }}
           defaultValues={{ title: '', assignee: '', when: 'daily', startsOn: indiaDate(new Date()) }}
