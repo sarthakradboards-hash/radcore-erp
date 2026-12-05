@@ -8,6 +8,7 @@ import { ApiError } from '../../../../lib/api-client.ts';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { ChoiceButtons } from '../shared.tsx';
 
 type Source = Out<typeof listIntegrationSources>['sources'][number];
@@ -27,6 +28,7 @@ export default function IntegrationsPage() {
   const list = useApiList(listIntegrationDeliveries, { filter: { ...(source === undefined ? {} : { source }), ...(status === 'all' ? {} : { status }) } });
   const retry = useApiMutation(retryIntegrationDelivery, { invalidates: [listIntegrationDeliveries, listIntegrationSources] });
   const [said, setSaid] = useState<string | null>(null);
+  const mayRetry = useMe().permissions.includes('integrations:retry');
 
   const sourceColumns: Column<Source>[] = [
     { id: 'source', header: t('integrations.col.source'), cell: (s) => (
@@ -47,14 +49,16 @@ export default function IntegrationsPage() {
     { id: 'source', header: t('integrations.col.source'), cell: (d) => sourceLabel(d.source) },
     { id: 'state', header: t('integrations.col.state'), cell: stateOf },
     { id: 'note', header: t('integrations.col.note'), cell: (d) => d.note ?? '' },
-    { id: 'action', header: t('integrations.col.action'), cell: (d) => (d.processedAt !== null ? '' : (
+    { id: 'action', header: t('integrations.col.action'), cell: (d) => (d.processedAt !== null || !mayRetry ? '' : (
       <button type="button" className="kit-button" disabled={retry.isPending}
         aria-label={t('integrations.retry.label', { source: sourceLabel(d.source), when: formatMoment(d.receivedAt) })}
         onClick={() => { setSaid(null); retry.submit({ id: d.id }).then(() => setSaid(t('integrations.retry.done'))).catch(() => undefined); }}>
         {t('integrations.retry')}</button>
     )) },
   ];
-  const refusal = retry.error instanceof ApiError && retry.error.envelope.code === 'not_retryable' ? t('integrations.err.not_retryable') : null;
+  // not_retryable has its own words; any other refusal (forbidden, not found, a failed call) is the server's own message.
+  const refusal = retry.error === null || retry.error === undefined ? null : retry.error instanceof ApiError
+    ? (retry.error.envelope.code === 'not_retryable' ? t('integrations.err.not_retryable') : retry.error.message) : t('integrations.err.other');
 
   return (
     <>

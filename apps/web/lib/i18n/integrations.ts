@@ -38,5 +38,6 @@ export const integrations = {
   'integrations.retry': 'Send again',
   'integrations.retry.label': 'Send again: {source} delivery of {when}',
   'integrations.retry.done': 'Delivery sent again',
+  'integrations.err.other': 'The delivery could not be sent again. Please try once more.',
   'integrations.err.not_retryable': 'This delivery was already dealt with, or nothing handles it any more.',
 } as const;
