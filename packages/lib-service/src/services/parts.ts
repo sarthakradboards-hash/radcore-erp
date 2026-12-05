@@ -57,9 +57,6 @@ export async function orderPart(ctx: Ctx, { id, itemId, count, expectedOn }: In<
   const [part] = await tx.select({ itemId: serviceParts.itemId }).from(serviceParts)
     .where(and(eq(serviceParts.itemId, itemId), eq(serviceParts.active, true), eq(serviceParts.productTypeId, job.productTypeId ?? '')));
   if (part === undefined) throw new AppError('not_a_part', 'Pick a part of this job’s product type from the catalog', [{ path: ['itemId'], code: 'not_a_part', message: 'Pick a part from the list' }]);
-  // A double press, or a second order for a part still on its way: the first is received or cancelled before another.
-  const [open] = await tx.select({ id: partWaits.id }).from(partWaits).where(and(eq(partWaits.jobId, id), eq(partWaits.itemId, itemId), eq(partWaits.status, 'on_order')));
-  if (open !== undefined) throw new AppError('already_ordered', 'That part is already on order for this job', [{ path: ['itemId'], code: 'already_ordered', message: 'It is already on order' }]);
   const [made] = await tx.insert(partWaits).values({ jobId: id, itemId, quantity: count, expectedOn }).returning({ id: partWaits.id });
   if (made === undefined) throw new Error('the order was not stored');
   if (job.status === 'repair') await moveJob(ctx, id, 'repair', { status: 'parts' }, null);

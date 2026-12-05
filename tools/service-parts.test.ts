@@ -108,7 +108,6 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     expect(await statusOf(id, tech)).toBe('repair');
     expect(await code(as((ctx) => orderPart(ctx, { id, itemId: randomUUID(), count: 1, expectedOn: null })))).toBe('not_a_part');
     const first = await as((ctx) => orderPart(ctx, { id, itemId: fitting, count: 2, expectedOn: LATE }));
-    expect(await code(as((ctx) => orderPart(ctx, { id, itemId: fitting, count: 2, expectedOn: LATE })))).toBe('already_ordered');
     const second = await as((ctx) => orderPart(ctx, { id, itemId: any, count: 1, expectedOn: SOON }));
     expect(await statusOf(id, tech)).toBe('parts');
     const supply = await as((ctx) => jobSupply(ctx, { id }));
