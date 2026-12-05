@@ -26,7 +26,7 @@ export const getJobSupply = sessionContract('GET', '/jobs/:id/supply', 'jobs:rea
 export const orderJobPart = sessionContract('POST', '/jobs/:id/orders', 'jobs:work', {
   input: z.object({ id: idString(), itemId: idString(), count: z.number().int().min(1).max(99), expectedOn: dateString().nullable() }),
   output: z.object({ id: idString() }),
-  errors: ['wrong_status', 'not_a_part'],
+  errors: ['wrong_status', 'not_a_part', 'already_ordered'],
 });
 
 const orderRef = z.object({ id: idString(), orderId: idString() });

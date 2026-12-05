@@ -120,6 +120,7 @@ export const service = {
   'supply.err.already_fitted': 'That part is already fitted.',
   'supply.err.places_not_set': 'Set the parts store and the service bay in settings first.',
   'supply.err.not_enough_stock': 'There is not enough of that part in the parts store.',
+  'supply.err.already_ordered': 'That part is already on order for this job.',
   'supply.err.count': 'Enter a whole number from 1 to 99.',
   'supply.err.date': 'Enter the date as day, month and year, or leave it empty.',
   'blocked.title': 'Blocked on parts',

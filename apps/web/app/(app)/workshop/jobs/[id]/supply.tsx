@@ -14,10 +14,10 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 
 const refresh = [getJob, getJobSupply, listBlockedOnParts] as const;
-const OWN = new Set(['wrong_status', 'not_approved', 'already_fitted', 'places_not_set', 'not_enough_stock']);
+const OWN = new Set(['wrong_status', 'not_approved', 'already_fitted', 'places_not_set', 'not_enough_stock', 'already_ordered']);
 /** The refusal in the screen's words where it has them, else the server's own message. */
 const say = (e: unknown) => (e instanceof ApiError ? (OWN.has(e.code) ? t(`supply.err.${e.code}` as MessageKey) : e.code === 'not_a_part' ? t('service.err.not_a_part') : e.envelope.message) : t('service.err.unknown'));
-const MESSAGES = { wrong_status: t('supply.err.wrong_status'), not_a_part: t('service.err.not_a_part') };
+const MESSAGES = { wrong_status: t('supply.err.wrong_status'), not_a_part: t('service.err.not_a_part'), already_ordered: t('supply.err.already_ordered') };
 const orderSchema = z.object({
   itemId: z.string().min(1, t('supply.choose')),
   count: z.string().regex(/^[1-9]\d?$/, t('supply.err.count')),
