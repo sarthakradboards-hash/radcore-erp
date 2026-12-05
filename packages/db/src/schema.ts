@@ -41,6 +41,7 @@ export * from './accounts/tables-filings.ts';
 export * from './crm/tables.ts';
 export * from './gst/tables.ts';
 export * from './hr/tables.ts';
+export * from './ops/tables-tasks.ts';
 export * from './platform/tables.ts';
 export * from './platform/tables-sign-in.ts';
 export * from './sales/tables.ts';

@@ -15,10 +15,11 @@ import { useMe } from '../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../lib/api/query.ts';
 import { t } from '../../lib/i18n/index.ts';
 
-type Step = { key: string; perm: string; contract: Contract; href: string; n: (answer: never) => number | undefined };
+type Step = { key: string; perm: string; also?: string; contract: Contract; href: string; n: (answer: never) => number | undefined };
 
-const approval = (key: string, a: { countPending: Contract }, perm: string, href: string): Step =>
-  ({ key, perm, contract: a.countPending, href, n: (r: { pending: number }) => r.pending });
+// `also`: a second key the list behind the row needs (the cash-expense queue opens expense records, which expenses:read opens).
+const approval = (key: string, a: { countPending: Contract }, perm: string, href: string, also?: string): Step =>
+  ({ key, perm, ...(also === undefined ? {} : { also }), contract: a.countPending, href, n: (r: { pending: number }) => r.pending });
 const status = (key: string, perm: string, contract: Contract, href: string, n: Step['n']): Step => ({ key, perm, contract, href, n });
 
 const STEPS: readonly Step[] = [
@@ -37,7 +38,7 @@ const STEPS: readonly Step[] = [
   approval('stockTransfer', stockTransferApproval, 'stock:approve', '/stock/approvals'),
   approval('stockCount', stockCountApproval, 'stock:approve', '/stock/approvals'),
   approval('stockAdjustment', stockAdjustmentApproval, 'stock:approve', '/stock/approvals'),
-  approval('expenseCash', expenseCashApproval, 'payments:approve', '/accounts/expenses/approvals'),
+  approval('expenseCash', expenseCashApproval, 'payments:approve', '/accounts/expenses/approvals', 'expenses:read'),
   approval('periodUnlock', periodUnlockApproval, 'books:unlock', '/accounts/period/approvals'),
   approval('filingUndo', filingUndoApproval, 'books:unlock', '/accounts/gst/filings/approvals'),
   approval('priceList', priceListApproval, 'prices:approve', '/admin/price-approvals'),
@@ -60,7 +61,7 @@ function Row({ step }: { step: Step }) {
 
 export function Waiting() {
   const { permissions } = useMe();
-  const mine = STEPS.filter((s) => permissions.includes(s.perm));
+  const mine = STEPS.filter((s) => permissions.includes(s.perm) && (s.also === undefined || permissions.includes(s.also)));
   if (mine.length === 0) return null;
   return (
     <section aria-labelledby="waiting-h">
