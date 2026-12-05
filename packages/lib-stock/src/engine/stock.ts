@@ -25,6 +25,7 @@ import {
   type UnitEventRow, type UnitOnLine,
 } from './units.ts';
 import { and, asc, desc, eq, inArray, isNull, or, sum } from 'drizzle-orm';
+import { markStockDirty } from '../services/channel-marks.ts';
 import { conditionBefore, goneUnit, lastSaleLine, undoOf, unitsStillThere } from './undo.ts';
 import { averageIssue, estimatedIssue, lowestFrom, position, revaluation } from './valuation.ts';
 import { z } from 'zod';
@@ -320,6 +321,7 @@ function revaluationLines(m: PostedMovement): JournalLine[] {
 async function insertMovement(ctx: Ctx, m: typeof stockMovements.$inferInsert, rows: readonly { batchId: string | null; qty: string }[]) {
   const tx = stockTx(ctx);
   const { id } = await insertOne(tx.insert(stockMovements).values(m).returning({ id: stockMovements.id }));
+  await markStockDirty(ctx, [{ itemId: m.itemId, locationId: m.locationId }]); // a mapped item is pushed to the store within a minute (RC-183)
   if (rows.length > 0) await tx.insert(stockMovementBatches).values(rows.map((b) => ({ movementId: id, itemId: m.itemId, batchId: b.batchId, qty: b.qty })));
   return id;
 }
