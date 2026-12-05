@@ -6,7 +6,7 @@ import { channelOrderPayments, channelOrders, deliveryLines, invoiceLines, sales
 import { allocatePayment, moneyAccountRefusal, recordCounterReceipt, systemAccountId } from '@radcore/lib-accounts';
 import { dec, moneyString, roundMoney } from '@radcore/lib-common';
 import { type Ctx, defineSetting } from '@radcore/lib-platform';
-import { and, asc, eq, isNotNull, isNull, lt } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { getOrderById } from './orders.ts';
 
@@ -42,15 +42,18 @@ export async function receiveOnlinePayments(ctx: Ctx, orderExternalId: string): 
  * payments' order. The receipt is locked before the payment's allocation check locks the invoice (ADR-005 §7a). */
 export async function applyOnlinePayments(ctx: Ctx, invoice: { id: string; businessDate: string; total: string }): Promise<void> {
   const tx = salesTx(ctx);
-  const found = await tx.select({ id: channelOrderPayments.id, receiptId: channelOrderPayments.receiptId, paidOn: channelOrderPayments.paidOn,
-    amount: channelOrderPayments.amount, applied: channelOrderPayments.appliedAmount }).from(invoiceLines)
+  const named = await tx.select({ id: channelOrderPayments.id }).from(invoiceLines)
     .innerJoin(deliveryLines, eq(deliveryLines.id, invoiceLines.deliveryLineId)).innerJoin(salesOrderLines, eq(salesOrderLines.id, deliveryLines.orderLineId))
     .innerJoin(channelOrders, eq(channelOrders.orderId, salesOrderLines.orderId))
-    .innerJoin(channelOrderPayments, and(eq(channelOrderPayments.channel, channelOrders.channel), eq(channelOrderPayments.orderExternalId, channelOrders.externalId),
-      isNotNull(channelOrderPayments.receiptId), lt(channelOrderPayments.appliedAmount, channelOrderPayments.amount)))
-    .where(eq(invoiceLines.invoiceId, invoice.id)).orderBy(asc(channelOrderPayments.id));
-  // Two lines of one order name its payments twice.
-  const rows = [...new Map(found.map((r) => [r.id, r])).values()];
+    .innerJoin(channelOrderPayments, and(eq(channelOrderPayments.channel, channelOrders.channel), eq(channelOrderPayments.orderExternalId, channelOrders.externalId)))
+    .where(eq(invoiceLines.invoiceId, invoice.id));
+  if (named.length === 0) return;
+  // Locked in the receipts' order, and read again under the lock, so two invoices of one order posted together take turns and the
+  // second sees what the first applied.
+  const rows = await tx.select({ id: channelOrderPayments.id, receiptId: channelOrderPayments.receiptId, paidOn: channelOrderPayments.paidOn,
+    amount: channelOrderPayments.amount, applied: channelOrderPayments.appliedAmount }).from(channelOrderPayments)
+    .where(and(inArray(channelOrderPayments.id, named.map((n) => n.id)), isNotNull(channelOrderPayments.receiptId)))
+    .orderBy(asc(channelOrderPayments.receiptId)).for('update');
   let left = dec(invoice.total);
   for (const p of rows) {
     const take = dec(p.amount).minus(p.applied);

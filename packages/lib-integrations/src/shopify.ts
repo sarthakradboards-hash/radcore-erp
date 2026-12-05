@@ -84,15 +84,18 @@ const TRANSACTION = z.object({
   amount: money,
   currency: z.string().length(3).default('INR'),
   test: z.boolean().default(false),
+  created_at: z.iso.datetime({ offset: true }).optional(),
 });
 
 /** A payment on an order (order_transactions/create; RAD-201, ADR-013 §8): `paid` is a successful sale or capture, the only
  * kinds that put money in the settlements account; an authorisation, a void or a refund is not a payment. */
-export type ShopifyTransaction = { externalId: string; orderExternalId: string; paid: boolean; amount: string; currency: string; test: boolean };
+export type ShopifyTransaction = { externalId: string; orderExternalId: string; paid: boolean; amount: string; currency: string; test: boolean;
+  /** The moment it was taken, when the store says. */ takenAt: Date | null };
 
 /** A transaction's figures from its webhook body; throws when it isn't one (the job treats that as refused). */
 export function parseShopifyTransaction(payload: string): ShopifyTransaction {
   const t = TRANSACTION.parse(JSON.parse(payload));
   return { externalId: t.id, orderExternalId: t.order_id, paid: t.status === 'success' && (t.kind === 'sale' || t.kind === 'capture'),
-    amount: t.amount, currency: t.currency, test: t.test };
+    amount: t.amount, currency: t.currency, test: t.test,
+    takenAt: t.created_at === undefined ? null : new Date(t.created_at) };
 }

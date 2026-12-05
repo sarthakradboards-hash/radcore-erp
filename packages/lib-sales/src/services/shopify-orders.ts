@@ -9,11 +9,11 @@
 // shortcut: a payload that doesn't parse is left stored and unprocessed until RAD-196's delivery outcome can show it as refused.
 import { channelOrderEvents, channelOrderPayments, channelOrders, salesOrders, salesTx } from '@radcore/db/sales';
 import { addParty, getPartyById, lockPeriod, partiesWithPhone } from '@radcore/lib-accounts';
-import { dec, type In, type Out, normalisePhone, percentString, roundMoney, roundQty, roundRate, sum } from '@radcore/lib-common';
+import { dec, indiaDate, type In, type Out, normalisePhone, percentString, roundMoney, roundQty, roundRate, sum } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
 import { parseShopifyOrder, parseShopifyTransaction, type ShopifyOrder } from '@radcore/lib-integrations';
 import {
-  AppError, defineSetting, isoMoment, type Ctx, type JobContract, today, webhookDelivery, webhookDeliveryById, type WebhookDelivery, wrongStatus,
+  AppError, defineSetting, holdTurn, isoMoment, type Ctx, type JobContract, today, webhookDelivery, webhookDeliveryById, type WebhookDelivery, wrongStatus,
 } from '@radcore/lib-platform';
 import { itemLabels, noteChannelVariants } from '@radcore/lib-stock';
 import { and, desc, eq } from 'drizzle-orm';
@@ -50,6 +50,9 @@ class Hold extends Error {
   }
 }
 const CHANNEL = 'shopify';
+/** The turn that makes the order job and the payment job of one Shopify order take turns: each reads what the other wrote only
+ * once the other has committed, so a paid order always gets its receipt (RAD-201). */
+const orderTurn = (externalId: string) => `sales.shopify-order:${externalId}`;
 const TOLERANCE = '1';
 // The store's price already has any discount taken off, so the order's line carries none of its own.
 const NO_DISCOUNT = percentString().parse('0');
@@ -144,7 +147,8 @@ async function partyFor(ctx: Ctx, o: ShopifyOrder, phone: string, stateCode: str
 export async function takeShopifyOrder(ctx: Ctx, delivery: WebhookDelivery): Promise<void> {
   const o = parse(delivery);
   if (o === null) return;
-  await lockPeriod(ctx); // the period first, then the channel row (ADR-006 §1)
+  await lockPeriod(ctx); // the period first, then this order's turn, then the channel row (ADR-006 §1)
+  await holdTurn(ctx, orderTurn(o.externalId));
   const tx = salesTx(ctx);
   const [fresh] = await tx.insert(channelOrders).values({ channel: CHANNEL, externalId: o.externalId, label: o.label, customerName: o.name,
     shopTotal: sum(o.lines.map((l) => dec(l.price).times(String(l.qty)).minus(l.discount))).toFixed(2), status: 'held', sourceUpdatedAt: o.updatedAt,
@@ -223,7 +227,9 @@ async function heldRow(ctx: Ctx, id: string) {
 /** POST /sales/online-orders/:id/release (online_orders:review): the held order, taken as it is through the order's own checks. */
 export async function releaseOnlineOrderNow(reviewer: Ctx, { id }: In<typeof releaseOnlineOrder>): Promise<Out<typeof releaseOnlineOrder>> {
   const ctx = asShop(reviewer);
-  await lockPeriod(ctx); // the period first, then the channel row (ADR-006 §1)
+  await lockPeriod(ctx); // the period first, then the order's turn, then the channel row (ADR-006 §1)
+  const [named] = await salesTx(ctx).select({ externalId: channelOrders.externalId }).from(channelOrders).where(eq(channelOrders.id, id));
+  if (named !== undefined) await holdTurn(ctx, orderTurn(named.externalId));
   const row = await heldRow(ctx, id);
   if (row.orderId !== null) throw new AppError('cannot_release', 'Goods have gone on this order: close it short or credit it by hand, then reject this hold');
   const delivery = row.deliveryId === null ? null : await webhookDeliveryById(ctx, row.deliveryId);
@@ -247,7 +253,9 @@ export async function rejectOnlineOrderNow(ctx: Ctx, { id, reason }: In<typeof r
   return {};
 }
 
-/** The transaction job (a Shopify order_transactions/create): stored once by its id, then received if its order is taken. */
+/** The transaction job (a Shopify order_transactions/create): stored once by its id, then received if its order is taken. Only a
+ * rupee payment above nothing counts. The receipt is dated the day it was taken in the store (never after today), so a retry
+ * a day later doesn't date it late. */
 export async function takeShopifyTransaction(ctx: Ctx, delivery: WebhookDelivery): Promise<void> {
   let t;
   try {
@@ -255,9 +263,11 @@ export async function takeShopifyTransaction(ctx: Ctx, delivery: WebhookDelivery
   } catch {
     return;
   }
-  if (!t.paid || t.test) return;
-  await lockPeriod(ctx); // the period first (ADR-006 §1)
+  if (!t.paid || t.test || t.currency !== 'INR' || !dec(t.amount).gt(0)) return;
+  await lockPeriod(ctx); // the period first, then this order's turn, which the order job takes too (ADR-006 §1)
+  await holdTurn(ctx, orderTurn(t.orderExternalId));
+  const on = t.takenAt === null ? today() : indiaDate(t.takenAt);
   await salesTx(ctx).insert(channelOrderPayments).values({ channel: CHANNEL, orderExternalId: t.orderExternalId, externalId: t.externalId,
-    amount: roundMoney(t.amount), paidOn: today() }).onConflictDoNothing();
+    amount: roundMoney(t.amount), paidOn: on > today() ? today() : on }).onConflictDoNothing();
   await receiveOnlinePayments(ctx, t.orderExternalId);
 }

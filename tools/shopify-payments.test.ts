@@ -13,7 +13,7 @@ import {
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace, listChannelItemsNow, mapChannelItemNow } from '@radcore/lib-stock';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
@@ -88,12 +88,14 @@ describe.skipIf(!url || !superUrl)('Shopify payments', { timeout: 60_000 }, () =
   };
   const MONTH = '2026-11-15';
   /** The fixture's transaction, for this order and under its own id. */
-  const paid = (orderId: string, o: { kind?: string; status?: string; id?: string } = {}) => {
+  const paid = (orderId: string, o: { kind?: string; status?: string; id?: string; currency?: string; amount?: string } = {}) => {
     const t = JSON.parse(fixture('order-transactions-create.paid.json')) as Record<string, unknown>;
     t['id'] = o.id ?? String(randomBytes(6).readUIntBE(0, 6));
     t['order_id'] = orderId;
     if (o.kind !== undefined) t['kind'] = o.kind;
     if (o.status !== undefined) t['status'] = o.status;
+    if (o.currency !== undefined) t['currency'] = o.currency;
+    if (o.amount !== undefined) t['amount'] = o.amount;
     return JSON.stringify(t);
   };
   const pay = async (body: string) => as(SHOP, async (ctx) => takeShopifyTransaction(ctx, await stored('POST /hooks/shopify/order-transactions-create', body)));
@@ -138,6 +140,8 @@ describe.skipIf(!url || !superUrl)('Shopify payments', { timeout: 60_000 }, () =
     await pay(body);
     await pay(paid(o.id, { kind: 'authorization' }));
     await pay(paid(o.id, { status: 'failure' }));
+    await pay(paid(o.id, { currency: 'USD' }));
+    await pay(paid(o.id, { amount: '0.00' }));
     const [p, ...rest] = await payments(o.id);
     expect(rest).toHaveLength(0);
     expect(p).toMatchObject({ amount: '2360.00', applied_amount: '0.00' });
@@ -155,6 +159,32 @@ describe.skipIf(!url || !superUrl)('Shopify payments', { timeout: 60_000 }, () =
     await mapVariant(o.variant);
     const [held] = await sql<{ id: string }>('select id from radcore.channel_orders where external_id = $1', [o.id]);
     await as(STAFF, async (ctx) => { await releaseOnlineOrderNow(ctx, { id: held?.id ?? '' }); });
+    expect((await payments(o.id))[0]?.receipt_id).not.toBeNull();
+  });
+
+  // ADR-006 §1: the order job and the payment job of one Shopify order take the same turn, straight after the period, so neither
+  // reads before the other has committed. Forced here: the order job is held open after it has made its order, and the payment
+  // job must wait on the turn (read from pg_locks, never a try-lock), then find the order taken and receive the money.
+  it('makes the payment job wait for an order job that has not committed, so a paid order always gets its receipt', async () => {
+    const seed = await taken();
+    const o = made('orders-create.paid.json', { variant: seed.variant, sku: seed.sku });
+    const key = `sales.shopify-order:${o.id}`;
+    const turns = async (granted: boolean) => (await sql<{ n: number }>(`select count(*)::int n from pg_locks l where l.locktype = 'advisory'
+      and l.granted = $1 and l.objsubid = 1 and l.classid::bigint = (hashtextextended($2, 0) >> 32) & 4294967295
+      and l.objid::bigint = hashtextextended($2, 0) & 4294967295`, [granted, key]))[0]?.n;
+    const gate = Promise.withResolvers<void>();
+    const ordering = as(SHOP, async (ctx) => {
+      await takeShopifyOrder(ctx, await stored('POST /hooks/shopify/orders-create', o.body));
+      await gate.promise;
+    });
+    await vi.waitFor(async () => expect(await turns(true)).toBe(1), { timeout: 10_000 });
+    const paying = pay(paid(o.id));
+    await vi.waitFor(async () => expect(await turns(false)).toBe(1), { timeout: 10_000 });
+    expect(await payments(o.id)).toHaveLength(0);
+    gate.resolve();
+    await ordering;
+    await paying;
+    expect(await payments(o.id)).toMatchObject([{ amount: '2360.00' }]);
     expect((await payments(o.id))[0]?.receipt_id).not.toBeNull();
   });
 
