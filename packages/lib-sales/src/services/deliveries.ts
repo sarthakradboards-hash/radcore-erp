@@ -11,7 +11,7 @@ import {
   AppError, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, pageRows, requestApproval, rowOf, today,
   withdrawPending, wrongStatus,
 } from '@radcore/lib-platform';
-import { checkPlace, checkQuantity, postStock } from '@radcore/lib-stock';
+import { checkPlace, checkQuantity, postStock, unstockedItems } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
@@ -210,15 +210,19 @@ async function postDeliveryFor(ctx: Ctx, id: string, through?: ApprovedThrough):
   await checkDelivery(ctx, d, lines, through);
   const priced = await pricedLines(ctx, d.businessDate, lines);
   // The lines it finishes end their holds, whatever serial leaves (RC-122): the stock engine releases them.
+  // A service line (a non-stocked item, ADR-011 §6) moves no stock: it's left out of the posting, and each line's movement is found by its line.
+  const service = await unstockedItems(ctx, lines.map((l) => l.itemId));
+  const stocked = lines.filter((l) => !service.has(l.itemId));
   const moved = await postStock(ctx, { sourceTable: 'deliveries', sourceId: id, businessDate: d.businessDate, endingPromisesOf: done,
-    outs: lines.map((l) => {
+    outs: stocked.map((l) => {
       const picks = picksOf(l.picks);
       return { itemId: l.itemId, locationId: d.locationId, sourceLineId: l.id, qty: q(l.qty), delivery: true, orderLineId: l.orderLineId,
         batches: picks.batches, units: picks.serials.map((serialNo) => ({ serialNo })) };
     }) });
   // The lines' figures first: once the delivery is posted, its lines are fixed (guard_document_line).
+  const valueOf = new Map(stocked.map((l, n) => [l.id, moved[n]?.value]));
   for (const [i, l] of lines.entries()) {
-    await tx.update(deliveryLines).set({ value: moved[i]?.value ?? '0', taxable: priced[i]?.taxable ?? '0', gst: priced[i]?.gst ?? '0' })
+    await tx.update(deliveryLines).set({ value: valueOf.get(l.id) ?? '0', taxable: priced[i]?.taxable ?? '0', gst: priced[i]?.gst ?? '0' })
       .where(eq(deliveryLines.id, l.id));
   }
   const stock: JournalLine[] = moved.filter((m) => dec(m.value).gt(0))

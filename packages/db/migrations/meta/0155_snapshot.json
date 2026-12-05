@@ -1,5 +1,5 @@
 {
-  "id": "4be3271d-3a0f-4f19-ac12-ce389274ebeb",
+  "id": "63248f04-dbec-4483-b551-cd636196e523",
   "prevId": "04c9acca-f2f5-4941-b365-1b8161610300",
   "version": "7",
   "dialect": "postgresql",
@@ -11765,6 +11765,13 @@
         },
         "active": {
           "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "stocked": {
+          "name": "stocked",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -29803,12 +29810,6 @@
           "type": "smallint",
           "primaryKey": false,
           "notNull": true
-        },
-        "transfer_id": {
-          "name": "transfer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -29838,21 +29839,6 @@
           "columns": [
             {
               "expression": "item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_job_parts_transfer": {
-          "name": "ix_job_parts_transfer",
-          "columns": [
-            {
-              "expression": "transfer_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -29892,20 +29878,6 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
-        },
-        "job_parts_transfer_id_stock_transfers_id_fk": {
-          "name": "job_parts_transfer_id_stock_transfers_id_fk",
-          "tableFrom": "job_parts",
-          "tableTo": "stock_transfers",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "transfer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -29915,180 +29887,6 @@
         "ck_job_parts_quantity": {
           "name": "ck_job_parts_quantity",
           "value": "\"radcore\".\"job_parts\".\"quantity\" between 1 and 99"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "radcore.part_waits": {
-      "name": "part_waits",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "item_id": {
-          "name": "item_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expected_on": {
-          "name": "expected_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'on_order'"
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ix_part_waits_job": {
-          "name": "ix_part_waits_job",
-          "columns": [
-            {
-              "expression": "job_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_part_waits_item": {
-          "name": "ix_part_waits_item",
-          "columns": [
-            {
-              "expression": "item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_part_waits_open": {
-          "name": "ix_part_waits_open",
-          "columns": [
-            {
-              "expression": "expected_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"radcore\".\"part_waits\".\"closed_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "part_waits_job_id_jobs_id_fk": {
-          "name": "part_waits_job_id_jobs_id_fk",
-          "tableFrom": "part_waits",
-          "tableTo": "jobs",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "job_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "part_waits_item_id_service_parts_item_id_fk": {
-          "name": "part_waits_item_id_service_parts_item_id_fk",
-          "tableFrom": "part_waits",
-          "tableTo": "service_parts",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "item_id"
-          ],
-          "columnsTo": [
-            "item_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_part_waits_quantity": {
-          "name": "ck_part_waits_quantity",
-          "value": "\"radcore\".\"part_waits\".\"quantity\" between 1 and 99"
-        },
-        "ck_part_waits_status": {
-          "name": "ck_part_waits_status",
-          "value": "\"radcore\".\"part_waits\".\"status\" in ('on_order', 'received', 'cancelled')"
-        },
-        "ck_part_waits_closed": {
-          "name": "ck_part_waits_closed",
-          "value": "(\"radcore\".\"part_waits\".\"status\" = 'on_order') = (\"radcore\".\"part_waits\".\"closed_at\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -30154,13 +29952,7 @@
           "name": "item_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "quantity": {
           "name": "quantity",
@@ -30235,16 +30027,16 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "estimate_lines_item_id_service_parts_item_id_fk": {
-          "name": "estimate_lines_item_id_service_parts_item_id_fk",
+        "estimate_lines_item_id_items_id_fk": {
+          "name": "estimate_lines_item_id_items_id_fk",
           "tableFrom": "estimate_lines",
-          "tableTo": "service_parts",
+          "tableTo": "items",
           "schemaTo": "radcore",
           "columnsFrom": [
             "item_id"
           ],
           "columnsTo": [
-            "item_id"
+            "id"
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
@@ -30254,17 +30046,13 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "ck_estimate_lines_description": {
-          "name": "ck_estimate_lines_description",
-          "value": "char_length(\"radcore\".\"estimate_lines\".\"description\") <= 100"
-        },
         "ck_estimate_lines_rate": {
           "name": "ck_estimate_lines_rate",
           "value": "\"radcore\".\"estimate_lines\".\"rate\" >= 0 and \"radcore\".\"estimate_lines\".\"rate\" <> 'NaN'"
         },
         "ck_estimate_lines_kind": {
           "name": "ck_estimate_lines_kind",
-          "value": "(\"radcore\".\"estimate_lines\".\"kind\" = 'part' and \"radcore\".\"estimate_lines\".\"item_id\" is not null) or (\"radcore\".\"estimate_lines\".\"kind\" = 'service' and \"radcore\".\"estimate_lines\".\"description\" is not null)"
+          "value": "\"radcore\".\"estimate_lines\".\"kind\" in ('part', 'service')"
         },
         "ck_estimate_lines_quantity": {
           "name": "ck_estimate_lines_quantity",

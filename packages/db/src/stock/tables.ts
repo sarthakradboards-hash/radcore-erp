@@ -39,6 +39,8 @@ export const items = radcoreTable('items', {
   serialised: boolean().notNull().default(false),
   hasChassis: boolean().notNull().default(false),
   active: boolean().notNull().default(true),
+  // False for a service item (labour, the service charge): its delivery lines move no stock (ADR-011 §6).
+  stocked: boolean().notNull().default(true),
   // A cost (RAD-89, ADR-001 §7a), and stock valuation's fallback (ADR-006 §4).
   purchasePrice: unitPrice(),
 }, (t) => [

@@ -148,9 +148,9 @@ test('an estimate is priced, sent, revised and approved by phone', async ({ page
   await expect(rate).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByText('Enter a price in rupees')).toBeVisible();
   await rate.fill('150');
-  await page.getByLabel('Add a service line').fill('Bearing replacement');
+  await page.getByLabel('Add a service').selectOption({ label: 'Service charge' });
   await page.getByRole('button', { name: 'Add service line' }).click();
-  await page.getByLabel('Rate of Bearing replacement').fill('300');
+  await page.getByLabel('Rate of Service charge').fill('300');
   await page.getByRole('button', { name: 'Send estimate' }).click();
   await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
   await expect(page.getByText('Total ₹600.00')).toBeVisible();
@@ -176,7 +176,7 @@ test('a declined estimate sends the job to ready, not repaired', async ({ page }
   await expect(page.getByText('Say why it was declined')).toBeVisible();
   await page.getByLabel('Reason (needed when declined)').fill('Too dear');
   await page.getByRole('button', { name: 'Record answer' }).click();
-  await expect(page.getByText('Answered in person').or(page.getByText('Answered by phone'))).toBeVisible();
+  await expect(page.getByText('Answered by phone')).toBeVisible();
   await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
 });
 

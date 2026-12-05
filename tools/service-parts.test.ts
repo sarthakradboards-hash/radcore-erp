@@ -95,7 +95,7 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     if (open !== undefined) await run((ctx) => orderPart(ctx, { id: made.id, itemId: made.fitting, count: 1, expectedOn: SOON }), made.tech);
     await run((ctx) => diagnose(ctx, { id: made.id, note: 'Motor worn' }), made.tech);
     const head = person(['jobs:read', 'estimates:read', 'estimates:write']);
-    await run((ctx) => setEstimate(ctx, { id: made.id, lines: [{ kind: 'part', itemId: made.fitting, description: null, count: 2, rate: '150' as never }] }), head);
+    await run((ctx) => setEstimate(ctx, { id: made.id, lines: [{ kind: 'part', itemId: made.fitting, count: 2, rate: '150' as never }] }), head);
     await run((ctx) => sendEstimateNow(ctx, { id: made.id }), head);
     await run((ctx) => answerEstimateNow(ctx, { id: made.id, version: 1, how: 'phone', answer: { result: 'approved' } }), head);
     return { ...made, head };
