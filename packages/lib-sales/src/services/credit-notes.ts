@@ -74,8 +74,6 @@ export async function noteFigures(ctx: Ctx, inv: Invoice, kind: Kind, lines: rea
   const credited = await creditedOf(ctx, [...billed.keys()]);
   const intraState = inv.placeOfSupply === inv.issuerStateCode;
   const seen = new Set<string>();
-  // Goods back are stock coming in: a service line (a non-stocked item, ADR-011 ง6) has none, so it's refused here, not only at posting.
-  if (kind === 'goods') await refuseUnstocked(ctx, lines.map((l) => ({ itemId: billed.get(l.invoiceLineId)?.itemId ?? '' })));
   const out: (CreditFigures & { lineNo: number; line: NoteLineIn; itemId: string; gstRate: string; gstRateSource: string; supplyKind: string })[] = [];
   for (const [n, l] of lines.entries()) {
     const il = billed.get(l.invoiceLineId);
@@ -99,6 +97,8 @@ export async function noteFigures(ctx: Ctx, inv: Invoice, kind: Kind, lines: rea
     out.push({ ...figures, lineNo: n + 1, line: l, itemId: il.itemId, gstRate: il.gstRate ?? '0', gstRateSource: il.gstRateSource ?? '',
       supplyKind: il.supplyKind ?? '' });
   }
+  // Goods back are stock coming in: a service line (a non-stocked item, ADR-011 ยง6) has none, so it's refused here, not only at posting.
+  if (kind === 'goods') await refuseUnstocked(ctx, out);
   return out;
 }
 

@@ -78,7 +78,7 @@ export async function checkSale(ctx: Ctx, s: SaleCheck): Promise<SaleCheckResult
   const averages = await Promise.all(s.lines.map((l) => (l.rate === null ? null : averageCost(ctx, l.itemId, l.locationId))));
   const missing = s.lines.filter((l, i) => l.rate !== null && averages[i] === null).map((l) => l.itemId);
   const prices = missing.length === 0 ? new Map<string, string | null>() : await purchasePrices(ctx, missing);
-  // A service item (not stocked, ADR-011 ง6) has no cost to fall below: it never needs the cost_unknown override.
+  // A service item (not stocked, ADR-011 ยง6) has no cost to fall below: it never needs the cost_unknown override.
   const service = await unstockedItems(ctx, priced.map((l) => l.itemId));
   const lines = s.lines.map((l, i) => {
     if (l.rate === null) return { itemId: l.itemId, cost: null, check: 'not_priced' as const, discount: '0.000000', overDiscount: false };

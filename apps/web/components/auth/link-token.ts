@@ -20,16 +20,30 @@ export function takeLinkToken(here: Here = window): string | null {
 
 // A public link's page takes the token once and remembers it until another link arrives: pasting a second link into the same tab
 // changes only the fragment (no reload), and `hashchange` is how the page hears of it. A fragment holding no usable token is a bad
-// link, not the previous one again.
-// A reload or Back clears the fragment, so the token is also kept for this tab alone (sessionStorage, gone with the tab), by page.
+// link, not the previous one again. A reload or Back clears the fragment, so a usable token is also kept for this tab alone
+// (sessionStorage, gone with the tab), by page; it is read only when the address has no fragment at all.
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** The token for this page: the fragment's (kept, or the kept one dropped when the fragment's is unusable), else the one kept for a reload. */
+export function linkTokenFor(here: Here, store: Store | null): string | null {
+  const key = `link-token:${here.location.pathname}`;
+  try {
+    if (!here.location.hash) return store?.getItem(key) ?? null;
+    const token = takeLinkToken(here);
+    if (token === null) store?.removeItem(key); else store?.setItem(key, token);
+    return token;
+  } catch {
+    return here.location.hash ? takeLinkToken(here) : null; // storage refused (private mode): the fragment alone, as before
+  }
+}
+
 let taken: string | null | undefined;
 function current(): string | null | undefined {
   if (typeof window === 'undefined') return undefined;
-  const key = `link-token:${window.location.pathname}`;
   if (taken === undefined || window.location.hash !== '') {
-    taken = takeLinkToken();
-    if (taken !== null) window.sessionStorage.setItem(key, taken);
-    else if (window.location.hash === '') taken = window.sessionStorage.getItem(key);
+    let store: Store | null = null;
+    try { store = window.sessionStorage; } catch { /* blocked: no reload memory */ }
+    taken = linkTokenFor(window, store);
   }
   return taken;
 }
