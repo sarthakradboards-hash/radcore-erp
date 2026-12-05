@@ -24,7 +24,3 @@ CREATE TABLE "radcore"."channel_payouts" (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX "ux_channel_payouts_external" ON "radcore"."channel_payouts" USING btree ("channel","external_id");
---> statement-breakpoint
-INSERT INTO radcore.accounts (system_key, name, type, control_kind) VALUES ('shopify_fees', 'Online Store Fees', 'expense', 'none');--> statement-breakpoint
-SELECT radcore.audit_attach('channel_payouts', keep => array['channel', 'external_id', 'paid_on', 'net', 'fee', 'status', 'entry_id', 'hold_reasons', 'decision_reason']);--> statement-breakpoint
-REVOKE TRUNCATE ON radcore.channel_payouts FROM radcore_app;

@@ -1,5 +1,5 @@
 {
-  "id": "b764084e-4869-4daf-9c31-3f5ad6e3ef49",
+  "id": "b3884c18-7ff7-40db-9862-780c3f101655",
   "prevId": "2102007f-77a7-4f0d-a499-92c604b35da9",
   "version": "7",
   "dialect": "postgresql",
@@ -17730,168 +17730,6 @@
       },
       "isRLSEnabled": false
     },
-    "radcore.channel_payouts": {
-      "name": "channel_payouts",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "channel": {
-          "name": "channel",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "external_id": {
-          "name": "external_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "paid_on": {
-          "name": "paid_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "net": {
-          "name": "net",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fee": {
-          "name": "fee",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "entry_id": {
-          "name": "entry_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hold_reasons": {
-          "name": "hold_reasons",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "decision_reason": {
-          "name": "decision_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ux_channel_payouts_external": {
-          "name": "ux_channel_payouts_external",
-          "columns": [
-            {
-              "expression": "channel",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "external_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "channel_payouts_entryId_unique": {
-          "name": "channel_payouts_entryId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "entry_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "ck_channel_payouts_external_id": {
-          "name": "ck_channel_payouts_external_id",
-          "value": "char_length(\"radcore\".\"channel_payouts\".\"external_id\") <= 40"
-        },
-        "ck_channel_payouts_net": {
-          "name": "ck_channel_payouts_net",
-          "value": "\"radcore\".\"channel_payouts\".\"net\" <> 'NaN'"
-        },
-        "ck_channel_payouts_fee": {
-          "name": "ck_channel_payouts_fee",
-          "value": "\"radcore\".\"channel_payouts\".\"fee\" <> 'NaN'"
-        },
-        "ck_channel_payouts_decision_reason": {
-          "name": "ck_channel_payouts_decision_reason",
-          "value": "char_length(\"radcore\".\"channel_payouts\".\"decision_reason\") <= 500"
-        },
-        "ck_channel_payouts_channel": {
-          "name": "ck_channel_payouts_channel",
-          "value": "\"radcore\".\"channel_payouts\".\"channel\" in ('shopify')"
-        },
-        "ck_channel_payouts_status": {
-          "name": "ck_channel_payouts_status",
-          "value": "\"radcore\".\"channel_payouts\".\"status\" in ('booked', 'held', 'closed')"
-        },
-        "ck_channel_payouts_booked": {
-          "name": "ck_channel_payouts_booked",
-          "value": "(\"radcore\".\"channel_payouts\".\"status\" = 'booked') = (\"radcore\".\"channel_payouts\".\"entry_id\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "radcore.channel_items": {
       "name": "channel_items",
       "schema": "radcore",
@@ -32409,6 +32247,33 @@
       },
       "definition": "with claimed as (select document_table, document_id, sum(coalesce(credit_cgst, 0) + coalesce(credit_sgst, 0) + coalesce(credit_igst, 0)) as credit\n    from radcore.gst_inward_lines where sign = 1 and document_table in ('purchase_bills', 'expenses') group by document_table, document_id),\n  docs as (select 'purchase_bills' as document_table, id, number, business_date, supplier_invoice_date, party_id, total from radcore.purchase_bills where status = 'posted'\n    union all\n    select 'expenses', id, number, business_date, supplier_invoice_date, party_id, total from radcore.expenses where status = 'posted' and party_id is not null)\n  select d.document_table, d.id as document_id, d.number, d.business_date, d.supplier_invoice_date as invoice_date, d.party_id, pa.name as party_name, d.total, coalesce(p.paid, 0) as paid,\n    c.credit\n  from docs d join claimed c on c.document_table = d.document_table and c.document_id = d.id and c.credit > 0\n    join radcore.parties pa on pa.id = d.party_id\n    left join radcore.v_document_paid p on p.document_table = d.document_table and p.document_id = d.id\n  where d.total - coalesce(p.paid, 0) > 0",
       "name": "gst_unpaid_credit",
+      "schema": "radcore",
+      "isExisting": false,
+      "materialized": false
+    },
+    "radcore.v_job_times": {
+      "columns": {
+        "jobId": {
+          "name": "jobId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "receivedAt": {
+          "name": "receivedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closedAt": {
+          "name": "closedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "definition": "select j.id as job_id,\n  min(e.created_at) filter (where e.to_status = 'diagnosis') as received_at,\n  case when j.status in ('handed_back', 'returned', 'cancelled') then max(e.created_at) filter (where e.to_status = j.status) end as closed_at\n  from radcore.jobs j\n  join radcore.job_events e on e.job_id = j.id\n  group by j.id, j.status\n  having min(e.created_at) filter (where e.to_status = 'diagnosis') is not null",
+      "name": "v_job_times",
       "schema": "radcore",
       "isExisting": false,
       "materialized": false
