@@ -213,8 +213,9 @@ a conditional update on its status, so two moves can't both win.
     judged as any line's is (ADR-007 §9): below the list is a discount, and no list rate is `no_list_rate`. The
     estimate shows the issues the bill would raise (the quick bill's preview), so the service head sees them before
     sending;
-  - **GSTR-1:** a service item's unit is `NA`, GSTN's UQC for services, which W5 seeds in `units_of_measure`, so
-    Table 12 never meets `uqc_missing` (ADR-010 §3).
+  - **GSTR-1:** a service item's unit is `OTH` (GSTN's "Others"), which W5 seeds in `units_of_measure` as
+    `('OTH', 'Others', 2)`, so Table 12 never meets `uqc_missing` (ADR-010 §3). Not `NA`: it breaks the units'
+    three-letter rule and isn't on lib-gst's UQC list, so the file check would refuse it (`uqc_unknown`).
 - **Warranty lines** (§4) reach the quick bill marked `warranty`, at rate 0. The discount, below-cost and no-list-rate
   checks skip them, since `jobs:warranty` decided them; the credit check doesn't. Only lib-service sets the mark; no
   route takes it. A job wholly under warranty bills ₹0 and takes no payment.
@@ -320,7 +321,7 @@ lib-service's tables split by family, so no two slices write one file; each is n
 | W2 | RAD-181 | the counter form door and `at_counter`; "Receive device"; the poster with its QR; `service.counter_form_hours` and its job |
 | W3 | RAD-182 | `tables-staff.ts`: `technicians` (the user's principal id and `active`; lib-service's), `technician_skills`, `assignment_turns`; round-robin by product type, over technicians who are active there, whose sign-in is active and whose role holds `jobs:work`; reassignment; the new-job alarm through lib-platform's notifications; phone push as Web Push, carrying only the Service No |
 | W4 | RAD-183 | `tables-work.ts`: `job_checks`, `job_parts` (picked); the checklist and diagnosis; can't be fixed |
-| W5 | RAD-184 | `tables-estimates.ts`; `items.stocked`, the `NA` unit and the service-charge item; the estimate printout; the job's link with the estimate and its answer; `service.track_link_days`; click-to-send |
+| W5 | RAD-184 | `tables-estimates.ts`; `items.stocked`, the `OTH` unit and the service-charge item; the estimate printout; the job's link with the estimate and its answer; `service.track_link_days`; click-to-send |
 | W6 | RAD-185 | `part_waits` (in `tables-work.ts`); `transferForJob`; fitting; the bay closed to other stock documents (`use_job`); "blocked on parts"; `service.bay`, `service.parts_place` |
 | W7 | RAD-186 | §8: its two settings, the time-left bar, the Overdue tile |
 | W8 | RAD-187 | the hand-back through the quick bill; `stocked = false` deliveries; the `warranty` line mark; `source = 'job'`, `fitted_parts` and deliveries from the bay only for a job; Bill again; unrepaired, back to repair, reopen, cancel |
