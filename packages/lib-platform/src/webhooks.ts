@@ -64,9 +64,9 @@ export async function takeDelivery(ctx: Ctx, hook: Pick<Webhook, 'source' | 'job
   return true;
 }
 
-/** How a service says a delivery wasn't simply done (ADR-013 §4): taken but held for a person, skipped as older than what
+/** How a service says a delivery wasn't simply done (ADR-013 §4): done with a note (a test lead), taken but held for a person, skipped as older than what
  * is stored, or refused as not something we can take. `note` says why, and is shown on the status screen. */
-export type DeliveryOutcome = { outcome: 'held' | 'stale' | 'refused'; note: string };
+export type DeliveryOutcome = { outcome: 'done' | 'held' | 'stale' | 'refused'; note: string };
 
 /** Why a payload can't be taken, from what failed to parse it: never the body's own text, which may be personal. */
 const refusalOf = (e: unknown): string | null => e instanceof z.ZodError

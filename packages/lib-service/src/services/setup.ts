@@ -3,7 +3,7 @@
 // (lib-sales' salePrice). Nothing is deleted but a rewritten checklist's or part's fits; every change is audited.
 import { checklistItems, productTypes, serviceModels, servicePartFits, serviceParts, serviceTx } from '@radcore/db/service';
 import type { In, Out } from '@radcore/lib-common';
-import { AppError, type Ctx, found, insertOne, today } from '@radcore/lib-platform';
+import { AppError, type Ctx, describeError, found, insertOne, today } from '@radcore/lib-platform';
 import { salePrice } from '@radcore/lib-sales';
 import { itemLabels } from '@radcore/lib-stock';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -44,14 +44,17 @@ export async function changeProductType(ctx: Ctx, { id, ...set }: In<typeof upda
 export async function setChecklist(ctx: Ctx, { id, items }: In<typeof putChecklist>): Promise<Out<typeof putChecklist>> {
   const tx = serviceTx(ctx);
   await found(tx.select({ id: productTypes.id }).from(productTypes).where(eq(productTypes.id, id)).for('update'), 'There is no such product type');
-  // A check's text is its identity on jobs (ADR-011 §2), unique ignoring case and outer spaces: a repeat is refused, not left to the index.
-  const keys = items.map((x) => x.trim().toLowerCase());
-  const repeat = keys.findIndex((k, n) => keys.indexOf(k) !== n);
-  if (repeat >= 0) {
-    throw new AppError('invalid_input', 'Each check once', [{ path: ['items', repeat], code: 'checklist_duplicate', message: 'This check is already on the list' }]);
-  }
   await tx.delete(checklistItems).where(eq(checklistItems.productTypeId, id));
-  await tx.insert(checklistItems).values(items.map((text, n) => ({ productTypeId: id, position: n + 1, text })));
+  // A check's text is its identity on jobs (ADR-011 §2), unique as the database compares it (ux_checklist_items_text, ignoring
+  // case and outer spaces), so the index decides what a repeat is. One row at a time says which one.
+  for (const [n, text] of items.entries()) {
+    try {
+      await tx.insert(checklistItems).values({ productTypeId: id, position: n + 1, text });
+    } catch (e) {
+      if (describeError(e).constraint !== 'ux_checklist_items_text') throw e;
+      throw new AppError('invalid_input', 'Each check once', [{ path: ['items', n], code: 'checklist_duplicate', message: 'This check is already on the list' }]);
+    }
+  }
   return {};
 }
 

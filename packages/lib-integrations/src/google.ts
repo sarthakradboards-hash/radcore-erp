@@ -7,6 +7,8 @@ import { sameSecret } from './hub.ts';
 const LEAD = z.object({
   lead_id: z.string().min(1).max(200),
   google_key: z.string(),
+  // Google's "send test data" sets it; a real lead has none or false.
+  'is_test': z.boolean().optional(),
   user_column_data: z.array(z.object({ column_id: z.string(), string_value: z.string().optional() })).max(100),
 });
 
@@ -32,7 +34,7 @@ export function googleLeadCheck(raw: Buffer, _header: (name: string) => string |
 }
 
 /** What a lead form asked, by Google's column ids. */
-export type GoogleLead = { phone: string | undefined; name: string | undefined; email: string | undefined };
+export type GoogleLead = { phone: string | undefined; name: string | undefined; email: string | undefined; testSend: boolean };
 
 export function parseGoogleLead(payload: string): GoogleLead {
   const lead = parse(payload);
@@ -44,5 +46,6 @@ export function parseGoogleLead(payload: string): GoogleLead {
     phone: column('PHONE_NUMBER'),
     name: column('FULL_NAME') ?? ([first, last].filter(Boolean).join(' ') || undefined),
     email: column('EMAIL'),
+    testSend: lead.data['is_test'] === true,
   };
 }

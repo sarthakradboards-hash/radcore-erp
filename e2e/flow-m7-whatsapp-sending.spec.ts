@@ -2,15 +2,13 @@
 // (no real WhatsApp, ADR-013 §9). A queued template message is sent by the worker and goes sent, delivered, read as signed
 // status webhooks arrive; a timeout shows unknown with both buttons, never "not sent"; an opted-out number is refused; a
 // rejected template shows WhatsApp's code. Synthetic numbers and secrets made for the run. Chromium only: it writes shared rows.
-import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test';
-import pg from 'pg';
-import { createSecrets } from '../packages/lib-platform/src/secrets.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { asSuperuser, postSigned, storeTestSecret } from './outside.ts';
 import { stateFor } from './people.ts';
 import { WHATSAPP_APP_SECRET } from './whatsapp-secret.ts';
 
@@ -18,12 +16,8 @@ test.describe.configure({ mode: 'serial', timeout: 120_000 });
 test.use({ storageState: stateFor('admin') });
 
 const R = randomUUID().slice(0, 6).toLowerCase();
-const API = `http://127.0.0.1:${process.env['E2E_API_PORT'] ?? 3101}`;
 const ORIGIN = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
-const SEED_URL = process.env['E2E_SEED_DATABASE_URL'] ?? 'postgres://radcore@127.0.0.1:5432/radcore_e2e';
 const LOG = join(tmpdir(), `radcore-fake-outside-${process.env['E2E_API_PORT'] ?? '3101'}.log`);
-const APP_SECRET = WHATSAPP_APP_SECRET;
-const localKey = (): string => /^SECRETS_LOCAL_KEY=(.+)$/m.exec(readFileSync(fileURLToPath(new URL('../.env', import.meta.url)), 'utf8'))?.[1] ?? '';
 // Four numbers that end differently, so each row on the screen is found by the last four digits it shows.
 const number = (end: string) => `+919${String(randomBytes(3).readUIntBE(0, 3) % 100_000).padStart(5, '0')}${end}`;
 const NAMES = { ok: `e2e_ok_${R}`, timeout: `e2e_timeout_${R}`, reject: `e2e_reject_${R}` };
@@ -31,32 +25,9 @@ const TEMPLATE: Record<string, string> = {};
 let seeded: APIRequestContext;
 let adminContext: BrowserContext;
 
-async function asSuperuser<T>(work: (db: pg.Client) => Promise<T>): Promise<T> {
-  const db = new pg.Client({ connectionString: SEED_URL });
-  await db.connect();
-  try {
-    await db.query('begin');
-    await db.query("select set_config('app.principal', 'system:e2e-seed', true)");
-    const result = await work(db);
-    await db.query('commit');
-    return result;
-  } finally {
-    await db.end();
-  }
-}
-const secret = async (name: string, value: string) => {
-  const secrets = createSecrets({ kmsKeyId: null, localKey: localKey() });
-  const ciphertext = await secrets.encrypt(value, { table: 'integration_secrets', column: 'ciphertext', rowId: name });
-  await asSuperuser((db) => db.query(`insert into radcore.integration_secrets (name, ciphertext, key_id) values ($1, $2, $3)
-    on conflict (name) do update set ciphertext = excluded.ciphertext, key_id = excluded.key_id`, [name, ciphertext, secrets.keyId]));
-};
 /** A signed webhook, as WhatsApp sends one. */
-const hook = (value: object) => {
-  const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: randomUUID(), changes: [{ field: 'messages',
-    value: { messaging_product: 'whatsapp', metadata: { display_phone_number: '15550783881', phone_number_id: '106540352242922' }, ...value } }] }] });
-  return fetch(`${API}/hooks/whatsapp`, { method: 'POST', body,
-    headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${createHmac('sha256', APP_SECRET).update(body).digest('hex')}` } });
-};
+const hook = (value: object) => postSigned('/hooks/whatsapp', JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: randomUUID(), changes: [{ field: 'messages',
+  value: { messaging_product: 'whatsapp', metadata: { display_phone_number: '15550783881', phone_number_id: '106540352242922' }, ...value } }] }] }), WHATSAPP_APP_SECRET);
 const messageOf = (phone: string) => asSuperuser(async (db) => (await db.query<{ id: string; status: string; provider_id: string | null; error_code: string | null }>(
   'select id, status, provider_id, error_code from radcore.outbound_messages where phone = $1 order by created_at desc limit 1', [phone])).rows[0] ?? null);
 async function queue(template: string, phone: string) {
@@ -70,8 +41,8 @@ const calls = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').split('\n').fil
 test.beforeAll(async ({ browser, baseURL }) => {
   adminContext = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
   seeded = adminContext.request;
-  await secret('crm.whatsapp_app_secret', APP_SECRET);
-  await secret('crm.whatsapp_access_token', `e2e-token-${randomBytes(12).toString('hex')}`);
+  await storeTestSecret('crm.whatsapp_app_secret', WHATSAPP_APP_SECRET);
+  await storeTestSecret('crm.whatsapp_access_token', `e2e-token-${randomBytes(12).toString('hex')}`);
   await asSuperuser(async (db) => {
     await db.query("insert into radcore.settings (key, value) values ('crm.whatsapp_phone_number_id', to_jsonb('106540352242922'::text)) on conflict (key) do update set value = excluded.value");
     for (const [key, name] of Object.entries(NAMES)) {
