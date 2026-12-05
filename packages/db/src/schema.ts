@@ -26,6 +26,8 @@ import * as purchasingReceipts from './purchasing/tables-receipts.ts';
 import * as stock from './stock/tables.ts';
 import * as stockJobWork from './stock/tables-job-work.ts';
 import * as stockMoves from './stock/tables-moves.ts';
+import * as serviceSetup from './service/tables-setup.ts';
+import * as serviceCatalog from './service/tables-catalog.ts';
 import { applyRequestContext, type RequestContext } from './request-context.ts';
 import { bind, unbind, type RawTx, type Tx } from './tx.ts';
 
@@ -37,7 +39,7 @@ export * from './accounts/tables-filings.ts';
 export * from './crm/tables.ts';
 export * from './gst/tables.ts';
 export * from './hr/tables.ts';
-export * from './ops/tables.ts';
+export * from './ops/tables-tasks.ts';
 export * from './platform/tables.ts';
 export * from './platform/tables-sign-in.ts';
 export * from './sales/tables.ts';
@@ -57,11 +59,14 @@ export * from './purchasing/tables-receipts.ts';
 export * from './stock/tables.ts';
 export * from './stock/tables-job-work.ts';
 export * from './stock/tables-moves.ts';
+export * from './service/tables-setup.ts';
+export * from './service/tables-catalog.ts';
 
 /** Every module's tables and relations, as they land: the same files drizzle.config.ts lists. */
 export const SCHEMA: Readonly<Record<string, unknown>> = Object.freeze({ ...platform, ...platformSignIn, ...accounts, ...accountsClose, ...crm, ...gst, ...hr, ...sales,
   ...salesCredit, ...salesPrices, ...salesBookings, ...salesQuickBills, ...salesAmendments, ...stock, ...stockMoves, ...stockJobWork, ...purchasingOrders,
-  ...purchasingReceipts, ...purchasingBills, ...purchasingReturns, ...accountsExpenses, ...accountsTds, ...accountsTransfers, ...accountsBank, ...accountsFilings });
+  ...purchasingReceipts, ...purchasingBills, ...purchasingReturns, ...accountsExpenses, ...accountsTds, ...accountsTransfers, ...accountsBank, ...accountsFilings,
+  ...serviceSetup, ...serviceCatalog });
 
 /** The Drizzle client lib-platform builds on its pool. */
 export type Database = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;

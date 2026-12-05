@@ -37,5 +37,6 @@ export const tasks = {
   'tasks.err.project_taken': 'A project already has this name.',
   'tasks.err.unknown_person': 'That person can\'t take tasks.',
   'tasks.err.unknown_project': 'That project is no longer open.',
+  'tasks.err.project_closed': 'That project is closed.',
   'tasks.err.not_found': 'This task is no longer there.',
 } as const;

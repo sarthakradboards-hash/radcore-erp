@@ -26,7 +26,7 @@ export async function openProjects(ctx: Ctx): Promise<Out<typeof listProjects>> 
 /** POST /tasks/projects (tasks:allocate). ux_projects_open_name's refusal is project_taken, so nothing here races. */
 export async function newProject(ctx: Ctx, { name }: In<typeof addProject>): Promise<Out<typeof addProject>> {
   try {
-    const [row] = await opsTx(ctx).insert(projects).values({ name }).returning({ id: projects.id });
+    const [row] = await opsTx(ctx).insert(projects).values({ name, owner: principalId(ctx.principal) }).returning({ id: projects.id });
     if (row === undefined) throw new Error('the insert returned no row');
     return row;
   } catch (e) {
@@ -47,7 +47,7 @@ export async function boardColumn(ctx: Ctx, input: In<typeof listTasks>): Promis
   )).orderBy(desc(tasks.createdAt), desc(tasks.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (r) => ({ at: r.createdAt, id: r.id }));
   const who = await principalsOf(ctx, page.flatMap((r) => (r.owner === null ? [] : [r.owner])));
-  return { items: page.map(({ createdAt: _, ...r }) => ({ ...r, status: r.status as Status, owner: r.owner === null ? null : who(r.owner) })), next };
+  return { items: page.map((r) => ({ id: r.id, title: r.title, dueOn: r.dueOn, status: r.status as Status, owner: r.owner === null ? null : who(r.owner) })), next };
 }
 
 /** POST /tasks (tasks:write): in To do on an open project. A holder of tasks:allocate leaves it unallocated, for the
@@ -86,7 +86,7 @@ export async function allocate(ctx: Ctx, { id, from, to }: In<typeof allocateTas
   const [won] = await tx.update(tasks).set({ owner: `user:${to}` })
     .where(and(eq(tasks.id, id), from === null ? isNull(tasks.owner) : eq(tasks.owner, `user:${from}`))).returning({ id: tasks.id });
   if (won === undefined) {
-    await found(tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, id)), 'There is no such task');
+    await found(tx.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.id, id), listScope(ctx, 'tasks:read', tasks.owner))), 'There is no such task');
     throw new AppError('task_taken', 'Someone else allocated this task first');
   }
   return {};

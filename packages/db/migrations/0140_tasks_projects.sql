@@ -5,9 +5,11 @@ CREATE TABLE "radcore"."projects" (
 	"updated_by" text DEFAULT nullif(current_setting('app.principal', true), '') NOT NULL,
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"name" text NOT NULL,
+	"owner" text NOT NULL,
 	"closed_at" timestamp with time zone,
 	"name_key" text GENERATED ALWAYS AS (upper(btrim(name))) STORED NOT NULL,
-	CONSTRAINT "ck_projects_name" CHECK (char_length("radcore"."projects"."name") <= 120)
+	CONSTRAINT "ck_projects_name" CHECK (char_length("radcore"."projects"."name") <= 120),
+	CONSTRAINT "ck_projects_owner" CHECK ("radcore"."projects"."owner" ~ '^user:[0-9a-f-]{36}$')
 );
 --> statement-breakpoint
 CREATE TABLE "radcore"."tasks" (
@@ -36,10 +38,11 @@ CREATE UNIQUE INDEX "ux_projects_open_name" ON "radcore"."projects" USING btree 
 CREATE INDEX "ix_tasks_owner_status" ON "radcore"."tasks" USING btree ("owner","status","due_on");--> statement-breakpoint
 CREATE INDEX "ix_tasks_project_status" ON "radcore"."tasks" USING btree ("project_id","status","due_on");--> statement-breakpoint
 ALTER TABLE "radcore"."role_grants" ADD CONSTRAINT "ck_role_grants_scope" CHECK ("radcore"."role_grants"."scope" in ('all', 'own') and ("radcore"."role_grants"."permission" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate') or "radcore"."role_grants"."scope" = 'all'));--> statement-breakpoint
-ALTER TABLE "radcore"."role_templates" ADD CONSTRAINT "ck_role_templates_scope" CHECK ("radcore"."role_templates"."scope" in ('all', 'own') and ("radcore"."role_templates"."permission" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate') or "radcore"."role_templates"."scope" = 'all'));--> statement-breakpoint
+ALTER TABLE "radcore"."role_templates" ADD CONSTRAINT "ck_role_templates_scope" CHECK ("radcore"."role_templates"."scope" in ('all', 'own') and ("radcore"."role_templates"."permission" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate') or "radcore"."role_templates"."scope" = 'all'));
+--> statement-breakpoint
 -- RAD-193 (M6-O2; the architect, 5 Dec): tasks and projects, audited in full. Nothing is deleted from either (D-12): a
 -- task is moved to done, a project closed.
-SELECT radcore.audit_attach('projects', keep => array['name', 'closed_at', 'name_key']);
+SELECT radcore.audit_attach('projects', keep => array['name', 'owner', 'closed_at', 'name_key']);
 --> statement-breakpoint
 SELECT radcore.audit_attach('tasks', keep => array['title', 'owner', 'status', 'due_on', 'done_at', 'done_by', 'project_id']);
 --> statement-breakpoint

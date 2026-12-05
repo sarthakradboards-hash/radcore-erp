@@ -23,7 +23,7 @@ type Status = (typeof TASK_STATUSES)[number];
 
 const MESSAGES: Partial<Record<string, string>> = {
   task_taken: t('tasks.err.task_taken'), project_taken: t('tasks.err.project_taken'), unknown_person: t('tasks.err.unknown_person'),
-  unknown_project: t('tasks.err.unknown_project'), not_found: t('tasks.err.not_found'),
+  unknown_project: t('tasks.err.unknown_project'), project_closed: t('tasks.err.project_closed'), not_found: t('tasks.err.not_found'),
 };
 const statusName = (s: Status) => t(`tasks.status.${s}`);
 const allocateSchema = z.object({ to: z.string().min(1, t('tasks.allocate.pick')) });

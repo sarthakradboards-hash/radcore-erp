@@ -200,6 +200,8 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   // lead can be seen without editing spend. Campaigns are no one's records, so both are all-only; no second factor.
   { key: 'campaigns:read', module: 'Leads', label: 'See campaigns, ad spend and cost per lead', allOnly: true },
   { key: 'campaigns:write', module: 'Leads', label: 'Make and end campaigns, and record ad spend', allOnly: true },
+  // The workshop's setup (ADR-011 §5, RAD-190): the other jobs:* keys come with W1 (RAD-180).
+  { key: 'jobs:setup', module: 'Workshop', label: 'Set up product types, models, spare parts and checklists' },
   // Tasks (M6-O1/O2, RAD-192/193; the architect, 5 Dec): every role at `own`, its own tasks; admin, owner and operations
   // at `all`. tasks:allocate (all-only) hands any task to anyone, sees the unallocated ones and keeps the projects.
   { key: 'tasks:read', module: 'Tasks', label: 'See tasks', records: ['@radcore/db/ops#tasks'] },

@@ -15,22 +15,22 @@ export const listProjects = sessionContract('GET', '/tasks/projects', 'tasks:rea
   output: z.object({ items: z.array(z.object({ id: idString(), name: z.string() })) }),
 });
 
-/** A new project. project_taken: an open one has this name, whatever its case. */
+/** A new project, owned by whoever makes it (ADR-012 §3). project_taken: an open one has this name, whatever its case. */
 export const addProject = sessionContract('POST', '/tasks/projects', 'tasks:allocate', {
   input: z.object({ name: z.string().trim().min(1, 'Enter a name').max(120) }),
   output: z.object({ id: idString() }), errors: ['project_taken'],
 });
 
-/** A project's tasks in one column, soonest due first (no date last); only the principal's own at `own` scope. */
+/** A project's tasks in one column, newest first; only the principal's own at `own` scope. */
 export const listTasks = sessionContract('GET', '/tasks', 'tasks:read', {
   input: listInput(z.object({ project: idString(), status })),
   output: listOf(z.object({ id: idString(), title: z.string(), status, owner: principalOut.nullable(), dueOn: dateString().nullable() })),
 });
 
-/** A new task on a project, in To do. Left unallocated unless `owner` is given (that needs tasks:allocate). */
+/** A new task on a project, in To do: the maker's own, or (for a holder of tasks:allocate) unallocated, for the pool. */
 export const addTask = sessionContract('POST', '/tasks', 'tasks:write', {
-  input: z.object({ project: idString(), title: title(), dueOn: dateString().optional(), owner: idString().optional() }),
-  output: z.object({ id: idString() }), errors: ['unknown_project', 'unknown_person'],
+  input: z.object({ project: idString(), title: title(), dueOn: dateString().optional() }),
+  output: z.object({ id: idString() }), errors: ['unknown_project', 'project_closed'],
 });
 
 /** A task moved to another column. */
