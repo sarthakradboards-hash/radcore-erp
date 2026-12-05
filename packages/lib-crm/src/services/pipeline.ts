@@ -11,7 +11,7 @@ import {
 import { addDays, type In, maskOf, normaliseEmail, type Out } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, found, holdsKey, isoMoment, type JobContract, listScope, MOMENT_PAGE_KEY, notify, pageRows, peopleHolding,
-  principalId, principalsOf, roleOf, today,
+  principalId, principalsOf, refuseIfOptedOut, roleOf, today,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
@@ -66,7 +66,7 @@ async function leadFor(ctx: Ctx, id: string) {
       .where(and(eq(leads.id, id), isNull(leads.owner))).returning({ id: leads.id });
     if (taken === undefined) throw new AppError('lead_taken', 'Someone else has just taken this lead');
   }
-  const lead = await found(tx.select({ name: leads.name, owner: leads.owner, stage: leads.stage, followUpOn: leads.followUpOn,
+  const lead = await found(tx.select({ name: leads.name, phone: leads.phone, owner: leads.owner, stage: leads.stage, followUpOn: leads.followUpOn,
     planId: leads.planId, planStep: leads.planStep }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
   ctx.see('leads:write', { owner: lead.owner ?? '' });
   return lead;
@@ -139,6 +139,7 @@ export async function putOnPlan(ctx: Ctx, { id, planId }: In<typeof planLead>): 
  * placeholders are filled for the lead (M3-06, reply-rules.ts). */
 export async function quickReplyText(ctx: Ctx, { id, replyId }: In<typeof quickReply>): Promise<Out<typeof quickReply>> {
   const lead = await leadFor(ctx, id);
+  await refuseIfOptedOut(ctx, lead.phone);
   const tx = crmTx(ctx);
   const [reply] = await tx.select({ title: quickReplies.title, body: quickReplies.body }).from(quickReplies)
     .where(and(eq(quickReplies.id, replyId), eq(quickReplies.active, true)));

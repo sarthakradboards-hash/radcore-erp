@@ -12,7 +12,7 @@
 // a form or a platform never does (the architect on RAD-109).
 import { campaigns, crmTx, leadActivities, leadEnquiries, leadSetAsides, leadSources, leads } from '@radcore/db/crm';
 import { type In, indiaDate, maskOf, normaliseEmail, normalisePhone, type Out } from '@radcore/lib-common';
-import { AppError, type Ctx, defineNotification, found, notify, principalId, principalsOf } from '@radcore/lib-platform';
+import { AppError, type Ctx, defineNotification, found, notify, optedOutAt, principalId, principalsOf } from '@radcore/lib-platform';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { getLead, LEAD_SOURCES, LEAD_STAGES } from '../contract.ts';
 
@@ -134,7 +134,7 @@ export async function leadById(ctx: Ctx, { id }: In<typeof getLead>): Promise<Ou
     .orderBy(desc(leadActivities.createdAt), desc(leadActivities.id));
   // The owner as a person, by name, read with the activities' authors (RAD-109).
   const who = await principalsOf(ctx, [...done.map((a) => a.by), ...(lead.owner === null ? [] : [lead.owner])]);
-  return { ...lead, owner: lead.owner === null ? null : who(lead.owner), stage: lead.stage as Stage, enquiries: enquiries.map((e) => ({ source: e.source as Capture['source'], message: e.message,
+  return { ...lead, optedOutAt: await optedOutAt(ctx, lead.phone), owner: lead.owner === null ? null : who(lead.owner), stage: lead.stage as Stage, enquiries: enquiries.map((e) => ({ source: e.source as Capture['source'], message: e.message,
     receivedAt: e.receivedAt.toISOString() })),
     activities: done.map((a) => ({ kind: a.kind as 'follow_up' | 'quick_reply' | 'stage', stage: a.stage as Stage | null, note: a.note,
       at: a.at.toISOString(), by: who(a.by) })) };

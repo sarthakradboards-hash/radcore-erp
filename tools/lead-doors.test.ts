@@ -7,7 +7,7 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  formEnquiry, googleLead, metaLead, takeFormEnquiry, turnstileBefore, whatsappMessage,
+  formEnquiry, googleLead, leadById, metaLead, quickReplyText, takeFormEnquiry, turnstileBefore, whatsappMessage,
 } from '@radcore/lib-crm';
 import {
   createSecrets, loadConfig, storedSecret, storeSecret, type Ctx, type Outbound, type Principal, type RequestGuards, type WebhookDelivery,
@@ -154,6 +154,31 @@ describe.skipIf(!url || !superUrl)('lead doors', { timeout: 30_000 }, () => {
       [{ owner: null, name: 'Ravi Kumar', email: null, source: 'whatsapp', message: 'Is the blue scooter in stock? <b>Call me</b>' }],
       [{ owner: null, name: 'Meera', email: null, source: 'whatsapp', message: null }],
     ]);
+  });
+
+  it('records STOP and START by number: no lead from a stranger, a known lead unmoved, sends refused until START (RC-068)', async () => {
+    const message = (from: string, body: string) => JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{
+      field: 'messages', value: { messaging_product: 'whatsapp', messages: [{ from, id: `wamid.${randomUUID()}`, timestamp: '1767436800', type: 'text',
+        text: { body } }] } }] }] });
+    const say = async (from: string, body: string) => as(DOOR, async (ctx) => whatsappMessage(ctx, await stored('POST /hooks/whatsapp', message(`91${from}`, body))));
+    const stranger = mobile();
+    await say(stranger, ' Stop. ');
+    expect(await leadOf(`+91${stranger}`)).toEqual([]);
+    // A known lead: STOP leaves it as it was, and its quick reply is refused until its own START.
+    const known = mobile();
+    await say(known, 'Hello, is the scooter in stock?');
+    const [lead] = await sql<{ id: string; stage: string; follow_up_on: string | null }>(
+      'select id, stage, follow_up_on::text from radcore.leads where phone = $1', [`+91${known}`]);
+    await say(known, 'बंद');
+    expect(await sql('select stage, follow_up_on::text from radcore.leads where id = $1', [lead?.id])).toEqual([
+      { stage: lead?.stage, follow_up_on: lead?.follow_up_on }]);
+    const seen = (await as(DOOR, (ctx) => leadById(ctx, { id: lead?.id ?? '' }))).optedOutAt;
+    expect(seen).not.toBeNull();
+    const reply = () => as(DOOR, (ctx) => quickReplyText(ctx, { id: lead?.id ?? '', replyId: randomUUID() })).then(() => 'sent', (e: { code?: string }) => e.code);
+    expect(await reply()).toBe('opted_out');
+    await say(known, 'START');
+    expect((await as(DOOR, (ctx) => leadById(ctx, { id: lead?.id ?? '' }))).optedOutAt).toBeNull();
+    expect(await reply()).toBe('unknown_reply');
   });
 
   it('keeps a Meta lead waiting, once, until there’s a fetch; with one, captures it', async () => {

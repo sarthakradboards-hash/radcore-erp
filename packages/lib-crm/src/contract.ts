@@ -42,6 +42,8 @@ export const getLead = sessionContract('GET', '/leads/:id', 'leads:read', {
     owner: principalOut.nullable(), followUpOn: dateString().nullable(), notes: z.string().nullable(), stage,
     lostReasonId: idString().nullable(), value: moneyString().nullable(), score: score.nullable(), planId: idString().nullable(),
     planStep: z.number().int().nullable(),
+    // When the customer opted out of WhatsApp (RAD-198), if they have; a quick reply is then refused.
+    optedOutAt: momentString().nullable(),
     enquiries: z.array(z.object({ source: z.enum(LEAD_SOURCES), message: z.string().nullable(), receivedAt: momentString() })),
     activities: z.array(z.object({ kind: z.enum(['follow_up', 'quick_reply', 'stage']), stage: stage.nullable(),
       note: z.string().nullable(), at: momentString(), by: principalOut })),
@@ -137,7 +139,7 @@ export const planLead = sessionContract('POST', '/leads/:id/plan', 'leads:write'
  * timeline, and a new lead becomes contacted. */
 export const quickReply = sessionContract('POST', '/leads/:id/quick-reply', 'leads:write', {
   input: z.object({ id: idString(), replyId: idString() }),
-  output: z.object({ text: z.string() }), errors: ['unknown_reply', 'lead_taken'],
+  output: z.object({ text: z.string() }), errors: ['unknown_reply', 'lead_taken', 'opted_out'],
 });
 
 /** Who a lead may be handed to, by name, for the owner picker (RAD-109, ui's RAD-122): the active people whose role sees

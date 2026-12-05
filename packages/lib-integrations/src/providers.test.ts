@@ -8,7 +8,7 @@ import { googleKeyed, googleLeadCheck, parseGoogleLead } from './google.ts';
 import { hubAsks, hubChallenge, hubSignature, hubSigned, sameSecret } from './hub.ts';
 import { leadgenNotices, parseMetaLead } from './meta.ts';
 import { TURNSTILE_ORIGIN, TURNSTILE_TEST_SECRETS, turnstilePasses, turnstileSecretFor } from './turnstile.ts';
-import { whatsappMessages } from './whatsapp.ts';
+import { optKeyword, whatsappMessages } from './whatsapp.ts';
 
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8');
 const headers = (h: Record<string, string>) => (name: string) => h[name.toLowerCase()];
@@ -124,5 +124,13 @@ describe('Turnstile', () => {
     expect(await turnstilePasses(answering(200, '{"success":false,"error-codes":["timeout-or-duplicate"]}').outbound, 's', 't')).toBe(false);
     expect(await turnstilePasses(answering(500, '{"success":true}').outbound, 's', 't')).toBe(false);
     expect(await turnstilePasses(answering(200, '<html>').outbound, 's', 't')).toBe(false);
+  });
+});
+
+describe('optKeyword (RC-068)', () => {
+  it('reads a message that is only a stop or start word, in English or Hindi, and nothing longer', () => {
+    expect(['STOP', ' stop. ', 'Unsubscribe', 'बंद', 'रुकें'].map(optKeyword)).toEqual(Array(5).fill('stop'));
+    expect(['Start', 'शुरू', 'opt-in'].map(optKeyword)).toEqual(Array(3).fill('start'));
+    expect([undefined, 'please do not stop', 'Is the scooter in stock?', ''].map(optKeyword)).toEqual(Array(4).fill(undefined));
   });
 });
