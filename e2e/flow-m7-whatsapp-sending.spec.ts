@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, BrowserContext, Page } from '@playwright/test';
 import pg from 'pg';
 import { createSecrets } from '../packages/lib-platform/src/secrets.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
@@ -28,6 +28,7 @@ const number = (end: string) => `+919${String(randomBytes(3).readUIntBE(0, 3) % 
 const NAMES = { ok: `e2e_ok_${R}`, timeout: `e2e_timeout_${R}`, reject: `e2e_reject_${R}` };
 const TEMPLATE: Record<string, string> = {};
 let seeded: APIRequestContext;
+let adminContext: BrowserContext;
 
 async function asSuperuser<T>(work: (db: pg.Client) => Promise<T>): Promise<T> {
   const db = new pg.Client({ connectionString: SEED_URL });
@@ -66,7 +67,8 @@ const calls = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').split('\n').fil
   .map((l) => JSON.parse(l) as { url: string; body: string | null }).filter((c) => c.url.includes('graph.facebook.com') && c.url.endsWith('/messages'));
 
 test.beforeAll(async ({ browser, baseURL }) => {
-  seeded = (await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! })).request;
+  adminContext = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  seeded = adminContext.request;
   await secret('crm.whatsapp_app_secret', APP_SECRET);
   await secret('crm.whatsapp_access_token', `e2e-token-${randomBytes(12).toString('hex')}`);
   await asSuperuser(async (db) => {
@@ -76,6 +78,8 @@ test.beforeAll(async ({ browser, baseURL }) => {
     }
   });
 });
+
+test.afterAll(async () => { await adminContext?.close(); });
 
 test('a message goes sent, delivered and read as WhatsApp says, and the screen follows', async ({ page }) => {
   const phone = number('1111');
