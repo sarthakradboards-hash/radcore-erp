@@ -1,6 +1,6 @@
 // Getting around (RAD-208): the search box, the breadcrumb, Home's numbers and a table's filter. Every key starts with "find.".
 export const find = {
-  'find.open': 'Search',
+  'find.open': 'Find',
   'find.title': 'Search',
   'find.label': 'Find a party, invoice, quote, job or item',
   'find.hint': 'Type a name or a number. Ctrl+K opens this from any page.',
