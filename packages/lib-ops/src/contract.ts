@@ -21,6 +21,18 @@ export const addProject = sessionContract('POST', '/tasks/projects', 'tasks:allo
   output: z.object({ id: idString() }), errors: ['project_taken'],
 });
 
+/** A project closed: it takes no new tasks, its name is free again, its tasks stay. Closing a closed one changes nothing. */
+export const closeProject = sessionContract('POST', '/tasks/projects/:id/close', 'tasks:allocate', {
+  input: z.object({ id: idString() }),
+  output: z.object({}),
+});
+
+/** A project handed to another person: only tasks:allocate does it, and being its owner grants nothing (ADR-012 §3). */
+export const setProjectOwner = sessionContract('POST', '/tasks/projects/:id/owner', 'tasks:allocate', {
+  input: z.object({ id: idString(), owner: idString() }),
+  output: z.object({}), errors: ['unknown_person'],
+});
+
 /** A project's tasks in one column, newest first; only the principal's own at `own` scope. */
 export const listTasks = sessionContract('GET', '/tasks', 'tasks:read', {
   input: listInput(z.object({ project: idString(), status })),

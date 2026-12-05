@@ -2,7 +2,7 @@
 // tasks; with tasks:allocate also the unallocated ones. Two people allocating one task at once: the second is told
 // task_taken. Done stamps who and when, and moving out clears it. Each test makes its own project and people.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { allocate, boardColumn, moveOnBoard, newProject, newTask, openProjects, taskPeople } from '@radcore/lib-ops';
+import { allocate, boardColumn, endProject, handProject, moveOnBoard, newProject, newTask, openProjects, taskPeople } from '@radcore/lib-ops';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
@@ -69,6 +69,21 @@ describe.skipIf(!url || !superUrl)('task board', { timeout: 30_000 }, () => {
     await as(boss, (ctx) => newProject(ctx, { name })); // a closed project frees its name
     await expect(as(boss, (ctx) => newTask(ctx, { project: id, title: 'Too late' }))).rejects.toMatchObject({ code: 'project_closed' });
     await expect(as(boss, (ctx) => newTask(ctx, { project: randomUUID(), title: 'Nowhere' }))).rejects.toMatchObject({ code: 'unknown_project' });
+  });
+
+  it('closes a project, which frees its name and refuses new tasks; hands it on only to someone who may see tasks', async () => {
+    const { boss, project } = await setup();
+    const [row] = await owner<{ name: string; owner: string }>('select name, owner from radcore.projects where id = $1', [project]);
+    const asha = await person();
+    await as(boss, (ctx) => handProject(ctx, { id: project, owner: asha }));
+    expect((await owner<{ owner: string }>('select owner from radcore.projects where id = $1', [project]))[0]?.owner).toBe(`user:${asha}`);
+    await expect(as(boss, (ctx) => handProject(ctx, { id: project, owner: randomUUID() }))).rejects.toMatchObject({ code: 'unknown_person' });
+    await expect(as(boss, (ctx) => handProject(ctx, { id: randomUUID(), owner: asha }))).rejects.toMatchObject({ code: 'not_found' });
+    await as(boss, (ctx) => endProject(ctx, { id: project }));
+    await as(boss, (ctx) => endProject(ctx, { id: project })); // closing again changes nothing
+    await expect(as(boss, (ctx) => newTask(ctx, { project, title: 'Late' }))).rejects.toMatchObject({ code: 'project_closed' });
+    await as(boss, (ctx) => newProject(ctx, { name: row?.name ?? '' }));
+    await expect(as(boss, (ctx) => endProject(ctx, { id: randomUUID() }))).rejects.toMatchObject({ code: 'not_found' });
   });
 
   it('shows a worker only their own tasks, and the pool only to a holder of tasks:allocate', async () => {

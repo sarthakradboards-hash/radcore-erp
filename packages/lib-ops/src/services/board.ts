@@ -9,7 +9,7 @@ import {
   AppError, type Ctx, cursorOf, found, listScope, MOMENT_PAGE_KEY, pageRows, peopleHolding, principalId, principalsOf,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq, isNull, or, type SQL } from 'drizzle-orm';
-import type { addProject, addTask, allocateTask, listProjects, listTaskPeople, listTasks, moveTask, TASK_STATUSES } from '../contract.ts';
+import type { addProject, closeProject, setProjectOwner, addTask, allocateTask, listProjects, listTaskPeople, listTasks, moveTask, TASK_STATUSES } from '../contract.ts';
 
 type Status = (typeof TASK_STATUSES)[number];
 
@@ -34,6 +34,23 @@ export async function newProject(ctx: Ctx, { name }: In<typeof addProject>): Pro
     throw new AppError('project_taken', 'An open project already has this name',
       [{ path: ['name'], code: 'taken', message: 'Choose another name' }]);
   }
+}
+
+/** POST /tasks/projects/:id/close (tasks:allocate). */
+export async function endProject(ctx: Ctx, { id }: In<typeof closeProject>): Promise<Out<typeof closeProject>> {
+  const tx = opsTx(ctx);
+  await found(tx.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).for('update'), 'There is no such project');
+  await tx.update(projects).set({ closedAt: new Date().toISOString() }).where(and(eq(projects.id, id), isNull(projects.closedAt)));
+  return {};
+}
+
+/** POST /tasks/projects/:id/owner (tasks:allocate): to an active person who may see tasks. */
+export async function handProject(ctx: Ctx, { id, owner }: In<typeof setProjectOwner>): Promise<Out<typeof setProjectOwner>> {
+  if (!(await peopleHolding(ctx, 'tasks:read')).some((p) => p.id === owner)) {
+    throw new AppError('unknown_person', 'This person cannot take projects', [{ path: ['owner'], code: 'unknown', message: 'Choose someone else' }]);
+  }
+  await found(opsTx(ctx).update(projects).set({ owner: `user:${owner}` }).where(eq(projects.id, id)).returning({ id: projects.id }), 'There is no such project');
+  return {};
 }
 
 /** GET /tasks (tasks:read): one column of a project's board, newest first, a page at a time. */
