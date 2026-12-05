@@ -13,6 +13,7 @@ const PAYLOAD = z.object({
           from: z.string(), id: z.string(), timestamp: z.string(), type: z.string(),
           text: z.object({ body: z.string() }).optional(),
         })).optional(),
+        statuses: z.array(z.object({ id: z.string(), status: z.string(), errors: z.array(z.object({ code: z.number() })).optional() })).optional(),
       }).loose(),
     })),
   })).max(100),
@@ -43,3 +44,45 @@ export function optKeyword(text: string | undefined): 'stop' | 'start' | undefin
   const word = (text ?? '').toLowerCase().replace(/[\s\p{P}]/gu, '');
   return STOP.includes(word) ? 'stop' : START.includes(word) ? 'start' : undefined;
 }
+
+export type WhatsappStatus = { id: string; status: 'sent' | 'delivered' | 'read' | 'failed'; code: string | null };
+
+/** The status updates a delivery holds, for messages we sent (the id the send returned); other statuses are dropped. */
+export function whatsappStatuses(payload: string): WhatsappStatus[] {
+  const p = PAYLOAD.parse(JSON.parse(payload));
+  if (p.object !== 'whatsapp_business_account') return [];
+  return p.entry.flatMap((e) => e.changes).filter((c) => c.field === 'messages').flatMap((c) => c.value.statuses ?? []).flatMap((s) =>
+    s.status === 'sent' || s.status === 'delivered' || s.status === 'read' || s.status === 'failed'
+      ? [{ id: s.id, status: s.status, code: s.errors?.[0] === undefined ? null : String(s.errors[0].code) }] : []);
+}
+
+export const WHATSAPP_ORIGIN = 'https://graph.facebook.com';
+const GRAPH = `${WHATSAPP_ORIGIN}/v21.0`;
+
+/** The Cloud API call that sends one template message: the number it sends from, the number it goes to (E.164) and the
+ * template's body parameters, in order. The token goes in Authorization, never here. */
+export const templateRequest = (phoneNumberId: string, to: string, name: string, language: string, params: readonly string[]) => ({
+  url: `${GRAPH}/${encodeURIComponent(phoneNumberId)}/messages`,
+  body: JSON.stringify({ messaging_product: 'whatsapp', to: to.replace(/\D/g, ''), type: 'template', template: { name, language: { code: language },
+    ...(params.length === 0 ? {} : { components: [{ type: 'body', parameters: params.map((text) => ({ type: 'text', text })) }] }) } }),
+});
+
+/** What a send's answer means (RC-184): an id is sent; a clear refusal (4xx) is failed with WhatsApp's code; anything else,
+ * a 5xx or a body with no id, is unknown, since the message may have gone. */
+export function sendAnswer(status: number, body: string): { kind: 'sent'; id: string } | { kind: 'failed'; code: string } | { kind: 'unknown' } {
+  const json = (() => { try { return z.looseObject({ messages: z.array(z.object({ id: z.string() })).optional(),
+    error: z.looseObject({ code: z.number().optional() }).optional() }).parse(JSON.parse(body)); } catch { return null; } })();
+  const id = json?.messages?.[0]?.id;
+  if (status >= 200 && status < 300) return id === undefined ? { kind: 'unknown' } : { kind: 'sent', id };
+  if (status >= 400 && status < 500) return { kind: 'failed', code: String(json?.error?.code ?? status) };
+  return { kind: 'unknown' };
+}
+
+/** The templates and approval states a template-list answer holds, for the sync. */
+export function templateStates(body: string): { name: string; language: string; approval: 'pending' | 'approved' | 'rejected' }[] {
+  const list = z.object({ data: z.array(z.object({ name: z.string(), language: z.string(), status: z.string() })) }).parse(JSON.parse(body));
+  return list.data.map((t) => ({ name: t.name, language: t.language,
+    approval: t.status === 'APPROVED' ? 'approved' : t.status === 'REJECTED' || t.status === 'DISABLED' ? 'rejected' : 'pending' }));
+}
+
+export const templatesRequest = (businessAccountId: string) => `${GRAPH}/${encodeURIComponent(businessAccountId)}/message_templates?fields=name,language,status&limit=200`;
