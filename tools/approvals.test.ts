@@ -273,6 +273,22 @@ describe.skipIf(!url)('maker-checker', () => {
     });
   });
 
+  it("counts what the queue lists, in the reader's scope (Home, RAD-194)", async () => {
+    await requested('900.00');
+    const ownOnly: Principal = { kind: 'user', userId: people.second, permissions: [PERM, READ], ownScope: [READ] };
+    for (const who of [person(people.approver), ownOnly]) {
+      await serve(who, async (call) => {
+        const list = await (await call('GET', `/approvals/${KIND}?input=${encodeURIComponent(JSON.stringify({ filter: {}, limit: 100 }))}`)).json() as
+          { items: unknown[] };
+        expect(await (await call('GET', `/approval-counts/${KIND}?input=%7B%7D`)).json()).toEqual({ pending: list.items.length });
+      });
+    }
+    // Without the queue's key, a count is refused as the list is.
+    await serve(person(people.approver, ['orders:read']), async (call) => {
+      expect(await codeOf(await call('GET', `/approval-counts/${KIND}?input=%7B%7D`))).toEqual([403, 'forbidden']);
+    });
+  });
+
   it('lets only a person holding the permission decide: not a system principal, not someone without it', async () => {
     const { id, versionHash } = await requested();
     await serve({ kind: 'system', name: 'nightly', permissions: [PERM] }, async (call) => {

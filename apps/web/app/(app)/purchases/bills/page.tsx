@@ -1,11 +1,12 @@
 'use client';
 // Purchase bills (RAD-143 on RAD-138's contracts): newest first, a page at a time, filtered by status. A bill is the supplier's own
 // invoice as entered here: its number and date are the supplier's, ours comes when it posts.
-import { formatDate, formatMoney } from '@radcore/lib-common';
+import { formatDate, formatMoney, PURCHASE_BILL_STATUSES } from '@radcore/lib-common';
 import { listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
+import { useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -24,7 +25,7 @@ const columns: Column<Row>[] = [
 ];
 
 export default function PurchaseBillsPage() {
-  const [show, setShow] = useState<Show>('all');
+  const [show, setShow] = useState<Show>(useShowFromUrl(PURCHASE_BILL_STATUSES));
   const list = useApiList(listPurchaseBills, { filter: show === 'all' ? {} : { status: show } });
   return (
     <DocList title={t('purchases.bills.title')} intro={t('purchases.bills.intro')} label={t('purchases.col.status')}

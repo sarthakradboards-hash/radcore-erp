@@ -82,19 +82,30 @@ export async function withdrawPending<V extends ApprovalVersion>(ctx: Ctx, spec:
 type Status = 'pending' | 'approved' | 'rejected' | 'superseded';
 
 /** The oldest pending requests of a kind whose records are within the principal's scope (version() isn't null). */
+async function pendingInScope<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, limit?: number) {
+  const q = platformTx(ctx).select({ id: approvals.id, recordId: approvals.recordId,
+    requestedBy: approvals.requestedBy, requestedAt: approvals.createdAt })
+    .from(approvals).where(and(eq(approvals.kind, spec.kind), isNull(approvals.decidedAt)))
+    .orderBy(asc(approvals.createdAt), asc(approvals.id));
+  const rows = await (limit === undefined ? q : q.limit(limit));
+  const inScope: typeof rows = [];
+  for (const r of rows) if (await spec.version(ctx, r.recordId, { forUpdate: false }) !== null) inScope.push(r);
+  return inScope;
+}
+
+/** The oldest `limit` pending requests in the principal's scope. */
 export async function listPendingApprovals<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, { limit }: { limit: number }) {
   // shortcut: the oldest `limit` pending requests and no next page. An approval queue is short; a cursor joins when one
   // outgrows a page (created_at's microseconds need the lists helpers' text key).
-  const rows = await platformTx(ctx).select({ id: approvals.id, recordId: approvals.recordId,
-    requestedBy: approvals.requestedBy, requestedAt: approvals.createdAt })
-    .from(approvals).where(and(eq(approvals.kind, spec.kind), isNull(approvals.decidedAt)))
-    .orderBy(asc(approvals.createdAt), asc(approvals.id)).limit(limit);
-  const inScope: typeof rows = [];
-  for (const r of rows) if (await spec.version(ctx, r.recordId, { forUpdate: false }) !== null) inScope.push(r);
+  const inScope = await pendingInScope(ctx, spec, limit);
   const principal = await principalsOf(ctx, inScope.map((r) => r.requestedBy));
   return { items: inScope.map((r) => ({ ...r, requestedBy: principal(r.requestedBy), requestedAt: r.requestedAt.toISOString() })),
     next: null };
 }
+
+/** How many requests the queue holds in the principal's scope: listPending's rows, all of them (RAD-194). */
+const countPendingApprovals = async <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>) =>
+  ({ pending: (await pendingInScope(ctx, spec)).length });
 
 async function recordsWhere(ctx: Ctx, kind: string, which: SQL, recordIds: readonly string[]): Promise<ReadonlySet<string>> {
   if (recordIds.length === 0) return new Set();
@@ -218,12 +229,13 @@ async function makersSinceApproval<V extends ApprovalVersion>(ctx: Ctx, spec: Ap
 type ApprovalContracts = ReturnType<typeof approvalContracts>;
 const KIND_PATH = /^\/approvals\/([a-z][a-z0-9-]*)$/;
 
-/** One kind's three routes (ADR-001 §8b); a route file spreads `...defineApproval(contracts, spec)`. */
+/** One kind's four routes (ADR-001 §8b); a route file spreads `...defineApproval(contracts, spec)`. */
 export function defineApproval<V extends ApprovalVersion>(contracts: ApprovalContracts, spec: ApprovalSpec<V>): readonly Route[] {
   const kind = KIND_PATH.exec(contracts.listPending.path)?.[1];
   if (kind !== spec.kind) throw new TypeError(`approval ${spec.kind}: its contracts are for ${String(kind)}`);
   return Object.freeze([
     defineRoute(contracts.listPending, (ctx, input) => listPendingApprovals(ctx, spec, input)),
+    defineRoute(contracts.countPending, (ctx) => countPendingApprovals(ctx, spec)),
     defineRoute(contracts.getApproval, (ctx, { id }) => showApproval(ctx, spec, id)),
     // The contract refuses an approval without the version seen, and a rejection without a reason.
     defineRoute(contracts.decide, (ctx, { id, decision, versionHash: seen, reason }) => decideApproval(ctx, spec, id,

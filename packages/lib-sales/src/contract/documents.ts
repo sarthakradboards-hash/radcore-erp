@@ -110,6 +110,10 @@ export const countOrders = sessionContract('GET', '/sales/order-counts', 'sales:
   input: z.object({ partyId: idString().optional() }),
   output: z.object({ byStatus: z.record(z.enum(SALES_ORDER_STATUSES), z.number().int().nonnegative()) }),
 });
+/** Drafts waiting to be posted, within the principal's scope as the lists are (Home's waiting counts, RAD-194). */
+export const countSalesDrafts = sessionContract('GET', '/sales/draft-counts', 'sales:read', {
+  input: z.object({}), output: z.object({ invoices: z.number().int().nonnegative(), deliveries: z.number().int().nonnegative() }),
+});
 /** One order with its lines. */
 export const getOrder = sessionContract('GET', '/sales/orders/:id', 'sales:read', {
   input: z.object({ id: idString() }), output: order,
