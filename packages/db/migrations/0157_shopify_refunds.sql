@@ -25,5 +25,5 @@ CREATE TABLE "radcore"."channel_order_refunds" (
 ALTER TABLE "radcore"."channel_order_refunds" ADD CONSTRAINT "channel_order_refunds_credit_note_id_credit_notes_id_fk" FOREIGN KEY ("credit_note_id") REFERENCES "radcore"."credit_notes"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_channel_order_refunds_external" ON "radcore"."channel_order_refunds" USING btree ("channel","external_id");--> statement-breakpoint
 CREATE INDEX "ix_channel_order_refunds_order" ON "radcore"."channel_order_refunds" USING btree ("channel","order_external_id");--> statement-breakpoint
-SELECT radcore.audit_attach('channel_order_refunds', keep => array['channel', 'order_external_id', 'external_id', 'amount', 'status', 'credit_note_id', 'hold_reasons', 'decision_reason']);--> statement-breakpoint
-REVOKE TRUNCATE ON radcore.channel_order_refunds FROM radcore_app;
+CREATE UNIQUE INDEX "ux_channel_order_refunds_external" ON "radcore"."channel_order_refunds" USING btree ("channel","external_id");--> statement-breakpoint
+CREATE INDEX "ix_channel_order_refunds_order" ON "radcore"."channel_order_refunds" USING btree ("channel","order_external_id");--> statement-breakpoint
