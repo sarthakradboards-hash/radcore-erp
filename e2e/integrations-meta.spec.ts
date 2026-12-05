@@ -59,6 +59,8 @@ test.describe('a refused check', () => {
     await page.route('**/api/integrations/meta/check', (route) => route.fulfill({ status: 403, contentType: 'application/json',
       body: JSON.stringify({ code: 'forbidden', message: 'You may not check the connection.', issues: [], requestId: 'e2e' }) }));
     await page.goto('/admin/integrations');
+    // Clicking before React hydrates the button is lost.
+    await page.waitForFunction(() => Object.keys(document.querySelector('main button') ?? {}).some((k) => k.startsWith('__reactFiber')));
     await page.getByRole('button', { name: 'Check connection' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'You may not check the connection.' })).toBeVisible();
   });
