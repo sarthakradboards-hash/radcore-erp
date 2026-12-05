@@ -158,7 +158,7 @@ export const service = {
   'blocked.part': '{name} × {n}{late}',
   'steps.reason': 'Reason',
   'steps.err.was_repaired': 'This job was repaired: it is handed back with its bill.',
-  'steps.err.parts_fitted': 'A part is fitted to this job, so it can’t be cancelled.',
+  'steps.err.parts_fitted': 'A part is fitted to this job, so it can’t be cancelled. Finish the repair and bill it instead.',
   'steps.done': 'Repair done',
   'steps.done.done': 'Repair done: ready for pickup.',
   'steps.back': 'Not ready: back to repair',

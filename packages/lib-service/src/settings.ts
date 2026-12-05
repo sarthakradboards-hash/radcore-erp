@@ -1,6 +1,6 @@
 // The workshop's settings (ADR-011 §7, §8, §11; W11, RAD-190): the texts printed on its documents, and the days its
 // deadlines allow (the clock that reads them is W7's).
-import { defineSetting, linkMaxDays, type SettingDef } from '@radcore/lib-platform';
+import { AppError, defineSetting, linkMaxDays, type SettingDef } from '@radcore/lib-platform';
 import { isServiceBay } from '@radcore/lib-stock';
 import { z } from 'zod';
 
@@ -32,7 +32,7 @@ const place = (key: string, label: string, description: string) =>
 export const PARTS_PLACE = place('service.parts_place', 'The parts store', 'The place spare parts are issued from when fitted to a job, as a place id.');
 export const BAY = defineSetting('service.bay', z.string().regex(PLACE, 'A place id'), '', {
   label: 'The service bay', description: 'The place a fitted part waits in until it is billed, as a place id. It must be of kind Service bay.', input: { kind: 'text' },
-  check: async (ctx, id) => (id === '' || await isServiceBay(ctx, id).catch(() => false) ? null : 'Choose a place of kind Service bay'),
+  check: async (ctx, id) => (id === '' || await isServiceBay(ctx, id).catch((e: unknown) => { if (e instanceof AppError) return false; throw e; }) ? null : 'Choose a place of kind Service bay'),
 });
 
 export const COUNTER_FORM_HOURS = defineSetting('service.counter_form_hours', z.number().int().min(1).max(24), 24,
