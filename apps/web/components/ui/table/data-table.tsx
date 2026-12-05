@@ -10,6 +10,7 @@ import './table.css';
 import { t } from '../../../lib/i18n/index.ts';
 
 const features = tableFeatures({ rowSortingFeature });
+const SKELETON_ROWS = 5;
 
 /** The colour a status word wears (RAD-207): draft grey, sent blue, accepted green, declined red, expired amber. The word
  * stays in the badge, so colour is never the only signal. A status not named here is grey. */
@@ -130,15 +131,22 @@ export function DataTable<T extends RowData, K extends string = string>(
                 ))}
               </tr>
             ))}
-            {list.items.length === 0 && list.error === null ? (
+            {/* Grey rows hold the table's shape while the first page loads (RAD-208); the words are for speech. */}
+            {list.items.length === 0 && list.error === null && list.isPending
+              ? Array.from({ length: SKELETON_ROWS }, (_, i) => (
+                <tr key={i} className="kit-skeleton-row" aria-hidden={i > 0 ? 'true' : undefined}>
+                  {columns.map((c, j) => (
+                    <td key={c.id}>{i === 0 && j === 0 ? <span className="visually-hidden">{t('loading')}</span> : null}<span className="kit-skeleton" /></td>
+                  ))}
+                </tr>))
+              : null}
+            {list.items.length === 0 && list.error === null && !list.isPending ? (
               <tr><td colSpan={columns.length}>
-                {list.isPending ? t('loading') : (
-                  <div className="kit-empty">
-                    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="32" height="32"><path d="M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10" /></svg>
-                    <p>{empty}</p>
-                    {action}
-                  </div>
-                )}
+                <div className="kit-empty">
+                  <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="32" height="32"><path d="M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10" /></svg>
+                  <p>{empty}</p>
+                  {action}
+                </div>
               </td></tr>
             ) : null}
           </tbody>
