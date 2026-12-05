@@ -995,6 +995,13 @@
       "when": 1796431355116,
       "tag": "0142_push_subscriptions_read",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1796435190117,
+      "tag": "0143_technicians",
+      "breakpoints": true
     }
   ]
 }

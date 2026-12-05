@@ -1,7 +1,7 @@
 // lib-service's job cards (ADR-011 §2 to §4, §11; W1 RAD-180): the job, its history, its photos and its signatures.
 // SQL zone (ADR-002 §3): `sql` only as a CHECK's argument.
 import { sql } from 'drizzle-orm';
-import { check, date, index, primaryKey, smallint, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { parties } from '../accounts/tables.ts';
 import { boundedText, id, radcoreTable } from '../columns.ts';
 import { files } from '../platform/tables.ts';
@@ -34,6 +34,8 @@ export const jobs = radcoreTable('jobs', {
   warrantyReason: boundedText({ max: 500 }),
   // The record owner of jobs:read and jobs:work (E7), as a principal id (user:…): a technician sees only theirs. From W3.
   technicianId: text(),
+  // When the technician said "Got it" to the new-job alarm; null again on each assignment, so it rings for the new one (W3).
+  technicianSeenAt: timestamp({ withTimezone: true }),
 }, (t) => [
   index('ix_jobs_status').on(t.status, t.createdAt),
   index('ix_jobs_party').on(t.partyId),
@@ -61,6 +63,8 @@ export const jobEvents = radcoreTable('job_events', {
   toStatus: text().notNull(),
   reason: boundedText({ max: 500 }),
   technicianId: text(),
+  // A reassignment to someone the rules wouldn't give it to: switched off, or not set up for the job's product type (W3).
+  outsideRules: boolean().notNull().default(false),
 }, (t) => [
   index('ix_job_events_job').on(t.jobId, t.createdAt),
   index('ix_job_events_technician').on(t.technicianId),

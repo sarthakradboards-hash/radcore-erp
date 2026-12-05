@@ -1,7 +1,6 @@
 // The workshop desk's text (RAD-180, ADR-011): taking a device in, the job queue and the job card. Merged into the English
 // catalogue in index.ts.
 export const jobs = {
-  'nav.workshop': 'Workshop',
   'jobs.nav.intake': 'Take in a device',
   'jobs.nav.queue': 'Jobs',
   'jobs.cannot': 'You can’t open this: it needs the {key} permission.',

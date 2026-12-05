@@ -111,7 +111,7 @@ const CRM_PAGES = [
 
 /** The purchasing area's pages (RAD-143): purchase orders first, then the goods receipts (RAD-143); the approval queue for those who decide. */
 /** The workshop's desk (RAD-180, ADR-011): taking a device in, and the jobs. */
-const WORKSHOP_PAGES = [
+const WORKSHOP_DESK_PAGES = [
   { href: '/workshop/intake', label: 'jobs.nav.intake', perm: 'jobs:intake' },
   { href: '/workshop/jobs', label: 'jobs.nav.queue', perm: 'jobs:read' },
 ] as const satisfies readonly NavPage[];
@@ -136,16 +136,23 @@ const STOCK_PAGES = [
   { href: '/stock/approvals', label: 'stock.nav.approvals', perm: 'stock:approve' },
 ] as const satisfies readonly NavPage[];
 
+/** The workshop's pages (RAD-182): a technician's own jobs, and the service head's technicians. */
+const WORKSHOP_PAGES = [
+  { href: '/service/my-jobs', label: 'tech.nav.jobs', perm: 'jobs:read' },
+  { href: '/service/technicians', label: 'tech.nav.technicians', perm: 'jobs:assign' },
+] as const satisfies readonly NavPage[];
+
 export const NAV: readonly NavItem[] = [
   { label: 'nav.home', pages: [{ href: '/', label: 'nav.home', perm: null }] },
   // The dashboard (RAD-176): offered to whoever reads any of its figures; each card checks its own key.
   { label: 'nav.dashboard', pages: [{ href: '/dashboard', label: 'nav.dashboard', perm: 'reports:read' }, { href: '/dashboard', label: 'nav.dashboard', perm: 'gst:returns' }] },
   // The owner holds audit:read alone (RAD-35), so Admin opens on the audit trail for them.
   { label: 'nav.sales', pages: SALES_PAGES, section: '/sales' },
+  // One Workshop entry: the desk's pages (RAD-180) and the technicians' (RAD-182), each listed so each counts as it.
+  { label: 'nav.workshop', pages: [...WORKSHOP_DESK_PAGES, ...WORKSHOP_PAGES], section: '/service' },
   { label: 'nav.crm', pages: CRM_PAGES, section: '/crm' },
   { label: 'nav.purchases', pages: PURCHASES_PAGES, section: '/purchases' },
   { label: 'nav.stock', pages: STOCK_PAGES, section: '/stock' },
-  { label: 'nav.workshop', pages: WORKSHOP_PAGES, section: '/workshop' },
   { label: 'nav.accounts', pages: ACCOUNTS_PAGES, section: '/accounts' },
   { label: 'nav.gst', pages: GST_PAGES },
   { label: 'nav.masters', pages: MASTERS_PAGES },

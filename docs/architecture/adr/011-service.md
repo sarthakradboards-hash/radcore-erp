@@ -285,7 +285,7 @@ lib-service's tables split by family, so no two slices write one file; each is n
 |---|---|---|
 | W1 | RAD-180 | `tables-jobs.ts`: `jobs`, `job_events`, `job_photos`, `job_signatures`; `tables-setup.ts`: `product_types`, `service_models`; the `service.job` series, a non-yearly series and setting its next number (§3); the `unit_sales` view; `job_photo` and `job_signature` file kinds (`jobs:*` keys); the job receipt printout; the queue by status; the keys of §5 |
 | W2 | RAD-181 | the counter form door and `at_counter`; "Receive device"; the poster with its QR; `service.counter_form_hours` and its job |
-| W3 | RAD-182 | `tables-staff.ts`: `technician_skills`, `assignment_turns`; round-robin by product type; reassignment; the new-job alarm through lib-platform's notifications; phone push as Web Push, carrying only the Service No |
+| W3 | RAD-182 | `tables-staff.ts`: `technicians` (the user's principal id and `active`; lib-service's), `technician_skills`, `assignment_turns`; round-robin by product type, over technicians who are active there, whose sign-in is active and whose role holds `jobs:work`; reassignment; the new-job alarm through lib-platform's notifications; phone push as Web Push, carrying only the Service No |
 | W4 | RAD-183 | `tables-work.ts`: `job_checks`, `job_parts` (picked); the checklist and diagnosis; can't be fixed |
 | W5 | RAD-184 | `tables-estimates.ts`; `items.stocked`, the `NA` unit and the service-charge item; the estimate printout; the job's link with the estimate and its answer; `service.track_link_days`; click-to-send |
 | W6 | RAD-185 | `part_waits` (in `tables-work.ts`); `transferForJob`; fitting; the bay closed to other stock documents (`use_job`); "blocked on parts"; `service.bay`, `service.parts_place` |
