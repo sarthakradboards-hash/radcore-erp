@@ -241,6 +241,13 @@ a conditional update on its status, so two moves can't both win.
   the token. Automatic sending is M7's (M7-07).
 - **The counter form** (W2) is a public page behind Turnstile and the door limits of the enquiry form (RAD-107). An
   `at_counter` form not received within `service.counter_form_hours` (24) is deleted by a job.
+  - **It ends with a form reference, not a Service No:** a short code, unique among open forms, which the customer
+    shows at the counter. The Service No and the tracking link come on the receipt at "Receive device" (§3).
+  - **Its photos and signature** are uploaded through a link principal (ADR-001 §6a): submitting the form returns a
+    token for `service.counter_form` on that `at_counter` job, lasting until it's received or deleted. The token
+    presigns `job_photo` (at most 3) and `job_signature` (at most 1) for that form only, with the kinds' own size and
+    type limits and the file check. The counts are checked under the job's row lock. No session file key is involved,
+    and the bytes never pass through the API. Deleting a form deletes its files.
 
 ### 8. Deadlines (RAD-186)
 
