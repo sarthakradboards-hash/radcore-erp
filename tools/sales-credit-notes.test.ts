@@ -200,11 +200,13 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       const more = await failure(valueOff(ctx, at, inv, '0.01'));
       // Two of the one scooter can't come back.
       const two = await failure(goodsBack(ctx, at, inv, '2'));
-      return { entry, over, rest: (await getCreditNoteById(ctx, { id: rest.id })).total, more, two, stock: await onHand(ctx, at),
+      // A line that isn't the invoice's is refused by name (not a 500 from the service-line check).
+      const stray = await failure(goodsBack(ctx, at, { ...inv, lineId: randomUUID() }, '1'));
+      return { entry, over, rest: (await getCreditNoteById(ctx, { id: rest.id })).total, more, two, stray, stock: await onHand(ctx, at),
         stale: [staleShown.total, staleShown.lines[0]?.lineTotal, staleShown.amountsNote] };
     });
     expect(out).toEqual({ entry: ['Sales 1000.00 0.00', 'Output CGST 25.00 0.00', 'Output SGST 25.00 0.00', 'Debtors 0.00 1050.00'],
-      over: 'exceeds_invoice', rest: '82950.00', more: 'exceeds_invoice', two: 'exceeds_invoice', stock: { qty: '0', value: '0.00' },
+      over: 'exceeds_invoice', rest: '82950.00', more: 'exceeds_invoice', two: 'exceeds_invoice', stray: 'not_on_source', stock: { qty: '0', value: '0.00' },
       stale: ['0.00', null, 'A credit note can’t exceed what’s left of its invoice'] });
   });
 
