@@ -33,6 +33,7 @@ test('the sidebar folds modules and shrinks to icons; the list has tabs, a heade
   await menu.getByRole('button', { name: 'Purchases' }).click();
   await expect(page.getByRole('menuitem', { name: 'Purchase orders' })).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(menu.getByRole('button', { name: 'Sales' })).toHaveAttribute('aria-current', 'true');
   expect(await page.locator('.kit-toast').evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
   await expectAccessible(page);
 });
