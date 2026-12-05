@@ -2,7 +2,7 @@
 // whichever event arrives first makes it. A cancel that comes before its create makes the row `cancelled`; an order
 // RadCore can't take as it stands is `held` for a person (online_orders:review) with its reasons, never guessed.
 import { sql } from 'drizzle-orm';
-import { check, index, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, date, index, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, createdMoment, id, json, money, radcoreTable } from '../columns.ts';
 import { salesOrders } from './tables.ts';
 
@@ -42,4 +42,23 @@ export const channelOrderEvents = radcoreTable('channel_order_events', {
 }, (t) => [
   index('ix_channel_order_events_order').on(t.channelOrderId, t.createdAt),
   check('ck_channel_order_events_outcome', sql`${t.outcome} in ('applied', 'held', 'stale')`),
+]);
+
+/** What the store says it was paid for an order (M7-03, RAD-201; ADR-013 §8): one row per successful transaction, kept even when
+ * it comes before its order. `receiptId` is the receipt into the Shopify settlements account, made once the order has a customer;
+ * `appliedAmount` is how much of it has gone against the order's invoices. */
+export const channelOrderPayments = radcoreTable('channel_order_payments', {
+  id: id(), createdAt: createdMoment(),
+  channel: text().notNull(),
+  orderExternalId: boundedText({ max: 40 }).notNull(),
+  externalId: boundedText({ max: 40 }).notNull(),
+  amount: money().notNull(),
+  paidOn: date({ mode: 'string' }).notNull(),
+  receiptId: uuid().unique(),
+  appliedAmount: money().notNull().default('0'),
+}, (t) => [
+  uniqueIndex('ux_channel_order_payments_external').on(t.channel, t.externalId),
+  index('ix_channel_order_payments_order').on(t.channel, t.orderExternalId),
+  check('ck_channel_order_payments_channel', sql`${t.channel} in ('shopify')`),
+  check('ck_channel_order_payments_applied', sql`${t.appliedAmount} >= 0 and ${t.appliedAmount} <= ${t.amount}`),
 ]);

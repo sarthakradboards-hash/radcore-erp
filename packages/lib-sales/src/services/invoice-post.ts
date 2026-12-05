@@ -19,6 +19,7 @@ import { checkSale, coveredBy, overridden, overrideApproval, type ApprovedThroug
 import { notInvoicedLeft, rupeesOf } from './delivered.ts';
 import { checkDate, listRateBeforeTax, netRate, shareOf } from './document-rules.ts';
 import { sellingTo } from './document-lines.ts';
+import { applyOnlinePayments } from './shopify-payments.ts';
 import { checkInvoiceDate, lineTax, needsBuyerDetails, placeOfSupply, totalsOf, type LineTax } from './invoice-rules.ts';
 import { type CheckedLine, checkedLines, invoiceOf, ownerOf } from './invoices.ts';
 
@@ -232,6 +233,7 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
     buyerCity: plain(p.city), buyerPincode: plain(p.pincode), buyerStateCode: p.stateCode, placeOfSupply: w.place.state,
     taxable: w.totals.taxable, cgst: w.totals.cgst, sgst: w.totals.sgst, igst: w.totals.igst, roundOff: w.totals.roundOff,
     total: w.totals.total }).where(eq(invoices.id, id));
+  await applyOnlinePayments(ctx, { id, businessDate: inv.businessDate, total: w.totals.total });
   return { number, total: w.totals.total };
 }
 

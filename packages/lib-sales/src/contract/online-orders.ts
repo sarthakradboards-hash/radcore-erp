@@ -11,6 +11,8 @@ const hook = (path: string) => defineContract({ method: 'POST', path, auth: 'web
 export const shopifyOrdersCreateHook = hook('/hooks/shopify/orders-create');
 /** Shopify's orders/cancelled, proved the same way. */
 export const shopifyOrdersCancelledHook = hook('/hooks/shopify/orders-cancelled');
+/** Shopify's order_transactions/create (a payment on an order), proved the same way. */
+export const shopifyTransactionsCreateHook = hook('/hooks/shopify/order-transactions-create');
 
 export const ONLINE_ORDER_STATUSES = ['held', 'taken', 'rejected', 'cancelled'] as const;
 
@@ -25,7 +27,7 @@ export const listOnlineOrders = sessionContract('GET', '/sales/online-orders', '
 /** POST /sales/online-orders/:id/release (online_orders:review): takes the held order as it is, through the order's own
  * checks, as a confirmed order. `cannot_release` says what still stops it (an unmapped variant, a check). */
 export const releaseOnlineOrder = sessionContract('POST', '/sales/online-orders/:id/release', 'online_orders:review', {
-  input: z.object({ id: idString() }), output: z.object({ orderId: idString() }), errors: ['wrong_status', 'cannot_release', 'year_not_open', 'period_locked'],
+  input: z.object({ id: idString() }), output: z.object({ orderId: idString() }), errors: ['wrong_status', 'cannot_release', 'year_not_open', 'period_locked', 'account_inactive', 'month_filed'],
 });
 
 /** POST /sales/online-orders/:id/reject (online_orders:review): sets the held order aside, with the reason. */
