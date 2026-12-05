@@ -220,6 +220,11 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'jobs:cancel', module: 'Workshop', label: 'Cancel and reopen jobs' },
   { key: 'jobs:reports', module: 'Workshop', label: 'See the workshop’s money on its dashboard, and export the job register' },
   { key: 'warranty_claims:write', module: 'Workshop', label: 'Claim a fitted part from its supplier, and book the supplier’s credit' },
+  // Tasks (M6-O1/O2, RAD-192/193; the architect, 5 Dec): every role at `own`, its own tasks; admin, owner and operations
+  // at `all`. tasks:allocate (all-only) hands any task to anyone, sees the unallocated ones and keeps the projects.
+  { key: 'tasks:read', module: 'Tasks', label: 'See tasks', records: ['@radcore/db/ops#tasks'] },
+  { key: 'tasks:write', module: 'Tasks', label: 'Add tasks and move them on the board', records: ['@radcore/db/ops#tasks'] },
+  { key: 'tasks:allocate', module: 'Tasks', label: 'Allocate any task, see unallocated tasks and keep projects', allOnly: true },
 ].map((p) => Object.freeze(p)));
 
 /**

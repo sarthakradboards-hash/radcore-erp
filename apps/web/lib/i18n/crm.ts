@@ -163,6 +163,8 @@ export const crm = {
   'crm.assign.done': 'Handed on',
 
   'crm.err.unknown_source': 'That source isn’t in use any more. Choose another.',
+  'crm.optedOut': 'Opted out of WhatsApp on {date}. Only their own START message turns it back on.',
+  'crm.err.opted_out': 'This customer opted out of WhatsApp messages, so no message can be sent.',
   'crm.err.lead_taken': 'Someone else took this lead first. It’s theirs now.',
   'crm.err.lead_gone': 'Someone else took this lead first, so it’s no longer yours to open. Go back to the leads.',
   'crm.err.unknown_reason': 'That reason isn’t in use any more. Choose another.',

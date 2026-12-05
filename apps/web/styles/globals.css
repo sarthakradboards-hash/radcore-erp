@@ -249,6 +249,11 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.1
   transition: transform 0.15s ease, box-shadow 0.15s ease; }
 .launcher-tile:hover .launcher-icon { transform: translateY(-2px); box-shadow: 0 10px 24px color-mix(in srgb, var(--shadow, var(--text)) 14%, transparent); }
 .launcher-name { font-weight: 600; text-align: center; }
+/* Home's waiting counts (RAD-194): one link row per step, the number first and large enough to find at a glance. */
+.waiting-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.waiting-row { display: flex; gap: var(--space-3); align-items: baseline; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text); text-decoration: none; }
+.waiting-n { font-size: var(--text-lg, 1.25rem); font-weight: 700; min-inline-size: 2ch; text-align: end; }
 @media (max-width: 30rem) {
   .launcher-icon { inline-size: 5.25rem; block-size: 5.25rem; }
   .launcher-icon svg { inline-size: 44px; block-size: 44px; }

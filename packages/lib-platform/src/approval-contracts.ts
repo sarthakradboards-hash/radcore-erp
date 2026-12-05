@@ -4,9 +4,9 @@ import { idString, listInput, listOf, momentString, principalOut, sessionContrac
 import { z } from 'zod';
 
 /**
- * One kind of approval's three routes (RAD-38, RC-037) under one permission: a module declares
+ * One kind of approval's four routes (RAD-38, RC-037) under one permission: a module declares
  * `approvalContracts('purchase-order', 'purchasing:approve')` and its route file spreads `...defineApproval(contracts, spec)`.
- * getApproval's `changed` says the record no longer hashes to the requested `versionHash`: then it can only be rejected.
+ * countPending counts what listPending lists, for Home's waiting counts (RAD-194). getApproval's `changed` says the record no longer hashes to the requested `versionHash`: then it can only be rejected.
  * decide approves the version the screen showed, or rejects with a reason. `approvedErrors` names what the module's
  * `approved()` may refuse (`period_locked`, say), so it's a 422, never a 500; `dbErrors` maps the database's refusals.
  */
@@ -21,6 +21,9 @@ export const approvalContracts = <K extends string>(kind: K, perm: `${string}:${
   return Object.freeze({
     listPending: sessionContract('GET', `/approvals/${kind}`, perm, { input: listInput(z.object({})),
       output: listOf(z.object({ id: idString(), recordId: idString(), requestedBy: principalOut, requestedAt: momentString() })),
+    }),
+    countPending: sessionContract('GET', `/approval-counts/${kind}`, perm, { input: z.object({}),
+      output: z.object({ pending: z.number().int().nonnegative() }),
     }),
     getApproval: sessionContract('GET', `/approvals/${kind}/:id`, perm, { input: z.object({ id: idString() }),
       output: request.extend({ version: z.json(), versionHash: hash(), currentHash: hash(), changed: z.boolean() }),

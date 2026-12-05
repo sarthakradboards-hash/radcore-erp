@@ -223,6 +223,7 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
 
   it('tells a due follow-up’s owner once, by the lead’s last 4, and again only for a new date', async () => {
     const [ashaId, raviId] = [await person(), await person()];
+    await owner("update radcore.users set status = 'active', password_hash = 'test' where id = any($1)", [[ashaId, raviId]]);
     const asha = sales(ashaId);
     const [due, lost] = [await newLead(asha), await newLead(asha)];
     const later = await newLead(asha);

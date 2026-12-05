@@ -65,6 +65,11 @@ export const listPurchaseOrders = sessionContract('GET', '/purchasing/orders', '
   input: listInput(z.object({ status: status.optional(), supplierId: idString().optional() })),
   output: listOf(header),
 });
+/** What waits in purchasing, within the reader's scope as the lists are (Home's waiting counts, RAD-194): orders placed
+ * and not yet closed (still to receive), and draft bills (still to match and post). */
+export const countPurchasing = sessionContract('GET', '/purchasing/counts', 'purchasing:read', {
+  input: z.object({}), output: z.object({ ordersPlaced: z.number().int().nonnegative(), billsDraft: z.number().int().nonnegative() }),
+});
 /** One purchase order, with its lines and amounts. */
 export const getPurchaseOrder = sessionContract('GET', '/purchasing/orders/:id', 'purchasing:read', {
   input: z.object({ id: idString() }), output: order,

@@ -17,7 +17,7 @@ export {
   listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, SHOPIFY_SHOP_DOMAIN, shopifyCancelJob, shopifyOrderJob, takeShopifyCancel,
   takeShopifyOrder,
 } from './services/shopify-orders.ts';
-export { deliveryReturnCounts, orderCounts, quoteCounts } from './services/document-counts.ts';
+export { deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts } from './services/document-counts.ts';
 export {
   addDelivery, askDeliveryOverride, changeDelivery, DELIVERY_SERIES, dropDelivery, getDeliveryById, listDeliveriesPage, listToInvoicePage,
   postDeliveryNow,

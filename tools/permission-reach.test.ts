@@ -58,11 +58,11 @@ const defaultArray = (file: string): ts.ArrayLiteralExpression => {
   if (e === undefined || !ts.isArrayLiteralExpression(e)) throw new Error(`${file}: its default export isn't an array of define calls`);
   return e;
 };
-// The spreads a route file may hold (ADR-001 §8b): defineApproval mounts one approval kind's three routes (list, show
+// The spreads a route file may hold (ADR-001 §8b): defineApproval mounts one approval kind's four routes (list, count, show
 // and decide), after its contracts; defineImport one import step's two (start and run), the step its only argument;
 // defineExport one start route for each export in its list, a const array its module declares (`routes` 'list').
 const SPREADS: Readonly<Record<string, { routes: number | 'list'; from: number }>> = {
-  defineApproval: { routes: 3, from: 1 }, defineImport: { routes: 2, from: 0 }, defineExport: { routes: 'list', from: 0 },
+  defineApproval: { routes: 4, from: 1 }, defineImport: { routes: 2, from: 0 }, defineExport: { routes: 'list', from: 0 },
 };
 /** How many routes a spread call mounts: its fixed count, or the length of the array its list argument is declared as. */
 function spreadRoutes(call: ts.CallExpression): number | undefined {
@@ -81,7 +81,7 @@ function spreadRoutes(call: ts.CallExpression): number | undefined {
 const ownArgs = (call: ts.CallExpression) => call.arguments.slice(SPREADS[call.expression.getText()]?.from ?? 1);
 
 /** For one list (apiRoutes' or workerJobs' array), each entry's files, in order. A spread of a route or job file opens
- * to its calls, a spread `...defineApproval(contracts, spec)` in it to its three routes and `...defineImport(step)` to its two; a call made at start (`passwordResetEmailJob(start)`) is its builder's files; a spread of what start-up
+ * to its calls, a spread `...defineApproval(contracts, spec)` in it to its four routes and `...defineImport(step)` to its two; a call made at start (`passwordResetEmailJob(start)`) is its builder's files; a spread of what start-up
  * built (`...auth.routes`) is the file declaring it, once for each entry of its runtime list, whose size `built` names
  * by the spread's own text. */
 function entriesOf(list: string, built: Readonly<Record<string, number>>): string[][] {
@@ -149,7 +149,7 @@ function engineCalls(start: ts.Node, out = new Set<string>(), seen = new Set<ts.
   visit(start);
   return out;
 }
-/** Each api route's define call (a defineApproval spread is its three routes, a defineImport its two), in mounting order; null where start-up built it. */
+/** Each api route's define call (a defineApproval spread is its four routes, a defineImport its two), in mounting order; null where start-up built it. */
 function routeCalls(built: Readonly<Record<string, number>>): (ts.CallExpression | null)[] {
   const fn = program.getSourceFile(LISTS.api)?.statements.find(ts.isVariableStatement)?.declarationList.declarations[0]?.initializer;
   let body: ts.Node | undefined = fn !== undefined && ts.isArrowFunction(fn) ? fn.body : undefined;
