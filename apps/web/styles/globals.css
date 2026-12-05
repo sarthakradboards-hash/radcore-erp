@@ -57,6 +57,8 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-h)
   color: var(--side-text);
 }
 .shell-side :focus-visible { outline-color: var(--side-focus); }
+/* The phone's Menu button keeps its own light face, so its text is the page's, not the sidebar's. */
+.shell-side .kit-button { color: var(--text); }
 .shell-brand { display: flex; align-items: center; gap: var(--space-3); min-block-size: var(--tap); padding: 0 var(--space-2);
   color: var(--side-text); text-decoration: none; font-weight: 700; font-size: var(--text-lg); border-radius: var(--radius-md); }
 .shell-wordmark { inline-size: 11rem; block-size: auto; }
