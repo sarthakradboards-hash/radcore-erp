@@ -7,13 +7,13 @@ import {
   addCount, askCountApproval, cancelCountNow, changeCount, countApprovalSpec, dropCount, getCountById, listCountsPage,
   addAdjustment, adjustmentApprovalSpec, askAdjustmentApproval, cancelAdjustmentNow, changeAdjustment, dropAdjustment, getAdjustmentById,
   listAdjustmentsPage, addChallan, cancelChallanNow, getChallanById, listChallansPage, addReceipt, cancelReceiptNow, getReceiptById, listReceiptsPage,
-  listChannelItemsNow, mapChannelItemNow, getUnitById, listPositions, listUnitsPage, stockReportExports, stockValuation,
+  channelStockStatusNow, listChannelItemsNow, mapChannelItemNow, getUnitById, listPositions, listUnitsPage, stockReportExports, stockValuation,
   openingApprovalSpec, openingBalanceAccountsPage, openingBalanceById, openingBalanceLinesPage, openingBalancesPage, vyaparOpeningBalances,
   vyaparOpeningStock,
 } from '@radcore/lib-stock';
 import { checkBooks } from '@radcore/lib-service';
 import {
-  listChannelItems, mapChannelItem, addLocation, attachItemPicture, checkBooksContract, createItem, createItemCategory, getItem, getOnHand, listItemCategories, listItems, listLocationKinds,
+  getChannelStockStatus, listChannelItems, mapChannelItem, addLocation, attachItemPicture, checkBooksContract, createItem, createItemCategory, getItem, getOnHand, listItemCategories, listItems, listLocationKinds,
   listLocations, listUnitsOfMeasure, removeItemPicture, renameItemCategory, setLocationKindLabel, updateItem, updateLocation,
   cancelStockTransfer, createStockTransfer, deleteStockTransfer, getStockTransfer, listStockTransfers, requalifyStockTransfer,
   requestStockTransferApproval,
@@ -28,6 +28,7 @@ export default [
   defineRoute(checkBooksContract, checkBooks),
   defineRoute(listUnitsOfMeasure, listUnits),
   defineRoute(listChannelItems, listChannelItemsNow),
+  defineRoute(getChannelStockStatus, channelStockStatusNow),
   defineRoute(mapChannelItem, mapChannelItemNow),
   defineRoute(listItemCategories, listCategories),
   defineRoute(createItemCategory, addCategory),

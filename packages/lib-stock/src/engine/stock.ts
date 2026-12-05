@@ -25,6 +25,7 @@ import {
   type UnitEventRow, type UnitOnLine,
 } from './units.ts';
 import { and, asc, desc, eq, inArray, isNull, or, sum } from 'drizzle-orm';
+import { markStockDirty } from '../services/channel-marks.ts';
 import { conditionBefore, goneUnit, lastSaleLine, undoOf, unitsStillThere } from './undo.ts';
 import { averageIssue, estimatedIssue, lowestFrom, position, revaluation } from './valuation.ts';
 import { z } from 'zod';
@@ -286,6 +287,8 @@ export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMoveme
     await postEntry(ctx, { kind: 'revaluation', businessDate: p.businessDate, source: { table: p.sourceTable, id: p.sourceId },
       lines: revalued.flatMap(revaluationLines) });
   }
+  // A mapped item is pushed to the store within a minute (RC-183): every place the posting moved, marked once, in (item, place) order (ADR-013 §6).
+  await markStockDirty(ctx, posted);
   return posted;
 }
 
@@ -388,6 +391,8 @@ export async function reverseStock(ctx: Ctx, p: { sourceTable: string; sourceId:
     else undone.push({ ...unit, inMovementId: mirrorOut, ...(await goneUnit(ctx, e.itemId, e.serialNo)) });
   }
   await writeUnitEvents(ctx, base, undone);
+  // A mapped item is pushed to the store within a minute (RC-183): every place the posting moved, marked once, in (item, place) order (ADR-013 §6).
+  await markStockDirty(ctx, posted);
   return posted;
 }
 

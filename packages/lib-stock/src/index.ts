@@ -6,6 +6,8 @@ export {
 export { quantityFits } from './rules/quantity.ts';
 export { onHand, quantitiesAt, sellableOnHand } from './services/on-hand.ts';
 export { listChannelItemsNow, mapChannelItemNow, noteChannelVariants } from './services/channel-items.ts';
+export { channelStockStatusNow, markStockDirty, SHOPIFY_LOCATION, SHOPIFY_PLACES } from './services/channel-marks.ts';
+export { SHOPIFY_ADMIN_TOKEN, shopifyPushJob, SHOPIFY_PUSH, type ShopifyPushDeps } from './services/channel-stock.ts';
 export { revaluesOf } from './services/revalues.ts';
 export { getUnitById, listPositions, listUnitsPage, stockValuation } from './services/stock-reads.ts';
 export { stockReportExports } from './services/report-exports.ts';
@@ -57,5 +59,6 @@ import { COUNT_SERIES as counted } from './services/counts.ts';
 import { JOB_WORK_CHALLAN_SERIES as sent, JOB_WORK_RETURN_DAYS as returnDays } from './services/job-work-challans.ts';
 import { JOB_WORK_RECEIPT_SERIES as received } from './services/job-work-receipts.ts';
 import { FRANCHISEE_TRANSFER_APPROVAL as franchisee, TRANSFER_SERIES as moved } from './services/transfers.ts';
-export const settings: readonly SettingDef<unknown>[] = [negative, sellDamaged, franchisee, returnDays, ...Object.values(KIND_LABELS)];
+import { SHOPIFY_LOCATION, SHOPIFY_PLACES } from './services/channel-marks.ts';
+export const settings: readonly SettingDef<unknown>[] = [negative, sellDamaged, franchisee, returnDays, SHOPIFY_PLACES, SHOPIFY_LOCATION, ...Object.values(KIND_LABELS)];
 export const series: readonly Series[] = [moved, counted, adjusted, sent, received];
