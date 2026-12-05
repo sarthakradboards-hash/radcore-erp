@@ -364,6 +364,22 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /files/expense-bill': 'expenses:write',
   'POST /files/expense-bill/:id/confirm': 'expenses:write',
   'POST /files/expense-bill/:id/download': 'expenses:read',
+  // A job card's photos and intake signatures (RAD-180, ADR-011 §11): taken in under jobs:intake, seen under jobs:read.
+  'POST /files/job-photo': 'jobs:intake',
+  'POST /files/job-photo/:id/confirm': 'jobs:intake',
+  'POST /files/job-photo/:id/download': 'jobs:read',
+  'POST /files/job-signature': 'jobs:intake',
+  'POST /files/job-signature/:id/confirm': 'jobs:intake',
+  'POST /files/job-signature/:id/download': 'jobs:read',
+  // The workshop's desk (RAD-180, ADR-011 §4, §5): intake under jobs:intake; the queue, a job card and its receipt under
+  // jobs:read, at the person's scope (a technician's own).
+  'POST /jobs/customer': 'jobs:intake',
+  'GET /jobs/models': 'jobs:intake',
+  'GET /jobs/device': 'jobs:intake',
+  'POST /jobs': 'jobs:intake',
+  'GET /jobs/queue': 'jobs:read',
+  'GET /jobs/:id': 'jobs:read',
+  'GET /jobs/:id/pdf': 'jobs:read',
   'POST /files/resume': 'resume_files:write',
   'POST /files/resume/:id/confirm': 'resume_files:write',
   'POST /files/resume/:id/download': 'resume_files:read',
@@ -538,6 +554,8 @@ const CRM = ['lib-crm', 'lib-platform'];
 const CRM_DOORS = ['lib-crm', 'lib-integrations', 'lib-platform'];
 // lib-sales' index reaches lib-crm for its bookings' leads (RAD-117), and through it lib-integrations.
 const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
+// lib-service's desk reads parties and the company (lib-accounts, with its lib-gst) and items (lib-stock) (RAD-180).
+const SERVICE_DESK = ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-service', 'lib-stock'];
 // lib-service's routes reach the libraries its entry does (the books check among them).
 const SERVICE = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-service', 'lib-stock'];
 const BOOKINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
@@ -879,6 +897,19 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /files/expense-bill': PLATFORM,
   'POST /files/expense-bill/:id/confirm': PLATFORM,
   'POST /files/expense-bill/:id/download': PLATFORM,
+  'POST /files/job-photo': PLATFORM,
+  'POST /files/job-photo/:id/confirm': PLATFORM,
+  'POST /files/job-photo/:id/download': PLATFORM,
+  'POST /files/job-signature': PLATFORM,
+  'POST /files/job-signature/:id/confirm': PLATFORM,
+  'POST /files/job-signature/:id/download': PLATFORM,
+  'POST /jobs/customer': SERVICE_DESK,
+  'GET /jobs/models': SERVICE_DESK,
+  'GET /jobs/device': SERVICE_DESK,
+  'POST /jobs': SERVICE_DESK,
+  'GET /jobs/queue': SERVICE_DESK,
+  'GET /jobs/:id': SERVICE_DESK,
+  'GET /jobs/:id/pdf': SERVICE_DESK,
   'POST /files/resume': PLATFORM,
   'POST /files/resume/:id/confirm': PLATFORM,
   'POST /files/resume/:id/download': PLATFORM,

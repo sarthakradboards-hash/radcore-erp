@@ -114,3 +114,5 @@ export const deliveryPhotoFileService = fileServices('delivery_photo');
 export const deliveryNoteFileService = fileServices('delivery_note');
 export const purchaseBillFileService = fileServices('purchase_bill');
 export const expenseBillFileService = fileServices('expense_bill');
+export const jobPhotoFileService = fileServices('job_photo');
+export const jobSignatureFileService = fileServices('job_signature');

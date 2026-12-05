@@ -5,11 +5,10 @@ import { formatDate, formatMoney } from '@radcore/lib-common';
 import { listGoodsReceipts } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useState } from 'react';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 import { RECEIPT_STATUSES, receiptNumber, type ReceiptRow } from './shared.tsx';
 
 type Show = (typeof RECEIPT_STATUSES)[number] | 'all';
@@ -24,21 +23,12 @@ const columns: Column<ReceiptRow>[] = [
 ];
 
 export default function ReceiptsPage() {
-  const mayWrite = useMe().permissions.includes('inward:write');
   const [show, setShow] = useState<Show>('all');
   const list = useApiList(listGoodsReceipts, { filter: show === 'all' ? {} : { status: show } });
   return (
-    <>
-      <h1>{t('inward.title')}</h1>
-      <p>{t('inward.intro')}</p>
-      <div className="admin-toolbar">
-        <ChoiceButtons<Show> label={t('inward.col.status')} value={show} onChange={setShow} options={[
-          { value: 'all', label: t('sales.all') },
-          ...RECEIPT_STATUSES.map((s) => ({ value: s, label: t(`inward.status.${s}`) })),
-        ]} />
-        {mayWrite ? <Link className="kit-button kit-button-primary" href="/purchases/receipts/new">{t('inward.new')}</Link> : null}
-      </div>
-      <DataTable caption={t('inward.title')} columns={columns} rowKey={(r) => r.id} list={list} empty={t('inward.empty')} />
-    </>
+    <DocList title={t('inward.title')} intro={t('inward.intro')} label={t('inward.col.status')}
+      show={show} onShow={setShow} all={t('sales.all')} statuses={RECEIPT_STATUSES} name={(s) => t(`inward.status.${s}`)}
+      add={{ may: 'inward:write', href: '/purchases/receipts/new', label: t('inward.new') }}
+      list={list} columns={columns} empty={t('inward.empty')} />
   );
 }

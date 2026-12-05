@@ -5,11 +5,10 @@ import { formatDate, formatMoney, SALES_ORDER_STATUSES } from '@radcore/lib-comm
 import { listOrders } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useState } from 'react';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 import { numberText, type OrderRow } from '../shared.tsx';
 import { StatusCounts } from '../status-counts.tsx';
 
@@ -24,22 +23,14 @@ const columns: Column<OrderRow>[] = [
 ];
 
 export default function OrdersPage() {
-  const mayWrite = useMe().permissions.includes('sales:write');
   const [show, setShow] = useState<Show>('all');
   const list = useApiList(listOrders, { filter: show === 'all' ? {} : { status: show } });
   return (
-    <>
-      <h1>{t('sales.orders.title')}</h1>
-      <p>{t('sales.orders.intro')}</p>
+    <DocList title={t('sales.orders.title')} intro={t('sales.orders.intro')} label={t('sales.status')}
+      show={show} onShow={setShow} all={t('sales.all')} statuses={SALES_ORDER_STATUSES} name={(s) => t(`sales.order.status.${s}`)}
+      add={{ may: 'sales:write', href: '/sales/orders/new', label: t('sales.orders.new') }}
+      list={list} columns={columns} empty={t('sales.orders.empty')}>
       <StatusCounts kind="order" />
-      <div className="admin-toolbar">
-        <ChoiceButtons<Show> label={t('sales.status')} value={show} onChange={setShow} options={[
-          { value: 'all', label: t('sales.all') },
-          ...SALES_ORDER_STATUSES.map((s) => ({ value: s, label: t(`sales.order.status.${s}`) })),
-        ]} />
-        {mayWrite ? <Link className="kit-button kit-button-primary" href="/sales/orders/new">{t('sales.orders.new')}</Link> : null}
-      </div>
-      <DataTable caption={t('sales.orders.title')} columns={columns} rowKey={(o) => o.id} list={list} empty={t('sales.orders.empty')} />
-    </>
+    </DocList>
   );
 }
