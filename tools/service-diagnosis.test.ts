@@ -96,14 +96,14 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     expect(await code(as((ctx) => setJobChecks(ctx, { id, productTypeId: typeId, checks: [{ position: 4, ok: true }] })))).toBe('invalid_input');
     const picker = (await as((ctx) => jobPartsPicker(ctx, { id }))).parts;
     expect(Object.fromEntries(picker.map((p) => [p.itemId, p.fits]))).toEqual({ [fitting]: true, [other]: false, [any]: true });
-    await as((ctx) => setJobParts(ctx, { id, parts: [{ itemId: fitting, quantity: 2 }, { itemId: other, quantity: 1 }] }));
+    await as((ctx) => setJobParts(ctx, { id, parts: [{ itemId: fitting, count: 2 }, { itemId: other, count: 1 }] }));
     // Only the catalog's parts of the job's type.
     const stranger = await part(await type(['X']), []);
-    expect(await code(as((ctx) => setJobParts(ctx, { id, parts: [{ itemId: stranger, quantity: 1 }] })))).toBe('not_a_part');
+    expect(await code(as((ctx) => setJobParts(ctx, { id, parts: [{ itemId: stranger, count: 1 }] })))).toBe('not_a_part');
     await as((ctx) => diagnose(ctx, { id, note: 'Motor bearing worn; tyre fine' }));
     const work = await as((ctx) => jobWork(ctx, { id }));
     expect(work.checklist.map((l) => l.ok)).toEqual([true, false, null]);
-    expect(work.parts.map((p) => [p.itemId, p.quantity]).toSorted()).toEqual([[fitting, 2], [other, 1]].toSorted());
+    expect(work.parts.map((p) => [p.itemId, p.count]).toSorted()).toEqual([[fitting, 2], [other, 1]].toSorted());
     expect(work.diagnosis).toMatchObject({ note: 'Motor bearing worn; tyre fine' });
     const card = await as((ctx) => jobById(ctx, { id }));
     expect(card.status).toBe('quote');
@@ -118,7 +118,7 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, tech);
     const scooter = await type(['Brakes', 'Lights']);
     await as((ctx) => setJobChecks(ctx, { id, productTypeId: typeId, checks: [{ position: 3, ok: true }] }));
-    await as((ctx) => setJobParts(ctx, { id, parts: [{ itemId: fitting, quantity: 1 }] }));
+    await as((ctx) => setJobParts(ctx, { id, parts: [{ itemId: fitting, count: 1 }] }));
     await as((ctx) => setJobChecks(ctx, { id, productTypeId: scooter, checks: [{ position: 2, ok: false }] }));
     let work = await as((ctx) => jobWork(ctx, { id }));
     expect(work).toMatchObject({ productTypeId: scooter, parts: [] });

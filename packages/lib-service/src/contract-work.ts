@@ -14,7 +14,7 @@ export const getJobWork = sessionContract('GET', '/jobs/:id/work', 'jobs:read', 
     productTypeId: idString().nullable(),
     types: z.array(z.object({ id: idString(), name: z.string() })),
     checklist: z.array(z.object({ position: z.number().int(), text: z.string(), ok: z.boolean().nullable() })),
-    parts: z.array(z.object({ itemId: idString(), sku: z.string(), name: z.string(), quantity: z.number().int() })),
+    parts: z.array(z.object({ itemId: idString(), sku: z.string(), name: z.string(), count: z.number().int() })),
     diagnosis: z.object({ note: z.string(), at: momentString(), by: principalOut }).nullable(),
     outcome: z.enum(['repaired', 'not_repaired']).nullable(),
   }),
@@ -48,7 +48,7 @@ export const listJobParts = sessionContract('GET', '/jobs/:id/parts', 'jobs:work
 export const putJobParts = sessionContract('PUT', '/jobs/:id/parts', 'jobs:work', {
   input: z.object({
     id: idString(),
-    parts: z.array(z.object({ itemId: idString(), quantity: z.number().int().min(1).max(99) })).max(50)
+    parts: z.array(z.object({ itemId: idString(), count: z.number().int().min(1).max(99) })).max(50)
       .refine((a) => new Set(a.map((p) => p.itemId)).size === a.length, 'Each part once'),
   }),
   output: z.object({}),

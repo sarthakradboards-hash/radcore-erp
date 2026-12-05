@@ -93,11 +93,11 @@ export function PartsTab({ id, status }: Tab) {
   const [error, setError] = useState<string | null>(null);
   const data = work.data;
   if (data === undefined) return <p>{t('loading')}</p>;
-  const picked = new Map(data.parts.map((p) => [p.itemId, p.quantity]));
+  const picked = new Map(data.parts.map((p) => [p.itemId, p.count]));
   const write = async (next: Map<string, number>) => {
     setError(null);
     try {
-      await save.submit({ id, parts: [...next].map(([itemId, quantity]) => ({ itemId, quantity })) });
+      await save.submit({ id, parts: [...next].map(([itemId, count]) => ({ itemId, count })) });
       later(t('service.saved'));
     } catch (e) {
       setError(MESSAGES[(e as { code?: string }).code ?? ''] ?? t('service.err.unknown'));
@@ -109,7 +109,7 @@ export function PartsTab({ id, status }: Tab) {
       {error === null ? null : <div role="alert" className="kit-form-alert">{error}</div>}
       <h2>{t('service.parts.picked')}</h2>
       {data.parts.length === 0 ? <p>{t('service.parts.none')}</p> : (
-        <ul>{data.parts.map((p) => <li key={p.itemId}>{t('service.parts.line', { name: p.name, sku: p.sku, n: String(p.quantity) })}</li>)}</ul>
+        <ul>{data.parts.map((p) => <li key={p.itemId}>{t('service.parts.line', { name: p.name, sku: p.sku, n: String(p.count) })}</li>)}</ul>
       )}
       {!editable ? null : (
         <>

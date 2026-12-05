@@ -5,7 +5,7 @@ import { checklistItems, jobChecks, jobDiagnoses, jobEvents, jobParts, jobs, pro
 import type { In, Out } from '@radcore/lib-common';
 import { AppError, principalsOf, type Ctx } from '@radcore/lib-platform';
 import { itemLabels, itemPictureUrls } from '@radcore/lib-stock';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, submitDiagnosis } from '../contract.ts';
 import { jobFor } from './jobs.ts';
 
@@ -51,7 +51,7 @@ export async function jobWork(ctx: Ctx, { id }: In<typeof getJobWork>): Promise<
   return {
     productTypeId: job.productTypeId, types,
     checklist: lines.map((l) => ({ position: l.position, text: l.text, ok: ticks.find((t) => t.position === l.position)?.ok ?? null })),
-    parts: picked.map((p) => ({ itemId: p.itemId, sku: labels.get(p.itemId)?.sku ?? '', name: labels.get(p.itemId)?.name ?? '', quantity: p.quantity }))
+    parts: picked.map((p) => ({ itemId: p.itemId, sku: labels.get(p.itemId)?.sku ?? '', name: labels.get(p.itemId)?.name ?? '', count: p.quantity }))
       .toSorted((a, b) => a.name.localeCompare(b.name)),
     diagnosis: diagnosis === undefined ? null : { note: diagnosis.note, at: diagnosis.createdAt.toISOString(), by: who(diagnosis.createdBy) },
     outcome: job.outcome as Out<typeof getJobWork>['outcome'],
@@ -73,8 +73,9 @@ export async function setJobChecks(ctx: Ctx, { id, productTypeId, checks }: In<t
   const stray = checks.findIndex((c) => !lines.has(c.position));
   if (stray >= 0) throw invalid(['checks', stray, 'position'], 'That line isn’t on this checklist');
   if (checks.length > 0) {
-    await tx.insert(jobChecks).values(checks.map((c) => ({ jobId: id, productTypeId, ...c })))
-      .onConflictDoUpdate({ target: [jobChecks.jobId, jobChecks.productTypeId, jobChecks.position], set: { ok: sql`excluded.ok` } });
+    await tx.delete(jobChecks).where(and(eq(jobChecks.jobId, id), eq(jobChecks.productTypeId, productTypeId),
+      inArray(jobChecks.position, checks.map((c) => c.position))));
+    await tx.insert(jobChecks).values(checks.map((c) => ({ jobId: id, productTypeId, ...c })));
   }
   return {};
 }
@@ -102,7 +103,7 @@ export async function setJobParts(ctx: Ctx, { id, parts }: In<typeof putJobParts
   }
   const tx = serviceTx(ctx);
   await tx.delete(jobParts).where(eq(jobParts.jobId, id));
-  if (parts.length > 0) await tx.insert(jobParts).values(parts.map((p) => ({ jobId: id, ...p })));
+  if (parts.length > 0) await tx.insert(jobParts).values(parts.map((p) => ({ jobId: id, itemId: p.itemId, quantity: p.count })));
   return {};
 }
 
