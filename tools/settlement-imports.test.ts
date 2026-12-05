@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
-const STAFF: Principal = { kind: 'user', userId: randomUUID(), role: 'accounts', permissions: ['company:write', 'sales:write'] };
+const STAFF: Principal = { kind: 'user', userId: randomUUID(), role: 'accounts', permissions: ['company:write', 'bank:reconcile'] };
 const DAY = '2026-11-20';
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {

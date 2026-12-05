@@ -6,17 +6,17 @@ import { z } from 'zod';
 
 export const SETTLEMENT_SOURCES = ['card', 'shopify'] as const;
 
-/** POST /sales/settlement-imports (sales:write): books an uploaded report (a ready `statement` file, CSV or Excel) whose columns are
+/** POST /sales/settlement-imports (bank:reconcile): books an uploaded report (a ready `statement` file, CSV or Excel) whose columns are
  * `reference`, `date`, `net` and `fee`: one payout a row, the bank debited by the net and the fee as an expense. GET the import to see
  * how many were booked, held or already taken, or what refused it. */
-export const importSettlements = sessionContract('POST', '/sales/settlement-imports', 'sales:write', {
+export const importSettlements = sessionContract('POST', '/sales/settlement-imports', 'bank:reconcile', {
   input: z.object({ fileId: idString(), source: z.enum(SETTLEMENT_SOURCES) }),
   output: z.object({ id: idString() }),
   errors: ['upload_refused', 'not_ready', 'wrong_file_kind'],
 });
 
-/** GET /sales/settlement-imports/:id (sales:read): where an import stands, and every row that refused it. */
-export const getSettlementImport = sessionContract('GET', '/sales/settlement-imports/:id', 'sales:read', {
+/** GET /sales/settlement-imports/:id (bank:read): where an import stands, and every row that refused it. */
+export const getSettlementImport = sessionContract('GET', '/sales/settlement-imports/:id', 'bank:read', {
   input: z.object({ id: idString() }),
   output: z.object({ id: idString(), source: z.enum(SETTLEMENT_SOURCES), status: z.enum(['queued', 'imported', 'refused']),
     booked: z.number().int().nullable(), held: z.number().int().nullable(), present: z.number().int().nullable(),

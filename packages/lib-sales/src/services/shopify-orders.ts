@@ -240,8 +240,8 @@ export async function listOnlineOrdersNow(ctx: Ctx, { status }: In<typeof listOn
     reasons: [{ code: 'refund_held', message: `Refund ${r.externalId}: ${reasonsOf(r.holdReasons).map((x) => x.message).join('; ')}` }] }));
   // A payout held for a person shows as an entry of its own too, until it is closed: nothing taken is dropped (ADR-013 §5).
   const payouts = await salesTx(ctx).select({ id: channelPayouts.id, externalId: channelPayouts.externalId, net: channelPayouts.net, holdReasons: channelPayouts.holdReasons,
-    receivedAt: channelPayouts.createdAt }).from(channelPayouts).where(eq(channelPayouts.status, 'held')).orderBy(desc(channelPayouts.createdAt)).limit(200);
-  const heldPayouts = payouts.map((p) => ({ id: p.id, refundId: null, payoutId: p.id, label: `Payout ${p.externalId}`, customerName: null, shopTotal: p.net,
+    channel: channelPayouts.channel, receivedAt: channelPayouts.createdAt }).from(channelPayouts).where(eq(channelPayouts.status, 'held')).orderBy(desc(channelPayouts.createdAt)).limit(200);
+  const heldPayouts = payouts.map((p) => ({ id: p.id, refundId: null, payoutId: p.id, label: `${p.channel === 'card' ? 'Card payout' : 'Payout'} ${p.externalId}`, customerName: null, shopTotal: p.net,
     status: 'held' as const, orderId: null, decisionReason: null, receivedAt: isoMoment(p.receivedAt),
     reasons: [{ code: 'payout_held', message: `Payout ${p.externalId}: ${reasonsOf(p.holdReasons).map((x) => x.message).join('; ')}` }] }));
   return { items: [...items, ...extra, ...heldPayouts].sort((x, y) => (x.receivedAt < y.receivedAt ? 1 : -1)).slice(0, 200) };

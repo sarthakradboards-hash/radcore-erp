@@ -15,9 +15,9 @@ import { bookPayout } from './shopify-payouts.ts';
 type JobIn = { importId: string; key: string; contentType: string };
 type Refusal = { row: number; column: string; message: string };
 
-/** Queued by an import's request, run as the person who asked, with sales:write checked again. The key and type come from the
+/** Queued by an import's request, run as the person who asked, with bank:reconcile checked again. The key and type come from the
  * file's checked row, never from the browser. */
-export const settlementImportJob: JobContract<JobIn> = { name: 'sales.settlement-import', principal: { kind: 'user', perm: 'sales:write' },
+export const settlementImportJob: JobContract<JobIn> = { name: 'sales.settlement-import', principal: { kind: 'user', perm: 'bank:reconcile' },
   input: z.strictObject({ importId: idString(), key: z.string().min(1).max(200), contentType: z.string().min(1).max(100) }),
   // One retry, so a file that takes the worker down can't crash-loop it; after that the import is refused, never left queued.
   retries: 1, timeoutSeconds: 120 };
