@@ -2,8 +2,10 @@
 // Meta and WhatsApp also answer the GET handshake with the stored verify token (RAD-107).
 import { googleLeadJob, metaLeadJob, whatsappMessageJob } from '@radcore/lib-crm';
 import { googleLeadHook, metaLeadHook, whatsappHook } from '@radcore/lib-crm/contract';
-import { googleKeyed, googleLeadCheck, hubAsks, hubChallenge, hubSignature, hubSigned } from '@radcore/lib-integrations';
+import { googleKeyed, googleLeadCheck, hubAsks, hubChallenge, hubSignature, hubSigned, shopifySignature, shopifySigned } from '@radcore/lib-integrations';
 import { defineWebhook } from '@radcore/lib-platform';
+import { shopifyCancelJob, shopifyOrderJob } from '@radcore/lib-sales';
+import { shopifyOrdersCancelledHook, shopifyOrdersCreateHook } from '@radcore/lib-sales/contract';
 
 export default [
   defineWebhook(googleLeadHook, googleLeadCheck, googleLeadJob, { secret: 'crm.google_lead_key', precheck: googleKeyed }),
@@ -11,4 +13,6 @@ export default [
     handshake: { secret: 'crm.meta_verify_token', asks: hubAsks, answer: hubChallenge } }),
   defineWebhook(whatsappHook, hubSignature, whatsappMessageJob, { secret: 'crm.whatsapp_app_secret', precheck: hubSigned,
     handshake: { secret: 'crm.whatsapp_verify_token', asks: hubAsks, answer: hubChallenge } }),
+  defineWebhook(shopifyOrdersCreateHook, shopifySignature, shopifyOrderJob, { secret: 'sales.shopify_webhook_secret', precheck: shopifySigned }),
+  defineWebhook(shopifyOrdersCancelledHook, shopifySignature, shopifyCancelJob, { secret: 'sales.shopify_webhook_secret', precheck: shopifySigned }),
 ];

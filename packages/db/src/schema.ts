@@ -14,6 +14,8 @@ import * as salesCredit from './sales/tables-credit.ts';
 import * as salesPrices from './sales/tables-prices.ts';
 import * as salesBookings from './sales/tables-bookings.ts';
 import * as salesAmendments from './sales/tables-amendments.ts';
+import * as salesChannel from './sales/tables-channel.ts';
+import * as stockChannel from './stock/tables-channel.ts';
 import * as salesQuickBills from './sales/tables-quick-bills.ts';
 import * as purchasingBills from './purchasing/tables-bills.ts';
 import * as purchasingReturns from './purchasing/tables-returns.ts';
@@ -50,6 +52,8 @@ export * from './sales/tables-prices.ts';
 export * from './sales/tables-bookings.ts';
 export * from './sales/tables-quick-bills.ts';
 export * from './sales/tables-amendments.ts';
+export * from './sales/tables-channel.ts';
+export * from './stock/tables-channel.ts';
 export * from './purchasing/tables-bills.ts';
 export * from './purchasing/tables-returns.ts';
 export * from './accounts/tables-expenses.ts';
@@ -68,7 +72,7 @@ export * from './service/tables-staff.ts';
 
 /** Every module's tables and relations, as they land: the same files drizzle.config.ts lists. */
 export const SCHEMA: Readonly<Record<string, unknown>> = Object.freeze({ ...platform, ...platformSignIn, ...accounts, ...accountsClose, ...crm, ...gst, ...hr, ...sales,
-  ...salesCredit, ...salesPrices, ...salesBookings, ...salesQuickBills, ...salesAmendments, ...stock, ...stockMoves, ...stockJobWork, ...purchasingOrders,
+  ...salesCredit, ...salesPrices, ...salesBookings, ...salesQuickBills, ...salesAmendments, ...salesChannel, ...stockChannel, ...stock, ...stockMoves, ...stockJobWork, ...purchasingOrders,
   ...purchasingReceipts, ...purchasingBills, ...purchasingReturns, ...accountsExpenses, ...accountsTds, ...accountsTransfers, ...accountsBank, ...accountsFilings,
   ...serviceSetup, ...serviceCatalog, ...serviceJobs, ...serviceStaff });
 

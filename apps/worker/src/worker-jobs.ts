@@ -10,9 +10,10 @@ import accounts from './jobs/accounts.ts';
 import crm from './jobs/crm.ts';
 import ops from './jobs/ops.ts';
 import platform from './jobs/platform.ts';
+import sales from './jobs/sales.ts';
 import { masters } from './masters.ts';
 
 export const workerJobs = (start: Parameters<typeof passwordResetEmailJob>[0], push: PushDeps): readonly JobDefinition[] =>
-  [...platform, ...accounts, ...crm, ...ops, defineExportJob([masters, ...reportExports, ...stockReportExports, ...gstReportExports]),
+  [...platform, ...accounts, ...crm, ...ops, ...sales, defineExportJob([masters, ...reportExports, ...stockReportExports, ...gstReportExports]),
     defineImportJob([vyaparParties, vyaparItems, vyaparOpeningStock, vyaparOpeningBalances]), passwordResetEmailJob(start), inviteEmailJob(start),
     pushNotificationJob(push)];
