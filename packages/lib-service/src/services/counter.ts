@@ -7,13 +7,13 @@ import {
   AppError, confirmPendingFiles, createLink, defineRoute, jobPhotoFileService, jobSignatureFileService, linkMaxDays, linkRecord, type Ctx, type JobContract,
 } from '@radcore/lib-platform';
 import { randomInt } from 'node:crypto';
-import { and, asc, eq, lt } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   confirmFormFiles, COUNTER_FORM_LINK, discardCounterForm, listCounterFormModels, listCounterForms, startFormPhoto, startFormSignature, submitCounterForm,
 } from '../contract-counter.ts';
 import { COUNTER_FORM_HOURS } from '../settings.ts';
-import { formRemovals, sendFormMoves } from './counter-files.ts';
+import { formRemovals, removeFormFiles } from './counter-files.ts';
 import { jobModels } from './jobs.ts';
 
 // No 0, O, 1, I or L: read aloud or off a phone screen at the counter.
@@ -59,7 +59,7 @@ export async function addFormFile(ctx: Ctx, f: { filename: string; contentType: 
   return up;
 }
 
-async function confirmFiles(ctx: Ctx): Promise<Record<string, never>> {
+export async function confirmFiles(ctx: Ctx): Promise<Record<string, never>> {
   const id = await lockedForm(ctx);
   const tx = serviceTx(ctx);
   const [photos, signatures] = await Promise.all([tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, id)),
@@ -113,16 +113,23 @@ export async function counterForms(ctx: Ctx): Promise<Out<typeof listCounterForm
   if (!ctx.can('jobs:intake')) return { forms: [] };
   const rows = await serviceTx(ctx).select({ j: jobs, d: counterFormDetails }).from(jobs).innerJoin(counterFormDetails, eq(counterFormDetails.jobId, jobs.id))
     .where(eq(jobs.status, 'at_counter')).orderBy(asc(jobs.createdAt), asc(jobs.id)).limit(500);
+  const ids = rows.map(({ j }) => j.id);
+  const tx = serviceTx(ctx);
+  const [photos, signed] = ids.length === 0 ? [[], []] : await Promise.all([
+    tx.select({ jobId: jobPhotos.jobId }).from(jobPhotos).where(inArray(jobPhotos.jobId, ids)),
+    tx.select({ jobId: jobSignatures.jobId }).from(jobSignatures).where(inArray(jobSignatures.jobId, ids))]);
   return { forms: rows.map(({ j: r, d }) => ({ id: r.id, reference: d.reference, at: r.createdAt.toISOString(), name: d.name, phone: d.phone, email: d.email,
     city: d.city, pincode: d.pincode, itemId: r.itemId, modelText: r.modelText, productTypeId: r.productTypeId, serialNo: r.serialNo,
-    colour: r.colour, issue: r.issue })) };
+    colour: r.colour, issue: r.issue, signed: signed.some((s) => s.jobId === r.id), photos: photos.filter((p) => p.jobId === r.id).length })) };
 }
 
-/** Deletes a form (its rows cascade) and, by a job after the commit, its files from incoming/ (ADR-011 §7); false if there was none. */
+/** Deletes a form (its rows cascade), its files' rows, and, by a job after the commit, its files from incoming/ (ADR-011 §7); false if there was none.
+ * The file keys are read before the delete takes the form's row, so an upload presigned in between is not removed here: its object is left to
+ * incoming/'s one-day rule, the accepted backstop (auditor-2 on #629). */
 async function deleteForm(ctx: Ctx, id: string): Promise<boolean> {
   const removals = await formRemovals(ctx, id);
   const gone = await serviceTx(ctx).delete(jobs).where(and(eq(jobs.id, id), eq(jobs.status, 'at_counter'))).returning({ id: jobs.id });
-  if (gone.length > 0) await sendFormMoves(ctx, removals);
+  if (gone.length > 0) await removeFormFiles(ctx, removals);
   return gone.length > 0;
 }
 
