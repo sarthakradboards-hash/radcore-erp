@@ -43,6 +43,17 @@ ALTER TABLE "radcore"."job_parts" ADD CONSTRAINT "job_parts_item_id_service_part
 CREATE INDEX "ix_job_checks_product_type" ON "radcore"."job_checks" USING btree ("product_type_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_job_parts_job_item" ON "radcore"."job_parts" USING btree ("job_id","item_id");--> statement-breakpoint
 CREATE INDEX "ix_job_parts_item" ON "radcore"."job_parts" USING btree ("item_id");--> statement-breakpoint
+-- A database that already holds two checks of one text (ignoring case and outer spaces) would fail the unique index below, so the
+-- later ones are renamed first: "Battery" and "battery " become "Battery" and "battery (2)".
+DO $$
+BEGIN
+	PERFORM set_config('app.principal', 'system:migration-0150', true);
+	UPDATE "radcore"."checklist_items" c SET "text" = left(btrim(c."text"), 54) || ' (' || d.n || ')'
+	FROM (SELECT "product_type_id", "position", row_number() OVER (PARTITION BY "product_type_id", "text_key" ORDER BY "position") AS n
+		FROM "radcore"."checklist_items") d
+	WHERE d."product_type_id" = c."product_type_id" AND d."position" = c."position" AND d.n > 1;
+END $$;
+--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_checklist_items_text" ON "radcore"."checklist_items" USING btree ("product_type_id","text_key");--> statement-breakpoint
 ALTER TABLE "radcore"."jobs" ADD CONSTRAINT "ck_jobs_outcome" CHECK (("radcore"."jobs"."outcome" is not null) = ("radcore"."jobs"."status" in ('ready', 'handed_back', 'returned'))
     and ("radcore"."jobs"."outcome" is null or "radcore"."jobs"."outcome" in ('repaired', 'not_repaired')));
