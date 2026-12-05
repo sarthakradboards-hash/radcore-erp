@@ -38,14 +38,18 @@ it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
 async function viaRoute<C extends Contract>(contract: C, ctx: Ctx, input: In<C>): Promise<Out<C>> {
   const route = serviceRoutes.find((r) => r.contract === contract);
   if (route === undefined) throw new Error('route not registered');
+  const declared = new Set([...Object.keys(PLATFORM_ERRORS), ...contract.errors, ...Object.keys(contract.dbErrors ?? {})]);
+  let out: unknown;
+  let failed: unknown;
   try {
-    const out = await route.service(ctx, input, { before: undefined });
-    expect(contract.output.safeParse(out).success).toBe(true);
-    return out as Out<C>;
+    out = await route.service(ctx, input, { before: undefined });
   } catch (e) {
-    if (e instanceof AppError) expect([...Object.keys(PLATFORM_ERRORS), ...contract.errors, ...Object.keys(contract.dbErrors ?? {})]).toContain(e.code);
-    throw e;
+    failed = e;
   }
+  expect(failed instanceof AppError ? declared.has(failed.code) : true).toBe(true);
+  expect(failed === undefined ? contract.output.safeParse(out).success : true).toBe(true);
+  if (failed !== undefined) throw failed;
+  return out as Out<C>;
 }
 
 describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_000 }, () => {
