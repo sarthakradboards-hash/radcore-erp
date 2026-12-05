@@ -1,0 +1,11 @@
+{
+  "id": 6001000000001,
+  "order_id": 5001000000001,
+  "kind": "sale",
+  "gateway": "synthetic-gateway",
+  "status": "success",
+  "amount": "2360.00",
+  "currency": "INR",
+  "test": false,
+  "created_at": "2026-12-05T10:00:05+05:30"
+}

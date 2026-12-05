@@ -11,6 +11,8 @@ const hook = (path: string) => defineContract({ method: 'POST', path, auth: 'web
 export const shopifyOrdersCreateHook = hook('/hooks/shopify/orders-create');
 /** Shopify's orders/cancelled, proved the same way. */
 export const shopifyOrdersCancelledHook = hook('/hooks/shopify/orders-cancelled');
+/** Shopify's order_transactions/create (a payment on an order), proved the same way. */
+export const shopifyTransactionsCreateHook = hook('/hooks/shopify/order-transactions-create');
 
 export const ONLINE_ORDER_STATUSES = ['held', 'taken', 'rejected', 'cancelled'] as const;
 

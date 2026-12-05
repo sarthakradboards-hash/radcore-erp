@@ -75,3 +75,24 @@ export function parseShopifyOrder(payload: string): ShopifyOrder {
       discount: l.total_discount, tax: l.tax_lines.map((t) => t.price) })),
   };
 }
+
+const TRANSACTION = z.object({
+  id: z.union([z.string().regex(/^\d{1,20}$/), z.number().int().positive()]).transform(String),
+  order_id: z.union([z.string().regex(/^\d{1,20}$/), z.number().int().positive()]).transform(String),
+  kind: z.string().max(20),
+  status: z.string().max(20),
+  amount: money,
+  currency: z.string().length(3).default('INR'),
+  test: z.boolean().default(false),
+});
+
+/** A payment on an order (order_transactions/create; RAD-201, ADR-013 §8): `paid` is a successful sale or capture, the only
+ * kinds that put money in the settlements account; an authorisation, a void or a refund is not a payment. */
+export type ShopifyTransaction = { externalId: string; orderExternalId: string; paid: boolean; amount: string; currency: string; test: boolean };
+
+/** A transaction's figures from its webhook body; throws when it isn't one (the job treats that as refused). */
+export function parseShopifyTransaction(payload: string): ShopifyTransaction {
+  const t = TRANSACTION.parse(JSON.parse(payload));
+  return { externalId: t.id, orderExternalId: t.order_id, paid: t.status === 'success' && (t.kind === 'sale' || t.kind === 'capture'),
+    amount: t.amount, currency: t.currency, test: t.test };
+}

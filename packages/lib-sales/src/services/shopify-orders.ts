@@ -21,6 +21,7 @@ import { z } from 'zod';
 import type { listOnlineOrders, rejectOnlineOrder, releaseOnlineOrder } from '../contract/online-orders.ts';
 import { amountsOf } from './document-amounts.ts';
 import { orderDelivered } from './delivered.ts';
+import { receiveOnlinePayments } from './shopify-payments.ts';
 import { addOrder, cancelOrderNow, confirmOrderNow } from './orders.ts';
 
 /** The store's own address: kept for the Admin API calls of M7-04, and checked against the shape of a Shopify shop's. */
@@ -37,6 +38,7 @@ const asShop = (ctx: Ctx): Ctx => ({ ...ctx, can: (p, r) => (SHOP_KEYS as readon
   see: (p, r) => { if (!(SHOP_KEYS as readonly string[]).includes(p)) ctx.see(p, r); } });
 export const shopifyOrderJob = hookJob('sales.shopify-order');
 export const shopifyCancelJob = hookJob('sales.shopify-cancel');
+export const shopifyPaymentJob = hookJob('sales.shopify-payment');
 
 type Reason = { code: string; message: string };
 /** Thrown inside the savepoint so a held order's party and order roll back; it carries the reasons out. */
@@ -156,6 +158,7 @@ export async function takeShopifyOrder(ctx: Ctx, delivery: WebhookDelivery): Pro
   }
   const result = await takeOrder(ctx, o, false);
   await settle(ctx, fresh.id, result);
+  if ('orderId' in result) await receiveOnlinePayments(ctx, o.externalId);
   await noteEvent(ctx, fresh.id, 'orders/create', delivery, o.updatedAt, 'orderId' in result ? 'applied' : 'held');
 }
 
@@ -211,7 +214,7 @@ export async function listOnlineOrdersNow(ctx: Ctx, { status }: In<typeof listOn
 
 async function heldRow(ctx: Ctx, id: string) {
   const [row] = await salesTx(ctx).select({ id: channelOrders.id, status: channelOrders.status, orderId: channelOrders.orderId,
-    deliveryId: channelOrders.deliveryId }).from(channelOrders).where(eq(channelOrders.id, id)).for('update');
+    deliveryId: channelOrders.deliveryId, externalId: channelOrders.externalId }).from(channelOrders).where(eq(channelOrders.id, id)).for('update');
   if (row === undefined) throw new AppError('not_found', 'There is no such online order');
   if (row.status !== 'held') throw wrongStatus('online order', row.status, 'decided again');
   return row;
@@ -231,6 +234,7 @@ export async function releaseOnlineOrderNow(reviewer: Ctx, { id }: In<typeof rel
     throw new AppError('cannot_release', result.reasons.map((r) => r.message).join('; '), result.reasons.map((r) => ({ path: [], code: r.code, message: r.message })));
   }
   await settle(ctx, id, result);
+  await receiveOnlinePayments(ctx, row.externalId);
   return { orderId: result.orderId };
 }
 
