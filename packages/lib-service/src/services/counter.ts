@@ -26,7 +26,7 @@ async function publicModels(ctx: Ctx): Promise<Out<typeof listCounterFormModels>
 }
 
 /** POST /public/counter-forms: refused here, inside the transaction, so a retry of a stored form replays its answer. */
-export async function takeCounterForm(ctx: Ctx, { captcha: _token, ...f }: In<typeof submitCounterForm>,
+export async function takeCounterForm(ctx: Ctx, f: In<typeof submitCounterForm>,
   { before: passed }: { before: boolean }): Promise<Record<string, never>> {
   if (!passed) throw new AppError('captcha_failed', 'Please confirm you’re not a robot, then send it again');
   const tx = serviceTx(ctx);
@@ -48,6 +48,8 @@ export async function takeCounterForm(ctx: Ctx, { captcha: _token, ...f }: In<ty
 
 /** GET /jobs/counter. */
 export async function counterForms(ctx: Ctx): Promise<Out<typeof listCounterForms>> {
+  // A form has no owner: it is seen by whoever holds jobs:intake at all scope.
+  if (!ctx.can('jobs:intake')) return { forms: [] };
   const rows = await serviceTx(ctx).select().from(jobs).where(eq(jobs.status, 'at_counter')).orderBy(asc(jobs.createdAt), asc(jobs.id)).limit(500);
   return { forms: rows.map((r) => ({ id: r.id, at: r.createdAt.toISOString(), name: r.counterName ?? '', phone: r.counterPhone ?? '', email: r.counterEmail,
     city: r.counterCity, pincode: r.counterPincode, itemId: r.itemId, modelText: r.modelText, productTypeId: r.productTypeId, serialNo: r.serialNo,

@@ -1,0 +1,126 @@
+// RAD-181 (M6-W2; ADR-011 §2, §7) on a real PostgreSQL, as the runtime login: the customer's own form is stored as an
+// `at_counter` job with no number, party or technician; "Receive device" makes it a received, numbered job; "discard"
+// deletes it; a form nobody received is swept after service.counter_form_hours.
+import { randomBytes, randomUUID } from 'node:crypto';
+import { percentString } from '@radcore/lib-common';
+import { putGstRate } from '@radcore/lib-gst';
+import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
+import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { counterForms, discardForm, receiveForm, setTechnician, sweepCounterForms } from '@radcore/lib-service';
+import { takeCounterForm } from '../packages/lib-service/src/services/counter.ts';
+import { addCategory, addItem } from '@radcore/lib-stock';
+import pg from 'pg';
+import { afterAll, describe, expect, it } from 'vitest';
+
+const url = process.env['TEST_DATABASE_URL'];
+const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
+const WRITE = { readOnly: false, isolation: 'read committed' } as const;
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
+const mobile = () => `9${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`;
+
+it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
+  expect.fail('TEST_DATABASE_URL is not set: in CI the counter form tests must run, not skip');
+});
+
+describe.skipIf(!url || !superUrl)('the counter form', { timeout: 60_000 }, () => {
+  const pool = new pg.Pool({ connectionString: url, max: 3 });
+  const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  const db = createDatabase(pool);
+  afterAll(async () => {
+    await pool.end();
+    await su.end();
+  });
+  const as = <T>(p: Principal, fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, p, randomUUID(), fn);
+  const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code : String(e)));
+  const one = async <T extends pg.QueryResultRow>(text: string, values: unknown[] = []) => (await su.query<T>(text, values)).rows[0];
+  const publicDoor: Principal = { kind: 'system', name: 'public', permissions: [] };
+  const head: Principal = { kind: 'user', userId: randomUUID(), permissions: ['jobs:read', 'jobs:intake', 'jobs:assign', 'jobs:work'], ownScope: [] };
+  const file = async (kind: 'job_signature') => (await one<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+    insert into radcore.files (kind, store_key, filename, content_type, size, status) select $1, $2, 'f.png', 'image/png', 2048, 'ready'
+    from p returning id`, [kind, `${kind}/${randomUUID()}`]))?.id ?? '';
+  const user = async () => (await one<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+    insert into radcore.users (email, display_name, role, status, password_hash) select $1, $2, 'technician', 'active', 'x' from p returning id`,
+  [`${tag()}@example.test`, `Tech ${tag()}`]))?.id ?? '';
+
+  async function setup() {
+    const itemId = await as({ kind: 'user', userId: randomUUID(), permissions: ['items:write', 'gst:write'], ownScope: [] }, async (ctx) => {
+      const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
+      const hsn = `8711${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
+      await putGstRate(ctx, { hsn, effectiveFrom: '2026-04-01', rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
+      return (await addItem(ctx, { sku: `W-${randomBytes(8).toString('hex').toUpperCase()}`, name: `Scooter ${tag()}`, categoryId, hsn, unit: 'NOS',
+        barcode: null, serialised: true, hasChassis: false })).id;
+    });
+    const type = await one<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.product_types (name) select $1 from p returning id`, [`Scooter ${tag()}`]);
+    await su.query(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.service_models (item_id, product_type_id, warranty_months) select $1, $2, 12 from p`, [itemId, type?.id]);
+    return { itemId, typeId: type?.id ?? '' };
+  }
+  const form = (itemId: string, phone = mobile()) => ({ name: 'Asha Rao', phone, email: null, city: 'Pune', pincode: '411001', itemId, modelText: null,
+    productTypeId: null, serialNo: `SN-${tag()}`, colour: null, issue: 'Won’t power on', captcha: 'token' });
+  const submit = (f: ReturnType<typeof form>, passed = true) => as(publicDoor, (ctx) => takeCounterForm(ctx, f, { before: passed }));
+  const mine = async (phone: string) => (await as(head, (ctx) => counterForms(ctx))).forms.find((f) => f.phone === phone);
+
+  it('stores a form with no number, party or technician, and refuses a failed captcha and a model we do not service', async () => {
+    const { itemId } = await setup();
+    const f = form(itemId);
+    expect(await code(submit(f, false))).toBe('captcha_failed');
+    expect(await code(submit({ ...f, itemId: randomUUID() }))).toBe('not_a_model');
+    await submit(f);
+    const listed = await mine(f.phone);
+    expect(listed).toMatchObject({ name: 'Asha Rao', issue: 'Won’t power on', itemId });
+    expect(await one('select number, party_id, technician_id, status from radcore.jobs where id = $1', [listed?.id])).toMatchObject({
+      number: null, party_id: null, technician_id: null, status: 'at_counter' });
+  });
+
+  it('receives a form as a numbered job with a technician, clears its customer details, and receives it once', async () => {
+    const { itemId, typeId } = await setup();
+    const tech = await user();
+    await as(head, (ctx) => setTechnician(ctx, { userId: tech, active: true, productTypeIds: [typeId] }));
+    const f = form(itemId);
+    await submit(f);
+    const id = (await mine(f.phone))?.id ?? '';
+    const body = { id, partyId: null, customer: { phone: f.phone, name: f.name, email: null, pincode: '411001', city: 'Pune' }, itemId, modelText: null,
+      productTypeId: null, serialNo: f.serialNo, colour: null, issue: f.issue, note: null, itemsLeft: [], warranty: 'non_warranty' as const,
+      warrantyReason: null, photoIds: [], customerSignatureId: await file('job_signature'), receiverSignatureId: await file('job_signature') };
+    const got = await as(head, (ctx) => receiveForm(ctx, body));
+    expect(got.id).toBe(id);
+    expect(got.number).toMatch(/^S\d{3,}$/);
+    expect(got.technician).not.toBeNull();
+    expect(await one('select status, counter_name, counter_phone, party_id from radcore.jobs where id = $1', [id])).toMatchObject({
+      status: 'diagnosis', counter_name: null, counter_phone: null });
+    expect(await mine(f.phone)).toBeUndefined();
+    expect(await code(as(head, (ctx) => receiveForm(ctx, body)))).toBe('not_found');
+  });
+
+  it('discards a form by deleting it, and only a form', async () => {
+    const { itemId } = await setup();
+    const f = form(itemId);
+    await submit(f);
+    const id = (await mine(f.phone))?.id ?? '';
+    await as(head, (ctx) => discardForm(ctx, { id }));
+    expect(await one('select 1 as x from radcore.jobs where id = $1', [id])).toBeUndefined();
+    expect(await code(as(head, (ctx) => discardForm(ctx, { id })))).toBe('not_found');
+  });
+
+  it('sweeps a form older than the setting and keeps a newer one', async () => {
+    const { itemId } = await setup();
+    const [old, fresh] = [form(itemId), form(itemId)];
+    await submit(old);
+    await submit(fresh);
+    const oldId = (await mine(old.phone))?.id ?? '';
+    // The audit engine's trigger keeps created_at as it was, so the owner backdates it with triggers off.
+    const c = await su.connect();
+    try {
+      await c.query('begin');
+      await c.query("set local session_replication_role = replica");
+      await c.query("update radcore.jobs set created_at = now() - interval '30 hours' where id = $1", [oldId]);
+      await c.query('commit');
+    } finally {
+      c.release();
+    }
+    await as({ kind: 'system', name: 'counter-forms-sweep', permissions: [] }, (ctx) => sweepCounterForms(ctx));
+    expect(await mine(old.phone)).toBeUndefined();
+    expect(await mine(fresh.phone)).toBeDefined();
+  });
+});
