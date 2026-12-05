@@ -142,7 +142,7 @@ describe.skipIf(!url || !superUrl)('technicians and the job alarm', { timeout: 6
     const [a, b] = [await user(), await user()];
     for (const u of [a, b]) await as(head, (ctx) => setTechnician(ctx, { userId: u, active: true, productTypeIds: [typeId] }));
     const ids = [(await intake()).id, (await intake()).id];
-    const seen = await as(tech(a), jobQueue);
+    const seen = await as(tech(a), (ctx) => jobQueue(ctx, {}));
     const mine = await one<{ n: number }>('select count(*)::int as n from radcore.jobs where technician_id = $1 and id = any($2)', [`user:${a}`, ids]);
     expect(seen.jobs.filter((j) => ids.includes(j.id))).toHaveLength(mine?.n ?? -1);
     const other = (await one<{ id: string }>('select id from radcore.jobs where technician_id = $1 and id = any($2)', [`user:${b}`, ids]))?.id ?? '';

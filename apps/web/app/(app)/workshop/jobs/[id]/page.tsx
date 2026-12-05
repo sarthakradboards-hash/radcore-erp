@@ -72,7 +72,8 @@ export default function JobCardPage() {
   const may = permissions.includes('jobs:read');
   // A step leaves the page without the button that was pressed, so focus goes to the heading, not the body.
   const heading = useRef<HTMLHeadingElement>(null);
-  const q = useApiQuery(getJob, { id }, { enabled: may });
+  // The time left is the server's, so an open card asks again each minute.
+  const q = useApiQuery(getJob, { id }, { enabled: may, refetchInterval: 60_000 });
   if (!may) return <p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p>;
   if (q.error instanceof ApiError && q.error.code === 'not_found') return <p className="admin-notice">{t('jobs.card.notFound')}</p>;
   if (q.error !== null) return <p role="alert" className="admin-notice">{q.error instanceof ApiError ? q.error.envelope.message : t('jobs.err.offline')}</p>;

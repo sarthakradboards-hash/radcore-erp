@@ -5,10 +5,10 @@
 // still sent: the page says so and the counter takes the device as it is.
 import { submitCounterForm, listCounterFormModels, startFormPhoto, startFormSignature, confirmFormFiles } from '@radcore/lib-service/contract';
 import { useRef, useState } from 'react';
-import { useWatch } from 'react-hook-form';
+import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { SelectField, TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../components/ui/form/form.tsx';
+import { Form } from '../../../components/ui/form/form.tsx';
 import { useApiMutation, useApiQuery } from '../../../lib/api/query.ts';
 import { postToBucket } from '../../../lib/files/post-to-bucket.ts';
 import { t } from '../../../lib/i18n/index.ts';
@@ -27,10 +27,17 @@ const MESSAGES: Partial<Record<string, string>> = {
 };
 const PHOTO_TYPES = startFormPhoto.input.shape.contentType.options;
 
-/** Send waits for the Turnstile token, and says so, as a press without it has no box to show its error in. */
+/** Send is aria-disabled and does nothing while the Turnstile token is awaited (not `disabled`, which drops it from the tab
+ * order); the hint under the widget says why. */
 function SendButton() {
+  const { formState: { isSubmitting } } = useFormContext();
   const waiting = useWatch<{ captcha: string }, 'captcha'>({ name: 'captcha' }) === '';
-  return <><SubmitButton disabled={waiting}>{t('counter.public.send')}</SubmitButton>{waiting ? <p className="kit-field-hint">{t('counter.public.send.wait')}</p> : null}</>;
+  return (
+    <button type="submit" className="kit-button kit-button-primary" aria-disabled={isSubmitting || waiting || undefined} aria-busy={isSubmitting}
+      aria-describedby={waiting ? 'send-wait' : undefined} onClick={(e) => { if (waiting) e.preventDefault(); }}>
+      {t('counter.public.send')}
+    </button>
+  );
 }
 
 /** The signature canvas: drawing is kept in the canvas, and read out as a PNG only when the form is sent. */
@@ -156,7 +163,7 @@ export function CounterForm({ siteKey }: { siteKey: string }) {
         {photoProblem === '' ? null : <p role="alert" className="kit-form-alert">{photoProblem}</p>}
       </fieldset>
       <SignatureCanvas canvasRef={canvas} inkedRef={inked} />
-      <Captcha siteKey={siteKey} resetKey={resetKey} />
+      <Captcha siteKey={siteKey} resetKey={resetKey} hint={{ id: 'send-wait', text: t('counter.public.send.wait') }} />
       <CaptchaError />
       <SendButton />
     </Form>

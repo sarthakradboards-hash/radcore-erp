@@ -86,8 +86,19 @@ test('the desk takes a device in and finds it in the queue', async ({ page }) =>
   await expect(row).toContainText(`Asha ${R}`);
   await expect(row).toContainText(`E2E unicycle ${R}`);
   await expect(row).toContainText('Diagnosis');
+  // Its diagnosis clock runs: the bar and its words on the queue, and days open (RAD-186).
+  await expect(row).toContainText('On track');
+  await expect(row).toContainText('0 days');
   await expectAccessible(page);
   await row.getByRole('link', { name: number }).click();
   await expect(page.getByRole('heading', { level: 1, name: `Job ${number}` })).toBeVisible();
   await expect(page.getByText('Does not power on')).toBeVisible();
+  await expect(page.getByText('On track')).toBeVisible();
+
+  // Home counts the overdue jobs and opens the queue on them.
+  await page.goto('/');
+  const tile = page.getByRole('region', { name: 'Waiting for you' }).getByRole('link', { name: /Overdue jobs/ });
+  await expect(tile).toHaveAttribute('href', '/workshop/jobs?show=overdue');
+  await tile.click();
+  await expect(page.getByRole('link', { name: 'All jobs' })).toBeVisible();
 });

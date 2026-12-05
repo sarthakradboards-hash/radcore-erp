@@ -68,7 +68,7 @@ test('the desk receives one counter form and discards another', async ({ page, b
   await expect(page.getByRole('heading', { level: 1, name: 'At the counter' })).toBeVisible();
   await expectAccessible(page);
   await expect(page.getByRole('row').filter({ hasText: received })).toContainText(`Meera ${R}`);
-  await expect(page.getByRole('row').filter({ hasText: received })).toContainText('1 photos');
+  await expect(page.getByRole('row').filter({ hasText: received })).toContainText('1 photo,');
 
   // Never handed over: the form is deleted.
   await page.getByRole('row').filter({ hasText: discarded }).getByRole('button', { name: 'Never handed over: discard' }).click();
