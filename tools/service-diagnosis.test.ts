@@ -13,6 +13,7 @@ import { getJobWork, listJobParts } from '@radcore/lib-service/contract';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -21,9 +22,11 @@ const person = (keys: string[], ownScope: string[] = []): Principal => ({ kind: 
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 
 it('answers no price on the diagnosis contracts (ADR-011 §5)', () => {
-  const fields = (s: object) => JSON.stringify(Object.keys((s as { shape: object }).shape));
-  expect(fields(getJobWork.output)).not.toMatch(/price|rate|amount/i);
-  expect(fields(listJobParts.output.shape.parts.element)).not.toMatch(/price|rate|amount/i);
+  // Every property name at any depth: a nested object (the diagnosis, a part) can't carry one either.
+  const names = (s: z.ZodType) => [...JSON.stringify(z.toJSONSchema(s)).matchAll(/"([^"]+)":\{/g)].map((m) => m[1]).join(' ');
+  expect(names(getJobWork.output)).toMatch(/checklist/);
+  expect(names(getJobWork.output)).not.toMatch(/price|rate|amount/i);
+  expect(names(listJobParts.output)).not.toMatch(/price|rate|amount/i);
 });
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {

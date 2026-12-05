@@ -21,8 +21,9 @@ const DATABASE_URL = process.env['E2E_DATABASE_URL'] ?? 'postgres://radcore_app@
 // .env first (`npm run dev:env`), and both load it; these win over it. APP_ENV ci: the e2e database uses trust auth,
 // so its URL has no password, which only CI may use.
 // PUBLIC_ORIGIN is the e2e web app's, not dev's, so the origin check (M1-21) accepts e2e's writes.
+// RADCORE_FAKE_OUTSIDE: Cloudflare and Meta are answered by the fakes, never the network (ADR-013 §9).
 const serverEnv = { DATABASE_URL, API_PORT: String(API_PORT), APP_ENV: 'ci', PUBLIC_ORIGIN: `http://127.0.0.1:${WEB_PORT}`,
-  S3_ENDPOINT: FILES_ORIGIN };
+  S3_ENDPOINT: FILES_ORIGIN, RADCORE_FAKE_OUTSIDE: '1' };
 
 export default defineConfig({
   testDir: '.',

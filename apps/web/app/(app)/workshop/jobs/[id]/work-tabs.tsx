@@ -8,7 +8,7 @@ import {
   getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis,
 } from '@radcore/lib-service/contract';
 import Image from 'next/image';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
@@ -122,12 +122,27 @@ export function PartsTab({ id, status }: Tab) {
   // What is typed in a count box stays here until it is committed (Enter or leaving the box), so typing isn't cut short by a save.
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  // Counts committed but not yet saved or refetched: each save sends the whole list, so a box committed while another
+  // save runs builds on these, and the saves go one after another, never dropped or overwriting each other.
+  const [unsaved, setUnsaved] = useState<Map<string, number> | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const inflight = useRef(0);
   const data = work.data;
   if (data === undefined) return waiting(work);
   const picked = new Map(data.parts.map((p) => [p.itemId, p.count]));
+  const shown = unsaved ?? picked;
+  const commit = (itemId: string, n: number) => {
+    const next = new Map(shown);
+    if (n === 0) next.delete(itemId); else next.set(itemId, n);
+    setUnsaved(next);
+    inflight.current += 1;
+    queue.current = queue.current.then(() => write(next)).finally(() => {
+      inflight.current -= 1;
+      if (inflight.current === 0) setUnsaved(null);
+    });
+  };
   const write = async (next: Map<string, number>) => {
     setError(null);
-    if (save.isPending) return;
     try {
       await save.submit({ id, parts: [...next].map(([itemId, count]) => ({ itemId, count })) });
       later(t('service.saved'));
@@ -154,7 +169,7 @@ export function PartsTab({ id, status }: Tab) {
                   {p.pictureUrl === null ? null : <Image src={p.pictureUrl} alt="" width={48} height={48} unoptimized />}
                   {t('service.parts.catalogLine', { name: p.name, sku: p.sku })}{p.fits ? '' : ` ${t('service.parts.noFit')}`}{' '}
                   <label>{t('service.parts.qty', { name: p.name })}{' '}
-                    <input type="number" min={0} max={99} inputMode="numeric" value={draft[p.itemId] ?? String(picked.get(p.itemId) ?? 0)}
+                    <input type="number" min={0} max={99} inputMode="numeric" value={draft[p.itemId] ?? String(shown.get(p.itemId) ?? 0)}
                       aria-disabled={save.isPending}
                       onChange={(e) => setDraft({ ...draft, [p.itemId]: e.target.value })}
                       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
@@ -163,10 +178,7 @@ export function PartsTab({ id, status }: Tab) {
                         if (typed === undefined) return;
                         setDraft(Object.fromEntries(Object.entries(draft).filter(([k]) => k !== p.itemId)));
                         const n = Math.max(0, Math.min(99, Math.trunc(Number(typed))));
-                        if (n === (picked.get(p.itemId) ?? 0)) return;
-                        const next = new Map(picked);
-                        if (n === 0) next.delete(p.itemId); else next.set(p.itemId, n);
-                        void write(next);
+                        if (n !== (shown.get(p.itemId) ?? 0)) commit(p.itemId, n);
                       }} />
                   </label>
                 </li>

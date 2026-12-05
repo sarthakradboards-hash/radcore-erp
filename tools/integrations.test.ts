@@ -135,6 +135,13 @@ describe.skipIf(!url || !superUrl)('integration status and outcomes', { timeout:
     expect(status).toBe(200);
     expect(found).toMatchObject({ source: hook.source, secretSet: true, stuck: 1, refused: 2, held: 1 });
     expect(JSON.stringify(found)).not.toContain('"payload"');
+    // A delivery a provider sent as a test is shown apart: it isn't the last real one (RAD-200).
+    expect(found?.['lastTestAt']).toBeNull();
+    const real = found?.['lastDeliveryAt'];
+    const test = await store(JSON.stringify({ kind: 'ok' }));
+    await sql("update radcore.webhook_deliveries set note = 'Test lead', outcome = 'done', processed_at = now() where id = $1", [test]);
+    const [, after] = await statusOf(person('integrations:read'));
+    expect([after?.['lastDeliveryAt'], typeof after?.['lastTestAt']]).toEqual([real, 'string']);
     expect((await statusOf(person('integrations:retry')))[0]).toBe(403);
     // And its deliveries, filtered, without payloads.
     await api(person('integrations:read'), async (send) => {

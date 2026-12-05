@@ -1,0 +1,1 @@
+ALTER TABLE "radcore"."meta_lead_waits" ALTER COLUMN "delivery_id" DROP NOT NULL;

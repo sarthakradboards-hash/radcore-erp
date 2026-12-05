@@ -1,5 +1,5 @@
 {
-  "id": "9aacc907-66af-459c-8ac3-3844347739f4",
+  "id": "d18ad842-7675-42eb-b10d-6cd5920a4813",
   "prevId": "79f99c79-ee1f-4577-8f1d-b1887ee7682c",
   "version": "7",
   "dialect": "postgresql",
@@ -4430,7 +4430,7 @@
           "name": "delivery_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "received_at": {
           "name": "received_at",
@@ -17136,173 +17136,6 @@
         "ck_channel_order_events_outcome": {
           "name": "ck_channel_order_events_outcome",
           "value": "\"radcore\".\"channel_order_events\".\"outcome\" in ('applied', 'held', 'stale')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "radcore.channel_order_payments": {
-      "name": "channel_order_payments",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "channel": {
-          "name": "channel",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_external_id": {
-          "name": "order_external_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "external_id": {
-          "name": "external_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount": {
-          "name": "amount",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "paid_on": {
-          "name": "paid_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "receipt_id": {
-          "name": "receipt_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "applied_amount": {
-          "name": "applied_amount",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0'"
-        }
-      },
-      "indexes": {
-        "ux_channel_order_payments_external": {
-          "name": "ux_channel_order_payments_external",
-          "columns": [
-            {
-              "expression": "channel",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "external_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_channel_order_payments_order": {
-          "name": "ix_channel_order_payments_order",
-          "columns": [
-            {
-              "expression": "channel",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "order_external_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "channel_order_payments_receiptId_unique": {
-          "name": "channel_order_payments_receiptId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "receipt_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "ck_channel_order_payments_order_external_id": {
-          "name": "ck_channel_order_payments_order_external_id",
-          "value": "char_length(\"radcore\".\"channel_order_payments\".\"order_external_id\") <= 40"
-        },
-        "ck_channel_order_payments_external_id": {
-          "name": "ck_channel_order_payments_external_id",
-          "value": "char_length(\"radcore\".\"channel_order_payments\".\"external_id\") <= 40"
-        },
-        "ck_channel_order_payments_amount": {
-          "name": "ck_channel_order_payments_amount",
-          "value": "\"radcore\".\"channel_order_payments\".\"amount\" >= 0 and \"radcore\".\"channel_order_payments\".\"amount\" <> 'NaN'"
-        },
-        "ck_channel_order_payments_applied_amount": {
-          "name": "ck_channel_order_payments_applied_amount",
-          "value": "\"radcore\".\"channel_order_payments\".\"applied_amount\" >= 0 and \"radcore\".\"channel_order_payments\".\"applied_amount\" <> 'NaN'"
-        },
-        "ck_channel_order_payments_channel": {
-          "name": "ck_channel_order_payments_channel",
-          "value": "\"radcore\".\"channel_order_payments\".\"channel\" in ('shopify')"
-        },
-        "ck_channel_order_payments_applied": {
-          "name": "ck_channel_order_payments_applied",
-          "value": "\"radcore\".\"channel_order_payments\".\"applied_amount\" >= 0 and \"radcore\".\"channel_order_payments\".\"applied_amount\" <= \"radcore\".\"channel_order_payments\".\"amount\""
         }
       },
       "isRLSEnabled": false
