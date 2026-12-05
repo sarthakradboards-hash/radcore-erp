@@ -1,5 +1,5 @@
 {
-  "id": "8ce2e820-1b79-43d4-9b0b-81785998c303",
+  "id": "79f99c79-ee1f-4577-8f1d-b1887ee7682c",
   "prevId": "d1ec1048-42a0-4a55-b23f-fdda28179f85",
   "version": "7",
   "dialect": "postgresql",
@@ -14144,6 +14144,338 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "radcore.message_templates": {
+      "name": "message_templates",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "language": {
+          "name": "language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "params": {
+          "name": "params",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "approval": {
+          "name": "approval",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        }
+      },
+      "indexes": {
+        "ux_message_templates_name_language": {
+          "name": "ux_message_templates_name_language",
+          "columns": [
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "language",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_message_templates_name": {
+          "name": "ck_message_templates_name",
+          "value": "\"radcore\".\"message_templates\".\"name\" ~ '^[a-z][a-z0-9_]{0,59}$'"
+        },
+        "ck_message_templates_language": {
+          "name": "ck_message_templates_language",
+          "value": "\"radcore\".\"message_templates\".\"language\" ~ '^[a-z]{2}(_[A-Z]{2})?$'"
+        },
+        "ck_message_templates_params": {
+          "name": "ck_message_templates_params",
+          "value": "\"radcore\".\"message_templates\".\"params\" between 0 and 10"
+        },
+        "ck_message_templates_approval": {
+          "name": "ck_message_templates_approval",
+          "value": "\"radcore\".\"message_templates\".\"approval\" in ('pending', 'approved', 'rejected')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.outbound_messages": {
+      "name": "outbound_messages",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "template_id": {
+          "name": "template_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "params": {
+          "name": "params",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'queued'"
+        },
+        "provider_id": {
+          "name": "provider_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error_code": {
+          "name": "error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "about_table": {
+          "name": "about_table",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "about_id": {
+          "name": "about_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sending_at": {
+          "name": "sending_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ux_outbound_messages_provider_id": {
+          "name": "ux_outbound_messages_provider_id",
+          "columns": [
+            {
+              "expression": "provider_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_outbound_messages_template": {
+          "name": "ix_outbound_messages_template",
+          "columns": [
+            {
+              "expression": "template_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_outbound_messages_about": {
+          "name": "ix_outbound_messages_about",
+          "columns": [
+            {
+              "expression": "about_table",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "about_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_outbound_messages_created_by": {
+          "name": "ix_outbound_messages_created_by",
+          "columns": [
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_outbound_messages_sending": {
+          "name": "ix_outbound_messages_sending",
+          "columns": [
+            {
+              "expression": "sending_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "outbound_messages_template_id_message_templates_id_fk": {
+          "name": "outbound_messages_template_id_message_templates_id_fk",
+          "tableFrom": "outbound_messages",
+          "tableTo": "message_templates",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "template_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_outbound_messages_phone": {
+          "name": "ck_outbound_messages_phone",
+          "value": "\"radcore\".\"outbound_messages\".\"phone\" ~ '^\\+[1-9][0-9]{6,14}$'"
+        },
+        "ck_outbound_messages_status": {
+          "name": "ck_outbound_messages_status",
+          "value": "\"radcore\".\"outbound_messages\".\"status\" in ('queued', 'sending', 'sent', 'delivered', 'read', 'failed', 'unknown')"
+        },
+        "ck_outbound_messages_about": {
+          "name": "ck_outbound_messages_about",
+          "value": "(\"radcore\".\"outbound_messages\".\"about_table\" is null) = (\"radcore\".\"outbound_messages\".\"about_id\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "radcore.projects": {
       "name": "projects",
       "schema": "radcore",
@@ -16804,173 +17136,6 @@
         "ck_channel_order_events_outcome": {
           "name": "ck_channel_order_events_outcome",
           "value": "\"radcore\".\"channel_order_events\".\"outcome\" in ('applied', 'held', 'stale')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "radcore.channel_order_payments": {
-      "name": "channel_order_payments",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "channel": {
-          "name": "channel",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_external_id": {
-          "name": "order_external_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "external_id": {
-          "name": "external_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount": {
-          "name": "amount",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "paid_on": {
-          "name": "paid_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "receipt_id": {
-          "name": "receipt_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "applied_amount": {
-          "name": "applied_amount",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0'"
-        }
-      },
-      "indexes": {
-        "ux_channel_order_payments_external": {
-          "name": "ux_channel_order_payments_external",
-          "columns": [
-            {
-              "expression": "channel",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "external_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_channel_order_payments_order": {
-          "name": "ix_channel_order_payments_order",
-          "columns": [
-            {
-              "expression": "channel",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "order_external_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "channel_order_payments_receiptId_unique": {
-          "name": "channel_order_payments_receiptId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "receipt_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "ck_channel_order_payments_order_external_id": {
-          "name": "ck_channel_order_payments_order_external_id",
-          "value": "char_length(\"radcore\".\"channel_order_payments\".\"order_external_id\") <= 40"
-        },
-        "ck_channel_order_payments_external_id": {
-          "name": "ck_channel_order_payments_external_id",
-          "value": "char_length(\"radcore\".\"channel_order_payments\".\"external_id\") <= 40"
-        },
-        "ck_channel_order_payments_amount": {
-          "name": "ck_channel_order_payments_amount",
-          "value": "\"radcore\".\"channel_order_payments\".\"amount\" >= 0 and \"radcore\".\"channel_order_payments\".\"amount\" <> 'NaN'"
-        },
-        "ck_channel_order_payments_applied_amount": {
-          "name": "ck_channel_order_payments_applied_amount",
-          "value": "\"radcore\".\"channel_order_payments\".\"applied_amount\" >= 0 and \"radcore\".\"channel_order_payments\".\"applied_amount\" <> 'NaN'"
-        },
-        "ck_channel_order_payments_channel": {
-          "name": "ck_channel_order_payments_channel",
-          "value": "\"radcore\".\"channel_order_payments\".\"channel\" in ('shopify')"
-        },
-        "ck_channel_order_payments_applied": {
-          "name": "ck_channel_order_payments_applied",
-          "value": "\"radcore\".\"channel_order_payments\".\"applied_amount\" >= 0 and \"radcore\".\"channel_order_payments\".\"applied_amount\" <= \"radcore\".\"channel_order_payments\".\"amount\""
         }
       },
       "isRLSEnabled": false

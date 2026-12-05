@@ -3,6 +3,7 @@ export {
   createEnquiryForm, formEnquiry, formEnquiryJob, googleLead, googleLeadJob, metaLead, metaLeadJob, metaLeadWaiting, takeFormEnquiry, turnstileBefore, whatsappMessage, type Turnstile,
   whatsappMessageJob,
 } from './services/doors.ts';
+export { settings, whatsappSendJob, whatsappTemplatesSyncJob, type WhatsappDeps } from './services/whatsapp-send.ts';
 export {
   addLostReason, addPlan, addQuickReply, changeLostReason, changePlan, changeQuickReply, leadLists,
 } from './services/lead-lists.ts';

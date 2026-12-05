@@ -5,4 +5,7 @@ export { hubAsks, hubChallenge, hubSignature, hubSigned, sameSecret } from './hu
 export { leadgenNotices, parseMetaLead, type LeadgenNotice, type MetaLead, type MetaLeadFetch } from './meta.ts';
 export { parseShopifyOrder, parseShopifyTransaction, shopifySigned, shopifySignature, type ShopifyOrder, type ShopifyTransaction } from './shopify.ts';
 export { TURNSTILE_ORIGIN, TURNSTILE_TEST_SECRETS, turnstilePasses, turnstileSecretFor } from './turnstile.ts';
-export { optKeyword, whatsappMessages, type WhatsappMessage } from './whatsapp.ts';
+export {
+  optKeyword, sendAnswer, templateRequest, templatesRequest, templateStates, WHATSAPP_ORIGIN, whatsappMessages, whatsappStatuses, type WhatsappMessage,
+  type WhatsappStatus,
+} from './whatsapp.ts';
