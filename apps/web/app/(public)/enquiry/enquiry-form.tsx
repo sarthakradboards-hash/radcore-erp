@@ -8,7 +8,7 @@
 import { submitEnquiry } from '@radcore/lib-crm/contract';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { useFormContext } from 'react-hook-form';
+import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../components/ui/form/form.tsx';
@@ -37,8 +37,10 @@ const MESSAGES: Partial<Record<string, string>> = {
 const campaignFrom = (c: string | null) => (c !== null && /^[A-Za-z0-9_-]{22}$/.test(c) ? c : undefined);
 
 /** The Turnstile widget. It fills the form's hidden `captcha`, and is reset when a send fails, since a token is good once. */
-export function Captcha({ siteKey, resetKey }: { siteKey: string; resetKey: number }) {
+/** `hint`: a line shown while the token is awaited, and not once the widget has failed to load (it would contradict the alert). */
+export function Captcha({ siteKey, resetKey, hint }: { siteKey: string; resetKey: number; hint?: { id: string; text: string } }) {
   const { setValue } = useFormContext<{ captcha: string }>();
+  const waiting = useWatch<{ captcha: string }, 'captcha'>({ name: 'captcha' }) === '';
   const box = useRef<HTMLDivElement>(null);
   const widget = useRef<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -68,6 +70,7 @@ export function Captcha({ siteKey, resetKey }: { siteKey: string; resetKey: numb
   return (
     <div>
       <div ref={box} />
+      {hint !== undefined && waiting && !failed ? <p id={hint.id} className="kit-field-hint">{hint.text}</p> : null}
       {failed ? <p role="alert" className="kit-form-alert">{t('crm.public.captcha.failedToLoad')}</p> : null}
     </div>
   );

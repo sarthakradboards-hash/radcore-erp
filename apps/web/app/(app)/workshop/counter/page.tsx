@@ -30,7 +30,7 @@ export default function CounterFormsPage() {
     { id: 'customer', header: t('counter.staff.customer'), cell: (f) => `${f.name}, ${f.phone}` },
     { id: 'device', header: t('counter.staff.device'), cell: modelName },
     { id: 'issue', header: t('counter.staff.issue'), cell: (f) => f.issue },
-    { id: 'files', header: t('counter.staff.files'), cell: (f) => t('counter.staff.files.n', { photos: String(f.photos),
+    { id: 'files', header: t('counter.staff.files'), cell: (f) => t(f.photos === 1 ? 'counter.staff.files.one' : 'counter.staff.files.n', { photos: String(f.photos),
       signed: f.signed ? t('counter.staff.signed.yes') : t('counter.staff.signed.no') }) },
     { id: 'sent', header: t('counter.staff.sent'), cell: (f) => formatMoment(f.at) },
     { id: 'act', header: '', cell: (f) => (
