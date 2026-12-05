@@ -4,7 +4,9 @@ import { JOB_SERIES } from './services/numbering.ts';
 
 export { checkBooks, closeYearChecked } from './services/books-check.ts';
 export { jobById, jobCustomer, jobDevice, jobModels, jobQueue, takeIn } from './services/jobs.ts';
+export { jobPhotoLink, jobSignatureLink } from './services/job-files.ts';
 export { jobReceiptPrint } from './print/receipt.ts';
+export { dropTechnician, jobAlarm, jobSeen, reassign, setTechnician, technicianSetup } from './services/technicians.ts';
 export {
   addProductType, changeProductType, serviceSetup, servicePartsOf, setChecklist, setServiceModel, setServicePart,
 } from './services/setup.ts';
