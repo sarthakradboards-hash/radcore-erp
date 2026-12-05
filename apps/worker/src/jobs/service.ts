@@ -1,5 +1,6 @@
-// lib-service's jobs (ADR-001 §8): the sweep of counter forms nobody received (RAD-181).
-import { counterFormsSweep, sweepCounterForms } from '@radcore/lib-service';
+// lib-service's jobs (ADR-001 §8): the sweep of counter forms nobody received, and the move or removal of a form's staged
+// files (RAD-181).
+import { afterFormFilesMoved, counterFormFiles, counterFormsSweep, moveFormFiles, sweepCounterForms } from '@radcore/lib-service';
 import { defineJob } from '@radcore/lib-platform';
 
-export default [defineJob(counterFormsSweep, sweepCounterForms)];
+export default [defineJob(counterFormsSweep, sweepCounterForms), defineJob(counterFormFiles, afterFormFilesMoved, { before: moveFormFiles })];

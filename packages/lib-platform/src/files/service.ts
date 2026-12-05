@@ -10,7 +10,7 @@ import { recordSecurityEvent } from '../security-events.ts';
 import { FILE_KINDS, isViewKind, type FileKind } from './kinds.ts';
 import { UploadRefused } from './store.ts';
 
-type CheckInput = { id: string; kind: FileKind; key: string };
+type CheckInput = { id: string; kind: FileKind; key: string; staged?: boolean };
 const mustBeReady = (status: string) => {
   if (status === 'refused') throw new AppError('upload_refused', 'This file didn\'t pass its check (size, type or content). Upload it again');
   if (status !== 'ready') throw new AppError('not_ready', 'This file is still being checked. Try again in a moment');
@@ -25,9 +25,9 @@ export const fileCheck: JobContract<CheckInput> = {
 };
 
 /** Before the job's transaction: the S3 check. A refusal is its answer; any other failure (S3 down) is retried. */
-export const checkUpload: BeforeJob<CheckInput, Checked> = async ({ kind, key }, { files: store }) => {
+export const checkUpload: BeforeJob<CheckInput, Checked> = async ({ kind, key, staged }, { files: store }) => {
   try {
-    return { ok: true, size: (await store.verifyUpload(key, kind)).size };
+    return { ok: true, size: (await store.verifyUpload(key, kind, staged)).size };
   } catch (err) {
     if (err instanceof UploadRefused) return { ok: false };
     throw err;
@@ -82,12 +82,18 @@ export const photoFileService = fileServices('photo');
 export const itemPictureFileService = fileServices('item_picture');
 
 /** Confirms those of these files that are still pending, as confirmUpload does one (a counter form's holder names no file,
- * RAD-181): each goes to its check. Files already confirmed are left. */
-export async function confirmPendingFiles(ctx: Ctx, ids: readonly string[]): Promise<void> {
+ * RAD-181): each goes to its check, `staged` for a counter form's (its checked copy stays under incoming/form/, ADR-011 §7). Files already confirmed are left. */
+export async function confirmPendingFiles(ctx: Ctx, ids: readonly string[], staged = false): Promise<void> {
   if (ids.length === 0) return;
   const rows = await platformTx(ctx).update(files).set({ status: 'checking' })
     .where(and(inArray(files.id, [...ids]), eq(files.status, 'pending'))).returning({ id: files.id, kind: files.kind, key: files.storeKey });
-  for (const r of rows) await ctx.jobs.send(fileCheck, { id: r.id, kind: r.kind as FileKind, key: r.key });
+  for (const r of rows) await ctx.jobs.send(fileCheck, { id: r.id, kind: r.kind as FileKind, key: r.key, ...staged ? { staged } : {} });
+}
+
+/** The stored keys of these files, for a module that moves or removes them with their record (a counter form's, RAD-181). */
+export async function storeKeys(ctx: Ctx, ids: readonly string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  return (await platformTx(ctx).select({ key: files.storeKey }).from(files).where(inArray(files.id, [...ids]))).map((r) => r.key);
 }
 
 /** A ready file of `kind`, for a module attaching it to its own record (item pictures, RAD-89). Another kind's id is

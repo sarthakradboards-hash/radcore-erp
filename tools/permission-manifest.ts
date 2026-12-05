@@ -569,6 +569,7 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
   'platform.invite-email': 'system invites []',
   'platform.push-notification': 'system push []',
   'service.counter-forms-sweep': 'system counter-forms-sweep []',
+  'service.counter-form-files': 'system counter-form-files []',
   'platform.export': 'user <by input>',
   'crm.follow-ups-due': 'system follow-ups-due [leads:read]',
   'crm.form-enquiry': 'system enquiry-form [leads:read, leads:write]',
@@ -1132,6 +1133,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'platform.invite-email': PLATFORM,
   'platform.push-notification': PLATFORM,
   'service.counter-forms-sweep': SERVICE_DESK,
+  'service.counter-form-files': ['lib-platform', 'lib-service'],
   // The export job runs every export, the masters workbook's sheets from lib-stock and lib-hr among them (RAD-92).
   // lib-stock's entry holds its stock engine too, which posts revaluations through lib-accounts (RAD-93).
   'platform.export': ['lib-accounts', 'lib-gst', 'lib-hr', 'lib-platform', 'lib-stock'],

@@ -599,7 +599,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     const links: FileStore = {
       presignUpload: async (kind) => ({ key: `${kind}/${randomUUID()}`, url: 'https://files.sweep.test', fields: {} }),
       downloadUrl: async (key) => `https://files.sweep.test/${key}`, viewUrl: async (key) => `https://files.sweep.test/${key}?view`,
-      verifyUpload: async () => { throw new Error('not used here'); }, putFile: async () => { throw new Error('not used here'); },
+      releaseStaged: async () => undefined, deleteStaged: async () => undefined, verifyUpload: async () => { throw new Error('not used here'); }, putFile: async () => { throw new Error('not used here'); },
       readFile: async () => { throw new Error('not used here'); },
     };
     const server = await listen(createApp(cfg, { info: () => undefined, error: () => undefined },

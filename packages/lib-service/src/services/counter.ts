@@ -13,6 +13,7 @@ import {
   confirmFormFiles, COUNTER_FORM_LINK, discardCounterForm, listCounterFormModels, listCounterForms, startFormPhoto, startFormSignature, submitCounterForm,
 } from '../contract-counter.ts';
 import { COUNTER_FORM_HOURS } from '../settings.ts';
+import { formKeys, moveFormKeys } from './counter-files.ts';
 import { jobModels } from './jobs.ts';
 
 // No 0, O, 1, I or L: read aloud or off a phone screen at the counter.
@@ -63,7 +64,7 @@ async function confirmFiles(ctx: Ctx): Promise<Record<string, never>> {
   const tx = serviceTx(ctx);
   const [photos, signatures] = await Promise.all([tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, id)),
     tx.select({ id: jobSignatures.fileId }).from(jobSignatures).where(eq(jobSignatures.jobId, id))]);
-  await confirmPendingFiles(ctx, [...photos, ...signatures].map((r) => r.id));
+  await confirmPendingFiles(ctx, [...photos, ...signatures].map((r) => r.id), true);
   return {};
 }
 
@@ -117,10 +118,17 @@ export async function counterForms(ctx: Ctx): Promise<Out<typeof listCounterForm
     colour: r.colour, issue: r.issue })) };
 }
 
-/** POST /jobs/:id/discard: the form is deleted (it holds personal data, and no number was drawn for it). */
-export async function discardForm(ctx: Ctx, { id }: In<typeof discardCounterForm>): Promise<Out<typeof discardCounterForm>> {
+/** Deletes a form (its rows cascade) and, by a job after the commit, its files from incoming/ (ADR-011 §7); false if there was none. */
+async function deleteForm(ctx: Ctx, id: string): Promise<boolean> {
+  const keys = await formKeys(ctx, id);
   const gone = await serviceTx(ctx).delete(jobs).where(and(eq(jobs.id, id), eq(jobs.status, 'at_counter'))).returning({ id: jobs.id });
-  if (gone.length === 0) throw new AppError('not_found', 'There is no such form');
+  if (gone.length > 0) await moveFormKeys(ctx, keys, false);
+  return gone.length > 0;
+}
+
+/** POST /jobs/:id/discard: the form is deleted (it holds personal data, and no number was drawn for it), with its files. */
+export async function discardForm(ctx: Ctx, { id }: In<typeof discardCounterForm>): Promise<Out<typeof discardCounterForm>> {
+  if (!await deleteForm(ctx, id)) throw new AppError('not_found', 'There is no such form');
   return {};
 }
 
@@ -135,5 +143,6 @@ export const counterFormsSweep: JobContract<object | null> = {
 
 export async function sweepCounterForms(ctx: Ctx): Promise<void> {
   const cutoff = new Date(Date.now() - ctx.settings.get(COUNTER_FORM_HOURS) * 3_600_000);
-  await serviceTx(ctx).delete(jobs).where(and(eq(jobs.status, 'at_counter'), lt(jobs.createdAt, cutoff)));
+  const old = await serviceTx(ctx).select({ id: counterFormDetails.jobId }).from(counterFormDetails).where(lt(counterFormDetails.createdAt, cutoff)).limit(200);
+  for (const r of old) await deleteForm(ctx, r.id);
 }

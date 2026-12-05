@@ -135,7 +135,7 @@ describe.skipIf(!url || !superUrl)('the counter form', { timeout: 60_000 }, () =
     try {
       await c.query('begin');
       await c.query("set local session_replication_role = replica");
-      await c.query("update radcore.jobs set created_at = now() - interval '30 hours' where id = $1", [oldId]);
+      await c.query("update radcore.counter_form_details set created_at = now() - interval '30 hours' where job_id = $1", [oldId]);
       await c.query('commit');
     } finally {
       c.release();

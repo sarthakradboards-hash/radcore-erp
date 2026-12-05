@@ -27,7 +27,11 @@ export type FileStore = {
   viewUrl(key: string, contentType: string): Promise<string>;
   /** Copies `incoming/<key>` to `key`, checks the copy (exists, size, type, magic bytes), then removes the upload.
    * A refused copy stays, never served: the instance role deletes only under incoming/ (ADR-004 §2). */
-  verifyUpload(key: string, kind: FileKind): Promise<{ size: number; contentType: string }>;
+  verifyUpload(key: string, kind: FileKind, staged?: boolean): Promise<{ size: number; contentType: string }>;
+  /** A counter form's checked copy, `incoming/form/<key>`, moved to `key` when the device is received, and the staged one removed. */
+  releaseStaged(key: string): Promise<void>;
+  /** A discarded or expired form's file: its upload and its staged copy, both under incoming/, where the app may delete (ADR-004 §2). */
+  deleteStaged(key: string): Promise<void>;
   /** A 5-minute presigned POST that writes only `incoming/<key>`; the bucket refuses a bigger file, another type,
    * another key or any extra field (ADR-004 §2). */
   presignUpload(kind: FileKind, contentType: string): Promise<{ key: string; url: string; fields: Record<string, string> }>;
@@ -130,26 +134,28 @@ export function createFileStore(s3: Config['s3'], client: S3Client = s3Client(s3
     downloadUrl: (key, filename) => link(key, { ResponseContentDisposition: attachment(filename) }),
     viewUrl: (key, contentType) => link(key, { ResponseContentDisposition: 'inline', ResponseContentType: contentType }),
 
-    async verifyUpload(key, kind) {
+    async verifyUpload(key, kind, staged = false) {
       // Keys are made by the server as `<kind>/<uuid>`, so a key can't be passed off as another kind's.
       if (!key.startsWith(`${kind}/`)) throw new UploadRefused(`the key isn't a ${kind} key`);
       const rule = FILE_KINDS[kind];
       // The browser may POST again until its policy expires, so what's checked and served is a copy made once: a
       // retried job checks the copy already made and never copies newer bytes over it (auditor). Only this job
       // writes `key`, so nothing races between the HEAD and the copy.
-      const copied = await client.send(new HeadObjectCommand({ Bucket, Key: key })).then(() => true, (err: unknown) => {
+      // A counter form's file is kept under incoming/form/ until the device is received, so a discarded form's can be deleted (ADR-011 §7).
+      const at = staged ? `${INCOMING}form/${key}` : key;
+      const copied = await client.send(new HeadObjectCommand({ Bucket, Key: at })).then(() => true, (err: unknown) => {
         if (err instanceof NotFound) return false;
         throw err;
       });
       if (!copied) {
-        await client.send(new CopyObjectCommand({ Bucket, Key: key, CopySource: `${Bucket}/${INCOMING}${key}` }))
+        await client.send(new CopyObjectCommand({ Bucket, Key: at, CopySource: `${Bucket}/${INCOMING}${key}` }))
           .catch((err: unknown) => {
             // Nothing was uploaded: the check below says so.
             if (!(err instanceof S3ServiceException && err.$metadata.httpStatusCode === 404)) throw err;
           });
       }
       try {
-        const meta = await client.send(new HeadObjectCommand({ Bucket, Key: key })).catch((err: unknown) => {
+        const meta = await client.send(new HeadObjectCommand({ Bucket, Key: at })).catch((err: unknown) => {
           if (err instanceof NotFound) throw new UploadRefused('nothing was uploaded');
           throw err;
         });
@@ -158,7 +164,7 @@ export function createFileStore(s3: Config['s3'], client: S3Client = s3Client(s3
         if (size > rule.maxBytes) throw new UploadRefused(`the file is larger than ${rule.maxBytes} bytes`);
         const contentType = meta.ContentType ?? '';
         mustAllow(kind, contentType);
-        const first = await client.send(new GetObjectCommand({ Bucket, Key: key, Range: `bytes=0-${MAGIC_BYTES - 1}` }));
+        const first = await client.send(new GetObjectCommand({ Bucket, Key: at, Range: `bytes=0-${MAGIC_BYTES - 1}` }));
         const head = await first.Body?.transformToByteArray() ?? new Uint8Array();
         if (!confirmsType(contentType, head)) throw new UploadRefused(`the file doesn't begin the way a ${contentType} must`);
         return { size, contentType };
@@ -166,6 +172,20 @@ export function createFileStore(s3: Config['s3'], client: S3Client = s3Client(s3
         // The upload has served its turn either way; a retry works from the copy.
         await client.send(new DeleteObjectCommand({ Bucket, Key: `${INCOMING}${key}` }));
       }
+    },
+
+    async releaseStaged(key) {
+      // A retry after the staged copy was removed: it was released already.
+      const gone = await client.send(new CopyObjectCommand({ Bucket, Key: key, CopySource: `${Bucket}/${INCOMING}form/${key}` })).then(() => false,
+        (err: unknown) => {
+          if (err instanceof S3ServiceException && err.$metadata.httpStatusCode === 404) return true;
+          throw err;
+        });
+      if (!gone) await client.send(new DeleteObjectCommand({ Bucket, Key: `${INCOMING}form/${key}` }));
+    },
+
+    async deleteStaged(key) {
+      for (const k of [`${INCOMING}${key}`, `${INCOMING}form/${key}`]) await client.send(new DeleteObjectCommand({ Bucket, Key: k }));
     },
 
     async presignUpload(kind, contentType) {

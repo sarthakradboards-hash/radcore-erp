@@ -5,6 +5,7 @@ import { addDeskCustomer, partiesWithPhone, partyNames } from '@radcore/lib-acco
 import { type In, type Out, period } from '@radcore/lib-common';
 import { AppError, listScope, nextNumber, principalsOf, readyFile, recordLooks, today, type Ctx } from '@radcore/lib-platform';
 import { itemLabels, serialKey } from '@radcore/lib-stock';
+import { formKeys, moveFormKeys } from './counter-files.ts';
 import { counterFormDetails, jobEvents, jobPhotos, jobs, jobSignatures, productTypes, serviceModels, serviceTx } from '@radcore/db/service';
 import { vUnitSales } from '@radcore/db/views';
 import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
@@ -142,7 +143,11 @@ async function receive(ctx: Ctx, input: Omit<In<typeof takeInJob>, 'customerSign
   // The form's own customer details go: they are the party's now (W2).
   const [job] = formId === null ? await tx.insert(jobs).values(values).returning({ id: jobs.id })
     : await tx.update(jobs).set(values).where(eq(jobs.id, formId)).returning({ id: jobs.id });
-  if (formId !== null) await tx.delete(counterFormDetails).where(eq(counterFormDetails.jobId, formId));
+  if (formId !== null) {
+    await tx.delete(counterFormDetails).where(eq(counterFormDetails.jobId, formId));
+    // The customer's uploads become the record: their staged copies move to their keys (ADR-011 §7).
+    await moveFormKeys(ctx, await formKeys(ctx, formId), true);
+  }
   if (job === undefined) throw new Error('takeIn: no job was written');
   // Given to the next technician for its type (W3), before the number, as the type's turn sorts before the series (§9).
   const technician = await assignNext(ctx, job.id, productTypeId);

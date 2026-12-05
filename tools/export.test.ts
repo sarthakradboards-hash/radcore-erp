@@ -59,7 +59,7 @@ describe.skipIf(!url)('an export, start to download', () => {
     readFile: async () => { throw new Error('not used here'); },
     downloadUrl: async (key, name) => `https://files.test/${key}?name=${name}`,
     viewUrl: async (key) => `https://files.test/${key}?view`,
-    verifyUpload: async () => ({ size: 0, contentType: '' }),
+    releaseStaged: async () => undefined, deleteStaged: async () => undefined, verifyUpload: async () => ({ size: 0, contentType: '' }),
     presignUpload: async () => ({ key: '', url: '', fields: {} }),
   };
 
