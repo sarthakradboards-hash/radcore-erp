@@ -7,6 +7,9 @@ export { jobById, jobCustomer, jobDevice, jobModels, jobQueue, takeIn } from './
 export { jobPhotoLink, jobSignatureLink } from './services/job-files.ts';
 export { jobReceiptPrint } from './print/receipt.ts';
 export { dropTechnician, jobAlarm, jobSeen, reassign, setTechnician, technicianSetup } from './services/technicians.ts';
+export {
+  answerEstimateNow, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
+} from './services/estimates.ts';
 export { cantFix, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType } from './services/work.ts';
 export {
   addProductType, changeProductType, serviceSetup, servicePartsOf, setChecklist, setServiceModel, setServicePart,

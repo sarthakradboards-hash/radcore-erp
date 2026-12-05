@@ -120,24 +120,24 @@ export async function setJobParts(ctx: Ctx, { id, parts }: In<typeof putJobParts
   return {};
 }
 
-/** Moves a locked job on from `diagnosis`, with its history row. */
-async function moveOn(ctx: Ctx, id: string, set: { status: 'quote' } | { status: 'ready'; outcome: 'not_repaired' }, reason: string | null) {
+/** Moves a locked job on from `from`, with its history row. */
+export async function moveJob(ctx: Ctx, id: string, from: string, set: { status: string; outcome?: 'not_repaired' }, reason: string | null) {
   const tx = serviceTx(ctx);
-  await tx.update(jobs).set(set).where(and(eq(jobs.id, id), eq(jobs.status, 'diagnosis')));
-  await tx.insert(jobEvents).values({ jobId: id, fromStatus: 'diagnosis', toStatus: set.status, reason });
+  await tx.update(jobs).set(set).where(and(eq(jobs.id, id), eq(jobs.status, from)));
+  await tx.insert(jobEvents).values({ jobId: id, fromStatus: from, toStatus: set.status, reason });
 }
 
 /** POST /jobs/:id/diagnosis. */
 export async function diagnose(ctx: Ctx, { id, note }: In<typeof submitDiagnosis>): Promise<Out<typeof submitDiagnosis>> {
   await workOn(ctx, id);
   await serviceTx(ctx).insert(jobDiagnoses).values({ jobId: id, note });
-  await moveOn(ctx, id, { status: 'quote' }, null);
+  await moveJob(ctx, id, 'diagnosis', { status: 'quote' }, null);
   return {};
 }
 
 /** POST /jobs/:id/cant-fix. */
 export async function cantFix(ctx: Ctx, { id, reason }: In<typeof markCantFix>): Promise<Out<typeof markCantFix>> {
   await workOn(ctx, id);
-  await moveOn(ctx, id, { status: 'ready', outcome: 'not_repaired' }, reason);
+  await moveJob(ctx, id, 'diagnosis', { status: 'ready', outcome: 'not_repaired' }, reason);
   return {};
 }
