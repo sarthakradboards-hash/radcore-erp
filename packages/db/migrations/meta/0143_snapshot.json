@@ -1,5 +1,5 @@
 {
-  "id": "3f650ce5-ff0e-4e77-a44f-4f5b097afe14",
+  "id": "640ea68c-c857-45d5-984c-e62f17f3393a",
   "prevId": "9665638d-4ba7-4f00-8e5f-a992bb6c3830",
   "version": "7",
   "dialect": "postgresql",
@@ -6817,7 +6817,7 @@
         },
         "ck_role_grants_scope": {
           "name": "ck_role_grants_scope",
-          "value": "\"radcore\".\"role_grants\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_grants\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file') or \"radcore\".\"role_grants\".\"scope\" = 'all')"
+          "value": "\"radcore\".\"role_grants\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_grants\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate') or \"radcore\".\"role_grants\".\"scope\" = 'all')"
         }
       },
       "isRLSEnabled": false
@@ -6904,7 +6904,7 @@
       "checkConstraints": {
         "ck_role_templates_scope": {
           "name": "ck_role_templates_scope",
-          "value": "\"radcore\".\"role_templates\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_templates\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file') or \"radcore\".\"role_templates\".\"scope\" = 'all')"
+          "value": "\"radcore\".\"role_templates\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_templates\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate') or \"radcore\".\"role_templates\".\"scope\" = 'all')"
         }
       },
       "isRLSEnabled": false
@@ -13924,6 +13924,286 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "radcore.projects": {
+      "name": "projects",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name_key": {
+          "name": "name_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "as": "upper(btrim(name))",
+            "type": "stored"
+          }
+        }
+      },
+      "indexes": {
+        "ux_projects_open_name": {
+          "name": "ux_projects_open_name",
+          "columns": [
+            {
+              "expression": "name_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"radcore\".\"projects\".\"closed_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_projects_name": {
+          "name": "ck_projects_name",
+          "value": "char_length(\"radcore\".\"projects\".\"name\") <= 120"
+        },
+        "ck_projects_owner": {
+          "name": "ck_projects_owner",
+          "value": "\"radcore\".\"projects\".\"owner\" ~ '^user:[0-9a-f-]{36}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.tasks": {
+      "name": "tasks",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'todo'"
+        },
+        "due_on": {
+          "name": "due_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "done_at": {
+          "name": "done_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "done_by": {
+          "name": "done_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ix_tasks_owner_status": {
+          "name": "ix_tasks_owner_status",
+          "columns": [
+            {
+              "expression": "owner",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "due_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_tasks_project_status": {
+          "name": "ix_tasks_project_status",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "due_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "tasks_project_id_projects_id_fk": {
+          "name": "tasks_project_id_projects_id_fk",
+          "tableFrom": "tasks",
+          "tableTo": "projects",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "project_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_tasks_title": {
+          "name": "ck_tasks_title",
+          "value": "char_length(\"radcore\".\"tasks\".\"title\") <= 200"
+        },
+        "ck_tasks_owner": {
+          "name": "ck_tasks_owner",
+          "value": "\"radcore\".\"tasks\".\"owner\" ~ '^user:[0-9a-f-]{36}$'"
+        },
+        "ck_tasks_status": {
+          "name": "ck_tasks_status",
+          "value": "\"radcore\".\"tasks\".\"status\" in ('todo', 'doing', 'done')"
+        },
+        "ck_tasks_done": {
+          "name": "ck_tasks_done",
+          "value": "(\"radcore\".\"tasks\".\"status\" = 'done') = (\"radcore\".\"tasks\".\"done_at\" is not null) and (\"radcore\".\"tasks\".\"done_at\" is null) = (\"radcore\".\"tasks\".\"done_by\" is null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "radcore.credit_note_lines": {
@@ -28189,36 +28469,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "counter_name": {
-          "name": "counter_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "counter_phone": {
-          "name": "counter_phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "counter_email": {
-          "name": "counter_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "counter_city": {
-          "name": "counter_city",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "counter_pincode": {
-          "name": "counter_pincode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -28412,26 +28662,6 @@
         "ck_jobs_warranty_reason": {
           "name": "ck_jobs_warranty_reason",
           "value": "char_length(\"radcore\".\"jobs\".\"warranty_reason\") <= 500"
-        },
-        "ck_jobs_counter_name": {
-          "name": "ck_jobs_counter_name",
-          "value": "char_length(\"radcore\".\"jobs\".\"counter_name\") <= 200"
-        },
-        "ck_jobs_counter_phone": {
-          "name": "ck_jobs_counter_phone",
-          "value": "char_length(\"radcore\".\"jobs\".\"counter_phone\") <= 10"
-        },
-        "ck_jobs_counter_email": {
-          "name": "ck_jobs_counter_email",
-          "value": "char_length(\"radcore\".\"jobs\".\"counter_email\") <= 254"
-        },
-        "ck_jobs_counter_city": {
-          "name": "ck_jobs_counter_city",
-          "value": "char_length(\"radcore\".\"jobs\".\"counter_city\") <= 100"
-        },
-        "ck_jobs_counter_pincode": {
-          "name": "ck_jobs_counter_pincode",
-          "value": "char_length(\"radcore\".\"jobs\".\"counter_pincode\") <= 6"
         },
         "ck_jobs_status": {
           "name": "ck_jobs_status",
