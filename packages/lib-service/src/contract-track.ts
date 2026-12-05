@@ -33,3 +33,11 @@ export const declineJobLink = defineContract({
   output: z.object({}),
   errors: ['wrong_status', 'version_changed'],
 });
+
+/** The customer approves the estimate they were shown by typing their name and ticking that they agree: the job goes to `repair`. */
+export const approveJobLink = defineContract({
+  method: 'POST', path: '/l/job/approve', auth: 'link', action: 'service.track', rateLimit: 'token-link', perm: null, tx: write,
+  input: z.object({ token: linkToken(), version: z.number().int().min(1), name: z.string().trim().min(1).max(100), agreed: z.literal(true) }),
+  output: z.object({}),
+  errors: ['wrong_status', 'version_changed'],
+});

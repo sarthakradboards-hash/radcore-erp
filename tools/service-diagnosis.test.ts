@@ -8,7 +8,7 @@ import { percentString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { answerEstimateNow, cantFix, declineByLink, jobByLink, shareJobLink, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
+import { answerEstimateNow, approveByLink, cantFix, declineByLink, jobByLink, shareJobLink, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
 import { answerEstimate, getJobWork, listJobParts } from '@radcore/lib-service/contract';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -213,6 +213,23 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     expect((await as((ctx) => jobById(ctx, { id }))).status).toBe('ready');
     expect(await asLink((ctx) => jobByLink(ctx))).toMatchObject({ status: 'ready', estimate: null });
     expect(await code(asLink((ctx) => declineByLink(ctx, { token: 'x'.repeat(43) as never, version: 1, reason: 'Again' as never })))).toBe('wrong_status');
+  });
+
+  it('lets the holder of the link approve the estimate with a typed name, kept with the version', async () => {
+    const { id, fitting } = await quoteJob();
+    const staff = person(['jobs:read', 'jobs:share', 'estimates:read', 'estimates:write']);
+    const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, staff);
+    await as((ctx) => setEstimate(ctx, { id, lines: [{ kind: 'part', itemId: fitting, description: null, count: 2, rate: '150' as never }] }));
+    await as((ctx) => sendEstimateNow(ctx, { id }));
+    const { id: linkId } = await as((ctx) => shareJobLink(ctx, { id }));
+    const holder: Principal = { kind: 'link', linkId, action: 'service.track', recordId: id, permissions: [] };
+    const token = 'x'.repeat(43) as never;
+    expect(await code(run((ctx) => approveByLink(ctx, { token, version: 2, name: 'A. Customer', agreed: true }), holder))).toBe('version_changed');
+    await run((ctx) => approveByLink(ctx, { token, version: 1, name: 'A. Customer', agreed: true }), holder);
+    expect((await as((ctx) => jobById(ctx, { id }))).status).toBe('repair');
+    const { rows } = await sys('select status, answered_how, answered_name, hash is not null as hashed from radcore.estimates, p where job_id = $1', [id]);
+    expect(rows).toEqual([{ status: 'approved', answered_how: 'link', answered_name: 'A. Customer', hashed: true }]);
+    expect(await code(run((ctx) => approveByLink(ctx, { token, version: 1, name: 'Again', agreed: true }), holder))).toBe('wrong_status');
   });
 
   it('sends a declined estimate or a job not worth repairing to ready, not repaired', async () => {

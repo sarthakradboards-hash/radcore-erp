@@ -19,6 +19,8 @@ export const estimates = radcoreTable('estimates', {
   // How the answer came: the service head records phone or in person; the customer's own link is W5's second PR.
   answeredHow: text(),
   declineReason: boundedText({ max: 500 }),
+  // The name the customer typed to approve by their link, kept with the version and its hash (ADR-011 §7); personal data, redacted in the audit.
+  answeredName: boundedText({ max: 100 }),
 }, (t) => [
   uniqueIndex('ux_estimates_job_version').on(t.jobId, t.version),
   check('ck_estimates_status', sql`${t.status} in ('draft', 'sent', 'approved', 'declined', 'superseded')`),

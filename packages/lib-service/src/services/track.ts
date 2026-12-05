@@ -5,7 +5,7 @@ import { lineAmount, roundMoney, sum, type In, type Out } from '@radcore/lib-com
 import { AppError, createLink, type Ctx, linkMaxDays, linkRecord, linkUrl } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
 import { and, asc, desc, eq } from 'drizzle-orm';
-import type { declineJobLink, shareJob, viewJobLink } from '../contract.ts';
+import type { approveJobLink, declineJobLink, shareJob, viewJobLink } from '../contract.ts';
 import { TRACK_LINK_DAYS } from '../settings.ts';
 import { lockJob, recordAnswer } from './estimates.ts';
 import { jobFor } from './jobs.ts';
@@ -43,5 +43,13 @@ export async function declineByLink(ctx: Ctx, { version, reason }: In<typeof dec
   const id = linkRecord(ctx, ACTION);
   await lockJob(ctx, id, 'approval', false);
   await recordAnswer(ctx, id, version, 'link', { result: 'declined', reason });
+  return {};
+}
+
+/** POST /l/job/approve: the customer's yes to the version they saw, with the name they typed. */
+export async function approveByLink(ctx: Ctx, { version, name }: In<typeof approveJobLink>): Promise<Out<typeof approveJobLink>> {
+  const id = linkRecord(ctx, ACTION);
+  await lockJob(ctx, id, 'approval', false);
+  await recordAnswer(ctx, id, version, 'link', { result: 'approved' }, name);
   return {};
 }
