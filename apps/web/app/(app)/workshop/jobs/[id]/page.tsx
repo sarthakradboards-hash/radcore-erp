@@ -11,6 +11,7 @@ import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
+import { OpenFor, TimeLeft } from '../../time-left.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { EstimateTab } from './estimate-tab.tsx';
 import { TrackingLink } from './tracking-link.tsx';
@@ -29,6 +30,9 @@ function Overview({ job }: { job: Job }) {
     [t('jobs.card.left'), job.itemsLeft.length === 0 ? t('jobs.card.leftNone') : job.itemsLeft.map((v) => t(`jobs.left.${v}` as MessageKey)).join(', ')],
     [t('jobs.card.warranty'), [t(`jobs.warranty.${job.warranty}` as MessageKey), ...(job.soldOn === null ? [] : [t('jobs.card.soldOn', { date: formatDate(job.soldOn) })]),
       ...(job.warrantyReason === null ? [] : [t('jobs.card.reason', { reason: job.warrantyReason })])].join('. ')],
+    [t('jobs.card.deadline'), <TimeLeft key="deadline" clock={job.clock} />],
+    [t('jobs.card.open'), <OpenFor key="open" open={job.daysOpen} />],
+    ...(job.tat === null ? [] : [[t('jobs.card.tat'), t('jobs.card.tat.value', { n: String(job.tat.days), verdict: t(job.tat.onTime ? 'jobs.card.tat.onTime' : 'jobs.card.tat.breach') })] as [string, ReactNode]]),
     [t('jobs.card.photos'), String(job.photoIds.length)],
     [t('jobs.card.signatures'), t('jobs.card.signed', { customer: t(job.signatureIds.customer === null ? 'jobs.card.no' : 'jobs.card.yes'),
       receiver: t(job.signatureIds.receiver === null ? 'jobs.card.no' : 'jobs.card.yes') })],

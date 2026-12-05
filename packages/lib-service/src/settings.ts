@@ -12,8 +12,8 @@ const COMPANY_LINE = terms('service.company_line', 'Workshop line on job documen
   'A line printed under the company name on the job receipt and estimate, such as the service centre’s address and hours.');
 const RECEIPT_TERMS = terms('service.receipt_terms', 'Job receipt terms', 'The terms printed on the job receipt the customer gets when a device is taken in.');
 const QUOTE_TERMS = terms('service.quote_terms', 'Estimate terms', 'The terms printed on a repair estimate.');
-const DIAGNOSIS_DAYS = days('service.diagnosis_days', 'Days to diagnose', 'Working time from receiving a device to submitting its diagnosis.');
-const REPAIR_DAYS = days('service.repair_days', 'Days to repair', 'Working time from the customer’s approval to the repair being done; time waiting for parts is added.');
+export const DIAGNOSIS_DAYS = days('service.diagnosis_days', 'Days to diagnose', 'Working time from receiving a device to submitting its diagnosis.');
+export const REPAIR_DAYS = days('service.repair_days', 'Days to repair', 'Working time from the customer’s approval to the repair being done; time waiting for parts is added.');
 
 /** How long a tracking link lasts; never longer than any link may (`platform.public_link_max_days`). */
 export const TRACK_LINK_DAYS = defineSetting('service.track_link_days', z.number().int().min(1).max(365), 30, {
