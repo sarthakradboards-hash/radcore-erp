@@ -6,5 +6,6 @@ export * from './contract-setup.ts';
 export * from './contract-staff.ts';
 export * from './contract-work.ts';
 export * from './contract-estimates.ts';
+export * from './contract-parts.ts';
 export * from './contract-track.ts';
 export * from './contract-search.ts';

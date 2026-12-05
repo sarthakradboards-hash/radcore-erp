@@ -546,7 +546,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const { id } = await run(async (ctx) => takeIn(ctx, { partyId: base.customer, customer: null, itemId: base.serial, modelText: null,
         productTypeId: null, serialNo: `NOT-OURS-${tag()}`, colour: null, issue: 'Sweep', note: null, itemsLeft: [], warranty: 'non_warranty',
         warrantyReason: null, photoIds: [], customerSignatureId: await signature(), receiverSignatureId: await signature() }));
-      add(['GET /jobs/:id', 'GET /jobs/:id/pdf', 'GET /jobs/:id/work', 'GET /jobs/:id/parts', 'GET /jobs/:id/estimate'], id);
+      add(['GET /jobs/:id', 'GET /jobs/:id/pdf', 'GET /jobs/:id/work', 'GET /jobs/:id/parts', 'GET /jobs/:id/estimate', 'GET /jobs/:id/supply'], id);
     });
     return ids;
   }

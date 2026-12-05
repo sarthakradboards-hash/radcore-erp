@@ -22,7 +22,7 @@ export { stockBooksFigures } from './services/books-check.ts';
 export { booksProblems } from './rules/books.ts';
 export { averageCost } from './services/cost.ts';
 export { listKinds, setKindLabel } from './services/location-kinds.ts';
-export { addPlace, checkPlace, listPlaces, updatePlace } from './services/locations.ts';
+export { addPlace, checkPlace, isServiceBay, listPlaces, updatePlace } from './services/locations.ts';
 export { placeNames } from './services/moves-lines.ts';
 export { stockSheets } from './sheets.ts';
 export {
@@ -30,7 +30,7 @@ export {
   type UnitChange, type UnitOnLine,
 } from './engine/units.ts';
 export {
-  addTransfer, askTransferApproval, cancelTransferNow, dropTransfer, FRANCHISEE_TRANSFER_APPROVAL, getTransferById, listTransfersPage, requalifyTransfer,
+  addTransfer, askTransferApproval, cancelTransferNow, dropTransfer, FRANCHISEE_TRANSFER_APPROVAL, getTransferById, listTransfersPage, requalifyTransfer, transferForJob,
   TRANSFER_SERIES,
   transferApprovalSpec,
 } from './services/transfers.ts';
