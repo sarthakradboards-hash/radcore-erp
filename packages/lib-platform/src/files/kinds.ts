@@ -26,6 +26,11 @@ export const FILE_KINDS = {
   // An expense's bill as it came (RAD-152, ADR-009 §3): an expense posts only with it. Kept with the expenses keys.
   expense_bill: { maxBytes: 10 * MB, types: ['application/pdf', 'image/jpeg', 'image/png'],
     perms: { read: 'expenses:read', write: 'expenses:write' } },
+  // A job card's photos and its intake signatures (RAD-180, ADR-011 §11): kept with the jobs keys. A signature is the
+  // PNG the signing pad draws.
+  job_photo: { maxBytes: 10 * MB, types: ['image/jpeg', 'image/png', 'image/webp', 'image/heic'],
+    perms: { read: 'jobs:read', write: 'jobs:intake' } },
+  job_signature: { maxBytes: 1 * MB, types: ['image/png'], perms: { read: 'jobs:read', write: 'jobs:intake' } },
 } as const satisfies Record<string, { maxBytes: number; types: readonly string[]; view?: true;
   perms?: { read: string; write: string } }>;
 

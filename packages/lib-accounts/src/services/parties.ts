@@ -8,6 +8,7 @@ import { AppError, cursorOf, found, insertOne, pageRows, type Ctx } from '@radco
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { BUYS_FROM_KINDS, PARTY_KINDS, partyTaxIssues, SELLS_TO_KINDS, type createParty, type getParty, type listParties, type setPartyCredit, type updateParty } from '../contract.ts';
+import { companyForInvoice } from './company.ts';
 import { setPartyManager } from './party-managers.ts';
 
 const columns = {
@@ -92,6 +93,30 @@ export async function partyWithPhone(ctx: Ctx, phone: string): Promise<string | 
   const [row] = await accountsTx(ctx).select({ id: parties.id }).from(parties)
     .where(and(eq(parties.phone, p), isNull(parties.systemKey), eq(parties.active, true))).limit(1);
   return row?.id ?? null;
+}
+
+/** Every switched-on party with exactly this phone, other than a system party, by name: the workshop desk's lookup
+ * (ADR-011 §4, the architect on RAD-180), since phones aren't unique. */
+export async function partiesWithPhone(ctx: Ctx, phone: string): Promise<{ id: string; name: string }[]> {
+  const p = normalisePhone(phone);
+  if (p === null || p === undefined) return [];
+  return accountsTx(ctx).select({ id: parties.id, name: parties.name }).from(parties)
+    .where(and(eq(parties.phone, p), isNull(parties.systemKey), eq(parties.active, true))).orderBy(asc(parties.name), asc(parties.id));
+}
+
+/** A new customer taken in at the workshop desk (ADR-011 §4, the architect on RAD-180): route-less and create-only,
+ * under the caller's own key (jobs:intake, not parties:write), so it makes only an unregistered customer in the shop's
+ * state with no credit limit, and refuses a phone that has a party already (`buyer_has_party`, to choose it). */
+export async function addDeskCustomer(ctx: Ctx, c: { name: string; phone: string; email: string | null; city: string | null;
+  pincode: string | null }, at: readonly (string | number)[]): Promise<string> {
+  if (await partyWithPhone(ctx, c.phone) !== null) {
+    throw new AppError('buyer_has_party', 'A customer with this phone exists already: choose them',
+      [{ path: [...at, 'phone'], code: 'buyer_has_party', message: 'Choose the customer with this phone' }]);
+  }
+  const shop = await companyForInvoice(ctx);
+  const { id } = await addParty(ctx, { name: c.name, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: shop.stateCode,
+    phone: c.phone, email: c.email, addressLine1: null, addressLine2: null, city: c.city, pincode: c.pincode });
+  return id;
 }
 
 /** A seeded party's id, by its system key (ADR-006 §2): the Counter customer, `walk_in` (RAD-115). */
