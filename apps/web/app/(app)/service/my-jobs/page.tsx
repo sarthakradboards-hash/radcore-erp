@@ -3,6 +3,7 @@
 // The API sends no price, payment or contact, so this screen has none to hide.
 import { getJobQueue } from '@radcore/lib-service/contract';
 import type { z } from 'zod';
+import { PhoneAlerts } from '../../../../components/shell/phone-alerts.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { statusName, t } from '../../../../lib/i18n/index.ts';
@@ -24,6 +25,7 @@ export default function MyJobsPage() {
     <>
       <h1>{t('tech.mine.title')}</h1>
       <p>{t('tech.mine.intro')}</p>
+      <PhoneAlerts />
       <DataTable caption={t('tech.mine.title')} columns={columns} rowKey={(j) => j.id} empty={t('tech.mine.empty')} list={wholeList(q, (d) => d.jobs)} />
     </>
   );
