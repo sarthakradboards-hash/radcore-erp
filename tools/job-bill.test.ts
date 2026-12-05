@@ -6,8 +6,8 @@ import { moneyString, percentString, quantityString, unitPriceString } from '@ra
 import { putGstRate } from '@radcore/lib-gst';
 import type { Ctx, Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { cancelDeliveryNow, jobBill } from '@radcore/lib-sales';
-import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
+import { addDelivery, addOrder, cancelDeliveryNow, confirmOrderNow, jobBill } from '@radcore/lib-sales';
+import { addAdjustment, addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { priceListFrom } from './price-list-fixture.ts';
@@ -18,7 +18,7 @@ const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const DATE = '2026-11-15';
 const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'deliveries:cancel', 'invoices:write', 'parties:write', 'parties:manage', 'items:write',
-  'locations:write', 'gst:write', 'company:write', 'cost:read', 'receivables:read'];
+  'locations:write', 'stock:count', 'gst:write', 'company:write', 'cost:read', 'receivables:read'];
 const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
@@ -47,7 +47,7 @@ describe.skipIf(!url || !superUrl)('a service job’s bill', () => {
         serialised: false, hasChassis: false, purchasePrice: r('1') });
       const { id: partId } = await item('P', 'Motor');
       const { id: serviceId } = await item('S', 'Service charge');
-      const { id: placeId } = await addPlace(ctx, { code: `L${tag()}`, name: `Bay ${tag()}`, kind: 'store' });
+      const { id: placeId } = await addPlace(ctx, { code: `L${tag()}`, name: `Bay ${tag()}`, kind: 'service_bay', partyId: null });
       await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: partId, locationId: placeId,
         qty: q('2'), rate: r('500'), batches: [{ batchNo: 'B1', qty: q('2') }] }] });
       return { partyId, partId, serviceId, placeId };
@@ -70,5 +70,16 @@ describe.skipIf(!url || !superUrl)('a service job’s bill', () => {
       [bill.order.id]);
     expect(order).toEqual({ source: 'job', marks: [false, true] });
     await expect(run((ctx) => cancelDeliveryNow(ctx, { id: bill.delivery.id, businessDate: DATE, reason: 'Test' }))).rejects.toMatchObject({ code: 'fitted_parts' });
+    // The bay is the job's own: an ordinary order can't deliver from it, nor can a count or an adjustment reach it.
+    const plain = await run(async (ctx) => {
+      const { id: orderId } = await addOrder(ctx, { partyId: made.partyId, businessDate: DATE, notes: null,
+        lines: [{ itemId: made.partId, qty: q('1'), rate: r('900'), discountPercent: percentString({ max: '100' }).parse('0') }] });
+      await confirmOrderNow(ctx, { id: orderId });
+      return orderId;
+    });
+    await expect(run((ctx) => addDelivery(ctx, { orderId: plain, locationId: made.placeId, businessDate: DATE, notes: null, lines: [] })))
+      .rejects.toMatchObject({ code: 'use_job' });
+    await expect(run((ctx) => addAdjustment(ctx, { locationId: made.placeId, businessDate: DATE, reason: 'Test', lines: [] })))
+      .rejects.toMatchObject({ code: 'use_job' });
   });
 });

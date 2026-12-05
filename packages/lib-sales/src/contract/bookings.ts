@@ -53,7 +53,7 @@ export const createBooking = sessionContract('POST', '/sales/bookings', 'booking
   input: z.object({ orderLineId: idString(), serialNo: z.string().trim().min(1).max(60), leadId: idString().optional(), advance: money }),
   output: z.object({ id: idString(), number: z.string(), receipt: payment }),
   errors: ['wrong_status', 'booking_one_unit', 'not_serialised', 'unit_unavailable', 'unit_held', 'line_booked', 'advance_required',
-    'place_not_sellable', 'location_inactive', ...MONEY_ERRORS],
+    'place_not_sellable', 'location_inactive', 'use_job', ...MONEY_ERRORS],
 });
 
 /** Another advance on a live booking: a receipt held for it, like the first. */

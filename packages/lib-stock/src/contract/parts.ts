@@ -18,4 +18,4 @@ export const cancelIn = z.object({ id: idString(), businessDate: dateString(), r
 export const POSTING_ERRORS = ['year_not_open', 'period_locked', 'month_filed', 'account_inactive', 'not_enough_stock', 'batches_mismatch',
   'units_mismatch', 'serial_twice', 'not_serialised', 'unit_held', 'no_estimate'] as const;
 // What a document's places and lines are refused for.
-export const LINE_ERRORS = ['unknown_location', 'location_inactive', 'unknown_item', 'quantity_too_precise', 'qty_not_positive', 'date_in_future'] as const;
+export const LINE_ERRORS = ['unknown_location', 'location_inactive', 'use_job', 'unknown_item', 'quantity_too_precise', 'qty_not_positive', 'date_in_future'] as const;

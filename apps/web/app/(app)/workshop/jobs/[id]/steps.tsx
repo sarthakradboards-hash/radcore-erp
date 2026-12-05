@@ -65,7 +65,7 @@ export function JobSteps({ id, status, toHeading }: { id: string; status: string
       {reasonDialog('cancel', (v) => cancel.submit({ id, ...v }))}
       {reasonDialog('reopen', (v) => reopen.submit({ id, ...v }))}
       <ConfirmDialog open={ask === 'return'} onOpenChange={(o) => { if (!o) setAsk(null); }} messages={MESSAGES} title={t('steps.return')} body={t('steps.return.body')}
-        action={t('steps.return.submit')} done={t('steps.return.done')} onConfirm={async () => { await give.submit({ id }); toHeading(); }} />
+        action={t('steps.return.submit')} done={t('steps.return.done')} onConfirm={async () => { await give.submit({ id, payments: [] }); toHeading(); }} />
     </div>
   );
 }

@@ -24,7 +24,7 @@ const lines = <T extends z.ZodType>(line: T) => z.array(line).min(1, 'Add at lea
 
 // The refusals a delivery's or return's draft shares: its date (§4), its lines, and its status.
 const DRAFT_ERRORS = ['date_in_future', 'date_before_source', 'wrong_status', 'not_on_source', 'over_quantity',
-  'quantity_too_precise', 'unknown_location', 'location_inactive', 'place_not_sellable'] as const;
+  'quantity_too_precise', 'unknown_location', 'location_inactive', 'place_not_sellable', 'use_job'] as const;
 const POST_ERRORS = [...DRAFT_ERRORS, 'version_changed', 'year_not_open', 'period_locked', 'month_filed', 'account_inactive', 'no_gst_rate', 'not_enough_stock', 'qty_not_positive', 'batches_mismatch',
   'units_mismatch', 'serial_twice', 'not_serialised', 'unit_damaged', 'mixed_condition', 'unit_held',
   // Posting draws its number, and its stock goes through the engine's valuation and units (RAD-134).

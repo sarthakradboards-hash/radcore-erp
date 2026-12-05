@@ -1,8 +1,21 @@
 // Hand-back and the steps around it (ADR-011 §2, §5; W8 RAD-187), re-exported by contract.ts: repair done, back to repair,
 // hand back unrepaired, cancel and reopen. Like the job card, no price: the bill and payment come in their own part.
 // Like every contract file it imports only zod and lib-common (D5).
-import { idString, reason, sessionContract } from '@radcore/lib-common';
+import { dateString, idString, moneyString, reason, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
+
+// The hand-back bill is lib-sales' quick bill (ADR-011 §6). Its payments and refusals are written out here, since a contract file reaches no
+// other library (a lib-sales import would make every route reach it); tools/service-handback-contract.test.ts holds them equal to lib-sales'.
+const reference = () => z.string().trim().min(1).max(40);
+const payments = z.array(z.discriminatedUnion('method', [
+  z.object({ method: z.literal('cash'), amount: moneyString() }),
+  z.object({ method: z.literal('card'), amount: moneyString(), approvalCode: reference().optional() }),
+  z.object({ method: z.literal('bank'), amount: moneyString(), accountId: idString(), reference: reference().optional() }),
+])).max(10);
+const BILL_ERRORS = ['account_inactive', 'approval_code_required', 'batches_mismatch', 'buyer_details_required', 'cash_over_limit', 'company_profile_incomplete', 'counter_customer_only', 'date_before_source', 'date_in_future', 'document_not_posted', 'exceeds_document', 'exceeds_payment', 'invoice_too_late', 'location_inactive', 'looks_like_card_number', 'mixed_condition', 'month_filed', 'needs_override', 'no_estimate', 'no_gst_rate', 'no_payment_amount', 'not_a_customer', 'not_enough_stock', 'not_money_account', 'not_on_source', 'not_serialised', 'other_party', 'over_quantity', 'overpaid', 'period_locked', 'place_not_sellable', 'qty_not_positive', 'quantity_too_precise', 'quick_bill_held', 'serial_twice', 'series_full', 'unit_batch', 'unit_damaged', 'unit_held', 'units_mismatch', 'unknown_account', 'unknown_item', 'unknown_location', 'unknown_party', 'use_job', 'version_changed', 'walk_in_pays_in_full', 'wrong_status', 'year_not_open',
+  'not_approved', 'parts_not_fitted', 'places_not_set'] as const;
+const invoice = z.object({ id: idString(), number: z.string() });
+const sold = z.object({ order: invoice, delivery: invoice, invoice, receipts: z.array(invoice), total: moneyString(), paid: moneyString(), left: moneyString() });
 
 /** POST /jobs/:id/repair-done (jobs:work, at the person's scope): the job goes from `repair` to `ready`, repaired. */
 export const markRepairDone = sessionContract('POST', '/jobs/:id/repair-done', 'jobs:work', {
@@ -16,7 +29,23 @@ export const sendBackToRepair = sessionContract('POST', '/jobs/:id/back-to-repai
 
 /** POST /jobs/:id/return (jobs:hand_back): a `ready` job that was not repaired is handed back as it came, `returned`, with nothing to pay. */
 export const handBackUnrepaired = sessionContract('POST', '/jobs/:id/return', 'jobs:hand_back', {
-  input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status', 'was_repaired'],
+  input: z.object({ id: idString(), businessDate: dateString().optional(), payments }),
+  output: z.object({ invoice: invoice.nullable() }),
+  errors: [...BILL_ERRORS, 'was_repaired'],
+});
+
+/** POST /jobs/:id/bill-again (jobs:hand_back, and invoices:write): a handed-back job whose invoice was cancelled is invoiced again, the same
+ * delivery whole, so it has one live invoice (`already_billed` while it has one). Payments are taken on the new invoice as on any. */
+export const billJobAgain = sessionContract('POST', '/jobs/:id/bill-again', 'jobs:hand_back', {
+  input: z.object({ id: idString(), businessDate: dateString() }),
+  output: z.object({ invoice, total: moneyString() }), errors: [...BILL_ERRORS, 'already_billed'],
+});
+
+/** POST /jobs/:id/hand-back (jobs:hand_back, and the quick bill's keys): a `ready` job that was repaired goes `handed_back`, billed from its
+ * approved estimate (parts fitted at their rates, service lines, warranty lines at 0) and paid as the customer pays now. */
+export const handBackRepaired = sessionContract('POST', '/jobs/:id/hand-back', 'jobs:hand_back', {
+  input: z.object({ id: idString(), businessDate: dateString(), payments }),
+  output: sold, errors: [...BILL_ERRORS, 'not_repaired'],
 });
 
 /** POST /jobs/:id/cancel (jobs:cancel): a job from `diagnosis` to `ready` closed without hand-back, with the reason. */

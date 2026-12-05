@@ -5,7 +5,7 @@
 // is its maker's (created_by) for record scope.
 import { locations, stockTransferLines, stockTransfers, stockTx, unitEvents } from '@radcore/db/stock';
 import { holdPeriod, lockPeriod } from '@radcore/lib-accounts';
-import { type In, type Out, quantityString, roundMoney, type UnitCondition } from '@radcore/lib-common';
+import { type In, type Out, type Quantity, quantityString, roundMoney, type UnitCondition } from '@radcore/lib-common';
 import {
   AppError, type ApprovalSpec, approvedFor, awaitingApproval, type Ctx, defineSeries, defineSetting, insertOne, listScope, nextNumber,
   requestApproval, rowOf, withdrawPending, wrongStatus,
@@ -58,9 +58,8 @@ function notSame(from: Place, to: Place): void {
  * would reach a selling shelf in two hops. Rejects leave only by a supplier return, M4-02's re-inspection under inward:qc,
  * or an approved write-off. A service bay is reached only by a job's own fitting (`viaJob`, ADR-011 §6).
  */
-function checkRoute(from: Place, to: Place, viaJob = false): void {
+function checkRoute(from: Place, to: Place): void {
   notSame(from, to);
-  if (!viaJob) notBay(from, to);
   if (from.kind === 'job_work' || to.kind === 'job_work') {
     throw new AppError('use_job_work', 'Goods go to and from a job worker on a job work challan and receipt',
       [{ path: [from.kind === 'job_work' ? 'fromId' : 'toId'], code: 'use_job_work', message: 'Use job work for this place' }]);
@@ -71,16 +70,9 @@ function checkRoute(from: Place, to: Place, viaJob = false): void {
   }
 }
 
-/** A service bay holds only what is fitted to a job and not yet billed (ADR-011 §6): a plain document may not use it. */
-function notBay(from: Place, to: Place): void {
-  const bay = from.kind === 'service_bay' ? 'fromId' : to.kind === 'service_bay' ? 'toId' : null;
-  if (bay !== null) throw new AppError('use_job', 'The service bay takes only the parts fitted to a job', [{ path: [bay], code: 'use_job', message: 'Fit the part on its job' }]);
-}
-
 /** A re-inspection's route (§9): out of a rejects place, into a sellable one, never the same place. */
 function checkRequalify(from: Place, to: Place): void {
   notSame(from, to);
-  notBay(from, to);
   if (from.kind !== 'rejected') {
     throw new AppError('not_a_rejects_place', 'A re-inspection takes goods out of a rejects place',
       [{ path: ['fromId'], code: 'not_a_rejects_place', message: 'Choose a place of kind Rejected' }]);
@@ -108,9 +100,9 @@ async function postTransfer(ctx: Ctx, id: string, viaJob = false): Promise<strin
     throw new AppError('not_found', 'There is no such transfer');
   }
   if (t.status !== 'draft') throw wrongStatus('transfer', t.status, 'posted');
-  const [from, to] = [await placeOf(ctx, t.fromId, 'fromId'), await placeOf(ctx, t.toId, 'toId')];
+  const [from, to] = [await placeOf(ctx, t.fromId, 'fromId', { bay: viaJob }), await placeOf(ctx, t.toId, 'toId', { bay: viaJob })];
   if (t.requalified) checkRequalify(from, to);
-  else checkRoute(from, to, viaJob);
+  else checkRoute(from, to);
   const lines = await tx.select().from(stockTransferLines).where(eq(stockTransferLines.transferId, id)).orderBy(asc(stockTransferLines.lineNo));
   // Into `demo`, serialised units take condition `demo` (F13); out of it they keep it.
   const moved = await postStock(ctx, { sourceTable: 'stock_transfers', sourceId: id, businessDate: t.businessDate,
@@ -185,13 +177,21 @@ export async function addTransfer(ctx: Ctx, input: In<typeof createStockTransfer
  * own key (jobs:work, checked by lib-service) rather than stock:move. The only way into a bay; it has no plain cancel. */
 export async function transferForJob(ctx: Ctx, input: In<typeof createStockTransfer>): Promise<{ id: string; number: string }> {
   await holdPeriod(ctx, input.businessDate);
-  const [from, to] = [await placeOf(ctx, input.fromId, 'fromId'), await placeOf(ctx, input.toId, 'toId')];
+  const [from, to] = [await placeOf(ctx, input.fromId, 'fromId'), await placeOf(ctx, input.toId, 'toId', { bay: true })];
   // The setting names the bay; a place of another kind would let jobs:work move stock without stock:move.
   if (to.kind !== 'service_bay') throw new AppError('places_not_set', 'The service bay setting must name a place of kind Service bay', [{ path: ['toId'], code: 'places_not_set', message: 'Choose a service bay' }]);
-  checkRoute(from, to, true);
+  checkRoute(from, to);
   await checkLines(ctx, input.lines);
   const row = await insertTransfer(ctx, input, {});
   return { id: row.id, number: await postTransfer(ctx, row.id, true) };
+}
+
+/** The batches and serials a job's fitting transfer put in the bay for one item (ADR-011 §6): what the job's bill delivers. */
+export async function fittedPicks(ctx: Ctx, transferId: string, itemId: string): Promise<{ batches: { batchId: string | null; qty: Quantity }[]; serials: string[] }> {
+  const [line] = await stockTx(ctx).select({ picks: stockTransferLines.picks }).from(stockTransferLines)
+    .where(and(eq(stockTransferLines.transferId, transferId), eq(stockTransferLines.itemId, itemId)));
+  const picks = picksOf<string>(line?.picks ?? { batches: [], serials: [] });
+  return { batches: picks.batches.map((b) => ({ batchId: b.batchId, qty: quantityString().parse(b.qty) })), serials: picks.serials };
 }
 
 /** POST /stock/transfers/requalify (inward:qc): rejects inspected again and moved back to a sellable place, posted at

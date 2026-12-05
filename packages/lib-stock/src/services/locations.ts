@@ -104,9 +104,9 @@ export async function updatePlace(ctx: Ctx, input: In<typeof updateLocation>): P
  * rejected unit is moved to a sellable place first, ADR-007 §1), or, where rejects go, isn't of kind `rejected`
  * (`not_a_rejects_place`, a goods receipt's, ADR-008 §6). A stock document calls it before it posts (M3-08 on). `path`
  * names the field the refusal points at. */
-export async function checkPlace(ctx: Ctx, id: string, o: { sellable?: boolean; rejects?: boolean; path?: string } = {}): Promise<void> {
+export async function checkPlace(ctx: Ctx, id: string, o: { sellable?: boolean; rejects?: boolean; bay?: boolean; path?: string } = {}): Promise<void> {
   const path = o.path ?? 'locationId';
-  const place = await placeOf(ctx, id, path);
+  const place = await placeOf(ctx, id, path, o);
   if (o.sellable === true && !place.sellable) {
     throw new AppError('place_not_sellable', 'Goods are sold only from a sellable place',
       [{ path: [path], code: 'not_sellable', message: 'Move the goods to a sellable place first' }]);
@@ -119,5 +119,5 @@ export async function checkPlace(ctx: Ctx, id: string, o: { sellable?: boolean; 
 
 /** Whether the place is of kind `service_bay` (the service bay setting's check, RAD-185). */
 export async function isServiceBay(ctx: Ctx, id: string): Promise<boolean> {
-  return (await placeOf(ctx, id, 'id')).kind === 'service_bay';
+  return (await placeOf(ctx, id, 'id', { bay: true })).kind === 'service_bay';
 }
