@@ -7,7 +7,7 @@ import {
   AppError, confirmPendingFiles, createLink, defineRoute, jobPhotoFileService, jobSignatureFileService, linkMaxDays, linkRecord, type Ctx, type JobContract,
 } from '@radcore/lib-platform';
 import { randomInt } from 'node:crypto';
-import { and, asc, eq, lt } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   confirmFormFiles, COUNTER_FORM_LINK, discardCounterForm, listCounterFormModels, listCounterForms, startFormPhoto, startFormSignature, submitCounterForm,
@@ -113,9 +113,14 @@ export async function counterForms(ctx: Ctx): Promise<Out<typeof listCounterForm
   if (!ctx.can('jobs:intake')) return { forms: [] };
   const rows = await serviceTx(ctx).select({ j: jobs, d: counterFormDetails }).from(jobs).innerJoin(counterFormDetails, eq(counterFormDetails.jobId, jobs.id))
     .where(eq(jobs.status, 'at_counter')).orderBy(asc(jobs.createdAt), asc(jobs.id)).limit(500);
+  const ids = rows.map(({ j }) => j.id);
+  const tx = serviceTx(ctx);
+  const [photos, signed] = ids.length === 0 ? [[], []] : await Promise.all([
+    tx.select({ jobId: jobPhotos.jobId }).from(jobPhotos).where(inArray(jobPhotos.jobId, ids)),
+    tx.select({ jobId: jobSignatures.jobId }).from(jobSignatures).where(inArray(jobSignatures.jobId, ids))]);
   return { forms: rows.map(({ j: r, d }) => ({ id: r.id, reference: d.reference, at: r.createdAt.toISOString(), name: d.name, phone: d.phone, email: d.email,
     city: d.city, pincode: d.pincode, itemId: r.itemId, modelText: r.modelText, productTypeId: r.productTypeId, serialNo: r.serialNo,
-    colour: r.colour, issue: r.issue })) };
+    colour: r.colour, issue: r.issue, signed: signed.some((s) => s.jobId === r.id), photos: photos.filter((p) => p.jobId === r.id).length })) };
 }
 
 /** Deletes a form (its rows cascade) and, by a job after the commit, its files from incoming/ (ADR-011 §7); false if there was none. */
