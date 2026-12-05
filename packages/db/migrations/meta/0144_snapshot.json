@@ -1,5 +1,5 @@
 {
-  "id": "a4d1a1bb-27df-4e23-9887-be2ed1268c0b",
+  "id": "8922cb89-94f1-4083-bd17-06f04fa4878a",
   "prevId": "640ea68c-c857-45d5-984c-e62f17f3393a",
   "version": "7",
   "dialect": "postgresql",
@@ -6069,6 +6069,93 @@
         "ck_jobs_outbox_attempts": {
           "name": "ck_jobs_outbox_attempts",
           "value": "\"radcore\".\"jobs_outbox\".\"attempts\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.message_optouts": {
+      "name": "message_optouts",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "word_at": {
+          "name": "word_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "opted_out_at": {
+          "name": "opted_out_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ux_message_optouts_phone": {
+          "name": "ux_message_optouts_phone",
+          "columns": [
+            {
+              "expression": "phone",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_message_optouts_phone": {
+          "name": "ck_message_optouts_phone",
+          "value": "\"radcore\".\"message_optouts\".\"phone\" ~ '^\\+[1-9][0-9]{6,14}$'"
         }
       },
       "isRLSEnabled": false
@@ -14028,108 +14115,6 @@
       },
       "isRLSEnabled": false
     },
-    "radcore.routines": {
-      "name": "routines",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "assignee": {
-          "name": "assignee",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "every": {
-          "name": "every",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "on_day": {
-          "name": "on_day",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "starts_on": {
-          "name": "starts_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "active": {
-          "name": "active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_routines_title": {
-          "name": "ck_routines_title",
-          "value": "char_length(\"radcore\".\"routines\".\"title\") <= 200"
-        },
-        "ck_routines_assignee": {
-          "name": "ck_routines_assignee",
-          "value": "\"radcore\".\"routines\".\"assignee\" ~ '^user:[0-9a-f-]{36}$'"
-        },
-        "ck_routines_every": {
-          "name": "ck_routines_every",
-          "value": "\"radcore\".\"routines\".\"every\" in ('daily', 'weekly', 'monthly')"
-        },
-        "ck_routines_on_day": {
-          "name": "ck_routines_on_day",
-          "value": "case \"radcore\".\"routines\".\"every\" when 'daily' then \"radcore\".\"routines\".\"on_day\" is null when 'weekly' then \"radcore\".\"routines\".\"on_day\" between 1 and 7\n    else \"radcore\".\"routines\".\"on_day\" between 1 and 31 end"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "radcore.tasks": {
       "name": "tasks",
       "schema": "radcore",
@@ -14211,12 +14196,6 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
-        },
-        "routine_id": {
-          "name": "routine_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -14273,28 +14252,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "ux_tasks_routine_due": {
-          "name": "ux_tasks_routine_due",
-          "columns": [
-            {
-              "expression": "routine_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "due_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"radcore\".\"tasks\".\"routine_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -14305,20 +14262,6 @@
           "schemaTo": "radcore",
           "columnsFrom": [
             "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "tasks_routine_id_routines_id_fk": {
-          "name": "tasks_routine_id_routines_id_fk",
-          "tableFrom": "tasks",
-          "tableTo": "routines",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "routine_id"
           ],
           "columnsTo": [
             "id"

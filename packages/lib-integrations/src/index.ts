@@ -4,4 +4,4 @@ export { googleKeyed, googleLeadCheck, parseGoogleLead, type GoogleLead } from '
 export { hubAsks, hubChallenge, hubSignature, hubSigned, sameSecret } from './hub.ts';
 export { leadgenNotices, parseMetaLead, type LeadgenNotice, type MetaLead, type MetaLeadFetch } from './meta.ts';
 export { TURNSTILE_ORIGIN, TURNSTILE_TEST_SECRETS, turnstilePasses, turnstileSecretFor } from './turnstile.ts';
-export { whatsappMessages, type WhatsappMessage } from './whatsapp.ts';
+export { optKeyword, whatsappMessages, type WhatsappMessage } from './whatsapp.ts';
