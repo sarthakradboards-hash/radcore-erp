@@ -104,6 +104,13 @@ export async function partiesWithPhone(ctx: Ctx, phone: string): Promise<{ id: s
     .where(and(eq(parties.phone, p), isNull(parties.systemKey), eq(parties.active, true))).orderBy(asc(parties.name), asc(parties.id));
 }
 
+/** Whether `id` is a customer the desk may take a device in for: a real party (not a system one) that is switched on. */
+export async function isDeskCustomer(ctx: Ctx, id: string): Promise<boolean> {
+  const [row] = await accountsTx(ctx).select({ id: parties.id }).from(parties)
+    .where(and(eq(parties.id, id), isNull(parties.systemKey), eq(parties.active, true)));
+  return row !== undefined;
+}
+
 /** A new customer taken in at the workshop desk (ADR-011 §4, the architect on RAD-180): route-less and create-only,
  * under the caller's own key (jobs:intake, not parties:write), so it makes only an unregistered customer in the shop's
  * state with no credit limit, and refuses a phone that has a party already (`buyer_has_party`, to choose it). */

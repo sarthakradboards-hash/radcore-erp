@@ -38,8 +38,8 @@ export const MASTERS_PAGES = [
   { href: '/admin/po-limits', label: 'purchases.nav.limits', perm: 'purchasing:read' },
   { href: '/admin/gst-rates', label: 'admin.nav.gst', perm: 'gst:read' },
   { href: '/admin/rcm-rules', label: 'gst.nav.rcm', perm: 'gst:read' },
-  { href: '/admin/workshop', label: 'workshop.nav.setup', perm: 'jobs:setup' },
-  { href: '/admin/workshop/parts', label: 'workshop.nav.parts', perm: 'jobs:setup' },
+  { href: '/admin/workshop', label: 'workshop.nav.setup', perm: 'jobs:setup', also: 'items:read' },
+  { href: '/admin/workshop/parts', label: 'workshop.nav.parts', perm: 'jobs:setup', also: 'items:read' },
 ] as const satisfies readonly NavPage[];
 
 /** The GST returns and payments (RAD-176), split out of Accounts; the pages keep their /accounts/gst addresses. */
@@ -110,6 +110,12 @@ const CRM_PAGES = [
 ] as const satisfies readonly NavPage[];
 
 /** The purchasing area's pages (RAD-143): purchase orders first, then the goods receipts (RAD-143); the approval queue for those who decide. */
+/** The workshop's desk (RAD-180, ADR-011): taking a device in, and the jobs. */
+const WORKSHOP_DESK_PAGES = [
+  { href: '/workshop/intake', label: 'jobs.nav.intake', perm: 'jobs:intake' },
+  { href: '/workshop/jobs', label: 'jobs.nav.queue', perm: 'jobs:read' },
+] as const satisfies readonly NavPage[];
+
 export const PURCHASES_PAGES = [
   { href: '/purchases/orders', label: 'purchases.nav.orders', perm: 'purchasing:read' },
   { href: '/purchases/receipts', label: 'inward.nav.receipts', perm: 'purchasing:read' },
@@ -142,7 +148,8 @@ export const NAV: readonly NavItem[] = [
   { label: 'nav.dashboard', pages: [{ href: '/dashboard', label: 'nav.dashboard', perm: 'reports:read' }, { href: '/dashboard', label: 'nav.dashboard', perm: 'gst:returns' }] },
   // The owner holds audit:read alone (RAD-35), so Admin opens on the audit trail for them.
   { label: 'nav.sales', pages: SALES_PAGES, section: '/sales' },
-  { label: 'nav.workshop', pages: WORKSHOP_PAGES, section: '/service' },
+  // One Workshop entry: the desk's pages (RAD-180) and the technicians' (RAD-182), each listed so each counts as it.
+  { label: 'nav.workshop', pages: [...WORKSHOP_DESK_PAGES, ...WORKSHOP_PAGES], section: '/service' },
   { label: 'nav.crm', pages: CRM_PAGES, section: '/crm' },
   { label: 'nav.tasks', pages: [{ href: '/tasks', label: 'tasks.nav.board', perm: 'tasks:read' }] },
   { label: 'nav.purchases', pages: PURCHASES_PAGES, section: '/purchases' },
