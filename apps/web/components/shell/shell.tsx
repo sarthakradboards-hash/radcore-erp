@@ -11,6 +11,7 @@ import { Wordmark } from '../brand/wordmark.tsx';
 import { Menu } from '../ui/dialog/menu.tsx';
 import { Bell } from './bell.tsx';
 import { Breadcrumb } from './breadcrumb.tsx';
+import { Search } from './search.tsx';
 import { ProfileMenu } from './profile-menu.tsx';
 import { JobAlarm } from './job-alarm.tsx';
 import { areaOf, currentHref, menuFor, NAV, pagesFor } from './nav.ts';
@@ -112,6 +113,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
       <header className="shell-header">
         <Breadcrumb />
+        <Search />
         <div className="shell-user">
           <Bell />
           <p className="shell-user-name">{t('shell.signedInAs', { name: me.user.displayName })}</p>

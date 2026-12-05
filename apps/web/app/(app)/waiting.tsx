@@ -30,7 +30,7 @@ const STEPS: readonly Step[] = [
   status('deliveriesDraft', 'sales:read', countSalesDrafts, '/sales/deliveries?status=draft', (r: { deliveries: number }) => r.deliveries),
   status('purchaseOrdersToReceive', 'purchasing:read', countPurchasing, '/purchases/orders?status=placed', (r: { ordersPlaced: number }) => r.ordersPlaced),
   status('billsToMatch', 'purchasing:read', countPurchasing, '/purchases/bills?status=draft', (r: { billsDraft: number }) => r.billsDraft),
-  status('overdue', 'jobs:read', getJobQueue, '/workshop/jobs', (r: { jobs: { clock: { state: string } | null }[] }) => r.jobs.filter((j) => j.clock?.state === 'overdue').length),
+  status('overdue', 'jobs:read', getJobQueue, '/workshop/jobs?show=overdue', (r: { overdue: number }) => r.overdue),
   status('atCounter', 'jobs:intake', listCounterForms, '/workshop/counter', (r: { forms: unknown[] }) => r.forms.length),
   approval('overrideOrder', orderOverrideApproval, 'sales:override', '/sales/approvals'),
   approval('overrideDelivery', deliveryOverrideApproval, 'sales:override', '/sales/approvals'),

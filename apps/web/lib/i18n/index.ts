@@ -20,6 +20,7 @@ import { jobs } from './jobs.ts';
 import { inward } from './inward.ts';
 import { kit } from './kit.ts';
 import { masters } from './masters.ts';
+import { find } from './find.ts';
 import { ops } from './ops.ts';
 import { payments } from './payments.ts';
 import { period } from './period.ts';
@@ -170,9 +171,14 @@ export const core = {
 
 // Spreading lets a later key silently replace an earlier one (TypeScript allows it), so index.test.ts checks that the
 // catalogues share no key: a clash once put the account page's words on the admin Sessions page.
-const en = { ...core, ...admin, ...integrations, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...ops, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...whatsapp, ...workshop, ...technicians, ...tasks, ...jobs, ...service, ...counter } as const;
+const en = { ...core, ...admin, ...integrations, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...find, ...ops, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...whatsapp, ...workshop, ...technicians, ...tasks, ...jobs, ...service, ...counter } as const;
 
 export type MessageKey = keyof typeof en;
+/** A worded status (RAD-208): the catalogue's words for `<prefix>.<status>`, or the code with its underscores read as spaces. */
+export const wordedStatus = (prefix: string, status: string): string => {
+  const key = `${prefix}.${status}`;
+  return Object.hasOwn(en, key) ? t(key as MessageKey) : status.replaceAll('_', ' ');
+};
 
 /** The English text for `key`, with `{name}` placeholders filled from `vars`. */
 /** A job's status in words (ADR-011 §2), for the technician screens. */

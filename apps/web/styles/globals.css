@@ -288,3 +288,5 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.1
   .launcher-icon { inline-size: 5.25rem; block-size: 5.25rem; }
   .launcher-icon svg { inline-size: 44px; block-size: 44px; }
 }
+/* RAD-208: the search box's hits. */
+.find-hits { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-2); }

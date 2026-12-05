@@ -113,12 +113,34 @@ describe.skipIf(!url || !superUrl)('taking a device in at the desk', { timeout: 
     expect(card.photoIds).toHaveLength(1);
     expect(card.signatureIds.customer).not.toBeNull();
     expect(card.events).toEqual([expect.objectContaining({ from: null, to: 'diagnosis' })]);
-    const queue = await run(jobQueue);
+    const queue = await run((ctx) => jobQueue(ctx, {}));
     expect(queue.counts.find((c) => c.status === 'diagnosis')?.n).toBeGreaterThanOrEqual(2);
     expect(queue.jobs.map((j) => j.id)).toEqual(expect.arrayContaining([first.id, second.id]));
     // A job just received is on its diagnosis clock, for the 2 days the setting gives, with no turnaround yet (RAD-186).
     expect(queue.jobs.find((j) => j.id === first.id)).toMatchObject({ clock: { kind: 'diagnosis', state: 'normal', allowedMs: 2 * 86_400_000 }, daysOpen: { days: 0, band: 'green' } });
     expect(card.tat).toBeNull();
+  });
+
+  it('counts every overdue job and lists only those with show overdue (RAD-186)', async () => {
+    const [{ input: lateInput }, { input: freshInput }] = [await setup(), await setup()];
+    const late = await run(async (ctx) => takeIn(ctx, await lateInput()));
+    const fresh = await run(async (ctx) => takeIn(ctx, await freshInput()));
+    // Received 3 days ago, past its 2 days to diagnose: the replica role lets the test move the append-only history's stamp.
+    await su.query('set session_replication_role = replica');
+    try {
+      await su.query("update radcore.job_events set created_at = now() - interval '3 days' where job_id = $1", [late.id]);
+    } finally {
+      await su.query('set session_replication_role = origin');
+    }
+    const all = await run((ctx) => jobQueue(ctx, {}));
+    const only = await run((ctx) => jobQueue(ctx, { show: 'overdue' }));
+    expect(all.overdue).toBe(only.jobs.length);
+    expect(only.jobs.map((j) => j.id)).toContain(late.id);
+    expect(only.jobs.map((j) => j.id)).not.toContain(fresh.id);
+    expect(only.jobs.every((j) => j.clock?.state === 'overdue')).toBe(true);
+    expect(all.jobs.find((j) => j.id === fresh.id)?.clock?.state).toBe('normal');
+    // The overdue come first in the whole queue.
+    expect(all.jobs[0]?.clock?.state).toBe('overdue');
   });
 
   it('needs jobs:warranty and a reason for a warranty other than the worked-out one', async () => {
@@ -202,11 +224,11 @@ describe.skipIf(!url || !superUrl)('taking a device in at the desk', { timeout: 
     const { id } = await run(async (ctx) => takeIn(ctx, await input()));
     const tech = person(['jobs:read'], ['jobs:read']);
     expect(await code(run((ctx) => jobById(ctx, { id }), tech))).toBe('not_found');
-    expect((await run(jobQueue, tech)).jobs.map((j) => j.id)).not.toContain(id);
+    expect((await run((ctx) => jobQueue(ctx, {}), tech)).jobs.map((j) => j.id)).not.toContain(id);
     // Assigned as W3 will assign it: the technician's principal id.
     await su.query(`with p as (select set_config('app.principal', 'system:test', true)) update radcore.jobs set technician_id = $1 from p where id = $2`,
       [`user:${(tech as { userId: string }).userId}`, id]);
     expect((await run((ctx) => jobById(ctx, { id }), tech)).id).toBe(id);
-    expect((await run(jobQueue, tech)).jobs.map((j) => j.id)).toEqual([id]);
+    expect((await run((ctx) => jobQueue(ctx, {}), tech)).jobs.map((j) => j.id)).toEqual([id]);
   });
 });
