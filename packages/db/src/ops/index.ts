@@ -1,7 +1,10 @@
 // The ops module's entry (ADR-001 §5): only lib-ops imports it (D7).
 import { moduleTx } from '../module-tx.ts';
+import * as tables from './tables-tasks.ts';
 
 export { notInNonEmpty } from '../conditions.ts';
+export * from './tables-tasks.ts';
+export { after } from '../lists.ts';
 
-/** ops's module transaction: `opsTx(ctx)` reads, and writes only, ops's own tables (ADR-002 §4). It has none yet. */
-export const opsTx = moduleTx({});
+/** ops's module transaction: `opsTx(ctx)` reads, and writes only, ops's own tables (ADR-002 §4). */
+export const opsTx = moduleTx({ ...tables });
