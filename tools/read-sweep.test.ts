@@ -475,6 +475,9 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       add(['GET /bank/statement-lines/:id/candidates'], line);
       add(['GET /bank/accounts/:id/statement-format', 'GET /bank/accounts/:id/book-lines', 'GET /bank/accounts/:id/reconciliation'], bank);
       add(['GET /bank/statement-imports/:id'], imported);
+      const settled = await q(`insert into radcore.settlement_imports (source, file_id, status, booked, held, present, refusals)
+        select 'card', $1, 'imported', 1, 0, 0, '[]'::jsonb from p returning id`, [file]);
+      add(['GET /sales/settlement-imports/:id'], settled);
     });
 
     // A booking: a serialised unit promised to a confirmed order line, with an advance.

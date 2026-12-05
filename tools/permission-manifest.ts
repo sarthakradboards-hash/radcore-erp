@@ -305,6 +305,8 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /sales/online-orders/:id/reject': 'online_orders:review',
   'POST /sales/online-orders/refunds/:id/close': 'online_orders:review',
   'POST /sales/online-orders/payouts/:id/close': 'online_orders:review',
+  'POST /sales/settlement-imports': 'sales:write',
+  'GET /sales/settlement-imports/:id': 'sales:read',
   'GET /stock/channel-items': 'integrations:manage',
   'GET /stock/channel-stock': 'integrations:manage',
   'PUT /stock/channel-items/:id': 'integrations:manage',
@@ -660,6 +662,7 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
   'sales.shopify-payment': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
   'sales.shopify-update': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
   'sales.shopify-payout': 'system shopify-payouts [sales:write]',
+  'sales.settlement-import': 'user sales:write',
   'sales.shopify-refund': 'system shopify-refunds [sales:read, sales:write, parties:read, parties:write, items:read, credit_notes:write]',
   'stock.shopify-push': 'system shopify-push []',
   'accounts.statement-import': 'user bank:reconcile',
@@ -680,6 +683,7 @@ const CRM = ['lib-crm', 'lib-platform'];
 // lib-crm's outside doors parse with lib-integrations (RAD-107).
 // A Shopify order becomes a confirmed sales order: lib-sales' own checks, with the parties, GST rates and items it reads.
 const SHOPIFY_ORDERS = ['lib-accounts', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
+const SETTLEMENTS = ['lib-accounts', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
 const CRM_DOORS = ['lib-crm', 'lib-integrations', 'lib-platform'];
 // lib-sales' index reaches lib-crm for its bookings' leads (RAD-117), and through it lib-integrations.
 const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-ops', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
@@ -954,6 +958,8 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /sales/online-orders/:id/reject': SHOPIFY_ORDERS,
   'POST /sales/online-orders/refunds/:id/close': SHOPIFY_ORDERS,
   'POST /sales/online-orders/payouts/:id/close': SHOPIFY_ORDERS,
+  'POST /sales/settlement-imports': SETTLEMENTS,
+  'GET /sales/settlement-imports/:id': SETTLEMENTS,
   'GET /stock/channel-items': STOCK,
   'GET /stock/channel-stock': STOCK,
   'PUT /stock/channel-items/:id': STOCK,
@@ -1303,6 +1309,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'sales.shopify-payment': SHOPIFY_ORDERS,
   'sales.shopify-update': SHOPIFY_ORDERS,
   'sales.shopify-payout': SHOPIFY_ORDERS,
+  'sales.settlement-import': SETTLEMENTS,
   'sales.shopify-refund': SHOPIFY_ORDERS,
   'stock.shopify-push': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'accounts.statement-import': ['lib-accounts', 'lib-platform'],
