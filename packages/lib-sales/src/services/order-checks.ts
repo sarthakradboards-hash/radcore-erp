@@ -13,11 +13,11 @@ import { listRateBeforeTax, netRate } from './document-rules.ts';
 import { heldPaid } from './quick-bill-holds.ts';
 
 type Order = { partyId: string; businessDate: string; createdBy: string };
-type Line = { itemId: string; qty: string; rate: string; discountPercent: string; listRate: string | null; listTaxInclusive: boolean | null };
+type Line = { itemId: string; qty: string; rate: string; discountPercent: string; listRate: string | null; listTaxInclusive: boolean | null; warranty?: boolean };
 
 // Each line with its list rate as priced and whether its version includes GST.
 const linesOf = (ctx: Ctx, orderId: string) => salesTx(ctx).select({ itemId: salesOrderLines.itemId, qty: salesOrderLines.qty,
-  rate: salesOrderLines.rate, discountPercent: salesOrderLines.discountPercent, listRate: salesOrderLines.listRate,
+  rate: salesOrderLines.rate, discountPercent: salesOrderLines.discountPercent, listRate: salesOrderLines.listRate, warranty: salesOrderLines.warranty,
   listTaxInclusive: priceListVersions.taxInclusive }).from(salesOrderLines)
   .leftJoin(priceListVersions, eq(priceListVersions.id, salesOrderLines.listVersionId))
   .where(eq(salesOrderLines.orderId, orderId)).orderBy(asc(salesOrderLines.lineNo));
@@ -33,7 +33,8 @@ const onlineOf = async (ctx: Ctx, orderId: string) => {
 
 /** What an override approves of the order: its party, date and lines, as plain JSON (RAD-38). */
 const figuresOf = (o: Omit<Order, 'createdBy'>, lines: readonly Line[]) =>
-  ({ partyId: o.partyId, businessDate: o.businessDate, lines: lines.map((l) => ({ ...l })) });
+  ({ partyId: o.partyId, businessDate: o.businessDate, lines: lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate, discountPercent: l.discountPercent, listRate: l.listRate,
+    listTaxInclusive: l.listTaxInclusive })) });
 
 /** What the order asks checkSale at confirmation: its total as worked out to be stored (the architect on RAD-112), each
  * line at its rate after discount against its stored list rate before GST at the line's rate (the architect on RAD-113),
@@ -43,7 +44,7 @@ async function saleOf(ctx: Ctx, o: Order, lines: readonly Line[], a: Amounts, pa
     stage: 'confirm', partyId: o.partyId, on: o.businessDate, pricedBy: o.createdBy, adds: a.totals.total,
     ...(paidNow === undefined ? {} : { paidNow }),
     notInvoiced: await deliveredNotInvoiced(ctx, o.partyId),
-    lines: lines.map((l, i) => ({ itemId: l.itemId, locationId: null, rate: netRate(l.rate, l.discountPercent),
+    lines: lines.map((l, i) => ({ itemId: l.itemId, locationId: null, rate: l.warranty === true ? null : netRate(l.rate, l.discountPercent),
       listRate: l.listRate === null ? null : listRateBeforeTax(l.listRate, l.listTaxInclusive === true, a.lines[i]?.gstRate ?? '0') })),
   };
 }

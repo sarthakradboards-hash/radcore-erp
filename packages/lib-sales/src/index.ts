@@ -52,7 +52,7 @@ export {
   addAdvance, addBooking, cancelBookingNow, getBookingById, listBookingsPage, refundBookingNow, saveChecklist,
 } from './services/bookings.ts';
 export { listTestRidesPage, recordRide, scheduleRide } from './services/test-rides.ts';
-export { CARD_ACCOUNT, completeBillNow, holdBillNow, previewBill, quickBill } from './services/quick-bills.ts';
+export { CARD_ACCOUNT, completeBillNow, holdBillNow, jobBill, previewBill, quickBill } from './services/quick-bills.ts';
 export { heldBillsPage } from './services/held-bills.ts';
 
 // This library's settings and number series, for apps/api's catalogue (RAD-132, ADR-001 §8c).

@@ -22,7 +22,7 @@ import { addInvoice } from './invoices.ts';
 import { amountsOf } from './document-amounts.ts';
 import { checkedLines, sellingTo } from './document-lines.ts';
 import { heldExposure, orderCheckNow, orderIssues, orderOverride } from './order-checks.ts';
-import { addCounterOrder, askOrderOverride, confirmOrderNow, getOrderById, ORDER_SERIES, priced } from './orders.ts';
+import { addCounterOrder, askOrderOverride, confirmOrderNow, getOrderById, type JobBill, ORDER_SERIES, priced } from './orders.ts';
 import { holdOf, type PlannedPayment } from './quick-bill-holds.ts';
 
 type Payment = In<typeof createQuickBill>['payments'][number];
@@ -167,13 +167,19 @@ async function holdBill(ctx: Ctx, partyId: string, businessDate: string, locatio
 }
 
 /** POST /sales/quick-bills (invoices:write, and the stages' keys): the counter sale, whole. */
-export async function quickBill(ctx: Ctx, input: In<typeof createQuickBill>): Promise<Out<typeof createQuickBill>> {
+export const quickBill = (ctx: Ctx, input: In<typeof createQuickBill>): Promise<Out<typeof createQuickBill>> => billOf(ctx, input);
+
+/** A service job's hand-back bill (ADR-011 §6), called by lib-service and by no route: the quick bill with `source = 'job'` on its
+ * order and its warranty lines marked. The caller names the job's party, the bay as the place, and the lines with their rates. */
+export const jobBill = (ctx: Ctx, input: In<typeof createQuickBill>, job: JobBill): Promise<Out<typeof createQuickBill>> => billOf(ctx, input, job);
+
+async function billOf(ctx: Ctx, input: In<typeof createQuickBill>, job?: JobBill): Promise<Out<typeof createQuickBill>> {
   needKeys(ctx);
   const partyId = input.partyId ?? await systemPartyId(ctx, 'walk_in');
   const { businessDate } = input;
   await holdBill(ctx, partyId, businessDate, input.locationId, input.lines);
   const receipts = await takeReceipts(ctx, partyId, businessDate, await receiptsOf(ctx, input.payments));
-  const order = await addCounterOrder(ctx, { partyId, businessDate, notes: input.notes, lines: orderLinesOf(input.lines) });
+  const order = await addCounterOrder(ctx, { partyId, businessDate, notes: input.notes, lines: orderLinesOf(input.lines) }, job);
   await walkInPaysInFull(ctx, partyId, order.id, receipts);
   const confirmed = await confirmOrderNow(ctx, order).catch((e: unknown) => {
     // The order check's refusal in the counter's words: a quick bill is held for its approval, never an order confirmed
