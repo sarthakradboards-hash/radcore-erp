@@ -84,7 +84,7 @@ export const salesOrders = radcoreTable('sales_orders', {
   shipToStateCode: text(),
   // What the customer paid in the online store before the order reached us (RC-138): its credit check takes it as paid now.
   paidOnline: money(),
-  // 'job': the quick bill a service job's hand-back makes (ADR-011 ง6); null for every other order. Only lib-service sets it.
+  // 'job': the quick bill a service job's hand-back makes (ADR-011 ยง6); null for every other order. Only lib-service sets it.
   source: text(),
   ...override(),
   ...frozenTotals(),
@@ -115,7 +115,7 @@ export const salesOrderLines = radcoreTable('sales_order_lines', {
   // RAD-113, #256).
   listRate: unitPrice(),
   listVersionId: uuid().references(() => priceListVersions.id, { onDelete: 'restrict' }),
-  // A job's warranty line (ADR-011 ง6): at rate 0, the discount, below-cost and no-list-rate checks skip it. Only lib-service sets it.
+  // A job's warranty line (ADR-011 ยง6): at rate 0, the discount, below-cost and no-list-rate checks skip it. Only lib-service sets it.
   warranty: boolean().notNull().default(false),
   ...frozenLine(),
 }, (t) => [

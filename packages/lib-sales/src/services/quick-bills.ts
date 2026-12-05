@@ -169,7 +169,7 @@ async function holdBill(ctx: Ctx, partyId: string, businessDate: string, locatio
 /** POST /sales/quick-bills (invoices:write, and the stages' keys): the counter sale, whole. */
 export const quickBill = (ctx: Ctx, input: In<typeof createQuickBill>): Promise<Out<typeof createQuickBill>> => billOf(ctx, input);
 
-/** A service job's hand-back bill (ADR-011 ง6), called by lib-service and by no route: the quick bill with `source = 'job'` on its
+/** A service job's hand-back bill (ADR-011 ยง6), called by lib-service and by no route: the quick bill with `source = 'job'` on its
  * order and its warranty lines marked. The caller names the job's party, the bay as the place, and the lines with their rates. */
 export const jobBill = (ctx: Ctx, input: In<typeof createQuickBill>, job: JobBill): Promise<Out<typeof createQuickBill>> => billOf(ctx, input, job);
 

@@ -115,7 +115,7 @@ export function addCounterOrder(ctx: Ctx, input: In<typeof createOrder>, job?: J
   return addOrderFor(ctx, input, true, job);
 }
 
-/** What makes a quick bill a job's (ADR-011 ง6), set only by lib-service: which lines are warranty lines, by position. */
+/** What makes a quick bill a job's (ADR-011 ยง6), set only by lib-service: which lines are warranty lines, by position. */
 export type JobBill = Readonly<{ warranty: readonly boolean[] }>;
 
 async function refuseWhileHeld(ctx: Ctx, id: string, what: string): Promise<void> {
