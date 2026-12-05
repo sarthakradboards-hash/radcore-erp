@@ -103,12 +103,21 @@ Shopify orders are held when:
 - an edit, cancel or refund arrives for an order that has been delivered or invoiced (M7-03, D-21).
 
 **The party and the place of supply.** A Shopify order is a B2C sale.
-- **Its party is the customer**, found by phone, then by email. If there's no match, a customer party is made from
-  the order's name, phone and email, with no GSTIN. There's no shared "Shopify" party: receivables, reminders and
-  GSTR-1 need the real buyer.
-- **The place of supply is the shipping address's state.** Shopify's province code maps to the GST state code in
-  lib-integrations' parser. With no shipping address (a store pickup), it's the billing address's state.
-  - An order with neither state, or a code that doesn't map, is held.
+- **Its party is the customer, found by the order's phone only.** Email isn't used: an address typed at checkout
+  proves even less than a phone.
+  - An order with no usable phone is held (`no_phone`).
+  - No party has the phone: a new plain customer is made in the shipping state, with no GSTIN.
+  - One party has it and is plainly a retail customer (kind customer only, no GSTIN, no credit): it's that customer
+    again.
+  - Anything else is held (`party_unsure`): several parties with the phone, or one that's a dealer or has a GSTIN or
+    credit. A person who releases the order has judged a single match.
+  - There's no shared "Shopify" party: receivables, reminders and GSTR-1 need the real buyer.
+- **The place of supply is where the goods go.**
+  - For a shipped order, that's the shipping address's state. Shopify's province code maps to the GST state code in
+    lib-integrations' parser.
+  - For a store pickup, it's the pickup store's state (IGST Act s10(1)(c)), never the billing state.
+  - An order with no shipping state, or a code that doesn't map, is held (`unknown_state`). That includes every
+    pickup today, until a Shopify pickup location is mapped to its RadCore place.
   - Out of the company's state, the order is IGST, and lib-gst files it as B2CL above the B2C limit.
   - The ₹1 tax check above compares Shopify's tax with lib-gst's, worked out at this place of supply.
 
