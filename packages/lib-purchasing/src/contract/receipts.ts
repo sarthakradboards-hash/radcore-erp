@@ -67,7 +67,7 @@ const receipt = header.extend({ notes: z.string().nullable(), lines: z.array(lin
 // What a draft's arrival can refuse: its dates (ADR-008 §4: not before the PO's), its PO and places, and its lines.
 const ARRIVAL_ERRORS = ['date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'date_before_source', 'unknown_order', 'order_not_placed',
   'unknown_order_line', 'unknown_location', 'location_inactive', 'place_not_sellable', 'not_a_rejects_place', 'quantity_too_precise',
-  'qty_not_positive', 'over_ordered', 'wrong_status'] as const;
+  'qty_not_positive', 'over_ordered', 'wrong_status', 'use_job'] as const;
 // What QC and posting add: the split, the batches and serials (checked by name before the database's RA007 and RA008),
 // the stock engine's and the ledger's refusals, and the number.
 const POST_ERRORS = [...ARRIVAL_ERRORS, 'qc_mismatch', 'reject_reason_required', 'serials_mismatch', 'serial_twice', 'not_serialised',

@@ -141,7 +141,7 @@ export const requestStockCountApproval = sessionContract('POST', '/stock/counts/
 });
 /** The count approval routes (RAD-38): approving posts the differences (F14, F21). */
 export const stockCountApproval = approvalContracts('stock-count', 'stock:approve',
-  ['wrong_status', 'serial_elsewhere', 'serial_unknown', 'unknown_batch', ...POSTING_ERRORS]);
+  ['wrong_status', 'serial_elsewhere', 'serial_unknown', 'unknown_batch', 'use_job', ...POSTING_ERRORS]);
 /** Cancels a posted count: its mirror, dated the cancellation's day. */
 export const cancelStockCount = sessionContract('POST', '/stock/counts/:id/cancel', 'stock:approve', {
   input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS],
@@ -202,7 +202,7 @@ export const requestStockAdjustmentApproval = sessionContract('POST', '/stock/ad
 // A found unit's chassis number is judged again as it posts: the item's flag may have changed since the draft.
 export const stockAdjustmentApproval = approvalContracts('stock-adjustment', 'stock:approve',
   ['wrong_status', 'serial_elsewhere', 'chassis_required', 'chassis_not_allowed', 'unknown_batch', 'serials_mismatch', 'condition_required',
-    ...POSTING_ERRORS]);
+    'use_job', ...POSTING_ERRORS]);
 /** Cancels a posted adjustment: its mirror, dated the cancellation's day. */
 export const cancelStockAdjustment = sessionContract('POST', '/stock/adjustments/:id/cancel', 'stock:approve', {
   input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS],

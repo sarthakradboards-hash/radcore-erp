@@ -2,6 +2,7 @@
 // reopen. Every move locks the job first (§9) and goes through `moveJob`, which keeps the history row.
 import { jobDiagnoses, jobParts, jobs, serviceTx } from '@radcore/db/service';
 import { type In, moneyString, type Out } from '@radcore/lib-common';
+import { holdPeriod } from '@radcore/lib-accounts';
 import { AppError, type Ctx, today } from '@radcore/lib-platform';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { invoiceJobDelivery } from '@radcore/lib-sales';
@@ -35,6 +36,8 @@ export async function backToRepair(ctx: Ctx, { id, reason }: In<typeof sendBackT
 
 /** POST /jobs/:id/return: only a job that was not repaired, with nothing to pay unless parts were fitted, which are billed. */
 export async function returnUnrepaired(ctx: Ctx, { id, businessDate, payments }: In<typeof handBackUnrepaired>): Promise<Out<typeof handBackUnrepaired>> {
+  // The period first, then the job (ADR-011 §9.1).
+  await holdPeriod(ctx, businessDate ?? today());
   const job = await lock(ctx, id, 'jobs:hand_back', ['ready']);
   if (job.outcome !== 'not_repaired') throw new AppError('was_repaired', 'This job was repaired: it is handed back with its bill');
   const bill = await billJob(ctx, job, { businessDate: businessDate ?? today(), payments }, true);
@@ -44,6 +47,7 @@ export async function returnUnrepaired(ctx: Ctx, { id, businessDate, payments }:
 
 /** POST /jobs/:id/bill-again: the job's delivery invoiced again once its invoice was cancelled. */
 export async function billAgainNow(ctx: Ctx, { id, businessDate }: In<typeof billJobAgain>): Promise<Out<typeof billJobAgain>> {
+  await holdPeriod(ctx, businessDate);
   const job = await lock(ctx, id, 'jobs:hand_back', ['handed_back', 'returned']);
   if (job.deliveryId === null) throw new AppError('wrong_status', 'This job has no bill to make again');
   const { id: invoiceId, number, total } = await invoiceJobDelivery(ctx, { deliveryId: job.deliveryId, businessDate });
@@ -52,6 +56,8 @@ export async function billAgainNow(ctx: Ctx, { id, businessDate }: In<typeof bil
 
 /** POST /jobs/:id/hand-back: a repaired job, billed from its approved estimate and paid as the customer pays now. */
 export async function handBack(ctx: Ctx, { id, businessDate, payments }: In<typeof handBackRepaired>): Promise<Out<typeof handBackRepaired>> {
+  // The period first, then the job (ADR-011 §9.1).
+  await holdPeriod(ctx, businessDate);
   const job = await lock(ctx, id, 'jobs:hand_back', ['ready']);
   if (job.outcome !== 'repaired') throw new AppError('not_repaired', 'This job was not repaired: it is handed back unrepaired');
   const bill = await billJob(ctx, job, { businessDate, payments }, false);
