@@ -124,6 +124,25 @@ describe.skipIf(!url || !superUrl)('the counter form', { timeout: 60_000 }, () =
     expect(await code(asLink((ctx) => addFormFile(ctx, photo, 'photo')))).toBe('not_found');
   });
 
+  it('receives a form with the customer’s own photo and signature, whose files take their record keys', async () => {
+    const { itemId } = await setup();
+    const f = form(itemId);
+    const { token } = await submit(f);
+    const id = (await mine(f.phone))?.id ?? '';
+    const store = { presignUpload: (kind: string) => Promise.resolve({ key: `${kind}/${randomUUID()}`, url: 'http://localhost/up', fields: {} }) } as unknown as FileStore;
+    const holder = await as(publicDoor, async (ctx) => (await linkPrincipal(ctx, token, COUNTER_FORM_LINK)) as Principal);
+    const asLink = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, holder, randomUUID(), fn, store);
+    const photo = await asLink((ctx) => addFormFile(ctx, { filename: 'a.jpg', contentType: 'image/jpeg' }, 'photo'));
+    await asLink((ctx) => addFormFile(ctx, { filename: 's.png', contentType: 'image/png' }, 'signature'));
+    const body = { id, partyId: null, customer: { phone: f.phone, name: f.name, email: null, pincode: '411001', city: 'Pune' }, itemId, modelText: null,
+      productTypeId: null, serialNo: f.serialNo, colour: null, issue: f.issue, note: null, itemsLeft: [], warranty: 'non_warranty' as const,
+      warrantyReason: null, photoIds: [], customerSignatureId: null, receiverSignatureId: await file('job_signature') };
+    await as(head, (ctx) => receiveForm(ctx, body));
+    expect(await one('select store_key from radcore.files where id = $1', [photo.id])).toMatchObject({ store_key: `job_photo/${photo.id}` });
+    expect((await su.query('select signer from radcore.job_signatures where job_id = $1 order by signer', [id])).rows.map((r: { signer: string }) => r.signer))
+      .toEqual(['customer', 'receiver']);
+  });
+
   it('sweeps a form older than the setting and keeps a newer one', async () => {
     const { itemId } = await setup();
     const [old, fresh] = [form(itemId), form(itemId)];

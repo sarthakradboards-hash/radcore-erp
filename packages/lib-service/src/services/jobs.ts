@@ -5,7 +5,7 @@ import { addDeskCustomer, isDeskCustomer, partiesWithPhone, partyNames } from '@
 import { type In, type Out, period } from '@radcore/lib-common';
 import { AppError, listScope, nextNumber, principalsOf, readyFile, recordLooks, today, type Ctx } from '@radcore/lib-platform';
 import { itemLabels, serialKey } from '@radcore/lib-stock';
-import { formKeys, moveFormKeys } from './counter-files.ts';
+import { releaseFormFiles } from './counter-files.ts';
 import { counterFormDetails, jobEvents, jobPhotos, jobs, jobSignatures, productTypes, serviceModels, serviceTx } from '@radcore/db/service';
 import { vUnitSales } from '@radcore/db/views';
 import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
@@ -135,12 +135,13 @@ async function receive(ctx: Ctx, input: Omit<In<typeof takeInJob>, 'customerSign
   if (drawn === undefined && input.customerSignatureId === null) {
     throw new AppError('invalid_input', 'Take the customer’s signature', [{ path: ['customerSignatureId'], code: 'required', message: 'Take the customer’s signature' }]);
   }
-  const picked = [...input.photoIds, ...input.customerSignatureId === null ? [] : [input.customerSignatureId], input.receiverSignatureId];
+  const slots = [...input.photoIds, input.customerSignatureId, input.receiverSignatureId];
+  const picked = slots.filter((id) => id !== null);
   const used = new Set([...(await tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(inArray(jobPhotos.fileId, picked))),
     ...(await tx.select({ id: jobSignatures.fileId }).from(jobSignatures).where(inArray(jobSignatures.fileId, picked)))].map((r) => r.id));
   // On a job already, or sent twice in this one (one id for both signatures, say).
   const reused = [...input.photoIds.map((id, i) => [id, ['photoIds', i]] as const), [input.customerSignatureId, ['customerSignatureId']] as const,
-    [input.receiverSignatureId, ['receiverSignatureId']] as const].find(([id], i) => id !== null && (used.has(id) || picked.indexOf(id) < i));
+    [input.receiverSignatureId, ['receiverSignatureId']] as const].find(([id], i) => id !== null && (used.has(id) || slots.indexOf(id) < i));
   if (reused !== undefined) throw new AppError('invalid_input', 'That file is already on a job', [{ path: [...reused[1]], code: 'invalid', message: 'Add the file again' }]);
   for (const [i, id] of input.photoIds.entries()) await readyFile(ctx, 'job_photo', id, { wrongKind: ['photoIds', i] });
   if (drawn === undefined && input.customerSignatureId !== null) await readyFile(ctx, 'job_signature', input.customerSignatureId, { wrongKind: ['customerSignatureId'] });
@@ -157,7 +158,7 @@ async function receive(ctx: Ctx, input: Omit<In<typeof takeInJob>, 'customerSign
   if (formId !== null) {
     await tx.delete(counterFormDetails).where(eq(counterFormDetails.jobId, formId));
     // The customer's uploads become the record: their staged copies move to their keys (ADR-011 §7).
-    await moveFormKeys(ctx, await formKeys(ctx, formId), true);
+    await releaseFormFiles(ctx, formId);
   }
   if (job === undefined) throw new Error('takeIn: no job was written');
   // Given to the next technician for its type (W3), before the number, as the type's turn sorts before the series (§9).

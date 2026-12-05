@@ -96,6 +96,20 @@ export async function storeKeys(ctx: Ctx, ids: readonly string[]): Promise<strin
   return (await platformTx(ctx).select({ key: files.storeKey }).from(files).where(inArray(files.id, [...ids]))).map((r) => r.key);
 }
 
+/** Gives each of these files its record key, `<kind>/<file row id>` (a counter form's, when its device is received,
+ * ADR-011 §7); returns the move from the key it had, for the job that copies the object. */
+export async function rekeyFiles(ctx: Ctx, ids: readonly string[]): Promise<{ from: string; to: string }[]> {
+  const tx = platformTx(ctx);
+  const moves: { from: string; to: string }[] = [];
+  for (const id of ids) {
+    const [row] = await tx.select({ kind: files.kind, key: files.storeKey }).from(files).where(eq(files.id, id));
+    if (row === undefined || row.key === `${row.kind}/${id}`) continue;
+    await tx.update(files).set({ storeKey: `${row.kind}/${id}` }).where(eq(files.id, id));
+    moves.push({ from: row.key, to: `${row.kind}/${id}` });
+  }
+  return moves;
+}
+
 /** A ready file of `kind`, for a module attaching it to its own record (item pictures, RAD-89). Another kind's id is
  * not_found, or with `wrongKind`, `wrong_file_kind` naming `path` (a checklist's files, RAD-117, RC-208); a file still
  * checking is not_ready, and one the check refused is upload_refused, as a download says. */

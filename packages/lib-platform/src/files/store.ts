@@ -28,8 +28,8 @@ export type FileStore = {
   /** Copies `incoming/<key>` to `key`, checks the copy (exists, size, type, magic bytes), then removes the upload.
    * A refused copy stays, never served: the instance role deletes only under incoming/ (ADR-004 §2). */
   verifyUpload(key: string, kind: FileKind, staged?: boolean): Promise<{ size: number; contentType: string }>;
-  /** A counter form's checked copy, `incoming/form/<key>`, moved to `key` when the device is received, and the staged one removed. */
-  releaseStaged(key: string): Promise<void>;
+  /** A counter form's checked copy, `incoming/form/<key>`, copied to `to` (`<kind>/<file row id>`) when the device is received, and the staged one removed. */
+  releaseStaged(key: string, to: string): Promise<void>;
   /** A discarded or expired form's file: its upload and its staged copy, both under incoming/, where the app may delete (ADR-004 §2). */
   deleteStaged(key: string): Promise<void>;
   /** A 5-minute presigned POST that writes only `incoming/<key>`; the bucket refuses a bigger file, another type,
@@ -174,9 +174,9 @@ export function createFileStore(s3: Config['s3'], client: S3Client = s3Client(s3
       }
     },
 
-    async releaseStaged(key) {
+    async releaseStaged(key, to) {
       // A retry after the staged copy was removed: it was released already.
-      const gone = await client.send(new CopyObjectCommand({ Bucket, Key: key, CopySource: `${Bucket}/${INCOMING}form/${key}` })).then(() => false,
+      const gone = await client.send(new CopyObjectCommand({ Bucket, Key: to, CopySource: `${Bucket}/${INCOMING}form/${key}` })).then(() => false,
         (err: unknown) => {
           if (err instanceof S3ServiceException && err.$metadata.httpStatusCode === 404) return true;
           throw err;
