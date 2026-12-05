@@ -84,8 +84,9 @@ a conditional update on its status, so two moves can't both win.
   product_type_id, text)`. W11's `setChecklist` rewrites positions, so a tick keyed by position would move to another
   check when the list is edited. Keyed by text, reordering moves nothing, and a renamed check starts unticked. The job
   shows the type's checks now, each with its tick, then any ticked check since taken off the list, read-only, so a
-  diagnosis never loses what was checked. A check's text is unique within its type (`ux_checklist_items_text`), and
-  `setChecklist` refuses a list naming one twice (`checklist_duplicate`, 400).
+  diagnosis never loses what was checked. A check's text is unique within its type, ignoring case and outer spaces
+  (`ux_checklist_items_text` on `(product_type_id, lower(btrim(text)))`), and `setChecklist` refuses a list naming
+  one twice, compared the same way (`checklist_duplicate`, 400).
 
 ### 3. The Service No
 
