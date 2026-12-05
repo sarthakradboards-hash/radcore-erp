@@ -37,7 +37,9 @@ export function ProfileMenu() {
           <DropdownMenu.Label className="profile-label">{t('theme.label')}</DropdownMenu.Label>
           <DropdownMenu.RadioGroup value={theme} onValueChange={(v) => { const next = THEMES.find((x) => x === v) ?? 'light'; applyTheme(next); setTheme(next); }}>
             {THEMES.map((x) => (
-              <DropdownMenu.RadioItem key={x} value={x} className="kit-menu-item profile-radio">{t(`theme.${x}`)}</DropdownMenu.RadioItem>
+              <DropdownMenu.RadioItem key={x} value={x} className="kit-menu-item profile-radio">
+                <DropdownMenu.ItemIndicator aria-hidden="true">✓ </DropdownMenu.ItemIndicator>{t(`theme.${x}`)}
+              </DropdownMenu.RadioItem>
             ))}
           </DropdownMenu.RadioGroup>
           <DropdownMenu.Separator className="profile-sep" />
