@@ -27,7 +27,7 @@ export const listOnlineOrders = sessionContract('GET', '/sales/online-orders', '
 /** POST /sales/online-orders/:id/release (online_orders:review): takes the held order as it is, through the order's own
  * checks, as a confirmed order. `cannot_release` says what still stops it (an unmapped variant, a check). */
 export const releaseOnlineOrder = sessionContract('POST', '/sales/online-orders/:id/release', 'online_orders:review', {
-  input: z.object({ id: idString() }), output: z.object({ orderId: idString() }), errors: ['wrong_status', 'cannot_release', 'year_not_open', 'period_locked'],
+  input: z.object({ id: idString() }), output: z.object({ orderId: idString() }), errors: ['wrong_status', 'cannot_release', 'year_not_open', 'period_locked', 'account_inactive', 'month_filed'],
 });
 
 /** POST /sales/online-orders/:id/reject (online_orders:review): sets the held order aside, with the reason. */

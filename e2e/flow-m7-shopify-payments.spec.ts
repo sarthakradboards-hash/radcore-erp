@@ -12,13 +12,14 @@ import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime'
 import pg from 'pg';
 import { expect, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
+import { SHOPIFY_SECRET } from './shopify-secret.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 180_000 });
 test.use({ storageState: stateFor('admin') });
 
 const R = randomUUID().slice(0, 6).toUpperCase();
-const SECRET = randomBytes(24).toString('hex');
+const SECRET = SHOPIFY_SECRET;
 const API = `http://127.0.0.1:${process.env['E2E_API_PORT'] ?? 3101}`;
 const ORIGIN = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
 const SEED_URL = process.env['E2E_SEED_DATABASE_URL'] ?? 'postgres://radcore@127.0.0.1:5432/radcore_e2e';

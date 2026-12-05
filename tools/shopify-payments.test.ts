@@ -161,7 +161,7 @@ describe.skipIf(!url || !superUrl)('Shopify payments', { timeout: 60_000 }, () =
   it('applies the payment to the order\'s invoice when it is posted: the invoice is paid, not chased (RC-138)', async () => {
     const o = await taken();
     await pay(paid(o.id));
-    const date = new Date().toISOString().slice(0, 10);
+    const [{ d: date = '' } = {}] = await sql<{ d: string }>("select to_char(now() at time zone 'Asia/Kolkata', 'YYYY-MM-DD') d");
     const invoice = await as(STAFF, async (ctx) => {
       const order = await getOrderById(ctx, { id: o.orderId });
       const [batch] = await sql<{ id: string }>('select id from radcore.batches where item_id = $1', [state.item]);

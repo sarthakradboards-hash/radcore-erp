@@ -15,9 +15,8 @@ export {
 export { orderOverride } from './services/order-checks.ts';
 export {
   listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, SHOPIFY_SHOP_DOMAIN, shopifyCancelJob, shopifyOrderJob, shopifyPaymentJob,
-  takeShopifyCancel, takeShopifyOrder,
+  takeShopifyCancel, takeShopifyOrder, takeShopifyTransaction,
 } from './services/shopify-orders.ts';
-export { takeShopifyTransaction } from './services/shopify-payments.ts';
 export { deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts } from './services/document-counts.ts';
 export {
   addDelivery, askDeliveryOverride, changeDelivery, DELIVERY_SERIES, dropDelivery, getDeliveryById, listDeliveriesPage, listToInvoicePage,

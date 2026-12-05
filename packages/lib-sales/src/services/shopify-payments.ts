@@ -3,10 +3,9 @@
 // the order's invoice as that is posted: a paid online order is never chased as unpaid. A transaction that comes before its
 // order is kept, and its receipt is made when the order is taken.
 import { channelOrderPayments, channelOrders, deliveryLines, invoiceLines, salesOrderLines, salesTx } from '@radcore/db/sales';
-import { allocatePayment, lockPeriod, moneyAccountRefusal, recordCounterReceipt, systemAccountId } from '@radcore/lib-accounts';
+import { allocatePayment, moneyAccountRefusal, recordCounterReceipt, systemAccountId } from '@radcore/lib-accounts';
 import { dec, moneyString, roundMoney } from '@radcore/lib-common';
-import { parseShopifyTransaction } from '@radcore/lib-integrations';
-import { type Ctx, defineSetting, today, type WebhookDelivery } from '@radcore/lib-platform';
+import { type Ctx, defineSetting } from '@radcore/lib-platform';
 import { and, asc, eq, isNotNull, isNull, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import { getOrderById } from './orders.ts';
@@ -20,21 +19,6 @@ export const SHOPIFY_ACCOUNT = defineSetting('sales.shopify_account', z.uuid().n
   input: { kind: 'reference', record: 'account' },
   check: async (ctx, id) => (id === null ? null : moneyAccountRefusal(ctx, id)),
 });
-
-/** The transaction job (a Shopify order_transactions/create): stored once by its id, then received if its order is taken. */
-export async function takeShopifyTransaction(ctx: Ctx, delivery: WebhookDelivery): Promise<void> {
-  let t;
-  try {
-    t = parseShopifyTransaction(delivery.payload);
-  } catch {
-    return;
-  }
-  if (!t.paid || t.test) return;
-  await lockPeriod(ctx); // the period first (ADR-006 §1)
-  await salesTx(ctx).insert(channelOrderPayments).values({ channel: CHANNEL, orderExternalId: t.orderExternalId, externalId: t.externalId,
-    amount: roundMoney(t.amount), paidOn: today() }).onConflictDoNothing();
-  await receiveOnlinePayments(ctx, t.orderExternalId);
-}
 
 /** Receipts for the order's payments that have none yet, once the order is taken and so has its customer. */
 export async function receiveOnlinePayments(ctx: Ctx, orderExternalId: string): Promise<void> {

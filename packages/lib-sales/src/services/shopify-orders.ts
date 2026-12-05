@@ -7,11 +7,11 @@
 //   unreadable, its total or tax is off lib-gst's by over ₹1 (RC-140), or the order's own checks refuse it. The order and
 //   its party are made in a savepoint, so a held order leaves neither.
 // shortcut: a payload that doesn't parse is left stored and unprocessed until RAD-196's delivery outcome can show it as refused.
-import { channelOrderEvents, channelOrders, salesOrders, salesTx } from '@radcore/db/sales';
+import { channelOrderEvents, channelOrderPayments, channelOrders, salesOrders, salesTx } from '@radcore/db/sales';
 import { addParty, getPartyById, lockPeriod, partiesWithPhone } from '@radcore/lib-accounts';
 import { dec, type In, type Out, normalisePhone, percentString, roundMoney, roundQty, roundRate, sum } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
-import { parseShopifyOrder, type ShopifyOrder } from '@radcore/lib-integrations';
+import { parseShopifyOrder, parseShopifyTransaction, type ShopifyOrder } from '@radcore/lib-integrations';
 import {
   AppError, defineSetting, isoMoment, type Ctx, type JobContract, today, webhookDelivery, webhookDeliveryById, type WebhookDelivery, wrongStatus,
 } from '@radcore/lib-platform';
@@ -245,4 +245,19 @@ export async function rejectOnlineOrderNow(ctx: Ctx, { id, reason }: In<typeof r
   await salesTx(ctx).update(channelOrders).set({ status: row.orderId === null ? 'rejected' : 'taken', decisionReason: reason, holdReasons: [] })
     .where(eq(channelOrders.id, id));
   return {};
+}
+
+/** The transaction job (a Shopify order_transactions/create): stored once by its id, then received if its order is taken. */
+export async function takeShopifyTransaction(ctx: Ctx, delivery: WebhookDelivery): Promise<void> {
+  let t;
+  try {
+    t = parseShopifyTransaction(delivery.payload);
+  } catch {
+    return;
+  }
+  if (!t.paid || t.test) return;
+  await lockPeriod(ctx); // the period first (ADR-006 §1)
+  await salesTx(ctx).insert(channelOrderPayments).values({ channel: CHANNEL, orderExternalId: t.orderExternalId, externalId: t.externalId,
+    amount: roundMoney(t.amount), paidOn: today() }).onConflictDoNothing();
+  await receiveOnlinePayments(ctx, t.orderExternalId);
 }
