@@ -10,6 +10,7 @@ const url = process.env['TEST_DATABASE_URL'];
 
 /** Audited numeric columns that aren't costs, each with why. */
 const NOT_COSTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  estimate_lines: { rate: 'a price quoted to the customer (estimates:read)' },
   discount_limits: { max_percent: 'a role’s discount limit, a percentage (prices:read)' },
   gst_rates: { rate: 'a tax rate' },
   channel_stock_pushes: { pushed_qty: 'a quantity pushed to the online store, not an amount of money' },
