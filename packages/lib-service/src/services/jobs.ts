@@ -1,7 +1,7 @@
 // The desk's intake and the job queue (ADR-011 §2 to §5, W1 RAD-180). A device is taken in received and numbered: the
 // customer found by phone (a party, reused), the model and serial with the warranty worked out from the sale date, the
 // photos and signatures uploaded first. A job card answers no price, payment or contact, so a technician reads it too.
-import { addDeskCustomer, partiesWithPhone, partyNames } from '@radcore/lib-accounts';
+import { addDeskCustomer, isDeskCustomer, partiesWithPhone, partyNames } from '@radcore/lib-accounts';
 import { type In, type Out, period } from '@radcore/lib-common';
 import { AppError, listScope, nextNumber, principalsOf, readyFile, recordLooks, today, type Ctx } from '@radcore/lib-platform';
 import { itemLabels, serialKey } from '@radcore/lib-stock';
@@ -106,10 +106,20 @@ export async function takeIn(ctx: Ctx, input: In<typeof takeInJob>): Promise<Out
     throw new AppError('invalid_input', 'Choose the product type', [{ path: ['productTypeId'], code: 'invalid', message: 'Choose the product type' }]);
   }
   const device = await deviceOf(ctx, input.serialNo, input.itemId);
+  // A serial that is one of our sales names its model: a typed one beside it would record the wrong device.
+  if (input.itemId === null && device.itemId !== null) {
+    throw new AppError('invalid_input', 'That serial is one of our sales: choose its model', [{ path: ['itemId'], code: 'invalid', message: 'Choose the model this serial belongs to' }]);
+  }
   if (input.warranty !== device.warranty && (!ctx.can('jobs:warranty') || input.warrantyReason === null)) {
     throw new AppError('warranty_override', `The sale date gives ${device.warranty.replaceAll('_', ' ')}: another answer needs jobs:warranty and a reason`,
       [{ path: ['warrantyReason'], code: 'warranty_override', message: 'Say why, or take the worked-out warranty' }]);
   }
+  const sent = [...input.photoIds, input.customerSignatureId, input.receiverSignatureId];
+  const used = new Set([...(await tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(inArray(jobPhotos.fileId, sent))),
+    ...(await tx.select({ id: jobSignatures.fileId }).from(jobSignatures).where(inArray(jobSignatures.fileId, sent)))].map((r) => r.id));
+  const reused = [...input.photoIds.map((id, i) => [id, ['photoIds', i]] as const), [input.customerSignatureId, ['customerSignatureId']] as const,
+    [input.receiverSignatureId, ['receiverSignatureId']] as const].find(([id]) => used.has(id));
+  if (reused !== undefined) throw new AppError('invalid_input', 'That file is already on a job', [{ path: [...reused[1]], code: 'invalid', message: 'Add the file again' }]);
   for (const [i, id] of input.photoIds.entries()) await readyFile(ctx, 'job_photo', id, { wrongKind: ['photoIds', i] });
   await readyFile(ctx, 'job_signature', input.customerSignatureId, { wrongKind: ['customerSignatureId'] });
   await readyFile(ctx, 'job_signature', input.receiverSignatureId, { wrongKind: ['receiverSignatureId'] });
@@ -133,7 +143,7 @@ export async function takeIn(ctx: Ctx, input: In<typeof takeInJob>): Promise<Out
 
 /** The customer the desk chose from the lookup, as they are. */
 async function knownParty(ctx: Ctx, id: string): Promise<string> {
-  if (!(await partyNames(ctx, [id])).has(id)) {
+  if (!(await isDeskCustomer(ctx, id))) {
     throw new AppError('invalid_input', 'There’s no such customer', [{ path: ['partyId'], code: 'invalid', message: 'Look the customer up again' }]);
   }
   return id;

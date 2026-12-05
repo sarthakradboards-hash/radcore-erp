@@ -146,6 +146,34 @@ describe.skipIf(!url || !superUrl)('taking a device in at the desk', { timeout: 
     expect((await one<{ product_type_id: string }>('select product_type_id from radcore.jobs where id = $1', [id]))?.product_type_id).toBe(typeId);
   });
 
+  it('refuses a serial of ours with no model chosen, a system or switched-off customer, and a file already on a job', async () => {
+    const { itemId, input } = await setup();
+    // A sale of a unit: replica role skips the sales tables' own rules, which aren't under test here.
+    const serialNo = `OUR-${tag()}`;
+    const lineId = randomUUID();
+    await su.query(`set session_replication_role = replica`);
+    const invoice = await one<{ id: string }>(`insert into radcore.invoices (party_id, business_date, owner, status, created_by, updated_by, number, issuer_gstin, place_of_supply) values ($1, '2026-04-01', 'user:t', 'posted', 'system:test', 'system:test', $2, '27AAAAA0000A1Z5', '27') returning id`, [randomUUID(), `T-${tag()}`]);
+    await su.query(`insert into radcore.invoice_lines (invoice_id, line_no, delivery_line_id, item_id, qty, rate, created_by, updated_by) values ($1, 1, $2, $3, 1, 1, 'system:test', 'system:test')`, [invoice?.id, lineId, itemId]);
+    await su.query(`insert into radcore.units (item_id, serial_no, ownership, condition, sale_line_id, created_by, updated_by) values ($1, $2, 'customer', 'new', $3, 'system:test', 'system:test')`,
+      [itemId, serialNo, lineId]);
+    await su.query(`set session_replication_role = origin`);
+    expect(await run((ctx) => jobDevice(ctx, { serialNo }))).toMatchObject({ itemId, soldOn: '2026-04-01' });
+    expect(await code(run(async (ctx) => takeIn(ctx, { ...await input(), itemId: null, modelText: 'Other brand', serialNo, productTypeId: (await setup(false)).typeId })))).toBe('invalid_input');
+    // A customer made, then made a system one or switched off, can't be chosen.
+    const { id: first } = await run(async (ctx) => takeIn(ctx, await input()));
+    const phone = ((await one<{ phone: string }>('select phone from radcore.parties where id = (select party_id from radcore.jobs where id = $1)', [first]))?.phone ?? '').slice(3);
+    const [party] = (await run((ctx) => jobCustomer(ctx, { phone }))).customers;
+    for (const set of ["system_key = 'test_system'", 'active = false']) {
+      await su.query(`with p as (select set_config('app.principal', 'system:test', true)) update radcore.parties set ${set} from p where id = $1`, [party?.id]);
+      expect(await code(run(async (ctx) => takeIn(ctx, { ...await input(), customer: null, partyId: party?.id ?? '' })))).toBe('invalid_input');
+      await su.query(`with p as (select set_config('app.principal', 'system:test', true)) update radcore.parties set system_key = null, active = true from p where id = $1`, [party?.id]);
+    }
+    // A file already on a job is named, not left to the unique index.
+    const photo = await one<{ file_id: string }>('select file_id from radcore.job_photos where job_id = $1', [first]);
+    const reuse = await run(async (ctx) => takeIn(ctx, { ...await input(), customer: null, partyId: party?.id ?? '', photoIds: [photo?.file_id ?? ''] })).then(() => null, (e: unknown) => e);
+    expect(reuse).toMatchObject({ code: 'invalid_input', issues: [expect.objectContaining({ path: ['photoIds', 0] })] });
+  });
+
   it('shows a technician only the jobs assigned to them', async () => {
     const { input } = await setup();
     const { id } = await run(async (ctx) => takeIn(ctx, await input()));
