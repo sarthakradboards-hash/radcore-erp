@@ -18,15 +18,16 @@ MESSAGES['range_too_long'] = t('admin.err.range_too_long', { days: String(AUDIT_
 // A refusal that only means the list on screen was stale (someone else got there first).
 for (const c of ['not_invited', 'already_disabled', 'not_disabled']) MESSAGES[c] = t('admin.listStale');
 
-/** A row of buttons that filter a list: one is pressed. Pressing only filters; it never changes data. */
+/** A row of buttons that filter a list, drawn as tabs (RAD-207): one is pressed, and a count shows beside its name when
+ * the page has one. Pressing only filters; it never changes data. */
 export function ChoiceButtons<V extends string>({ label, value, options, onChange }: {
-  label: string; value: V; options: readonly { value: V; label: string }[]; onChange: (value: V) => void;
+  label: string; value: V; options: readonly { value: V; label: string; count?: number }[]; onChange: (value: V) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="kit-actions admin-choices">
+    <div role="group" aria-label={label} className="kit-actions admin-choices kit-tabs">
       {options.map((o) => (
         <button key={o.value} type="button" className="kit-button" aria-pressed={value === o.value}
-          onClick={() => onChange(o.value)}>{o.label}</button>
+          onClick={() => onChange(o.value)}>{o.label}{o.count === undefined ? null : <span className="kit-tab-n"> {o.count}</span>}</button>
       ))}
     </div>
   );

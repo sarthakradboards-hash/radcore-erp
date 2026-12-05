@@ -31,3 +31,21 @@
 .kit-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .kit-table-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .kit-table-foot p { margin: 0; color: var(--text-muted); }
+
+/* Badges, and the empty and failed states (RAD-207). The word is always there; colour only helps. */
+.kit-badge { display: inline-block; padding: 0 var(--space-3); border-radius: var(--radius-pill); font-size: var(--text-sm); font-weight: 600;
+  background: color-mix(in srgb, var(--text-muted) 14%, var(--surface-raised)); color: var(--text-muted); }
+.kit-badge[data-tone="info"] { background: color-mix(in srgb, var(--info) 12%, var(--surface-raised)); color: var(--info); }
+.kit-badge[data-tone="ok"] { background: color-mix(in srgb, var(--ok) 12%, var(--surface-raised)); color: var(--ok); }
+.kit-badge[data-tone="danger"] { background: color-mix(in srgb, var(--danger) 12%, var(--surface-raised)); color: var(--danger); }
+.kit-badge[data-tone="warn"] { background: color-mix(in srgb, var(--warn) 14%, var(--surface-raised)); color: var(--warn); }
+.kit-empty { display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-7) var(--space-4); color: var(--text-muted); text-align: center; }
+.kit-empty p { margin: 0; }
+.kit-empty svg, .kit-table-error svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.kit-table-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+/* Status filters drawn as tabs, with the count beside the name. */
+.kit-tabs { gap: 0; border-block-end: 1px solid var(--border-subtle); }
+.kit-tabs .kit-button { border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text-muted);
+  border-block-end: 2px solid transparent; margin-block-end: -1px; }
+.kit-tabs .kit-button[aria-pressed="true"] { color: var(--text); border-block-end-color: var(--accent); font-weight: 700; }
+.kit-tab-n { font-variant-numeric: tabular-nums; }

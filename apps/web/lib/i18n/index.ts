@@ -59,6 +59,8 @@ export const core = {
   'shell.menu': 'Main menu',
   'shell.menuButton': 'Menu',
   'shell.modulePages': '{module} pages',
+  'shell.collapse': 'Shrink sidebar',
+  'shell.expand': 'Expand sidebar',
   'shell.signedInAs': 'Signed in as {name}',
   'shell.profile': 'Account menu for {name}',
   'theme.label': 'Theme',
