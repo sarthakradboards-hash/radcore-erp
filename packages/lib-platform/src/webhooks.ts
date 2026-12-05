@@ -43,8 +43,13 @@ export function defineWebhook(contract: Contract, verify: WebhookVerifier, job: 
   if (contract.auth !== 'webhook' || contract.method !== 'POST') throw new TypeError(`${source}: a webhook is a POST with auth: 'webhook'`);
   // ADR-001 §6a: a webhook's work runs as a named system principal with only its listed permissions.
   if (job.principal.kind !== 'system') throw new TypeError(`${job.name}: a webhook's job runs as a system principal`);
-  return Object.freeze({ contract, source, verify, job, ...stored });
+  const hook = Object.freeze({ contract, source, verify, job, ...stored });
+  defined.set(source, hook);
+  return hook;
 }
+
+/** Every webhook defined in this process, by source: the integration status routes read it (RAD-196). */
+export const defined = new Map<string, Webhook>();
 
 /** Stores a checked delivery once and queues its job; false for a repeat: the same provider id, or the same signed body
  * under another id, since many providers put the id in an unsigned header (auditor-2, RC-084). */
@@ -59,6 +64,15 @@ export async function takeDelivery(ctx: Ctx, hook: Pick<Webhook, 'source' | 'job
   return true;
 }
 
+/** How a service says a delivery wasn't simply done (ADR-013 §4): done with a note (a test lead), taken but held for a person, skipped as older than what
+ * is stored, or refused as not something we can take. `note` says why, and is shown on the status screen. */
+export type DeliveryOutcome = { outcome: 'done' | 'held' | 'stale' | 'refused'; note: string };
+
+/** Why a payload can't be taken, from what failed to parse it: never the body's own text, which may be personal. */
+const refusalOf = (e: unknown): string | null => e instanceof z.ZodError
+  ? `The payload isn't the shape expected: ${e.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')}`.slice(0, 500)
+  : e instanceof SyntaxError ? 'The payload is not valid JSON' : null;
+
 /** A stored delivery by its id, for a person's release of what its job held (ADR-013 §5); null when none is stored. */
 export async function webhookDeliveryById(ctx: Ctx, id: string): Promise<WebhookDelivery | null> {
   const [row] = await platformTx(ctx).select({ id: webhookDeliveries.id, source: webhookDeliveries.source, deliveryId: webhookDeliveries.deliveryId,
@@ -66,16 +80,25 @@ export async function webhookDeliveryById(ctx: Ctx, id: string): Promise<Webhook
   return row ?? null;
 }
 
-/** A webhook's job: loads its delivery, runs the owning library's service, marks it processed, in one transaction. */
+/** A webhook's job: loads its delivery, runs the owning library's service, marks it processed with its outcome, in one
+ * transaction, under a lock on the delivery; one already processed is skipped. A payload that fails to parse is `refused`, once, never retried; any other error rolls back and retries. */
 export function defineWebhookJob(contract: JobContract<{ id: string }>,
-  service: (ctx: Ctx, delivery: WebhookDelivery, meta: JobMeta) => Promise<void>): JobDefinition {
+  service: (ctx: Ctx, delivery: WebhookDelivery, meta: JobMeta) => Promise<void | DeliveryOutcome>): JobDefinition {
   return defineJob(contract, async (ctx, { id }, meta) => {
     const tx = platformTx(ctx);
     const [delivery] = await tx.select({ id: webhookDeliveries.id, source: webhookDeliveries.source,
-      deliveryId: webhookDeliveries.deliveryId, payload: webhookDeliveries.payload }).from(webhookDeliveries)
-      .where(eq(webhookDeliveries.id, id));
+      deliveryId: webhookDeliveries.deliveryId, payload: webhookDeliveries.payload, processedAt: webhookDeliveries.processedAt }).from(webhookDeliveries)
+      .where(eq(webhookDeliveries.id, id)).for('update');
     if (delivery === undefined) throw new Error(`${contract.name}: delivery ${id} isn't stored`);
-    await service(ctx, delivery, meta);
-    await tx.update(webhookDeliveries).set({ processedAt: new Date() }).where(eq(webhookDeliveries.id, id));
+    // A second run (a retry sent while the first is still going, or after it) waits on the lock, then finds it done.
+    if (delivery.processedAt !== null) return;
+    // A savepoint, so a refusal discards whatever the service had written before it failed.
+    const result: DeliveryOutcome | void = await tx.transaction(() => service(ctx, delivery, meta)).catch((e: unknown): DeliveryOutcome => {
+      const note = refusalOf(e);
+      if (note === null) throw e;
+      return { outcome: 'refused', note };
+    });
+    await tx.update(webhookDeliveries).set({ processedAt: new Date(), outcome: result?.outcome ?? 'done', note: result?.note ?? null })
+      .where(eq(webhookDeliveries.id, id));
   });
 }

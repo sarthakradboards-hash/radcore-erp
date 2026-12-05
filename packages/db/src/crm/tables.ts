@@ -179,13 +179,14 @@ export const leadSetAsides = radcoreTable('lead_set_asides', {
   check('ck_lead_set_asides_phone', sql`${t.phone} ~ '^[+][1-9][0-9]{6,14}$'`),
 ]);
 
-/** A Meta lead waiting for its Graph API fetch, M7's (RAD-107, the architect): the webhook says only that it exists.
- * The intake's delivery completes when this row is written. */
+/** A Meta lead: the webhook says only that it exists, so it waits here for its Graph API fetch (RAD-107, RAD-200), and
+ * `fetched_at` says it was made a lead. The key also lets the catch-up skip any lead already in. */
 export const metaLeadWaits = radcoreTable('meta_lead_waits', {
   leadgenId: text().primaryKey(),
   formId: text(),
   pageId: text(),
-  deliveryId: uuid().notNull().references(() => webhookDeliveries.id),
+  // Null for a lead the catch-up fetched, which no webhook announced (RAD-200).
+  deliveryId: uuid().references(() => webhookDeliveries.id),
   receivedAt: timestamp({ withTimezone: true }).notNull(),
   fetchedAt: timestamp({ withTimezone: true }),
 }, (t) => [

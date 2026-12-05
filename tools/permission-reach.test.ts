@@ -236,7 +236,7 @@ describe('the manifest’s reach', () => {
     } finally {
       await auth.store.stop();
     }
-    const jobs: readonly JobDefinition[] = workerJobs({ mailer: { send: async () => undefined }, publicOrigin: cfg.publicOrigin }, NO_PUSH);
+    const jobs: readonly JobDefinition[] = workerJobs({ mailer: { send: async () => undefined }, publicOrigin: cfg.publicOrigin }, NO_PUSH, NO_PUSH);
     const routeFiles = entriesOf(LISTS.api, { 'auth.routes': auth.routes.length, 'clientErrors.routes': clientErrors.routes.length,
       settingsRoutes: settingsRoutes.length, 'enquiryForm.routes': 1, 'counterForm.routes': 5 });
     const jobFiles = entriesOf(LISTS.worker, {});

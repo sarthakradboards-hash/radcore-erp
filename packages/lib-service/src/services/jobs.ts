@@ -201,7 +201,7 @@ export async function jobQueue(ctx: Ctx): Promise<Out<typeof getJobQueue>> {
 }
 
 /** A job the person may see, else not_found as if there were none. */
-async function jobFor(ctx: Ctx, id: string) {
+export async function jobFor(ctx: Ctx, id: string) {
   const [job] = await serviceTx(ctx).select().from(jobs).where(eq(jobs.id, id));
   if (job === undefined || !ctx.can('jobs:read', { owner: job.technicianId ?? '' })) throw notFound();
   return job;

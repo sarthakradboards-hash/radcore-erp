@@ -2,13 +2,14 @@
 // come before GET /jobs/:id, which would otherwise answer for them (Express takes the first match).
 import { defineRoute } from '@radcore/lib-platform';
 import {
-  addProductType, changeProductType, counterForms, discardForm, receiveForm, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
+  answerEstimateNow, counterForms, discardForm, receiveForm, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
+  addProductType, cantFix, changeProductType, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
   setServiceModel, setServicePart, takeIn,
 } from '@radcore/lib-service';
 import { jobPhotoFiles, jobSignatureFiles } from '@radcore/lib-platform/contract';
 import {
-  discardCounterForm, listCounterForms, receiveCounterForm,
-  ackJobAlarm, createProductType, getJobAlarm, getTechnicians, putTechnician, reassignJob, removeTechnician, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
+  answerEstimate, discardCounterForm, listCounterForms, receiveCounterForm, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate,
+  ackJobAlarm, createProductType, getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis, getJobAlarm, getTechnicians, putTechnician, reassignJob, removeTechnician, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
   putServiceModel, putServicePart, takeInJob, updateProductType,
 } from '@radcore/lib-service/contract';
 
@@ -38,4 +39,17 @@ export default [
   // A job's files download only for someone who may see the job (own scope: its technician).
   defineRoute(jobPhotoFiles.downloadLink, jobPhotoLink),
   defineRoute(jobSignatureFiles.downloadLink, jobSignatureLink),
+  defineRoute(getJobWork, jobWork),
+  defineRoute(putJobChecks, setJobChecks),
+  defineRoute(putJobType, setJobType),
+  defineRoute(listJobParts, jobPartsPicker),
+  defineRoute(putJobParts, setJobParts),
+  defineRoute(submitDiagnosis, diagnose),
+  defineRoute(markCantFix, cantFix),
+  defineRoute(getEstimate, jobEstimate),
+  defineRoute(putEstimate, setEstimate),
+  defineRoute(sendEstimate, sendEstimateNow),
+  defineRoute(reviseEstimate, reviseEstimateNow),
+  defineRoute(answerEstimate, answerEstimateNow),
+  defineRoute(markNotWorthRepairing, notWorthRepairing),
 ];

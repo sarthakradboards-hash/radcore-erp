@@ -1,0 +1,240 @@
+'use client';
+// The job card's work tabs (W4 RAD-183, jobs:work): the type's checklist, the parts picked from the catalog (those
+// fitting the model first, "show all" one click away, never a price), and the diagnosis, submitted or can't be fixed.
+// The job card (getJob) refreshes with every save, since a move changes its status.
+import { formatMoment } from '@radcore/lib-common';
+import { getJob } from '@radcore/lib-service/contract';
+import {
+  getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis,
+} from '@radcore/lib-service/contract';
+import Image from 'next/image';
+import { useRef, useState } from 'react';
+import { z } from 'zod';
+import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
+import { SelectField, TextAreaField } from '../../../../../components/ui/form/fields.tsx';
+import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
+import { useMe } from '../../../../../components/shell/session-provider.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
+import { ApiError } from '../../../../../lib/api-client.ts';
+import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
+import { t } from '../../../../../lib/i18n/index.ts';
+
+const refresh = [getJob, getJobWork, listJobParts] as const;
+/** The refusals in the screen's words. */
+const MESSAGES: Partial<Record<string, string>> = {
+  wrong_status: t('service.err.wrong_status'), not_a_part: t('service.err.not_a_part'), unknown_product_type: t('service.err.unknown_product_type'),
+  type_fixed: t('service.err.type_fixed'),
+};
+type Tab = { id: string; status: string };
+/** The tabs write only while the job is in diagnosis, for someone who may work it. */
+const useEditable = (status: string, statuses: readonly string[] = ['diagnosis']) => useMe().permissions.includes('jobs:work') && statuses.includes(status);
+/** What shows while a query has no data: its failure (as the job card words it), or a status line. */
+function waiting(q: { error: unknown }) {
+  return q.error === null || q.error === undefined ? <p role="status">{t('loading')}</p>
+    : <p role="alert" className="admin-notice">{q.error instanceof ApiError ? q.error.envelope.message : t('jobs.err.offline')}</p>;
+}
+
+const typeSchema = z.object({ productTypeId: putJobType.input.shape.productTypeId, reason: putJobType.input.shape.reason });
+
+/** The type change, for whoever holds jobs:assign: confirmed with a reason, since it drops the parts picked. */
+function TypeChange({ id, current, types, parts }: { id: string; current: string | null; types: { id: string; name: string }[]; parts: number }) {
+  const [open, setOpen] = useState(false);
+  const change = useApiMutation(putJobType, { invalidates: refresh });
+  return (
+    <>
+      <button type="button" className="kit-button" onClick={() => setOpen(true)}>{t('service.type.change')}</button>
+      <Dialog open={open} onOpenChange={setOpen} title={t('service.type.change')} description={t('service.type.hint')}>
+        <Form schema={typeSchema} saved={false} messages={MESSAGES} defaultValues={{ productTypeId: current ?? '', reason: '' }}
+          onSubmit={async (v) => {
+            await change.submit({ id, ...v });
+            setOpen(false);
+            later(t('service.saved'));
+          }}>
+          <SelectField name="productTypeId" label={t('service.type')} placeholder={t('service.type.choose')}
+            options={types.map((x) => ({ value: x.id, label: x.name }))} />
+          <TextAreaField name="reason" label={t('service.type.reason')} hint={parts === 0 ? undefined : t('service.type.drops')} />
+          <FormActions cancel={t('workshop.cancel')} submit={t('service.type.change')} />
+        </Form>
+      </Dialog>
+    </>
+  );
+}
+
+export function ChecklistTab({ id, status }: Tab) {
+  const editable = useEditable(status);
+  const assign = useMe().permissions.includes('jobs:assign') && status === 'diagnosis';
+  const work = useApiQuery(getJobWork, { id });
+  const save = useApiMutation(putJobChecks, { invalidates: refresh });
+  const [ticks, setTicks] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState<string | null>(null);
+  const data = work.data;
+  if (data === undefined) return waiting(work);
+  const run = async (checks: { text: string; ok: boolean }[]) => {
+    setError(null);
+    try {
+      await save.submit({ id, checks });
+      setTicks({});
+      later(t('service.saved'));
+    } catch (e) {
+      setError(MESSAGES[(e as { code?: string }).code ?? ''] ?? t('service.err.unknown'));
+    }
+  };
+  return (
+    <>
+      {error === null ? null : <div role="alert" className="kit-form-alert">{error}</div>}
+      <p>{t('service.type')}: {data.types.find((x) => x.id === data.productTypeId)?.name ?? ''}</p>
+      {assign && !data.typeFixed ? <TypeChange id={id} current={data.productTypeId} types={data.types} parts={data.parts.length} /> : null}
+      {data.checklist.length === 0 ? <p>{t('service.checklist.empty')}</p> : (
+        <ul className="kit-list">
+          {data.checklist.map((l) => {
+            const now = ticks[l.text] ?? l.ok;
+            return (
+              <li key={l.text}>
+                <fieldset disabled={!editable || !l.listed}>
+                  <legend>{l.text}{l.listed ? '' : ` ${t('service.checklist.removed')}`}</legend>
+                  <label><input type="radio" name={`check-${l.text}`} checked={now === true}
+                    onChange={() => setTicks({ ...ticks, [l.text]: true })} /> {t('service.ok')}</label>{' '}
+                  <label><input type="radio" name={`check-${l.text}`} checked={now === false}
+                    onChange={() => setTicks({ ...ticks, [l.text]: false })} /> {t('service.notOk')}</label>
+                </fieldset>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {editable ? (
+        <button type="button" className="kit-button kit-button-primary" aria-disabled={Object.keys(ticks).length === 0 || save.isPending}
+          onClick={() => { if (Object.keys(ticks).length > 0 && !save.isPending) void run(Object.entries(ticks).map(([text, ok]) => ({ text, ok }))); }}>
+          {t('service.checklist.save')}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+export function PartsTab({ id, status }: Tab) {
+  const editable = useEditable(status, ['diagnosis', 'quote']);
+  const work = useApiQuery(getJobWork, { id });
+  const picker = useApiQuery(listJobParts, { id }, { enabled: editable });
+  const save = useApiMutation(putJobParts, { invalidates: refresh });
+  const [all, setAll] = useState(false);
+  // What is typed in a count box stays here until it is committed (Enter or leaving the box), so typing isn't cut short by a save.
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  // Counts committed but not yet saved or refetched: each save sends the whole list, so a box committed while another
+  // save runs builds on these, and the saves go one after another, never dropped or overwriting each other.
+  const [unsaved, setUnsaved] = useState<Map<string, number> | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const inflight = useRef(0);
+  const data = work.data;
+  if (data === undefined) return waiting(work);
+  const picked = new Map(data.parts.map((p) => [p.itemId, p.count]));
+  const shown = unsaved ?? picked;
+  const commit = (itemId: string, n: number) => {
+    const next = new Map(shown);
+    if (n === 0) next.delete(itemId); else next.set(itemId, n);
+    setUnsaved(next);
+    inflight.current += 1;
+    queue.current = queue.current.then(() => write(next)).finally(() => {
+      inflight.current -= 1;
+      if (inflight.current === 0) setUnsaved(null);
+    });
+  };
+  const write = async (next: Map<string, number>) => {
+    setError(null);
+    try {
+      await save.submit({ id, parts: [...next].map(([itemId, count]) => ({ itemId, count })) });
+      later(t('service.saved'));
+    } catch (e) {
+      setError(MESSAGES[(e as { code?: string }).code ?? ''] ?? t('service.err.unknown'));
+    }
+  };
+  const offered = (picker.data?.parts ?? []).filter((p) => all || p.fits || picked.has(p.itemId));
+  return (
+    <>
+      {error === null ? null : <div role="alert" className="kit-form-alert">{error}</div>}
+      <h2>{t('service.parts.picked')}</h2>
+      {data.parts.length === 0 ? <p>{t('service.parts.none')}</p> : (
+        <ul>{data.parts.map((p) => <li key={p.itemId}>{t('service.parts.line', { name: p.name, sku: p.sku, n: String(p.count) })}</li>)}</ul>
+      )}
+      {!editable ? null : (
+        <>
+          <h2>{t('service.parts.catalog')}</h2>
+          <button type="button" className="kit-button" aria-pressed={all} onClick={() => setAll(!all)}>{t('service.parts.showAll')}</button>
+          {offered.length === 0 ? <p>{t('service.parts.empty')}</p> : (
+            <ul className="kit-list">
+              {offered.map((p) => (
+                <li key={p.itemId}>
+                  {p.pictureUrl === null ? null : <Image src={p.pictureUrl} alt="" width={48} height={48} unoptimized />}
+                  {t('service.parts.catalogLine', { name: p.name, sku: p.sku })}{p.fits ? '' : ` ${t('service.parts.noFit')}`}{' '}
+                  <label>{t('service.parts.qty', { name: p.name })}{' '}
+                    <input type="number" min={0} max={99} inputMode="numeric" value={draft[p.itemId] ?? String(shown.get(p.itemId) ?? 0)}
+                      aria-disabled={save.isPending}
+                      onChange={(e) => setDraft({ ...draft, [p.itemId]: e.target.value })}
+                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                      onBlur={() => {
+                        const typed = draft[p.itemId];
+                        if (typed === undefined) return;
+                        setDraft(Object.fromEntries(Object.entries(draft).filter(([k]) => k !== p.itemId)));
+                        const n = Math.max(0, Math.min(99, Math.trunc(Number(typed))));
+                        if (n !== (shown.get(p.itemId) ?? 0)) commit(p.itemId, n);
+                      }} />
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+const noteSchema = z.object({ note: submitDiagnosis.input.shape.note });
+const reasonSchema = z.object({ reason: markCantFix.input.shape.reason });
+
+export function DiagnosisTab({ id, status }: Tab) {
+  const editable = useEditable(status);
+  const work = useApiQuery(getJobWork, { id });
+  const submit = useApiMutation(submitDiagnosis, { invalidates: refresh });
+  const cant = useApiMutation(markCantFix, { invalidates: refresh });
+  const [asking, setAsking] = useState(false);
+  const data = work.data;
+  if (data === undefined) return waiting(work);
+  return (
+    <>
+      {data.outcome === 'not_repaired' ? <p className="admin-notice">{t('service.cantFix.done')}</p> : null}
+      {data.diagnosis === null ? null : (
+        <>
+          <p>{t('service.diagnosis.at', { at: formatMoment(data.diagnosis.at) })}</p>
+          <p>{data.diagnosis.note}</p>
+        </>
+      )}
+      {!editable ? null : (
+        <>
+          <Form schema={noteSchema} saved={false} messages={MESSAGES} defaultValues={{ note: '' }}
+            onSubmit={async (v) => {
+              await submit.submit({ id, ...v });
+              later(t('service.diagnosis.done'));
+            }}>
+            <TextAreaField name="note" label={t('service.diagnosis.note')} hint={t('service.diagnosis.hint')} />
+            <SubmitButton>{t('service.diagnosis.submit')}</SubmitButton>
+          </Form>
+          <button type="button" className="kit-button" onClick={() => setAsking(true)}>{t('service.cantFix')}</button>
+          <Dialog open={asking} onOpenChange={setAsking} title={t('service.cantFix')} description={t('service.cantFix.body')}>
+            <Form schema={reasonSchema} saved={false} messages={MESSAGES} defaultValues={{ reason: '' }}
+              onSubmit={async (v) => {
+                await cant.submit({ id, ...v });
+                setAsking(false);
+                later(t('service.cantFix.done'));
+              }}>
+              <TextAreaField name="reason" label={t('service.cantFix.reason')} />
+              <FormActions cancel={t('workshop.cancel')} submit={t('service.cantFix.submit')} />
+            </Form>
+          </Dialog>
+        </>
+      )}
+    </>
+  );
+}

@@ -24,6 +24,8 @@ export const ADMIN_PAGES = [
   { href: '/admin/company', label: 'admin.nav.company', perm: 'company:read' },
   { href: '/admin/settings', label: 'admin.nav.settings', perm: 'settings:read' },
   { href: '/admin/number-series', label: 'admin.nav.series', perm: 'settings:read' },
+  { href: '/admin/integrations', label: 'admin.nav.integrations', perm: 'integrations:read' },
+  { href: '/admin/whatsapp', label: 'whatsapp.nav', perm: 'integrations:manage' },
 ] as const satisfies readonly NavPage[];
 
 /** The masters (RAD-176): the lists every document draws on, split out of Admin. Parties and items first, as they're
@@ -153,7 +155,8 @@ export const NAV: readonly NavItem[] = [
   // One Workshop entry: the desk's pages (RAD-180) and the technicians' (RAD-182), each listed so each counts as it.
   { label: 'nav.workshop', pages: [...WORKSHOP_DESK_PAGES, ...WORKSHOP_PAGES], section: '/service' },
   { label: 'nav.crm', pages: CRM_PAGES, section: '/crm' },
-  { label: 'nav.tasks', pages: [{ href: '/tasks', label: 'tasks.nav.board', perm: 'tasks:read' }] },
+  { label: 'nav.tasks', section: '/tasks', pages: [{ href: '/tasks', label: 'tasks.nav.board', perm: 'tasks:read' },
+    { href: '/tasks/my-work', label: 'ops.nav.myWork', perm: 'tasks:read' }, { href: '/tasks/routines', label: 'ops.nav.routines', perm: 'routines:setup' }] },
   { label: 'nav.purchases', pages: PURCHASES_PAGES, section: '/purchases' },
   { label: 'nav.stock', pages: STOCK_PAGES, section: '/stock' },
   { label: 'nav.accounts', pages: ACCOUNTS_PAGES, section: '/accounts' },

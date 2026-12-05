@@ -3,3 +3,5 @@ export * from './contract-counter.ts';
 export * from './contract-jobs.ts';
 export * from './contract-setup.ts';
 export * from './contract-staff.ts';
+export * from './contract-work.ts';
+export * from './contract-estimates.ts';

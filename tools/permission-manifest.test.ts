@@ -75,7 +75,7 @@ describe('the permission manifest', () => {
   // The webhooks too (RAD-107): their own lane, mounted beside the routes.
   const mountedRoutes = async () => Object.fromEntries([...(await apiList()), ...webhooks]
     .map((r) => [`${r.contract.method} ${r.contract.path}`, checkOf(r)]));
-  const mountedJobs = () => Object.fromEntries(workerJobs({ mailer: { send: async () => undefined }, publicOrigin: cfg.publicOrigin }, NO_PUSH)
+  const mountedJobs = () => Object.fromEntries(workerJobs({ mailer: { send: async () => undefined }, publicOrigin: cfg.publicOrigin }, NO_PUSH, NO_PUSH)
     .map((j) => [j.name, principalOf(j)]));
 
   it('matches every route the api mounts, line for line', async () => {

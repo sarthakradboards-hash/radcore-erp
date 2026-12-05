@@ -2,7 +2,11 @@
 // RadCore module: the owning library acts on what it parses.
 export { googleKeyed, googleLeadCheck, parseGoogleLead, type GoogleLead } from './google.ts';
 export { hubAsks, hubChallenge, hubSignature, hubSigned, sameSecret } from './hub.ts';
-export { leadgenNotices, parseMetaLead, type LeadgenNotice, type MetaLead, type MetaLeadFetch } from './meta.ts';
-export { parseShopifyOrder, shopifySigned, shopifySignature, type ShopifyOrder } from './shopify.ts';
+export { fakeGraph } from './fake-graph.ts';
+export { GRAPH_ORIGIN, GRAPH_VERSION, leadgenNotices, parseMetaLead, parseMetaLeads, parseMetaToken, type LeadgenNotice, type MetaLead, type MetaToken } from './meta.ts';
+export { parseShopifyOrder, parseShopifyTransaction, shopifySigned, shopifySignature, type ShopifyOrder, type ShopifyTransaction } from './shopify.ts';
 export { TURNSTILE_ORIGIN, TURNSTILE_TEST_SECRETS, turnstilePasses, turnstileSecretFor } from './turnstile.ts';
-export { optKeyword, whatsappMessages, type WhatsappMessage } from './whatsapp.ts';
+export {
+  optKeyword, sendAnswer, templateRequest, templatesRequest, templateStates, WHATSAPP_ORIGIN, whatsappMessages, whatsappStatuses, type WhatsappMessage,
+  type WhatsappStatus,
+} from './whatsapp.ts';

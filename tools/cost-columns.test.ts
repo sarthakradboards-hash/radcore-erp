@@ -10,8 +10,11 @@ const url = process.env['TEST_DATABASE_URL'];
 
 /** Audited numeric columns that aren't costs, each with why. */
 const NOT_COSTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  estimate_lines: { rate: 'a price quoted to the customer (estimates:read)' },
   discount_limits: { max_percent: 'a role’s discount limit, a percentage (prices:read)' },
   gst_rates: { rate: 'a tax rate' },
+  channel_stock_pushes: { pushed_qty: 'a quantity pushed to the online store, not an amount of money' },
+  channel_order_payments: { amount: 'what the customer paid the store, a sale price and never a cost', applied_amount: 'how much of that has been set against invoices, never a cost' },
   channel_orders: { shop_total: 'what the shop charged the customer for an online order (online_orders:review)' },
   payment_allocations: { amount: 'money applied to a document (payments:write)' },
   payment_reminders: { outstanding: 'what a party owed when reminded (receivables:read)', overdue: 'what of it was overdue (receivables:read)' },

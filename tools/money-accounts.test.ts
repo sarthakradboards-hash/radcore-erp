@@ -21,8 +21,8 @@ const letters = () => randomBytes(4).toString('hex').toUpperCase();
 
 it('takes Cash, Bank and an account under Bank, and nothing else', () => {
   expect([takesMoney({ key: 'cash', parentKey: null }), takesMoney({ key: 'bank', parentKey: null }), takesMoney({ key: null, parentKey: 'bank' }),
-    takesMoney({ key: 'card_settlements', parentKey: 'bank' }), takesMoney({ key: 'sales', parentKey: null }), takesMoney({ key: null, parentKey: 'cash' })])
-    .toEqual([true, true, true, true, false, false]);
+    takesMoney({ key: 'card_settlements', parentKey: 'bank' }), takesMoney({ key: 'shopify_settlements', parentKey: 'bank' }), takesMoney({ key: 'sales', parentKey: null }), takesMoney({ key: null, parentKey: 'cash' })])
+    .toEqual([true, true, true, true, true, false, false]);
 });
 
 describe.skipIf(!url || !superUrl)('money accounts', { timeout: 30_000 }, () => {

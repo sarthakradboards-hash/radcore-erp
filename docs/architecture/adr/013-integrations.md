@@ -102,6 +102,25 @@ Shopify orders are held when:
 - the price or credit checks of any order fail (ADR-007), which need an approval as usual;
 - an edit, cancel or refund arrives for an order that has been delivered or invoiced (M7-03, D-21).
 
+**The party and the place of supply.** A Shopify order is a B2C sale.
+- **Its party is the customer, found by the order's phone only.** Email isn't used: an address typed at checkout
+  proves even less than a phone.
+  - An order with no usable phone is held (`no_phone`).
+  - No party has the phone: a new plain customer is made in the shipping state, with no GSTIN.
+  - One party has it and is plainly a retail customer (kind customer only, no GSTIN, no credit): it's that customer
+    again.
+  - Anything else is held (`party_unsure`): several parties with the phone, or one that's a dealer or has a GSTIN or
+    credit. A person who releases the order has judged a single match.
+  - There's no shared "Shopify" party: receivables, reminders and GSTR-1 need the real buyer.
+- **The place of supply is where the goods go.**
+  - For a shipped order, that's the shipping address's state. Shopify's province code maps to the GST state code in
+    lib-integrations' parser.
+  - For a store pickup, it's the pickup store's state (IGST Act s10(1)(c)), never the billing state.
+  - An order with no shipping state, or a code that doesn't map, is held (`unknown_state`). That includes every
+    pickup today, until a Shopify pickup location is mapped to its RadCore place.
+  - Out of the company's state, the order is IGST, and lib-gst files it as B2CL above the B2C limit.
+  - The ₹1 tax check above compares Shopify's tax with lib-gst's, worked out at this place of supply.
+
 A held order shows on the held-orders list under `online_orders:review`, which releases it (it then takes the normal
 path) or rejects it with a reason. RC-212 still applies: the lead-sources "ignore" never reaches an order.
 
@@ -122,15 +141,25 @@ path) or rejects it with a reason. RC-212 still applies: the lead-sources "ignor
     "not sent" (RC-184).
   - A person then picks "Send again" (accepting a possible duplicate) or "Mark as sent".
   - A clear refusal (4xx with the provider's error) is `failed`, with the provider's code.
+  - **A row left in `sending`** (the worker died between steps 1 and 3) is moved to `unknown` by the stuck watch
+    every 15 minutes, once its claim is more than 10 minutes old. 10 minutes is well past the client's timeout. It
+    is never marked "not sent", so a person sees it and decides (RC-184).
 - **Statuses only move forward.** An outbound message goes `queued → sending → sent → delivered → read`, or to
   `failed` or `unknown`. A status webhook (WhatsApp `statuses`, matched by the message id the send returned) never
   moves one back.
 - **The debounced stock push (RC-183).** The jobs engine has no debounce. Instead:
-  - every stock movement of an item that has a `channel_items` row upserts `channel_stock_dirty (item_id)` in its own
-    transaction;
+  - every stock movement of an item that has a `channel_items` row upserts
+    `channel_stock_dirty (item_id, location_id)`, with `marked_at`, **inside the movement's own save**;
+    - it does this after the stock positions and units (ADR-006 §1 steps 4 and 5) and before the series (step 6);
+    - it takes the rows in `(item_id, location_id)` order, as step 4 does;
+    - so a committed movement is always marked, and a rolled-back one leaves no mark;
+    - keyed by item and place, it never makes two places' movements of one item wait for each other, beyond what
+      step 4 already locks;
   - a scheduled job, every minute and `oneAtATime`, takes the dirty rows, works out the available quantity, and sets it
     at the Shopify location;
-  - it clears each row only if it hasn't been marked again since it was read.
+  - it groups the rows by item, and deletes each one only if its `marked_at` hasn't changed since it was read. It
+    deletes in `(item_id, location_id)` order too, so a delete can't deadlock with a movement that marks two places
+    of one item.
 
   "Available" means on hand less held, summed over the places in the setting `stock.shopify_places`. Sarthak's
   answer (5 Dec) is the warehouse only, so an admin sets it to the warehouse place when the store is connected. With
@@ -141,8 +170,16 @@ path) or rejects it with a reason. RC-212 still applies: the lead-sources "ignor
 - **Secrets live only in `integration_secrets`**, named `<owning module>.<provider>_<what>`, as the existing ones are
   (`crm.meta_app_secret`). M7 adds `sales.shopify_webhook_secret`, `sales.shopify_admin_token`,
   `crm.whatsapp_access_token` and `crm.meta_page_token`.
-- **They're read per request** (`storedSecret`) and never logged. A token travels only in `Authorization`, never in a
-  URL (RC-213, L8).
+- **They're read per request** (`storedSecret`) and never logged. A token travels only in a request header, never in
+  a URL (RC-213, L8).
+  - The header is `Authorization`, except for a provider that names its own. Shopify's Admin API takes
+    `X-Shopify-Access-Token`.
+  - For that, the outbound client's `credential` gains an optional `header`, sending the token alone, with no scheme.
+  - The named header gets the same guards as `Authorization`:
+    - a caller can't set it (it joins the client's own headers);
+    - it's dropped on a redirect to another origin;
+    - it never appears in logs, audit rows or errors, since logs carry only the origin and path;
+    - the URL check for the token still runs.
 - **A secret is set only with `tools/set-secret.ts`, by the owner login.** The app login keeps read-only access. No
   screen ever takes a secret, so the status screen shows only whether one is set.
 - **Things that aren't secret are settings** (ADR-001 §8c):

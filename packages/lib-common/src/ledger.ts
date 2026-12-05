@@ -44,6 +44,7 @@ export const SYSTEM_ACCOUNTS: readonly SystemAccount[] = [
   acc('bank', 'Bank', 'asset'),
   // Under Bank: the card machine's money until a journal moves it to the bank (RAD-115, Sarthak's card answer).
   acc('card_settlements', 'Card settlements', 'asset'),
+  acc('shopify_settlements', 'Shopify settlements', 'asset'),
   acc('debtors', 'Debtors', 'asset', 'party'),
   acc('stock', 'Stock in Hand', 'asset', 'stock'),
   acc('gdni', 'Goods Delivered Not Invoiced', 'asset', 'gdni'),

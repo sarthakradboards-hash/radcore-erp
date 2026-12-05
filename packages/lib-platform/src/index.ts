@@ -37,6 +37,10 @@ export type { PushDeps } from './push-job.ts';
 export { PUSH_ORIGINS, PUSH_SECRET } from './push.ts';
 export { addPushSubscription, deletePushSubscription, pushKey, pushKeyBefore } from './push-subscriptions.ts';
 export { optedOutAt, recordOptOut, refuseIfOptedOut } from './message-optouts.ts';
+export {
+  addMessageTemplate, applyMessageStatus, changeMessageTemplate, claimMessage, finishMessage, setTemplateApprovals, markSent, messagesOf, messagesStuckWatch, messageTemplatesOf, queueMessage, resendMessage,
+  sendTest, syncTemplates, watchStuckMessages, WHATSAPP_SEND, WHATSAPP_TEMPLATES_SYNC, whatsappDailyLimit, type NewMessage, type SendResult, type ToSend,
+} from './messages.ts';
 export { defineRoute, type BeforeDeps, type Route } from './route.ts';
 // Printouts (RAD-120): a document's template lays out blocks, and the print pool renders them off the event loop.
 export { PAPERS, PRINT_LIMITS, type PrintBlock, type PrintDef } from './print/blocks.ts';
@@ -53,11 +57,12 @@ export {
   createOutbound, isGlobalUnicast, OutboundRefused, type Outbound, type OutboundInit, type OutboundOptions, type OutboundResponse,
   type Transport,
 } from './http/outbound.ts';
+export { recordingTransport, type FakeAnswer, type Sent } from './http/fake-outside.ts';
 export { createLog, type Fields, type Log, type LogOptions } from './log/logger.ts';
 export { describeError, type ErrorDescription } from './log/safe-error.ts';
 export { routeOf, scrubText } from './log/scrub.ts';
 export { createSecrets, expiringBefore, SecretPlaceMismatch, type SecretPlace, type Secrets } from './secrets.ts';
-export { declaredSeriesKeys, defineSeries, holdSeries, nextNumber, seriesOrder, type Series } from './numbering.ts';
+export { declaredSeriesKeys, defineSeries, holdSeries, holdTurn, nextNumber, seriesOrder, type Series } from './numbering.ts';
 export { changeSeriesNext, changeSeriesPrefix, changeSetting, createSettingsScreens, listSeriesOf, listSettingsOf } from './settings-admin.ts';
 export { declaredSettingKeys, defineSetting, type SettingDef, type SettingInput } from './define-setting.ts';
 export { settingRow, Settings, type SettingRow } from './settings.ts';
@@ -73,9 +78,10 @@ export { cleanOutbox, outboxCleanup } from './outbox.ts';
 export { listAuditedTablesList, listAuditTrailPage } from './audit-trail.ts';
 export { listSecurityEventsPage, recordSecurityEvent, type EventSubject, type SecurityEvent } from './security-events.ts';
 export { secretsExpiryWatch, watchSecretExpiry } from './secrets-watch.ts';
+export { listDeliveries, listSources, recordCheck, retryDelivery, TEST_NOTE } from './integrations.ts';
 export { STUCK_AFTER_MS, watchStuckDeliveries, webhookStuckWatch } from './webhooks-watch.ts';
 export {
-  defineWebhook, defineWebhookJob, takeDelivery, webhookDelivery, webhookDeliveryById, type Webhook, type WebhookCheck, type WebhookDelivery,
+  defineWebhook, defineWebhookJob, takeDelivery, webhookDelivery, webhookDeliveryById, type DeliveryOutcome, type Webhook, type WebhookCheck, type WebhookDelivery,
   type WebhookHandshake, type WebhookPrecheck, type WebhookVerifier,
 } from './webhooks.ts';
 export { storedSecret, storeSecret, type ReadOnce } from './stored-secrets.ts';
@@ -88,5 +94,6 @@ export { defineExport, defineExportJob, exportOf, startMastersExport, workbookOf
 import type { SettingDef } from './define-setting.ts';
 import type { Series } from './numbering.ts';
 import { linkMaxDays as linkDays } from './links.ts';
-export const settings: readonly SettingDef<unknown>[] = [linkDays];
+import { whatsappDailyLimit as whatsappLimit } from './messages.ts';
+export const settings: readonly SettingDef<unknown>[] = [linkDays, whatsappLimit];
 export const series: readonly Series[] = [];

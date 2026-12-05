@@ -80,6 +80,13 @@ a conditional update on its status, so two moves can't both win.
 - **A job's history** is `job_events`: append-only (ADR-005 §7), one row per move or event (status from and to,
   reason, who, when, and the technician on a reassignment). The clock (§8), the register and the tracking page read
   it. A self-intake form discarded before it's received is deleted, since it's a draft holding personal data.
+- **A diagnosis tick names its check by text, not position** (RAD-183): `job_checks` is keyed `(job_id,
+  product_type_id, text)`. W11's `setChecklist` rewrites positions, so a tick keyed by position would move to another
+  check when the list is edited. Keyed by text, reordering moves nothing, and a renamed check starts unticked. The job
+  shows the type's checks now, each with its tick, then any ticked check since taken off the list, read-only, so a
+  diagnosis never loses what was checked. A check's text is unique within its type, ignoring case and outer spaces
+  (`ux_checklist_items_text` on `(product_type_id, lower(btrim(text)))`), and `setChecklist` refuses a list naming
+  one twice, compared the same way (`checklist_duplicate`, 400).
 
 ### 3. The Service No
 
@@ -206,8 +213,9 @@ a conditional update on its status, so two moves can't both win.
     judged as any line's is (ADR-007 §9): below the list is a discount, and no list rate is `no_list_rate`. The
     estimate shows the issues the bill would raise (the quick bill's preview), so the service head sees them before
     sending;
-  - **GSTR-1:** a service item's unit is `NA`, GSTN's UQC for services, which W5 seeds in `units_of_measure`, so
-    Table 12 never meets `uqc_missing` (ADR-010 §3).
+  - **GSTR-1:** a service item's unit is `OTH` (GSTN's "Others"), which W5 seeds in `units_of_measure` as
+    `('OTH', 'Others', 2)`, so Table 12 never meets `uqc_missing` (ADR-010 §3). Not `NA`: it breaks the units'
+    three-letter rule and isn't on lib-gst's UQC list, so the file check would refuse it (`uqc_unknown`).
 - **Warranty lines** (§4) reach the quick bill marked `warranty`, at rate 0. The discount, below-cost and no-list-rate
   checks skip them, since `jobs:warranty` decided them; the credit check doesn't. Only lib-service sets the mark; no
   route takes it. A job wholly under warranty bills ₹0 and takes no payment.
@@ -240,7 +248,9 @@ a conditional update on its status, so two moves can't both win.
   customer's number with the message typed in. The person presses send. The job's history records what was sent, never
   the token. Automatic sending is M7's (M7-07).
 - **The counter form** (W2) is a public page behind Turnstile and the door limits of the enquiry form (RAD-107). An
-  `at_counter` form not received within `service.counter_form_hours` (24) is deleted by a job.
+  `at_counter` form not received within `service.counter_form_hours` is deleted by a job. That admin setting runs from
+  1 to 24 (default 24) and can't be raised past 24, since `incoming/`'s one-day rule would then delete a form's staged
+  photos and signature before "Receive device".
   - **It ends with a form reference, not a Service No:** a short code, unique among open forms, which the customer
     shows at the counter. The Service No and the tracking link come on the receipt at "Receive device" (§3).
   - **Its photos and signature** are uploaded through a link principal (ADR-001 §6a): submitting the form returns a
@@ -251,11 +261,14 @@ a conditional update on its status, so two moves can't both win.
     naming the file). So two uploads can't both take the last place, an upload never confirmed isn't left with no
     owner, and deleting a form deletes its rows and the stored objects with them.
   - **Where a form's files are kept until it's received,** since the app may delete only under `incoming/` (ADR-004):
-    the file check copies a form's upload to `incoming/form/<kind>/<uuid>` (still a key no POST policy names) rather
-    than to `<kind>/<uuid>`. The counter check views that checked copy. "Receive device" copies it to `<kind>/<uuid>`,
-    the record, and deletes the staged one. Discarding a form, or its expiry, deletes both the upload and the staged
+    the file check copies a form's upload to `incoming/form/<kind>/<uuid>` rather than to `<kind>/<uuid>`. No POST
+    policy can reach that key: every policy names its one exact key and none uses `starts-with` (W2 tests this over the
+    presign helper). The counter check views that checked copy. "Receive device" copies it to `<kind>/<id>`, `<id>`
+    being the file's row made at presign, and deletes the staged one. So a receive retried after a failed save writes
+    the same object again; a failed receive whose form is then discarded leaves that one copy unreferenced, which is
+    accepted (rare, and found by its row id). Discarding a form, or its expiry, deletes both the upload and the staged
     copy, so no role change is needed. `incoming/`'s one-day lifecycle rule is the backstop: a staged copy is made
-    after its form, so it never expires before the form's own 24 hours are up.
+    after its form, so with the setting capped at 24 it never expires before the form does.
   - **The token only uploads:** it can't download a file or read the job, and the form's page shows only its
     reference.
   - **The form's own contact details** (name, phone, email, city, PIN) sit in a form-only table,
@@ -308,7 +321,7 @@ lib-service's tables split by family, so no two slices write one file; each is n
 | W2 | RAD-181 | the counter form door and `at_counter`; "Receive device"; the poster with its QR; `service.counter_form_hours` and its job |
 | W3 | RAD-182 | `tables-staff.ts`: `technicians` (the user's principal id and `active`; lib-service's), `technician_skills`, `assignment_turns`; round-robin by product type, over technicians who are active there, whose sign-in is active and whose role holds `jobs:work`; reassignment; the new-job alarm through lib-platform's notifications; phone push as Web Push, carrying only the Service No |
 | W4 | RAD-183 | `tables-work.ts`: `job_checks`, `job_parts` (picked); the checklist and diagnosis; can't be fixed |
-| W5 | RAD-184 | `tables-estimates.ts`; `items.stocked`, the `NA` unit and the service-charge item; the estimate printout; the job's link with the estimate and its answer; `service.track_link_days`; click-to-send |
+| W5 | RAD-184 | `tables-estimates.ts`; `items.stocked`, the `OTH` unit and the service-charge item; the estimate printout; the job's link with the estimate and its answer; `service.track_link_days`; click-to-send |
 | W6 | RAD-185 | `part_waits` (in `tables-work.ts`); `transferForJob`; fitting; the bay closed to other stock documents (`use_job`); "blocked on parts"; `service.bay`, `service.parts_place` |
 | W7 | RAD-186 | §8: its two settings, the time-left bar, the Overdue tile |
 | W8 | RAD-187 | the hand-back through the quick bill; `stocked = false` deliveries; the `warranty` line mark; `source = 'job'`, `fitted_parts` and deliveries from the bay only for a job; Bill again; unrepaired, back to repair, reopen, cancel |

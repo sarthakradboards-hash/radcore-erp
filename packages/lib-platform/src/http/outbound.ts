@@ -13,8 +13,9 @@ export type OutboundOptions = {
   name: string;
   /** The exact origins this client may reach, such as `https://graph.facebook.com`. */
   allowedOrigins: readonly string[];
-  /** Sent as `Authorization: <scheme> <token>`. A URL holding the token is refused. */
-  credential?: { scheme: string; token: string } | null;
+  /** Sent as `Authorization: <scheme> <token>`, or, with `header`, as that header holding the token alone (Shopify's
+   * `X-Shopify-Access-Token`, ADR-013 §7). A URL holding the token is refused. */
+  credential?: { scheme: string; token: string; header?: string } | null;
   /** Query parameters a provider's own links carry a credential in (Meta's `access_token`): removed before sending. */
   credentialParams?: readonly string[];
   /** false when the URL itself is a secret (an alert webhook, a heartbeat address): logs show the origin alone. */
@@ -170,6 +171,7 @@ export function createOutbound(options: OutboundOptions, { log, transport = node
     allowed.add(origin);
   }
   if (allowed.size === 0) throw new Error(`${name}: allowedOrigins is empty`);
+  const own = new Set([...OWN_HEADERS, ...(credential?.header === undefined ? [] : [credential.header.toLowerCase()])]);
   if (credential !== null && credential.token.length < MIN_TOKEN_LENGTH) {
     throw new Error(`${name}: the credential token is too short to check URLs for (${MIN_TOKEN_LENGTH} or more)`);
   }
@@ -205,8 +207,8 @@ export function createOutbound(options: OutboundOptions, { log, transport = node
 
   return {
     async request(input, init = {}) {
-      if (Object.keys(init.headers ?? {}).some((h) => OWN_HEADERS.has(h.toLowerCase()))) {
-        refuse('the client sets Authorization and Host itself');
+      if (Object.keys(init.headers ?? {}).some((h) => own.has(h.toLowerCase()))) {
+        refuse('the client sets its credential header and Host itself');
       }
       const signal = AbortSignal.timeout(timeoutMs);
       let url = checked(input);
@@ -216,7 +218,8 @@ export function createOutbound(options: OutboundOptions, { log, transport = node
       for (let hop = 0; ; hop += 1) {
         const to = await addressOf(url, signal);
         const headers = { ...init.headers,
-          ...(withCredential && credential ? { authorization: `${credential.scheme} ${credential.token}` } : {}) };
+          ...(withCredential && credential ? credential.header === undefined ? { authorization: `${credential.scheme} ${credential.token}` }
+            : { [credential.header.toLowerCase()]: credential.token } : {}) };
         let res: Awaited<ReturnType<Transport['send']>>;
         try {
           res = await within(transport.send(url, to, { method, headers, body, signal, maxBytes }), signal);

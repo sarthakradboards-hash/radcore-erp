@@ -133,10 +133,21 @@ describe.skipIf(!url || !superUrl)('the counter form', { timeout: 60_000 }, () =
     const holder = await as(publicDoor, async (ctx) => (await linkPrincipal(ctx, token, COUNTER_FORM_LINK)) as Principal);
     const asLink = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, holder, randomUUID(), fn, store);
     const photo = await asLink((ctx) => addFormFile(ctx, { filename: 'a.jpg', contentType: 'image/jpeg' }, 'photo'));
-    await asLink((ctx) => addFormFile(ctx, { filename: 's.png', contentType: 'image/png' }, 'signature'));
+    const sign = await asLink((ctx) => addFormFile(ctx, { filename: 's.png', contentType: 'image/png' }, 'signature'));
     const body = { id, partyId: null, customer: { phone: f.phone, name: f.name, email: null, pincode: '411001', city: 'Pune' }, itemId, modelText: null,
       productTypeId: null, serialNo: f.serialNo, colour: null, issue: f.issue, note: null, itemsLeft: [], warranty: 'non_warranty' as const,
       warrantyReason: null, photoIds: [], customerSignatureId: null, receiverSignatureId: await file('job_signature') };
+    // Still pending (never confirmed or checked): the receive is refused and nothing is rekeyed.
+    expect(await code(as(head, (ctx) => receiveForm(ctx, body)))).toBe('not_ready');
+    expect(await one('select store_key from radcore.files where id = $1', [photo.id])).not.toMatchObject({ store_key: `job_photo/${photo.id}` });
+    // A second customer signature beside the drawn one is refused on its field.
+    expect(await code(as(head, (ctx) => receiveForm(ctx, { ...body, customerSignatureId: randomUUID() })))).toBe('invalid_input');
+    const setStatus = (status: string, ids: string[]) => su.query(`with p as (select set_config('app.principal', 'system:test', true))
+      update radcore.files set status = $1, size = case when $1 = 'ready' then 2048 else size end from p where id = any($2::uuid[])`, [status, ids]);
+    await setStatus('ready', [photo.id]);
+    await setStatus('refused', [sign.id]);
+    expect(await code(as(head, (ctx) => receiveForm(ctx, body)))).toBe('upload_refused');
+    await setStatus('ready', [photo.id, sign.id]);
     await as(head, (ctx) => receiveForm(ctx, body));
     expect(await one('select store_key from radcore.files where id = $1', [photo.id])).toMatchObject({ store_key: `job_photo/${photo.id}` });
     expect((await su.query('select signer from radcore.job_signatures where job_id = $1 order by signer', [id])).rows.map((r: { signer: string }) => r.signer))

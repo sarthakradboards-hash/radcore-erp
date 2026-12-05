@@ -1,5 +1,7 @@
 // Browser journeys (RAD-15, ADR-003 §2): Playwright starts the API, the worker and a production build of the web app
 // from this checkout, on fixed ports, against the e2e database. Run with `npm run e2e`; see e2e/README.md.
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 // Fixed ports. The override is for running beside another checkout's suite on one machine; CI uses the defaults.
@@ -19,8 +21,9 @@ const DATABASE_URL = process.env['E2E_DATABASE_URL'] ?? 'postgres://radcore_app@
 // .env first (`npm run dev:env`), and both load it; these win over it. APP_ENV ci: the e2e database uses trust auth,
 // so its URL has no password, which only CI may use.
 // PUBLIC_ORIGIN is the e2e web app's, not dev's, so the origin check (M1-21) accepts e2e's writes.
+// RADCORE_FAKE_OUTSIDE: Cloudflare and Meta are answered by the fakes, never the network (ADR-013 §9).
 const serverEnv = { DATABASE_URL, API_PORT: String(API_PORT), APP_ENV: 'ci', PUBLIC_ORIGIN: `http://127.0.0.1:${WEB_PORT}`,
-  S3_ENDPOINT: FILES_ORIGIN };
+  S3_ENDPOINT: FILES_ORIGIN, RADCORE_FAKE_OUTSIDE: '1' };
 
 export default defineConfig({
   testDir: '.',
@@ -68,7 +71,8 @@ export default defineConfig({
       // It runs pg-boss, so the e2e database needs the migrations first (CI's db:migrate step; e2e/README.md).
       command: 'node --env-file=.env apps/worker/src/main.ts',
       cwd: '..',
-      env: serverEnv,
+      // The outside world is faked (ADR-013 §9): the worker's calls to Shopify are written to a file the spec reads.
+      env: { ...serverEnv, RADCORE_FAKE_OUTSIDE: '1', RADCORE_FAKE_OUTSIDE_LOG: join(tmpdir(), `radcore-fake-outside-${String(API_PORT)}.log`) },
       // No url to poll, so wait for the line startProcess logs only after the queue starts; a failed start fails the run.
       wait: { stdout: /worker: started/ },
     },

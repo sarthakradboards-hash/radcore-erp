@@ -1,0 +1,70 @@
+// Estimates (ADR-011 §2, §6, §7; W5 RAD-184), re-exported by contract.ts: a job in `quote` is priced under estimates:write,
+// sent (`approval`, the lines frozen with a hash), revised, answered, or found not worth repairing. Prices are only here
+// (estimates:read), never in the job card's or a technician's contracts. Like every contract file it imports only zod and
+// lib-common (D5).
+import { idString, momentString, moneyString, reason, sessionContract, unitPriceString } from '@radcore/lib-common';
+import { z } from 'zod';
+
+const line = z.object({
+  kind: z.enum(['part', 'service']),
+  /** A part's item (kind `part`). */
+  itemId: idString().nullable(),
+  /** A service line's words (kind `service`). */
+  description: z.string().trim().min(1).max(100).nullable(),
+  count: z.number().int().min(1).max(99),
+  rate: unitPriceString(),
+  /** Under warranty, a line costs 0 (ADR-011 §4). Set by the service from the job, never taken from a request. */
+  warranty: z.boolean(),
+});
+
+/**
+ * GET /jobs/:id/estimate (estimates:read): the job's latest estimate version with its lines and total, or, when none is
+ * made, the parts picked at diagnosis at their list rate for the job's customer, to start from (`version` null).
+ */
+export const getEstimate = sessionContract('GET', '/jobs/:id/estimate', 'estimates:read', {
+  input: z.object({ id: idString() }),
+  output: z.object({
+    /** The job is under warranty: every line costs nothing. */
+    warranty: z.boolean(),
+    version: z.number().int().nullable(),
+    status: z.enum(['draft', 'sent', 'approved', 'declined']).nullable(),
+    lines: z.array(line.extend({ sku: z.string(), name: z.string(), amount: moneyString() })),
+    total: moneyString(),
+    answer: z.object({ at: momentString(), how: z.enum(['phone', 'in_person', 'link']), reason: z.string().nullable() }).nullable(),
+  }),
+});
+
+/** PUT /jobs/:id/estimate (estimates:write; job in `quote`): the draft's lines rewritten whole, a new version if none is open. A warranty job's lines are all marked warranty at rate 0; no request sets the mark. */
+export const putEstimate = sessionContract('PUT', '/jobs/:id/estimate', 'estimates:write', {
+  input: z.object({ id: idString(), lines: z.array(line.omit({ warranty: true })).max(50) }),
+  output: z.object({}),
+  errors: ['wrong_status', 'not_a_part'],
+});
+
+/** POST /jobs/:id/estimate/send (estimates:write): the draft frozen with a hash of what the customer is shown, the job `quote` → `approval`. */
+export const sendEstimate = sessionContract('POST', '/jobs/:id/estimate/send', 'estimates:write', {
+  input: z.object({ id: idString() }), output: z.object({}),
+  errors: ['wrong_status', 'empty_estimate'],
+});
+
+/** POST /jobs/:id/estimate/revise (estimates:write): before an answer, the sent version is set aside and a draft of the next version made from it; `approval` → `quote`. */
+export const reviseEstimate = sessionContract('POST', '/jobs/:id/estimate/revise', 'estimates:write', {
+  input: z.object({ id: idString() }), output: z.object({}),
+  errors: ['wrong_status'],
+});
+
+/** POST /jobs/:id/estimate/answer (estimates:write): the customer's answer to that version, recorded for them. Approved: `approval` → `repair`. Declined, with a reason: → `ready`, not repaired. */
+export const answerEstimate = sessionContract('POST', '/jobs/:id/estimate/answer', 'estimates:write', {
+  input: z.object({
+    id: idString(), version: z.number().int().min(1), how: z.enum(['phone', 'in_person']),
+    answer: z.discriminatedUnion('result', [z.object({ result: z.literal('approved') }), z.object({ result: z.literal('declined'), reason: reason() })]),
+  }),
+  output: z.object({}),
+  errors: ['wrong_status', 'version_changed'],
+});
+
+/** POST /jobs/:id/not-worth-repairing (estimates:write; job in `quote`): the job goes to `ready`, not repaired, with the reason; nothing to pay. */
+export const markNotWorthRepairing = sessionContract('POST', '/jobs/:id/not-worth-repairing', 'estimates:write', {
+  input: z.object({ id: idString(), reason: reason() }), output: z.object({}),
+  errors: ['wrong_status'],
+});

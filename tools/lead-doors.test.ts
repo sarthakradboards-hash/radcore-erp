@@ -141,15 +141,18 @@ describe.skipIf(!url || !superUrl)('lead doors', { timeout: 30_000 }, () => {
     expect(answers).toEqual(['secret=start-secret&response=the-token', 'secret=start-secret&response=the-token']);
   });
 
-  it('makes a Google lead an unowned lead', async () => {
-    const payload = fixture('google-lead.json');
-    await as(DOOR, async (ctx) => googleLead(ctx, await stored('POST /hooks/google-leads', payload)));
+  it('makes a Google lead an unowned lead, and records its “send test data” as a test, never a lead (RAD-200)', async () => {
+    // basic.json is Google's own test payload (is_test: true); real.json is the same lead sent for real.
+    expect(await as(DOOR, async (ctx) => googleLead(ctx, await stored('POST /hooks/google-leads', fixture('google/lead.basic.json')))))
+      .toEqual({ outcome: 'done', note: 'Test lead' });
+    expect(await leadOf('+919876543210')).toEqual([]);
+    await as(DOOR, async (ctx) => googleLead(ctx, await stored('POST /hooks/google-leads', fixture('google/lead.real.json'))));
     expect(await leadOf('+919876543210')).toEqual([{ owner: null, name: 'Kiran Rao', email: 'kiran@example.test', source: 'google',
       message: null }]);
   });
 
   it('makes each WhatsApp message an enquiry, its text kept as written (RC-173)', async () => {
-    await as(DOOR, async (ctx) => whatsappMessage(ctx, await stored('POST /hooks/whatsapp', fixture('whatsapp-messages.json'))));
+    await as(DOOR, async (ctx) => whatsappMessage(ctx, await stored('POST /hooks/whatsapp', fixture('whatsapp/messages.basic.json'))));
     expect([await leadOf('+919700011122'), await leadOf('+919700033344')]).toEqual([
       [{ owner: null, name: 'Ravi Kumar', email: null, source: 'whatsapp', message: 'Is the blue scooter in stock? <b>Call me</b>' }],
       [{ owner: null, name: 'Meera', email: null, source: 'whatsapp', message: null }],
@@ -189,20 +192,13 @@ describe.skipIf(!url || !superUrl)('lead doors', { timeout: 30_000 }, () => {
     expect((await as(DOOR, (ctx) => leadById(ctx, { id: lead?.id ?? '' }))).optedOutAt).toBe('2026-01-03T10:43:20.000Z');
   });
 
-  it('keeps a Meta lead waiting, once, until there’s a fetch; with one, captures it', async () => {
-    const payload = fixture('meta-leadgen-notification.json');
+  it('keeps a Meta lead waiting, once, however often Meta repeats it (its fetch is tools/meta-leads.test.ts)', async () => {
+    const payload = fixture('meta/leadgen.notice.json');
     const first = await stored('POST /hooks/meta-leads', payload);
-    await as(DOOR, (ctx) => metaLead(null)(ctx, first));
-    await as(DOOR, async (ctx) => metaLead(null)(ctx, await stored('POST /hooks/meta-leads', payload)));
-    expect(await sql('select leadgen_id, form_id, page_id, delivery_id, fetched_at from radcore.meta_lead_waits', []))
+    await as(DOOR, (ctx) => metaLead(ctx, first));
+    await as(DOOR, async (ctx) => metaLead(ctx, await stored('POST /hooks/meta-leads', payload)));
+    expect(await sql('select leadgen_id, form_id, page_id, delivery_id, fetched_at from radcore.meta_lead_waits where leadgen_id = $1', ['444444444444']))
       .toEqual([{ leadgen_id: '444444444444', form_id: '444444444444', page_id: '444444444444', delivery_id: first.id, fetched_at: null }]);
-    const fetched: string[] = [];
-    await as(DOOR, (ctx) => metaLead(async (id) => {
-      fetched.push(id);
-      return fixture('meta-lead.json');
-    })(ctx, first));
-    expect([fetched, await leadOf('+919812345678')]).toEqual([['444444444444'],
-      [{ owner: null, name: 'Asha Menon', email: 'asha@example.test', source: 'meta', message: null }]]);
   });
 
   describe('the webhook lane', () => {
@@ -210,20 +206,20 @@ describe.skipIf(!url || !superUrl)('lead doors', { timeout: 30_000 }, () => {
       { method: 'POST', body, headers: { 'content-type': 'application/json', ...headers } });
 
     it('takes a Google lead with the stored key and refuses another key, a campaign token, or none', async () => {
-      const lead = (key: string) => JSON.stringify({ ...JSON.parse(fixture('google-lead.json')) as object, lead_id: randomUUID(), google_key: key });
+      const lead = (key: string) => JSON.stringify({ ...JSON.parse(fixture('google/lead.basic.json')) as object, lead_id: randomUUID(), google_key: key });
       expect((await post('/hooks/google-leads', lead(GOOGLE_KEY))).status).toBe(200);
       for (const key of ['wrong-key', 'campaign-token-abc', '']) expect((await post('/hooks/google-leads', lead(key))).status).toBe(401);
     });
 
     it('checks Meta’s signature under the stored app secret', async () => {
-      const body = fixture('meta-leadgen-notification.json');
+      const body = fixture('meta/leadgen.notice.json');
       const sig = (secret: string) => `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
       expect((await post('/hooks/meta-leads', body, { 'x-hub-signature-256': sig(META_SECRET) })).status).toBe(200);
       expect((await post('/hooks/meta-leads', body, { 'x-hub-signature-256': sig('another-secret') })).status).toBe(401);
     });
 
     it('refuses what couldn’t pass before reading any secret, and alerts when a secret isn’t stored', async () => {
-      const payload = fixture('whatsapp-messages.json');
+      const payload = fixture('whatsapp/messages.basic.json');
       // No signature of the right shape: refused before the secret is read, so nothing alerts.
       expect((await post('/hooks/whatsapp', payload, { 'x-hub-signature-256': 'sha256=00' })).status).toBe(401);
       expect(alert.mock.calls.filter(([, key]) => key === 'webhook secret crm.whatsapp_app_secret')).toEqual([]);
