@@ -7,11 +7,10 @@ import { listDeliveries } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useShowFromUrl } from '../../show-from-url.ts';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 import { numberText } from '../shared.tsx';
 import { STATUSES, type DeliveryRow } from './shared.tsx';
 
@@ -25,21 +24,12 @@ const columns: Column<DeliveryRow>[] = [
 ];
 
 export default function DeliveriesPage() {
-  const mayWrite = useMe().permissions.includes('deliveries:write');
   const [show, setShow] = useState<Show>(useShowFromUrl(STATUSES));
   const list = useApiList(listDeliveries, { filter: show === 'all' ? {} : { status: show } });
   return (
-    <>
-      <h1>{t('sales.deliveries.title')}</h1>
-      <p>{t('sales.deliveries.intro')}</p>
-      <div className="admin-toolbar">
-        <ChoiceButtons<Show> label={t('sales.status')} value={show} onChange={setShow} options={[
-          { value: 'all', label: t('sales.all') },
-          ...STATUSES.map((s) => ({ value: s, label: t(`sales.delivery.status.${s}`) })),
-        ]} />
-        {mayWrite ? <Link className="kit-button kit-button-primary" href="/sales/deliveries/new">{t('sales.deliveries.new')}</Link> : null}
-      </div>
-      <DataTable caption={t('sales.deliveries.title')} columns={columns} rowKey={(d) => d.id} list={list} empty={t('sales.deliveries.empty')} />
-    </>
+    <DocList title={t('sales.deliveries.title')} intro={t('sales.deliveries.intro')} label={t('sales.status')}
+      show={show} onShow={setShow} all={t('sales.all')} statuses={STATUSES} name={(s) => t(`sales.delivery.status.${s}`)}
+      add={{ may: 'deliveries:write', href: '/sales/deliveries/new', label: t('sales.deliveries.new') }}
+      list={list} columns={columns} empty={t('sales.deliveries.empty')} />
   );
 }

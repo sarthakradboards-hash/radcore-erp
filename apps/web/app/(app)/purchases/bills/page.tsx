@@ -7,11 +7,10 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
 import { useShowFromUrl } from '../../show-from-url.ts';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 import { billStatusName, billNumberText } from './bill-shared.tsx';
 
 type Row = z.output<typeof listPurchaseBills.output>['items'][number];
@@ -26,20 +25,12 @@ const columns: Column<Row>[] = [
 ];
 
 export default function PurchaseBillsPage() {
-  const mayWrite = useMe().permissions.includes('bills:write');
   const [show, setShow] = useState<Show>(useShowFromUrl(PURCHASE_BILL_STATUSES));
   const list = useApiList(listPurchaseBills, { filter: show === 'all' ? {} : { status: show } });
   return (
-    <>
-      <h1>{t('purchases.bills.title')}</h1>
-      <p>{t('purchases.bills.intro')}</p>
-      <div className="admin-toolbar">
-        <ChoiceButtons<Show> label={t('purchases.col.status')} value={show} onChange={setShow} options={[
-          { value: 'all', label: t('purchases.bill.all') }, ...(['draft', 'posted', 'cancelled'] as const).map((s) => ({ value: s, label: billStatusName(s) })),
-        ]} />
-        {mayWrite ? <Link className="kit-button kit-button-primary" href="/purchases/bills/new">{t('purchases.bill.new')}</Link> : null}
-      </div>
-      <DataTable caption={t('purchases.bills.title')} columns={columns} rowKey={(r) => r.id} list={list} empty={t('purchases.bills.empty')} />
-    </>
+    <DocList title={t('purchases.bills.title')} intro={t('purchases.bills.intro')} label={t('purchases.col.status')}
+      show={show} onShow={setShow} all={t('purchases.bill.all')} statuses={['draft', 'posted', 'cancelled'] as const} name={billStatusName}
+      add={{ may: 'bills:write', href: '/purchases/bills/new', label: t('purchases.bill.new') }}
+      list={list} columns={columns} empty={t('purchases.bills.empty')} />
   );
 }

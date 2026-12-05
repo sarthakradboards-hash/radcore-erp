@@ -5,11 +5,10 @@ import { listStockTransfers } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 import { numberText, statusName, type DocStatus } from '../shared.tsx';
 
 type Row = z.output<typeof listStockTransfers.output>['items'][number];
@@ -23,20 +22,12 @@ const columns: Column<Row>[] = [
 ];
 
 export default function StockTransfersPage() {
-  const mayMove = useMe().permissions.includes('stock:move');
   const [show, setShow] = useState<Show>('all');
   const list = useApiList(listStockTransfers, { filter: show === 'all' ? {} : { status: show } });
   return (
-    <>
-      <h1>{t('stock.transfers.title')}</h1>
-      <p>{t('stock.transfers.intro')}</p>
-      <div className="admin-toolbar">
-        <ChoiceButtons<Show> label={t('stock.status')} value={show} onChange={setShow} options={[
-          { value: 'all', label: t('stock.all') }, ...(['draft', 'posted', 'cancelled'] as const).map((s) => ({ value: s, label: statusName(s) })),
-        ]} />
-        {mayMove ? <Link className="kit-button kit-button-primary" href="/stock/transfers/new">{t('stock.transfers.new')}</Link> : null}
-      </div>
-      <DataTable caption={t('stock.transfers.title')} columns={columns} rowKey={(r) => r.id} list={list} empty={t('stock.transfers.empty')} />
-    </>
+    <DocList title={t('stock.transfers.title')} intro={t('stock.transfers.intro')} label={t('stock.status')}
+      show={show} onShow={setShow} all={t('stock.all')} statuses={['draft', 'posted', 'cancelled'] as const} name={statusName}
+      add={{ may: 'stock:move', href: '/stock/transfers/new', label: t('stock.transfers.new') }}
+      list={list} columns={columns} empty={t('stock.transfers.empty')} />
   );
 }

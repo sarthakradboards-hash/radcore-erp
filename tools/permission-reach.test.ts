@@ -19,6 +19,9 @@ import { apiRoutes } from '../apps/api/src/routes.ts';
 import { workerJobs } from '../apps/worker/src/worker-jobs.ts';
 import { ROUTE_REACH } from './permission-manifest.ts';
 
+/** The push job's dependencies, which these tests never use: they list the jobs, not run them. */
+const NO_PUSH = { secrets: undefined as never, outbound: () => undefined as never, publicOrigin: 'http://127.0.0.1' };
+
 const LISTS = { api: 'apps/api/src/routes.ts', worker: 'apps/worker/src/worker-jobs.ts' };
 const ROOT = resolve('.');
 const repoPath = (f: string) => relative(ROOT, f).replaceAll('\\', '/');
@@ -231,7 +234,7 @@ describe('the manifest’s reach', () => {
     } finally {
       await auth.store.stop();
     }
-    const jobs: readonly JobDefinition[] = workerJobs({ mailer: { send: async () => undefined }, publicOrigin: cfg.publicOrigin });
+    const jobs: readonly JobDefinition[] = workerJobs({ mailer: { send: async () => undefined }, publicOrigin: cfg.publicOrigin }, NO_PUSH);
     const routeFiles = entriesOf(LISTS.api, { 'auth.routes': auth.routes.length, 'clientErrors.routes': clientErrors.routes.length,
       settingsRoutes: settingsRoutes.length, 'enquiryForm.routes': 1 });
     const jobFiles = entriesOf(LISTS.worker, {});
