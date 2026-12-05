@@ -60,7 +60,8 @@ function CustomerStep() {
   return (
     <fieldset className="kit-field">
       <legend>{t('jobs.intake.customer')}</legend>
-      <TextField name="phone" label={t('jobs.intake.phone')} hint={t('jobs.intake.phone.hint')} inputMode="numeric" autoComplete="off" maxLength={10} />
+      <TextField name="phone" label={t('jobs.intake.phone')} hint={t('jobs.intake.phone.hint')} inputMode="numeric" autoComplete="off" maxLength={10}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void look(); } }} />
       <button type="button" className="kit-button" disabled={find.isPending} onClick={() => void look()}>{t('jobs.intake.find')}</button>
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       {found === null ? null : found.length === 0 ? <p role="status">{t('jobs.intake.none')}</p> : (
@@ -69,7 +70,7 @@ function CustomerStep() {
             : `${t('jobs.intake.pastJobs', { n: String(c.jobs.length) })}: ${c.jobs.map((j) => t('jobs.intake.pastJob', { number: j.number ?? '', model: j.model,
               status: t(`jobs.status.${j.status}` as MessageKey) })).join('; ')}` })), { value: '', label: t('jobs.intake.new') }]} />
       )}
-      {partyId !== '' || found === null ? null : (
+      {partyId !== '' ? null : (
         <>
           <TextField name="name" label={t('jobs.intake.name')} autoComplete="off" />
           <TextField name="email" label={t('jobs.intake.email')} type="email" autoComplete="off" />

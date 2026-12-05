@@ -33,8 +33,18 @@ test('the desk takes a device in and finds it in the queue', async ({ page }) =>
   await page.goto('/workshop/intake');
   await expect(page.getByRole('heading', { level: 1, name: 'Take in a device' })).toBeVisible();
   await expectAccessible(page);
+  // Saving an empty form words each missing answer in its place, never the kit's "report it" fault.
+  await page.getByRole('button', { name: 'Save and number the job' }).click();
+  await expect(page.getByRole('group', { name: 'Customer’s signature' }).getByText('Both signatures are needed.')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Receiver’s signature' }).getByText('Both signatures are needed.')).toBeVisible();
+  await expect(page.getByText('Enter the customer’s name')).toBeVisible();
+  await expect(page.getByText(/Please report it/)).toHaveCount(0);
+  // A file that isn't a picture is refused on the box, with its own words.
+  await page.getByLabel('Add a photo').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a picture') });
+  await expect(page.getByText('That file isn’t a picture we take.')).toBeVisible();
+  // Enter in the phone box finds the customer; it doesn't save the form.
   await page.getByLabel('Mobile number').fill(PHONE);
-  await page.getByRole('button', { name: 'Find customer' }).click();
+  await page.getByLabel('Mobile number').press('Enter');
   await expect(page.getByText('No customer has this number yet')).toBeVisible();
   await page.getByLabel('Name', { exact: true }).fill(`Asha ${R}`);
   await page.getByLabel('PIN code').fill('411001');

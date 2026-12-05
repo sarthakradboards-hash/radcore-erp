@@ -9,6 +9,7 @@ import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiMutation } from '../../../../lib/api/query.ts';
 import { BucketRefused, postToBucket } from '../../../../lib/files/post-to-bucket.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { useFieldName } from '../../../../components/ui/form/form.tsx';
 
 type Files = Pick<typeof jobPhotoFiles, 'startUpload' | 'confirmUpload'>;
 
@@ -34,6 +35,7 @@ export function PhotoPicker() {
   const upload = useUpload(jobPhotoFiles);
   const [state, setState] = useState({ busy: false, problem: '' });
   const add = async (file: File) => {
+    if (!jobPhotoFiles.startUpload.input.shape.contentType.options.includes(file.type)) { setState({ busy: false, problem: t('jobs.err.photoType') }); return; }
     setState({ busy: true, problem: '' });
     try {
       setValue('photoIds', [...ids, await upload(file, file.name)], { shouldDirty: true });
@@ -68,8 +70,10 @@ export function PhotoPicker() {
 
 /** A signature drawn on a canvas, then accepted: uploaded as a PNG, its id held in the form as `name`. */
 export function SignaturePad({ name, label }: { name: 'customerSignatureId' | 'receiverSignatureId'; label: string }) {
-  const { control, setValue } = useFormContext<Record<typeof name, string>>();
+  useFieldName(name); // on screen, so its refusal lands in this pad
+  const { control, setValue, getFieldState, formState } = useFormContext<Record<typeof name, string>>();
   const id = useWatch({ control, name });
+  const error = getFieldState(name, formState).error?.message;
   const upload = useUpload(jobSignatureFiles);
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
@@ -122,6 +126,7 @@ export function SignaturePad({ name, label }: { name: 'customerSignatureId' | 'r
         <button type="button" className="kit-button" disabled={state.busy} onClick={accept}>{t('jobs.intake.sign.accept')}</button>
       </div>
       {id === '' ? null : <p role="status">{t('jobs.intake.sign.accepted')}</p>}
+      {error === undefined ? null : <p className="kit-field-error">{error}</p>}
       {state.busy ? <p role="status">{t('jobs.intake.uploading')}</p> : null}
       {state.problem === '' ? null : <p role="alert" className="kit-form-alert">{state.problem}</p>}
     </fieldset>

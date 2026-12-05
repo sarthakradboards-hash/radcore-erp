@@ -78,6 +78,7 @@ export const jobs = {
   'jobs.intake.print': 'Print the receipt',
   'jobs.intake.open': 'Open the job card',
   'jobs.intake.another': 'Take in another',
+  'jobs.err.photoType': 'That file isn’t a picture we take. Add a photo.',
   'jobs.err.upload': 'The file could not be uploaded. Try again.',
   'jobs.err.offline': 'The server could not be reached. Try again.',
   'jobs.err.warranty_override': 'The sale date gives a different warranty. Choose that one, or give the reason (it needs the permission to set a warranty).',
