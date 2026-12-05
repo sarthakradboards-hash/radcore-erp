@@ -13,7 +13,7 @@ import { quantitiesAt } from './on-hand.ts';
 /** The secret the Admin token is kept under (ADR-013 §7). */
 export const SHOPIFY_ADMIN_TOKEN = 'sales.shopify_admin_token';
 /** Shopify's Admin API version the push speaks; the fake answers the same paths. */
-export const SHOPIFY_API = '/admin/api/2025-01';
+const SHOPIFY_API = '/admin/api/2025-01';
 /** How the token travels: Shopify's own header, the token alone (ADR-013 §7). */
 const TOKEN_CREDENTIAL = (token: string) => ({ scheme: '', token, header: 'X-Shopify-Access-Token' });
 
@@ -22,7 +22,7 @@ type Work = { itemId: string; variantId: string; qty: string; marks: Mark[] };
 type Claimed = { location: string; work: Work[] } | null;
 
 /** The dirty items with what to push: null when the places or the location aren't set (nothing is pushed, and the marks wait). */
-export async function claimStockPushes(ctx: Ctx): Promise<Claimed> {
+async function claimStockPushes(ctx: Ctx): Promise<Claimed> {
   const places = ctx.settings.get(SHOPIFY_PLACES).split(',').filter((p) => p !== '');
   const location = ctx.settings.get(SHOPIFY_LOCATION);
   if (places.length === 0 || location === '') return null;
@@ -50,7 +50,7 @@ export async function claimStockPushes(ctx: Ctx): Promise<Claimed> {
 }
 
 /** Records one item's push: its marks go only if no movement marked them again since they were read; a failure keeps them. */
-export async function recordPush(ctx: Ctx, w: Work, outcome: { error: string } | null): Promise<void> {
+async function recordPush(ctx: Ctx, w: Work, outcome: { error: string } | null): Promise<void> {
   const tx = stockTx(ctx);
   const row = outcome === null ? { pushedQty: quantityString().parse(w.qty), error: null } : { pushedQty: null, error: outcome.error.slice(0, 300) };
   await tx.insert(channelStockPushes).values({ itemId: w.itemId, ...row }).onConflictDoUpdate({ target: channelStockPushes.itemId, set: row });
