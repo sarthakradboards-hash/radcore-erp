@@ -9,11 +9,12 @@ import { vyaparItems } from '@radcore/lib-sales';
 import { stockReportExports, vyaparOpeningBalances, vyaparOpeningStock } from '@radcore/lib-stock';
 import accounts from './jobs/accounts.ts';
 import crm from './jobs/crm.ts';
+import ops from './jobs/ops.ts';
 import platform from './jobs/platform.ts';
 import sales from './jobs/sales.ts';
 import { masters } from './masters.ts';
 
 export const workerJobs = (start: Parameters<typeof passwordResetEmailJob>[0], push: PushDeps, whatsapp: WhatsappDeps): readonly JobDefinition[] =>
-  [...platform, ...accounts, ...crm, ...sales, defineExportJob([masters, ...reportExports, ...stockReportExports, ...gstReportExports]),
+  [...platform, ...accounts, ...crm, ...ops, ...sales, defineExportJob([masters, ...reportExports, ...stockReportExports, ...gstReportExports]),
     defineImportJob([vyaparParties, vyaparItems, vyaparOpeningStock, vyaparOpeningBalances]), passwordResetEmailJob(start), inviteEmailJob(start),
     pushNotificationJob(push), whatsappSendJob(whatsapp), whatsappTemplatesSyncJob(whatsapp)];

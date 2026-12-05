@@ -51,6 +51,8 @@ test('the desk takes a device in and finds it in the queue', async ({ page }) =>
   await page.getByLabel('City').fill('Pune');
   await page.getByLabel('Model', { exact: true }).selectOption({ label: `E2E unicycle ${R}` });
   await page.getByLabel('Serial number').fill(`SN-${R}`);
+  // The warranty is worked out as the serial is given; the button asks again.
+  await expect(page.getByText(/Not one of our sales/)).toBeVisible();
   await page.getByRole('button', { name: 'Check serial' }).click();
   await expect(page.getByText(/Not one of our sales/)).toBeVisible();
   await page.getByLabel('Colour').fill('Black');

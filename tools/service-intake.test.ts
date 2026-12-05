@@ -148,13 +148,16 @@ describe.skipIf(!url || !superUrl)('taking a device in at the desk', { timeout: 
 
   it('refuses a serial of ours with no model chosen, a system or switched-off customer, and a file already on a job', async () => {
     const { itemId, input } = await setup();
+    // The sale is the buyer's: a job's customer, so the invoice's party is a real one.
+    const { id: first } = await run(async (ctx) => takeIn(ctx, await input()));
+    const buyer = (await one<{ party_id: string }>('select party_id from radcore.jobs where id = $1', [first]))?.party_id;
     // A sale of a unit: replica role skips the sales tables' own rules, which aren't under test here.
     const serialNo = `OUR-${tag()}`;
     const lineId = randomUUID();
     let invoiceId: string | undefined;
     await su.query(`set session_replication_role = replica`);
     try {
-      const invoice = await one<{ id: string }>(`insert into radcore.invoices (party_id, business_date, owner, status, created_by, updated_by, number, issuer_gstin, place_of_supply) values ($1, '2026-04-01', 'user:t', 'posted', 'system:test', 'system:test', $2, '27AAAAA0000A1Z5', '27') returning id`, [randomUUID(), `T-${tag()}`]);
+      const invoice = await one<{ id: string }>(`insert into radcore.invoices (party_id, business_date, owner, status, created_by, updated_by, number, issuer_gstin, place_of_supply) values ($1, '2026-04-01', 'user:t', 'posted', 'system:test', 'system:test', $2, '27AAAAA0000A1Z5', '27') returning id`, [buyer, `T-${tag()}`]);
       invoiceId = invoice?.id;
       await su.query(`insert into radcore.invoice_lines (invoice_id, line_no, delivery_line_id, item_id, qty, rate, created_by, updated_by) values ($1, 1, $2, $3, 1, 1, 'system:test', 'system:test')`, [invoice?.id, lineId, itemId]);
       await su.query(`insert into radcore.units (item_id, serial_no, ownership, condition, sale_line_id, created_by, updated_by) values ($1, $2, 'customer', 'new', $3, 'system:test', 'system:test')`,
@@ -166,7 +169,6 @@ describe.skipIf(!url || !superUrl)('taking a device in at the desk', { timeout: 
       expect(await run((ctx) => jobDevice(ctx, { serialNo }))).toMatchObject({ itemId, soldOn: '2026-04-01' });
       expect(await code(run(async (ctx) => takeIn(ctx, { ...await input(), itemId: null, modelText: 'Other brand', serialNo, productTypeId: (await setup(false)).typeId })))).toBe('invalid_input');
       // A customer made, then made a system one or switched off, can't be chosen.
-      const { id: first } = await run(async (ctx) => takeIn(ctx, await input()));
       const phone = ((await one<{ phone: string }>('select phone from radcore.parties where id = (select party_id from radcore.jobs where id = $1)', [first]))?.phone ?? '').slice(3);
       const [party] = (await run((ctx) => jobCustomer(ctx, { phone }))).customers;
       for (const set of ["system_key = 'test_system'", 'active = false']) {
@@ -183,7 +185,7 @@ describe.skipIf(!url || !superUrl)('taking a device in at the desk', { timeout: 
       expect(await run(async (ctx) => takeIn(ctx, { ...both, receiverSignatureId: both.customerSignatureId })).then(() => null, (e: unknown) => e))
         .toMatchObject({ code: 'invalid_input', issues: [expect.objectContaining({ path: ['receiverSignatureId'] })] });
     } finally {
-      // The sale's customer is made up: left behind it would break the read sweep, which lists every invoice.
+      // Removed, so no test sees an invoice it didn't make (the read sweep lists every invoice).
       await su.query(`set session_replication_role = replica`);
       await su.query('delete from radcore.units where sale_line_id = $1', [lineId]);
       await su.query('delete from radcore.invoice_lines where delivery_line_id = $1', [lineId]);
