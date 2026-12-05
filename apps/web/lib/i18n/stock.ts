@@ -120,6 +120,7 @@ export const stock = {
   'stock.approvals.kind.transfer': 'Transfers into a franchisee’s place',
   'stock.err.transfer_same_location': 'A transfer goes from one place to another: choose two different places.',
   'stock.err.needs_qc': 'Rejected goods go back to a sellable place only through re-inspection under QC.',
+  'stock.err.use_job': 'The service bay takes only the parts fitted to a job.',
   'stock.err.use_job_work': 'Goods go to or from a job worker on a job work challan, not a transfer.',
   'stock.approvals.title': 'Stock approvals',
   'stock.approvals.intro': 'Counts, adjustments and franchisee transfers waiting for someone other than whoever made them, oldest first. Approving one posts it.',

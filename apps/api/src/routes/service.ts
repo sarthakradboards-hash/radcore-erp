@@ -2,18 +2,24 @@
 // come before GET /jobs/:id, which would otherwise answer for them (Express takes the first match).
 import { defineRoute } from '@radcore/lib-platform';
 import {
+  blockedOnParts, cancelPartOrder, fitPart, jobSupply, orderPart, receivePart, resumeRepair,
+  homeNumbers, searchAll,
   answerEstimateNow, counterForms, approveByLink, declineByLink, discardForm, jobByLink, receiveForm, shareJobLink, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
   addProductType, backToRepair, cancel, repairDone, reopen, returnUnrepaired, cantFix, changeProductType, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
   setServiceModel, setServicePart, takeIn,
 } from '@radcore/lib-service';
 import { jobPhotoFiles, jobSignatureFiles } from '@radcore/lib-platform/contract';
 import {
+  cancelJobPartOrder, fitJobPart, getJobSupply, listBlockedOnParts, orderJobPart, receiveJobPart, resumeJobRepair,
+  getHomeNumbers, search,
   answerEstimate, approveJobLink, declineJobLink, discardCounterForm, listCounterForms, receiveCounterForm, shareJob, viewJobLink, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate,
   ackJobAlarm, cancelJob, createProductType, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair, getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis, getJobAlarm, getTechnicians, putTechnician, reassignJob, removeTechnician, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
   putServiceModel, putServicePart, takeInJob, updateProductType,
 } from '@radcore/lib-service/contract';
 
 export default [
+  defineRoute(search, searchAll),
+  defineRoute(getHomeNumbers, homeNumbers),
   defineRoute(shareJob, shareJobLink),
   defineRoute(viewJobLink, jobByLink),
   defineRoute(declineJobLink, declineByLink),
@@ -33,6 +39,7 @@ export default [
   defineRoute(removeTechnician, dropTechnician),
   defineRoute(listCounterForms, counterForms),
   defineRoute(getJobQueue, jobQueue),
+  defineRoute(listBlockedOnParts, blockedOnParts),
   defineRoute(getJobAlarm, jobAlarm),
   defineRoute(takeInJob, takeIn),
   defineRoute(getJob, jobById),
@@ -61,4 +68,10 @@ export default [
   defineRoute(reviseEstimate, reviseEstimateNow),
   defineRoute(answerEstimate, answerEstimateNow),
   defineRoute(markNotWorthRepairing, notWorthRepairing),
+  defineRoute(getJobSupply, jobSupply),
+  defineRoute(orderJobPart, orderPart),
+  defineRoute(receiveJobPart, receivePart),
+  defineRoute(cancelJobPartOrder, cancelPartOrder),
+  defineRoute(resumeJobRepair, resumeRepair),
+  defineRoute(fitJobPart, fitPart),
 ];

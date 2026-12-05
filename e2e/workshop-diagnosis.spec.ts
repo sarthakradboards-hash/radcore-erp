@@ -183,6 +183,36 @@ test('a declined estimate sends the job to ready, not repaired', async ({ page }
   await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
 });
 
+// RAD-185 (M6-W6): a part is ordered mid-repair and the job waits for it, flagged late on the queue; receiving it sends the job back to repair.
+test('a part is ordered, the job waits, and receiving it resumes the repair', async ({ page }) => {
+  await toEstimate(page, 'Part on order');
+  await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('150');
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
+  await page.getByRole('button', { name: 'Record answer' }).click();
+  await expect(page.getByText('Repair', { exact: true }).first()).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Parts' }).click();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Needs ordering' }).click();
+  await page.getByRole('combobox', { name: /^Part/ }).selectOption({ label: `E2E fitting part ${R} (E2E-${R}-P1)` });
+  await page.getByLabel('How many').fill('1');
+  // A date long past, so the order is late as soon as it is made.
+  await page.getByLabel('Expected on').fill('2026-01-01');
+  await page.getByRole('button', { name: 'Place order' }).click();
+  await expect(page.getByText('Waiting for parts', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/on order, expected .*, late/)).toBeVisible();
+
+  // The queue lists the job under "Blocked on parts", late.
+  await page.goto('/workshop/jobs');
+  await expect(page.getByRole('table', { name: 'Blocked on parts' })).toContainText('(late)');
+  await page.goBack();
+  await page.getByRole('tab', { name: 'Parts' }).click();
+  await page.getByRole('button', { name: `Mark E2E fitting part ${R} received` }).click();
+  await expect(page.getByText('Repair', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/received/)).toBeVisible();
+});
+
 test('the customer opens the tracking link, sees the estimate and declines it', async ({ page }) => {
   await toEstimate(page, 'Estimate link');
   await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('150');

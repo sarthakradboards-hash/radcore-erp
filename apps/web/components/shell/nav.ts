@@ -116,6 +116,7 @@ const CRM_PAGES = [
 /** The workshop's desk (RAD-180, ADR-011): taking a device in, and the jobs. */
 const WORKSHOP_DESK_PAGES = [
   { href: '/workshop/intake', label: 'jobs.nav.intake', perm: 'jobs:intake' },
+  { href: '/workshop/counter', label: 'counter.nav', perm: 'jobs:intake' },
   { href: '/workshop/jobs', label: 'jobs.nav.queue', perm: 'jobs:read' },
 ] as const satisfies readonly NavPage[];
 

@@ -46,7 +46,9 @@ export const listCounterForms = sessionContract('GET', '/jobs/counter', 'jobs:in
   output: z.object({ forms: z.array(z.object({
     id: idString(), reference: z.string(), at: momentString(), name: z.string(), phone: z.string(), email: z.string().nullable(), city: z.string().nullable(),
     pincode: z.string().nullable(), itemId: idString().nullable(), modelText: z.string().nullable(), productTypeId: idString().nullable(),
-    serialNo: z.string().nullable(), colour: z.string().nullable(), issue: z.string() })) }),
+    serialNo: z.string().nullable(), colour: z.string().nullable(), issue: z.string(),
+    // What the customer sent with it: their drawn signature (then the desk takes none) and how many photos (of 3).
+    signed: z.boolean(), photos: z.number().int() })) }),
 });
 
 /** POST /jobs/:id/receive (jobs:intake): "Receive device": the form becomes a received, numbered job, as POST /jobs
