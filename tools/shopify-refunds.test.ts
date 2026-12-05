@@ -213,7 +213,7 @@ describe.skipIf(!url || !superUrl)('Shopify refunds', { timeout: 60_000 }, () =>
   it('holds a refund in another currency, one that names no goods, and one for an order not taken, drafting nothing', async () => {
     const o = await invoiced();
     const usd = withVariant(refund(o.id), o);
-    (usd['transactions'] as { currency: string }[])[0]!.currency = 'USD';
+    (usd as unknown as { transactions: { currency: string }[] }).transactions[0]!.currency = 'USD';
     const bare = withVariant(refund(o.id), o);
     bare['refund_line_items'] = [];
     await takeRefund(usd);
