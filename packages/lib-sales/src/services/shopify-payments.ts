@@ -33,7 +33,7 @@ export async function receiveOnlinePayments(ctx: Ctx, orderExternalId: string): 
   const accountId = ctx.settings.get(SHOPIFY_ACCOUNT) ?? await systemAccountId(ctx, 'shopify_settlements');
   for (const p of open) {
     const r = await recordCounterReceipt(ctx, { partyId: order.partyId, businessDate: p.paidOn, amount: roundMoney(p.amount), accountId,
-      narration: `Shopify order ${order.label ?? orderExternalId}`, reference: p.externalId });
+      narration: `Shopify order ${order.label ?? orderExternalId}`, reference: `shopify:${p.externalId}` });
     await tx.update(channelOrderPayments).set({ receiptId: r.id }).where(eq(channelOrderPayments.id, p.id));
   }
 }
