@@ -15,9 +15,9 @@ import { moveJob } from './work.ts';
 const invalid = (path: (string | number)[], message: string) => new AppError('invalid_input', message, [{ path, code: 'invalid', message }]);
 
 /** The job, locked, if it is in `from` and the person may price estimates (else not_found / wrong_status). */
-async function lockJob(ctx: Ctx, id: string, from: string) {
+export async function lockJob(ctx: Ctx, id: string, from: string, staff = true) {
   const [job] = await serviceTx(ctx).select().from(jobs).where(eq(jobs.id, id)).for('update');
-  if (job === undefined || !ctx.can('estimates:write')) throw new AppError('not_found', 'There is no such job');
+  if (job === undefined || (staff && !ctx.can('estimates:write'))) throw new AppError('not_found', 'There is no such job');
   if (job.status !== from) throw new AppError('wrong_status', `This job is ${job.status.replaceAll('_', ' ')}: this applies only in ${from}`);
   return job;
 }
@@ -114,6 +114,13 @@ export async function reviseEstimateNow(ctx: Ctx, { id }: In<typeof reviseEstima
 /** POST /jobs/:id/estimate/answer. */
 export async function answerEstimateNow(ctx: Ctx, { id, version, how, answer }: In<typeof answerEstimate>): Promise<Out<typeof answerEstimate>> {
   await lockJob(ctx, id, 'approval');
+  await recordAnswer(ctx, id, version, how, answer);
+  return {};
+}
+
+/** The sent version's answer, the job (locked, in `approval`) moved on: approved → `repair`, declined → `ready`, not repaired. Also the customer's own, by link. */
+export async function recordAnswer(ctx: Ctx, id: string, version: number, how: 'phone' | 'in_person' | 'link',
+  answer: In<typeof answerEstimate>['answer']): Promise<void> {
   const { estimate } = await latest(ctx, id);
   if (estimate?.status !== 'sent') throw new AppError('wrong_status', 'There is no sent estimate to answer');
   if (estimate.version !== version) throw new AppError('version_changed', 'The estimate was revised: answer the new version');
@@ -122,7 +129,6 @@ export async function answerEstimateNow(ctx: Ctx, { id, version, how, answer }: 
     .where(eq(estimates.id, estimate.id));
   await (answer.result === 'approved' ? moveJob(ctx, id, 'approval', { status: 'repair' }, null)
     : moveJob(ctx, id, 'approval', { status: 'ready', outcome: 'not_repaired' }, answer.reason));
-  return {};
 }
 
 /** POST /jobs/:id/not-worth-repairing. */

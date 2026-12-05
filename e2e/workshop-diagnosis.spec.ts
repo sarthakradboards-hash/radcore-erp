@@ -179,3 +179,23 @@ test('a declined estimate sends the job to ready, not repaired', async ({ page }
   await expect(page.getByText('Answered in person').or(page.getByText('Answered by phone'))).toBeVisible();
   await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
 });
+
+test('the customer opens the tracking link, sees the estimate and declines it', async ({ page }) => {
+  await toEstimate(page, 'Estimate link');
+  await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('150');
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
+  await page.getByRole('button', { name: 'Make a tracking link' }).click();
+  const address = await page.getByLabel('Tracking link').inputValue();
+  expect(address).toContain('/l/job#token=');
+  const job = page.url();
+  await page.goto(address);
+  await expect(page.getByText('Your estimate is ready')).toBeVisible();
+  await expect(page.getByText('Total ₹300.00')).toBeVisible();
+  await page.getByRole('button', { name: 'Decline the estimate' }).click();
+  await page.getByLabel('Why you are declining').fill('Too dear');
+  await page.getByRole('button', { name: 'Decline the estimate' }).click();
+  await expect(page.getByText('We have noted that you declined')).toBeVisible();
+  await page.goto(job);
+  await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
+});
