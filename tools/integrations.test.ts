@@ -157,9 +157,13 @@ describe.skipIf(!url || !superUrl)('integration status and outcomes', { timeout:
     await send();
     await settled(id);
     await send();
-    await relay();
-    await new Promise((r) => setTimeout(r, 6000));
-    await relay();
+    // Both jobs for the delivery have run to the end: the second one found it processed and did nothing.
+    await vi.waitFor(async () => {
+      await relay();
+      const { rows } = await su.query<{ n: string }>(
+        "select count(*) as n from pgboss.job where name = $1 and state = 'completed' and data::text like $2", [job.name, `%${id}%`]);
+      expect(Number(rows[0]?.n)).toBe(2);
+    }, { timeout: 30_000, interval: 250 });
     expect(handled.mock.calls.filter(([p]) => p === payload)).toHaveLength(1);
   });
 
