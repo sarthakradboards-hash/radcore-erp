@@ -5,11 +5,10 @@ import { formatDate } from '@radcore/lib-common';
 import { listBookings } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useState } from 'react';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 import { numberText } from '../shared.tsx';
 import { BOOKING_STATUSES, type BookingRow } from './shared.ts';
 
@@ -25,23 +24,14 @@ const columns: Column<BookingRow>[] = [
 ];
 
 export default function BookingsPage() {
-  const mayWrite = useMe().permissions.includes('bookings:write');
   const [show, setShow] = useState<Show>('all');
   const filter = show === 'all' ? {} : show === 'checklist' ? { checklist: 'incomplete' as const } : { status: show };
   const list = useApiList(listBookings, { filter });
   return (
-    <>
-      <h1>{t('sales.bookings.title')}</h1>
-      <p>{t('sales.bookings.intro')}</p>
-      <div className="admin-toolbar">
-        <ChoiceButtons<Show> label={t('sales.status')} value={show} onChange={setShow} options={[
-          { value: 'all', label: t('sales.all') },
-          ...BOOKING_STATUSES.map((s) => ({ value: s, label: t(`sales.booking.status.${s}`) })),
-          { value: 'checklist', label: t('sales.bookings.checklist') },
-        ]} />
-        {mayWrite ? <Link className="kit-button kit-button-primary" href="/sales/bookings/new">{t('sales.bookings.new')}</Link> : null}
-      </div>
-      <DataTable caption={t('sales.bookings.title')} columns={columns} rowKey={(r) => r.id} list={list} empty={t('sales.bookings.empty')} />
-    </>
+    <DocList title={t('sales.bookings.title')} intro={t('sales.bookings.intro')} label={t('sales.status')}
+      show={show} onShow={setShow} all={t('sales.all')} statuses={BOOKING_STATUSES} name={(s) => t(`sales.booking.status.${s}`)}
+      more={[{ value: 'checklist', label: t('sales.bookings.checklist') }]}
+      add={{ may: 'bookings:write', href: '/sales/bookings/new', label: t('sales.bookings.new') }}
+      list={list} columns={columns} empty={t('sales.bookings.empty')} />
   );
 }

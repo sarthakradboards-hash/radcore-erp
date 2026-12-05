@@ -7,6 +7,7 @@ import { and, desc, eq, inArray, isNull, count } from 'drizzle-orm';
 import type { countMyNotifications, listMyNotifications, markMyNotificationsRead } from './contract/notifications.ts';
 import type { Ctx } from './ctx.ts';
 import { cursorOf, isoMoment, MOMENT_PAGE_KEY, pageRows } from './lists.ts';
+import { PUSH_NOTIFICATION } from './push-job.ts';
 import { MODULE_KEY } from './settings.ts';
 
 /** One kind of notification: about a record of one table, with the words to show when the record can't be described. */
@@ -34,8 +35,10 @@ export function defineNotification(kind: string, spec: Omit<NotificationKind, 'k
 }
 
 /** Raises a notification for a person about a record, in the caller's transaction: none if the save rolls back. */
-export async function notify(ctx: Ctx, kind: NotificationKind, n: Readonly<{ to: string; recordId: string }>): Promise<void> {
+export async function notify(ctx: Ctx, kind: NotificationKind, n: Readonly<{ to: string; recordId: string; push?: string }>): Promise<void> {
   await platformTx(ctx).insert(notifications).values({ userId: n.to, kind: kind.kind, recordTable: kind.table, recordId: n.recordId });
+  // `push`: the same alert to the person's phones, after this save commits (RAD-182). Only a short text, such as a Service No.
+  if (n.push !== undefined) await ctx.jobs.send(PUSH_NOTIFICATION, { userId: n.to, text: n.push });
 }
 
 const viewerOf = (ctx: Ctx): string | null => (ctx.principal.kind === 'user' ? ctx.principal.userId : null);

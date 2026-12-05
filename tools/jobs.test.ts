@@ -19,6 +19,9 @@ import pg from 'pg';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+/** The push job's dependencies, which these tests never use: they list the jobs, not run them. */
+const NO_PUSH = { secrets: undefined as never, outbound: () => undefined as never, publicOrigin: 'http://127.0.0.1' };
+
 const url = process.env['TEST_DATABASE_URL'];
 const SCHEMA = 'pgboss';
 const name = factory((f) => ({ name: `test.job-${f.tag}` }));
@@ -130,7 +133,7 @@ describe.skipIf(!url)('jobs on pg-boss', () => {
         await vi.waitFor(() => expect(out.join('')).toContain('worker: started'), { timeout: 30_000, interval: 250 });
         // What the worker runs: workerJobs, the start-built emails included (RAD-32, RAD-36). Counted from the list, so
         // a new job doesn't need this line changed.
-        const jobs = workerJobs({ mailer: { send: async () => undefined }, publicOrigin: 'http://127.0.0.1' }).length;
+        const jobs = workerJobs({ mailer: { send: async () => undefined }, publicOrigin: 'http://127.0.0.1' }, NO_PUSH).length;
         expect(out.join('')).toContain(`job queue: running ${String(jobs)} job(s)`);
       } finally {
         worker.kill('SIGTERM');

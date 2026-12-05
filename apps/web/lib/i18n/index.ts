@@ -51,6 +51,7 @@ export const core = {
   'shell.skip': 'Skip to the main content',
   'shell.menu': 'Main menu',
   'shell.menuButton': 'Menu',
+  'shell.modulePages': '{module} pages',
   'shell.signedInAs': 'Signed in as {name}',
   'shell.brand': 'RadCore',
   'nav.home': 'Home',
