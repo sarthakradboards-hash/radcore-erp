@@ -40,19 +40,19 @@ export const shopifyOrderJob = hookJob('sales.shopify-order');
 export const shopifyCancelJob = hookJob('sales.shopify-cancel');
 export const shopifyPaymentJob = hookJob('sales.shopify-payment');
 
-type Reason = { code: string; message: string };
+export type Reason = { code: string; message: string };
 /** Thrown inside the savepoint so a held order's party and order roll back; it carries the reasons out. */
-class Hold extends Error {
+export class Hold extends Error {
   reasons: Reason[];
   constructor(reasons: Reason[]) {
     super('held');
     this.reasons = reasons;
   }
 }
-const CHANNEL = 'shopify';
+export const CHANNEL = 'shopify';
 /** The turn that makes the order job and the payment job of one Shopify order take turns: each reads what the other wrote only
  * once the other has committed, so a paid order always gets its receipt (RAD-201). */
-const orderTurn = (externalId: string) => `sales.shopify-order:${externalId}`;
+export const orderTurn = (externalId: string) => `sales.shopify-order:${externalId}`;
 const TOLERANCE = '1';
 // The store's price already has any discount taken off, so the order's line carries none of its own.
 const NO_DISCOUNT = percentString().parse('0');

@@ -13,6 +13,8 @@ export const shopifyOrdersCreateHook = hook('/hooks/shopify/orders-create');
 export const shopifyOrdersCancelledHook = hook('/hooks/shopify/orders-cancelled');
 /** Shopify's order_transactions/create (a payment on an order), proved the same way. */
 export const shopifyTransactionsCreateHook = hook('/hooks/shopify/order-transactions-create');
+/** Shopify's refunds/create (money sent back), proved the same way. */
+export const shopifyRefundsCreateHook = hook('/hooks/shopify/refunds-create');
 
 export const ONLINE_ORDER_STATUSES = ['held', 'taken', 'rejected', 'cancelled'] as const;
 

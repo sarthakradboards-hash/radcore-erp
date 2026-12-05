@@ -5,6 +5,7 @@
   "meta/leadgen.notice.json": "synthetic",
   "shopify/order-transactions-create.paid.json": "synthetic",
   "shopify/orders-cancelled.paid.json": "synthetic",
+  "shopify/refunds-create.partial.json": "synthetic",
   "shopify/orders-create.paid.json": "synthetic",
   "shopify/orders-create.test.json": "synthetic",
   "shopify/orders-create.unmapped.json": "synthetic",
