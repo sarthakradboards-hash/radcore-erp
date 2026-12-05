@@ -27,6 +27,8 @@ export function contentSecurityPolicy(nonce: string, dev: boolean, files: string
     `img-src 'self' blob: data:${and}`,
     "font-src 'self'",
     `connect-src 'self'${and}`,
+    // The phone alert's service worker (RAD-182): script-src's 'self' is ignored under strict-dynamic, so it is named here.
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
     `form-action 'self'${and}`,
@@ -70,5 +72,5 @@ export function proxy(request: NextRequest) {
 export const config = {
   // Pages only: static files carry no inline script. Prefetches come through so the asked-path header is always the
   // proxy's own, but get no CSP (isPrefetch). The other headers are in next.config.ts.
-  matcher: [{ source: '/((?!_next/static|_next/image|favicon.ico).*)' }],
+  matcher: [{ source: '/((?!_next/static|_next/image|favicon.ico|sw.js).*)' }],
 };
