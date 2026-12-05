@@ -8,6 +8,7 @@ import * as work from './tables-work.ts';
 import * as estimatesTables from './tables-estimates.ts';
 
 export { notInNonEmpty } from '../conditions.ts';
+export { after, onIndiaDays, searchWords } from '../lists.ts';
 export * from './tables-catalog.ts';
 export * from './tables-jobs.ts';
 export * from './tables-setup.ts';

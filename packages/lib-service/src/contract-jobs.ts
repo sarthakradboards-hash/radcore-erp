@@ -1,7 +1,7 @@
 // lib-service's route contracts (ADR-001 §6, ADR-011): declared once, shared by the API and the web app. Like every
 // contract file it imports only zod and lib-common (D5), so the browser can load it. A job card answers no price,
 // payment, balance or customer contact (ADR-011 §5): a technician reads it too.
-import { dateString, emailString, idString, momentString, principalOut, sessionContract } from '@radcore/lib-common';
+import { dateString, emailString, idString, listInput, listOf, momentString, principalOut, searchText, sessionContract, sortInput } from '@radcore/lib-common';
 import { printContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
@@ -105,6 +105,25 @@ export const takeInJob = sessionContract('POST', '/jobs', 'jobs:intake', {
 export const getJobQueue = sessionContract('GET', '/jobs/queue', 'jobs:read', {
   input: z.object({}),
   output: z.object({ counts: z.array(z.object({ status: z.enum(OPEN_JOB_STATUSES), n: z.number().int() })), jobs: z.array(jobRow) }),
+});
+
+/** A job's days open: green to 7, amber 8 to 14, red over 14 (ADR-011 §8). */
+export const DAYS_OPEN_BANDS = ['green', 'amber', 'red'] as const;
+const registerRow = jobRow.extend({
+  technician: principalOut.nullable(), closedAt: momentString().nullable(), daysOpen: z.number().int(), band: z.enum(DAYS_OPEN_BANDS).nullable(),
+});
+
+/**
+ * GET /jobs/register (jobs:read, at the person's scope; RAD-189): every received job, open or closed, a page at a time,
+ * newest first unless sorted. `state` is open (not yet handed back, returned or cancelled) or closed; `from` and `to` are
+ * the dates it came in; `band` is its days open and only open jobs have one. No price or contact, as the queue.
+ */
+export const listJobRegister = sessionContract('GET', '/jobs/register', 'jobs:read', {
+  input: listInput(z.object({
+    search: searchText().optional(), state: z.enum(['open', 'closed']).optional(), technician: idString().optional(),
+    from: dateString().optional(), to: dateString().optional(), warranty: warranty.optional(), band: z.enum(DAYS_OPEN_BANDS).optional(),
+  }), sortInput(['receivedAt', 'status', 'warranty'])),
+  output: listOf(registerRow),
 });
 
 /** GET /jobs/:id (jobs:read, at the person's scope): the job card as taken in, with its history. */

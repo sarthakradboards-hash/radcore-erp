@@ -30,7 +30,7 @@ export function warrantyFor(soldOn: string | null, months: number | null, on: st
 }
 
 /** The rows a list answers: the customer by name, the model ours or typed. */
-async function rowsOf(ctx: Ctx, rows: readonly (typeof jobs.$inferSelect)[]) {
+export async function rowsOf(ctx: Ctx, rows: readonly (typeof jobs.$inferSelect)[]) {
   const names = await partyNames(ctx, rows.flatMap((r) => (r.partyId === null ? [] : [r.partyId])));
   const models = await itemLabels(ctx, rows.flatMap((r) => (r.itemId === null ? [] : [r.itemId])));
   return rows.map((r) => ({ id: r.id, number: r.number, status: r.status as (typeof JOB_STATUSES)[number], customer: names.get(r.partyId ?? '') ?? null,
