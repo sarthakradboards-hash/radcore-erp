@@ -1,6 +1,7 @@
 ALTER TABLE "radcore"."sales_order_lines" ADD COLUMN "warranty" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "radcore"."sales_orders" ADD COLUMN "source" text;--> statement-breakpoint
 ALTER TABLE "radcore"."sales_orders" ADD CONSTRAINT "ck_sales_orders_source" CHECK ("radcore"."sales_orders"."source" is null or "radcore"."sales_orders"."source" = 'job');
+
 --> statement-breakpoint
 -- RAD-187 (M6-W8; ADR-011 §6). The two new columns join their tables' audit trails.
 SELECT radcore.audit_attach('sales_orders', keep => array['number', 'party_id', 'price_list_id', 'quote_id', 'business_date', 'status',

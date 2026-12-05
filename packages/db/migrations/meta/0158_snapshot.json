@@ -1,6 +1,6 @@
 {
-  "id": "2a3c7a73-55c3-4531-b3d1-7a22f9ef73f3",
-  "prevId": "63248f04-dbec-4483-b551-cd636196e523",
+  "id": "9bd8fc21-2317-4429-8fa5-4cb6b501a556",
+  "prevId": "aaa8b791-f3d6-4357-82ce-d2b21584bfa4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -17327,6 +17327,198 @@
         "ck_channel_order_payments_applied": {
           "name": "ck_channel_order_payments_applied",
           "value": "\"radcore\".\"channel_order_payments\".\"applied_amount\" >= 0 and \"radcore\".\"channel_order_payments\".\"applied_amount\" <= \"radcore\".\"channel_order_payments\".\"amount\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.channel_order_refunds": {
+      "name": "channel_order_refunds",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "order_external_id": {
+          "name": "order_external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "credit_note_id": {
+          "name": "credit_note_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hold_reasons": {
+          "name": "hold_reasons",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "decision_reason": {
+          "name": "decision_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ux_channel_order_refunds_external": {
+          "name": "ux_channel_order_refunds_external",
+          "columns": [
+            {
+              "expression": "channel",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "external_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_channel_order_refunds_order": {
+          "name": "ix_channel_order_refunds_order",
+          "columns": [
+            {
+              "expression": "channel",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "order_external_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "channel_order_refunds_credit_note_id_credit_notes_id_fk": {
+          "name": "channel_order_refunds_credit_note_id_credit_notes_id_fk",
+          "tableFrom": "channel_order_refunds",
+          "tableTo": "credit_notes",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "credit_note_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "channel_order_refunds_creditNoteId_unique": {
+          "name": "channel_order_refunds_creditNoteId_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "credit_note_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_channel_order_refunds_order_external_id": {
+          "name": "ck_channel_order_refunds_order_external_id",
+          "value": "char_length(\"radcore\".\"channel_order_refunds\".\"order_external_id\") <= 40"
+        },
+        "ck_channel_order_refunds_external_id": {
+          "name": "ck_channel_order_refunds_external_id",
+          "value": "char_length(\"radcore\".\"channel_order_refunds\".\"external_id\") <= 40"
+        },
+        "ck_channel_order_refunds_amount": {
+          "name": "ck_channel_order_refunds_amount",
+          "value": "\"radcore\".\"channel_order_refunds\".\"amount\" >= 0 and \"radcore\".\"channel_order_refunds\".\"amount\" <> 'NaN'"
+        },
+        "ck_channel_order_refunds_decision_reason": {
+          "name": "ck_channel_order_refunds_decision_reason",
+          "value": "char_length(\"radcore\".\"channel_order_refunds\".\"decision_reason\") <= 500"
+        },
+        "ck_channel_order_refunds_channel": {
+          "name": "ck_channel_order_refunds_channel",
+          "value": "\"radcore\".\"channel_order_refunds\".\"channel\" in ('shopify')"
+        },
+        "ck_channel_order_refunds_status": {
+          "name": "ck_channel_order_refunds_status",
+          "value": "\"radcore\".\"channel_order_refunds\".\"status\" in ('drafted', 'held', 'closed')"
+        },
+        "ck_channel_order_refunds_drafted": {
+          "name": "ck_channel_order_refunds_drafted",
+          "value": "\"radcore\".\"channel_order_refunds\".\"status\" <> 'drafted' or \"radcore\".\"channel_order_refunds\".\"credit_note_id\" is not null"
         }
       },
       "isRLSEnabled": false
