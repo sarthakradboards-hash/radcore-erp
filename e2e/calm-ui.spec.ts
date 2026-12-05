@@ -23,10 +23,16 @@ test('the sidebar folds modules and shrinks to icons; the list has tabs, a heade
   // The tabs carry counts, and the main action is in the header beside the title.
   await expect(page.getByRole('button', { name: /^Draft \d+$/ })).toBeVisible();
   await expect(page.locator('.page-head').getByRole('link', { name: 'New quote' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'You are here' }).getByText('Quotes')).toBeVisible();
   await expectAccessible(page);
   // Icons only: names stay for screen readers, and the sidebar is narrow.
   await menu.getByRole('button', { name: 'Shrink sidebar' }).click();
   await expect(menu.getByRole('link', { name: 'Home' })).toBeVisible();
   expect((await page.locator('.shell-side').boundingBox())!.width).toBeLessThan(100);
+  // Every page of a module is still reachable: its icon opens a menu of them. The corner message never takes a click.
+  await menu.getByRole('button', { name: 'Purchases' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Purchase orders' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect(await page.locator('.kit-toast').evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
   await expectAccessible(page);
 });

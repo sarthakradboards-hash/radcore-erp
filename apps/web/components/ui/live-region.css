@@ -1,6 +1,6 @@
 /* The corner message (RAD-207): the live region, drawn. */
 .kit-toast { position: fixed; inset-block-end: var(--space-5); inset-inline-end: var(--space-5); z-index: 30; max-inline-size: min(24rem, calc(100vw - 2 * var(--space-5)));
   padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--text); color: var(--surface-raised);
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--shadow) 25%, transparent); font-size: var(--text-sm); font-weight: 600; }
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--shadow) 25%, transparent); font-size: var(--text-sm); font-weight: 600; pointer-events: none; }
 /* Not display: none, so the region stays in the accessibility tree and the next message is still announced. */
 .kit-toast[data-empty="true"] { padding: 0; opacity: 0; overflow: hidden; inline-size: 1px; block-size: 1px; pointer-events: none; }
