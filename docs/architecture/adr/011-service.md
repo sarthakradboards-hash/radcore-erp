@@ -259,8 +259,9 @@ a conditional update on its status, so two moves can't both win.
   - **The token only uploads:** it can't download a file or read the job, and the form's page shows only its
     reference.
   - **The form's own contact details** (name, phone, email, city, PIN) sit in a form-only table,
-    `counter_form_details` (one row per `at_counter` job). It's left out of the audit (`capture => false`), so nothing
-    of a discarded form stays in `audit_log`. "Receive device" copies them into the party (§4) and deletes the row.
+    `counter_form_details` (one row per `at_counter` job), audited with every one of those columns redacted
+    (`redact => [name, phone, email, city, pincode]`), so `audit_log` keeps who and when but none of a discarded form's
+    values. "Receive device" copies them into the party (§4) and deletes the row.
 
 ### 8. Deadlines (RAD-186)
 
