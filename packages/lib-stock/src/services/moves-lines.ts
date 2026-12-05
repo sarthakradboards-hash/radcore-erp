@@ -8,8 +8,9 @@ import { checkQuantity } from './items.ts';
 
 export type Place = { id: string; name: string; kind: LocationKind; sellable: boolean };
 
-/** A place a document names, switched on (`unknown_location`, `location_inactive`), at `path`. */
-export async function placeOf(ctx: Ctx, id: string, path: string): Promise<Place> {
+/** A place a document names, switched on (`unknown_location`, `location_inactive`), at `path`. A service bay holds only what's fitted to a
+ * job and not yet billed, so it's refused (`use_job`, ADR-011 §6) unless the caller is the job's own (`bay`). */
+export async function placeOf(ctx: Ctx, id: string, path: string, o: { bay?: boolean } = {}): Promise<Place> {
   const [row] = await stockTx(ctx).select({ name: locations.name, kind: locations.kind, active: locations.active }).from(locations)
     .where(eq(locations.id, id)).limit(1);
   if (row === undefined) {
@@ -19,6 +20,9 @@ export async function placeOf(ctx: Ctx, id: string, path: string): Promise<Place
     throw new AppError('location_inactive', 'This location is switched off', [{ path: [path], code: 'inactive', message: 'Choose another location' }]);
   }
   const kind = row.kind as LocationKind;
+  if (kind === 'service_bay' && o.bay !== true) {
+    throw new AppError('use_job', 'The service bay takes only the parts fitted to a job', [{ path: [path], code: 'use_job', message: 'Fit the part on its job' }]);
+  }
   return { id, name: row.name, kind, sellable: LOCATION_KINDS[kind].sellable };
 }
 

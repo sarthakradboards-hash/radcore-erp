@@ -45,7 +45,7 @@ const Row = z.object({
 type StockRow = z.output<typeof Row>;
 
 type Item = { id: string; serialised: boolean; hasChassis: boolean; active: boolean; decimals: number };
-type Place = { id: string; active: boolean };
+type Place = { id: string; active: boolean; kind: string };
 /** The sheet's items by SKU key and places by code key. */
 async function namesOf(ctx: Ctx, rows: readonly ImportRow<StockRow>[]) {
   const tx = stockTx(ctx);
@@ -54,7 +54,7 @@ async function namesOf(ctx: Ctx, rows: readonly ImportRow<StockRow>[]) {
   const found = skus.length === 0 ? [] : await tx.select({ key: items.skuKey, id: items.id, serialised: items.serialised, hasChassis: items.hasChassis,
     active: items.active, decimals: unitsOfMeasure.decimals }).from(items).innerJoin(unitsOfMeasure, eq(unitsOfMeasure.code, items.unit))
     .where(inArray(items.skuKey, skus));
-  const places = codes.length === 0 ? [] : await tx.select({ key: locations.codeKey, id: locations.id, active: locations.active }).from(locations)
+  const places = codes.length === 0 ? [] : await tx.select({ key: locations.codeKey, id: locations.id, active: locations.active, kind: locations.kind }).from(locations)
     .where(inArray(locations.codeKey, codes));
   return { items: new Map<string, Item>(found.map((i) => [i.key, i])), places: new Map<string, Place>(places.map((p) => [p.key, p])) };
 }
@@ -118,6 +118,7 @@ async function check(ctx: Ctx, rows: readonly ImportRow<StockRow>[]): Promise<Ro
     else if (!item.active) problems.push({ row, column: 'SKU', message: 'This item is switched off' });
     if (place === undefined) problems.push({ row, column: 'Place', message: 'There’s no place with this code' });
     else if (!place.active) problems.push({ row, column: 'Place', message: 'This place is switched off' });
+    else if (place.kind === 'service_bay') problems.push({ row, column: 'Place', message: 'A service bay holds only the parts fitted to a job' });
     if (dec(v['Quantity']).lte(0)) problems.push({ row, column: 'Quantity', message: 'A quantity is above nothing' });
     else if (item !== undefined && !quantityFits(v['Quantity'], item.decimals)) {
       problems.push({ row, column: 'Quantity', message: `This item counts in ${item.decimals === 0 ? 'whole units' : `up to ${String(item.decimals)} places`}` });

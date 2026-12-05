@@ -64,7 +64,7 @@ const note = header.extend({
 
 // The refusals a draft shares: its invoice, its date, its lines and its place.
 const DRAFT_ERRORS = ['wrong_status', 'date_in_future', 'date_before_source', 'not_on_source', 'over_quantity', 'quantity_too_precise',
-  'exceeds_invoice', 'exceeds_credit', 'unknown_location', 'location_inactive', 'invoice_cancelled'] as const;
+  'exceeds_invoice', 'exceeds_credit', 'unknown_location', 'location_inactive', 'use_job', 'invoice_cancelled'] as const;
 /** A refund of the note's credit, refused by the database by name when approval posts it (#269). */
 const CREDIT_REFUND_DB_ERRORS = {
   'RA006:refund_credit_not_posted': { code: 'credit_not_posted', message: 'Refund a credit note only once it’s posted' },
