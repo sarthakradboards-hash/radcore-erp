@@ -239,6 +239,12 @@ a conditional update on its status, so two moves can't both win.
 - **The customer's answer** is approve with a signature, or decline with a reason, against that version
   (`version_changed` if it was revised). The service head may record it for them, saying how it came (phone, in
   person).
+  - **The signature, in steps** (RAD-184): PR 2 takes the customer's typed name (up to 100, a `pii()` field) and a
+    tick ("I approve this estimate"), kept on the answer with the version, its hash and the time. The drawn
+    signature follows once the counter form's link-principal presign (RAD-181, #629) is on dev: the tracking link's
+    token then presigns one `job_signature` for that version, its row in `job_signatures` with signer `estimate` and
+    the estimate version, written at presign as §7's counter form does. The bytes never pass through the API, so a
+    PNG in the approve request is refused.
 - **One tracking link per job** (ADR-001 §6a, lib-platform's `createLink`, action `service.track`), made under
   `jobs:share`, lasting `service.track_link_days` (30, within `platform.public_link_max_days`). It shows the status in
   the customer's words, the estimate once sent with approve and decline, the job's documents so far, and photo
