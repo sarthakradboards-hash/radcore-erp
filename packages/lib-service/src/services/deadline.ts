@@ -24,11 +24,11 @@ function stateOf(left: number, allowed: number): ClockState {
 
 /** The completion deadline as of `at`, from the moves so far (it must have an approval); the time in parts or ready is added. */
 function completion(moves: readonly Move[], days: Days, at: Date): { deadline: number; allowed: number } | null {
-  const i = moves.findLastIndex((m) => m.from === 'approval' && m.to === 'repair');
+  const i = moves.findLastIndex((m) => m.from === 'approval' && (m.to === 'repair' || m.to === 'parts'));
   const start = moves[i];
   if (start === undefined) return null;
   let paused = 0;
-  let status = 'repair';
+  let status = start.to;
   let since = start.at.getTime();
   for (const m of moves.slice(i + 1)) {
     if (status === 'parts' || status === 'ready') paused += m.at.getTime() - since;
@@ -60,7 +60,9 @@ export function clockOf(moves: readonly Move[], days: Days, now: Date):
 export function daysOpen(moves: readonly Move[], now: Date): { days: number; band: OpenBand } | null {
   const received = moves.find((m) => m.to === 'diagnosis');
   if (received === undefined) return null;
-  const closed = moves.find((m) => ['handed_back', 'returned', 'cancelled'].includes(m.to));
+  // Only the current close counts: a job reopened since it was closed is open again.
+  const last = moves.at(-1);
+  const closed = last !== undefined && ['handed_back', 'returned', 'cancelled'].includes(last.to) ? last : undefined;
   const days = Math.floor(((closed?.at ?? now).getTime() - received.at.getTime()) / DAY_MS);
   return { days, band: days <= 7 ? 'green' : days <= 14 ? 'amber' : 'red' };
 }

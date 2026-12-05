@@ -60,6 +60,13 @@ describe('the completion clock', () => {
     const back = history([...approved, ['repair', 'ready', DAY / 2], ['ready', 'repair', 2 * DAY]]);
     expect(clockOf(back, days, at(5.5 * DAY))).toMatchObject({ dueAt: at(7 * DAY), leftMs: 1.5 * DAY });
   });
+  it('starts on an approval that goes straight to parts, paused from that moment', () => {
+    const straight = history([[null, 'diagnosis', 0], ['diagnosis', 'quote', DAY], ['quote', 'approval', DAY], ['approval', 'parts', DAY]]);
+    expect(clockOf(straight, days, at(3 * DAY))).toMatchObject({ kind: 'completion', dueAt: at(5 * DAY), leftMs: 2 * DAY });
+    expect(clockOf(straight, days, at(8 * DAY))?.leftMs).toBe(2 * DAY);
+    const arrived = history([[null, 'diagnosis', 0], ['diagnosis', 'quote', DAY], ['quote', 'approval', DAY], ['approval', 'parts', DAY], ['parts', 'repair', 4 * DAY]]);
+    expect(clockOf(arrived, days, at(8 * DAY))).toMatchObject({ dueAt: at(9 * DAY), leftMs: DAY });
+  });
   it('stops at ready', () => {
     expect(clockOf(history([...approved, ['repair', 'ready', DAY]]), days, at(9 * DAY))).toBeNull();
   });
@@ -73,6 +80,12 @@ describe('days open and the turnaround', () => {
     const closed = history([[null, 'diagnosis', 0], ['diagnosis', 'ready', DAY], ['ready', 'returned', DAY]]);
     expect(daysOpen(closed, at(40 * DAY))).toEqual({ days: 2, band: 'green' });
     expect(daysOpen([], at(0))).toBeNull();
+    // Reopened after a close: open again, counting to now, not to the first close.
+    const reopened = history([[null, 'diagnosis', 0], ['diagnosis', 'ready', DAY], ['ready', 'returned', DAY], ['returned', 'ready', 10 * DAY]]);
+    expect(daysOpen(reopened, at(20 * DAY))).toEqual({ days: 20, band: 'red' });
+    // Closed a second time: counted to that close.
+    const closedAgain = history([[null, 'diagnosis', 0], ['diagnosis', 'ready', DAY], ['ready', 'returned', DAY], ['returned', 'ready', 10 * DAY], ['ready', 'handed_back', DAY]]);
+    expect(daysOpen(closedAgain, at(40 * DAY))).toEqual({ days: 13, band: 'amber' });
   });
   const steps = (diagnosisAfter: number, repairAfter: number) => history([[null, 'diagnosis', 0], ['diagnosis', 'quote', diagnosisAfter], ['quote', 'approval', DAY],
     ['approval', 'repair', DAY], ['repair', 'ready', repairAfter]]);
