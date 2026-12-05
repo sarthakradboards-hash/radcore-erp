@@ -10,7 +10,7 @@ import { dec, type In, type Out, quantityString, roundMoney, roundRate } from '@
 import {
   AppError, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, rowOf, today, wrongStatus,
 } from '@radcore/lib-platform';
-import { checkPlace, checkQuantity, postStock } from '@radcore/lib-stock';
+import { checkPlace, checkQuantity, postStock, refuseUnstocked } from '@radcore/lib-stock';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { datedPage, partyName } from './party-names.ts';
 import type {
@@ -122,6 +122,7 @@ async function drafted(ctx: Ctx, id: string | null, input: In<typeof createDeliv
   checkDate(input.businessDate, today(), { date: d.businessDate, what: 'delivery' });
   await checkPlace(ctx, input.locationId);
   const lines = await checkedLines(ctx, d.id, input.lines);
+  await refuseUnstocked(ctx, lines); // a service line moves no stock, so it can't come back
   const tx = salesTx(ctx);
   const head = { deliveryId: d.id, partyId: d.partyId, owner: d.owner, locationId: input.locationId, businessDate: input.businessDate, notes: input.notes };
   if (id !== null) {

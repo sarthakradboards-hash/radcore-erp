@@ -48,7 +48,7 @@ export const service = {
   'estimate.service.addButton': 'Add service line',
   'estimate.line': '{name} × {n}: {amount}',
   'estimate.total': 'Total {total}',
-  'estimate.totalSaved': 'Saved total {total}',
+  'estimate.totalSaved': 'Total as last saved {total} (save to update it)',
   'estimate.err.not_a_charge': 'Pick a service from the list.',
   'estimate.save': 'Save prices',
   'estimate.saved': 'Prices saved.',

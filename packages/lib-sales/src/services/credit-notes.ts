@@ -6,7 +6,7 @@ import { after, creditNoteLines, creditNotes, deliveryLines, invoiceLines, invoi
 import { creditApplicationsOf, moneyAccountRefusal, paidOf } from '@radcore/lib-accounts';
 import { dec, type In, type Money, type Out, roundMoney } from '@radcore/lib-common';
 import { AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, rowOf, today } from '@radcore/lib-platform';
-import { checkPlace, checkQuantity } from '@radcore/lib-stock';
+import { checkPlace, checkQuantity, refuseUnstocked } from '@radcore/lib-stock';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { datedPage, partyName } from './party-names.ts';
 import type { createCreditNote, getCreditNote, listCreditNotes } from '../contract.ts';
@@ -74,6 +74,8 @@ export async function noteFigures(ctx: Ctx, inv: Invoice, kind: Kind, lines: rea
   const credited = await creditedOf(ctx, [...billed.keys()]);
   const intraState = inv.placeOfSupply === inv.issuerStateCode;
   const seen = new Set<string>();
+  // Goods back are stock coming in: a service line (a non-stocked item, ADR-011 §6) has none, so it's refused here, not only at posting.
+  if (kind === 'goods') await refuseUnstocked(ctx, lines.map((l) => ({ itemId: billed.get(l.invoiceLineId)?.itemId ?? '' })));
   const out: (CreditFigures & { lineNo: number; line: NoteLineIn; itemId: string; gstRate: string; gstRateSource: string; supplyKind: string })[] = [];
   for (const [n, l] of lines.entries()) {
     const il = billed.get(l.invoiceLineId);
