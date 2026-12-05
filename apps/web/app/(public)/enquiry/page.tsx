@@ -7,7 +7,7 @@ import { t } from '../../../lib/i18n/index.ts';
 import '../l/invoice/invoice.css';
 import { EnquiryForm } from './enquiry-form.tsx';
 
-export const metadata = { title: `${t('crm.public.title')} · RadCore`, robots: { index: false, follow: false }, referrer: 'no-referrer' };
+export const metadata = { title: `${t('crm.public.title')} · Radboards`, robots: { index: false, follow: false }, referrer: 'no-referrer' };
 
 export default function EnquiryPage() {
   const siteKey = process.env['TURNSTILE_SITE_KEY'] ?? '';
