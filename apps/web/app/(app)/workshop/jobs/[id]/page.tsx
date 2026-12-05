@@ -12,6 +12,7 @@ import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
+import { ChecklistTab, DiagnosisTab, PartsTab } from './work-tabs.tsx';
 
 type Job = z.output<typeof getJob.output>;
 
@@ -49,6 +50,10 @@ function Overview({ job }: { job: Job }) {
 /** The card's sections: each a key, a label and what it shows. W3 and W4 add theirs here, behind their own permission. */
 const TABS: readonly { key: string; label: MessageKey; perm: string; render: (job: Job) => ReactNode }[] = [
   { key: 'overview', label: 'jobs.card.tab.overview', perm: 'jobs:read', render: (job) => <Overview job={job} /> },
+  // W4 (RAD-183): the work tabs write only in `diagnosis`, and only for jobs:work.
+  { key: 'checklist', label: 'service.tab.checklist', perm: 'jobs:read', render: (job) => <ChecklistTab id={job.id} status={job.status} /> },
+  { key: 'parts', label: 'service.tab.parts', perm: 'jobs:read', render: (job) => <PartsTab id={job.id} status={job.status} /> },
+  { key: 'diagnosis', label: 'service.tab.diagnosis', perm: 'jobs:read', render: (job) => <DiagnosisTab id={job.id} status={job.status} /> },
 ];
 
 export default function JobCardPage() {
