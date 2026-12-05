@@ -112,9 +112,17 @@ test('a timeout shows unknown with both buttons, and Send again asks first', asy
   await expect(page.getByRole('dialog', { name: 'Send this message again?' })).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: /^(Cancel|Close)$/ }).first().click();
   expect(calls().length).toBe(before);
+  // Saying yes sends it once more (the fake times out again), and focus goes to the heading, not the page body.
+  await row.getByRole('button', { name: /^Actions for the message to/ }).click();
+  await page.getByRole('menuitem', { name: 'Send again' }).click();
+  await page.getByRole('dialog', { name: 'Send this message again?' }).getByRole('button', { name: 'Send again' }).click();
+  await expect.poll(() => calls().length, { timeout: 60_000 }).toBe(before + 1);
+  await expect(page.getByRole('heading', { level: 1, name: 'WhatsApp messages' })).toBeFocused();
+  await expect(row).toContainText('Unknown: it may have gone', { timeout: 60_000 });
   await row.getByRole('button', { name: /^Actions for the message to/ }).click();
   await page.getByRole('menuitem', { name: 'Mark as sent' }).click();
   await expect(row).toContainText('Sent', { timeout: 30_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'WhatsApp messages' })).toBeFocused();
 });
 
 test('an opted-out number is refused, and a rejected template shows WhatsApp’s code', async ({ page }) => {
