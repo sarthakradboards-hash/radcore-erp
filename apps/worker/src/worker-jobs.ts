@@ -6,7 +6,7 @@ import { gstReportExports } from '@radcore/lib-gst';
 import { defineExportJob, defineImportJob, type JobDefinition, type PushDeps } from '@radcore/lib-platform';
 import { inviteEmailJob, passwordResetEmailJob, pushNotificationJob } from '@radcore/lib-platform/runtime';
 import { vyaparItems } from '@radcore/lib-sales';
-import { stockReportExports, vyaparOpeningBalances, vyaparOpeningStock } from '@radcore/lib-stock';
+import { shopifyPushJob, stockReportExports, vyaparOpeningBalances, vyaparOpeningStock, type ShopifyPushDeps } from '@radcore/lib-stock';
 import accounts from './jobs/accounts.ts';
 import crm from './jobs/crm.ts';
 import ops from './jobs/ops.ts';
@@ -14,7 +14,11 @@ import platform from './jobs/platform.ts';
 import sales from './jobs/sales.ts';
 import { masters } from './masters.ts';
 
-export const workerJobs = (start: Parameters<typeof passwordResetEmailJob>[0], push: PushDeps, meta: MetaDeps = NO_META): readonly JobDefinition[] =>
+export const workerJobs = (start: Parameters<typeof passwordResetEmailJob>[0], push: PushDeps,
+  store: Pick<ShopifyPushDeps, 'origin' | 'outbound'> = NO_STORE, meta: MetaDeps = NO_META): readonly JobDefinition[] =>
   [...platform, ...accounts, ...crm, ...ops, ...sales, defineExportJob([masters, ...reportExports, ...stockReportExports, ...gstReportExports]),
     defineImportJob([vyaparParties, vyaparItems, vyaparOpeningStock, vyaparOpeningBalances]), passwordResetEmailJob(start), inviteEmailJob(start),
-    pushNotificationJob(push), metaFetchJob(meta), metaCatchUpJob(meta), metaCheckJob(meta)];
+    pushNotificationJob(push), shopifyPushJob({ secrets: push.secrets, ...store }), metaFetchJob(meta), metaCatchUpJob(meta), metaCheckJob(meta)];
+
+/** The store's calls, which start-up fills in: without them (a test) the push finds no store and does nothing. */
+const NO_STORE: Pick<ShopifyPushDeps, 'origin' | 'outbound'> = { origin: () => null, outbound: () => { throw new Error('no outbound client'); } };

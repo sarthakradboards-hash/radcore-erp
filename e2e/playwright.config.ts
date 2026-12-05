@@ -1,5 +1,7 @@
 // Browser journeys (RAD-15, ADR-003 §2): Playwright starts the API, the worker and a production build of the web app
 // from this checkout, on fixed ports, against the e2e database. Run with `npm run e2e`; see e2e/README.md.
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 // Fixed ports. The override is for running beside another checkout's suite on one machine; CI uses the defaults.
@@ -69,7 +71,8 @@ export default defineConfig({
       // It runs pg-boss, so the e2e database needs the migrations first (CI's db:migrate step; e2e/README.md).
       command: 'node --env-file=.env apps/worker/src/main.ts',
       cwd: '..',
-      env: serverEnv,
+      // The outside world is faked (ADR-013 §9): the worker's calls to Shopify are written to a file the spec reads.
+      env: { ...serverEnv, RADCORE_FAKE_OUTSIDE: '1', RADCORE_FAKE_OUTSIDE_LOG: join(tmpdir(), `radcore-fake-outside-${String(API_PORT)}.log`) },
       // No url to poll, so wait for the line startProcess logs only after the queue starts; a failed start fails the run.
       wait: { stdout: /worker: started/ },
     },

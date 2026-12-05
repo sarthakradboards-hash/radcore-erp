@@ -116,6 +116,37 @@ describe('the outbound client refuses, sending nothing', () => {
   });
 });
 
+describe('the outbound client, with a credential in its own header', () => {
+  const shop = (t: ReturnType<typeof fake>, log = logger()) => createOutbound({ name: 'shopify', allowedOrigins: [META, 'https://www.facebook.com'],
+    credential: { scheme: '', token: TOKEN, header: 'X-Shopify-Access-Token' } }, { log, transport: t.transport });
+
+  it('sends the token alone in that header, and no Authorization', async () => {
+    const t = fake();
+    await shop(t).request(`${META}/me`);
+    expect(t.sent[0]?.headers).toEqual({ 'x-shopify-access-token': TOKEN });
+  });
+
+  it('refuses a caller-set copy of that header, in any case', async () => {
+    const t = fake();
+    await expect(shop(t).request(`${META}/me`, { headers: { 'X-Shopify-Access-Token': 'other-token' } })).rejects.toThrow(OutboundRefused);
+    expect(t.transport.send).not.toHaveBeenCalled();
+  });
+
+  it('drops it after a redirect to another allowed origin, for every later hop', async () => {
+    const t = fake([{ status: 302, location: 'https://www.facebook.com/x' }, { status: 302, location: `${META}/y` }, { status: 200 }]);
+    await shop(t).request(`${META}/start`);
+    expect(t.sent.map((s) => s.headers['x-shopify-access-token'] ?? null)).toEqual([TOKEN, null, null]);
+  });
+
+  it('refuses a URL holding the token, and never logs it', async () => {
+    const t = fake();
+    const log = logger();
+    await expect(shop(t, log).request(`${META}/me?k=${TOKEN}`)).rejects.toThrow(OutboundRefused);
+    await shop(t, log).request(`${META}/me`);
+    expect([...log.info.mock.calls, ...log.error.mock.calls].flat().join(' ')).not.toContain(TOKEN);
+  });
+});
+
 describe('the outbound client stops', () => {
   it('a redirect to another site after the first hop', async () => {
     const t = fake([{ status: 302, location: 'https://evil.example/' }]);
