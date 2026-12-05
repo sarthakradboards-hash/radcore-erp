@@ -15,7 +15,6 @@ export const integrations = {
   'integrations.secret.none': 'None needed',
   'integrations.never': 'None yet',
   'integrations.sources.empty': 'No sources.',
-  'integrations.source.form': 'Website form',
   'integrations.source.google': 'Google lead forms',
   'integrations.source.meta': 'Meta lead ads',
   'integrations.source.whatsapp': 'WhatsApp',
@@ -38,6 +37,7 @@ export const integrations = {
   'integrations.retry': 'Send again',
   'integrations.retry.label': 'Send again: {source} delivery of {when}',
   'integrations.retry.done': 'Delivery sent again',
+  'integrations.noaccess': 'You do not have access to the integrations screen.',
   'integrations.err.other': 'The delivery could not be sent again. Please try once more.',
   'integrations.err.not_retryable': 'This delivery was already dealt with, or nothing handles it any more.',
 } as const;

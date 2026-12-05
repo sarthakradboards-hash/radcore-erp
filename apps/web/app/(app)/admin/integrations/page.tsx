@@ -3,7 +3,7 @@
 // server decides who may read and retry; no secret is ever shown or typed here, only whether one is set.
 import { listIntegrationDeliveries, listIntegrationSources, retryIntegrationDelivery } from '@radcore/lib-platform/contract';
 import { formatMoment, type Out } from '@radcore/lib-common';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
@@ -16,18 +16,23 @@ type Delivery = Out<typeof listIntegrationDeliveries>['items'][number];
 type Status = 'all' | 'stuck' | 'refused' | 'held';
 
 /** A source's own words: the route its deliveries arrive on, named for the people who set it up. */
-const sourceLabel = (source: string): string => source.includes('enquir') ? t('integrations.source.form')
-  : source.includes('google') ? t('integrations.source.google') : source.includes('meta') ? t('integrations.source.meta')
+const sourceLabel = (source: string): string => source.includes('google') ? t('integrations.source.google') : source.includes('meta') ? t('integrations.source.meta')
     : source.includes('whatsapp') ? t('integrations.source.whatsapp') : source;
 const moment = (at: string | null) => (at === null ? t('integrations.never') : formatMoment(at));
 
+/** Without the read key the screen says so, rather than showing empty tables over two refusals. */
 export default function IntegrationsPage() {
+  return useMe().permissions.includes('integrations:read') ? <Integrations /> : <><h1>{t('integrations.title')}</h1><p>{t('integrations.noaccess')}</p></>;
+}
+
+function Integrations() {
   const sources = useApiQuery(listIntegrationSources, {});
   const [status, setStatus] = useState<Status>('all');
   const [source, setSource] = useState<string | undefined>();
   const list = useApiList(listIntegrationDeliveries, { filter: { ...(source === undefined ? {} : { source }), ...(status === 'all' ? {} : { status }) } });
   const retry = useApiMutation(retryIntegrationDelivery, { invalidates: [listIntegrationDeliveries, listIntegrationSources] });
   const [said, setSaid] = useState<string | null>(null);
+  const statusLine = useRef<HTMLDivElement>(null);
   const mayRetry = useMe().permissions.includes('integrations:retry');
 
   const sourceColumns: Column<Source>[] = [
@@ -52,7 +57,7 @@ export default function IntegrationsPage() {
     { id: 'action', header: t('integrations.col.action'), cell: (d) => (d.processedAt !== null || !mayRetry ? '' : (
       <button type="button" className="kit-button" disabled={retry.isPending}
         aria-label={t('integrations.retry.label', { source: sourceLabel(d.source), when: formatMoment(d.receivedAt) })}
-        onClick={() => { setSaid(null); retry.submit({ id: d.id }).then(() => setSaid(t('integrations.retry.done'))).catch(() => undefined); }}>
+        onClick={() => { setSaid(null); retry.submit({ id: d.id }).then(() => { setSaid(t('integrations.retry.done')); statusLine.current?.focus(); }).catch(() => undefined); }}>
         {t('integrations.retry')}</button>
     )) },
   ];
@@ -70,7 +75,7 @@ export default function IntegrationsPage() {
       <h2>{t('integrations.deliveries')}</h2>
       <ChoiceButtons label={t('integrations.filter')} value={status} onChange={setStatus}
         options={(['all', 'stuck', 'refused', 'held'] as const).map((v) => ({ value: v, label: t(`integrations.filter.${v}`) }))} />
-      <div role="status">{refusal ?? said}</div>
+      <div role="status" ref={statusLine} tabIndex={-1}>{refusal ?? said}</div>
       <DataTable caption={t('integrations.deliveries')} columns={deliveryColumns} rowKey={(d) => d.id} list={list} empty={t('integrations.deliveries.empty')} />
     </>
   );
