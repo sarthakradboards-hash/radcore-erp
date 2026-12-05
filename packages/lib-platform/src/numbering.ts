@@ -69,12 +69,6 @@ export async function holdSeries(ctx: Ctx, series: readonly Series[]): Promise<v
   await takeTurns(ctx.tx, seriesOrder(series.map((s) => s.key)).map(turnOf));
 }
 
-/** One named turn, for work with no row to lock yet (two webhooks about one outside order): taken straight after the period, and
- * before any row, so whoever holds it never waits on an earlier class (ADR-006 §1). */
-export async function holdTurn(ctx: Ctx, key: string): Promise<void> {
-  await takeTurns(ctx.tx, [key]);
-}
-
 /** The series' next number for `businessDate`'s financial year, in one query; its row stays locked to the end. */
 export async function nextNumber(ctx: Ctx, series: Series, businessDate: string): Promise<string> {
   const year = series.yearly ? financialYear(businessDate).label : ALL_YEARS;

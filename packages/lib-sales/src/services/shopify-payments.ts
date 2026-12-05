@@ -20,11 +20,11 @@ export const SHOPIFY_ACCOUNT = defineSetting('sales.shopify_account', z.uuid().n
   check: async (ctx, id) => (id === null ? null : moneyAccountRefusal(ctx, id)),
 });
 
-/** Receipts for the order's payments that have none yet, once the order is taken and so has its customer. */
+/** Receipts for the order's payments that have none yet, once the order exists and so has its customer: taken, held for an edit, or cancelled (late money still arrived, and sits as the party’s advance until refunded). */
 export async function receiveOnlinePayments(ctx: Ctx, orderExternalId: string): Promise<void> {
   const tx = salesTx(ctx);
   const [taken] = await tx.select({ label: channelOrders.label, orderId: channelOrders.orderId }).from(channelOrders)
-    .where(and(eq(channelOrders.channel, CHANNEL), eq(channelOrders.externalId, orderExternalId), eq(channelOrders.status, 'taken')));
+    .where(and(eq(channelOrders.channel, CHANNEL), eq(channelOrders.externalId, orderExternalId)));
   if (taken?.orderId == null) return;
   const open = await tx.select().from(channelOrderPayments).where(and(eq(channelOrderPayments.channel, CHANNEL),
     eq(channelOrderPayments.orderExternalId, orderExternalId), isNull(channelOrderPayments.receiptId))).orderBy(asc(channelOrderPayments.id)).for('update');

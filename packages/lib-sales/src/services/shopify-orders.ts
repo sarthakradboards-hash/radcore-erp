@@ -38,6 +38,7 @@ const asShop = (ctx: Ctx): Ctx => ({ ...ctx, can: (p, r) => (SHOP_KEYS as readon
   see: (p, r) => { if (!(SHOP_KEYS as readonly string[]).includes(p)) ctx.see(p, r); } });
 export const shopifyOrderJob = hookJob('sales.shopify-order');
 export const shopifyCancelJob = hookJob('sales.shopify-cancel');
+export const shopifyUpdateJob = hookJob('sales.shopify-update');
 export const shopifyPaymentJob = hookJob('sales.shopify-payment');
 
 export type Reason = { code: string; message: string };
@@ -57,13 +58,44 @@ const TOLERANCE = '1';
 // The store's price already has any discount taken off, so the order's line carries none of its own.
 const NO_DISCOUNT = percentString().parse('0');
 
-async function noteEvent(ctx: Ctx, channelOrderId: string, topic: string, delivery: WebhookDelivery, at: Date, outcome: 'applied' | 'held' | 'stale') {
+export async function noteEvent(ctx: Ctx, channelOrderId: string, topic: string, delivery: WebhookDelivery, at: Date, outcome: 'applied' | 'held' | 'stale') {
   await salesTx(ctx).insert(channelOrderEvents).values({ channelOrderId, topic, deliveryId: delivery.id, sourceUpdatedAt: at, outcome });
+}
+
+/** The order's lines as the store priced them: what the customer paid per unit after the line's discount; Shopify's India
+ * prices include GST, so the rate before it is that over 1 + rate. `ids` are the mapped items, one per line. */
+export async function shopLines(ctx: Ctx, o: ShopifyOrder, ids: string[], on: string) {
+  const labels = await itemLabels(ctx, ids);
+  const lines = [];
+  for (const [n, l] of o.lines.entries()) {
+    const itemId = ids[n] ?? '';
+    const net = dec(l.price).times(String(l.qty)).minus(l.discount).div(String(l.qty));
+    const rate = o.taxesIncluded ? net.div(dec('1').plus(dec((await gstRateFor(ctx, labels.get(itemId)?.hsn ?? '', on)).rate).div('100'))) : net;
+    lines.push({ itemId, qty: roundQty(String(l.qty), 3), rate: roundRate(rate), discountPercent: NO_DISCOUNT });
+  }
+  return lines;
+}
+
+/** What the store charged against what GST works out for these lines, more than ₹1 apart in value or tax (RC-140). */
+export async function shopMismatch(ctx: Ctx, o: ShopifyOrder, partyId: string, on: string, lines: Awaited<ReturnType<typeof shopLines>>, stateCode: string): Promise<Reason[]> {
+  const paid = sum(o.lines.map((l) => dec(l.price).times(String(l.qty)).minus(l.discount)));
+  const worked = (await amountsOf(ctx, partyId, on, lines, stateCode)).totals;
+  const shopTax = sum(o.lines.flatMap((l) => l.tax));
+  const shopTaxable = o.taxesIncluded ? paid.minus(shopTax) : paid;
+  const found: Reason[] = [];
+  if (dec(worked.taxable).minus(shopTaxable).abs().gt(TOLERANCE)) {
+    found.push({ code: 'total_mismatch', message: `Shopify’s value before tax is ${shopTaxable.toFixed(2)}; GST works it out as ${worked.taxable}` });
+  }
+  const ourTax = sum([worked.cgst, worked.sgst, worked.igst].map((t) => t ?? '0'));
+  if (ourTax.minus(shopTax).abs().gt(TOLERANCE)) {
+    found.push({ code: 'tax_mismatch', message: `Shopify charged tax of ${shopTax.toFixed(2)}; GST works it out as ${ourTax.toFixed(2)}` });
+  }
+  return found;
 }
 
 /** Makes the order and confirms it, or says why it can't be: every reason a person needs, in one list. A released order
  * skips the "test" and "total off" holds (a person has judged them), never the mapping or the order's own checks. */
-async function takeOrder(ctx: Ctx, o: ShopifyOrder, released: boolean): Promise<{ orderId: string } | { reasons: Reason[] }> {
+export async function takeOrder(ctx: Ctx, o: ShopifyOrder, released: boolean): Promise<{ orderId: string } | { reasons: Reason[] }> {
   const reasons: Reason[] = [];
   if (o.test && !released) reasons.push({ code: 'test_order', message: 'Shopify marks this as a test order' });
   const variants = o.lines.flatMap((l) => (l.variantId === null ? [] : [{ externalId: l.variantId, sku: l.sku, title: l.title }]));
@@ -82,16 +114,7 @@ async function takeOrder(ctx: Ctx, o: ShopifyOrder, released: boolean): Promise<
     return await salesTx(ctx).transaction(async () => {
       const on = today();
       const partyId = await partyFor(ctx, o, phone, stateCode, released);
-      const ids = o.lines.map((l) => mapped.get(l.variantId ?? '') ?? '');
-      const labels = await itemLabels(ctx, ids);
-      const lines = [];
-      for (const [n, l] of o.lines.entries()) {
-        const itemId = ids[n] ?? '';
-        // What the customer paid per unit, after the line's discount; Shopify's India prices include GST, so the rate before it is that over 1 + rate.
-        const net = dec(l.price).times(String(l.qty)).minus(l.discount).div(String(l.qty));
-        const rate = o.taxesIncluded ? net.div(dec('1').plus(dec((await gstRateFor(ctx, labels.get(itemId)?.hsn ?? '', on)).rate).div('100'))) : net;
-        lines.push({ itemId, qty: roundQty(String(l.qty), 3), rate: roundRate(rate), discountPercent: NO_DISCOUNT });
-      }
+      const lines = await shopLines(ctx, o, o.lines.map((l) => mapped.get(l.variantId ?? '') ?? ''), on);
       const { id: orderId } = await addOrder(ctx, { partyId, businessDate: on, notes: `Shopify order ${o.label ?? o.externalId}`, lines });
       const paid = sum(o.lines.map((l) => dec(l.price).times(String(l.qty)).minus(l.discount)));
       // paid_online counts what the store took as paid for the credit check; the receipt itself comes with M7-03 (RC-138).
@@ -99,17 +122,7 @@ async function takeOrder(ctx: Ctx, o: ShopifyOrder, released: boolean): Promise<
         paidOnline: o.prepaid ? roundMoney(paid) : null })
         .where(eq(salesOrders.id, orderId));
       if (!released) {
-        const worked = (await amountsOf(ctx, partyId, on, lines, stateCode)).totals;
-        const shopTax = sum(o.lines.flatMap((l) => l.tax));
-        const shopTaxable = o.taxesIncluded ? paid.minus(shopTax) : paid;
-        const found: Reason[] = [];
-        if (dec(worked.taxable).minus(shopTaxable).abs().gt(TOLERANCE)) {
-          found.push({ code: 'total_mismatch', message: `Shopify’s value before tax is ${shopTaxable.toFixed(2)}; GST works it out as ${worked.taxable}` });
-        }
-        const ourTax = sum([worked.cgst, worked.sgst, worked.igst].map((t) => t ?? '0'));
-        if (ourTax.minus(shopTax).abs().gt(TOLERANCE)) {
-          found.push({ code: 'tax_mismatch', message: `Shopify charged tax of ${shopTax.toFixed(2)}; GST works it out as ${ourTax.toFixed(2)}` });
-        }
+        const found = await shopMismatch(ctx, o, partyId, on, lines, stateCode);
         if (found.length > 0) throw new Hold(found);
       }
       await confirmOrderNow(ctx, { id: orderId });
@@ -166,10 +179,10 @@ export async function takeShopifyOrder(ctx: Ctx, delivery: WebhookDelivery): Pro
   await noteEvent(ctx, fresh.id, 'orders/create', delivery, o.updatedAt, 'orderId' in result ? 'applied' : 'held');
 }
 
-const settle = (ctx: Ctx, id: string, r: { orderId: string } | { reasons: Reason[] }) => salesTx(ctx).update(channelOrders)
+export const settle = (ctx: Ctx, id: string, r: { orderId: string } | { reasons: Reason[] }) => salesTx(ctx).update(channelOrders)
   .set('orderId' in r ? { status: 'taken', orderId: r.orderId, holdReasons: [] } : { status: 'held', holdReasons: r.reasons }).where(eq(channelOrders.id, id));
 
-function parse(delivery: WebhookDelivery): ShopifyOrder | null {
+export function parse(delivery: WebhookDelivery): ShopifyOrder | null {
   try {
     return parseShopifyOrder(delivery.payload);
   } catch {
@@ -182,7 +195,8 @@ function parse(delivery: WebhookDelivery): ShopifyOrder | null {
 export async function takeShopifyCancel(ctx: Ctx, delivery: WebhookDelivery): Promise<void> {
   const o = parse(delivery);
   if (o === null) return;
-  await lockPeriod(ctx); // the period first, then the channel row (ADR-006 §1)
+  await lockPeriod(ctx); // the period first, then this order's turn, then the channel row (ADR-006 §1)
+  await holdTurn(ctx, orderTurn(o.externalId));
   const tx = salesTx(ctx);
   const [fresh] = await tx.insert(channelOrders).values({ channel: CHANNEL, externalId: o.externalId, label: o.label, customerName: o.name,
     status: 'cancelled', sourceUpdatedAt: o.updatedAt, deliveryId: delivery.id }).onConflictDoNothing().returning({ id: channelOrders.id });
@@ -231,7 +245,7 @@ export async function releaseOnlineOrderNow(reviewer: Ctx, { id }: In<typeof rel
   const [named] = await salesTx(ctx).select({ externalId: channelOrders.externalId }).from(channelOrders).where(eq(channelOrders.id, id));
   if (named !== undefined) await holdTurn(ctx, orderTurn(named.externalId));
   const row = await heldRow(ctx, id);
-  if (row.orderId !== null) throw new AppError('cannot_release', 'Goods have gone on this order: close it short or credit it by hand, then reject this hold');
+  if (row.orderId !== null) throw new AppError('cannot_release', 'This order already exists, and the hold is on a change or cancel Shopify sent for it: apply that by hand, then reject this hold');
   const delivery = row.deliveryId === null ? null : await webhookDeliveryById(ctx, row.deliveryId);
   const o = delivery === null ? null : parse(delivery);
   if (o === null) throw new AppError('cannot_release', 'The stored order can’t be read again');
