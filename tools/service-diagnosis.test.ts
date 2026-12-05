@@ -8,8 +8,8 @@ import { percentString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { cantFix, diagnose, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
-import { getJobWork, listJobParts } from '@radcore/lib-service/contract';
+import { answerEstimateNow, cantFix, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
+import { answerEstimate, getJobWork, listJobParts } from '@radcore/lib-service/contract';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -151,6 +151,60 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     expect((await as((ctx) => jobWork(ctx, { id }))).checklist).toEqual([
       { text: 'Battery', ok: true, listed: true }, { text: 'Tyre', ok: false, listed: false }]);
     expect(await code(run((ctx) => setChecklist(ctx, { id: typeId, items: ['Battery', ' battery '] })))).toBe('invalid_input');
+  });
+
+  /** A job diagnosed to `quote` with a part picked, and the service head who prices it. */
+  async function quoteJob() {
+    const made = await job();
+    await run((ctx) => setJobParts(ctx, { id: made.id, parts: [{ itemId: made.fitting, count: 2 }] }), made.tech);
+    await run((ctx) => diagnose(ctx, { id: made.id, note: 'Motor worn' }), made.tech);
+    return { ...made, head: person(['jobs:read', 'estimates:read', 'estimates:write']) };
+  }
+
+  it('prices a job in quote from its picked parts, freezes it when sent, and revises it before an answer', async () => {
+    const { id, fitting, head, tech } = await quoteJob();
+    const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, head);
+    const start = await as((ctx) => jobEstimate(ctx, { id }));
+    expect(start).toMatchObject({ version: null, status: null, lines: [{ kind: 'part', itemId: fitting, count: 2, rate: '0', warranty: false }] });
+    const lines = [{ kind: 'part' as const, itemId: fitting, description: null, count: 2, rate: '150' as never, warranty: false },
+      { kind: 'service' as const, itemId: null, description: 'Bearing replacement', count: 1, rate: '300' as never, warranty: false }];
+    expect(await code(as((ctx) => sendEstimateNow(ctx, { id })))).toBe('empty_estimate');
+    await as((ctx) => setEstimate(ctx, { id, lines }));
+    expect(await as((ctx) => jobEstimate(ctx, { id }))).toMatchObject({ version: 1, status: 'draft', total: '600.00' });
+    expect(await code(as((ctx) => setEstimate(ctx, { id, lines: [{ ...lines[0]!, itemId: randomUUID() }] })))).toBe('not_a_part');
+    expect(await code(as((ctx) => setEstimate(ctx, { id, lines: [{ ...lines[0]!, warranty: true }] })))).toBe('invalid_input');
+    expect(await code(run((ctx) => sendEstimateNow(ctx, { id }), tech))).toBe('not_found');
+    await as((ctx) => sendEstimateNow(ctx, { id }));
+    expect((await as((ctx) => jobById(ctx, { id }))).status).toBe('approval');
+    expect(await as((ctx) => jobEstimate(ctx, { id }))).toMatchObject({ version: 1, status: 'sent' });
+    // Sent is frozen: nothing prices it until it is revised.
+    expect(await code(as((ctx) => setEstimate(ctx, { id, lines })))).toBe('wrong_status');
+    await as((ctx) => reviseEstimateNow(ctx, { id }));
+    expect((await as((ctx) => jobById(ctx, { id }))).status).toBe('quote');
+    expect(await as((ctx) => jobEstimate(ctx, { id }))).toMatchObject({ version: 2, status: 'draft', total: '600.00' });
+    await as((ctx) => sendEstimateNow(ctx, { id }));
+    expect(await code(as((ctx) => answerEstimateNow(ctx, { id, version: 1, how: 'phone', answer: { result: 'approved' } })))).toBe('version_changed');
+    await as((ctx) => answerEstimateNow(ctx, { id, version: 2, how: 'phone', answer: { result: 'approved' } }));
+    const card = await as((ctx) => jobById(ctx, { id }));
+    expect(card.status).toBe('repair');
+    expect(await as((ctx) => jobEstimate(ctx, { id }))).toMatchObject({ status: 'approved', answer: { how: 'phone', reason: null } });
+  });
+
+  it('sends a declined estimate or a job not worth repairing to ready, not repaired', async () => {
+    const declined = await quoteJob();
+    const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, declined.head);
+    await as((ctx) => setEstimate(ctx, { id: declined.id, lines: [{ kind: 'service', itemId: null, description: 'Check', count: 1, rate: '100' as never, warranty: false }] }));
+    await as((ctx) => sendEstimateNow(ctx, { id: declined.id }));
+    expect(answerEstimate.input.safeParse({ id: declined.id, version: 1, how: 'in_person', answer: { result: 'declined', reason: '' } }).success).toBe(false);
+    await as((ctx) => answerEstimateNow(ctx, { id: declined.id, version: 1, how: 'in_person', answer: { result: 'declined', reason: 'Too dear' } }));
+    const card = await as((ctx) => jobById(ctx, { id: declined.id }));
+    expect(card.status).toBe('ready');
+    expect(card.events.at(-1)).toMatchObject({ from: 'approval', to: 'ready', reason: 'Too dear' });
+    expect(await as((ctx) => jobWork(ctx, { id: declined.id }))).toMatchObject({ outcome: 'not_repaired' });
+    const scrap = await quoteJob();
+    await run((ctx) => notWorthRepairing(ctx, { id: scrap.id, reason: 'Costs more than it is worth' }), scrap.head);
+    expect((await run((ctx) => jobById(ctx, { id: scrap.id }), scrap.head)).status).toBe('ready');
+    expect(await code(run((ctx) => notWorthRepairing(ctx, { id: scrap.id, reason: 'Again' }), scrap.head))).toBe('wrong_status');
   });
 
   it('refuses a job that is ready with no outcome, or an outcome before ready', async () => {

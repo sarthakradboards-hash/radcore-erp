@@ -5,6 +5,7 @@ import * as jobs from './tables-jobs.ts';
 import * as setup from './tables-setup.ts';
 import * as staff from './tables-staff.ts';
 import * as work from './tables-work.ts';
+import * as estimatesTables from './tables-estimates.ts';
 
 export { notInNonEmpty } from '../conditions.ts';
 export * from './tables-catalog.ts';
@@ -12,6 +13,7 @@ export * from './tables-jobs.ts';
 export * from './tables-setup.ts';
 export * from './tables-staff.ts';
 export * from './tables-work.ts';
+export * from './tables-estimates.ts';
 
 /** service's module transaction: `serviceTx(ctx)` reads, and writes only, service's own tables (ADR-002 §4). */
-export const serviceTx = moduleTx({ ...setup, ...catalog, ...jobs, ...staff, ...work });
+export const serviceTx = moduleTx({ ...setup, ...catalog, ...jobs, ...staff, ...work, ...estimatesTables });
