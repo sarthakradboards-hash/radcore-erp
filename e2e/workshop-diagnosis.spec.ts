@@ -122,3 +122,60 @@ test('a job that can’t be fixed goes to ready, not repaired', async ({ page })
   await page.getByRole('tab', { name: 'Overview' }).click();
   await expect(page.getByText(/Frame cracked beyond repair/)).toBeVisible();
 });
+
+// RAD-184 (M6-W5): the service head prices a diagnosed job, sends the estimate, revises it, and records the customer's answer.
+/** Takes a job in, picks a part and submits the diagnosis, so it waits in quote; opens its Estimate tab. */
+async function toEstimate(page: Page, issue: string) {
+  await takeIn(page, issue);
+  await page.getByRole('tab', { name: 'Parts' }).click();
+  await page.getByLabel(`Quantity of E2E fitting part ${R}`).fill('2');
+  await page.getByLabel(`Quantity of E2E fitting part ${R}`).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Parts picked' }).locator('xpath=following-sibling::ul[1]')).toContainText('× 2');
+  await page.getByRole('tab', { name: 'Diagnosis' }).click();
+  await page.getByRole('textbox', { name: 'Diagnosis', exact: true }).fill('Motor worn');
+  await page.getByRole('button', { name: 'Submit diagnosis' }).click();
+  await expect(page.getByText(/Diagnosed on/)).toBeVisible();
+  await page.getByRole('tab', { name: 'Estimate' }).click();
+}
+
+test('an estimate is priced, sent, revised and approved by phone', async ({ page }) => {
+  await toEstimate(page, 'Estimate wobble');
+  await expectAccessible(page);
+  // A rate with a comma is refused at the line's own box, nothing sent.
+  const rate = page.getByLabel(`Rate of E2E fitting part ${R}`);
+  await rate.fill('1,500');
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(rate).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText('Enter a price in rupees')).toBeVisible();
+  await rate.fill('150');
+  await page.getByLabel('Add a service line').fill('Bearing replacement');
+  await page.getByRole('button', { name: 'Add service line' }).click();
+  await page.getByLabel('Rate of Bearing replacement').fill('300');
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
+  await expect(page.getByText('Total ₹600.00')).toBeVisible();
+  // Sent is frozen: revising opens a new version.
+  await page.getByRole('button', { name: 'Revise estimate' }).click();
+  await expect(page.getByText('Estimate version 2, being priced.')).toBeVisible();
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Version 2 sent: waiting for the customer.')).toBeVisible();
+  await page.getByLabel('How the answer came').selectOption('phone');
+  await page.getByLabel('Answer', { exact: true }).selectOption('approved');
+  await page.getByRole('button', { name: 'Record answer' }).click();
+  await expect(page.getByText('Answered by phone')).toBeVisible();
+  await expect(page.getByText('Repair', { exact: true }).first()).toBeVisible();
+});
+
+test('a declined estimate sends the job to ready, not repaired', async ({ page }) => {
+  await toEstimate(page, 'Estimate decline');
+  await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('150');
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
+  await page.getByLabel('Answer', { exact: true }).selectOption('declined');
+  await page.getByRole('button', { name: 'Record answer' }).click();
+  await expect(page.getByText('Say why it was declined')).toBeVisible();
+  await page.getByLabel('Reason (needed when declined)').fill('Too dear');
+  await page.getByRole('button', { name: 'Record answer' }).click();
+  await expect(page.getByText('Answered in person').or(page.getByText('Answered by phone'))).toBeVisible();
+  await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
+});
