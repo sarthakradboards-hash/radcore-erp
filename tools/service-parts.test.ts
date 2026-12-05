@@ -13,7 +13,7 @@ import {
   answerEstimateNow, blockedOnParts, cancelPartOrder, diagnose, fitPart, jobById, jobSupply, orderPart, receivePart, resumeRepair, sendEstimateNow,
   setEstimate, setJobParts, takeIn,
 } from '@radcore/lib-service';
-import { addCategory, addItem, addPlace, addTransfer, cancelTransferNow } from '@radcore/lib-stock';
+import { addCategory, addItem, addPlace, addTransfer, cancelTransferNow, requalifyTransfer } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
@@ -148,6 +148,9 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, tech, settings);
     expect(await code(run((ctx) => fitPart(ctx, { id, itemId: fitting, batches: [], serials: [] }), tech))).toBe('places_not_set');
     expect(await code(as((ctx) => fitPart(ctx, { id, itemId: any, batches: [], serials: [] })))).toBe('not_approved');
+    // A bay setting that names an ordinary place moves nothing.
+    const wrong = new Settings([{ key: 'service.parts_place', value: store }, { key: 'service.bay', value: store }]);
+    expect(await code(run((ctx) => fitPart(ctx, { id, itemId: fitting, batches: [], serials: [] }), tech, wrong))).toBe('places_not_set');
     const fitted = await as((ctx) => fitPart(ctx, { id, itemId: fitting, batches: [], serials: [] }));
     expect(fitted.number.startsWith('ST/')).toBe(true);
     const at = async (place: string) => (await pool.query<{ q: string }>(`select coalesce(sum(case direction when 'in' then qty when 'out' then -qty else 0 end), 0)::numeric(18, 0)::text as q
@@ -163,6 +166,9 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     const mover = person(['stock:move', 'stock:read']);
     expect(await code(run((ctx) => addTransfer(ctx, { fromId: store, toId: bay, businessDate: '2026-11-15', reason: 'Sneak',
       lines: [{ itemId: fitting, qty: quantityString().parse('1'), batches: [], serials: [] }] }), mover))).toBe('use_job');
+    // A re-inspection may not use the bay either.
+    expect(await code(run((ctx) => requalifyTransfer(ctx, { fromId: store, toId: bay, businessDate: '2026-11-15', reason: 'Sneak', condition: 'used',
+      lines: [{ itemId: fitting, qty: quantityString().parse('1'), batches: [], serials: [] }] }), person(['inward:qc', 'stock:read'])))).toBe('use_job');
     const transferId = (await sys('select transfer_id from radcore.job_parts, p where job_id = $1 and item_id = $2', [id, fitting])).rows[0]?.transfer_id as string;
     expect(await code(run((ctx) => cancelTransferNow(ctx, { id: transferId, businessDate: '2026-11-16', reason: 'Undo' }), mover))).toBe('use_job');
   });

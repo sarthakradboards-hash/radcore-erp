@@ -202,7 +202,7 @@ test('a part is ordered, the job waits, and receiving it resumes the repair', as
 
   // The queue lists the job under "Blocked on parts", late.
   await page.goto('/workshop/jobs');
-  await expect(page.getByRole('heading', { name: 'Blocked on parts' }).locator('xpath=following-sibling::ul[1]')).toContainText('(late)');
+  await expect(page.getByRole('table', { name: 'Blocked on parts' })).toContainText('(late)');
   await page.goBack();
   await page.getByRole('tab', { name: 'Parts' }).click();
   await page.getByRole('button', { name: `Mark E2E fitting part ${R} received` }).click();

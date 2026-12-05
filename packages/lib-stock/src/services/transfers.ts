@@ -185,7 +185,10 @@ export async function addTransfer(ctx: Ctx, input: In<typeof createStockTransfer
  * own key (jobs:work, checked by lib-service) rather than stock:move. The only way into a bay; it has no plain cancel. */
 export async function transferForJob(ctx: Ctx, input: In<typeof createStockTransfer>): Promise<{ id: string; number: string }> {
   await holdPeriod(ctx, input.businessDate);
-  checkRoute(await placeOf(ctx, input.fromId, 'fromId'), await placeOf(ctx, input.toId, 'toId'), true);
+  const [from, to] = [await placeOf(ctx, input.fromId, 'fromId'), await placeOf(ctx, input.toId, 'toId')];
+  // The setting names the bay; a place of another kind would let jobs:work move stock without stock:move.
+  if (to.kind !== 'service_bay') throw new AppError('places_not_set', 'The service bay setting must name a place of kind Service bay', [{ path: ['toId'], code: 'places_not_set', message: 'Choose a service bay' }]);
+  checkRoute(from, to, true);
   await checkLines(ctx, input.lines);
   const row = await insertTransfer(ctx, input, {});
   return { id: row.id, number: await postTransfer(ctx, row.id, true) };

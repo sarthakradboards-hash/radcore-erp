@@ -13,28 +13,18 @@ import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
 
 type Row = z.output<typeof getJobQueue.output>['jobs'][number];
+type Blocked = z.output<typeof listBlockedOnParts.output>['jobs'][number];
 const status = (s: string) => t(`jobs.status.${s}` as MessageKey);
 
 /** Jobs waiting in Awaiting Spare, each with what is on order and when; late orders are said so in words. */
 function Blocked() {
   const q = useApiQuery(listBlockedOnParts, {});
-  const jobs = q.data?.jobs ?? [];
-  return (
-    <>
-      <h2>{t('blocked.title')}</h2>
-      {q.data === undefined ? null : jobs.length === 0 ? <p>{t('blocked.none')}</p> : (
-        <ul>
-          {jobs.map((j) => (
-            <li key={j.id}>
-              <Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link>{' '}
-              {t('blocked.line', { number: '', model: j.model, parts: j.orders.map((o) => t('blocked.part', { name: o.name, n: String(o.count),
-                late: o.late ? ` (${t('supply.late')})` : '' })).join(', ') }).trim()}
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
+  const columns: Column<Blocked>[] = [
+    { id: 'job', header: t('blocked.col.job'), cell: (j) => <Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link> },
+    { id: 'model', header: t('blocked.col.model'), cell: (j) => j.model },
+    { id: 'parts', header: t('blocked.col.parts'), cell: (j) => j.orders.map((o) => t('blocked.part', { name: o.name, n: String(o.count), late: o.late ? ` (${t('supply.late')})` : '' })).join(', ') },
+  ];
+  return <DataTable caption={t('blocked.title')} columns={columns} rowKey={(j) => j.id} empty={t('blocked.none')} list={wholeList(q, (d) => d.jobs)} />;
 }
 
 export default function JobQueuePage() {
