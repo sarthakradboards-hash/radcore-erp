@@ -59,7 +59,7 @@ export async function addFormFile(ctx: Ctx, f: { filename: string; contentType: 
   return up;
 }
 
-async function confirmFiles(ctx: Ctx): Promise<Record<string, never>> {
+export async function confirmFiles(ctx: Ctx): Promise<Record<string, never>> {
   const id = await lockedForm(ctx);
   const tx = serviceTx(ctx);
   const [photos, signatures] = await Promise.all([tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, id)),

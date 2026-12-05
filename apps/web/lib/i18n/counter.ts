@@ -29,6 +29,7 @@ export const counter = {
   'counter.public.sign.hint': 'Sign with your finger or mouse, or sign at the counter.',
   'counter.public.sign.clear': 'Clear',
   'counter.public.send': 'Send',
+  'counter.public.send.wait': 'Wait for the check above to finish, then press Send.',
   'counter.public.sent': 'Thank you. Show this reference at the counter:',
   'counter.public.sent.files': 'Some pictures or your signature didn’t upload. Tell us at the counter.',
   'counter.public.err.name': 'Enter your name',

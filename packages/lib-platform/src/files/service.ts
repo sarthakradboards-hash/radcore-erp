@@ -10,7 +10,7 @@ import { recordSecurityEvent } from '../security-events.ts';
 import { FILE_KINDS, isViewKind, type FileKind } from './kinds.ts';
 import { UploadRefused } from './store.ts';
 
-type CheckInput = { id: string; kind: FileKind; key: string; staged?: boolean };
+type CheckInput = { id: string; kind: FileKind; key: string; staged?: boolean | undefined };
 const mustBeReady = (status: string) => {
   if (status === 'refused') throw new AppError('upload_refused', 'This file didn\'t pass its check (size, type or content). Upload it again');
   if (status !== 'ready') throw new AppError('not_ready', 'This file is still being checked. Try again in a moment');
@@ -21,7 +21,7 @@ type Checked = { ok: true; size: number } | { ok: false };
 export const fileCheck: JobContract<CheckInput> = {
   name: 'platform.file-check',
   principal: { kind: 'system', name: 'file-check', permissions: [] },
-  input: z.strictObject({ id: z.uuid(), kind: z.enum(Object.keys(FILE_KINDS) as [FileKind, ...FileKind[]]), key: z.string().min(1) }),
+  input: z.strictObject({ id: z.uuid(), kind: z.enum(Object.keys(FILE_KINDS) as [FileKind, ...FileKind[]]), key: z.string().min(1), staged: z.boolean().optional() }),
 };
 
 /** Before the job's transaction: the S3 check. A refusal is its answer; any other failure (S3 down) is retried. */

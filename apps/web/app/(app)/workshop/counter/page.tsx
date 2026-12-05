@@ -5,7 +5,7 @@
 import { discardCounterForm, listCounterForms, listJobModels } from '@radcore/lib-service/contract';
 import { formatMoment } from '@radcore/lib-common';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
@@ -23,6 +23,7 @@ export default function CounterFormsPage() {
   const models = useApiQuery(listJobModels, {}, { enabled: may });
   const discard = useApiMutation(discardCounterForm, { invalidates: [listCounterForms] });
   const [asked, setAsked] = useState<Row | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const modelName = (f: Row) => models.data?.items.find((m) => m.itemId === f.itemId)?.name ?? f.modelText ?? '—';
   const columns: Column<Row>[] = [
     { id: 'reference', header: t('counter.staff.reference'), cell: (f) => <strong>{f.reference}</strong> },
@@ -41,14 +42,14 @@ export default function CounterFormsPage() {
   if (!may) return <><h1>{t('counter.staff.title')}</h1><p className="admin-notice">{t('counter.staff.cannot')}</p></>;
   return (
     <>
-      <h1>{t('counter.staff.title')}</h1>
+      <h1 ref={heading} tabIndex={-1}>{t('counter.staff.title')}</h1>
       <p>{t('counter.staff.intro')}</p>
       <p><Link href="/workshop/counter/poster">{t('counter.staff.poster')}</Link></p>
       <DataTable caption={t('counter.staff.title')} columns={columns} rowKey={(f) => f.id} empty={t('counter.staff.empty')} list={wholeList(q, (d) => d.forms)} />
       <ConfirmDialog open={asked !== null} onOpenChange={(open) => { if (!open) setAsked(null); }} messages={MESSAGES}
         title={t('counter.staff.discard.title', { reference: asked?.reference ?? '' })} body={t('counter.staff.discard.body', { name: asked?.name ?? '' })}
         action={t('counter.staff.discard.action')} done={t('counter.staff.discarded')}
-        onConfirm={async () => { if (asked !== null) await discard.submit({ id: asked.id }); }} />
+        onConfirm={async () => { if (asked !== null) await discard.submit({ id: asked.id }); setTimeout(() => heading.current?.focus(), 0); }} />
     </>
   );
 }

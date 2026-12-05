@@ -6,6 +6,7 @@ import { request, type APIRequestContext } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, seedPerson } from './people.ts';
 
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const R = randomUUID().slice(0, 6).toUpperCase();
 const phone = () => `9${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`;
 let api: APIRequestContext;
@@ -18,12 +19,24 @@ async function send<T>(method: 'post' | 'put', url: string, data: unknown): Prom
 }
 
 /** A form as a customer's phone sends it: no sign-in, a captcha token (the e2e API's Turnstile always passes). */
-async function customerSends(baseURL: string, name: string, issue: string): Promise<string> {
+async function customerSends(baseURL: string, name: string, issue: string, withPhoto = false): Promise<string> {
   const door = await request.newContext({ baseURL });
   const r = await door.post('/api/public/counter-forms', { headers: { 'idempotency-key': randomUUID(), origin: baseURL }, data: { name, phone: phone(), email: null, city: 'Pune',
     pincode: '411001', itemId, modelText: null, productTypeId: null, serialNo: null, colour: 'Black', issue, captcha: 'e2e-token' } });
   expect(r.status(), await r.text()).toBe(200);
-  const { reference } = (await r.json()) as { reference: string };
+  const { reference, token } = (await r.json()) as { reference: string; token: string };
+  if (withPhoto) {
+    // The customer's photo, as the page sends it: start, post to the bucket, confirm (which queues its staged check).
+    const headers = { 'idempotency-key': randomUUID(), origin: baseURL };
+    const up = (await (await door.post('/api/l/counter-form/photo', { headers, data: { token, filename: 'p.png', contentType: 'image/png' } })).json()) as
+      { url: string; fields: Record<string, string> };
+    const form = new FormData();
+    for (const [k, v] of Object.entries(up.fields)) form.append(k, v);
+    form.append('file', new Blob([PNG], { type: 'image/png' }), 'p.png');
+    expect((await fetch(up.url, { method: 'POST', body: form })).ok).toBe(true);
+    const confirmed = await door.post('/api/l/counter-form/confirm', { headers: { ...headers, 'idempotency-key': randomUUID() }, data: { token } });
+    expect(confirmed.status(), await confirmed.text()).toBe(200);
+  }
   await door.dispose();
   return reference;
 }
@@ -47,7 +60,7 @@ test('the customer’s page renders for anyone', async ({ page }) => {
 });
 
 test('the desk receives one counter form and discards another', async ({ page, baseURL }) => {
-  const received = await customerSends(baseURL!, `Meera ${R}`, 'Battery drains fast');
+  const received = await customerSends(baseURL!, `Meera ${R}`, 'Battery drains fast', true);
   const discarded = await customerSends(baseURL!, `Ravi ${R}`, 'Never handed over');
   await page.context().addCookies((await api.storageState()).cookies);
 
@@ -55,6 +68,7 @@ test('the desk receives one counter form and discards another', async ({ page, b
   await expect(page.getByRole('heading', { level: 1, name: 'At the counter' })).toBeVisible();
   await expectAccessible(page);
   await expect(page.getByRole('row').filter({ hasText: received })).toContainText(`Meera ${R}`);
+  await expect(page.getByRole('row').filter({ hasText: received })).toContainText('1 photos');
 
   // Never handed over: the form is deleted.
   await page.getByRole('row').filter({ hasText: discarded }).getByRole('button', { name: 'Never handed over: discard' }).click();

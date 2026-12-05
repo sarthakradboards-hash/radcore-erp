@@ -5,6 +5,7 @@
 // still sent: the page says so and the counter takes the device as it is.
 import { submitCounterForm, listCounterFormModels, startFormPhoto, startFormSignature, confirmFormFiles } from '@radcore/lib-service/contract';
 import { useRef, useState } from 'react';
+import { useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { SelectField, TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../components/ui/form/form.tsx';
@@ -25,6 +26,12 @@ const MESSAGES: Partial<Record<string, string>> = {
   captcha_failed: t('counter.public.err.captcha_failed'), rate_limited: t('counter.public.err.rate_limited'), not_a_model: t('counter.public.err.not_a_model'),
 };
 const PHOTO_TYPES = startFormPhoto.input.shape.contentType.options;
+
+/** Send waits for the Turnstile token, and says so, as a press without it has no box to show its error in. */
+function SendButton() {
+  const waiting = useWatch<{ captcha: string }, 'captcha'>({ name: 'captcha' }) === '';
+  return <><SubmitButton disabled={waiting}>{t('counter.public.send')}</SubmitButton>{waiting ? <p className="kit-field-hint">{t('counter.public.send.wait')}</p> : null}</>;
+}
 
 /** The signature canvas: drawing is kept in the canvas, and read out as a PNG only when the form is sent. */
 function SignatureCanvas({ canvasRef, inkedRef }: { canvasRef: React.RefObject<HTMLCanvasElement | null>; inkedRef: React.RefObject<boolean> }) {
@@ -73,7 +80,7 @@ export function CounterForm({ siteKey }: { siteKey: string }) {
 
   if (done !== null) {
     return (
-      <div role="status" className="admin-notice">
+      <div role="status" className="admin-notice" tabIndex={-1} ref={(el) => el?.focus()}>
         <p>{t('counter.public.sent')}</p>
         <p><strong>{done.reference}</strong></p>
         {done.filesFailed ? <p>{t('counter.public.sent.files')}</p> : null}
@@ -151,7 +158,7 @@ export function CounterForm({ siteKey }: { siteKey: string }) {
       <SignatureCanvas canvasRef={canvas} inkedRef={inked} />
       <Captcha siteKey={siteKey} resetKey={resetKey} />
       <CaptchaError />
-      <SubmitButton>{t('counter.public.send')}</SubmitButton>
+      <SendButton />
     </Form>
   );
 }
