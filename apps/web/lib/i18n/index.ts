@@ -1,6 +1,7 @@
 // Every piece of screen text goes through t() (RC-217). English only for now; Hindi (A-11) adds a second catalogue
 // with the same keys, and the type below makes a missing key a compile error.
 import { admin } from './admin.ts';
+import { integrations } from './integrations.ts';
 import { bank } from './bank.ts';
 import { bookings } from './bookings.ts';
 import { books } from './books.ts';
@@ -153,7 +154,7 @@ export const core = {
 
 // Spreading lets a later key silently replace an earlier one (TypeScript allows it), so index.test.ts checks that the
 // catalogues share no key: a clash once put the account page's words on the admin Sessions page.
-const en = { ...core, ...admin, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...workshop, ...technicians, ...tasks, ...jobs } as const;
+const en = { ...core, ...admin, ...integrations, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...workshop, ...technicians, ...tasks, ...jobs } as const;
 
 export type MessageKey = keyof typeof en;
 
