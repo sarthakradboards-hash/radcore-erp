@@ -165,14 +165,20 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const { id, fitting, head, tech } = await quoteJob();
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, head);
     const start = await as((ctx) => jobEstimate(ctx, { id }));
-    expect(start).toMatchObject({ version: null, status: null, lines: [{ kind: 'part', itemId: fitting, count: 2, rate: '0', warranty: false }] });
-    const lines = [{ kind: 'part' as const, itemId: fitting, description: null, count: 2, rate: '150' as never, warranty: false },
-      { kind: 'service' as const, itemId: null, description: 'Bearing replacement', count: 1, rate: '300' as never, warranty: false }];
+    expect(start).toMatchObject({ version: null, status: null, lines: [{ kind: 'part', itemId: fitting, count: 2, rate: '0' }] });
+    const lines = [{ kind: 'part' as const, itemId: fitting, description: null, count: 2, rate: '150' as never },
+      { kind: 'service' as const, itemId: null, description: 'Bearing replacement', count: 1, rate: '300' as never }];
     expect(await code(as((ctx) => sendEstimateNow(ctx, { id })))).toBe('empty_estimate');
     await as((ctx) => setEstimate(ctx, { id, lines }));
     expect(await as((ctx) => jobEstimate(ctx, { id }))).toMatchObject({ version: 1, status: 'draft', total: '600.00' });
     expect(await code(as((ctx) => setEstimate(ctx, { id, lines: [{ ...lines[0]!, itemId: randomUUID() }] })))).toBe('not_a_part');
-    expect(await code(as((ctx) => setEstimate(ctx, { id, lines: [{ ...lines[0]!, warranty: true }] })))).toBe('invalid_input');
+    // The warranty mark is the job's: a client can't set it, and a warranty job's lines all cost nothing.
+    expect((await as((ctx) => jobEstimate(ctx, { id }))).lines.map((l) => l.warranty)).toEqual([false, false]);
+    await sys('update radcore.jobs set warranty = $1 from p where id = $2', ['warranty', id]);
+    await as((ctx) => setEstimate(ctx, { id, lines }));
+    expect(await as((ctx) => jobEstimate(ctx, { id }))).toMatchObject({ warranty: true, total: '0.00', lines: [{ warranty: true, rate: '0.000000' }, { warranty: true }] });
+    await sys('update radcore.jobs set warranty = $1 from p where id = $2', ['non_warranty', id]);
+    await as((ctx) => setEstimate(ctx, { id, lines }));
     expect(await code(run((ctx) => sendEstimateNow(ctx, { id }), tech))).toBe('not_found');
     await as((ctx) => sendEstimateNow(ctx, { id }));
     expect((await as((ctx) => jobById(ctx, { id }))).status).toBe('approval');
@@ -193,7 +199,7 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
   it('sends a declined estimate or a job not worth repairing to ready, not repaired', async () => {
     const declined = await quoteJob();
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, declined.head);
-    await as((ctx) => setEstimate(ctx, { id: declined.id, lines: [{ kind: 'service', itemId: null, description: 'Check', count: 1, rate: '100' as never, warranty: false }] }));
+    await as((ctx) => setEstimate(ctx, { id: declined.id, lines: [{ kind: 'service', itemId: null, description: 'Check', count: 1, rate: '100' as never }] }));
     await as((ctx) => sendEstimateNow(ctx, { id: declined.id }));
     expect(answerEstimate.input.safeParse({ id: declined.id, version: 1, how: 'in_person', answer: { result: 'declined', reason: '' } }).success).toBe(false);
     await as((ctx) => answerEstimateNow(ctx, { id: declined.id, version: 1, how: 'in_person', answer: { result: 'declined', reason: 'Too dear' } }));

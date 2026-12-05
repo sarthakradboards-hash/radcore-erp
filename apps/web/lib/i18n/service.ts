@@ -40,7 +40,7 @@ export const service = {
   'estimate.draft.version': 'Estimate version {n}, being priced.',
   'estimate.count': 'Quantity of {name}',
   'estimate.rate': 'Rate of {name}',
-  'estimate.warranty': 'Under warranty (costs nothing)',
+  'estimate.warranty.note': 'This job is under warranty: every line costs nothing.',
   'estimate.warranty.tag': '(warranty)',
   'estimate.remove': 'Remove {name}',
   'estimate.removeShort': 'Remove',

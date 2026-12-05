@@ -13,7 +13,7 @@ const line = z.object({
   description: z.string().trim().min(1).max(100).nullable(),
   count: z.number().int().min(1).max(99),
   rate: unitPriceString(),
-  /** Under warranty, a line costs 0 (ADR-011 §4). */
+  /** Under warranty, a line costs 0 (ADR-011 §4). Set by the service from the job, never taken from a request. */
   warranty: z.boolean(),
 });
 
@@ -24,6 +24,8 @@ const line = z.object({
 export const getEstimate = sessionContract('GET', '/jobs/:id/estimate', 'estimates:read', {
   input: z.object({ id: idString() }),
   output: z.object({
+    /** The job is under warranty: every line costs nothing. */
+    warranty: z.boolean(),
     version: z.number().int().nullable(),
     status: z.enum(['draft', 'sent', 'approved', 'declined']).nullable(),
     lines: z.array(line.extend({ sku: z.string(), name: z.string(), amount: moneyString() })),
@@ -32,9 +34,9 @@ export const getEstimate = sessionContract('GET', '/jobs/:id/estimate', 'estimat
   }),
 });
 
-/** PUT /jobs/:id/estimate (estimates:write; job in `quote`): the draft's lines rewritten whole, a new version if none is open. */
+/** PUT /jobs/:id/estimate (estimates:write; job in `quote`): the draft's lines rewritten whole, a new version if none is open. A warranty job's lines are all marked warranty at rate 0; no request sets the mark. */
 export const putEstimate = sessionContract('PUT', '/jobs/:id/estimate', 'estimates:write', {
-  input: z.object({ id: idString(), lines: z.array(line).max(50) }),
+  input: z.object({ id: idString(), lines: z.array(line.omit({ warranty: true })).max(50) }),
   output: z.object({}),
   errors: ['wrong_status', 'not_a_part'],
 });

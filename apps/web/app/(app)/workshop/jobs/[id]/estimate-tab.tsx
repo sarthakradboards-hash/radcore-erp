@@ -29,14 +29,14 @@ const answerSchema = z.object({ how: z.enum(['phone', 'in_person']), result: z.e
 const reasonSchema = z.object({ reason: markNotWorthRepairing.input.shape.reason });
 
 /** The lines being priced: held here until saved, since each save sends them whole. */
-function Editor({ id, version, start }: { id: string; version: number | null; start: Row[] }) {
+function Editor({ id, version, start, warranty }: { id: string; version: number | null; start: Row[]; warranty: boolean }) {
   const [rows, setRows] = useState<Row[]>(start);
   const [words, setWords] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const save = useApiMutation(putEstimate, { invalidates: refresh });
   const send = useApiMutation(sendEstimate, { invalidates: refresh });
-  const body = () => ({ id, lines: rows.map((l) => ({ kind: l.kind, itemId: l.itemId, description: l.description, count: l.count, rate: l.rate, warranty: l.warranty })) });
+  const body = () => ({ id, lines: rows.map((l) => ({ kind: l.kind, itemId: l.itemId, description: l.description, count: l.count, rate: warranty ? '0' : l.rate })) });
   const set = (n: number, change: Partial<Row>) => setRows(rows.map((r, i) => (i === n ? { ...r, ...change } : r)));
   const run = async (go: () => Promise<unknown>, done: string) => {
     setError(null);
@@ -51,6 +51,7 @@ function Editor({ id, version, start }: { id: string; version: number | null; st
     <>
       {error === null ? null : <div role="alert" className="kit-form-alert">{error}</div>}
       <p className="kit-field-hint">{version === null ? t('estimate.draft.new') : t('estimate.draft.version', { n: String(version) })}</p>
+      {warranty ? <p className="kit-field-hint">{t('estimate.warranty.note')}</p> : null}
       <ul className="kit-list">
         {rows.map((r, n) => (
           <li key={n}>
@@ -58,8 +59,7 @@ function Editor({ id, version, start }: { id: string; version: number | null; st
             <label>{t('estimate.count', { name: r.name })}{' '}
               <input type="number" min={1} max={99} value={r.count} onChange={(e) => set(n, { count: Math.max(1, Math.min(99, Math.trunc(Number(e.target.value)))) })} /></label>{' '}
             <label>{t('estimate.rate', { name: r.name })}{' '}
-              <input type="text" inputMode="decimal" value={r.rate} onChange={(e) => set(n, { rate: e.target.value, warranty: r.warranty && e.target.value.trim() === '0' })} /></label>{' '}
-            <label><input type="checkbox" checked={r.warranty} onChange={(e) => set(n, e.target.checked ? { warranty: true, rate: '0' } : { warranty: false })} /> {t('estimate.warranty')}</label>{' '}
+              <input type="text" inputMode="decimal" value={warranty ? '0' : r.rate} readOnly={warranty} onChange={(e) => set(n, { rate: e.target.value })} /></label>{' '}
             <button type="button" className="kit-button" aria-label={t('estimate.remove', { name: r.name })} onClick={() => setRows(rows.filter((_, i) => i !== n))}>{t('estimate.removeShort')}</button>
           </li>
         ))}
@@ -67,7 +67,7 @@ function Editor({ id, version, start }: { id: string; version: number | null; st
       <label>{t('estimate.service.add')}{' '}
         <input type="text" maxLength={100} value={words} onChange={(e) => setWords(e.target.value)} /></label>{' '}
       <button type="button" className="kit-button" aria-disabled={words.trim() === ''}
-        onClick={() => { if (words.trim() !== '') { setRows([...rows, { kind: 'service', itemId: null, description: words.trim(), count: 1, rate: '0', warranty: false, name: words.trim() }]); setWords(''); } }}>
+        onClick={() => { if (words.trim() !== '') { setRows([...rows, { kind: 'service', itemId: null, description: words.trim(), count: 1, rate: '0', warranty, name: words.trim() }]); setWords(''); } }}>
         {t('estimate.service.addButton')}
       </button>
       <div className="kit-actions">
@@ -130,7 +130,7 @@ export function EstimateTab({ id, status }: { id: string; status: string }) {
   const editing = may && status === 'quote';
   return (
     <>
-      {editing ? <Editor key={`${String(data.version)}-${data.status ?? ''}`} id={id} version={data.version} start={rows} /> : (
+      {editing ? <Editor key={`${String(data.version)}-${data.status ?? ''}`} id={id} version={data.version} start={rows} warranty={data.warranty} /> : (
         <>
           {data.lines.length === 0 ? <p>{t('estimate.none')}</p> : (
             <ul>{data.lines.map((l, n) => <li key={n}>{t('estimate.line', { name: l.name, n: String(l.count), amount: formatMoney(l.amount) })}{l.warranty ? ` ${t('estimate.warranty.tag')}` : ''}</li>)}</ul>

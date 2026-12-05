@@ -3,7 +3,7 @@
 // conditional update. Only here are prices: a warranty line costs 0 (§4).
 import { createHash } from 'node:crypto';
 import { estimateLines, estimates, jobParts, jobs, serviceParts, serviceTx } from '@radcore/db/service';
-import { dec, lineAmount, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
+import { lineAmount, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
 import { AppError, type Ctx, today } from '@radcore/lib-platform';
 import { salePrice } from '@radcore/lib-sales';
 import { itemLabels } from '@radcore/lib-stock';
@@ -51,6 +51,7 @@ export async function jobEstimate(ctx: Ctx, { id }: In<typeof getEstimate>): Pro
     sku: labels.get(l.itemId ?? '')?.sku ?? '', name: labels.get(l.itemId ?? '')?.name ?? l.description ?? '', amount: lineAmount(String(l.quantity), l.rate),
   }));
   return {
+    warranty: job.warranty === 'warranty',
     version: estimate?.version ?? null, status: estimate === undefined ? null : (estimate.status === 'superseded' ? 'sent' : estimate.status) as Out<typeof getEstimate>['status'],
     lines: out, total: total(out),
     answer: estimate?.answeredAt == null || estimate.answeredHow === null ? null
@@ -60,14 +61,14 @@ export async function jobEstimate(ctx: Ctx, { id }: In<typeof getEstimate>): Pro
 
 /** PUT /jobs/:id/estimate: the open draft's lines rewritten whole (a new version if none is open). */
 export async function setEstimate(ctx: Ctx, { id, lines }: In<typeof putEstimate>): Promise<Out<typeof putEstimate>> {
-  await lockJob(ctx, id, 'quote');
+  const job = await lockJob(ctx, id, 'quote');
+  const warranty = job.warranty === 'warranty';
   const tx = serviceTx(ctx);
   const parts = lines.flatMap((l) => (l.itemId === null ? [] : [l.itemId]));
-  const known = new Set((parts.length === 0 ? [] : await tx.select({ itemId: serviceParts.itemId }).from(serviceParts).where(inArray(serviceParts.itemId, parts))).map((p) => p.itemId));
+  const known = new Set((parts.length === 0 ? [] : await tx.select({ itemId: serviceParts.itemId }).from(serviceParts).where(and(inArray(serviceParts.itemId, parts), eq(serviceParts.active, true)))).map((p) => p.itemId));
   for (const [n, l] of lines.entries()) {
     if (l.kind === 'part' ? l.itemId === null : l.description === null) throw invalid(['lines', n], l.kind === 'part' ? 'Pick a part' : 'Describe the service');
     if (l.kind === 'part' && l.itemId !== null && !known.has(l.itemId)) throw new AppError('not_a_part', 'Pick parts from the catalog', [{ path: ['lines', n, 'itemId'], code: 'not_a_part', message: 'Pick a part from the catalog' }]);
-    if (l.warranty && !dec(l.rate).isZero()) throw invalid(['lines', n, 'rate'], 'A warranty line costs nothing');
   }
   const { estimate } = await latest(ctx, id);
   let draft = estimate?.status === 'draft' ? estimate : undefined;
@@ -78,7 +79,7 @@ export async function setEstimate(ctx: Ctx, { id, lines }: In<typeof putEstimate
   await tx.delete(estimateLines).where(eq(estimateLines.estimateId, draft.id));
   if (lines.length > 0) {
     await tx.insert(estimateLines).values(lines.map((l, n) => ({ estimateId: draft.id, lineNo: n + 1, kind: l.kind, itemId: l.kind === 'part' ? l.itemId : null,
-      description: l.kind === 'service' ? l.description : null, quantity: l.count, rate: l.rate, warranty: l.warranty })));
+      description: l.kind === 'service' ? l.description : null, quantity: l.count, rate: warranty ? '0' : l.rate, warranty })));
   }
   return {};
 }
