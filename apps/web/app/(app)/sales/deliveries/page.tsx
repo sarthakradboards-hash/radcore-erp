@@ -6,6 +6,7 @@ import { formatDate } from '@radcore/lib-common';
 import { listDeliveries } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -23,7 +24,7 @@ const columns: Column<DeliveryRow>[] = [
 ];
 
 export default function DeliveriesPage() {
-  const [show, setShow] = useState<Show>('all');
+  const [show, setShow] = useState<Show>(useShowFromUrl(STATUSES));
   const list = useApiList(listDeliveries, { filter: show === 'all' ? {} : { status: show } });
   return (
     <DocList title={t('sales.deliveries.title')} intro={t('sales.deliveries.intro')} label={t('sales.status')}

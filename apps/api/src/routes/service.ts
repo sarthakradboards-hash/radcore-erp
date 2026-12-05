@@ -1,10 +1,14 @@
-// lib-service's routes: workshop setup (RAD-190).
+// lib-service's routes: workshop setup (RAD-190), the desk's intake and job queue (RAD-180), and technicians (RAD-182). The fixed /jobs paths
+// come before GET /jobs/:id, which would otherwise answer for them (Express takes the first match).
 import { defineRoute } from '@radcore/lib-platform';
 import {
-  addProductType, changeProductType, serviceSetup, servicePartsOf, setChecklist, setServiceModel, setServicePart,
+  addProductType, changeProductType, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
+  setServiceModel, setServicePart, takeIn,
 } from '@radcore/lib-service';
+import { jobPhotoFiles, jobSignatureFiles } from '@radcore/lib-platform/contract';
 import {
-  createProductType, getServiceSetup, listServiceParts, putChecklist, putServiceModel, putServicePart, updateProductType,
+  ackJobAlarm, createProductType, getJobAlarm, getTechnicians, putTechnician, reassignJob, removeTechnician, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
+  putServiceModel, putServicePart, takeInJob, updateProductType,
 } from '@radcore/lib-service/contract';
 
 export default [
@@ -15,4 +19,19 @@ export default [
   defineRoute(putServiceModel, setServiceModel),
   defineRoute(listServiceParts, servicePartsOf),
   defineRoute(putServicePart, setServicePart),
+  defineRoute(findJobCustomer, jobCustomer),
+  defineRoute(listJobModels, jobModels),
+  defineRoute(findJobDevice, jobDevice),
+  defineRoute(getTechnicians, technicianSetup),
+  defineRoute(putTechnician, setTechnician),
+  defineRoute(removeTechnician, dropTechnician),
+  defineRoute(getJobQueue, jobQueue),
+  defineRoute(getJobAlarm, jobAlarm),
+  defineRoute(takeInJob, takeIn),
+  defineRoute(getJob, jobById),
+  defineRoute(reassignJob, reassign),
+  defineRoute(ackJobAlarm, jobSeen),
+  // A job's files download only for someone who may see the job (own scope: its technician).
+  defineRoute(jobPhotoFiles.downloadLink, jobPhotoLink),
+  defineRoute(jobSignatureFiles.downloadLink, jobSignatureLink),
 ];

@@ -10,7 +10,7 @@ import { gstinCheckChar, moneyString, percentString, PURCHASE_BILL_STATUSES, qua
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { addBill, addOrder, changeBill, changeOrder, dropBill, getBillById, getOrderById, listBillsPage, overPoRate } from '@radcore/lib-purchasing';
+import { addBill, addOrder, changeBill, changeOrder, dropBill, getBillById, getOrderById, listBillsPage, overPoRate, purchasingCounts } from '@radcore/lib-purchasing';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -232,6 +232,9 @@ describe.skipIf(!url || !superUrl)('purchase bills as drafts', () => {
     const ids = async (as: Principal) => (await run((ctx) => listBillsPage(ctx, { filter: { supplierId: at.supplierId }, limit: 50 }), as))
       .items.map((i) => i.id);
     expect([await ids(STAFF), await ids(mine)]).toEqual([[id], []]);
+    // Home's count of drafts (RAD-194), in the list's scope: the staff's draft counts for them, not for `mine`.
+    expect((await run((ctx) => purchasingCounts(ctx))).billsDraft).toBeGreaterThan(0);
+    expect((await run((ctx) => purchasingCounts(ctx), mine)).billsDraft).toBe(0);
     await run((ctx) => dropBill(ctx, { id }));
     expect(await code(run((ctx) => getBillById(ctx, { id })))).toBe('not_found');
   });

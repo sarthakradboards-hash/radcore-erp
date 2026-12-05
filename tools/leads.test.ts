@@ -45,7 +45,7 @@ describe.skipIf(!url || !superUrl)('lead capture', { timeout: 30_000 }, () => {
     }
   }
   const person = async () => (await owner<{ id: string }>(
-    "insert into radcore.users (email, display_name, role) values ($1, $2, 'sales') returning id",
+    "insert into radcore.users (email, display_name, role, status, password_hash) values ($1, $2, 'sales', 'active', 'test') returning id",
     [`${letters()}@example.test`, `Sales ${letters()}`]))[0]?.id ?? '';
   /** A salesperson: captures and sees their own leads only, and doesn't see personal data. */
   const sales = (userId: string): Principal => ({ kind: 'user', userId, permissions: ['leads:read', 'leads:write'],

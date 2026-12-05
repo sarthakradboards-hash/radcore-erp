@@ -732,8 +732,9 @@ A workbook of several modules' sheets (`workbookOf`, RAD-92) is joined in the wo
 (`worker-jobs.ts`), since no library may import two modules. Its start route takes only the contract.
 
 **Approvals (maker-checker, M1-20, RAD-38).** A module's `contract.ts` declares
-`approvalContracts('purchase-order', 'purchasing:approve')`. That gives three contracts under one static
-permission: the pending list, one request with its version hash, and the decision. The route file spreads
+`approvalContracts('purchase-order', 'purchasing:approve')`. That gives four contracts under one static
+permission: the pending list, its count (Home's waiting counts, RAD-194), one request with its version hash, and the
+decision. The route file spreads
 `...defineApproval(contracts, spec)`, where `spec` is the module's part: the version the approver sees, and what
 approving and rejecting do. A decision is made in one transaction, with the record's row locked, and is refused
 unless:

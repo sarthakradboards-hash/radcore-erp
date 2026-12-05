@@ -42,7 +42,7 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/admin/rcm-rules',
   '/admin/po-limits',
   '/admin/price-approvals', '/admin/price-lists', '/admin/price-lists/[id]',
-  '/admin/roles', '/admin/roles/[key]', '/admin/sessions', '/admin/settings', '/admin/users', '/admin/workshop', '/admin/workshop/parts', '/crm/ad-spend', '/crm/board', '/crm/campaigns', '/crm/leads', '/crm/leads/[id]', '/crm/leads/new', '/crm/lists', '/crm/set-aside', '/crm/sources', '/ops/my-work', '/ops/routines',
+  '/admin/roles', '/admin/roles/[key]', '/admin/sessions', '/admin/settings', '/admin/users', '/admin/workshop', '/admin/workshop/parts', '/crm/ad-spend', '/crm/board', '/crm/campaigns', '/crm/leads', '/crm/leads/[id]', '/crm/leads/new', '/crm/lists', '/crm/set-aside', '/crm/sources',
   '/dashboard',
   '/enquiry',
   '/invite', '/kit', '/l/invoice', '/password-reset',
@@ -64,7 +64,7 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/sales/delivery-returns/[id]', '/sales/delivery-returns/[id]/edit', '/sales/delivery-returns/new', '/sales/invoices', '/sales/invoices/[id]', '/sales/invoices/[id]/edit', '/sales/invoices/new',
   '/sales/orders', '/sales/orders/[id]', '/sales/orders/[id]/edit', '/sales/orders/new', '/sales/quick-bill', '/sales/quotes', '/sales/quotes/[id]',
   '/sales/quotes/[id]/edit', '/sales/quotes/new', '/sales/test-rides', '/sales/test-rides/new',
-  '/sign-in', '/stock/adjustments', '/stock/adjustments/[id]', '/stock/adjustments/[id]/edit', '/stock/adjustments/new', '/stock/approvals',
+  '/sign-in', '/service/my-jobs', '/service/technicians', '/stock/adjustments', '/stock/adjustments/[id]', '/stock/adjustments/[id]/edit', '/stock/adjustments/new', '/stock/approvals',
   '/stock/counts', '/stock/counts/[id]', '/stock/counts/[id]/edit', '/stock/counts/new',
   '/stock/job-work',
   '/stock/job-work/[id]',
@@ -75,7 +75,7 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/stock/on-hand',
   '/stock/transfers', '/stock/transfers/[id]', '/stock/transfers/new',
   '/stock/units',
-  '/stock/units/[id]'] as const;
+  '/stock/units/[id]', '/tasks', '/tasks/my-work', '/tasks/routines'] as const;
 
 /** The error classes an alert may name; any other is counted as `Error`. */
 export const ERROR_CLASSES = ['TypeError', 'ReferenceError', 'RangeError', 'SyntaxError', 'ChunkLoadError'] as const;

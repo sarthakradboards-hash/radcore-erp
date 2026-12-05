@@ -130,10 +130,10 @@ const STOCK_PAGES = [
   { href: '/stock/approvals', label: 'stock.nav.approvals', perm: 'stock:approve' },
 ] as const satisfies readonly NavPage[];
 
-/** The operations area's pages (RAD-192): everyone's own tasks first, then the routines that make them. */
-const OPS_PAGES = [
-  { href: '/ops/my-work', label: 'ops.nav.myWork', perm: 'tasks:read' },
-  { href: '/ops/routines', label: 'ops.nav.routines', perm: 'routines:setup' },
+/** The workshop's pages (RAD-182): a technician's own jobs, and the service head's technicians. */
+const WORKSHOP_PAGES = [
+  { href: '/service/my-jobs', label: 'tech.nav.jobs', perm: 'jobs:read' },
+  { href: '/service/technicians', label: 'tech.nav.technicians', perm: 'jobs:assign' },
 ] as const satisfies readonly NavPage[];
 
 export const NAV: readonly NavItem[] = [
@@ -142,8 +142,10 @@ export const NAV: readonly NavItem[] = [
   { label: 'nav.dashboard', pages: [{ href: '/dashboard', label: 'nav.dashboard', perm: 'reports:read' }, { href: '/dashboard', label: 'nav.dashboard', perm: 'gst:returns' }] },
   // The owner holds audit:read alone (RAD-35), so Admin opens on the audit trail for them.
   { label: 'nav.sales', pages: SALES_PAGES, section: '/sales' },
+  { label: 'nav.workshop', pages: WORKSHOP_PAGES, section: '/service' },
   { label: 'nav.crm', pages: CRM_PAGES, section: '/crm' },
-  { label: 'nav.ops', pages: OPS_PAGES, section: '/ops' },
+  { label: 'nav.tasks', section: '/tasks', pages: [{ href: '/tasks', label: 'tasks.nav.board', perm: 'tasks:read' },
+    { href: '/tasks/my-work', label: 'ops.nav.myWork', perm: 'tasks:read' }, { href: '/tasks/routines', label: 'ops.nav.routines', perm: 'routines:setup' }] },
   { label: 'nav.purchases', pages: PURCHASES_PAGES, section: '/purchases' },
   { label: 'nav.stock', pages: STOCK_PAGES, section: '/stock' },
   { label: 'nav.accounts', pages: ACCOUNTS_PAGES, section: '/accounts' },

@@ -7,6 +7,7 @@ import { ModuleIcon } from '../../components/shell/module-icons.tsx';
 import { menuFor, NAV } from '../../components/shell/nav.ts';
 import { useMe } from '../../components/shell/session-provider.tsx';
 import { t } from '../../lib/i18n/index.ts';
+import { Waiting } from './waiting.tsx';
 
 export function Launcher() {
   const { permissions } = useMe();
@@ -15,6 +16,7 @@ export function Launcher() {
     <div className="launcher">
       <h1>{t('nav.home')}</h1>
       <p className="launcher-lede">{t('home.lede')}</p>
+      <Waiting />
       <nav aria-label={t('home.modules')}>
         <ul className="launcher-grid">
           {tiles.map((entry) => (

@@ -31,7 +31,9 @@ import { testRides } from './test-rides.ts';
 import { tdsDeposits } from './tds-deposits.ts';
 import { tds } from './tds.ts';
 import { transfers } from './transfers.ts';
+import { tasks } from './tasks.ts';
 import { vyapar } from './vyapar.ts';
+import { technicians } from './technicians.ts';
 import { workshop } from './workshop.ts';
 
 /** The app's own text; the admin screens', the masters', the accounts screens' and the kit's are in admin.ts, masters.ts,
@@ -60,13 +62,33 @@ export const core = {
   'nav.sales': 'Sales',
   'nav.stock': 'Stock',
   'nav.crm': 'CRM',
-  'nav.ops': 'Operations',
   'nav.purchases': 'Purchases',
   'nav.dashboard': 'Dashboard',
   'nav.masters': 'Masters',
+  'nav.workshop': 'Workshop',
   'nav.gst': 'GST',
   'home.lede': 'Open a module. You see the ones your role can use.',
   'home.modules': 'Modules',
+  'home.waiting': 'Waiting for you',
+  'home.waiting.quotesDraft': 'Draft quotes to send',
+  'home.waiting.ordersToDeliver': 'Confirmed orders to deliver',
+  'home.waiting.invoicesDraft': 'Draft invoices to post',
+  'home.waiting.deliveriesDraft': 'Draft deliveries to post',
+  'home.waiting.purchaseOrdersToReceive': 'Purchase orders to receive',
+  'home.waiting.billsToMatch': 'Purchase bills to match and post',
+  'home.waiting.overrideOrder': 'Order overrides to decide',
+  'home.waiting.overrideDelivery': 'Delivery overrides to decide',
+  'home.waiting.overrideInvoice': 'Invoice overrides to decide',
+  'home.waiting.creditNote': 'Credit notes to approve',
+  'home.waiting.purchaseOrder': 'Purchase orders to approve',
+  'home.waiting.purchaseBill': 'Purchase bills to approve',
+  'home.waiting.stockTransfer': 'Stock transfers to approve',
+  'home.waiting.stockCount': 'Stock counts to approve',
+  'home.waiting.stockAdjustment': 'Stock adjustments to approve',
+  'home.waiting.expenseCash': 'Cash expenses to approve',
+  'home.waiting.periodUnlock': 'Period unlocks to approve',
+  'home.waiting.filingUndo': 'GST filing undos to approve',
+  'home.waiting.priceList': 'Price changes to approve',
   'bell.label': 'Notifications',
   'bell.labelUnread': 'Notifications, {n} unread',
   'bell.title': 'Your notifications',
@@ -131,11 +153,17 @@ export const core = {
 
 // Spreading lets a later key silently replace an earlier one (TypeScript allows it), so index.test.ts checks that the
 // catalogues share no key: a clash once put the account page's words on the admin Sessions page.
-const en = { ...core, ...admin, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...ops, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...workshop } as const;
+const en = { ...core, ...admin, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...ops, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...workshop, ...technicians, ...tasks } as const;
 
 export type MessageKey = keyof typeof en;
 
 /** The English text for `key`, with `{name}` placeholders filled from `vars`. */
+/** A job's status in words (ADR-011 §2), for the technician screens. */
+export const statusName = (status: string): string => {
+  const key = `tech.status.${status}`;
+  return Object.hasOwn(en, key) ? t(key as MessageKey) : status.replaceAll('_', ' ');
+};
+
 export function t(key: MessageKey, vars: Readonly<Record<string, string>> = {}): string {
   // Own keys only, so a placeholder named like an Object.prototype member ({constructor}) isn't filled from it.
   return en[key].replace(/\{(\w+)\}/g, (whole, name: string) => (Object.hasOwn(vars, name) ? vars[name]! : whole));

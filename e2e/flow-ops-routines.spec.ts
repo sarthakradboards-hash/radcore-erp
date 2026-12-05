@@ -58,7 +58,7 @@ test.beforeAll(async () => {
 
 test('operations sets up a daily routine for the salesperson', async ({ page, baseURL }) => {
   await signIn(page, baseURL!, setup);
-  await page.goto('/ops/routines');
+  await page.goto('/tasks/routines');
   await expect(page.getByRole('heading', { name: 'Routines' })).toBeVisible();
   await page.getByRole('button', { name: 'Add a routine' }).click();
   const dialog = page.getByRole('dialog');
@@ -81,7 +81,7 @@ test('the job makes the day’s task once, however often it runs, and the salesp
   await rows("insert into radcore.tasks (title, owner, due_on) values ($1, $2, $3)", [LATE, `user:${worker.id}`, '2020-01-01']);
 
   await signIn(page, baseURL!, worker);
-  await page.goto('/ops/my-work');
+  await page.goto('/tasks/my-work');
   await expect(page.getByRole('row', { name: new RegExp(TITLE) })).toContainText('Open');
   await expect(page.getByRole('row', { name: new RegExp(LATE) })).toContainText('Overdue');
   // Opening the screen again, and again, makes nothing (RC-177).
@@ -94,7 +94,7 @@ test('the job makes the day’s task once, however often it runs, and the salesp
 
 test('the salesperson ticks the task done and it leaves their list', async ({ page, baseURL }) => {
   await signIn(page, baseURL!, worker);
-  await page.goto('/ops/my-work');
+  await page.goto('/tasks/my-work');
   await page.getByRole('button', { name: `Mark “${TITLE}” done` }).click();
   await expect(page.getByRole('row', { name: new RegExp(TITLE) })).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: `“${TITLE}” is done` })).toBeVisible();

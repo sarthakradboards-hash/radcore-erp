@@ -4,10 +4,10 @@ import {
   addBill, addOrder, addReceipt, billApproval, cancelBillNow, cancelOrder, cancelReceiptNow, changeBill, changeOrder, changeReceipt, closeOrder, dropBill, dropOrder,
   dropReceipt, getBillById, getOrderById, getReceiptById, listBillsPage, listOrderLimits, listOrdersPage, listReceiptsPage, orderApproval,
   placeOrder, postBillNow, postReceipt, setOrderLimit, addReturn, cancelReturnNow, changeReturn, dropReturn, getReturnById,
-  listReturnsPage, postReturn,
+  listReturnsPage, postReturn, purchasingCounts,
 } from '@radcore/lib-purchasing';
 import {
-  cancelGoodsReceipt, cancelPurchaseBill, cancelPurchaseOrder, closePurchaseOrder, createGoodsReceipt, createPurchaseBill, createPurchaseOrder, deleteGoodsReceipt,
+  cancelGoodsReceipt, cancelPurchaseBill, countPurchasing, cancelPurchaseOrder, closePurchaseOrder, createGoodsReceipt, createPurchaseBill, createPurchaseOrder, deleteGoodsReceipt,
   deletePurchaseBill, deletePurchaseOrder, getGoodsReceipt, getPurchaseBill, getPurchaseOrder, listGoodsReceipts, listPurchaseBills,
   listPurchaseOrderLimits, listPurchaseOrders, placePurchaseOrder, postGoodsReceipt, postPurchaseBill, purchaseBillApproval, purchaseOrderApproval,
   setPurchaseOrderLimit, updateGoodsReceipt, updatePurchaseBill, updatePurchaseOrder, cancelSupplierReturn, createSupplierReturn,
@@ -16,6 +16,7 @@ import {
 
 export default [
   defineRoute(listPurchaseOrders, listOrdersPage),
+  defineRoute(countPurchasing, purchasingCounts),
   defineRoute(getPurchaseOrder, getOrderById),
   defineRoute(createPurchaseOrder, addOrder),
   defineRoute(updatePurchaseOrder, changeOrder),

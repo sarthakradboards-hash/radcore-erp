@@ -9,7 +9,6 @@
   "dependencies": {
     "@radcore/lib-crm": "*",
     "@radcore/lib-hr": "*",
-    "@radcore/lib-ops": "*",
     "@radcore/lib-platform": "*",
     "@radcore/lib-stock": "*"
   },

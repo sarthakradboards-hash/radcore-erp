@@ -1,10 +1,11 @@
 // Uploaded files' routes (RAD-43): each kind has its own read and write permissions.
 import {
   defineRoute, deliveryNoteFileService, deliveryPhotoFileService, importFileService, itemPictureFileService, photoFileService, purchaseBillFileService, expenseBillFileService,
-  resumeFileService, statementFileService,
+  jobPhotoFileService, jobSignatureFileService, resumeFileService, statementFileService,
 } from '@radcore/lib-platform';
 import {
-  deliveryNoteFiles, deliveryPhotoFiles, importFiles, itemPictureFiles, photoFiles, purchaseBillFiles, expenseBillFiles, resumeFiles, statementFiles,
+  deliveryNoteFiles, deliveryPhotoFiles, importFiles, itemPictureFiles, jobPhotoFiles, jobSignatureFiles, photoFiles, purchaseBillFiles, expenseBillFiles,
+  resumeFiles, statementFiles,
 } from '@radcore/lib-platform/contract';
 
 export default [
@@ -38,4 +39,9 @@ export default [
   defineRoute(expenseBillFiles.startUpload, expenseBillFileService.startUpload),
   defineRoute(expenseBillFiles.confirmUpload, expenseBillFileService.confirmUpload),
   defineRoute(expenseBillFiles.downloadLink, expenseBillFileService.downloadLink),
+  // A job card's photos and intake signatures (RAD-180), under the jobs keys.
+  defineRoute(jobPhotoFiles.startUpload, jobPhotoFileService.startUpload),
+  defineRoute(jobPhotoFiles.confirmUpload, jobPhotoFileService.confirmUpload),
+  defineRoute(jobSignatureFiles.startUpload, jobSignatureFileService.startUpload),
+  defineRoute(jobSignatureFiles.confirmUpload, jobSignatureFileService.confirmUpload),
 ];

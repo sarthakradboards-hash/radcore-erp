@@ -103,7 +103,7 @@ a conditional update on its status, so two moves can't both win.
     trigger's prefix-by-year lookup never applies;
   - **the jump is safe in the database itself,** not only behind lib-platform's `settable` check, since the app
     login may execute the function (RAD-87: no code can skip a number):
-    - **which series:** a table `settable_series (series)`, written only by migrations (the app login has SELECT
+    - **which series:** a table `settable_series (series, prefix)`, written only by migrations (the app login has SELECT
       only), holds the series that may jump; W1's migration adds `service.job`. `radcore.set_series_next(series,
       next, reason)` refuses any series not in it, and works only on its `financial_year = 'all'` row, so it can never
       move an invoice's or any yearly counter;
@@ -127,12 +127,15 @@ a conditional update on its status, so two moves can't both win.
 
 ### 4. Customers, devices and warranty
 
-- **The customer is a party**, found by phone (`parties.phone`, E.164, the quick bill's lookup). A repeat customer's
-  party is reused; a new one is made unregistered, with no credit limit, under `parties:write`. The counter form's own
-  details sit on the `at_counter` job; they become or match a party only at "Receive device". The public form never
-  creates a party.
+- **The customer is a party**, found by phone (`parties.phone`, E.164, the quick bill's lookup). The desk finds the
+  customer with POST /jobs/customer (`jobs:intake`): the phone goes in the body, never the URL, and each party returned
+  is recorded in access_log. A repeat customer's party is reused. A new customer is made by lib-accounts' create-only
+  `addDeskCustomer` under `jobs:intake`: an unregistered party with no credit limit, from name, phone, city, PIN and,
+  optionally, email. The counter form's own details sit on the `at_counter` job; they become or match a party only at
+  "Receive device". The public form never creates a party.
 - **The device** is an item (its model, with a `service_models` row: product type and warranty months, W11) and its
-  serial. When the serial is one of our units, the job names that unit.
+  serial. When the serial is one of our units, the job names that unit. A job carries its product type, from its
+  model's or chosen at intake when the model has none, fixed from intake; only a counter form may lack one.
 - **Warranty is worked out from the sale date:** a view `unit_sales` (unit, party, sale date: the business date of
   the invoice that billed its delivery line) gives the date; the job is under warranty if received within the
   model's warranty months of it. A fitted part has the warranty months of its `service_parts` row from the date of the
@@ -282,7 +285,7 @@ lib-service's tables split by family, so no two slices write one file; each is n
 |---|---|---|
 | W1 | RAD-180 | `tables-jobs.ts`: `jobs`, `job_events`, `job_photos`, `job_signatures`; `tables-setup.ts`: `product_types`, `service_models`; the `service.job` series, a non-yearly series and setting its next number (§3); the `unit_sales` view; `job_photo` and `job_signature` file kinds (`jobs:*` keys); the job receipt printout; the queue by status; the keys of §5 |
 | W2 | RAD-181 | the counter form door and `at_counter`; "Receive device"; the poster with its QR; `service.counter_form_hours` and its job |
-| W3 | RAD-182 | `tables-staff.ts`: `technician_skills`, `assignment_turns`; round-robin by product type; reassignment; the new-job alarm through lib-platform's notifications; phone push as Web Push, carrying only the Service No |
+| W3 | RAD-182 | `tables-staff.ts`: `technicians` (the user's principal id and `active`; lib-service's), `technician_skills`, `assignment_turns`; round-robin by product type, over technicians who are active there, whose sign-in is active and whose role holds `jobs:work`; reassignment; the new-job alarm through lib-platform's notifications; phone push as Web Push, carrying only the Service No |
 | W4 | RAD-183 | `tables-work.ts`: `job_checks`, `job_parts` (picked); the checklist and diagnosis; can't be fixed |
 | W5 | RAD-184 | `tables-estimates.ts`; `items.stocked`, the `NA` unit and the service-charge item; the estimate printout; the job's link with the estimate and its answer; `service.track_link_days`; click-to-send |
 | W6 | RAD-185 | `part_waits` (in `tables-work.ts`); `transferForJob`; fitting; the bay closed to other stock documents (`use_job`); "blocked on parts"; `service.bay`, `service.parts_place` |
