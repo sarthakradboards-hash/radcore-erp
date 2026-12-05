@@ -1,6 +1,6 @@
 // The hand-back bill (ADR-011 §6; W8 RAD-187): the job's approved estimate as lib-sales' route-less quick bill. The parts leave the bay with the
 // batches and serials the job's fitting transfer put there, the service lines move no stock, and a warranty line is billed at 0 and marked.
-import { estimateLines, estimates, jobBills, jobParts, type jobs, serviceTx } from '@radcore/db/service';
+import { estimateLines, estimates, jobParts, jobs, serviceTx } from '@radcore/db/service';
 import { dec, type In, type Out, percentString, quantityString, type Quantity, unitPriceString } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { jobBill } from '@radcore/lib-sales';
@@ -35,14 +35,19 @@ export async function billJob(ctx: Ctx, job: typeof jobs.$inferSelect, input: { 
   const tx = serviceTx(ctx);
   const [approved] = await tx.select().from(estimates).where(and(eq(estimates.jobId, job.id), eq(estimates.status, 'approved'))).orderBy(desc(estimates.version)).limit(1);
   const all = approved === undefined ? [] : await tx.select().from(estimateLines).where(eq(estimateLines.estimateId, approved.id)).orderBy(asc(estimateLines.lineNo));
-  const lines = partsOnly ? all.filter((l) => l.kind === 'part') : all;
-  const fitted = new Map((await tx.select({ itemId: jobParts.itemId, transferId: jobParts.transferId }).from(jobParts)
-    .where(and(eq(jobParts.jobId, job.id), isNotNull(jobParts.transferId)))).map((p) => [p.itemId, p.transferId ?? '']));
-  if (partsOnly && fitted.size === 0) return null;
+  const kept = await tx.select({ itemId: jobParts.itemId, transferId: jobParts.transferId, quantity: jobParts.quantity }).from(jobParts)
+    .where(and(eq(jobParts.jobId, job.id), isNotNull(jobParts.transferId)));
+  const fitted = new Map(kept.map((p) => [p.itemId, p.transferId ?? '']));
+  // Unrepaired: only what was fitted, at the estimate's rate.
+  const lines = partsOnly ? all.filter((l) => l.kind === 'part' && fitted.has(l.itemId)) : all;
+  if (partsOnly && lines.length === 0) return null;
   if (lines.length === 0) throw new AppError('not_approved', 'This job has no approved estimate to bill');
   const bay = ctx.settings.get(BAY);
   if (bay === '' || job.partyId === null) throw new AppError('places_not_set', 'Set the service bay in settings before billing a job');
-  const missing = [...new Set(lines.filter((l) => l.kind === 'part' && !fitted.has(l.itemId)).map((l) => l.itemId))];
+  // The estimate's count wins: an item fitted in less than its lines add up to isn't billed short.
+  const fittedCount = new Map(kept.map((p) => [p.itemId, p.quantity]));
+  const missing = [...new Set(lines.filter((l) => l.kind === 'part'
+    && lines.filter((m) => m.itemId === l.itemId).reduce((n, m) => n.plus(String(m.quantity)), dec('0')).gt(String(fittedCount.get(l.itemId) ?? 0))).map((l) => l.itemId))];
   if (missing.length > 0) {
     const names = [...(await itemLabels(ctx, missing)).values()].map((l) => l.name).join(', ');
     throw new AppError('parts_not_fitted', `Fit these parts first: ${names}`);
@@ -53,6 +58,6 @@ export async function billJob(ctx: Ctx, job: typeof jobs.$inferSelect, input: { 
     lines: lines.map((l) => ({ itemId: l.itemId, qty: quantityString().parse(String(l.quantity)), rate: unitPriceString().parse(l.warranty ? '0' : l.rate),
       discountPercent: percentString().parse('0'), ...(l.kind === 'part' ? takeFrom(pools.get(l.itemId) ?? { batches: [], serials: [] }, l.quantity) : { batches: [], serials: [] }) })),
     payments: input.payments }, { warranty: lines.map((l) => l.warranty) });
-  await tx.insert(jobBills).values({ jobId: job.id, orderId: bill.order.id, deliveryId: bill.delivery.id, invoiceId: bill.invoice.id });
+  await tx.update(jobs).set({ orderId: bill.order.id, deliveryId: bill.delivery.id }).where(eq(jobs.id, job.id));
   return bill;
 }

@@ -1,5 +1,5 @@
 {
-  "id": "8cdcaace-f295-4e34-a226-ada6235be801",
+  "id": "976ef6d8-6693-46ac-b07c-2650244e8ce7",
   "prevId": "666cc8bb-d658-4737-990f-9736c39850c3",
   "version": "7",
   "dialect": "postgresql",
@@ -29770,189 +29770,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "radcore.job_bills": {
-      "name": "job_bills",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "delivery_id": {
-          "name": "delivery_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "invoice_id": {
-          "name": "invoice_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "ix_job_bills_job": {
-          "name": "ix_job_bills_job",
-          "columns": [
-            {
-              "expression": "job_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_job_bills_order": {
-          "name": "ix_job_bills_order",
-          "columns": [
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_job_bills_delivery": {
-          "name": "ix_job_bills_delivery",
-          "columns": [
-            {
-              "expression": "delivery_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "job_bills_job_id_jobs_id_fk": {
-          "name": "job_bills_job_id_jobs_id_fk",
-          "tableFrom": "job_bills",
-          "tableTo": "jobs",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "job_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "job_bills_order_id_sales_orders_id_fk": {
-          "name": "job_bills_order_id_sales_orders_id_fk",
-          "tableFrom": "job_bills",
-          "tableTo": "sales_orders",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "job_bills_delivery_id_deliveries_id_fk": {
-          "name": "job_bills_delivery_id_deliveries_id_fk",
-          "tableFrom": "job_bills",
-          "tableTo": "deliveries",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "delivery_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "job_bills_invoice_id_invoices_id_fk": {
-          "name": "job_bills_invoice_id_invoices_id_fk",
-          "tableFrom": "job_bills",
-          "tableTo": "invoices",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "job_bills_invoiceId_unique": {
-          "name": "job_bills_invoiceId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "invoice_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "radcore.job_checks": {
       "name": "job_checks",
       "schema": "radcore",
@@ -31464,6 +31281,18 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "order_id": {
+          "name": "order_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "delivery_id": {
+          "name": "delivery_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -31620,6 +31449,34 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "jobs_order_id_sales_orders_id_fk": {
+          "name": "jobs_order_id_sales_orders_id_fk",
+          "tableFrom": "jobs",
+          "tableTo": "sales_orders",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "jobs_delivery_id_deliveries_id_fk": {
+          "name": "jobs_delivery_id_deliveries_id_fk",
+          "tableFrom": "jobs",
+          "tableTo": "deliveries",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "delivery_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -31629,6 +31486,20 @@
           "nullsNotDistinct": false,
           "columns": [
             "number"
+          ]
+        },
+        "jobs_orderId_unique": {
+          "name": "jobs_orderId_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "order_id"
+          ]
+        },
+        "jobs_deliveryId_unique": {
+          "name": "jobs_deliveryId_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "delivery_id"
           ]
         }
       },

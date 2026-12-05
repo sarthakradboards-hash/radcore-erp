@@ -34,6 +34,13 @@ export const handBackUnrepaired = sessionContract('POST', '/jobs/:id/return', 'j
   errors: [...BILL_ERRORS, 'was_repaired'],
 });
 
+/** POST /jobs/:id/bill-again (jobs:hand_back, and invoices:write): a handed-back job whose invoice was cancelled is invoiced again, the same
+ * delivery whole, so it has one live invoice (`already_billed` while it has one). Payments are taken on the new invoice as on any. */
+export const billJobAgain = sessionContract('POST', '/jobs/:id/bill-again', 'jobs:hand_back', {
+  input: z.object({ id: idString(), businessDate: dateString() }),
+  output: z.object({ invoice, total: moneyString() }), errors: [...BILL_ERRORS, 'already_billed'],
+});
+
 /** POST /jobs/:id/hand-back (jobs:hand_back, and the quick bill's keys): a `ready` job that was repaired goes `handed_back`, billed from its
  * approved estimate (parts fitted at their rates, service lines, warranty lines at 0) and paid as the customer pays now. */
 export const handBackRepaired = sessionContract('POST', '/jobs/:id/hand-back', 'jobs:hand_back', {

@@ -2,7 +2,7 @@
 // their lines. A draft is changed and thrown away freely; posting is invoice-post.ts's. A line bills no more of a
 // delivery line than is still out (not taken back, not already invoiced), at its order line's rate and discount unless
 // the person sets another.
-import { after, deliveries, deliveryLines, invoiceAmendments, invoiceLines, invoices, salesOrderLines, salesTx } from '@radcore/db/sales';
+import { after, deliveries, deliveryLines, invoiceAmendments, invoiceLines, invoices, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { dec, type In, type Money, type Out } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, rowOf, today, wrongStatus,
@@ -181,10 +181,11 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
 
 /** A draft written whole: a new one (`id` null), or one rewritten, its lines replaced and any override approved for the
  * old one stale. Answers its id. */
-async function drafted(ctx: Ctx, id: string | null, input: In<typeof createInvoice>): Promise<string> {
+async function drafted(ctx: Ctx, id: string | null, input: In<typeof createInvoice>, viaJob = false): Promise<string> {
   checkDate(input.businessDate, today());
   await sellingTo(ctx, input.partyId);
   const priceListId = await priceListOf(ctx, input.partyId);
+  if (!viaJob) await refuseJobDeliveries(ctx, input.lines.map((l) => l.deliveryLineId));
   const lines = await checkedLines(ctx, input.partyId, input.lines, { priceListId, on: input.businessDate });
   const tx = salesTx(ctx);
   const head = { partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, owner: ownerOf(ctx, lines), priceListId,
@@ -197,6 +198,20 @@ async function drafted(ctx: Ctx, id: string | null, input: In<typeof createInvoi
   await tx.insert(invoiceLines).values(lines.map((l) => ({ lineNo: l.lineNo, deliveryLineId: l.deliveryLineId, itemId: l.itemId, qty: l.qty,
     rate: l.rate, discountPercent: l.discountPercent, listRate: l.listRate, listVersionId: l.listVersionId, invoiceId })));
   return invoiceId;
+}
+
+/** A service job's delivery is invoiced only by its hand-back or Bill again, whole, so a job has one live invoice (ADR-011 §6). */
+async function refuseJobDeliveries(ctx: Ctx, deliveryLineIds: readonly string[]): Promise<void> {
+  const [job] = await salesTx(ctx).select({ owner: deliveries.owner }).from(deliveryLines)
+    .innerJoin(deliveries, eq(deliveries.id, deliveryLines.deliveryId)).innerJoin(salesOrders, eq(salesOrders.id, deliveries.orderId))
+    .where(and(inArray(deliveryLines.id, [...deliveryLineIds]), eq(salesOrders.source, 'job'))).limit(1);
+  if (job !== undefined) ctx.see('sales:read', { owner: job.owner });
+  if (job !== undefined) throw new AppError('use_job', 'A service job’s parts are billed on the job: use its hand-back or Bill again');
+}
+
+/** The invoice of a service job's delivery (ADR-011 §6), reached by no route: the quick bill's and Bill again's. */
+export async function addJobInvoice(ctx: Ctx, input: In<typeof createInvoice>): Promise<Out<typeof createInvoice>> {
+  return { id: await drafted(ctx, null, input, true) };
 }
 
 /** POST /sales/invoices (invoices:write): a draft of a party's posted deliveries' lines. */

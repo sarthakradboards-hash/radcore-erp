@@ -1,10 +1,11 @@
 // Hand-back and the steps around it (ADR-011 §2; W8 RAD-187): repair done, back to repair, hand back unrepaired, cancel and
 // reopen. Every move locks the job first (§9) and goes through `moveJob`, which keeps the history row.
 import { jobDiagnoses, jobParts, jobs, serviceTx } from '@radcore/db/service';
-import type { In, Out } from '@radcore/lib-common';
+import { type In, moneyString, type Out } from '@radcore/lib-common';
 import { AppError, type Ctx, today } from '@radcore/lib-platform';
 import { and, eq, isNotNull } from 'drizzle-orm';
-import type { cancelJob, handBackRepaired, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair } from '../contract.ts';
+import { invoiceJobDelivery } from '@radcore/lib-sales';
+import type { billJobAgain, cancelJob, handBackRepaired, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair } from '../contract.ts';
 import { billJob } from './job-bill.ts';
 import { moveJob } from './work.ts';
 
@@ -39,6 +40,14 @@ export async function returnUnrepaired(ctx: Ctx, { id, businessDate, payments }:
   const bill = await billJob(ctx, job, { businessDate: businessDate ?? today(), payments }, true);
   await moveJob(ctx, id, 'ready', { status: 'returned' }, null);
   return { invoice: bill?.invoice ?? null };
+}
+
+/** POST /jobs/:id/bill-again: the job's delivery invoiced again once its invoice was cancelled. */
+export async function billAgainNow(ctx: Ctx, { id, businessDate }: In<typeof billJobAgain>): Promise<Out<typeof billJobAgain>> {
+  const job = await lock(ctx, id, 'jobs:hand_back', ['handed_back', 'returned']);
+  if (job.deliveryId === null) throw new AppError('wrong_status', 'This job has no bill to make again');
+  const { id: invoiceId, number, total } = await invoiceJobDelivery(ctx, { deliveryId: job.deliveryId, businessDate });
+  return { invoice: { id: invoiceId, number }, total: moneyString().parse(total) };
 }
 
 /** POST /jobs/:id/hand-back: a repaired job, billed from its approved estimate and paid as the customer pays now. */
