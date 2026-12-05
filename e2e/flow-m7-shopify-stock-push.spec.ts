@@ -12,6 +12,7 @@ import { createSecrets, storeSecret } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { addShopifyPlace, SHOPIFY_LOCATION } from './outside.ts';
 import { stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
@@ -23,7 +24,6 @@ const ORIGIN = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
 const SEED_URL = process.env['E2E_SEED_DATABASE_URL'] ?? 'postgres://radcore@127.0.0.1:5432/radcore_e2e';
 const LOG = join(tmpdir(), `radcore-fake-outside-${process.env['E2E_API_PORT'] ?? '3101'}.log`);
 const VARIANT = String(randomBytes(6).readUIntBE(0, 6));
-const LOCATION = '5566778899';
 let seeded: APIRequestContext;
 let adminContext: BrowserContext;
 const ids = { item: '', place: '' };
@@ -38,7 +38,7 @@ const pushed = (): number[] => (existsSync(LOG) ? readFileSync(LOG, 'utf8').spli
   .map((l) => JSON.parse(l) as { url: string; body: string | null })
   .filter((c) => c.url.endsWith('/inventory_levels/set.json') && c.body !== null)
   .map((c) => JSON.parse(c.body!) as { location_id: number; inventory_item_id: number; available: number })
-  .filter((b) => String(b.inventory_item_id) === VARIANT && String(b.location_id) === LOCATION).map((b) => b.available)
+  .filter((b) => String(b.inventory_item_id) === VARIANT && String(b.location_id) === SHOPIFY_LOCATION).map((b) => b.available)
   .filter((n) => n !== 0); // the map's own mark may push an empty item first
 
 test.beforeAll(async ({ browser, baseURL }) => {
@@ -68,9 +68,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
       c.release();
     }
     const { rows } = await pool.query<{ id: string }>('select id from radcore.channel_items where external_id = $1', [VARIANT]);
-    for (const [key, value] of [['sales.shopify_shop_domain', 'e2e-shop.myshopify.com'], ['stock.shopify_location_id', LOCATION], ['stock.shopify_places', ids.place]] as const) {
-      await send('put', `/settings/${key}`, { key, value, reason: 'E2E: the store push' });
-    }
+    await addShopifyPlace(ids.place);
     await send('put', `/stock/channel-items/${rows[0]!.id}`, { id: rows[0]!.id, itemId: ids.item });
   } finally {
     await pool.end();
