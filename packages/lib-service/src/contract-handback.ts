@@ -21,7 +21,7 @@ export const handBackUnrepaired = sessionContract('POST', '/jobs/:id/return', 'j
 
 /** POST /jobs/:id/cancel (jobs:cancel): a job from `diagnosis` to `ready` closed without hand-back, with the reason. */
 export const cancelJob = sessionContract('POST', '/jobs/:id/cancel', 'jobs:cancel', {
-  input: z.object({ id: idString(), reason: reason() }), output: z.object({}), errors: ['wrong_status'],
+  input: z.object({ id: idString(), reason: reason() }), output: z.object({}), errors: ['wrong_status', 'parts_fitted'],
 });
 
 /** POST /jobs/:id/reopen (jobs:cancel): a `returned` or `cancelled` job back to `quote` (diagnosed) or `diagnosis`, with the reason. */

@@ -2,7 +2,7 @@
 import { SetPassword } from '../../../components/auth/set-password.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 
-export const metadata = { title: `${t('invite.title')} · RadCore` };
+export const metadata = { title: `${t('invite.title')} · Radboards` };
 
 export default function Invite() {
   return (

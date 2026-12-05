@@ -1,15 +1,16 @@
 'use client';
 // The frame every signed-in screen lives in (M1-40): a skip link, a left sidebar with Home and the pages of the module
 // the screen is in, as the person's permissions allow (RC-151; RAD-176: Home's tiles move between modules), a sticky
-// top bar with the bell and who is signed in with Sign out (RAD-55), and the
+// top bar with the bell, who is signed in and the profile menu (theme, own pages, Sign out; RAD-55, RAD-207), and the
 // screen itself as <main>.
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { t, type MessageKey } from '../../lib/i18n/index.ts';
-import { SignOutButton } from '../auth/sign-out.tsx';
+import { Wordmark } from '../brand/wordmark.tsx';
 import { Menu } from '../ui/dialog/menu.tsx';
 import { Bell } from './bell.tsx';
+import { ProfileMenu } from './profile-menu.tsx';
 import { JobAlarm } from './job-alarm.tsx';
 import { areaOf, currentHref, menuFor, pagesFor } from './nav.ts';
 import { useMe } from './session-provider.tsx';
@@ -39,10 +40,6 @@ function NavIcon({ label }: { label: MessageKey }) {
   );
 }
 
-/** Up to two letters of the person's name, for the round badge beside it; the name itself is what's announced. */
-const initials = (name: string): string =>
-  name.trim().split(/\s+/).slice(0, 2).map((w) => w.slice(0, 1).toUpperCase()).join('');
-
 export function Shell({ children }: { children: ReactNode }) {
   const me = useMe();
   const path = usePathname();
@@ -61,8 +58,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="shell-side">
         {/* Named by its visible word, so speech users can say what they see (WCAG 2.5.3); the R badge is decoration. */}
         <Link className="shell-brand" href="/">
-          <span className="shell-brand-mark" aria-hidden="true">R</span>
-          <span className="shell-brand-name">{t('shell.brand')}</span>
+          <Wordmark className="shell-wordmark" label={t('shell.brand')} />
         </Link>
         <nav aria-label={t('shell.menu')}>
           <ul className="shell-menu-list" aria-label={mod === undefined ? undefined : t('shell.modulePages', { module: t(mod.label) })}>
@@ -84,9 +80,8 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="shell-header">
         <div className="shell-user">
           <Bell />
-          <span className="shell-avatar" aria-hidden="true">{initials(me.user.displayName)}</span>
           <p className="shell-user-name">{t('shell.signedInAs', { name: me.user.displayName })}</p>
-          <SignOutButton userId={me.user.id} />
+          <ProfileMenu />
         </div>
       </header>
       <main id="main" tabIndex={-1}><JobAlarm />{children}</main>

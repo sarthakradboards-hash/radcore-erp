@@ -1,0 +1,7 @@
+/* Printing the counter poster (RAD-181): only the poster itself, with no menu, header or page text. */
+@media print {
+  .shell-side, .shell-header, .skip-link, .poster-chrome { display: none; }
+  .shell { display: block; }
+}
+/* The QR is 320 px wide; on a narrower screen it shrinks instead of scrolling the page sideways. */
+.counter-poster img { max-inline-size: 100%; block-size: auto; }

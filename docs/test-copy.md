@@ -76,4 +76,10 @@ Every one of these is tested in CI on PostgreSQL 16. On the test copy you just w
   (the limiter's pool is never larger than `DB_POOL_MAX`), and the app's connection goes back to the pooler after 3 seconds idle
   (`FUNCTION_IDLE_MS`). Production's processes are unchanged. Without it, a few instances fill the 15 slots and every request
   fails with `EMAXCONNSESSION` until the old instances die.
+- **Transaction mode.** The pooler's transaction mode (port 6543) shares its connections between clients instead of holding one
+  each, so many instances fit. It works with the app as it is: every transaction sets its principal and its three timeouts for
+  itself (`set_config(…, true)`), locks are transaction advisory locks, the app names no prepared statements, and the rate limiter's
+  own named statements are sent unnamed. To switch, change the port in Vercel's `DATABASE_URL`, redeploy, and check
+  `/api/health`. `node tools/pooler-probe.ts` (with `DATABASE_URL` set) shows what the pooler does with startup settings, a
+  transaction's settings, advisory locks and a statement name used by two clients.
 - The copy is retired before Gate 0 (M8-20 to M8-22).

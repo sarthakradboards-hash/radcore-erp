@@ -37,7 +37,7 @@ const MESSAGES: Partial<Record<string, string>> = {
 const campaignFrom = (c: string | null) => (c !== null && /^[A-Za-z0-9_-]{22}$/.test(c) ? c : undefined);
 
 /** The Turnstile widget. It fills the form's hidden `captcha`, and is reset when a send fails, since a token is good once. */
-function Captcha({ siteKey, resetKey }: { siteKey: string; resetKey: number }) {
+export function Captcha({ siteKey, resetKey }: { siteKey: string; resetKey: number }) {
   const { setValue } = useFormContext<{ captcha: string }>();
   const box = useRef<HTMLDivElement>(null);
   const widget = useRef<string | null>(null);
@@ -74,7 +74,7 @@ function Captcha({ siteKey, resetKey }: { siteKey: string; resetKey: number }) {
 }
 
 /** The hidden token's own error line: the form shows a hidden field's issue nowhere else. */
-function CaptchaError() {
+export function CaptchaError() {
   const { formState: { errors } } = useFormContext<{ captcha: string }>();
   const message = errors.captcha?.message;
   return message === undefined ? null : <p role="alert" className="kit-field-error">{message}</p>;

@@ -43,7 +43,7 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/admin/po-limits',
   '/admin/price-approvals', '/admin/price-lists', '/admin/price-lists/[id]',
   '/admin/roles', '/admin/roles/[key]', '/admin/sessions', '/admin/settings', '/admin/users', '/admin/whatsapp', '/admin/workshop', '/admin/workshop/parts', '/crm/ad-spend', '/crm/board', '/crm/campaigns', '/crm/leads', '/crm/leads/[id]', '/crm/leads/new', '/crm/lists', '/crm/set-aside', '/crm/sources',
-  '/dashboard',
+  '/counter', '/dashboard',
   '/enquiry',
   '/invite', '/kit', '/l/invoice', '/l/job', '/password-reset',
   '/password-reset/new', '/purchases/approvals',
@@ -76,7 +76,7 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/stock/transfers', '/stock/transfers/[id]', '/stock/transfers/new',
   '/stock/units',
   '/stock/units/[id]', '/tasks', '/tasks/my-work', '/tasks/routines',
-  '/workshop/intake', '/workshop/jobs', '/workshop/jobs/[id]', '/workshop/register'] as const;
+  '/workshop/counter', '/workshop/counter/poster', '/workshop/intake', '/workshop/jobs', '/workshop/jobs/[id]', '/workshop/register'] as const;
 
 /** The error classes an alert may name; any other is counted as `Error`. */
 export const ERROR_CLASSES = ['TypeError', 'ReferenceError', 'RangeError', 'SyntaxError', 'ChunkLoadError'] as const;

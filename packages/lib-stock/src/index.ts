@@ -1,10 +1,11 @@
 // lib-stock's entry (ADR-001 §2): its services, for the api's route file and for other libraries.
 export {
-  addCategory, addItem, addItemPicture, batchNumbers, batchOwners, changeItem, checkQuantity, dropItemPicture, getItemById, itemFlags, itemLabels, itemPictureUrls, serviceItems, listCategories,
+  addCategory, addItem, addItemPicture, batchNumbers, batchOwners, changeItem, checkQuantity, dropItemPicture, getItemById, itemFlags, itemIdsNamed, itemLabels, itemPictureUrls, serviceItems, listCategories,
   listItemsPage, movementBatches, purchasePrices, listUnits, renameCategory,
 } from './services/items.ts';
 export { quantityFits } from './rules/quantity.ts';
 export { onHand, quantitiesAt, sellableOnHand } from './services/on-hand.ts';
+export { findItems } from './services/find.ts';
 export { listChannelItemsNow, mapChannelItemNow, noteChannelVariants } from './services/channel-items.ts';
 export { channelStockStatusNow, markStockDirty, SHOPIFY_LOCATION, SHOPIFY_PLACES } from './services/channel-marks.ts';
 export { SHOPIFY_ADMIN_TOKEN, shopifyPushJob, SHOPIFY_PUSH, type ShopifyPushDeps } from './services/channel-stock.ts';
@@ -16,12 +17,12 @@ export {
   openingApprovalSpec, openingBalanceById, openingBalanceLinesPage, openingBalancesPage, vyaparOpeningBalances, vyaparOpeningStock,
 } from './services/opening.ts';
 export { openingBalanceAccountsPage } from './services/opening-balances.ts';
-export { SELL_DAMAGED_UNITS, unstockedItems } from './engine/units.ts';
+export { refuseUnstocked, SELL_DAMAGED_UNITS, unstockedItems } from './engine/units.ts';
 export { stockBooksFigures } from './services/books-check.ts';
 export { booksProblems } from './rules/books.ts';
 export { averageCost } from './services/cost.ts';
 export { listKinds, setKindLabel } from './services/location-kinds.ts';
-export { addPlace, checkPlace, listPlaces, updatePlace } from './services/locations.ts';
+export { addPlace, checkPlace, isServiceBay, listPlaces, updatePlace } from './services/locations.ts';
 export { placeNames } from './services/moves-lines.ts';
 export { stockSheets } from './sheets.ts';
 export {
@@ -29,7 +30,7 @@ export {
   type UnitChange, type UnitOnLine,
 } from './engine/units.ts';
 export {
-  addTransfer, askTransferApproval, cancelTransferNow, dropTransfer, FRANCHISEE_TRANSFER_APPROVAL, getTransferById, listTransfersPage, requalifyTransfer,
+  addTransfer, askTransferApproval, cancelTransferNow, dropTransfer, FRANCHISEE_TRANSFER_APPROVAL, getTransferById, listTransfersPage, requalifyTransfer, transferForJob,
   TRANSFER_SERIES,
   transferApprovalSpec,
 } from './services/transfers.ts';

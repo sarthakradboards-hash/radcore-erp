@@ -17,7 +17,7 @@ const money = () => moneyString();
 
 const moveLineIn = z.object({ itemId: idString(), qty: quantityString(), batches: batchesIn, serials: serialsIn });
 // A cancellation: dated on or after what it undoes, and only while what it moved is still where it went (§9).
-const CANCEL_ERRORS = ['wrong_status', 'date_in_future', 'date_before_source', 'goods_moved_on', 'year_not_open', 'period_locked', 'month_filed',
+const CANCEL_ERRORS = ['wrong_status', 'use_job', 'date_in_future', 'date_before_source', 'goods_moved_on', 'year_not_open', 'period_locked', 'month_filed',
   'account_inactive', 'not_enough_stock'] as const;
 
 // ---- Transfers (§9) ----
@@ -57,7 +57,7 @@ export const createStockTransfer = sessionContract('POST', '/stock/transfers', '
   // Posted: its number, and no approval. Waiting: no number, and the approval request it waits on.
   output: z.object({ id: idString(), number: z.string().nullable(),
     approval: z.object({ id: idString(), versionHash: z.string() }).nullable() }),
-  errors: ['transfer_same_location', 'needs_qc', 'use_job_work', ...LINE_ERRORS, ...POSTING_ERRORS],
+  errors: ['transfer_same_location', 'needs_qc', 'use_job_work', 'use_job', ...LINE_ERRORS, ...POSTING_ERRORS],
 });
 /** A draft transfer waiting for approval, thrown away; its pending request is closed with it (withdrawPending). */
 export const deleteStockTransfer = sessionContract('DELETE', '/stock/transfers/:id', 'stock:move', {
@@ -69,7 +69,7 @@ export const requestStockTransferApproval = sessionContract('POST', '/stock/tran
 });
 /** The transfer approval routes (RAD-38): approving posts it, as creating one does when no approval is needed. */
 export const stockTransferApproval = approvalContracts('stock-transfer', 'stock:approve',
-  ['wrong_status', 'transfer_same_location', 'needs_qc', 'use_job_work', 'location_inactive', ...POSTING_ERRORS]);
+  ['wrong_status', 'transfer_same_location', 'needs_qc', 'use_job_work', 'use_job', 'location_inactive', ...POSTING_ERRORS]);
 /**
  * A re-inspection (§9, the architect on RAD-137): rejects inspected again and moved from a rejects place to a sellable
  * one, under inward:qc, the key that does QC at receipt, with a reason; posted at once, numbered from the transfers'
@@ -82,7 +82,7 @@ export const requalifyStockTransfer = sessionContract('POST', '/stock/transfers/
   input: z.object({ fromId: idString(), toId: idString(), businessDate: dateString(), reason: reason(), condition: z.enum(['new', 'used']),
     lines: lines(moveLineIn) }),
   output: z.object({ id: idString(), number: z.string() }),
-  errors: ['not_a_rejects_place', 'place_not_sellable', 'requalify_to_own_place', 'transfer_same_location', ...LINE_ERRORS, ...POSTING_ERRORS],
+  errors: ['not_a_rejects_place', 'place_not_sellable', 'requalify_to_own_place', 'transfer_same_location', 'use_job', ...LINE_ERRORS, ...POSTING_ERRORS],
 });
 /** Undoes a posted transfer (RC-124): its mirror at the same values, dated the cancellation's day; refused once the
  * goods have left where it put them, or a unit on it has moved since (`goods_moved_on`). */

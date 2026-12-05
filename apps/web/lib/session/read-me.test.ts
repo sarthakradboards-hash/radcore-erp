@@ -4,7 +4,7 @@ import { ApiError } from '../api-client.ts';
 import { readMe } from './read-me.ts';
 
 const me = {
-  user: { id: '0193b1c2-3d4e-7f80-9a1b-2c3d4e5f6a7b', displayName: 'Asha Rao' },
+  user: { id: '0193b1c2-3d4e-7f80-9a1b-2c3d4e5f6a7b', displayName: 'Asha Rao', roleName: 'Sales' },
   permissions: ['parties:read', 'sales:write'],
   session: { idleExpiresAt: '2026-11-10T09:30:00Z', absoluteExpiresAt: '2026-11-10T17:00:00Z' },
   secondFactor: 'not_required',

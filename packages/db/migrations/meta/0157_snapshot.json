@@ -1,5 +1,5 @@
 {
-  "id": "0870a6aa-30fa-4a3f-a52c-6ef6b4029f28",
+  "id": "0687f74d-a326-485e-b5bb-24ef6864cf4a",
   "prevId": "aaa8b791-f3d6-4357-82ce-d2b21584bfa4",
   "version": "7",
   "dialect": "postgresql",
@@ -30002,6 +30002,12 @@
           "type": "smallint",
           "primaryKey": false,
           "notNull": true
+        },
+        "transfer_id": {
+          "name": "transfer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -30031,6 +30037,21 @@
           "columns": [
             {
               "expression": "item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_job_parts_transfer": {
+          "name": "ix_job_parts_transfer",
+          "columns": [
+            {
+              "expression": "transfer_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -30070,6 +30091,20 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
+        },
+        "job_parts_transfer_id_stock_transfers_id_fk": {
+          "name": "job_parts_transfer_id_stock_transfers_id_fk",
+          "tableFrom": "job_parts",
+          "tableTo": "stock_transfers",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "transfer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -30079,6 +30114,180 @@
         "ck_job_parts_quantity": {
           "name": "ck_job_parts_quantity",
           "value": "\"radcore\".\"job_parts\".\"quantity\" between 1 and 99"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.part_waits": {
+      "name": "part_waits",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expected_on": {
+          "name": "expected_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'on_order'"
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ix_part_waits_job": {
+          "name": "ix_part_waits_job",
+          "columns": [
+            {
+              "expression": "job_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_part_waits_item": {
+          "name": "ix_part_waits_item",
+          "columns": [
+            {
+              "expression": "item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_part_waits_open": {
+          "name": "ix_part_waits_open",
+          "columns": [
+            {
+              "expression": "expected_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"radcore\".\"part_waits\".\"closed_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "part_waits_job_id_jobs_id_fk": {
+          "name": "part_waits_job_id_jobs_id_fk",
+          "tableFrom": "part_waits",
+          "tableTo": "jobs",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "job_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "part_waits_item_id_service_parts_item_id_fk": {
+          "name": "part_waits_item_id_service_parts_item_id_fk",
+          "tableFrom": "part_waits",
+          "tableTo": "service_parts",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "item_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_part_waits_quantity": {
+          "name": "ck_part_waits_quantity",
+          "value": "\"radcore\".\"part_waits\".\"quantity\" between 1 and 99"
+        },
+        "ck_part_waits_status": {
+          "name": "ck_part_waits_status",
+          "value": "\"radcore\".\"part_waits\".\"status\" in ('on_order', 'received', 'cancelled')"
+        },
+        "ck_part_waits_closed": {
+          "name": "ck_part_waits_closed",
+          "value": "(\"radcore\".\"part_waits\".\"status\" = 'on_order') = (\"radcore\".\"part_waits\".\"closed_at\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -32028,33 +32237,6 @@
       },
       "definition": "with claimed as (select document_table, document_id, sum(coalesce(credit_cgst, 0) + coalesce(credit_sgst, 0) + coalesce(credit_igst, 0)) as credit\n    from radcore.gst_inward_lines where sign = 1 and document_table in ('purchase_bills', 'expenses') group by document_table, document_id),\n  docs as (select 'purchase_bills' as document_table, id, number, business_date, supplier_invoice_date, party_id, total from radcore.purchase_bills where status = 'posted'\n    union all\n    select 'expenses', id, number, business_date, supplier_invoice_date, party_id, total from radcore.expenses where status = 'posted' and party_id is not null)\n  select d.document_table, d.id as document_id, d.number, d.business_date, d.supplier_invoice_date as invoice_date, d.party_id, pa.name as party_name, d.total, coalesce(p.paid, 0) as paid,\n    c.credit\n  from docs d join claimed c on c.document_table = d.document_table and c.document_id = d.id and c.credit > 0\n    join radcore.parties pa on pa.id = d.party_id\n    left join radcore.v_document_paid p on p.document_table = d.document_table and p.document_id = d.id\n  where d.total - coalesce(p.paid, 0) > 0",
       "name": "gst_unpaid_credit",
-      "schema": "radcore",
-      "isExisting": false,
-      "materialized": false
-    },
-    "radcore.v_job_times": {
-      "columns": {
-        "jobId": {
-          "name": "jobId",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "receivedAt": {
-          "name": "receivedAt",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closedAt": {
-          "name": "closedAt",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "definition": "select j.id as job_id,\n  min(e.created_at) filter (where e.to_status = 'diagnosis') as received_at,\n  case when j.status in ('handed_back', 'returned', 'cancelled') then max(e.created_at) filter (where e.to_status = j.status) end as closed_at\n  from radcore.jobs j\n  join radcore.job_events e on e.job_id = j.id\n  group by j.id, j.status\n  having min(e.created_at) filter (where e.to_status = 'diagnosis') is not null",
-      "name": "v_job_times",
       "schema": "radcore",
       "isExisting": false,
       "materialized": false
