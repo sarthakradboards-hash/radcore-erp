@@ -24,6 +24,7 @@ export const ADMIN_PAGES = [
   { href: '/admin/company', label: 'admin.nav.company', perm: 'company:read' },
   { href: '/admin/settings', label: 'admin.nav.settings', perm: 'settings:read' },
   { href: '/admin/number-series', label: 'admin.nav.series', perm: 'settings:read' },
+  { href: '/admin/integrations', label: 'admin.nav.integrations', perm: 'integrations:read' },
 ] as const satisfies readonly NavPage[];
 
 /** The masters (RAD-176): the lists every document draws on, split out of Admin. Parties and items first, as they're

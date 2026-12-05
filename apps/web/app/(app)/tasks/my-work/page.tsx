@@ -23,7 +23,7 @@ export default function MyWorkPage() {
   const tick = (task: Task) => {
     setProblem('');
     // not_found is the task having left this person's sight; any other refusal says what the server said.
-    tickIt.submit({ id: task.id }).then(() => announce(t('ops.ticked', { title: task.title })),
+    tickIt.submit({ id: task.id }).then(() => { announce(t('ops.ticked', { title: task.title })); document.getElementById('my-work-title')?.focus(); },
       (e: unknown) => setProblem(!(e instanceof ApiError) ? t('error.title') : e.code === 'not_found' ? t('ops.err.not_found') : e.message));
   };
   const columns: Column<Task>[] = [
@@ -37,7 +37,7 @@ export default function MyWorkPage() {
   ];
   return (
     <>
-      <h1>{t('ops.myWork.title')}</h1>
+      <h1 id="my-work-title" tabIndex={-1}>{t('ops.myWork.title')}</h1>
       <p>{t('ops.myWork.intro')}</p>
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       <DataTable caption={t('ops.myWork.title')} columns={columns} rowKey={(r) => r.id} empty={t('ops.myWork.empty')} list={wholeList(q, (d) => d.items)} />

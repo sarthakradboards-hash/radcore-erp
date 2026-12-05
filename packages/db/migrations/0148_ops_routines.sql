@@ -19,9 +19,7 @@ CREATE TABLE "radcore"."routines" (
 --> statement-breakpoint
 ALTER TABLE "radcore"."tasks" ADD COLUMN "routine_id" uuid;--> statement-breakpoint
 ALTER TABLE "radcore"."tasks" ADD CONSTRAINT "tasks_routine_id_routines_id_fk" FOREIGN KEY ("routine_id") REFERENCES "radcore"."routines"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "ux_tasks_routine_due" ON "radcore"."tasks" USING btree ("routine_id","due_on") WHERE "radcore"."tasks"."routine_id" is not null;
---> statement-breakpoint
--- RAD-192 (M6-O1; ADR-012 §4): routines, audited, and tasks again with the routine that made each. Never deleted (D-12).
+CREATE UNIQUE INDEX "ux_tasks_routine_due" ON "radcore"."tasks" USING btree ("routine_id","due_on") WHERE "radcore"."tasks"."routine_id" is not null;--> statement-breakpoint
 SELECT radcore.audit_attach('routines', keep => array['title', 'assignee', 'every', 'on_day', 'starts_on', 'active']);
 --> statement-breakpoint
 SELECT radcore.audit_attach('tasks', keep => array['title', 'owner', 'status', 'due_on', 'done_at', 'done_by', 'project_id', 'routine_id']);

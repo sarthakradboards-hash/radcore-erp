@@ -249,7 +249,8 @@ in `packages/lib-platform/src/http/outbound.ts`. lib-integrations and the alert 
   - it must be `https:`, on the default port, with no username or password;
   - its origin must be in the list exactly, with no suffix or substring match;
   - the request is sent to the parsed `url.href`.
-- **Credentials.** The client's credential goes in the `Authorization` header, never in the URL (M1-24). Before a
+- **Credentials.** The client's credential goes in the `Authorization` header, or in a provider's own header where
+  ADR-013 §7 names one (Shopify's `X-Shopify-Access-Token`), never in the URL (M1-24). Before a
   response URL is used, any credential parameter the client names (for Meta, `access_token`, which Graph API
   paging links do carry) is removed from it.
 - **Logs** show only the origin and path, never the query or headers.

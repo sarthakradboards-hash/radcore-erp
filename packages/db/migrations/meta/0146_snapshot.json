@@ -1,5 +1,5 @@
 {
-  "id": "b9f0b597-0ac3-436d-a491-162d02b3fdc8",
+  "id": "1bdb63f2-e947-43c6-a572-71de38830ad7",
   "prevId": "60401141-5a3b-490c-a4ce-29ab99322c1c",
   "version": "7",
   "dialect": "postgresql",
@@ -5741,6 +5741,77 @@
       },
       "isRLSEnabled": false
     },
+    "radcore.integration_checks": {
+      "name": "integration_checks",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ok_at": {
+          "name": "ok_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error_code": {
+          "name": "error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "radcore.integration_secrets": {
       "name": "integration_secrets",
       "schema": "radcore",
@@ -6904,7 +6975,7 @@
         },
         "ck_role_grants_scope": {
           "name": "ck_role_grants_scope",
-          "value": "\"radcore\".\"role_grants\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_grants\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate', 'integrations:manage', 'online_orders:review') or \"radcore\".\"role_grants\".\"scope\" = 'all')"
+          "value": "\"radcore\".\"role_grants\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_grants\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate', 'integrations:manage', 'online_orders:review', 'integrations:read', 'integrations:retry') or \"radcore\".\"role_grants\".\"scope\" = 'all')"
         }
       },
       "isRLSEnabled": false
@@ -6991,7 +7062,7 @@
       "checkConstraints": {
         "ck_role_templates_scope": {
           "name": "ck_role_templates_scope",
-          "value": "\"radcore\".\"role_templates\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_templates\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate', 'integrations:manage', 'online_orders:review') or \"radcore\".\"role_templates\".\"scope\" = 'all')"
+          "value": "\"radcore\".\"role_templates\".\"scope\" in ('all', 'own') and (\"radcore\".\"role_templates\".\"permission\" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate', 'integrations:manage', 'online_orders:review', 'integrations:read', 'integrations:retry') or \"radcore\".\"role_templates\".\"scope\" = 'all')"
         }
       },
       "isRLSEnabled": false
@@ -7831,6 +7902,18 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -7898,6 +7981,14 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "ck_webhook_deliveries_note": {
+          "name": "ck_webhook_deliveries_note",
+          "value": "char_length(\"radcore\".\"webhook_deliveries\".\"note\") <= 500"
+        },
+        "ck_webhook_deliveries_outcome": {
+          "name": "ck_webhook_deliveries_outcome",
+          "value": "\"radcore\".\"webhook_deliveries\".\"outcome\" in ('done', 'held', 'stale', 'refused')"
+        },
         "ck_webhook_deliveries_body_sha256": {
           "name": "ck_webhook_deliveries_body_sha256",
           "value": "\"radcore\".\"webhook_deliveries\".\"body_sha256\" ~ '^[0-9a-f]{64}$'"
@@ -14155,108 +14246,6 @@
       },
       "isRLSEnabled": false
     },
-    "radcore.routines": {
-      "name": "routines",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "assignee": {
-          "name": "assignee",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "every": {
-          "name": "every",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "on_day": {
-          "name": "on_day",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "starts_on": {
-          "name": "starts_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "active": {
-          "name": "active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_routines_title": {
-          "name": "ck_routines_title",
-          "value": "char_length(\"radcore\".\"routines\".\"title\") <= 200"
-        },
-        "ck_routines_assignee": {
-          "name": "ck_routines_assignee",
-          "value": "\"radcore\".\"routines\".\"assignee\" ~ '^user:[0-9a-f-]{36}$'"
-        },
-        "ck_routines_every": {
-          "name": "ck_routines_every",
-          "value": "\"radcore\".\"routines\".\"every\" in ('daily', 'weekly', 'monthly')"
-        },
-        "ck_routines_on_day": {
-          "name": "ck_routines_on_day",
-          "value": "case \"radcore\".\"routines\".\"every\" when 'daily' then \"radcore\".\"routines\".\"on_day\" is null when 'weekly' then \"radcore\".\"routines\".\"on_day\" between 1 and 7\n    else \"radcore\".\"routines\".\"on_day\" between 1 and 31 end"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "radcore.tasks": {
       "name": "tasks",
       "schema": "radcore",
@@ -14338,12 +14327,6 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
-        },
-        "routine_id": {
-          "name": "routine_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -14400,28 +14383,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "ux_tasks_routine_due": {
-          "name": "ux_tasks_routine_due",
-          "columns": [
-            {
-              "expression": "routine_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "due_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"radcore\".\"tasks\".\"routine_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -14432,20 +14393,6 @@
           "schemaTo": "radcore",
           "columnsFrom": [
             "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "tasks_routine_id_routines_id_fk": {
-          "name": "tasks_routine_id_routines_id_fk",
-          "tableFrom": "tasks",
-          "tableTo": "routines",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "routine_id"
           ],
           "columnsTo": [
             "id"

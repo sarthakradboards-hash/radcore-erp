@@ -1,0 +1,11 @@
+{
+  "google/lead.basic.json": "synthetic",
+  "meta/lead.basic.json": "synthetic",
+  "meta/leadgen.notice.json": "synthetic",
+  "shopify/orders-cancelled.paid.json": "synthetic",
+  "shopify/orders-create.paid.json": "synthetic",
+  "shopify/orders-create.test.json": "synthetic",
+  "shopify/orders-create.unmapped.json": "synthetic",
+  "shopify/orders-create.wrong-tax.json": "synthetic",
+  "whatsapp/messages.basic.json": "synthetic"
+}
