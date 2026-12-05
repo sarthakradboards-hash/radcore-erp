@@ -240,7 +240,33 @@ a conditional update on its status, so two moves can't both win.
   customer's number with the message typed in. The person presses send. The job's history records what was sent, never
   the token. Automatic sending is M7's (M7-07).
 - **The counter form** (W2) is a public page behind Turnstile and the door limits of the enquiry form (RAD-107). An
-  `at_counter` form not received within `service.counter_form_hours` (24) is deleted by a job.
+  `at_counter` form not received within `service.counter_form_hours` is deleted by a job. That admin setting runs from
+  1 to 24 (default 24) and can't be raised past 24, since `incoming/`'s one-day rule would then delete a form's staged
+  photos and signature before "Receive device".
+  - **It ends with a form reference, not a Service No:** a short code, unique among open forms, which the customer
+    shows at the counter. The Service No and the tracking link come on the receipt at "Receive device" (§3).
+  - **Its photos and signature** are uploaded through a link principal (ADR-001 §6a): submitting the form returns a
+    token for `service.counter_form` on that `at_counter` job, lasting until it's received or deleted. The token
+    presigns `job_photo` (at most 3) and `job_signature` (at most 1) for that form only, with the kinds' own size and
+    type limits and the file check. No session file key is involved, and the bytes never pass through the API.
+  - **The file's row is written when it's presigned,** under the job's row lock (`job_photos` or `job_signatures`,
+    naming the file). So two uploads can't both take the last place, an upload never confirmed isn't left with no
+    owner, and deleting a form deletes its rows and the stored objects with them.
+  - **Where a form's files are kept until it's received,** since the app may delete only under `incoming/` (ADR-004):
+    the file check copies a form's upload to `incoming/form/<kind>/<uuid>` rather than to `<kind>/<uuid>`. No POST
+    policy can reach that key: every policy names its one exact key and none uses `starts-with` (W2 tests this over the
+    presign helper). The counter check views that checked copy. "Receive device" copies it to `<kind>/<id>`, `<id>`
+    being the file's row made at presign, and deletes the staged one. So a receive retried after a failed save writes
+    the same object again; a failed receive whose form is then discarded leaves that one copy unreferenced, which is
+    accepted (rare, and found by its row id). Discarding a form, or its expiry, deletes both the upload and the staged
+    copy, so no role change is needed. `incoming/`'s one-day lifecycle rule is the backstop: a staged copy is made
+    after its form, so with the setting capped at 24 it never expires before the form does.
+  - **The token only uploads:** it can't download a file or read the job, and the form's page shows only its
+    reference.
+  - **The form's own contact details** (name, phone, email, city, PIN) sit in a form-only table,
+    `counter_form_details` (one row per `at_counter` job), audited with every one of those columns redacted
+    (`redact => [name, phone, email, city, pincode]`), so `audit_log` keeps who and when but none of a discarded form's
+    values. "Receive device" copies them into the party (§4) and deletes the row.
 
 ### 8. Deadlines (RAD-186)
 
