@@ -1,6 +1,6 @@
 // The workshop's settings (ADR-011 §7, §8, §11; W11, RAD-190): the texts printed on its documents, and the days its
 // deadlines allow (the clock that reads them is W7's).
-import { defineSetting, type SettingDef } from '@radcore/lib-platform';
+import { defineSetting, linkMaxDays, type SettingDef } from '@radcore/lib-platform';
 import { isServiceBay } from '@radcore/lib-stock';
 import { z } from 'zod';
 
@@ -15,6 +15,15 @@ const RECEIPT_TERMS = terms('service.receipt_terms', 'Job receipt terms', 'The t
 const QUOTE_TERMS = terms('service.quote_terms', 'Estimate terms', 'The terms printed on a repair estimate.');
 const DIAGNOSIS_DAYS = days('service.diagnosis_days', 'Days to diagnose', 'Working time from receiving a device to submitting its diagnosis.');
 const REPAIR_DAYS = days('service.repair_days', 'Days to repair', 'Working time from the customer’s approval to the repair being done; time waiting for parts is added.');
+
+/** How long a tracking link lasts; never longer than any link may (`platform.public_link_max_days`). */
+export const TRACK_LINK_DAYS = defineSetting('service.track_link_days', z.number().int().min(1).max(365), 30, {
+  label: 'Tracking links last', description: 'How many days a link sent to a customer to follow their job stays open.', input: { kind: 'integer' },
+  check: async (ctx, n) => {
+    const most = ctx.settings.get(linkMaxDays);
+    return n > most ? `At most ${most} days: no shared link lasts longer` : null;
+  },
+});
 
 const PLACE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$/;
 const place = (key: string, label: string, description: string) =>
@@ -32,4 +41,4 @@ export const COUNTER_FORM_HOURS = defineSetting('service.counter_form_hours', z.
 
 
 /** This library's settings, for apps/api's catalogue (ADR-001 §8c). */
-export const settings: readonly SettingDef<unknown>[] = [COMPANY_LINE, RECEIPT_TERMS, QUOTE_TERMS, DIAGNOSIS_DAYS, REPAIR_DAYS, COUNTER_FORM_HOURS, PARTS_PLACE, BAY];
+export const settings: readonly SettingDef<unknown>[] = [COMPANY_LINE, RECEIPT_TERMS, QUOTE_TERMS, DIAGNOSIS_DAYS, REPAIR_DAYS, COUNTER_FORM_HOURS, TRACK_LINK_DAYS, PARTS_PLACE, BAY];

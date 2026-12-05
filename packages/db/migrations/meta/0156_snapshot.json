@@ -1,5 +1,5 @@
 {
-  "id": "577d6ffb-8440-46f8-a1e3-d64dc40f0baf",
+  "id": "aaa8b791-f3d6-4357-82ce-d2b21584bfa4",
   "prevId": "63248f04-dbec-4483-b551-cd636196e523",
   "version": "7",
   "dialect": "postgresql",
@@ -17314,6 +17314,198 @@
       },
       "isRLSEnabled": false
     },
+    "radcore.channel_order_refunds": {
+      "name": "channel_order_refunds",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "order_external_id": {
+          "name": "order_external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "credit_note_id": {
+          "name": "credit_note_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hold_reasons": {
+          "name": "hold_reasons",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "decision_reason": {
+          "name": "decision_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ux_channel_order_refunds_external": {
+          "name": "ux_channel_order_refunds_external",
+          "columns": [
+            {
+              "expression": "channel",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "external_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_channel_order_refunds_order": {
+          "name": "ix_channel_order_refunds_order",
+          "columns": [
+            {
+              "expression": "channel",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "order_external_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "channel_order_refunds_credit_note_id_credit_notes_id_fk": {
+          "name": "channel_order_refunds_credit_note_id_credit_notes_id_fk",
+          "tableFrom": "channel_order_refunds",
+          "tableTo": "credit_notes",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "credit_note_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "channel_order_refunds_creditNoteId_unique": {
+          "name": "channel_order_refunds_creditNoteId_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "credit_note_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_channel_order_refunds_order_external_id": {
+          "name": "ck_channel_order_refunds_order_external_id",
+          "value": "char_length(\"radcore\".\"channel_order_refunds\".\"order_external_id\") <= 40"
+        },
+        "ck_channel_order_refunds_external_id": {
+          "name": "ck_channel_order_refunds_external_id",
+          "value": "char_length(\"radcore\".\"channel_order_refunds\".\"external_id\") <= 40"
+        },
+        "ck_channel_order_refunds_amount": {
+          "name": "ck_channel_order_refunds_amount",
+          "value": "\"radcore\".\"channel_order_refunds\".\"amount\" >= 0 and \"radcore\".\"channel_order_refunds\".\"amount\" <> 'NaN'"
+        },
+        "ck_channel_order_refunds_decision_reason": {
+          "name": "ck_channel_order_refunds_decision_reason",
+          "value": "char_length(\"radcore\".\"channel_order_refunds\".\"decision_reason\") <= 500"
+        },
+        "ck_channel_order_refunds_channel": {
+          "name": "ck_channel_order_refunds_channel",
+          "value": "\"radcore\".\"channel_order_refunds\".\"channel\" in ('shopify')"
+        },
+        "ck_channel_order_refunds_status": {
+          "name": "ck_channel_order_refunds_status",
+          "value": "\"radcore\".\"channel_order_refunds\".\"status\" in ('drafted', 'held', 'closed')"
+        },
+        "ck_channel_order_refunds_drafted": {
+          "name": "ck_channel_order_refunds_drafted",
+          "value": "\"radcore\".\"channel_order_refunds\".\"status\" <> 'drafted' or \"radcore\".\"channel_order_refunds\".\"credit_note_id\" is not null"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "radcore.channel_orders": {
       "name": "channel_orders",
       "schema": "radcore",
@@ -29810,12 +30002,6 @@
           "type": "smallint",
           "primaryKey": false,
           "notNull": true
-        },
-        "transfer_id": {
-          "name": "transfer_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -29845,21 +30031,6 @@
           "columns": [
             {
               "expression": "item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_job_parts_transfer": {
-          "name": "ix_job_parts_transfer",
-          "columns": [
-            {
-              "expression": "transfer_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -29899,20 +30070,6 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
-        },
-        "job_parts_transfer_id_stock_transfers_id_fk": {
-          "name": "job_parts_transfer_id_stock_transfers_id_fk",
-          "tableFrom": "job_parts",
-          "tableTo": "stock_transfers",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "transfer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -29922,180 +30079,6 @@
         "ck_job_parts_quantity": {
           "name": "ck_job_parts_quantity",
           "value": "\"radcore\".\"job_parts\".\"quantity\" between 1 and 99"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "radcore.part_waits": {
-      "name": "part_waits",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "job_id": {
-          "name": "job_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "item_id": {
-          "name": "item_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expected_on": {
-          "name": "expected_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'on_order'"
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ix_part_waits_job": {
-          "name": "ix_part_waits_job",
-          "columns": [
-            {
-              "expression": "job_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_part_waits_item": {
-          "name": "ix_part_waits_item",
-          "columns": [
-            {
-              "expression": "item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_part_waits_open": {
-          "name": "ix_part_waits_open",
-          "columns": [
-            {
-              "expression": "expected_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"radcore\".\"part_waits\".\"closed_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "part_waits_job_id_jobs_id_fk": {
-          "name": "part_waits_job_id_jobs_id_fk",
-          "tableFrom": "part_waits",
-          "tableTo": "jobs",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "job_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "part_waits_item_id_service_parts_item_id_fk": {
-          "name": "part_waits_item_id_service_parts_item_id_fk",
-          "tableFrom": "part_waits",
-          "tableTo": "service_parts",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "item_id"
-          ],
-          "columnsTo": [
-            "item_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_part_waits_quantity": {
-          "name": "ck_part_waits_quantity",
-          "value": "\"radcore\".\"part_waits\".\"quantity\" between 1 and 99"
-        },
-        "ck_part_waits_status": {
-          "name": "ck_part_waits_status",
-          "value": "\"radcore\".\"part_waits\".\"status\" in ('on_order', 'received', 'cancelled')"
-        },
-        "ck_part_waits_closed": {
-          "name": "ck_part_waits_closed",
-          "value": "(\"radcore\".\"part_waits\".\"status\" = 'on_order') = (\"radcore\".\"part_waits\".\"closed_at\" is null)"
         }
       },
       "isRLSEnabled": false

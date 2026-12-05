@@ -13,6 +13,8 @@ export {
   answerEstimateNow, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
 } from './services/estimates.ts';
 export { blockedOnParts, cancelPartOrder, fitPart, jobSupply, orderPart, receivePart, resumeRepair } from './services/parts.ts';
+export { declineByLink, jobByLink, shareJobLink } from './services/track.ts';
+export { TRACK_LINK_DAYS } from './settings.ts';
 export { cantFix, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType } from './services/work.ts';
 export {
   addProductType, changeProductType, serviceSetup, servicePartsOf, setChecklist, setServiceModel, setServicePart,
