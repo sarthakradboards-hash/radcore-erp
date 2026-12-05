@@ -9,7 +9,7 @@ import { percentString, quantityString, unitPriceString } from '@radcore/lib-com
 import { Settings, type Ctx, type Principal, type WebhookDelivery } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addInvoice, getCreditNoteById, getDeliveryById, getOrderById, listOnlineOrdersNow, postDeliveryNow, postInvoiceNow, releaseOnlineOrderNow, takeShopifyOrder, takeShopifyRefund, takeShopifyTransaction,
+  addDelivery, addInvoice, getCreditNoteById, getDeliveryById, closeOnlineOrderRefundNow, getOrderById, listOnlineOrdersNow, postDeliveryNow, postInvoiceNow, rejectOnlineOrderNow, releaseOnlineOrderNow, takeShopifyOrder, takeShopifyRefund, takeShopifyTransaction,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace, listChannelItemsNow, mapChannelItemNow } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -184,8 +184,10 @@ describe.skipIf(!url || !superUrl)('Shopify refunds', { timeout: 60_000 }, () =>
     const o = await taken();
     await takeRefund(withVariant(refund(o.id), o));
     expect((await refunds(o.id))[0]).toMatchObject({ status: 'held', credit_note_id: null, hold_reasons: [{ code: 'refund_no_invoice' }] });
-    const r = await row(o.id);
-    expect([r?.status, r?.hold_reasons.map((h) => h.code)]).toEqual(['held', ['refund_no_invoice']]);
+    // The order itself stays taken; the held refund is an entry of its own on the review list.
+    expect((await row(o.id))?.status).toBe('taken');
+    const { items } = await as(STAFF, (ctx) => listOnlineOrdersNow(ctx, {}));
+    expect(items.find((i) => i.label === o.label)).toMatchObject({ status: 'taken', reasons: [{ code: 'refund_held' }] });
   });
 
   it('holds a refund whose money is more than a rupee off the credit note, drafting nothing', async () => {
@@ -208,6 +210,24 @@ describe.skipIf(!url || !superUrl)('Shopify refunds', { timeout: 60_000 }, () =>
     expect([mine?.status, mine?.reasons.map((r) => r.code)]).toEqual(['cancelled', ['refund_held']]);
     expect(mine?.reasons[0]?.message).toContain(`Refund ${String(body['id'])}`);
     expect(items.some((i) => i.label === `Refund ${String(unknown['id'])}`)).toBe(true);
+  });
+
+  it('closes a held refund once a person has dealt with it by hand, and setting its order’s hold aside closes it too', async () => {
+    const a = await taken();
+    await takeRefund(withVariant(refund(a.id), a));
+    const listed = async (label: string | null) => (await as(STAFF, (ctx) => listOnlineOrdersNow(ctx, {}))).items.filter((i) => i.label === label);
+    const [entry] = await listed(a.label);
+    await as(STAFF, (ctx) => closeOnlineOrderRefundNow(ctx, { id: entry?.refundId ?? '', reason: 'Paid back by hand' }));
+    expect((await refunds(a.id))[0]?.status).toBe('closed');
+    expect(await listed(a.label)).toHaveLength(0);
+    await expect(as(STAFF, (ctx) => closeOnlineOrderRefundNow(ctx, { id: entry?.refundId ?? '', reason: 'Again' }))).rejects.toMatchObject({ code: 'wrong_status' });
+    // An order held for a person with a held refund: setting it aside closes the refund, so it doesn't come back.
+    const b = await taken();
+    await takeRefund(withVariant(refund(b.id), b));
+    await sql("update radcore.channel_orders set status = 'held' where external_id = $1", [b.id]);
+    await as(STAFF, async (ctx) => rejectOnlineOrderNow(ctx, { id: (await row(b.id))?.id ?? '', reason: 'Dealt with by hand' }));
+    expect((await refunds(b.id))[0]?.status).toBe('closed');
+    expect(await listed(b.label)).toHaveLength(0);
   });
 
   it('holds a refund in another currency, one that names no goods, and one for an order not taken, drafting nothing', async () => {

@@ -1,7 +1,7 @@
 // A Shopify refund (M7-03, RAD-201; ADR-013 §5, §8; D-21): it becomes a credit-note draft for approval (credit_notes:approve), the
 // money going back out of the settlements account when it is approved and posts; nothing reduces an issued invoice directly. A
 // refund the notes can't take cleanly, with no invoice yet, spread over several, or whose figures are off by more than a rupee, is
-// held for a person with its reasons: the order's row shows it on the online orders list, and nothing is drafted.
+// held for a person with its reasons: it shows on the online orders list as an entry of its own until a person closes it, and nothing is drafted.
 import { channelOrderRefunds, channelOrders, deliveryLines, invoiceLines, salesOrderLines, salesTx } from '@radcore/db/sales';
 import { lockPeriod, systemAccountId } from '@radcore/lib-accounts';
 import { dec, moneyString, roundMoney, sum } from '@radcore/lib-common';
@@ -29,7 +29,7 @@ async function invoiceFor(ctx: Ctx, orderId: string, items: string[]): Promise<{
   for (const invoiceId of [...new Set(rows.map((r) => r.invoiceId))].toSorted()) {
     const mine = rows.filter((r) => r.invoiceId === invoiceId);
     // Only a posted invoice is credited, and each refunded item must be on it exactly once.
-    const ok = await invoiceToCredit(ctx, invoiceId, 'credit_notes:write').then(() => true, () => false);
+    const ok = await invoiceToCredit(ctx, invoiceId, 'credit_notes:write').then(() => true, (e: unknown) => { if (e instanceof AppError) return false; throw e; });
     const lineIds = items.map((i) => mine.filter((r) => r.itemId === i));
     if (ok && lineIds.every((l) => l.length === 1)) posted.push({ invoiceId, lineIds: lineIds.map((l) => l[0]?.lineId ?? '') });
   }
@@ -89,6 +89,4 @@ export async function takeShopifyRefund(ctx: Ctx, delivery: WebhookDelivery): Pr
     }
   }
   await held(reasons);
-  // The order's row says so on the online orders list, where a person reviews it; a row already held keeps its own reasons.
-  if (order !== undefined && order.status === 'taken') await tx.update(channelOrders).set({ status: 'held', holdReasons: reasons }).where(eq(channelOrders.id, order.id));
 }

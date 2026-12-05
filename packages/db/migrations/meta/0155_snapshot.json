@@ -1,5 +1,5 @@
 {
-  "id": "a23731ca-c61d-40e5-8391-ba1f00206bb6",
+  "id": "8072d891-aba5-46e4-9d19-9391fb067eb0",
   "prevId": "04c9acca-f2f5-4941-b365-1b8161610300",
   "version": "7",
   "dialect": "postgresql",
@@ -17388,6 +17388,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "decision_reason": {
+          "name": "decision_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -17474,13 +17480,17 @@
           "name": "ck_channel_order_refunds_amount",
           "value": "\"radcore\".\"channel_order_refunds\".\"amount\" >= 0 and \"radcore\".\"channel_order_refunds\".\"amount\" <> 'NaN'"
         },
+        "ck_channel_order_refunds_decision_reason": {
+          "name": "ck_channel_order_refunds_decision_reason",
+          "value": "char_length(\"radcore\".\"channel_order_refunds\".\"decision_reason\") <= 500"
+        },
         "ck_channel_order_refunds_channel": {
           "name": "ck_channel_order_refunds_channel",
           "value": "\"radcore\".\"channel_order_refunds\".\"channel\" in ('shopify')"
         },
         "ck_channel_order_refunds_status": {
           "name": "ck_channel_order_refunds_status",
-          "value": "\"radcore\".\"channel_order_refunds\".\"status\" in ('drafted', 'held')"
+          "value": "\"radcore\".\"channel_order_refunds\".\"status\" in ('drafted', 'held', 'closed')"
         },
         "ck_channel_order_refunds_drafted": {
           "name": "ck_channel_order_refunds_drafted",

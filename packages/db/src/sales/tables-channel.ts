@@ -75,10 +75,12 @@ export const channelOrderRefunds = radcoreTable('channel_order_refunds', {
   status: text().notNull(),
   creditNoteId: uuid().unique().references(() => creditNotes.id, { onDelete: 'restrict' }),
   holdReasons: json().notNull().default([]),
+  /** Why a person closed a held refund: dealt with by hand. */
+  decisionReason: boundedText({ max: 500 }),
 }, (t) => [
   uniqueIndex('ux_channel_order_refunds_external').on(t.channel, t.externalId),
   index('ix_channel_order_refunds_order').on(t.channel, t.orderExternalId),
   check('ck_channel_order_refunds_channel', sql`${t.channel} in ('shopify')`),
-  check('ck_channel_order_refunds_status', sql`${t.status} in ('drafted', 'held')`),
+  check('ck_channel_order_refunds_status', sql`${t.status} in ('drafted', 'held', 'closed')`),
   check('ck_channel_order_refunds_drafted', sql`${t.status} <> 'drafted' or ${t.creditNoteId} is not null`),
 ]);
