@@ -36,7 +36,7 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/accounts/vyapar',
   '/accounts/vyapar/opening',
   '/accounts/vyapar/opening/[id]',
-  '/admin/audit', '/admin/company', '/admin/discount-limits', '/admin/gst-rates',
+  '/admin/audit', '/admin/company', '/admin/discount-limits', '/admin/gst-rates', '/admin/integrations',
   '/admin/items', '/admin/items/[id]', '/admin/locations', '/admin/number-series', '/admin/parties', '/admin/parties/[id]',
   '/admin/permissions',
   '/admin/rcm-rules',

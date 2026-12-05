@@ -78,6 +78,8 @@ export type Config = {
   alertWebhookUrl: string | null;
   heartbeatUrl: string | null;
   logLevel: (typeof LOG_LEVELS)[number];
+  /** RADCORE_FAKE_OUTSIDE=1: outbound calls go to the recording fake, never the network (ADR-013 §9). */
+  fakeOutside: boolean;
 };
 
 export class ConfigError extends Error {
@@ -151,6 +153,9 @@ export function loadConfig(env: Env, proc: ProcessName): Config {
       problems.push(`${name} must not be set when APP_ENV is ${appEnv} (the owner and superuser logins run only from CI)`);
     }
   }
+  // The fake answers from fixtures, so it can't run where real accounts would be reached.
+  const fakeOutside = env['RADCORE_FAKE_OUTSIDE'] === '1';
+  if (fakeOutside && get('NODE_ENV') === 'production') problems.push('RADCORE_FAKE_OUTSIDE must not be set when NODE_ENV is production');
   if (problems.length > 0) throw new ConfigError(problems);
 
   const str = (name: Name): string => get(name) ?? '';
@@ -173,5 +178,6 @@ export function loadConfig(env: Env, proc: ProcessName): Config {
     alertWebhookUrl: get('ALERT_WEBHOOK_URL'),
     heartbeatUrl: get('HEARTBEAT_URL'),
     logLevel: str('LOG_LEVEL') as Config['logLevel'],
+    fakeOutside,
   };
 }
