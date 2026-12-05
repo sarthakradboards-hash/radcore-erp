@@ -1,5 +1,6 @@
 {
   "google/lead.basic.json": "synthetic",
+  "google/lead.real.json": "synthetic",
   "meta/lead.basic.json": "synthetic",
   "meta/leadgen.notice.json": "synthetic",
   "shopify/orders-cancelled.paid.json": "synthetic",

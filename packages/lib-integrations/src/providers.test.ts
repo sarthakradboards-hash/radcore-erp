@@ -67,10 +67,10 @@ describe('Google lead forms', () => {
   });
 
   it('reads the answers by Google’s column ids', () => {
-    expect(parseGoogleLead(raw.toString())).toEqual({ phone: '+919876543210', name: 'Kiran Rao', email: 'kiran@example.test' });
+    expect(parseGoogleLead(raw.toString())).toEqual({ phone: '+919876543210', name: 'Kiran Rao', email: 'kiran@example.test', testSend: true });
     const split = JSON.stringify({ lead_id: 'x', google_key: 'k', user_column_data: [{ column_id: 'FIRST_NAME', string_value: 'Asha' },
       { column_id: 'LAST_NAME', string_value: 'Menon' }] });
-    expect(parseGoogleLead(split)).toEqual({ phone: undefined, name: 'Asha Menon', email: undefined });
+    expect(parseGoogleLead(split)).toEqual({ phone: undefined, name: 'Asha Menon', email: undefined, testSend: false });
   });
 });
 

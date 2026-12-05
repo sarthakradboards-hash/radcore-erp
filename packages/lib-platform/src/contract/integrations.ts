@@ -7,11 +7,14 @@ import { z } from 'zod';
 const source = () => z.string().min(1).max(200);
 
 /** GET /integrations/sources (integrations:read): every source, and how its deliveries stand. `secretSet` is null where the
- * source has no stored secret (the website form), and `lastRefusal` is why its latest refused delivery was refused. */
+ * source has no stored secret (the website form), and `lastRefusal` is why its latest refused delivery was refused.
+ * `lastDeliveryAt` is the last real one; `lastTestAt` the last a provider sent as a test (Google's "send test data"). */
 export const listIntegrationSources = sessionContract('GET', '/integrations/sources', 'integrations:read', {
   input: z.object({}),
   output: z.object({ sources: z.array(z.object({
-    source: source(), secretSet: z.boolean().nullable(), lastDeliveryAt: momentString().nullable(),
+    source: source(), secretSet: z.boolean().nullable(), lastDeliveryAt: momentString().nullable(), lastTestAt: momentString().nullable(),
+    // The last connection check (RAD-200): when, whether it worked, why not, and when the token ends where the provider says.
+    check: z.object({ checkedAt: momentString(), ok: z.boolean(), errorCode: z.string().nullable(), expiresAt: momentString().nullable() }).nullable(),
     stuck: z.number().int().min(0), refused: z.number().int().min(0), held: z.number().int().min(0),
     lastRefusal: z.string().nullable(),
   })) }),

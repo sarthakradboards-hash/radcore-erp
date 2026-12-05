@@ -6,6 +6,7 @@ import {
 import { z } from 'zod';
 
 export { googleLeadHook, metaLeadHook, submitEnquiry, whatsappHook } from './contract-doors.ts';
+export { catchUpMetaLeads, checkMetaConnection } from './contract-meta.ts';
 export * from './contract-setup.ts';
 import { LEAD_SOURCES } from './contract-setup.ts';
 

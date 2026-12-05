@@ -2,51 +2,25 @@
 // is stored and shown once, a signed fixture of the wrong shape is refused with its reason, and a stuck delivery is sent
 // again from the screen. Fixtures are signed here at run time with a test secret stored the way the owner's script
 // stores one; nothing real is used. Chromium only: it writes shared rows.
-import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import pg from 'pg';
-import { createSecrets } from '../packages/lib-platform/src/secrets.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { asSuperuser, postSigned, storeTestSecret } from './outside.ts';
 import { stateFor } from './people.ts';
 
 test.use({ storageState: stateFor('admin') });
 
-const API = `http://127.0.0.1:${process.env['E2E_API_PORT'] ?? 3101}`;
-const SEED_DATABASE_URL = process.env['E2E_SEED_DATABASE_URL'] ?? 'postgres://radcore@127.0.0.1:5432/radcore_e2e';
 const SOURCE = 'POST /hooks/whatsapp';
 const SECRET_NAME = 'crm.whatsapp_app_secret';
 const fixture = JSON.parse(readFileSync(fileURLToPath(new URL('../packages/lib-integrations/fixtures/whatsapp/messages.basic.json', import.meta.url)), 'utf8')) as
   { entry: { id: string }[] };
 
-/** The api's own local secrets key, from the root .env that `npm run dev:env` wrote, as the servers read it. */
-const localKey = (): string => /^SECRETS_LOCAL_KEY=(.+)$/m.exec(readFileSync(fileURLToPath(new URL('../.env', import.meta.url)), 'utf8'))?.[1] ?? '';
-
-async function asSuperuser<T>(work: (db: pg.Client) => Promise<T>, backdated = false): Promise<T> {
-  const db = new pg.Client({ connectionString: SEED_DATABASE_URL });
-  await db.connect();
-  try {
-    await db.query('begin');
-    await db.query("select set_config('app.principal', 'system:e2e-seed', true)");
-    // The stamp trigger sets created_at to now(); a delivery that has waited an hour needs it off.
-    if (backdated) await db.query('set local session_replication_role = replica');
-    const result = await work(db);
-    await db.query('commit');
-    return result;
-  } finally {
-    await db.end();
-  }
-}
-
 test('a replayed delivery shows once, a bad one is refused with its reason, and a stuck one is sent again from the screen', async ({ page }) => {
   // A test secret for this run, encrypted for its place as the app reads it.
   const secret = `e2e-${randomUUID()}`;
-  const secrets = createSecrets({ kmsKeyId: null, localKey: localKey() });
-  const ciphertext = await secrets.encrypt(secret, { table: 'integration_secrets', column: 'ciphertext', rowId: SECRET_NAME });
-  await asSuperuser((db) => db.query(`insert into radcore.integration_secrets (name, ciphertext, key_id) values ($1, $2, $3)
-    on conflict (name) do update set ciphertext = excluded.ciphertext, key_id = excluded.key_id`, [SECRET_NAME, ciphertext, secrets.keyId]));
-  const post = (body: string) => fetch(`${API}/hooks/whatsapp`, { method: 'POST', body,
-    headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(body).digest('hex')}` } });
+  await storeTestSecret(SECRET_NAME, secret);
+  const post = (body: string) => postSigned('/hooks/whatsapp', body, secret);
   const count = (body: string) => asSuperuser(async (db) => Number((await db.query<{ n: string }>(
     'select count(*) as n from radcore.webhook_deliveries where body_sha256 = $1', [createHash('sha256').update(body).digest('hex')])).rows[0]?.n));
 
