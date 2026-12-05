@@ -103,7 +103,7 @@ a conditional update on its status, so two moves can't both win.
     trigger's prefix-by-year lookup never applies;
   - **the jump is safe in the database itself,** not only behind lib-platform's `settable` check, since the app
     login may execute the function (RAD-87: no code can skip a number):
-    - **which series:** a table `settable_series (series)`, written only by migrations (the app login has SELECT
+    - **which series:** a table `settable_series (series, prefix)`, written only by migrations (the app login has SELECT
       only), holds the series that may jump; W1's migration adds `service.job`. `radcore.set_series_next(series,
       next, reason)` refuses any series not in it, and works only on its `financial_year = 'all'` row, so it can never
       move an invoice's or any yearly counter;
@@ -127,12 +127,15 @@ a conditional update on its status, so two moves can't both win.
 
 ### 4. Customers, devices and warranty
 
-- **The customer is a party**, found by phone (`parties.phone`, E.164, the quick bill's lookup). A repeat customer's
-  party is reused; a new one is made unregistered, with no credit limit, under `parties:write`. The counter form's own
-  details sit on the `at_counter` job; they become or match a party only at "Receive device". The public form never
-  creates a party.
+- **The customer is a party**, found by phone (`parties.phone`, E.164, the quick bill's lookup). The desk finds the
+  customer with POST /jobs/customer (`jobs:intake`): the phone goes in the body, never the URL, and each party returned
+  is recorded in access_log. A repeat customer's party is reused. A new customer is made by lib-accounts' create-only
+  `addDeskCustomer` under `jobs:intake`: an unregistered party with no credit limit, from name, phone, city, PIN and,
+  optionally, email. The counter form's own details sit on the `at_counter` job; they become or match a party only at
+  "Receive device". The public form never creates a party.
 - **The device** is an item (its model, with a `service_models` row: product type and warranty months, W11) and its
-  serial. When the serial is one of our units, the job names that unit.
+  serial. When the serial is one of our units, the job names that unit. A job carries its product type, from its
+  model's or chosen at intake when the model has none, fixed from intake; only a counter form may lack one.
 - **Warranty is worked out from the sale date:** a view `unit_sales` (unit, party, sale date: the business date of
   the invoice that billed its delivery line) gives the date; the job is under warranty if received within the
   model's warranty months of it. A fitted part has the warranty months of its `service_parts` row from the date of the

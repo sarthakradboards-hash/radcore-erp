@@ -6,11 +6,10 @@ import { listSupplierReturns } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 
 type Row = z.output<typeof listSupplierReturns.output>['items'][number];
 type Show = Row['status'] | 'all';
@@ -26,20 +25,12 @@ const columns: Column<Row>[] = [
 ];
 
 export default function SupplierReturnsPage() {
-  const mayWrite = useMe().permissions.includes('supplier_returns:write');
   const [show, setShow] = useState<Show>('all');
   const list = useApiList(listSupplierReturns, { filter: show === 'all' ? {} : { status: show } });
   return (
-    <>
-      <h1>{t('purchases.returns.title')}</h1>
-      <p>{t('purchases.returns.intro')}</p>
-      <div className="admin-toolbar">
-        <ChoiceButtons<Show> label={t('purchases.col.status')} value={show} onChange={setShow} options={[
-          { value: 'all', label: t('purchases.bill.all') }, ...(['draft', 'posted', 'cancelled'] as const).map((s) => ({ value: s, label: statusName(s) })),
-        ]} />
-        {mayWrite ? <Link className="kit-button kit-button-primary" href="/purchases/returns/new">{t('purchases.return.new')}</Link> : null}
-      </div>
-      <DataTable caption={t('purchases.returns.title')} columns={columns} rowKey={(r) => r.id} list={list} empty={t('purchases.returns.empty')} />
-    </>
+    <DocList title={t('purchases.returns.title')} intro={t('purchases.returns.intro')} label={t('purchases.col.status')}
+      show={show} onShow={setShow} all={t('purchases.bill.all')} statuses={['draft', 'posted', 'cancelled'] as const} name={statusName}
+      add={{ may: 'supplier_returns:write', href: '/purchases/returns/new', label: t('purchases.return.new') }}
+      list={list} columns={columns} empty={t('purchases.returns.empty')} />
   );
 }

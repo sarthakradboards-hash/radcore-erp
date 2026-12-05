@@ -4,6 +4,8 @@ import { purchaseOrderPrint, supplierReturnPrint } from '@radcore/lib-purchasing
 import { printPurchaseOrder, printSupplierReturn } from '@radcore/lib-purchasing/contract';
 import { challanPrint, invoicePrint, quotePrint, receiptPrint } from '@radcore/lib-sales';
 import { printChallan, printInvoice, printQuote, printReceipt } from '@radcore/lib-sales/contract';
+import { jobReceiptPrint } from '@radcore/lib-service';
+import { printJobReceipt } from '@radcore/lib-service/contract';
 import { jobWorkChallanPrint } from '@radcore/lib-stock';
 import { printJobWorkChallan } from '@radcore/lib-stock/contract';
 
@@ -15,4 +17,5 @@ export default [
   definePrintRoute(printPurchaseOrder, purchaseOrderPrint),
   definePrintRoute(printSupplierReturn, supplierReturnPrint),
   definePrintRoute(printJobWorkChallan, jobWorkChallanPrint),
+  definePrintRoute(printJobReceipt, jobReceiptPrint),
 ];

@@ -51,7 +51,8 @@ export {
 } from './services/allocations.ts';
 export type { Receivable } from './rules/receivable.ts';
 export {
-  addParty, changeParty, getPartyById, holdParty, listPartiesPage, partyNames, partyWithPhone, setCreditTerms, systemPartyId,
+  addDeskCustomer, addParty, changeParty, getPartyById, holdParty, listPartiesPage, partiesWithPhone, partyNames, partyWithPhone, setCreditTerms,
+  systemPartyId,
 } from './services/parties.ts';
 // Moving from Vyapar (RAD-162): the import steps, for the API's routes and the worker's import job.
 export { vyaparParties } from './services/vyapar-parties.ts';

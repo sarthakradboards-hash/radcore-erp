@@ -5,11 +5,10 @@ import { formatDate, formatMoney } from '@radcore/lib-common';
 import { listCreditNotes } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useState } from 'react';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 import { numberText } from '../shared.tsx';
 import { CREDIT_STATUSES, type CreditRow } from './shared.tsx';
 
@@ -25,21 +24,12 @@ const columns: Column<CreditRow>[] = [
 ];
 
 export default function CreditNotesPage() {
-  const mayWrite = useMe().permissions.includes('credit_notes:write');
   const [show, setShow] = useState<Show>('all');
   const list = useApiList(listCreditNotes, { filter: show === 'all' ? {} : { status: show } });
   return (
-    <>
-      <h1>{t('sales.credits.title')}</h1>
-      <p>{t('sales.credits.intro')}</p>
-      <div className="admin-toolbar">
-        <ChoiceButtons<Show> label={t('sales.status')} value={show} onChange={setShow} options={[
-          { value: 'all', label: t('sales.all') },
-          ...CREDIT_STATUSES.map((s) => ({ value: s, label: t(`sales.credit.status.${s}`) })),
-        ]} />
-        {mayWrite ? <Link className="kit-button kit-button-primary" href="/sales/credit-notes/new">{t('sales.credits.new')}</Link> : null}
-      </div>
-      <DataTable caption={t('sales.credits.title')} columns={columns} rowKey={(c) => c.id} list={list} empty={t('sales.credits.empty')} />
-    </>
+    <DocList title={t('sales.credits.title')} intro={t('sales.credits.intro')} label={t('sales.status')}
+      show={show} onShow={setShow} all={t('sales.all')} statuses={CREDIT_STATUSES} name={(s) => t(`sales.credit.status.${s}`)}
+      add={{ may: 'credit_notes:write', href: '/sales/credit-notes/new', label: t('sales.credits.new') }}
+      list={list} columns={columns} empty={t('sales.credits.empty')} />
   );
 }

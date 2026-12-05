@@ -6,11 +6,10 @@ import { listStockCounts } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 import { numberText, statusName, type DocStatus } from '../shared.tsx';
 
 type Row = z.output<typeof listStockCounts.output>['items'][number];
@@ -24,20 +23,12 @@ const columns: Column<Row>[] = [
 ];
 
 export default function StockCountsPage() {
-  const mayCount = useMe().permissions.includes('stock:count');
   const [show, setShow] = useState<Show>('all');
   const list = useApiList(listStockCounts, { filter: show === 'all' ? {} : { status: show } });
   return (
-    <>
-      <h1>{t('stock.counts.title')}</h1>
-      <p>{t('stock.counts.intro')}</p>
-      <div className="admin-toolbar">
-        <ChoiceButtons<Show> label={t('stock.status')} value={show} onChange={setShow} options={[
-          { value: 'all', label: t('stock.all') }, ...(['draft', 'posted', 'cancelled'] as const).map((s) => ({ value: s, label: statusName(s) })),
-        ]} />
-        {mayCount ? <Link className="kit-button kit-button-primary" href="/stock/counts/new">{t('stock.counts.new')}</Link> : null}
-      </div>
-      <DataTable caption={t('stock.counts.title')} columns={columns} rowKey={(c) => c.id} list={list} empty={t('stock.counts.empty')} />
-    </>
+    <DocList title={t('stock.counts.title')} intro={t('stock.counts.intro')} label={t('stock.status')}
+      show={show} onShow={setShow} all={t('stock.all')} statuses={['draft', 'posted', 'cancelled'] as const} name={statusName}
+      add={{ may: 'stock:count', href: '/stock/counts/new', label: t('stock.counts.new') }}
+      list={list} columns={columns} empty={t('stock.counts.empty')} />
   );
 }
