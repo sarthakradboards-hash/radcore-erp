@@ -546,7 +546,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const { id } = await run(async (ctx) => takeIn(ctx, { partyId: base.customer, customer: null, itemId: base.serial, modelText: null,
         productTypeId: null, serialNo: `NOT-OURS-${tag()}`, colour: null, issue: 'Sweep', note: null, itemsLeft: [], warranty: 'non_warranty',
         warrantyReason: null, photoIds: [], customerSignatureId: await signature(), receiverSignatureId: await signature() }));
-      add(['GET /jobs/:id', 'GET /jobs/:id/pdf', 'GET /jobs/:id/work', 'GET /jobs/:id/parts', 'GET /jobs/:id/estimate'], id);
+      add(['GET /jobs/:id', 'GET /jobs/:id/pdf', 'GET /jobs/:id/work', 'GET /jobs/:id/parts', 'GET /jobs/:id/estimate', 'GET /jobs/:id/supply'], id);
     });
     return ids;
   }
@@ -570,6 +570,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       'GET /reports/cash-book': { filter: { accountId: ids['GET /bank/accounts/:id/reconciliation']?.[0] ?? '', from: DATE, to: DATE }, limit: 50 },
       // Today's ageing: a past day is refused (ageing_in_past).
       'GET /reports/ageing': { filter: { side: 'receivable' }, limit: 50 },
+      'GET /search': { q: 'a' },
       'GET /sales/price': { partyId: party, itemId: item, on: DATE },
       'GET /tasks': { filter: { project: ids['project']?.[0] ?? '', status: 'todo' }, limit: 50 },
       'GET /gst/rates/in-force': { hsn: ids['hsn']?.[0] ?? '', on: DATE },

@@ -40,7 +40,9 @@ export function contentSecurityPolicy(nonce: string, dev: boolean, files: string
 const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 /** The public enquiry page (ui-2's, RAD-107): the one page whose CSP allows Turnstile. */
 export const ENQUIRY_PAGE = '/enquiry';
-const isEnquiryPage = (path: string) => path === ENQUIRY_PAGE || path.startsWith(`${ENQUIRY_PAGE}/`);
+/** The customer's counter form (RAD-181) is the other public page behind Turnstile. */
+export const COUNTER_PAGE = '/counter';
+const isEnquiryPage = (path: string) => [ENQUIRY_PAGE, COUNTER_PAGE].some((p) => path === p || path.startsWith(`${p}/`));
 
 /** A Next router prefetch: it renders no page of its own, so it gets no CSP and no asked path. */
 const isPrefetch = (request: NextRequest) =>

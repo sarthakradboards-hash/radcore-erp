@@ -104,12 +104,16 @@ function check(spec: TxSpec): void {
   if (!spec.readOnly && spec.isolation !== 'read committed') throw new TypeError('A write is read committed');
 }
 
+/** A pool's own three timeouts, set where the pool is made (lib-platform) and read where a transaction starts. */
+export const TIMEOUT_DEFAULTS = new WeakMap<object, { statementMs: number; lockMs: number; idleTxMs: number }>();
+
 /** Runs `fn` in one transaction, its context set first, given only the opaque handle, which is dead afterwards. */
 export async function openTransaction<R>(db: Database, spec: TxSpec, who: Omit<RequestContext, 'statementTimeoutMs'>,
   fn: (tx: Tx) => Promise<R>): Promise<R> {
   check(spec);
   return db.transaction(async (raw) => {
-    await applyRequestContext(raw as unknown as RawTx, spec, { ...who, statementTimeoutMs: spec.statementTimeoutMs });
+    await applyRequestContext(raw as unknown as RawTx, spec, { ...who, statementTimeoutMs: spec.statementTimeoutMs,
+      defaults: TIMEOUT_DEFAULTS.get((db as { $client?: object }).$client ?? db) });
     const handle = bind(raw as unknown as RawTx);
     try {
       return await fn(handle);

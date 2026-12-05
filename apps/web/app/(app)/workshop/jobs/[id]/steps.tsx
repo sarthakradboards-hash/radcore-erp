@@ -15,7 +15,7 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 
-const MESSAGES: Partial<Record<string, string>> = { wrong_status: t('service.err.wrong_status'), was_repaired: t('steps.err.was_repaired') };
+const MESSAGES: Partial<Record<string, string>> = { wrong_status: t('service.err.wrong_status'), was_repaired: t('steps.err.was_repaired'), parts_fitted: t('steps.err.parts_fitted') };
 const reasonSchema = z.object({ reason: cancelJob.input.shape.reason });
 type Ask = 'back' | 'cancel' | 'reopen' | 'return' | null;
 

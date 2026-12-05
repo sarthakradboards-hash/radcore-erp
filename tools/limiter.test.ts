@@ -6,7 +6,7 @@ import { testPassword, testRateLimitKey, testSettings } from '@radcore/test-help
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createLockout, LOCKOUT } from '../packages/lib-platform/src/auth/lockout.ts';
-import { createLimiterStore } from '../packages/lib-platform/src/db/client.ts';
+import { createLimiterStore, UnnamedStore } from '../packages/lib-platform/src/db/client.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 // Collecting a skipped suite still builds its store; a pool connects only when used, so this is never reached.
@@ -32,6 +32,14 @@ async function asAdmin<T extends pg.QueryResultRow>(text: string, values: unknow
 // What the store keeps for a key: its HMAC under the store's secret (RAD-73).
 const hmac = (secret: string, key: string) => createHmac('sha256', Buffer.from(secret, 'base64')).update(key).digest('hex');
 const log = { info: () => undefined, error: () => undefined };
+
+// RAD-175: a transaction-mode pooler hands one connection to many clients, so a named statement (the library names its own) must not reach it.
+it('sends the store’s queries unnamed, whatever name the library gives them', async () => {
+  const sent: unknown[] = [];
+  const store = { tableName: 't', _getConnection: () => Promise.resolve({ query: (q: unknown) => { sent.push(q); return Promise.resolve({}); } }), _releaseConnection: () => true };
+  await UnnamedStore.prototype._query.call(store, { name: 'rlflx-get', text: 'select 1', values: [1] });
+  expect(sent).toEqual([{ text: 'select 1', values: [1] }]);
+});
 
 describe.skipIf(!url)('the shared rate-limit store', () => {
   const store = createLimiterStore(database(url ?? NO_DATABASE), log, testRateLimitKey());

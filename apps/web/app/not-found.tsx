@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { t } from '../lib/i18n/index.ts';
 
-export const metadata = { title: `${t('notFound.title')} · RadCore` };
+export const metadata = { title: `${t('notFound.title')} · Radboards` };
 
 export default function NotFound() {
   return (

@@ -20,6 +20,7 @@ export {
 export { takeShopifyUpdate } from './services/shopify-edits.ts';
 export { shopifyPayoutJob, takeShopifyPayout } from './services/shopify-payouts.ts';
 export { shopifyRefundJob, takeShopifyRefund } from './services/shopify-refunds.ts';
+export { findSalesDocuments } from './services/find.ts';
 export { deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts } from './services/document-counts.ts';
 export {
   addDelivery, askDeliveryOverride, changeDelivery, DELIVERY_SERIES, dropDelivery, getDeliveryById, listDeliveriesPage, listToInvoicePage,
