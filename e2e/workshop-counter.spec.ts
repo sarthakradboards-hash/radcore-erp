@@ -36,6 +36,8 @@ test.beforeAll(async ({ baseURL }) => {
   const { id: typeId } = await send<{ id: string }>('post', '/service/product-types', { name: `E2E scooter type ${R}` });
   await send('put', `/service/models/${itemId}`, { productTypeId: typeId, warrantyMonths: 12 });
 });
+// Receiving before the signatures are checked is refused (not_ready): the journey saves again.
+test.use({ expectedStatuses: [422] });
 test.afterAll(async () => { await api?.dispose(); });
 
 test('the customer’s page renders for anyone', async ({ page }) => {
