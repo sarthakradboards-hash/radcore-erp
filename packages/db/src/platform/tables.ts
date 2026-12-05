@@ -83,7 +83,7 @@ export const roles = radcoreTable('roles', {
 }, (t) => [check('ck_roles_key', sql`${t.key} ~ '^[a-z][a-z_]{1,31}$'`), uniqueIndex('ux_roles_name_key').on(t.nameKey)]);
 
 // An allOnly key (parties:contact, RAD-90, ...) is granted only at `all`.
-const scopeCheck = (name: string, t: { permission: AnyPgColumn; scope: AnyPgColumn }) => check(`ck_${name}_scope`, sql`${t.scope} in ('all', 'own') and (${t.permission} not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'integrations:read', 'integrations:retry', 'integrations:manage') or ${t.scope} = 'all')`);
+const scopeCheck = (name: string, t: { permission: AnyPgColumn; scope: AnyPgColumn }) => check(`ck_${name}_scope`, sql`${t.scope} in ('all', 'own') and (${t.permission} not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate', 'integrations:read', 'integrations:retry', 'integrations:manage') or ${t.scope} = 'all')`);
 
 /** The built-in roles' templates (RAD-83): the grants each shipped with, seeded; a reset restores them. */
 export const roleTemplates = radcoreTable('role_templates', {
@@ -355,4 +355,18 @@ export const pushSubscriptions = radcoreTable('push_subscriptions', {
   index('ix_push_subscriptions_user').on(t.userId),
   check('ck_push_subscriptions_endpoint', sql`${t.endpoint} ~ '^https://[^/]+/' and char_length(${t.endpoint}) <= 2000`),
   check('ck_push_subscriptions_keys', sql`${t.p256dh} ~ '^[A-Za-z0-9_-]{87}$' and ${t.auth} ~ '^[A-Za-z0-9_-]{22}$'`),
+]);
+
+/** Who asked WhatsApp to stop (RAD-198, ADR-013 §1; RC-068): one row per number in E.164, kept for good. `opted_out_at` is
+ * null once the customer's own START has switched messages back on. Only the inbound job writes it; staff can't. */
+export const messageOptouts = radcoreTable('message_optouts', {
+  id: id(),
+  phone: text().notNull(),
+  // The time of the latest STOP or START message: an older word, arriving late, is ignored. The key is an id, not the
+  // number, so the audit trail never holds the number as a record id.
+  wordAt: timestamp({ withTimezone: true }).notNull(),
+  optedOutAt: timestamp({ withTimezone: true }),
+}, (t) => [
+  uniqueIndex('ux_message_optouts_phone').on(t.phone),
+  check('ck_message_optouts_phone', sql`${t.phone} ~ '^\\+[1-9][0-9]{6,14}$'`),
 ]);

@@ -42,8 +42,6 @@ export default [
   // A job card's photos and intake signatures (RAD-180), under the jobs keys.
   defineRoute(jobPhotoFiles.startUpload, jobPhotoFileService.startUpload),
   defineRoute(jobPhotoFiles.confirmUpload, jobPhotoFileService.confirmUpload),
-  defineRoute(jobPhotoFiles.downloadLink, jobPhotoFileService.downloadLink),
   defineRoute(jobSignatureFiles.startUpload, jobSignatureFileService.startUpload),
   defineRoute(jobSignatureFiles.confirmUpload, jobSignatureFileService.confirmUpload),
-  defineRoute(jobSignatureFiles.downloadLink, jobSignatureFileService.downloadLink),
 ];

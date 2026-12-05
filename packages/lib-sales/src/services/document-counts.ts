@@ -1,12 +1,12 @@
 // Quotes', orders' and delivery returns' count cards (RAD-125, ADR-001 §6's lists: a list has no total, RC-176, so a screen that shows
 // counts asks for them here). Each status's count, within the principal's scope exactly as its list is (E7), every
 // status present, 0 where none.
-import { deliveryReturns, salesOrders, salesQuotes, salesTx } from '@radcore/db/sales';
+import { deliveries, deliveryReturns, invoices, salesOrders, salesQuotes, salesTx } from '@radcore/db/sales';
 import { type In, type Out, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES } from '@radcore/lib-common';
 import { listScope, type Ctx } from '@radcore/lib-platform';
 import { and, count, eq, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
-import type { countDeliveryReturns, countOrders, countQuotes } from '../contract.ts';
+import type { countDeliveryReturns, countOrders, countQuotes, countSalesDrafts } from '../contract.ts';
 
 /** Each status's count of the table's rows (`where`), within the principal's scope as its list is (`owner`), every status
  * present, 0 where none. */
@@ -26,6 +26,14 @@ export const quoteCounts = (ctx: Ctx, { partyId }: In<typeof countQuotes>): Prom
 export const orderCounts = (ctx: Ctx, { partyId }: In<typeof countOrders>): Promise<Out<typeof countOrders>> =>
   countBy(ctx, SALES_ORDER_STATUSES, { table: salesOrders, status: salesOrders.status, owner: salesOrders.createdBy },
     partyId === undefined ? undefined : eq(salesOrders.partyId, partyId));
+
+/** GET /sales/draft-counts (sales:read): the draft invoices and deliveries, as /sales/invoices and /sales/deliveries list them (RAD-194). */
+export async function salesDraftCounts(ctx: Ctx): Promise<Out<typeof countSalesDrafts>> {
+  const [i, d] = await Promise.all([
+    countBy(ctx, ['draft'], { table: invoices, status: invoices.status, owner: invoices.owner }, undefined),
+    countBy(ctx, ['draft'], { table: deliveries, status: deliveries.status, owner: deliveries.owner }, undefined)]);
+  return { invoices: i.byStatus.draft, deliveries: d.byStatus.draft };
+}
 
 /** GET /sales/delivery-return-counts (sales:read): a delivery's, with `deliveryId` (auditor-3 on #288). */
 export const deliveryReturnCounts = (ctx: Ctx, { deliveryId }: In<typeof countDeliveryReturns>): Promise<Out<typeof countDeliveryReturns>> =>

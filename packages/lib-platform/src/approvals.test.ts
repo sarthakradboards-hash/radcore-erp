@@ -23,10 +23,11 @@ describe('versionHash', () => {
 });
 
 describe('approvalContracts', () => {
-  it('gives a kind three routes under one static permission, and only the decision writes', () => {
+  it('gives a kind four routes under one static permission, and only the decision writes', () => {
     const c = approvalContracts('purchase-order', 'purchasing:approve');
-    expect([c.listPending, c.getApproval, c.decide].map((x) => `${x.method} ${x.path} ${x.perm} ${String(x.tx.readOnly)}`)).toEqual([
+    expect([c.listPending, c.countPending, c.getApproval, c.decide].map((x) => `${x.method} ${x.path} ${x.perm} ${String(x.tx.readOnly)}`)).toEqual([
       'GET /approvals/purchase-order purchasing:approve true',
+      'GET /approval-counts/purchase-order purchasing:approve true',
       'GET /approvals/purchase-order/:id purchasing:approve true',
       'POST /approvals/purchase-order/:id/decision purchasing:approve false',
     ]);
@@ -48,10 +49,10 @@ describe('approvalContracts', () => {
 });
 
 describe('defineApproval', () => {
-  it('mounts the three routes for its kind, and refuses contracts of another kind', () => {
+  it('mounts the four routes for its kind, and refuses contracts of another kind', () => {
     const contracts = approvalContracts('purchase-order', 'purchasing:approve');
     expect(defineApproval(contracts, spec('purchase-order')).map((r) => r.contract)).toEqual(
-      [contracts.listPending, contracts.getApproval, contracts.decide]);
+      [contracts.listPending, contracts.countPending, contracts.getApproval, contracts.decide]);
     expect(() => defineApproval(contracts, spec('stock-adjustment'))).toThrow(/contracts are for purchase-order/);
   });
 });

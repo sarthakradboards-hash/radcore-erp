@@ -6,17 +6,17 @@
 //   hash, which Cloudflare won't pass twice.
 // - Meta: each lead kept in meta_lead_waits until M7's fetch (the architect).
 // - Google, Meta and WhatsApp: the provider's own proof, in the webhook lane (lib-integrations' checks).
-import type { In } from '@radcore/lib-common';
+import { normalisePhone, type In } from '@radcore/lib-common';
 import { createHash } from 'node:crypto';
 import { crmTx, metaLeadWaits } from '@radcore/db/crm';
 import {
-  leadgenNotices, parseMetaLead, parseGoogleLead, turnstilePasses, whatsappMessages, type MetaLeadFetch,
+  leadgenNotices, parseMetaLead, parseGoogleLead, optKeyword, turnstilePasses, whatsappMessages, type MetaLeadFetch,
 } from '@radcore/lib-integrations';
 import {
-  AppError, defineRoute, takeDelivery, webhookDelivery, type Ctx, type JobContract, type Outbound, type WebhookDelivery,
+  AppError, defineRoute, recordOptOut, takeDelivery, webhookDelivery, type Ctx, type JobContract, type Outbound, type WebhookDelivery,
 } from '@radcore/lib-platform';
 import { submitEnquiry } from '../contract-doors.ts';
-import { captureEnquiry } from './leads.ts';
+import { captureEnquiry, noteOnLead } from './leads.ts';
 
 /** Each door's work runs as its own system principal, with the lead keys capture needs and nothing else. */
 const doorJob = (name: string, principal: string): JobContract<{ id: string }> => ({
@@ -69,6 +69,16 @@ export async function googleLead(ctx: Ctx, delivery: WebhookDelivery): Promise<v
 /** WhatsApp's job: each message an enquiry, its text kept as the person wrote it (RC-173). */
 export async function whatsappMessage(ctx: Ctx, delivery: WebhookDelivery): Promise<void> {
   for (const m of whatsappMessages(delivery.payload)) {
+    // STOP and START are the customer's own word on messages (RC-068): recorded by number, never an enquiry, so an unknown
+    // number makes no lead and a known lead is neither made due nor moved.
+    const word = optKeyword(m.text);
+    const phone = normalisePhone(m.phone);
+    if (word !== undefined && phone !== undefined) {
+      await recordOptOut(ctx, phone, word === 'stop', m.at);
+      // A known lead's timeline still shows the words, so a lone "cancel" isn't lost to staff.
+      await noteOnLead(ctx, phone, m.text, m.at);
+      continue;
+    }
     await captureEnquiry(ctx, { phone: m.phone, name: m.name, source: 'whatsapp', message: m.text, receivedAt: m.at });
   }
 }

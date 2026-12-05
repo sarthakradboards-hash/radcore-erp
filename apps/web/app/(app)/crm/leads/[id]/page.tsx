@@ -50,6 +50,7 @@ export default function LeadPage() {
       <p><Link href="/crm/leads">{t('crm.back')}</Link></p>
       <h1>{leadName(lead.name, lead.phone)}</h1>
       {lead.owner === null ? <p className="admin-notice">{t('crm.unowned')}</p> : null}
+      {lead.optedOutAt === null ? null : <p className="admin-notice">{t('crm.optedOut', { date: formatMoment(lead.optedOutAt) })}</p>}
       <dl className="admin-facts" aria-label={t('crm.facts')}>
         <dt>{t('crm.phone')}</dt><dd><Pii value={lead.phone} /></dd>
         <dt>{t('crm.email')}</dt><dd>{lead.email === null ? t('crm.none') : <Pii value={lead.email} />}</dd>
@@ -70,7 +71,7 @@ export default function LeadPage() {
           <button type="button" className="kit-button kit-button-primary" onClick={open('followUp')}>{t('crm.action.followUp')}</button>
           <button type="button" className="kit-button" onClick={open('move')}>{t('crm.action.stage')}</button>
           <button type="button" className="kit-button" onClick={open('plan')}>{t('crm.action.plan')}</button>
-          <button type="button" className="kit-button" onClick={open('reply')}>{t('crm.action.reply')}</button>
+          {lead.optedOutAt === null ? <button type="button" className="kit-button" onClick={open('reply')}>{t('crm.action.reply')}</button> : null}
           <button type="button" className="kit-button" onClick={open('edit')}>{t('crm.action.edit')}</button>
           <button type="button" className="kit-button" onClick={open('assign')}>{t('crm.action.assign')}</button>
         </div>
