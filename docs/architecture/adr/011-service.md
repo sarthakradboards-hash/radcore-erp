@@ -240,11 +240,18 @@ a conditional update on its status, so two moves can't both win.
   (`version_changed` if it was revised). The service head may record it for them, saying how it came (phone, in
   person).
   - **The signature, in steps** (RAD-184): PR 2 takes the customer's typed name (up to 100, a `pii()` field) and a
-    tick ("I approve this estimate"), kept on the answer with the version, its hash and the time. The drawn
-    signature follows once the counter form's link-principal presign (RAD-181, #629) is on dev: the tracking link's
-    token then presigns one `job_signature` for that version, its row in `job_signatures` with signer `estimate` and
-    the estimate version, written at presign as §7's counter form does. The bytes never pass through the API, so a
-    PNG in the approve request is refused.
+    tick ("I approve this estimate"), kept on that `estimates` row (one row per version) with its hash and the time.
+    The bytes never pass through the API, so a PNG in the approve request is refused.
+  - **The drawn signature** follows in a Part-of RAD-184 PR once the counter form's link-principal presign (RAD-181,
+    #629) is on dev. It sits on the version, not in `job_signatures` (keyed `(job_id, signer)`, one per signer per
+    job): that PR's migration, numbered at merge, adds `estimates.signature_file_id` (uuid, nullable, unique,
+    references `files`), so there's at most one per version and no signer or key change.
+    - The tracking link's token presigns kind `job_signature` (its own size and type limits and the file check) only
+      while that version is `sent`, and only up to the link's own expiry. The file row is written at presign, under
+      the job's row lock, and set on the version.
+    - It's staged as the counter form's are, at `incoming/form/<kind>/<uuid>`. Approving copies it to `<kind>/<id>`;
+      a second presign for the version (the customer drew again), a decline or a revision deletes the staged one.
+    - Once that PR is in, approving through the link needs the drawn signature as well as the name (`signature_missing`).
 - **One tracking link per job** (ADR-001 §6a, lib-platform's `createLink`, action `service.track`), made under
   `jobs:share`, lasting `service.track_link_days` (30, within `platform.public_link_max_days`). It shows the status in
   the customer's words, the estimate once sent with approve and decline, the job's documents so far, and photo
