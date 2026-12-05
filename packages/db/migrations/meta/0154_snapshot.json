@@ -1,5 +1,5 @@
 {
-  "id": "6012e63e-ef76-4670-be25-b7e737883a26",
+  "id": "04c9acca-f2f5-4941-b365-1b8161610300",
   "prevId": "e94c5237-76a3-4e12-8fc8-bc46661f1017",
   "version": "7",
   "dialect": "postgresql",
@@ -17307,188 +17307,6 @@
       },
       "isRLSEnabled": false
     },
-    "radcore.channel_order_refunds": {
-      "name": "channel_order_refunds",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "channel": {
-          "name": "channel",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "order_external_id": {
-          "name": "order_external_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "external_id": {
-          "name": "external_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount": {
-          "name": "amount",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "credit_note_id": {
-          "name": "credit_note_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hold_reasons": {
-          "name": "hold_reasons",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        }
-      },
-      "indexes": {
-        "ux_channel_order_refunds_external": {
-          "name": "ux_channel_order_refunds_external",
-          "columns": [
-            {
-              "expression": "channel",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "external_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_channel_order_refunds_order": {
-          "name": "ix_channel_order_refunds_order",
-          "columns": [
-            {
-              "expression": "channel",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "order_external_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "channel_order_refunds_credit_note_id_credit_notes_id_fk": {
-          "name": "channel_order_refunds_credit_note_id_credit_notes_id_fk",
-          "tableFrom": "channel_order_refunds",
-          "tableTo": "credit_notes",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "credit_note_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "channel_order_refunds_creditNoteId_unique": {
-          "name": "channel_order_refunds_creditNoteId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "credit_note_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "ck_channel_order_refunds_order_external_id": {
-          "name": "ck_channel_order_refunds_order_external_id",
-          "value": "char_length(\"radcore\".\"channel_order_refunds\".\"order_external_id\") <= 40"
-        },
-        "ck_channel_order_refunds_external_id": {
-          "name": "ck_channel_order_refunds_external_id",
-          "value": "char_length(\"radcore\".\"channel_order_refunds\".\"external_id\") <= 40"
-        },
-        "ck_channel_order_refunds_amount": {
-          "name": "ck_channel_order_refunds_amount",
-          "value": "\"radcore\".\"channel_order_refunds\".\"amount\" >= 0 and \"radcore\".\"channel_order_refunds\".\"amount\" <> 'NaN'"
-        },
-        "ck_channel_order_refunds_channel": {
-          "name": "ck_channel_order_refunds_channel",
-          "value": "\"radcore\".\"channel_order_refunds\".\"channel\" in ('shopify')"
-        },
-        "ck_channel_order_refunds_status": {
-          "name": "ck_channel_order_refunds_status",
-          "value": "\"radcore\".\"channel_order_refunds\".\"status\" in ('drafted', 'held')"
-        },
-        "ck_channel_order_refunds_drafted": {
-          "name": "ck_channel_order_refunds_drafted",
-          "value": "\"radcore\".\"channel_order_refunds\".\"status\" <> 'drafted' or \"radcore\".\"channel_order_refunds\".\"credit_note_id\" is not null"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "radcore.channel_orders": {
       "name": "channel_orders",
       "schema": "radcore",
@@ -30396,6 +30214,137 @@
         "ck_estimates_sent": {
           "name": "ck_estimates_sent",
           "value": "(\"radcore\".\"estimates\".\"status\" = 'draft') = (\"radcore\".\"estimates\".\"hash\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.counter_form_details": {
+      "name": "counter_form_details",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "reference": {
+          "name": "reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pincode": {
+          "name": "pincode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "counter_form_details_job_id_jobs_id_fk": {
+          "name": "counter_form_details_job_id_jobs_id_fk",
+          "tableFrom": "counter_form_details",
+          "tableTo": "jobs",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "job_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "counter_form_details_reference_unique": {
+          "name": "counter_form_details_reference_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "reference"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_counter_form_details_reference": {
+          "name": "ck_counter_form_details_reference",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"reference\") <= 8"
+        },
+        "ck_counter_form_details_name": {
+          "name": "ck_counter_form_details_name",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"name\") <= 200"
+        },
+        "ck_counter_form_details_phone": {
+          "name": "ck_counter_form_details_phone",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"phone\") <= 10"
+        },
+        "ck_counter_form_details_email": {
+          "name": "ck_counter_form_details_email",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"email\") <= 254"
+        },
+        "ck_counter_form_details_city": {
+          "name": "ck_counter_form_details_city",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"city\") <= 100"
+        },
+        "ck_counter_form_details_pincode": {
+          "name": "ck_counter_form_details_pincode",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"pincode\") <= 6"
         }
       },
       "isRLSEnabled": false

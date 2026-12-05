@@ -20,6 +20,12 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /client-errors': 'public',
   // The public enquiry form's one door, with the captcha (RAD-107, RC-054).
   'POST /public/enquiries': 'public',
+  // The counter form's door (RAD-181): the same captcha and limits.
+  'GET /public/counter-form/models': 'public',
+  'POST /public/counter-forms': 'public',
+  'POST /l/counter-form/photo': 'link service.counter_form',
+  'POST /l/counter-form/signature': 'link service.counter_form',
+  'POST /l/counter-form/confirm': 'link service.counter_form',
   // Provider webhooks (RAD-107): each proved by the provider's own check under its stored secret.
   'POST /hooks/google-leads': 'webhook',
   'POST /hooks/meta-leads': 'webhook',
@@ -420,6 +426,9 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'PUT /service/technicians/:userId': 'jobs:assign',
   'DELETE /service/technicians/:userId': 'jobs:assign',
   'POST /jobs/:id/technician': 'jobs:assign',
+  'GET /jobs/counter': 'jobs:intake',
+  'POST /jobs/:id/receive': 'jobs:intake',
+  'POST /jobs/:id/discard': 'jobs:intake',
   'GET /jobs/alarm': 'jobs:work',
   'POST /jobs/:id/seen': 'jobs:work',
   // Diagnosis (RAD-183, ADR-011 §5): read at jobs:read, worked at jobs:work, each at the person's scope (a technician's own).
@@ -609,6 +618,8 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
   'platform.password-reset-email': 'system password-reset []',
   'platform.invite-email': 'system invites []',
   'platform.push-notification': 'system push []',
+  'service.counter-forms-sweep': 'system counter-forms-sweep []',
+  'service.counter-form-files': 'system counter-form-files []',
   'platform.export': 'user <by input>',
   'crm.follow-ups-due': 'system follow-ups-due [leads:read]',
   'ops.routine-tasks': 'system routine-tasks [tasks:write]',
@@ -1035,6 +1046,9 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'PUT /service/technicians/:userId': SERVICE_DESK,
   'DELETE /service/technicians/:userId': SERVICE_DESK,
   'POST /jobs/:id/technician': SERVICE_DESK,
+  'GET /jobs/counter': SERVICE_DESK,
+  'POST /jobs/:id/receive': SERVICE_DESK,
+  'POST /jobs/:id/discard': SERVICE_DESK,
   'GET /jobs/alarm': SERVICE_DESK,
   'POST /jobs/:id/seen': SERVICE_DESK,
   'GET /jobs/:id/work': SERVICE_DESK,
@@ -1206,6 +1220,11 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /purchasing/receipts/:id/post': RECEIVING,
   'POST /purchasing/receipts/:id/cancel': RECEIVING,
   'POST /public/enquiries': CRM_DOORS,
+  'GET /public/counter-form/models': SERVICE_DESK,
+  'POST /public/counter-forms': SERVICE_DESK,
+  'POST /l/counter-form/photo': SERVICE_DESK,
+  'POST /l/counter-form/signature': SERVICE_DESK,
+  'POST /l/counter-form/confirm': SERVICE_DESK,
   // Jobs, in JOB_PRINCIPALS' order.
   'platform.saved-once-cleanup': PLATFORM,
   'platform.outbox-cleanup': PLATFORM,
@@ -1216,6 +1235,8 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'platform.password-reset-email': PLATFORM,
   'platform.invite-email': PLATFORM,
   'platform.push-notification': PLATFORM,
+  'service.counter-forms-sweep': SERVICE_DESK,
+  'service.counter-form-files': ['lib-platform', 'lib-service'],
   // The export job runs every export, the masters workbook's sheets from lib-stock and lib-hr among them (RAD-92).
   // lib-stock's entry holds its stock engine too, which posts revaluations through lib-accounts (RAD-93).
   'platform.export': ['lib-accounts', 'lib-gst', 'lib-hr', 'lib-platform', 'lib-stock'],

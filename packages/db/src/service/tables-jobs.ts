@@ -60,6 +60,19 @@ export const jobs = radcoreTable('jobs', {
   check('ck_jobs_items_left', sql`${t.itemsLeft} <@ array['bag', 'box', 'remote', 'charger', 'other']::text[]`),
 ]);
 
+/** A counter form's customer (ADR-011 §7, W2): one row per `at_counter` job, deleted when it is received (the details go
+ * to the party) or the form is. Audited with the contact columns redacted, so a discarded form leaves none of them in audit_log. The
+ * `reference` is what the customer shows at the counter, unique among open forms. */
+export const counterFormDetails = radcoreTable('counter_form_details', {
+  jobId: uuid().primaryKey().references(() => jobs.id, { onDelete: 'cascade' }),
+  reference: boundedText({ max: 8 }).notNull().unique(),
+  name: boundedText({ max: 200 }).notNull(),
+  phone: boundedText({ max: 10 }).notNull(),
+  email: boundedText({ max: 254 }),
+  city: boundedText({ max: 100 }),
+  pincode: boundedText({ max: 6 }),
+});
+
 /** A job's history (ADR-011 §2): one row per move or event, append-only. Who and when are the row's own stamps. */
 export const jobEvents = radcoreTable('job_events', {
   id: id(),

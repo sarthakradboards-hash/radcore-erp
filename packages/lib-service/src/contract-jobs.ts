@@ -63,6 +63,29 @@ export const findJobDevice = sessionContract('GET', '/jobs/device', 'jobs:intake
   output: device,
 });
 
+/** The fields of a device taken in, at the desk or from a counter form ("Receive device"). */
+const intakeShape = {
+  partyId: idString().nullable(),
+  customer: z.object({ phone: mobile(), name: text(200), email: emailString().nullable(),
+    pincode: z.string().regex(/^[1-9][0-9]{5}$/, 'Enter the 6-digit PIN code').nullable(), city: optionalText(100) }).nullable(),
+  itemId: idString().nullable(), modelText: optionalText(120), productTypeId: idString().nullable(), serialNo: optionalText(60),
+  colour: optionalText(40),
+  issue: text(1000), note: optionalText(1000),
+  itemsLeft: z.array(z.enum(ITEMS_LEFT)).max(ITEMS_LEFT.length).refine((a) => new Set(a).size === a.length, 'Each once'),
+  warranty, warrantyReason: optionalText(500),
+  photoIds: z.array(idString()).max(3, 'At most 3 photos').refine((a) => new Set(a).size === a.length, 'Each photo once'),
+  customerSignatureId: idString(), receiverSignatureId: idString(),
+};
+type Intake = { itemId: string | null; modelText: string | null; partyId: string | null; customer: object | null };
+const hasModel: [(j: Intake) => boolean, { path: string[]; message: string }] = [(j) => j.itemId !== null || j.modelText !== null,
+  { path: ['modelText'], message: 'Choose the model, or type it' }];
+const hasCustomer: [(j: Intake) => boolean, { path: string[]; message: string }] = [(j) => (j.partyId === null) !== (j.customer === null),
+  { path: ['customer'], message: 'Choose the customer, or add a new one' }];
+const intakeInput = z.object(intakeShape).refine(...hasModel).refine(...hasCustomer);
+/** POST /jobs/:id/receive's body: the same, with the form's id; the customer's signature may be the one they drew on the
+ * form (null then), and any photos the customer sent count among the 3. */
+export const receiveInput = z.object({ ...intakeShape, customerSignatureId: idString().nullable(), id: idString() }).refine(...hasModel).refine(...hasCustomer);
+
 /**
  * POST /jobs (jobs:intake): a device taken in at the desk, received and numbered (`S1043`, drawn last). The customer is
  * one the lookup found (`partyId`), or a new one (`customer`), made unregistered with no credit through lib-accounts'
@@ -71,19 +94,7 @@ export const findJobDevice = sessionContract('GET', '/jobs/device', 'jobs:intake
  * jobs:warranty and a reason (`warranty_override`). Photos and signatures are files uploaded first.
  */
 export const takeInJob = sessionContract('POST', '/jobs', 'jobs:intake', {
-  input: z.object({
-    partyId: idString().nullable(),
-    customer: z.object({ phone: mobile(), name: text(200), email: emailString().nullable(),
-      pincode: z.string().regex(/^[1-9][0-9]{5}$/, 'Enter the 6-digit PIN code').nullable(), city: optionalText(100) }).nullable(),
-    itemId: idString().nullable(), modelText: optionalText(120), productTypeId: idString().nullable(), serialNo: optionalText(60),
-    colour: optionalText(40),
-    issue: text(1000), note: optionalText(1000),
-    itemsLeft: z.array(z.enum(ITEMS_LEFT)).max(ITEMS_LEFT.length).refine((a) => new Set(a).size === a.length, 'Each once'),
-    warranty, warrantyReason: optionalText(500),
-    photoIds: z.array(idString()).max(3, 'At most 3 photos').refine((a) => new Set(a).size === a.length, 'Each photo once'),
-    customerSignatureId: idString(), receiverSignatureId: idString(),
-  }).refine((j) => j.itemId !== null || j.modelText !== null, { path: ['modelText'], message: 'Choose the model, or type it' })
-    .refine((j) => (j.partyId === null) !== (j.customer === null), { path: ['customer'], message: 'Choose the customer, or add a new one' }),
+  input: intakeInput,
   // The technician the round robin gave it to (W3), or none: nobody is set up for its product type.
   output: z.object({ id: idString(), number: z.string(), technician: z.string().nullable() }),
   errors: ['warranty_override', 'not_a_model', 'type_from_model', 'buyer_has_party', 'company_profile_incomplete', 'wrong_file_kind', 'not_ready',
