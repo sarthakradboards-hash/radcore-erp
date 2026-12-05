@@ -6,7 +6,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { defineContract, requestFor, type Contract } from '@radcore/lib-common';
 import {
-  defineRoute, defineWebhook, defineWebhookJob, listDeliveries, loadConfig, retryDelivery, sourcesOf, watchSecretExpiry, webhookDelivery, type Ctx, type Principal,
+  defineRoute, defineWebhook, defineWebhookJob, listDeliveries, listSources, loadConfig, retryDelivery, watchSecretExpiry, webhookDelivery, type Ctx, type Principal,
 } from '@radcore/lib-platform';
 import { listIntegrationDeliveries, listIntegrationSources, retryIntegrationDelivery } from '@radcore/lib-platform/contract';
 import { createDatabase, relayOutbox, runInTransaction, runJobs } from '@radcore/lib-platform/runtime';
@@ -91,8 +91,8 @@ describe.skipIf(!url || !superUrl)('integration status and outcomes', { timeout:
   const as = <R>(p: Principal, fn: (ctx: Ctx) => Promise<R>) => runInTransaction(db, { readOnly: false, isolation: 'read committed' }, p, randomUUID(), fn);
 
   async function api<T>(who: Principal, fn: (send: (c: Contract, input: unknown) => Promise<[number, Record<string, unknown>]>) => Promise<T>): Promise<T> {
-    const server = await listen(createApp(config(), logger(), { db, authenticate: async () => who, routes: [defineRoute(listIntegrationSources, sourcesOf([hook])), defineRoute(listIntegrationDeliveries, listDeliveries),
-      defineRoute(retryIntegrationDelivery, retryDelivery([hook]))], webhooks: [] }),
+    const server = await listen(createApp(config(), logger(), { db, authenticate: async () => who, routes: [defineRoute(listIntegrationSources, listSources), defineRoute(listIntegrationDeliveries, listDeliveries),
+      defineRoute(retryIntegrationDelivery, retryDelivery)], webhooks: [] }),
       0, '127.0.0.1');
     try {
       return await fn(async (c, input) => {

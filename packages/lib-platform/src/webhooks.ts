@@ -43,8 +43,13 @@ export function defineWebhook(contract: Contract, verify: WebhookVerifier, job: 
   if (contract.auth !== 'webhook' || contract.method !== 'POST') throw new TypeError(`${source}: a webhook is a POST with auth: 'webhook'`);
   // ADR-001 §6a: a webhook's work runs as a named system principal with only its listed permissions.
   if (job.principal.kind !== 'system') throw new TypeError(`${job.name}: a webhook's job runs as a system principal`);
-  return Object.freeze({ contract, source, verify, job, ...stored });
+  const hook = Object.freeze({ contract, source, verify, job, ...stored });
+  defined.set(source, hook);
+  return hook;
 }
+
+/** Every webhook defined in this process, by source: the integration status routes read it (RAD-196). */
+export const defined = new Map<string, Webhook>();
 
 /** Stores a checked delivery once and queues its job; false for a repeat: the same provider id, or the same signed body
  * under another id, since many providers put the id in an unsigned header (auditor-2, RC-084). */

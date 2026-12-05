@@ -9,15 +9,14 @@ import type { Ctx } from './ctx.ts';
 import { AppError } from './errors.ts';
 import { cursorOf, isoMoment, MOMENT_PAGE_KEY, pageRows } from './lists.ts';
 import { STUCK_AFTER_MS } from './webhooks-watch.ts';
-import type { Webhook } from './webhooks.ts';
+import { defined } from './webhooks.ts';
 
 const stuck = (): SQL | undefined => and(isNull(webhookDeliveries.processedAt), lt(webhookDeliveries.createdAt, new Date(Date.now() - STUCK_AFTER_MS).toISOString()));
 const withOutcome = (outcome: 'refused' | 'held'): SQL | undefined => eq(webhookDeliveries.outcome, outcome);
 
-/** GET /integrations/sources, for the webhooks the api mounts. */
-export const sourcesOf = (hooks: readonly Webhook[]) => {
-  const byName = new Map(hooks.map((h) => [h.source, h]));
-  return async (ctx: Ctx): Promise<Out<typeof listIntegrationSources>> => {
+/** GET /integrations/sources, for the webhooks the api defines. */
+export async function listSources(ctx: Ctx): Promise<Out<typeof listIntegrationSources>> {
+    const hooks = [...defined.values()];
     const tx = platformTx(ctx);
     const countBy = async (where: SQL | undefined) => new Map((await tx.select({ source: webhookDeliveries.source, n: count() })
       .from(webhookDeliveries).where(where).groupBy(webhookDeliveries.source)).map((r) => [r.source, r.n]));
@@ -28,19 +27,18 @@ export const sourcesOf = (hooks: readonly Webhook[]) => {
     const set = new Set(names.length === 0 ? [] : (await tx.select({ name: integrationSecrets.name }).from(integrationSecrets)
       .where(inArray(integrationSecrets.name, names))).map((r) => r.name));
     const reasons = new Map<string, string | null>();
-    for (const source of new Set([...byName.keys(), ...last.keys()])) {
+    for (const source of new Set([...defined.keys(), ...last.keys()])) {
       const [row] = await tx.select({ note: webhookDeliveries.note }).from(webhookDeliveries)
         .where(and(eq(webhookDeliveries.source, source), withOutcome('refused'))).orderBy(desc(webhookDeliveries.createdAt), desc(webhookDeliveries.id)).limit(1);
       reasons.set(source, row?.note ?? null);
     }
     return { sources: [...reasons.keys()].sort().map((source) => {
-      const secret = byName.get(source)?.secret;
+      const secret = defined.get(source)?.secret;
       const at = last.get(source);
       return { source, secretSet: secret === undefined ? null : set.has(secret), lastDeliveryAt: at == null ? null : isoMoment(at),
         stuck: stuckN.get(source) ?? 0, refused: refusedN.get(source) ?? 0, held: heldN.get(source) ?? 0, lastRefusal: reasons.get(source) ?? null };
     }) };
-  };
-};
+}
 
 /** GET /integrations/deliveries. */
 export async function listDeliveries(ctx: Ctx, input: In<typeof listIntegrationDeliveries>): Promise<Out<typeof listIntegrationDeliveries>> {
@@ -57,17 +55,14 @@ export async function listDeliveries(ctx: Ctx, input: In<typeof listIntegrationD
       outcome: r.outcome as 'done' | 'held' | 'stale' | 'refused' | null, note: r.note })), next };
 }
 
-/** POST /integrations/deliveries/:id/retry, for the webhooks the api mounts. */
-export const retryDelivery = (hooks: readonly Webhook[]) => {
-  const byName = new Map(hooks.map((h) => [h.source, h]));
-  return async (ctx: Ctx, { id }: In<typeof retryIntegrationDelivery>): Promise<Record<string, never>> => {
+/** POST /integrations/deliveries/:id/retry, for the webhooks the api defines. */
+export async function retryDelivery(ctx: Ctx, { id }: In<typeof retryIntegrationDelivery>): Promise<Record<string, never>> {
     const [row] = await platformTx(ctx).select({ source: webhookDeliveries.source, processedAt: webhookDeliveries.processedAt })
       .from(webhookDeliveries).where(eq(webhookDeliveries.id, id)).for('update');
     if (row === undefined) throw new AppError('not_found', 'There is no such delivery');
     if (row.processedAt !== null) throw new AppError('not_retryable', 'This delivery was already dealt with, so it is not sent again');
-    const hook = byName.get(row.source);
+    const hook = defined.get(row.source);
     if (hook === undefined) throw new AppError('not_retryable', 'Nothing handles this source any more');
     await ctx.jobs.send(hook.job, { id });
     return {};
-  };
-};
+}

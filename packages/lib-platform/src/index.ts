@@ -73,7 +73,7 @@ export { cleanOutbox, outboxCleanup } from './outbox.ts';
 export { listAuditedTablesList, listAuditTrailPage } from './audit-trail.ts';
 export { listSecurityEventsPage, recordSecurityEvent, type EventSubject, type SecurityEvent } from './security-events.ts';
 export { secretsExpiryWatch, watchSecretExpiry } from './secrets-watch.ts';
-export { listDeliveries, retryDelivery, sourcesOf } from './integrations.ts';
+export { listDeliveries, listSources, retryDelivery } from './integrations.ts';
 export { STUCK_AFTER_MS, watchStuckDeliveries, webhookStuckWatch } from './webhooks-watch.ts';
 export {
   defineWebhook, defineWebhookJob, takeDelivery, webhookDelivery, type DeliveryOutcome, type Webhook, type WebhookCheck, type WebhookDelivery,
