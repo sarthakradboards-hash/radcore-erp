@@ -115,6 +115,8 @@ export const jobs = {
   'jobs.register.from': 'In from',
   'jobs.register.to': 'In to',
   'jobs.register.columns': 'Columns',
+  'jobs.register.columns.legend': 'Show these columns (Service No and Stage always show)',
+  'jobs.register.reversed': 'The “In from” date is after the “In to” date, so no job can match. Put the earlier date first.',
   'jobs.register.col.serial': 'Serial number',
   'jobs.register.col.technician': 'Technician',
   'jobs.register.col.closed': 'Closed',

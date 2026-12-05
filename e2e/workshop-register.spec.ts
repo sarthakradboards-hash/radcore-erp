@@ -68,6 +68,12 @@ test('the register narrows by search, state, warranty, days open and dates, and 
   await page.getByLabel('In from').fill('2999-01-01');
   await expect(page.getByText('No jobs match.')).toBeVisible();
   await page.getByLabel('In from').fill('');
+  // A reversed range is said to be one.
+  await page.getByLabel('In from').fill('2999-01-01');
+  await page.getByLabel('In to').fill('2000-01-01');
+  await expect(page.getByText('is after the “In to” date')).toBeVisible();
+  await page.getByLabel('In to').fill('');
+  await page.getByLabel('In from').fill('');
   await expect(table.getByRole('row')).toHaveCount(3);
 
   // Columns: the serial number is not shown until chosen. Received sorts, and the newest is first.
@@ -78,6 +84,11 @@ test('the register narrows by search, state, warranty, days open and dates, and 
   await expect(table.getByRole('row').nth(1)).toContainText(numbers.covered);
   await table.getByRole('columnheader', { name: 'Received' }).getByRole('button').click();
   await expect(table.getByRole('row').nth(1)).toContainText(numbers.plain);
+  // The choice is remembered: after a reload the serial number is still shown.
+  await page.reload();
+  await expect(table.getByRole('columnheader', { name: 'Serial number' })).toBeVisible();
+  await page.getByText('Columns', { exact: true }).click();
+  await expect(page.getByRole('group', { name: /Show these columns/ }).getByRole('checkbox', { name: 'Serial number' })).toBeChecked();
 });
 
 test('the export is behind its own key: a file for the one who holds jobs:reports, no button for the counter', async ({ page, baseURL, browser }) => {

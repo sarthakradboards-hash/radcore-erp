@@ -96,6 +96,19 @@ describe.skipIf(!url || !superUrl)('the job register', { timeout: 60_000 }, () =
     expect((await list({ search: `${who} nobody` })).items).toEqual([]);
   });
 
+  it('pages by received time, newest first and oldest first, two pages, with no row repeated or skipped', async () => {
+    const { a, b, c, who } = await jobsOfOne();
+    for (const desc of [true, false]) {
+      const sort = { column: 'receivedAt' as const, desc };
+      const filter = { search: who };
+      const first = await list(filter, { limit: 2, sort });
+      expect(first.next).not.toBeNull();
+      const second = await list(filter, { limit: 2, sort, after: first.next ?? '' });
+      expect(second.next).toBeNull();
+      expect([...first.items, ...second.items].map((j) => j.id)).toEqual(desc ? [c.id, b.id, a.id] : [a.id, b.id, c.id]);
+    }
+  });
+
   it('sorts by status either way and pages with a cursor that does not repeat or skip a row', async () => {
     const { a, b, c } = await jobsOfOne();
     const ids = [a.id, b.id, c.id];

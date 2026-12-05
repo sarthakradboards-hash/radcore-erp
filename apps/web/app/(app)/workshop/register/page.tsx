@@ -6,7 +6,7 @@
 import { formatMoment } from '@radcore/lib-common';
 import { DAYS_OPEN_BANDS, jobRegisterExport, listJobRegister, WARRANTIES, getTechnicians } from '@radcore/lib-service/contract';
 import Link from 'next/link';
-import { useId, useState } from 'react';
+import { useId, useState, useSyncExternalStore } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
@@ -21,6 +21,18 @@ type Sort = SortOf<typeof listJobRegister>;
 type Show = 'all' | 'open' | 'closed';
 const OPTIONAL = ['customer', 'model', 'serial', 'issue', 'warranty', 'technician', 'received', 'closed', 'days'] as const;
 type Optional = (typeof OPTIONAL)[number];
+const REMEMBERED = 'radcore.workshop.register.columns';
+const DEFAULT_COLUMNS: readonly Optional[] = ['customer', 'model', 'issue', 'warranty', 'received', 'days'];
+// The person's column choice is theirs to keep, in this browser: the server has none, so the first paint shows the default.
+const watchers = new Set<() => void>();
+const watch = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
+const saved = (): string | null => { try { return localStorage.getItem(REMEMBERED); } catch { return null; } };
+const columnsOf = (text: string | null): ReadonlySet<Optional> => {
+  try {
+    const list: unknown = text === null ? null : JSON.parse(text);
+    return new Set(Array.isArray(list) ? OPTIONAL.filter((c) => list.includes(c)) : DEFAULT_COLUMNS);
+  } catch { return new Set(DEFAULT_COLUMNS); }
+};
 const status = (s: string) => t(`jobs.status.${s}` as MessageKey);
 
 function Pick({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: readonly { value: string; label: string }[] }) {
@@ -57,7 +69,12 @@ export default function JobRegisterPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [sort, setSort] = useState<Sort>({ column: 'receivedAt', desc: true });
-  const [shown, setShown] = useState<ReadonlySet<Optional>>(new Set(['customer', 'model', 'issue', 'warranty', 'received', 'days']));
+  const shown = columnsOf(useSyncExternalStore(watch, saved, () => null));
+  const choose = (next: ReadonlySet<Optional>) => {
+    try { localStorage.setItem(REMEMBERED, JSON.stringify([...next])); } catch { /* storage may be off: the choice is then not kept, and the default stays */ }
+    for (const f of watchers) f();
+  };
+  const reversed = from !== '' && to !== '' && from > to;
   const people = useApiQuery(getTechnicians, {}, { enabled: perms.includes('jobs:assign') }).data?.technicians ?? [];
   const filter = {
     ...(search === '' ? {} : { search }), ...(show === 'all' ? {} : { state: show }), ...(warranty === '' ? {} : { warranty: warranty as (typeof WARRANTIES)[number] }),
@@ -100,18 +117,17 @@ export default function JobRegisterPage() {
         <DateBox label={t('jobs.register.from')} value={from} onChange={setFrom} />
         <DateBox label={t('jobs.register.to')} value={to} onChange={setTo} />
       </div>
+      {reversed ? <p role="alert" className="kit-form-alert">{t('jobs.register.reversed')}</p> : null}
       <details>
         <summary>{t('jobs.register.columns')}</summary>
         <fieldset>
+          <legend>{t('jobs.register.columns.legend')}</legend>
           {OPTIONAL.map((c) => (
             <label key={c} className="kit-check-row">
               <input type="checkbox" checked={shown.has(c)} onChange={(e) => {
-                const on = e.currentTarget.checked;
-                setShown((s) => {
-                  const next = new Set(s);
-                  if (on) next.add(c); else next.delete(c);
-                  return next;
-                });
+                const next = new Set(shown);
+                if (e.currentTarget.checked) next.add(c); else next.delete(c);
+                choose(next);
               }} />
               {t(`jobs.register.pick.${c}` as MessageKey)}
             </label>
