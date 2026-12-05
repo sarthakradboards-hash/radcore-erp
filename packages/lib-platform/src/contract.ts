@@ -34,6 +34,7 @@ export const getMe = sessionContract('GET', '/me', 'session:read', {
 
 export * from './contract/sign-in.ts';
 export * from './contract/notifications.ts';
+export * from './contract/push.ts';
 export * from './contract/client-errors.ts';
 export * from './contract/settings.ts';
 export * from './contract/print.ts';

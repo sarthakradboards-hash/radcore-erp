@@ -75,13 +75,13 @@ describe.skipIf(!url || !superUrl)('Shopify orders', { timeout: 60_000 }, () => 
     const order = JSON.parse(fixture(name)) as { id: number | string; name: string; line_items: { variant_id: number | string; sku: string }[];
       customer: { phone: string }; shipping_address: { phone: string } };
     const phone = mobile();
-    order.id = o.id ?? String(BigInt(Date.now()) * 1000n + BigInt(randomBytes(2).readUInt16BE()));
+    order.id = o.id ?? String(randomBytes(7).readUIntBE(0, 6) * 1000 + randomBytes(2).readUInt16BE() % 1000);
     order.name = `#T${tag()}`;
     order.customer.phone = phone;
     order.shipping_address.phone = phone;
     const line = order.line_items[0];
     if (line !== undefined) {
-      line.variant_id = o.variant ?? `7${String(BigInt(Date.now()) * 100n + BigInt(randomBytes(1).readUInt8()))}`;
+      line.variant_id = o.variant ?? `7${String(randomBytes(7).readUIntBE(0, 6))}${String(randomBytes(1).readUInt8())}`;
       line.sku = o.sku ?? `SYN-${tag()}`;
     }
     return { body: JSON.stringify(order), label: order.name, id: String(order.id), variant: String(line?.variant_id), sku: String(line?.sku), phone };
@@ -112,7 +112,7 @@ describe.skipIf(!url || !superUrl)('Shopify orders', { timeout: 60_000 }, () => 
     state.base = `http://127.0.0.1:${server.port}`;
     // An item rated 18%, as the fixtures' prices (1180 including GST) are.
     state.item = await as(STAFF, async (ctx) => {
-      await openFinancialYear(ctx, new Date().toISOString().slice(0, 10));
+      await openFinancialYear(ctx, '2026-11-15');
       const { id: categoryId } = await addCategory(ctx, { name: `Shopify ${tag()}` });
       const hsn = `6506${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
       await putGstRate(ctx, { hsn, effectiveFrom: '2025-01-01', rate: percentString().parse('18'), source: 'Notification 1/2017-CT(R)', note: null, reason: 'Test' });

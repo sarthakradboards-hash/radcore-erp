@@ -1,6 +1,6 @@
 {
-  "id": "342ed8f0-821e-446f-8449-054c86361f7c",
-  "prevId": "e679f521-9ebe-495f-9054-7a9bd4a990dd",
+  "id": "2ac6da61-8579-4b12-ae58-4ae43ef6db05",
+  "prevId": "caa57021-b51d-47aa-ad07-58052d9c7f3f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6600,6 +6600,133 @@
         "ck_public_links_revoked": {
           "name": "ck_public_links_revoked",
           "value": "(\"radcore\".\"public_links\".\"revoked_at\" is null) = (\"radcore\".\"public_links\".\"revoked_by\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.push_subscriptions": {
+      "name": "push_subscriptions",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endpoint": {
+          "name": "endpoint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "p256dh": {
+          "name": "p256dh",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "auth": {
+          "name": "auth",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "ux_push_subscriptions_endpoint": {
+          "name": "ux_push_subscriptions_endpoint",
+          "columns": [
+            {
+              "expression": "endpoint",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_push_subscriptions_user": {
+          "name": "ix_push_subscriptions_user",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "push_subscriptions_user_id_users_id_fk": {
+          "name": "push_subscriptions_user_id_users_id_fk",
+          "tableFrom": "push_subscriptions",
+          "tableTo": "users",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_push_subscriptions_endpoint": {
+          "name": "ck_push_subscriptions_endpoint",
+          "value": "\"radcore\".\"push_subscriptions\".\"endpoint\" ~ '^https://[^/]+/' and char_length(\"radcore\".\"push_subscriptions\".\"endpoint\") <= 2000"
+        },
+        "ck_push_subscriptions_keys": {
+          "name": "ck_push_subscriptions_keys",
+          "value": "\"radcore\".\"push_subscriptions\".\"p256dh\" ~ '^[A-Za-z0-9_-]{87}$' and \"radcore\".\"push_subscriptions\".\"auth\" ~ '^[A-Za-z0-9_-]{22}$'"
         }
       },
       "isRLSEnabled": false
