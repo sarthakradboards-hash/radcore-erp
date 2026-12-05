@@ -8,27 +8,33 @@ import { DataTable, type Column } from '../../components/ui/table/data-table.tsx
 import { ChoiceButtons } from './admin/shared.tsx';
 
 export function DocList<T extends { id: string }, V extends string, S extends V>({ title, intro, children, label, show, onShow, all, statuses,
-  name, more = [], tools, add, list, columns, empty }: {
+  name, more = [], tools, add, list, columns, empty, counts }: {
   title: string; intro: string; children?: ReactNode; label: string;
   show: V | 'all'; onShow: (show: V | 'all') => void; all: string; statuses: readonly S[]; name: (s: S) => string;
   more?: readonly { value: V; label: string }[]; tools?: ReactNode;
   add?: { may: string; href: string; label: string }; list: Parameters<typeof DataTable<T>>[0]['list'];
   columns: readonly Column<T>[]; empty: string;
+  /** How many records each status holds, when the page has them: they show on the tabs ("Sent 4"). */
+  counts?: Readonly<Record<string, number | undefined>> | undefined;
 }) {
   const { permissions } = useMe();
+  const addLink = add !== undefined && permissions.includes(add.may)
+    ? <Link className="kit-button kit-button-primary" href={add.href}>{add.label}</Link> : null;
+  const n = (s: string): number | undefined => (counts === undefined ? undefined : (counts[s] ?? 0));
   return (
     <>
-      <h1>{title}</h1>
+      {/* The main action sits at the top right of the page header (RAD-207). */}
+      <div className="page-head"><h1>{title}</h1>{addLink}</div>
       <p>{intro}</p>
       {children}
       <div className="admin-toolbar">
         <ChoiceButtons<V | 'all'> label={label} value={show} onChange={onShow}
-          options={[{ value: 'all', label: all }, ...statuses.map((s) => ({ value: s, label: name(s) })), ...more]} />
+          options={[
+            { value: 'all', label: all, ...(counts === undefined ? {} : { count: statuses.reduce((sum, s) => sum + (counts[s] ?? 0), 0) }) },
+            ...statuses.map((s) => ({ value: s, label: name(s), ...(n(s) === undefined ? {} : { count: n(s)! }) })), ...more]} />
         {tools}
-        {add !== undefined && permissions.includes(add.may)
-          ? <Link className="kit-button kit-button-primary" href={add.href}>{add.label}</Link> : null}
       </div>
-      <DataTable caption={title} columns={columns} rowKey={(r) => r.id} list={list} empty={empty} />
+      <DataTable caption={title} columns={columns} rowKey={(r) => r.id} list={list} empty={empty} action={addLink} />
     </>
   );
 }

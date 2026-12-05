@@ -10,6 +10,7 @@ import { DataTable, type Column } from '../../../../components/ui/table/data-tab
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { formatMoment } from '@radcore/lib-common';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
+import { OpenFor, TimeLeft } from '../time-left.tsx';
 import { wholeList } from '../../admin/workshop/shared.ts';
 
 type Row = z.output<typeof getJobQueue.output>['jobs'][number];
@@ -39,6 +40,8 @@ export default function JobQueuePage() {
     { id: 'issue', header: t('jobs.queue.col.issue'), cell: (j) => j.issue },
     { id: 'warranty', header: t('jobs.queue.col.warranty'), cell: (j) => t(`jobs.warranty.${j.warranty}` as MessageKey) },
     { id: 'status', header: t('jobs.queue.col.status'), cell: (j) => status(j.status) },
+    { id: 'deadline', header: t('jobs.queue.col.deadline'), cell: (j) => <TimeLeft clock={j.clock} /> },
+    { id: 'open', header: t('jobs.queue.col.open'), cell: (j) => <OpenFor open={j.daysOpen} /> },
     { id: 'received', header: t('jobs.queue.col.received'), cell: (j) => formatMoment(j.receivedAt) },
   ];
   if (!may) return <><h1>{t('jobs.queue.title')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p></>;

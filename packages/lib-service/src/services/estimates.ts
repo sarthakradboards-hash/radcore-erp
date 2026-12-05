@@ -118,12 +118,12 @@ export async function answerEstimateNow(ctx: Ctx, { id, version, how, answer }: 
 
 /** The sent version's answer, the job (locked, in `approval`) moved on: approved → `repair`, declined → `ready`, not repaired. Also the customer's own, by link. */
 export async function recordAnswer(ctx: Ctx, id: string, version: number, how: 'phone' | 'in_person' | 'link',
-  answer: In<typeof answerEstimate>['answer']): Promise<void> {
+  answer: In<typeof answerEstimate>['answer'], name: string | null = null): Promise<void> {
   const { estimate } = await latest(ctx, id);
   if (estimate?.status !== 'sent') throw new AppError('wrong_status', 'There is no sent estimate to answer');
   if (estimate.version !== version) throw new AppError('version_changed', 'The estimate was revised: answer the new version');
   const approved = answer.result === 'approved';
-  await serviceTx(ctx).update(estimates).set({ status: approved ? 'approved' : 'declined', answeredAt: new Date(), answeredHow: how, declineReason: answer.result === 'declined' ? answer.reason : null })
+  await serviceTx(ctx).update(estimates).set({ status: approved ? 'approved' : 'declined', answeredAt: new Date(), answeredHow: how, declineReason: answer.result === 'declined' ? answer.reason : null, answeredName: name })
     .where(eq(estimates.id, estimate.id));
   // Approved with a part still on order, the job waits in `parts` rather than going to repair (ADR-011 §2).
   const [waiting] = await serviceTx(ctx).select({ id: partWaits.id }).from(partWaits).where(and(eq(partWaits.jobId, id), eq(partWaits.status, 'on_order'))).limit(1);
