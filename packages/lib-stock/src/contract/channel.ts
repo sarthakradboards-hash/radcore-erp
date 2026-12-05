@@ -13,6 +13,12 @@ export const listChannelItems = sessionContract('GET', '/stock/channel-items', '
     item: itemRef.nullable(), proposal: itemRef.nullable() })) }),
 });
 
+/** GET /stock/channel-stock (integrations:manage): when stock was last pushed to the store, and the items whose last push failed. */
+export const getChannelStockStatus = sessionContract('GET', '/stock/channel-stock', 'integrations:manage', {
+  input: z.object({}),
+  output: z.object({ lastPushAt: z.iso.datetime().nullable(), failed: z.array(z.object({ itemId: idString(), error: z.string(), at: z.iso.datetime() })) }),
+});
+
 /** PUT /stock/channel-items/:id (integrations:manage): maps the variant to an item, or unmaps it with null. */
 export const mapChannelItem = sessionContract('PUT', '/stock/channel-items/:id', 'integrations:manage', {
   input: z.object({ id: idString(), itemId: idString().nullable() }), output: z.object({}), errors: ['unknown_item'],

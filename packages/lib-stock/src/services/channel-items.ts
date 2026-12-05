@@ -4,6 +4,7 @@ import { channelItems, items, stockTx } from '@radcore/db/stock';
 import type { Out } from '@radcore/lib-common';
 import { AppError, type Ctx, found } from '@radcore/lib-platform';
 import { and, desc, eq, inArray } from 'drizzle-orm';
+import { markMapped } from './channel-marks.ts';
 import type { listChannelItems, mapChannelItem } from '../contract/channel.ts';
 
 export type Variant = { externalId: string; sku: string | null; title: string };
@@ -47,5 +48,6 @@ export async function mapChannelItemNow(ctx: Ctx, { id, itemId }: { id: string; 
     throw new AppError('unknown_item', 'There is no such item', [{ path: ['itemId'], code: 'unknown', message: 'Choose an item' }]);
   }
   await found(tx.update(channelItems).set({ itemId }).where(eq(channelItems.id, id)).returning({ id: channelItems.id }), 'There is no such variant');
+  if (itemId !== null) await markMapped(ctx, itemId); // its stock goes to the store at the next push
   return {};
 }
