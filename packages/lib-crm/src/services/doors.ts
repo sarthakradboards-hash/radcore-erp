@@ -10,10 +10,10 @@ import { normalisePhone, type In } from '@radcore/lib-common';
 import { createHash } from 'node:crypto';
 import { crmTx, metaLeadWaits } from '@radcore/db/crm';
 import {
-  leadgenNotices, parseMetaLead, parseGoogleLead, optKeyword, turnstilePasses, whatsappMessages, type MetaLeadFetch,
+  leadgenNotices, parseMetaLead, parseGoogleLead, optKeyword, turnstilePasses, whatsappMessages, whatsappStatuses, type MetaLeadFetch,
 } from '@radcore/lib-integrations';
 import {
-  AppError, defineRoute, recordOptOut, takeDelivery, webhookDelivery, type Ctx, type JobContract, type Outbound, type WebhookDelivery,
+  AppError, applyMessageStatus, defineRoute, recordOptOut, takeDelivery, webhookDelivery, type Ctx, type JobContract, type Outbound, type WebhookDelivery,
 } from '@radcore/lib-platform';
 import { submitEnquiry } from '../contract-doors.ts';
 import { captureEnquiry, noteOnLead } from './leads.ts';
@@ -68,6 +68,8 @@ export async function googleLead(ctx: Ctx, delivery: WebhookDelivery): Promise<v
 
 /** WhatsApp's job: each message an enquiry, its text kept as the person wrote it (RC-173). */
 export async function whatsappMessage(ctx: Ctx, delivery: WebhookDelivery): Promise<void> {
+  // Delivery receipts for the messages we sent: each moves its message forward only (RAD-202).
+  for (const s of whatsappStatuses(delivery.payload)) await applyMessageStatus(ctx, s.id, s.status, s.code);
   for (const m of whatsappMessages(delivery.payload)) {
     // STOP and START are the customer's own word on messages (RC-068): recorded by number, never an enquiry, so an unknown
     // number makes no lead and a known lead is neither made due nor moved.

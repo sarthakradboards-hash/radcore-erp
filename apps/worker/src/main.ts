@@ -4,6 +4,7 @@ import {
   createAlerter, createDatabase, createJobQueue, loadPrincipal, mailerFor, runJobs, startFileStore, startHeartbeat,
   startProcess,
 } from '@radcore/lib-platform/runtime';
+import { WHATSAPP_ORIGIN } from '@radcore/lib-integrations';
 import { createOutbound, createSecrets, PUSH_ORIGINS } from '@radcore/lib-platform';
 import { workerJobs } from './worker-jobs.ts';
 
@@ -11,10 +12,11 @@ await startProcess('worker', async ({ config, pool, log }) => {
   const alert = createAlerter(config.alertWebhookUrl, log);
   const queue = createJobQueue(config.database, log);
   const files = await startFileStore(config.s3, log);
+  const secrets = createSecrets(config.secrets);
   const withMail = workerJobs({ mailer: mailerFor(config, log), publicOrigin: config.publicOrigin }, {
     secrets: createSecrets(config.secrets), publicOrigin: config.publicOrigin,
     outbound: (credential) => createOutbound({ name: 'push', allowedOrigins: PUSH_ORIGINS, credential, logPath: false }, { log }),
-  });
+  }, { secrets, outbound: (credential) => createOutbound({ name: 'whatsapp', allowedOrigins: [WHATSAPP_ORIGIN], credential }, { log }) });
   // A job queued by a person runs as them as they are now: their keys are read when it runs (RAD-35).
   const db = createDatabase(pool);
   const running = await runJobs(queue, withMail, log, { db, alert, relay: true, files: files.store, loadPrincipal: loadPrincipal(db) });

@@ -37,6 +37,10 @@ export type { PushDeps } from './push-job.ts';
 export { PUSH_ORIGINS, PUSH_SECRET } from './push.ts';
 export { addPushSubscription, deletePushSubscription, pushKey, pushKeyBefore } from './push-subscriptions.ts';
 export { optedOutAt, recordOptOut, refuseIfOptedOut } from './message-optouts.ts';
+export {
+  addMessageTemplate, applyMessageStatus, changeMessageTemplate, claimMessage, finishMessage, setTemplateApprovals, markSent, messagesOf, messagesStuckWatch, messageTemplatesOf, queueMessage, resendMessage,
+  sendTest, syncTemplates, watchStuckMessages, WHATSAPP_SEND, WHATSAPP_TEMPLATES_SYNC, whatsappDailyLimit, type NewMessage, type SendResult, type ToSend,
+} from './messages.ts';
 export { defineRoute, type BeforeDeps, type Route } from './route.ts';
 // Printouts (RAD-120): a document's template lays out blocks, and the print pool renders them off the event loop.
 export { PAPERS, PRINT_LIMITS, type PrintBlock, type PrintDef } from './print/blocks.ts';
@@ -90,5 +94,6 @@ export { defineExport, defineExportJob, exportOf, startMastersExport, workbookOf
 import type { SettingDef } from './define-setting.ts';
 import type { Series } from './numbering.ts';
 import { linkMaxDays as linkDays } from './links.ts';
-export const settings: readonly SettingDef<unknown>[] = [linkDays];
+import { whatsappDailyLimit as whatsappLimit } from './messages.ts';
+export const settings: readonly SettingDef<unknown>[] = [linkDays, whatsappLimit];
 export const series: readonly Series[] = [];

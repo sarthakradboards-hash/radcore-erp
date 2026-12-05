@@ -133,7 +133,7 @@ describe.skipIf(!url)('jobs on pg-boss', () => {
         await vi.waitFor(() => expect(out.join('')).toContain('worker: started'), { timeout: 30_000, interval: 250 });
         // What the worker runs: workerJobs, the start-built emails included (RAD-32, RAD-36). Counted from the list, so
         // a new job doesn't need this line changed.
-        const jobs = workerJobs({ mailer: { send: async () => undefined }, publicOrigin: 'http://127.0.0.1' }, NO_PUSH).length;
+        const jobs = workerJobs({ mailer: { send: async () => undefined }, publicOrigin: 'http://127.0.0.1' }, NO_PUSH, NO_PUSH).length;
         expect(out.join('')).toContain(`job queue: running ${String(jobs)} job(s)`);
       } finally {
         worker.kill('SIGTERM');
