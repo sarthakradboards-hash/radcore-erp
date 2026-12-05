@@ -23,8 +23,9 @@ async function customerSends(baseURL: string, name: string, issue: string): Prom
   const r = await door.post('/api/public/counter-forms', { headers: { 'idempotency-key': randomUUID(), origin: baseURL }, data: { name, phone: phone(), email: null, city: 'Pune',
     pincode: '411001', itemId, modelText: null, productTypeId: null, serialNo: null, colour: 'Black', issue, captcha: 'e2e-token' } });
   expect(r.status(), await r.text()).toBe(200);
+  const { reference } = (await r.json()) as { reference: string };
   await door.dispose();
-  return ((await r.json()) as { reference: string }).reference;
+  return reference;
 }
 
 test.beforeAll(async ({ baseURL }) => {
