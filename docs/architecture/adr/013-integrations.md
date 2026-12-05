@@ -201,11 +201,15 @@ path) or rejects it with a reason. RC-212 still applies: the lead-sources "ignor
   the order's invoice when it's made. The payout into the bank, less the fee as an expense, is booked from the payout
   report, as card settlements are.
 - **Settlement imports** (card-machine and Shopify payouts into the bank, RAD-201) are bank work.
-  - Importing, booking and undoing them is under `bank:reconcile`, as statement imports and bank charges are.
-  - Reading them is under `bank:read`.
+  - Importing and booking them is under `bank:reconcile`, as statement imports and bank charges are.
+  - Reading the imports is under `bank:read`.
   - They don't use `journal:post`: that key is for free-hand journals, and a settlement only books what its report says.
-  - A payout that can't be booked as it stands is held on the bank screens under `bank:reconcile`, never on the
-    online-orders list. `online_orders:review` is for sales and stores, and a payout is accounts' work.
+  - A payout that can't be booked as it stands is held. The held list, and acting on it, are under `bank:reconcile`
+    on the bank screens, never on the online-orders list. `online_orders:review` is for sales and stores, and a payout
+    is accounts' work.
+  - **A payout that arrives by Shopify's webhook** is booked by a job whose system principal (ADR-001 §6a) holds
+    `bank:reconcile` only, never the order webhooks' `sales:write`. Each webhook's principal holds only the key its own
+    work needs.
 - **A refund** becomes a credit-note draft for approval (`credit_notes:approve`), with a payment out of the settlements
   account. Nothing reduces an issued invoice directly.
 - **Edits after confirming (D-21, Sarthak, 5 Dec):** before delivery, quantity, line and address changes apply to
