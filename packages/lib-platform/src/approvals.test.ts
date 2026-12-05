@@ -49,10 +49,10 @@ describe('approvalContracts', () => {
 });
 
 describe('defineApproval', () => {
-  it('mounts the three routes for its kind, and refuses contracts of another kind', () => {
+  it('mounts the four routes for its kind, and refuses contracts of another kind', () => {
     const contracts = approvalContracts('purchase-order', 'purchasing:approve');
     expect(defineApproval(contracts, spec('purchase-order')).map((r) => r.contract)).toEqual(
-      [contracts.listPending, contracts.getApproval, contracts.decide]);
+      [contracts.listPending, contracts.countPending, contracts.getApproval, contracts.decide]);
     expect(() => defineApproval(contracts, spec('stock-adjustment'))).toThrow(/contracts are for purchase-order/);
   });
 });
