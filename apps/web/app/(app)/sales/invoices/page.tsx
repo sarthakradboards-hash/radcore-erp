@@ -5,6 +5,7 @@ import { formatDate, formatMoney } from '@radcore/lib-common';
 import { listInvoices } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -23,7 +24,7 @@ const columns: Column<InvoiceRow>[] = [
 ];
 
 export default function InvoicesPage() {
-  const [show, setShow] = useState<Show>('all');
+  const [show, setShow] = useState<Show>(useShowFromUrl(INVOICE_STATUSES));
   const list = useApiList(listInvoices, { filter: show === 'all' ? {} : { status: show } });
   return (
     <DocList title={t('sales.invoices.title')} intro={t('sales.invoices.intro')} label={t('sales.status')}

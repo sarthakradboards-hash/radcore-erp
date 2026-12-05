@@ -5,6 +5,7 @@ import { formatDate, formatMoney, SALES_ORDER_STATUSES } from '@radcore/lib-comm
 import { listOrders } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -23,7 +24,7 @@ const columns: Column<OrderRow>[] = [
 ];
 
 export default function OrdersPage() {
-  const [show, setShow] = useState<Show>('all');
+  const [show, setShow] = useState<Show>(useShowFromUrl(SALES_ORDER_STATUSES));
   const list = useApiList(listOrders, { filter: show === 'all' ? {} : { status: show } });
   return (
     <DocList title={t('sales.orders.title')} intro={t('sales.orders.intro')} label={t('sales.status')}

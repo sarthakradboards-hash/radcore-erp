@@ -13,6 +13,7 @@ import {
   type WARRANTIES,
 } from '../contract.ts';
 import { JOB_SERIES } from './numbering.ts';
+import { alertTechnician, assignNext } from './technicians.ts';
 
 type Warranty = (typeof WARRANTIES)[number];
 const e164 = (mobile: string) => `+91${mobile}`;
@@ -121,14 +122,18 @@ export async function takeIn(ctx: Ctx, input: In<typeof takeInJob>): Promise<Out
     warranty: input.warranty, soldOn: device.soldOn, warrantyReason: input.warranty === device.warranty ? null : input.warrantyReason })
     .returning({ id: jobs.id });
   if (job === undefined) throw new Error('takeIn: no job was written');
-  await tx.insert(jobEvents).values({ jobId: job.id, fromStatus: null, toStatus: 'diagnosis' });
+  // Given to the next technician for its type (W3), before the number, as the type's turn sorts before the series (§9).
+  const technician = await assignNext(ctx, job.id, productTypeId);
+  const technicianId = technician === null ? null : `user:${technician}`;
+  await tx.insert(jobEvents).values({ jobId: job.id, fromStatus: null, toStatus: 'diagnosis', technicianId });
   if (input.photoIds.length > 0) await tx.insert(jobPhotos).values(input.photoIds.map((fileId, position) => ({ fileId, jobId: job.id, position })));
   await tx.insert(jobSignatures).values([{ jobId: job.id, signer: 'customer', fileId: input.customerSignatureId },
     { jobId: job.id, signer: 'receiver', fileId: input.receiverSignatureId }]);
   // Drawn last (ADR-006 §1), so the counter's row is held for the shortest time.
   const number = await nextNumber(ctx, JOB_SERIES, today());
   await tx.update(jobs).set({ number }).where(eq(jobs.id, job.id));
-  return { id: job.id, number };
+  if (technician !== null) await alertTechnician(ctx, technician, job.id, number);
+  return { id: job.id, number, technician: technicianId === null ? null : (await principalsOf(ctx, [technicianId]))(technicianId).displayName };
 }
 
 /** The customer the desk chose from the lookup, as they are. */

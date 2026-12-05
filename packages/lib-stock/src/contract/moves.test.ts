@@ -11,7 +11,7 @@ const keyOf = (method: string, path: string) => routes.find((c) => c.method === 
 
 describe('the stock moves contracts', () => {
   it('read under stock:read, move under stock:move, count under stock:count, and approve or cancel under stock:approve', () => {
-    expect(routes.filter((c) => c.method === 'GET' && !c.path.startsWith('/approvals/')).every((c) => c.perm === 'stock:read')).toBe(true);
+    expect(routes.filter((c) => c.method === 'GET' && !c.path.startsWith('/approvals/') && !c.path.startsWith('/approval-counts/')).every((c) => c.perm === 'stock:read')).toBe(true);
     expect(['POST /stock/transfers', 'POST /stock/transfers/:id/cancel', 'DELETE /stock/transfers/:id', 'POST /stock/transfers/:id/approval']
       .map((r) => keyOf(...(r.split(' ') as [string, string])))).toEqual(Array(4).fill('stock:move'));
     expect(['POST /stock/counts', 'PUT /stock/counts/:id', 'DELETE /stock/counts/:id', 'POST /stock/counts/:id/approval',
