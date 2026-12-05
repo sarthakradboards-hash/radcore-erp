@@ -5,6 +5,7 @@ export {
 } from './services/items.ts';
 export { quantityFits } from './rules/quantity.ts';
 export { onHand, quantitiesAt, sellableOnHand } from './services/on-hand.ts';
+export { findItems } from './services/find.ts';
 export { listChannelItemsNow, mapChannelItemNow, noteChannelVariants } from './services/channel-items.ts';
 export { channelStockStatusNow, markStockDirty, SHOPIFY_LOCATION, SHOPIFY_PLACES } from './services/channel-marks.ts';
 export { SHOPIFY_ADMIN_TOKEN, shopifyPushJob, SHOPIFY_PUSH, type ShopifyPushDeps } from './services/channel-stock.ts';
