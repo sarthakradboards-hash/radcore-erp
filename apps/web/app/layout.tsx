@@ -10,7 +10,7 @@ import { OfflineBanner } from '../lib/offline/offline-banner.tsx';
 import '../styles/tokens.css';
 import '../styles/globals.css';
 
-export const metadata = { title: 'RadCore' };
+export const metadata = { title: 'Radboards' };
 // viewport-fit=cover lets the home-screen app use the whole screen; globals.css pads the notch back in (RC-219).
 export const viewport = { colorScheme: 'light dark', width: 'device-width', initialScale: 1, viewportFit: 'cover' };
 // Every screen renders per request, so each gets its own CSP nonce (proxy.ts) and is never cached (no-store).

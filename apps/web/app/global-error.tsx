@@ -10,7 +10,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
   const reference = referenceOf(error);
   return (
     <html lang="en-IN">
-      <head><title>{`${t('error.title')} · RadCore`}</title></head>
+      <head><title>{`${t('error.title')} · Radboards`}</title></head>
       <body>
         <main className="page-message">
           <h1>{t('error.title')}</h1>
