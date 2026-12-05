@@ -140,8 +140,19 @@ describe.skipIf(!url || !superUrl)('task board', { timeout: 30_000 }, () => {
     await as(boss, (ctx) => moveOnBoard(ctx, { id, status: 'done' }));
     expect(await row()).toMatchObject({ status: 'done', done_by: boss.kind === 'user' ? `user:${boss.userId}` : '' });
     expect((await row())?.done_at).not.toBeNull();
+    const stamped = (await row())?.done_at;
+    await as(boss, (ctx) => moveOnBoard(ctx, { id, status: 'done' })); // again: nothing re-stamped
+    expect((await row())?.done_at).toEqual(stamped);
     await as(boss, (ctx) => moveOnBoard(ctx, { id, status: 'todo' }));
     expect(await row()).toMatchObject({ status: 'todo', done_at: null, done_by: null });
+  });
+
+  it('lets someone who writes all tasks move an unallocated one, but not a worker at own scope', async () => {
+    const { add } = await setup();
+    const id = await add('Pool');
+    const everyone: Principal = { kind: 'user', userId: await person(), permissions: ['tasks:read', 'tasks:write'] };
+    await as(everyone, (ctx) => moveOnBoard(ctx, { id, status: 'doing' }));
+    await expect(as(worker(await person('sales')), (ctx) => moveOnBoard(ctx, { id, status: 'todo' }))).rejects.toMatchObject({ code: 'not_found' });
   });
 
   it('lets a worker move only their own task; another’s is as if there were none', async () => {

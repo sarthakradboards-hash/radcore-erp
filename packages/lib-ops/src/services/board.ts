@@ -85,10 +85,12 @@ export async function newTask(ctx: Ctx, input: In<typeof addTask>): Promise<Out<
 /** POST /tasks/:id/move (tasks:write): to done stamps when and by whom; out of done clears both. */
 export async function moveOnBoard(ctx: Ctx, { id, status }: In<typeof moveTask>): Promise<Out<typeof moveTask>> {
   const tx = opsTx(ctx);
-  const task = await found(tx.select({ owner: tasks.owner }).from(tasks).where(eq(tasks.id, id)).for('update'), 'There is no such task');
-  if (!(task.owner === null ? ctx.can('tasks:allocate') : ctx.can('tasks:write', { owner: task.owner }))) {
+  const task = await found(tx.select({ owner: tasks.owner, status: tasks.status }).from(tasks).where(eq(tasks.id, id)).for('update'), 'There is no such task');
+  // An unallocated task is moved by whoever may write all tasks, or holds the pool (tasks:allocate).
+  if (!(ctx.can('tasks:write', { owner: task.owner ?? '' }) || (task.owner === null && ctx.can('tasks:allocate')))) {
     throw new AppError('not_found', 'There is no such task');
   }
+  if (task.status === status) return {}; // done to done keeps who finished it and when
   const done = status === 'done' ? { doneAt: new Date().toISOString(), doneBy: principalId(ctx.principal) } : { doneAt: null, doneBy: null };
   await tx.update(tasks).set({ status, ...done }).where(eq(tasks.id, id));
   return {};
