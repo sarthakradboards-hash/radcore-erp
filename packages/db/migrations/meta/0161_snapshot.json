@@ -1,5 +1,5 @@
 {
-  "id": "67585c9b-c880-4ee5-ae76-dca954111a81",
+  "id": "419cc4cd-9b9a-486d-b048-ec7ad41e6f39",
   "prevId": "0e0fd764-20a8-46fd-a237-985eaec2a9f4",
   "version": "7",
   "dialect": "postgresql",
@@ -10259,6 +10259,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "warranty": {
+          "name": "warranty",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "gst_rate": {
           "name": "gst_rate",
           "type": "numeric(9, 6)",
@@ -10454,6 +10461,10 @@
         "ck_sales_order_lines_identity": {
           "name": "ck_sales_order_lines_identity",
           "value": "\"radcore\".\"sales_order_lines\".\"line_total\" = \"radcore\".\"sales_order_lines\".\"taxable\" + \"radcore\".\"sales_order_lines\".\"cgst\" + \"radcore\".\"sales_order_lines\".\"sgst\" + \"radcore\".\"sales_order_lines\".\"igst\"\n    and \"radcore\".\"sales_order_lines\".\"cgst\" = \"radcore\".\"sales_order_lines\".\"sgst\" and (\"radcore\".\"sales_order_lines\".\"igst\" = 0 or \"radcore\".\"sales_order_lines\".\"cgst\" = 0)"
+        },
+        "ck_sales_order_lines_warranty": {
+          "name": "ck_sales_order_lines_warranty",
+          "value": "not \"radcore\".\"sales_order_lines\".\"warranty\" or \"radcore\".\"sales_order_lines\".\"rate\" = 0"
         }
       },
       "isRLSEnabled": false
@@ -10567,6 +10578,12 @@
         "paid_online": {
           "name": "paid_online",
           "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -10802,6 +10819,10 @@
         "ck_sales_orders_identity": {
           "name": "ck_sales_orders_identity",
           "value": "\"radcore\".\"sales_orders\".\"total\" = \"radcore\".\"sales_orders\".\"taxable\" + \"radcore\".\"sales_orders\".\"cgst\" + \"radcore\".\"sales_orders\".\"sgst\" + \"radcore\".\"sales_orders\".\"igst\" + \"radcore\".\"sales_orders\".\"round_off\"\n    and abs(\"radcore\".\"sales_orders\".\"round_off\") < 1 and \"radcore\".\"sales_orders\".\"cgst\" = \"radcore\".\"sales_orders\".\"sgst\" and (\"radcore\".\"sales_orders\".\"igst\" = 0 or \"radcore\".\"sales_orders\".\"cgst\" = 0)"
+        },
+        "ck_sales_orders_source": {
+          "name": "ck_sales_orders_source",
+          "value": "\"radcore\".\"sales_orders\".\"source\" is null or \"radcore\".\"sales_orders\".\"source\" = 'job'"
         },
         "ck_sales_orders_ship_to": {
           "name": "ck_sales_orders_ship_to",
@@ -17879,7 +17900,7 @@
         },
         "ck_channel_payouts_channel": {
           "name": "ck_channel_payouts_channel",
-          "value": "\"radcore\".\"channel_payouts\".\"channel\" in ('shopify', 'card')"
+          "value": "\"radcore\".\"channel_payouts\".\"channel\" in ('shopify')"
         },
         "ck_channel_payouts_status": {
           "name": "ck_channel_payouts_status",
@@ -17888,141 +17909,6 @@
         "ck_channel_payouts_booked": {
           "name": "ck_channel_payouts_booked",
           "value": "(\"radcore\".\"channel_payouts\".\"status\" = 'booked') = (\"radcore\".\"channel_payouts\".\"entry_id\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "radcore.settlement_imports": {
-      "name": "settlement_imports",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "file_id": {
-          "name": "file_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'queued'"
-        },
-        "booked": {
-          "name": "booked",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "held": {
-          "name": "held",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "present": {
-          "name": "present",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "refusals": {
-          "name": "refusals",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ix_settlement_imports_file": {
-          "name": "ix_settlement_imports_file",
-          "columns": [
-            {
-              "expression": "file_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "settlement_imports_file_id_files_id_fk": {
-          "name": "settlement_imports_file_id_files_id_fk",
-          "tableFrom": "settlement_imports",
-          "tableTo": "files",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "file_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_settlement_imports_source": {
-          "name": "ck_settlement_imports_source",
-          "value": "\"radcore\".\"settlement_imports\".\"source\" in ('shopify', 'card')"
-        },
-        "ck_settlement_imports_status": {
-          "name": "ck_settlement_imports_status",
-          "value": "\"radcore\".\"settlement_imports\".\"status\" in ('queued', 'imported', 'refused')"
-        },
-        "ck_settlement_imports_counts": {
-          "name": "ck_settlement_imports_counts",
-          "value": "(\"radcore\".\"settlement_imports\".\"status\" = 'imported') = (\"radcore\".\"settlement_imports\".\"booked\" is not null and \"radcore\".\"settlement_imports\".\"held\" is not null and \"radcore\".\"settlement_imports\".\"present\" is not null)"
         }
       },
       "isRLSEnabled": false

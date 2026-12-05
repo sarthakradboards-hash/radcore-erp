@@ -1,7 +1,7 @@
 // lib-sales's quotes, orders, deliveries and delivery returns (M3-08, RAD-112), and invoices (M3-09, RAD-113).
 // SQL zone (ADR-002 §3): `sql` only as a CHECK's argument or a generated column.
 import { sql } from 'drizzle-orm';
-import { check, date, index, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { journalEntries, parties } from '../accounts/tables.ts';
 import { boundedText, createdMoment, frozenLine, frozenTotals, id, json, money, percent, postingColumns, qty, radcoreTable,
   unitPrice } from '../columns.ts';
@@ -84,10 +84,13 @@ export const salesOrders = radcoreTable('sales_orders', {
   shipToStateCode: text(),
   // What the customer paid in the online store before the order reached us (RC-138): its credit check takes it as paid now.
   paidOnline: money(),
+  // 'job': the quick bill a service job's hand-back makes (ADR-011 §6); null for every other order. Only lib-service sets it.
+  source: text(),
   ...override(),
   ...frozenTotals(),
 }, (t) => [
   ...totalsChecks('sales_orders', t),
+  check('ck_sales_orders_source', sql`${t.source} is null or ${t.source} = 'job'`),
   check('ck_sales_orders_ship_to', sql`${t.shipToStateCode} ~ '^[0-9]{2}$' or (${t.shipToStateCode} is null and ${t.shipToName} is null and ${t.shipToAddress} is null)`),
   index('ix_sales_orders_price_list').on(t.priceListId),
   index('ix_sales_orders_party').on(t.partyId),
@@ -112,9 +115,12 @@ export const salesOrderLines = radcoreTable('sales_order_lines', {
   // RAD-113, #256).
   listRate: unitPrice(),
   listVersionId: uuid().references(() => priceListVersions.id, { onDelete: 'restrict' }),
+  // A job's warranty line (ADR-011 §6): at rate 0, the discount, below-cost and no-list-rate checks skip it. Only lib-service sets it.
+  warranty: boolean().notNull().default(false),
   ...frozenLine(),
 }, (t) => [
   ...lineChecks('sales_order_lines', t),
+  check('ck_sales_order_lines_warranty', sql`not ${t.warranty} or ${t.rate} = 0`),
   uniqueIndex('ux_sales_order_lines_line').on(t.orderId, t.lineNo),
   index('ix_sales_order_lines_list_version').on(t.listVersionId),
   index('ix_sales_order_lines_item').on(t.itemId),

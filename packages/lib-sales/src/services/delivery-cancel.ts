@@ -28,7 +28,7 @@ const cancelled = (ctx: Ctx, reason: string, cancelEntryId: string | undefined) 
 
 /** The order, locked after its delivery (ADR-006 §1), within the principal's sight (sales:read). */
 async function lockedOrder(ctx: Ctx, orderId: string) {
-  const [order] = await salesTx(ctx).select({ status: salesOrders.status, closeReason: salesOrders.closeReason, owner: salesOrders.createdBy })
+  const [order] = await salesTx(ctx).select({ status: salesOrders.status, closeReason: salesOrders.closeReason, owner: salesOrders.createdBy, source: salesOrders.source })
     .from(salesOrders).where(eq(salesOrders.id, orderId)).for('update');
   if (order === undefined) throw new Error(`order ${orderId} is gone`);
   ctx.see('sales:read', { owner: order.owner });
@@ -51,6 +51,8 @@ export async function cancelDeliveryNow(ctx: Ctx, { id, businessDate, reason }: 
   if (d.status !== 'posted') throw wrongStatus('delivery', d.status, 'cancelled');
   checkDate(businessDate, today(), { date: d.businessDate, what: 'delivery' });
   const order = await lockedOrder(ctx, d.orderId);
+  // A job's parts are fitted for good (ADR-011 §6): the bill is cancelled and made again, never the delivery.
+  if (order.source === 'job') throw new AppError('fitted_parts', 'This delivery is a service job’s parts: bill the job again instead of cancelling it');
   const tx = salesTx(ctx);
   const lines = await tx.select({ id: deliveryLines.id, orderLineId: deliveryLines.orderLineId, picks: deliveryLines.picks }).from(deliveryLines)
     .where(eq(deliveryLines.deliveryId, id));
