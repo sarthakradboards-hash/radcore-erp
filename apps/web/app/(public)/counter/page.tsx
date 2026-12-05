@@ -1,6 +1,7 @@
 // The customer's counter form (RAD-181): the shop's QR poster links here. Public, unframed, not indexed; its CSP allows
 // Turnstile as the enquiry page's does (proxy.ts). Without the site key the page says it isn't available.
 import { t } from '../../../lib/i18n/index.ts';
+import '../l/invoice/invoice.css';
 import { CounterForm } from './counter-form.tsx';
 
 export const metadata = { title: `${t('counter.public.title')} · RadCore`, robots: { index: false, follow: false }, referrer: 'no-referrer' };

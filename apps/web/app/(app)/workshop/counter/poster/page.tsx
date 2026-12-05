@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { qrDataUrl } from '../../../../../components/auth/enrolment-qr.tsx';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { t } from '../../../../../lib/i18n/index.ts';
+import './poster.css';
 
 export default function CounterPosterPage() {
   const may = useMe().permissions.includes('jobs:intake');
@@ -19,9 +20,11 @@ export default function CounterPosterPage() {
   if (!may) return <><h1>{t('counter.poster.title')}</h1><p className="admin-notice">{t('counter.staff.cannot')}</p></>;
   return (
     <>
-      <h1>{t('counter.poster.title')}</h1>
-      <p>{t('counter.poster.intro')}</p>
-      <button type="button" className="kit-button" onClick={() => window.print()}>{t('counter.poster.print')}</button>
+      <div className="poster-chrome">
+        <h1>{t('counter.poster.title')}</h1>
+        <p>{t('counter.poster.intro')}</p>
+      </div>
+      <button type="button" className="kit-button poster-chrome" onClick={() => window.print()}>{t('counter.poster.print')}</button>
       <section aria-labelledby="poster-h" className="counter-poster">
         <h2 id="poster-h">{t('counter.poster.heading')}</h2>
         {poster === null ? <div aria-busy="true" /> : <Image src={poster.src} alt={t('counter.poster.qrAlt')} width={320} height={320} unoptimized />}

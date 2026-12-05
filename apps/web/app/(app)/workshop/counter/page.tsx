@@ -9,12 +9,12 @@ import { useState } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
-import { later } from '../../../../components/ui/live-region.tsx';
-import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { ConfirmDialog } from '../../admin/shared.tsx';
 import { wholeList } from '../../admin/workshop/shared.ts';
 
+const MESSAGES = { not_found: t('counter.staff.err.not_found'), internal: t('counter.staff.discard.failed') };
 type Row = z.output<typeof listCounterForms.output>['forms'][number];
 
 export default function CounterFormsPage() {
@@ -22,17 +22,8 @@ export default function CounterFormsPage() {
   const q = useApiQuery(listCounterForms, {}, { enabled: may });
   const models = useApiQuery(listJobModels, {}, { enabled: may });
   const discard = useApiMutation(discardCounterForm, { invalidates: [listCounterForms] });
-  const [problem, setProblem] = useState('');
+  const [asked, setAsked] = useState<Row | null>(null);
   const modelName = (f: Row) => models.data?.items.find((m) => m.itemId === f.itemId)?.name ?? f.modelText ?? '—';
-  const drop = async (f: Row) => {
-    setProblem('');
-    try {
-      await discard.submit({ id: f.id });
-      later(t('counter.staff.discarded'));
-    } catch (e) {
-      setProblem(e instanceof ApiError && e.code === 'not_found' ? t('counter.staff.err.not_found') : t('counter.staff.failed'));
-    }
-  };
   const columns: Column<Row>[] = [
     { id: 'reference', header: t('counter.staff.reference'), cell: (f) => <strong>{f.reference}</strong> },
     { id: 'customer', header: t('counter.staff.customer'), cell: (f) => `${f.name}, ${f.phone}` },
@@ -44,7 +35,7 @@ export default function CounterFormsPage() {
     { id: 'act', header: '', cell: (f) => (
       <span className="kit-actions">
         <Link className="kit-button" href={`/workshop/intake?form=${f.id}`}>{t('counter.staff.receive')}</Link>
-        <button type="button" className="kit-button" disabled={discard.isPending} onClick={() => void drop(f)}>{t('counter.staff.discard')}</button>
+        <button type="button" className="kit-button" onClick={() => setAsked(f)}>{t('counter.staff.discard')}</button>
       </span>) },
   ];
   if (!may) return <><h1>{t('counter.staff.title')}</h1><p className="admin-notice">{t('counter.staff.cannot')}</p></>;
@@ -53,8 +44,11 @@ export default function CounterFormsPage() {
       <h1>{t('counter.staff.title')}</h1>
       <p>{t('counter.staff.intro')}</p>
       <p><Link href="/workshop/counter/poster">{t('counter.staff.poster')}</Link></p>
-      {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       <DataTable caption={t('counter.staff.title')} columns={columns} rowKey={(f) => f.id} empty={t('counter.staff.empty')} list={wholeList(q, (d) => d.forms)} />
+      <ConfirmDialog open={asked !== null} onOpenChange={(open) => { if (!open) setAsked(null); }} messages={MESSAGES}
+        title={t('counter.staff.discard.title', { reference: asked?.reference ?? '' })} body={t('counter.staff.discard.body', { name: asked?.name ?? '' })}
+        action={t('counter.staff.discard.action')} done={t('counter.staff.discarded')}
+        onConfirm={async () => { if (asked !== null) await discard.submit({ id: asked.id }); }} />
     </>
   );
 }

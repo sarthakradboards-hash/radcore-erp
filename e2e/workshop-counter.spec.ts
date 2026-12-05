@@ -58,6 +58,7 @@ test('the desk receives one counter form and discards another', async ({ page, b
 
   // Never handed over: the form is deleted.
   await page.getByRole('row').filter({ hasText: discarded }).getByRole('button', { name: 'Never handed over: discard' }).click();
+  await page.getByRole('dialog', { name: `Discard form ${discarded}?` }).getByRole('button', { name: 'Discard the form' }).click();
   await expect(page.getByRole('row').filter({ hasText: discarded })).toHaveCount(0);
 
   // Receive device: the desk's form opens filled in; the signatures are the desk's to take.

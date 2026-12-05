@@ -152,6 +152,7 @@ function Intake() {
   const models = useApiQuery(listJobModels, {}, { enabled: may });
   const forms = useApiQuery(listCounterForms, {}, { enabled: may && formId !== null });
   const counterForm = formId === null ? undefined : forms.data?.forms.find((f) => f.id === formId);
+  const gone = formId !== null && forms.data !== undefined && counterForm === undefined;
   const schema = useMemo(() => makeSchema(counterForm?.signed ?? false), [counterForm?.signed]);
   const save = useApiMutation(takeInJob);
   const receive = useApiMutation(receiveCounterForm, { invalidates: [listCounterForms] });
@@ -182,8 +183,8 @@ function Intake() {
           {counterForm.photos === 0 ? '' : t('counter.receive.photos', { n: String(counterForm.photos) })}
         </p>
       )}
-      {formId !== null && forms.data !== undefined && counterForm === undefined ? <p role="alert" className="kit-form-alert">{t('counter.receive.gone')}</p> : null}
-      {models.data === undefined || (formId !== null && counterForm === undefined) ? <p role="status">{t('loading')}</p> : (
+      {gone ? <><p role="alert" className="kit-form-alert">{t('counter.receive.gone')}</p><Link className="kit-button" href="/workshop/counter">{t('counter.receive.back')}</Link></> : null}
+      {gone ? null : models.data === undefined || (formId !== null && counterForm === undefined) ? <p role="status">{t('loading')}</p> : (
         <Form key={round} schema={schema} saved={false} messages={MESSAGES} defaultValues={counterForm === undefined ? BLANK : prefilled(counterForm)} aria-labelledby="intake"
           onSubmit={async (v) => {
             const newCustomer = v.partyId === '';

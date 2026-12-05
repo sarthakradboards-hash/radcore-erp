@@ -26,7 +26,7 @@ export const counter = {
   'counter.public.photos.remove': 'Remove picture {n}',
   'counter.public.err.photoType': 'Choose a picture (JPEG, PNG, WebP or HEIC)',
   'counter.public.sign': 'Your signature',
-  'counter.public.sign.hint': 'Sign with your finger or mouse.',
+  'counter.public.sign.hint': 'Sign with your finger or mouse, or sign at the counter.',
   'counter.public.sign.clear': 'Clear',
   'counter.public.send': 'Send',
   'counter.public.sent': 'Thank you. Show this reference at the counter:',
@@ -58,6 +58,10 @@ export const counter = {
   'counter.staff.discard': 'Never handed over: discard',
   'counter.staff.discarded': 'The form was discarded.',
   'counter.staff.failed': 'The forms could not be loaded.',
+  'counter.staff.discard.title': 'Discard form {reference}?',
+  'counter.staff.discard.body': 'This deletes {name}’s form with their details, photos and signature. It can’t be undone. Discard it only if the device was never handed over.',
+  'counter.staff.discard.action': 'Discard the form',
+  'counter.staff.discard.failed': 'The form could not be discarded. Try again.',
   'counter.staff.err.not_found': 'That form was already received or discarded.',
 
   'counter.poster.title': 'Counter poster',
@@ -72,4 +76,5 @@ export const counter = {
   'counter.receive.photos': 'The customer sent {n} photos with the form.',
   'jobs.err.too_many_files': 'With the pictures the customer sent, that is more than 3. Remove some.',
   'counter.receive.gone': 'That counter form was already received or discarded.',
+  'counter.receive.back': 'Back to the counter forms',
 } as const;
