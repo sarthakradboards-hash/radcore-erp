@@ -6,7 +6,7 @@ import { addDays, percentString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { type Ctx, type Principal, today } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { jobRegister, takeIn } from '@radcore/lib-service';
+import { jobDashboard, jobRegister, takeIn } from '@radcore/lib-service';
 import { listJobRegister } from '@radcore/lib-service/contract';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -126,6 +126,29 @@ describe.skipIf(!url || !superUrl)('the job register', { timeout: 60_000 }, () =
     expect(new Set(seen).size).toBe(seen.length);
     const asc = await list({ search: 'Won’t start' }, { sort: { column: 'status', desc: false } });
     expect(asc.items.map((j) => j.status)).toEqual(asc.items.map((j) => j.status).toSorted());
+  });
+
+  it('counts the workshop for the dashboard: open jobs, the weeks, the stages and the oldest first', async () => {
+    const { a, b } = await jobsOfOne();
+    const d = await run(jobDashboard);
+    expect(d.tiles.open).toBeGreaterThanOrEqual(2);
+    expect(d.tiles.oldestDays).toBeGreaterThanOrEqual(0);
+    expect(d.weeks).toHaveLength(8);
+    expect(d.weeks.at(-1)).toMatchObject({ received: expect.any(Number) });
+    expect(d.weeks.at(-1)?.received).toBeGreaterThanOrEqual(3);
+    expect(d.weeks.at(-1)?.handedBack).toBeGreaterThanOrEqual(1);
+    expect(d.stages.find((x) => x.status === 'diagnosis')?.n).toBeGreaterThanOrEqual(2);
+    expect(d.types.reduce((n, x) => n + x.n, 0)).toBe(d.tiles.open);
+    // Two jobs a week-day apart sit in weeks that start on a Monday.
+    expect(new Set(d.weeks.map((w) => new Date(`${w.weekStart}T00:00:00Z`).getUTCDay()))).toEqual(new Set([1]));
+    expect(d.quotes.every((j) => j.status === 'quote')).toBe(true);
+    expect(d.old.every((j) => j.daysOpen >= 8)).toBe(true);
+    // A technician with no jobs of their own sees none counted; theirs once assigned.
+    const tech = person(['jobs:read'], ['jobs:read']);
+    expect((await run(jobDashboard, tech)).tiles.open).toBe(0);
+    await su.query(system('update radcore.jobs set technician_id = $2 where id = $1 and (select 1 from p) = 1'), [a.id, `user:${tech.kind === 'user' ? tech.userId : ''}`]);
+    expect((await run(jobDashboard, tech)).tiles).toMatchObject({ open: 1, quotes: 0 });
+    expect(b.id).not.toBe(a.id);
   });
 
   it('shows a technician only the jobs assigned to them', async () => {

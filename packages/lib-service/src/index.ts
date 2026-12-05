@@ -7,6 +7,7 @@ export { jobById, jobCustomer, jobDevice, jobModels, jobQueue, receiveForm, take
 export { clockOf, daysOpen, movesOf, turnaround } from './services/deadline.ts';
 export { afterFormFilesMoved, counterFormFiles, moveFormFiles } from './services/counter-files.ts';
 export { counterFormsSweep, counterForms, createCounterForm, discardForm, sweepCounterForms, type Captcha } from './services/counter.ts';
+export { jobDashboard } from './services/dashboard.ts';
 export { jobRegister } from './services/register.ts';
 export { serviceExports } from './services/report-exports.ts';
 export { jobPhotoLink, jobSignatureLink } from './services/job-files.ts';

@@ -64,8 +64,9 @@ export function ChartCard({ title, children, wide = false }: { title: string; ch
 }
 
 /** Grouped bars: one group per category, one bar per series. */
-export function Bars({ caption, categoryHead, categories, series, narrow = false }: {
+export function Bars({ caption, categoryHead, categories, series, narrow = false, format = formatMoney }: {
   caption: string; categoryHead: string; categories: readonly string[]; series: readonly Series[];
+  /** How a figure is written in the table: money by default, or a count's own. */ format?: (value: string) => string;
   /** Drawn half as wide, so its labels stay readable in a one-column card. */ narrow?: boolean;
 }) {
   const { y, zero } = scale(series.flatMap((s) => s.values));
@@ -92,7 +93,7 @@ export function Bars({ caption, categoryHead, categories, series, narrow = false
         })}
       </svg>
       <DataTable caption={caption} head={[categoryHead, ...series.map((s) => s.name)]}
-        rows={categories.map((c, i) => [c, ...series.map((s) => formatMoney(s.values[i] ?? '0'))])} />
+        rows={categories.map((c, i) => [c, ...series.map((s) => format(s.values[i] ?? '0'))])} />
     </>
   );
 }
@@ -171,8 +172,9 @@ export function StackedBars({ caption, rowHead, parts, rows, extra }: {
 }
 
 /** A donut of shares of a whole; `share` is each slice's percentage as the screen words it. */
-export function Donut({ caption, nameHead, valueHead, shareHead, slices, centre }: {
+export function Donut({ caption, nameHead, valueHead, shareHead, slices, centre, format = formatMoney }: {
   caption: string; nameHead: string; valueHead: string; shareHead: string; centre: string;
+  /** How a slice's value is written: money by default, or a count's own. */ format?: (value: string) => string;
   slices: readonly { name: string; value: string; tone: Tone }[];
 }) {
   const positive = slices.map((s) => (dec(s.value).isNegative() ? dec('0') : dec(s.value)));
@@ -195,11 +197,11 @@ export function Donut({ caption, nameHead, valueHead, shareHead, slices, centre 
       <ul className="dash-legend dash-legend-list" aria-hidden="true">
         {slices.map((s, i) => (
           <li key={s.name}><span className={`dash-swatch dash-tone-${s.tone}`} />{s.name}
-            <b>{formatMoney(s.value)} · {share(positive[i]!)}%</b></li>
+            <b>{format(s.value)} · {share(positive[i]!)}%</b></li>
         ))}
       </ul>
       <DataTable caption={caption} head={[nameHead, valueHead, shareHead]}
-        rows={slices.map((s, i) => [s.name, formatMoney(s.value), `${share(positive[i]!)}%`])} />
+        rows={slices.map((s, i) => [s.name, format(s.value), `${share(positive[i]!)}%`])} />
     </div>
   );
 }

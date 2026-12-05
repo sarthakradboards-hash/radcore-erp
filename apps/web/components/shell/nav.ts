@@ -118,6 +118,7 @@ const WORKSHOP_DESK_PAGES = [
   { href: '/workshop/intake', label: 'jobs.nav.intake', perm: 'jobs:intake' },
   { href: '/workshop/counter', label: 'counter.nav', perm: 'jobs:intake' },
   { href: '/workshop/jobs', label: 'jobs.nav.queue', perm: 'jobs:read' },
+  { href: '/workshop/dashboard', label: 'jobs.nav.dashboard', perm: 'jobs:read' },
   { href: '/workshop/register', label: 'jobs.nav.register', perm: 'jobs:read' },
 ] as const satisfies readonly NavPage[];
 

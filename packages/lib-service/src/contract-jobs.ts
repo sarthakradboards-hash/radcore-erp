@@ -140,6 +140,28 @@ export const listJobRegister = sessionContract('GET', '/jobs/register', 'jobs:re
 export const jobRegisterExport = exportContract('service.job-register', 'jobs:reports', registerFilter,
   ['Service No', 'Stage', 'Customer', 'Model', 'Serial number', 'Issue', 'Warranty', 'Technician', 'Received', 'Closed', 'Days open']);
 
+/** The open stages the dashboard counts: a counter form isn't received yet. */
+const DASHBOARD_STAGES = ['diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready'] as const;
+
+/**
+ * GET /jobs/dashboard (jobs:read, at the person's scope; RAD-189): the workshop's figures for the service head. Tiles: open
+ * jobs, those waiting on an estimate (`quote`) and the oldest open one's days. Charts, each with its figures: jobs received
+ * and handed back in each of the last 8 weeks (Monday first), open jobs by stage and by product type, and each
+ * technician's handed-back jobs with their turnaround (received to handed back, in days). Lists: the estimates to
+ * prepare and the jobs open 8 days or more, oldest first, 20 at most. Money and deadlines are not here yet.
+ */
+export const getJobDashboard = sessionContract('GET', '/jobs/dashboard', 'jobs:read', {
+  input: z.object({}),
+  output: z.object({
+    tiles: z.object({ open: z.number().int(), quotes: z.number().int(), oldestDays: z.number().int().nullable() }),
+    weeks: z.array(z.object({ weekStart: dateString(), received: z.number().int(), handedBack: z.number().int() })),
+    stages: z.array(z.object({ status: z.enum(DASHBOARD_STAGES), n: z.number().int() })),
+    types: z.array(z.object({ name: z.string(), n: z.number().int() })),
+    technicians: z.array(z.object({ technician: principalOut, handedBack: z.number().int(), averageDays: z.number() })),
+    quotes: z.array(registerRow), old: z.array(registerRow),
+  }),
+});
+
 /** GET /jobs/:id (jobs:read, at the person's scope): the job card as taken in, with its history. */
 export const getJob = sessionContract('GET', '/jobs/:id', 'jobs:read', {
   input: z.object({ id: idString() }),

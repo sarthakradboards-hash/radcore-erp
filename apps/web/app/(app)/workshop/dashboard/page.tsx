@@ -1,0 +1,108 @@
+'use client';
+// The service dashboard (RAD-189, ADR-011 §11): the workshop's figures for the service head. Tiles, charts that each carry
+// a table of their figures for screen readers (the dashboard's own charts), and two lists. No money and no deadlines yet:
+// the API sends none. A technician sees the same at their own jobs.
+import { formatDate } from '@radcore/lib-common';
+import { getJobDashboard } from '@radcore/lib-service/contract';
+import Link from 'next/link';
+import type { z } from 'zod';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { useApiQuery } from '../../../../lib/api/query.ts';
+import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
+import { Bars, ChartCard, Donut, type Tone } from '../../dashboard/charts.tsx';
+import '../../dashboard/dashboard.css';
+
+type Job = z.output<typeof getJobDashboard.output>['quotes'][number];
+const TONES: readonly Tone[] = [1, 2, 3, 4];
+const count = (v: string) => v;
+
+function Tile({ label, value, tint }: { label: string; value: string; tint: 0 | Tone }) {
+  return (
+    <div className="dash-card dash-kpi" data-tint={tint}>
+      <p className="dash-kpi-label">{label}</p>
+      <p className="dash-kpi-value">{value}</p>
+    </div>
+  );
+}
+
+function JobList({ title, jobs, empty }: { title: string; jobs: readonly Job[]; empty: string }) {
+  return (
+    <section className="dash-card" aria-label={title}>
+      <h2>{title}</h2>
+      {jobs.length === 0 ? <p>{empty}</p> : (
+        <table>
+          <caption className="visually-hidden">{title}</caption>
+          <thead><tr>
+            <th scope="col">{t('jobs.queue.col.number')}</th><th scope="col">{t('jobs.queue.col.customer')}</th>
+            <th scope="col">{t('jobs.queue.col.model')}</th><th scope="col">{t('jobs.register.col.days')}</th>
+          </tr></thead>
+          <tbody>{jobs.map((j) => (
+            <tr key={j.id}>
+              <th scope="row"><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
+              <td>{j.customer ?? '—'}</td><td>{j.model}</td><td>{j.daysOpen}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+export default function ServiceDashboardPage() {
+  const may = useMe().permissions.includes('jobs:read');
+  const q = useApiQuery(getJobDashboard, {}, { enabled: may });
+  if (!may) return <><h1>{t('jobs.dash.title')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p></>;
+  const d = q.data;
+  return (
+    <div className="dash">
+      <div>
+        <h1>{t('jobs.dash.title')}</h1>
+        <p className="dash-lede">{t('jobs.dash.lede')}</p>
+      </div>
+      {q.error !== null ? <p role="alert" className="kit-form-alert">{t('dash.failed')}</p> : d === undefined ? <p>{t('loading')}</p> : (
+        <>
+          <section aria-label={t('dash.figures')} className="dash-kpis">
+            <Tile tint={0} label={t('jobs.dash.open')} value={String(d.tiles.open)} />
+            <Tile tint={1} label={t('jobs.dash.quotes')} value={String(d.tiles.quotes)} />
+            <Tile tint={3} label={t('jobs.dash.oldest')} value={d.tiles.oldestDays === null ? '—' : t('jobs.dash.days', { n: String(d.tiles.oldestDays) })} />
+          </section>
+          <section aria-label={t('dash.charts')} className="dash-charts">
+            <ChartCard title={t('jobs.dash.weeks')} wide>
+              <Bars caption={t('jobs.dash.weeks')} categoryHead={t('jobs.dash.week')} format={count}
+                categories={d.weeks.map((w) => formatDate(w.weekStart))} series={[
+                  { name: t('jobs.dash.received'), tone: 1, values: d.weeks.map((w) => String(w.received)) },
+                  { name: t('jobs.dash.handedBack'), tone: 2, values: d.weeks.map((w) => String(w.handedBack)) },
+                ]} />
+            </ChartCard>
+            <ChartCard title={t('jobs.dash.stages')}>
+              <Bars caption={t('jobs.dash.stages')} categoryHead={t('jobs.queue.col.status')} format={count} narrow
+                categories={d.stages.map((s) => t(`jobs.status.${s.status}` as MessageKey))}
+                series={[{ name: t('jobs.dash.open'), tone: 1, values: d.stages.map((s) => String(s.n)) }]} />
+            </ChartCard>
+            <ChartCard title={t('jobs.dash.types')}>
+              <Donut caption={t('jobs.dash.types')} nameHead={t('jobs.dash.type')} valueHead={t('jobs.dash.open')} shareHead={t('jobs.dash.share')}
+                centre={String(d.tiles.open)} format={count}
+                slices={d.types.map((x, i) => ({ name: x.name, value: String(x.n), tone: TONES[i % TONES.length] ?? 1 }))} />
+            </ChartCard>
+            <ChartCard title={t('jobs.dash.technicians')}>
+              {d.technicians.length === 0 ? <p>{t('jobs.dash.noneHanded')}</p> : (
+                <table>
+                  <caption className="visually-hidden">{t('jobs.dash.technicians')}</caption>
+                  <thead><tr>
+                    <th scope="col">{t('jobs.register.col.technician')}</th><th scope="col">{t('jobs.dash.handedBack')}</th>
+                    <th scope="col">{t('jobs.dash.turnaround')}</th>
+                  </tr></thead>
+                  <tbody>{d.technicians.map((x) => (
+                    <tr key={x.technician.id}><th scope="row">{x.technician.displayName ?? '—'}</th><td>{x.handedBack}</td><td>{x.averageDays}</td></tr>
+                  ))}</tbody>
+                </table>
+              )}
+            </ChartCard>
+          </section>
+          <JobList title={t('jobs.dash.quotesList')} jobs={d.quotes} empty={t('jobs.dash.noQuotes')} />
+          <JobList title={t('jobs.dash.oldList')} jobs={d.old} empty={t('jobs.dash.noOld')} />
+        </>
+      )}
+    </div>
+  );
+}
