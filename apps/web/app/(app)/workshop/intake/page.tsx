@@ -2,9 +2,10 @@
 // Taking a device in at the desk (RAD-180 on lib-service's contracts, jobs:intake): the customer found by phone, the
 // device and its warranty, what was left with it, photos and both signatures; saving numbers the job (S…) and offers the
 // receipt. Empty answers are sent as null; the server holds every rule (the model, the warranty, the files).
-import { ITEMS_LEFT, WARRANTIES, findJobCustomer, findJobDevice, listJobModels, printJobReceipt, takeInJob } from '@radcore/lib-service/contract';
+import { ITEMS_LEFT, WARRANTIES, findJobCustomer, findJobDevice, listCounterForms, listJobModels, printJobReceipt, receiveCounterForm, takeInJob } from '@radcore/lib-service/contract';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -21,19 +22,20 @@ type Found = z.output<typeof findJobCustomer.output>['customers'];
 type Models = z.output<typeof listJobModels.output>;
 
 const MESSAGES = Object.fromEntries(['warranty_override', 'not_a_model', 'type_from_model', 'buyer_has_party', 'company_profile_incomplete', 'not_ready',
-  'upload_refused', 'wrong_file_kind'].map((code) => [code, t(`jobs.err.${code}` as MessageKey)]));
+  'upload_refused', 'wrong_file_kind', 'too_many_files'].map((code) => [code, t(`jobs.err.${code}` as MessageKey)]));
 
-const schema = z.object({
+// A counter form the customer signed needs no customer signature at the desk (RAD-181).
+const makeSchema = (customerSigned: boolean) => z.object({
   phone: z.string().regex(/^[6-9][0-9]{9}$/, t('jobs.intake.phone.err')),
   partyId: z.string(), name: z.string().trim(), email: z.string().trim(), pincode: z.string().trim(), city: z.string().trim(),
   itemId: z.string(), modelText: z.string().trim(), productTypeId: z.string(),
   serialNo: z.string().trim(), colour: z.string().trim(), issue: z.string().trim().min(1, t('jobs.intake.issue')), note: z.string().trim(),
   itemsLeft: z.array(z.enum(ITEMS_LEFT)),
   warranty: z.enum(WARRANTIES), warrantyReason: z.string().trim(),
-  photoIds: z.array(z.string()), customerSignatureId: z.string().min(1, t('jobs.intake.sign.needed')),
+  photoIds: z.array(z.string()), customerSignatureId: customerSigned ? z.string() : z.string().min(1, t('jobs.intake.sign.needed')),
   receiverSignatureId: z.string().min(1, t('jobs.intake.sign.needed')),
 }).refine((v) => v.partyId !== '' || v.name !== '', { path: ['name'], message: t('jobs.intake.name.err') });
-type Values = z.input<typeof schema>;
+type Values = z.input<ReturnType<typeof makeSchema>>;
 const BLANK: Values = { phone: '', partyId: '', name: '', email: '', pincode: '', city: '', itemId: '', modelText: '', productTypeId: '', serialNo: '', colour: '',
   issue: '', note: '', itemsLeft: [], warranty: 'non_warranty', warrantyReason: '', photoIds: [], customerSignatureId: '', receiverSignatureId: '' };
 const orNull = (s: string) => (s === '' ? null : s);
@@ -138,11 +140,22 @@ function DeviceStep({ models }: { models: Models }) {
   );
 }
 
-export default function IntakePage() {
+type CounterForm = z.output<typeof listCounterForms.output>['forms'][number];
+/** What the customer wrote on the counter form, as the desk's form starts (the customer is still looked up by phone). */
+const prefilled = (f: CounterForm): Values => ({ ...BLANK, phone: f.phone, name: f.name, email: f.email ?? '', pincode: f.pincode ?? '', city: f.city ?? '',
+  itemId: f.itemId ?? '', modelText: f.modelText ?? '', productTypeId: f.productTypeId ?? '', serialNo: f.serialNo ?? '', colour: f.colour ?? '', issue: f.issue });
+
+function Intake() {
   const { permissions } = useMe();
+  const formId = useSearchParams().get('form');
   const may = permissions.includes('jobs:intake');
   const models = useApiQuery(listJobModels, {}, { enabled: may });
+  const forms = useApiQuery(listCounterForms, {}, { enabled: may && formId !== null });
+  const counterForm = formId === null ? undefined : forms.data?.forms.find((f) => f.id === formId);
+  const gone = formId !== null && forms.data !== undefined && counterForm === undefined;
+  const schema = useMemo(() => makeSchema(counterForm?.signed ?? false), [counterForm?.signed]);
   const save = useApiMutation(takeInJob);
+  const receive = useApiMutation(receiveCounterForm, { invalidates: [listCounterForms] });
   const [done, setDone] = useState<{ id: string; number: string } | null>(null);
   // Starting another remounts the form, so nothing of the last one stays in it.
   const [round, setRound] = useState(0);
@@ -164,18 +177,27 @@ export default function IntakePage() {
     <>
       <h1 id="intake">{t('jobs.intake.title')}</h1>
       <p>{t('jobs.intake.intro')}</p>
-      {models.data === undefined ? <p role="status">{t('loading')}</p> : (
-        <Form key={round} schema={schema} saved={false} messages={MESSAGES} defaultValues={BLANK} aria-labelledby="intake"
+      {counterForm === undefined ? null : (
+        <p role="status">
+          {t('counter.receive.banner', { reference: counterForm.reference })} {counterForm.signed ? t('counter.receive.signed') : ''}{' '}
+          {counterForm.photos === 0 ? '' : t('counter.receive.photos', { n: String(counterForm.photos) })}
+        </p>
+      )}
+      {gone ? <><p role="alert" className="kit-form-alert">{t('counter.receive.gone')}</p><Link className="kit-button" href="/workshop/counter">{t('counter.receive.back')}</Link></> : null}
+      {gone ? null : models.data === undefined || (formId !== null && counterForm === undefined) ? <p role="status">{t('loading')}</p> : (
+        <Form key={round} schema={schema} saved={false} messages={MESSAGES} defaultValues={counterForm === undefined ? BLANK : prefilled(counterForm)} aria-labelledby="intake"
           onSubmit={async (v) => {
             const newCustomer = v.partyId === '';
-            const result = await save.submit({
+            const body = {
               partyId: orNull(v.partyId),
               customer: newCustomer ? { phone: v.phone, name: v.name, email: orNull(v.email), pincode: orNull(v.pincode), city: orNull(v.city) } : null,
               itemId: orNull(v.itemId), modelText: v.itemId === '' ? orNull(v.modelText) : null, productTypeId: orNull(v.productTypeId),
               serialNo: orNull(v.serialNo), colour: orNull(v.colour), issue: v.issue, note: orNull(v.note), itemsLeft: v.itemsLeft,
               warranty: v.warranty, warrantyReason: orNull(v.warrantyReason), photoIds: v.photoIds,
               customerSignatureId: v.customerSignatureId, receiverSignatureId: v.receiverSignatureId,
-            });
+            };
+            const result = counterForm === undefined ? await save.submit(body)
+              : await receive.submit({ ...body, id: counterForm.id, customerSignatureId: counterForm.signed ? null : v.customerSignatureId });
             setDone(result);
             later(t('jobs.intake.done', { number: result.number }));
           }}>
@@ -184,7 +206,7 @@ export default function IntakePage() {
           <PhotoPicker />
           <fieldset className="kit-field">
             <legend>{t('jobs.intake.signatures')}</legend>
-            <SignaturePad name="customerSignatureId" label={t('jobs.intake.sign.customer')} />
+            {counterForm?.signed === true ? null : <SignaturePad name="customerSignatureId" label={t('jobs.intake.sign.customer')} />}
             <SignaturePad name="receiverSignatureId" label={t('jobs.intake.sign.receiver')} />
           </fieldset>
           <SubmitButton>{t('jobs.intake.save')}</SubmitButton>
@@ -192,4 +214,9 @@ export default function IntakePage() {
       )}
     </>
   );
+}
+
+/** useSearchParams needs a Suspense boundary on a page rendered per request. */
+export default function IntakePage() {
+  return <Suspense fallback={<p>{t('loading')}</p>}><Intake /></Suspense>;
 }

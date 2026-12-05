@@ -110,7 +110,10 @@ export function StockPick({ index, itemId, forDocument, onSplit }: { index: numb
   }
   if (stock.data === undefined) return <p>{t('sales.delivery.form.onHand.loading')}</p>;
   const { position, batches, units } = stock.data;
-  const unlisted = unlistedKeys(picks, batches.map((b) => batchKey(b.batchId)));
+  const listed = batches.map((b) => batchKey(b.batchId));
+  const unlisted = unlistedKeys(picks, listed);
+  // With no batch listed (a service line is not stocked; or nothing on hand) goods of no known batch can still be named, else the line can't be saved.
+  const needsUnknown = batches.length === 0 && !listed.includes('unknown') && !unlisted.includes('unknown');
   return (
     <>
       <p>{t('sales.delivery.form.onHand', { n: asWritten(position) })}</p>
@@ -126,6 +129,8 @@ export function StockPick({ index, itemId, forDocument, onSplit }: { index: numb
               label={t('sales.delivery.form.batch', { batch: name, n: asWritten(b.qty) })} />
           );
         })}
+        {needsUnknown ? (<TextField name={`lines.${index}.pick.unknown`} inputMode="decimal" autoComplete="off"
+          label={t('sales.delivery.form.batch.byHand.unknown')} />) : null}
         {unlisted.map((key) => (
           <TextField key={key} name={`lines.${index}.pick.${key}`} inputMode="decimal" autoComplete="off"
             label={t('sales.delivery.form.batch', { batch: t('sales.delivery.form.batch.gone'), n: '0' })} />

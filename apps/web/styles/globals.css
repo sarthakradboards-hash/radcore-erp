@@ -1,7 +1,8 @@
 /* Page-level base styles (M1-41). Form, dialog and table styles live with their components (ui-2). */
-:root { color-scheme: light dark; }
-:root[data-theme="light"] { color-scheme: light; }
+/* Light unless the person chose otherwise (RAD-207): lib/theme.ts puts data-theme on <html>, before the first paint. */
+:root { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="system"] { color-scheme: light dark; }
 
 /* Paper is white in either theme, so print with the light tokens. */
 @media print {
@@ -52,21 +53,23 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-h)
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-5) var(--space-3);
-  background: var(--surface-raised);
-  border-inline-end: 1px solid var(--border-subtle);
+  background: var(--side);
+  color: var(--side-text);
 }
+.shell-side :focus-visible { outline-color: var(--side-focus); }
+/* The phone's Menu button keeps its own light face, so its text is the page's, not the sidebar's. */
+.shell-side .kit-button { color: var(--text); }
 .shell-brand { display: flex; align-items: center; gap: var(--space-3); min-block-size: var(--tap); padding: 0 var(--space-2);
-  color: var(--text); text-decoration: none; font-weight: 700; font-size: var(--text-lg); border-radius: var(--radius-md); }
-.shell-brand-mark { display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; border-radius: var(--radius-md);
-  background: var(--accent); color: var(--on-accent); font-size: var(--text-md); }
+  color: var(--side-text); text-decoration: none; font-weight: 700; font-size: var(--text-lg); border-radius: var(--radius-md); }
+.shell-wordmark { inline-size: 11rem; block-size: auto; }
 .shell-menu-list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 /* Menu links are standalone targets, so they get the full tap size (WCAG 2.5.8, A-6). */
 .shell-side nav a { display: flex; align-items: center; gap: var(--space-3); min-block-size: var(--tap); padding: 0 var(--space-3);
-  border-radius: var(--radius-md); color: var(--text-muted); font-weight: 500; text-decoration: none; }
-.shell-side nav a:hover { background: var(--surface-selected); color: var(--text); }
-.shell-side nav a[aria-current="page"] { background: var(--surface-selected); color: var(--text); font-weight: 700; }
+  border-radius: var(--radius-md); color: var(--side-text); font-weight: 500; text-decoration: none; }
+.shell-side nav a:hover, .shell-side nav a[aria-current="page"] { background: var(--side-selected); }
+.shell-side nav a[aria-current="page"] { font-weight: 700; }
 .shell-module { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-4) 0 var(--space-1);
-  padding: 0 var(--space-3); color: var(--text); font-weight: 700; }
+  padding: 0 var(--space-3); color: var(--side-text); font-weight: 700; }
 /* A module's pages line up under its name, past the icon's width. */
 .shell-menu-list li + li a { padding-inline-start: calc(20px + 2 * var(--space-3)); }
 .shell-icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -87,8 +90,16 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-h)
 .shell-user { flex-shrink: 0; display: flex; align-items: center; gap: var(--space-3); color: var(--text-muted);
   font-size: var(--text-sm); }
 .shell-user p { margin: 0; }
-.shell-avatar { display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border-radius: var(--radius-pill);
-  background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: var(--text-sm); }
+.shell-avatar { display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border: 0; padding: 0; cursor: pointer;
+  border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 700; font-size: var(--text-sm); }
+/* The profile menu (RAD-207): who, the theme choice, the person's pages, Sign out. */
+.shell-avatar::before { content: attr(data-initials); }
+.profile-menu { min-inline-size: 14rem; }
+.profile-who { display: grid; padding: var(--space-2) var(--space-3); }
+.profile-who span, .profile-label { color: var(--text-muted); font-size: var(--text-sm); }
+.profile-label { padding: var(--space-1) var(--space-3); }
+.profile-sep { block-size: 1px; margin: var(--space-1) 0; background: var(--border-subtle); }
+.profile-radio[data-state="checked"] { font-weight: 600; }
 /* Sign out's failure alert hangs just below the top bar instead of inside it, so the sticky bar keeps the one row the
    scroll padding allows for (WCAG 2.4.11; e2e on #176). */
 .shell-user [role="alert"] {
@@ -107,13 +118,12 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-h)
   .shell { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "side top" "main main"; }
   .shell-side { flex-direction: row; align-items: center; gap: var(--space-2); max-block-size: none; overflow: visible;
     z-index: 6; block-size: var(--shell-header-h); padding: 0 0 0 var(--space-3); border-inline-end: 0;
-    border-block-end: 1px solid var(--border-subtle); }
+    border-block-end: 1px solid var(--side); }
   .shell-header { padding-inline: var(--space-3); gap: var(--space-2); background: var(--surface-raised);
     border-block-end: 1px solid var(--border-subtle); }
   .shell-side .shell-menu-list { display: none; }
   .shell-menu-button { display: block; }
-  .shell-brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .shell-avatar { display: none; }
+  .shell-wordmark { inline-size: 8rem; }
 }
 @media (max-width: 30rem) {
   .shell-brand { display: none; }

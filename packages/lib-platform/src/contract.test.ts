@@ -15,7 +15,7 @@ import {
 import { fileKeys, isViewKind } from './files/kinds.ts';
 
 const me = {
-  user: { id: '3f2b8c9e-1d4a-4f6b-9c2e-7a1b5d3e9f01', displayName: 'Asha Rao' },
+  user: { id: '3f2b8c9e-1d4a-4f6b-9c2e-7a1b5d3e9f01', displayName: 'Asha Rao', roleName: 'Sales' },
   permissions: ['parties:read', 'sales:write', 'session:read'],
   session: { idleExpiresAt: '2026-11-10T06:30:00Z', absoluteExpiresAt: '2026-11-10T17:00:00Z' },
   secondFactor: 'not_required',

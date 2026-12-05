@@ -135,6 +135,18 @@ describe.skipIf(!url)('uploaded files', () => {
     });
   });
 
+  it('queues a staged file\'s check with its flag, which the job accepts and passes to the store (RAD-181)', async () => {
+    await serve(PHOTOS, async (call) => {
+      const { body } = await start(call);
+      await call('POST', `/files/photo/${body.id}/confirm`, {});
+      const [job] = await queued(body.id);
+      const seen: unknown[] = [];
+      await runCheck({ ...(job?.data as object), staged: true }, async (...args) => { seen.push(args); return { size: 10, contentType: 'image/png' }; });
+      expect(await row(body.id)).toMatchObject({ status: 'ready' });
+      expect(seen).toEqual([[expect.any(String), 'photo', true]]);
+    });
+  });
+
   it('records a refused upload, which never gets a link; S3 being down is retried instead', async () => {
     await serve(PHOTOS, async (call) => {
       const { body } = await start(call);

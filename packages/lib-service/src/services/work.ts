@@ -5,14 +5,14 @@ import { checklistItems, jobChecks, jobDiagnoses, jobEvents, jobParts, jobs, pro
 import type { In, Out } from '@radcore/lib-common';
 import { AppError, principalsOf, type Ctx } from '@radcore/lib-platform';
 import { itemLabels, itemPictureUrls } from '@radcore/lib-stock';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis } from '../contract.ts';
 import { jobFor } from './jobs.ts';
 
 const invalid = (path: (string | number)[], message: string) => new AppError('invalid_input', message, [{ path, code: 'invalid', message }]);
 
 /** The job if the person may work on it (else not_found, as if there were none), locked for a write in one of `statuses`. */
-async function workOn(ctx: Ctx, id: string, statuses: readonly string[] | null = ['diagnosis']) {
+export async function workOn(ctx: Ctx, id: string, statuses: readonly string[] | null = ['diagnosis']) {
   const tx = serviceTx(ctx);
   const [job] = statuses === null ? await tx.select().from(jobs).where(eq(jobs.id, id)) : await tx.select().from(jobs).where(eq(jobs.id, id)).for('update');
   if (job === undefined || !ctx.can('jobs:work', { owner: job.technicianId ?? '' })) throw new AppError('not_found', 'There is no such job');
@@ -115,13 +115,14 @@ export async function setJobParts(ctx: Ctx, { id, parts }: In<typeof putJobParts
       [{ path: ['parts', stray, 'itemId'], code: 'not_a_part', message: 'Pick a part from the list' }]);
   }
   const tx = serviceTx(ctx);
-  await tx.delete(jobParts).where(eq(jobParts.jobId, id));
-  if (parts.length > 0) await tx.insert(jobParts).values(parts.map((p) => ({ jobId: id, itemId: p.itemId, quantity: p.count })));
+  // A fitted part is never deleted (RC-064): only the picks not yet fitted are rewritten, and a pick of a fitted part is left as fitted.
+  await tx.delete(jobParts).where(and(eq(jobParts.jobId, id), isNull(jobParts.transferId)));
+  if (parts.length > 0) await tx.insert(jobParts).values(parts.map((p) => ({ jobId: id, itemId: p.itemId, quantity: p.count }))).onConflictDoNothing();
   return {};
 }
 
 /** Moves a locked job on from `from`, with its history row. */
-export async function moveJob(ctx: Ctx, id: string, from: string, set: { status: string; outcome?: 'not_repaired' }, reason: string | null) {
+export async function moveJob(ctx: Ctx, id: string, from: string, set: { status: string; outcome?: 'repaired' | 'not_repaired' | null }, reason: string | null) {
   const tx = serviceTx(ctx);
   await tx.update(jobs).set(set).where(and(eq(jobs.id, id), eq(jobs.status, from)));
   await tx.insert(jobEvents).values({ jobId: id, fromStatus: from, toStatus: set.status, reason });

@@ -2,7 +2,7 @@
 // is shown), revised, answered or found not worth repairing. Every write locks the job first (§9) and moves it with a
 // conditional update. Only here are prices: a warranty line costs 0 (§4).
 import { createHash } from 'node:crypto';
-import { estimateLines, estimates, jobParts, jobs, serviceParts, serviceTx } from '@radcore/db/service';
+import { estimateLines, estimates, jobParts, jobs, partWaits, serviceParts, serviceTx } from '@radcore/db/service';
 import { lineAmount, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
 import { AppError, type Ctx, today } from '@radcore/lib-platform';
 import { salePrice } from '@radcore/lib-sales';
@@ -125,7 +125,9 @@ export async function recordAnswer(ctx: Ctx, id: string, version: number, how: '
   const approved = answer.result === 'approved';
   await serviceTx(ctx).update(estimates).set({ status: approved ? 'approved' : 'declined', answeredAt: new Date(), answeredHow: how, declineReason: answer.result === 'declined' ? answer.reason : null })
     .where(eq(estimates.id, estimate.id));
-  await (answer.result === 'approved' ? moveJob(ctx, id, 'approval', { status: 'repair' }, null)
+  // Approved with a part still on order, the job waits in `parts` rather than going to repair (ADR-011 §2).
+  const [waiting] = await serviceTx(ctx).select({ id: partWaits.id }).from(partWaits).where(and(eq(partWaits.jobId, id), eq(partWaits.status, 'on_order'))).limit(1);
+  await (answer.result === 'approved' ? moveJob(ctx, id, 'approval', { status: waiting === undefined ? 'repair' : 'parts' }, null)
     : moveJob(ctx, id, 'approval', { status: 'ready', outcome: 'not_repaired' }, answer.reason));
 }
 
