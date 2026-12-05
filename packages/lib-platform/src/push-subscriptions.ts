@@ -6,7 +6,7 @@ import type { getPushKey, removePushSubscription, savePushSubscription } from '.
 import type { Ctx } from './ctx.ts';
 import { AppError } from './errors.ts';
 import type { BeforeDeps } from './route.ts';
-import { PUSH_ORIGINS, PUSH_SECRET, vapidPublicKey } from './push.ts';
+import { isPushKey, PUSH_ORIGINS, PUSH_SECRET, vapidPublicKey } from './push.ts';
 import { storedSecret } from './stored-secrets.ts';
 
 /** The route's `before`: the stored private key is decrypted outside any transaction, and only its public half is kept. */
@@ -30,6 +30,9 @@ export async function addPushSubscription(ctx: Ctx, input: In<typeof savePushSub
   if (!(PUSH_ORIGINS as readonly string[]).includes(new URL(input.endpoint).origin)) {
     throw new AppError('unsupported_push_service', 'Alerts can’t be sent to this browser’s push service',
       [{ path: ['endpoint'], code: 'unsupported_push_service', message: 'Use Chrome, Firefox or Safari for phone alerts' }]);
+  }
+  if (!isPushKey(input.p256dh)) {
+    throw new AppError('invalid_push_key', 'This device’s push key isn’t valid', [{ path: ['p256dh'], code: 'invalid_push_key', message: 'Turn alerts on again' }]);
   }
   await platformTx(ctx).insert(pushSubscriptions).values({ userId, ...input })
     .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId, p256dh: input.p256dh, auth: input.auth } });

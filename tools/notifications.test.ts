@@ -62,7 +62,7 @@ describe.skipIf(!url || !superUrl)('notifications', { timeout: 30_000 }, () => {
     }
   }
   const person = async (name = `Asha ${letters()}`) => (await owner<{ id: string }>(
-    "insert into radcore.users (email, display_name, role) values ($1, $2, 'sales') returning id", [`${letters()}@example.test`, name]))[0]?.id ?? '';
+    "insert into radcore.users (email, display_name, role, status, password_hash) values ($1, $2, 'sales', 'active', '$argon2id$v=19$m=19456,t=2,p=1$x$y') returning id", [`${letters()}@example.test`, name]))[0]?.id ?? '';
   const viewer = (userId: string, permissions: string[] = []): Principal => ({ kind: 'user', userId, permissions });
   const page = (p: Principal, input: { limit?: number; after?: string; unread?: boolean } = {}) =>
     as(p, READ)((ctx) => myNotificationsPage(ctx, { limit: input.limit ?? 50, filter: input.unread === undefined ? {} : { unread: input.unread },
