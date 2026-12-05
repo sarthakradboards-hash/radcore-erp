@@ -101,6 +101,7 @@ export const core = {
   'home.waiting.periodUnlock': 'Period unlocks to approve',
   'home.waiting.filingUndo': 'GST filing undos to approve',
   'home.waiting.priceList': 'Price changes to approve',
+  'home.waiting.overdue': 'Overdue jobs',
   'bell.label': 'Notifications',
   'bell.labelUnread': 'Notifications, {n} unread',
   'bell.title': 'Your notifications',
