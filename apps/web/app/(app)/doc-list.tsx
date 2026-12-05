@@ -2,13 +2,15 @@
 // A document list: heading, intro, the Show buttons, a New link for those who may write, and the paged table.
 // The page keeps the `show` state and the useApiList call, so each contract's filter stays typed.
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { t } from '../../lib/i18n/index.ts';
 import { useMe } from '../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../components/ui/table/data-table.tsx';
+import { ListFilter, type ListFilterValue } from '../../components/ui/table/list-filter.tsx';
 import { ChoiceButtons } from './admin/shared.tsx';
 
 export function DocList<T extends { id: string }, V extends string, S extends V>({ title, intro, children, label, show, onShow, all, statuses,
-  name, more = [], tools, add, list, columns, empty, counts }: {
+  name, more = [], tools, add, list, columns, empty, counts, onFilter }: {
   title: string; intro: string; children?: ReactNode; label: string;
   show: V | 'all'; onShow: (show: V | 'all') => void; all: string; statuses: readonly S[]; name: (s: S) => string;
   more?: readonly { value: V; label: string }[]; tools?: ReactNode;
@@ -16,8 +18,11 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
   columns: readonly Column<T>[]; empty: string;
   /** How many records each status holds, when the page has them: they show on the tabs ("Sent 4"). */
   counts?: Readonly<Record<string, number | undefined>> | undefined;
+  /** Given, the list has a search box and a date range above it (RAD-208): the page puts what they send in its list's filter. */
+  onFilter?: (value: ListFilterValue) => void;
 }) {
   const { permissions } = useMe();
+  const [filtered, setFiltered] = useState(false);
   const addLink = add !== undefined && permissions.includes(add.may)
     ? <Link className="kit-button kit-button-primary" href={add.href}>{add.label}</Link> : null;
   const n = (s: string): number | undefined => (counts === undefined ? undefined : (counts[s] ?? 0));
@@ -34,7 +39,10 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
             ...statuses.map((s) => ({ value: s, label: name(s), ...(n(s) === undefined ? {} : { count: n(s)! }) })), ...more]} />
         {tools}
       </div>
-      <DataTable caption={title} columns={columns} rowKey={(r) => r.id} list={list} empty={empty} action={addLink} />
+      {onFilter === undefined ? null : <ListFilter onChange={(v) => { setFiltered(Object.keys(v).length > 0); onFilter(v); }} />}
+      {/* The server's search is the one filter box on a list that has it (RAD-208). */}
+      <DataTable caption={title} columns={columns} rowKey={(r) => r.id} list={list} empty={filtered ? t('kit.filter.none') : empty} action={addLink}
+        rowFilter={onFilter === undefined} />
     </>
   );
 }

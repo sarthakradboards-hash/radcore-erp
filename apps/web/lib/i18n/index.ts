@@ -72,6 +72,7 @@ export const core = {
   'crumb.label': 'You are here',
   'crumb.new': 'New',
   'crumb.detail': 'Details',
+  'crumb.edit': 'Edit',
   'nav.home': 'Home',
   'nav.admin': 'Admin',
   'nav.accounts': 'Accounts',

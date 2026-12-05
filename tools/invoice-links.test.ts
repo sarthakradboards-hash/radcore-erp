@@ -11,7 +11,7 @@ import {
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addInvoice, cancelInvoiceNow, DOCUMENT_LINK_DAYS, invoiceByLink, invoiceLinks, postInvoiceNow, remindWithLink, revokeInvoiceLinkNow,
-  shareInvoiceLink,
+  listInvoicesPage, shareInvoiceLink,
 } from '@radcore/lib-sales';
 import { viewInvoiceLink } from '@radcore/lib-sales/contract';
 import { testSettings } from '@radcore/test-helpers';
@@ -116,6 +116,19 @@ describe.skipIf(!url || !superUrl)('invoice links', () => {
     expect(out.view.lines.map((l) => [l.name, l.unit, l.qty, l.rate, l.taxable, l.lineTotal])).toEqual([['Scooter', 'NOS', '1.000', '80000.000000',
       '80000.00', '84000.00']]);
     expect(JSON.stringify(out.view)).not.toMatch(/cost|phone|email|notes|createdBy|owner/i);
+  });
+
+  it('finds an invoice by its number or its party’s name, within a date range (RAD-208)', async () => {
+    const at = await delivered();
+    const found = await inBooks(async (ctx) => {
+      const inv = await posted(ctx, at);
+      const find = async (filter: Record<string, unknown>) =>
+        (await listInvoicesPage(ctx, { filter: { partyId: at.partyId, ...filter }, limit: 50 })).items.map((i) => i.id);
+      const party = (await listInvoicesPage(ctx, { filter: { partyId: at.partyId }, limit: 50 })).items[0]!.partyName;
+      return { id: inv.id, byNumber: await find({ search: inv.number }), byName: await find({ search: party.toLowerCase() }),
+        inRange: await find({ dates: { from: DATE, to: DATE } }), before: await find({ dates: { to: '2026-11-01' } }), none: await find({ search: 'no such thing' }) };
+    });
+    expect([found.byNumber, found.byName, found.inRange, found.before, found.none]).toEqual([[found.id], [found.id], [found.id], [], []]);
   });
 
   // auditor-2 on #289: the buyer's own copy says what the staff's does. An ex-demo unit's line, opened by its link,

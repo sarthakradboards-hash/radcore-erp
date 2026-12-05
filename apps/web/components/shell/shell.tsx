@@ -81,7 +81,7 @@ export function Shell({ children }: { children: ReactNode }) {
               if (narrow) {
                 return (
                   <li key={item.label}>
-                    <Menu label={t(item.label)} className="shell-rail-menu" icon={<NavIcon label={item.label} />}
+                    <Menu label={t(item.label)} className="shell-rail-menu" current={item === mod} icon={<NavIcon label={item.label} />}
                       items={own.map((p) => ({ label: t(p.label), href: p.href, current: item === mod && p.href === current }))} />
                   </li>
                 );
