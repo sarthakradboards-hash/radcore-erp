@@ -12,6 +12,8 @@ import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../components/ui/dialog/form-dialog.tsx';
+import { ConfirmDialog } from '../shared.tsx';
+import { wholeList } from '../workshop/shared.ts';
 import { Menu } from '../../../../components/ui/dialog/menu.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form } from '../../../../components/ui/form/form.tsx';
@@ -31,7 +33,8 @@ const editSchema = z.object({ params });
 const testSchema = z.object({
   templateId: z.string().min(1, t('whatsapp.test.template')),
   phone: sendTestMessage.input.shape.phone,
-  params: z.string().transform((s) => s.split('\n').map((l) => l.trim()).filter((l) => l !== '')),
+  params: z.string().transform((s) => s.split('\n').map((l) => l.trim()).filter((l) => l !== ''))
+    .pipe(z.array(z.string().max(200, t('whatsapp.test.params.bad'))).max(10, t('whatsapp.test.params.bad'))),
 });
 
 export default function WhatsappPage() {
@@ -49,6 +52,7 @@ export default function WhatsappPage() {
   const sent = useApiMutation(markMessageSent, refresh);
   const [template, setTemplate] = useState<Template | 'new' | null>(null);
   const [testing, setTesting] = useState(false);
+  const [resending, setResending] = useState<Message | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const rows = templates.data?.templates ?? [];
   const run = (go: () => Promise<unknown>) => () => { setProblem(null); go().catch((e: { code?: string; message?: string }) => setProblem(MESSAGES[e.code ?? ''] ?? e.message ?? t('error.title'))); };
@@ -69,14 +73,12 @@ export default function WhatsappPage() {
     { id: 'when', header: t('whatsapp.col.when'), cell: (m) => formatMoment(m.at) },
     { id: 'actions', header: t('admin.users.col.actions'), cell: (m) => (m.status !== 'unknown' ? null : (
       <Menu label={t('whatsapp.actionsFor', { phone: m.phone })} items={[
-        { label: t('whatsapp.sendAgain'), onSelect: run(() => again.submit({ id: m.id })) },
-        { label: t('whatsapp.markSent'), onSelect: run(() => sent.submit({ id: m.id })) },
+        { label: t('whatsapp.sendAgain'), onSelect: () => setResending(m) },
+        { label: t('whatsapp.markSent'), onSelect: run(async () => { await sent.submit({ id: m.id }); later(t('whatsapp.markedSent')); }) },
       ]} />
     )) },
   ];
   if (!may) return <><h1>{t('whatsapp.title')}</h1><p className="admin-notice">{t('whatsapp.cannot')}</p></>;
-  const list = <T,>(q: { data: unknown; isPending: boolean; error: Error | null; refetch: () => unknown }, items: readonly T[]) => ({
-    items, hasNextPage: false, fetchNextPage: () => undefined, isFetchingNextPage: false, isPending: q.isPending, error: q.error, refetch: () => void q.refetch() });
   return (
     <>
       <h1>{t('whatsapp.title')}</h1>
@@ -88,10 +90,13 @@ export default function WhatsappPage() {
         <button type="button" className="kit-button" onClick={run(async () => { await sync.submit({}); later(t('whatsapp.templates.synced')); })}>{t('whatsapp.templates.sync')}</button>
         <button type="button" className="kit-button" onClick={() => setTesting(true)}>{t('whatsapp.test')}</button>
       </div>
-      <DataTable caption={t('whatsapp.templates')} columns={templateColumns} rowKey={(x) => x.id} empty={t('whatsapp.templates.empty')} list={list(templates, rows)} />
+      <DataTable caption={t('whatsapp.templates')} columns={templateColumns} rowKey={(x) => x.id} empty={t('whatsapp.templates.empty')} list={wholeList(templates, (d) => d.templates)} />
       <h2>{t('whatsapp.messages')}</h2>
       <p>{t('whatsapp.unknown.hint')}</p>
-      <DataTable caption={t('whatsapp.messages')} columns={messageColumns} rowKey={(m) => m.id} empty={t('whatsapp.messages.empty')} list={list(messages, messages.data?.messages ?? [])} />
+      <DataTable caption={t('whatsapp.messages')} columns={messageColumns} rowKey={(m) => m.id} empty={t('whatsapp.messages.empty')} list={wholeList(messages, (d) => d.messages)} />
+      <ConfirmDialog open={resending !== null} onOpenChange={(o) => { if (!o) setResending(null); }} messages={MESSAGES} title={t('whatsapp.sendAgain.title')}
+        body={t('whatsapp.sendAgain.body', { phone: resending?.phone ?? '' })} action={t('whatsapp.sendAgain')} done={t('whatsapp.sentAgain')}
+        onConfirm={async () => { await again.submit({ id: resending?.id ?? '' }); }} />
       <Dialog open={template !== null} onOpenChange={(o) => { if (!o) setTemplate(null); }}
         title={template === null || template === 'new' ? t('whatsapp.templates.add') : t('whatsapp.templates.edit', { name: template.name })}>
         {template === null ? null : template === 'new' ? (
@@ -113,8 +118,8 @@ export default function WhatsappPage() {
       <Dialog open={testing} onOpenChange={setTesting} title={t('whatsapp.test')}>
         <Form schema={testSchema} saved={false} messages={MESSAGES} defaultValues={{ templateId: '', phone: '', params: '' }}
           onSubmit={async (v) => { await test.submit(v); setTesting(false); later(t('whatsapp.test.queued')); }}>
-          <SelectField name="templateId" label={t('whatsapp.test.template')} options={[{ value: '', label: '' },
-            ...rows.filter((x) => x.approval === 'approved').map((x) => ({ value: x.id, label: `${x.name} (${x.language})` }))]} />
+          <SelectField name="templateId" label={t('whatsapp.test.template')} placeholder={t('whatsapp.test.choose')} options={
+            rows.filter((x) => x.approval === 'approved').map((x) => ({ value: x.id, label: `${x.name} (${x.language})` }))} />
           <TextField name="phone" label={t('whatsapp.test.phone')} autoComplete="off" inputMode="tel" />
           <TextAreaField name="params" label={t('whatsapp.test.params')} hint={t('whatsapp.test.params.hint')} rows={4} />
           <FormActions cancel={t('whatsapp.cancel')} submit={t('whatsapp.test.send')} />

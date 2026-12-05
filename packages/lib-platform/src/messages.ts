@@ -2,7 +2,7 @@
 // the opt-out and the user's daily limit, inserts the row in the caller's transaction and queues the send job, which is
 // lib-crm's (it alone holds the WhatsApp client). A message goes queued, sending, sent, delivered, read, or to failed (with
 // WhatsApp's code) or unknown: a call whose outcome isn't known is never "not sent" and never sent again by itself.
-import { maskOf, indiaTimeToMoment, type In, type Out } from '@radcore/lib-common';
+import { maskOf, indiaTimeToMoment, normalisePhone, type In, type Out } from '@radcore/lib-common';
 import { messageTemplates, outboundMessages, platformTx } from '@radcore/db/platform';
 import { and, count, desc, eq, gte, lt } from 'drizzle-orm';
 import { z } from 'zod';
@@ -57,7 +57,9 @@ export type NewMessage = Readonly<{
   about?: Readonly<{ table: string; id: string }>;
 }>;
 
-async function queue(ctx: Ctx, templateId: string, phone: string, params: readonly string[], about?: NewMessage['about']): Promise<string> {
+async function queue(ctx: Ctx, templateId: string, anyPhone: string, params: readonly string[], about?: NewMessage['about']): Promise<string> {
+  const phone = normalisePhone(anyPhone);
+  if (phone === undefined) throw new AppError('invalid_input', 'Enter a valid phone number');
   const tx = platformTx(ctx);
   const [t] = await tx.select({ name: messageTemplates.name, params: messageTemplates.params, approval: messageTemplates.approval })
     .from(messageTemplates).where(eq(messageTemplates.id, templateId));

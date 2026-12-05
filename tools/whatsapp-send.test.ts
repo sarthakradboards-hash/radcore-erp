@@ -123,6 +123,12 @@ describe.skipIf(!url || !superUrl)('WhatsApp automatic sending', { timeout: 30_0
     const out = mobile();
     await as({ kind: 'system', name: 'whatsapp', permissions: [] }, (ctx) => recordOptOut(ctx, out, true, new Date('2026-01-01T00:00:00Z')));
     expect(await queue(t?.name, out)).toBe('opted_out');
+    // A number in local form is normalised first: it meets the opt-out, and an unreadable one is refused, not a 500.
+    expect(await queue(t?.name, out.slice(3))).toBe('opted_out');
+    expect(await queue(t?.name, 'not a number')).toBe('invalid_input');
+    const local = mobile();
+    const { id: localId } = await as(STAFF, (ctx) => queueMessage(ctx, { template: t?.name ?? '', phone: local.slice(3), params: ['x'] }));
+    expect((await sql<{ phone: string }>('select phone from radcore.outbound_messages where id = $1', [localId]))[0]?.phone).toBe(local);
     // The limit counts a person's own sends in the India day; one past it is refused.
     await sql("insert into radcore.settings (key, value) values ('platform.whatsapp_daily_limit', '2') on conflict (key) do update set value = excluded.value");
     const me: Principal = { kind: 'user', userId: randomUUID(), permissions: ['integrations:manage'] };
