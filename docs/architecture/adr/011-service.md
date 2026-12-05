@@ -246,8 +246,15 @@ a conditional update on its status, so two moves can't both win.
   - **Its photos and signature** are uploaded through a link principal (ADR-001 §6a): submitting the form returns a
     token for `service.counter_form` on that `at_counter` job, lasting until it's received or deleted. The token
     presigns `job_photo` (at most 3) and `job_signature` (at most 1) for that form only, with the kinds' own size and
-    type limits and the file check. The counts are checked under the job's row lock. No session file key is involved,
-    and the bytes never pass through the API. Deleting a form deletes its files.
+    type limits and the file check. No session file key is involved, and the bytes never pass through the API.
+  - **The file's row is written when it's presigned,** under the job's row lock (`job_photos` or `job_signatures`,
+    naming the file). So two uploads can't both take the last place, an upload never confirmed isn't left with no
+    owner, and deleting a form deletes its rows and the stored objects with them.
+  - **The token only uploads:** it can't download a file or read the job, and the form's page shows only its
+    reference.
+  - **The form's own contact details** (name, phone, email, city, PIN) sit in a form-only table,
+    `counter_form_details` (one row per `at_counter` job). It's left out of the audit (`capture => false`), so nothing
+    of a discarded form stays in `audit_log`. "Receive device" copies them into the party (§4) and deletes the row.
 
 ### 8. Deadlines (RAD-186)
 
