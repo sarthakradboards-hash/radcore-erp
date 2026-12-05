@@ -11,7 +11,7 @@ import { AppError, Settings, type Ctx, type Principal } from '@radcore/lib-platf
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   answerEstimateNow, blockedOnParts, cancelPartOrder, diagnose, fitPart, jobById, jobSupply, orderPart, receivePart, resumeRepair, sendEstimateNow,
-  setEstimate, setJobParts, settings as serviceSettings, takeIn,
+  cancel as cancelJob, setEstimate, setJobParts, settings as serviceSettings, takeIn,
 } from '@radcore/lib-service';
 import { addCategory, addItem, addPlace, addTransfer, cancelTransferNow, requalifyTransfer } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -169,6 +169,8 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     const mover = person(['stock:move', 'stock:read']);
     expect(await code(run((ctx) => addTransfer(ctx, { fromId: store, toId: bay, businessDate: '2026-11-15', reason: 'Sneak',
       lines: [{ itemId: fitting, qty: quantityString().parse('1'), batches: [], serials: [] }] }), mover))).toBe('use_job');
+    // A job with a fitted part can't be cancelled.
+    expect(await code(run((ctx) => cancelJob(ctx, { id, reason: 'Customer left' }), person(['jobs:cancel', 'jobs:read'])))).toBe('parts_fitted');
     // A re-inspection may not use the bay either.
     expect(await code(run((ctx) => requalifyTransfer(ctx, { fromId: store, toId: bay, businessDate: '2026-11-15', reason: 'Sneak', condition: 'used',
       lines: [{ itemId: fitting, qty: quantityString().parse('1'), batches: [], serials: [] }] }), person(['inward:qc', 'stock:read'])))).toBe('use_job');

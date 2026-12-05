@@ -122,7 +122,7 @@ export async function setJobParts(ctx: Ctx, { id, parts }: In<typeof putJobParts
 }
 
 /** Moves a locked job on from `from`, with its history row. */
-export async function moveJob(ctx: Ctx, id: string, from: string, set: { status: string; outcome?: 'not_repaired' }, reason: string | null) {
+export async function moveJob(ctx: Ctx, id: string, from: string, set: { status: string; outcome?: 'repaired' | 'not_repaired' | null }, reason: string | null) {
   const tx = serviceTx(ctx);
   await tx.update(jobs).set(set).where(and(eq(jobs.id, id), eq(jobs.status, from)));
   await tx.insert(jobEvents).values({ jobId: id, fromStatus: from, toStatus: set.status, reason });

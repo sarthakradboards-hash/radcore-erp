@@ -1,0 +1,69 @@
+'use client';
+// The steps around hand-back (RAD-187, ADR-011 §2): repair done, back to repair, hand back unrepaired, cancel and reopen.
+// Each shows only in the status it applies to, for a person holding its key; the server holds every rule. A reason is asked
+// where the move needs one. The bill and payment come in their own part.
+import { cancelJob, getJob, getJobWork, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair } from '@radcore/lib-service/contract';
+import { useState } from 'react';
+import { z } from 'zod';
+import { useMe } from '../../../../../components/shell/session-provider.tsx';
+import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
+import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
+import { TextAreaField } from '../../../../../components/ui/form/fields.tsx';
+import { Form } from '../../../../../components/ui/form/form.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
+import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
+import { t } from '../../../../../lib/i18n/index.ts';
+import { ConfirmDialog } from '../../../admin/shared.tsx';
+
+const MESSAGES: Partial<Record<string, string>> = { wrong_status: t('service.err.wrong_status'), was_repaired: t('steps.err.was_repaired'), parts_fitted: t('steps.err.parts_fitted') };
+const reasonSchema = z.object({ reason: cancelJob.input.shape.reason });
+type Ask = 'back' | 'cancel' | 'reopen' | 'return' | null;
+
+/** The job's steps for this person, and where focus goes once one is done (the button pressed leaves with the status). */
+export function JobSteps({ id, status, toHeading }: { id: string; status: string; toHeading: () => void }) {
+  const { permissions } = useMe();
+  const has = (k: string) => permissions.includes(k);
+  const refresh = { invalidates: [getJob, getJobWork] };
+  const done = useApiMutation(markRepairDone, refresh);
+  const back = useApiMutation(sendBackToRepair, refresh);
+  const give = useApiMutation(handBackUnrepaired, refresh);
+  const cancel = useApiMutation(cancelJob, refresh);
+  const reopen = useApiMutation(reopenJob, refresh);
+  const [ask, setAsk] = useState<Ask>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  // Only a job at ready needs its outcome: a repaired one is handed back with its bill, which comes in its own part.
+  const work = useApiQuery(getJobWork, { id }, { enabled: status === 'ready' && has('jobs:hand_back') });
+  const shut = (said: string) => { setAsk(null); toHeading(); later(said); };
+  const open = ['diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready'].includes(status);
+  const reasonDialog = (kind: 'back' | 'cancel' | 'reopen', send: (v: { reason: string }) => Promise<unknown>) => (
+    <Dialog open={ask === kind} onOpenChange={(o) => { if (!o) setAsk(null); }} title={t(`steps.${kind}`)} description={t(`steps.${kind}.body`)}>
+      <Form schema={reasonSchema} saved={false} messages={MESSAGES} defaultValues={{ reason: '' }}
+        onSubmit={async (v) => { await send(v); shut(t(`steps.${kind}.done`)); }}>
+        <TextAreaField name="reason" label={t('steps.reason')} />
+        <FormActions cancel={t('workshop.cancel')} submit={t(`steps.${kind}.submit`)} />
+      </Form>
+    </Dialog>
+  );
+  const buttons = [
+    status === 'repair' && has('jobs:work') ? { key: 'done', label: t('steps.done'), go: () => { setProblem(null); done.submit({ id }).then(() => { toHeading(); later(t('steps.done.done')); },
+      (e: { code?: string }) => setProblem(MESSAGES[e.code ?? ''] ?? t('service.err.unknown'))); } } : null,
+    status === 'ready' && has('jobs:work') ? { key: 'back', label: t('steps.back'), go: () => setAsk('back') } : null,
+    status === 'ready' && has('jobs:hand_back') && work.data?.outcome === 'not_repaired' ? { key: 'return', label: t('steps.return'), go: () => setAsk('return') } : null,
+    open && has('jobs:cancel') ? { key: 'cancel', label: t('steps.cancel'), go: () => setAsk('cancel') } : null,
+    (status === 'returned' || status === 'cancelled') && has('jobs:cancel') ? { key: 'reopen', label: t('steps.reopen'), go: () => setAsk('reopen') } : null,
+  ].filter((b) => b !== null);
+  if (buttons.length === 0) return null;
+  return (
+    <div>
+      <div className="kit-actions">
+        {buttons.map((b) => <button key={b.key} type="button" className="kit-button" onClick={b.go}>{b.label}</button>)}
+      </div>
+      {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
+      {reasonDialog('back', (v) => back.submit({ id, ...v }))}
+      {reasonDialog('cancel', (v) => cancel.submit({ id, ...v }))}
+      {reasonDialog('reopen', (v) => reopen.submit({ id, ...v }))}
+      <ConfirmDialog open={ask === 'return'} onOpenChange={(o) => { if (!o) setAsk(null); }} messages={MESSAGES} title={t('steps.return')} body={t('steps.return.body')}
+        action={t('steps.return.submit')} done={t('steps.return.done')} onConfirm={async () => { await give.submit({ id }); toHeading(); }} />
+    </div>
+  );
+}
