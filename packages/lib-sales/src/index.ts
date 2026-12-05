@@ -14,10 +14,11 @@ export {
 } from './services/orders.ts';
 export { orderOverride } from './services/order-checks.ts';
 export {
-  closeOnlineOrderRefundNow, listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, SHOPIFY_SHOP_DOMAIN, shopifyCancelJob, shopifyOrderJob, shopifyPaymentJob,
+  closeOnlineOrderRefundNow, closeOnlinePayoutNow, listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, SHOPIFY_SHOP_DOMAIN, shopifyCancelJob, shopifyOrderJob, shopifyPaymentJob,
   shopifyUpdateJob, takeShopifyCancel, takeShopifyOrder, takeShopifyTransaction,
 } from './services/shopify-orders.ts';
 export { takeShopifyUpdate } from './services/shopify-edits.ts';
+export { shopifyPayoutJob, takeShopifyPayout } from './services/shopify-payouts.ts';
 export { shopifyRefundJob, takeShopifyRefund } from './services/shopify-refunds.ts';
 export { findSalesDocuments } from './services/find.ts';
 export { deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts } from './services/document-counts.ts';
@@ -69,7 +70,8 @@ import { BOOKING_SERIES as booked } from './services/bookings.ts';
 import { CARD_ACCOUNT } from './services/quick-bills.ts';
 import { SHOPIFY_SHOP_DOMAIN } from './services/shopify-orders.ts';
 import { SHOPIFY_ACCOUNT } from './services/shopify-payments.ts';
+import { SHOPIFY_BANK_ACCOUNT } from './services/shopify-payouts.ts';
 export const settings: readonly SettingDef<unknown>[] = [defaultDiscountLimit, DEFAULT_PRICE_LIST, INVOICE_LAG_DAYS, B2C_DETAILS_LIMIT, B2C_DETAILS_BASIS,
-  CREDIT_NOTE_TAX_DEADLINE, DOCUMENT_LINK_DAYS, CARD_ACCOUNT, SHOPIFY_SHOP_DOMAIN, SHOPIFY_ACCOUNT];
+  CREDIT_NOTE_TAX_DEADLINE, DOCUMENT_LINK_DAYS, CARD_ACCOUNT, SHOPIFY_SHOP_DOMAIN, SHOPIFY_ACCOUNT, SHOPIFY_BANK_ACCOUNT];
 export const series: readonly Series[] = [quoted, ordered, delivered, returned, INVOICE_SERIES, CREDIT_NOTE_SERIES, booked];
 export { gdniByDeliveryLine } from './services/gdni.ts';
