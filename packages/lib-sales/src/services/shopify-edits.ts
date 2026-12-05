@@ -68,6 +68,7 @@ export async function takeShopifyUpdate(ctx: Ctx, delivery: WebhookDelivery): Pr
   // Before any create: the first event makes the row, as a create does (the body is the same order).
   if (row === undefined) return takeShopifyOrder(ctx, delivery);
   const note = (outcome: 'applied' | 'held' | 'stale') => noteEvent(ctx, row.id, 'orders/updated', delivery, o.updatedAt, outcome);
+  // shortcut: an equal updated_at applies again, so a delayed retry of the earlier of two edits made in the same second can overwrite the later; no version field orders them, upgrade if Shopify gives one.
   if (o.updatedAt < row.at || o.cancelled || row.status === 'cancelled' || row.status === 'rejected') return note('stale');
   const set = (change: Partial<typeof channelOrders.$inferInsert>) => tx.update(channelOrders).set({ sourceUpdatedAt: o.updatedAt, deliveryId: delivery.id,
     label: o.label, customerName: o.name, shopTotal: sum(o.lines.map((l) => dec(l.price).times(String(l.qty)).minus(l.discount))).toFixed(2), ...change })
