@@ -15,14 +15,15 @@ export function Breadcrumb() {
   const deeper = page !== undefined && path !== page ? path.slice(page.length + 1).split('/')[0] : undefined;
   const crumbs = [
     { text: t(area.label) },
-    ...(entry === undefined ? [] : [deeper === undefined ? { text: t(entry.label) } : { text: t(entry.label), href: entry.href }]),
+    // A module of one page (the Dashboard) is named once.
+    ...(entry === undefined || entry.label === area.label ? [] : [deeper === undefined ? { text: t(entry.label) } : { text: t(entry.label), href: entry.href }]),
     ...(deeper === undefined || deeper === '' ? [] : [{ text: t(deeper === 'new' ? 'crumb.new' : 'crumb.detail') }]),
   ];
   return (
     <nav aria-label={t('crumb.label')} className="shell-crumbs">
       <ol>
         {crumbs.map((c, i) => (
-          <li key={c.text} aria-current={i === crumbs.length - 1 ? 'page' : undefined}>
+          <li key={i} aria-current={i === crumbs.length - 1 ? 'page' : undefined}>
             {'href' in c ? <Link href={c.href}>{c.text}</Link> : c.text}
           </li>
         ))}
