@@ -16,7 +16,7 @@ export {
   openingApprovalSpec, openingBalanceById, openingBalanceLinesPage, openingBalancesPage, vyaparOpeningBalances, vyaparOpeningStock,
 } from './services/opening.ts';
 export { openingBalanceAccountsPage } from './services/opening-balances.ts';
-export { SELL_DAMAGED_UNITS } from './engine/units.ts';
+export { SELL_DAMAGED_UNITS, unstockedItems } from './engine/units.ts';
 export { stockBooksFigures } from './services/books-check.ts';
 export { booksProblems } from './rules/books.ts';
 export { averageCost } from './services/cost.ts';

@@ -154,10 +154,12 @@ export function EstimateTab({ id, status }: { id: string; status: string }) {
   const data = q.data;
   // After a send, revise, answer or not-worth, the panel takes focus so the new state is read out, not lost with the button.
   const panel = useRef<HTMLDivElement>(null);
-  const moved = useRef(`${status}-${String(data?.version ?? '')}`);
-  const now = `${status}-${String(data?.version ?? '')}`;
+  const moved = useRef<string | null>(null);
+  const now = data === undefined ? null : `${status}-${String(data.version ?? '')}`;
   useEffect(() => {
-    if (moved.current !== now) { moved.current = now; panel.current?.focus(); }
+    // The first state shown is where the person arrived, not a move: only a change after it takes focus.
+    if (now !== null && moved.current !== null && moved.current !== now) panel.current?.focus();
+    if (now !== null) moved.current = now;
   }, [now]);
   if (data === undefined) {
     return q.error === null ? <p role="status">{t('loading')}</p>

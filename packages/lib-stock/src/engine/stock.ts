@@ -20,7 +20,7 @@ import { holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, roundMoney, roundQty, roundRate, type Money, type Quantity, type Rate } from '@radcore/lib-common';
 import { AppError, defineSetting, insertOne, type Ctx } from '@radcore/lib-platform';
 import {
-  checkHeld, checkUnits, lockUnits, oneCondition, refuseDamaged, serialKey, serialisedItems, unstockedItems, writeUnitEvents, type InUnitEvent,
+  checkHeld, checkUnits, lockUnits, oneCondition, refuseDamaged, serialKey, refuseUnstocked, serialisedItems, writeUnitEvents, type InUnitEvent,
   type MoveUnitEvent, type OutUnitEvent,
   type UnitEventRow, type UnitOnLine,
 } from './units.ts';
@@ -201,10 +201,10 @@ function checkLines(lines: readonly (StockIn | StockOut | StockTransfer)[]) {
  * locking every position they touch. Answers each movement it wrote, for the document's journal entry.
  */
 export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMovement[]> {
-  const service = await unstockedItems(ctx, [...(p.ins ?? []), ...(p.outs ?? []), ...(p.transfers ?? [])].map((l) => l.itemId));
-  const ins = (p.ins ?? []).filter((l) => !service.has(l.itemId));
-  const outs = (p.outs ?? []).filter((l) => !service.has(l.itemId));
-  const transfers = (p.transfers ?? []).filter((l) => !service.has(l.itemId));
+  const ins = p.ins ?? [];
+  const outs = p.outs ?? [];
+  const transfers = p.transfers ?? [];
+  await refuseUnstocked(ctx, [...ins, ...outs, ...transfers]);
   checkLines([...ins, ...outs, ...transfers]);
   checkUnits([...ins, ...outs, ...transfers], await serialisedItems(ctx, [...ins, ...outs, ...transfers].map((l) => l.itemId)));
   // §1's step 1, before the positions: the period lock FOR SHARE, and the date's year open and unlocked.

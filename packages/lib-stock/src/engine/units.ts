@@ -80,11 +80,18 @@ export async function serialisedItems(ctx: Ctx, itemIds: readonly string[]): Pro
   return new Set(rows.map((r) => r.id));
 }
 
-/** Which of the items are not stocked (service items, ADR-011 §6): their lines post no stock. */
+/** Which of the items are not stocked (service items, ADR-011 §6): they move no stock. */
 export async function unstockedItems(ctx: Ctx, itemIds: readonly string[]): Promise<Set<string>> {
   if (itemIds.length === 0) return new Set();
   const rows = await stockTx(ctx).select({ id: items.id }).from(items).where(and(inArray(items.id, [...new Set(itemIds)]), eq(items.stocked, false)));
   return new Set(rows.map((r) => r.id));
+}
+
+/** A line naming a service item is refused: a caller leaves such a line out, so the movements postStock answers stay in step with its lines. */
+export async function refuseUnstocked(ctx: Ctx, lines: readonly { itemId: string }[]): Promise<void> {
+  const service = await unstockedItems(ctx, lines.map((l) => l.itemId));
+  const n = lines.findIndex((l) => service.has(l.itemId));
+  if (n >= 0) throw new AppError('invalid_input', 'That item is not kept in stock', [{ path: ['lines', n, 'itemId'], code: 'not_stocked', message: 'This item is not kept in stock' }]);
 }
 
 /**
