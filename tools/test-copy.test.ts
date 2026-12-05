@@ -3,7 +3,7 @@
 // there. In a database of its own: the marker refuses every job, which every other file's tests send.
 import { randomUUID } from 'node:crypto';
 import { AppError } from '@radcore/lib-platform';
-import { createDatabase, runInTransaction, SAMPLE_DATA_MARKER, startFunction, startOnDemand } from '@radcore/lib-platform/runtime';
+import { createDatabase, FUNCTION_IDLE_MS, runInTransaction, SAMPLE_DATA_MARKER, startFunction, startOnDemand } from '@radcore/lib-platform/runtime';
 import { testPassword, testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -71,5 +71,14 @@ describe.skipIf(!adminUrl)('over the database', { timeout: 60_000 }, () => {
     await made(own.su).query(`with p as (select set_config('app.principal', 'system:test', true))
       insert into radcore.settings (key, value) select $1, '{"month": "2026-10"}' from p`, [SAMPLE_DATA_MARKER.key]);
     expect([await started(review()), await queue()]).toEqual(['started', 'needs_worker']);
+  });
+  // The pooler's session mode has few slots: a function's pool is as small as DB_POOL_MAX says and gives an idle connection back.
+  it('starts with a pool that gives an idle connection back, at the size DB_POOL_MAX says', async () => {
+    const seen = await startFunction('api', review(), async ({ pool }) => {
+      const s = [pool.options.max, pool.options.idleTimeoutMillis, pool.options.allowExitOnIdle];
+      await pool.end();
+      return s;
+    });
+    expect(seen).toEqual([1, FUNCTION_IDLE_MS, true]);
   });
 });
