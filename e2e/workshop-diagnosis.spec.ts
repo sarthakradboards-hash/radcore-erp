@@ -57,7 +57,10 @@ async function takeIn(page: Page, issue: string): Promise<string> {
     await page.mouse.down();
     await page.mouse.move(box.x + 160, box.y + 120, { steps: 6 });
     await page.mouse.up();
+    // The pad uploads in three steps; wait for the last (the confirm) rather than for the text alone.
+    const confirmed = page.waitForResponse((r) => r.request().method() === 'POST' && /\/files\/job-signature\/[^/]+\/confirm$/.test(r.url()));
     await group.getByRole('button', { name: 'Accept signature' }).click();
+    expect((await confirmed).ok()).toBe(true);
     await expect(group.getByText('Signature accepted.')).toBeVisible();
   }
   await expect(async () => {
