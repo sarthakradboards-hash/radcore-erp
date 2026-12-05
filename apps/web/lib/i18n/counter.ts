@@ -53,6 +53,7 @@ export const counter = {
   'counter.staff.sent': 'Sent',
   'counter.staff.files': 'Photos and signature',
   'counter.staff.files.n': '{photos} photos, {signed}',
+  'counter.staff.files.one': '1 photo, {signed}',
   'counter.staff.signed.yes': 'signed',
   'counter.staff.signed.no': 'not signed',
   'counter.staff.receive': 'Receive device',

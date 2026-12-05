@@ -192,29 +192,35 @@ async function knownParty(ctx: Ctx, id: string): Promise<string> {
   return id;
 }
 
-/** Each job's deadline clock and days open (ADR-011 §8), worked out from its moves now; the history is read for all the jobs at once. */
-async function timedRows(ctx: Ctx, rows: readonly (typeof jobs.$inferSelect)[]) {
+/** Each job's deadline clock, days open and turnaround (ADR-011 §8), worked out from its moves now; the history is read for all the jobs at once. */
+async function clocksOf(ctx: Ctx, rows: readonly (typeof jobs.$inferSelect)[]) {
   const days: Days = { diagnosis: ctx.settings.get(DIAGNOSIS_DAYS), repair: ctx.settings.get(REPAIR_DAYS) };
   const events = rows.length === 0 ? [] : await serviceTx(ctx).select().from(jobEvents).where(inArray(jobEvents.jobId, rows.map((r) => r.id)))
     .orderBy(asc(jobEvents.createdAt), asc(jobEvents.id));
   const now = new Date();
-  return (await rowsOf(ctx, rows)).map((row) => {
+  return rows.map((row) => {
     const moves = movesOf(events.filter((e) => e.jobId === row.id));
     const clock = clockOf(moves, days, now);
-    return { row: { ...row, clock: clock === null ? null : { kind: clock.kind, dueAt: clock.dueAt.toISOString(), leftMs: Math.round(clock.leftMs), allowedMs: clock.allowedMs, state: clock.state },
-      daysOpen: daysOpen(moves, now) }, tat: turnaround(moves, days) };
+    return { clock: clock === null ? null : { kind: clock.kind, dueAt: clock.dueAt.toISOString(), leftMs: Math.round(clock.leftMs), allowedMs: clock.allowedMs, state: clock.state },
+      daysOpen: daysOpen(moves, now), tat: turnaround(moves, days) };
   });
 }
 
-/** GET /jobs/queue: the open jobs at the person's scope, the overdue and the nearest to their deadline first, and each stage's count. */
-export async function jobQueue(ctx: Ctx): Promise<Out<typeof getJobQueue>> {
+/** GET /jobs/queue: the open jobs at the person's scope, the overdue and the nearest to their deadline first (with `show: 'overdue'`, only
+ * the overdue), each stage's count, and how many are overdue in all. */
+export async function jobQueue(ctx: Ctx, { show }: In<typeof getJobQueue>): Promise<Out<typeof getJobQueue>> {
   const tx = serviceTx(ctx);
   const open = and(inArray(jobs.status, [...OPEN_JOB_STATUSES]), listScope(ctx, 'jobs:read', jobs.technicianId));
   const counts = await tx.select({ status: jobs.status, n: count() }).from(jobs).where(open).groupBy(jobs.status);
-  // shortcut: 500 open jobs is far past the desk's; the least time left comes first, jobs with no clock after, oldest first.
-  const rows = await tx.select().from(jobs).where(open).orderBy(asc(jobs.createdAt), asc(jobs.id)).limit(500);
-  const timed = (await timedRows(ctx, rows)).map((t) => t.row).toSorted((a, b) => (a.clock?.leftMs ?? Number.MAX_SAFE_INTEGER) - (b.clock?.leftMs ?? Number.MAX_SAFE_INTEGER));
-  return { counts: OPEN_JOB_STATUSES.map((status) => ({ status, n: counts.find((c) => c.status === status)?.n ?? 0 })), jobs: timed };
+  // Every open job's clock is worked out, so the overdue count is the list's; the list shows the first 500: the least time left first, jobs with no clock after, oldest first.
+  const all = await tx.select().from(jobs).where(open).orderBy(asc(jobs.createdAt), asc(jobs.id));
+  const clocks = await clocksOf(ctx, all);
+  const paired = all.map((job, i) => ({ job, c: clocks[i] }));
+  const late = paired.filter((p) => p.c?.clock?.state === 'overdue');
+  const shown = (show === 'overdue' ? late : paired).toSorted((a, b) => (a.c?.clock?.leftMs ?? Number.MAX_SAFE_INTEGER) - (b.c?.clock?.leftMs ?? Number.MAX_SAFE_INTEGER)).slice(0, 500);
+  const rows = await rowsOf(ctx, shown.map((p) => p.job));
+  return { counts: OPEN_JOB_STATUSES.map((status) => ({ status, n: counts.find((c) => c.status === status)?.n ?? 0 })), overdue: late.length,
+    jobs: rows.map((row, i) => ({ ...row, clock: shown[i]?.c?.clock ?? null, daysOpen: shown[i]?.c?.daysOpen ?? null })) };
 }
 
 /** A job the person may see, else not_found as if there were none. */
@@ -228,16 +234,15 @@ export async function jobFor(ctx: Ctx, id: string) {
 export async function jobById(ctx: Ctx, { id }: In<typeof getJob>): Promise<Out<typeof getJob>> {
   const job = await jobFor(ctx, id);
   const tx = serviceTx(ctx);
-  const [timed] = await timedRows(ctx, [job]);
-  if (timed === undefined) throw notFound();
-  const { row, tat } = timed;
+  const [timed, [row]] = [(await clocksOf(ctx, [job]))[0], await rowsOf(ctx, [job])];
+  if (timed === undefined || row === undefined) throw notFound();
   const photos = await tx.select({ fileId: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, id)).orderBy(asc(jobPhotos.position));
   const signed = await tx.select().from(jobSignatures).where(eq(jobSignatures.jobId, id));
   const events = await tx.select().from(jobEvents).where(eq(jobEvents.jobId, id)).orderBy(asc(jobEvents.createdAt), asc(jobEvents.id));
   const who = await principalsOf(ctx, events.map((e) => e.createdBy));
   const signature = (signer: string) => signed.find((s) => s.signer === signer)?.fileId ?? null;
   type Status = Out<typeof getJob>['status'];
-  return { ...row, tat, colour: job.colour, note: job.note, itemsLeft: job.itemsLeft as Out<typeof getJob>['itemsLeft'], soldOn: job.soldOn,
+  return { ...row, clock: timed.clock, daysOpen: timed.daysOpen, tat: timed.tat, colour: job.colour, note: job.note, itemsLeft: job.itemsLeft as Out<typeof getJob>['itemsLeft'], soldOn: job.soldOn,
     warrantyReason: job.warrantyReason, photoIds: photos.map((p) => p.fileId),
     signatureIds: { customer: signature('customer'), receiver: signature('receiver') },
     events: events.map((e) => ({ from: e.fromStatus as Status | null, to: e.toStatus as Status, reason: e.reason, at: e.createdAt.toISOString(),

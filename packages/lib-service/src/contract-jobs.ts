@@ -111,8 +111,9 @@ export const takeInJob = sessionContract('POST', '/jobs', 'jobs:intake', {
 
 /** GET /jobs/queue (jobs:read, at the person's scope): the open jobs by stage, least time left first, with each stage's count. */
 export const getJobQueue = sessionContract('GET', '/jobs/queue', 'jobs:read', {
-  input: z.object({}),
-  output: z.object({ counts: z.array(z.object({ status: z.enum(OPEN_JOB_STATUSES), n: z.number().int() })), jobs: z.array(timed) }),
+  // `show: 'overdue'` lists only the jobs past their deadline; `overdue` counts them all, whatever is shown.
+  input: z.object({ show: z.enum(['overdue']).optional() }),
+  output: z.object({ counts: z.array(z.object({ status: z.enum(OPEN_JOB_STATUSES), n: z.number().int() })), overdue: z.number().int(), jobs: z.array(timed) }),
 });
 
 /** GET /jobs/:id (jobs:read, at the person's scope): the job card as taken in, with its history. */

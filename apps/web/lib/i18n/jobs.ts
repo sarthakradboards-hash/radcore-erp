@@ -113,6 +113,8 @@ export const jobs = {
   'jobs.clock.minutes': '{m} min',
   'jobs.clock.open': '{n} days',
   'jobs.clock.open.one': '1 day',
+  'jobs.queue.overdue': 'Overdue only ({n})',
+  'jobs.queue.showAll': 'All jobs',
   'jobs.clock.band.green': 'on time',
   'jobs.clock.band.amber': 'getting old',
   'jobs.clock.band.red': 'old',
