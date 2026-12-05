@@ -18,6 +18,7 @@
       "@radcore/db/sales#salesQuotes",
       "@radcore/db/sales#testRides",
       "@radcore/db/sales#vehicleBookings",
+      "@radcore/db/service#jobs",
       "@radcore/db/stock#jobWorkChallans",
       "@radcore/db/stock#jobWorkReceipts",
       "@radcore/db/stock#stockAdjustments",

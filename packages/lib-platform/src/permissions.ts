@@ -27,6 +27,7 @@ const sales = tables('sales');
 const purchasing = tables('purchasing');
 const STOCK_DOCS = ['@radcore/db/stock#stockTransfers', '@radcore/db/stock#stockCounts', '@radcore/db/stock#stockAdjustments'];
 const JOB_WORK = ['@radcore/db/stock#jobWorkChallans', '@radcore/db/stock#jobWorkReceipts'];
+const JOBS = ['@radcore/db/service#jobs'];
 const LEADS = ['@radcore/db/crm#leads', '@radcore/db/crm#leadEnquiries', '@radcore/db/crm#leadActivities'];
 
 /** In the order the matrix shows them: by module, then by key. */
@@ -204,8 +205,21 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   // lead can be seen without editing spend. Campaigns are no one's records, so both are all-only; no second factor.
   { key: 'campaigns:read', module: 'Leads', label: 'See campaigns, ad spend and cost per lead', allOnly: true },
   { key: 'campaigns:write', module: 'Leads', label: 'Make and end campaigns, and record ad spend', allOnly: true },
-  // The workshop's setup (ADR-011 §5, RAD-190): the other jobs:* keys come with W1 (RAD-180).
+  // The workshop's setup (ADR-011 §5, RAD-190).
   { key: 'jobs:setup', module: 'Workshop', label: 'Set up product types, models, spare parts and checklists' },
+  // The workshop (ADR-011 §5, RAD-180). A technician holds jobs:read and jobs:work at `own`: the jobs assigned to them.
+  { key: 'jobs:read', module: 'Workshop', label: 'See job cards, the job queue and a job’s history', records: JOBS },
+  { key: 'jobs:intake', module: 'Workshop', label: 'Take in a device, receive or discard a counter form, and correct intake details' },
+  { key: 'jobs:assign', module: 'Workshop', label: 'Reassign a job, and set which product types each technician takes' },
+  { key: 'jobs:work', module: 'Workshop', label: 'Do the checklist and diagnosis, pick and fit parts, and finish the repair', records: JOBS },
+  { key: 'estimates:read', module: 'Workshop', label: 'See prices on jobs and estimates' },
+  { key: 'estimates:write', module: 'Workshop', label: 'Price, send and revise estimates, and record the customer’s answer' },
+  { key: 'jobs:warranty', module: 'Workshop', label: 'Set a job’s warranty against the one worked out from the sale date' },
+  { key: 'jobs:share', module: 'Workshop', label: 'Make a job’s tracking link and send it on WhatsApp' },
+  { key: 'jobs:hand_back', module: 'Workshop', label: 'Hand a device back, with or without a bill' },
+  { key: 'jobs:cancel', module: 'Workshop', label: 'Cancel and reopen jobs' },
+  { key: 'jobs:reports', module: 'Workshop', label: 'See the workshop’s money on its dashboard, and export the job register' },
+  { key: 'warranty_claims:write', module: 'Workshop', label: 'Claim a fitted part from its supplier, and book the supplier’s credit' },
 ].map((p) => Object.freeze(p)));
 
 /**

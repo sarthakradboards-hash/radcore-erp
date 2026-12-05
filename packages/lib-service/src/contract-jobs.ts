@@ -1,0 +1,110 @@
+// lib-service's route contracts (ADR-001 §6, ADR-011): declared once, shared by the API and the web app. Like every
+// contract file it imports only zod and lib-common (D5), so the browser can load it. A job card answers no price,
+// payment, balance or customer contact (ADR-011 §5): a technician reads it too.
+import { dateString, emailString, idString, momentString, principalOut, sessionContract } from '@radcore/lib-common';
+import { printContract } from '@radcore/lib-platform/contract';
+import { z } from 'zod';
+
+/** A job's status (ADR-011 §2); the open ones, in the queue's order of stages. */
+export const JOB_STATUSES = ['at_counter', 'diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready', 'handed_back', 'returned', 'cancelled'] as const;
+export const OPEN_JOB_STATUSES = ['at_counter', 'diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready'] as const;
+/** What the customer left with the device. */
+export const ITEMS_LEFT = ['bag', 'box', 'remote', 'charger', 'other'] as const;
+/** The warranty a job is taken in under: worked out from the sale date, or set against it with jobs:warranty. */
+export const WARRANTIES = ['warranty', 'out_of_warranty', 'non_warranty'] as const;
+
+const status = z.enum(JOB_STATUSES);
+// The desk asks for a 10-digit Indian mobile, stored as E.164 (+91…), as the quick bill's lookup reads it.
+const mobile = () => z.string().regex(/^[6-9][0-9]{9}$/, 'Enter the 10-digit mobile number');
+const warranty = z.enum(WARRANTIES);
+const text = (max: number) => z.string().trim().min(1).max(max);
+// An optional text is sent as null, never as ''.
+const optionalText = (max: number) => text(max).nullable();
+
+/** A job in a list: no price, no contact. */
+const jobRow = z.object({
+  id: idString(), number: z.string().nullable(), status, customer: z.string().nullable(), model: z.string(), serialNo: z.string().nullable(),
+  issue: z.string(), warranty, receivedAt: momentString(),
+});
+
+/** What the device is, worked out for the desk: our unit's model and sale date, and the warranty they give today. */
+const device = z.object({
+  unitId: idString().nullable(), itemId: idString().nullable(), model: z.string().nullable(), soldOn: dateString().nullable(),
+  warrantyMonths: z.number().int().nullable(), warranty,
+});
+
+/**
+ * POST /jobs/customer (jobs:intake; the architect on RAD-180): every customer with exactly this phone (10 digits, as
+ * E.164), each with their last 10 jobs, for the desk to choose one or make a new one. Names only: no contact, no money.
+ * A POST, so the phone stays out of the URL and each customer shown is logged (access_log) with the lookup.
+ */
+export const findJobCustomer = sessionContract('POST', '/jobs/customer', 'jobs:intake', {
+  input: z.object({ phone: mobile() }),
+  output: z.object({ customers: z.array(z.object({ id: idString(), name: z.string(), jobs: z.array(jobRow) })) }),
+});
+
+/** GET /jobs/models (jobs:intake): the models we service, by name, and the product types, for the desk's pickers. A
+ * model with no product type has it asked at intake. */
+export const listJobModels = sessionContract('GET', '/jobs/models', 'jobs:intake', {
+  input: z.object({}),
+  output: z.object({
+    items: z.array(z.object({ itemId: idString(), name: z.string(), sku: z.string(), productTypeId: idString().nullable(),
+      warrantyMonths: z.number().int() })),
+    types: z.array(z.object({ id: idString(), name: z.string() })),
+  }),
+});
+
+/**
+ * GET /jobs/device (jobs:intake): a serial looked up among the units we sold, with the warranty worked out from its
+ * sale date and its model's warranty months (ADR-011 §4); with `itemId`, a model's warranty for a serial not ours.
+ */
+export const findJobDevice = sessionContract('GET', '/jobs/device', 'jobs:intake', {
+  input: z.object({ serialNo: text(60).optional(), itemId: idString().optional() }),
+  output: device,
+});
+
+/**
+ * POST /jobs (jobs:intake): a device taken in at the desk, received and numbered (`S1043`, drawn last). The customer is
+ * one the lookup found (`partyId`), or a new one (`customer`), made unregistered with no credit through lib-accounts'
+ * create-only function (`buyer_has_party` if the phone has one already). The model is ours (`itemId`) or typed
+ * (`modelText`); its product type is the model's (`type_from_model` for another), else the one chosen. A warranty other than the worked-out one needs
+ * jobs:warranty and a reason (`warranty_override`). Photos and signatures are files uploaded first.
+ */
+export const takeInJob = sessionContract('POST', '/jobs', 'jobs:intake', {
+  input: z.object({
+    partyId: idString().nullable(),
+    customer: z.object({ phone: mobile(), name: text(200), email: emailString().nullable(),
+      pincode: z.string().regex(/^[1-9][0-9]{5}$/, 'Enter the 6-digit PIN code').nullable(), city: optionalText(100) }).nullable(),
+    itemId: idString().nullable(), modelText: optionalText(120), productTypeId: idString().nullable(), serialNo: optionalText(60),
+    colour: optionalText(40),
+    issue: text(1000), note: optionalText(1000),
+    itemsLeft: z.array(z.enum(ITEMS_LEFT)).max(ITEMS_LEFT.length).refine((a) => new Set(a).size === a.length, 'Each once'),
+    warranty, warrantyReason: optionalText(500),
+    photoIds: z.array(idString()).max(3, 'At most 3 photos').refine((a) => new Set(a).size === a.length, 'Each photo once'),
+    customerSignatureId: idString(), receiverSignatureId: idString(),
+  }).refine((j) => j.itemId !== null || j.modelText !== null, { path: ['modelText'], message: 'Choose the model, or type it' })
+    .refine((j) => (j.partyId === null) !== (j.customer === null), { path: ['customer'], message: 'Choose the customer, or add a new one' }),
+  output: z.object({ id: idString(), number: z.string() }),
+  errors: ['warranty_override', 'not_a_model', 'type_from_model', 'buyer_has_party', 'company_profile_incomplete', 'wrong_file_kind', 'not_ready',
+    'upload_refused'],
+});
+
+/** GET /jobs/queue (jobs:read, at the person's scope): the open jobs by stage, oldest first, with each stage's count. */
+export const getJobQueue = sessionContract('GET', '/jobs/queue', 'jobs:read', {
+  input: z.object({}),
+  output: z.object({ counts: z.array(z.object({ status: z.enum(OPEN_JOB_STATUSES), n: z.number().int() })), jobs: z.array(jobRow) }),
+});
+
+/** GET /jobs/:id (jobs:read, at the person's scope): the job card as taken in, with its history. */
+export const getJob = sessionContract('GET', '/jobs/:id', 'jobs:read', {
+  input: z.object({ id: idString() }),
+  output: jobRow.extend({
+    colour: z.string().nullable(), note: z.string().nullable(), itemsLeft: z.array(z.enum(ITEMS_LEFT)), soldOn: dateString().nullable(),
+    warrantyReason: z.string().nullable(), photoIds: z.array(idString()), signatureIds: z.object({ customer: idString().nullable(),
+      receiver: idString().nullable() }),
+    events: z.array(z.object({ from: status.nullable(), to: status, reason: z.string().nullable(), at: momentString(), by: principalOut })),
+  }),
+});
+
+/** The inbound receipt (ADR-011 §11), for the customer to keep. */
+export const printJobReceipt = printContract('/jobs/:id/pdf', 'jobs:read', 'jobs');

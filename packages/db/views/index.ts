@@ -13,6 +13,7 @@ export { vGstOutwardLines } from './gst-outward-lines.ts';
 export { vGstUnpaidCredit } from './gst-unpaid-credit.ts';
 export { vOpenBills } from './open-bills.ts';
 export { vSalesDocumentRefs } from './sales-document-refs.ts';
+export { vUnitSales } from './unit-sales.ts';
 export { vAuditColumns } from './schema-audit-columns.ts';
 export { vEnums } from './schema-enums.ts';
 export { vFkWithoutIndex } from './schema-fk-without-index.ts';
