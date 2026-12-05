@@ -34,12 +34,25 @@ function Editor({ id, version, start, warranty }: { id: string; version: number 
   const [words, setWords] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const [bad, setBad] = useState<Record<string, string>>({});
   const save = useApiMutation(putEstimate, { invalidates: refresh });
   const send = useApiMutation(sendEstimate, { invalidates: refresh });
   const body = () => ({ id, lines: rows.map((l) => ({ kind: l.kind, itemId: l.itemId, description: l.description, count: l.count, rate: warranty ? '0' : l.rate })) });
   const set = (n: number, change: Partial<Row>) => setRows(rows.map((r, i) => (i === n ? { ...r, ...change } : r)));
   const run = async (go: () => Promise<unknown>, done: string) => {
+    if (save.isPending || send.isPending) return;
     setError(null);
+    // The contract's own schema names the line and box that it refuses, before anything is sent.
+    const found = putEstimate.input.safeParse(body());
+    const refused: Record<string, string> = {};
+    if (!found.success) {
+      for (const i of found.error.issues) {
+        const [, n, field] = i.path;
+        if (typeof n === 'number' && (field === 'rate' || field === 'count')) refused[`${String(n)}.${field}`] = t(field === 'rate' ? 'estimate.err.rate' : 'estimate.err.count');
+      }
+    }
+    setBad(refused);
+    if (Object.keys(refused).length > 0) return;
     try {
       await go();
       later(done);
@@ -57,10 +70,16 @@ function Editor({ id, version, start, warranty }: { id: string; version: number 
           <li key={n}>
             {r.name}{' '}
             <label>{t('estimate.count', { name: r.name })}{' '}
-              <input type="number" min={1} max={99} value={r.count} onChange={(e) => set(n, { count: Math.max(1, Math.min(99, Math.trunc(Number(e.target.value)))) })} /></label>{' '}
+              <input type="number" min={1} max={99} value={r.count === 0 ? '' : r.count} aria-invalid={bad[`${String(n)}.count`] !== undefined}
+                aria-describedby={bad[`${String(n)}.count`] === undefined ? undefined : `count-${String(n)}-error`}
+                onChange={(e) => set(n, { count: Math.max(0, Math.min(99, Math.trunc(Number(e.target.value)))) })} /></label>
+            {bad[`${String(n)}.count`] === undefined ? null : <p id={`count-${String(n)}-error`} className="kit-field-error">{bad[`${String(n)}.count`]}</p>}{' '}
             <label>{t('estimate.rate', { name: r.name })}{' '}
-              <input type="text" inputMode="decimal" value={warranty ? '0' : r.rate} readOnly={warranty} onChange={(e) => set(n, { rate: e.target.value })} /></label>{' '}
-            <button type="button" className="kit-button" aria-label={t('estimate.remove', { name: r.name })} onClick={() => setRows(rows.filter((_, i) => i !== n))}>{t('estimate.removeShort')}</button>
+              <input type="text" inputMode="decimal" value={warranty ? '0' : r.rate} readOnly={warranty} aria-invalid={bad[`${String(n)}.rate`] !== undefined}
+                aria-describedby={bad[`${String(n)}.rate`] === undefined ? undefined : `rate-${String(n)}-error`}
+                onChange={(e) => set(n, { rate: e.target.value })} /></label>
+            {bad[`${String(n)}.rate`] === undefined ? null : <p id={`rate-${String(n)}-error`} className="kit-field-error">{bad[`${String(n)}.rate`]}</p>}{' '}
+            <button type="button" className="kit-button" aria-label={t('estimate.remove', { name: r.name })} onClick={() => { setBad({}); setRows(rows.filter((_, i) => i !== n)); }}>{t('estimate.removeShort')}</button>
           </li>
         ))}
       </ul>

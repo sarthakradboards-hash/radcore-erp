@@ -141,7 +141,13 @@ async function toEstimate(page: Page, issue: string) {
 test('an estimate is priced, sent, revised and approved by phone', async ({ page }) => {
   await toEstimate(page, 'Estimate wobble');
   await expectAccessible(page);
-  await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('150');
+  // A rate with a comma is refused at the line's own box, nothing sent.
+  const rate = page.getByLabel(`Rate of E2E fitting part ${R}`);
+  await rate.fill('1,500');
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(rate).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText('Enter a price in rupees')).toBeVisible();
+  await rate.fill('150');
   await page.getByLabel('Add a service line').fill('Bearing replacement');
   await page.getByRole('button', { name: 'Add service line' }).click();
   await page.getByLabel('Rate of Bearing replacement').fill('300');

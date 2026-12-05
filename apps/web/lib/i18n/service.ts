@@ -77,6 +77,8 @@ export const service = {
   'estimate.result.approved': 'Approved',
   'estimate.result.declined': 'Declined',
   'estimate.err.wrong_status': 'This job has moved on, so the estimate can’t be changed here.',
+  'estimate.err.rate': 'Enter a price in rupees, for example 1500 or 1500.50 (no commas).',
+  'estimate.err.count': 'Enter a quantity from 1 to 99.',
   'estimate.err.empty': 'Price at least one line before sending.',
   'estimate.err.version_changed': 'The estimate was revised: answer the new version.',
   'service.err.wrong_status': 'This job has moved on, so it can’t be changed here any more.',
