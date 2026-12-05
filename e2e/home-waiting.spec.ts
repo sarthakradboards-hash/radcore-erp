@@ -106,7 +106,7 @@ test('the quotes list narrows by party name and by date range (RAD-208)', async 
   await expect(page.getByRole('cell', { name: `Home customer ${R}` })).toHaveCount(1);
   await search.fill(`nobody-${R}`);
   await page.getByRole('search').getByRole('button', { name: 'Show' }).click();
-  await expect(page.getByText('No quotes here.')).toBeVisible();
+  await expect(page.getByText('Nothing matches the search')).toBeVisible();
   // A range that ends before it starts is refused beside its field and sends nothing.
   await search.fill('');
   await page.getByLabel('From date').fill('2026-12-31');

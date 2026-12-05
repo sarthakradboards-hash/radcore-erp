@@ -385,5 +385,11 @@ describe.skipIf(!url || !superUrl)('quotes and orders', () => {
     expect(await find({ dates: { to: '2026-11-01' } })).toEqual([older]);
     // Someone who works only their own finds only their own.
     expect(await find({ search: party }, mine)).toEqual([theirs]);
+    // Orders take the same filter: the order this quote became is found by its party's name, and by a range holding its date.
+    const { orderId } = await run((ctx) => acceptQuoteNow(ctx, { id: newer, businessDate: DATE }));
+    const orders = async (filter: Record<string, unknown>) =>
+      (await run((ctx) => listOrdersPage(ctx, { filter: { partyId: at.partyId, ...filter }, limit: 50 }))).items.map((o) => o.id);
+    expect([await orders({ search: party }), await orders({ dates: { from: DATE, to: DATE } }), await orders({ dates: { to: '2026-11-01' } })])
+      .toEqual([[orderId], [orderId], []]);
   });
 });
