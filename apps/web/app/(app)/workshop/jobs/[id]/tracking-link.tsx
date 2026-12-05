@@ -26,8 +26,8 @@ export function TrackingLink({ id }: { id: string }) {
       {address === null ? null : (
         <p>
           <label>{t('service.track.address')}{' '}
-            <input type="text" readOnly value={address} onFocus={(e) => e.currentTarget.select()} /></label>
-          <span className="kit-field-hint"> {t('service.track.once')}</span>
+            <input type="text" readOnly value={address} onFocus={(e) => e.currentTarget.select()} aria-describedby="track-once" /></label>
+          <span id="track-once" className="kit-field-hint"> {t('service.track.once')}</span>
         </p>
       )}
     </div>

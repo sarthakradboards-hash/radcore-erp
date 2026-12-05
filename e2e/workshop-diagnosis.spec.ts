@@ -192,10 +192,17 @@ test('the customer opens the tracking link, sees the estimate and declines it', 
   await page.goto(address);
   await expect(page.getByText('Your estimate is ready')).toBeVisible();
   await expect(page.getByText('Total ₹300.00')).toBeVisible();
+  await expect(page.getByText('call or visit the workshop')).toBeVisible();
+  await expectAccessible(page);
+  // A narrow phone: nothing pushes the page wider than the screen.
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Decline the estimate' }).click();
   await page.getByLabel('Why you are declining').fill('Too dear');
   await page.getByRole('button', { name: 'Decline the estimate' }).click();
   await expect(page.getByText('We have noted that you declined')).toBeVisible();
+  await expect(page.getByText('We have noted that you declined')).toBeFocused();
+  await expect(page.getByText('ready to collect. It was not repaired')).toBeVisible();
   await page.goto(job);
   await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
 });

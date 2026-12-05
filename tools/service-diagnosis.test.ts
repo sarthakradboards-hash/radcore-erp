@@ -211,7 +211,7 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     expect(await code(asLink((ctx) => declineByLink(ctx, { token: 'x'.repeat(43) as never, version: 2, reason: 'Too dear' as never })))).toBe('version_changed');
     await asLink((ctx) => declineByLink(ctx, { token: 'x'.repeat(43) as never, version: 1, reason: 'Too dear' as never }));
     expect((await as((ctx) => jobById(ctx, { id }))).status).toBe('ready');
-    expect(await asLink((ctx) => jobByLink(ctx))).toMatchObject({ status: 'ready', estimate: null });
+    expect(await asLink((ctx) => jobByLink(ctx))).toMatchObject({ status: 'ready', outcome: 'not_repaired', estimate: null });
     expect(await code(asLink((ctx) => declineByLink(ctx, { token: 'x'.repeat(43) as never, version: 1, reason: 'Again' as never })))).toBe('wrong_status');
   });
 

@@ -18,6 +18,8 @@ export const viewJobLink = defineContract({
   output: z.object({
     number: z.string().nullable(),
     status: z.string(),
+    /** Once the job is `ready`: whether it was repaired. */
+    outcome: z.enum(['repaired', 'not_repaired']).nullable(),
     estimate: z.object({
       version: z.number().int(),
       lines: z.array(z.object({ lineNo: z.number().int(), name: z.string(), count: z.number().int(), rate: unitPriceString(), amount: moneyString() })),
