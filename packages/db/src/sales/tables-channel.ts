@@ -76,10 +76,12 @@ export const channelPayouts = radcoreTable('channel_payouts', {
   status: text().notNull(),
   entryId: uuid().unique(),
   holdReasons: json().notNull().default([]),
+  /** Why a person closed a held payout: booked by hand. */
+  decisionReason: boundedText({ max: 500 }),
 }, (t) => [
   uniqueIndex('ux_channel_payouts_external').on(t.channel, t.externalId),
   check('ck_channel_payouts_channel', sql`${t.channel} in ('shopify')`),
-  check('ck_channel_payouts_status', sql`${t.status} in ('booked', 'held')`),
+  check('ck_channel_payouts_status', sql`${t.status} in ('booked', 'held', 'closed')`),
   check('ck_channel_payouts_booked', sql`(${t.status} = 'booked') = (${t.entryId} is not null)`),
 ]);
 

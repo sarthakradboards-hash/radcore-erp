@@ -7,7 +7,7 @@
 //   unreadable, its total or tax is off lib-gst's by over ₹1 (RC-140), or the order's own checks refuse it. The order and
 //   its party are made in a savepoint, so a held order leaves neither.
 // shortcut: a payload that doesn't parse is left stored and unprocessed until RAD-196's delivery outcome can show it as refused.
-import { channelOrderEvents, channelOrderPayments, channelOrderRefunds, channelOrders, salesOrders, salesTx } from '@radcore/db/sales';
+import { channelOrderEvents, channelOrderPayments, channelOrderRefunds, channelOrders, channelPayouts, salesOrders, salesTx } from '@radcore/db/sales';
 import { addParty, getPartyById, lockPeriod, partiesWithPhone } from '@radcore/lib-accounts';
 import { dec, indiaDate, type In, type Out, normalisePhone, percentString, roundMoney, roundQty, roundRate, sum } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
@@ -18,7 +18,7 @@ import {
 import { itemLabels, noteChannelVariants } from '@radcore/lib-stock';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import type { closeOnlineOrderRefund, listOnlineOrders, rejectOnlineOrder, releaseOnlineOrder } from '../contract/online-orders.ts';
+import type { closeOnlineOrderRefund, closeOnlinePayout, listOnlineOrders, rejectOnlineOrder, releaseOnlineOrder } from '../contract/online-orders.ts';
 import { amountsOf } from './document-amounts.ts';
 import { orderDelivered } from './delivered.ts';
 import { receiveOnlinePayments } from './shopify-payments.ts';
@@ -227,7 +227,7 @@ export async function listOnlineOrdersNow(ctx: Ctx, { status }: In<typeof listOn
     shopTotal: channelOrders.shopTotal, status: channelOrders.status, orderId: channelOrders.orderId, holdReasons: channelOrders.holdReasons,
     decisionReason: channelOrders.decisionReason, receivedAt: channelOrders.createdAt }).from(channelOrders)
     .where(eq(channelOrders.status, status ?? 'held')).orderBy(desc(channelOrders.createdAt), desc(channelOrders.id)).limit(200);
-  const items = rows.map(({ holdReasons, status: s, ...r }) => ({ ...r, refundId: null, receivedAt: isoMoment(r.receivedAt), status: z.enum(['held', 'taken', 'rejected', 'cancelled']).parse(s), reasons: reasonsOf(holdReasons) }));
+  const items = rows.map(({ holdReasons, status: s, ...r }) => ({ ...r, refundId: null, payoutId: null, receivedAt: isoMoment(r.receivedAt), status: z.enum(['held', 'taken', 'rejected', 'cancelled']).parse(s), reasons: reasonsOf(holdReasons) }));
   if ((status ?? 'held') !== 'held') return { items };
   // A refund held for a person (RAD-201) shows here as its own entry whatever its order's status, a cancelled one included, until it is closed.
   const refunds = await salesTx(ctx).select({ refundId: channelOrderRefunds.id, externalId: channelOrderRefunds.externalId, amount: channelOrderRefunds.amount, holdReasons: channelOrderRefunds.holdReasons,
@@ -235,10 +235,16 @@ export async function listOnlineOrdersNow(ctx: Ctx, { status }: In<typeof listOn
     status: channelOrders.status, orderId: channelOrders.orderId, decisionReason: channelOrders.decisionReason })
     .from(channelOrderRefunds).leftJoin(channelOrders, and(eq(channelOrders.channel, channelOrderRefunds.channel), eq(channelOrders.externalId, channelOrderRefunds.orderExternalId)))
     .where(eq(channelOrderRefunds.status, 'held')).orderBy(desc(channelOrderRefunds.createdAt)).limit(200);
-  const extra = refunds.map((r) => ({ id: r.refundId, refundId: r.refundId, label: r.label ?? `Refund ${r.externalId}`, customerName: r.customerName, shopTotal: r.amount, // a refund's row shows what was refunded, not its order's total
+  const extra = refunds.map((r) => ({ id: r.refundId, refundId: r.refundId, payoutId: null, label: r.label ?? `Refund ${r.externalId}`, customerName: r.customerName, shopTotal: r.amount, // a refund's row shows what was refunded, not its order's total
     status: z.enum(['held', 'taken', 'rejected', 'cancelled']).parse(r.status ?? 'held'), orderId: r.orderId, decisionReason: r.decisionReason, receivedAt: isoMoment(r.receivedAt),
     reasons: [{ code: 'refund_held', message: `Refund ${r.externalId}: ${reasonsOf(r.holdReasons).map((x) => x.message).join('; ')}` }] }));
-  return { items: [...items, ...extra].sort((x, y) => (x.receivedAt < y.receivedAt ? 1 : -1)).slice(0, 200) };
+  // A payout held for a person shows as an entry of its own too, until it is closed: nothing taken is dropped (ADR-013 §5).
+  const payouts = await salesTx(ctx).select({ id: channelPayouts.id, externalId: channelPayouts.externalId, net: channelPayouts.net, holdReasons: channelPayouts.holdReasons,
+    receivedAt: channelPayouts.createdAt }).from(channelPayouts).where(eq(channelPayouts.status, 'held')).orderBy(desc(channelPayouts.createdAt)).limit(200);
+  const heldPayouts = payouts.map((p) => ({ id: p.id, refundId: null, payoutId: p.id, label: `Payout ${p.externalId}`, customerName: null, shopTotal: p.net,
+    status: 'held' as const, orderId: null, decisionReason: null, receivedAt: isoMoment(p.receivedAt),
+    reasons: [{ code: 'payout_held', message: `Payout ${p.externalId}: ${reasonsOf(p.holdReasons).map((x) => x.message).join('; ')}` }] }));
+  return { items: [...items, ...extra, ...heldPayouts].sort((x, y) => (x.receivedAt < y.receivedAt ? 1 : -1)).slice(0, 200) };
 }
 
 async function heldRow(ctx: Ctx, id: string) {
@@ -284,6 +290,15 @@ export async function closeOnlineOrderRefundNow(ctx: Ctx, { id, reason }: In<typ
   if (r === undefined) throw new AppError('not_found', 'There is no such refund');
   if (r.status !== 'held') throw wrongStatus('refund', r.status, 'closed');
   await salesTx(ctx).update(channelOrderRefunds).set({ status: 'closed', decisionReason: reason }).where(eq(channelOrderRefunds.id, id));
+  return {};
+}
+
+/** POST /sales/online-orders/payouts/:id/close (online_orders:review): a held payout the person booked by hand, closed. */
+export async function closeOnlinePayoutNow(ctx: Ctx, { id, reason }: In<typeof closeOnlinePayout>): Promise<Out<typeof closeOnlinePayout>> {
+  const [p] = await salesTx(ctx).select({ status: channelPayouts.status }).from(channelPayouts).where(eq(channelPayouts.id, id)).for('update');
+  if (p === undefined) throw new AppError('not_found', 'There is no such payout');
+  if (p.status !== 'held') throw wrongStatus('payout', p.status, 'closed');
+  await salesTx(ctx).update(channelPayouts).set({ status: 'closed', decisionReason: reason }).where(eq(channelPayouts.id, id));
   return {};
 }
 

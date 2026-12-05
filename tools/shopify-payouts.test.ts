@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { openFinancialYear } from '@radcore/lib-accounts';
 import { Settings, type Ctx, type Principal, type WebhookDelivery } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { takeShopifyPayout } from '@radcore/lib-sales';
+import { closeOnlinePayoutNow, listOnlineOrdersNow, takeShopifyPayout } from '@radcore/lib-sales';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -86,5 +86,17 @@ describe.skipIf(!url || !superUrl)('Shopify payouts', { timeout: 60_000 }, () =>
     const old = payout((p) => { p['date'] = '2019-01-01'; });
     await take(old);
     expect((await rows(old['id']))[0]).toMatchObject({ status: 'held', entry_id: null });
+  });
+
+  it('shows a held payout on the held list as an entry of its own, never dropped, until a person closes it', async () => {
+    const usd = payout((p) => { p['currency'] = 'USD'; });
+    await take(usd);
+    const listed = async () => (await as(STAFF, (ctx) => listOnlineOrdersNow(ctx, {}))).items.filter((i) => i.label === `Payout ${String(usd['id'])}`);
+    const [entry] = await listed();
+    expect(entry).toMatchObject({ status: 'held', refundId: null, reasons: [{ code: 'payout_held' }] });
+    await as(STAFF, (ctx) => closeOnlinePayoutNow(ctx, { id: entry?.payoutId ?? '', reason: 'Booked by hand' }));
+    expect((await rows(usd['id']))[0]).toMatchObject({ status: 'closed', entry_id: null });
+    expect(await listed()).toHaveLength(0);
+    await expect(as(STAFF, (ctx) => closeOnlinePayoutNow(ctx, { id: entry?.payoutId ?? '', reason: 'Again' }))).rejects.toMatchObject({ code: 'wrong_status' });
   });
 });

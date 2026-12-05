@@ -1,5 +1,5 @@
 {
-  "id": "aa65a41f-b583-4445-a73e-437a98d65a6c",
+  "id": "146b98b8-b013-4e33-b250-8e6a681c8805",
   "prevId": "aaa8b791-f3d6-4357-82ce-d2b21584bfa4",
   "version": "7",
   "dialect": "postgresql",
@@ -17817,6 +17817,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "decision_reason": {
+          "name": "decision_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -17867,13 +17873,17 @@
           "name": "ck_channel_payouts_fee",
           "value": "\"radcore\".\"channel_payouts\".\"fee\" >= 0 and \"radcore\".\"channel_payouts\".\"fee\" <> 'NaN'"
         },
+        "ck_channel_payouts_decision_reason": {
+          "name": "ck_channel_payouts_decision_reason",
+          "value": "char_length(\"radcore\".\"channel_payouts\".\"decision_reason\") <= 500"
+        },
         "ck_channel_payouts_channel": {
           "name": "ck_channel_payouts_channel",
           "value": "\"radcore\".\"channel_payouts\".\"channel\" in ('shopify')"
         },
         "ck_channel_payouts_status": {
           "name": "ck_channel_payouts_status",
-          "value": "\"radcore\".\"channel_payouts\".\"status\" in ('booked', 'held')"
+          "value": "\"radcore\".\"channel_payouts\".\"status\" in ('booked', 'held', 'closed')"
         },
         "ck_channel_payouts_booked": {
           "name": "ck_channel_payouts_booked",
