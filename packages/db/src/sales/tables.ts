@@ -120,6 +120,7 @@ export const salesOrderLines = radcoreTable('sales_order_lines', {
   ...frozenLine(),
 }, (t) => [
   ...lineChecks('sales_order_lines', t),
+  check('ck_sales_order_lines_warranty', sql`not ${t.warranty} or ${t.rate} = 0`),
   uniqueIndex('ux_sales_order_lines_line').on(t.orderId, t.lineNo),
   index('ix_sales_order_lines_list_version').on(t.listVersionId),
   index('ix_sales_order_lines_item').on(t.itemId),

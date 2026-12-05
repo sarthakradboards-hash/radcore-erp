@@ -1,5 +1,5 @@
 {
-  "id": "9bd8fc21-2317-4429-8fa5-4cb6b501a556",
+  "id": "3d616787-b4a0-413d-b3e6-b25201a1636d",
   "prevId": "aaa8b791-f3d6-4357-82ce-d2b21584bfa4",
   "version": "7",
   "dialect": "postgresql",
@@ -10461,6 +10461,10 @@
         "ck_sales_order_lines_identity": {
           "name": "ck_sales_order_lines_identity",
           "value": "\"radcore\".\"sales_order_lines\".\"line_total\" = \"radcore\".\"sales_order_lines\".\"taxable\" + \"radcore\".\"sales_order_lines\".\"cgst\" + \"radcore\".\"sales_order_lines\".\"sgst\" + \"radcore\".\"sales_order_lines\".\"igst\"\n    and \"radcore\".\"sales_order_lines\".\"cgst\" = \"radcore\".\"sales_order_lines\".\"sgst\" and (\"radcore\".\"sales_order_lines\".\"igst\" = 0 or \"radcore\".\"sales_order_lines\".\"cgst\" = 0)"
+        },
+        "ck_sales_order_lines_warranty": {
+          "name": "ck_sales_order_lines_warranty",
+          "value": "not \"radcore\".\"sales_order_lines\".\"warranty\" or \"radcore\".\"sales_order_lines\".\"rate\" = 0"
         }
       },
       "isRLSEnabled": false

@@ -1,5 +1,6 @@
 ALTER TABLE "radcore"."sales_order_lines" ADD COLUMN "warranty" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "radcore"."sales_orders" ADD COLUMN "source" text;--> statement-breakpoint
+ALTER TABLE "radcore"."sales_order_lines" ADD CONSTRAINT "ck_sales_order_lines_warranty" CHECK (not "radcore"."sales_order_lines"."warranty" or "radcore"."sales_order_lines"."rate" = 0);--> statement-breakpoint
 ALTER TABLE "radcore"."sales_orders" ADD CONSTRAINT "ck_sales_orders_source" CHECK ("radcore"."sales_orders"."source" is null or "radcore"."sales_orders"."source" = 'job');
 
 --> statement-breakpoint
