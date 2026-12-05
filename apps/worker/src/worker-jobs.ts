@@ -2,8 +2,8 @@
 // the one export job and the one import job (ADR-001 §8b), and the email jobs, which need start-up's mailer.
 import { reportExports, vyaparParties } from '@radcore/lib-accounts';
 import { gstReportExports } from '@radcore/lib-gst';
-import { defineExportJob, defineImportJob, type JobDefinition } from '@radcore/lib-platform';
-import { inviteEmailJob, passwordResetEmailJob } from '@radcore/lib-platform/runtime';
+import { defineExportJob, defineImportJob, type JobDefinition, type PushDeps } from '@radcore/lib-platform';
+import { inviteEmailJob, passwordResetEmailJob, pushNotificationJob } from '@radcore/lib-platform/runtime';
 import { vyaparItems } from '@radcore/lib-sales';
 import { stockReportExports, vyaparOpeningBalances, vyaparOpeningStock } from '@radcore/lib-stock';
 import accounts from './jobs/accounts.ts';
@@ -11,6 +11,7 @@ import crm from './jobs/crm.ts';
 import platform from './jobs/platform.ts';
 import { masters } from './masters.ts';
 
-export const workerJobs = (start: Parameters<typeof passwordResetEmailJob>[0]): readonly JobDefinition[] =>
+export const workerJobs = (start: Parameters<typeof passwordResetEmailJob>[0], push: PushDeps): readonly JobDefinition[] =>
   [...platform, ...accounts, ...crm, defineExportJob([masters, ...reportExports, ...stockReportExports, ...gstReportExports]),
-    defineImportJob([vyaparParties, vyaparItems, vyaparOpeningStock, vyaparOpeningBalances]), passwordResetEmailJob(start), inviteEmailJob(start)];
+    defineImportJob([vyaparParties, vyaparItems, vyaparOpeningStock, vyaparOpeningBalances]), passwordResetEmailJob(start), inviteEmailJob(start),
+    pushNotificationJob(push)];
