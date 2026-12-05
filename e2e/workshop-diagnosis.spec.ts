@@ -192,7 +192,7 @@ test('the customer opens the tracking link, sees the estimate and declines it', 
   await page.goto(address);
   await expect(page.getByText('Your estimate is ready')).toBeVisible();
   await expect(page.getByText('Total ₹300.00')).toBeVisible();
-  await expect(page.getByText('call or visit the workshop')).toBeVisible();
+  await expect(page.getByLabel('Your name')).toBeVisible();
   await expectAccessible(page);
   // A narrow phone: nothing pushes the page wider than the screen.
   await page.setViewportSize({ width: 320, height: 800 });

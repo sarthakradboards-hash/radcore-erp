@@ -14,7 +14,6 @@ export const service = {
   'service.public.status.ready_not_repaired': 'Your device is ready to collect. It was not repaired.',
   'service.public.loading': 'Opening your repair…',
   'service.public.bad': 'This link doesn’t work. It may have expired, or it may not be complete: ask the workshop for a new one.',
-  'service.public.approve.how': 'To approve the estimate, call or visit the workshop and tell them the job number.',
   'service.public.status.other': 'We are working on your device.',
   'service.public.estimate': 'Estimate',
   'service.public.col.item': 'Item',
