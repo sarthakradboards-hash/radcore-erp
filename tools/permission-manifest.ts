@@ -420,6 +420,8 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /jobs/device': 'jobs:intake',
   'POST /jobs': 'jobs:intake',
   'GET /jobs/queue': 'jobs:read',
+  'GET /search': 'session:read',
+  'GET /home-numbers': 'session:read',
   'GET /jobs/:id': 'jobs:read',
   'GET /jobs/:id/pdf': 'jobs:read',
   // Technicians and the new-job alarm (RAD-182): set up and reassigned under jobs:assign; a technician's own alarm under jobs:work.
@@ -667,11 +669,13 @@ const CRM = ['lib-crm', 'lib-platform'];
 const SHOPIFY_ORDERS = ['lib-accounts', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
 const CRM_DOORS = ['lib-crm', 'lib-integrations', 'lib-platform'];
 // lib-sales' index reaches lib-crm for its bookings' leads (RAD-117), and through it lib-integrations.
-const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
+const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-ops', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
 // lib-service's desk reads parties and the company (lib-accounts, with its lib-gst) and items (lib-stock) (RAD-180).
 const SERVICE_DESK = ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-service', 'lib-stock'];
 // lib-service's routes reach the libraries its entry does (the books check among them).
 const SERVICE = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-service', 'lib-stock'];
+// Search and Home's numbers gather from the libraries below lib-service (RAD-208).
+const SEARCH = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-ops', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
 const BOOKINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
 // lib-purchasing's POs read parties and the company (lib-accounts), tax (lib-gst) and items (lib-stock) (RAD-136).
 const PURCHASING = ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-purchasing', 'lib-stock'];
@@ -1050,6 +1054,8 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /jobs/device': SERVICE_DESK,
   'POST /jobs': SERVICE_DESK,
   'GET /jobs/queue': SERVICE_DESK,
+  'GET /search': SEARCH,
+  'GET /home-numbers': SEARCH,
   'GET /jobs/:id': SERVICE_DESK,
   'GET /jobs/:id/pdf': SERVICE_DESK,
   'GET /service/technicians': SERVICE_DESK,
