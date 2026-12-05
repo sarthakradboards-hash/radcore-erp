@@ -8,7 +8,7 @@ import { percentString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { cantFix, diagnose, jobById, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
+import { cantFix, diagnose, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
 import { getJobWork, listJobParts } from '@radcore/lib-service/contract';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -91,9 +91,9 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const { id, tech, fitting, other, any } = await job();
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, tech);
     const lines = (await as((ctx) => jobWork(ctx, { id }))).checklist;
-    expect(lines.map(({ text, ok }) => ({ text, ok }))).toEqual([{ text: 'Battery', ok: null }, { text: 'Motor', ok: null }, { text: 'Tyre', ok: null }]);
-    await as((ctx) => setJobChecks(ctx, { id, checks: [{ itemId: lines[0]?.id ?? '', ok: true }, { itemId: lines[1]?.id ?? '', ok: false }] }));
-    expect(await code(as((ctx) => setJobChecks(ctx, { id, checks: [{ itemId: randomUUID(), ok: true }] })))).toBe('invalid_input');
+    expect(lines).toEqual([{ text: 'Battery', ok: null, listed: true }, { text: 'Motor', ok: null, listed: true }, { text: 'Tyre', ok: null, listed: true }]);
+    await as((ctx) => setJobChecks(ctx, { id, checks: [{ text: 'Battery', ok: true }, { text: 'Motor', ok: false }] }));
+    expect(await code(as((ctx) => setJobChecks(ctx, { id, checks: [{ text: 'Chain', ok: true }] })))).toBe('invalid_input');
     const picker = (await as((ctx) => jobPartsPicker(ctx, { id }))).parts;
     expect(Object.fromEntries(picker.map((p) => [p.itemId, p.fits]))).toEqual({ [fitting]: true, [other]: false, [any]: true });
     await as((ctx) => setJobParts(ctx, { id, parts: [{ itemId: fitting, count: 2 }, { itemId: other, count: 1 }] }));
@@ -121,11 +121,7 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, tech);
     const assigner = person(['jobs:read', 'jobs:assign']);
     const scooter = await type(['Brakes', 'Lights']);
-    const tick = async (n: number, ok: boolean) => {
-      const line = (await as((ctx) => jobWork(ctx, { id }))).checklist[n];
-      await as((ctx) => setJobChecks(ctx, { id, checks: [{ itemId: line?.id ?? '', ok }] }));
-    };
-    await tick(2, true);
+    await as((ctx) => setJobChecks(ctx, { id, checks: [{ text: 'Tyre', ok: true }] }));
     expect(await code(as((ctx) => setJobType(ctx, { id, productTypeId: scooter, reason: 'Wrong type' })))).toBe('not_found');
     await run((ctx) => setJobType(ctx, { id, productTypeId: scooter, reason: 'It is a scooter' }), assigner);
     let work = await as((ctx) => jobWork(ctx, { id }));
@@ -139,6 +135,19 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     // A type that comes from the model stays fixed.
     const fixed = await job();
     expect(await code(run((ctx) => setJobType(ctx, { id: fixed.id, productTypeId: scooter, reason: 'Try' }), assigner))).toBe('type_fixed');
+  });
+
+  it('keeps ticks when the checklist is reordered, shows a removed check read-only, and refuses a repeated check', async () => {
+    const { id, typeId, tech } = await job();
+    const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, tech);
+    await as((ctx) => setJobChecks(ctx, { id, checks: [{ text: 'Battery', ok: true }, { text: 'Tyre', ok: false }] }));
+    await run((ctx) => setChecklist(ctx, { id: typeId, items: ['Tyre', 'Battery', 'Chain'] }));
+    expect((await as((ctx) => jobWork(ctx, { id }))).checklist).toEqual([
+      { text: 'Tyre', ok: false, listed: true }, { text: 'Battery', ok: true, listed: true }, { text: 'Chain', ok: null, listed: true }]);
+    await run((ctx) => setChecklist(ctx, { id: typeId, items: ['Battery'] }));
+    expect((await as((ctx) => jobWork(ctx, { id }))).checklist).toEqual([
+      { text: 'Battery', ok: true, listed: true }, { text: 'Tyre', ok: false, listed: false }]);
+    expect(await code(run((ctx) => setChecklist(ctx, { id: typeId, items: ['Battery', ' battery '] })))).toBe('invalid_input');
   });
 
   it('refuses a job that is ready with no outcome, or an outcome before ready', async () => {

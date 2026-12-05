@@ -2,8 +2,8 @@
 // and each product type's checklist. A part's price is its price-list rate and its photo the item's own picture.
 // SQL zone (ADR-002 §3): `sql` only as a CHECK's argument.
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, primaryKey, smallint, uuid } from 'drizzle-orm/pg-core';
-import { boundedText, id, radcoreTable } from '../columns.ts';
+import { boolean, check, index, primaryKey, smallint, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boundedText, radcoreTable } from '../columns.ts';
 import { items } from '../stock/tables.ts';
 import { productTypes, serviceModels } from './tables-setup.ts';
 
@@ -26,11 +26,13 @@ export const servicePartFits = radcoreTable('service_part_fits', {
 
 /** A product type's checklist, 1 to 40 lines in order, rewritten whole. */
 export const checklistItems = radcoreTable('checklist_items', {
-  id: id(),
   productTypeId: uuid().notNull().references(() => productTypes.id, { onDelete: 'restrict' }),
   position: smallint().notNull(),
   text: boundedText({ max: 60 }).notNull(),
+  textKey: text().notNull().generatedAlwaysAs(sql`lower(btrim(text))`),
 }, (t) => [
-  index('ix_checklist_items_type').on(t.productTypeId, t.position),
+  primaryKey({ columns: [t.productTypeId, t.position] }),
+  // A check's text is its identity on a job (job_checks), so it is unique within the type, ignoring case and outer spaces.
+  uniqueIndex('ux_checklist_items_text').on(t.productTypeId, t.textKey),
   check('ck_checklist_items_position', sql`${t.position} between 1 and 40`),
 ]);

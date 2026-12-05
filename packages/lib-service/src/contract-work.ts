@@ -15,7 +15,8 @@ export const getJobWork = sessionContract('GET', '/jobs/:id/work', 'jobs:read', 
     /** True when the job's model names its type: only a type chosen at intake (the model has none) may be changed. */
     typeFixed: z.boolean(),
     types: z.array(z.object({ id: idString(), name: z.string() })),
-    checklist: z.array(z.object({ id: idString(), text: z.string(), ok: z.boolean().nullable() })),
+    /** The type's checks with their ticks (null: not yet), then ticked checks no longer on its list (`listed` false, read-only). */
+    checklist: z.array(z.object({ text: z.string(), ok: z.boolean().nullable(), listed: z.boolean() })),
     parts: z.array(z.object({ itemId: idString(), sku: z.string(), name: z.string(), count: z.number().int() })),
     diagnosis: z.object({ note: z.string(), at: momentString(), by: principalOut }).nullable(),
     outcome: z.enum(['repaired', 'not_repaired']).nullable(),
@@ -29,8 +30,8 @@ export const getJobWork = sessionContract('GET', '/jobs/:id/work', 'jobs:read', 
 export const putJobChecks = sessionContract('PUT', '/jobs/:id/checks', 'jobs:work', {
   input: z.object({
     id: idString(),
-    checks: z.array(z.object({ itemId: idString(), ok: z.boolean() })).max(40)
-      .refine((a) => new Set(a.map((c) => c.itemId)).size === a.length, 'Each line once'),
+    checks: z.array(z.object({ text: z.string().trim().min(1).max(60), ok: z.boolean() })).max(40)
+      .refine((a) => new Set(a.map((c) => c.text)).size === a.length, 'Each line once'),
   }),
   output: z.object({}),
   errors: ['wrong_status'],

@@ -70,7 +70,7 @@ export function ChecklistTab({ id, status }: Tab) {
   const [error, setError] = useState<string | null>(null);
   const data = work.data;
   if (data === undefined) return waiting(work);
-  const run = async (checks: { itemId: string; ok: boolean }[]) => {
+  const run = async (checks: { text: string; ok: boolean }[]) => {
     setError(null);
     try {
       await save.submit({ id, checks });
@@ -88,15 +88,15 @@ export function ChecklistTab({ id, status }: Tab) {
       {data.checklist.length === 0 ? <p>{t('service.checklist.empty')}</p> : (
         <ul className="kit-list">
           {data.checklist.map((l) => {
-            const now = ticks[l.id] ?? l.ok;
+            const now = ticks[l.text] ?? l.ok;
             return (
-              <li key={l.id}>
-                <fieldset disabled={!editable}>
-                  <legend>{l.text}</legend>
-                  <label><input type="radio" name={`check-${l.id}`} checked={now === true}
-                    onChange={() => setTicks({ ...ticks, [l.id]: true })} /> {t('service.ok')}</label>{' '}
-                  <label><input type="radio" name={`check-${l.id}`} checked={now === false}
-                    onChange={() => setTicks({ ...ticks, [l.id]: false })} /> {t('service.notOk')}</label>
+              <li key={l.text}>
+                <fieldset disabled={!editable || !l.listed}>
+                  <legend>{l.text}{l.listed ? '' : ` ${t('service.checklist.removed')}`}</legend>
+                  <label><input type="radio" name={`check-${l.text}`} checked={now === true}
+                    onChange={() => setTicks({ ...ticks, [l.text]: true })} /> {t('service.ok')}</label>{' '}
+                  <label><input type="radio" name={`check-${l.text}`} checked={now === false}
+                    onChange={() => setTicks({ ...ticks, [l.text]: false })} /> {t('service.notOk')}</label>
                 </fieldset>
               </li>
             );
@@ -105,7 +105,7 @@ export function ChecklistTab({ id, status }: Tab) {
       )}
       {editable ? (
         <button type="button" className="kit-button kit-button-primary" aria-disabled={Object.keys(ticks).length === 0 || save.isPending}
-          onClick={() => { if (Object.keys(ticks).length > 0 && !save.isPending) void run(Object.entries(ticks).map(([itemId, ok]) => ({ itemId, ok }))); }}>
+          onClick={() => { if (Object.keys(ticks).length > 0 && !save.isPending) void run(Object.entries(ticks).map(([text, ok]) => ({ text, ok }))); }}>
           {t('service.checklist.save')}
         </button>
       ) : null}

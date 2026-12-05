@@ -43,8 +43,7 @@ export async function jobWork(ctx: Ctx, { id }: In<typeof getJobWork>): Promise<
     .orderBy(asc(productTypes.nameKey));
   const type = job.productTypeId ?? '';
   const lines = await tx.select().from(checklistItems).where(eq(checklistItems.productTypeId, type)).orderBy(asc(checklistItems.position));
-  const ticks = lines.length === 0 ? [] : await tx.select().from(jobChecks)
-    .where(and(eq(jobChecks.jobId, id), inArray(jobChecks.checklistItemId, lines.map((l) => l.id))));
+  const ticks = await tx.select().from(jobChecks).where(and(eq(jobChecks.jobId, id), eq(jobChecks.productTypeId, type)));
   const [model] = job.itemId === null ? [] : await tx.select({ id: serviceModels.itemId }).from(serviceModels).where(eq(serviceModels.itemId, job.itemId));
   const picked = await tx.select().from(jobParts).where(eq(jobParts.jobId, id));
   const labels = await itemLabels(ctx, picked.map((p) => p.itemId));
@@ -52,7 +51,9 @@ export async function jobWork(ctx: Ctx, { id }: In<typeof getJobWork>): Promise<
   const who = await principalsOf(ctx, diagnosis === undefined ? [] : [diagnosis.createdBy]);
   return {
     productTypeId: job.productTypeId, typeFixed: model !== undefined, types,
-    checklist: lines.map((l) => ({ id: l.id, text: l.text, ok: ticks.find((t) => t.checklistItemId === l.id)?.ok ?? null })),
+    // The type's checks with their ticks, then ticked checks since taken off the list (read-only).
+    checklist: [...lines.map((l) => ({ text: l.text, ok: ticks.find((t) => t.text === l.text)?.ok ?? null, listed: true })),
+      ...ticks.filter((t) => !lines.some((l) => l.text === t.text)).map((t) => ({ text: t.text, ok: t.ok, listed: false }))],
     parts: picked.map((p) => ({ itemId: p.itemId, sku: labels.get(p.itemId)?.sku ?? '', name: labels.get(p.itemId)?.name ?? '', count: p.quantity }))
       .toSorted((a, b) => a.name.localeCompare(b.name)),
     diagnosis: diagnosis === undefined ? null : { note: diagnosis.note, at: diagnosis.createdAt.toISOString(), by: who(diagnosis.createdBy) },
@@ -64,13 +65,13 @@ export async function jobWork(ctx: Ctx, { id }: In<typeof getJobWork>): Promise<
 export async function setJobChecks(ctx: Ctx, { id, checks }: In<typeof putJobChecks>): Promise<Out<typeof putJobChecks>> {
   const job = await workOn(ctx, id);
   const tx = serviceTx(ctx);
-  const lines = new Set((await tx.select({ id: checklistItems.id }).from(checklistItems)
-    .where(eq(checklistItems.productTypeId, job.productTypeId ?? ''))).map((l) => l.id));
-  const stray = checks.findIndex((c) => !lines.has(c.itemId));
-  if (stray >= 0) throw invalid(['checks', stray, 'itemId'], 'That line isn’t on this checklist');
+  const productTypeId = job.productTypeId ?? '';
+  const lines = new Set((await tx.select({ text: checklistItems.text }).from(checklistItems).where(eq(checklistItems.productTypeId, productTypeId))).map((l) => l.text));
+  const stray = checks.findIndex((c) => !lines.has(c.text));
+  if (stray >= 0) throw invalid(['checks', stray, 'text'], 'That line isn’t on this checklist');
   if (checks.length > 0) {
-    await tx.delete(jobChecks).where(and(eq(jobChecks.jobId, id), inArray(jobChecks.checklistItemId, checks.map((c) => c.itemId))));
-    await tx.insert(jobChecks).values(checks.map((c) => ({ jobId: id, checklistItemId: c.itemId, ok: c.ok })));
+    await tx.delete(jobChecks).where(and(eq(jobChecks.jobId, id), eq(jobChecks.productTypeId, productTypeId), inArray(jobChecks.text, checks.map((c) => c.text))));
+    await tx.insert(jobChecks).values(checks.map((c) => ({ jobId: id, productTypeId, text: c.text, ok: c.ok })));
   }
   return {};
 }
