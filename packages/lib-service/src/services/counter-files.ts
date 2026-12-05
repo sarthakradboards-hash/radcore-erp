@@ -42,7 +42,7 @@ export async function removeFormFiles(ctx: Ctx, removals: Awaited<ReturnType<typ
 }
 
 /** After the commit, the worker removes or copies each file. */
-export async function sendFormMoves(ctx: Ctx, moves: Move['moves']): Promise<void> {
+async function sendFormMoves(ctx: Ctx, moves: Move['moves']): Promise<void> {
   if (moves.length > 0) await ctx.jobs.send(counterFormFiles, { moves });
 }
 
