@@ -5,7 +5,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { InvoiceView } from './invoice-view.tsx';
 
 export const metadata = {
-  title: `${t('sales.public.title')} · RadCore`,
+  title: `${t('sales.public.title')} · Radboards`,
   robots: { index: false, follow: false },
   referrer: 'no-referrer',
 };

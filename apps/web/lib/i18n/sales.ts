@@ -175,4 +175,7 @@ export const sales = {
   'sales.online.releaseBody': 'It becomes a confirmed sales order, as it is, through the order’s own checks.',
   'sales.online.err.cannot_release': 'It can’t be released yet. The Why column says what still stops it: map the variant on Online items, or clear the check.',
   'sales.online.rejected': 'Order set aside',
+  'sales.online.close': 'Close',
+  'sales.online.closeTitle': 'Close {name}',
+  'sales.online.closed': 'Refund closed',
 } as const;

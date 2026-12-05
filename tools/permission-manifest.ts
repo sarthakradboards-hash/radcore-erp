@@ -51,6 +51,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /hooks/shopify/orders-cancelled': 'webhook',
   'POST /hooks/shopify/orders-updated': 'webhook',
   'POST /hooks/shopify/order-transactions-create': 'webhook',
+  'POST /hooks/shopify/refunds-create': 'webhook',
   // Your own account (RAD-32, RAD-33, RAD-34, RAD-47): session:read, which every role holds.
   'POST /sign-out': 'session:read',
   'GET /me': 'session:read',
@@ -301,6 +302,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /sales/online-orders': 'online_orders:review',
   'POST /sales/online-orders/:id/release': 'online_orders:review',
   'POST /sales/online-orders/:id/reject': 'online_orders:review',
+  'POST /sales/online-orders/refunds/:id/close': 'online_orders:review',
   'GET /stock/channel-items': 'integrations:manage',
   'GET /stock/channel-stock': 'integrations:manage',
   'PUT /stock/channel-items/:id': 'integrations:manage',
@@ -418,6 +420,8 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /jobs/device': 'jobs:intake',
   'POST /jobs': 'jobs:intake',
   'GET /jobs/queue': 'jobs:read',
+  'GET /search': 'session:read',
+  'GET /home-numbers': 'session:read',
   'GET /jobs/:id': 'jobs:read',
   'GET /jobs/:id/pdf': 'jobs:read',
   // Technicians and the new-job alarm (RAD-182): set up and reassigned under jobs:assign; a technician's own alarm under jobs:work.
@@ -441,10 +445,18 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /jobs/:id/estimate': 'estimates:read',
   'PUT /jobs/:id/estimate': 'estimates:write',
   'POST /jobs/:id/estimate/send': 'estimates:write',
+  'POST /jobs/:id/links': 'jobs:share',
+  'POST /l/job': 'link service.track',
+  'POST /l/job/decline': 'link service.track',
   'POST /jobs/:id/estimate/revise': 'estimates:write',
   'POST /jobs/:id/estimate/answer': 'estimates:write',
   'POST /jobs/:id/not-worth-repairing': 'estimates:write',
   'POST /jobs/:id/cant-fix': 'jobs:work',
+  'POST /jobs/:id/repair-done': 'jobs:work',
+  'POST /jobs/:id/back-to-repair': 'jobs:work',
+  'POST /jobs/:id/return': 'jobs:hand_back',
+  'POST /jobs/:id/cancel': 'jobs:cancel',
+  'POST /jobs/:id/reopen': 'jobs:cancel',
   'POST /files/resume': 'resume_files:write',
   'POST /files/resume/:id/confirm': 'resume_files:write',
   'POST /files/resume/:id/download': 'resume_files:read',
@@ -635,6 +647,7 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
   'sales.shopify-cancel': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
   'sales.shopify-payment': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
   'sales.shopify-update': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
+  'sales.shopify-refund': 'system shopify-refunds [sales:read, sales:write, parties:read, parties:write, items:read, credit_notes:write]',
   'stock.shopify-push': 'system shopify-push []',
   'accounts.statement-import': 'user bank:reconcile',
   'accounts.bank-auto-match': 'user bank:reconcile',
@@ -656,11 +669,13 @@ const CRM = ['lib-crm', 'lib-platform'];
 const SHOPIFY_ORDERS = ['lib-accounts', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
 const CRM_DOORS = ['lib-crm', 'lib-integrations', 'lib-platform'];
 // lib-sales' index reaches lib-crm for its bookings' leads (RAD-117), and through it lib-integrations.
-const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
+const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-ops', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
 // lib-service's desk reads parties and the company (lib-accounts, with its lib-gst) and items (lib-stock) (RAD-180).
 const SERVICE_DESK = ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-service', 'lib-stock'];
 // lib-service's routes reach the libraries its entry does (the books check among them).
 const SERVICE = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-service', 'lib-stock'];
+// Search and Home's numbers gather from the libraries below lib-service (RAD-208).
+const SEARCH = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-ops', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
 const BOOKINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
 // lib-purchasing's POs read parties and the company (lib-accounts), tax (lib-gst) and items (lib-stock) (RAD-136).
 const PURCHASING = ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-purchasing', 'lib-stock'];
@@ -924,6 +939,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /sales/online-orders': SHOPIFY_ORDERS,
   'POST /sales/online-orders/:id/release': SHOPIFY_ORDERS,
   'POST /sales/online-orders/:id/reject': SHOPIFY_ORDERS,
+  'POST /sales/online-orders/refunds/:id/close': SHOPIFY_ORDERS,
   'GET /stock/channel-items': STOCK,
   'GET /stock/channel-stock': STOCK,
   'PUT /stock/channel-items/:id': STOCK,
@@ -1038,6 +1054,8 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /jobs/device': SERVICE_DESK,
   'POST /jobs': SERVICE_DESK,
   'GET /jobs/queue': SERVICE_DESK,
+  'GET /search': SEARCH,
+  'GET /home-numbers': SEARCH,
   'GET /jobs/:id': SERVICE_DESK,
   'GET /jobs/:id/pdf': SERVICE_DESK,
   'GET /service/technicians': SERVICE_DESK,
@@ -1058,10 +1076,18 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /jobs/:id/estimate': SERVICE,
   'PUT /jobs/:id/estimate': SERVICE,
   'POST /jobs/:id/estimate/send': SERVICE,
+  'POST /jobs/:id/links': SERVICE,
+  'POST /l/job': SERVICE,
+  'POST /l/job/decline': SERVICE,
   'POST /jobs/:id/estimate/revise': SERVICE,
   'POST /jobs/:id/estimate/answer': SERVICE,
   'POST /jobs/:id/not-worth-repairing': SERVICE,
   'POST /jobs/:id/cant-fix': SERVICE_DESK,
+  'POST /jobs/:id/repair-done': SERVICE_DESK,
+  'POST /jobs/:id/back-to-repair': SERVICE_DESK,
+  'POST /jobs/:id/return': SERVICE_DESK,
+  'POST /jobs/:id/cancel': SERVICE_DESK,
+  'POST /jobs/:id/reopen': SERVICE_DESK,
   'POST /files/resume': PLATFORM,
   'POST /files/resume/:id/confirm': PLATFORM,
   'POST /files/resume/:id/download': PLATFORM,
@@ -1253,6 +1279,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'sales.shopify-cancel': SHOPIFY_ORDERS,
   'sales.shopify-payment': SHOPIFY_ORDERS,
   'sales.shopify-update': SHOPIFY_ORDERS,
+  'sales.shopify-refund': SHOPIFY_ORDERS,
   'stock.shopify-push': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'accounts.statement-import': ['lib-accounts', 'lib-platform'],
   'accounts.bank-auto-match': ['lib-accounts', 'lib-platform'],

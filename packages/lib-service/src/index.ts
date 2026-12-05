@@ -12,10 +12,14 @@ export { dropTechnician, jobAlarm, jobSeen, reassign, setTechnician, technicianS
 export {
   answerEstimateNow, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
 } from './services/estimates.ts';
+export { declineByLink, jobByLink, shareJobLink } from './services/track.ts';
+export { TRACK_LINK_DAYS } from './settings.ts';
+export { backToRepair, cancel, repairDone, reopen, returnUnrepaired } from './services/handback.ts';
 export { cantFix, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType } from './services/work.ts';
 export {
   addProductType, changeProductType, serviceSetup, servicePartsOf, setChecklist, setServiceModel, setServicePart,
 } from './services/setup.ts';
+export { homeNumbers, searchAll } from './services/find.ts';
 export { settings } from './settings.ts';
 
 /** This library's number series, for apps/api's catalogue (RAD-132, ADR-001 §8c). */

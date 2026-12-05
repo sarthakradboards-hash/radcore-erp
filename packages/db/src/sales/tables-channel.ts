@@ -4,6 +4,7 @@
 import { sql } from 'drizzle-orm';
 import { check, date, index, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, createdMoment, id, json, money, radcoreTable } from '../columns.ts';
+import { creditNotes } from './tables-credit.ts';
 import { salesOrders } from './tables.ts';
 
 export const channelOrders = radcoreTable('channel_orders', {
@@ -61,4 +62,25 @@ export const channelOrderPayments = radcoreTable('channel_order_payments', {
   index('ix_channel_order_payments_order').on(t.channel, t.orderExternalId),
   check('ck_channel_order_payments_channel', sql`${t.channel} in ('shopify')`),
   check('ck_channel_order_payments_applied', sql`${t.appliedAmount} >= 0 and ${t.appliedAmount} <= ${t.amount}`),
+]);
+
+/** A refund the store made on an order (M7-03, RAD-201; ADR-013 §8), one row per Shopify refund. It becomes a credit-note draft for
+ * approval (`creditNoteId`), or is `held` with its reasons while it can't: no invoice yet, several invoices, the figures off. */
+export const channelOrderRefunds = radcoreTable('channel_order_refunds', {
+  id: id(), createdAt: createdMoment(),
+  channel: text().notNull(),
+  orderExternalId: boundedText({ max: 40 }).notNull(),
+  externalId: boundedText({ max: 40 }).notNull(),
+  amount: money(),
+  status: text().notNull(),
+  creditNoteId: uuid().unique().references(() => creditNotes.id, { onDelete: 'restrict' }),
+  holdReasons: json().notNull().default([]),
+  /** Why a person closed a held refund: dealt with by hand. */
+  decisionReason: boundedText({ max: 500 }),
+}, (t) => [
+  uniqueIndex('ux_channel_order_refunds_external').on(t.channel, t.externalId),
+  index('ix_channel_order_refunds_order').on(t.channel, t.orderExternalId),
+  check('ck_channel_order_refunds_channel', sql`${t.channel} in ('shopify')`),
+  check('ck_channel_order_refunds_status', sql`${t.status} in ('drafted', 'held', 'closed')`),
+  check('ck_channel_order_refunds_drafted', sql`${t.status} <> 'drafted' or ${t.creditNoteId} is not null`),
 ]);

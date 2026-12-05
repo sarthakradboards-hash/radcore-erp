@@ -57,7 +57,10 @@ async function takeIn(page: Page, issue: string): Promise<string> {
     await page.mouse.down();
     await page.mouse.move(box.x + 160, box.y + 120, { steps: 6 });
     await page.mouse.up();
+    // The pad uploads in three steps; wait for the last (the confirm) rather than for the text alone.
+    const confirmed = page.waitForResponse((r) => r.request().method() === 'POST' && /\/files\/job-signature\/[^/]+\/confirm$/.test(r.url()));
     await group.getByRole('button', { name: 'Accept signature' }).click();
+    expect((await confirmed).ok()).toBe(true);
     await expect(group.getByText('Signature accepted.')).toBeVisible();
   }
   await expect(async () => {
@@ -177,5 +180,32 @@ test('a declined estimate sends the job to ready, not repaired', async ({ page }
   await page.getByLabel('Reason (needed when declined)').fill('Too dear');
   await page.getByRole('button', { name: 'Record answer' }).click();
   await expect(page.getByText('Answered by phone')).toBeVisible();
+  await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
+});
+
+test('the customer opens the tracking link, sees the estimate and declines it', async ({ page }) => {
+  await toEstimate(page, 'Estimate link');
+  await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('150');
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
+  await page.getByRole('button', { name: 'Make a tracking link' }).click();
+  const address = await page.getByLabel('Tracking link').inputValue();
+  expect(address).toContain('/l/job#token=');
+  const job = page.url();
+  await page.goto(address);
+  await expect(page.getByText('Your estimate is ready')).toBeVisible();
+  await expect(page.getByText('Total ₹300.00')).toBeVisible();
+  await expect(page.getByText('call or visit the workshop')).toBeVisible();
+  await expectAccessible(page);
+  // A narrow phone: nothing pushes the page wider than the screen.
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Decline the estimate' }).click();
+  await page.getByLabel('Why you are declining').fill('Too dear');
+  await page.getByRole('button', { name: 'Decline the estimate' }).click();
+  await expect(page.getByText('We have noted that you declined')).toBeVisible();
+  await expect(page.getByText('We have noted that you declined')).toBeFocused();
+  await expect(page.getByText('ready to collect. It was not repaired')).toBeVisible();
+  await page.goto(job);
   await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
 });

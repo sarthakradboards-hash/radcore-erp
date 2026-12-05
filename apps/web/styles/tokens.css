@@ -5,29 +5,33 @@
  */
 :root {
   /* Semantic colours */
-  --surface: light-dark(#f4f5fa, #0e0f1c);          /* page background: light grey (RAD-176) */
-  --surface-raised: light-dark(#ffffff, #1a1b2e);   /* cards, fields, dialogs, menus, the sidebar */
-  --surface-selected: light-dark(#ede9fe, #2d2550); /* active combobox option, selected row, current menu entry */
-  --text: light-dark(#1e2235, #edeef6);
-  --text-muted: light-dark(#555a70, #a6aac2);       /* at least 4.5:1 everywhere, unlike v1's #64748b */
-  --border-field: light-dark(#737891, #7d82a3);     /* field and control edges: at least 3:1 */
-  --border-subtle: light-dark(#e6e8f0, #2a2c44);    /* dividers only; never the only edge of a control */
-  --focus: light-dark(#5b3fd6, #a78bfa);
-  --accent: light-dark(#5b3fd6, #a78bfa);           /* links and primary buttons: soft purple */
-  --on-accent: light-dark(#ffffff, #0e0f1c);        /* text on --accent */
+  --surface: light-dark(#f1f4f8, #0f141d);          /* page background: cool light grey (RAD-207, option B) */
+  --surface-raised: light-dark(#ffffff, #192130);   /* cards, fields, dialogs, menus */
+  --surface-selected: light-dark(#eae5fc, #2b2650); /* active combobox option, selected row */
+  --text: light-dark(#1b2433, #e6eaf3);
+  --text-muted: light-dark(#4f5a70, #a2abc0);       /* at least 4.5:1 everywhere, unlike v1's #64748b */
+  --border-field: light-dark(#6f7a92, #7a86a3);     /* field and control edges: at least 3:1 */
+  --border-subtle: light-dark(#dde3ec, #27324a);    /* dividers only; never the only edge of a control */
+  --focus: light-dark(#6a4bd8, #a78bfa);
+  --accent: light-dark(#6a4bd8, #a78bfa);           /* links and primary buttons: the one purple */
+  --on-accent: light-dark(#ffffff, #14111f);        /* text on --accent */
   --danger: light-dark(#b42318, #ff9289);
   /* The dashboard (RAD-176): chart marks, 3:1 on cards; and the KPI cards' pastel tints, which hold body text. */
   --chart-1: light-dark(#7c4ddb, #a78bfa);
   --chart-2: light-dark(#0f8a7e, #2dd4bf);
   --chart-3: light-dark(#c2276e, #f472b6);
   --chart-4: light-dark(#b45309, #fbbf24);
-  --tint-1: light-dark(#ede9fe, #2d2550);
+  --tint-1: light-dark(#eae5fc, #2b2650);
   --tint-2: light-dark(#ccfbf1, #123b38);
   --tint-3: light-dark(#fce7f3, #3d1a30);
   --tint-4: light-dark(#e0f2fe, #102f45);
   --ok: light-dark(#17734b, #63d69f);
   --info: light-dark(#1d4ed8, #8fb4ff);              /* blue status text (RAD-207) */
   --warn: light-dark(#8a5200, #f2b964);             /* amber dark enough to read as text */
+  --side: light-dark(#1c2536, #0b1019);             /* the slate sidebar (RAD-207): dark in both themes */
+  --side-text: light-dark(#dde3ef, #dde3ef);        /* its names and links */
+  --side-selected: light-dark(#34406a, #2b2650);    /* its hovered and current entry */
+  --side-focus: light-dark(#b8a6ff, #b8a6ff);       /* focus ring on the sidebar */
   --shadow: light-dark(#1e2235, #000000);           /* card shadows, mixed down to a few per cent; decorative */
 
   /* Spacing, 4 px steps */
