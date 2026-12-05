@@ -250,6 +250,12 @@ a conditional update on its status, so two moves can't both win.
   - **The file's row is written when it's presigned,** under the job's row lock (`job_photos` or `job_signatures`,
     naming the file). So two uploads can't both take the last place, an upload never confirmed isn't left with no
     owner, and deleting a form deletes its rows and the stored objects with them.
+  - **Where a form's files are kept until it's received,** since the app may delete only under `incoming/` (ADR-004):
+    the file check copies a form's upload to `incoming/form/<kind>/<uuid>` (still a key no POST policy names) rather
+    than to `<kind>/<uuid>`. The counter check views that checked copy. "Receive device" copies it to `<kind>/<uuid>`,
+    the record, and deletes the staged one. Discarding a form, or its expiry, deletes both the upload and the staged
+    copy, so no role change is needed. `incoming/`'s one-day lifecycle rule is the backstop: a staged copy is made
+    after its form, so it never expires before the form's own 24 hours are up.
   - **The token only uploads:** it can't download a file or read the job, and the form's page shows only its
     reference.
   - **The form's own contact details** (name, phone, email, city, PIN) sit in a form-only table,
