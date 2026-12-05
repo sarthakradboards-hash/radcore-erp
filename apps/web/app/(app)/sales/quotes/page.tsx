@@ -6,11 +6,10 @@ import { listQuotes } from '@radcore/lib-sales/contract';
 import { formatDate, formatMoney } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useState } from 'react';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 import { numberText, type QuoteRow } from '../shared.tsx';
 import { StatusCounts } from '../status-counts.tsx';
 
@@ -26,22 +25,14 @@ const columns: Column<QuoteRow>[] = [
 ];
 
 export default function QuotesPage() {
-  const mayWrite = useMe().permissions.includes('sales:write');
   const [show, setShow] = useState<Show>('all');
   const list = useApiList(listQuotes, { filter: show === 'all' ? {} : { status: show } });
   return (
-    <>
-      <h1>{t('sales.quotes.title')}</h1>
-      <p>{t('sales.quotes.intro')}</p>
+    <DocList title={t('sales.quotes.title')} intro={t('sales.quotes.intro')} label={t('sales.status')}
+      show={show} onShow={setShow} all={t('sales.all')} statuses={SALES_QUOTE_STATUSES} name={(s) => t(`sales.quote.status.${s}`)}
+      add={{ may: 'sales:write', href: '/sales/quotes/new', label: t('sales.quotes.new') }}
+      list={list} columns={columns} empty={t('sales.quotes.empty')}>
       <StatusCounts kind="quote" />
-      <div className="admin-toolbar">
-        <ChoiceButtons<Show> label={t('sales.status')} value={show} onChange={setShow} options={[
-          { value: 'all', label: t('sales.all') },
-          ...SALES_QUOTE_STATUSES.map((s) => ({ value: s, label: t(`sales.quote.status.${s}`) })),
-        ]} />
-        {mayWrite ? <Link className="kit-button kit-button-primary" href="/sales/quotes/new">{t('sales.quotes.new')}</Link> : null}
-      </div>
-      <DataTable caption={t('sales.quotes.title')} columns={columns} rowKey={(q) => q.id} list={list} empty={t('sales.quotes.empty')} />
-    </>
+    </DocList>
   );
 }
