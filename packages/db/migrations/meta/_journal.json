@@ -999,8 +999,15 @@
     {
       "idx": 142,
       "version": "7",
-      "when": 1796437719469,
-      "tag": "0143_whatsapp_optouts",
+      "when": 1796435190117,
+      "tag": "0143_technicians",
+      "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1796438575066,
+      "tag": "0144_whatsapp_optouts",
       "breakpoints": true
     }
   ]
