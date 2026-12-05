@@ -11,7 +11,7 @@ import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { DocList } from '../../doc-list.tsx';
 import { numberText, type OrderRow } from '../shared.tsx';
-import { StatusCounts } from '../status-counts.tsx';
+import { useStatusCounts } from '../status-counts.tsx';
 
 type Show = (typeof SALES_ORDER_STATUSES)[number] | 'all';
 
@@ -25,13 +25,12 @@ const columns: Column<OrderRow>[] = [
 
 export default function OrdersPage() {
   const [show, setShow] = useState<Show>(useShowFromUrl(SALES_ORDER_STATUSES));
+  const counts = useStatusCounts('order');
   const list = useApiList(listOrders, { filter: show === 'all' ? {} : { status: show } });
   return (
     <DocList title={t('sales.orders.title')} intro={t('sales.orders.intro')} label={t('sales.status')}
       show={show} onShow={setShow} all={t('sales.all')} statuses={SALES_ORDER_STATUSES} name={(s) => t(`sales.order.status.${s}`)}
       add={{ may: 'sales:write', href: '/sales/orders/new', label: t('sales.orders.new') }}
-      list={list} columns={columns} empty={t('sales.orders.empty')}>
-      <StatusCounts kind="order" />
-    </DocList>
+      counts={counts} list={list} columns={columns} empty={t('sales.orders.empty')} />
   );
 }

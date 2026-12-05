@@ -116,6 +116,9 @@ describe.skipIf(!url || !superUrl)('taking a device in at the desk', { timeout: 
     const queue = await run(jobQueue);
     expect(queue.counts.find((c) => c.status === 'diagnosis')?.n).toBeGreaterThanOrEqual(2);
     expect(queue.jobs.map((j) => j.id)).toEqual(expect.arrayContaining([first.id, second.id]));
+    // A job just received is on its diagnosis clock, for the 2 days the setting gives, with no turnaround yet (RAD-186).
+    expect(queue.jobs.find((j) => j.id === first.id)).toMatchObject({ clock: { kind: 'diagnosis', state: 'normal', allowedMs: 2 * 86_400_000 }, daysOpen: { days: 0, band: 'green' } });
+    expect(card.tat).toBeNull();
   });
 
   it('needs jobs:warranty and a reason for a warranty other than the worked-out one', async () => {
