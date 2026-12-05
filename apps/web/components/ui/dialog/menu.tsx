@@ -3,7 +3,7 @@
 // so arrow keys, Home, End, type-ahead and Escape work.
 import Link from 'next/link';
 import { DropdownMenu } from 'radix-ui';
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import '../form/form.css'; // .kit-button
 import './dialog.css';
 import './style-nonce.ts';
@@ -13,14 +13,17 @@ import './style-nonce.ts';
 export type MenuItem = { label: string; onSelect: () => void; disabled?: boolean; href?: never } | { label: string; href: string; current?: boolean };
 
 /** `label` names the button, for example "Actions for INV-0042"; give it the row's name so each one differs. */
-export function Menu({ label, items }: { label: string; items: readonly MenuItem[] }) {
+/** `icon` and `className` dress the button for a rail that shows icons only (RAD-208): the label is then for speech alone. */
+export function Menu({ label, items, icon, className = 'kit-button' }: { label: string; items: readonly MenuItem[]; icon?: ReactNode; className?: string }) {
   // The chosen action runs once the menu has closed and handed focus back to its button. Run any sooner, and a
   // dialog it opens loses focus to that button, leaving keyboard users outside the dialog.
   const chosen = useRef<(() => void) | null>(null);
   return (
     // Not modal: a modal menu aria-hides a page that still has focusable controls (axe aria-hidden-focus).
     <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger className="kit-button">{label}</DropdownMenu.Trigger>
+      <DropdownMenu.Trigger className={className}>
+        {icon === undefined ? label : <>{icon}<span className="visually-hidden">{label}</span></>}
+      </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="kit-menu" align="end" sideOffset={4}
           onCloseAutoFocus={() => { const run = chosen.current; chosen.current = null; run?.(); }}>

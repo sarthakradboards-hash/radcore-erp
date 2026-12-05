@@ -2,11 +2,11 @@
 // The customer's job: where it stands, and the estimate while it waits, which they may decline with a reason. The server decides
 // what is shown (no staff name, no cost); the page shows what it is given and works nothing out.
 import { formatMoney } from '@radcore/lib-common';
-import { declineJobLink, viewJobLink } from '@radcore/lib-service/contract';
+import { approveJobLink, declineJobLink, viewJobLink } from '@radcore/lib-service/contract';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useLinkToken } from '../../../../components/auth/link-token.ts';
-import { TextAreaField } from '../../../../components/ui/form/fields.tsx';
+import { CheckboxField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
@@ -19,10 +19,31 @@ const MESSAGES: Partial<Record<string, string>> = {
   wrong_status: t('service.public.err.moved'), version_changed: t('service.public.err.moved'),
 };
 const schema = z.object({ reason: declineJobLink.input.shape.reason });
+const approveSchema = z.object({ name: approveJobLink.input.shape.name, agreed: z.boolean().refine((v) => v, { message: t('service.public.approve.tick') }) });
 
 type View = NonNullable<ReturnType<typeof useApiQuery<typeof viewJobLink>>['data']>;
 
-function Decline({ token, version, done, reload }: { token: string; version: number; done: () => void; reload: () => void }) {
+function Approve({ token, version, done, reload }: { token: string; version: number; done: (how: 'approved') => void; reload: () => void }) {
+  const approve = useApiMutation(approveJobLink, { invalidates: [viewJobLink] });
+  return (
+    <Form schema={approveSchema} saved={false} messages={MESSAGES} defaultValues={{ name: '', agreed: false }}
+      onSubmit={async (v) => {
+        try {
+          await approve.submit({ token, version, name: v.name, agreed: true });
+        } catch (e) {
+          reload(); // as in Decline: the estimate moved on, so show the latest
+          throw e;
+        }
+        done('approved');
+      }}>
+      <TextField name="name" label={t('service.public.approve.name')} autoComplete="name" />
+      <CheckboxField name="agreed" label={t('service.public.approve.agree')} />
+      <SubmitButton>{t('service.public.approve')}</SubmitButton>
+    </Form>
+  );
+}
+
+function Decline({ token, version, done, reload }: { token: string; version: number; done: (how: 'declined') => void; reload: () => void }) {
   const decline = useApiMutation(declineJobLink, { invalidates: [viewJobLink] });
   return (
     <Form schema={schema} saved={false} messages={MESSAGES} defaultValues={{ reason: '' }}
@@ -33,7 +54,7 @@ function Decline({ token, version, done, reload }: { token: string; version: num
           reload(); // The estimate moved on: show the latest in place, since the token has left the address and the page can't be reloaded.
           throw e;
         }
-        done();
+        done('declined');
       }}>
       <TextAreaField name="reason" label={t('service.public.decline.reason')} />
       <SubmitButton>{t('service.public.decline')}</SubmitButton>
@@ -42,10 +63,10 @@ function Decline({ token, version, done, reload }: { token: string; version: num
 }
 
 function Job({ v, token, reload }: { v: View; token: string; reload: () => void }) {
-  const [declined, setDeclined] = useState(false);
+  const [answered, setAnswered] = useState<'approved' | 'declined' | null>(null);
   const result = useRef<HTMLParagraphElement>(null);
   // The form is gone once answered: focus goes to the result line, so a keyboard or screen-reader user isn't left on nothing.
-  useEffect(() => { if (declined) result.current?.focus(); }, [declined]);
+  useEffect(() => { if (answered !== null) result.current?.focus(); }, [answered]);
   const e = v.estimate;
   return (
     <>
@@ -61,11 +82,11 @@ function Job({ v, token, reload }: { v: View; token: string; reload: () => void 
             { header: t('service.public.col.amount'), numeric: true, cell: (l) => formatMoney(l.amount) },
           ]} />
           <p><strong>{t('service.public.total', { total: formatMoney(e.total) })}</strong></p>
-          <p>{t('service.public.approve.how')}</p>
-          <Decline token={token} version={e.version} done={() => setDeclined(true)} reload={reload} />
+          <Approve token={token} version={e.version} done={setAnswered} reload={reload} />
+          <Decline token={token} version={e.version} done={setAnswered} reload={reload} />
         </section>
       )}
-      {declined ? <p role="status" tabIndex={-1} ref={result}>{t('service.public.declined')}</p> : null}
+      {answered === null ? null : <p role="status" tabIndex={-1} ref={result}>{t(answered === 'approved' ? 'service.public.approved' : 'service.public.declined')}</p>}
     </>
   );
 }

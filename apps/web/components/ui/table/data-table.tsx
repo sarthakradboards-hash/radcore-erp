@@ -10,6 +10,7 @@ import './table.css';
 import { t } from '../../../lib/i18n/index.ts';
 
 const features = tableFeatures({ rowSortingFeature });
+const SKELETON_ROWS = 5;
 
 /** The colour a status word wears (RAD-207): draft grey, sent blue, accepted green, declined red, expired amber. The word
  * stays in the badge, so colour is never the only signal. A status not named here is grey. */
@@ -68,10 +69,12 @@ type Props<T, K extends string> = {
   count?: number;
   /** The main action (a "New quote" link), offered in the empty state. */
   action?: ReactNode;
+  /** False where the screen has its own server search bar above the list, so a second box doesn't hide rows the first one found. */
+  rowFilter?: boolean;
 };
 
 export function DataTable<T extends RowData, K extends string = string>(
-  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action }: Props<T, K>,
+  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true }: Props<T, K>,
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
@@ -104,7 +107,7 @@ export function DataTable<T extends RowData, K extends string = string>(
 
   return (
     <div className="kit-table">
-      {list.items.length > 5 ? (
+      {rowFilter && list.items.length > 5 ? (
         <label className="kit-table-filter">{t('find.table.filter')}
           <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} aria-describedby={`${captionId}-hint`} />
           <span id={`${captionId}-hint`} className="visually-hidden">{t('find.table.filterHint')}</span>
@@ -146,15 +149,22 @@ export function DataTable<T extends RowData, K extends string = string>(
                 ))}
               </tr>
             ))}
-            {list.items.length === 0 && list.error === null ? (
+            {/* Grey rows hold the table's shape while the first page loads (RAD-208); the words are for speech. */}
+            {list.items.length === 0 && list.error === null && list.isPending
+              ? Array.from({ length: SKELETON_ROWS }, (_, i) => (
+                <tr key={i} className="kit-skeleton-row" aria-hidden={i > 0 ? 'true' : undefined}>
+                  {columns.map((c, j) => (
+                    <td key={c.id}>{i === 0 && j === 0 ? <span className="visually-hidden">{t('loading')}</span> : null}<span className="kit-skeleton" /></td>
+                  ))}
+                </tr>))
+              : null}
+            {list.items.length === 0 && list.error === null && !list.isPending ? (
               <tr><td colSpan={columns.length}>
-                {list.isPending ? t('loading') : (
-                  <div className="kit-empty">
-                    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="32" height="32"><path d="M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10" /></svg>
-                    <p>{empty}</p>
-                    {action}
-                  </div>
-                )}
+                <div className="kit-empty">
+                  <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="32" height="32"><path d="M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10" /></svg>
+                  <p>{empty}</p>
+                  {action}
+                </div>
               </td></tr>
             ) : null}
           </tbody>
