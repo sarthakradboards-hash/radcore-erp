@@ -5,13 +5,13 @@
 // screen itself as <main>.
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { t, type MessageKey } from '../../lib/i18n/index.ts';
 import { SignOutButton } from '../auth/sign-out.tsx';
 import { Menu } from '../ui/dialog/menu.tsx';
 import { Bell } from './bell.tsx';
 import { JobAlarm } from './job-alarm.tsx';
-import { areaOf, currentHref, menuFor, pagesFor } from './nav.ts';
+import { areaOf, currentHref, menuFor, NAV, pagesFor } from './nav.ts';
 import { useMe } from './session-provider.tsx';
 
 /** One line icon per menu entry, drawn on a 24-unit grid in the text colour; an entry with none shows its name alone. */
@@ -52,8 +52,17 @@ export function Shell({ children }: { children: ReactNode }) {
   const pages = mod === undefined ? [] : pagesFor(mod, me.permissions);
   const current = path === '/' ? '/' : currentHref(pages.map((p) => p.href), path);
   const links = [{ href: '/', label: 'nav.home' as const }, ...pages].map((p) => ({ ...p, current: p.href === current }));
+  // The sidebar lists every module the person may use (RAD-207). The one they are in is open, the rest fold; the person's own
+  // folding wins. shortcut: neither the folds nor the icons-only choice are remembered between visits, when someone asks.
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
+  const [narrow, setNarrow] = useState(false);
+  const entries = NAV.map((item) => ({ item, pages: pagesFor(item, me.permissions) })).filter((e) => e.pages.length > 0);
+  const label = (text: string) => <span className={narrow ? 'visually-hidden' : undefined}>{text}</span>;
+  const link = (p: { href: string; label: MessageKey }, here: boolean) => (
+    <Link href={p.href} aria-current={here ? 'page' : undefined}><NavIcon label={p.label} />{label(t(p.label))}</Link>
+  );
   return (
-    <div className="shell">
+    <div className="shell" data-narrow={narrow}>
       <a className="skip-link" href="#main">{t('shell.skip')}</a>
       {/* The menu lives in the left sidebar (RAD-176). The same links twice: the sidebar's list, and at phone width one
           Menu button in its place, so every entry is a tap away (e2e on #232). CSS shows one; the other is display: none,
@@ -65,16 +74,30 @@ export function Shell({ children }: { children: ReactNode }) {
           <span className="shell-brand-name">{t('shell.brand')}</span>
         </Link>
         <nav aria-label={t('shell.menu')}>
-          <ul className="shell-menu-list" aria-label={mod === undefined ? undefined : t('shell.modulePages', { module: t(mod.label) })}>
-            {links.map((link, i) => (
-              <li key={link.href}>
-                {i === 1 ? <p className="shell-module"><NavIcon label={mod!.label} />{t(mod!.label)}</p> : null}
-                <Link href={link.href} aria-current={link.current ? 'page' : undefined}>
-                  <NavIcon label={link.label} />{t(link.label)}
-                </Link>
-              </li>
-            ))}
+          <ul className="shell-menu-list">
+            <li>{link({ href: '/', label: 'nav.home' }, path === '/')}</li>
+            {entries.filter((e) => e.item.label !== 'nav.home').map(({ item, pages: own }) => {
+              // Home and the dashboard have one page each: a plain link. Icons only, a module is its icon, a link to its first page.
+              if (own.length === 1 || narrow) return <li key={item.label}>{link({ href: own[0]!.href, label: item.label }, item === mod)}</li>;
+              const open = folds[item.label] ?? item === mod;
+              const here = item === mod ? current : undefined;
+              return (
+                <li key={item.label}>
+                  <button type="button" className="shell-fold" aria-expanded={open} onClick={() => setFolds({ ...folds, [item.label]: !open })}>
+                    <NavIcon label={item.label} />{t(item.label)}<span aria-hidden="true" className="shell-fold-mark">{open ? '▾' : '▸'}</span>
+                  </button>
+                  {open ? (
+                    <ul aria-label={t('shell.modulePages', { module: t(item.label) })} className="shell-pages">
+                      {own.map((p) => <li key={p.href}><Link href={p.href} aria-current={p.href === here ? 'page' : undefined}>{t(p.label)}</Link></li>)}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
+          <button type="button" className="shell-narrow" onClick={() => setNarrow(!narrow)} aria-pressed={narrow}>
+            {narrow ? '»' : '«'}<span className={narrow ? 'visually-hidden' : undefined}>{t(narrow ? 'shell.expand' : 'shell.collapse')}</span>
+          </button>
           <div className="shell-menu-button">
             <Menu label={t('shell.menuButton')}
               items={links.map((link) => ({ label: t(link.label), href: link.href, current: link.current }))} />

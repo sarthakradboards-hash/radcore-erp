@@ -26,6 +26,7 @@
   --tint-3: light-dark(#fce7f3, #3d1a30);
   --tint-4: light-dark(#e0f2fe, #102f45);
   --ok: light-dark(#17734b, #63d69f);
+  --info: light-dark(#1d4ed8, #8fb4ff);              /* blue status text (RAD-207) */
   --warn: light-dark(#8a5200, #f2b964);             /* amber dark enough to read as text */
   --shadow: light-dark(#1e2235, #000000);           /* card shadows, mixed down to a few per cent; decorative */
 

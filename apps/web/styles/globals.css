@@ -67,9 +67,22 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-h)
 .shell-side nav a[aria-current="page"] { background: var(--surface-selected); color: var(--text); font-weight: 700; }
 .shell-module { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-4) 0 var(--space-1);
   padding: 0 var(--space-3); color: var(--text); font-weight: 700; }
+.shell-fold, .shell-narrow { display: flex; align-items: center; gap: var(--space-3); inline-size: 100%; min-block-size: var(--tap); padding: 0 var(--space-3);
+  border: 0; border-radius: var(--radius-md); background: none; color: var(--text); font: inherit; font-weight: 700; text-align: start; cursor: pointer; }
+.shell-fold:hover, .shell-narrow:hover { background: var(--surface-selected); }
+.shell-fold-mark { margin-inline-start: auto; color: var(--text-muted); }
 /* A module's pages line up under its name, past the icon's width. */
-.shell-menu-list li + li a { padding-inline-start: calc(20px + 2 * var(--space-3)); }
+.shell-pages { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.shell-pages a { padding-inline-start: calc(20px + 2 * var(--space-3)); }
+.shell-narrow { margin-block-start: auto; color: var(--text-muted); font-weight: 500; }
+/* Icons only (RAD-207): a narrow rail, names kept for screen readers. */
+.shell[data-narrow="true"] { --sidebar-w: 4.75rem; }
+.shell[data-narrow="true"] .shell-brand { display: none; }
+.shell[data-narrow="true"] .shell-side nav a, .shell[data-narrow="true"] .shell-narrow { justify-content: center; padding: 0; }
 .shell-icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* A page's title, with its main action at the top right (RAD-207). */
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.page-head h1 { margin: 0; }
 .shell-header {
   grid-area: top;
   position: sticky;

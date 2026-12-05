@@ -64,7 +64,7 @@ const contrast = (a: string, b: string): number => {
 
 const BACKGROUNDS = ['surface', 'surface-raised'];
 const PAIRS: [fg: string, bg: string, min: number][] = [
-  ...['text', 'text-muted', 'accent', 'danger', 'ok', 'warn'].flatMap((fg) =>
+  ...['text', 'text-muted', 'accent', 'danger', 'ok', 'warn', 'info'].flatMap((fg) =>
     BACKGROUNDS.map((bg): [string, string, number] => [fg, bg, 4.5])),
   ['text', 'surface-selected', 4.5],
   ['text-muted', 'surface-selected', 4.5],
