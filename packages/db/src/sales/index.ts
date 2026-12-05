@@ -16,7 +16,7 @@ export * from './tables-bookings.ts';
 export * from './tables-quick-bills.ts';
 export * from './tables-amendments.ts';
 export * from './tables-channel.ts';
-export { after, searchWords } from '../lists.ts';
+export { after, onDates, searchWords } from '../lists.ts';
 
 /** sales's module transaction: `salesTx(ctx)` reads, and writes only, sales's own tables (ADR-002 §4). */
 export const salesTx = moduleTx({ ...tables, ...creditTables, ...priceTables, ...bookingTables, ...quickBillTables, ...amendmentTables, ...channelTables });

@@ -7,6 +7,7 @@ import type { In, Out, SalesQuoteStatus } from '@radcore/lib-common';
 import { type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, rowOf, today } from '@radcore/lib-platform';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { priced } from './orders.ts';
+import { listFilterOf } from './list-filter.ts';
 import { datedPage, partyName } from './party-names.ts';
 import type {
   acceptQuote, closeQuote, createQuote, deleteQuote, getQuote, listQuotes, sendQuote, updateQuote,
@@ -38,6 +39,7 @@ export async function listQuotesPage(ctx: Ctx, input: In<typeof listQuotes>): Pr
     input.filter.status === undefined ? undefined : eq(salesQuotes.status, input.filter.status),
     input.filter.partyId === undefined ? undefined : eq(salesQuotes.partyId, input.filter.partyId),
     listScope(ctx, 'sales:read', salesQuotes.createdBy),
+    await listFilterOf(ctx, { number: salesQuotes.number, partyId: salesQuotes.partyId, date: salesQuotes.businessDate }, input.filter),
     after([salesQuotes.businessDate, salesQuotes.createdAt, salesQuotes.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(salesQuotes.businessDate), desc(salesQuotes.createdAt), desc(salesQuotes.id)).limit(input.limit + 1);
   const { items, next } = await datedPage(ctx, rows, input.limit);
