@@ -15,6 +15,7 @@ import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime'
 import pg from 'pg';
 import { expect, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
+import { addShopifyPlace, SHOPIFY_LOCATION } from './outside.ts';
 import { SHOPIFY_SECRET } from './shopify-secret.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
@@ -27,7 +28,6 @@ const ORIGIN = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
 const SEED_URL = process.env['E2E_SEED_DATABASE_URL'] ?? 'postgres://radcore@127.0.0.1:5432/radcore_e2e';
 const LOG = join(tmpdir(), `radcore-fake-outside-${process.env['E2E_API_PORT'] ?? '3101'}.log`);
 const PHONE = `+919${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`;
-const LOCATION = '5566778811';
 const VARIANT = String(randomBytes(6).readUIntBE(0, 6)); // short enough that the pushed JSON keeps every digit
 const today = indiaDate(new Date());
 const enc = (o: unknown) => encodeURIComponent(JSON.stringify(o));
@@ -70,7 +70,7 @@ const pushed = (): number[] => (existsSync(LOG) ? readFileSync(LOG, 'utf8').spli
   .map((l) => JSON.parse(l) as { url: string; body: string | null })
   .filter((c) => c.url.endsWith('/inventory_levels/set.json') && c.body !== null)
   .map((c) => JSON.parse(c.body!) as { location_id: number; inventory_item_id: number; available: number })
-  .filter((b) => String(b.inventory_item_id) === VARIANT && String(b.location_id) === LOCATION).map((b) => b.available);
+  .filter((b) => String(b.inventory_item_id) === VARIANT && String(b.location_id) === SHOPIFY_LOCATION).map((b) => b.available);
 
 test.beforeAll(async ({ browser, baseURL }) => {
   adminContext = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
@@ -123,12 +123,8 @@ test.beforeAll(async ({ browser, baseURL }) => {
 test.afterAll(async () => { await adminContext?.close(); });
 
 test('an online order is held, released, delivered, invoiced and paid online; its stock comes off and the new number goes to the store', async () => {
-  // The store's push settings. The places are shared with other journeys: this place is added to theirs, not put in their stead.
-  const { settings } = await get<{ settings: { key: string; value: unknown }[] }>('/settings', {});
-  const others = String(settings.find((s) => s.key === 'stock.shopify_places')?.value ?? '').split(',').filter((p) => p !== '');
-  for (const [key, value] of [['sales.shopify_shop_domain', 'e2e-shop.myshopify.com'], ['stock.shopify_location_id', LOCATION], ['stock.shopify_places', [...others, place].join(',')]] as const) {
-    await send('put', `/settings/${key}`, { key, value, reason: 'E2E: the online order journey' });
-  }
+  // The store's push settings: shared with the other Shopify journeys, this place is added to theirs.
+  await addShopifyPlace(place);
 
   // 1. A signed order for a variant nobody has mapped arrives by itself, and is held (never guessed).
   const order = JSON.parse(readFileSync(new URL('../packages/lib-integrations/fixtures/shopify/orders-create.paid.json', import.meta.url), 'utf8')) as Order;
