@@ -1,0 +1,5 @@
+/* Printing the counter poster (RAD-181): only the poster itself, with no menu, header or page text. */
+@media print {
+  .shell-side, .shell-header, .skip-link, .poster-chrome { display: none; }
+  .shell { display: block; }
+}
