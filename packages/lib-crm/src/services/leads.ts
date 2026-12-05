@@ -115,6 +115,18 @@ export async function captureEnquiry(ctx: Ctx, c: Capture): Promise<{ id?: strin
   return opens ? { id, repeat } : { repeat };
 }
 
+/** A WhatsApp message put on the timeline of the number's lead, if it has one, and nothing else: the lead isn't made due,
+ * moved or told (a STOP or START is no enquiry), but staff can read what the customer wrote. */
+export async function noteOnLead(ctx: Ctx, phone: string, message: string | undefined, at: Date): Promise<void> {
+  const tx = crmTx(ctx);
+  const [lead] = await tx.select({ id: leads.id, owner: leads.owner }).from(leads).where(eq(leads.phone, phone));
+  if (lead !== undefined) ctx.see('leads:read', { owner: lead.owner ?? '' });
+  const source = await sourceOf(ctx, { phone, source: 'whatsapp' });
+  if (lead === undefined || source.ignored) return;
+  await tx.insert(leadEnquiries).values({ leadId: lead.id, source: source.channel, sourceId: source.id, campaignId: null,
+    message: message === undefined ? null : [...message].slice(0, MESSAGE_MAX).join(''), receivedAt: at });
+}
+
 type Stage = (typeof LEAD_STAGES)[number];
 
 /** GET /leads/:id (leads:read): one the principal may see, else not_found, as if there were none. Opening an unowned

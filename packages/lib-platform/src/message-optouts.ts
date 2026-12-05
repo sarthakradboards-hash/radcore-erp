@@ -1,17 +1,15 @@
-// WhatsApp opt-outs (RAD-198, ADR-013 §1; RC-068): who asked to stop, by number. The inbound job records them from the
+// WhatsApp opt-outs (RAD-198, ADR-013 §1, §3; RC-068): who asked to stop, by number. The inbound job records them from the
 // customer's own message and nobody else can; every send, by click or by itself, asks first.
 import { messageOptouts, platformTx } from '@radcore/db/platform';
-import { eq } from 'drizzle-orm';
+import { eq, lt } from 'drizzle-orm';
 import type { Ctx } from './ctx.ts';
 import { AppError } from './errors.ts';
 
-/** STOP records the moment, START clears it; the row stays. A number that never wrote gets a row only from a STOP. */
-export async function recordOptOut(ctx: Ctx, phone: string, out: boolean): Promise<void> {
-  const tx = platformTx(ctx);
-  if (out) {
-    await tx.insert(messageOptouts).values({ phone, optedOutAt: new Date() })
-      .onConflictDoUpdate({ target: messageOptouts.phone, set: { optedOutAt: new Date() } });
-  } else await tx.update(messageOptouts).set({ optedOutAt: null }).where(eq(messageOptouts.phone, phone));
+/** A STOP or START applied by its own message's time (events apply in the provider's order, not arrival order): a word
+ * older than the one on the row is ignored. The row stays; START clears `opted_out_at`. */
+export async function recordOptOut(ctx: Ctx, phone: string, out: boolean, at: Date): Promise<void> {
+  await platformTx(ctx).insert(messageOptouts).values({ phone, wordAt: at, optedOutAt: out ? at : null })
+    .onConflictDoUpdate({ target: messageOptouts.phone, set: { wordAt: at, optedOutAt: out ? at : null }, setWhere: lt(messageOptouts.wordAt, at) });
 }
 
 /** When this number opted out of WhatsApp, if it is out now. */

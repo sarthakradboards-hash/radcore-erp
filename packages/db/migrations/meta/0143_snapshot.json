@@ -1,5 +1,5 @@
 {
-  "id": "9fd633be-1ed2-4c54-b444-e6a573d4e976",
+  "id": "da6f7ec8-9769-4878-b741-6d98705f3ca5",
   "prevId": "9665638d-4ba7-4f00-8e5f-a992bb6c3830",
   "version": "7",
   "dialect": "postgresql",
@@ -6105,10 +6105,23 @@
           "notNull": true,
           "default": "nullif(current_setting('app.principal', true), '')"
         },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
         "phone": {
           "name": "phone",
           "type": "text",
-          "primaryKey": true,
+          "primaryKey": false,
+          "notNull": true
+        },
+        "word_at": {
+          "name": "word_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
           "notNull": true
         },
         "opted_out_at": {
@@ -6118,7 +6131,23 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "ux_message_optouts_phone": {
+          "name": "ux_message_optouts_phone",
+          "columns": [
+            {
+              "expression": "phone",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},

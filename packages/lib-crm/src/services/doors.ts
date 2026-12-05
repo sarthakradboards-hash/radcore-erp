@@ -16,7 +16,7 @@ import {
   AppError, defineRoute, recordOptOut, takeDelivery, webhookDelivery, type Ctx, type JobContract, type Outbound, type WebhookDelivery,
 } from '@radcore/lib-platform';
 import { submitEnquiry } from '../contract-doors.ts';
-import { captureEnquiry } from './leads.ts';
+import { captureEnquiry, noteOnLead } from './leads.ts';
 
 /** Each door's work runs as its own system principal, with the lead keys capture needs and nothing else. */
 const doorJob = (name: string, principal: string): JobContract<{ id: string }> => ({
@@ -74,7 +74,9 @@ export async function whatsappMessage(ctx: Ctx, delivery: WebhookDelivery): Prom
     const word = optKeyword(m.text);
     const phone = normalisePhone(m.phone);
     if (word !== undefined && phone !== undefined) {
-      await recordOptOut(ctx, phone, word === 'stop');
+      await recordOptOut(ctx, phone, word === 'stop', m.at);
+      // A known lead's timeline still shows the words, so a lone "cancel" isn't lost to staff.
+      await noteOnLead(ctx, phone, m.text, m.at);
       continue;
     }
     await captureEnquiry(ctx, { phone: m.phone, name: m.name, source: 'whatsapp', message: m.text, receivedAt: m.at });

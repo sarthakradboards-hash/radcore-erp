@@ -71,7 +71,7 @@ export default function LeadPage() {
           <button type="button" className="kit-button kit-button-primary" onClick={open('followUp')}>{t('crm.action.followUp')}</button>
           <button type="button" className="kit-button" onClick={open('move')}>{t('crm.action.stage')}</button>
           <button type="button" className="kit-button" onClick={open('plan')}>{t('crm.action.plan')}</button>
-          <button type="button" className="kit-button" onClick={open('reply')}>{t('crm.action.reply')}</button>
+          {lead.optedOutAt === null ? <button type="button" className="kit-button" onClick={open('reply')}>{t('crm.action.reply')}</button> : null}
           <button type="button" className="kit-button" onClick={open('edit')}>{t('crm.action.edit')}</button>
           <button type="button" className="kit-button" onClick={open('assign')}>{t('crm.action.assign')}</button>
         </div>

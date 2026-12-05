@@ -157,10 +157,10 @@ describe.skipIf(!url || !superUrl)('lead doors', { timeout: 30_000 }, () => {
   });
 
   it('records STOP and START by number: no lead from a stranger, a known lead unmoved, sends refused until START (RC-068)', async () => {
-    const message = (from: string, body: string) => JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{
-      field: 'messages', value: { messaging_product: 'whatsapp', messages: [{ from, id: `wamid.${randomUUID()}`, timestamp: '1767436800', type: 'text',
+    const message = (from: string, body: string, at = '1767436800') => JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{
+      field: 'messages', value: { messaging_product: 'whatsapp', messages: [{ from, id: `wamid.${randomUUID()}`, timestamp: at, type: 'text',
         text: { body } }] } }] }] });
-    const say = async (from: string, body: string) => as(DOOR, async (ctx) => whatsappMessage(ctx, await stored('POST /hooks/whatsapp', message(`91${from}`, body))));
+    const say = async (from: string, body: string, at?: string) => as(DOOR, async (ctx) => whatsappMessage(ctx, await stored('POST /hooks/whatsapp', message(`91${from}`, body, at))));
     const stranger = mobile();
     await say(stranger, ' Stop. ');
     expect(await leadOf(`+91${stranger}`)).toEqual([]);
@@ -176,9 +176,17 @@ describe.skipIf(!url || !superUrl)('lead doors', { timeout: 30_000 }, () => {
     expect(seen).not.toBeNull();
     const reply = () => as(DOOR, (ctx) => quickReplyText(ctx, { id: lead?.id ?? '', replyId: randomUUID() })).then(() => 'sent', (e: { code?: string }) => e.code);
     expect(await reply()).toBe('opted_out');
-    await say(known, 'START');
+    // The words stay on its timeline for staff, and neither moves the lead.
+    expect((await leadOf(`+91${known}`)).map((e) => e.message)).toEqual(['Hello, is the scooter in stock?', 'बंद']);
+    await say(known, 'START', '1767436900');
     expect((await as(DOOR, (ctx) => leadById(ctx, { id: lead?.id ?? '' }))).optedOutAt).toBeNull();
     expect(await reply()).toBe('unknown_reply');
+    // Applied by the message's own time, not arrival: a STOP from before the START, arriving later, changes nothing; a
+    // STOP from after it does.
+    await say(known, 'Stop', '1767436850');
+    expect((await as(DOOR, (ctx) => leadById(ctx, { id: lead?.id ?? '' }))).optedOutAt).toBeNull();
+    await say(known, 'Stop', '1767437000');
+    expect((await as(DOOR, (ctx) => leadById(ctx, { id: lead?.id ?? '' }))).optedOutAt).toBe('2026-01-03T10:43:20.000Z');
   });
 
   it('keeps a Meta lead waiting, once, until there’s a fetch; with one, captures it', async () => {
