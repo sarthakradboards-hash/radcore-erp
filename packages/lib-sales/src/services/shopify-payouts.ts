@@ -23,13 +23,15 @@ export const SHOPIFY_BANK_ACCOUNT = defineSetting('sales.shopify_bank_account', 
 });
 
 export const shopifyPayoutJob: JobContract<{ id: string }> = { name: 'sales.shopify-payout', principal: { kind: 'system', name: 'shopify-payouts',
-  permissions: ['sales:write'] }, input: webhookDelivery };
+  permissions: ['bank:reconcile'] }, input: webhookDelivery };
 
 export type Payout = { channel: 'shopify' | 'card'; externalId: string; date: string; currency: string; net: string; fee: string };
 
 /** One payout booked into the bank once by its id, or kept held with its reasons and nothing booked: 'present' when it was already
  * taken. The period is locked first by the caller (ADR-006 §1). */
 export async function bookPayout(ctx: Ctx, p: Payout): Promise<'booked' | 'held' | 'present'> {
+  // A payout is booked into the bank: only a principal holding bank:reconcile may, never the order webhooks' sales keys.
+  if (!ctx.can('bank:reconcile')) throw new AppError('forbidden', 'Booking a payout into the bank needs bank:reconcile');
   const tx = salesTx(ctx);
   const fee = roundMoney(p.fee);
   const net = roundMoney(p.net);

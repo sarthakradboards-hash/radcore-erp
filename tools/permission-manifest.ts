@@ -663,7 +663,7 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
   'sales.shopify-cancel': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
   'sales.shopify-payment': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
   'sales.shopify-update': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
-  'sales.shopify-payout': 'system shopify-payouts [sales:write]',
+  'sales.shopify-payout': 'system shopify-payouts [bank:reconcile]',
   'sales.settlement-import': 'user bank:reconcile',
   'sales.shopify-refund': 'system shopify-refunds [sales:read, sales:write, parties:read, parties:write, items:read, credit_notes:write]',
   'stock.shopify-push': 'system shopify-push []',

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { openFinancialYear } from '@radcore/lib-accounts';
 import { Settings, type Ctx, type Principal, type WebhookDelivery } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { closeHeldPayoutNow, listHeldPayoutsNow, listOnlineOrdersNow, takeShopifyPayout } from '@radcore/lib-sales';
+import { closeHeldPayoutNow, listHeldPayoutsNow, listOnlineOrdersNow, shopifyPayoutJob, takeShopifyPayout } from '@radcore/lib-sales';
 import { closeHeldPayout, listHeldPayouts, listOnlineOrders } from '@radcore/lib-sales/contract';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
-const PAYOUTER: Principal = { kind: 'system', name: 'shopify-payouts', permissions: ['sales:write'] };
+const PAYOUTER: Principal = { kind: 'system', name: 'shopify-payouts', permissions: ['bank:reconcile'] };
 const STAFF: Principal = { kind: 'user', userId: randomUUID(), role: 'accounts', permissions: ['company:write', 'sales:read'] };
 const fixture = () => JSON.parse(readFileSync(new URL('../packages/lib-integrations/fixtures/shopify/payouts-paid.partial.json', import.meta.url), 'utf8')) as Record<string, unknown>;
 const DAY = '2026-11-20';
@@ -75,6 +75,14 @@ describe.skipIf(!url || !superUrl)('Shopify payouts', { timeout: 60_000 }, () =>
     const lines = await sql<{ key: string; debit: string; credit: string }>(`select a.system_key as key, l.debit, l.credit from radcore.journal_lines l
       join radcore.accounts a on a.id = l.account_id where l.entry_id = $1 order by a.system_key`, [r?.entry_id]);
     expect(lines.map((l) => [l.key, l.debit, l.credit])).toEqual([['bank', '2300.00', '0.00'], ['shopify_fees', '60.00', '0.00'], ['shopify_settlements', '0.00', '2360.00']]);
+  });
+
+  it('books only under its own principal (bank:reconcile): the order webhook keys cannot', async () => {
+    const SHOP: Principal = { kind: 'system', name: 'shopify-orders', permissions: ['sales:read', 'sales:write', 'parties:read', 'parties:write', 'items:read'] };
+    const p = payout();
+    await expect(as(SHOP, async (ctx) => takeShopifyPayout(ctx, await stored(JSON.stringify(p))))).rejects.toMatchObject({ code: 'forbidden' });
+    expect(await rows(p['id'])).toHaveLength(0);
+    expect(shopifyPayoutJob.principal).toMatchObject({ kind: 'system', permissions: ['bank:reconcile'] });
   });
 
   it('holds a payout that is not in rupees, one that is still in flight books nothing, and nothing is booked for either', async () => {
