@@ -24,6 +24,8 @@ test.beforeAll(async ({ baseURL }) => {
   const { id: typeId } = await send<{ id: string }>('post', '/service/product-types', { name: `E2E wheel ${R}` });
   await send('put', `/service/models/${itemId}`, { productTypeId: typeId, warrantyMonths: 12 });
 });
+// Saving before the photo and signatures are checked is refused (not_ready): the journey saves again.
+test.use({ expectedStatuses: [422] });
 test.afterAll(async () => { await api?.dispose(); });
 test.beforeEach(async ({ page }) => { await page.context().addCookies((await api.storageState()).cookies); });
 
@@ -48,7 +50,9 @@ test('the desk takes a device in and finds it in the queue', async ({ page }) =>
   await expect(page.getByText('1 of 3 added')).toBeVisible();
   for (const who of ['Customer’s signature', 'Receiver’s signature']) {
     const group = page.getByRole('group', { name: who });
-    const box = (await group.getByRole('img', { name: who }).boundingBox())!;
+    const pad = group.getByRole('img', { name: who });
+    await pad.scrollIntoViewIfNeeded();
+    const box = (await pad.boundingBox())!;
     await page.mouse.move(box.x + 20, box.y + 40);
     await page.mouse.down();
     await page.mouse.move(box.x + 160, box.y + 120, { steps: 6 });
@@ -59,9 +63,9 @@ test('the desk takes a device in and finds it in the queue', async ({ page }) =>
   // The photo and signatures are checked in the background: saving waits for them.
   await expect(async () => {
     await page.getByRole('button', { name: 'Save and number the job' }).click();
-    await expect(page.getByText(/Taken in as S\d{3,}/)).toBeVisible({ timeout: 4000 });
+    await expect(page.locator('#main').getByText(/Taken in as S\d{3,}/)).toBeVisible({ timeout: 4000 });
   }).toPass({ timeout: 60_000 });
-  const number = /S\d{3,}/.exec(await page.getByText(/Taken in as S\d{3,}/).innerText())?.[0] ?? '';
+  const number = /S\d{3,}/.exec(await page.locator('#main').getByText(/Taken in as S\d{3,}/).innerText())?.[0] ?? '';
   await expect(page.getByRole('button', { name: 'Print the receipt' })).toBeVisible();
 
   await page.goto('/workshop/jobs');
