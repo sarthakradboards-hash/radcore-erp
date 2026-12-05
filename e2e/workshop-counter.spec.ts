@@ -20,7 +20,7 @@ async function send<T>(method: 'post' | 'put', url: string, data: unknown): Prom
 /** A form as a customer's phone sends it: no sign-in, a captcha token (the e2e API's Turnstile always passes). */
 async function customerSends(baseURL: string, name: string, issue: string): Promise<string> {
   const door = await request.newContext({ baseURL });
-  const r = await door.post('/api/public/counter-forms', { headers: { 'idempotency-key': randomUUID() }, data: { name, phone: phone(), email: null, city: 'Pune',
+  const r = await door.post('/api/public/counter-forms', { headers: { 'idempotency-key': randomUUID(), origin: baseURL }, data: { name, phone: phone(), email: null, city: 'Pune',
     pincode: '411001', itemId, modelText: null, productTypeId: null, serialNo: null, colour: 'Black', issue, captcha: 'e2e-token' } });
   expect(r.status(), await r.text()).toBe(200);
   await door.dispose();
