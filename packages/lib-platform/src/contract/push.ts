@@ -16,9 +16,9 @@ const subscription = z.object({
 });
 
 /** POST /me/push-subscriptions: this device gets the person's alerts. One for a push service we don't send to is
- * refused (`unsupported_push_service`); one a device already had under another person moves to this one. */
+ * refused (`unsupported_push_service`), as is a key off the curve (`invalid_push_key`); one a device already had under another person moves to this one. */
 export const savePushSubscription = sessionContract('POST', '/me/push-subscriptions', 'session:read', {
-  input: subscription, output: z.object({}), errors: ['unsupported_push_service'],
+  input: subscription, output: z.object({}), errors: ['unsupported_push_service', 'invalid_push_key'],
 });
 
 /** POST /me/push-subscriptions/remove: this device stops getting the person's alerts. Their own only. */

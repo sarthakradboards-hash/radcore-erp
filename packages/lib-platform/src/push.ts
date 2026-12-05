@@ -66,3 +66,15 @@ export function vapidHeader(privateKey: string, audience: string, subject: strin
   const signature = sign('sha256', Buffer.from(unsigned), { key, dsaEncoding: 'ieee-p1363' });
   return `vapid t=${unsigned}.${b64u(signature)}, k=${b64u(point)}`;
 }
+
+/** Whether a subscription's `p256dh` is a point on P-256 (the shape alone is not enough: ECDH refuses a point off the curve). */
+export function isPushKey(p256dh: string): boolean {
+  try {
+    const ecdh = createECDH('prime256v1');
+    ecdh.generateKeys();
+    ecdh.computeSecret(Buffer.from(p256dh, 'base64url'));
+    return true;
+  } catch {
+    return false;
+  }
+}
