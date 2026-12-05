@@ -15,7 +15,7 @@ import { stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
-test.use({ storageState: stateFor('admin') });
+test.use({ storageState: stateFor('admin'), expectedStatuses: [422] }); // the early release is refused
 
 const R = randomUUID().slice(0, 6).toUpperCase();
 const SECRET = randomBytes(24).toString('hex');
@@ -132,6 +132,11 @@ test('a signed order for an unmapped variant is held, then mapped on the item sc
   await page.goto('/sales/online-orders');
   await expect(page.getByRole('heading', { level: 1, name: 'Online orders' })).toBeVisible();
   await expect(row(page, order.name)).toContainText('Not mapped to an item yet');
+  // Released too early, it is refused, and the dialog says why.
+  await row(page, order.name).getByRole('button', { name: 'Release' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Release', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('It can’t be released yet');
+  await page.getByRole('dialog').getByRole('button', { name: 'Keep it' }).click();
   await expectAccessible(page);
   // Mapped by a person: the SKU match is proposed, never taken (RC-141).
   await page.goto('/stock/online-items');
@@ -142,6 +147,7 @@ test('a signed order for an unmapped variant is held, then mapped on the item sc
   await expectAccessible(page);
   await page.goto('/sales/online-orders');
   await row(page, order.name).getByRole('button', { name: 'Release' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Release', exact: true }).click();
   await expect(row(page, order.name)).toBeHidden();
   await inStatus(order.name, 'taken');
   expect((await listed('taken')).find((i) => i.label === order.name)?.orderId).not.toBeNull();
@@ -177,6 +183,7 @@ test('a test order is held, and a person releases it', async ({ page }) => {
   await page.goto('/sales/online-orders');
   await expect(row(page, order.name)).toContainText('test order');
   await row(page, order.name).getByRole('button', { name: 'Release' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Release', exact: true }).click();
   await expect(row(page, order.name)).toBeHidden();
   await inStatus(order.name, 'taken');
 });

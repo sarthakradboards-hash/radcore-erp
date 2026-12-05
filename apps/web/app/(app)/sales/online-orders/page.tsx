@@ -13,7 +13,10 @@ import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { ConfirmDialog } from '../../admin/shared.tsx';
 import { SALES_MESSAGES } from '../shared.tsx';
+
+const ONLINE_MESSAGES = { ...SALES_MESSAGES, cannot_release: t('sales.online.err.cannot_release') };
 
 type Row = z.output<typeof listOnlineOrders.output>['items'][number];
 type Status = (typeof ONLINE_ORDER_STATUSES)[number];
@@ -22,6 +25,7 @@ export default function OnlineOrdersPage() {
   const may = useMe().permissions.includes('online_orders:review');
   const [status, setStatus] = useState<Status>('held');
   const [rejecting, setRejecting] = useState<Row | null>(null);
+  const [releasing, setReleasing] = useState<Row | null>(null);
   const q = useApiQuery(listOnlineOrders, { status }, { enabled: may });
   const refresh = { invalidates: [listOnlineOrders] };
   const release = useApiMutation(releaseOnlineOrder, refresh);
@@ -34,9 +38,7 @@ export default function OnlineOrdersPage() {
     { id: 'why', header: t('sales.online.col.why'), cell: (r) => (r.decisionReason ?? r.reasons.map((x) => x.message).join('; ')) },
     { id: 'actions', header: t('sales.online.col.actions'), cell: (r) => (r.status !== 'held' ? null : (
       <>
-        <button type="button" className="kit-button" onClick={() => {
-          release.submit({ id: r.id }).then(() => later(t('sales.online.released'))).catch((e: unknown) => later(e instanceof Error ? e.message : t('sales.online.releaseFailed')));
-        }}>{t('sales.online.release')}</button>
+        <button type="button" className="kit-button" onClick={() => setReleasing(r)}>{t('sales.online.release')}</button>
         <button type="button" className="kit-button" onClick={() => setRejecting(r)}>{t('sales.online.reject')}</button>
       </>
     )) },
@@ -58,9 +60,15 @@ export default function OnlineOrdersPage() {
         items: q.data?.items ?? [], hasNextPage: false, fetchNextPage: () => undefined, isFetchingNextPage: false,
         isPending: q.isPending, error: q.error, refetch: () => void q.refetch(),
       }} />
+      {releasing === null ? null : (
+        <ConfirmDialog open onOpenChange={(open) => { if (!open) setReleasing(null); }} messages={ONLINE_MESSAGES}
+          title={t('sales.online.releaseTitle', { name: releasing.label ?? '' })} body={t('sales.online.releaseBody')}
+          action={t('sales.online.release')} done={t('sales.online.released')}
+          onConfirm={async () => { await release.submit({ id: releasing.id }); }} />
+      )}
       {rejecting === null ? null : (
         <FormDialog onOpenChange={(open) => { if (!open) setRejecting(null); }} title={t('sales.online.rejectTitle', { name: rejecting.label ?? '' })}
-          schema={rejectOnlineOrder.input.omit({ id: true })} defaultValues={{ reason: '' }} messages={SALES_MESSAGES}
+          schema={rejectOnlineOrder.input.omit({ id: true })} defaultValues={{ reason: '' }} messages={ONLINE_MESSAGES}
           cancel={t('sales.cancel')} action={t('sales.online.reject')}
           onSubmit={async (v) => { await reject.submit({ id: rejecting.id, ...v }); setRejecting(null); later(t('sales.online.rejected')); }}>
           <TextAreaField name="reason" label={t('sales.online.reason')} />

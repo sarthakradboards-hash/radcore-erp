@@ -17,11 +17,18 @@ type Row = z.output<typeof listChannelItems.output>['items'][number];
 const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
 
 export default function OnlineItemsPage() {
-  const may = useMe().permissions.includes('integrations:manage');
+  const me = useMe();
+  const may = me.permissions.includes('integrations:manage');
+  const mayPick = me.permissions.includes('items:read');
+  const [problem, setProblem] = useState('');
   const q = useApiQuery(listChannelItems, {}, { enabled: may });
   const map = useApiMutation(mapChannelItem, { invalidates: [listChannelItems] });
   const [choosing, setChoosing] = useState<Row | null>(null);
-  const set = (id: string, itemId: string | null) => map.submit({ id, itemId }).then(() => later(t('stock.online.saved')));
+  // A refusal is shown on the page, worded, never lost.
+  const set = (id: string, itemId: string | null) => map.submit({ id, itemId }).then(() => { setProblem(''); later(t('stock.online.saved')); }, (e: unknown) => {
+    const code = typeof e === 'object' && e !== null && 'code' in e ? String(e.code) : '';
+    setProblem(STOCK_MESSAGES[code] ?? (e instanceof Error ? e.message : t('stock.online.failed')));
+  });
   const columns: Column<Row>[] = [
     { id: 'title', header: t('stock.online.col.variant'), cell: (r) => r.title },
     { id: 'sku', header: t('stock.online.col.sku'), cell: (r) => r.sku ?? '' },
@@ -30,7 +37,7 @@ export default function OnlineItemsPage() {
       <>
         {r.item === null && r.proposal !== null
           ? <button type="button" className="kit-button" onClick={() => void set(r.id, r.proposal?.id ?? null)}>{t('stock.online.take', { name: r.proposal.name })}</button> : null}
-        <button type="button" className="kit-button" onClick={() => setChoosing(r)}>{t('stock.online.choose')}</button>
+        {mayPick ? <button type="button" className="kit-button" onClick={() => setChoosing(r)}>{t('stock.online.choose')}</button> : null}
         {r.item === null ? null : <button type="button" className="kit-button" onClick={() => void set(r.id, null)}>{t('stock.online.unmap')}</button>}
       </>
     ) },
@@ -40,6 +47,7 @@ export default function OnlineItemsPage() {
     <>
       <h1>{t('stock.online.title')}</h1>
       <p>{t('stock.online.intro')}</p>
+      {problem === '' ? null : <p role="alert" className="admin-notice">{problem}</p>}
       <DataTable caption={t('stock.online.title')} columns={columns} rowKey={(r) => r.id} empty={t('stock.online.empty')} list={{
         items: q.data?.items ?? [], hasNextPage: false, fetchNextPage: () => undefined, isFetchingNextPage: false,
         isPending: q.isPending, error: q.error, refetch: () => void q.refetch(),

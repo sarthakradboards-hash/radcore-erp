@@ -128,7 +128,7 @@ const STOCK_PAGES = [
   { href: '/stock/adjustments', label: 'stock.nav.adjustments', perm: 'stock:read' },
   { href: '/stock/transfers', label: 'stock.nav.transfers', perm: 'stock:read' },
   { href: '/stock/job-work', label: 'stock.nav.jobWork', perm: 'stock:read' },
-  { href: '/stock/online-items', label: 'stock.nav.online', perm: 'integrations:manage' },
+  { href: '/stock/online-items', label: 'stock.nav.online', perm: 'integrations:manage', also: 'items:read' },
   { href: '/stock/approvals', label: 'stock.nav.approvals', perm: 'stock:approve' },
 ] as const satisfies readonly NavPage[];
 
