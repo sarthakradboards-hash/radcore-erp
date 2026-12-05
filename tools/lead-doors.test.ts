@@ -7,7 +7,7 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  formEnquiry, googleLead, metaLead, takeFormEnquiry, turnstileBefore, whatsappMessage,
+  formEnquiry, googleLead, leadById, metaLead, quickReplyText, takeFormEnquiry, turnstileBefore, whatsappMessage,
 } from '@radcore/lib-crm';
 import {
   createSecrets, loadConfig, storedSecret, storeSecret, type Ctx, type Outbound, type Principal, type RequestGuards, type WebhookDelivery,
@@ -154,6 +154,39 @@ describe.skipIf(!url || !superUrl)('lead doors', { timeout: 30_000 }, () => {
       [{ owner: null, name: 'Ravi Kumar', email: null, source: 'whatsapp', message: 'Is the blue scooter in stock? <b>Call me</b>' }],
       [{ owner: null, name: 'Meera', email: null, source: 'whatsapp', message: null }],
     ]);
+  });
+
+  it('records STOP and START by number: no lead from a stranger, a known lead unmoved, sends refused until START (RC-068)', async () => {
+    const message = (from: string, body: string, at = '1767436800') => JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{
+      field: 'messages', value: { messaging_product: 'whatsapp', messages: [{ from, id: `wamid.${randomUUID()}`, timestamp: at, type: 'text',
+        text: { body } }] } }] }] });
+    const say = async (from: string, body: string, at?: string) => as(DOOR, async (ctx) => whatsappMessage(ctx, await stored('POST /hooks/whatsapp', message(`91${from}`, body, at))));
+    const stranger = mobile();
+    await say(stranger, ' Stop. ');
+    expect(await leadOf(`+91${stranger}`)).toEqual([]);
+    // A known lead: STOP leaves it as it was, and its quick reply is refused until its own START.
+    const known = mobile();
+    await say(known, 'Hello, is the scooter in stock?');
+    const [lead] = await sql<{ id: string; stage: string; follow_up_on: string | null }>(
+      'select id, stage, follow_up_on::text from radcore.leads where phone = $1', [`+91${known}`]);
+    await say(known, 'बंद');
+    expect(await sql('select stage, follow_up_on::text from radcore.leads where id = $1', [lead?.id])).toEqual([
+      { stage: lead?.stage, follow_up_on: lead?.follow_up_on }]);
+    const seen = (await as(DOOR, (ctx) => leadById(ctx, { id: lead?.id ?? '' }))).optedOutAt;
+    expect(seen).not.toBeNull();
+    const reply = () => as(DOOR, (ctx) => quickReplyText(ctx, { id: lead?.id ?? '', replyId: randomUUID() })).then(() => 'sent', (e: { code?: string }) => e.code);
+    expect(await reply()).toBe('opted_out');
+    // The words stay on its timeline for staff, and neither moves the lead.
+    expect((await leadOf(`+91${known}`)).map((e) => e.message)).toEqual(['Hello, is the scooter in stock?', 'बंद']);
+    await say(known, 'START', '1767436900');
+    expect((await as(DOOR, (ctx) => leadById(ctx, { id: lead?.id ?? '' }))).optedOutAt).toBeNull();
+    expect(await reply()).toBe('unknown_reply');
+    // Applied by the message's own time, not arrival: a STOP from before the START, arriving later, changes nothing; a
+    // STOP from after it does.
+    await say(known, 'Stop', '1767436850');
+    expect((await as(DOOR, (ctx) => leadById(ctx, { id: lead?.id ?? '' }))).optedOutAt).toBeNull();
+    await say(known, 'Stop', '1767437000');
+    expect((await as(DOOR, (ctx) => leadById(ctx, { id: lead?.id ?? '' }))).optedOutAt).toBe('2026-01-03T10:43:20.000Z');
   });
 
   it('keeps a Meta lead waiting, once, until there’s a fetch; with one, captures it', async () => {

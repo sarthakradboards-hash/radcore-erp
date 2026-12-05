@@ -343,3 +343,17 @@ export const pushSubscriptions = radcoreTable('push_subscriptions', {
   check('ck_push_subscriptions_endpoint', sql`${t.endpoint} ~ '^https://[^/]+/' and char_length(${t.endpoint}) <= 2000`),
   check('ck_push_subscriptions_keys', sql`${t.p256dh} ~ '^[A-Za-z0-9_-]{87}$' and ${t.auth} ~ '^[A-Za-z0-9_-]{22}$'`),
 ]);
+
+/** Who asked WhatsApp to stop (RAD-198, ADR-013 §1; RC-068): one row per number in E.164, kept for good. `opted_out_at` is
+ * null once the customer's own START has switched messages back on. Only the inbound job writes it; staff can't. */
+export const messageOptouts = radcoreTable('message_optouts', {
+  id: id(),
+  phone: text().notNull(),
+  // The time of the latest STOP or START message: an older word, arriving late, is ignored. The key is an id, not the
+  // number, so the audit trail never holds the number as a record id.
+  wordAt: timestamp({ withTimezone: true }).notNull(),
+  optedOutAt: timestamp({ withTimezone: true }),
+}, (t) => [
+  uniqueIndex('ux_message_optouts_phone').on(t.phone),
+  check('ck_message_optouts_phone', sql`${t.phone} ~ '^\\+[1-9][0-9]{6,14}$'`),
+]);
