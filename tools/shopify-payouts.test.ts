@@ -5,15 +5,15 @@ import { readFileSync } from 'node:fs';
 import { openFinancialYear } from '@radcore/lib-accounts';
 import { Settings, type Ctx, type Principal, type WebhookDelivery } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { closeOnlinePayoutNow, listOnlineOrdersNow, takeShopifyPayout } from '@radcore/lib-sales';
-import { listOnlineOrders } from '@radcore/lib-sales/contract';
+import { closeHeldPayoutNow, listHeldPayoutsNow, listOnlineOrdersNow, shopifyPayoutJob, takeShopifyPayout } from '@radcore/lib-sales';
+import { closeHeldPayout, listHeldPayouts, listOnlineOrders } from '@radcore/lib-sales/contract';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
-const PAYOUTER: Principal = { kind: 'system', name: 'shopify-payouts', permissions: ['sales:write'] };
+const PAYOUTER: Principal = { kind: 'system', name: 'shopify-payouts', permissions: ['bank:reconcile'] };
 const STAFF: Principal = { kind: 'user', userId: randomUUID(), role: 'accounts', permissions: ['company:write', 'sales:read'] };
 const fixture = () => JSON.parse(readFileSync(new URL('../packages/lib-integrations/fixtures/shopify/payouts-paid.partial.json', import.meta.url), 'utf8')) as Record<string, unknown>;
 const DAY = '2026-11-20';
@@ -77,6 +77,14 @@ describe.skipIf(!url || !superUrl)('Shopify payouts', { timeout: 60_000 }, () =>
     expect(lines.map((l) => [l.key, l.debit, l.credit])).toEqual([['bank', '2300.00', '0.00'], ['shopify_fees', '60.00', '0.00'], ['shopify_settlements', '0.00', '2360.00']]);
   });
 
+  it('books only under its own principal (bank:reconcile): the order webhook keys cannot', async () => {
+    const SHOP: Principal = { kind: 'system', name: 'shopify-orders', permissions: ['sales:read', 'sales:write', 'parties:read', 'parties:write', 'items:read'] };
+    const p = payout();
+    await expect(as(SHOP, async (ctx) => takeShopifyPayout(ctx, await stored(JSON.stringify(p))))).rejects.toMatchObject({ code: 'forbidden' });
+    expect(await rows(p['id'])).toHaveLength(0);
+    expect(shopifyPayoutJob.principal).toMatchObject({ kind: 'system', permissions: ['bank:reconcile'] });
+  });
+
   it('holds a payout that is not in rupees, one that is still in flight books nothing, and nothing is booked for either', async () => {
     const usd = payout((p) => { p['currency'] = 'USD'; });
     await take(usd);
@@ -89,16 +97,20 @@ describe.skipIf(!url || !superUrl)('Shopify payouts', { timeout: 60_000 }, () =>
     expect((await rows(old['id']))[0]).toMatchObject({ status: 'held', entry_id: null });
   });
 
-  it('shows a held payout on the held list as an entry of its own, never dropped, until a person closes it', async () => {
+  it('lists a held payout for accounts (bank:reconcile), never on the online orders list, until a person closes it', async () => {
     const usd = payout((p) => { p['currency'] = 'USD'; });
     await take(usd);
-    const listed = async () => (await as(STAFF, (ctx) => listOnlineOrdersNow(ctx, {}))).items.filter((i) => i.label === `Payout ${String(usd['id'])}`);
+    const listed = async () => (await as(STAFF, (ctx) => listHeldPayoutsNow(ctx))).items.filter((i) => i.reference === String(usd['id']));
     const [entry] = await listed();
-    expect(entry).toMatchObject({ status: 'held', refundId: null, reasons: [{ code: 'payout_held' }] });
-    await as(STAFF, (ctx) => closeOnlinePayoutNow(ctx, { id: entry?.payoutId ?? '', reason: 'Booked by hand' }));
+    expect(entry).toMatchObject({ channel: 'shopify', reasons: [{ code: 'currency' }] });
+    // Who may see it and close it is the contract's: accounts' key, not the online orders reviewer's.
+    expect([listHeldPayouts.perm, closeHeldPayout.perm]).toEqual(['bank:reconcile', 'bank:reconcile']);
+    expect(listOnlineOrders.perm).toBe('online_orders:review');
+    expect((await as(STAFF, (ctx) => listOnlineOrdersNow(ctx, {}))).items.filter((i) => i.label?.includes(String(usd['id'])))).toHaveLength(0);
+    await as(STAFF, (ctx) => closeHeldPayoutNow(ctx, { id: entry?.id ?? '', reason: 'Booked by hand' }));
     expect((await rows(usd['id']))[0]).toMatchObject({ status: 'closed', entry_id: null });
     expect(await listed()).toHaveLength(0);
-    await expect(as(STAFF, (ctx) => closeOnlinePayoutNow(ctx, { id: entry?.payoutId ?? '', reason: 'Again' }))).rejects.toMatchObject({ code: 'wrong_status' });
+    await expect(as(STAFF, (ctx) => closeHeldPayoutNow(ctx, { id: entry?.id ?? '', reason: 'Again' }))).rejects.toMatchObject({ code: 'wrong_status' });
   });
 
   it('holds a payout with a negative amount or fee, with its reason, instead of failing the job', async () => {
@@ -106,8 +118,8 @@ describe.skipIf(!url || !superUrl)('Shopify payouts', { timeout: 60_000 }, () =>
     await take(owed);
     expect((await rows(owed['id']))[0]).toMatchObject({ status: 'held', entry_id: null, hold_reasons: [{ code: 'nothing_arrived' }] });
     // The held list answers with it: the route checks its output against the contract, which must take a negative amount.
-    const listed = listOnlineOrders.output.parse({ items: (await as(STAFF, (ctx) => listOnlineOrdersNow(ctx, {}))).items });
-    expect(listed.items.find((i) => i.label === `Payout ${String(owed['id'])}`)?.shopTotal).toBe('-150.00');
+    const listed = listHeldPayouts.output.parse(await as(STAFF, (ctx) => listHeldPayoutsNow(ctx)));
+    expect(listed.items.find((i) => i.reference === String(owed['id']))?.net).toBe('-150.00');
     const refunded = payout((p) => { (p['summary'] as Record<string, string>)['adjustments_fee_amount'] = '-500.00'; });
     await take(refunded);
     expect((await rows(refunded['id']))[0]).toMatchObject({ status: 'held', entry_id: null, hold_reasons: [{ code: 'negative_fee' }] });
