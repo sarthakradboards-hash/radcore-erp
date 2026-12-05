@@ -45,8 +45,11 @@ it('answers null for a bad token and forgets the earlier one, not opening the pr
   expect(linkTokenFor(here('').here, s)).toBeNull();
 });
 
-it('works when storage refuses', () => {
-  const boom = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); }, removeItem: () => { throw new Error('no'); } };
-  expect(linkTokenFor(here(`#token=${TOKEN}`).here, boom)).toBe(TOKEN);
+it('keeps the token in hand when storage refuses it, and has no memory for the reload', () => {
+  // A real store that throws on every call, not a stub that hides it: the fragment's token is still returned.
+  const boom = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('quota'); }, removeItem: () => { throw new Error('denied'); } };
+  const { here: h, replaceState } = here(`#token=${TOKEN}`);
+  expect(linkTokenFor(h, boom)).toBe(TOKEN);
+  expect(replaceState).toHaveBeenCalledOnce();
   expect(linkTokenFor(here('').here, boom)).toBeNull();
 });
