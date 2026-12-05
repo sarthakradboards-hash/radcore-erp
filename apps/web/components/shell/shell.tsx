@@ -63,7 +63,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <span className="shell-brand-name">{t('shell.brand')}</span>
         </Link>
         <nav aria-label={t('shell.menu')}>
-          <ul className="shell-menu-list">
+          <ul className="shell-menu-list" aria-label={mod === undefined ? undefined : t('shell.modulePages', { module: t(mod.label) })}>
             {links.map((link, i) => (
               <li key={link.href}>
                 {i === 1 ? <p className="shell-module"><NavIcon label={mod!.label} />{t(mod!.label)}</p> : null}
