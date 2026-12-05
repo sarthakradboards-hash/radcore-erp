@@ -285,6 +285,10 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect(await run((ctx) => purchasingCounts(ctx), mine)).toEqual({ ordersPlaced: 0, billsDraft: 0 });
     await run((ctx) => placeOrder(ctx, { id: theirs }), mine);
     expect(await run((ctx) => purchasingCounts(ctx), mine)).toEqual({ ordersPlaced: 1, billsDraft: 0 });
+    // A second placer's PO, so the unscoped reader's count has two placed rows of this test's own, however the files are ordered (RAD-49).
+    const other = await placer('500000');
+    const { id: third } = await draft(at, other);
+    await run((ctx) => placeOrder(ctx, { id: third }), other);
     // It is the list it opens (?status=placed), for each reader; and a person without the key is refused as the list does.
     const placed = async (as: Principal) => (await run((ctx) => listOrdersPage(ctx, { filter: { status: 'placed' }, limit: 100 }), as)).items.length;
     expect([await placed(mine), (await run((ctx) => purchasingCounts(ctx))).ordersPlaced >= 2]).toEqual([1, true]);
