@@ -71,8 +71,9 @@ export const channelPayouts = radcoreTable('channel_payouts', {
   channel: text().notNull(),
   externalId: boundedText({ max: 40 }).notNull(),
   paidOn: date({ mode: 'string' }).notNull(),
-  net: money().notNull(),
-  fee: money().notNull(),
+  // Signed: a payout with a negative amount is kept held with its reason, never refused at the insert.
+  net: money({ signed: true }).notNull(),
+  fee: money({ signed: true }).notNull(),
   status: text().notNull(),
   entryId: uuid().unique(),
   holdReasons: json().notNull().default([]),

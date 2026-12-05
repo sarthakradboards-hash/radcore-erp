@@ -1,5 +1,5 @@
 {
-  "id": "eb2f1768-e900-4a16-9e62-79f599d0b330",
+  "id": "c74dfe4f-a224-47f5-b65a-0312f5b9322a",
   "prevId": "0687f74d-a326-485e-b5bb-24ef6864cf4a",
   "version": "7",
   "dialect": "postgresql",
@@ -17867,11 +17867,11 @@
         },
         "ck_channel_payouts_net": {
           "name": "ck_channel_payouts_net",
-          "value": "\"radcore\".\"channel_payouts\".\"net\" >= 0 and \"radcore\".\"channel_payouts\".\"net\" <> 'NaN'"
+          "value": "\"radcore\".\"channel_payouts\".\"net\" <> 'NaN'"
         },
         "ck_channel_payouts_fee": {
           "name": "ck_channel_payouts_fee",
-          "value": "\"radcore\".\"channel_payouts\".\"fee\" >= 0 and \"radcore\".\"channel_payouts\".\"fee\" <> 'NaN'"
+          "value": "\"radcore\".\"channel_payouts\".\"fee\" <> 'NaN'"
         },
         "ck_channel_payouts_decision_reason": {
           "name": "ck_channel_payouts_decision_reason",

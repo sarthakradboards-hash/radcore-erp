@@ -99,4 +99,13 @@ describe.skipIf(!url || !superUrl)('Shopify payouts', { timeout: 60_000 }, () =>
     expect(await listed()).toHaveLength(0);
     await expect(as(STAFF, (ctx) => closeOnlinePayoutNow(ctx, { id: entry?.payoutId ?? '', reason: 'Again' }))).rejects.toMatchObject({ code: 'wrong_status' });
   });
+
+  it('holds a payout with a negative amount or fee, with its reason, instead of failing the job', async () => {
+    const owed = payout((p) => { p['amount'] = '-150.00'; });
+    await take(owed);
+    expect((await rows(owed['id']))[0]).toMatchObject({ status: 'held', entry_id: null, hold_reasons: [{ code: 'nothing_arrived' }] });
+    const refunded = payout((p) => { (p['summary'] as Record<string, string>)['adjustments_fee_amount'] = '-500.00'; });
+    await take(refunded);
+    expect((await rows(refunded['id']))[0]).toMatchObject({ status: 'held', entry_id: null, hold_reasons: [{ code: 'negative_fee' }] });
+  });
 });
