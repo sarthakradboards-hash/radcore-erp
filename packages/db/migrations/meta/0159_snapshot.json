@@ -1,5 +1,5 @@
 {
-  "id": "9bb9be0c-b5e2-468f-a6de-e54f17343c0d",
+  "id": "b3884c18-7ff7-40db-9862-780c3f101655",
   "prevId": "2102007f-77a7-4f0d-a499-92c604b35da9",
   "version": "7",
   "dialect": "postgresql",
@@ -10259,13 +10259,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "warranty": {
-          "name": "warranty",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "gst_rate": {
           "name": "gst_rate",
           "type": "numeric(9, 6)",
@@ -10461,10 +10454,6 @@
         "ck_sales_order_lines_identity": {
           "name": "ck_sales_order_lines_identity",
           "value": "\"radcore\".\"sales_order_lines\".\"line_total\" = \"radcore\".\"sales_order_lines\".\"taxable\" + \"radcore\".\"sales_order_lines\".\"cgst\" + \"radcore\".\"sales_order_lines\".\"sgst\" + \"radcore\".\"sales_order_lines\".\"igst\"\n    and \"radcore\".\"sales_order_lines\".\"cgst\" = \"radcore\".\"sales_order_lines\".\"sgst\" and (\"radcore\".\"sales_order_lines\".\"igst\" = 0 or \"radcore\".\"sales_order_lines\".\"cgst\" = 0)"
-        },
-        "ck_sales_order_lines_warranty": {
-          "name": "ck_sales_order_lines_warranty",
-          "value": "not \"radcore\".\"sales_order_lines\".\"warranty\" or \"radcore\".\"sales_order_lines\".\"rate\" = 0"
         }
       },
       "isRLSEnabled": false
@@ -10578,12 +10567,6 @@
         "paid_online": {
           "name": "paid_online",
           "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -10819,10 +10802,6 @@
         "ck_sales_orders_identity": {
           "name": "ck_sales_orders_identity",
           "value": "\"radcore\".\"sales_orders\".\"total\" = \"radcore\".\"sales_orders\".\"taxable\" + \"radcore\".\"sales_orders\".\"cgst\" + \"radcore\".\"sales_orders\".\"sgst\" + \"radcore\".\"sales_orders\".\"igst\" + \"radcore\".\"sales_orders\".\"round_off\"\n    and abs(\"radcore\".\"sales_orders\".\"round_off\") < 1 and \"radcore\".\"sales_orders\".\"cgst\" = \"radcore\".\"sales_orders\".\"sgst\" and (\"radcore\".\"sales_orders\".\"igst\" = 0 or \"radcore\".\"sales_orders\".\"cgst\" = 0)"
-        },
-        "ck_sales_orders_source": {
-          "name": "ck_sales_orders_source",
-          "value": "\"radcore\".\"sales_orders\".\"source\" is null or \"radcore\".\"sales_orders\".\"source\" = 'job'"
         },
         "ck_sales_orders_ship_to": {
           "name": "ck_sales_orders_ship_to",
@@ -32268,6 +32247,33 @@
       },
       "definition": "with claimed as (select document_table, document_id, sum(coalesce(credit_cgst, 0) + coalesce(credit_sgst, 0) + coalesce(credit_igst, 0)) as credit\n    from radcore.gst_inward_lines where sign = 1 and document_table in ('purchase_bills', 'expenses') group by document_table, document_id),\n  docs as (select 'purchase_bills' as document_table, id, number, business_date, supplier_invoice_date, party_id, total from radcore.purchase_bills where status = 'posted'\n    union all\n    select 'expenses', id, number, business_date, supplier_invoice_date, party_id, total from radcore.expenses where status = 'posted' and party_id is not null)\n  select d.document_table, d.id as document_id, d.number, d.business_date, d.supplier_invoice_date as invoice_date, d.party_id, pa.name as party_name, d.total, coalesce(p.paid, 0) as paid,\n    c.credit\n  from docs d join claimed c on c.document_table = d.document_table and c.document_id = d.id and c.credit > 0\n    join radcore.parties pa on pa.id = d.party_id\n    left join radcore.v_document_paid p on p.document_table = d.document_table and p.document_id = d.id\n  where d.total - coalesce(p.paid, 0) > 0",
       "name": "gst_unpaid_credit",
+      "schema": "radcore",
+      "isExisting": false,
+      "materialized": false
+    },
+    "radcore.v_job_times": {
+      "columns": {
+        "jobId": {
+          "name": "jobId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "receivedAt": {
+          "name": "receivedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closedAt": {
+          "name": "closedAt",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "definition": "select j.id as job_id,\n  min(e.created_at) filter (where e.to_status = 'diagnosis') as received_at,\n  case when j.status in ('handed_back', 'returned', 'cancelled') then max(e.created_at) filter (where e.to_status = j.status) end as closed_at\n  from radcore.jobs j\n  join radcore.job_events e on e.job_id = j.id\n  group by j.id, j.status\n  having min(e.created_at) filter (where e.to_status = 'diagnosis') is not null",
+      "name": "v_job_times",
       "schema": "radcore",
       "isExisting": false,
       "materialized": false
