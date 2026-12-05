@@ -113,7 +113,7 @@ export async function fitPart(ctx: Ctx, { id, itemId, batches, serials }: In<typ
   const job = await workOn(ctx, id, ['repair', 'parts']);
   const tx = serviceTx(ctx);
   const [approved] = await tx.select().from(estimates).where(and(eq(estimates.jobId, id), eq(estimates.status, 'approved'))).orderBy(desc(estimates.version)).limit(1);
-  const lines = approved === undefined ? [] : await tx.select().from(estimateLines).where(and(eq(estimateLines.estimateId, approved.id), eq(estimateLines.itemId, itemId)));
+  const lines = approved === undefined ? [] : await tx.select().from(estimateLines).where(and(eq(estimateLines.estimateId, approved.id), eq(estimateLines.itemId, itemId), eq(estimateLines.kind, 'part')));
   const count = pieces(lines);
   if (lines.length === 0) throw new AppError('not_approved', 'Only a part on the approved estimate can be fitted');
   const [kept] = await tx.select({ transferId: jobParts.transferId }).from(jobParts).where(and(eq(jobParts.jobId, id), eq(jobParts.itemId, itemId)));

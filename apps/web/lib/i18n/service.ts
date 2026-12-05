@@ -164,7 +164,7 @@ export const service = {
   'steps.err.was_repaired': 'This job was repaired: it is handed back with its bill.',
   'steps.err.not_found': 'This job isn’t yours to change.',
   'steps.err.work': 'The job’s outcome couldn’t be read: reload the page.',
-  'steps.err.parts_fitted': 'A part is fitted to this job, so it can’t be cancelled.',
+  'steps.err.parts_fitted': 'A part is fitted to this job, so it can’t be cancelled. Finish the repair and bill it instead.',
   'steps.done': 'Repair done',
   'steps.done.done': 'Repair done: ready for pickup.',
   'steps.back': 'Not ready: back to repair',
