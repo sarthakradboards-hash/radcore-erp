@@ -87,6 +87,12 @@ describe.skipIf(!url || !superUrl)('phone push', { timeout: 60_000 }, () => {
     expect(await sql('select 1 from radcore.push_subscriptions where endpoint = $1', [d.endpoint])).toHaveLength(0);
   });
 
+  it('refuses a key that is not a point on the curve', async () => {
+    const a = await user();
+    const d = { ...device(), p256dh: b64(Buffer.alloc(65, 7)) };
+    expect(await code(as(person(a), (ctx) => addPushSubscription(ctx, d)))).toBe('invalid_push_key');
+  });
+
   it('keeps no address or key in its audit trail', async () => {
     const a = await user();
     const d = device();
@@ -148,6 +154,21 @@ describe.skipIf(!url || !superUrl)('phone push', { timeout: 60_000 }, () => {
       expect(await sql('select 1 from radcore.push_subscriptions where endpoint = $1', [d.endpoint])).toHaveLength(1);
     });
 
+    it('deletes a device whose stored key cannot be used, still sends the others, and deletes on a 404 too', async () => {
+      await storeSecret(asOwner, secrets(), PUSH_SECRET, b64(randomBytes(32)));
+      const a = await user();
+      const [good, gone404] = [await subscribe(a), await subscribe(a)];
+      // A key of the right shape that is no point on the curve gets past the table's CHECK, so the job meets it.
+      const bad = { endpoint: `${FCM}${randomBytes(12).toString('hex')}`, p256dh: b64(Buffer.alloc(65, 7)), auth: b64(randomBytes(16)) };
+      await sql('insert into radcore.push_subscriptions (user_id, endpoint, p256dh, auth) values ($1, $2, $3, $4)', [a, bad.endpoint, bad.p256dh, bad.auth]);
+      answers.set(gone404.endpoint, 404);
+      calls.length = 0;
+      await run(a);
+      expect(calls.some((c) => c.url === good.endpoint)).toBe(true);
+      for (const d of [bad, gone404]) expect(await sql('select 1 from radcore.push_subscriptions where endpoint = $1', [d.endpoint])).toHaveLength(0);
+      expect(await sql('select 1 from radcore.push_subscriptions where endpoint = $1', [good.endpoint])).toHaveLength(1);
+    });
+
     it('sends nothing for a person with no device', async () => {
       calls.length = 0;
       await run(await user());
@@ -164,6 +185,12 @@ describe.skipIf(!url || !superUrl)('phone push', { timeout: 60_000 }, () => {
     expect(await queued('S9001')).toHaveLength(0);
     await as(person(a), (ctx) => notify(ctx, kind, { to: a, recordId: a, push: 'S9001' }));
     expect(await queued('S9001')).toHaveLength(1);
+    // A person who is not active gets nothing: no notification, no push.
+    const off = await user();
+    await sql("update radcore.users set status = 'disabled' where id = $1", [off]);
+    await as(person(a), (ctx) => notify(ctx, kind, { to: off, recordId: off, push: 'S9003' }));
+    expect(await sql('select 1 from radcore.notifications where user_id = $1', [off])).toHaveLength(0);
+    expect(await queued('S9003')).toHaveLength(0);
     // A rolled-back save queues nothing.
     await as(person(a), async (ctx) => {
       await notify(ctx, kind, { to: a, recordId: a, push: 'S9002' });
