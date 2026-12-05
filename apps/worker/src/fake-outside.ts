@@ -15,6 +15,13 @@ export function fakeOutside(enabled: boolean, env: NodeJS.ProcessEnv): Transport
     send: async (url, _to, init) => {
       appendFileSync(log, `${JSON.stringify({ method: init.method, url: url.href, headers: Object.keys(init.headers), body: init.body === undefined ? null : String(init.body) })}\n`);
       const json = (status: number, body: unknown) => ({ status, headers: { 'content-type': 'application/json' }, body: Buffer.from(JSON.stringify(body)) });
+      // WhatsApp's send: the template's name picks the answer, so a run chooses what happens to its message.
+      if (url.hostname === 'graph.facebook.com' && url.pathname.endsWith('/messages')) {
+        const name = (JSON.parse(String(init.body ?? '{}')) as { template?: { name?: string } }).template?.name ?? '';
+        if (name.includes('_timeout')) throw new Error('timed out');
+        if (name.includes('_reject')) return json(400, { error: { message: 'Template rejected', code: 132001 } });
+        return json(200, { messages: [{ id: `wamid.E2E${String(Date.now())}${String(Math.floor(Math.random() * 1e6))}` }] });
+      }
       // The variant's own number doubles as its inventory item, so a run can tell its items apart.
       const variant = /\/variants\/(\d+)\.json$/.exec(url.pathname)?.[1];
       if (variant !== undefined) return json(200, { variant: { id: Number(variant), inventory_item_id: Number(variant) } });
