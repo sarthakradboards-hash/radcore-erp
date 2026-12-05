@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { createSecrets } from '../packages/lib-platform/src/secrets.ts';
 
-export const API = `http://127.0.0.1:${process.env['E2E_API_PORT'] ?? 3101}`;
+const API = `http://127.0.0.1:${process.env['E2E_API_PORT'] ?? 3101}`;
 const SEED_DATABASE_URL = process.env['E2E_SEED_DATABASE_URL'] ?? 'postgres://radcore@127.0.0.1:5432/radcore_e2e';
 
 /** The api's own local secrets key, from the root .env that `npm run dev:env` wrote, as the servers read it. */

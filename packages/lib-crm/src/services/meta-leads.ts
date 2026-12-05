@@ -17,7 +17,7 @@ import type { catchUpMetaLeads } from '../contract-meta.ts';
 import { captureEnquiry } from './leads.ts';
 
 /** The webhook source Meta's leads arrive on: the status screen's key for it. */
-export const META_SOURCE = 'POST /hooks/meta-leads';
+const META_SOURCE = 'POST /hooks/meta-leads';
 const PAGE_TOKEN = 'crm.meta_page_token';
 
 export type MetaDeps = {
