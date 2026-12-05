@@ -21,6 +21,7 @@ export const tasks = {
   'tasks.status.done': 'Done',
   'tasks.empty': 'Nothing here.',
   'tasks.more': 'Show more',
+  'tasks.whole': 'That is every task here.',
   'tasks.due': 'Due {date}',
   'tasks.owner.none': 'Not allocated',
   'tasks.moveFor': 'Move {title}',

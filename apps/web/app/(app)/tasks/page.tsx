@@ -9,6 +9,7 @@ import {
 } from '@radcore/lib-ops/contract';
 import { useId, useState } from 'react';
 import { z } from 'zod';
+import { ShowMore } from '../accounts/bank/show-more.tsx';
 import { useMe } from '../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../components/ui/dialog/form-dialog.tsx';
 import { Menu } from '../../../components/ui/dialog/menu.tsx';
@@ -74,9 +75,7 @@ function Column({ project, status, ...props }: { project: string; status: Status
             </li>
           ))}</ol>
         )}
-      {list.hasNextPage ? (
-        <button type="button" className="kit-button" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>{t('tasks.more')}</button>
-      ) : null}
+      <ShowMore list={list} label={t('tasks.more')} whole={t('tasks.whole')} />
     </section>
   );
 }
@@ -86,7 +85,8 @@ export default function TaskBoardPage() {
   const mayWrite = perms.includes('tasks:write');
   const mayAllocate = perms.includes('tasks:allocate');
   const pickId = useId();
-  const projects = useApiQuery(listProjects, {}).data?.items;
+  const projectsQuery = useApiQuery(listProjects, {});
+  const projects = projectsQuery.data?.items;
   const [chosen, setChosen] = useState('');
   const project = chosen || projects?.[0]?.id || '';
   const [dialog, setDialog] = useState<'project' | 'task' | Task | null>(null);
@@ -107,7 +107,7 @@ export default function TaskBoardPage() {
       <h1>{t('tasks.title')}</h1>
       <p>{t('tasks.intro')}</p>
       <div className="admin-toolbar">
-        {projects === undefined ? <p>{t('loading')}</p> : projects.length === 0 ? <p>{t('tasks.project.none')}</p> : (
+        {projectsQuery.error !== null ? <p role="alert" className="kit-form-alert">{t('error.title')}</p> : projects === undefined ? <p>{t('loading')}</p> : projects.length === 0 ? <p>{t('tasks.project.none')}</p> : (
           <div className="kit-field">
             <label htmlFor={pickId}>{t('tasks.project')}</label>
             <select id={pickId} className="kit-select" value={project} onChange={(e) => setChosen(e.currentTarget.value)}>
