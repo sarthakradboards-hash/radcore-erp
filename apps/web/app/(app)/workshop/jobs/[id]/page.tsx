@@ -58,6 +58,7 @@ export default function JobCardPage() {
   const q = useApiQuery(getJob, { id }, { enabled: may });
   if (!may) return <p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p>;
   if (q.error instanceof ApiError && q.error.code === 'not_found') return <p className="admin-notice">{t('jobs.card.notFound')}</p>;
+  if (q.error !== null) return <p role="alert" className="admin-notice">{q.error instanceof ApiError ? q.error.envelope.message : t('jobs.err.offline')}</p>;
   if (q.data === undefined) return <p role="status">{t('loading')}</p>;
   const job = q.data;
   const tabs = TABS.filter((x) => permissions.includes(x.perm));

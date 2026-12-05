@@ -152,11 +152,14 @@ describe.skipIf(!url || !superUrl)('taking a device in at the desk', { timeout: 
     const serialNo = `OUR-${tag()}`;
     const lineId = randomUUID();
     await su.query(`set session_replication_role = replica`);
-    const invoice = await one<{ id: string }>(`insert into radcore.invoices (party_id, business_date, owner, status, created_by, updated_by, number, issuer_gstin, place_of_supply) values ($1, '2026-04-01', 'user:t', 'posted', 'system:test', 'system:test', $2, '27AAAAA0000A1Z5', '27') returning id`, [randomUUID(), `T-${tag()}`]);
-    await su.query(`insert into radcore.invoice_lines (invoice_id, line_no, delivery_line_id, item_id, qty, rate, created_by, updated_by) values ($1, 1, $2, $3, 1, 1, 'system:test', 'system:test')`, [invoice?.id, lineId, itemId]);
-    await su.query(`insert into radcore.units (item_id, serial_no, ownership, condition, sale_line_id, created_by, updated_by) values ($1, $2, 'customer', 'new', $3, 'system:test', 'system:test')`,
-      [itemId, serialNo, lineId]);
-    await su.query(`set session_replication_role = origin`);
+    try {
+      const invoice = await one<{ id: string }>(`insert into radcore.invoices (party_id, business_date, owner, status, created_by, updated_by, number, issuer_gstin, place_of_supply) values ($1, '2026-04-01', 'user:t', 'posted', 'system:test', 'system:test', $2, '27AAAAA0000A1Z5', '27') returning id`, [randomUUID(), `T-${tag()}`]);
+      await su.query(`insert into radcore.invoice_lines (invoice_id, line_no, delivery_line_id, item_id, qty, rate, created_by, updated_by) values ($1, 1, $2, $3, 1, 1, 'system:test', 'system:test')`, [invoice?.id, lineId, itemId]);
+      await su.query(`insert into radcore.units (item_id, serial_no, ownership, condition, sale_line_id, created_by, updated_by) values ($1, $2, 'customer', 'new', $3, 'system:test', 'system:test')`,
+        [itemId, serialNo, lineId]);
+    } finally {
+      await su.query(`set session_replication_role = origin`);
+    }
     expect(await run((ctx) => jobDevice(ctx, { serialNo }))).toMatchObject({ itemId, soldOn: '2026-04-01' });
     expect(await code(run(async (ctx) => takeIn(ctx, { ...await input(), itemId: null, modelText: 'Other brand', serialNo, productTypeId: (await setup(false)).typeId })))).toBe('invalid_input');
     // A customer made, then made a system one or switched off, can't be chosen.
@@ -172,6 +175,10 @@ describe.skipIf(!url || !superUrl)('taking a device in at the desk', { timeout: 
     const photo = await one<{ file_id: string }>('select file_id from radcore.job_photos where job_id = $1', [first]);
     const reuse = await run(async (ctx) => takeIn(ctx, { ...await input(), customer: null, partyId: party?.id ?? '', photoIds: [photo?.file_id ?? ''] })).then(() => null, (e: unknown) => e);
     expect(reuse).toMatchObject({ code: 'invalid_input', issues: [expect.objectContaining({ path: ['photoIds', 0] })] });
+    // One id sent as both signatures is named too.
+    const both = await input();
+    expect(await run(async (ctx) => takeIn(ctx, { ...both, receiverSignatureId: both.customerSignatureId })).then(() => null, (e: unknown) => e))
+      .toMatchObject({ code: 'invalid_input', issues: [expect.objectContaining({ path: ['receiverSignatureId'] })] });
   });
 
   it('shows a technician only the jobs assigned to them', async () => {

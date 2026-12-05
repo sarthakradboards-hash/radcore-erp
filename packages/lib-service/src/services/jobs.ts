@@ -117,8 +117,9 @@ export async function takeIn(ctx: Ctx, input: In<typeof takeInJob>): Promise<Out
   const sent = [...input.photoIds, input.customerSignatureId, input.receiverSignatureId];
   const used = new Set([...(await tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(inArray(jobPhotos.fileId, sent))),
     ...(await tx.select({ id: jobSignatures.fileId }).from(jobSignatures).where(inArray(jobSignatures.fileId, sent)))].map((r) => r.id));
+  // On a job already, or sent twice in this one (one id for both signatures, say).
   const reused = [...input.photoIds.map((id, i) => [id, ['photoIds', i]] as const), [input.customerSignatureId, ['customerSignatureId']] as const,
-    [input.receiverSignatureId, ['receiverSignatureId']] as const].find(([id]) => used.has(id));
+    [input.receiverSignatureId, ['receiverSignatureId']] as const].find(([id], i) => used.has(id) || sent.indexOf(id) < i);
   if (reused !== undefined) throw new AppError('invalid_input', 'That file is already on a job', [{ path: [...reused[1]], code: 'invalid', message: 'Add the file again' }]);
   for (const [i, id] of input.photoIds.entries()) await readyFile(ctx, 'job_photo', id, { wrongKind: ['photoIds', i] });
   await readyFile(ctx, 'job_signature', input.customerSignatureId, { wrongKind: ['customerSignatureId'] });

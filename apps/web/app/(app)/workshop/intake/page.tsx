@@ -11,7 +11,7 @@ import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { CheckboxesField, RadioField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
-import { callContract } from '../../../../lib/api-client.ts';
+import { ApiError, callContract } from '../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { PrintButtons } from '../../sales/print-buttons.tsx';
@@ -88,8 +88,16 @@ function DeviceStep({ models }: { models: Models }) {
   const [worked, setWorked] = useState<{ warranty: Values['warranty']; line: string } | null>(null);
   const model = models.items.find((m) => m.itemId === itemId);
   const typeKnown = model?.productTypeId != null;
+  const [problem, setProblem] = useState('');
   const check = async () => {
-    const d = await callContract(findJobDevice, { ...(serialNo === '' ? {} : { serialNo }), ...(getValues('itemId') === '' ? {} : { itemId: getValues('itemId') }) });
+    setProblem('');
+    let d;
+    try {
+      d = await callContract(findJobDevice, { ...(serialNo === '' ? {} : { serialNo }), ...(getValues('itemId') === '' ? {} : { itemId: getValues('itemId') }) });
+    } catch (e) {
+      setProblem(e instanceof ApiError ? e.envelope.message : t('jobs.err.offline'));
+      return;
+    }
     const said = t(`jobs.warranty.${d.warranty}` as MessageKey);
     setWorked({ warranty: d.warranty, line: d.soldOn === null ? t('jobs.intake.serial.notOurs', { warranty: said }) : t('jobs.intake.serial.sold', { date: d.soldOn, warranty: said }) });
     setValue('warranty', d.warranty);
@@ -107,13 +115,14 @@ function DeviceStep({ models }: { models: Models }) {
       )}
       <TextField name="serialNo" label={t('jobs.intake.serial')} autoComplete="off" />
       <button type="button" className="kit-button" onClick={() => void check()}>{t('jobs.intake.serial.check')}</button>
+      {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       {worked === null ? null : <p role="status">{worked.line}</p>}
       <TextField name="colour" label={t('jobs.intake.colour')} autoComplete="off" />
       <TextAreaField name="issue" label={t('jobs.intake.issue')} rows={3} />
       <TextAreaField name="note" label={t('jobs.intake.note')} rows={2} />
       <CheckboxesField name="itemsLeft" label={t('jobs.intake.left')} options={ITEMS_LEFT.map((v) => ({ value: v, label: t(`jobs.left.${v}` as MessageKey) }))} />
       <RadioField name="warranty" label={t('jobs.intake.warranty')} options={WARRANTIES.map((v) => ({ value: v, label: t(`jobs.warranty.${v}` as MessageKey) }))} />
-      {worked === null || worked.warranty === warranty ? null : (
+      {(worked?.warranty ?? 'non_warranty') === warranty ? null : (
         <TextField name="warrantyReason" label={t('jobs.intake.warrantyReason')} hint={t('jobs.intake.warrantyReason.hint')} autoComplete="off" />
       )}
     </fieldset>
