@@ -19,6 +19,7 @@ export {
 } from './services/shopify-orders.ts';
 export { takeShopifyUpdate } from './services/shopify-edits.ts';
 export { shopifyPayoutJob, takeShopifyPayout } from './services/shopify-payouts.ts';
+export { importSettlementsNow, markSettlementUnreadable, readSettlementFile, settlementImportById, settlementImportJob, storeSettlements } from './services/settlement-imports.ts';
 export { shopifyRefundJob, takeShopifyRefund } from './services/shopify-refunds.ts';
 export { deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts } from './services/document-counts.ts';
 export {

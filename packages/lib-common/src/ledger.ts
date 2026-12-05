@@ -91,6 +91,7 @@ export const SYSTEM_ACCOUNTS: readonly SystemAccount[] = [
   acc('gst_interest', 'GST Interest', 'expense'),
   acc('gst_late_fee', 'GST Late Fee', 'expense'),
   acc('shopify_fees', 'Online Store Fees', 'expense'),
+  acc('card_fees', 'Card Machine Fees', 'expense'),
   acc('salaries', 'Salaries', 'expense'),
   acc('employer_pf', 'Employer PF', 'expense'),
   acc('employer_esic', 'Employer ESIC', 'expense'),
