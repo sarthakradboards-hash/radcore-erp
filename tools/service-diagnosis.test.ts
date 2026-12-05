@@ -167,8 +167,8 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const start = await as((ctx) => jobEstimate(ctx, { id }));
     expect(start).toMatchObject({ version: null, status: null, lines: [{ kind: 'part', itemId: fitting, count: 2, rate: '0' }] });
     // A service line names a service item (not stocked, the migration's service charge), a part line a catalog part.
-    const [charge] = await as((ctx) => serviceItems(ctx));
-    expect(charge).toMatchObject({ sku: 'SERVICE-CHARGE' });
+    const charge = (await as((ctx) => serviceItems(ctx))).find((c) => c.sku === 'SERVICE-CHARGE');
+    expect(charge).toBeDefined();
     const lines = [{ kind: 'part' as const, itemId: fitting, count: 2, rate: '150' as never },
       { kind: 'service' as const, itemId: charge?.itemId ?? '', count: 1, rate: '300' as never }];
     expect(await code(as((ctx) => sendEstimateNow(ctx, { id })))).toBe('empty_estimate');
@@ -203,7 +203,7 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
   it('sends a declined estimate or a job not worth repairing to ready, not repaired', async () => {
     const declined = await quoteJob();
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, declined.head);
-    const [charge] = await as((ctx) => serviceItems(ctx));
+    const charge = (await as((ctx) => serviceItems(ctx))).find((c) => c.sku === 'SERVICE-CHARGE');
     await as((ctx) => setEstimate(ctx, { id: declined.id, lines: [{ kind: 'service', itemId: charge?.itemId ?? '', count: 1, rate: '100' as never }] }));
     await as((ctx) => sendEstimateNow(ctx, { id: declined.id }));
     expect(answerEstimate.input.safeParse({ id: declined.id, version: 1, how: 'in_person', answer: { result: 'declined', reason: '' } }).success).toBe(false);
