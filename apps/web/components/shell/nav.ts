@@ -94,6 +94,7 @@ export const SALES_PAGES = [
   { href: '/sales/test-rides', label: 'sales.nav.rides', perm: 'bookings:read' },
   { href: '/sales/bookings', label: 'sales.nav.bookings', perm: 'bookings:read' },
   // Whoever may decide an override, or a credit note: one page, offered under either key (the section menu lists it once).
+  { href: '/sales/online-orders', label: 'sales.nav.online', perm: 'online_orders:review' },
   { href: '/sales/approvals', label: 'sales.nav.approvals', perm: 'sales:override' },
   { href: '/sales/approvals', label: 'sales.nav.approvals', perm: 'credit_notes:approve' },
 ] as const satisfies readonly NavPage[];
@@ -133,6 +134,7 @@ const STOCK_PAGES = [
   { href: '/stock/adjustments', label: 'stock.nav.adjustments', perm: 'stock:read' },
   { href: '/stock/transfers', label: 'stock.nav.transfers', perm: 'stock:read' },
   { href: '/stock/job-work', label: 'stock.nav.jobWork', perm: 'stock:read' },
+  { href: '/stock/online-items', label: 'stock.nav.online', perm: 'integrations:manage', also: 'items:read' },
   { href: '/stock/approvals', label: 'stock.nav.approvals', perm: 'stock:approve' },
 ] as const satisfies readonly NavPage[];
 

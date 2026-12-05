@@ -75,7 +75,7 @@ export { listSecurityEventsPage, recordSecurityEvent, type EventSubject, type Se
 export { secretsExpiryWatch, watchSecretExpiry } from './secrets-watch.ts';
 export { STUCK_AFTER_MS, watchStuckDeliveries, webhookStuckWatch } from './webhooks-watch.ts';
 export {
-  defineWebhook, defineWebhookJob, takeDelivery, webhookDelivery, type Webhook, type WebhookCheck, type WebhookDelivery,
+  defineWebhook, defineWebhookJob, takeDelivery, webhookDelivery, webhookDeliveryById, type Webhook, type WebhookCheck, type WebhookDelivery,
   type WebhookHandshake, type WebhookPrecheck, type WebhookVerifier,
 } from './webhooks.ts';
 export { storedSecret, storeSecret, type ReadOnce } from './stored-secrets.ts';

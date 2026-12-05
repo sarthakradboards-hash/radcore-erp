@@ -13,6 +13,10 @@ export {
   ORDER_SERIES,
 } from './services/orders.ts';
 export { orderOverride } from './services/order-checks.ts';
+export {
+  listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, SHOPIFY_SHOP_DOMAIN, shopifyCancelJob, shopifyOrderJob, takeShopifyCancel,
+  takeShopifyOrder,
+} from './services/shopify-orders.ts';
 export { deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts } from './services/document-counts.ts';
 export {
   addDelivery, askDeliveryOverride, changeDelivery, DELIVERY_SERIES, dropDelivery, getDeliveryById, listDeliveriesPage, listToInvoicePage,
@@ -60,7 +64,8 @@ import { DEFAULT_PRICE_LIST } from './services/party-price-lists.ts';
 import { QUOTE_SERIES as quoted } from './services/quotes.ts';
 import { BOOKING_SERIES as booked } from './services/bookings.ts';
 import { CARD_ACCOUNT } from './services/quick-bills.ts';
+import { SHOPIFY_SHOP_DOMAIN } from './services/shopify-orders.ts';
 export const settings: readonly SettingDef<unknown>[] = [defaultDiscountLimit, DEFAULT_PRICE_LIST, INVOICE_LAG_DAYS, B2C_DETAILS_LIMIT, B2C_DETAILS_BASIS,
-  CREDIT_NOTE_TAX_DEADLINE, DOCUMENT_LINK_DAYS, CARD_ACCOUNT];
+  CREDIT_NOTE_TAX_DEADLINE, DOCUMENT_LINK_DAYS, CARD_ACCOUNT, SHOPIFY_SHOP_DOMAIN];
 export const series: readonly Series[] = [quoted, ordered, delivered, returned, INVOICE_SERIES, CREDIT_NOTE_SERIES, booked];
 export { gdniByDeliveryLine } from './services/gdni.ts';

@@ -164,3 +164,4 @@ export * from './contract/credit-notes.ts';
 export * from './contract/invoice-links.ts';
 // The quick bill (M3-11, RAD-115), in a file of its own.
 export * from './contract/quick-bills.ts';
+export * from './contract/online-orders.ts';

@@ -94,6 +94,8 @@ differs from plan.md, this log and the ADR win.
 | 2026-12-05 | **Shopify shows the warehouse's stock only:** `stock.shopify_places` is set to the warehouse place | Sarthak, via the coordinator ("Yes, use defaults") | ADR-013 §6; RAD-199 |
 | 2026-12-05 | **Integration keys:** `integrations:read`, `integrations:retry` and `integrations:manage` for admin and owner; `online_orders:review` for admin, owner, sales and stores. None requires the second factor | Sarthak, via the coordinator ("Yes, use defaults") | ADR-013 §11; RAD-196, RAD-197 |
 
+| 2026-12-05 | **M7 starts without waiting for Sarthak,** as vertical slices built to ADR-013 against synthetic fixtures and fake servers; connecting the real accounts waits for him. plan.md's M7 table is replaced by the slices, and Amazon and Flipkart stay later | Sarthak, via the coordinator | [ADR-013](architecture/adr/013-integrations.md); plan.md §6 M7 (RAD-195) |
+
 **Still open**, and recorded here when decided:
 - Whether the Vercel test copy fits the Hobby plan's non-commercial terms, or needs Pro (ADR-004 §7).
 - The other D-items, by milestone, as listed in plan.md §4.
