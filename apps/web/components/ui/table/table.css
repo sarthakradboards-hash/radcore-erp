@@ -49,8 +49,5 @@
   border-block-end: 2px solid transparent; margin-block-end: -1px; }
 .kit-tabs .kit-button[aria-pressed="true"] { color: var(--text); border-block-end-color: var(--accent); font-weight: 700; }
 .kit-tab-n { font-variant-numeric: tabular-nums; }
-/* RAD-208: a filter over the rows shown, and grey rows while a list loads. */
+/* RAD-208: a filter over the rows shown. */
 .kit-table-filter { display: grid; gap: var(--space-1); max-inline-size: 22rem; font-size: var(--text-sm); color: var(--text-muted); }
-.kit-skeleton { block-size: 1.5rem; margin-block: var(--space-2); border-radius: var(--radius-lg); background: var(--border-subtle); animation: kit-pulse 1.2s ease-in-out infinite; }
-@keyframes kit-pulse { 50% { opacity: 0.5; } }
-@media (prefers-reduced-motion: reduce) { .kit-skeleton { animation: none; } }

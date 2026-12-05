@@ -10,7 +10,6 @@ import { t, type MessageKey } from '../../lib/i18n/index.ts';
 import { Wordmark } from '../brand/wordmark.tsx';
 import { Menu } from '../ui/dialog/menu.tsx';
 import { Bell } from './bell.tsx';
-import { Breadcrumb } from './breadcrumb.tsx';
 import { Search } from './search.tsx';
 import { ProfileMenu } from './profile-menu.tsx';
 import { JobAlarm } from './job-alarm.tsx';
@@ -103,7 +102,6 @@ export function Shell({ children }: { children: ReactNode }) {
         </nav>
       </div>
       <header className="shell-header">
-        <Breadcrumb />
         <Search />
         <div className="shell-user">
           <Bell />

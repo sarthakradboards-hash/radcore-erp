@@ -10,7 +10,6 @@ export const find = {
   'find.kind.quote': 'Quote',
   'find.kind.job': 'Job',
   'find.kind.item': 'Item',
-  'find.breadcrumb': 'You are here',
   'find.numbers': 'At a glance',
   'find.n.jobsOpen': 'jobs open',
   'find.n.tasksOpen': 'tasks for you',

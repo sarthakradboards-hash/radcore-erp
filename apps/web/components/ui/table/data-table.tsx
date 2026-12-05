@@ -148,10 +148,7 @@ export function DataTable<T extends RowData, K extends string = string>(
             ))}
             {list.items.length === 0 && list.error === null ? (
               <tr><td colSpan={columns.length}>
-                {list.isPending ? (
-                  <div aria-busy="true"><span role="status" className="visually-hidden">{t('loading')}</span>
-                    {[0, 1, 2, 3, 4].map((i) => <div key={i} className="kit-skeleton" aria-hidden="true" />)}</div>
-                ) : (
+                {list.isPending ? t('loading') : (
                   <div className="kit-empty">
                     <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="32" height="32"><path d="M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10" /></svg>
                     <p>{empty}</p>

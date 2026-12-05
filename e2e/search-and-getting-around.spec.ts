@@ -1,4 +1,4 @@
-// RAD-208: the search box (Ctrl+K, GET /search), the breadcrumb and Home's numbers, in a real browser. Synthetic data only.
+// RAD-208: the search box (Ctrl+K, GET /search), in a real browser. Synthetic data only.
 import { randomUUID } from 'node:crypto';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
@@ -24,11 +24,4 @@ test('Ctrl+K opens the search, which finds a party by name and opens it', async 
   await expectAccessible(page);
   await hit.click();
   await expect(page).toHaveURL(new RegExp(`/admin/parties/${id}$`));
-});
-
-test('the breadcrumb names the module and the page', async ({ page }) => {
-  await page.goto('/admin/parties');
-  const crumb = page.getByRole('navigation', { name: 'You are here' });
-  await expect(crumb).toContainText('Masters');
-  await expect(crumb).toContainText('Parties');
 });
