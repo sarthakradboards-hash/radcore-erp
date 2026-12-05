@@ -10,7 +10,7 @@ import { fakeOutside } from './fake-outside.ts';
 import { workerJobs } from './worker-jobs.ts';
 
 await startProcess('worker', async ({ config, pool, log }) => {
-  const fake = fakeOutside(process.env);
+  const fake = fakeOutside(config.fakeOutside, process.env);
   const alert = createAlerter(config.alertWebhookUrl, log);
   const queue = createJobQueue(config.database, log);
   const files = await startFileStore(config.s3, log);
