@@ -23,6 +23,8 @@ export const service = {
   'service.public.total': 'Total {total}',
   'service.public.approve': 'Approve the estimate',
   'service.public.approve.name': 'Your name',
+  'service.public.approve.name.empty': 'Type your name.',
+  'service.public.decline.or': 'Or decline it',
   'service.public.approve.agree': 'I approve this estimate and the repair at these prices.',
   'service.public.approve.tick': 'Tick the box to approve.',
   'service.public.approved': 'Thank you. We have noted your approval and will start the repair.',
