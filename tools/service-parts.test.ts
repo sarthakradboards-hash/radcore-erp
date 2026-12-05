@@ -4,7 +4,7 @@
 // service bay, once, and a fitted part is never deleted; the bay is closed to plain transfers. Dates are fixed past or far
 // future days, so no test reads the run date (RC-156).
 import { randomBytes, randomUUID } from 'node:crypto';
-import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { type Contract, type In, moneyString, type Out, PLATFORM_ERRORS, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
 import { addInvoice, cancelInvoiceNow } from '@radcore/lib-sales';
@@ -12,11 +12,13 @@ import { AppError, Settings, today, type Ctx, type Principal } from '@radcore/li
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   answerEstimateNow, blockedOnParts, cancelPartOrder, diagnose, fitPart, jobById, jobSupply, orderPart, receivePart, resumeRepair, sendEstimateNow,
-  billAgainNow, cancel as cancelJob, handBack, returnUnrepaired, setEstimate, setJobParts, settings as serviceSettings, takeIn,
+  cancel as cancelJob, setEstimate, setJobParts, settings as serviceSettings, takeIn,
 } from '@radcore/lib-service';
 import { addCategory, addItem, addPlace, addTransfer, cancelTransferNow, requalifyTransfer } from '@radcore/lib-stock';
+import { billJobAgain, handBackRepaired, handBackUnrepaired } from '@radcore/lib-service/contract';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import serviceRoutes from '../apps/api/src/routes/service.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
@@ -31,6 +33,20 @@ const SOON = '2099-01-01';
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
   expect.fail('TEST_DATABASE_URL is not set: in CI the parts tests must run, not skip');
 });
+
+/** A hand-back route's service as the handler runs it: what it answers must satisfy the contract's output, and what it refuses must be declared (else 500). */
+async function viaRoute<C extends Contract>(contract: C, ctx: Ctx, input: In<C>): Promise<Out<C>> {
+  const route = serviceRoutes.find((r) => r.contract === contract);
+  if (route === undefined) throw new Error('route not registered');
+  try {
+    const out = await route.service(ctx, input, { before: undefined });
+    expect(contract.output.safeParse(out).success).toBe(true);
+    return out as Out<C>;
+  } catch (e) {
+    if (e instanceof AppError) expect([...Object.keys(PLATFORM_ERRORS), ...contract.errors, ...Object.keys(contract.dbErrors ?? {})]).toContain(e.code);
+    throw e;
+  }
+}
 
 describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_000 }, () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
@@ -205,13 +221,13 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     const { id, fitting, bay, settings, counter, partyId } = await readyToBill();
     const pay = cash('354');
     // Not ready yet, and not handed back unrepaired while it was repaired.
-    expect(await code(run((ctx) => handBack(ctx, { id, businessDate: ON(), payments: pay }), counter, settings))).toBe('wrong_status');
+    expect(await code(run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: pay }), counter, settings))).toBe('wrong_status');
     await sys("update radcore.jobs set status = 'ready', outcome = 'repaired' from p where id = $1", [id]);
-    expect(await code(run((ctx) => returnUnrepaired(ctx, { id, payments: [] }), counter, settings))).toBe('was_repaired');
-    expect(await code(run((ctx) => handBack(ctx, { id, businessDate: ON(), payments: pay }), person(['jobs:read']), settings))).toBe('not_found');
+    expect(await code(run((ctx) => viaRoute(handBackUnrepaired, ctx, { id, payments: [] }), counter, settings))).toBe('was_repaired');
+    expect(await code(run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: pay }), person(['jobs:read']), settings))).toBe('not_found');
     // A customer with no credit can't leave the bill unpaid: the credit check judges what's left.
-    expect(await code(run((ctx) => handBack(ctx, { id, businessDate: ON(), payments: [] }), counter, settings))).toBe('needs_override');
-    const bill = await run((ctx) => handBack(ctx, { id, businessDate: ON(), payments: pay }), counter, settings);
+    expect(await code(run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: [] }), counter, settings))).toBe('needs_override');
+    const bill = await run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: pay }), counter, settings);
     expect([bill.total, bill.paid, bill.left]).toEqual(['354.00', '354.00', '0.00']);
     expect(await statusOf(id, counter)).toBe('handed_back');
     const row = (await su.query(`select j.order_id, j.delivery_id, o.source, i.status as invoice, d.status as delivery from radcore.jobs j
@@ -221,43 +237,43 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     const left = (await pool.query<{ q: string }>(`select coalesce(sum(case direction when 'in' then qty when 'out' then -qty else 0 end), 0)::numeric(18, 0)::text as q
       from radcore.stock_movements where item_id = $1 and location_id = $2`, [fitting, bay])).rows[0]?.q;
     expect(left).toBe('0');
-    expect(await code(run((ctx) => handBack(ctx, { id, businessDate: ON(), payments: pay }), counter, settings))).toBe('wrong_status');
+    expect(await code(run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: pay }), counter, settings))).toBe('wrong_status');
     // The ordinary invoice route refuses the job's delivery, and Bill again waits for the live invoice to be cancelled.
     const line = (await su.query<{ id: string }>('select id from radcore.delivery_lines where delivery_id = $1', [bill.delivery.id])).rows[0]?.id ?? '';
     expect(await code(run((ctx) => addInvoice(ctx, { partyId, businessDate: ON(), notes: null, shipTo: null, lines: [{ deliveryLineId: line, qty: quantityString().parse('2') }] }), counter))).toBe('use_job');
-    expect(await code(run((ctx) => billAgainNow(ctx, { id, businessDate: ON() }), counter, settings))).toBe('already_billed');
+    expect(await code(run((ctx) => viaRoute(billJobAgain, ctx, { id, businessDate: ON() }), counter, settings))).toBe('already_billed');
   });
 
   it('leaves a customer with credit to pay later, and bills the job again once its invoice is cancelled', async () => {
     const { id, partyId, settings, counter } = await readyToBill();
     await run((ctx) => setCreditTerms(ctx, { id: partyId, creditDays: 30, creditLimit: moneyString().parse('100000'), reason: 'Test' }), person(['parties:manage', 'parties:write']));
     await sys("update radcore.jobs set status = 'ready', outcome = 'repaired' from p where id = $1", [id]);
-    const bill = await run((ctx) => handBack(ctx, { id, businessDate: ON(), payments: [] }), counter, settings);
+    const bill = await run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: [] }), counter, settings);
     expect([bill.paid, bill.left]).toEqual(['0.00', '354.00']);
-    expect(await code(run((ctx) => billAgainNow(ctx, { id, businessDate: ON() }), counter, settings))).toBe('already_billed');
+    expect(await code(run((ctx) => viaRoute(billJobAgain, ctx, { id, businessDate: ON() }), counter, settings))).toBe('already_billed');
     await run((ctx) => cancelInvoiceNow(ctx, { id: bill.invoice.id, businessDate: ON(), reason: 'Wrong rate' }), counter);
-    const again = await run((ctx) => billAgainNow(ctx, { id, businessDate: ON() }), counter, settings);
+    const again = await run((ctx) => viaRoute(billJobAgain, ctx, { id, businessDate: ON() }), counter, settings);
     expect(again.total).toBe('354.00');
     expect(again.invoice.id).not.toBe(bill.invoice.id);
-    expect(await code(run((ctx) => billAgainNow(ctx, { id, businessDate: ON() }), counter, settings))).toBe('already_billed');
+    expect(await code(run((ctx) => viaRoute(billJobAgain, ctx, { id, businessDate: ON() }), counter, settings))).toBe('already_billed');
   });
 
   it('refuses a hand-back when fewer parts were fitted than the estimate adds up to', async () => {
     const { id, settings, counter } = await readyToBill();
     await sys("update radcore.jobs set status = 'ready', outcome = 'repaired' from p where id = $1", [id]);
     await sys('update radcore.job_parts set quantity = 1 from p where job_id = $1', [id]);
-    expect(await code(run((ctx) => handBack(ctx, { id, businessDate: ON(), payments: cash('354') }), counter, settings))).toBe('parts_not_fitted');
+    expect(await code(run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: cash('354') }), counter, settings))).toBe('parts_not_fitted');
   });
 
   it('hands a job back unrepaired with its fitted parts billed, and with no bill when none were fitted', async () => {
     const { id, settings, counter, partyId } = await readyToBill();
     await run((ctx) => setCreditTerms(ctx, { id: partyId, creditDays: 30, creditLimit: moneyString().parse('100000'), reason: 'Test' }), person(['parties:manage', 'parties:write']));
     await sys("update radcore.jobs set status = 'ready', outcome = 'not_repaired' from p where id = $1", [id]);
-    const done = await run((ctx) => returnUnrepaired(ctx, { id, businessDate: ON(), payments: [] }), counter, settings);
+    const done = await run((ctx) => viaRoute(handBackUnrepaired, ctx, { id, businessDate: ON(), payments: [] }), counter, settings);
     expect(done.invoice).not.toBeNull();
     expect(await statusOf(id, counter)).toBe('returned');
     const bare = await repairJob();
     await sys("update radcore.jobs set status = 'ready', outcome = 'not_repaired' from p where id = $1", [bare.id]);
-    expect((await run((ctx) => returnUnrepaired(ctx, { id: bare.id, payments: [] }), counter, settings)).invoice).toBeNull();
+    expect((await run((ctx) => viaRoute(handBackUnrepaired, ctx, { id: bare.id, payments: [] }), counter, settings)).invoice).toBeNull();
   });
 });
