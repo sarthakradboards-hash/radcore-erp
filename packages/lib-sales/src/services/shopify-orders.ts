@@ -8,7 +8,7 @@
 //   its party are made in a savepoint, so a held order leaves neither.
 // shortcut: a payload that doesn't parse is left stored and unprocessed until RAD-196's delivery outcome can show it as refused.
 import { channelOrderEvents, channelOrders, salesOrders, salesTx } from '@radcore/db/sales';
-import { addParty, partyWithPhone } from '@radcore/lib-accounts';
+import { addParty, getPartyById, lockPeriod, partiesWithPhone } from '@radcore/lib-accounts';
 import { dec, type In, type Out, normalisePhone, percentString, roundMoney, roundQty, roundRate, sum } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
 import { parseShopifyOrder, type ShopifyOrder } from '@radcore/lib-integrations';
@@ -28,8 +28,13 @@ export const SHOPIFY_SHOP_DOMAIN = defineSetting('sales.shopify_shop_domain', z.
   '', { label: 'Shopify shop address', description: 'The store’s own address, like your-shop.myshopify.com. Its secrets are set by the owner, never here.', input: { kind: 'text' } });
 
 /** Each hook's work runs as its own system principal, with the sales and party keys an order needs and nothing else. */
+const SHOP_KEYS = ['sales:read', 'sales:write', 'parties:read', 'parties:write', 'items:read'] as const;
 const hookJob = (name: string): JobContract<{ id: string }> => ({ name, principal: { kind: 'system', name: 'shopify-orders',
-  permissions: ['sales:read', 'sales:write', 'parties:read', 'parties:write', 'items:read'] }, input: webhookDelivery });
+  permissions: [...SHOP_KEYS] }, input: webhookDelivery });
+/** A person releasing a held order holds online_orders:review, which doesn't carry the order keys (stores has no sales:write): the
+ * release makes the order with the job's keys, as the hook would have, while the audit trail still names the person. */
+const asShop = (ctx: Ctx): Ctx => ({ ...ctx, can: (p, r) => (SHOP_KEYS as readonly string[]).includes(p) || ctx.can(p, r),
+  see: (p, r) => { if (!(SHOP_KEYS as readonly string[]).includes(p)) ctx.see(p, r); } });
 export const shopifyOrderJob = hookJob('sales.shopify-order');
 export const shopifyCancelJob = hookJob('sales.shopify-cancel');
 
@@ -62,6 +67,7 @@ async function takeOrder(ctx: Ctx, o: ShopifyOrder, released: boolean): Promise<
   if (unmapped.length > 0) {
     reasons.push({ code: 'unmapped_variant', message: `Not mapped to an item yet: ${unmapped.map((l) => l.sku ?? l.title).join(', ')}` });
   }
+  if (o.currency !== 'INR') reasons.push({ code: 'currency', message: `The order is in ${o.currency ?? 'an unknown currency'}: RadCore takes rupee orders only` });
   const phone = normalisePhone(o.phone ?? '');
   if (phone === undefined) reasons.push({ code: 'no_phone', message: 'The order has no phone number to know the customer by' });
   if (o.shipTo.stateCode === null) reasons.push({ code: 'unknown_state', message: 'The delivery state isn’t one RadCore knows' });
@@ -70,9 +76,7 @@ async function takeOrder(ctx: Ctx, o: ShopifyOrder, released: boolean): Promise<
   try {
     return await salesTx(ctx).transaction(async () => {
       const on = today();
-      const partyId = await partyWithPhone(ctx, phone) ?? (await addParty(ctx, { name: o.shipTo.name ?? o.name ?? 'Online customer', kinds: ['customer'],
-        gstin: null, pan: null, composition: false, stateCode, phone, email: o.email, addressLine1: o.shipTo.address?.slice(0, 200) ?? null,
-        addressLine2: null, city: o.shipTo.city, pincode: o.shipTo.pincode !== null && /^[1-9][0-9]{5}$/.test(o.shipTo.pincode) ? o.shipTo.pincode : null })).id;
+      const partyId = await partyFor(ctx, o, phone, stateCode, released);
       const ids = o.lines.map((l) => mapped.get(l.variantId ?? '') ?? '');
       const labels = await itemLabels(ctx, ids);
       const lines = [];
@@ -85,6 +89,7 @@ async function takeOrder(ctx: Ctx, o: ShopifyOrder, released: boolean): Promise<
       }
       const { id: orderId } = await addOrder(ctx, { partyId, businessDate: on, notes: `Shopify order ${o.label ?? o.externalId}`, lines });
       const paid = sum(o.lines.map((l) => dec(l.price).times(String(l.qty)).minus(l.discount)));
+      // paid_online counts what the store took as paid for the credit check; the receipt itself comes with M7-03 (RC-138).
       await salesTx(ctx).update(salesOrders).set({ shipToName: o.shipTo.name, shipToAddress: o.shipTo.address, shipToStateCode: stateCode,
         paidOnline: o.prepaid ? roundMoney(paid) : null })
         .where(eq(salesOrders.id, orderId));
@@ -113,10 +118,31 @@ async function takeOrder(ctx: Ctx, o: ShopifyOrder, released: boolean): Promise<
   }
 }
 
+/** The one place that chooses the customer (ADR-013 §5, held never guessed). No party has the phone: a new plain customer, in the
+ * shipping state. One that is plainly a retail customer (only that kind, no GSTIN, no credit) is the shopper again. Anything else
+ * (a dealer, a GSTIN, credit, several parties) is held, since a phone typed at checkout proves nothing; a person who released it
+ * has judged a single match. */
+async function partyFor(ctx: Ctx, o: ShopifyOrder, phone: string, stateCode: string, released: boolean): Promise<string> {
+  const found = await partiesWithPhone(ctx, phone);
+  const [only] = found;
+  if (only === undefined) {
+    return (await addParty(ctx, { name: o.shipTo.name ?? o.name ?? 'Online customer', kinds: ['customer'],
+      gstin: null, pan: null, composition: false, stateCode, phone, email: o.email, addressLine1: o.shipTo.address?.slice(0, 200) ?? null,
+      addressLine2: null, city: o.shipTo.city, pincode: o.shipTo.pincode !== null && /^[1-9][0-9]{5}$/.test(o.shipTo.pincode) ? o.shipTo.pincode : null })).id;
+  }
+  if (found.length === 1) {
+    const p = await getPartyById(ctx, { id: only.id });
+    if (released || (p.kinds.length === 1 && p.kinds[0] === 'customer' && p.gstin === null && p.creditLimit === null)) return only.id;
+  }
+  throw new Hold([{ code: 'party_unsure', message: found.length > 1 ? 'Several parties have this phone: a person must say which is the customer'
+    : 'A party with this phone is a dealer or has a GSTIN or credit: a person must confirm it is the customer' }]);
+}
+
 /** The create job (a Shopify orders/create). */
 export async function takeShopifyOrder(ctx: Ctx, delivery: WebhookDelivery): Promise<void> {
   const o = parse(delivery);
   if (o === null) return;
+  await lockPeriod(ctx); // the period first, then the channel row (ADR-006 §1)
   const tx = salesTx(ctx);
   const [fresh] = await tx.insert(channelOrders).values({ channel: CHANNEL, externalId: o.externalId, label: o.label, customerName: o.name,
     shopTotal: sum(o.lines.map((l) => dec(l.price).times(String(l.qty)).minus(l.discount))).toFixed(2), status: 'held', sourceUpdatedAt: o.updatedAt,
@@ -149,6 +175,7 @@ function parse(delivery: WebhookDelivery): ShopifyOrder | null {
 export async function takeShopifyCancel(ctx: Ctx, delivery: WebhookDelivery): Promise<void> {
   const o = parse(delivery);
   if (o === null) return;
+  await lockPeriod(ctx); // the period first, then the channel row (ADR-006 §1)
   const tx = salesTx(ctx);
   const [fresh] = await tx.insert(channelOrders).values({ channel: CHANNEL, externalId: o.externalId, label: o.label, customerName: o.name,
     status: 'cancelled', sourceUpdatedAt: o.updatedAt, deliveryId: delivery.id }).onConflictDoNothing().returning({ id: channelOrders.id });
@@ -191,7 +218,9 @@ async function heldRow(ctx: Ctx, id: string) {
 }
 
 /** POST /sales/online-orders/:id/release (online_orders:review): the held order, taken as it is through the order's own checks. */
-export async function releaseOnlineOrderNow(ctx: Ctx, { id }: In<typeof releaseOnlineOrder>): Promise<Out<typeof releaseOnlineOrder>> {
+export async function releaseOnlineOrderNow(reviewer: Ctx, { id }: In<typeof releaseOnlineOrder>): Promise<Out<typeof releaseOnlineOrder>> {
+  const ctx = asShop(reviewer);
+  await lockPeriod(ctx); // the period first, then the channel row (ADR-006 §1)
   const row = await heldRow(ctx, id);
   if (row.orderId !== null) throw new AppError('cannot_release', 'Goods have gone on this order: close it short or credit it by hand, then reject this hold');
   const delivery = row.deliveryId === null ? null : await webhookDeliveryById(ctx, row.deliveryId);

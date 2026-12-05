@@ -3,7 +3,7 @@
 import { channelItems, items, stockTx } from '@radcore/db/stock';
 import type { Out } from '@radcore/lib-common';
 import { AppError, type Ctx, found } from '@radcore/lib-platform';
-import { desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { listChannelItems, mapChannelItem } from '../contract/channel.ts';
 
 export type Variant = { externalId: string; sku: string | null; title: string };
@@ -16,7 +16,7 @@ export async function noteChannelVariants(ctx: Ctx, channel: 'shopify', variants
       .onConflictDoNothing({ target: [channelItems.channel, channelItems.externalId] });
   }
   const rows = await tx.select({ externalId: channelItems.externalId, itemId: channelItems.itemId }).from(channelItems)
-    .where(inArray(channelItems.externalId, variants.map((v) => v.externalId)));
+    .where(and(eq(channelItems.channel, channel), inArray(channelItems.externalId, variants.map((v) => v.externalId))));
   return new Map(rows.map((r) => [r.externalId, r.itemId]));
 }
 

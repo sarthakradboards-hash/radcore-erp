@@ -6,7 +6,7 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { putGstRate } from '@radcore/lib-gst';
-import { openFinancialYear } from '@radcore/lib-accounts';
+import { addParty, openFinancialYear } from '@radcore/lib-accounts';
 import { percentString } from '@radcore/lib-common';
 import {
   createSecrets, loadConfig, Settings, storeSecret, type Ctx, type Principal, type RequestGuards, type WebhookDelivery,
@@ -226,5 +226,49 @@ describe.skipIf(!url || !superUrl)('Shopify orders', { timeout: 60_000 }, () => 
 
   it('names the jobs the worker runs', () => {
     expect([shopifyOrderJob.name, shopifyCancelJob.name]).toEqual(['sales.shopify-order', 'sales.shopify-cancel']);
+  });
+  const STORES: Principal = { kind: 'user', userId: randomUUID(), role: 'stores', permissions: ['online_orders:review'] };
+  const partyWith = (phone: string, o: { kinds?: ('customer' | 'dealer')[]; gstin?: string | null } = {}) => as(STAFF, (ctx) => addParty(ctx, { name: `Existing ${tag()}`,
+    kinds: o.kinds ?? ['customer'], gstin: o.gstin ?? null, pan: null, composition: false, stateCode: '27', phone, email: null, addressLine1: null,
+    addressLine2: null, city: null, pincode: null }));
+
+  it('never books to a party that only shares the shopper’s phone: a dealer or several parties hold it, a plain customer is taken (ADR-013 §5)', async () => {
+    const mapped = made('orders-create.paid.json');
+    await create(mapped.body);
+    await mapVariant(mapped.variant);
+    const sku = mapped.sku;
+    const order = (kinds?: ('customer' | 'dealer')[]) => ({ o: made('orders-create.paid.json', { variant: mapped.variant, sku }), kinds });
+    const plain = order();
+    await partyWith(plain.o.phone);
+    await create(plain.o.body);
+    expect((await row(plain.o.id))?.status).toBe('taken');
+    const dealer = order(['customer', 'dealer']);
+    await partyWith(dealer.o.phone, { kinds: ['customer', 'dealer'] });
+    await create(dealer.o.body);
+    expect((await row(dealer.o.id))?.hold_reasons.map((r) => r.code)).toEqual(['party_unsure']);
+    const twice = order();
+    await partyWith(twice.o.phone);
+    await partyWith(twice.o.phone);
+    await create(twice.o.body);
+    expect((await row(twice.o.id))?.hold_reasons.map((r) => r.code)).toEqual(['party_unsure']);
+    // A person who looked releases the one match; several still can't be told apart.
+    await expect(as(STAFF, async (ctx) => releaseOnlineOrderNow(ctx, { id: (await row(twice.o.id))?.id ?? '' }))).rejects.toMatchObject({ code: 'cannot_release' });
+    const released = await as(STAFF, async (ctx) => releaseOnlineOrderNow(ctx, { id: (await row(dealer.o.id))?.id ?? '' }));
+    expect((await orderOf(released.orderId))?.status).toBe('confirmed');
+  });
+
+  it('holds an order in another currency, and lets stores (online_orders:review only) release a held one', async () => {
+    const mapped = made('orders-create.paid.json');
+    await create(mapped.body);
+    await mapVariant(mapped.variant);
+    const usd = made('orders-create.paid.json', { variant: mapped.variant, sku: mapped.sku });
+    const body = JSON.parse(usd.body) as { currency: string };
+    body.currency = 'USD';
+    await create(JSON.stringify(body));
+    expect((await row(usd.id))?.hold_reasons.map((r) => r.code)).toContain('currency');
+    const test = made('orders-create.test.json', { variant: mapped.variant, sku: mapped.sku });
+    await create(test.body);
+    const out = await as(STORES, async (ctx) => releaseOnlineOrderNow(ctx, { id: (await row(test.id))?.id ?? '' }));
+    expect((await orderOf(out.orderId))?.status).toBe('confirmed');
   });
 });
