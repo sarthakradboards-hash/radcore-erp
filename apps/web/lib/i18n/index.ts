@@ -173,6 +173,11 @@ export const core = {
 const en = { ...core, ...admin, ...integrations, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...find, ...ops, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...whatsapp, ...workshop, ...technicians, ...tasks, ...jobs, ...service, ...counter } as const;
 
 export type MessageKey = keyof typeof en;
+/** A worded status (RAD-208): the catalogue's words for `<prefix>.<status>`, or the code with its underscores read as spaces. */
+export const wordedStatus = (prefix: string, status: string): string => {
+  const key = `${prefix}.${status}`;
+  return Object.hasOwn(en, key) ? t(key as MessageKey) : status.replaceAll('_', ' ');
+};
 
 /** The English text for `key`, with `{name}` placeholders filled from `vars`. */
 /** A job's status in words (ADR-011 §2), for the technician screens. */

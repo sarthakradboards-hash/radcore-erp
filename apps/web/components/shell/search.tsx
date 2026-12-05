@@ -5,9 +5,10 @@ import { search } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useApiQuery } from '../../lib/api/query.ts';
-import { t } from '../../lib/i18n/index.ts';
+import { t, wordedStatus } from '../../lib/i18n/index.ts';
 import { Dialog } from '../ui/dialog/dialog.tsx';
 
+const STATUS: Record<string, string> = { invoice: 'sales.invoice.status', quote: 'sales.quote.status', job: 'jobs.status' };
 const HREF = { party: '/admin/parties', invoice: '/sales/invoices', quote: '/sales/quotes', job: '/workshop/jobs', item: '/admin/items' } as const;
 
 export function Search() {
@@ -29,25 +30,28 @@ export function Search() {
     const id = setTimeout(() => setAsked(text.trim()), 250);
     return () => clearTimeout(id);
   }, [text]);
+  const close = (o: boolean) => { setOpen(o); if (!o) { setText(''); setAsked(''); } };
   const found = useApiQuery(search, { q: asked }, { enabled: open && asked !== '' });
+  const say = (kind: string, d: string): string => (STATUS[kind] === undefined ? d : wordedStatus(STATUS[kind], d));
   const hits = open && asked !== '' ? found.data?.hits ?? [] : [];
   return (
     <>
       <button type="button" className="kit-button shell-search" onClick={() => setOpen(true)} aria-keyshortcuts="Control+K">{t('find.open')}</button>
-      <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setText(''); setAsked(''); } }} title={t('find.title')} description={t('find.hint')}>
+      <Dialog open={open} onOpenChange={close} title={t('find.title')} description={t('find.hint')}>
         <label>{t('find.label')}
-          <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+          <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" maxLength={100} />
         </label>
         <ul className="find-hits" role="list">
           {hits.map((h) => (
             <li key={`${h.kind}-${h.id}`}>
-              <Link href={`${HREF[h.kind]}/${h.id}`} onClick={() => setOpen(false)}>
-                <span className="kit-badge" data-tone="neutral">{t(`find.kind.${h.kind}`)}</span> {h.title}{h.detail === null ? '' : ` · ${h.detail}`}
+              <Link href={`${HREF[h.kind]}/${h.id}`} onClick={() => close(false)}>
+                <span className="kit-badge" data-tone="neutral">{t(`find.kind.${h.kind}`)}</span> {h.title}{h.detail === null ? '' : ` · ${say(h.kind, h.detail)}`}
               </Link>
             </li>
           ))}
         </ul>
-        <p role="status">{asked !== '' && found.data !== undefined && hits.length === 0 ? t('find.none') : ''}</p>
+        {found.error === null || asked === '' ? null : <p role="alert">{t('find.search.failed')}</p>}
+        <p role="status">{asked === '' || found.data === undefined ? '' : hits.length === 0 ? t('find.none') : t('find.found', { count: String(hits.length) })}</p>
       </Dialog>
     </>
   );

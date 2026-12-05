@@ -6,12 +6,12 @@ import Link from 'next/link';
 import { useApiQuery } from '../../lib/api/query.ts';
 import { t } from '../../lib/i18n/index.ts';
 
-const WHERE = { jobsOpen: '/workshop/jobs', tasksOpen: '/tasks/my-work', tasksOverdue: '/tasks/my-work', salesDrafts: '/sales/invoices?status=draft',
-  purchasingWaiting: '/purchases/orders?status=placed' } as const;
+// salesDrafts and purchasingWaiting count several lists each, so no one link opens that number; "Waiting for you" shows them as rows.
+const WHERE = { jobsOpen: '/workshop/jobs', tasksOpen: '/tasks/my-work', tasksOverdue: '/tasks/my-work' } as const;
 
 export function HomeNumbers() {
   const q = useApiQuery(getHomeNumbers, {});
-  const shown = (q.data?.numbers ?? []).filter((n) => n.count > 0).slice(0, 4);
+  const shown = (q.data?.numbers ?? []).flatMap((n) => (n.count > 0 && n.key in WHERE ? [{ ...n, key: n.key as keyof typeof WHERE }] : [])).slice(0, 4);
   if (shown.length === 0) return null;
   return (
     <section aria-labelledby="home-numbers-h">

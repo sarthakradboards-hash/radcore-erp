@@ -80,14 +80,17 @@ export function DataTable<T extends RowData, K extends string = string>(
   const region = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLTableSectionElement>(null);
   const [filter, setFilter] = useState('');
+  const [hidAll, setHidAll] = useState(false);
+  const filtering = rowFilter && list.items.length > 5;
   // RAD-208: a box over the rows shown so far, for every list; it hides rows by their text, so no screen wires it. The server's own
   // search and dates stay on the screens whose lists have them. shortcut: rows loaded so far only, as "Show more" loads the rest.
   useEffect(() => {
-    const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
-    for (const row of body.current?.querySelectorAll<HTMLTableRowElement>('tr[data-row]') ?? []) {
-      row.hidden = !words.every((w) => (row.textContent ?? '').toLowerCase().includes(w));
-    }
-  });
+    // Only while the box is shown: a status tab with few rows drops the box, and a stale filter must not hide them.
+    const words = filtering ? filter.toLowerCase().split(/\s+/).filter(Boolean) : [];
+    const rows = [...body.current?.querySelectorAll<HTMLTableRowElement>('tr[data-row]') ?? []];
+    for (const row of rows) row.hidden = !words.every((w) => (row.textContent ?? '').toLowerCase().includes(w));
+    setHidAll(rows.length > 0 && rows.every((r) => r.hidden));
+  }, [filtering, filter, list.items]);
   const defs = useMemo(() => columns.map((c): ColumnDef<typeof features, T> => ({
     id: c.id, header: c.header, accessorFn: () => null, enableSorting: c.sortable === true,
   })), [columns]);
@@ -107,12 +110,13 @@ export function DataTable<T extends RowData, K extends string = string>(
 
   return (
     <div className="kit-table">
-      {rowFilter && list.items.length > 5 ? (
+      {filtering ? (
         <label className="kit-table-filter">{t('find.table.filter')}
           <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} aria-describedby={`${captionId}-hint`} />
-          <span id={`${captionId}-hint`} className="visually-hidden">{t('find.table.filterHint')}</span>
+          <small id={`${captionId}-hint`}>{t('find.table.filterHint')}</small>
         </label>
       ) : null}
+      {filtering && hidAll ? <p role="status">{t('find.table.noMatch')}</p> : null}
       {/* Scrolls sideways on a narrow screen; focusable so a keyboard can scroll it too. */}
       <div ref={region} className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
         <table>
