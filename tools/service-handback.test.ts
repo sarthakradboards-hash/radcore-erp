@@ -60,11 +60,11 @@ describe.skipIf(!url || !superUrl)('handing a job back', { timeout: 60_000 }, ()
   it('hands back a job that was not repaired as returned, and refuses one that was', async () => {
     const no = await job('ready', 'not_repaired');
     const yes = await job('ready', 'repaired');
-    expect(await code(run((c) => returnUnrepaired(c, { id: no }), tech))).toBe('not_found');
-    expect(await code(run((c) => returnUnrepaired(c, { id: yes }), desk))).toBe('was_repaired');
-    expect(await code(run((c) => returnUnrepaired(c, { id: no }), desk))).toBe('ok');
+    expect(await code(run((c) => returnUnrepaired(c, { id: no, payments: [] }), tech))).toBe('not_found');
+    expect(await code(run((c) => returnUnrepaired(c, { id: yes, payments: [] }), desk))).toBe('was_repaired');
+    expect(await code(run((c) => returnUnrepaired(c, { id: no, payments: [] }), desk))).toBe('ok');
     expect(await state(no)).toEqual({ status: 'returned', outcome: 'not_repaired' });
-    expect(await code(run((c) => returnUnrepaired(c, { id: no }), desk))).toBe('wrong_status');
+    expect(await code(run((c) => returnUnrepaired(c, { id: no, payments: [] }), desk))).toBe('wrong_status');
   });
 
   it('cancels a job with a reason and reopens it to where it was, and never reopens a handed-back one', async () => {

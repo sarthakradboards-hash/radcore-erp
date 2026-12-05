@@ -5,7 +5,7 @@
 // is its maker's (created_by) for record scope.
 import { locations, stockTransferLines, stockTransfers, stockTx, unitEvents } from '@radcore/db/stock';
 import { holdPeriod, lockPeriod } from '@radcore/lib-accounts';
-import { type In, type Out, quantityString, roundMoney, type UnitCondition } from '@radcore/lib-common';
+import { type In, type Out, type Quantity, quantityString, roundMoney, type UnitCondition } from '@radcore/lib-common';
 import {
   AppError, type ApprovalSpec, approvedFor, awaitingApproval, type Ctx, defineSeries, defineSetting, insertOne, listScope, nextNumber,
   requestApproval, rowOf, withdrawPending, wrongStatus,
@@ -184,6 +184,14 @@ export async function transferForJob(ctx: Ctx, input: In<typeof createStockTrans
   await checkLines(ctx, input.lines);
   const row = await insertTransfer(ctx, input, {});
   return { id: row.id, number: await postTransfer(ctx, row.id, true) };
+}
+
+/** The batches and serials a job's fitting transfer put in the bay for one item (ADR-011 §6): what the job's bill delivers. */
+export async function fittedPicks(ctx: Ctx, transferId: string, itemId: string): Promise<{ batches: { batchId: string | null; qty: Quantity }[]; serials: string[] }> {
+  const [line] = await stockTx(ctx).select({ picks: stockTransferLines.picks }).from(stockTransferLines)
+    .where(and(eq(stockTransferLines.transferId, transferId), eq(stockTransferLines.itemId, itemId)));
+  const picks = picksOf<string>(line?.picks ?? { batches: [], serials: [] });
+  return { batches: picks.batches.map((b) => ({ batchId: b.batchId, qty: quantityString().parse(b.qty) })), serials: picks.serials };
 }
 
 /** POST /stock/transfers/requalify (inward:qc): rejects inspected again and moved back to a sellable place, posted at

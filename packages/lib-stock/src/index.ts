@@ -30,7 +30,7 @@ export {
   type UnitChange, type UnitOnLine,
 } from './engine/units.ts';
 export {
-  addTransfer, askTransferApproval, cancelTransferNow, dropTransfer, FRANCHISEE_TRANSFER_APPROVAL, getTransferById, listTransfersPage, requalifyTransfer, transferForJob,
+  addTransfer, askTransferApproval, cancelTransferNow, dropTransfer, FRANCHISEE_TRANSFER_APPROVAL, fittedPicks, getTransferById, listTransfersPage, requalifyTransfer, transferForJob,
   TRANSFER_SERIES,
   transferApprovalSpec,
 } from './services/transfers.ts';

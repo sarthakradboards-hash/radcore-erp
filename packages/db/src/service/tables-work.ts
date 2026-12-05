@@ -3,6 +3,7 @@
 import { isNull, sql } from 'drizzle-orm';
 import { boolean, check, date, index, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, id, radcoreTable } from '../columns.ts';
+import { deliveries, invoices, salesOrders } from '../sales/tables.ts';
 import { stockTransfers } from '../stock/tables-moves.ts';
 import { serviceParts } from './tables-catalog.ts';
 import { jobs } from './tables-jobs.ts';
@@ -33,6 +34,20 @@ export const jobParts = radcoreTable('job_parts', {
   index('ix_job_parts_item').on(t.itemId),
   index('ix_job_parts_transfer').on(t.transferId),
   check('ck_job_parts_quantity', sql`${t.quantity} between 1 and 99`),
+]);
+
+/** The bill a job's hand-back made (ADR-011 §6): its order, delivery and invoice, one row per invoice, so "Bill again" adds one. The
+ * newest is the job's current bill. */
+export const jobBills = radcoreTable('job_bills', {
+  id: id(),
+  jobId: uuid().notNull().references(() => jobs.id, { onDelete: 'cascade' }),
+  orderId: uuid().notNull().references(() => salesOrders.id, { onDelete: 'restrict' }),
+  deliveryId: uuid().notNull().references(() => deliveries.id, { onDelete: 'restrict' }),
+  invoiceId: uuid().notNull().unique().references(() => invoices.id, { onDelete: 'restrict' }),
+}, (t) => [
+  index('ix_job_bills_job').on(t.jobId),
+  index('ix_job_bills_order').on(t.orderId),
+  index('ix_job_bills_delivery').on(t.deliveryId),
 ]);
 
 /** A part ordered for a job, with the date it is expected (ADR-011 §2, §11; W6 RAD-185): `on_order` until it is received or

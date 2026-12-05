@@ -4,18 +4,19 @@
 // service bay, once, and a fitted part is never deleted; the bay is closed to plain transfers. Dates are fixed past or far
 // future days, so no test reads the run date (RC-156).
 import { randomBytes, randomUUID } from 'node:crypto';
-import { percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { openFinancialYear } from '@radcore/lib-accounts';
-import { AppError, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   answerEstimateNow, blockedOnParts, cancelPartOrder, diagnose, fitPart, jobById, jobSupply, orderPart, receivePart, resumeRepair, sendEstimateNow,
-  cancel as cancelJob, setEstimate, setJobParts, settings as serviceSettings, takeIn,
+  cancel as cancelJob, handBack, returnUnrepaired, setEstimate, setJobParts, settings as serviceSettings, takeIn,
 } from '@radcore/lib-service';
 import { addCategory, addItem, addPlace, addTransfer, cancelTransferNow, requalifyTransfer } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
@@ -176,5 +177,41 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
       lines: [{ itemId: fitting, qty: quantityString().parse('1'), batches: [], serials: [] }] }), person(['inward:qc', 'stock:read'])))).toBe('use_job');
     const transferId = (await sys('select transfer_id from radcore.job_parts, p where job_id = $1 and item_id = $2', [id, fitting])).rows[0]?.transfer_id as string;
     expect(await code(run((ctx) => cancelTransferNow(ctx, { id: transferId, businessDate: '2026-11-16', reason: 'Undo' }), mover))).toBe('use_job');
+  });
+
+  it('hands a repaired job back through its bill: the fitted parts from the bay at the approved rate, paid, and recorded on the job', async () => {
+    const { id, tech, fitting } = await repairJob();
+    // The bill is dated the day the part was fitted (fitting is dated today): the bay holds nothing before it.
+    const ON = today();
+    const store = await run(async (ctx) => {
+      await openFinancialYear(ctx, '2026-11-15');
+      return (await addPlace(ctx, { code: `S${tag()}`, name: `Parts ${tag()}`, kind: 'stores', partyId: null })).id;
+    }, person(['locations:write']));
+    const bay = await run(async (ctx) => (await addPlace(ctx, { code: `B${tag()}`, name: `Bay ${tag()}`, kind: 'service_bay', partyId: null })).id, person(['locations:write']));
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: '2026-11-15', ins: [{ itemId: fitting, locationId: store,
+      qty: quantityString().parse('5'), rate: unitPriceString().parse('100'), batches: [{ batchNo: 'B1', qty: quantityString().parse('5') }] }] }));
+    const settings = new Settings([{ key: 'service.parts_place', value: store }, { key: 'service.bay', value: bay }]);
+    await run((ctx) => fitPart(ctx, { id, itemId: fitting, batches: [], serials: [] }), tech, settings);
+    const partyId = (await sys('select party_id from radcore.jobs, p where id = $1', [id])).rows[0]?.party_id as string;
+    await priceListFrom(su, ON, { [fitting]: '150' }, { partyId });
+    const counter = person(['jobs:read', 'jobs:hand_back', 'sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'parties:write', 'cost:read', 'receivables:read']);
+    const pay = [{ method: 'cash' as const, amount: moneyString().parse('354') }];
+    // Not ready yet, and not handed back unrepaired while it was repaired.
+    expect(await code(run((ctx) => handBack(ctx, { id, businessDate: ON, payments: pay }), counter, settings))).toBe('wrong_status');
+    await sys("update radcore.jobs set status = 'ready', outcome = 'repaired' from p where id = $1", [id]);
+    expect(await code(run((ctx) => returnUnrepaired(ctx, { id, payments: [] }), counter, settings))).toBe('was_repaired');
+    expect(await code(run((ctx) => handBack(ctx, { id, businessDate: ON, payments: pay }), person(['jobs:read']), settings))).toBe('not_found');
+    // A customer with no credit can't leave the bill unpaid: the credit check judges what's left.
+    expect(await code(run((ctx) => handBack(ctx, { id, businessDate: ON, payments: [] }), counter, settings))).toBe('needs_override');
+    const bill = await run((ctx) => handBack(ctx, { id, businessDate: ON, payments: pay }), counter, settings);
+    expect([bill.total, bill.paid, bill.left]).toEqual(['354.00', '354.00', '0.00']);
+    expect(await statusOf(id, counter)).toBe('handed_back');
+    const row = (await su.query(`select b.invoice_id, o.source, i.status as invoice, d.status as delivery from radcore.job_bills b
+      join radcore.sales_orders o on o.id = b.order_id join radcore.invoices i on i.id = b.invoice_id join radcore.deliveries d on d.id = b.delivery_id where b.job_id = $1`, [id])).rows[0];
+    expect(row).toMatchObject({ invoice_id: bill.invoice.id, source: 'job', invoice: 'posted', delivery: 'posted' });
+    const left = (await pool.query<{ q: string }>(`select coalesce(sum(case direction when 'in' then qty when 'out' then -qty else 0 end), 0)::numeric(18, 0)::text as q
+      from radcore.stock_movements where item_id = $1 and location_id = $2`, [fitting, bay])).rows[0]?.q;
+    expect(left).toBe('0');
+    expect(await code(run((ctx) => handBack(ctx, { id, businessDate: ON, payments: pay }), counter, settings))).toBe('wrong_status');
   });
 });
