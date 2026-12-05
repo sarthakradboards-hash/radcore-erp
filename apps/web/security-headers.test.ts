@@ -25,7 +25,7 @@ describe('content security policy', () => {
   it('allows no inline script, eval or un-nonced <style> in production; style attributes only', () => {
     expect(contentSecurityPolicy('abc', false)).toBe([
       "default-src 'self'", "script-src 'self' 'nonce-abc' 'strict-dynamic'", "style-src 'self' 'nonce-abc'",
-      "style-src-attr 'unsafe-inline'", "img-src 'self' blob: data:", "font-src 'self'", "connect-src 'self'", "object-src 'none'", "base-uri 'none'",
+      "style-src-attr 'unsafe-inline'", "img-src 'self' blob: data:", "font-src 'self'", "connect-src 'self'", "worker-src 'self'", "object-src 'none'", "base-uri 'none'",
       "form-action 'self'", "frame-ancestors 'none'",
     ].join('; '));
   });

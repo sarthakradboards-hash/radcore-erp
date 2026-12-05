@@ -6,6 +6,7 @@ import type { Auth } from '@radcore/lib-platform/runtime';
 import accounts from './routes/accounts.ts';
 import crm from './routes/crm.ts';
 import hr from './routes/hr.ts';
+import ops from './routes/ops.ts';
 import fileRoutes from './routes/files.ts';
 import gst from './routes/gst.ts';
 import platform from './routes/platform.ts';
@@ -18,5 +19,5 @@ import stock from './routes/stock.ts';
 
 export const apiRoutes = (auth: Pick<Auth, 'routes'>, clientErrors: ReturnType<typeof createClientErrors>,
   enquiryForm: ReturnType<typeof createEnquiryForm>): readonly Route[] =>
-  [...fileRoutes, ...platform, ...accounts, ...crm, ...enquiryForm.routes, ...gst, ...hr, ...sales, ...purchasing, ...print, ...stock, ...service,
+  [...fileRoutes, ...platform, ...accounts, ...crm, ...enquiryForm.routes, ...gst, ...hr, ...ops, ...sales, ...purchasing, ...print, ...stock, ...service,
     ...auth.routes, ...clientErrors.routes, ...settingsRoutes];

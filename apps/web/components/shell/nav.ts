@@ -151,6 +151,7 @@ export const NAV: readonly NavItem[] = [
   // One Workshop entry: the desk's pages (RAD-180) and the technicians' (RAD-182), each listed so each counts as it.
   { label: 'nav.workshop', pages: [...WORKSHOP_DESK_PAGES, ...WORKSHOP_PAGES], section: '/service' },
   { label: 'nav.crm', pages: CRM_PAGES, section: '/crm' },
+  { label: 'nav.tasks', pages: [{ href: '/tasks', label: 'tasks.nav.board', perm: 'tasks:read' }] },
   { label: 'nav.purchases', pages: PURCHASES_PAGES, section: '/purchases' },
   { label: 'nav.stock', pages: STOCK_PAGES, section: '/stock' },
   { label: 'nav.accounts', pages: ACCOUNTS_PAGES, section: '/accounts' },

@@ -103,7 +103,8 @@ export async function listPendingApprovals<V extends ApprovalVersion>(ctx: Ctx, 
     next: null };
 }
 
-/** How many requests the queue holds in the principal's scope: listPending's rows, all of them (RAD-194). */
+/** How many requests the queue holds in the principal's scope: listPending's rows, all of them (RAD-194).
+ * shortcut: one version() read per pending row, as listPending does; fine for a queue of tens, count in SQL once a queue passes a few hundred. */
 const countPendingApprovals = async <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>) =>
   ({ pending: (await pendingInScope(ctx, spec)).length });
 
