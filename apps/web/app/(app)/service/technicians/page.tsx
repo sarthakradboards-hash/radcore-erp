@@ -13,7 +13,8 @@ import { Form } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
-import { t } from '../../../../lib/i18n/index.ts';
+import { statusName, t } from '../../../../lib/i18n/index.ts';
+import { ConfirmDialog } from '../../admin/shared.tsx';
 import { wholeList } from '../../admin/workshop/shared.ts';
 
 type Data = z.output<typeof getTechnicians.output>;
@@ -31,6 +32,7 @@ export default function TechniciansPage() {
   const refresh = { invalidates: [getTechnicians] };
   const save = useApiMutation(putTechnician, refresh);
   const drop = useApiMutation(removeTechnician, refresh);
+  const [removing, setRemoving] = useState<Tech | null>(null);
   const move = useApiMutation(reassignJob, refresh);
   const [tech, setTech] = useState<Tech | 'new' | null>(null);
   const [job, setJob] = useState<Job | null>(null);
@@ -47,17 +49,17 @@ export default function TechniciansPage() {
     { id: 'actions', header: t('tech.col.actions'), cell: (x) => (
       <Menu label={t('tech.actionsFor', { name: x.name })} items={[
         { label: t('tech.edit'), onSelect: () => setTech(x) },
-        { label: t('tech.remove'), onSelect: () => void drop.submit({ userId: x.userId }).then(() => later(t('tech.removed'))).catch(() => undefined) },
+        { label: t('tech.remove'), onSelect: () => setRemoving(x) },
       ]} />
     ) },
   ];
   const jobColumns: Column<Job>[] = [
     { id: 'number', header: t('tech.col.number'), cell: (j) => j.number },
     { id: 'model', header: t('tech.col.model'), cell: (j) => j.model },
-    { id: 'status', header: t('tech.col.status'), cell: (j) => j.status.replaceAll('_', ' ') },
+    { id: 'status', header: t('tech.col.status'), cell: (j) => statusName(j.status) },
     { id: 'with', header: t('tech.col.with'), cell: (j) => personName(j.technicianId) },
     { id: 'actions', header: t('tech.col.actions'), cell: (j) => (
-      <button type="button" className="kit-button" onClick={() => setJob(j)}>{t('tech.reassign')}<span className="sr-only"> {j.number}</span></button>
+      <button type="button" className="kit-button" onClick={() => setJob(j)}>{t('tech.reassign')}<span className="visually-hidden"> {j.number}</span></button>
     ) },
   ];
   if (!may) return <><h1>{t('tech.title')}</h1><p className="admin-notice">{t('tech.cannot')}</p></>;
@@ -68,11 +70,13 @@ export default function TechniciansPage() {
       <p>{t('tech.intro')}</p>
       <button type="button" className="kit-button" onClick={() => setTech('new')}>{t('tech.add')}</button>
       <DataTable caption={t('tech.title')} columns={techColumns} rowKey={(x) => x.userId} empty={t('tech.empty')} list={wholeList(q, (d) => d.technicians)} />
-      {drop.error === null ? null : <p role="alert" className="admin-notice">{MESSAGES[(drop.error as { code?: string }).code ?? ''] ?? drop.error.message}</p>}
       <h2>{t('tech.jobs.title')}</h2>
       {notice === '' ? null : <p role="status">{notice}</p>}
       <DataTable caption={t('tech.jobs.title')} columns={jobColumns} rowKey={(j) => j.id} empty={t('tech.jobs.empty')} list={wholeList(q, (d) => d.jobs)} />
-      <Dialog open={tech !== null} onOpenChange={(o) => { if (!o) setTech(null); }} title={t('tech.add')}>
+      <ConfirmDialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} messages={MESSAGES}
+        title={t('tech.remove.title', { name: removing?.name ?? '' })} body={t('tech.remove.body')} action={t('tech.remove')} done={t('tech.removed')}
+        onConfirm={async () => { if (removing !== null) await drop.submit({ userId: removing.userId }); }} />
+      <Dialog open={tech !== null} onOpenChange={(o) => { if (!o) setTech(null); }} title={tech === null || tech === 'new' ? t('tech.add') : t('tech.edit.title', { name: tech.name })}>
         {tech === null ? null : (
           <Form schema={techSchema} saved={false} messages={MESSAGES}
             defaultValues={tech === 'new' ? { userId: '', active: true, productTypeIds: [] } : { userId: tech.userId, active: tech.active, productTypeIds: tech.productTypeIds }}

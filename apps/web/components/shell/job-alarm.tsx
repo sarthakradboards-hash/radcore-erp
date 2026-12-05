@@ -43,7 +43,7 @@ export function JobAlarm() {
           <li key={j.id}>
             {t('tech.alarm.job', { number: j.number, model: j.model })}{' '}
             <button type="button" className="kit-button" aria-label={t('tech.alarm.gotItFor', { number: j.number })}
-              disabled={seen.isPending} onClick={() => void seen.submit({ id: j.id }).catch(() => undefined)}>{t('tech.alarm.gotIt')}</button>
+              aria-disabled={seen.isPending} onClick={() => { if (!seen.isPending) void seen.submit({ id: j.id }).catch(() => undefined); }}>{t('tech.alarm.gotIt')}</button>
           </li>
         ))}
       </ul>

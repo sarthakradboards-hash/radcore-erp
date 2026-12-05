@@ -136,6 +136,12 @@ const en = { ...core, ...admin, ...masters, ...books, ...bank, ...period, ...tra
 export type MessageKey = keyof typeof en;
 
 /** The English text for `key`, with `{name}` placeholders filled from `vars`. */
+/** A job's status in words (ADR-011 §2), for the technician screens. */
+export const statusName = (status: string): string => {
+  const key = `tech.status.${status}`;
+  return Object.hasOwn(en, key) ? t(key as MessageKey) : status.replaceAll('_', ' ');
+};
+
 export function t(key: MessageKey, vars: Readonly<Record<string, string>> = {}): string {
   // Own keys only, so a placeholder named like an Object.prototype member ({constructor}) isn't filled from it.
   return en[key].replace(/\{(\w+)\}/g, (whole, name: string) => (Object.hasOwn(vars, name) ? vars[name]! : whole));

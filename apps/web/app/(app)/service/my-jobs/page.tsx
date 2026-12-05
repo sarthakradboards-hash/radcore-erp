@@ -5,7 +5,7 @@ import { getJobQueue } from '@radcore/lib-service/contract';
 import type { z } from 'zod';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
-import { t } from '../../../../lib/i18n/index.ts';
+import { statusName, t } from '../../../../lib/i18n/index.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
 
 type Job = z.output<typeof getJobQueue.output>['jobs'][number];
@@ -15,7 +15,7 @@ const columns: Column<Job>[] = [
   { id: 'model', header: t('tech.col.model'), cell: (j) => j.model },
   { id: 'customer', header: t('tech.col.customer'), cell: (j) => j.customer ?? '' },
   { id: 'issue', header: t('tech.col.issue'), cell: (j) => j.issue },
-  { id: 'status', header: t('tech.col.status'), cell: (j) => j.status.replaceAll('_', ' ') },
+  { id: 'status', header: t('tech.col.status'), cell: (j) => statusName(j.status) },
 ];
 
 export default function MyJobsPage() {

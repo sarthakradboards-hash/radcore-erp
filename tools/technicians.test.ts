@@ -64,10 +64,10 @@ describe.skipIf(!url || !superUrl)('technicians and the job alarm', { timeout: 6
       insert into radcore.product_types (name) select $1 from p returning id`, [`Scooter ${tag()}`]);
     await su.query(`with p as (select set_config('app.principal', 'system:test', true))
       insert into radcore.service_models (item_id, product_type_id, warranty_months) select $1, $2, 12 from p`, [itemId, type?.id]);
-    const intake = async () => as(head, async (ctx) => takeIn(ctx, {
+    const intake = async (photoIds: string[] = []) => as(head, async (ctx) => takeIn(ctx, {
       partyId: null, customer: { phone: mobile(), name: 'Asha Rao', email: null, pincode: '411001', city: 'Pune' }, itemId, modelText: null,
       productTypeId: null, serialNo: `SN-${tag()}`, colour: null, issue: 'Won’t power on', note: null, itemsLeft: [], warranty: 'non_warranty',
-      warrantyReason: null, photoIds: [], customerSignatureId: await file('job_signature'), receiverSignatureId: await file('job_signature'),
+      warrantyReason: null, photoIds, customerSignatureId: await file('job_signature'), receiverSignatureId: await file('job_signature'),
     }));
     return { typeId: type?.id ?? '', intake };
   }
@@ -152,12 +152,14 @@ describe.skipIf(!url || !superUrl)('technicians and the job alarm', { timeout: 6
     const { typeId, intake } = await setup();
     const [a, b] = [await user(), await user()];
     await as(head, (ctx) => setTechnician(ctx, { userId: a, active: true, productTypeIds: [typeId] }));
-    const job = await intake();
+    const photo = await file('job_photo');
+    const job = await intake([photo]);
     expect(job.technician).not.toBeNull();
     const sig = (await one<{ file_id: string }>('select file_id from radcore.job_signatures where job_id = $1 limit 1', [job.id]))?.file_id ?? '';
     // Nobody else's id opens it: the other technician finds nothing, whichever link they ask.
     expect(await code(as(tech(b), (ctx) => jobSignatureLink(ctx, { id: sig })))).toBe('not_found');
-    expect(await code(as(tech(b), (ctx) => jobPhotoLink(ctx, { id: sig })))).toBe('not_found');
+    expect(await code(as(tech(b), (ctx) => jobPhotoLink(ctx, { id: photo })))).toBe('not_found');
+    expect(await code(as(tech(a), (ctx) => jobPhotoLink(ctx, { id: photo })))).not.toBe('not_found');
     // The job's own technician gets past the scope check (the test context has no file store to make the link).
     expect(await code(as(tech(a), (ctx) => jobSignatureLink(ctx, { id: sig })))).not.toBe('not_found');
   });
