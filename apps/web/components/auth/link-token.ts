@@ -21,10 +21,16 @@ export function takeLinkToken(here: Here = window): string | null {
 // A public link's page takes the token once and remembers it until another link arrives: pasting a second link into the same tab
 // changes only the fragment (no reload), and `hashchange` is how the page hears of it. A fragment holding no usable token is a bad
 // link, not the previous one again.
+// A reload or Back clears the fragment, so the token is also kept for this tab alone (sessionStorage, gone with the tab), by page.
 let taken: string | null | undefined;
 function current(): string | null | undefined {
   if (typeof window === 'undefined') return undefined;
-  if (taken === undefined || window.location.hash !== '') taken = takeLinkToken();
+  const key = `link-token:${window.location.pathname}`;
+  if (taken === undefined || window.location.hash !== '') {
+    taken = takeLinkToken();
+    if (taken !== null) window.sessionStorage.setItem(key, taken);
+    else if (window.location.hash === '') taken = window.sessionStorage.getItem(key);
+  }
   return taken;
 }
 const subscribe = (notify: () => void) => {
