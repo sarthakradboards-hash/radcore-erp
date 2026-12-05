@@ -13,6 +13,7 @@ import { ApiError } from '../../../../../lib/api-client.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { EstimateTab } from './estimate-tab.tsx';
+import { TrackingLink } from './tracking-link.tsx';
 import { ChecklistTab, DiagnosisTab, PartsTab } from './work-tabs.tsx';
 
 type Job = z.output<typeof getJob.output>;
@@ -75,6 +76,7 @@ export default function JobCardPage() {
       <h1>{t('jobs.card.title', { number: job.number ?? '' })}</h1>
       <p>{t(`jobs.status.${job.status}` as MessageKey)}</p>
       <div className="kit-actions"><PrintButtons contract={printJobReceipt} id={job.id} papers={['a4']} label={t('jobs.card.receipt')} /></div>
+      <TrackingLink id={job.id} />
       <Tabs.Root defaultValue="overview" className="admin-tabs">
         <Tabs.List aria-label={t('jobs.card.tabs')} className="kit-actions admin-choices">
           {tabs.map((x) => <Tabs.Trigger key={x.key} value={x.key} className="kit-button">{t(x.label)}</Tabs.Trigger>)}
