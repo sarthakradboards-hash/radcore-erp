@@ -5,11 +5,12 @@ import { addDeskCustomer, isDeskCustomer, partiesWithPhone, partyNames } from '@
 import { type In, type Out, period } from '@radcore/lib-common';
 import { AppError, listScope, nextNumber, principalsOf, readyFile, recordLooks, today, type Ctx } from '@radcore/lib-platform';
 import { itemLabels, serialKey } from '@radcore/lib-stock';
-import { jobEvents, jobPhotos, jobs, jobSignatures, productTypes, serviceModels, serviceTx } from '@radcore/db/service';
+import { releaseFormFiles } from './counter-files.ts';
+import { counterFormDetails, jobEvents, jobPhotos, jobs, jobSignatures, productTypes, serviceModels, serviceTx } from '@radcore/db/service';
 import { vUnitSales } from '@radcore/db/views';
 import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
 import {
-  type JOB_STATUSES, OPEN_JOB_STATUSES, type findJobCustomer, type findJobDevice, type getJob, type getJobQueue, type listJobModels, type takeInJob,
+  type JOB_STATUSES, OPEN_JOB_STATUSES, type findJobCustomer, type findJobDevice, type getJob, type getJobQueue, type listJobModels, type receiveCounterForm, type takeInJob,
   type WARRANTIES,
 } from '../contract.ts';
 import { JOB_SERIES } from './numbering.ts';
@@ -88,8 +89,18 @@ export async function jobDevice(ctx: Ctx, input: In<typeof findJobDevice>): Prom
 }
 
 /** POST /jobs: the device taken in, received and numbered, its number drawn last (ADR-006 §1). */
-export async function takeIn(ctx: Ctx, input: In<typeof takeInJob>): Promise<Out<typeof takeInJob>> {
+export const takeIn = (ctx: Ctx, input: In<typeof takeInJob>): Promise<Out<typeof takeInJob>> => receive(ctx, input, null);
+
+/** POST /jobs/:id/receive: "Receive device": a counter form (W2) becomes a received job, as a desk intake makes one. The
+ * form is locked first (ADR-011 §9); one already received or discarded is not_found. */
+export const receiveForm = (ctx: Ctx, { id, ...input }: In<typeof receiveCounterForm>): Promise<Out<typeof receiveCounterForm>> => receive(ctx, input, id);
+
+async function receive(ctx: Ctx, input: Omit<In<typeof takeInJob>, 'customerSignatureId'> & { customerSignatureId: string | null }, formId: string | null): Promise<Out<typeof takeInJob>> {
   const tx = serviceTx(ctx);
+  if (formId !== null) {
+    const [form] = await tx.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.id, formId), eq(jobs.status, 'at_counter'))).for('update');
+    if (form === undefined) throw notFound();
+  }
   const [model] = input.itemId === null ? [] : await tx.select({ productTypeId: serviceModels.productTypeId }).from(serviceModels)
     .where(eq(serviceModels.itemId, input.itemId));
   if (input.itemId !== null && model === undefined) {
@@ -115,31 +126,55 @@ export async function takeIn(ctx: Ctx, input: In<typeof takeInJob>): Promise<Out
     throw new AppError('warranty_override', `The sale date gives ${device.warranty.replaceAll('_', ' ')}: another answer needs jobs:warranty and a reason`,
       [{ path: ['warrantyReason'], code: 'warranty_override', message: 'Say why, or take the worked-out warranty' }]);
   }
-  const sent = [...input.photoIds, input.customerSignatureId, input.receiverSignatureId];
-  const used = new Set([...(await tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(inArray(jobPhotos.fileId, sent))),
-    ...(await tx.select({ id: jobSignatures.fileId }).from(jobSignatures).where(inArray(jobSignatures.fileId, sent)))].map((r) => r.id));
+  // What the customer already sent with the form: their photos take places, and their signature is the one drawn.
+  const sent = formId === null ? [] : await tx.select({ position: jobPhotos.position, fileId: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, formId));
+  const [drawn] = formId === null ? [] : await tx.select({ fileId: jobSignatures.fileId }).from(jobSignatures)
+    .where(and(eq(jobSignatures.jobId, formId), eq(jobSignatures.signer, 'customer')));
+  const free = [0, 1, 2].filter((p) => !sent.some((s) => s.position === p));
+  if (input.photoIds.length > free.length) throw new AppError('too_many_files', 'A job holds at most 3 photos, with the customer’s own');
+  if (drawn === undefined && input.customerSignatureId === null) {
+    throw new AppError('invalid_input', 'Take the customer’s signature', [{ path: ['customerSignatureId'], code: 'required', message: 'Take the customer’s signature' }]);
+  }
+  if (drawn !== undefined && input.customerSignatureId !== null) {
+    throw new AppError('invalid_input', 'The customer already signed on the form', [{ path: ['customerSignatureId'], code: 'invalid', message: 'Leave it out: their own signature is used' }]);
+  }
+  const slots = [...input.photoIds, input.customerSignatureId, input.receiverSignatureId];
+  const picked = slots.filter((id) => id !== null);
+  const used = new Set([...(await tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(inArray(jobPhotos.fileId, picked))),
+    ...(await tx.select({ id: jobSignatures.fileId }).from(jobSignatures).where(inArray(jobSignatures.fileId, picked)))].map((r) => r.id));
   // On a job already, or sent twice in this one (one id for both signatures, say).
   const reused = [...input.photoIds.map((id, i) => [id, ['photoIds', i]] as const), [input.customerSignatureId, ['customerSignatureId']] as const,
-    [input.receiverSignatureId, ['receiverSignatureId']] as const].find(([id], i) => used.has(id) || sent.indexOf(id) < i);
+    [input.receiverSignatureId, ['receiverSignatureId']] as const].find(([id], i) => id !== null && (used.has(id) || slots.indexOf(id) < i));
   if (reused !== undefined) throw new AppError('invalid_input', 'That file is already on a job', [{ path: [...reused[1]], code: 'invalid', message: 'Add the file again' }]);
   for (const [i, id] of input.photoIds.entries()) await readyFile(ctx, 'job_photo', id, { wrongKind: ['photoIds', i] });
-  await readyFile(ctx, 'job_signature', input.customerSignatureId, { wrongKind: ['customerSignatureId'] });
+  // The customer's own files must have passed their check before they become the record: their key changes below, so a
+  // check still running would never land (not_ready), and a refused one isn't kept (upload_refused).
+  for (const s of sent) await readyFile(ctx, 'job_photo', s.fileId);
+  if (drawn !== undefined) await readyFile(ctx, 'job_signature', drawn.fileId);
+  if (drawn === undefined && input.customerSignatureId !== null) await readyFile(ctx, 'job_signature', input.customerSignatureId, { wrongKind: ['customerSignatureId'] });
   await readyFile(ctx, 'job_signature', input.receiverSignatureId, { wrongKind: ['receiverSignatureId'] });
   const partyId = input.customer === null ? await knownParty(ctx, input.partyId ?? '')
     : await addDeskCustomer(ctx, { ...input.customer, phone: e164(input.customer.phone) }, ['customer']);
-  const [job] = await tx.insert(jobs).values({ status: 'diagnosis', partyId, itemId: input.itemId, modelText: input.itemId === null ? input.modelText : null,
+  const values = { status: 'diagnosis', partyId, itemId: input.itemId, modelText: input.itemId === null ? input.modelText : null,
     productTypeId,
     serialNo: input.serialNo, unitId: device.unitId, colour: input.colour, issue: input.issue, note: input.note, itemsLeft: input.itemsLeft,
-    warranty: input.warranty, soldOn: device.soldOn, warrantyReason: input.warranty === device.warranty ? null : input.warrantyReason })
-    .returning({ id: jobs.id });
+    warranty: input.warranty, soldOn: device.soldOn, warrantyReason: input.warranty === device.warranty ? null : input.warrantyReason };
+  // The form's own customer details go: they are the party's now (W2).
+  const [job] = formId === null ? await tx.insert(jobs).values(values).returning({ id: jobs.id })
+    : await tx.update(jobs).set(values).where(eq(jobs.id, formId)).returning({ id: jobs.id });
+  if (formId !== null) {
+    await tx.delete(counterFormDetails).where(eq(counterFormDetails.jobId, formId));
+    // The customer's uploads become the record: their staged copies move to their keys (ADR-011 §7).
+    await releaseFormFiles(ctx, formId);
+  }
   if (job === undefined) throw new Error('takeIn: no job was written');
   // Given to the next technician for its type (W3), before the number, as the type's turn sorts before the series (§9).
   const technician = await assignNext(ctx, job.id, productTypeId);
   const technicianId = technician === null ? null : `user:${technician}`;
-  await tx.insert(jobEvents).values({ jobId: job.id, fromStatus: null, toStatus: 'diagnosis', technicianId });
-  if (input.photoIds.length > 0) await tx.insert(jobPhotos).values(input.photoIds.map((fileId, position) => ({ fileId, jobId: job.id, position })));
-  await tx.insert(jobSignatures).values([{ jobId: job.id, signer: 'customer', fileId: input.customerSignatureId },
-    { jobId: job.id, signer: 'receiver', fileId: input.receiverSignatureId }]);
+  await tx.insert(jobEvents).values({ jobId: job.id, fromStatus: formId === null ? null : 'at_counter', toStatus: 'diagnosis', technicianId });
+  if (input.photoIds.length > 0) await tx.insert(jobPhotos).values(input.photoIds.map((fileId, i) => ({ fileId, jobId: job.id, position: free[i] ?? i })));
+  await tx.insert(jobSignatures).values([...drawn === undefined && input.customerSignatureId !== null
+    ? [{ jobId: job.id, signer: 'customer', fileId: input.customerSignatureId }] : [], { jobId: job.id, signer: 'receiver', fileId: input.receiverSignatureId }]);
   // Drawn last (ADR-006 §1), so the counter's row is held for the shortest time.
   const number = await nextNumber(ctx, JOB_SERIES, today());
   await tx.update(jobs).set({ number }).where(eq(jobs.id, job.id));

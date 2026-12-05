@@ -1,6 +1,7 @@
 // The api's app with everything its routes need: shared by main.ts and the test copy's vercel.ts (RAD-175).
 import { createEnquiryForm } from '@radcore/lib-crm';
-import { TURNSTILE_ORIGIN, turnstileSecretFor } from '@radcore/lib-integrations';
+import { createCounterForm } from '@radcore/lib-service';
+import { TURNSTILE_ORIGIN, turnstilePasses, turnstileSecretFor } from '@radcore/lib-integrations';
 import { createClientErrors, createOutbound, createSecrets, recordingTransport, sessionCookieFor, type Config } from '@radcore/lib-platform';
 import { authenticateSession, createAlerter, createAuth, createDatabase, newPasswordCheckFor, startFileStore, type Logger, type Pool,
   type Stoppable } from '@radcore/lib-platform/runtime';
@@ -21,7 +22,8 @@ export async function apiApp(config: Config, pool: Pool, log: Logger): Promise<{
   const turnstile = { outbound: createOutbound({ name: 'turnstile', allowedOrigins: [TURNSTILE_ORIGIN] },
     config.fakeOutside ? { log, transport } : { log }),
     secret: turnstileSecretFor(config.appEnv, config.turnstile.secret) };
-  const api = { db, routes: apiRoutes(auth, createClientErrors(log, alert), createEnquiryForm(turnstile)), webhooks,
+  const api = { db, routes: apiRoutes(auth, createClientErrors(log, alert), createEnquiryForm(turnstile),
+    createCounterForm((token) => turnstilePasses(turnstile.outbound, turnstile.secret, token))), webhooks,
     newPasswordCheck: newPasswordCheckFor(config, log), files: files.store, secrets: createSecrets(config.secrets),
     guards: auth.guards, alert,
     // GET /me isn't activity: the shell reads it every minute, and that mustn't keep an idle session alive (RAD-52).

@@ -10,6 +10,7 @@ import { piiPlan, type PiiPlan } from '@radcore/lib-common';
 import { testSettings } from '@radcore/test-helpers';
 import { describe, expect, it } from 'vitest';
 import { createEnquiryForm } from '@radcore/lib-crm';
+import { createCounterForm } from '@radcore/lib-service';
 import { apiRoutes } from '../apps/api/src/routes.ts';
 import webhooks from '../apps/api/src/routes/hooks.ts';
 import { workerJobs } from '../apps/worker/src/worker-jobs.ts';
@@ -65,7 +66,8 @@ describe('the permission manifest', () => {
     const log = { info: () => undefined, error: () => undefined };
     const auth = await createAuth(cfg, log);
     try {
-      return apiRoutes(auth, createClientErrors(log), createEnquiryForm({ outbound: { request: () => Promise.reject(new Error('no network in this test')) }, secret: 'unused' }));
+      return apiRoutes(auth, createClientErrors(log), createEnquiryForm({ outbound: { request: () => Promise.reject(new Error('no network in this test')) }, secret: 'unused' }),
+        createCounterForm(() => Promise.resolve(false)));
     } finally {
       await auth.store.stop();
     }
