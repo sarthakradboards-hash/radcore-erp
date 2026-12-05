@@ -41,7 +41,7 @@ describe.skipIf(!url || !superUrl)('search and Home numbers', { timeout: 30_000 
 
   /** One of each kind, all carrying `w` in their name or number; the job belongs to `technician`. */
   async function seed(w: string, technician: string) {
-    const [party] = await owner<{ id: string }>("insert into radcore.parties (name, customer, state_code) values ($1, true, '27') returning id", [`Party ${w}`]);
+    const [party] = await owner<{ id: string }>("insert into radcore.parties (name, customer, state_code, city) values ($1, true, '27', 'Pune') returning id", [`Party ${w}`]);
     const [cat] = await owner<{ id: string }>("insert into radcore.item_categories (name) values ($1) returning id", [`Cat ${w}`]);
     const [unit] = await owner<{ code: string }>('select code from radcore.units_of_measure limit 1');
     await owner("insert into radcore.items (sku, name, category_id, hsn, unit) values ($1, $2, $3, '6506', $4)", [`SKU-${w}`, `Item ${w}`, cat?.id, unit?.code]);
@@ -57,6 +57,9 @@ describe.skipIf(!url || !superUrl)('search and Home numbers', { timeout: 30_000 
     const { hits } = await as(person(ALL), (ctx) => searchAll(ctx, { q: w }));
     expect(hits.map((h) => h.kind).sort()).toEqual(['item', 'job', 'party', 'quote']);
     expect(hits.find((h) => h.kind === 'job')?.title).toBe(`J-${w}`);
+    // The party's city is pii(), masked on the party read: search shows the name only.
+    expect(hits.find((h) => h.kind === 'party')).toMatchObject({ title: `Party ${w}`, detail: null });
+    expect(JSON.stringify(hits)).not.toContain('Pune');
   });
 
   it('shows nothing of a kind the person has no key for, and a person with no keys sees nothing', async () => {
