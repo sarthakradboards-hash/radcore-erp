@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { asSuperuser, postSigned, storeTestSecret } from './outside.ts';
 import { stateFor } from './people.ts';
+import { WHATSAPP_APP_SECRET } from './whatsapp-secret.ts';
 
 test.use({ storageState: stateFor('admin') });
 
@@ -18,7 +19,7 @@ const fixture = JSON.parse(readFileSync(fileURLToPath(new URL('../packages/lib-i
 
 test('a replayed delivery shows once, a bad one is refused with its reason, and a stuck one is sent again from the screen', async ({ page }) => {
   // A test secret for this run, encrypted for its place as the app reads it.
-  const secret = `e2e-${randomUUID()}`;
+  const secret = WHATSAPP_APP_SECRET;
   await storeTestSecret(SECRET_NAME, secret);
   const post = (body: string) => postSigned('/hooks/whatsapp', body, secret);
   const count = (body: string) => asSuperuser(async (db) => Number((await db.query<{ n: string }>(

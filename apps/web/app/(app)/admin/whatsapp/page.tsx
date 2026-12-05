@@ -7,7 +7,7 @@ import {
   updateMessageTemplate,
 } from '@radcore/lib-platform/contract';
 import { formatMoment } from '@radcore/lib-common';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
@@ -53,6 +53,9 @@ export default function WhatsappPage() {
   const [template, setTemplate] = useState<Template | 'new' | null>(null);
   const [testing, setTesting] = useState(false);
   const [resending, setResending] = useState<Message | null>(null);
+  // Send again and Mark as sent change the row the pressed button was in, so focus goes to the heading, not the body.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const toHeading = () => setTimeout(() => heading.current?.focus(), 0);
   const [problem, setProblem] = useState<string | null>(null);
   const rows = templates.data?.templates ?? [];
   const run = (go: () => Promise<unknown>) => () => { setProblem(null); go().catch((e: { code?: string; message?: string }) => setProblem(MESSAGES[e.code ?? ''] ?? e.message ?? t('error.title'))); };
@@ -74,14 +77,14 @@ export default function WhatsappPage() {
     { id: 'actions', header: t('admin.users.col.actions'), cell: (m) => (m.status !== 'unknown' ? null : (
       <Menu label={t('whatsapp.actionsFor', { phone: m.phone })} items={[
         { label: t('whatsapp.sendAgain'), onSelect: () => setResending(m) },
-        { label: t('whatsapp.markSent'), onSelect: run(async () => { await sent.submit({ id: m.id }); later(t('whatsapp.markedSent')); }) },
+        { label: t('whatsapp.markSent'), onSelect: run(async () => { await sent.submit({ id: m.id }); later(t('whatsapp.markedSent')); toHeading(); }) },
       ]} />
     )) },
   ];
   if (!may) return <><h1>{t('whatsapp.title')}</h1><p className="admin-notice">{t('whatsapp.cannot')}</p></>;
   return (
     <>
-      <h1>{t('whatsapp.title')}</h1>
+      <h1 ref={heading} tabIndex={-1}>{t('whatsapp.title')}</h1>
       <p>{t('whatsapp.intro')}</p>
       {problem === null ? null : <div role="alert" className="kit-form-alert">{problem}</div>}
       <h2>{t('whatsapp.templates')}</h2>
@@ -96,7 +99,7 @@ export default function WhatsappPage() {
       <DataTable caption={t('whatsapp.messages')} columns={messageColumns} rowKey={(m) => m.id} empty={t('whatsapp.messages.empty')} list={wholeList(messages, (d) => d.messages)} />
       <ConfirmDialog open={resending !== null} onOpenChange={(o) => { if (!o) setResending(null); }} messages={MESSAGES} title={t('whatsapp.sendAgain.title')}
         body={t('whatsapp.sendAgain.body', { phone: resending?.phone ?? '' })} action={t('whatsapp.sendAgain')} done={t('whatsapp.sentAgain')}
-        onConfirm={async () => { await again.submit({ id: resending?.id ?? '' }); }} />
+        onConfirm={async () => { await again.submit({ id: resending?.id ?? '' }); toHeading(); }} />
       <Dialog open={template !== null} onOpenChange={(o) => { if (!o) setTemplate(null); }}
         title={template === null || template === 'new' ? t('whatsapp.templates.add') : t('whatsapp.templates.edit', { name: template.name })}>
         {template === null ? null : template === 'new' ? (
