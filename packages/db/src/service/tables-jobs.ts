@@ -36,6 +36,8 @@ export const jobs = radcoreTable('jobs', {
   technicianId: text(),
   // When the technician said "Got it" to the new-job alarm; null again on each assignment, so it rings for the new one (W3).
   technicianSeenAt: timestamp({ withTimezone: true }),
+  // Set at `ready` (ADR-011 §2): repaired, or not (its reason on the job_events row).
+  outcome: text(),
 }, (t) => [
   index('ix_jobs_status').on(t.status, t.createdAt),
   index('ix_jobs_party').on(t.partyId),
@@ -52,6 +54,9 @@ export const jobs = radcoreTable('jobs', {
   // Only a counter form may lack a product type (the architect on RAD-180).
   check('ck_jobs_product_type', sql`${t.status} = 'at_counter' or ${t.productTypeId} is not null`),
   check('ck_jobs_warranty', sql`${t.warranty} in ('warranty', 'out_of_warranty', 'non_warranty')`),
+  // Outcome is set at ready and stays through handed back and returned (ADR-011 §2).
+  check('ck_jobs_outcome', sql`(${t.outcome} is not null) = (${t.status} in ('ready', 'handed_back', 'returned'))
+    and (${t.outcome} is null or ${t.outcome} in ('repaired', 'not_repaired'))`),
   check('ck_jobs_items_left', sql`${t.itemsLeft} <@ array['bag', 'box', 'remote', 'charger', 'other']::text[]`),
 ]);
 

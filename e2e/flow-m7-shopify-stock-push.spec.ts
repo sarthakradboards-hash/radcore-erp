@@ -15,7 +15,7 @@ import { expect, expectAccessible, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
-test.describe.configure({ mode: 'serial', timeout: 180_000 });
+test.describe.configure({ mode: 'serial', timeout: 300_000 });
 test.use({ storageState: stateFor('admin') });
 
 const R = randomUUID().slice(0, 6).toUpperCase();

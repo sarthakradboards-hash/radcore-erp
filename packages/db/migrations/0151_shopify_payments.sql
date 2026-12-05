@@ -21,7 +21,8 @@ CREATE TABLE "radcore"."channel_order_payments" (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX "ux_channel_order_payments_external" ON "radcore"."channel_order_payments" USING btree ("channel","external_id");--> statement-breakpoint
-CREATE INDEX "ix_channel_order_payments_order" ON "radcore"."channel_order_payments" USING btree ("channel","order_external_id");--> statement-breakpoint
+CREATE INDEX "ix_channel_order_payments_order" ON "radcore"."channel_order_payments" USING btree ("channel","order_external_id");
+--> statement-breakpoint
 INSERT INTO radcore.accounts (system_key, name, type, control_kind, parent_id)
 SELECT 'shopify_settlements', 'Shopify settlements', 'asset', 'none', id FROM radcore.accounts WHERE system_key = 'bank';--> statement-breakpoint
 SELECT radcore.audit_attach('channel_order_payments', keep => array['channel', 'order_external_id', 'external_id', 'amount', 'paid_on', 'receipt_id', 'applied_amount']);--> statement-breakpoint
