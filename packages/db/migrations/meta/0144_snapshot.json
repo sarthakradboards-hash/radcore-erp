@@ -1,5 +1,5 @@
 {
-  "id": "d16d05a7-625f-4c0f-b131-1e1d230ad3bf",
+  "id": "3c29b2f2-5c74-477c-b466-4681650cbe69",
   "prevId": "640ea68c-c857-45d5-984c-e62f17f3393a",
   "version": "7",
   "dialect": "postgresql",
@@ -27962,6 +27962,137 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "radcore.counter_form_details": {
+      "name": "counter_form_details",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "reference": {
+          "name": "reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pincode": {
+          "name": "pincode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "counter_form_details_job_id_jobs_id_fk": {
+          "name": "counter_form_details_job_id_jobs_id_fk",
+          "tableFrom": "counter_form_details",
+          "tableTo": "jobs",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "job_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "counter_form_details_reference_unique": {
+          "name": "counter_form_details_reference_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "reference"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_counter_form_details_reference": {
+          "name": "ck_counter_form_details_reference",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"reference\") <= 8"
+        },
+        "ck_counter_form_details_name": {
+          "name": "ck_counter_form_details_name",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"name\") <= 200"
+        },
+        "ck_counter_form_details_phone": {
+          "name": "ck_counter_form_details_phone",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"phone\") <= 10"
+        },
+        "ck_counter_form_details_email": {
+          "name": "ck_counter_form_details_email",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"email\") <= 254"
+        },
+        "ck_counter_form_details_city": {
+          "name": "ck_counter_form_details_city",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"city\") <= 100"
+        },
+        "ck_counter_form_details_pincode": {
+          "name": "ck_counter_form_details_pincode",
+          "value": "char_length(\"radcore\".\"counter_form_details\".\"pincode\") <= 6"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "radcore.job_events": {
       "name": "job_events",
       "schema": "radcore",
@@ -28469,36 +28600,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "counter_name": {
-          "name": "counter_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "counter_phone": {
-          "name": "counter_phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "counter_email": {
-          "name": "counter_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "counter_city": {
-          "name": "counter_city",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "counter_pincode": {
-          "name": "counter_pincode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -28692,26 +28793,6 @@
         "ck_jobs_warranty_reason": {
           "name": "ck_jobs_warranty_reason",
           "value": "char_length(\"radcore\".\"jobs\".\"warranty_reason\") <= 500"
-        },
-        "ck_jobs_counter_name": {
-          "name": "ck_jobs_counter_name",
-          "value": "char_length(\"radcore\".\"jobs\".\"counter_name\") <= 200"
-        },
-        "ck_jobs_counter_phone": {
-          "name": "ck_jobs_counter_phone",
-          "value": "char_length(\"radcore\".\"jobs\".\"counter_phone\") <= 10"
-        },
-        "ck_jobs_counter_email": {
-          "name": "ck_jobs_counter_email",
-          "value": "char_length(\"radcore\".\"jobs\".\"counter_email\") <= 254"
-        },
-        "ck_jobs_counter_city": {
-          "name": "ck_jobs_counter_city",
-          "value": "char_length(\"radcore\".\"jobs\".\"counter_city\") <= 100"
-        },
-        "ck_jobs_counter_pincode": {
-          "name": "ck_jobs_counter_pincode",
-          "value": "char_length(\"radcore\".\"jobs\".\"counter_pincode\") <= 6"
         },
         "ck_jobs_status": {
           "name": "ck_jobs_status",

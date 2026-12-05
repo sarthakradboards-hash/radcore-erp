@@ -1,14 +1,19 @@
 // The counter form (ADR-011 §2, §7; W2, RAD-181): the customer's own form from the shop's QR poster, stored as an
 // `at_counter` job with no number, clock, technician or party; staff list it, receive it (jobs.ts) or discard it, and
 // a sweep deletes one nobody received in time. The door is built at start with the captcha check, as the enquiry form is.
-import { jobs, productTypes, serviceModels, serviceTx } from '@radcore/db/service';
+import { counterFormDetails, jobs, productTypes, serviceModels, serviceTx } from '@radcore/db/service';
 import type { In, Out } from '@radcore/lib-common';
 import { AppError, defineRoute, type Ctx, type JobContract } from '@radcore/lib-platform';
+import { randomInt } from 'node:crypto';
 import { and, asc, eq, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import { discardCounterForm, listCounterFormModels, listCounterForms, submitCounterForm } from '../contract-counter.ts';
 import { COUNTER_FORM_HOURS } from '../settings.ts';
 import { jobModels } from './jobs.ts';
+
+// No 0, O, 1, I or L: read aloud or off a phone screen at the counter.
+const REFERENCE_CHARS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const REFERENCE_LENGTH = 6;
 
 /** Whether the captcha service passes a token (Turnstile, checked outside the transaction). */
 export type Captcha = (token: string) => Promise<boolean>;
@@ -27,7 +32,7 @@ async function publicModels(ctx: Ctx): Promise<Out<typeof listCounterFormModels>
 
 /** POST /public/counter-forms: refused here, inside the transaction, so a retry of a stored form replays its answer. */
 export async function takeCounterForm(ctx: Ctx, f: In<typeof submitCounterForm>,
-  { before: passed }: { before: boolean }): Promise<Record<string, never>> {
+  { before: passed }: { before: boolean }): Promise<Out<typeof submitCounterForm>> {
   if (!passed) throw new AppError('captcha_failed', 'Please confirm you’re not a robot, then send it again');
   const tx = serviceTx(ctx);
   const [model] = f.itemId === null ? [] : await tx.select({ type: serviceModels.productTypeId }).from(serviceModels).where(eq(serviceModels.itemId, f.itemId));
@@ -40,19 +45,27 @@ export async function takeCounterForm(ctx: Ctx, f: In<typeof submitCounterForm>,
     throw new AppError('invalid_input', 'Choose the product type', [{ path: ['productTypeId'], code: 'invalid', message: 'Choose the product type' }]);
   }
   // The warranty is worked out at "Receive device", from the sale date; until then a placeholder.
-  await tx.insert(jobs).values({ status: 'at_counter', itemId: f.itemId, modelText: f.itemId === null ? f.modelText : null, productTypeId,
-    serialNo: f.serialNo, colour: f.colour, issue: f.issue, warranty: 'non_warranty', counterName: f.name, counterPhone: f.phone,
-    counterEmail: f.email, counterCity: f.city, counterPincode: f.pincode });
-  return {};
+  const [job] = await tx.insert(jobs).values({ status: 'at_counter', itemId: f.itemId, modelText: f.itemId === null ? f.modelText : null,
+    productTypeId, serialNo: f.serialNo, colour: f.colour, issue: f.issue, warranty: 'non_warranty' }).returning({ id: jobs.id });
+  if (job === undefined) throw new Error('the form was not stored');
+  // The reference the customer shows at the counter: unique among open forms, so a clash (rare) draws again.
+  for (let tries = 0; tries < 10; tries++) {
+    const reference = Array.from({ length: REFERENCE_LENGTH }, () => REFERENCE_CHARS[randomInt(REFERENCE_CHARS.length)]).join('');
+    const stored = await tx.insert(counterFormDetails).values({ jobId: job.id, reference, name: f.name, phone: f.phone, email: f.email, city: f.city,
+      pincode: f.pincode }).onConflictDoNothing({ target: counterFormDetails.reference }).returning({ reference: counterFormDetails.reference });
+    if (stored.length > 0) return { reference };
+  }
+  throw new Error('no free form reference');
 }
 
 /** GET /jobs/counter. */
 export async function counterForms(ctx: Ctx): Promise<Out<typeof listCounterForms>> {
   // A form has no owner: it is seen by whoever holds jobs:intake at all scope.
   if (!ctx.can('jobs:intake')) return { forms: [] };
-  const rows = await serviceTx(ctx).select().from(jobs).where(eq(jobs.status, 'at_counter')).orderBy(asc(jobs.createdAt), asc(jobs.id)).limit(500);
-  return { forms: rows.map((r) => ({ id: r.id, at: r.createdAt.toISOString(), name: r.counterName ?? '', phone: r.counterPhone ?? '', email: r.counterEmail,
-    city: r.counterCity, pincode: r.counterPincode, itemId: r.itemId, modelText: r.modelText, productTypeId: r.productTypeId, serialNo: r.serialNo,
+  const rows = await serviceTx(ctx).select({ j: jobs, d: counterFormDetails }).from(jobs).innerJoin(counterFormDetails, eq(counterFormDetails.jobId, jobs.id))
+    .where(eq(jobs.status, 'at_counter')).orderBy(asc(jobs.createdAt), asc(jobs.id)).limit(500);
+  return { forms: rows.map(({ j: r, d }) => ({ id: r.id, reference: d.reference, at: r.createdAt.toISOString(), name: d.name, phone: d.phone, email: d.email,
+    city: d.city, pincode: d.pincode, itemId: r.itemId, modelText: r.modelText, productTypeId: r.productTypeId, serialNo: r.serialNo,
     colour: r.colour, issue: r.issue })) };
 }
 

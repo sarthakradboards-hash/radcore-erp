@@ -34,14 +34,14 @@ export const submitCounterForm = defineContract({
     issue: z.string().trim().min(1).max(1000),
     captcha: z.string().min(1).max(2048),
   }).refine((j) => j.itemId !== null || j.modelText !== null, { path: ['modelText'], message: 'Choose the model, or type it' }),
-  output: z.object({}), errors: ['captcha_failed', 'not_a_model'],
+  output: z.object({ reference: z.string() }), errors: ['captcha_failed', 'not_a_model'],
 });
 
 /** GET /jobs/counter (jobs:intake): the forms waiting at the counter, oldest first, with what the customer wrote. */
 export const listCounterForms = sessionContract('GET', '/jobs/counter', 'jobs:intake', {
   input: z.object({}),
   output: z.object({ forms: z.array(z.object({
-    id: idString(), at: momentString(), name: z.string(), phone: z.string(), email: z.string().nullable(), city: z.string().nullable(),
+    id: idString(), reference: z.string(), at: momentString(), name: z.string(), phone: z.string(), email: z.string().nullable(), city: z.string().nullable(),
     pincode: z.string().nullable(), itemId: idString().nullable(), modelText: z.string().nullable(), productTypeId: idString().nullable(),
     serialNo: z.string().nullable(), colour: z.string().nullable(), issue: z.string() })) }),
 });

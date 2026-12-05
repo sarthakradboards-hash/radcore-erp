@@ -5,7 +5,7 @@ import { addDeskCustomer, partiesWithPhone, partyNames } from '@radcore/lib-acco
 import { type In, type Out, period } from '@radcore/lib-common';
 import { AppError, listScope, nextNumber, principalsOf, readyFile, recordLooks, today, type Ctx } from '@radcore/lib-platform';
 import { itemLabels, serialKey } from '@radcore/lib-stock';
-import { jobEvents, jobPhotos, jobs, jobSignatures, productTypes, serviceModels, serviceTx } from '@radcore/db/service';
+import { counterFormDetails, jobEvents, jobPhotos, jobs, jobSignatures, productTypes, serviceModels, serviceTx } from '@radcore/db/service';
 import { vUnitSales } from '@radcore/db/views';
 import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
 import {
@@ -132,8 +132,8 @@ async function receive(ctx: Ctx, input: In<typeof takeInJob>, formId: string | n
     warranty: input.warranty, soldOn: device.soldOn, warrantyReason: input.warranty === device.warranty ? null : input.warrantyReason };
   // The form's own customer details go: they are the party's now (W2).
   const [job] = formId === null ? await tx.insert(jobs).values(values).returning({ id: jobs.id })
-    : await tx.update(jobs).set({ ...values, counterName: null, counterPhone: null, counterEmail: null, counterCity: null, counterPincode: null })
-      .where(eq(jobs.id, formId)).returning({ id: jobs.id });
+    : await tx.update(jobs).set(values).where(eq(jobs.id, formId)).returning({ id: jobs.id });
+  if (formId !== null) await tx.delete(counterFormDetails).where(eq(counterFormDetails.jobId, formId));
   if (job === undefined) throw new Error('takeIn: no job was written');
   // Given to the next technician for its type (W3), before the number, as the type's turn sorts before the series (§9).
   const technician = await assignNext(ctx, job.id, productTypeId);

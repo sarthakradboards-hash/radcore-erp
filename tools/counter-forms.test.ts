@@ -66,9 +66,10 @@ describe.skipIf(!url || !superUrl)('the counter form', { timeout: 60_000 }, () =
     const f = form(itemId);
     expect(await code(submit(f, false))).toBe('captcha_failed');
     expect(await code(submit({ ...f, itemId: randomUUID() }))).toBe('not_a_model');
-    await submit(f);
+    const { reference } = await submit(f);
+    expect(reference).toMatch(/^[2-9A-HJKMNP-Z]{6}$/);
     const listed = await mine(f.phone);
-    expect(listed).toMatchObject({ name: 'Asha Rao', issue: 'Won’t power on', itemId });
+    expect(listed).toMatchObject({ reference, name: 'Asha Rao', issue: 'Won’t power on', itemId });
     expect(await one('select number, party_id, technician_id, status from radcore.jobs where id = $1', [listed?.id])).toMatchObject({
       number: null, party_id: null, technician_id: null, status: 'at_counter' });
   });
@@ -87,8 +88,8 @@ describe.skipIf(!url || !superUrl)('the counter form', { timeout: 60_000 }, () =
     expect(got.id).toBe(id);
     expect(got.number).toMatch(/^S\d{3,}$/);
     expect(got.technician).not.toBeNull();
-    expect(await one('select status, counter_name, counter_phone, party_id from radcore.jobs where id = $1', [id])).toMatchObject({
-      status: 'diagnosis', counter_name: null, counter_phone: null });
+    expect(await one('select status from radcore.jobs where id = $1', [id])).toMatchObject({ status: 'diagnosis' });
+    expect(await one('select 1 as x from radcore.counter_form_details where job_id = $1', [id])).toBeUndefined();
     expect(await mine(f.phone)).toBeUndefined();
     expect(await code(as(head, (ctx) => receiveForm(ctx, body)))).toBe('not_found');
   });
