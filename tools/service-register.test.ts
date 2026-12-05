@@ -7,7 +7,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { type Ctx, type Principal, today } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { jobDashboard, jobRegister, takeIn } from '@radcore/lib-service';
-import { listJobRegister } from '@radcore/lib-service/contract';
+import { getJobDashboard, listJobRegister } from '@radcore/lib-service/contract';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -130,7 +130,8 @@ describe.skipIf(!url || !superUrl)('the job register', { timeout: 60_000 }, () =
 
   it('counts the workshop for the dashboard: open jobs, the weeks, the stages and the oldest first', async () => {
     const { a, b } = await jobsOfOne();
-    const d = await run(jobDashboard);
+    // The reply is parsed as the wire sends it.
+    const d = getJobDashboard.output.parse(await run(jobDashboard));
     expect(d.tiles.open).toBeGreaterThanOrEqual(2);
     expect(d.tiles.oldestDays).toBeGreaterThanOrEqual(0);
     expect(d.weeks).toHaveLength(8);
@@ -149,6 +150,31 @@ describe.skipIf(!url || !superUrl)('the job register', { timeout: 60_000 }, () =
     await su.query(system('update radcore.jobs set technician_id = $2 where id = $1 and (select 1 from p) = 1'), [a.id, `user:${tech.kind === 'user' ? tech.userId : ''}`]);
     expect((await run(jobDashboard, tech)).tiles).toMatchObject({ open: 1, quotes: 0 });
     expect(b.id).not.toBe(a.id);
+  });
+
+  it('counts the deadlines for the dashboard: the overdue, the alerts, and a technician’s turnaround breaches', async () => {
+    const { a, c } = await jobsOfOne();
+    const head = person(['jobs:read', 'jobs:reports']);
+    // `a` was received 30 days ago, so it is long past its diagnosis deadline; `c` was received 30 days ago and ready a day ago.
+    // The append-only history's stamp is moved under the replica role, as the intake test does.
+    await su.query('set session_replication_role = replica');
+    try {
+      await su.query("update radcore.job_events set created_at = now() - interval '30 days' where job_id = any($1) and to_status = 'diagnosis'", [[a.id, c.id]]);
+    } finally {
+      await su.query('set session_replication_role = origin');
+    }
+    await su.query(system(`insert into radcore.job_events (job_id, from_status, to_status, created_at) select $1, 'diagnosis', 'ready', now() - interval '1 day' from p`), [c.id]);
+    await su.query(system('update radcore.jobs set technician_id = $2 where id = $1 and (select 1 from p) = 1'), [c.id, `user:${head.kind === 'user' ? head.userId : ''}`]);
+    const d = getJobDashboard.output.parse(await run(jobDashboard, head));
+    expect(d.tiles.overdue).toBeGreaterThanOrEqual(1);
+    expect(d.alerts.find((x) => x.id === a.id)?.clock.state).toBe('overdue');
+    expect(d.alerts.map((x) => x.clock.leftMs)).toEqual(d.alerts.map((x) => x.clock.leftMs).toSorted((x, y) => x - y));
+    const mine = d.technicians.find((x) => x.technician.id === (head.kind === 'user' ? head.userId : ''));
+    expect(mine).toMatchObject({ handedBack: 1, late: 1, onTimePercent: 0 });
+    // The technicians' figures are for jobs:reports: a holder of jobs:read alone gets none, though the counts stay.
+    const desk = getJobDashboard.output.parse(await run(jobDashboard));
+    expect(desk.technicians).toEqual([]);
+    expect(desk.tiles.overdue).toBeGreaterThanOrEqual(1);
   });
 
   it('shows a technician only the jobs assigned to them', async () => {

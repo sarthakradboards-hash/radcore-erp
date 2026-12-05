@@ -193,7 +193,7 @@ async function knownParty(ctx: Ctx, id: string): Promise<string> {
 }
 
 /** Each job's deadline clock, days open and turnaround (ADR-011 §8), worked out from its moves now; the history is read for all the jobs at once. */
-async function clocksOf(ctx: Ctx, rows: readonly (typeof jobs.$inferSelect)[]) {
+export async function clocksOf(ctx: Ctx, rows: readonly { id: string }[]) {
   const days: Days = { diagnosis: ctx.settings.get(DIAGNOSIS_DAYS), repair: ctx.settings.get(REPAIR_DAYS) };
   const events = rows.length === 0 ? [] : await serviceTx(ctx).select().from(jobEvents).where(inArray(jobEvents.jobId, rows.map((r) => r.id)))
     .orderBy(asc(jobEvents.createdAt), asc(jobEvents.id));
