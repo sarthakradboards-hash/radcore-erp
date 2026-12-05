@@ -96,6 +96,11 @@ export async function storeKeys(ctx: Ctx, ids: readonly string[]): Promise<strin
   return (await platformTx(ctx).select({ key: files.storeKey }).from(files).where(inArray(files.id, [...ids]))).map((r) => r.key);
 }
 
+/** Removes these files' rows once nothing refers to them (a deleted counter form's, RAD-181); their objects go by the job that removes the staged copies. */
+export async function dropFiles(ctx: Ctx, ids: readonly string[]): Promise<void> {
+  if (ids.length > 0) await platformTx(ctx).delete(files).where(inArray(files.id, [...ids]));
+}
+
 /** Gives each of these files its record key, `<kind>/<file row id>` (a counter form's, when its device is received,
  * ADR-011 §7); returns the move from the key it had, for the job that copies the object. */
 export async function rekeyFiles(ctx: Ctx, ids: readonly string[]): Promise<{ from: string; to: string }[]> {

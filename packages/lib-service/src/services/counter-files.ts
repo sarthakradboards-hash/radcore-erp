@@ -2,7 +2,7 @@
 // discarded or expired form's files can be deleted under incoming/, the only place the app may delete (ADR-004 §2).
 // Receive copies each to `<kind>/<file row id>`, its record key.
 import { jobPhotos, jobSignatures, serviceTx } from '@radcore/db/service';
-import { rekeyFiles, storeKeys, type BeforeJob, type Ctx, type JobContract } from '@radcore/lib-platform';
+import { dropFiles, rekeyFiles, storeKeys, type BeforeJob, type Ctx, type JobContract } from '@radcore/lib-platform';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -30,8 +30,15 @@ async function formFileIds(ctx: Ctx, id: string): Promise<string[]> {
 }
 
 /** A form's files as removals, read before the form's rows go; `sendFormMoves` queues them once the form is deleted. */
-export async function formRemovals(ctx: Ctx, id: string): Promise<Move['moves']> {
-  return (await storeKeys(ctx, await formFileIds(ctx, id))).map((from) => ({ from, to: null }));
+export async function formRemovals(ctx: Ctx, id: string): Promise<{ moves: Move['moves']; fileIds: string[] }> {
+  const fileIds = await formFileIds(ctx, id);
+  return { moves: (await storeKeys(ctx, fileIds)).map((from) => ({ from, to: null })), fileIds };
+}
+
+/** After the form's rows are gone: its files' rows go too (they point at nothing), and the worker removes the objects. */
+export async function removeFormFiles(ctx: Ctx, removals: Awaited<ReturnType<typeof formRemovals>>): Promise<void> {
+  await dropFiles(ctx, removals.fileIds);
+  await sendFormMoves(ctx, removals.moves);
 }
 
 /** After the commit, the worker removes or copies each file. */

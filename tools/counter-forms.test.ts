@@ -120,7 +120,12 @@ describe.skipIf(!url || !superUrl)('the counter form', { timeout: 60_000 }, () =
     await asLink((ctx) => addFormFile(ctx, { filename: 's.png', contentType: 'image/png' }, 'signature'));
     expect(await code(asLink((ctx) => addFormFile(ctx, { filename: 's.png', contentType: 'image/png' }, 'signature')))).toBe('too_many_files');
     expect((await su.query('select position from radcore.job_photos where job_id = $1 order by position', [id])).rows.map((r: { position: number }) => r.position)).toEqual([0, 1, 2]);
+    const fileIds = (await su.query('select file_id from radcore.job_photos where job_id = $1 union select file_id from radcore.job_signatures where job_id = $1', [id]))
+      .rows.map((r: { file_id: string }) => r.file_id);
+    expect(fileIds).toHaveLength(4);
     await as(head, (ctx) => discardForm(ctx, { id }));
+    // The form's files' rows go with it, not left pointing at removed objects.
+    expect((await su.query('select count(*)::int as n from radcore.files where id = any($1::uuid[])', [fileIds])).rows[0]).toMatchObject({ n: 0 });
     expect(await code(asLink((ctx) => addFormFile(ctx, photo, 'photo')))).toBe('not_found');
   });
 

@@ -13,7 +13,7 @@ import {
   confirmFormFiles, COUNTER_FORM_LINK, discardCounterForm, listCounterFormModels, listCounterForms, startFormPhoto, startFormSignature, submitCounterForm,
 } from '../contract-counter.ts';
 import { COUNTER_FORM_HOURS } from '../settings.ts';
-import { formRemovals, sendFormMoves } from './counter-files.ts';
+import { formRemovals, removeFormFiles } from './counter-files.ts';
 import { jobModels } from './jobs.ts';
 
 // No 0, O, 1, I or L: read aloud or off a phone screen at the counter.
@@ -123,11 +123,13 @@ export async function counterForms(ctx: Ctx): Promise<Out<typeof listCounterForm
     colour: r.colour, issue: r.issue, signed: signed.some((s) => s.jobId === r.id), photos: photos.filter((p) => p.jobId === r.id).length })) };
 }
 
-/** Deletes a form (its rows cascade) and, by a job after the commit, its files from incoming/ (ADR-011 §7); false if there was none. */
+/** Deletes a form (its rows cascade), its files' rows, and, by a job after the commit, its files from incoming/ (ADR-011 §7); false if there was none.
+ * The file keys are read before the delete takes the form's row, so an upload presigned in between is not removed here: its object is left to
+ * incoming/'s one-day rule, the accepted backstop (auditor-2 on #629). */
 async function deleteForm(ctx: Ctx, id: string): Promise<boolean> {
   const removals = await formRemovals(ctx, id);
   const gone = await serviceTx(ctx).delete(jobs).where(and(eq(jobs.id, id), eq(jobs.status, 'at_counter'))).returning({ id: jobs.id });
-  if (gone.length > 0) await sendFormMoves(ctx, removals);
+  if (gone.length > 0) await removeFormFiles(ctx, removals);
   return gone.length > 0;
 }
 
