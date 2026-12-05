@@ -8,7 +8,7 @@ export const checkMetaConnection = sessionContract('POST', '/integrations/meta/c
   input: z.object({}), output: z.object({}),
 });
 
-/** POST /integrations/meta/catch-up (integrations:manage): fetches a lead form's leads since the last one received,
+/** POST /integrations/meta/catch-up (integrations:manage): fetches a lead form's leads of the last 7 days,
  * skipping any already in. `formId` is Meta's, digits only. */
 export const catchUpMetaLeads = sessionContract('POST', '/integrations/meta/catch-up', 'integrations:manage', {
   input: z.object({ formId: z.string().regex(/^[0-9]{1,30}$/, 'Enter the form’s number, digits only') }), output: z.object({}),

@@ -36,7 +36,7 @@ export const WHATSAPP_TEMPLATES_SYNC: JobContract<object> = {
 
 /** Sending for this long, a message's outcome is unknown: the job died or its answer was lost (RC-184). */
 const SENDING_STUCK_MS = 10 * 60_000;
-export const messagesStuckWatch = scheduledJob('messages-stuck', '*/5 * * * *');
+export const messagesStuckWatch = scheduledJob('messages-stuck', '*/15 * * * *');
 
 /** Moves each message left in `sending` too long to unknown, never to "not sent", and says so. */
 export async function watchStuckMessages(ctx: Ctx, _input: object | null, { alert }: JobMeta): Promise<void> {
