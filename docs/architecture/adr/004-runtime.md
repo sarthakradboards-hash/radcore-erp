@@ -73,6 +73,8 @@ out.
     and removes the upload. Only that checked copy is ever downloaded, so bytes posted again to the upload key while
     its policy lasts never reach a reader (RAD-43). A refused copy stays where it is, never served: only a file
     checked as ready gets a download link.
+  - A workshop counter form's files are checked to `incoming/form/<kind>/<uuid>` and copied to `<kind>/<uuid>` only
+    when the device is received, so a discarded form's files can be deleted under `incoming/` ([ADR-011](011-service.md) §7).
   - Downloads are short-lived presigned GETs with `Content-Disposition: attachment`. Item pictures (`item_picture`, RAD-89) are the one view kind: shown inline in the app, linked with `items:read`, and writing no download event, since a product's picture isn't sensitive.
   - Neither the API nor the database holds a whole file.
 - **Connections.** The API and worker connect straight to RDS from their own pools: no transaction-mode pooler,
