@@ -4,7 +4,7 @@
 // not worth repairing. The card (getJob) refreshes with every save, since a move changes its status.
 import { formatMoney } from '@radcore/lib-common';
 import { answerEstimate, getEstimate, getJob, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate } from '@radcore/lib-service/contract';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
@@ -19,9 +19,9 @@ import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 const refresh = [getJob, getEstimate] as const;
 const MESSAGES: Partial<Record<string, string>> = {
   wrong_status: t('estimate.err.wrong_status'), not_a_part: t('service.err.not_a_part'), empty_estimate: t('estimate.err.empty'),
-  version_changed: t('estimate.err.version_changed'),
+  version_changed: t('estimate.err.version_changed'), not_a_charge: t('estimate.err.not_a_charge'),
 };
-type Row = { kind: 'part' | 'service'; itemId: string | null; description: string | null; count: number; rate: string; warranty: boolean; name: string };
+type Row = { kind: 'part' | 'service'; itemId: string; count: number; rate: string; warranty: boolean; name: string };
 const errorText = (e: unknown) => MESSAGES[(e as { code?: string }).code ?? ''] ?? t('service.err.unknown');
 
 const answerSchema = z.object({ how: z.enum(['phone', 'in_person']), result: z.enum(['approved', 'declined']), reason: z.string().trim().max(500) })
@@ -29,15 +29,15 @@ const answerSchema = z.object({ how: z.enum(['phone', 'in_person']), result: z.e
 const reasonSchema = z.object({ reason: markNotWorthRepairing.input.shape.reason });
 
 /** The lines being priced: held here until saved, since each save sends them whole. */
-function Editor({ id, version, start, warranty }: { id: string; version: number | null; start: Row[]; warranty: boolean }) {
+function Editor({ id, version, start, warranty, charges }: { id: string; version: number | null; start: Row[]; warranty: boolean; charges: { itemId: string; name: string }[] }) {
   const [rows, setRows] = useState<Row[]>(start);
-  const [words, setWords] = useState('');
+  const [charge, setCharge] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [bad, setBad] = useState<Record<string, string>>({});
   const save = useApiMutation(putEstimate, { invalidates: refresh });
   const send = useApiMutation(sendEstimate, { invalidates: refresh });
-  const body = () => ({ id, lines: rows.map((l) => ({ kind: l.kind, itemId: l.itemId, description: l.description, count: l.count, rate: warranty ? '0' : l.rate })) });
+  const body = () => ({ id, lines: rows.map((l) => ({ kind: l.kind, itemId: l.itemId, count: l.count, rate: warranty ? '0' : l.rate })) });
   const set = (n: number, change: Partial<Row>) => setRows(rows.map((r, i) => (i === n ? { ...r, ...change } : r)));
   const run = async (go: () => Promise<unknown>, done: string) => {
     if (save.isPending || send.isPending) return;
@@ -52,7 +52,12 @@ function Editor({ id, version, start, warranty }: { id: string; version: number 
       }
     }
     setBad(refused);
-    if (Object.keys(refused).length > 0) return;
+    const first = Object.keys(refused)[0];
+    if (first !== undefined) {
+      const [n, field] = first.split('.');
+      document.getElementById(`${field ?? ''}-${n ?? ''}`)?.focus();
+      return;
+    }
     try {
       await go();
       later(done);
@@ -70,12 +75,12 @@ function Editor({ id, version, start, warranty }: { id: string; version: number 
           <li key={n}>
             {r.name}{' '}
             <label>{t('estimate.count', { name: r.name })}{' '}
-              <input type="number" min={1} max={99} value={r.count === 0 ? '' : r.count} aria-invalid={bad[`${String(n)}.count`] !== undefined}
+              <input id={`count-${String(n)}`} type="number" min={1} max={99} value={r.count === 0 ? '' : r.count} aria-invalid={bad[`${String(n)}.count`] !== undefined}
                 aria-describedby={bad[`${String(n)}.count`] === undefined ? undefined : `count-${String(n)}-error`}
                 onChange={(e) => set(n, { count: Math.max(0, Math.min(99, Math.trunc(Number(e.target.value)))) })} /></label>
             {bad[`${String(n)}.count`] === undefined ? null : <p id={`count-${String(n)}-error`} className="kit-field-error">{bad[`${String(n)}.count`]}</p>}{' '}
             <label>{t('estimate.rate', { name: r.name })}{' '}
-              <input type="text" inputMode="decimal" value={warranty ? '0' : r.rate} readOnly={warranty} aria-invalid={bad[`${String(n)}.rate`] !== undefined}
+              <input id={`rate-${String(n)}`} type="text" inputMode="decimal" value={warranty ? '0' : r.rate} readOnly={warranty} aria-invalid={bad[`${String(n)}.rate`] !== undefined}
                 aria-describedby={bad[`${String(n)}.rate`] === undefined ? undefined : `rate-${String(n)}-error`}
                 onChange={(e) => set(n, { rate: e.target.value })} /></label>
             {bad[`${String(n)}.rate`] === undefined ? null : <p id={`rate-${String(n)}-error`} className="kit-field-error">{bad[`${String(n)}.rate`]}</p>}{' '}
@@ -84,9 +89,15 @@ function Editor({ id, version, start, warranty }: { id: string; version: number 
         ))}
       </ul>
       <label>{t('estimate.service.add')}{' '}
-        <input type="text" maxLength={100} value={words} onChange={(e) => setWords(e.target.value)} /></label>{' '}
-      <button type="button" className="kit-button" aria-disabled={words.trim() === ''}
-        onClick={() => { if (words.trim() !== '') { setRows([...rows, { kind: 'service', itemId: null, description: words.trim(), count: 1, rate: '0', warranty, name: words.trim() }]); setWords(''); } }}>
+        <select value={charge} onChange={(e) => setCharge(e.target.value)}>
+          <option value="" />
+          {charges.map((c) => <option key={c.itemId} value={c.itemId}>{c.name}</option>)}
+        </select></label>{' '}
+      <button type="button" className="kit-button" aria-disabled={charge === ''}
+        onClick={() => {
+          const c = charges.find((x) => x.itemId === charge);
+          if (c !== undefined) { setRows([...rows, { kind: 'service', itemId: c.itemId, count: 1, rate: '0', warranty, name: c.name }]); setCharge(''); }
+        }}>
         {t('estimate.service.addButton')}
       </button>
       <div className="kit-actions">
@@ -141,15 +152,22 @@ export function EstimateTab({ id, status }: { id: string; status: string }) {
   const may = useMe().permissions.includes('estimates:write');
   const q = useApiQuery(getEstimate, { id });
   const data = q.data;
+  // After a send, revise, answer or not-worth, the panel takes focus so the new state is read out, not lost with the button.
+  const panel = useRef<HTMLDivElement>(null);
+  const moved = useRef(`${status}-${String(data?.version ?? '')}`);
+  const now = `${status}-${String(data?.version ?? '')}`;
+  useEffect(() => {
+    if (moved.current !== now) { moved.current = now; panel.current?.focus(); }
+  }, [now]);
   if (data === undefined) {
     return q.error === null ? <p role="status">{t('loading')}</p>
       : <p role="alert" className="admin-notice">{q.error instanceof ApiError ? q.error.envelope.message : t('jobs.err.offline')}</p>;
   }
-  const rows: Row[] = data.lines.map((l) => ({ kind: l.kind, itemId: l.itemId, description: l.description, count: l.count, rate: l.rate, warranty: l.warranty, name: l.name }));
+  const rows: Row[] = data.lines.map((l) => ({ kind: l.kind, itemId: l.itemId, count: l.count, rate: l.rate, warranty: l.warranty, name: l.name }));
   const editing = may && status === 'quote';
   return (
-    <>
-      {editing ? <Editor key={`${String(data.version)}-${data.status ?? ''}`} id={id} version={data.version} start={rows} warranty={data.warranty} /> : (
+    <div ref={panel} tabIndex={-1}>
+      {editing ? <Editor key={`${String(data.version)}-${data.status ?? ''}`} id={id} version={data.version} start={rows} warranty={data.warranty} charges={data.charges} /> : (
         <>
           {data.lines.length === 0 ? <p>{t('estimate.none')}</p> : (
             <ul>{data.lines.map((l, n) => <li key={n}>{t('estimate.line', { name: l.name, n: String(l.count), amount: formatMoney(l.amount) })}{l.warranty ? ` ${t('estimate.warranty.tag')}` : ''}</li>)}</ul>
@@ -160,7 +178,7 @@ export function EstimateTab({ id, status }: { id: string; status: string }) {
           {may && status === 'approval' && data.version !== null ? <Answer id={id} version={data.version} /> : null}
         </>
       )}
-      {editing && data.lines.length > 0 ? <p><strong>{t('estimate.total', { total: formatMoney(data.total) })}</strong></p> : null}
-    </>
+      {editing && data.lines.length > 0 ? <p><strong>{t('estimate.totalSaved', { total: formatMoney(data.total) })}</strong></p> : null}
+    </div>
   );
 }

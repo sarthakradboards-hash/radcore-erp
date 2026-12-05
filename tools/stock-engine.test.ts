@@ -77,6 +77,17 @@ describe.skipIf(!url || !superUrl)('the stock engine', () => {
   });
 
   // F14, and an issue that empties a location takes all of its value.
+  // ADR-011 §6: a service item (stocked = false) posts no movement, in or out, while a stocked line beside it does.
+  it('posts nothing for a line of an item that is not stocked', async () => {
+    const { itemId, places: [stores = ''] } = await setup(['stores']);
+    const { itemId: service } = await setup([]);
+    await su.query("with p as (select set_config('app.principal', 'system:test', true)) update radcore.items set stocked = false from p where id = $1", [service]);
+    const moved = await post({ ins: [{ itemId, locationId: stores, qty: q('2'), rate: r('100'), batches: [lot('S1', '2')] },
+      { itemId: service, locationId: stores, qty: q('1'), rate: r('50'), batches: [lot('S2', '1')] }] });
+    expect(moved.map((x) => x.itemId)).toEqual([itemId]);
+    expect(await onHand(service, stores)).toEqual(['0', '0.00']);
+  });
+
   it('issues at the average, and takes the exact remainder when a location is emptied', async () => {
     const { itemId, places: [shop = ''] } = await setup(['store']);
     await post({ ins: [{ itemId, locationId: shop, qty: q('7'), rate: r('200'), batches: [lot('P1', '7')] }] });

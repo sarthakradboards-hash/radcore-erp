@@ -80,6 +80,13 @@ export async function serialisedItems(ctx: Ctx, itemIds: readonly string[]): Pro
   return new Set(rows.map((r) => r.id));
 }
 
+/** Which of the items are not stocked (service items, ADR-011 §6): their lines post no stock. */
+export async function unstockedItems(ctx: Ctx, itemIds: readonly string[]): Promise<Set<string>> {
+  if (itemIds.length === 0) return new Set();
+  const rows = await stockTx(ctx).select({ id: items.id }).from(items).where(and(inArray(items.id, [...new Set(itemIds)]), eq(items.stocked, false)));
+  return new Set(rows.map((r) => r.id));
+}
+
 /**
  * A serialised item's line names a unit for each piece, each serial once in the posting; any other item's line names
  * none. Answered by name before the database's commit check (RA007).
