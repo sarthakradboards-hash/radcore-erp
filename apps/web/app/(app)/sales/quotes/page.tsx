@@ -10,6 +10,7 @@ import { useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { type ListFilterValue } from '../../../../components/ui/table/list-filter.tsx';
 import { DocList } from '../../doc-list.tsx';
 import { numberText, type QuoteRow } from '../shared.tsx';
 import { useStatusCounts } from '../status-counts.tsx';
@@ -28,11 +29,12 @@ const columns: Column<QuoteRow>[] = [
 export default function QuotesPage() {
   const [show, setShow] = useState<Show>(useShowFromUrl(SALES_QUOTE_STATUSES));
   const counts = useStatusCounts('quote');
-  const list = useApiList(listQuotes, { filter: show === 'all' ? {} : { status: show } });
+  const [filter, setFilter] = useState<ListFilterValue>({});
+  const list = useApiList(listQuotes, { filter: { ...(show === 'all' ? {} : { status: show }), ...filter } });
   return (
     <DocList title={t('sales.quotes.title')} intro={t('sales.quotes.intro')} label={t('sales.status')}
       show={show} onShow={setShow} all={t('sales.all')} statuses={SALES_QUOTE_STATUSES} name={(s) => t(`sales.quote.status.${s}`)}
       add={{ may: 'sales:write', href: '/sales/quotes/new', label: t('sales.quotes.new') }}
-      counts={counts} list={list} columns={columns} empty={t('sales.quotes.empty')} />
+      counts={counts} onFilter={setFilter} list={list} columns={columns} empty={t('sales.quotes.empty')} />
   );
 }

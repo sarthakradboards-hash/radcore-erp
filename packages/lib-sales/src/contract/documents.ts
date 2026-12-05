@@ -3,11 +3,14 @@
 // not after today, and an order not before its quote. Like every contract file it imports only zod, lib-common and
 // other libraries' contract entries (D5).
 import {
-  dateString, idString, listInput, listOf, moneyString, percentString, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
-  sessionContract, unitPriceString,
+  dateRange, dateString, idString, listInput, listOf, moneyString, percentString, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
+  searchText, sessionContract, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
+
+/** The document lists' search box and date range (RAD-208): `search` finds a number or a party's name, `dates` the business date. */
+export const listFilter = { search: searchText().optional(), dates: dateRange().optional() };
 
 /** A line as sent: an item, how many, at what rate per unit before GST, less a discount. */
 export const lineIn = z.object({
@@ -45,7 +48,7 @@ const quoteRow = quote.omit({ lines: true, amounts: true }).extend({ total: mone
 
 /** Quotes, newest first, a page at a time. */
 export const listQuotes = sessionContract('GET', '/sales/quotes', 'sales:read', {
-  input: listInput(z.object({ status: z.enum(SALES_QUOTE_STATUSES).optional(), partyId: idString().optional() })),
+  input: listInput(z.object({ status: z.enum(SALES_QUOTE_STATUSES).optional(), partyId: idString().optional(), ...listFilter })),
   output: listOf(quoteRow),
 });
 /** How many quotes are in each status, within the principal's scope as the list is: a screen's count cards (ADR-001,
@@ -101,7 +104,7 @@ const orderRow = order.omit({ lines: true, amounts: true, override: true }).exte
 
 /** Orders, newest first, a page at a time. `quoteId` is the orders a quote became (RAD-125's link from a quote). */
 export const listOrders = sessionContract('GET', '/sales/orders', 'sales:read', {
-  input: listInput(z.object({ status: z.enum(SALES_ORDER_STATUSES).optional(), partyId: idString().optional(), quoteId: idString().optional() })),
+  input: listInput(z.object({ status: z.enum(SALES_ORDER_STATUSES).optional(), partyId: idString().optional(), quoteId: idString().optional(), ...listFilter })),
   output: listOf(orderRow),
 });
 /** How many orders are in each status, within the principal's scope as the list is: a screen's count cards. A party's

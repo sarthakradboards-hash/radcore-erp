@@ -9,6 +9,7 @@ import { useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { type ListFilterValue } from '../../../../components/ui/table/list-filter.tsx';
 import { DocList } from '../../doc-list.tsx';
 import { numberText } from '../shared.tsx';
 import { INVOICE_STATUSES, type InvoiceRow } from './shared.ts';
@@ -25,11 +26,12 @@ const columns: Column<InvoiceRow>[] = [
 
 export default function InvoicesPage() {
   const [show, setShow] = useState<Show>(useShowFromUrl(INVOICE_STATUSES));
-  const list = useApiList(listInvoices, { filter: show === 'all' ? {} : { status: show } });
+  const [filter, setFilter] = useState<ListFilterValue>({});
+  const list = useApiList(listInvoices, { filter: { ...(show === 'all' ? {} : { status: show }), ...filter } });
   return (
     <DocList title={t('sales.invoices.title')} intro={t('sales.invoices.intro')} label={t('sales.status')}
       show={show} onShow={setShow} all={t('sales.all')} statuses={INVOICE_STATUSES} name={(s) => t(`sales.invoice.status.${s}`)}
       add={{ may: 'invoices:write', href: '/sales/invoices/new', label: t('sales.invoices.new') }}
-      list={list} columns={columns} empty={t('sales.invoices.empty')} />
+      onFilter={setFilter} list={list} columns={columns} empty={t('sales.invoices.empty')} />
   );
 }
