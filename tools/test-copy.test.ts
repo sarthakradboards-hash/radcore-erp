@@ -71,9 +71,7 @@ describe.skipIf(!adminUrl)('over the database', { timeout: 60_000 }, () => {
     await made(own.su).query(`with p as (select set_config('app.principal', 'system:test', true))
       insert into radcore.settings (key, value) select $1, '{"month": "2026-10"}' from p`, [SAMPLE_DATA_MARKER.key]);
     expect([await started(review()), await queue()]).toEqual(['started', 'needs_worker']);
-  });
-  // The pooler's session mode has few slots: a function's pool is as small as DB_POOL_MAX says and gives an idle connection back.
-  it('starts with a pool that gives an idle connection back, at the size DB_POOL_MAX says', async () => {
+    // The pooler's session mode has few slots: a function's pool is as small as DB_POOL_MAX says and gives an idle connection back.
     const seen = await startFunction('api', review(), async ({ pool }) => {
       const s = [pool.options.max, pool.options.idleTimeoutMillis, pool.options.allowExitOnIdle];
       await pool.end();
