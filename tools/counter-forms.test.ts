@@ -4,10 +4,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { percentString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
-import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, linkPrincipal, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { counterForms, discardForm, receiveForm, setTechnician, sweepCounterForms } from '@radcore/lib-service';
-import { takeCounterForm } from '../packages/lib-service/src/services/counter.ts';
+import { addFormFile, takeCounterForm } from '../packages/lib-service/src/services/counter.ts';
+import { COUNTER_FORM_LINK } from '../packages/lib-service/src/contract-counter.ts';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -102,6 +103,25 @@ describe.skipIf(!url || !superUrl)('the counter form', { timeout: 60_000 }, () =
     await as(head, (ctx) => discardForm(ctx, { id }));
     expect(await one('select 1 as x from radcore.jobs where id = $1', [id])).toBeUndefined();
     expect(await code(as(head, (ctx) => discardForm(ctx, { id })))).toBe('not_found');
+  });
+
+  it('lets the form’s token upload at most 3 photos and 1 signature, rows written at presign, for that form only', async () => {
+    const { itemId } = await setup();
+    const f = form(itemId);
+    const { token } = await submit(f);
+    const id = (await mine(f.phone))?.id ?? '';
+    const store = { presignUpload: (kind: string) => Promise.resolve({ key: `${kind}/${randomUUID()}`, url: 'http://localhost/up', fields: {} }) } as unknown as FileStore;
+    const holder = await as(publicDoor, async (ctx) => (await linkPrincipal(ctx, token, COUNTER_FORM_LINK)) as Principal);
+    expect(await as(publicDoor, async (ctx) => linkPrincipal(ctx, token, 'service.other'))).toBeNull();
+    const asLink = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, holder, randomUUID(), fn, store);
+    const photo = { filename: 'a.jpg', contentType: 'image/jpeg' };
+    for (let i = 0; i < 3; i++) await asLink((ctx) => addFormFile(ctx, photo, 'photo'));
+    expect(await code(asLink((ctx) => addFormFile(ctx, photo, 'photo')))).toBe('too_many_files');
+    await asLink((ctx) => addFormFile(ctx, { filename: 's.png', contentType: 'image/png' }, 'signature'));
+    expect(await code(asLink((ctx) => addFormFile(ctx, { filename: 's.png', contentType: 'image/png' }, 'signature')))).toBe('too_many_files');
+    expect((await su.query('select position from radcore.job_photos where job_id = $1 order by position', [id])).rows.map((r: { position: number }) => r.position)).toEqual([0, 1, 2]);
+    await as(head, (ctx) => discardForm(ctx, { id }));
+    expect(await code(asLink((ctx) => addFormFile(ctx, photo, 'photo')))).toBe('not_found');
   });
 
   it('sweeps a form older than the setting and keeps a newer one', async () => {

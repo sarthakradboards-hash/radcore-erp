@@ -81,6 +81,15 @@ export const photoFileService = fileServices('photo');
 /** Item pictures upload and confirm like any kind; they're seen through viewLinks, never downloaded (RAD-89). */
 export const itemPictureFileService = fileServices('item_picture');
 
+/** Confirms those of these files that are still pending, as confirmUpload does one (a counter form's holder names no file,
+ * RAD-181): each goes to its check. Files already confirmed are left. */
+export async function confirmPendingFiles(ctx: Ctx, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const rows = await platformTx(ctx).update(files).set({ status: 'checking' })
+    .where(and(inArray(files.id, [...ids]), eq(files.status, 'pending'))).returning({ id: files.id, kind: files.kind, key: files.storeKey });
+  for (const r of rows) await ctx.jobs.send(fileCheck, { id: r.id, kind: r.kind as FileKind, key: r.key });
+}
+
 /** A ready file of `kind`, for a module attaching it to its own record (item pictures, RAD-89). Another kind's id is
  * not_found, or with `wrongKind`, `wrong_file_kind` naming `path` (a checklist's files, RAD-117, RC-208); a file still
  * checking is not_ready, and one the check refused is upload_refused, as a download says. */

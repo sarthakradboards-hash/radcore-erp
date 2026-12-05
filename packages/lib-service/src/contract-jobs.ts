@@ -82,8 +82,9 @@ const hasModel: [(j: Intake) => boolean, { path: string[]; message: string }] = 
 const hasCustomer: [(j: Intake) => boolean, { path: string[]; message: string }] = [(j) => (j.partyId === null) !== (j.customer === null),
   { path: ['customer'], message: 'Choose the customer, or add a new one' }];
 const intakeInput = z.object(intakeShape).refine(...hasModel).refine(...hasCustomer);
-/** POST /jobs/:id/receive's body: the same, with the form's id. */
-export const receiveInput = z.object({ ...intakeShape, id: idString() }).refine(...hasModel).refine(...hasCustomer);
+/** POST /jobs/:id/receive's body: the same, with the form's id; the customer's signature may be the one they drew on the
+ * form (null then), and any photos the customer sent count among the 3. */
+export const receiveInput = z.object({ ...intakeShape, customerSignatureId: idString().nullable(), id: idString() }).refine(...hasModel).refine(...hasCustomer);
 
 /**
  * POST /jobs (jobs:intake): a device taken in at the desk, received and numbered (`S1043`, drawn last). The customer is

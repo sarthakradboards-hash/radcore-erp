@@ -23,6 +23,9 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   // The counter form's door (RAD-181): the same captcha and limits.
   'GET /public/counter-form/models': 'public',
   'POST /public/counter-forms': 'public',
+  'POST /l/counter-form/photo': 'link service.counter_form',
+  'POST /l/counter-form/signature': 'link service.counter_form',
+  'POST /l/counter-form/confirm': 'link service.counter_form',
   // Provider webhooks (RAD-107): each proved by the provider's own check under its stored secret.
   'POST /hooks/google-leads': 'webhook',
   'POST /hooks/meta-leads': 'webhook',
@@ -1116,6 +1119,9 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /public/enquiries': CRM_DOORS,
   'GET /public/counter-form/models': SERVICE_DESK,
   'POST /public/counter-forms': SERVICE_DESK,
+  'POST /l/counter-form/photo': SERVICE_DESK,
+  'POST /l/counter-form/signature': SERVICE_DESK,
+  'POST /l/counter-form/confirm': SERVICE_DESK,
   // Jobs, in JOB_PRINCIPALS' order.
   'platform.saved-once-cleanup': PLATFORM,
   'platform.outbox-cleanup': PLATFORM,

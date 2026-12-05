@@ -331,4 +331,5 @@ export const SECURITY_EVENT_ROUTES = {
 export const KEY_EXEMPT_ROUTES = ['POST /sign-in', 'POST /sign-out', 'POST /sign-in/second-factor',
   'POST /sign-in/second-factor/enrolment/confirm'] as const;
 export const ANSWER_NOT_STORED_ROUTES = ['POST /sign-in/second-factor/enrolment', 'POST /me/second-factor/recovery-codes',
-  ...fileDownloads, 'POST /exports/:id/download', 'POST /sales/invoices/:id/links', 'POST /parties/:id/reminders'] as const;
+  ...fileDownloads, 'POST /exports/:id/download', 'POST /sales/invoices/:id/links', 'POST /parties/:id/reminders',
+  'POST /public/counter-forms', 'POST /l/counter-form/photo', 'POST /l/counter-form/signature'] as const;

@@ -94,7 +94,7 @@ export const takeIn = (ctx: Ctx, input: In<typeof takeInJob>): Promise<Out<typeo
  * form is locked first (ADR-011 §9); one already received or discarded is not_found. */
 export const receiveForm = (ctx: Ctx, { id, ...input }: In<typeof receiveCounterForm>): Promise<Out<typeof receiveCounterForm>> => receive(ctx, input, id);
 
-async function receive(ctx: Ctx, input: In<typeof takeInJob>, formId: string | null): Promise<Out<typeof takeInJob>> {
+async function receive(ctx: Ctx, input: Omit<In<typeof takeInJob>, 'customerSignatureId'> & { customerSignatureId: string | null }, formId: string | null): Promise<Out<typeof takeInJob>> {
   const tx = serviceTx(ctx);
   if (formId !== null) {
     const [form] = await tx.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.id, formId), eq(jobs.status, 'at_counter'))).for('update');
@@ -121,8 +121,17 @@ async function receive(ctx: Ctx, input: In<typeof takeInJob>, formId: string | n
     throw new AppError('warranty_override', `The sale date gives ${device.warranty.replaceAll('_', ' ')}: another answer needs jobs:warranty and a reason`,
       [{ path: ['warrantyReason'], code: 'warranty_override', message: 'Say why, or take the worked-out warranty' }]);
   }
+  // What the customer already sent with the form: their photos take places, and their signature is the one drawn.
+  const sent = formId === null ? [] : await tx.select({ position: jobPhotos.position }).from(jobPhotos).where(eq(jobPhotos.jobId, formId));
+  const [drawn] = formId === null ? [] : await tx.select({ fileId: jobSignatures.fileId }).from(jobSignatures)
+    .where(and(eq(jobSignatures.jobId, formId), eq(jobSignatures.signer, 'customer')));
+  const free = [0, 1, 2].filter((p) => !sent.some((s) => s.position === p));
+  if (input.photoIds.length > free.length) throw new AppError('too_many_files', 'A job holds at most 3 photos, with the customer’s own');
+  if (drawn === undefined && input.customerSignatureId === null) {
+    throw new AppError('invalid_input', 'Take the customer’s signature', [{ path: ['customerSignatureId'], code: 'required', message: 'Take the customer’s signature' }]);
+  }
   for (const [i, id] of input.photoIds.entries()) await readyFile(ctx, 'job_photo', id, { wrongKind: ['photoIds', i] });
-  await readyFile(ctx, 'job_signature', input.customerSignatureId, { wrongKind: ['customerSignatureId'] });
+  if (drawn === undefined && input.customerSignatureId !== null) await readyFile(ctx, 'job_signature', input.customerSignatureId, { wrongKind: ['customerSignatureId'] });
   await readyFile(ctx, 'job_signature', input.receiverSignatureId, { wrongKind: ['receiverSignatureId'] });
   const partyId = input.customer === null ? await knownParty(ctx, input.partyId ?? '')
     : await addDeskCustomer(ctx, { ...input.customer, phone: e164(input.customer.phone) }, ['customer']);
@@ -139,9 +148,9 @@ async function receive(ctx: Ctx, input: In<typeof takeInJob>, formId: string | n
   const technician = await assignNext(ctx, job.id, productTypeId);
   const technicianId = technician === null ? null : `user:${technician}`;
   await tx.insert(jobEvents).values({ jobId: job.id, fromStatus: formId === null ? null : 'at_counter', toStatus: 'diagnosis', technicianId });
-  if (input.photoIds.length > 0) await tx.insert(jobPhotos).values(input.photoIds.map((fileId, position) => ({ fileId, jobId: job.id, position })));
-  await tx.insert(jobSignatures).values([{ jobId: job.id, signer: 'customer', fileId: input.customerSignatureId },
-    { jobId: job.id, signer: 'receiver', fileId: input.receiverSignatureId }]);
+  if (input.photoIds.length > 0) await tx.insert(jobPhotos).values(input.photoIds.map((fileId, i) => ({ fileId, jobId: job.id, position: free[i] ?? i })));
+  await tx.insert(jobSignatures).values([...drawn === undefined && input.customerSignatureId !== null
+    ? [{ jobId: job.id, signer: 'customer', fileId: input.customerSignatureId }] : [], { jobId: job.id, signer: 'receiver', fileId: input.receiverSignatureId }]);
   // Drawn last (ADR-006 §1), so the counter's row is held for the shortest time.
   const number = await nextNumber(ctx, JOB_SERIES, today());
   await tx.update(jobs).set({ number }).where(eq(jobs.id, job.id));
