@@ -7,7 +7,7 @@
 //   unreadable, its total or tax is off lib-gst's by over ₹1 (RC-140), or the order's own checks refuse it. The order and
 //   its party are made in a savepoint, so a held order leaves neither.
 // shortcut: a payload that doesn't parse is left stored and unprocessed until RAD-196's delivery outcome can show it as refused.
-import { channelOrderEvents, channelOrderPayments, channelOrders, salesOrders, salesTx } from '@radcore/db/sales';
+import { channelOrderEvents, channelOrderPayments, channelOrderRefunds, channelOrders, salesOrders, salesTx } from '@radcore/db/sales';
 import { addParty, getPartyById, lockPeriod, partiesWithPhone } from '@radcore/lib-accounts';
 import { dec, indiaDate, type In, type Out, normalisePhone, percentString, roundMoney, roundQty, roundRate, sum } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
@@ -18,7 +18,7 @@ import {
 import { itemLabels, noteChannelVariants } from '@radcore/lib-stock';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import type { listOnlineOrders, rejectOnlineOrder, releaseOnlineOrder } from '../contract/online-orders.ts';
+import type { closeOnlineOrderRefund, listOnlineOrders, rejectOnlineOrder, releaseOnlineOrder } from '../contract/online-orders.ts';
 import { amountsOf } from './document-amounts.ts';
 import { orderDelivered } from './delivered.ts';
 import { receiveOnlinePayments } from './shopify-payments.ts';
@@ -227,7 +227,18 @@ export async function listOnlineOrdersNow(ctx: Ctx, { status }: In<typeof listOn
     shopTotal: channelOrders.shopTotal, status: channelOrders.status, orderId: channelOrders.orderId, holdReasons: channelOrders.holdReasons,
     decisionReason: channelOrders.decisionReason, receivedAt: channelOrders.createdAt }).from(channelOrders)
     .where(eq(channelOrders.status, status ?? 'held')).orderBy(desc(channelOrders.createdAt), desc(channelOrders.id)).limit(200);
-  return { items: rows.map(({ holdReasons, status: s, ...r }) => ({ ...r, receivedAt: isoMoment(r.receivedAt), status: z.enum(['held', 'taken', 'rejected', 'cancelled']).parse(s), reasons: reasonsOf(holdReasons) })) };
+  const items = rows.map(({ holdReasons, status: s, ...r }) => ({ ...r, refundId: null, receivedAt: isoMoment(r.receivedAt), status: z.enum(['held', 'taken', 'rejected', 'cancelled']).parse(s), reasons: reasonsOf(holdReasons) }));
+  if ((status ?? 'held') !== 'held') return { items };
+  // A refund held for a person (RAD-201) shows here as its own entry whatever its order's status, a cancelled one included, until it is closed.
+  const refunds = await salesTx(ctx).select({ refundId: channelOrderRefunds.id, externalId: channelOrderRefunds.externalId, holdReasons: channelOrderRefunds.holdReasons,
+    receivedAt: channelOrderRefunds.createdAt, label: channelOrders.label, customerName: channelOrders.customerName, shopTotal: channelOrders.shopTotal,
+    status: channelOrders.status, orderId: channelOrders.orderId, decisionReason: channelOrders.decisionReason })
+    .from(channelOrderRefunds).leftJoin(channelOrders, and(eq(channelOrders.channel, channelOrderRefunds.channel), eq(channelOrders.externalId, channelOrderRefunds.orderExternalId)))
+    .where(eq(channelOrderRefunds.status, 'held')).orderBy(desc(channelOrderRefunds.createdAt)).limit(200);
+  const extra = refunds.map((r) => ({ id: r.refundId, refundId: r.refundId, label: r.label ?? `Refund ${r.externalId}`, customerName: r.customerName, shopTotal: r.shopTotal,
+    status: z.enum(['held', 'taken', 'rejected', 'cancelled']).parse(r.status ?? 'held'), orderId: r.orderId, decisionReason: r.decisionReason, receivedAt: isoMoment(r.receivedAt),
+    reasons: [{ code: 'refund_held', message: `Refund ${r.externalId}: ${reasonsOf(r.holdReasons).map((x) => x.message).join('; ')}` }] }));
+  return { items: [...items, ...extra].sort((x, y) => (x.receivedAt < y.receivedAt ? 1 : -1)).slice(0, 200) };
 }
 
 async function heldRow(ctx: Ctx, id: string) {
@@ -264,7 +275,23 @@ export async function rejectOnlineOrderNow(ctx: Ctx, { id, reason }: In<typeof r
   // A hold on an order already made (a cancel after delivery) is set aside: the order stays as it is.
   await salesTx(ctx).update(channelOrders).set({ status: row.orderId === null ? 'rejected' : 'taken', decisionReason: reason, holdReasons: [] })
     .where(eq(channelOrders.id, id));
+  await closeRefunds(ctx, row.externalId, reason);
   return {};
+}
+
+/** POST /sales/online-orders/refunds/:id/close (online_orders:review): a held refund the person dealt with by hand, closed. */
+export async function closeOnlineOrderRefundNow(ctx: Ctx, { id, reason }: In<typeof closeOnlineOrderRefund>): Promise<Out<typeof closeOnlineOrderRefund>> {
+  const [r] = await salesTx(ctx).select({ status: channelOrderRefunds.status }).from(channelOrderRefunds).where(eq(channelOrderRefunds.id, id)).for('update');
+  if (r === undefined) throw new AppError('not_found', 'There is no such refund');
+  if (r.status !== 'held') throw wrongStatus('refund', r.status, 'closed');
+  await salesTx(ctx).update(channelOrderRefunds).set({ status: 'closed', decisionReason: reason }).where(eq(channelOrderRefunds.id, id));
+  return {};
+}
+
+/** Setting an order's hold aside also closes its held refunds, which the person has dealt with by hand too. */
+async function closeRefunds(ctx: Ctx, orderExternalId: string, reason: string): Promise<void> {
+  await salesTx(ctx).update(channelOrderRefunds).set({ status: 'closed', decisionReason: reason })
+    .where(and(eq(channelOrderRefunds.channel, CHANNEL), eq(channelOrderRefunds.orderExternalId, orderExternalId), eq(channelOrderRefunds.status, 'held')));
 }
 
 /** The transaction job (a Shopify order_transactions/create): stored once by its id, then received if its order is taken. Only a

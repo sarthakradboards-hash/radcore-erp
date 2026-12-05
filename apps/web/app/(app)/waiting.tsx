@@ -3,7 +3,7 @@
 // list behind it. A row is shown only to a holder of the key its count route needs, and the server counts in the reader's record
 // scope as the list does, so the number is the list's. A status step opens its list on that status (?status=); an approval
 // queue opens its approvals screen. A module's slice adds its rows here.
-import { getJobQueue } from '@radcore/lib-service/contract';
+import { getJobQueue, listCounterForms } from '@radcore/lib-service/contract';
 import { expenseCashApproval, filingUndoApproval, periodUnlockApproval } from '@radcore/lib-accounts/contract';
 import { countPurchasing, purchaseBillApproval, purchaseOrderApproval } from '@radcore/lib-purchasing/contract';
 import {
@@ -31,6 +31,7 @@ const STEPS: readonly Step[] = [
   status('purchaseOrdersToReceive', 'purchasing:read', countPurchasing, '/purchases/orders?status=placed', (r: { ordersPlaced: number }) => r.ordersPlaced),
   status('billsToMatch', 'purchasing:read', countPurchasing, '/purchases/bills?status=draft', (r: { billsDraft: number }) => r.billsDraft),
   status('overdue', 'jobs:read', getJobQueue, '/workshop/jobs', (r: { jobs: { clock: { state: string } | null }[] }) => r.jobs.filter((j) => j.clock?.state === 'overdue').length),
+  status('atCounter', 'jobs:intake', listCounterForms, '/workshop/counter', (r: { forms: unknown[] }) => r.forms.length),
   approval('overrideOrder', orderOverrideApproval, 'sales:override', '/sales/approvals'),
   approval('overrideDelivery', deliveryOverrideApproval, 'sales:override', '/sales/approvals'),
   approval('overrideInvoice', invoiceOverrideApproval, 'sales:override', '/sales/approvals'),

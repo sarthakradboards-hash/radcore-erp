@@ -19,16 +19,17 @@ function span(ms: number): string {
 
 export function TimeLeft({ clock }: { clock: Clock | null }) {
   if (clock === null) return <span>—</span>;
-  const label = clock.leftMs < 0 ? t('jobs.clock.over', { span: span(clock.leftMs) }) : t('jobs.clock.left', { span: span(clock.leftMs) });
+  // An overdue job's state word is the sentence itself: "Overdue by 3 h".
+  const label = clock.leftMs < 0 ? t('jobs.clock.over', { span: span(clock.leftMs) }) : `${t(`jobs.clock.state.${clock.state}` as MessageKey)}: ${t('jobs.clock.left', { span: span(clock.leftMs) })}`;
   const full = Math.max(0, Math.min(1, clock.leftMs / clock.allowedMs));
   return (
     <span className={`time-left time-left-${clock.state}`}>
       <progress max={100} value={Math.round(full * 100)} aria-label={t(`jobs.clock.kind.${clock.kind}` as MessageKey)} />
-      {' '}{t(`jobs.clock.state.${clock.state}` as MessageKey)}: {label}
+      {' '}{label}
     </span>
   );
 }
 
 export function OpenFor({ open }: { open: Open | null }) {
-  return open === null ? <span>—</span> : <span className={`open-for open-for-${open.band}`}>{t('jobs.clock.open', { n: String(open.days) })} ({t(`jobs.clock.band.${open.band}` as MessageKey)})</span>;
+  return open === null ? <span>—</span> : <span className={`open-for open-for-${open.band}`}>{open.days === 1 ? t('jobs.clock.open.one') : t('jobs.clock.open', { n: String(open.days) })} ({t(`jobs.clock.band.${open.band}` as MessageKey)})</span>;
 }

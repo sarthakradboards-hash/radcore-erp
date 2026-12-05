@@ -2,18 +2,22 @@
 // come before GET /jobs/:id, which would otherwise answer for them (Express takes the first match).
 import { defineRoute } from '@radcore/lib-platform';
 import {
+  homeNumbers, searchAll,
   answerEstimateNow, counterForms, declineByLink, discardForm, jobByLink, receiveForm, shareJobLink, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
-  addProductType, cantFix, changeProductType, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
+  addProductType, backToRepair, cancel, repairDone, reopen, returnUnrepaired, cantFix, changeProductType, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
   setServiceModel, setServicePart, takeIn,
 } from '@radcore/lib-service';
 import { jobPhotoFiles, jobSignatureFiles } from '@radcore/lib-platform/contract';
 import {
+  getHomeNumbers, search,
   answerEstimate, declineJobLink, discardCounterForm, listCounterForms, receiveCounterForm, shareJob, viewJobLink, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate,
-  ackJobAlarm, createProductType, getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis, getJobAlarm, getTechnicians, putTechnician, reassignJob, removeTechnician, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
+  ackJobAlarm, cancelJob, createProductType, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair, getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis, getJobAlarm, getTechnicians, putTechnician, reassignJob, removeTechnician, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
   putServiceModel, putServicePart, takeInJob, updateProductType,
 } from '@radcore/lib-service/contract';
 
 export default [
+  defineRoute(search, searchAll),
+  defineRoute(getHomeNumbers, homeNumbers),
   defineRoute(shareJob, shareJobLink),
   defineRoute(viewJobLink, jobByLink),
   defineRoute(declineJobLink, declineByLink),
@@ -49,6 +53,11 @@ export default [
   defineRoute(putJobParts, setJobParts),
   defineRoute(submitDiagnosis, diagnose),
   defineRoute(markCantFix, cantFix),
+  defineRoute(markRepairDone, repairDone),
+  defineRoute(sendBackToRepair, backToRepair),
+  defineRoute(handBackUnrepaired, returnUnrepaired),
+  defineRoute(cancelJob, cancel),
+  defineRoute(reopenJob, reopen),
   defineRoute(getEstimate, jobEstimate),
   defineRoute(putEstimate, setEstimate),
   defineRoute(sendEstimate, sendEstimateNow),

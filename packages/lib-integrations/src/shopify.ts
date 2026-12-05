@@ -99,3 +99,30 @@ export function parseShopifyTransaction(payload: string): ShopifyTransaction {
     amount: t.amount, currency: t.currency, test: t.test,
     takenAt: t.created_at === undefined ? null : new Date(t.created_at) };
 }
+
+const id = z.union([z.string().regex(/^\d{1,20}$/), z.number().int().positive()]).transform(String);
+const REFUND = z.object({
+  id, order_id: id,
+  refund_line_items: z.array(z.object({
+    quantity: z.int().positive().max(100_000).transform(String),
+    subtotal: money,
+    total_tax: money.default('0'),
+    line_item: z.object({ variant_id: id.nullish().transform((v) => v ?? null) }),
+  })).max(500).default([]),
+  transactions: z.array(z.object({ kind: z.string().max(20), status: z.string().max(20), amount: money, currency: z.string().length(3).default('INR') })).max(50).default([]),
+});
+
+/** A refund (refunds/create; RAD-201, ADR-013 §8): what was refunded per line (the value before tax and its tax) and the money the
+ * store sent back, one amount per successful `refund` transaction. */
+export type ShopifyRefund = { externalId: string; orderExternalId: string; cash: string[]; currencies: string[];
+  lines: { variantId: string | null; qty: string; subtotal: string; tax: string }[] };
+
+/** A refund's figures from its webhook body; throws when it isn't one. */
+export function parseShopifyRefund(payload: string): ShopifyRefund {
+  const r = REFUND.parse(JSON.parse(payload));
+  const paid = r.transactions.filter((t) => t.kind === 'refund' && t.status === 'success');
+  return { externalId: r.id, orderExternalId: r.order_id, cash: paid.map((t) => t.amount),
+    currencies: [...new Set(paid.map((t) => t.currency))],
+    lines: r.refund_line_items.map((l) => ({ variantId: l.line_item.variant_id, qty: l.quantity, subtotal: l.subtotal, tax: l.total_tax })) };
+}
+

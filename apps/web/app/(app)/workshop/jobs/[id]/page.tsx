@@ -5,7 +5,7 @@ import { formatDate, formatMoment } from '@radcore/lib-common';
 import { getJob, printJobReceipt } from '@radcore/lib-service/contract';
 import { Tabs } from 'radix-ui';
 import { useParams } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
@@ -14,6 +14,7 @@ import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { OpenFor, TimeLeft } from '../../time-left.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { EstimateTab } from './estimate-tab.tsx';
+import { JobSteps } from './steps.tsx';
 import { TrackingLink } from './tracking-link.tsx';
 import { ChecklistTab, DiagnosisTab, PartsTab } from './work-tabs.tsx';
 
@@ -68,6 +69,8 @@ export default function JobCardPage() {
   const { id } = useParams<{ id: string }>();
   const { permissions } = useMe();
   const may = permissions.includes('jobs:read');
+  // A step leaves the page without the button that was pressed, so focus goes to the heading, not the body.
+  const heading = useRef<HTMLHeadingElement>(null);
   const q = useApiQuery(getJob, { id }, { enabled: may });
   if (!may) return <p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p>;
   if (q.error instanceof ApiError && q.error.code === 'not_found') return <p className="admin-notice">{t('jobs.card.notFound')}</p>;
@@ -77,9 +80,10 @@ export default function JobCardPage() {
   const tabs = TABS.filter((x) => permissions.includes(x.perm));
   return (
     <>
-      <h1>{t('jobs.card.title', { number: job.number ?? '' })}</h1>
+      <h1 ref={heading} tabIndex={-1}>{t('jobs.card.title', { number: job.number ?? '' })}</h1>
       <p>{t(`jobs.status.${job.status}` as MessageKey)}</p>
       <div className="kit-actions"><PrintButtons contract={printJobReceipt} id={job.id} papers={['a4']} label={t('jobs.card.receipt')} /></div>
+      <JobSteps id={job.id} status={job.status} toHeading={() => setTimeout(() => heading.current?.focus(), 0)} />
       <TrackingLink id={job.id} />
       <Tabs.Root defaultValue="overview" className="admin-tabs">
         <Tabs.List aria-label={t('jobs.card.tabs')} className="kit-actions admin-choices">

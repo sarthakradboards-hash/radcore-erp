@@ -159,6 +159,40 @@ describe.skipIf(!env['S3_ENDPOINT'])('file store', () => {
     }
   });
 
+  // RAD-181 (ADR-011 §7): a counter form's file is checked into incoming/form/, released to its own key when the device is
+  // received, and deleted from incoming/ when the form is discarded (auditor-2 on #629).
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
+
+  it('checks a form\'s file into incoming/form/, releases it to its own key, and a retry of the release is harmless', async () => {
+    const { put, files, exists } = await store();
+    const key = `photo/${randomUUID()}`;
+    const to = `photo/${randomUUID()}`;
+    await put(key, PNG, 'image/png');
+    expect(await files.verifyUpload(key, 'photo', true)).toEqual({ size: PNG.length, contentType: 'image/png' });
+    // Kept apart from the checked files, and the upload is gone.
+    expect(await Promise.all([`incoming/form/${key}`, key, `incoming/${key}`].map(exists))).toEqual([true, false, false]);
+    await files.releaseStaged(key, to);
+    expect(await Promise.all([to, `incoming/form/${key}`].map(exists))).toEqual([true, false]);
+    // The job ran again after the staged copy was removed: nothing to copy, nothing thrown, the released file stays.
+    await files.releaseStaged(key, to);
+    expect(await exists(to)).toBe(true);
+    expect(new Uint8Array(await (await fetch(await files.downloadUrl(to, 'device.png'))).arrayBuffer())).toEqual(new Uint8Array(PNG));
+  });
+
+  it('refuses a staged file of the wrong type as it refuses any, and deleteStaged removes the upload and the staged copy', async () => {
+    const { put, files, exists } = await store();
+    const [bad, kept] = [`photo/${randomUUID()}`, `photo/${randomUUID()}`];
+    await put(bad, 'hello', 'text/plain');
+    await expect(files.verifyUpload(bad, 'photo', true)).rejects.toThrow('upload refused');
+    await put(kept, PNG, 'image/png');
+    await files.verifyUpload(kept, 'photo', true);
+    await put(kept, PNG, 'image/png'); // a second upload of the same key, before the form went
+    await files.deleteStaged(kept);
+    expect(await Promise.all([`incoming/${kept}`, `incoming/form/${kept}`, kept].map(exists))).toEqual([false, false, false]);
+    // Deleting what is not there is harmless (a retried job).
+    await files.deleteStaged(kept);
+  });
+
   // ADR-004 §1's smoke test: the presigned POST's conditions are enforced by the store, not only by our code.
 
   it('takes a presigned POST within its policy, and the store refuses one too big, of another type or key', async () => {
