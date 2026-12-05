@@ -2,14 +2,14 @@
 // asks for it to be booked; the worker reads it outside any transaction, then, in one transaction, books one payout a row (bookPayout)
 // or refuses the whole file with every row that is wrong, booking nothing.
 //   POST /sales/settlement-imports -> queued -> job: read file (before) -> storeSettlements -> imported | refused
-import { salesTx, settlementImports } from '@radcore/db/sales';
+import { channelPayouts, salesTx, settlementImports } from '@radcore/db/sales';
 import { lockPeriod } from '@radcore/lib-accounts';
 import { dec, idString, type In, type Out } from '@radcore/lib-common';
-import { checkRows, amountCell, dateCell, found, ImportFileError, insertOne, isoMoment, readTable, readyFile, type BeforeJob, type Ctx,
-  type JobContract, type JobMeta, type Table } from '@radcore/lib-platform';
-import { and, eq } from 'drizzle-orm';
+import { AppError, checkRows, amountCell, dateCell, found, ImportFileError, insertOne, isoMoment, readTable, readyFile, type BeforeJob, type Ctx,
+  type JobContract, type JobMeta, type Table, wrongStatus } from '@radcore/lib-platform';
+import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import type { getSettlementImport, importSettlements } from '../contract/settlement-imports.ts';
+import type { closeHeldPayout, getSettlementImport, importSettlements, listHeldPayouts } from '../contract/settlement-imports.ts';
 import { bookPayout } from './shopify-payouts.ts';
 
 type JobIn = { importId: string; key: string; contentType: string };
@@ -94,4 +94,21 @@ export async function settlementImportById(ctx: Ctx, { id }: In<typeof getSettle
   const r = await found(salesTx(ctx).select().from(settlementImports).where(eq(settlementImports.id, id)).limit(1), 'There’s no such import');
   return { id: r.id, source: r.source === 'card' ? 'card' : 'shopify', status: z.enum(['queued', 'imported', 'refused']).parse(r.status),
     booked: r.booked, held: r.held, present: r.present, refusals: refusalsOf.parse(r.refusals ?? []), createdAt: isoMoment(r.createdAt) };
+}
+
+/** GET /bank/held-payouts (bank:reconcile): the payouts kept held, newest first. */
+export async function listHeldPayoutsNow(ctx: Ctx): Promise<Out<typeof listHeldPayouts>> {
+  const rows = await salesTx(ctx).select().from(channelPayouts).where(eq(channelPayouts.status, 'held')).orderBy(desc(channelPayouts.createdAt), desc(channelPayouts.id)).limit(200);
+  const reasons = z.array(z.object({ code: z.string(), message: z.string() }));
+  return { items: rows.map((p) => ({ id: p.id, channel: z.enum(['card', 'shopify']).parse(p.channel), reference: p.externalId, paidOn: p.paidOn, net: p.net, fee: p.fee,
+    reasons: reasons.catch([]).parse(p.holdReasons), createdAt: isoMoment(p.createdAt) })) };
+}
+
+/** POST /bank/held-payouts/:id/close (bank:reconcile): a held payout the person booked by hand, closed. */
+export async function closeHeldPayoutNow(ctx: Ctx, { id, reason }: In<typeof closeHeldPayout>): Promise<Out<typeof closeHeldPayout>> {
+  const [p] = await salesTx(ctx).select({ status: channelPayouts.status }).from(channelPayouts).where(eq(channelPayouts.id, id)).for('update');
+  if (p === undefined) throw new AppError('not_found', 'There is no such payout');
+  if (p.status !== 'held') throw wrongStatus('payout', p.status, 'closed');
+  await salesTx(ctx).update(channelPayouts).set({ status: 'closed', decisionReason: reason }).where(eq(channelPayouts.id, id));
+  return {};
 }

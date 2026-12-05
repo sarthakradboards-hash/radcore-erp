@@ -25,6 +25,7 @@ import { BucketRefused, postToBucket } from '../../../../lib/files/post-to-bucke
 import { t } from '../../../../lib/i18n/index.ts';
 import '../../../../components/ui/table/table.css';
 import { ChoiceButtons } from '../../admin/shared.tsx';
+import { HeldPayouts } from './held-payouts.tsx';
 import { refreshLines } from './lines-refresh.ts';
 import { StatementLines } from './statement-lines.tsx';
 import { BANK_MESSAGES, importSchema, importValues, importWhenChecked, lineCounts, UPLOADABLE, uploadType, type ImportInput } from './statement-values.ts';
@@ -232,6 +233,7 @@ export default function BankPage() {
       <h1>{t('books.bank.title')}</h1>
       <p>{t('books.bank.intro')}</p>
       {body}
+      {permissions.includes('bank:reconcile') ? <HeldPayouts /> : null}
     </>
   );
 }

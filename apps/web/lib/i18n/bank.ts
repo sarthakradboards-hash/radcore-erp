@@ -1,6 +1,21 @@
 // The bank statement screens' text (RAD-168 on RAD-159's #434): merged into the English catalogue in index.ts. Under "books."
 // like the other accounts screens, in a file of its own so each stays small.
 export const bank = {
+  'books.bank.held': 'Held payouts',
+  'books.bank.held.intro': 'A card machine’s or the store’s payout the books could not take as it stood is kept here with why, and nothing is booked for it. Book it by hand, then close it here.',
+  'books.bank.held.empty': 'No payout is held.',
+  'books.bank.held.col.when': 'Received',
+  'books.bank.held.col.ref': 'Payout',
+  'books.bank.held.col.net': 'Net',
+  'books.bank.held.col.fee': 'Fee',
+  'books.bank.held.col.why': 'Why',
+  'books.bank.held.col.actions': 'Actions',
+  'books.bank.held.channel.card': 'Card',
+  'books.bank.held.channel.shopify': 'Shopify',
+  'books.bank.held.close': 'Close payout',
+  'books.bank.held.closeFor': 'Close payout {name}',
+  'books.bank.held.closeBody': 'Closing takes it off this list and nothing more: nothing is booked. Close it once you have dealt with it by hand.',
+  'books.bank.held.closed': 'Payout closed',
   'books.nav.bank': 'Bank statements',
   'books.bank.title': 'Bank statements',
   'books.bank.intro': 'Each bank account’s statement lines, newest first, as imported from the bank’s own file. A line repeated by a later file is kept once; a file that doesn’t add up is refused whole, row by row.',
