@@ -10,7 +10,7 @@ import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { answerEstimateNow, cantFix, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
 import { answerEstimate, getJobWork, listJobParts } from '@radcore/lib-service/contract';
-import { addCategory, addItem } from '@radcore/lib-stock';
+import { addCategory, addItem, serviceItems } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -166,12 +166,16 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, head);
     const start = await as((ctx) => jobEstimate(ctx, { id }));
     expect(start).toMatchObject({ version: null, status: null, lines: [{ kind: 'part', itemId: fitting, count: 2, rate: '0' }] });
-    const lines = [{ kind: 'part' as const, itemId: fitting, description: null, count: 2, rate: '150' as never },
-      { kind: 'service' as const, itemId: null, description: 'Bearing replacement', count: 1, rate: '300' as never }];
+    // A service line names a service item (not stocked, the migration's service charge), a part line a catalog part.
+    const charge = (await as((ctx) => serviceItems(ctx))).find((c) => c.sku === 'SERVICE-CHARGE');
+    expect(charge).toBeDefined();
+    const lines = [{ kind: 'part' as const, itemId: fitting, count: 2, rate: '150' as never },
+      { kind: 'service' as const, itemId: charge?.itemId ?? '', count: 1, rate: '300' as never }];
     expect(await code(as((ctx) => sendEstimateNow(ctx, { id })))).toBe('empty_estimate');
     await as((ctx) => setEstimate(ctx, { id, lines }));
     expect(await as((ctx) => jobEstimate(ctx, { id }))).toMatchObject({ version: 1, status: 'draft', total: '600.00' });
     expect(await code(as((ctx) => setEstimate(ctx, { id, lines: [{ ...lines[0]!, itemId: randomUUID() }] })))).toBe('not_a_part');
+    expect(await code(as((ctx) => setEstimate(ctx, { id, lines: [{ ...lines[1]!, itemId: fitting }] })))).toBe('not_a_charge');
     // The warranty mark is the job's: a client can't set it, and a warranty job's lines all cost nothing.
     expect((await as((ctx) => jobEstimate(ctx, { id }))).lines.map((l) => l.warranty)).toEqual([false, false]);
     await sys('update radcore.jobs set warranty = $1 from p where id = $2', ['warranty', id]);
@@ -199,7 +203,8 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
   it('sends a declined estimate or a job not worth repairing to ready, not repaired', async () => {
     const declined = await quoteJob();
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, declined.head);
-    await as((ctx) => setEstimate(ctx, { id: declined.id, lines: [{ kind: 'service', itemId: null, description: 'Check', count: 1, rate: '100' as never }] }));
+    const charge = (await as((ctx) => serviceItems(ctx))).find((c) => c.sku === 'SERVICE-CHARGE');
+    await as((ctx) => setEstimate(ctx, { id: declined.id, lines: [{ kind: 'service', itemId: charge?.itemId ?? '', count: 1, rate: '100' as never }] }));
     await as((ctx) => sendEstimateNow(ctx, { id: declined.id }));
     expect(answerEstimate.input.safeParse({ id: declined.id, version: 1, how: 'in_person', answer: { result: 'declined', reason: '' } }).success).toBe(false);
     await as((ctx) => answerEstimateNow(ctx, { id: declined.id, version: 1, how: 'in_person', answer: { result: 'declined', reason: 'Too dear' } }));

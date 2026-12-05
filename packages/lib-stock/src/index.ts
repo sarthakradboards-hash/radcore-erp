@@ -1,6 +1,6 @@
 // lib-stock's entry (ADR-001 §2): its services, for the api's route file and for other libraries.
 export {
-  addCategory, addItem, addItemPicture, batchNumbers, batchOwners, changeItem, checkQuantity, dropItemPicture, getItemById, itemFlags, itemLabels, itemPictureUrls, listCategories,
+  addCategory, addItem, addItemPicture, batchNumbers, batchOwners, changeItem, checkQuantity, dropItemPicture, getItemById, itemFlags, itemLabels, itemPictureUrls, serviceItems, listCategories,
   listItemsPage, movementBatches, purchasePrices, listUnits, renameCategory,
 } from './services/items.ts';
 export { quantityFits } from './rules/quantity.ts';
@@ -16,7 +16,7 @@ export {
   openingApprovalSpec, openingBalanceById, openingBalanceLinesPage, openingBalancesPage, vyaparOpeningBalances, vyaparOpeningStock,
 } from './services/opening.ts';
 export { openingBalanceAccountsPage } from './services/opening-balances.ts';
-export { SELL_DAMAGED_UNITS } from './engine/units.ts';
+export { SELL_DAMAGED_UNITS, unstockedItems } from './engine/units.ts';
 export { stockBooksFigures } from './services/books-check.ts';
 export { booksProblems } from './rules/books.ts';
 export { averageCost } from './services/cost.ts';

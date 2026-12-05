@@ -7,10 +7,8 @@ import { z } from 'zod';
 
 const line = z.object({
   kind: z.enum(['part', 'service']),
-  /** A part's item (kind `part`). */
-  itemId: idString().nullable(),
-  /** A service line's words (kind `service`). */
-  description: z.string().trim().min(1).max(100).nullable(),
+  /** A part (kind `part`, a catalog part of the job's type) or a service item (kind `service`, not stocked: the service charge). */
+  itemId: idString(),
   count: z.number().int().min(1).max(99),
   rate: unitPriceString(),
   /** Under warranty, a line costs 0 (ADR-011 §4). Set by the service from the job, never taken from a request. */
@@ -30,6 +28,8 @@ export const getEstimate = sessionContract('GET', '/jobs/:id/estimate', 'estimat
     status: z.enum(['draft', 'sent', 'approved', 'declined']).nullable(),
     lines: z.array(line.extend({ sku: z.string(), name: z.string(), amount: moneyString() })),
     total: moneyString(),
+    /** The service items a service line may name. */
+    charges: z.array(z.object({ itemId: idString(), name: z.string() })),
     answer: z.object({ at: momentString(), how: z.enum(['phone', 'in_person', 'link']), reason: z.string().nullable() }).nullable(),
   }),
 });
@@ -38,7 +38,7 @@ export const getEstimate = sessionContract('GET', '/jobs/:id/estimate', 'estimat
 export const putEstimate = sessionContract('PUT', '/jobs/:id/estimate', 'estimates:write', {
   input: z.object({ id: idString(), lines: z.array(line.omit({ warranty: true })).max(50) }),
   output: z.object({}),
-  errors: ['wrong_status', 'not_a_part'],
+  errors: ['wrong_status', 'not_a_part', 'not_a_charge'],
 });
 
 /** POST /jobs/:id/estimate/send (estimates:write): the draft frozen with a hash of what the customer is shown, the job `quote` → `approval`. */
