@@ -22,6 +22,15 @@ const linesOf = (ctx: Ctx, orderId: string) => salesTx(ctx).select({ itemId: sal
   .leftJoin(priceListVersions, eq(priceListVersions.id, salesOrderLines.listVersionId))
   .where(eq(salesOrderLines.orderId, orderId)).orderBy(asc(salesOrderLines.lineNo));
 
+// An online order (RC-139): where its goods go, which decides its place of supply, and what was paid in the store, which its
+// credit check takes as paid now, as a held quick bill's planned payments are. Read under the order's own scope.
+const onlineOf = async (ctx: Ctx, orderId: string) => {
+  const [o] = await salesTx(ctx).select({ state: salesOrders.shipToStateCode, paid: salesOrders.paidOnline, createdBy: salesOrders.createdBy })
+    .from(salesOrders).where(eq(salesOrders.id, orderId));
+  const may = o !== undefined && (ctx.can('sales:write', { owner: o.createdBy }) || ctx.can('sales:override', { owner: o.createdBy }));
+  return { state: may ? o.state ?? undefined : undefined, paid: may ? o.paid ?? undefined : undefined };
+};
+
 /** What an override approves of the order: its party, date and lines, as plain JSON (RAD-38). */
 const figuresOf = (o: Omit<Order, 'createdBy'>, lines: readonly Line[]) =>
   ({ partyId: o.partyId, businessDate: o.businessDate, lines: lines.map((l) => ({ ...l })) });
@@ -51,8 +60,9 @@ async function readOrder(ctx: Ctx, id: string, { forUpdate }: { forUpdate: boole
   if (!ctx.can('sales:write', { owner: order.createdBy }) && !ctx.can('sales:override', { owner: order.createdBy })) return null;
   const lines = await linesOf(ctx, id);
   // A held quick bill is judged with its planned payments taken, as completing it takes them first (RAD-115).
-  const paid = await heldPaid(ctx, id);
-  return { figures: figuresOf(order, lines), sale: await saleOf(ctx, order, lines, await amountsOf(ctx, order.partyId, order.businessDate, lines),
+  const online = await onlineOf(ctx, id);
+  const paid = await heldPaid(ctx, id) ?? online.paid ?? null;
+  return { figures: figuresOf(order, lines), sale: await saleOf(ctx, order, lines, await amountsOf(ctx, order.partyId, order.businessDate, lines, online.state),
     paid ?? undefined) };
 }
 
@@ -77,7 +87,8 @@ export async function heldExposure(ctx: Ctx, orderId: string): Promise<string | 
  * through on (the issue kinds, and what's owed then). Reads only. */
 export async function orderCheckNow(ctx: Ctx, orderId: string, o: Order) {
   const lines = await linesOf(ctx, orderId);
-  return checkSale(ctx, await saleOf(ctx, o, lines, await amountsOf(ctx, o.partyId, o.businessDate, lines)));
+  const online = await onlineOf(ctx, orderId);
+  return checkSale(ctx, await saleOf(ctx, o, lines, await amountsOf(ctx, o.partyId, o.businessDate, lines, online.state), online.paid));
 }
 
 /** For a quick bill's preview (RAD-115, the architect): the issue codes confirming these lines would raise, as the
@@ -95,7 +106,8 @@ export async function orderIssues(ctx: Ctx, o: Order, lines: readonly Line[], pa
  */
 export async function checkOrder(ctx: Ctx, orderId: string, o: Order & { overrideVersion: string | null; overrideAfter: string | null }): Promise<Amounts> {
   const lines = await linesOf(ctx, orderId);
-  const a = await amountsOf(ctx, o.partyId, o.businessDate, lines);
-  overridden(o, figuresOf(o, lines), await checkSale(ctx, await saleOf(ctx, o, lines, a)), 'order', 'confirmed');
+  const online = await onlineOf(ctx, orderId);
+  const a = await amountsOf(ctx, o.partyId, o.businessDate, lines, online.state);
+  overridden(o, figuresOf(o, lines), await checkSale(ctx, await saleOf(ctx, o, lines, a, online.paid)), 'order', 'confirmed');
   return a;
 }

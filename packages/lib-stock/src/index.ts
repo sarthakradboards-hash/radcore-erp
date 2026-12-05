@@ -5,6 +5,7 @@ export {
 } from './services/items.ts';
 export { quantityFits } from './rules/quantity.ts';
 export { onHand, quantitiesAt, sellableOnHand } from './services/on-hand.ts';
+export { listChannelItemsNow, mapChannelItemNow, noteChannelVariants } from './services/channel-items.ts';
 export { revaluesOf } from './services/revalues.ts';
 export { getUnitById, listPositions, listUnitsPage, stockValuation } from './services/stock-reads.ts';
 export { stockReportExports } from './services/report-exports.ts';

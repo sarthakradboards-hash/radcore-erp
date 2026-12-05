@@ -73,6 +73,13 @@ const refusalOf = (e: unknown): string | null => e instanceof z.ZodError
   ? `The payload isn't the shape expected: ${e.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')}`.slice(0, 500)
   : e instanceof SyntaxError ? 'The payload is not valid JSON' : null;
 
+/** A stored delivery by its id, for a person's release of what its job held (ADR-013 §5); null when none is stored. */
+export async function webhookDeliveryById(ctx: Ctx, id: string): Promise<WebhookDelivery | null> {
+  const [row] = await platformTx(ctx).select({ id: webhookDeliveries.id, source: webhookDeliveries.source, deliveryId: webhookDeliveries.deliveryId,
+    payload: webhookDeliveries.payload }).from(webhookDeliveries).where(eq(webhookDeliveries.id, id));
+  return row ?? null;
+}
+
 /** A webhook's job: loads its delivery, runs the owning library's service, marks it processed with its outcome, in one
  * transaction, under a lock on the delivery; one already processed is skipped. A payload that fails to parse is `refused`, once, never retried; any other error rolls back and retries. */
 export function defineWebhookJob(contract: JobContract<{ id: string }>,

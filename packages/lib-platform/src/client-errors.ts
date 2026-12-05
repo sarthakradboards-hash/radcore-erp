@@ -62,7 +62,7 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/sales/credit-notes/[id]', '/sales/credit-notes/new', '/sales/deliveries', '/sales/deliveries/[id]',
   '/sales/deliveries/[id]/edit', '/sales/deliveries/new', '/sales/delivery-returns',
   '/sales/delivery-returns/[id]', '/sales/delivery-returns/[id]/edit', '/sales/delivery-returns/new', '/sales/invoices', '/sales/invoices/[id]', '/sales/invoices/[id]/edit', '/sales/invoices/new',
-  '/sales/orders', '/sales/orders/[id]', '/sales/orders/[id]/edit', '/sales/orders/new', '/sales/quick-bill', '/sales/quotes', '/sales/quotes/[id]',
+  '/sales/online-orders', '/sales/orders', '/sales/orders/[id]', '/sales/orders/[id]/edit', '/sales/orders/new', '/sales/quick-bill', '/sales/quotes', '/sales/quotes/[id]',
   '/sales/quotes/[id]/edit', '/sales/quotes/new', '/sales/test-rides', '/sales/test-rides/new',
   '/sign-in', '/service/my-jobs', '/service/technicians', '/stock/adjustments', '/stock/adjustments/[id]', '/stock/adjustments/[id]/edit', '/stock/adjustments/new', '/stock/approvals',
   '/stock/counts', '/stock/counts/[id]', '/stock/counts/[id]/edit', '/stock/counts/new',
@@ -72,10 +72,11 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/stock/job-work/receipts',
   '/stock/job-work/receipts/[id]',
   '/stock/job-work/receipts/new',
-  '/stock/on-hand',
+  '/stock/on-hand', '/stock/online-items',
   '/stock/transfers', '/stock/transfers/[id]', '/stock/transfers/new',
   '/stock/units',
-  '/stock/units/[id]', '/tasks'] as const;
+  '/stock/units/[id]', '/tasks',
+  '/workshop/intake', '/workshop/jobs', '/workshop/jobs/[id]'] as const;
 
 /** The error classes an alert may name; any other is counted as `Error`. */
 export const ERROR_CLASSES = ['TypeError', 'ReferenceError', 'RangeError', 'SyntaxError', 'ChunkLoadError'] as const;
