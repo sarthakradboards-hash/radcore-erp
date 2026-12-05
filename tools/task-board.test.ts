@@ -86,6 +86,18 @@ describe.skipIf(!url || !superUrl)('task board', { timeout: 30_000 }, () => {
     await expect(as(boss, (ctx) => endProject(ctx, { id: randomUUID() }))).rejects.toMatchObject({ code: 'not_found' });
   });
 
+  it('adds a task for oneself or, with tasks:allocate, for another; anyone else adding for another is refused', async () => {
+    const { boss, project } = await setup();
+    const [asha, ravi] = [await person('sales'), await person('sales')];
+    const owned = async (id: string) => (await owner<{ owner: string | null }>('select owner from radcore.tasks where id = $1', [id]))[0]?.owner;
+    const bossId = boss.kind === 'user' ? boss.userId : '';
+    expect(await owned((await as(boss, (ctx) => newTask(ctx, { project, title: 'Mine', owner: bossId }))).id)).toBe(`user:${bossId}`);
+    expect(await owned((await as(boss, (ctx) => newTask(ctx, { project, title: 'Hers', owner: asha }))).id)).toBe(`user:${asha}`);
+    expect(await owned((await as(worker(asha), (ctx) => newTask(ctx, { project, title: 'Own', owner: asha }))).id)).toBe(`user:${asha}`);
+    await expect(as(worker(asha), (ctx) => newTask(ctx, { project, title: 'Not yours', owner: ravi }))).rejects.toMatchObject({ code: 'not_own_task' });
+    await expect(as(boss, (ctx) => newTask(ctx, { project, title: 'Nobody', owner: randomUUID() }))).rejects.toMatchObject({ code: 'unknown_person' });
+  });
+
   it('shows a worker only their own tasks, and the pool only to a holder of tasks:allocate', async () => {
     const { boss, project, add } = await setup();
     const asha = await person();

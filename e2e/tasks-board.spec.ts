@@ -51,6 +51,10 @@ test('a project with tasks, a board move, and an allocation clash refused for th
 
     await other.getByRole('dialog').getByRole('button', { name: 'Allocate' }).click();
     await expect(other.getByRole('dialog').getByRole('alert')).toContainText('Someone else allocated this task first');
+    // The refusal reloads the board behind the dialog: after Cancel the card shows its new owner, not "Not allocated".
+    await other.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await expect(other.getByRole('dialog')).toBeHidden();
+    await expect(column(other, 'To do').locator('li', { hasText: 'Call the courier' })).not.toContainText('Not allocated');
   } finally {
     await owner.close();
   }

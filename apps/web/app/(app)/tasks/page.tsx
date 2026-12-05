@@ -7,6 +7,7 @@ import { formatDate } from '@radcore/lib-common';
 import {
   addProject, addTask, allocateTask, listProjects, listTaskPeople, listTasks, moveTask, TASK_STATUSES,
 } from '@radcore/lib-ops/contract';
+import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { z } from 'zod';
 import { ShowMore } from '../accounts/bank/show-more.tsx';
@@ -16,7 +17,7 @@ import { Menu } from '../../../components/ui/dialog/menu.tsx';
 import { SelectField, TextField } from '../../../components/ui/form/fields.tsx';
 import { announce, later } from '../../../components/ui/live-region.tsx';
 import { ApiError } from '../../../lib/api-client.ts';
-import { useApiList, useApiMutation, useApiQuery } from '../../../lib/api/query.ts';
+import { keyOf, useApiList, useApiMutation, useApiQuery } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
 
 type Task = z.output<typeof listTasks.output>['items'][number];
@@ -33,11 +34,18 @@ const taskSchema = z.object({ title: addTask.input.shape.title, dueOn: z.string(
 function AllocateDialog({ task, onClose }: { task: Task; onClose: () => void }) {
   const people = useApiQuery(listTaskPeople, {}).data?.items ?? [];
   const allocate = useApiMutation(allocateTask, { invalidates: [listTasks] });
+  const client = useQueryClient();
   return (
     <FormDialog open onOpenChange={(open) => { if (!open) onClose(); }} title={t('tasks.allocateFor', { title: task.title })}
       description={t('tasks.allocate.body')} schema={allocateSchema} defaultValues={{ to: '' }} messages={MESSAGES}
       cancel={t('tasks.cancel')} action={t('tasks.allocate')} onSubmit={async (v) => {
-        await allocate.submit({ id: task.id, from: task.owner?.id ?? null, to: v.to });
+        try {
+          await allocate.submit({ id: task.id, from: task.owner?.id ?? null, to: v.to });
+        } catch (e) {
+          // Someone else won: the board shows the task as it is now, behind this refusal.
+          if (e instanceof ApiError && e.code === 'task_taken') await client.invalidateQueries({ queryKey: keyOf(listTasks) });
+          throw e;
+        }
         onClose();
         later(t('tasks.allocated', { title: task.title }));
       }}>
@@ -97,7 +105,14 @@ export default function TaskBoardPage() {
   const onMove = (task: Task, to: Status) => {
     setProblem(null);
     move.submit({ id: task.id, status: to }).then(
-      () => announce(t('tasks.moved', { title: task.title, status: statusName(to) })),
+      () => {
+        // The card has left its column: focus follows it, or its new column's heading while it isn't on the first page.
+        requestAnimationFrame(() => {
+          const col = document.querySelector(`[data-status="${to}"]`);
+          (col?.querySelector<HTMLElement>(`[data-task="${task.id}"] button`) ?? col?.querySelector<HTMLElement>('h2'))?.focus();
+        });
+        announce(t('tasks.moved', { title: task.title, status: statusName(to) }));
+      },
       (e: unknown) => setProblem(e instanceof ApiError ? MESSAGES[e.code] ?? e.message : t('error.title')),
     );
   };
@@ -107,7 +122,7 @@ export default function TaskBoardPage() {
       <h1>{t('tasks.title')}</h1>
       <p>{t('tasks.intro')}</p>
       <div className="admin-toolbar">
-        {projectsQuery.error !== null ? <p role="alert" className="kit-form-alert">{t('error.title')}</p> : projects === undefined ? <p>{t('loading')}</p> : projects.length === 0 ? <p>{t('tasks.project.none')}</p> : (
+        {projectsQuery.error !== null ? <p role="alert" className="kit-form-alert">{projectsQuery.error instanceof ApiError && projectsQuery.error.status === 403 ? t('tasks.forbidden') : t('error.title')}</p> : projects === undefined ? <p>{t('loading')}</p> : projects.length === 0 ? <p>{t('tasks.project.none')}</p> : (
           <div className="kit-field">
             <label htmlFor={pickId}>{t('tasks.project')}</label>
             <select id={pickId} className="kit-select" value={project} onChange={(e) => setChosen(e.currentTarget.value)}>

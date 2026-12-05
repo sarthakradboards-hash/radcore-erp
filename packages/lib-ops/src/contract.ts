@@ -39,10 +39,12 @@ export const listTasks = sessionContract('GET', '/tasks', 'tasks:read', {
   output: listOf(z.object({ id: idString(), title: z.string(), status, owner: principalOut.nullable(), dueOn: dateString().nullable() })),
 });
 
-/** A new task on a project, in To do: the maker's own, or (for a holder of tasks:allocate) unallocated, for the pool. */
+/** A new task on a project, in To do: the maker's own, or (for a holder of tasks:allocate) unallocated, for the pool.
+ * `owner` names who it's for: the maker, or another person (tasks:allocate, else `not_own_task`; they must hold tasks:read,
+ * else `unknown_person`). Left out: unallocated for a holder of tasks:allocate, else the maker's. */
 export const addTask = sessionContract('POST', '/tasks', 'tasks:write', {
-  input: z.object({ project: idString(), title: title(), dueOn: dateString().optional() }),
-  output: z.object({ id: idString() }), errors: ['unknown_project', 'project_closed'],
+  input: z.object({ project: idString(), title: title(), dueOn: dateString().optional(), owner: idString().optional() }),
+  output: z.object({ id: idString() }), errors: ['unknown_project', 'project_closed', 'not_own_task', 'unknown_person'],
 });
 
 /** A task moved to another column. */

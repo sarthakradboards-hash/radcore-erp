@@ -75,7 +75,15 @@ export async function newTask(ctx: Ctx, input: In<typeof addTask>): Promise<Out<
   const [project] = await tx.select({ closedAt: projects.closedAt }).from(projects).where(eq(projects.id, input.project)).for('share');
   if (project === undefined) throw new AppError('unknown_project', 'There is no such project');
   if (project.closedAt !== null) throw new AppError('project_closed', 'This project is closed');
-  const owner = ctx.can('tasks:allocate') ? null : principalId(ctx.principal);
+  const me = principalId(ctx.principal);
+  const who = input.owner === undefined ? undefined : `user:${input.owner}`;
+  if (who !== undefined && who !== me) {
+    if (!ctx.can('tasks:allocate')) throw new AppError('not_own_task', 'Only someone who allocates tasks can add one for another person');
+    if (!(await peopleHolding(ctx, 'tasks:read')).some((p) => p.id === input.owner)) {
+      throw new AppError('unknown_person', 'This person cannot take tasks', [{ path: ['owner'], code: 'unknown', message: 'Choose someone else' }]);
+    }
+  }
+  const owner = who ?? (ctx.can('tasks:allocate') ? null : me);
   const [row] = await tx.insert(tasks).values({ projectId: input.project, title: input.title, dueOn: input.dueOn ?? null, owner })
     .returning({ id: tasks.id });
   if (row === undefined) throw new Error('the insert returned no row');
