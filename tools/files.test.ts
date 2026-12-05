@@ -29,7 +29,7 @@ const store = (verifyUpload: FileStore['verifyUpload'] = async () => ({ size: 20
   presignUpload: async (kind) => ({ key: `${kind}/${randomUUID()}`, url: LINK, fields: { policy: 'signed' } }),
   downloadUrl: async (key, filename) => `${LINK}/${key}?name=${encodeURIComponent(filename)}`,
   viewUrl: async (key, contentType) => `${LINK}/${key}?view=${encodeURIComponent(contentType)}`,
-  verifyUpload,
+  verifyUpload, releaseStaged: async () => undefined, deleteStaged: async () => undefined,
   putFile: async () => { throw new Error('not used here'); },
   readFile: async () => { throw new Error('not used here'); },
 });

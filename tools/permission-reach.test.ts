@@ -15,6 +15,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { settingsRoutes } from '../apps/api/src/catalogue.ts';
 import { createEnquiryForm } from '@radcore/lib-crm';
+import { createCounterForm } from '@radcore/lib-service';
 import { apiRoutes } from '../apps/api/src/routes.ts';
 import { workerJobs } from '../apps/worker/src/worker-jobs.ts';
 import { ROUTE_REACH } from './permission-manifest.ts';
@@ -230,13 +231,14 @@ describe('the manifest’s reach', () => {
     const clientErrors = createClientErrors(log);
     let routes: readonly Route[];
     try {
-      routes = apiRoutes(auth, clientErrors, createEnquiryForm({ outbound: { request: () => Promise.reject(new Error('no network in this test')) }, secret: 'unused' }));
+      routes = apiRoutes(auth, clientErrors, createEnquiryForm({ outbound: { request: () => Promise.reject(new Error('no network in this test')) }, secret: 'unused' }),
+        createCounterForm(() => Promise.resolve(false)));
     } finally {
       await auth.store.stop();
     }
     const jobs: readonly JobDefinition[] = workerJobs({ mailer: { send: async () => undefined }, publicOrigin: cfg.publicOrigin }, NO_PUSH, NO_PUSH);
     const routeFiles = entriesOf(LISTS.api, { 'auth.routes': auth.routes.length, 'clientErrors.routes': clientErrors.routes.length,
-      settingsRoutes: settingsRoutes.length, 'enquiryForm.routes': 1 });
+      settingsRoutes: settingsRoutes.length, 'enquiryForm.routes': 1, 'counterForm.routes': 5 });
     const jobFiles = entriesOf(LISTS.worker, {});
     expect([routeFiles.length, jobFiles.length]).toEqual([routes.length, jobs.length]);
     const keys = [...routes.map((r) => `${r.contract.method} ${r.contract.path}`), ...jobs.map((j) => j.name)];
@@ -250,7 +252,7 @@ describe('the manifest’s reach', () => {
 
   it('reads each route file as the api mounts it, and finds the service’s own file', () => {
     // files.ts's first route is the photo upload, served by lib-platform's files engine.
-    const [first] = entriesOf(LISTS.api, { 'auth.routes': 0, 'clientErrors.routes': 0, settingsRoutes: 0, 'enquiryForm.routes': 1 });
+    const [first] = entriesOf(LISTS.api, { 'auth.routes': 0, 'clientErrors.routes': 0, settingsRoutes: 0, 'enquiryForm.routes': 1, 'counterForm.routes': 5 });
     // A list built at start is sized from the runtime by name, wherever it sits; one with no size is refused.
     expect(() => entriesOf(LISTS.api, {})).toThrow('no runtime size given for enquiryForm.routes');
     expect(first?.some((f) => f.startsWith('packages/lib-platform/src/files/'))).toBe(true);
@@ -264,12 +266,13 @@ describe('the manifest’s reach', () => {
     const clientErrors = createClientErrors(log);
     let routes: readonly Route[];
     try {
-      routes = apiRoutes(auth, clientErrors, createEnquiryForm({ outbound: { request: () => Promise.reject(new Error('no network in this test')) }, secret: 'unused' }));
+      routes = apiRoutes(auth, clientErrors, createEnquiryForm({ outbound: { request: () => Promise.reject(new Error('no network in this test')) }, secret: 'unused' }),
+        createCounterForm(() => Promise.resolve(false)));
     } finally {
       await auth.store.stop();
     }
     const calls = routeCalls({ 'auth.routes': auth.routes.length, 'clientErrors.routes': clientErrors.routes.length,
-      settingsRoutes: settingsRoutes.length, 'enquiryForm.routes': 1 });
+      settingsRoutes: settingsRoutes.length, 'enquiryForm.routes': 1, 'counterForm.routes': 5 });
     expect(calls).toHaveLength(routes.length);
     const posting = calls.map(postingOf);
     const missing = routes.flatMap((r, i) => (r.contract.tx.readOnly ? [] : [...(posting[i] ?? [])]

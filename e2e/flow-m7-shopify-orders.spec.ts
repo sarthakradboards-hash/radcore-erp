@@ -180,8 +180,9 @@ test('a signed order for a mapped variant becomes a confirmed order with no huma
 
 test('a test order is held, and a person releases it', async ({ page }) => {
   const order = made('orders-create.test.json', run.mappedSku, { test: true });
-  order.line_items[0]!.variant_id = (await (await seeded.get(`/api/stock/channel-items?input=${enc({})}`)).json() as { items: { externalId: string; item: unknown }[] })
-    .items.find((i) => i.item !== null)!.externalId;
+  // The variant this spec mapped to its own item: other Shopify specs share the database and map variants of their own.
+  order.line_items[0]!.variant_id = (await (await seeded.get(`/api/stock/channel-items?input=${enc({})}`)).json() as { items: { externalId: string; item: { sku: string } | null }[] })
+    .items.find((i) => i.item?.sku === run.mappedSku)!.externalId;
   await hook('orders-create', order);
   await inStatus(order.name, 'held');
   await page.goto('/sales/online-orders');

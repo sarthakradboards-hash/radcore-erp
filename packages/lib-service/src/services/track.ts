@@ -32,8 +32,8 @@ export async function jobByLink(ctx: Ctx): Promise<Out<typeof viewJobLink>> {
   // The estimate is shown only while it waits for an answer (sent, the job in approval).
   const [sent] = job.status !== 'approval' ? [] : await tx.select().from(estimates).where(and(eq(estimates.jobId, id), eq(estimates.status, 'sent'))).orderBy(desc(estimates.version)).limit(1);
   const lines = sent === undefined ? [] : await tx.select().from(estimateLines).where(eq(estimateLines.estimateId, sent.id)).orderBy(asc(estimateLines.lineNo));
-  const labels = await itemLabels(ctx, lines.flatMap((l) => (l.itemId === null ? [] : [l.itemId])));
-  const shown = lines.map((l) => ({ lineNo: l.lineNo, name: labels.get(l.itemId ?? '')?.name ?? l.description ?? '', count: l.quantity, rate: l.rate, amount: lineAmount(String(l.quantity), l.rate) }));
+  const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
+  const shown = lines.map((l) => ({ lineNo: l.lineNo, name: labels.get(l.itemId)?.name ?? '', count: l.quantity, rate: l.rate, amount: lineAmount(String(l.quantity), l.rate) }));
   return { number: job.number, status: job.status, outcome: job.outcome as Out<typeof viewJobLink>['outcome'],
     estimate: sent === undefined ? null : { version: sent.version, lines: shown, total: roundMoney(sum(shown.map((l) => l.amount))) } };
 }

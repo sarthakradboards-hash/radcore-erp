@@ -24,5 +24,9 @@ export const TRACK_LINK_DAYS = defineSetting('service.track_link_days', z.number
   },
 });
 
+export const COUNTER_FORM_HOURS = defineSetting('service.counter_form_hours', z.number().int().min(1).max(24), 24,
+  { label: 'Hours a counter form waits', description: 'A form the customer filled in at the QR poster that isn’t received within this many hours is deleted. At most 24: the file store’s incoming/ area drops a day-old file.',
+    input: { kind: 'integer' } });
+
 /** This library's settings, for apps/api's catalogue (ADR-001 §8c). */
-export const settings: readonly SettingDef<unknown>[] = [COMPANY_LINE, RECEIPT_TERMS, QUOTE_TERMS, DIAGNOSIS_DAYS, REPAIR_DAYS, TRACK_LINK_DAYS];
+export const settings: readonly SettingDef<unknown>[] = [COMPANY_LINE, RECEIPT_TERMS, QUOTE_TERMS, DIAGNOSIS_DAYS, REPAIR_DAYS, COUNTER_FORM_HOURS, TRACK_LINK_DAYS];
