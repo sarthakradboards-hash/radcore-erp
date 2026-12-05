@@ -157,7 +157,9 @@ path) or rejects it with a reason. RC-212 still applies: the lead-sources "ignor
       step 4 already locks;
   - a scheduled job, every minute and `oneAtATime`, takes the dirty rows, works out the available quantity, and sets it
     at the Shopify location;
-  - it groups the rows by item, and deletes each one only if its `marked_at` hasn't changed since it was read.
+  - it groups the rows by item, and deletes each one only if its `marked_at` hasn't changed since it was read. It
+    deletes in `(item_id, location_id)` order too, so a delete can't deadlock with a movement that marks two places
+    of one item.
 
   "Available" means on hand less held, summed over the places in the setting `stock.shopify_places`. Sarthak's
   answer (5 Dec) is the warehouse only, so an admin sets it to the warehouse place when the store is connected. With
