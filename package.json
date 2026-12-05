@@ -23,6 +23,7 @@
     "deps:check": "node tools/deps/cli.ts",
     "gstn:fetch": "node tools/gstn-fetch.ts",
     "knip": "knip",
+    "pooler-probe": "node tools/pooler-probe.ts",
     "mutation": "stryker run",
     "e2e": "npm run dev:env && playwright test -c e2e"
   },
