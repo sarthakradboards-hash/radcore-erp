@@ -161,8 +161,7 @@ export function PartsTab({ id, status }: Tab) {
                       onBlur={() => {
                         const typed = draft[p.itemId];
                         if (typed === undefined) return;
-                        const { [p.itemId]: _gone, ...rest } = draft;
-                        setDraft(rest);
+                        setDraft(Object.fromEntries(Object.entries(draft).filter(([k]) => k !== p.itemId)));
                         const n = Math.max(0, Math.min(99, Math.trunc(Number(typed))));
                         if (n === (picked.get(p.itemId) ?? 0)) return;
                         const next = new Map(picked);

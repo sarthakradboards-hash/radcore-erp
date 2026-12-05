@@ -100,11 +100,12 @@ test('a diagnosis with parts: checklist ticked, parts that fit, diagnosis submit
   await page.getByRole('button', { name: 'Submit diagnosis' }).click();
   await expect(page.getByText(/Diagnosed on/)).toBeVisible();
   await expect(page.getByText('Motor worn; needs the fitting part')).toBeVisible();
-  // The job moved on: Estimate, and nothing can be changed here now.
+  // The job moved on to Estimate: the diagnosis is done.
   await expect(page.getByText('Estimate', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Submit diagnosis' })).toBeHidden();
   await page.getByRole('tab', { name: 'Parts' }).click();
-  await expect(page.getByRole('button', { name: 'Show all parts of this type' })).toBeHidden();
+  // More work found can still add parts while the job awaits its quote.
+  await expect(page.getByRole('button', { name: 'Show all parts of this type' })).toBeVisible();
 });
 
 test('a job that can’t be fixed goes to ready, not repaired', async ({ page }) => {
