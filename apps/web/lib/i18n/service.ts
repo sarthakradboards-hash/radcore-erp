@@ -31,6 +31,7 @@ export const service = {
   'service.public.decline': 'Decline the estimate',
   'service.public.decline.reason': 'Why you are declining',
   'service.public.declined': 'Thank you. We have noted that you declined the estimate.',
+  'service.public.err.answered': 'This estimate has already been answered, so nothing more can be done here.',
   'service.public.err.moved': 'This estimate has changed. The latest is shown below.',
   'service.tab.checklist': 'Checklist',
   'service.tab.parts': 'Parts',

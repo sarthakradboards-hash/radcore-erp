@@ -16,7 +16,7 @@ import '../invoice/invoice.css';
 
 const STATUSES = ['diagnosis', 'quote', 'approval', 'repair', 'ready'];
 const MESSAGES: Partial<Record<string, string>> = {
-  wrong_status: t('service.public.err.moved'), version_changed: t('service.public.err.moved'),
+  wrong_status: t('service.public.err.answered'), version_changed: t('service.public.err.moved'),
 };
 const schema = z.object({ reason: declineJobLink.input.shape.reason });
 const approveSchema = z.object({ name: z.string().trim().min(1, { message: t('service.public.approve.name.empty') }).max(100), agreed: z.boolean().refine((v) => v, { message: t('service.public.approve.tick') }) });
