@@ -5,10 +5,10 @@ import { catchUpMetaLeads, checkMetaConnection } from '@radcore/lib-crm/contract
 import { listIntegrationDeliveries, listIntegrationSources, retryIntegrationDelivery } from '@radcore/lib-platform/contract';
 import { formatMoment, type Out } from '@radcore/lib-common';
 import { getChannelStockStatus } from '@radcore/lib-stock/contract';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form } from '../../../../components/ui/form/form.tsx';
+import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -71,7 +71,13 @@ function Integrations() {
   // A check runs in the worker, so the sources are read again for a little while after one is asked for.
   const [checking, setChecking] = useState(false);
   const sources = useApiQuery(listIntegrationSources, {}, checking ? { refetchInterval: 2000 } : {});
+  useEffect(() => {
+    if (!checking) return undefined;
+    const timer = setTimeout(() => setChecking(false), 15_000);
+    return () => clearTimeout(timer);
+  }, [checking]);
   const check = useApiMutation(checkMetaConnection);
+  const [asked, setAsked] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>('all');
   const [source, setSource] = useState<string | undefined>();
   const list = useApiList(listIntegrationDeliveries, { filter: { ...(source === undefined ? {} : { source }), ...(status === 'all' ? {} : { status }) } });
@@ -112,6 +118,7 @@ function Integrations() {
   // not_retryable has its own words; any other refusal (forbidden, not found, a failed call) is the server's own message.
   const refusal = retry.error === null || retry.error === undefined ? null : retry.error instanceof ApiError
     ? (retry.error.envelope.code === 'not_retryable' ? t('integrations.err.not_retryable') : retry.error.message) : t('integrations.err.other');
+  const checkRefusal = check.error === null || check.error === undefined ? null : check.error instanceof ApiError ? check.error.message : t('integrations.err.other');
 
   return (
     <>
@@ -123,13 +130,16 @@ function Integrations() {
       {mayManage ? (
         <section aria-labelledby="meta-title">
           <h2 id="meta-title">{t('integrations.meta.title')}</h2>
-          <button type="button" className="kit-button" disabled={check.isPending} onClick={() => {
-            check.submit({}).then(() => { setChecking(true); setTimeout(() => setChecking(false), 15_000); setSaid(t('integrations.check.asked')); }).catch(() => undefined);
+          <button type="button" className="kit-button" aria-disabled={check.isPending || undefined} onClick={() => {
+            if (check.isPending) return;
+            setAsked(null);
+            check.submit({}).then(() => { setChecking(true); setAsked(t('integrations.check.asked')); }).catch(() => undefined);
           }}>{t('integrations.check')}</button>
+          <div role="status">{checkRefusal ?? asked}</div>
           <Form schema={catchUpMetaLeads.input} defaultValues={{ formId: '' }} saved={t('integrations.catchup.asked')}
             onSubmit={async (v) => { await catchUp.submit(v); }}>
             <TextField name="formId" label={t('integrations.catchup.form')} hint={t('integrations.catchup.hint')} autoComplete="off" inputMode="numeric" />
-            <button type="submit" className="kit-button">{t('integrations.catchup')}</button>
+            <SubmitButton>{t('integrations.catchup')}</SubmitButton>
           </Form>
         </section>
       ) : null}
