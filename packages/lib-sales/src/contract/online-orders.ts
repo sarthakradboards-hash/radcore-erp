@@ -26,7 +26,7 @@ export const ONLINE_ORDER_STATUSES = ['held', 'taken', 'rejected', 'cancelled'] 
 export const listOnlineOrders = sessionContract('GET', '/sales/online-orders', 'online_orders:review', {
   input: z.object({ status: z.enum(ONLINE_ORDER_STATUSES).optional() }),
   output: z.object({ items: z.array(z.object({ id: idString(), label: z.string().nullable(), customerName: z.string().nullable(),
-    shopTotal: moneyString().nullable(), status: z.enum(ONLINE_ORDER_STATUSES), orderId: idString().nullable(),
+    shopTotal: moneyString({ signed: true }).nullable(), status: z.enum(ONLINE_ORDER_STATUSES), orderId: idString().nullable(),
     reasons: z.array(z.object({ code: z.string(), message: z.string() })), decisionReason: z.string().nullable(), receivedAt: z.string(),
     /** Set on an entry that is a held refund, which is closed, not released or set aside. */ refundId: idString().nullable(),
     /** Set on an entry that is a held payout, closed the same way. */ payoutId: idString().nullable() })) }),

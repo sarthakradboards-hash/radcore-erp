@@ -6,6 +6,7 @@ import { openFinancialYear } from '@radcore/lib-accounts';
 import { Settings, type Ctx, type Principal, type WebhookDelivery } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { closeOnlinePayoutNow, listOnlineOrdersNow, takeShopifyPayout } from '@radcore/lib-sales';
+import { listOnlineOrders } from '@radcore/lib-sales/contract';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -104,6 +105,9 @@ describe.skipIf(!url || !superUrl)('Shopify payouts', { timeout: 60_000 }, () =>
     const owed = payout((p) => { p['amount'] = '-150.00'; });
     await take(owed);
     expect((await rows(owed['id']))[0]).toMatchObject({ status: 'held', entry_id: null, hold_reasons: [{ code: 'nothing_arrived' }] });
+    // The held list answers with it: the route checks its output against the contract, which must take a negative amount.
+    const listed = listOnlineOrders.output.parse({ items: (await as(STAFF, (ctx) => listOnlineOrdersNow(ctx, {}))).items });
+    expect(listed.items.find((i) => i.label === `Payout ${String(owed['id'])}`)?.shopTotal).toBe('-150.00');
     const refunded = payout((p) => { (p['summary'] as Record<string, string>)['adjustments_fee_amount'] = '-500.00'; });
     await take(refunded);
     expect((await rows(refunded['id']))[0]).toMatchObject({ status: 'held', entry_id: null, hold_reasons: [{ code: 'negative_fee' }] });
