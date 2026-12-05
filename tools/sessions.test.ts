@@ -208,7 +208,7 @@ describe.skipIf(!url)('sign-in sessions', () => {
     const s = await setup();
     const token = await s.signInNow();
     const stored = await s.row(token);
-    expect(await run(await s.as(token), getMyself)).toEqual({ user: { id: s.userId, displayName: 'Asha Rao' },
+    expect(await run(await s.as(token), getMyself)).toEqual({ user: { id: s.userId, displayName: 'Asha Rao', roleName: expect.any(String) },
       permissions: ['employees:read', 'employees:write', 'resume_files:read', 'resume_files:write', 'session:read', 'tasks:read', 'tasks:write'], session: { idleExpiresAt: stored?.idle.toISOString(),
         // HR needs a second factor (D-19, RAD-35), and this person has none yet.
         absoluteExpiresAt: stored?.absolute.toISOString() }, secondFactor: 'enrolment_required' });
