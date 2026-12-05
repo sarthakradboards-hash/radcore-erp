@@ -119,3 +119,19 @@ test('the export is behind its own key: a file for the one who holds jobs:report
     await counter.dispose();
   }
 });
+
+test('the column chooser still works when the browser refuses storage', async ({ page }) => {
+  await page.addInitScript(() => {
+    const refuse = () => { throw new DOMException('refused', 'SecurityError'); };
+    Storage.prototype.getItem = refuse;
+    Storage.prototype.setItem = refuse;
+  });
+  await page.goto('/workshop/register');
+  const table = page.getByRole('table', { name: 'Job register' });
+  await expect(table.getByRole('columnheader', { name: 'Customer' })).toBeVisible();
+  await page.getByText('Columns', { exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Serial number' }).check();
+  await expect(table.getByRole('columnheader', { name: 'Serial number' })).toBeVisible();
+  await page.getByRole('group', { name: /Show these columns/ }).getByRole('checkbox', { name: 'Customer' }).uncheck();
+  await expect(table.getByRole('columnheader', { name: 'Customer' })).toHaveCount(0);
+});

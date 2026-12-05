@@ -26,7 +26,14 @@ const DEFAULT_COLUMNS: readonly Optional[] = ['customer', 'model', 'issue', 'war
 // The person's column choice is theirs to keep, in this browser: the server has none, so the first paint shows the default.
 const watchers = new Set<() => void>();
 const watch = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
-const saved = (): string | null => { try { return localStorage.getItem(REMEMBERED); } catch { return null; } };
+// What the person chose is kept here too, so the control works when storage refuses; storage is only the memory across visits.
+let chosen: string | null = null;
+const saved = (): string | null => { if (chosen !== null) return chosen; try { return localStorage.getItem(REMEMBERED); } catch { return null; } };
+const keep = (text: string) => {
+  chosen = text;
+  try { localStorage.setItem(REMEMBERED, text); } catch { /* storage may be off: the choice then lasts until reload */ }
+  for (const f of watchers) f();
+};
 const columnsOf = (text: string | null): ReadonlySet<Optional> => {
   try {
     const list: unknown = text === null ? null : JSON.parse(text);
@@ -71,8 +78,7 @@ export default function JobRegisterPage() {
   const [sort, setSort] = useState<Sort>({ column: 'receivedAt', desc: true });
   const shown = columnsOf(useSyncExternalStore(watch, saved, () => null));
   const choose = (next: ReadonlySet<Optional>) => {
-    try { localStorage.setItem(REMEMBERED, JSON.stringify([...next])); } catch { /* storage may be off: the choice is then not kept, and the default stays */ }
-    for (const f of watchers) f();
+    keep(JSON.stringify([...next]));
   };
   const reversed = from !== '' && to !== '' && from > to;
   const people = useApiQuery(getTechnicians, {}, { enabled: perms.includes('jobs:assign') }).data?.technicians ?? [];
