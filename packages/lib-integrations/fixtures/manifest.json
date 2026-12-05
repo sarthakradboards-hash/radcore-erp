@@ -3,6 +3,7 @@
   "google/lead.real.json": "synthetic",
   "meta/lead.basic.json": "synthetic",
   "meta/leadgen.notice.json": "synthetic",
+  "shopify/order-transactions-create.paid.json": "synthetic",
   "shopify/orders-cancelled.paid.json": "synthetic",
   "shopify/orders-create.paid.json": "synthetic",
   "shopify/orders-create.test.json": "synthetic",

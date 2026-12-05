@@ -43,6 +43,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   // The own Shopify store's order webhooks (RAD-197): the app's HMAC under its stored secret.
   'POST /hooks/shopify/orders-create': 'webhook',
   'POST /hooks/shopify/orders-cancelled': 'webhook',
+  'POST /hooks/shopify/order-transactions-create': 'webhook',
   // Your own account (RAD-32, RAD-33, RAD-34, RAD-47): session:read, which every role holds.
   'POST /sign-out': 'session:read',
   'GET /me': 'session:read',
@@ -613,6 +614,7 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
   'crm.whatsapp-templates-sync': 'system whatsapp-templates []',
   'sales.shopify-order': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
   'sales.shopify-cancel': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
+  'sales.shopify-payment': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
   'stock.shopify-push': 'system shopify-push []',
   'accounts.statement-import': 'user bank:reconcile',
   'accounts.bank-auto-match': 'user bank:reconcile',
@@ -1213,6 +1215,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'crm.whatsapp-templates-sync': CRM_DOORS,
   'sales.shopify-order': SHOPIFY_ORDERS,
   'sales.shopify-cancel': SHOPIFY_ORDERS,
+  'sales.shopify-payment': SHOPIFY_ORDERS,
   'stock.shopify-push': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'accounts.statement-import': ['lib-accounts', 'lib-platform'],
   'accounts.bank-auto-match': ['lib-accounts', 'lib-platform'],
