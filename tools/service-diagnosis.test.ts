@@ -8,7 +8,7 @@ import { percentString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { answerEstimateNow, cantFix, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
+import { answerEstimateNow, cantFix, declineByLink, jobByLink, shareJobLink, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
 import { answerEstimate, getJobWork, listJobParts } from '@radcore/lib-service/contract';
 import { addCategory, addItem, serviceItems } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -198,6 +198,25 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const card = await as((ctx) => jobById(ctx, { id }));
     expect(card.status).toBe('repair');
     expect(await as((ctx) => jobEstimate(ctx, { id }))).toMatchObject({ status: 'approved', answer: { how: 'phone', reason: null } });
+  });
+
+  it('shows a job and its sent estimate to the holder of its link, who may decline it', async () => {
+    const { id, fitting } = await quoteJob();
+    const staff = person(['jobs:read', 'jobs:share', 'estimates:read', 'estimates:write']);
+    const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, staff);
+    await as((ctx) => setEstimate(ctx, { id, lines: [{ kind: 'part', itemId: fitting, count: 2, rate: '150' as never }] }));
+    await as((ctx) => sendEstimateNow(ctx, { id }));
+    expect(await code(run((ctx) => shareJobLink(ctx, { id }), person(['jobs:read'])))).toBe('not_found');
+    const { id: linkId } = await as((ctx) => shareJobLink(ctx, { id }));
+    const holder = (action = 'service.track'): Principal => ({ kind: 'link', linkId, action, recordId: id, permissions: [] });
+    const asLink = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, holder());
+    expect(await asLink((ctx) => jobByLink(ctx))).toMatchObject({ status: 'approval', estimate: { version: 1, total: '300.00', lines: [{ count: 2, amount: '300.00' }] } });
+    expect(await code(run((ctx) => jobByLink(ctx), holder('sales.invoice_view')))).toBe('not_found');
+    expect(await code(asLink((ctx) => declineByLink(ctx, { token: 'x'.repeat(43) as never, version: 2, reason: 'Too dear' as never })))).toBe('version_changed');
+    await asLink((ctx) => declineByLink(ctx, { token: 'x'.repeat(43) as never, version: 1, reason: 'Too dear' as never }));
+    expect((await as((ctx) => jobById(ctx, { id }))).status).toBe('ready');
+    expect(await asLink((ctx) => jobByLink(ctx))).toMatchObject({ status: 'ready', outcome: 'not_repaired', estimate: null });
+    expect(await code(asLink((ctx) => declineByLink(ctx, { token: 'x'.repeat(43) as never, version: 1, reason: 'Again' as never })))).toBe('wrong_status');
   });
 
   it('sends a declined estimate or a job not worth repairing to ready, not repaired', async () => {
