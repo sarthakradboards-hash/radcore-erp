@@ -27,14 +27,14 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 /** The token for this page: the fragment's (kept, or the kept one dropped when the fragment's is unusable), else the one kept for a reload. */
 export function linkTokenFor(here: Here, store: Store | null): string | null {
   const key = `link-token:${here.location.pathname}`;
-  try {
-    if (!here.location.hash) return store?.getItem(key) ?? null;
-    const token = takeLinkToken(here);
-    if (token === null) store?.removeItem(key); else store?.setItem(key, token);
-    return token;
-  } catch {
-    return here.location.hash ? takeLinkToken(here) : null; // storage refused (private mode): the fragment alone, as before
+  // Storage is only a memory for a reload: when it refuses (private mode, full), the token read from the fragment is still the answer.
+  const keep = (put: (s: Store) => void) => { try { if (store !== null) put(store); } catch { /* no reload memory */ } };
+  if (!here.location.hash) {
+    try { return store?.getItem(key) ?? null; } catch { return null; }
   }
+  const token = takeLinkToken(here);
+  keep((s) => (token === null ? s.removeItem(key) : s.setItem(key, token)));
+  return token;
 }
 
 let taken: string | null | undefined;

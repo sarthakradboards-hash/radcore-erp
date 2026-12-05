@@ -27,6 +27,14 @@ const jobRow = z.object({
   issue: z.string(), warranty, receivedAt: momentString(),
 });
 
+/** The deadline clock a job is on, worked out when read (ADR-011 §8): when it is due, the time left (negative once overdue)
+ * the time allowed (so the bar's full length) and its state; null where no clock runs. `daysOpen` is how long it has been open, banded green to 7, amber 8 to 14, red over 14. */
+const timed = jobRow.extend({
+  clock: z.object({ kind: z.enum(['diagnosis', 'completion']), dueAt: momentString(), leftMs: z.number().int(), allowedMs: z.number().int(),
+    state: z.enum(['normal', 'approaching', 'at_risk', 'overdue']) }).nullable(),
+  daysOpen: z.object({ days: z.number().int(), band: z.enum(['green', 'amber', 'red']) }).nullable(),
+});
+
 /** What the device is, worked out for the desk: our unit's model and sale date, and the warranty they give today. */
 const device = z.object({
   unitId: idString().nullable(), itemId: idString().nullable(), model: z.string().nullable(), soldOn: dateString().nullable(),
@@ -101,16 +109,18 @@ export const takeInJob = sessionContract('POST', '/jobs', 'jobs:intake', {
     'upload_refused'],
 });
 
-/** GET /jobs/queue (jobs:read, at the person's scope): the open jobs by stage, oldest first, with each stage's count. */
+/** GET /jobs/queue (jobs:read, at the person's scope): the open jobs by stage, least time left first, with each stage's count. */
 export const getJobQueue = sessionContract('GET', '/jobs/queue', 'jobs:read', {
   input: z.object({}),
-  output: z.object({ counts: z.array(z.object({ status: z.enum(OPEN_JOB_STATUSES), n: z.number().int() })), jobs: z.array(jobRow) }),
+  output: z.object({ counts: z.array(z.object({ status: z.enum(OPEN_JOB_STATUSES), n: z.number().int() })), jobs: z.array(timed) }),
 });
 
 /** GET /jobs/:id (jobs:read, at the person's scope): the job card as taken in, with its history. */
 export const getJob = sessionContract('GET', '/jobs/:id', 'jobs:read', {
   input: z.object({ id: idString() }),
-  output: jobRow.extend({
+  output: timed.extend({
+    // A job that has reached ready: its turnaround in whole days and whether both deadlines held.
+    tat: z.object({ days: z.number().int(), onTime: z.boolean() }).nullable(),
     colour: z.string().nullable(), note: z.string().nullable(), itemsLeft: z.array(z.enum(ITEMS_LEFT)), soldOn: dateString().nullable(),
     warrantyReason: z.string().nullable(), photoIds: z.array(idString()), signatureIds: z.object({ customer: idString().nullable(),
       receiver: idString().nullable() }),

@@ -225,7 +225,7 @@ test('the customer opens the tracking link, sees the estimate and declines it', 
   await page.goto(address);
   await expect(page.getByText('Your estimate is ready')).toBeVisible();
   await expect(page.getByText('Total ₹300.00')).toBeVisible();
-  await expect(page.getByText('call or visit the workshop')).toBeVisible();
+  await expect(page.getByLabel('Your name')).toBeVisible();
   await expectAccessible(page);
   // A narrow phone: nothing pushes the page wider than the screen.
   await page.setViewportSize({ width: 320, height: 800 });
@@ -238,4 +238,23 @@ test('the customer opens the tracking link, sees the estimate and declines it', 
   await expect(page.getByText('ready to collect. It was not repaired')).toBeVisible();
   await page.goto(job);
   await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
+});
+
+test('the customer approves the estimate from the link with a typed name and a tick', async ({ page }) => {
+  await toEstimate(page, 'Estimate approve');
+  await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('150');
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
+  await page.getByRole('button', { name: 'Make a tracking link' }).click();
+  const address = await page.getByLabel('Tracking link').inputValue();
+  const job = page.url();
+  await page.goto(address);
+  await page.getByLabel('Your name').fill('Asha Customer');
+  await page.getByRole('button', { name: 'Approve the estimate' }).click();
+  await expect(page.getByText('Tick the box to approve.')).toBeVisible();
+  await page.getByLabel('I approve this estimate').check();
+  await page.getByRole('button', { name: 'Approve the estimate' }).click();
+  await expect(page.getByText('We have noted your approval')).toBeVisible();
+  await page.goto(job);
+  await expect(page.getByText('Repair', { exact: true }).first()).toBeVisible();
 });

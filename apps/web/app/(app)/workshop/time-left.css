@@ -1,0 +1,5 @@
+/* The deadline bar and the days-open band (RAD-186): words carry the state; colour only helps. */
+.time-left progress { inline-size: 6rem; block-size: 0.6rem; vertical-align: middle; }
+.time-left-approaching, .open-for-amber { color: var(--warn); }
+.time-left-at_risk, .time-left-overdue, .open-for-red { color: var(--danger); font-weight: 600; }
+.open-for-green { color: var(--ok); }

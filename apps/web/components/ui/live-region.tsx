@@ -1,6 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import './live-region.css';
 
 // One polite live region per page (A6: "Saved", "Approved" were silent for screen readers in v1).
 type Message = { id: number; text: string };
@@ -35,12 +36,12 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Mounted once, in the root layout. */
+/** Mounted once, in the root layout. It is also the "Saved" message in the corner (RAD-207): what is said is shown, for as long as it is held. */
 export function LiveRegion() {
   const message = useSyncExternalStore(subscribe, () => current, () => EMPTY);
   // A new key replaces the node, so the same text said twice ("Saved", "Saved") is announced twice.
   return (
-    <div role="status" className="visually-hidden">
+    <div role="status" className="kit-toast" data-empty={message.text === ''}>
       <span key={message.id}>{message.text}</span>
     </div>
   );

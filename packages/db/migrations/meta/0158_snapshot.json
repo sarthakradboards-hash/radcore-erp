@@ -1,5 +1,5 @@
 {
-  "id": "c74dfe4f-a224-47f5-b65a-0312f5b9322a",
+  "id": "2102007f-77a7-4f0d-a499-92c604b35da9",
   "prevId": "0687f74d-a326-485e-b5bb-24ef6864cf4a",
   "version": "7",
   "dialect": "postgresql",
@@ -17730,168 +17730,6 @@
       },
       "isRLSEnabled": false
     },
-    "radcore.channel_payouts": {
-      "name": "channel_payouts",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "channel": {
-          "name": "channel",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "external_id": {
-          "name": "external_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "paid_on": {
-          "name": "paid_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "net": {
-          "name": "net",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fee": {
-          "name": "fee",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "entry_id": {
-          "name": "entry_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hold_reasons": {
-          "name": "hold_reasons",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "decision_reason": {
-          "name": "decision_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ux_channel_payouts_external": {
-          "name": "ux_channel_payouts_external",
-          "columns": [
-            {
-              "expression": "channel",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "external_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "channel_payouts_entryId_unique": {
-          "name": "channel_payouts_entryId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "entry_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "ck_channel_payouts_external_id": {
-          "name": "ck_channel_payouts_external_id",
-          "value": "char_length(\"radcore\".\"channel_payouts\".\"external_id\") <= 40"
-        },
-        "ck_channel_payouts_net": {
-          "name": "ck_channel_payouts_net",
-          "value": "\"radcore\".\"channel_payouts\".\"net\" <> 'NaN'"
-        },
-        "ck_channel_payouts_fee": {
-          "name": "ck_channel_payouts_fee",
-          "value": "\"radcore\".\"channel_payouts\".\"fee\" <> 'NaN'"
-        },
-        "ck_channel_payouts_decision_reason": {
-          "name": "ck_channel_payouts_decision_reason",
-          "value": "char_length(\"radcore\".\"channel_payouts\".\"decision_reason\") <= 500"
-        },
-        "ck_channel_payouts_channel": {
-          "name": "ck_channel_payouts_channel",
-          "value": "\"radcore\".\"channel_payouts\".\"channel\" in ('shopify')"
-        },
-        "ck_channel_payouts_status": {
-          "name": "ck_channel_payouts_status",
-          "value": "\"radcore\".\"channel_payouts\".\"status\" in ('booked', 'held', 'closed')"
-        },
-        "ck_channel_payouts_booked": {
-          "name": "ck_channel_payouts_booked",
-          "value": "(\"radcore\".\"channel_payouts\".\"status\" = 'booked') = (\"radcore\".\"channel_payouts\".\"entry_id\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "radcore.channel_items": {
       "name": "channel_items",
       "schema": "radcore",
@@ -30714,6 +30552,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "answered_name": {
+          "name": "answered_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -30762,6 +30606,10 @@
         "ck_estimates_decline_reason": {
           "name": "ck_estimates_decline_reason",
           "value": "char_length(\"radcore\".\"estimates\".\"decline_reason\") <= 500"
+        },
+        "ck_estimates_answered_name": {
+          "name": "ck_estimates_answered_name",
+          "value": "char_length(\"radcore\".\"estimates\".\"answered_name\") <= 100"
         },
         "ck_estimates_status": {
           "name": "ck_estimates_status",
