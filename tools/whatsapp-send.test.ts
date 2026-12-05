@@ -12,7 +12,7 @@ import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime'
 import type { OpenJob } from '../packages/lib-platform/src/jobs.ts';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -34,6 +34,11 @@ describe.skipIf(!url || !superUrl)('WhatsApp automatic sending', { timeout: 30_0
   const db = createDatabase(pool);
   const owner = createDatabase(su);
   afterAll(async () => { await pool.end(); await su.end(); });
+  // Tests run in a shuffled order: the connection is set up before any of them.
+  beforeAll(async () => {
+    await sql("insert into radcore.settings (key, value) values ('crm.whatsapp_phone_number_id', to_jsonb($1::text)) on conflict (key) do update set value = excluded.value", [PHONE_ID]);
+    await storeSecret(asOwner, createSecrets(config().secrets), 'crm.whatsapp_access_token', TOKEN);
+  });
   const as = <R>(p: Principal, fn: (ctx: Ctx) => Promise<R>) => runInTransaction(db, WRITE, p, randomUUID(), fn);
   const asOwner = <R>(work: (ctx: Ctx) => Promise<R>) => runInTransaction(owner, WRITE, { kind: 'system', name: 'set-secret', permissions: [] }, randomUUID(), work);
   async function sql<T extends pg.QueryResultRow>(text: string, values: unknown[] = []): Promise<T[]> {
@@ -82,8 +87,6 @@ describe.skipIf(!url || !superUrl)('WhatsApp automatic sending', { timeout: 30_0
     field: 'messages', value: { messaging_product: 'whatsapp', statuses: list.map((s) => ({ id, recipient_id: '919700011122', timestamp: '1767436900', ...s })) } }] }] });
 
   it('sends a queued template through the fake, then goes delivered and read as WhatsApp says, never back', async () => {
-    await sql("insert into radcore.settings (key, value) values ('crm.whatsapp_phone_number_id', to_jsonb($1::text)) on conflict (key) do update set value = excluded.value", [PHONE_ID]);
-    await storeSecret(asOwner, createSecrets(config().secrets), 'crm.whatsapp_access_token', TOKEN);
     const t = await template('approved');
     const phone = mobile();
     const { id } = await as(STAFF, (ctx) => queueMessage(ctx, { template: t?.name ?? '', phone, params: ['Asha'] }));
@@ -118,7 +121,7 @@ describe.skipIf(!url || !superUrl)('WhatsApp automatic sending', { timeout: 30_0
     expect(await queue(t?.name, mobile(), STAFF, [])).toBe('wrong_params');
     expect(await queue(`nope_${tag()}`, mobile())).toBe('unknown_template');
     const out = mobile();
-    await as({ kind: 'system', name: 'whatsapp', permissions: [] }, (ctx) => recordOptOut(ctx, out, true, new Date()));
+    await as({ kind: 'system', name: 'whatsapp', permissions: [] }, (ctx) => recordOptOut(ctx, out, true, new Date('2026-01-01T00:00:00Z')));
     expect(await queue(t?.name, out)).toBe('opted_out');
     // The limit counts a person's own sends in the India day; one past it is refused.
     await sql("insert into radcore.settings (key, value) values ('platform.whatsapp_daily_limit', '2') on conflict (key) do update set value = excluded.value");
