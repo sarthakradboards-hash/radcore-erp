@@ -104,7 +104,7 @@ export async function listPendingApprovals<V extends ApprovalVersion>(ctx: Ctx, 
 }
 
 /** How many requests the queue holds in the principal's scope: listPending's rows, all of them (RAD-194). */
-export const countPendingApprovals = async <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>) =>
+const countPendingApprovals = async <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>) =>
   ({ pending: (await pendingInScope(ctx, spec)).length });
 
 async function recordsWhere(ctx: Ctx, kind: string, which: SQL, recordIds: readonly string[]): Promise<ReadonlySet<string>> {
