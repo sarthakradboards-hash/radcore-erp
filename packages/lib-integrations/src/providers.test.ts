@@ -129,8 +129,8 @@ describe('Turnstile', () => {
 
 describe('optKeyword (RC-068)', () => {
   it('reads a message that is only a stop or start word, in English or Hindi, and nothing longer', () => {
-    expect(['STOP', ' stop. ', 'Unsubscribe', 'बंद', 'रुकें'].map(optKeyword)).toEqual(Array(5).fill('stop'));
+    expect(['STOP', ' stop. ', 'Unsubscribe', 'बंद', 'रुकें', 'अनसब्सक्राइब'].map(optKeyword)).toEqual(Array(6).fill('stop'));
     expect(['Start', 'शुरू', 'opt-in'].map(optKeyword)).toEqual(Array(3).fill('start'));
-    expect([undefined, 'please do not stop', 'Is the scooter in stock?', ''].map(optKeyword)).toEqual(Array(4).fill(undefined));
+    expect([undefined, 'Cancel', 'end', 'Quit', 'opt out', 'please do not stop', 'Is the scooter in stock?', ''].map(optKeyword)).toEqual(Array(8).fill(undefined));
   });
 });
