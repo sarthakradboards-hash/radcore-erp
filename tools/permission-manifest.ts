@@ -441,6 +441,15 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   // The masters workbook's start route (RAD-92): each sheet's own read key is checked again when the job runs.
   'POST /platform/masters/exports': 'masters:export',
   // HR (RAD-92): the employee master.
+  'GET /tasks/projects': 'tasks:read',
+  'POST /tasks/projects': 'tasks:allocate',
+  'POST /tasks/projects/:id/close': 'tasks:allocate',
+  'POST /tasks/projects/:id/owner': 'tasks:allocate',
+  'GET /tasks/people': 'tasks:allocate',
+  'GET /tasks': 'tasks:read',
+  'POST /tasks': 'tasks:write',
+  'POST /tasks/:id/move': 'tasks:write',
+  'POST /tasks/:id/allocate': 'tasks:allocate',
   'GET /hr/employees': 'employees:read',
   'POST /hr/employees': 'employees:write',
   'PATCH /hr/employees/:id': 'employees:write',
@@ -545,6 +554,7 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
 const PLATFORM = ['lib-platform'];
 const STOCK = ['lib-platform', 'lib-stock'];
 const HR = ['lib-hr', 'lib-platform'];
+const OPS = ['lib-ops', 'lib-platform'];
 const CRM = ['lib-crm', 'lib-platform'];
 // lib-crm's outside doors parse with lib-integrations (RAD-107).
 const CRM_DOORS = ['lib-crm', 'lib-integrations', 'lib-platform'];
@@ -967,6 +977,15 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   // The workbook's start route takes only its contract (the architect on RAD-92): lib-platform's own.
   'POST /platform/masters/exports': PLATFORM,
   // HR's routes reach lib-hr and, through it, lib-platform.
+  'GET /tasks/projects': OPS,
+  'POST /tasks/projects': OPS,
+  'POST /tasks/projects/:id/close': OPS,
+  'POST /tasks/projects/:id/owner': OPS,
+  'GET /tasks/people': OPS,
+  'GET /tasks': OPS,
+  'POST /tasks': OPS,
+  'POST /tasks/:id/move': OPS,
+  'POST /tasks/:id/allocate': OPS,
   'GET /hr/employees': HR,
   'POST /hr/employees': HR,
   'PATCH /hr/employees/:id': HR,

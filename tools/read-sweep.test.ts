@@ -11,6 +11,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addAccount, addExpense, addExpenseCategory, addParty, openFinancialYear, postExpenseNow, postManual, recordPayment, recordTransfer, setCreditTerms, systemAccountId, vyaparParties } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
+import { newProject } from '@radcore/lib-ops';
 import { addAdSpend, addCampaign, captureEnquiry, createEnquiryForm, leadSourcesList } from '@radcore/lib-crm';
 import { putGstRate } from '@radcore/lib-gst';
 import {
@@ -359,6 +360,11 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       add(['GET /stock/job-work/receipts/:id'], back.id);
     });
 
+    // Ops: a project, for the board's list.
+    await step('ops', async () => {
+      add(['project'], (await run((ctx) => newProject(ctx, { name: `Sweep ${tag()}` }))).id);
+    });
+
     // CRM: a lead, a campaign and its spend.
     await step('crm', async () => {
       const lead = await run((ctx) => captureEnquiry(ctx, { phone: `9${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`,
@@ -564,6 +570,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       // Today's ageing: a past day is refused (ageing_in_past).
       'GET /reports/ageing': { filter: { side: 'receivable' }, limit: 50 },
       'GET /sales/price': { partyId: party, itemId: item, on: DATE },
+      'GET /tasks': { filter: { project: ids['project']?.[0] ?? '', status: 'todo' }, limit: 50 },
       'GET /gst/rates/in-force': { hsn: ids['hsn']?.[0] ?? '', on: DATE },
       'GET /gst/returns/gstr1': { month: DATE.slice(0, 7) },
       'GET /gst/returns/gstr1/file': { month: DATE.slice(0, 7) },
