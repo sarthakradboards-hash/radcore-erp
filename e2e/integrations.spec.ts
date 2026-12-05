@@ -9,6 +9,7 @@ import pg from 'pg';
 import { createSecrets } from '../packages/lib-platform/src/secrets.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
+import { WHATSAPP_APP_SECRET } from './whatsapp-secret.ts';
 
 test.use({ storageState: stateFor('admin') });
 
@@ -40,7 +41,7 @@ async function asSuperuser<T>(work: (db: pg.Client) => Promise<T>, backdated = f
 
 test('a replayed delivery shows once, a bad one is refused with its reason, and a stuck one is sent again from the screen', async ({ page }) => {
   // A test secret for this run, encrypted for its place as the app reads it.
-  const secret = `e2e-${randomUUID()}`;
+  const secret = WHATSAPP_APP_SECRET;
   const secrets = createSecrets({ kmsKeyId: null, localKey: localKey() });
   const ciphertext = await secrets.encrypt(secret, { table: 'integration_secrets', column: 'ciphertext', rowId: SECRET_NAME });
   await asSuperuser((db) => db.query(`insert into radcore.integration_secrets (name, ciphertext, key_id) values ($1, $2, $3)

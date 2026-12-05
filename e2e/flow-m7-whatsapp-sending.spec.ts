@@ -12,6 +12,7 @@ import pg from 'pg';
 import { createSecrets } from '../packages/lib-platform/src/secrets.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
+import { WHATSAPP_APP_SECRET } from './whatsapp-secret.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
 test.use({ storageState: stateFor('admin') });
@@ -21,7 +22,7 @@ const API = `http://127.0.0.1:${process.env['E2E_API_PORT'] ?? 3101}`;
 const ORIGIN = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
 const SEED_URL = process.env['E2E_SEED_DATABASE_URL'] ?? 'postgres://radcore@127.0.0.1:5432/radcore_e2e';
 const LOG = join(tmpdir(), `radcore-fake-outside-${process.env['E2E_API_PORT'] ?? '3101'}.log`);
-const APP_SECRET = `e2e-${randomUUID()}`;
+const APP_SECRET = WHATSAPP_APP_SECRET;
 const localKey = (): string => /^SECRETS_LOCAL_KEY=(.+)$/m.exec(readFileSync(fileURLToPath(new URL('../.env', import.meta.url)), 'utf8'))?.[1] ?? '';
 // Four numbers that end differently, so each row on the screen is found by the last four digits it shows.
 const number = (end: string) => `+919${String(randomBytes(3).readUIntBE(0, 3) % 100_000).padStart(5, '0')}${end}`;
