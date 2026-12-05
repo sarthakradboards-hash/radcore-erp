@@ -1,5 +1,5 @@
 {
-  "id": "1b81d9d3-6864-426f-9e22-96c8048ab095",
+  "id": "83e2201f-1537-4cb5-8998-e8d4b0d4984f",
   "prevId": "419cc4cd-9b9a-486d-b048-ec7ad41e6f39",
   "version": "7",
   "dialect": "postgresql",
@@ -17900,7 +17900,7 @@
         },
         "ck_channel_payouts_channel": {
           "name": "ck_channel_payouts_channel",
-          "value": "\"radcore\".\"channel_payouts\".\"channel\" in ('shopify')"
+          "value": "\"radcore\".\"channel_payouts\".\"channel\" in ('shopify', 'card')"
         },
         "ck_channel_payouts_status": {
           "name": "ck_channel_payouts_status",
@@ -17909,6 +17909,141 @@
         "ck_channel_payouts_booked": {
           "name": "ck_channel_payouts_booked",
           "value": "(\"radcore\".\"channel_payouts\".\"status\" = 'booked') = (\"radcore\".\"channel_payouts\".\"entry_id\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.settlement_imports": {
+      "name": "settlement_imports",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_id": {
+          "name": "file_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'queued'"
+        },
+        "booked": {
+          "name": "booked",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "held": {
+          "name": "held",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "present": {
+          "name": "present",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refusals": {
+          "name": "refusals",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ix_settlement_imports_file": {
+          "name": "ix_settlement_imports_file",
+          "columns": [
+            {
+              "expression": "file_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "settlement_imports_file_id_files_id_fk": {
+          "name": "settlement_imports_file_id_files_id_fk",
+          "tableFrom": "settlement_imports",
+          "tableTo": "files",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "file_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_settlement_imports_source": {
+          "name": "ck_settlement_imports_source",
+          "value": "\"radcore\".\"settlement_imports\".\"source\" in ('shopify', 'card')"
+        },
+        "ck_settlement_imports_status": {
+          "name": "ck_settlement_imports_status",
+          "value": "\"radcore\".\"settlement_imports\".\"status\" in ('queued', 'imported', 'refused')"
+        },
+        "ck_settlement_imports_counts": {
+          "name": "ck_settlement_imports_counts",
+          "value": "(\"radcore\".\"settlement_imports\".\"status\" = 'imported') = (\"radcore\".\"settlement_imports\".\"booked\" is not null and \"radcore\".\"settlement_imports\".\"held\" is not null and \"radcore\".\"settlement_imports\".\"present\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -31453,18 +31588,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "delivery_id": {
-          "name": "delivery_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -31621,34 +31744,6 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
-        },
-        "jobs_order_id_sales_orders_id_fk": {
-          "name": "jobs_order_id_sales_orders_id_fk",
-          "tableFrom": "jobs",
-          "tableTo": "sales_orders",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "order_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "jobs_delivery_id_deliveries_id_fk": {
-          "name": "jobs_delivery_id_deliveries_id_fk",
-          "tableFrom": "jobs",
-          "tableTo": "deliveries",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "delivery_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -31658,20 +31753,6 @@
           "nullsNotDistinct": false,
           "columns": [
             "number"
-          ]
-        },
-        "jobs_orderId_unique": {
-          "name": "jobs_orderId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "order_id"
-          ]
-        },
-        "jobs_deliveryId_unique": {
-          "name": "jobs_deliveryId_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "delivery_id"
           ]
         }
       },

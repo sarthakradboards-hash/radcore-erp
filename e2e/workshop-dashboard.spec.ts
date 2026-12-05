@@ -1,0 +1,55 @@
+// RAD-189 (ADR-011 §11, M6-W10): the service dashboard shows the workshop's figures: tiles, charts that each carry a table of
+// their figures, and two lists. The model, type and jobs are new each run; other journeys' jobs share the workshop, so the
+// figures are checked as at least this run's own.
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { APIRequestContext } from '@playwright/test';
+import { expect, expectAccessible, test } from './fixtures.ts';
+import { apiSignIn, seedPerson, seedReadyFile } from './people.ts';
+
+const R = randomUUID().slice(0, 6).toUpperCase();
+const phone = () => `9${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`;
+let api: APIRequestContext;
+
+async function send<T>(method: 'post' | 'put', url: string, data: unknown): Promise<T> {
+  const r = await api[method](`/api${url}`, { headers: { 'idempotency-key': randomUUID() }, data });
+  expect(r.status(), await r.text()).toBe(200);
+  return (await r.json()) as T;
+}
+
+test.beforeAll(async ({ baseURL }) => {
+  api = await apiSignIn(baseURL!, (await seedPerson('admin', { name: `E2E Dashboard ${R}` })).email);
+  const { id: categoryId } = await send<{ id: string }>('post', '/item-categories', { name: `E2E dashboard ${R}` });
+  const { id: itemId } = await send<{ id: string }>('post', '/items', { sku: `E2E-${R}-D`, name: `E2E widget ${R}`, categoryId, hsn: '8714', unit: 'NOS',
+    barcode: null, serialised: false, hasChassis: false, purchasePrice: null });
+  const { id: typeId } = await send<{ id: string }>('post', '/service/product-types', { name: `E2E widget type ${R}` });
+  await send('put', `/service/models/${itemId}`, { productTypeId: typeId, warrantyMonths: 12 });
+  for (const n of [1, 2]) {
+    await send('post', '/jobs', { partyId: null, customer: { phone: phone(), name: 'Asha Rao', email: null, pincode: '411001', city: 'Pune' }, itemId,
+      modelText: null, productTypeId: null, serialNo: `SN-${R}-${n}`, colour: null, issue: `Dashboard ${R} ${n}`, note: null, itemsLeft: [],
+      warranty: 'non_warranty', warrantyReason: null, photoIds: [], customerSignatureId: await seedReadyFile('job_signature'),
+      receiverSignatureId: await seedReadyFile('job_signature') });
+  }
+});
+test.afterAll(async () => { await api?.dispose(); });
+test.beforeEach(async ({ page }) => { await page.context().addCookies((await api.storageState()).cookies); });
+
+test('the dashboard counts the open jobs, the weeks and the stages, each chart with its table', async ({ page }) => {
+  await page.goto('/workshop/dashboard');
+  await expect(page.getByRole('heading', { level: 1, name: 'Service dashboard' })).toBeVisible();
+  await expect(page.getByText('Open jobs').first()).toBeVisible();
+  await expect(page.getByText('Estimates to prepare').first()).toBeVisible();
+
+  // The weeks' table: eight rows, and this week's received is at least this run's two jobs.
+  const weeks = page.getByRole('table', { name: 'Received and handed back, by week' });
+  await expect(weeks.getByRole('row')).toHaveCount(9);
+  const thisWeek = weeks.getByRole('row').last();
+  expect(Number(await thisWeek.getByRole('cell').first().textContent())).toBeGreaterThanOrEqual(2);
+
+  // The stages' table: Diagnosis holds at least those two.
+  const stages = page.getByRole('table', { name: 'Open jobs by stage' });
+  const diagnosis = stages.getByRole('row', { name: /^Diagnosis/ });
+  expect(Number(await diagnosis.getByRole('cell').first().textContent())).toBeGreaterThanOrEqual(2);
+  await expect(page.getByRole('table', { name: 'Open jobs by product type' })).toBeAttached();
+  await expect(page.getByRole('heading', { name: 'Open 8 days or more' })).toBeVisible();
+  await expectAccessible(page);
+});

@@ -3,7 +3,8 @@
 // stage with a count strip, oldest first. A stage's button narrows the table to it.
 import { getJobQueue, listBlockedOnParts } from '@radcore/lib-service/contract';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
@@ -28,9 +29,11 @@ function Blocked() {
   return <DataTable caption={t('blocked.title')} columns={columns} rowKey={(j) => j.id} empty={t('blocked.none')} list={wholeList(q, (d) => d.jobs)} />;
 }
 
-export default function JobQueuePage() {
+function JobQueue() {
   const may = useMe().permissions.includes('jobs:read');
-  const q = useApiQuery(getJobQueue, {}, { enabled: may });
+  const overdueOnly = useSearchParams().get('show') === 'overdue';
+  // The time left is the server's, so the list asks again each minute.
+  const q = useApiQuery(getJobQueue, overdueOnly ? { show: 'overdue' } : {}, { enabled: may, refetchInterval: 60_000 });
   const [stage, setStage] = useState<string>('');
   const counts = q.data?.counts ?? [];
   const columns: Column<Row>[] = [
@@ -50,6 +53,7 @@ export default function JobQueuePage() {
     <>
       <h1>{t('jobs.queue.title')}</h1>
       <p>{t('jobs.queue.intro')}</p>
+      <p>{overdueOnly ? <Link href="/workshop/jobs">{t('jobs.queue.showAll')}</Link> : <Link href="/workshop/jobs?show=overdue">{t('jobs.queue.overdue', { n: String(q.data?.overdue ?? 0) })}</Link>}</p>
       <div role="group" aria-label={t('jobs.queue.counts')} className="kit-actions">
         <button type="button" className="kit-button" aria-pressed={stage === ''} onClick={() => setStage('')}>{t('jobs.queue.all', { n: String(total) })}</button>
         {counts.map((c) => (
@@ -63,4 +67,9 @@ export default function JobQueuePage() {
       <Blocked />
     </>
   );
+}
+
+/** useSearchParams needs a Suspense boundary on a page rendered per request. */
+export default function JobQueuePage() {
+  return <Suspense fallback={<p>{t('loading')}</p>}><JobQueue /></Suspense>;
 }

@@ -3,6 +3,7 @@
 // read (§8), never stored. A technician sees only the jobs assigned to them, as on the queue.
 import { after, jobs, notInNonEmpty, onIndiaDays, searchWords, serviceTx } from '@radcore/db/service';
 import { vJobTimes } from '@radcore/db/views';
+import { partyIdsNamed } from '@radcore/lib-accounts';
 import { addDays, indiaDate, type In, type Out } from '@radcore/lib-common';
 import {
   decodeCursor, isoMoment, listScope, momentKey, pageRows, principalsOf, sortedCursor, today, type Ctx,
@@ -14,7 +15,7 @@ import type { listJobRegister } from '../contract.ts';
 import { rowsOf } from './jobs.ts';
 
 type Band = NonNullable<In<typeof listJobRegister>['filter']['band']>;
-const FINAL = ['handed_back', 'returned', 'cancelled'];
+export const FINAL = ['handed_back', 'returned', 'cancelled'];
 // Each sortable column, and its page key's own schema.
 const SORTS = {
   receivedAt: { column: vJobTimes.receivedAt, value: momentKey() },
@@ -22,7 +23,7 @@ const SORTS = {
   warranty: { column: jobs.warranty, value: z.string().max(20) },
 } as const;
 
-const days = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+export const days = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 const bandOf = (n: number): Band => (n <= 7 ? 'green' : n <= 14 ? 'amber' : 'red');
 /** The dates a band came in on, as of today: green 0 to 7 days ago, amber 8 to 14, red 15 or more. */
 const BANDS = { green: [0, 7], amber: [8, 14], red: [15, null] } as const;
@@ -42,13 +43,15 @@ export async function jobRegister(ctx: Ctx, input: In<typeof listJobRegister>): 
   };
   const state: SQL | undefined = f.band !== undefined || f.state === 'open' ? notInNonEmpty(jobs.status, FINAL) : f.state === 'closed' ? inArray(jobs.status, FINAL) : undefined;
   const tx = serviceTx(ctx);
+  // The search also finds a customer by name, whole text.
+  const named = f.search === undefined || f.search.trim() === '' ? [] : await partyIdsNamed(ctx, f.search);
   // The search also finds a job by its catalog model's name, whole text.
   const models = f.search === undefined || f.search.trim() === '' ? [] : await itemIdsNamed(ctx, f.search);
   const rows = await tx.select({ job: jobs, receivedAt: vJobTimes.receivedAt, closedAt: vJobTimes.closedAt, sortValue: column }).from(jobs)
     .innerJoin(vJobTimes, eq(vJobTimes.jobId, jobs.id))
     .where(and(
       listScope(ctx, 'jobs:read', jobs.technicianId), state,
-      or(searchWords([jobs.number, jobs.serialNo, jobs.modelText, jobs.issue], f.search), models.length === 0 ? undefined : inArray(jobs.itemId, models)),
+      or(searchWords([jobs.number, jobs.serialNo, jobs.modelText, jobs.issue], f.search), named.length === 0 ? undefined : inArray(jobs.partyId, named), models.length === 0 ? undefined : inArray(jobs.itemId, models)),
       f.technician === undefined ? undefined : eq(jobs.technicianId, `user:${f.technician}`),
       f.warranty === undefined ? undefined : eq(jobs.warranty, f.warranty),
       onIndiaDays(vJobTimes.receivedAt, came),
@@ -57,18 +60,23 @@ export async function jobRegister(ctx: Ctx, input: In<typeof listJobRegister>): 
     .orderBy(...(sort.desc ? [desc(column), desc(jobs.id)] : [asc(column), asc(jobs.id)]))
     .limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (r) => ({ column: sort.column, desc: sort.desc, value: String(r.sortValue), id: r.job.id }));
+  return { items: await registerItems(ctx, page), next };
+}
+
+type Timed = { job: typeof jobs.$inferSelect; receivedAt: string | null; closedAt: string | null };
+
+/** A job's register row: its list columns, times, days open (to today while open) and band, and its technician by name. */
+export async function registerItems(ctx: Ctx, page: readonly Timed[]): Promise<Out<typeof listJobRegister>['items']> {
+  const on = today();
   const base = await rowsOf(ctx, page.map((r) => r.job));
   const who = await principalsOf(ctx, page.flatMap((r) => (r.job.technicianId === null ? [] : [r.job.technicianId])));
-  return {
-    items: base.map((b, i) => {
-      const r = page[i];
-      if (r === undefined || r.receivedAt === null) throw new Error('jobRegister: a row lost its times');
-      const received = isoMoment(r.receivedAt);
-      const closed = r.closedAt === null ? null : isoMoment(r.closedAt);
-      const n = days(indiaDate(received), closed === null ? on : indiaDate(closed));
-      return { ...b, receivedAt: received, closedAt: closed, daysOpen: n, band: closed === null ? bandOf(n) : null,
-        technician: r.job.technicianId === null ? null : who(r.job.technicianId) };
-    }),
-    next,
-  };
+  return base.map((b, i) => {
+    const r = page[i];
+    if (r === undefined || r.receivedAt === null) throw new Error('registerItems: a row lost its times');
+    const received = isoMoment(r.receivedAt);
+    const closed = r.closedAt === null ? null : isoMoment(r.closedAt);
+    const n = days(indiaDate(received), closed === null ? on : indiaDate(closed));
+    return { ...b, receivedAt: received, closedAt: closed, daysOpen: n, band: closed === null ? bandOf(n) : null,
+      technician: r.job.technicianId === null ? null : who(r.job.technicianId) };
+  });
 }

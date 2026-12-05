@@ -10,7 +10,7 @@ import { AppError, decideApproval, Settings, type Ctx, type Principal } from '@r
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   acceptQuoteNow, addOrder, addQuote, askOrderOverride, orderOverride, cancelOrderNow, dropOrder, changeOrder, changeQuote, closeOrderNow, confirmOrderNow, getOrderById, getQuoteById,
-  listOrdersPage, orderCounts, quoteCounts, salePrice, sendQuoteNow,
+  listOrdersPage, listQuotesPage, orderCounts, quoteCounts, salePrice, sendQuoteNow,
 } from '@radcore/lib-sales';
 import { putGstRate } from '@radcore/lib-gst';
 import { addCategory, addItem } from '@radcore/lib-stock';
@@ -363,5 +363,33 @@ describe.skipIf(!url || !superUrl)('quotes and orders', () => {
     expect(await price(offList, at.partyId)).toEqual({ priceListId: listed.priceListId, ...none });
     expect(await price(at.itemId, undefined)).toEqual({ priceListId: null, ...none });
     expect(await price(at.itemId, undefined, listed.priceListId)).toEqual(listed);
+  });
+  it('finds quotes by number or party name, within a date range and the person’s scope (RAD-208)', async () => {
+    const at = await setup();
+    const mine = person(['sales:read', 'sales:write']);
+    const make = (date: string, as: Principal = staff) => run((ctx) => addQuote(ctx, { partyId: at.partyId, businessDate: date, validUntil: null,
+      notes: null, lines: [line(at.itemId)] }), as);
+    const { id: older } = await make('2026-11-01');
+    const { id: newer } = await make(DATE);
+    const { id: theirs } = await make(DATE, mine);
+    const sentNumber = (await run((ctx) => sendQuoteNow(ctx, { id: newer }))).number;
+    const find = async (filter: Record<string, unknown>, as: Principal = staff) =>
+      (await run((ctx) => listQuotesPage(ctx, { filter: { partyId: at.partyId, ...filter }, limit: 50 }), as)).items.map((q) => q.id).toSorted();
+    const party = (await run((ctx) => getQuoteById(ctx, { id: newer }))).partyName;
+    // A party's name finds its drafts, which have no number yet; a number finds only its own quote; nothing matching finds none.
+    expect(await find({ search: party.toLowerCase() })).toEqual([older, newer, theirs].toSorted());
+    expect(await find({ search: sentNumber })).toEqual([newer]);
+    expect(await find({ search: 'no such thing' })).toEqual([]);
+    // The date range is both ends included, either end optional.
+    expect(await find({ dates: { from: '2026-11-10' } })).toEqual([newer, theirs].toSorted());
+    expect(await find({ dates: { to: '2026-11-01' } })).toEqual([older]);
+    // Someone who works only their own finds only their own.
+    expect(await find({ search: party }, mine)).toEqual([theirs]);
+    // Orders take the same filter: the order this quote became is found by its party's name, and by a range holding its date.
+    const { orderId } = await run((ctx) => acceptQuoteNow(ctx, { id: newer, businessDate: DATE }));
+    const orders = async (filter: Record<string, unknown>) =>
+      (await run((ctx) => listOrdersPage(ctx, { filter: { partyId: at.partyId, ...filter }, limit: 50 }))).items.map((o) => o.id);
+    expect([await orders({ search: party }), await orders({ dates: { from: DATE, to: DATE } }), await orders({ dates: { to: '2026-11-01' } })])
+      .toEqual([[orderId], [orderId], []]);
   });
 });

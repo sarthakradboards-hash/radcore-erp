@@ -178,10 +178,7 @@ export const sales = {
   'sales.online.close': 'Close refund',
   'sales.online.closeFor': 'Close refund for {name}',
   'sales.online.closeTitle': 'Close refund for {name}',
-  'sales.online.closePayout': 'Close payout',
-  'sales.online.closePayoutFor': 'Close payout for {name}',
-  'sales.online.closePayoutTitle': 'Close payout for {name}',
-  'sales.online.closeBody': 'Closing a held refund or payout takes it off this list and nothing more: no credit note is made and nothing is booked. Close it once you have dealt with it by hand.',
+  'sales.online.closeBody': 'Closing a held refund takes it off this list and nothing more: no credit note is made. Close it once you have dealt with it by hand.',
   'sales.online.closed': 'Closed',
   'sales.online.thisEntry': 'this entry',
 } as const;

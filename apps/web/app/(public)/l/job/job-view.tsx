@@ -5,6 +5,7 @@ import { formatMoney } from '@radcore/lib-common';
 import { approveJobLink, declineJobLink, viewJobLink } from '@radcore/lib-service/contract';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
+import { ApiError } from '../../../../lib/api-client.ts';
 import { useLinkToken } from '../../../../components/auth/link-token.ts';
 import { CheckboxField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
@@ -14,16 +15,19 @@ import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { asPrice } from '../../../(app)/admin/decimal.ts';
 import '../invoice/invoice.css';
 
-const STATUSES = ['diagnosis', 'quote', 'approval', 'repair', 'ready'];
+const STATUSES = ['diagnosis', 'quote', 'approval', 'repair', 'ready', 'cancelled'];
+type Answer = 'approved' | 'declined' | 'closed';
+// The job has moved on (answered in another tab, or cancelled): the form is about to go, so the word is kept up at the Job.
+const closed = (e: unknown, done: (how: Answer) => void) => { if (e instanceof ApiError && e.envelope.code === 'wrong_status') done('closed'); };
 const MESSAGES: Partial<Record<string, string>> = {
-  wrong_status: t('service.public.err.moved'), version_changed: t('service.public.err.moved'),
+  wrong_status: t('service.public.err.answered'), version_changed: t('service.public.err.moved'),
 };
 const schema = z.object({ reason: declineJobLink.input.shape.reason });
-const approveSchema = z.object({ name: approveJobLink.input.shape.name, agreed: z.boolean().refine((v) => v, { message: t('service.public.approve.tick') }) });
+const approveSchema = z.object({ name: z.string().trim().min(1, { message: t('service.public.approve.name.empty') }).max(100), agreed: z.boolean().refine((v) => v, { message: t('service.public.approve.tick') }) });
 
 type View = NonNullable<ReturnType<typeof useApiQuery<typeof viewJobLink>>['data']>;
 
-function Approve({ token, version, done, reload }: { token: string; version: number; done: (how: 'approved') => void; reload: () => void }) {
+function Approve({ token, version, done, reload }: { token: string; version: number; done: (how: Answer) => void; reload: () => void }) {
   const approve = useApiMutation(approveJobLink, { invalidates: [viewJobLink] });
   return (
     <Form schema={approveSchema} saved={false} messages={MESSAGES} defaultValues={{ name: '', agreed: false }}
@@ -31,6 +35,7 @@ function Approve({ token, version, done, reload }: { token: string; version: num
         try {
           await approve.submit({ token, version, name: v.name, agreed: true });
         } catch (e) {
+          closed(e, done);
           reload(); // as in Decline: the estimate moved on, so show the latest
           throw e;
         }
@@ -43,7 +48,7 @@ function Approve({ token, version, done, reload }: { token: string; version: num
   );
 }
 
-function Decline({ token, version, done, reload }: { token: string; version: number; done: (how: 'declined') => void; reload: () => void }) {
+function Decline({ token, version, done, reload }: { token: string; version: number; done: (how: Answer) => void; reload: () => void }) {
   const decline = useApiMutation(declineJobLink, { invalidates: [viewJobLink] });
   return (
     <Form schema={schema} saved={false} messages={MESSAGES} defaultValues={{ reason: '' }}
@@ -51,6 +56,7 @@ function Decline({ token, version, done, reload }: { token: string; version: num
         try {
           await decline.submit({ token, version, reason: v.reason });
         } catch (e) {
+          closed(e, done);
           reload(); // The estimate moved on: show the latest in place, since the token has left the address and the page can't be reloaded.
           throw e;
         }
@@ -63,7 +69,7 @@ function Decline({ token, version, done, reload }: { token: string; version: num
 }
 
 function Job({ v, token, reload }: { v: View; token: string; reload: () => void }) {
-  const [answered, setAnswered] = useState<'approved' | 'declined' | null>(null);
+  const [answered, setAnswered] = useState<Answer | null>(null);
   const result = useRef<HTMLParagraphElement>(null);
   // The form is gone once answered: focus goes to the result line, so a keyboard or screen-reader user isn't left on nothing.
   useEffect(() => { if (answered !== null) result.current?.focus(); }, [answered]);
@@ -83,10 +89,11 @@ function Job({ v, token, reload }: { v: View; token: string; reload: () => void 
           ]} />
           <p><strong>{t('service.public.total', { total: formatMoney(e.total) })}</strong></p>
           <Approve token={token} version={e.version} done={setAnswered} reload={reload} />
+          <h3>{t('service.public.decline.or')}</h3>
           <Decline token={token} version={e.version} done={setAnswered} reload={reload} />
         </section>
       )}
-      {answered === null ? null : <p role="status" tabIndex={-1} ref={result}>{t(answered === 'approved' ? 'service.public.approved' : 'service.public.declined')}</p>}
+      {answered === null ? null : <p role="status" tabIndex={-1} ref={result}>{t(`service.public.${answered}` as MessageKey)}</p>}
     </>
   );
 }

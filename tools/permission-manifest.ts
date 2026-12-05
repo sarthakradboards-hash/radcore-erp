@@ -304,7 +304,10 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /sales/online-orders/:id/release': 'online_orders:review',
   'POST /sales/online-orders/:id/reject': 'online_orders:review',
   'POST /sales/online-orders/refunds/:id/close': 'online_orders:review',
-  'POST /sales/online-orders/payouts/:id/close': 'online_orders:review',
+  'POST /bank/held-payouts/:id/close': 'bank:reconcile',
+  'GET /bank/held-payouts': 'bank:reconcile',
+  'POST /sales/settlement-imports': 'bank:reconcile',
+  'GET /sales/settlement-imports/:id': 'bank:read',
   'GET /stock/channel-items': 'integrations:manage',
   'GET /stock/channel-stock': 'integrations:manage',
   'PUT /stock/channel-items/:id': 'integrations:manage',
@@ -422,7 +425,9 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /jobs/device': 'jobs:intake',
   'POST /jobs': 'jobs:intake',
   'GET /jobs/queue': 'jobs:read',
+  'GET /jobs/dashboard': 'jobs:read',
   'GET /jobs/register': 'jobs:read',
+  'POST /service/job-register/exports': 'jobs:reports',
   'GET /search': 'session:read',
   'GET /home-numbers': 'session:read',
   'GET /jobs/:id': 'jobs:read',
@@ -661,7 +666,8 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
   'sales.shopify-cancel': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
   'sales.shopify-payment': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
   'sales.shopify-update': 'system shopify-orders [sales:read, sales:write, parties:read, parties:write, items:read]',
-  'sales.shopify-payout': 'system shopify-payouts [sales:write]',
+  'sales.shopify-payout': 'system shopify-payouts [bank:reconcile]',
+  'sales.settlement-import': 'user bank:reconcile',
   'sales.shopify-refund': 'system shopify-refunds [sales:read, sales:write, parties:read, parties:write, items:read, credit_notes:write]',
   'stock.shopify-push': 'system shopify-push []',
   'accounts.statement-import': 'user bank:reconcile',
@@ -682,6 +688,7 @@ const CRM = ['lib-crm', 'lib-platform'];
 // lib-crm's outside doors parse with lib-integrations (RAD-107).
 // A Shopify order becomes a confirmed sales order: lib-sales' own checks, with the parties, GST rates and items it reads.
 const SHOPIFY_ORDERS = ['lib-accounts', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
+const SETTLEMENTS = ['lib-accounts', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
 const CRM_DOORS = ['lib-crm', 'lib-integrations', 'lib-platform'];
 // lib-sales' index reaches lib-crm for its bookings' leads (RAD-117), and through it lib-integrations.
 const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-ops', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
@@ -955,7 +962,10 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /sales/online-orders/:id/release': SHOPIFY_ORDERS,
   'POST /sales/online-orders/:id/reject': SHOPIFY_ORDERS,
   'POST /sales/online-orders/refunds/:id/close': SHOPIFY_ORDERS,
-  'POST /sales/online-orders/payouts/:id/close': SHOPIFY_ORDERS,
+  'POST /bank/held-payouts/:id/close': SETTLEMENTS,
+  'GET /bank/held-payouts': SETTLEMENTS,
+  'POST /sales/settlement-imports': SETTLEMENTS,
+  'GET /sales/settlement-imports/:id': SETTLEMENTS,
   'GET /stock/channel-items': STOCK,
   'GET /stock/channel-stock': STOCK,
   'PUT /stock/channel-items/:id': STOCK,
@@ -1070,7 +1080,9 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /jobs/device': SERVICE_DESK,
   'POST /jobs': SERVICE_DESK,
   'GET /jobs/queue': SERVICE_DESK,
+  'GET /jobs/dashboard': SERVICE_DESK,
   'GET /jobs/register': SERVICE_DESK,
+  'POST /service/job-register/exports': SERVICE_DESK,
   'GET /search': SEARCH,
   'GET /home-numbers': SEARCH,
   'GET /jobs/:id': SERVICE_DESK,
@@ -1290,7 +1302,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'service.counter-form-files': ['lib-platform', 'lib-service'],
   // The export job runs every export, the masters workbook's sheets from lib-stock and lib-hr among them (RAD-92).
   // lib-stock's entry holds its stock engine too, which posts revaluations through lib-accounts (RAD-93).
-  'platform.export': ['lib-accounts', 'lib-gst', 'lib-hr', 'lib-platform', 'lib-stock'],
+  'platform.export': ['lib-accounts', 'lib-gst', 'lib-hr', 'lib-platform', 'lib-service', 'lib-stock'],
   'crm.follow-ups-due': CRM,
   'ops.routine-tasks': OPS,
   'crm.form-enquiry': CRM_DOORS,
@@ -1307,6 +1319,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'sales.shopify-payment': SHOPIFY_ORDERS,
   'sales.shopify-update': SHOPIFY_ORDERS,
   'sales.shopify-payout': SHOPIFY_ORDERS,
+  'sales.settlement-import': SETTLEMENTS,
   'sales.shopify-refund': SHOPIFY_ORDERS,
   'stock.shopify-push': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'accounts.statement-import': ['lib-accounts', 'lib-platform'],

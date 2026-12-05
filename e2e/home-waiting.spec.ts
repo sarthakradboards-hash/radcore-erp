@@ -96,3 +96,22 @@ test('a count is the list it opens: the home page, the api and the Quotes screen
   // The header row, then one row per draft quote.
   await expect(page.getByRole('row')).toHaveCount(shown + 1);
 });
+
+test('the quotes list narrows by party name and by date range (RAD-208)', async ({ page, baseURL }) => {
+  await signedIn(page, baseURL!, seller);
+  await page.goto('/sales/quotes');
+  const search = page.getByRole('search').getByLabel('Search by number or party');
+  await search.fill(`home customer ${R}`);
+  await page.getByRole('search').getByRole('button', { name: 'Show' }).click();
+  await expect(page.getByRole('cell', { name: `Home customer ${R}` })).toHaveCount(1);
+  await search.fill(`nobody-${R}`);
+  await page.getByRole('search').getByRole('button', { name: 'Show' }).click();
+  await expect(page.getByText('Nothing matches the search')).toBeVisible();
+  // A range that ends before it starts is refused beside its field and sends nothing.
+  await search.fill('');
+  await page.getByLabel('From date').fill('2026-12-31');
+  await page.getByLabel('To date').fill('2026-01-01');
+  await page.getByRole('search').getByRole('button', { name: 'Show' }).click();
+  expect(await page.getByLabel('To date').evaluate((el: HTMLInputElement) => el.validationMessage)).toBe('The start date is after the end date');
+  await expectAccessible(page);
+});

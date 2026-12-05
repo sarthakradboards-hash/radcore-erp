@@ -2,7 +2,7 @@
 // contract file it imports only zod and lib-common (D5), so the browser can load it. A job card answers no price,
 // payment, balance or customer contact (ADR-011 §5): a technician reads it too.
 import { dateString, emailString, idString, listInput, listOf, momentString, principalOut, searchText, sessionContract, sortInput } from '@radcore/lib-common';
-import { printContract } from '@radcore/lib-platform/contract';
+import { exportContract, printContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
 /** A job's status (ADR-011 §2); the open ones, in the queue's order of stages. */
@@ -111,8 +111,9 @@ export const takeInJob = sessionContract('POST', '/jobs', 'jobs:intake', {
 
 /** GET /jobs/queue (jobs:read, at the person's scope): the open jobs by stage, least time left first, with each stage's count. */
 export const getJobQueue = sessionContract('GET', '/jobs/queue', 'jobs:read', {
-  input: z.object({}),
-  output: z.object({ counts: z.array(z.object({ status: z.enum(OPEN_JOB_STATUSES), n: z.number().int() })), jobs: z.array(timed) }),
+  // `show: 'overdue'` lists only the jobs past their deadline; `overdue` counts them all, whatever is shown.
+  input: z.object({ show: z.enum(['overdue']).optional() }),
+  output: z.object({ counts: z.array(z.object({ status: z.enum(OPEN_JOB_STATUSES), n: z.number().int() })), overdue: z.number().int(), jobs: z.array(timed) }),
 });
 
 /** A job's days open: green to 7, amber 8 to 14, red over 14 (ADR-011 §8). */
@@ -126,12 +127,40 @@ const registerRow = jobRow.extend({
  * newest first unless sorted. `state` is open (not yet handed back, returned or cancelled) or closed; `from` and `to` are
  * the dates it came in; `band` is its days open and only open jobs have one. No price or contact, as the queue.
  */
+const registerFilter = z.object({
+  search: searchText().optional(), state: z.enum(['open', 'closed']).optional(), technician: idString().optional(),
+  from: dateString().optional(), to: dateString().optional(), warranty: warranty.optional(), band: z.enum(DAYS_OPEN_BANDS).optional(),
+});
 export const listJobRegister = sessionContract('GET', '/jobs/register', 'jobs:read', {
-  input: listInput(z.object({
-    search: searchText().optional(), state: z.enum(['open', 'closed']).optional(), technician: idString().optional(),
-    from: dateString().optional(), to: dateString().optional(), warranty: warranty.optional(), band: z.enum(DAYS_OPEN_BANDS).optional(),
-  }), sortInput(['receivedAt', 'status', 'warranty'])),
+  input: listInput(registerFilter, sortInput(['receivedAt', 'status', 'warranty'])),
   output: listOf(registerRow),
+});
+
+/** POST /service/job-register/exports (jobs:reports; RAD-189): the register as the screen's filter shows it, as a CSV file,
+ * newest first. The key is its own: seeing the register (jobs:read) isn't leaving with it. No price or contact is in it. */
+export const jobRegisterExport = exportContract('service.job-register', 'jobs:reports', registerFilter,
+  ['Service No', 'Stage', 'Customer', 'Model', 'Serial number', 'Issue', 'Warranty', 'Technician', 'Received', 'Closed', 'Days open']);
+
+/** The open stages the dashboard counts: a counter form isn't received yet. */
+const DASHBOARD_STAGES = ['diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready'] as const;
+
+/**
+ * GET /jobs/dashboard (jobs:read, at the person's scope; RAD-189): the workshop's figures for the service head. Tiles: open
+ * jobs, those waiting on an estimate (`quote`) and the oldest open one's days. Charts, each with its figures: jobs received
+ * and handed back in each of the last 8 weeks (Monday first), open jobs by stage and by product type, and each
+ * technician's handed-back jobs with their turnaround (received to handed back, in days). Lists: the estimates to
+ * prepare and the jobs open 8 days or more, oldest first, 20 at most. Money and deadlines are not here yet.
+ */
+export const getJobDashboard = sessionContract('GET', '/jobs/dashboard', 'jobs:read', {
+  input: z.object({}),
+  output: z.object({
+    tiles: z.object({ open: z.number().int(), quotes: z.number().int(), oldestDays: z.number().int().nullable() }),
+    weeks: z.array(z.object({ weekStart: dateString(), received: z.number().int(), handedBack: z.number().int() })),
+    stages: z.array(z.object({ status: z.enum(DASHBOARD_STAGES), n: z.number().int() })),
+    types: z.array(z.object({ name: z.string(), n: z.number().int() })),
+    technicians: z.array(z.object({ technician: principalOut, handedBack: z.number().int(), averageDays: z.number() })),
+    quotes: z.array(registerRow), old: z.array(registerRow),
+  }),
 });
 
 /** GET /jobs/:id (jobs:read, at the person's scope): the job card as taken in, with its history. */

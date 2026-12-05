@@ -2,8 +2,9 @@
 // whichever event arrives first makes it. A cancel that comes before its create makes the row `cancelled`; an order
 // RadCore can't take as it stands is `held` for a person (online_orders:review) with its reasons, never guessed.
 import { sql } from 'drizzle-orm';
-import { check, date, index, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, date, index, integer, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, createdMoment, id, json, money, radcoreTable } from '../columns.ts';
+import { files } from '../platform/tables.ts';
 import { creditNotes } from './tables-credit.ts';
 import { salesOrders } from './tables.ts';
 
@@ -64,7 +65,7 @@ export const channelOrderPayments = radcoreTable('channel_order_payments', {
   check('ck_channel_order_payments_applied', sql`${t.appliedAmount} >= 0 and ${t.appliedAmount} <= ${t.amount}`),
 ]);
 
-/** A payout the store made to the bank (M7-03, RAD-201; ADR-013 §8), once by its id. `booked` once its journal is posted: the bank
+/** A payout to the bank (M7-03, RAD-201; ADR-013 §8): the store's, from its webhook, or a card machine's, from an uploaded report; once by its id. `booked` once its journal is posted: the bank
  * debited by `net`, the fee as an expense, the settlements account credited by both; `held` when it can't be booked as it stands. */
 export const channelPayouts = radcoreTable('channel_payouts', {
   id: id(), createdAt: createdMoment(),
@@ -81,7 +82,7 @@ export const channelPayouts = radcoreTable('channel_payouts', {
   decisionReason: boundedText({ max: 500 }),
 }, (t) => [
   uniqueIndex('ux_channel_payouts_external').on(t.channel, t.externalId),
-  check('ck_channel_payouts_channel', sql`${t.channel} in ('shopify')`),
+  check('ck_channel_payouts_channel', sql`${t.channel} in ('shopify', 'card')`),
   check('ck_channel_payouts_status', sql`${t.status} in ('booked', 'held', 'closed')`),
   check('ck_channel_payouts_booked', sql`(${t.status} = 'booked') = (${t.entryId} is not null)`),
 ]);
@@ -105,4 +106,23 @@ export const channelOrderRefunds = radcoreTable('channel_order_refunds', {
   check('ck_channel_order_refunds_channel', sql`${t.channel} in ('shopify')`),
   check('ck_channel_order_refunds_status', sql`${t.status} in ('drafted', 'held', 'closed')`),
   check('ck_channel_order_refunds_drafted', sql`${t.status} <> 'drafted' or ${t.creditNoteId} is not null`),
+]);
+
+/** A settlement report a person uploaded (RAD-201): a CSV of payouts (reference, date, net, fee) read by the worker, all or nothing.
+ * `source` is whose money it is, `card` (the machine's settlements) or `shopify` (the store's payouts). */
+export const settlementImports = radcoreTable('settlement_imports', {
+  id: id(), createdAt: createdMoment(),
+  source: text().notNull(),
+  fileId: uuid().notNull().references(() => files.id, { onDelete: 'restrict' }),
+  status: text().notNull().default('queued'),
+  booked: integer(),
+  held: integer(),
+  present: integer(),
+  // [{ row, column, message }], at most 200, or one for the whole file on row 0.
+  refusals: json(),
+}, (t) => [
+  check('ck_settlement_imports_source', sql`${t.source} in ('shopify', 'card')`),
+  check('ck_settlement_imports_status', sql`${t.status} in ('queued', 'imported', 'refused')`),
+  check('ck_settlement_imports_counts', sql`(${t.status} = 'imported') = (${t.booked} is not null and ${t.held} is not null and ${t.present} is not null)`),
+  index('ix_settlement_imports_file').on(t.fileId),
 ]);

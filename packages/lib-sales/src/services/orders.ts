@@ -10,6 +10,7 @@ import {
   today, withdrawPending,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq } from 'drizzle-orm';
+import { listFilterOf } from './list-filter.ts';
 import { datedPage, partyName } from './party-names.ts';
 import type {
   cancelOrder, closeOrder, confirmOrder, createOrder, deleteOrder, getOrder, listOrders, requestOrderOverride, updateOrder,
@@ -75,6 +76,7 @@ export async function listOrdersPage(ctx: Ctx, input: In<typeof listOrders>): Pr
     input.filter.partyId === undefined ? undefined : eq(salesOrders.partyId, input.filter.partyId),
     input.filter.quoteId === undefined ? undefined : eq(salesOrders.quoteId, input.filter.quoteId),
     listScope(ctx, 'sales:read', salesOrders.createdBy),
+    await listFilterOf(ctx, { number: salesOrders.number, partyId: salesOrders.partyId, date: salesOrders.businessDate }, input.filter),
     after([salesOrders.businessDate, salesOrders.createdAt, salesOrders.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(salesOrders.businessDate), desc(salesOrders.createdAt), desc(salesOrders.id)).limit(input.limit + 1);
   const { items, next } = await datedPage(ctx, rows, input.limit);

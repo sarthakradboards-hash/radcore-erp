@@ -1,0 +1,35 @@
+'use client';
+// A list's search box and date range (RAD-208), above the table. Applies on Submit, and its fields are uncontrolled for the
+// reason SearchBox's are: what was typed before the scripts loaded is still there, and the fields have no name, so nothing
+// typed reaches the address bar.
+import { useId, useRef } from 'react';
+import '../form/form.css';
+import { t } from '../../../lib/i18n/index.ts';
+
+export type ListFilterValue = { search?: string; dates?: { from?: string; to?: string } };
+
+export function ListFilter({ onChange }: { onChange: (value: ListFilterValue) => void }) {
+  const id = useId();
+  const search = useRef<HTMLInputElement>(null);
+  const from = useRef<HTMLInputElement>(null);
+  const to = useRef<HTMLInputElement>(null);
+  return (
+    <form role="search" className="kit-search" onSubmit={(e) => {
+      e.preventDefault();
+      const [text, start, end] = [search.current!.value.trim(), from.current!.value, to.current!.value];
+      // The server refuses a range that ends before it starts; say so here, beside the field.
+      to.current!.setCustomValidity(start !== '' && end !== '' && start > end ? t('kit.filter.badRange') : '');
+      if (!to.current!.reportValidity()) return;
+      onChange({ ...(text === '' ? {} : { search: text }),
+        ...(start === '' && end === '' ? {} : { dates: { ...(start === '' ? {} : { from: start }), ...(end === '' ? {} : { to: end }) } }) });
+    }}>
+      <div className="kit-field"><label htmlFor={`${id}s`}>{t('kit.filter.search')}</label>
+        <input ref={search} id={`${id}s`} type="search" maxLength={100} autoComplete="off" /></div>
+      <div className="kit-field"><label htmlFor={`${id}f`}>{t('kit.filter.from')}</label>
+        <input ref={from} id={`${id}f`} type="date" /></div>
+      <div className="kit-field"><label htmlFor={`${id}t`}>{t('kit.filter.to')}</label>
+        <input ref={to} id={`${id}t`} type="date" onChange={(e) => e.currentTarget.setCustomValidity('')} /></div>
+      <button type="submit" className="kit-button">{t('kit.filter.apply')}</button>
+    </form>
+  );
+}

@@ -9,6 +9,7 @@ import {
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
+import { listFilter } from './documents.ts';
 
 const status = z.enum(['draft', 'posted', 'cancelled']);
 const stateCode = () => z.string().regex(/^[0-9]{2}$/, 'A two-digit state code');
@@ -68,7 +69,7 @@ const POST_ERRORS = [...DRAFT_ERRORS, 'version_changed', 'year_not_open', 'perio
 
 /** Invoices, newest first, a page at a time. */
 export const listInvoices = sessionContract('GET', '/sales/invoices', 'sales:read', {
-  input: listInput(z.object({ status: status.optional(), partyId: idString().optional() })),
+  input: listInput(z.object({ status: status.optional(), partyId: idString().optional(), ...listFilter })),
   output: listOf(header),
 });
 /** One invoice, with its frozen issuer and buyer and its lines. */

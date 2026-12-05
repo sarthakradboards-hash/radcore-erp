@@ -9,6 +9,7 @@ import {
 } from '@radcore/lib-platform';
 import { checkQuantity, soldCondition, soldUnits } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { listFilterOf } from './list-filter.ts';
 import { datedPage, partyName } from './party-names.ts';
 import type { createInvoice, getInvoice, listInvoices, updateInvoice } from '../contract.ts';
 import { picksOf, returnedOf, type Returned } from './delivered.ts';
@@ -125,6 +126,7 @@ export async function listInvoicesPage(ctx: Ctx, input: In<typeof listInvoices>)
     input.filter.status === undefined ? undefined : eq(invoices.status, input.filter.status),
     input.filter.partyId === undefined ? undefined : eq(invoices.partyId, input.filter.partyId),
     listScope(ctx, 'sales:read', invoices.owner),
+    await listFilterOf(ctx, { number: invoices.number, partyId: invoices.partyId, date: invoices.businessDate }, input.filter),
     after([invoices.businessDate, invoices.createdAt, invoices.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(invoices.businessDate), desc(invoices.createdAt), desc(invoices.id)).limit(input.limit + 1);
   const { items, next } = await datedPage(ctx, rows, input.limit);
