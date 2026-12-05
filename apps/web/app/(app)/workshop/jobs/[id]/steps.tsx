@@ -15,7 +15,8 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 
-const MESSAGES: Partial<Record<string, string>> = { wrong_status: t('service.err.wrong_status'), was_repaired: t('steps.err.was_repaired'), parts_fitted: t('steps.err.parts_fitted') };
+const MESSAGES: Partial<Record<string, string>> = { wrong_status: t('service.err.wrong_status'), was_repaired: t('steps.err.was_repaired'), parts_fitted: t('steps.err.parts_fitted'),
+  not_found: t('steps.err.not_found') };
 const reasonSchema = z.object({ reason: cancelJob.input.shape.reason });
 type Ask = 'back' | 'cancel' | 'reopen' | 'return' | null;
 
@@ -45,7 +46,7 @@ export function JobSteps({ id, status, toHeading }: { id: string; status: string
     </Dialog>
   );
   const buttons = [
-    status === 'repair' && has('jobs:work') ? { key: 'done', label: t('steps.done'), go: () => { setProblem(null); done.submit({ id }).then(() => { toHeading(); later(t('steps.done.done')); },
+    status === 'repair' && has('jobs:work') ? { key: 'done', label: t('steps.done'), go: () => { if (done.isPending) return; setProblem(null); done.submit({ id }).then(() => { toHeading(); later(t('steps.done.done')); },
       (e: { code?: string }) => setProblem(MESSAGES[e.code ?? ''] ?? t('service.err.unknown'))); } } : null,
     status === 'ready' && has('jobs:work') ? { key: 'back', label: t('steps.back'), go: () => setAsk('back') } : null,
     status === 'ready' && has('jobs:hand_back') && work.data?.outcome === 'not_repaired' ? { key: 'return', label: t('steps.return'), go: () => setAsk('return') } : null,
@@ -56,9 +57,10 @@ export function JobSteps({ id, status, toHeading }: { id: string; status: string
   return (
     <div>
       <div className="kit-actions">
-        {buttons.map((b) => <button key={b.key} type="button" className="kit-button" onClick={b.go}>{b.label}</button>)}
+        {buttons.map((b) => <button key={b.key} type="button" className="kit-button" aria-disabled={b.key === 'done' && done.isPending} onClick={b.go}>{b.label}</button>)}
       </div>
       {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
+      {work.error === null || work.error === undefined ? null : <p role="alert" className="kit-form-alert">{t('steps.err.work')}</p>}
       {reasonDialog('back', (v) => back.submit({ id, ...v }))}
       {reasonDialog('cancel', (v) => cancel.submit({ id, ...v }))}
       {reasonDialog('reopen', (v) => reopen.submit({ id, ...v }))}

@@ -64,6 +64,28 @@ export const channelOrderPayments = radcoreTable('channel_order_payments', {
   check('ck_channel_order_payments_applied', sql`${t.appliedAmount} >= 0 and ${t.appliedAmount} <= ${t.amount}`),
 ]);
 
+/** A payout the store made to the bank (M7-03, RAD-201; ADR-013 §8), once by its id. `booked` once its journal is posted: the bank
+ * debited by `net`, the fee as an expense, the settlements account credited by both; `held` when it can't be booked as it stands. */
+export const channelPayouts = radcoreTable('channel_payouts', {
+  id: id(), createdAt: createdMoment(),
+  channel: text().notNull(),
+  externalId: boundedText({ max: 40 }).notNull(),
+  paidOn: date({ mode: 'string' }).notNull(),
+  // Signed: a payout with a negative amount is kept held with its reason, never refused at the insert.
+  net: money({ signed: true }).notNull(),
+  fee: money({ signed: true }).notNull(),
+  status: text().notNull(),
+  entryId: uuid().unique(),
+  holdReasons: json().notNull().default([]),
+  /** Why a person closed a held payout: booked by hand. */
+  decisionReason: boundedText({ max: 500 }),
+}, (t) => [
+  uniqueIndex('ux_channel_payouts_external').on(t.channel, t.externalId),
+  check('ck_channel_payouts_channel', sql`${t.channel} in ('shopify')`),
+  check('ck_channel_payouts_status', sql`${t.status} in ('booked', 'held', 'closed')`),
+  check('ck_channel_payouts_booked', sql`(${t.status} = 'booked') = (${t.entryId} is not null)`),
+]);
+
 /** A refund the store made on an order (M7-03, RAD-201; ADR-013 §8), one row per Shopify refund. It becomes a credit-note draft for
  * approval (`creditNoteId`), or is `held` with its reasons while it can't: no invoice yet, several invoices, the figures off. */
 export const channelOrderRefunds = radcoreTable('channel_order_refunds', {

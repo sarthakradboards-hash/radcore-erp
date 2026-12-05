@@ -1,0 +1,13 @@
+{
+  "id": 9001000000001,
+  "status": "paid",
+  "date": "2026-12-05",
+  "currency": "INR",
+  "amount": "2300.00",
+  "summary": {
+    "charges_fee_amount": "60.00",
+    "refunds_fee_amount": "0.00",
+    "adjustments_fee_amount": "0.00",
+    "charges_gross_amount": "2360.00"
+  }
+}

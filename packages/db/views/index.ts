@@ -11,6 +11,7 @@ export { vGstCreditCarried } from './gst-credit-carried.ts';
 export { vGstInwardLines } from './gst-inward-lines.ts';
 export { vGstOutwardLines } from './gst-outward-lines.ts';
 export { vGstUnpaidCredit } from './gst-unpaid-credit.ts';
+export { vJobTimes } from './job-times.ts';
 export { vOpenBills } from './open-bills.ts';
 export { vSalesDocumentRefs } from './sales-document-refs.ts';
 export { vUnitSales } from './unit-sales.ts';

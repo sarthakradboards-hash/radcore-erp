@@ -90,6 +90,7 @@ export const SYSTEM_ACCOUNTS: readonly SystemAccount[] = [
   // A filed 3B's interest and late fee, paid from the GST Cash Ledger at its settlement (ADR-010 §8, the portal's figure).
   acc('gst_interest', 'GST Interest', 'expense'),
   acc('gst_late_fee', 'GST Late Fee', 'expense'),
+  acc('shopify_fees', 'Online Store Fees', 'expense'),
   acc('salaries', 'Salaries', 'expense'),
   acc('employer_pf', 'Employer PF', 'expense'),
   acc('employer_esic', 'Employer ESIC', 'expense'),

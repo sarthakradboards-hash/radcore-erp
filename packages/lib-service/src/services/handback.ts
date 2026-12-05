@@ -70,7 +70,7 @@ export async function cancel(ctx: Ctx, { id, reason }: In<typeof cancelJob>): Pr
   return {};
 }
 
-/** POST /jobs/:id/reopen: back to `quote` if it was diagnosed, else `diagnosis`. A handed-back job never reopens. */
+/** POST /jobs/:id/reopen: back to `quote` if it was diagnosed, else `diagnosis`. A job handed back unrepaired (`returned`) reopens too; a repaired one is billed and never does. */
 export async function reopen(ctx: Ctx, { id, reason }: In<typeof reopenJob>): Promise<Out<typeof reopenJob>> {
   const job = await lock(ctx, id, 'jobs:cancel', ['returned', 'cancelled']);
   const [diagnosed] = await serviceTx(ctx).select({ id: jobDiagnoses.jobId }).from(jobDiagnoses).where(eq(jobDiagnoses.jobId, id));

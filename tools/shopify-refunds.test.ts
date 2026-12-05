@@ -190,6 +190,17 @@ describe.skipIf(!url || !superUrl)('Shopify refunds', { timeout: 60_000 }, () =>
     expect(items.find((i) => i.label === o.label)).toMatchObject({ status: 'taken', reasons: [{ code: 'refund_held' }] });
   });
 
+  it('drafts a refund up to a rupee off the credit note either way, the refund capped at the note, and holds one more than a rupee over', async () => {
+    const o = await invoiced();
+    await takeRefund(withVariant(refund(o.id, { cash: '1180.50' }), o));
+    const [r] = await refunds(o.id);
+    expect(r?.status).toBe('drafted');
+    expect((await as(STAFF, (ctx) => getCreditNoteById(ctx, { id: r?.credit_note_id ?? '' }))).refund?.amount).toBe('1180.00');
+    const p = await invoiced();
+    await takeRefund(withVariant(refund(p.id, { cash: '1181.50' }), p));
+    expect((await refunds(p.id))[0]).toMatchObject({ status: 'held', hold_reasons: [{ code: 'refund_total_mismatch' }] });
+  });
+
   it('holds a refund whose money is more than a rupee off the credit note, drafting nothing', async () => {
     const o = await invoiced();
     await takeRefund(withVariant(refund(o.id, { cash: '900.00' }), o));
@@ -212,7 +223,7 @@ describe.skipIf(!url || !superUrl)('Shopify refunds', { timeout: 60_000 }, () =>
     expect(items.some((i) => i.label === `Refund ${String(unknown['id'])}`)).toBe(true);
   });
 
-  it('closes a held refund once a person has dealt with it by hand, and setting its order’s hold aside closes it too', async () => {
+  it('closes a held refund once a person has dealt with it by hand, and setting its order’s hold aside leaves it held', async () => {
     const a = await taken();
     await takeRefund(withVariant(refund(a.id), a));
     const listed = async (label: string | null) => (await as(STAFF, (ctx) => listOnlineOrdersNow(ctx, {}))).items.filter((i) => i.label === label);
@@ -221,13 +232,13 @@ describe.skipIf(!url || !superUrl)('Shopify refunds', { timeout: 60_000 }, () =>
     expect((await refunds(a.id))[0]?.status).toBe('closed');
     expect(await listed(a.label)).toHaveLength(0);
     await expect(as(STAFF, (ctx) => closeOnlineOrderRefundNow(ctx, { id: entry?.refundId ?? '', reason: 'Again' }))).rejects.toMatchObject({ code: 'wrong_status' });
-    // An order held for a person with a held refund: setting it aside closes the refund, so it doesn't come back.
+    // An order held for a person with a held refund: setting the order aside is about the order only, the refund stays held.
     const b = await taken();
     await takeRefund(withVariant(refund(b.id), b));
     await sql("update radcore.channel_orders set status = 'held' where external_id = $1", [b.id]);
     await as(STAFF, async (ctx) => rejectOnlineOrderNow(ctx, { id: (await row(b.id))?.id ?? '', reason: 'Dealt with by hand' }));
-    expect((await refunds(b.id))[0]?.status).toBe('closed');
-    expect(await listed(b.label)).toHaveLength(0);
+    expect((await refunds(b.id))[0]?.status).toBe('held');
+    expect(await listed(b.label)).toHaveLength(1);
   });
 
   it('holds a refund in another currency, one that names no goods, and one for an order not taken, drafting nothing', async () => {
