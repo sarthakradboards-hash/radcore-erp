@@ -138,7 +138,7 @@ const cancelIn = z.object({ id: idString(), businessDate: dateString(), reason: 
 /** Cancels a posted delivery while nothing on it is invoiced or taken back: its goods come back at the values they went out
  * at, its units with them, and an order it closed opens again. */
 export const cancelDelivery = sessionContract('POST', '/sales/deliveries/:id/cancel', 'deliveries:cancel', {
-  input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS, 'delivery_in_use'],
+  input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS, 'delivery_in_use', 'fitted_parts'],
 });
 /** Cancels a posted delivery return: its goods go back out to the customer at the values they came back at (RC-207). */
 export const cancelDeliveryReturn = sessionContract('POST', '/sales/delivery-returns/:id/cancel', 'deliveries:cancel', {

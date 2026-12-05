@@ -159,6 +159,7 @@ export const deliveries = {
   'sales.err.units_mismatch': 'The serials of a line don’t match its quantity.',
   'sales.err.serial_twice': 'A serial number is used twice.',
   'sales.err.not_serialised': 'A line names serials for an item that isn’t serialised.',
+  'sales.err.fitted_parts': 'This delivery is a service job’s parts, handed over: it can’t be cancelled. Bill the job again instead.',
   'sales.err.delivery_in_use': 'Something on this delivery is already invoiced or taken back, so it can’t be cancelled.',
   'sales.err.already_reversed': 'This has already been cancelled.',
   'sales.err.not_reversible': 'This can’t be cancelled.',

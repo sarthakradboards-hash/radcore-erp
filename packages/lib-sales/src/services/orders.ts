@@ -113,9 +113,12 @@ export function addOrder(ctx: Ctx, input: In<typeof createOrder>): Promise<Out<t
 
 /** The quick bill's order (RAD-115), reached by no route: the only one that may be for the Counter customer. Its own
  * function, not an option on addOrder, since a route passes its service a third argument. */
-export function addCounterOrder(ctx: Ctx, input: In<typeof createOrder>): Promise<Out<typeof createOrder>> {
-  return addOrderFor(ctx, input, true);
+export function addCounterOrder(ctx: Ctx, input: In<typeof createOrder>, job?: JobBill): Promise<Out<typeof createOrder>> {
+  return addOrderFor(ctx, input, true, job);
 }
+
+/** What makes a quick bill a job's (ADR-011 §6), set only by lib-service: which lines are warranty lines, by position. */
+export type JobBill = Readonly<{ warranty: readonly boolean[] }>;
 
 async function refuseWhileHeld(ctx: Ctx, id: string, what: string): Promise<void> {
   // A held quick bill is confirmed only by completing it, which takes its planned payments first: its override was
@@ -125,15 +128,15 @@ async function refuseWhileHeld(ctx: Ctx, id: string, what: string): Promise<void
   }
 }
 
-async function addOrderFor(ctx: Ctx, input: In<typeof createOrder>, counter: boolean): Promise<Out<typeof createOrder>> {
+async function addOrderFor(ctx: Ctx, input: In<typeof createOrder>, counter: boolean, job?: JobBill): Promise<Out<typeof createOrder>> {
   checkDate(input.businessDate, today());
   if (!counter) await refuseCounterCustomer(ctx, input.partyId);
   await sellingTo(ctx, input.partyId);
   const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines));
   const tx = salesTx(ctx);
   const row = await insertOne(tx.insert(salesOrders).values({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes,
-    priceListId }).returning({ id: salesOrders.id }));
-  await tx.insert(salesOrderLines).values(lines.map((l) => ({ ...l, orderId: row.id })));
+    priceListId, ...(job === undefined ? {} : { source: 'job' }) }).returning({ id: salesOrders.id }));
+  await tx.insert(salesOrderLines).values(lines.map((l, i) => ({ ...l, orderId: row.id, warranty: job?.warranty[i] === true })));
   return row;
 }
 

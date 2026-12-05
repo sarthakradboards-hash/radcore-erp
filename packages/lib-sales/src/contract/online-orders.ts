@@ -15,6 +15,8 @@ export const shopifyOrdersCancelledHook = hook('/hooks/shopify/orders-cancelled'
 export const shopifyOrdersUpdatedHook = hook('/hooks/shopify/orders-updated');
 /** Shopify's order_transactions/create (a payment on an order), proved the same way. */
 export const shopifyTransactionsCreateHook = hook('/hooks/shopify/order-transactions-create');
+/** Shopify's payout to the bank, once paid, proved the same way. */
+export const shopifyPayoutsPaidHook = hook('/hooks/shopify/payouts-paid');
 /** Shopify's refunds/create (money sent back), proved the same way. */
 export const shopifyRefundsCreateHook = hook('/hooks/shopify/refunds-create');
 
@@ -24,9 +26,10 @@ export const ONLINE_ORDER_STATUSES = ['held', 'taken', 'rejected', 'cancelled'] 
 export const listOnlineOrders = sessionContract('GET', '/sales/online-orders', 'online_orders:review', {
   input: z.object({ status: z.enum(ONLINE_ORDER_STATUSES).optional() }),
   output: z.object({ items: z.array(z.object({ id: idString(), label: z.string().nullable(), customerName: z.string().nullable(),
-    shopTotal: moneyString().nullable(), status: z.enum(ONLINE_ORDER_STATUSES), orderId: idString().nullable(),
+    shopTotal: moneyString({ signed: true }).nullable(), status: z.enum(ONLINE_ORDER_STATUSES), orderId: idString().nullable(),
     reasons: z.array(z.object({ code: z.string(), message: z.string() })), decisionReason: z.string().nullable(), receivedAt: z.string(),
-    /** Set on an entry that is a held refund, which is closed, not released or set aside. */ refundId: idString().nullable() })) }),
+    /** Set on an entry that is a held refund, which is closed, not released or set aside. */ refundId: idString().nullable(),
+    /** Set on an entry that is a held payout, closed the same way. */ payoutId: idString().nullable() })) }),
 });
 
 /** POST /sales/online-orders/:id/release (online_orders:review): takes the held order as it is, through the order's own
@@ -37,6 +40,11 @@ export const releaseOnlineOrder = sessionContract('POST', '/sales/online-orders/
 
 /** POST /sales/online-orders/refunds/:id/close (online_orders:review): a held refund dealt with by hand, closed with the reason. */
 export const closeOnlineOrderRefund = sessionContract('POST', '/sales/online-orders/refunds/:id/close', 'online_orders:review', {
+  input: z.object({ id: idString(), reason: reason() }), output: z.object({}), errors: ['wrong_status'],
+});
+
+/** POST /sales/online-orders/payouts/:id/close (online_orders:review): a held payout booked by hand, closed with the reason. */
+export const closeOnlinePayout = sessionContract('POST', '/sales/online-orders/payouts/:id/close', 'online_orders:review', {
   input: z.object({ id: idString(), reason: reason() }), output: z.object({}), errors: ['wrong_status'],
 });
 

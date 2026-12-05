@@ -9,8 +9,8 @@ import { parseShopifyRefund } from '@radcore/lib-integrations';
 import { AppError, holdTurn, type Ctx, type JobContract, today, type WebhookDelivery, webhookDelivery } from '@radcore/lib-platform';
 import { noteChannelVariants } from '@radcore/lib-stock';
 import { and, eq, inArray } from 'drizzle-orm';
-import { addCreditNote, invoiceToCredit } from './credit-notes.ts';
-import { askCreditNoteApproval, getCreditNoteById } from './credit-note-post.ts';
+import { addCreditNote, invoiceToCredit, noteFigures } from './credit-notes.ts';
+import { askCreditNoteApproval } from './credit-note-post.ts';
 import { CHANNEL, Hold, orderTurn, type Reason } from './shopify-orders.ts';
 import { SHOPIFY_ACCOUNT } from './shopify-payments.ts';
 
@@ -69,14 +69,16 @@ export async function takeShopifyRefund(ctx: Ctx, delivery: WebhookDelivery): Pr
       const noteId = await tx.transaction(async () => {
         const { invoiceId, lineIds } = await invoiceFor(ctx, order.orderId ?? '', items);
         const account = ctx.settings.get(SHOPIFY_ACCOUNT) ?? await systemAccountId(ctx, 'shopify_settlements');
-        const { id } = await addCreditNote(ctx, { invoiceId, kind: 'value', businessDate: today(), locationId: null, reason: `Shopify refund ${r.externalId}`,
-          refund: dec(cash).gt(0) ? { amount: cash, accountId: account } : null,
-          lines: r.lines.map((l, n) => ({ invoiceLineId: lineIds[n] ?? '', taxable: moneyString().parse(dec(l.subtotal).toFixed(2)) })) });
-        // The note's own figures against what the store refunded: a rupee is rounding, more is a refund it didn't work the same way.
-        const total = (await getCreditNoteById(ctx, { id })).total;
+        const noteLines = r.lines.map((l, n) => ({ invoiceLineId: lineIds[n] ?? '', taxable: moneyString().parse(dec(l.subtotal).toFixed(2)) }));
+        // The note's own figures against what the store refunded: a rupee either way is rounding, more is a refund it didn't work the same way.
+        // A refund a little over the note is capped at the note's total, so both sides of the rupee are treated alike.
+        const inv = await invoiceToCredit(ctx, invoiceId, 'credit_notes:write');
+        const total = roundMoney(sum((await noteFigures(ctx, inv, 'value', noteLines)).map((f) => f.lineTotal)).toDecimalPlaces(0));
         if (dec(cash).gt(0) && dec(total).minus(cash).abs().gt(TOLERANCE)) {
           throw new Hold([{ code: 'refund_total_mismatch', message: `Shopify refunded ${cash}; the credit note works out to ${total}` }]);
         }
+        const { id } = await addCreditNote(ctx, { invoiceId, kind: 'value', businessDate: today(), locationId: null, reason: `Shopify refund ${r.externalId}`,
+          refund: dec(cash).gt(0) ? { amount: dec(cash).gt(total) ? total : cash, accountId: account } : null, lines: noteLines });
         await askCreditNoteApproval(ctx, { id });
         return id;
       });
