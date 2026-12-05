@@ -30,7 +30,7 @@ describe('the statements mailbox', () => {
   it('takes a mail signed and aligned for the bank, with its attachments', async () => {
     const r = await statementMail(await signed('bank.example', mail('alerts@bank.example')), 'bank.example', dns(BANK));
     expect(r).toMatchObject({ ok: true, from: 'bank.example', messageId: '<m1@bank.example>', subject: 'Statement' });
-    if (r.ok) expect(r.attachments.map((a) => [a.filename, a.content.toString().includes('2026-12-01')])).toEqual([['s0.csv', true]]);
+    expect(r.ok ? r.attachments.map((a) => [a.filename, a.content.toString().includes('2026-12-01')]) : null).toEqual([['s0.csv', true]]);
   });
 
   it('takes a subdomain of the rule, not a look-alike', async () => {
