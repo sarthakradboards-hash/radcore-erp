@@ -76,8 +76,7 @@ export * from './service/tables-work.ts';
 export const SCHEMA: Readonly<Record<string, unknown>> = Object.freeze({ ...platform, ...platformSignIn, ...accounts, ...accountsClose, ...crm, ...gst, ...hr, ...sales,
   ...salesCredit, ...salesPrices, ...salesBookings, ...salesQuickBills, ...salesAmendments, ...salesChannel, ...stockChannel, ...stock, ...stockMoves, ...stockJobWork, ...purchasingOrders,
   ...purchasingReceipts, ...purchasingBills, ...purchasingReturns, ...accountsExpenses, ...accountsTds, ...accountsTransfers, ...accountsBank, ...accountsFilings,
-  ...serviceSetup, ...serviceCatalog, ...serviceJobs, ...serviceStaff });
-  ...serviceSetup, ...serviceCatalog, ...serviceJobs, ...serviceWork });
+  ...serviceSetup, ...serviceCatalog, ...serviceJobs, ...serviceStaff, ...serviceWork });
 
 /** The Drizzle client lib-platform builds on its pool. */
 export type Database = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
