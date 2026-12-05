@@ -4,7 +4,7 @@
 // receipt. Empty answers are sent as null; the server holds every rule (the model, the warranty, the files).
 import { ITEMS_LEFT, WARRANTIES, findJobCustomer, findJobDevice, listJobModels, printJobReceipt, takeInJob } from '@radcore/lib-service/contract';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -90,7 +90,9 @@ function DeviceStep({ models }: { models: Models }) {
   const model = models.items.find((m) => m.itemId === itemId);
   const typeKnown = model?.productTypeId != null;
   const [problem, setProblem] = useState('');
-  const check = async () => {
+  const checked = useRef('');
+  const check = useCallback(async () => {
+    checked.current = `${serialNo}|${getValues('itemId')}`;
     setProblem('');
     let d;
     try {
@@ -103,7 +105,13 @@ function DeviceStep({ models }: { models: Models }) {
     setWorked({ warranty: d.warranty, line: d.soldOn === null ? t('jobs.intake.serial.notOurs', { warranty: said }) : t('jobs.intake.serial.sold', { date: d.soldOn, warranty: said }) });
     setValue('warranty', d.warranty);
     later(said);
-  };
+  }, [serialNo, getValues, setValue]);
+  // The warranty is worked out as the serial or model is given, so the reason box is there before anyone presses Check.
+  useEffect(() => {
+    if (serialNo === '' || checked.current === `${serialNo}|${itemId}`) return;
+    const wait = setTimeout(() => void check(), 500);
+    return () => clearTimeout(wait);
+  }, [serialNo, itemId, check]);
   return (
     <fieldset className="kit-field">
       <legend>{t('jobs.intake.device')}</legend>
