@@ -6,7 +6,7 @@ import { moneyString, percentString, quantityString, unitPriceString } from '@ra
 import { putGstRate } from '@radcore/lib-gst';
 import type { Ctx, Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { addDelivery, addOrder, confirmOrderNow, getDeliveryById, getOrderById, postDeliveryNow } from '@radcore/lib-sales';
+import { addDelivery, addDeliveryReturn, addOrder, confirmOrderNow, getDeliveryById, getOrderById, postDeliveryNow } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -66,7 +66,12 @@ describe.skipIf(!url || !superUrl)('a delivery with a service line', () => {
         lines: [{ orderLineId: service?.id ?? '', qty: q('1'), batches: [], serials: [] },
           { orderLineId: part?.id ?? '', qty: q('1'), batches: [{ batchId: batch?.id ?? '', qty: q('1') }], serials: [] }] });
       await postDeliveryNow(ctx, { id });
-      return (await getDeliveryById(ctx, { id })).lines;
+      const posted = await getDeliveryById(ctx, { id });
+      // A service line moves no stock, so a return naming it is refused when drafted, not only when posted.
+      const serviceLine = posted.lines.find((l) => l.itemId === made.serviceId);
+      await expect(addDeliveryReturn(ctx, { deliveryId: id, locationId: made.placeId, businessDate: DATE, notes: null,
+        lines: [{ deliveryLineId: serviceLine?.id ?? '', qty: q('1'), batches: [], serials: [] }] })).rejects.toMatchObject({ code: 'invalid_input' });
+      return posted.lines;
     });
     expect(lines.map((l) => [l.itemId, l.value])).toEqual([[made.serviceId, '0.00'], [made.partId, '500.00']]);
     const { rows } = await su.query<{ n: string }>('select count(*)::text as n from radcore.stock_movements where item_id = $1', [made.serviceId]);

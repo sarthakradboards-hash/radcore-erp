@@ -13,7 +13,7 @@ import { deliveries, invoices, salesOrders, salesTx } from '@radcore/db/sales';
 import { dec, type DecimalInput, type Money } from '@radcore/lib-common';
 import { DEFAULT_CREDIT_DAYS, getPartyById, partyReceivable } from '@radcore/lib-accounts';
 import { AppError, roleOf, versionHash, type ApprovalSpec, type ApprovalVersion, type Ctx } from '@radcore/lib-platform';
-import { averageCost, purchasePrices } from '@radcore/lib-stock';
+import { averageCost, purchasePrices, unstockedItems } from '@radcore/lib-stock';
 import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { saleCheck } from '../contract/checks.ts';
@@ -78,10 +78,12 @@ export async function checkSale(ctx: Ctx, s: SaleCheck): Promise<SaleCheckResult
   const averages = await Promise.all(s.lines.map((l) => (l.rate === null ? null : averageCost(ctx, l.itemId, l.locationId))));
   const missing = s.lines.filter((l, i) => l.rate !== null && averages[i] === null).map((l) => l.itemId);
   const prices = missing.length === 0 ? new Map<string, string | null>() : await purchasePrices(ctx, missing);
+  // A service item (not stocked, ADR-011 §6) has no cost to fall below: it never needs the cost_unknown override.
+  const service = await unstockedItems(ctx, priced.map((l) => l.itemId));
   const lines = s.lines.map((l, i) => {
     if (l.rate === null) return { itemId: l.itemId, cost: null, check: 'not_priced' as const, discount: '0.000000', overDiscount: false };
     const cost = averages[i] ?? prices.get(l.itemId) ?? null;
-    return { itemId: l.itemId, cost, check: costResult(l.rate, cost), discount: discountPercent(l.listRate, l.rate),
+    return { itemId: l.itemId, cost, check: service.has(l.itemId) ? 'ok' as const : costResult(l.rate, cost), discount: discountPercent(l.listRate, l.rate),
       overDiscount: overDiscount(l.listRate, l.rate, limit) };
   });
   return {

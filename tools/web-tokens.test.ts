@@ -69,6 +69,11 @@ const PAIRS: [fg: string, bg: string, min: number][] = [
   ['text', 'surface-selected', 4.5],
   ['text-muted', 'surface-selected', 4.5],
   ['on-accent', 'accent', 4.5],
+  // The slate sidebar (RAD-207).
+  ['side-text', 'side', 4.5],
+  ['side-text', 'side-selected', 4.5],
+  ['side-focus', 'side', 3],
+  ['side-focus', 'side-selected', 3],
   // The dashboard's KPI tints hold text; its chart marks are graphics (1.4.11).
   ...['tint-1', 'tint-2', 'tint-3', 'tint-4'].flatMap((bg) => ['text', 'text-muted', 'danger', 'ok'].map((fg): [string, string, number] => [fg, bg, 4.5])),
   ...['chart-1', 'chart-2', 'chart-3', 'chart-4'].map((fg): [string, string, number] => [fg, 'surface-raised', 3]),
@@ -124,7 +129,7 @@ describe('the token guard', () => {
 
   it('checks an override in another block against :root', () => {
     expect(check(`${root}\n@media (prefers-contrast: more) { :root { --text-muted: light-dark(#999, #a7b0bf); } }`))
-      .toContain('@media (prefers-contrast: more) :root light text-muted on surface: 2.62 < 4.5');
+      .toContain('@media (prefers-contrast: more) :root light text-muted on surface: 2.58 < 4.5');
   });
 
   it('ignores comments and accepts 3-digit hex and spaces inside light-dark()', () => {

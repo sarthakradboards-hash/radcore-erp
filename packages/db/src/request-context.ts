@@ -9,6 +9,9 @@ export type RequestContext = {
   requestId: string;
   /** This transaction's statement timeout; without one, the connection's own stays. */
   statementTimeoutMs?: number | undefined;
+  /** The process's own three timeouts (ADR-002 §4), set again here: a transaction-mode pooler drops a connection's startup
+   * settings (RAD-175), and what a transaction sets for itself it keeps. */
+  defaults?: { statementMs: number; lockMs: number; idleTxMs: number } | undefined;
 };
 
 /** A transaction's isolation and access mode: a write is read committed (schema.ts checks the contract's). */
@@ -20,8 +23,12 @@ export async function applyRequestContext(tx: RawTx, start: TxStart, c: RequestC
   await tx.execute(!start.readOnly ? sql`set transaction isolation level read committed, read write`
     : start.isolation === 'repeatable read' ? sql`set transaction isolation level repeatable read, read only`
       : sql`set transaction isolation level read committed, read only`);
-  const timeout = c.statementTimeoutMs === undefined ? null : String(c.statementTimeoutMs);
+  const text = (n: number | undefined) => (n === undefined ? null : String(n));
+  const timeout = text(c.statementTimeoutMs);
+  const d = c.defaults;
   await tx.execute(sql`select set_config('app.principal', ${c.principal}, true),
     set_config('app.request_id', ${c.requestId}, true),
-    set_config('statement_timeout', coalesce(${timeout}::text, current_setting('statement_timeout')), true)`);
+    set_config('statement_timeout', coalesce(${timeout}::text, ${text(d?.statementMs)}::text, current_setting('statement_timeout')), true),
+    set_config('lock_timeout', coalesce(${text(d?.lockMs)}::text, current_setting('lock_timeout')), true),
+    set_config('idle_in_transaction_session_timeout', coalesce(${text(d?.idleTxMs)}::text, current_setting('idle_in_transaction_session_timeout')), true)`);
 }
