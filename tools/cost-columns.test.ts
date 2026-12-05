@@ -14,6 +14,7 @@ const NOT_COSTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   discount_limits: { max_percent: 'a role’s discount limit, a percentage (prices:read)' },
   gst_rates: { rate: 'a tax rate' },
   channel_stock_pushes: { pushed_qty: 'a quantity pushed to the online store, not an amount of money' },
+  channel_payouts: { net: 'what the store paid into the bank, never a cost', fee: 'what the store kept as its fee, an expense and not an item cost' },
   channel_order_payments: { amount: 'what the customer paid the store, a sale price and never a cost', applied_amount: 'how much of that has been set against invoices, never a cost' },
   channel_orders: { shop_total: 'what the shop charged the customer for an online order (online_orders:review)' },
   payment_allocations: { amount: 'money applied to a document (payments:write)' },

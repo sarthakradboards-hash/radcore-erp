@@ -15,6 +15,8 @@ export const shopifyOrdersCancelledHook = hook('/hooks/shopify/orders-cancelled'
 export const shopifyOrdersUpdatedHook = hook('/hooks/shopify/orders-updated');
 /** Shopify's order_transactions/create (a payment on an order), proved the same way. */
 export const shopifyTransactionsCreateHook = hook('/hooks/shopify/order-transactions-create');
+/** Shopify's payout to the bank, once paid, proved the same way. */
+export const shopifyPayoutsPaidHook = hook('/hooks/shopify/payouts-paid');
 
 export const ONLINE_ORDER_STATUSES = ['held', 'taken', 'rejected', 'cancelled'] as const;
 

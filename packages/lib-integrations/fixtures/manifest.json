@@ -7,6 +7,7 @@
   "shopify/orders-cancelled.paid.json": "synthetic",
   "shopify/orders-updated.address.json": "synthetic",
   "shopify/orders-updated.quantity.json": "synthetic",
+  "shopify/payouts-paid.partial.json": "synthetic",
   "shopify/orders-create.paid.json": "synthetic",
   "shopify/orders-create.test.json": "synthetic",
   "shopify/orders-create.unmapped.json": "synthetic",

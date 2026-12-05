@@ -99,3 +99,23 @@ export function parseShopifyTransaction(payload: string): ShopifyTransaction {
     amount: t.amount, currency: t.currency, test: t.test,
     takenAt: t.created_at === undefined ? null : new Date(t.created_at) };
 }
+
+const PAYOUT = z.object({
+  id: z.union([z.string().regex(/^\d{1,20}$/), z.number().int().positive()]).transform(String),
+  status: z.string().max(20),
+  date: z.iso.date(),
+  currency: z.string().length(3).default('INR'),
+  amount: z.string().regex(/^-?\d{1,12}(\.\d{1,2})?$/),
+  summary: z.object({ charges_fee_amount: money.default('0'), refunds_fee_amount: money.default('0'), adjustments_fee_amount: money.default('0') }).default({
+    charges_fee_amount: '0', refunds_fee_amount: '0', adjustments_fee_amount: '0' }),
+});
+
+/** A payout to the bank (RAD-201, ADR-013 §8): `net` is what the bank receives, `fees` Shopify's fees held back from it, to be summed. */
+export type ShopifyPayout = { externalId: string; paid: boolean; date: string; currency: string; net: string; fees: string[] };
+
+/** A payout's figures from its webhook body or report; throws when it isn't one. */
+export function parseShopifyPayout(payload: string): ShopifyPayout {
+  const p = PAYOUT.parse(JSON.parse(payload));
+  return { externalId: p.id, paid: p.status === 'paid', date: p.date, currency: p.currency, net: p.amount,
+    fees: [p.summary.charges_fee_amount, p.summary.refunds_fee_amount, p.summary.adjustments_fee_amount] };
+}
