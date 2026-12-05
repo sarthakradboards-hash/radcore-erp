@@ -74,15 +74,17 @@ const refusalOf = (e: unknown): string | null => e instanceof z.ZodError
   : e instanceof SyntaxError ? 'The payload is not valid JSON' : null;
 
 /** A webhook's job: loads its delivery, runs the owning library's service, marks it processed with its outcome, in one
- * transaction. A payload that fails to parse is `refused`, once, never retried; any other error rolls back and retries. */
+ * transaction, under a lock on the delivery; one already processed is skipped. A payload that fails to parse is `refused`, once, never retried; any other error rolls back and retries. */
 export function defineWebhookJob(contract: JobContract<{ id: string }>,
   service: (ctx: Ctx, delivery: WebhookDelivery, meta: JobMeta) => Promise<void | DeliveryOutcome>): JobDefinition {
   return defineJob(contract, async (ctx, { id }, meta) => {
     const tx = platformTx(ctx);
     const [delivery] = await tx.select({ id: webhookDeliveries.id, source: webhookDeliveries.source,
-      deliveryId: webhookDeliveries.deliveryId, payload: webhookDeliveries.payload }).from(webhookDeliveries)
-      .where(eq(webhookDeliveries.id, id));
+      deliveryId: webhookDeliveries.deliveryId, payload: webhookDeliveries.payload, processedAt: webhookDeliveries.processedAt }).from(webhookDeliveries)
+      .where(eq(webhookDeliveries.id, id)).for('update');
     if (delivery === undefined) throw new Error(`${contract.name}: delivery ${id} isn't stored`);
+    // A second run (a retry sent while the first is still going, or after it) waits on the lock, then finds it done.
+    if (delivery.processedAt !== null) return;
     // A savepoint, so a refusal discards whatever the service had written before it failed.
     const result: DeliveryOutcome | void = await tx.transaction(() => service(ctx, delivery, meta)).catch((e: unknown): DeliveryOutcome => {
       const note = refusalOf(e);

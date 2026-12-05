@@ -150,6 +150,19 @@ describe.skipIf(!url || !superUrl)('integration status and outcomes', { timeout:
     });
   });
 
+  it('skips a delivery already processed when its job is sent again', async () => {
+    const payload = JSON.stringify({ kind: 'ok', twice: randomUUID() });
+    const id = await store(payload);
+    const send = () => as({ kind: 'system', name: 'test-relay', permissions: [] }, (ctx) => ctx.jobs.send(job, { id }));
+    await send();
+    await settled(id);
+    await send();
+    await relay();
+    await new Promise((r) => setTimeout(r, 6000));
+    await relay();
+    expect(handled.mock.calls.filter(([p]) => p === payload)).toHaveLength(1);
+  });
+
   it('sends a stuck delivery again under integrations:retry, and refuses a processed one, an unknown one and a person without the key', async () => {
     const stuck = await store(JSON.stringify({ kind: 'ok' }), 60);
     const done = await store(JSON.stringify({ kind: 'ok' }));
