@@ -183,13 +183,17 @@ export async function startProcess(name: ProcessName, start: Start<Stoppable[]>,
  * startProcess for the Vercel test copy's serverless function (RAD-175, ADR-004 §7): runs `start` once, only for
  * APP_ENV review over a database carrying the sample-data marker; anything else is logged and thrown. No signals.
  */
+/** How long a function's idle database connection is kept before it is given back to the pooler. */
+export const FUNCTION_IDLE_MS = 3000;
+
 export async function startFunction<T>(name: ProcessName, env: Record<string, string | undefined>, start: Start<T>): Promise<T> {
   const log = logFor(name, env);
   let pool: Pool | undefined;
   try {
     const config = loadConfig(env, name);
     if (config.appEnv !== 'review') throw new Error(`a ${name} function runs only on the test copy (APP_ENV review), not ${config.appEnv}`);
-    pool = createPool(config.database, log);
+    // A few seconds idle and the connection goes back to the session pooler, whose slots are few (docs/test-copy.md).
+    pool = createPool(config.database, log, { idleMs: FUNCTION_IDLE_MS });
     const marked = await runInTransaction(createDatabase(pool), { readOnly: true, isolation: 'read committed' },
       { kind: 'system', name: `${name}-start`, permissions: [] }, randomUUID(), async (ctx) => ctx.settings.get(SAMPLE_DATA_MARKER) !== null);
     if (!marked) throw new Error('the database has no sample-data marker: the test copy runs over sample data only (ADR-004 §7)');
