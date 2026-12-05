@@ -12,6 +12,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { addAccount, addExpense, addExpenseCategory, addParty, openFinancialYear, postExpenseNow, postManual, recordPayment, recordTransfer, setCreditTerms, systemAccountId, vyaparParties } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
 import { addAdSpend, addCampaign, captureEnquiry, createEnquiryForm, leadSourcesList } from '@radcore/lib-crm';
+import { createCounterForm } from '@radcore/lib-service';
 import { putGstRate } from '@radcore/lib-gst';
 import {
   createClientErrors, createSecrets, decideApproval, defineImport, loadConfig, requestApproval, Settings, startMastersExport, type Ctx, type FileStore, type Principal, type Route,
@@ -75,7 +76,7 @@ async function apiList(): Promise<readonly Route[]> {
   const auth = await createAuth(cfg, log);
   try {
     return apiRoutes(auth, createClientErrors(log), createEnquiryForm({ outbound: { request: () => Promise.reject(new Error('no network in this test')) },
-      secret: 'unused' }));
+      secret: 'unused' }), createCounterForm(() => Promise.resolve(false)));
   } finally {
     await auth.store.stop();
   }

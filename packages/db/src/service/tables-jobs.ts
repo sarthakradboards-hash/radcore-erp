@@ -36,6 +36,12 @@ export const jobs = radcoreTable('jobs', {
   technicianId: text(),
   // When the technician said "Got it" to the new-job alarm; null again on each assignment, so it rings for the new one (W3).
   technicianSeenAt: timestamp({ withTimezone: true }),
+  // A counter form's customer (W2): kept on the job until "Receive device" makes them a party, then cleared. Never in the audit trail.
+  counterName: boundedText({ max: 200 }),
+  counterPhone: boundedText({ max: 10 }),
+  counterEmail: boundedText({ max: 254 }),
+  counterCity: boundedText({ max: 100 }),
+  counterPincode: boundedText({ max: 6 }),
 }, (t) => [
   index('ix_jobs_status').on(t.status, t.createdAt),
   index('ix_jobs_party').on(t.partyId),

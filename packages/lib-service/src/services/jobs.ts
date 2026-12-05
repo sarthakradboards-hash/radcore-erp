@@ -9,7 +9,7 @@ import { jobEvents, jobPhotos, jobs, jobSignatures, productTypes, serviceModels,
 import { vUnitSales } from '@radcore/db/views';
 import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
 import {
-  type JOB_STATUSES, OPEN_JOB_STATUSES, type findJobCustomer, type findJobDevice, type getJob, type getJobQueue, type listJobModels, type takeInJob,
+  type JOB_STATUSES, OPEN_JOB_STATUSES, type findJobCustomer, type findJobDevice, type getJob, type getJobQueue, type listJobModels, type receiveCounterForm, type takeInJob,
   type WARRANTIES,
 } from '../contract.ts';
 import { JOB_SERIES } from './numbering.ts';
@@ -88,8 +88,18 @@ export async function jobDevice(ctx: Ctx, input: In<typeof findJobDevice>): Prom
 }
 
 /** POST /jobs: the device taken in, received and numbered, its number drawn last (ADR-006 §1). */
-export async function takeIn(ctx: Ctx, input: In<typeof takeInJob>): Promise<Out<typeof takeInJob>> {
+export const takeIn = (ctx: Ctx, input: In<typeof takeInJob>): Promise<Out<typeof takeInJob>> => receive(ctx, input, null);
+
+/** POST /jobs/:id/receive: "Receive device": a counter form (W2) becomes a received job, as a desk intake makes one. The
+ * form is locked first (ADR-011 §9); one already received or discarded is not_found. */
+export const receiveForm = (ctx: Ctx, { id, ...input }: In<typeof receiveCounterForm>): Promise<Out<typeof receiveCounterForm>> => receive(ctx, input, id);
+
+async function receive(ctx: Ctx, input: In<typeof takeInJob>, formId: string | null): Promise<Out<typeof takeInJob>> {
   const tx = serviceTx(ctx);
+  if (formId !== null) {
+    const [form] = await tx.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.id, formId), eq(jobs.status, 'at_counter'))).for('update');
+    if (form === undefined) throw notFound();
+  }
   const [model] = input.itemId === null ? [] : await tx.select({ productTypeId: serviceModels.productTypeId }).from(serviceModels)
     .where(eq(serviceModels.itemId, input.itemId));
   if (input.itemId !== null && model === undefined) {
@@ -116,16 +126,19 @@ export async function takeIn(ctx: Ctx, input: In<typeof takeInJob>): Promise<Out
   await readyFile(ctx, 'job_signature', input.receiverSignatureId, { wrongKind: ['receiverSignatureId'] });
   const partyId = input.customer === null ? await knownParty(ctx, input.partyId ?? '')
     : await addDeskCustomer(ctx, { ...input.customer, phone: e164(input.customer.phone) }, ['customer']);
-  const [job] = await tx.insert(jobs).values({ status: 'diagnosis', partyId, itemId: input.itemId, modelText: input.itemId === null ? input.modelText : null,
+  const values = { status: 'diagnosis', partyId, itemId: input.itemId, modelText: input.itemId === null ? input.modelText : null,
     productTypeId,
     serialNo: input.serialNo, unitId: device.unitId, colour: input.colour, issue: input.issue, note: input.note, itemsLeft: input.itemsLeft,
-    warranty: input.warranty, soldOn: device.soldOn, warrantyReason: input.warranty === device.warranty ? null : input.warrantyReason })
-    .returning({ id: jobs.id });
+    warranty: input.warranty, soldOn: device.soldOn, warrantyReason: input.warranty === device.warranty ? null : input.warrantyReason };
+  // The form's own customer details go: they are the party's now (W2).
+  const [job] = formId === null ? await tx.insert(jobs).values(values).returning({ id: jobs.id })
+    : await tx.update(jobs).set({ ...values, counterName: null, counterPhone: null, counterEmail: null, counterCity: null, counterPincode: null })
+      .where(eq(jobs.id, formId)).returning({ id: jobs.id });
   if (job === undefined) throw new Error('takeIn: no job was written');
   // Given to the next technician for its type (W3), before the number, as the type's turn sorts before the series (§9).
   const technician = await assignNext(ctx, job.id, productTypeId);
   const technicianId = technician === null ? null : `user:${technician}`;
-  await tx.insert(jobEvents).values({ jobId: job.id, fromStatus: null, toStatus: 'diagnosis', technicianId });
+  await tx.insert(jobEvents).values({ jobId: job.id, fromStatus: formId === null ? null : 'at_counter', toStatus: 'diagnosis', technicianId });
   if (input.photoIds.length > 0) await tx.insert(jobPhotos).values(input.photoIds.map((fileId, position) => ({ fileId, jobId: job.id, position })));
   await tx.insert(jobSignatures).values([{ jobId: job.id, signer: 'customer', fileId: input.customerSignatureId },
     { jobId: job.id, signer: 'receiver', fileId: input.receiverSignatureId }]);

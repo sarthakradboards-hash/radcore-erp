@@ -1,6 +1,7 @@
 // Every route the api mounts (ADR-001 §6), checked by the permission manifest test (RAD-37): each module's route file,
 // then the routes built at start: sign-in and passwords (createAuth), the error report, and the enquiry form (RAD-107).
 import type { createEnquiryForm } from '@radcore/lib-crm';
+import type { createCounterForm } from '@radcore/lib-service';
 import type { createClientErrors, Route } from '@radcore/lib-platform';
 import type { Auth } from '@radcore/lib-platform/runtime';
 import accounts from './routes/accounts.ts';
@@ -17,6 +18,6 @@ import { settingsRoutes } from './catalogue.ts';
 import stock from './routes/stock.ts';
 
 export const apiRoutes = (auth: Pick<Auth, 'routes'>, clientErrors: ReturnType<typeof createClientErrors>,
-  enquiryForm: ReturnType<typeof createEnquiryForm>): readonly Route[] =>
-  [...fileRoutes, ...platform, ...accounts, ...crm, ...enquiryForm.routes, ...gst, ...hr, ...sales, ...purchasing, ...print, ...stock, ...service,
+  enquiryForm: ReturnType<typeof createEnquiryForm>, counterForm: ReturnType<typeof createCounterForm>): readonly Route[] =>
+  [...fileRoutes, ...platform, ...accounts, ...crm, ...enquiryForm.routes, ...counterForm.routes, ...gst, ...hr, ...sales, ...purchasing, ...print, ...stock, ...service,
     ...auth.routes, ...clientErrors.routes, ...settingsRoutes];
