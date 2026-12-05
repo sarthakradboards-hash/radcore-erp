@@ -1,7 +1,7 @@
 'use client';
 // The job queue (RAD-180, jobs:read at the person's scope: a technician sees the jobs assigned to them): the open jobs by
 // stage with a count strip, oldest first. A stage's button narrows the table to it.
-import { getJobQueue } from '@radcore/lib-service/contract';
+import { getJobQueue, listBlockedOnParts } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
@@ -14,6 +14,28 @@ import { wholeList } from '../../admin/workshop/shared.ts';
 
 type Row = z.output<typeof getJobQueue.output>['jobs'][number];
 const status = (s: string) => t(`jobs.status.${s}` as MessageKey);
+
+/** Jobs waiting in Awaiting Spare, each with what is on order and when; late orders are said so in words. */
+function Blocked() {
+  const q = useApiQuery(listBlockedOnParts, {});
+  const jobs = q.data?.jobs ?? [];
+  return (
+    <>
+      <h2>{t('blocked.title')}</h2>
+      {q.data === undefined ? null : jobs.length === 0 ? <p>{t('blocked.none')}</p> : (
+        <ul>
+          {jobs.map((j) => (
+            <li key={j.id}>
+              <Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link>{' '}
+              {t('blocked.line', { number: '', model: j.model, parts: j.orders.map((o) => t('blocked.part', { name: o.name, n: String(o.count),
+                late: o.late ? ` (${t('supply.late')})` : '' })).join(', ') }).trim()}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
 
 export default function JobQueuePage() {
   const may = useMe().permissions.includes('jobs:read');
@@ -45,6 +67,7 @@ export default function JobQueuePage() {
       </div>
       <DataTable caption={t('jobs.queue.title')} columns={columns} rowKey={(j) => j.id} empty={t('jobs.queue.empty')}
         list={wholeList(q, (d) => d.jobs.filter((j) => stage === '' || j.status === stage))} />
+      <Blocked />
     </>
   );
 }

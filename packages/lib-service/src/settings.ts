@@ -15,5 +15,12 @@ const QUOTE_TERMS = terms('service.quote_terms', 'Estimate terms', 'The terms pr
 const DIAGNOSIS_DAYS = days('service.diagnosis_days', 'Days to diagnose', 'Working time from receiving a device to submitting its diagnosis.');
 const REPAIR_DAYS = days('service.repair_days', 'Days to repair', 'Working time from the customer’s approval to the repair being done; time waiting for parts is added.');
 
+const PLACE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$/;
+const place = (key: string, label: string, description: string) =>
+  defineSetting(key, z.string().regex(PLACE, 'A place id'), '', { label, description, input: { kind: 'text' } });
+/** Where fitted parts come from, and the bay they go to (ADR-011 §6, W6 RAD-185): place ids; with either unset, no part is fitted. */
+export const PARTS_PLACE = place('service.parts_place', 'The parts store', 'The place spare parts are issued from when fitted to a job, as a place id.');
+export const BAY = place('service.bay', 'The service bay', 'The place a fitted part waits in until it is billed, as a place id. It must be of kind Service bay.');
+
 /** This library's settings, for apps/api's catalogue (ADR-001 §8c). */
-export const settings: readonly SettingDef<unknown>[] = [COMPANY_LINE, RECEIPT_TERMS, QUOTE_TERMS, DIAGNOSIS_DAYS, REPAIR_DAYS];
+export const settings: readonly SettingDef<unknown>[] = [COMPANY_LINE, RECEIPT_TERMS, QUOTE_TERMS, DIAGNOSIS_DAYS, REPAIR_DAYS, PARTS_PLACE, BAY];

@@ -1,0 +1,169 @@
+// RAD-185 (M6-W6; ADR-011 §2, §6, §9) on a real PostgreSQL, as the runtime login: parts on order and fitted. An order with its
+// expected date moves a job in repair to parts; the last receipt (or cancel) sends it back; an approval with an order open waits
+// in parts; resuming by hand works; a part of the approved estimate is fitted by a stock transfer from the parts store into the
+// service bay, once, and a fitted part is never deleted; the bay is closed to plain transfers. Dates are fixed past or far
+// future days, so no test reads the run date (RC-156).
+import { randomBytes, randomUUID } from 'node:crypto';
+import { percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { putGstRate } from '@radcore/lib-gst';
+import { openFinancialYear } from '@radcore/lib-accounts';
+import { AppError, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
+import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import {
+  answerEstimateNow, blockedOnParts, cancelPartOrder, diagnose, fitPart, jobById, jobSupply, orderPart, receivePart, resumeRepair, sendEstimateNow,
+  setEstimate, setJobParts, takeIn,
+} from '@radcore/lib-service';
+import { addCategory, addItem, addPlace, addTransfer, cancelTransferNow } from '@radcore/lib-stock';
+import pg from 'pg';
+import { afterAll, describe, expect, it } from 'vitest';
+import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+
+const url = process.env['TEST_DATABASE_URL'];
+const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
+const WRITE = { readOnly: false, isolation: 'read committed' } as const;
+const person = (keys: string[], ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: keys, ownScope });
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
+const LATE = '2026-01-01';
+const SOON = '2099-01-01';
+
+it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
+  expect.fail('TEST_DATABASE_URL is not set: in CI the parts tests must run, not skip');
+});
+
+describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_000 }, () => {
+  const pool = new pg.Pool({ connectionString: url, max: 3 });
+  const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  const db = createDatabase(pool);
+  afterAll(async () => {
+    await pool.end();
+    await su.end();
+  });
+  const desk = person(['jobs:read', 'jobs:intake']);
+  const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = desk, settings?: Settings) =>
+    runInTransaction(db, WRITE, as, randomUUID(), (ctx) => fn(settings === undefined ? ctx : { ...ctx, settings }));
+  const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code : String(e)));
+  const sys = (text: string, values: unknown[] = []) => su.query(`with p as (select set_config('app.principal', 'system:test', true)) ${text}`, values);
+  const file = async (kind: string) => (await sys(`insert into radcore.files (kind, store_key, filename, content_type, size, status)
+    select $1, $2, 'f.png', 'image/png', 2048, 'ready' from p returning id`, [kind, `${kind}/${randomUUID()}`])).rows[0].id as string;
+
+  /** A stock item, as a model or a part would be. */
+  const item = (name: string) => run(async (ctx) => {
+    const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
+    const hsn = `8714${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
+    await putGstRate(ctx, { hsn, effectiveFrom: '2026-04-01', rate: percentString().parse('18'), source: 'Test', note: null, reason: 'Test' });
+    return (await addItem(ctx, { sku: `D-${randomBytes(8).toString('hex').toUpperCase()}`, name: `${name} ${tag()}`, categoryId, hsn, unit: 'NOS',
+      barcode: null, serialised: false, hasChassis: false })).id;
+  }, person(['items:write', 'gst:write']));
+  const type = async (lines: string[]) => {
+    const id = (await sys('insert into radcore.product_types (name) select $1 from p returning id', [`Type ${tag()}`])).rows[0].id as string;
+    for (const [n, text] of lines.entries()) await sys('insert into radcore.checklist_items (product_type_id, position, text) select $1, $2, $3 from p', [id, n + 1, text]);
+    return id;
+  };
+  const model = async (typeId: string) => {
+    const id = await item('Unicycle');
+    await sys('insert into radcore.service_models (item_id, product_type_id, warranty_months) select $1, $2, 12 from p', [id, typeId]);
+    return id;
+  };
+  const part = async (typeId: string, fits: string[]) => {
+    const id = await item('Part');
+    await sys('insert into radcore.service_parts (item_id, product_type_id) select $1, $2 from p', [id, typeId]);
+    for (const m of fits) await sys('insert into radcore.service_part_fits (part_id, model_id) select $1, $2 from p', [id, m]);
+    return id;
+  };
+
+  /** A job in diagnosis of a model of a type with a 3-line checklist, assigned to a technician (as W3 will). */
+  async function job(bare = false) {
+    const typeId = await type(['Battery', 'Motor', 'Tyre']);
+    const itemId = await model(typeId);
+    const fitting = await part(typeId, [itemId]);
+    const other = await part(typeId, [await model(typeId)]);
+    const any = await part(typeId, []);
+    const { id } = await run(async (ctx) => takeIn(ctx, {
+      partyId: null, customer: { phone: `9${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`, name: 'Ravi Kumar', email: null,
+        pincode: null, city: null }, itemId: bare ? null : itemId, modelText: bare ? 'Mystery' : null, productTypeId: bare ? typeId : null, serialNo: null, colour: null, issue: 'Wobbles', note: null,
+      itemsLeft: [], warranty: 'non_warranty', warrantyReason: null, photoIds: [], customerSignatureId: await file('job_signature'),
+      receiverSignatureId: await file('job_signature') }));
+    const tech = person(['jobs:read', 'jobs:work'], ['jobs:read', 'jobs:work']);
+    await sys('update radcore.jobs set technician_id = $1 from p where id = $2', [`user:${(tech as { userId: string }).userId}`, id]);
+    return { id, typeId, tech, fitting, other, any };
+  }
+
+  /** A job in repair: diagnosed with a part picked, priced by the service head at ₹150 and approved by phone. */
+  async function repairJob(open?: { itemId?: string }) {
+    const made = await job();
+    await run((ctx) => setJobParts(ctx, { id: made.id, parts: [{ itemId: made.fitting, count: 2 }] }), made.tech);
+    if (open !== undefined) await run((ctx) => orderPart(ctx, { id: made.id, itemId: made.fitting, count: 1, expectedOn: SOON }), made.tech);
+    await run((ctx) => diagnose(ctx, { id: made.id, note: 'Motor worn' }), made.tech);
+    const head = person(['jobs:read', 'estimates:read', 'estimates:write']);
+    await run((ctx) => setEstimate(ctx, { id: made.id, lines: [{ kind: 'part', itemId: made.fitting, description: null, count: 2, rate: '150' as never }] }), head);
+    await run((ctx) => sendEstimateNow(ctx, { id: made.id }), head);
+    await run((ctx) => answerEstimateNow(ctx, { id: made.id, version: 1, how: 'phone', answer: { result: 'approved' } }), head);
+    return { ...made, head };
+  }
+  const statusOf = async (id: string, as: Principal) => (await run((ctx) => jobById(ctx, { id }), as)).status;
+
+  it('moves a job in repair to parts on an order, and back when the last order is received or cancelled', async () => {
+    const { id, tech, fitting, any } = await repairJob();
+    const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, tech);
+    expect(await statusOf(id, tech)).toBe('repair');
+    expect(await code(as((ctx) => orderPart(ctx, { id, itemId: randomUUID(), count: 1, expectedOn: null })))).toBe('not_a_part');
+    const first = await as((ctx) => orderPart(ctx, { id, itemId: fitting, count: 2, expectedOn: LATE }));
+    const second = await as((ctx) => orderPart(ctx, { id, itemId: any, count: 1, expectedOn: SOON }));
+    expect(await statusOf(id, tech)).toBe('parts');
+    const supply = await as((ctx) => jobSupply(ctx, { id }));
+    expect(supply.orders.map((o) => [o.itemId, o.count, o.status, o.late]).toSorted()).toEqual([[fitting, 2, 'on_order', true], [any, 1, 'on_order', false]].toSorted());
+    const blocked = (await as((ctx) => blockedOnParts(ctx))).jobs.find((j) => j.id === id);
+    expect(blocked).toMatchObject({ late: true });
+    expect(blocked?.orders).toHaveLength(2);
+    await as((ctx) => receivePart(ctx, { id, orderId: first.id }));
+    expect(await statusOf(id, tech)).toBe('parts');
+    expect(await code(as((ctx) => receivePart(ctx, { id, orderId: first.id })))).toBe('wrong_status');
+    await as((ctx) => cancelPartOrder(ctx, { id, orderId: second.id }));
+    expect(await statusOf(id, tech)).toBe('repair');
+    expect((await as((ctx) => blockedOnParts(ctx))).jobs.some((j) => j.id === id)).toBe(false);
+    // By hand: ordering again then resuming leaves the order open.
+    await as((ctx) => orderPart(ctx, { id, itemId: fitting, count: 1, expectedOn: null }));
+    await as((ctx) => resumeRepair(ctx, { id }));
+    expect(await statusOf(id, tech)).toBe('repair');
+    expect(await code(as((ctx) => resumeRepair(ctx, { id })))).toBe('wrong_status');
+    // Another technician can't touch it.
+    expect(await code(run((ctx) => orderPart(ctx, { id, itemId: fitting, count: 1, expectedOn: null }), person(['jobs:read', 'jobs:work'], ['jobs:read', 'jobs:work'])))).toBe('not_found');
+  });
+
+  it('sends an approval to parts while a part is still on order', async () => {
+    const { id, tech } = await repairJob({});
+    expect(await statusOf(id, tech)).toBe('parts');
+  });
+
+  it('fits a part of the approved estimate from the parts store into the bay, once, and never deletes it', async () => {
+    const { id, tech, fitting, any } = await repairJob();
+    const store = await run(async (ctx) => {
+      await openFinancialYear(ctx, '2026-11-15');
+      return (await addPlace(ctx, { code: `S${tag()}`, name: `Parts ${tag()}`, kind: 'stores', partyId: null })).id;
+    }, person(['locations:write']));
+    const bay = await run(async (ctx) => (await addPlace(ctx, { code: `B${tag()}`, name: `Bay ${tag()}`, kind: 'service_bay', partyId: null })).id, person(['locations:write']));
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: '2026-11-15', ins: [{ itemId: fitting, locationId: store,
+      qty: quantityString().parse('5'), rate: unitPriceString().parse('100'), batches: [{ batchNo: 'B1', qty: quantityString().parse('5') }] }] }));
+    const settings = new Settings([{ key: 'service.parts_place', value: store }, { key: 'service.bay', value: bay }]);
+    const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, tech, settings);
+    expect(await code(run((ctx) => fitPart(ctx, { id, itemId: fitting, batches: [], serials: [] }), tech))).toBe('places_not_set');
+    expect(await code(as((ctx) => fitPart(ctx, { id, itemId: any, batches: [], serials: [] })))).toBe('not_approved');
+    const fitted = await as((ctx) => fitPart(ctx, { id, itemId: fitting, batches: [], serials: [] }));
+    expect(fitted.number.startsWith('ST/')).toBe(true);
+    const at = async (place: string) => (await pool.query<{ q: string }>(`select coalesce(sum(case direction when 'in' then qty when 'out' then -qty else 0 end), 0)::numeric(18, 0)::text as q
+      from radcore.stock_movements where item_id = $1 and location_id = $2`, [fitting, place])).rows[0]?.q;
+    expect([await at(store), await at(bay)]).toEqual(['3', '2']);
+    expect(await code(as((ctx) => fitPart(ctx, { id, itemId: fitting, batches: [], serials: [] })))).toBe('already_fitted');
+    expect((await as((ctx) => jobSupply(ctx, { id }))).fit).toMatchObject([{ itemId: fitting, count: 2, fitted: true }]);
+    // More work found sends the job back to quote, where parts can be rewritten, but the fitted one stays.
+    await sys('update radcore.jobs set status = $1 from p where id = $2', ['quote', id]);
+    await as((ctx) => setJobParts(ctx, { id, parts: [] }));
+    expect((await sys('select transfer_id from radcore.job_parts, p where job_id = $1 and item_id = $2', [id, fitting])).rows[0]?.transfer_id).toBeTruthy();
+    // The bay takes nothing but a job's fitting: a plain transfer in is refused, and the fitting has no plain cancel.
+    const mover = person(['stock:move', 'stock:read']);
+    expect(await code(run((ctx) => addTransfer(ctx, { fromId: store, toId: bay, businessDate: '2026-11-15', reason: 'Sneak',
+      lines: [{ itemId: fitting, qty: quantityString().parse('1'), batches: [], serials: [] }] }), mover))).toBe('use_job');
+    const transferId = (await sys('select transfer_id from radcore.job_parts, p where job_id = $1 and item_id = $2', [id, fitting])).rows[0]?.transfer_id as string;
+    expect(await code(run((ctx) => cancelTransferNow(ctx, { id: transferId, businessDate: '2026-11-16', reason: 'Undo' }), mover))).toBe('use_job');
+  });
+});

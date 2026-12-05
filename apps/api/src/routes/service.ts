@@ -2,12 +2,14 @@
 // come before GET /jobs/:id, which would otherwise answer for them (Express takes the first match).
 import { defineRoute } from '@radcore/lib-platform';
 import {
+  blockedOnParts, cancelPartOrder, fitPart, jobSupply, orderPart, receivePart, resumeRepair,
   answerEstimateNow, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
   addProductType, cantFix, changeProductType, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
   setServiceModel, setServicePart, takeIn,
 } from '@radcore/lib-service';
 import { jobPhotoFiles, jobSignatureFiles } from '@radcore/lib-platform/contract';
 import {
+  cancelJobPartOrder, fitJobPart, getJobSupply, listBlockedOnParts, orderJobPart, receiveJobPart, resumeJobRepair,
   answerEstimate, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate,
   ackJobAlarm, createProductType, getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis, getJobAlarm, getTechnicians, putTechnician, reassignJob, removeTechnician, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
   putServiceModel, putServicePart, takeInJob, updateProductType,
@@ -28,6 +30,7 @@ export default [
   defineRoute(putTechnician, setTechnician),
   defineRoute(removeTechnician, dropTechnician),
   defineRoute(getJobQueue, jobQueue),
+  defineRoute(listBlockedOnParts, blockedOnParts),
   defineRoute(getJobAlarm, jobAlarm),
   defineRoute(takeInJob, takeIn),
   defineRoute(getJob, jobById),
@@ -49,4 +52,10 @@ export default [
   defineRoute(reviseEstimate, reviseEstimateNow),
   defineRoute(answerEstimate, answerEstimateNow),
   defineRoute(markNotWorthRepairing, notWorthRepairing),
+  defineRoute(getJobSupply, jobSupply),
+  defineRoute(orderJobPart, orderPart),
+  defineRoute(receiveJobPart, receivePart),
+  defineRoute(cancelJobPartOrder, cancelPartOrder),
+  defineRoute(resumeJobRepair, resumeRepair),
+  defineRoute(fitJobPart, fitPart),
 ];
