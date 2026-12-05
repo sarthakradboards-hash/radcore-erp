@@ -6,12 +6,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
-import { type APIRequestContext } from '@playwright/test';
+import { type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { createSecrets, storeSecret } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
-import { expect, test } from './fixtures.ts';
+import { expect, expectAccessible, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
@@ -25,6 +25,7 @@ const LOG = join(tmpdir(), `radcore-fake-outside-${process.env['E2E_API_PORT'] ?
 const VARIANT = String(randomBytes(6).readUIntBE(0, 6));
 const LOCATION = '5566778899';
 let seeded: APIRequestContext;
+let adminContext: BrowserContext;
 const ids = { item: '', place: '' };
 
 async function send<T>(method: 'post' | 'put', path: string, data: unknown): Promise<T> {
@@ -42,6 +43,7 @@ const pushed = (): number[] => (existsSync(LOG) ? readFileSync(LOG, 'utf8').spli
 
 test.beforeAll(async ({ browser, baseURL }) => {
   const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  adminContext = admin;
   seeded = admin.request;
   const env = parseEnv(readFileSync(new URL('../.env', import.meta.url), 'utf8'));
   const pool = new pg.Pool({ connectionString: SEED_URL, max: 1 });
@@ -74,7 +76,8 @@ test.beforeAll(async ({ browser, baseURL }) => {
     await pool.end();
   }
 });
-test.afterAll(async () => { await seeded?.dispose(); });
+// The context a spec makes in beforeAll is closed here, or a later spec in the same worker finds it dead.
+test.afterAll(async () => { await adminContext?.close(); });
 
 test('a receipt of a mapped item leads to one push with the new number, and two quick movements make one push', async () => {
   const date = indiaDate(new Date());
@@ -86,4 +89,11 @@ test('a receipt of a mapped item leads to one push with the new number, and two 
   // Nothing more is pushed while nothing moves: the next minute's run finds no mark.
   await new Promise((r) => setTimeout(r, 70_000));
   expect(pushed()).toEqual([5, 12]);
+});
+
+test('the Integrations screen shows when stock was last sent to the online store', async ({ page }) => {
+  await page.goto('/admin/integrations');
+  await expect(page.getByRole('heading', { level: 2, name: 'Stock sent to the online store' })).toBeVisible();
+  await expect(page.getByText(/^Last sent: (?!None yet)/)).toBeVisible();
+  await expectAccessible(page);
 });

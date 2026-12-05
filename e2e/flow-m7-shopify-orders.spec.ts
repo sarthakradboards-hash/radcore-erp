@@ -5,7 +5,7 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
-import { request as playwrightRequest, type APIRequestContext, type Page } from '@playwright/test';
+import { request as playwrightRequest, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { createSecrets, storeSecret } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -30,6 +30,7 @@ type Order = { id: number | string; name: string; test: boolean; updated_at: str
   shipping_address: { phone: string }; line_items: { variant_id: number | string; sku: string; title: string }[] };
 const run = { itemSku: `E2E-SHOP-${R}`, itemName: `E2E shop helmet ${R}`, mappedSku: `E2E-MAP-${R}`, mappedName: `E2E shop mapped ${R}` };
 let seeded: APIRequestContext;
+let adminContext: BrowserContext;
 
 /** A fixture made this run's own: ids, label, the customer's phone, and the variant (named by SKU `sku` and title). */
 function made(name: string, sku: string, o: { test?: boolean } = {}): Order {
@@ -77,6 +78,7 @@ async function send<T>(method: 'post' | 'put', path: string, data: unknown): Pro
 
 test.beforeAll(async ({ browser, baseURL }) => {
   const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  adminContext = admin;
   seeded = admin.request;
   // The shop's secret, stored as `npm run secret:set` does (the owner login, the app's own keys from .env).
   const env = parseEnv(readFileSync(new URL('../.env', import.meta.url), 'utf8'));
@@ -121,7 +123,8 @@ test.beforeAll(async ({ browser, baseURL }) => {
     await owner.close();
   }
 });
-test.afterAll(async () => { await seeded?.dispose(); });
+// The context a spec makes in beforeAll is closed here, or a later spec in the same worker finds it dead.
+test.afterAll(async () => { await adminContext?.close(); });
 
 const row = (page: Page, text: string) => page.getByRole('row').filter({ hasText: text });
 

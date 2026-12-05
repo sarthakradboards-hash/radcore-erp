@@ -38,6 +38,13 @@ export const integrations = {
   'integrations.retry.label': 'Send again: {source} delivery of {when}',
   'integrations.retry.done': 'Delivery sent again',
   'integrations.noaccess': 'You do not have access to the integrations screen.',
+  'integrations.push.title': 'Stock sent to the online store',
+  'integrations.push.last': 'Last sent: {when}',
+  'integrations.push.failed': 'Items whose last send failed',
+  'integrations.push.empty': 'No item failed its last send.',
+  'integrations.push.col.item': 'Item',
+  'integrations.push.col.error': 'Why',
+  'integrations.push.col.at': 'When',
   'integrations.err.other': 'The delivery could not be sent again. Please try once more.',
   'integrations.err.not_retryable': 'This delivery was already dealt with, or nothing handles it any more.',
 } as const;
