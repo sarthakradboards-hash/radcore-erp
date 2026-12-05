@@ -41,11 +41,12 @@ describe.skipIf(!url || !superUrl)('the job register', { timeout: 60_000 }, () =
 
   /** Three jobs of one model for one customer: the first non-warranty, the second under warranty, the third closed. */
   async function jobsOfOne() {
+    const modelName = `Unicycle ${tag()}`;
     const itemId = await run(async (ctx) => {
       const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
       const hsn = `8711${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
       await putGstRate(ctx, { hsn, effectiveFrom: '2026-04-01', rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
-      return (await addItem(ctx, { sku: `W-${randomBytes(8).toString('hex').toUpperCase()}`, name: `Unicycle ${tag()}`, categoryId, hsn, unit: 'NOS',
+      return (await addItem(ctx, { sku: `W-${randomBytes(8).toString('hex').toUpperCase()}`, name: modelName, categoryId, hsn, unit: 'NOS',
         barcode: null, serialised: true, hasChassis: false })).id;
     }, person(['items:write', 'gst:write']));
     const type = await one<{ id: string }>(system('insert into radcore.product_types (name) select $1 from p returning id'), [`Unicycle ${tag()}`]);
@@ -63,14 +64,16 @@ describe.skipIf(!url || !superUrl)('the job register', { timeout: 60_000 }, () =
     // The third was handed back: its history ends in handed_back and so does the job.
     await su.query(system(`insert into radcore.job_events (job_id, from_status, to_status) select $1, 'diagnosis', 'handed_back' from p`), [c.id]);
     await su.query(system(`update radcore.jobs set status = 'handed_back', outcome = 'repaired' where id = $1 and (select 1 from p) = 1`), [c.id]);
-    return { a, b, c };
+    return { a, b, c, modelName };
   }
   const list = (filter: object, extra: object = {}, as: Principal = desk) => run((ctx) => jobRegister(ctx,
     listJobRegister.input.parse({ filter, limit: 50, ...extra })), as);
 
   it('lists received jobs newest first, and narrows by search, open or closed, warranty and the dates they came in', async () => {
-    const { a, b, c } = await jobsOfOne();
+    const { a, b, c, modelName } = await jobsOfOne();
     const mine = (r: Awaited<ReturnType<typeof list>>) => r.items.filter((j) => [a.id, b.id, c.id].includes(j.id));
+    // The catalog model's name finds all three, though no job has the model typed.
+    expect(mine(await list({ search: modelName })).map((j) => j.id).toSorted()).toEqual([a.id, b.id, c.id].toSorted());
     const everything = mine(await list({ search: a.number }));
     expect(everything.map((j) => j.number)).toEqual([a.number]);
     const all = await list({}, {}, desk);

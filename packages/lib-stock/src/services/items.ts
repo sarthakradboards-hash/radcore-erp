@@ -145,6 +145,13 @@ export async function itemLabels(ctx: Ctx, ids: readonly string[]):
   return new Map(rows.map((r) => [r.id, { sku: r.sku, name: r.name, unit: r.unit, hsn: r.hsn, active: r.active, stocked: r.stocked }]));
 }
 
+/** The ids of the items whose name matches every word of `text`, for a search that also finds a job by its model (RAD-189).
+ * At most 200. */
+export async function itemIdsNamed(ctx: Ctx, text: string): Promise<string[]> {
+  const rows = await stockTx(ctx).select({ id: items.id }).from(items).where(searchWords([items.name], text)).limit(200);
+  return rows.map((r) => r.id);
+}
+
 /** The active service items (not stocked: the service charge, labour), by name, for a service line's picker (ADR-011 §6). */
 export async function serviceItems(ctx: Ctx): Promise<{ itemId: string; sku: string; name: string }[]> {
   const rows = await stockTx(ctx).select({ itemId: items.id, sku: items.sku, name: items.name }).from(items)
