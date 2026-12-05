@@ -126,6 +126,31 @@ test('a job that can’t be fixed goes to ready, not repaired', async ({ page })
   await expect(page.getByText(/Frame cracked beyond repair/)).toBeVisible();
 });
 
+// RAD-187 (M6-W8): the steps around hand-back, each with its reason where one is asked.
+test('hand back unrepaired, reopen, cancel and reopen again', async ({ page }) => {
+  await takeIn(page, 'Frame cracked');
+  await page.getByRole('tab', { name: 'Diagnosis' }).click();
+  await page.getByRole('button', { name: 'Can’t be fixed' }).click();
+  const why = page.getByRole('dialog', { name: 'Can’t be fixed' });
+  await why.getByLabel('Why it can’t be fixed').fill('Frame cracked beyond repair');
+  await why.getByRole('button', { name: 'Can’t be fixed' }).click();
+  await expect(page.getByText('Marked as can’t be fixed: ready for pickup, nothing to pay.').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Hand back unrepaired' }).click();
+  await page.getByRole('dialog', { name: 'Hand back unrepaired' }).getByRole('button', { name: 'Hand back' }).click();
+  await expect(page.getByText('Handed back unrepaired.').first()).toBeVisible();
+  const ask = async (open: string, submit: string, said: string) => {
+    await page.getByRole('button', { name: open }).click();
+    const d = page.getByRole('dialog', { name: open });
+    await d.getByLabel('Reason').fill('The customer changed their mind');
+    await d.getByRole('button', { name: submit }).click();
+    await expect(page.getByText(said).first()).toBeVisible();
+  };
+  await ask('Reopen job', 'Reopen', 'Job reopened.');
+  await ask('Cancel job', 'Cancel job', 'Job cancelled.');
+  await ask('Reopen job', 'Reopen', 'Job reopened.');
+  await expect(page.getByRole('button', { name: 'Cancel job' })).toBeVisible();
+});
+
 // RAD-184 (M6-W5): the service head prices a diagnosed job, sends the estimate, revises it, and records the customer's answer.
 /** Takes a job in, picks a part and submits the diagnosis, so it waits in quote; opens its Estimate tab. */
 async function toEstimate(page: Page, issue: string) {
