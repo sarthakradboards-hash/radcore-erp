@@ -74,7 +74,7 @@ async function publicModels(ctx: Ctx): Promise<Out<typeof listCounterFormModels>
   return { items: items.map((i) => ({ itemId: i.itemId, name: i.name, productTypeId: i.productTypeId })), types };
 }
 
-/** POST /public/counter-forms: refused here, inside the transaction, so a retry of a stored form replays its answer. */
+/** POST /public/counter-forms: refused here, inside the transaction, so a failed captcha stores nothing. The answer holds the upload token, so it is never kept for a replay. */
 export async function takeCounterForm(ctx: Ctx, f: In<typeof submitCounterForm>,
   { before: passed }: { before: boolean }): Promise<Out<typeof submitCounterForm>> {
   if (!passed) throw new AppError('captcha_failed', 'Please confirm you’re not a robot, then send it again');
@@ -109,7 +109,7 @@ export async function takeCounterForm(ctx: Ctx, f: In<typeof submitCounterForm>,
 
 /** GET /jobs/counter. */
 export async function counterForms(ctx: Ctx): Promise<Out<typeof listCounterForms>> {
-  // A form has no owner: it is seen by whoever holds jobs:intake at all scope.
+  // A form has no owner, so there is no scope to apply: whoever holds jobs:intake sees every form, as receive and discard act on any.
   if (!ctx.can('jobs:intake')) return { forms: [] };
   const rows = await serviceTx(ctx).select({ j: jobs, d: counterFormDetails }).from(jobs).innerJoin(counterFormDetails, eq(counterFormDetails.jobId, jobs.id))
     .where(eq(jobs.status, 'at_counter')).orderBy(asc(jobs.createdAt), asc(jobs.id)).limit(500);

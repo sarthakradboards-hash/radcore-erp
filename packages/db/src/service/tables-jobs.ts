@@ -56,7 +56,7 @@ export const jobs = radcoreTable('jobs', {
 ]);
 
 /** A counter form's customer (ADR-011 §7, W2): one row per `at_counter` job, deleted when it is received (the details go
- * to the party) or the form is. Left out of the audit, so a discarded form leaves nothing of them in audit_log. The
+ * to the party) or the form is. Audited with the contact columns redacted, so a discarded form leaves none of them in audit_log. The
  * `reference` is what the customer shows at the counter, unique among open forms. */
 export const counterFormDetails = radcoreTable('counter_form_details', {
   jobId: uuid().primaryKey().references(() => jobs.id, { onDelete: 'cascade' }),

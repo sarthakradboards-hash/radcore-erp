@@ -127,13 +127,16 @@ async function receive(ctx: Ctx, input: Omit<In<typeof takeInJob>, 'customerSign
       [{ path: ['warrantyReason'], code: 'warranty_override', message: 'Say why, or take the worked-out warranty' }]);
   }
   // What the customer already sent with the form: their photos take places, and their signature is the one drawn.
-  const sent = formId === null ? [] : await tx.select({ position: jobPhotos.position }).from(jobPhotos).where(eq(jobPhotos.jobId, formId));
+  const sent = formId === null ? [] : await tx.select({ position: jobPhotos.position, fileId: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, formId));
   const [drawn] = formId === null ? [] : await tx.select({ fileId: jobSignatures.fileId }).from(jobSignatures)
     .where(and(eq(jobSignatures.jobId, formId), eq(jobSignatures.signer, 'customer')));
   const free = [0, 1, 2].filter((p) => !sent.some((s) => s.position === p));
   if (input.photoIds.length > free.length) throw new AppError('too_many_files', 'A job holds at most 3 photos, with the customer’s own');
   if (drawn === undefined && input.customerSignatureId === null) {
     throw new AppError('invalid_input', 'Take the customer’s signature', [{ path: ['customerSignatureId'], code: 'required', message: 'Take the customer’s signature' }]);
+  }
+  if (drawn !== undefined && input.customerSignatureId !== null) {
+    throw new AppError('invalid_input', 'The customer already signed on the form', [{ path: ['customerSignatureId'], code: 'invalid', message: 'Leave it out: their own signature is used' }]);
   }
   const slots = [...input.photoIds, input.customerSignatureId, input.receiverSignatureId];
   const picked = slots.filter((id) => id !== null);
@@ -144,6 +147,10 @@ async function receive(ctx: Ctx, input: Omit<In<typeof takeInJob>, 'customerSign
     [input.receiverSignatureId, ['receiverSignatureId']] as const].find(([id], i) => id !== null && (used.has(id) || slots.indexOf(id) < i));
   if (reused !== undefined) throw new AppError('invalid_input', 'That file is already on a job', [{ path: [...reused[1]], code: 'invalid', message: 'Add the file again' }]);
   for (const [i, id] of input.photoIds.entries()) await readyFile(ctx, 'job_photo', id, { wrongKind: ['photoIds', i] });
+  // The customer's own files must have passed their check before they become the record: their key changes below, so a
+  // check still running would never land (not_ready), and a refused one isn't kept (upload_refused).
+  for (const s of sent) await readyFile(ctx, 'job_photo', s.fileId);
+  if (drawn !== undefined) await readyFile(ctx, 'job_signature', drawn.fileId);
   if (drawn === undefined && input.customerSignatureId !== null) await readyFile(ctx, 'job_signature', input.customerSignatureId, { wrongKind: ['customerSignatureId'] });
   await readyFile(ctx, 'job_signature', input.receiverSignatureId, { wrongKind: ['receiverSignatureId'] });
   const partyId = input.customer === null ? await knownParty(ctx, input.partyId ?? '')
