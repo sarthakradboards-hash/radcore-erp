@@ -33,8 +33,9 @@ export function whatsappMessages(payload: string): WhatsappMessage[] {
 }
 
 // RC-068: a message that is only one of these words, in any case and with its punctuation and spaces dropped. Any listed
-// word stops (counsel reads the list; D-09); only the customer's own START brings messages back.
-const STOP = ['stop', 'stopall', 'unsubscribe', 'cancel', 'end', 'quit', 'optout', 'रुकें', 'रुको', 'रोको', 'बंद', 'बंदकरो', 'स्टॉप'];
+// word stops, and only stop and unsubscribe and their Hindi forms are on the list (Sarthak, 5 Dec): "cancel", "end" or
+// "quit" is an ordinary message. Counsel still reads the list (D-09). Only the customer's own START brings messages back.
+const STOP = ['stop', 'stopall', 'unsubscribe', 'रुकें', 'रुको', 'रोको', 'बंद', 'बंदकरो', 'स्टॉप', 'अनसब्सक्राइब'];
 const START = ['start', 'unstop', 'subscribe', 'optin', 'शुरू', 'शुरूकरो', 'चालू', 'स्टार्ट'];
 
 /** Whether a message asks to stop or to start WhatsApp messages; anything else, or a longer text, asks nothing. */
