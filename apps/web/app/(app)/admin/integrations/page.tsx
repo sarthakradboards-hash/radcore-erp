@@ -11,6 +11,7 @@ import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/que
 import { t } from '../../../../lib/i18n/index.ts';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { ChoiceButtons } from '../shared.tsx';
+import { wholeList } from '../workshop/shared.ts';
 
 type Source = Out<typeof listIntegrationSources>['sources'][number];
 type Delivery = Out<typeof listIntegrationDeliveries>['items'][number];
@@ -32,17 +33,16 @@ export default function IntegrationsPage() {
 function StockPush() {
   const push = useApiQuery(getChannelStockStatus, {});
   const columns: Column<Push>[] = [
-    { id: 'item', header: t('integrations.push.col.item'), cell: (f) => f.itemId },
+    { id: 'item', header: t('integrations.push.col.item'), cell: (f) => `${f.sku} ${f.name}` },
     { id: 'error', header: t('integrations.push.col.error'), cell: (f) => f.error },
     { id: 'at', header: t('integrations.push.col.at'), cell: (f) => formatMoment(f.at) },
   ];
   return (
     <>
       <h2>{t('integrations.push.title')}</h2>
-      <p>{t('integrations.push.last', { when: moment(push.data?.lastPushAt ?? null) })}</p>
+      {push.data === undefined ? null : <p>{t('integrations.push.last', { when: moment(push.data.lastPushAt) })}</p>}
       <DataTable caption={t('integrations.push.failed')} columns={columns} rowKey={(f) => f.itemId} empty={t('integrations.push.empty')}
-        list={{ items: push.data?.failed ?? [], hasNextPage: false, fetchNextPage: () => undefined, isFetchingNextPage: false,
-          isPending: push.isPending, error: push.error, refetch: () => void push.refetch() }} />
+        list={wholeList(push, (d) => d.failed)} />
     </>
   );
 }
