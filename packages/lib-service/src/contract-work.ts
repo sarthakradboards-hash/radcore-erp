@@ -12,8 +12,10 @@ export const getJobWork = sessionContract('GET', '/jobs/:id/work', 'jobs:read', 
   input: z.object({ id: idString() }),
   output: z.object({
     productTypeId: idString().nullable(),
+    /** True when the job's model names its type: only a type chosen at intake (the model has none) may be changed. */
+    typeFixed: z.boolean(),
     types: z.array(z.object({ id: idString(), name: z.string() })),
-    checklist: z.array(z.object({ position: z.number().int(), text: z.string(), ok: z.boolean().nullable() })),
+    checklist: z.array(z.object({ id: idString(), text: z.string(), ok: z.boolean().nullable() })),
     parts: z.array(z.object({ itemId: idString(), sku: z.string(), name: z.string(), count: z.number().int() })),
     diagnosis: z.object({ note: z.string(), at: momentString(), by: principalOut }).nullable(),
     outcome: z.enum(['repaired', 'not_repaired']).nullable(),
@@ -21,18 +23,28 @@ export const getJobWork = sessionContract('GET', '/jobs/:id/work', 'jobs:read', 
 });
 
 /**
- * PUT /jobs/:id/checks (jobs:work, at the person's scope; in `diagnosis`): ticks set on a product type's checklist
- * (lines not given stay as they were). A type other than the job's changes the job's type (the parts picked for the
- * old one are dropped), and the old type's ticks are kept for a change back.
+ * PUT /jobs/:id/checks (jobs:work, at the person's scope; in `diagnosis`): ticks set on lines of the job's type's
+ * checklist (lines not given stay as they were).
  */
 export const putJobChecks = sessionContract('PUT', '/jobs/:id/checks', 'jobs:work', {
   input: z.object({
-    id: idString(), productTypeId: idString(),
-    checks: z.array(z.object({ position: z.number().int().min(1).max(40), ok: z.boolean() })).max(40)
-      .refine((a) => new Set(a.map((c) => c.position)).size === a.length, 'Each line once'),
+    id: idString(),
+    checks: z.array(z.object({ itemId: idString(), ok: z.boolean() })).max(40)
+      .refine((a) => new Set(a.map((c) => c.itemId)).size === a.length, 'Each line once'),
   }),
   output: z.object({}),
-  errors: ['wrong_status', 'unknown_product_type'],
+  errors: ['wrong_status'],
+});
+
+/**
+ * PUT /jobs/:id/type (jobs:assign; in `diagnosis`): the job's product type changed, with a reason in its history. Only
+ * a type chosen at intake because the model has none (`type_fixed` otherwise); the job keeps its technician, and the
+ * parts picked for the old type are dropped. The old type's ticks stay stored, for a change back.
+ */
+export const putJobType = sessionContract('PUT', '/jobs/:id/type', 'jobs:assign', {
+  input: z.object({ id: idString(), productTypeId: idString(), reason: reason() }),
+  output: z.object({}),
+  errors: ['wrong_status', 'unknown_product_type', 'type_fixed'],
 });
 
 /** GET /jobs/:id/parts (jobs:work, at the person's scope): the active spare parts of the job's type, by name, each
@@ -43,7 +55,7 @@ export const listJobParts = sessionContract('GET', '/jobs/:id/parts', 'jobs:work
     fits: z.boolean() })) }),
 });
 
-/** PUT /jobs/:id/parts (jobs:work, at the person's scope; in `diagnosis`): the parts picked, rewritten whole, each an
+/** PUT /jobs/:id/parts (jobs:work, at the person's scope; in `diagnosis` or `quote`): the parts picked, rewritten whole, each an
  * active part of the job's type (`not_a_part`). */
 export const putJobParts = sessionContract('PUT', '/jobs/:id/parts', 'jobs:work', {
   input: z.object({

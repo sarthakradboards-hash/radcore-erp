@@ -405,6 +405,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   // Diagnosis (RAD-183, ADR-011 §5): read at jobs:read, worked at jobs:work, each at the person's scope (a technician's own).
   'GET /jobs/:id/work': 'jobs:read',
   'PUT /jobs/:id/checks': 'jobs:work',
+  'PUT /jobs/:id/type': 'jobs:assign',
   'GET /jobs/:id/parts': 'jobs:work',
   'PUT /jobs/:id/parts': 'jobs:work',
   'POST /jobs/:id/diagnosis': 'jobs:work',
@@ -980,6 +981,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /jobs/:id/seen': SERVICE_DESK,
   'GET /jobs/:id/work': SERVICE_DESK,
   'PUT /jobs/:id/checks': SERVICE_DESK,
+  'PUT /jobs/:id/type': SERVICE_DESK,
   'GET /jobs/:id/parts': SERVICE_DESK,
   'PUT /jobs/:id/parts': SERVICE_DESK,
   'POST /jobs/:id/diagnosis': SERVICE_DESK,

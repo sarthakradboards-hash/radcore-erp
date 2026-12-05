@@ -3,7 +3,7 @@
 // SQL zone (ADR-002 §3): `sql` only as a CHECK's argument.
 import { sql } from 'drizzle-orm';
 import { boolean, check, index, primaryKey, smallint, uuid } from 'drizzle-orm/pg-core';
-import { boundedText, radcoreTable } from '../columns.ts';
+import { boundedText, id, radcoreTable } from '../columns.ts';
 import { items } from '../stock/tables.ts';
 import { productTypes, serviceModels } from './tables-setup.ts';
 
@@ -26,10 +26,11 @@ export const servicePartFits = radcoreTable('service_part_fits', {
 
 /** A product type's checklist, 1 to 40 lines in order, rewritten whole. */
 export const checklistItems = radcoreTable('checklist_items', {
+  id: id(),
   productTypeId: uuid().notNull().references(() => productTypes.id, { onDelete: 'restrict' }),
   position: smallint().notNull(),
   text: boundedText({ max: 60 }).notNull(),
 }, (t) => [
-  primaryKey({ columns: [t.productTypeId, t.position] }),
+  index('ix_checklist_items_type').on(t.productTypeId, t.position),
   check('ck_checklist_items_position', sql`${t.position} between 1 and 40`),
 ]);

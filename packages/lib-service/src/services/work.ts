@@ -1,23 +1,23 @@
 // Diagnosis (ADR-011 §2, §5, §6; W4 RAD-183): while a job is in `diagnosis` its technician ticks the type's checklist,
 // picks parts from the catalog and submits the diagnosis (→ `quote`), or finds it can't be fixed (→ `ready`, not
 // repaired). Every write locks the job first (§9). Nothing here answers a price.
-import { checklistItems, jobChecks, jobDiagnoses, jobEvents, jobParts, jobs, productTypes, servicePartFits, serviceParts, serviceTx } from '@radcore/db/service';
+import { checklistItems, jobChecks, jobDiagnoses, jobEvents, jobParts, jobs, productTypes, serviceModels, servicePartFits, serviceParts, serviceTx } from '@radcore/db/service';
 import type { In, Out } from '@radcore/lib-common';
 import { AppError, principalsOf, type Ctx } from '@radcore/lib-platform';
 import { itemLabels, itemPictureUrls } from '@radcore/lib-stock';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import type { getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, submitDiagnosis } from '../contract.ts';
+import type { getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis } from '../contract.ts';
 import { jobFor } from './jobs.ts';
 
 const invalid = (path: (string | number)[], message: string) => new AppError('invalid_input', message, [{ path, code: 'invalid', message }]);
 
-/** The job if the person may work on it (else not_found, as if there were none), locked for a write in `diagnosis`. */
-async function workOn(ctx: Ctx, id: string, write = true) {
+/** The job if the person may work on it (else not_found, as if there were none), locked for a write in one of `statuses`. */
+async function workOn(ctx: Ctx, id: string, statuses: readonly string[] | null = ['diagnosis']) {
   const tx = serviceTx(ctx);
-  const [job] = write ? await tx.select().from(jobs).where(eq(jobs.id, id)).for('update') : await tx.select().from(jobs).where(eq(jobs.id, id));
+  const [job] = statuses === null ? await tx.select().from(jobs).where(eq(jobs.id, id)) : await tx.select().from(jobs).where(eq(jobs.id, id)).for('update');
   if (job === undefined || !ctx.can('jobs:work', { owner: job.technicianId ?? '' })) throw new AppError('not_found', 'There is no such job');
-  if (write && job.status !== 'diagnosis') {
-    throw new AppError('wrong_status', `This job is ${job.status.replaceAll('_', ' ')}: it can be changed only while in diagnosis`);
+  if (statuses !== null && !statuses.includes(job.status)) {
+    throw new AppError('wrong_status', `This job is ${job.status.replaceAll('_', ' ')}: it can be changed only while in ${statuses.join(' or ')}`);
   }
   return job;
 }
@@ -43,14 +43,16 @@ export async function jobWork(ctx: Ctx, { id }: In<typeof getJobWork>): Promise<
     .orderBy(asc(productTypes.nameKey));
   const type = job.productTypeId ?? '';
   const lines = await tx.select().from(checklistItems).where(eq(checklistItems.productTypeId, type)).orderBy(asc(checklistItems.position));
-  const ticks = await tx.select().from(jobChecks).where(and(eq(jobChecks.jobId, id), eq(jobChecks.productTypeId, type)));
+  const ticks = lines.length === 0 ? [] : await tx.select().from(jobChecks)
+    .where(and(eq(jobChecks.jobId, id), inArray(jobChecks.checklistItemId, lines.map((l) => l.id))));
+  const [model] = job.itemId === null ? [] : await tx.select({ id: serviceModels.itemId }).from(serviceModels).where(eq(serviceModels.itemId, job.itemId));
   const picked = await tx.select().from(jobParts).where(eq(jobParts.jobId, id));
   const labels = await itemLabels(ctx, picked.map((p) => p.itemId));
   const [diagnosis] = await tx.select().from(jobDiagnoses).where(eq(jobDiagnoses.jobId, id));
   const who = await principalsOf(ctx, diagnosis === undefined ? [] : [diagnosis.createdBy]);
   return {
-    productTypeId: job.productTypeId, types,
-    checklist: lines.map((l) => ({ position: l.position, text: l.text, ok: ticks.find((t) => t.position === l.position)?.ok ?? null })),
+    productTypeId: job.productTypeId, typeFixed: model !== undefined, types,
+    checklist: lines.map((l) => ({ id: l.id, text: l.text, ok: ticks.find((t) => t.checklistItemId === l.id)?.ok ?? null })),
     parts: picked.map((p) => ({ itemId: p.itemId, sku: labels.get(p.itemId)?.sku ?? '', name: labels.get(p.itemId)?.name ?? '', count: p.quantity }))
       .toSorted((a, b) => a.name.localeCompare(b.name)),
     diagnosis: diagnosis === undefined ? null : { note: diagnosis.note, at: diagnosis.createdAt.toISOString(), by: who(diagnosis.createdBy) },
@@ -58,31 +60,41 @@ export async function jobWork(ctx: Ctx, { id }: In<typeof getJobWork>): Promise<
   };
 }
 
-/** PUT /jobs/:id/checks: the lines given are set, the rest left as they were; a new type changes the job's type and drops the parts picked for the old one. */
-export async function setJobChecks(ctx: Ctx, { id, productTypeId, checks }: In<typeof putJobChecks>): Promise<Out<typeof putJobChecks>> {
+/** PUT /jobs/:id/checks: the lines given are set, the rest left as they were. */
+export async function setJobChecks(ctx: Ctx, { id, checks }: In<typeof putJobChecks>): Promise<Out<typeof putJobChecks>> {
   const job = await workOn(ctx, id);
   const tx = serviceTx(ctx);
-  if (productTypeId !== job.productTypeId) {
-    const [type] = await tx.select({ id: productTypes.id }).from(productTypes).where(and(eq(productTypes.id, productTypeId), eq(productTypes.active, true)));
-    if (type === undefined) throw new AppError('unknown_product_type', 'There is no such product type');
-    await tx.update(jobs).set({ productTypeId }).where(eq(jobs.id, id));
-    await tx.delete(jobParts).where(eq(jobParts.jobId, id));
-  }
-  const lines = new Set((await tx.select({ position: checklistItems.position }).from(checklistItems)
-    .where(eq(checklistItems.productTypeId, productTypeId))).map((l) => l.position));
-  const stray = checks.findIndex((c) => !lines.has(c.position));
-  if (stray >= 0) throw invalid(['checks', stray, 'position'], 'That line isn’t on this checklist');
+  const lines = new Set((await tx.select({ id: checklistItems.id }).from(checklistItems)
+    .where(eq(checklistItems.productTypeId, job.productTypeId ?? ''))).map((l) => l.id));
+  const stray = checks.findIndex((c) => !lines.has(c.itemId));
+  if (stray >= 0) throw invalid(['checks', stray, 'itemId'], 'That line isn’t on this checklist');
   if (checks.length > 0) {
-    await tx.delete(jobChecks).where(and(eq(jobChecks.jobId, id), eq(jobChecks.productTypeId, productTypeId),
-      inArray(jobChecks.position, checks.map((c) => c.position))));
-    await tx.insert(jobChecks).values(checks.map((c) => ({ jobId: id, productTypeId, ...c })));
+    await tx.delete(jobChecks).where(and(eq(jobChecks.jobId, id), inArray(jobChecks.checklistItemId, checks.map((c) => c.itemId))));
+    await tx.insert(jobChecks).values(checks.map((c) => ({ jobId: id, checklistItemId: c.itemId, ok: c.ok })));
   }
+  return {};
+}
+
+/** PUT /jobs/:id/type (jobs:assign): a type chosen at intake because the model has none may change; the parts picked for the old one are dropped. */
+export async function setJobType(ctx: Ctx, { id, productTypeId, reason }: In<typeof putJobType>): Promise<Out<typeof putJobType>> {
+  const tx = serviceTx(ctx);
+  const [job] = await tx.select().from(jobs).where(eq(jobs.id, id)).for('update');
+  if (job === undefined || !ctx.can('jobs:assign')) throw new AppError('not_found', 'There is no such job');
+  if (job.status !== 'diagnosis') throw new AppError('wrong_status', `This job is ${job.status.replaceAll('_', ' ')}: its type can be changed only in diagnosis`);
+  const [model] = job.itemId === null ? [] : await tx.select({ id: serviceModels.itemId }).from(serviceModels).where(eq(serviceModels.itemId, job.itemId));
+  if (model !== undefined) throw new AppError('type_fixed', 'The model names this job’s type: change it in setup');
+  const [type] = await tx.select({ id: productTypes.id }).from(productTypes).where(and(eq(productTypes.id, productTypeId), eq(productTypes.active, true)));
+  if (type === undefined) throw new AppError('unknown_product_type', 'There is no such product type');
+  if (productTypeId === job.productTypeId) return {};
+  await tx.update(jobs).set({ productTypeId }).where(eq(jobs.id, id));
+  await tx.delete(jobParts).where(eq(jobParts.jobId, id));
+  await tx.insert(jobEvents).values({ jobId: id, fromStatus: 'diagnosis', toStatus: 'diagnosis', reason });
   return {};
 }
 
 /** GET /jobs/:id/parts: by name, with each part's first picture. */
 export async function jobPartsPicker(ctx: Ctx, { id }: In<typeof listJobParts>): Promise<Out<typeof listJobParts>> {
-  const parts = await partsFor(ctx, await workOn(ctx, id, false));
+  const parts = await partsFor(ctx, await workOn(ctx, id, null));
   const ids = parts.map((p) => p.itemId);
   const labels = await itemLabels(ctx, ids);
   const pictures = await itemPictureUrls(ctx, ids);
@@ -92,9 +104,9 @@ export async function jobPartsPicker(ctx: Ctx, { id }: In<typeof listJobParts>):
   }).toSorted((a, b) => a.name.localeCompare(b.name)) };
 }
 
-/** PUT /jobs/:id/parts: any active part of the job's type, fitting or not ("show all"). */
+/** PUT /jobs/:id/parts (in diagnosis, or quote when more work is found): any active part of the job's type, fitting or not ("show all"). */
 export async function setJobParts(ctx: Ctx, { id, parts }: In<typeof putJobParts>): Promise<Out<typeof putJobParts>> {
-  const job = await workOn(ctx, id);
+  const job = await workOn(ctx, id, ['diagnosis', 'quote']);
   const allowed = new Set((await partsFor(ctx, job)).map((p) => p.itemId));
   const stray = parts.findIndex((p) => !allowed.has(p.itemId));
   if (stray >= 0) {

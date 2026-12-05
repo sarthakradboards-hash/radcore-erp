@@ -89,6 +89,7 @@ test('a diagnosis with parts: checklist ticked, parts that fit, diagnosis submit
   await page.getByRole('button', { name: 'Show all parts of this type' }).click();
   await expect(page.getByText(`E2E other part ${R}`)).toBeVisible();
   await page.getByLabel(`Quantity of E2E fitting part ${R}`).fill('2');
+  await page.getByLabel(`Quantity of E2E fitting part ${R}`).press('Enter');
   await expect(page.getByRole('heading', { name: 'Parts picked' }).locator('xpath=following-sibling::ul[1]')).toContainText('× 2');
 
   await page.getByRole('tab', { name: 'Diagnosis' }).click();

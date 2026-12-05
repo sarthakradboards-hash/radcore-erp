@@ -3,21 +3,18 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, index, primaryKey, smallint, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, id, radcoreTable } from '../columns.ts';
-import { serviceParts } from './tables-catalog.ts';
+import { checklistItems, serviceParts } from './tables-catalog.ts';
 import { jobs } from './tables-jobs.ts';
-import { productTypes } from './tables-setup.ts';
 
-/** A checklist line ticked OK or not OK, by the type's checklist position. Kept per type, so a job whose type changes
- * and changes back shows what was ticked. */
+/** A checklist line ticked OK or not OK, by the line's id (setup rewrites keep a line's id while its text stands). Kept per
+ * line, so a job whose type changes and changes back shows what was ticked. */
 export const jobChecks = radcoreTable('job_checks', {
   jobId: uuid().notNull().references(() => jobs.id, { onDelete: 'cascade' }),
-  productTypeId: uuid().notNull().references(() => productTypes.id, { onDelete: 'restrict' }),
-  position: smallint().notNull(),
+  checklistItemId: uuid().notNull().references(() => checklistItems.id, { onDelete: 'cascade' }),
   ok: boolean().notNull(),
 }, (t) => [
-  index('ix_job_checks_product_type').on(t.productTypeId),
-  primaryKey({ columns: [t.jobId, t.productTypeId, t.position] }),
-  check('ck_job_checks_position', sql`${t.position} between 1 and 40`),
+  index('ix_job_checks_item').on(t.checklistItemId),
+  primaryKey({ columns: [t.jobId, t.checklistItemId] }),
 ]);
 
 /** A spare part the technician picked at diagnosis, from the catalog only. W6 fits it. */

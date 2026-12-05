@@ -8,7 +8,7 @@ import { percentString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { cantFix, diagnose, jobById, jobPartsPicker, jobWork, setJobChecks, setJobParts, takeIn } from '@radcore/lib-service';
+import { cantFix, diagnose, jobById, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
 import { getJobWork, listJobParts } from '@radcore/lib-service/contract';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -71,7 +71,7 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
   };
 
   /** A job in diagnosis of a model of a type with a 3-line checklist, assigned to a technician (as W3 will). */
-  async function job() {
+  async function job(bare = false) {
     const typeId = await type(['Battery', 'Motor', 'Tyre']);
     const itemId = await model(typeId);
     const fitting = await part(typeId, [itemId]);
@@ -79,7 +79,7 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const any = await part(typeId, []);
     const { id } = await run(async (ctx) => takeIn(ctx, {
       partyId: null, customer: { phone: `9${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`, name: 'Ravi Kumar', email: null,
-        pincode: null, city: null }, itemId, modelText: null, productTypeId: null, serialNo: null, colour: null, issue: 'Wobbles', note: null,
+        pincode: null, city: null }, itemId: bare ? null : itemId, modelText: bare ? 'Mystery' : null, productTypeId: bare ? typeId : null, serialNo: null, colour: null, issue: 'Wobbles', note: null,
       itemsLeft: [], warranty: 'non_warranty', warrantyReason: null, photoIds: [], customerSignatureId: await file('job_signature'),
       receiverSignatureId: await file('job_signature') }));
     const tech = person(['jobs:read', 'jobs:work'], ['jobs:read', 'jobs:work']);
@@ -88,12 +88,12 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
   }
 
   it('ticks the checklist, picks parts that fit (all one step away), and submits the diagnosis to quote', async () => {
-    const { id, typeId, tech, fitting, other, any } = await job();
+    const { id, tech, fitting, other, any } = await job();
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, tech);
-    expect((await as((ctx) => jobWork(ctx, { id }))).checklist).toEqual([
-      { position: 1, text: 'Battery', ok: null }, { position: 2, text: 'Motor', ok: null }, { position: 3, text: 'Tyre', ok: null }]);
-    await as((ctx) => setJobChecks(ctx, { id, productTypeId: typeId, checks: [{ position: 1, ok: true }, { position: 2, ok: false }] }));
-    expect(await code(as((ctx) => setJobChecks(ctx, { id, productTypeId: typeId, checks: [{ position: 4, ok: true }] })))).toBe('invalid_input');
+    const lines = (await as((ctx) => jobWork(ctx, { id }))).checklist;
+    expect(lines.map(({ text, ok }) => ({ text, ok }))).toEqual([{ text: 'Battery', ok: null }, { text: 'Motor', ok: null }, { text: 'Tyre', ok: null }]);
+    await as((ctx) => setJobChecks(ctx, { id, checks: [{ itemId: lines[0]?.id ?? '', ok: true }, { itemId: lines[1]?.id ?? '', ok: false }] }));
+    expect(await code(as((ctx) => setJobChecks(ctx, { id, checks: [{ itemId: randomUUID(), ok: true }] })))).toBe('invalid_input');
     const picker = (await as((ctx) => jobPartsPicker(ctx, { id }))).parts;
     expect(Object.fromEntries(picker.map((p) => [p.itemId, p.fits]))).toEqual({ [fitting]: true, [other]: false, [any]: true });
     await as((ctx) => setJobParts(ctx, { id, parts: [{ itemId: fitting, count: 2 }, { itemId: other, count: 1 }] }));
@@ -108,25 +108,45 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const card = await as((ctx) => jobById(ctx, { id }));
     expect(card.status).toBe('quote');
     expect(card.events.at(-1)).toMatchObject({ from: 'diagnosis', to: 'quote', reason: null });
-    // Diagnosed: nothing more changes it here.
+    // Diagnosed: the diagnosis and ticks are done, but more work found can still add parts while it awaits the quote.
     expect(await code(as((ctx) => diagnose(ctx, { id, note: 'Again' })))).toBe('wrong_status');
+    expect(await code(as((ctx) => setJobChecks(ctx, { id, checks: [] })))).toBe('wrong_status');
+    await as((ctx) => setJobParts(ctx, { id, parts: [{ itemId: fitting, count: 3 }] }));
+    await sys('update radcore.jobs set status = $1 from p where id = $2', ['repair', id]);
     expect(await code(as((ctx) => setJobParts(ctx, { id, parts: [] })))).toBe('wrong_status');
   });
 
-  it('swaps the checklist with the product type and keeps what was ticked', async () => {
-    const { id, typeId, tech, fitting } = await job();
+  it('keeps ticks per line across a type change, which only an assigner makes, with a reason, on a type chosen at intake', async () => {
+    const { id, typeId, tech } = await job(true);
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, tech);
+    const assigner = person(['jobs:read', 'jobs:assign']);
     const scooter = await type(['Brakes', 'Lights']);
-    await as((ctx) => setJobChecks(ctx, { id, productTypeId: typeId, checks: [{ position: 3, ok: true }] }));
-    await as((ctx) => setJobParts(ctx, { id, parts: [{ itemId: fitting, count: 1 }] }));
-    await as((ctx) => setJobChecks(ctx, { id, productTypeId: scooter, checks: [{ position: 2, ok: false }] }));
+    const tick = async (n: number, ok: boolean) => {
+      const line = (await as((ctx) => jobWork(ctx, { id }))).checklist[n];
+      await as((ctx) => setJobChecks(ctx, { id, checks: [{ itemId: line?.id ?? '', ok }] }));
+    };
+    await tick(2, true);
+    expect(await code(as((ctx) => setJobType(ctx, { id, productTypeId: scooter, reason: 'Wrong type' })))).toBe('not_found');
+    await run((ctx) => setJobType(ctx, { id, productTypeId: scooter, reason: 'It is a scooter' }), assigner);
     let work = await as((ctx) => jobWork(ctx, { id }));
-    expect(work).toMatchObject({ productTypeId: scooter, parts: [] });
-    expect(work.checklist).toEqual([{ position: 1, text: 'Brakes', ok: null }, { position: 2, text: 'Lights', ok: false }]);
-    await as((ctx) => setJobChecks(ctx, { id, productTypeId: typeId, checks: [{ position: 3, ok: true }] }));
+    expect(work).toMatchObject({ productTypeId: scooter, parts: [], typeFixed: false });
+    expect(work.checklist.map((l) => [l.text, l.ok])).toEqual([['Brakes', null], ['Lights', null]]);
+    expect((await as((ctx) => jobById(ctx, { id }))).events.at(-1)).toMatchObject({ from: 'diagnosis', to: 'diagnosis', reason: 'It is a scooter' });
+    await run((ctx) => setJobType(ctx, { id, productTypeId: typeId, reason: 'Back again' }), assigner);
     work = await as((ctx) => jobWork(ctx, { id }));
     expect(work.checklist.map((l) => l.ok)).toEqual([null, null, true]);
-    expect(await code(as((ctx) => setJobChecks(ctx, { id, productTypeId: randomUUID(), checks: [] })))).toBe('unknown_product_type');
+    expect(await code(run((ctx) => setJobType(ctx, { id, productTypeId: randomUUID(), reason: 'No such' }), assigner))).toBe('unknown_product_type');
+    // A type that comes from the model stays fixed.
+    const fixed = await job();
+    expect(await code(run((ctx) => setJobType(ctx, { id: fixed.id, productTypeId: scooter, reason: 'Try' }), assigner))).toBe('type_fixed');
+  });
+
+  it('refuses a job that is ready with no outcome, or an outcome before ready', async () => {
+    const { id } = await job();
+    const set = (status: string, outcome: string | null) => sys('update radcore.jobs set status = $1, outcome = $2 from p where id = $3', [status, outcome, id]).then(() => 'ok', () => 'refused');
+    expect(await set('ready', null)).toBe('refused');
+    expect(await set('quote', 'repaired')).toBe('refused');
+    expect(await set('ready', 'repaired')).toBe('ok');
   });
 
   it('sends a job that can’t be fixed to ready, not repaired, with its reason', async () => {

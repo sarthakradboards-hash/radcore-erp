@@ -54,7 +54,9 @@ export const jobs = radcoreTable('jobs', {
   // Only a counter form may lack a product type (the architect on RAD-180).
   check('ck_jobs_product_type', sql`${t.status} = 'at_counter' or ${t.productTypeId} is not null`),
   check('ck_jobs_warranty', sql`${t.warranty} in ('warranty', 'out_of_warranty', 'non_warranty')`),
-  check('ck_jobs_outcome', sql`${t.outcome} in ('repaired', 'not_repaired')`),
+  // Outcome is set at ready and stays through handed back and returned (ADR-011 §2).
+  check('ck_jobs_outcome', sql`(${t.outcome} in ('repaired', 'not_repaired') and ${t.status} in ('ready', 'handed_back', 'returned'))
+    or (${t.outcome} is null and ${t.status} not in ('ready', 'handed_back', 'returned'))`),
   check('ck_jobs_items_left', sql`${t.itemsLeft} <@ array['bag', 'box', 'remote', 'charger', 'other']::text[]`),
 ]);
 
