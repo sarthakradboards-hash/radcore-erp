@@ -39,3 +39,17 @@ export async function storeTestSecret(name: string, value: string): Promise<void
 /** A hub-signed webhook post (Meta and WhatsApp sign the body with the app secret). */
 export const postSigned = (path: string, body: string, secret: string) => fetch(`${API}${path}`, { method: 'POST', body,
   headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(body).digest('hex')}` } });
+
+/** The own Shopify store's push settings, the same for every journey (specs run in parallel on one database): its domain and
+ * location are fixed values, and `place` is added to the places counted as online stock in one statement, never replacing
+ * the others'. A settings write is audited by the table's trigger, which asks for a principal; asSuperuser sets one. */
+export const SHOPIFY_LOCATION = '5566778899';
+export const addShopifyPlace = (place: string): Promise<void> => asSuperuser(async (db) => {
+  const put = (key: string, value: string) => db.query(
+    'insert into radcore.settings (key, value) values ($1, to_jsonb($2::text)) on conflict (key) do update set value = excluded.value', [key, value]);
+  await put('sales.shopify_shop_domain', 'e2e-shop.myshopify.com');
+  await put('stock.shopify_location_id', SHOPIFY_LOCATION);
+  await db.query(`insert into radcore.settings (key, value) values ('stock.shopify_places', to_jsonb($1::text))
+    on conflict (key) do update set value = to_jsonb(case when settings.value #>> '{}' = '' then $1::text else (settings.value #>> '{}') || ',' || $1::text end)
+    where position($1::text in settings.value #>> '{}') = 0`, [place]);
+});

@@ -41,8 +41,10 @@ const connection = (db: Database) => ({
   idle_in_transaction_session_timeout: db.idleTxTimeoutMs,
 });
 
-export function createPool(db: Database, log: Logger): pg.Pool {
-  const pool = new pg.Pool({ ...connection(db), max: db.poolMax });
+/** `idleMs` is for a serverless function on the session pooler (RAD-175): an idle connection is given back after that long, so a
+ * warm instance doesn't hold a pooler slot it isn't using. Left out, the driver's own default applies (a process that lives on). */
+export function createPool(db: Database, log: Logger, { idleMs }: { idleMs?: number } = {}): pg.Pool {
+  const pool = new pg.Pool({ ...connection(db), max: db.poolMax, ...(idleMs === undefined ? {} : { idleTimeoutMillis: idleMs, allowExitOnIdle: true }) });
   // RC-078: an idle connection dropped by a database restart is reported here. Without a listener, Node would end
   // the process; with one, the pool discards that connection and opens a new one on next use.
   pool.on('error', (err) => log.error('database connection lost; the pool will reconnect', err));
@@ -135,7 +137,7 @@ const seconds = (ms: number) => Math.max(1, Math.ceil(ms / 1000));
 export function createLimiterStore(db: Database, log: Logger, keySecret: string): LimiterStore {
   const secret = Buffer.from(keySecret, 'base64');
   const keyOf = (key: string) => createHmac('sha256', secret).update(key).digest('hex');
-  const pool = new pg.Pool({ ...connection(db), max: 2 });
+  const pool = new pg.Pool({ ...connection(db), max: Math.min(2, db.poolMax) });
   pool.on('error', (err) => log.error('rate-limit store connection lost; the pool will reconnect', err));
   return {
     limiter({ prefix, points, windowSeconds, blockSeconds, failOpen = false }: LimitSpec): Limiter {
