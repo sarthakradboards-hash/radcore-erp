@@ -1,0 +1,118 @@
+// RAD-189 (M6-W10; ADR-011 §11) on a real PostgreSQL, as the runtime login: the job register lists received jobs, newest
+// first, filtered by search, open or closed, warranty, the dates they came in and their days open; sorted and paged by
+// a cursor; and a technician sees only their own jobs. Each test makes its own model and customer.
+import { randomBytes, randomUUID } from 'node:crypto';
+import { addDays, percentString } from '@radcore/lib-common';
+import { putGstRate } from '@radcore/lib-gst';
+import { type Ctx, type Principal, today } from '@radcore/lib-platform';
+import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { jobRegister, takeIn } from '@radcore/lib-service';
+import { listJobRegister } from '@radcore/lib-service/contract';
+import { addCategory, addItem } from '@radcore/lib-stock';
+import pg from 'pg';
+import { afterAll, describe, expect, it } from 'vitest';
+
+const url = process.env['TEST_DATABASE_URL'];
+const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
+const WRITE = { readOnly: false, isolation: 'read committed' } as const;
+const person = (keys: string[], ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: keys, ownScope });
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
+const mobile = () => `9${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`;
+
+it('refuses a sort it does not list, and the register answers no price or contact', () => {
+  expect(listJobRegister.input.safeParse({ filter: {}, limit: 10, sort: { column: 'phone', desc: false } }).success).toBe(false);
+  expect(Object.keys(listJobRegister.output.shape.items.element.shape).join(' ')).not.toMatch(/price|rate|amount|paid|balance|phone|email/i);
+});
+
+describe.skipIf(!url || !superUrl)('the job register', { timeout: 60_000 }, () => {
+  const pool = new pg.Pool({ connectionString: url, max: 3 });
+  const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  const db = createDatabase(pool);
+  afterAll(async () => {
+    await pool.end();
+    await su.end();
+  });
+  const desk = person(['jobs:read', 'jobs:intake', 'jobs:warranty']);
+  const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = desk) => runInTransaction(db, WRITE, as, randomUUID(), fn);
+  const one = async <T extends pg.QueryResultRow>(text: string, values: unknown[] = []) => (await su.query<T>(text, values)).rows[0];
+  const system = (sql: string) => `with p as (select set_config('app.principal', 'system:test', true)) ${sql}`;
+  const file = async (kind: 'job_photo' | 'job_signature') => (await one<{ id: string }>(system(`insert into radcore.files (kind, store_key, filename,
+    content_type, size, status) select $1, $2, 'f.png', 'image/png', 2048, 'ready' from p returning id`), [kind, `${kind}/${randomUUID()}`]))?.id ?? '';
+
+  /** Three jobs of one model for one customer: the first non-warranty, the second under warranty, the third closed. */
+  async function jobsOfOne() {
+    const modelName = `Unicycle ${tag()}`;
+    const itemId = await run(async (ctx) => {
+      const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
+      const hsn = `8711${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
+      await putGstRate(ctx, { hsn, effectiveFrom: '2026-04-01', rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
+      return (await addItem(ctx, { sku: `W-${randomBytes(8).toString('hex').toUpperCase()}`, name: modelName, categoryId, hsn, unit: 'NOS',
+        barcode: null, serialised: true, hasChassis: false })).id;
+    }, person(['items:write', 'gst:write']));
+    const type = await one<{ id: string }>(system('insert into radcore.product_types (name) select $1 from p returning id'), [`Unicycle ${tag()}`]);
+    await su.query(system('insert into radcore.service_models (item_id, product_type_id, warranty_months) select $1, $2, 12 from p'), [itemId, type?.id]);
+    const phone = mobile();
+    const make = async (serial: string, warranty: 'warranty' | 'non_warranty', partyId: string | null) => run(async (ctx) => takeIn(ctx, {
+      partyId, customer: partyId === null ? { phone, name: 'Asha Rao', email: null, pincode: '411001', city: 'Pune' } : null,
+      itemId, modelText: null, productTypeId: null, serialNo: serial, colour: null, issue: `Won’t start ${serial}`, note: null, itemsLeft: [],
+      warranty, warrantyReason: warranty === 'warranty' ? 'Goodwill' : null,
+      photoIds: [], customerSignatureId: await file('job_signature'), receiverSignatureId: await file('job_signature') }));
+    const a = await make(`SN-${tag()}`, 'non_warranty', null);
+    const party = (await one<{ party_id: string }>('select party_id from radcore.jobs where id = $1', [a.id]))?.party_id ?? '';
+    const b = await make(`SN-${tag()}`, 'warranty', party);
+    const c = await make(`SN-${tag()}`, 'non_warranty', party);
+    // The third was handed back: its history ends in handed_back and so does the job.
+    await su.query(system(`insert into radcore.job_events (job_id, from_status, to_status) select $1, 'diagnosis', 'handed_back' from p`), [c.id]);
+    await su.query(system(`update radcore.jobs set status = 'handed_back', outcome = 'repaired' where id = $1 and (select 1 from p) = 1`), [c.id]);
+    return { a, b, c, modelName };
+  }
+  const list = (filter: object, extra: object = {}, as: Principal = desk) => run((ctx) => jobRegister(ctx,
+    listJobRegister.input.parse({ filter, limit: 50, ...extra })), as);
+
+  it('lists received jobs newest first, and narrows by search, open or closed, warranty and the dates they came in', async () => {
+    const { a, b, c, modelName } = await jobsOfOne();
+    const mine = (r: Awaited<ReturnType<typeof list>>) => r.items.filter((j) => [a.id, b.id, c.id].includes(j.id));
+    // The catalog model's name finds all three, though no job has the model typed.
+    expect(mine(await list({ search: modelName })).map((j) => j.id).toSorted()).toEqual([a.id, b.id, c.id].toSorted());
+    const everything = mine(await list({ search: a.number }));
+    expect(everything.map((j) => j.number)).toEqual([a.number]);
+    const all = await list({}, {}, desk);
+    expect(mine(all).map((j) => j.number)).toEqual([c.number, b.number, a.number]);
+    expect(mine(all).find((j) => j.id === c.id)).toMatchObject({ status: 'handed_back', band: null, daysOpen: 0 });
+    expect(mine(all).find((j) => j.id === a.id)).toMatchObject({ status: 'diagnosis', band: 'green', closedAt: null, customer: 'Asha Rao' });
+    expect(mine(await list({ state: 'open' })).map((j) => j.id).toSorted()).toEqual([a.id, b.id].toSorted());
+    expect(mine(await list({ state: 'closed' })).map((j) => j.id)).toEqual([c.id]);
+    expect(mine(await list({ warranty: 'warranty' })).map((j) => j.id)).toEqual([b.id]);
+    const day = today();
+    expect(mine(await list({ from: day, to: day }))).toHaveLength(3);
+    expect(mine(await list({ from: addDays(day, 1) }))).toHaveLength(0);
+    // Days open: a fresh job is green; no job of today is amber or red.
+    expect(mine(await list({ band: 'green' })).map((j) => j.id).toSorted()).toEqual([a.id, b.id].toSorted());
+    expect(mine(await list({ band: 'amber' }))).toHaveLength(0);
+    expect(mine(await list({ band: 'red' }))).toHaveLength(0);
+  });
+
+  it('sorts by status either way and pages with a cursor that does not repeat or skip a row', async () => {
+    const { a, b, c } = await jobsOfOne();
+    const ids = [a.id, b.id, c.id];
+    const seen: string[] = [];
+    let after: string | undefined;
+    do {
+      const page = await list({ search: 'Won’t start' }, { limit: 1, sort: { column: 'status', desc: true }, ...(after === undefined ? {} : { after }) });
+      seen.push(...page.items.map((j) => j.id));
+      after = page.next ?? undefined;
+    } while (after !== undefined && seen.length < 100);
+    expect(seen.filter((id) => ids.includes(id)).toSorted()).toEqual(ids.toSorted());
+    expect(new Set(seen).size).toBe(seen.length);
+    const asc = await list({ search: 'Won’t start' }, { sort: { column: 'status', desc: false } });
+    expect(asc.items.map((j) => j.status)).toEqual(asc.items.map((j) => j.status).toSorted());
+  });
+
+  it('shows a technician only the jobs assigned to them', async () => {
+    const { a } = await jobsOfOne();
+    const tech = person(['jobs:read'], ['jobs:read']);
+    expect((await list({ search: a.number }, {}, tech)).items).toEqual([]);
+    await su.query(system('update radcore.jobs set technician_id = $2 where id = $1 and (select 1 from p) = 1'), [a.id, `user:${tech.kind === 'user' ? tech.userId : ''}`]);
+    expect((await list({ search: a.number }, {}, tech)).items.map((j) => j.id)).toEqual([a.id]);
+  });
+});

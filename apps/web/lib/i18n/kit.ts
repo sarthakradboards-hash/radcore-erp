@@ -16,6 +16,7 @@ export const kit = {
   'kit.table.retry': 'Try again',
   'kit.table.shown': '{count} shown',
   'kit.table.more': 'Show more',
+  'kit.table.errorHint': 'Check the connection, then try again.',
   'kit.picker.searching': 'Searching…',
   'kit.picker.none': 'Nothing matches “{query}”',
   'kit.picker.error': 'The search could not be run. Try again.',
