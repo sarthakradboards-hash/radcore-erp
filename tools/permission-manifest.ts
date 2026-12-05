@@ -683,7 +683,7 @@ const CRM = ['lib-crm', 'lib-platform'];
 // lib-crm's outside doors parse with lib-integrations (RAD-107).
 // A Shopify order becomes a confirmed sales order: lib-sales' own checks, with the parties, GST rates and items it reads.
 const SHOPIFY_ORDERS = ['lib-accounts', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
-const SETTLEMENTS = ['lib-accounts', 'lib-integrations', 'lib-platform', 'lib-sales'];
+const SETTLEMENTS = ['lib-accounts', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
 const CRM_DOORS = ['lib-crm', 'lib-integrations', 'lib-platform'];
 // lib-sales' index reaches lib-crm for its bookings' leads (RAD-117), and through it lib-integrations.
 const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-ops', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
