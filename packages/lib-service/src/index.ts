@@ -14,6 +14,7 @@ export {
 } from './services/estimates.ts';
 export { declineByLink, jobByLink, shareJobLink } from './services/track.ts';
 export { TRACK_LINK_DAYS } from './settings.ts';
+export { backToRepair, cancel, repairDone, reopen, returnUnrepaired } from './services/handback.ts';
 export { cantFix, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType } from './services/work.ts';
 export {
   addProductType, changeProductType, serviceSetup, servicePartsOf, setChecklist, setServiceModel, setServicePart,
