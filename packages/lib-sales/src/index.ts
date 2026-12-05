@@ -14,11 +14,12 @@ export {
 } from './services/orders.ts';
 export { orderOverride } from './services/order-checks.ts';
 export {
-  listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, SHOPIFY_SHOP_DOMAIN, shopifyCancelJob, shopifyOrderJob, shopifyPaymentJob,
+  closeOnlineOrderRefundNow, listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, SHOPIFY_SHOP_DOMAIN, shopifyCancelJob, shopifyOrderJob, shopifyPaymentJob,
   shopifyUpdateJob, takeShopifyCancel, takeShopifyOrder, takeShopifyTransaction,
 } from './services/shopify-orders.ts';
 export { takeShopifyUpdate } from './services/shopify-edits.ts';
 export { shopifyPayoutJob, takeShopifyPayout } from './services/shopify-payouts.ts';
+export { shopifyRefundJob, takeShopifyRefund } from './services/shopify-refunds.ts';
 export { deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts } from './services/document-counts.ts';
 export {
   addDelivery, askDeliveryOverride, changeDelivery, DELIVERY_SERIES, dropDelivery, getDeliveryById, listDeliveriesPage, listToInvoicePage,

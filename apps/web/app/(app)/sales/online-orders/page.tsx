@@ -3,8 +3,8 @@
 // variant, a total or tax off from lib-gst, a failed check). A person releases one as it is, or sets it aside with a
 // reason (RC-140). Under online_orders:review; the other statuses are read-only history.
 import { formatMoment, formatMoney } from '@radcore/lib-common';
-import { listOnlineOrders, ONLINE_ORDER_STATUSES, rejectOnlineOrder, releaseOnlineOrder } from '@radcore/lib-sales/contract';
-import { useState } from 'react';
+import { closeOnlineOrderRefund, listOnlineOrders, ONLINE_ORDER_STATUSES, rejectOnlineOrder, releaseOnlineOrder } from '@radcore/lib-sales/contract';
+import { useRef, useState } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
@@ -26,17 +26,23 @@ export default function OnlineOrdersPage() {
   const [status, setStatus] = useState<Status>('held');
   const [rejecting, setRejecting] = useState<Row | null>(null);
   const [releasing, setReleasing] = useState<Row | null>(null);
+  const [closing, setClosing] = useState<Row | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  const statusLine = useRef<HTMLDivElement>(null);
   const q = useApiQuery(listOnlineOrders, { status }, { enabled: may });
   const refresh = { invalidates: [listOnlineOrders] };
   const release = useApiMutation(releaseOnlineOrder, refresh);
   const reject = useApiMutation(rejectOnlineOrder, refresh);
+  const close = useApiMutation(closeOnlineOrderRefund, refresh);
   const columns: Column<Row>[] = [
     { id: 'received', header: t('sales.online.col.received'), cell: (r) => formatMoment(r.receivedAt) },
     { id: 'order', header: t('sales.online.col.order'), cell: (r) => r.label ?? '' },
     { id: 'customer', header: t('sales.online.col.customer'), cell: (r) => r.customerName ?? '' },
     { id: 'total', header: t('sales.online.col.total'), numeric: true, cell: (r) => (r.shopTotal === null ? '' : formatMoney(r.shopTotal)) },
     { id: 'why', header: t('sales.online.col.why'), cell: (r) => (r.decisionReason ?? r.reasons.map((x) => x.message).join('; ')) },
-    { id: 'actions', header: t('sales.online.col.actions'), cell: (r) => (r.status !== 'held' ? null : (
+    { id: 'actions', header: t('sales.online.col.actions'), cell: (r) => (r.refundId !== null ? (
+      <button type="button" className="kit-button" aria-label={t('sales.online.closeFor', { name: r.label ?? '' })} onClick={() => setClosing(r)}>{t('sales.online.close')}</button>
+    ) : r.status !== 'held' ? null : (
       <>
         <button type="button" className="kit-button" onClick={() => setReleasing(r)}>{t('sales.online.release')}</button>
         <button type="button" className="kit-button" onClick={() => setRejecting(r)}>{t('sales.online.reject')}</button>
@@ -56,6 +62,7 @@ export default function OnlineOrdersPage() {
           </select>
         </label>
       </div>
+      <div role="status" ref={statusLine} tabIndex={-1}>{said}</div>
       <DataTable caption={t('sales.online.title')} columns={columns} rowKey={(r) => r.id} empty={t('sales.online.empty')} list={{
         items: q.data?.items ?? [], hasNextPage: false, fetchNextPage: () => undefined, isFetchingNextPage: false,
         isPending: q.isPending, error: q.error, refetch: () => void q.refetch(),
@@ -65,6 +72,15 @@ export default function OnlineOrdersPage() {
           title={t('sales.online.releaseTitle', { name: releasing.label ?? '' })} body={t('sales.online.releaseBody')}
           action={t('sales.online.release')} done={t('sales.online.released')}
           onConfirm={async () => { await release.submit({ id: releasing.id }); }} />
+      )}
+      {closing === null ? null : (
+        <FormDialog onOpenChange={(open) => { if (!open) setClosing(null); }} title={t('sales.online.closeTitle', { name: closing.label ?? '' })}
+          schema={closeOnlineOrderRefund.input.omit({ id: true })} defaultValues={{ reason: '' }} messages={ONLINE_MESSAGES}
+          cancel={t('sales.cancel')} action={t('sales.online.close')}
+          onSubmit={async (v) => { await close.submit({ id: closing.refundId ?? '', ...v }); setClosing(null); setSaid(t('sales.online.closed')); statusLine.current?.focus(); }}>
+          <p>{t('sales.online.closeBody')}</p>
+          <TextAreaField name="reason" label={t('sales.online.reason')} />
+        </FormDialog>
       )}
       {rejecting === null ? null : (
         <FormDialog onOpenChange={(open) => { if (!open) setRejecting(null); }} title={t('sales.online.rejectTitle', { name: rejecting.label ?? '' })}

@@ -17,6 +17,8 @@ export const shopifyOrdersUpdatedHook = hook('/hooks/shopify/orders-updated');
 export const shopifyTransactionsCreateHook = hook('/hooks/shopify/order-transactions-create');
 /** Shopify's payout to the bank, once paid, proved the same way. */
 export const shopifyPayoutsPaidHook = hook('/hooks/shopify/payouts-paid');
+/** Shopify's refunds/create (money sent back), proved the same way. */
+export const shopifyRefundsCreateHook = hook('/hooks/shopify/refunds-create');
 
 export const ONLINE_ORDER_STATUSES = ['held', 'taken', 'rejected', 'cancelled'] as const;
 
@@ -25,13 +27,19 @@ export const listOnlineOrders = sessionContract('GET', '/sales/online-orders', '
   input: z.object({ status: z.enum(ONLINE_ORDER_STATUSES).optional() }),
   output: z.object({ items: z.array(z.object({ id: idString(), label: z.string().nullable(), customerName: z.string().nullable(),
     shopTotal: moneyString().nullable(), status: z.enum(ONLINE_ORDER_STATUSES), orderId: idString().nullable(),
-    reasons: z.array(z.object({ code: z.string(), message: z.string() })), decisionReason: z.string().nullable(), receivedAt: z.string() })) }),
+    reasons: z.array(z.object({ code: z.string(), message: z.string() })), decisionReason: z.string().nullable(), receivedAt: z.string(),
+    /** Set on an entry that is a held refund, which is closed, not released or set aside. */ refundId: idString().nullable() })) }),
 });
 
 /** POST /sales/online-orders/:id/release (online_orders:review): takes the held order as it is, through the order's own
  * checks, as a confirmed order. `cannot_release` says what still stops it (an unmapped variant, a check). */
 export const releaseOnlineOrder = sessionContract('POST', '/sales/online-orders/:id/release', 'online_orders:review', {
   input: z.object({ id: idString() }), output: z.object({ orderId: idString() }), errors: ['wrong_status', 'cannot_release', 'year_not_open', 'period_locked', 'account_inactive', 'month_filed'],
+});
+
+/** POST /sales/online-orders/refunds/:id/close (online_orders:review): a held refund dealt with by hand, closed with the reason. */
+export const closeOnlineOrderRefund = sessionContract('POST', '/sales/online-orders/refunds/:id/close', 'online_orders:review', {
+  input: z.object({ id: idString(), reason: reason() }), output: z.object({}), errors: ['wrong_status'],
 });
 
 /** POST /sales/online-orders/:id/reject (online_orders:review): sets the held order aside, with the reason. */

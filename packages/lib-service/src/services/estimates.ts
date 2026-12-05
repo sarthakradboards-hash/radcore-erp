@@ -6,18 +6,16 @@ import { estimateLines, estimates, jobParts, jobs, serviceParts, serviceTx } fro
 import { lineAmount, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
 import { AppError, type Ctx, today } from '@radcore/lib-platform';
 import { salePrice } from '@radcore/lib-sales';
-import { itemLabels } from '@radcore/lib-stock';
+import { itemLabels, serviceItems } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { answerEstimate, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate } from '../contract.ts';
 import { jobFor } from './jobs.ts';
 import { moveJob } from './work.ts';
 
-const invalid = (path: (string | number)[], message: string) => new AppError('invalid_input', message, [{ path, code: 'invalid', message }]);
-
 /** The job, locked, if it is in `from` and the person may price estimates (else not_found / wrong_status). */
-async function lockJob(ctx: Ctx, id: string, from: string) {
+export async function lockJob(ctx: Ctx, id: string, from: string, staff = true) {
   const [job] = await serviceTx(ctx).select().from(jobs).where(eq(jobs.id, id)).for('update');
-  if (job === undefined || !ctx.can('estimates:write')) throw new AppError('not_found', 'There is no such job');
+  if (job === undefined || (staff && !ctx.can('estimates:write'))) throw new AppError('not_found', 'There is no such job');
   if (job.status !== from) throw new AppError('wrong_status', `This job is ${job.status.replaceAll('_', ' ')}: this applies only in ${from}`);
   return job;
 }
@@ -41,19 +39,19 @@ export async function jobEstimate(ctx: Ctx, { id }: In<typeof getEstimate>): Pro
   // With no estimate yet: the parts picked at diagnosis at the customer's list rate (a warranty job's at 0), to start from.
   const picked = estimate === undefined ? await tx.select().from(jobParts).where(eq(jobParts.jobId, id)) : [];
   const starter = await Promise.all(picked.map(async (p) => ({
-    kind: 'part' as const, itemId: p.itemId, description: null, quantity: p.quantity, warranty: job.warranty === 'warranty',
+    kind: 'part' as const, itemId: p.itemId, quantity: p.quantity, warranty: job.warranty === 'warranty',
     rate: job.warranty === 'warranty' ? '0' : (await salePrice(ctx, { itemId: p.itemId, partyId: job.partyId ?? undefined, on: today() })).rate ?? '0',
   })));
   const source = estimate === undefined ? starter : lines;
-  const labels = await itemLabels(ctx, source.flatMap((l) => (l.itemId === null ? [] : [l.itemId])));
+  const labels = await itemLabels(ctx, source.map((l) => l.itemId));
   const out: Line[] = source.map((l) => ({
-    kind: l.kind as Line['kind'], itemId: l.itemId, description: l.description, count: l.quantity, rate: l.rate as Line['rate'], warranty: l.warranty,
-    sku: labels.get(l.itemId ?? '')?.sku ?? '', name: labels.get(l.itemId ?? '')?.name ?? l.description ?? '', amount: lineAmount(String(l.quantity), l.rate),
+    kind: l.kind as Line['kind'], itemId: l.itemId, count: l.quantity, rate: l.rate as Line['rate'], warranty: l.warranty,
+    sku: labels.get(l.itemId)?.sku ?? '', name: labels.get(l.itemId)?.name ?? '', amount: lineAmount(String(l.quantity), l.rate),
   }));
   return {
     warranty: job.warranty === 'warranty',
     version: estimate?.version ?? null, status: estimate === undefined ? null : (estimate.status === 'superseded' ? 'sent' : estimate.status) as Out<typeof getEstimate>['status'],
-    lines: out, total: total(out),
+    lines: out, total: total(out), charges: (await serviceItems(ctx)).map((c) => ({ itemId: c.itemId, name: c.name })),
     answer: estimate?.answeredAt == null || estimate.answeredHow === null ? null
       : { at: estimate.answeredAt.toISOString(), how: estimate.answeredHow as 'phone' | 'in_person' | 'link', reason: estimate.declineReason },
   };
@@ -64,11 +62,12 @@ export async function setEstimate(ctx: Ctx, { id, lines }: In<typeof putEstimate
   const job = await lockJob(ctx, id, 'quote');
   const warranty = job.warranty === 'warranty';
   const tx = serviceTx(ctx);
-  const parts = lines.flatMap((l) => (l.itemId === null ? [] : [l.itemId]));
-  const known = new Set((parts.length === 0 ? [] : await tx.select({ itemId: serviceParts.itemId }).from(serviceParts).where(and(inArray(serviceParts.itemId, parts), eq(serviceParts.active, true)))).map((p) => p.itemId));
+  const partIds = lines.filter((l) => l.kind === 'part').map((l) => l.itemId);
+  const known = new Set((partIds.length === 0 ? [] : await tx.select({ itemId: serviceParts.itemId }).from(serviceParts).where(and(inArray(serviceParts.itemId, partIds), eq(serviceParts.active, true)))).map((p) => p.itemId));
+  const charges = new Set((await serviceItems(ctx)).map((c) => c.itemId));
   for (const [n, l] of lines.entries()) {
-    if (l.kind === 'part' ? l.itemId === null : l.description === null) throw invalid(['lines', n], l.kind === 'part' ? 'Pick a part' : 'Describe the service');
-    if (l.kind === 'part' && l.itemId !== null && !known.has(l.itemId)) throw new AppError('not_a_part', 'Pick parts from the catalog', [{ path: ['lines', n, 'itemId'], code: 'not_a_part', message: 'Pick a part from the catalog' }]);
+    if (l.kind === 'part' && !known.has(l.itemId)) throw new AppError('not_a_part', 'Pick parts from the catalog', [{ path: ['lines', n, 'itemId'], code: 'not_a_part', message: 'Pick a part from the catalog' }]);
+    if (l.kind === 'service' && !charges.has(l.itemId)) throw new AppError('not_a_charge', 'Pick a service from the list', [{ path: ['lines', n, 'itemId'], code: 'not_a_charge', message: 'Pick a service from the list' }]);
   }
   const { estimate } = await latest(ctx, id);
   let draft = estimate?.status === 'draft' ? estimate : undefined;
@@ -78,8 +77,7 @@ export async function setEstimate(ctx: Ctx, { id, lines }: In<typeof putEstimate
   if (draft === undefined) throw new Error('the estimate was not stored');
   await tx.delete(estimateLines).where(eq(estimateLines.estimateId, draft.id));
   if (lines.length > 0) {
-    await tx.insert(estimateLines).values(lines.map((l, n) => ({ estimateId: draft.id, lineNo: n + 1, kind: l.kind, itemId: l.kind === 'part' ? l.itemId : null,
-      description: l.kind === 'service' ? l.description : null, quantity: l.count, rate: warranty ? '0' : l.rate, warranty })));
+    await tx.insert(estimateLines).values(lines.map((l, n) => ({ estimateId: draft.id, lineNo: n + 1, kind: l.kind, itemId: l.itemId, quantity: l.count, rate: warranty ? '0' : l.rate, warranty })));
   }
   return {};
 }
@@ -89,7 +87,7 @@ export async function sendEstimateNow(ctx: Ctx, { id }: In<typeof sendEstimate>)
   await lockJob(ctx, id, 'quote');
   const { estimate, lines } = await latest(ctx, id);
   if (estimate?.status !== 'draft' || lines.length === 0) throw new AppError('empty_estimate', 'Price at least one line before sending');
-  const shown = lines.map((l) => [l.kind, l.itemId, l.description, l.quantity, l.rate, l.warranty]);
+  const shown = lines.map((l) => [l.kind, l.itemId, l.quantity, l.rate, l.warranty]);
   await serviceTx(ctx).update(estimates).set({ status: 'sent', hash: createHash('sha256').update(JSON.stringify(shown)).digest('hex'), sentAt: new Date() })
     .where(and(eq(estimates.id, estimate.id), eq(estimates.status, 'draft')));
   await moveJob(ctx, id, 'quote', { status: 'approval' }, null);
@@ -105,7 +103,7 @@ export async function reviseEstimateNow(ctx: Ctx, { id }: In<typeof reviseEstima
   await tx.update(estimates).set({ status: 'superseded' }).where(eq(estimates.id, estimate.id));
   const [draft] = await tx.insert(estimates).values({ jobId: id, version: estimate.version + 1, status: 'draft' }).returning();
   if (draft === undefined) throw new Error('the estimate was not stored');
-  await tx.insert(estimateLines).values(lines.map((l) => ({ estimateId: draft.id, lineNo: l.lineNo, kind: l.kind, itemId: l.itemId, description: l.description,
+  await tx.insert(estimateLines).values(lines.map((l) => ({ estimateId: draft.id, lineNo: l.lineNo, kind: l.kind, itemId: l.itemId,
     quantity: l.quantity, rate: l.rate, warranty: l.warranty })));
   await moveJob(ctx, id, 'approval', { status: 'quote' }, null);
   return {};
@@ -114,6 +112,13 @@ export async function reviseEstimateNow(ctx: Ctx, { id }: In<typeof reviseEstima
 /** POST /jobs/:id/estimate/answer. */
 export async function answerEstimateNow(ctx: Ctx, { id, version, how, answer }: In<typeof answerEstimate>): Promise<Out<typeof answerEstimate>> {
   await lockJob(ctx, id, 'approval');
+  await recordAnswer(ctx, id, version, how, answer);
+  return {};
+}
+
+/** The sent version's answer, the job (locked, in `approval`) moved on: approved → `repair`, declined → `ready`, not repaired. Also the customer's own, by link. */
+export async function recordAnswer(ctx: Ctx, id: string, version: number, how: 'phone' | 'in_person' | 'link',
+  answer: In<typeof answerEstimate>['answer']): Promise<void> {
   const { estimate } = await latest(ctx, id);
   if (estimate?.status !== 'sent') throw new AppError('wrong_status', 'There is no sent estimate to answer');
   if (estimate.version !== version) throw new AppError('version_changed', 'The estimate was revised: answer the new version');
@@ -122,7 +127,6 @@ export async function answerEstimateNow(ctx: Ctx, { id, version, how, answer }: 
     .where(eq(estimates.id, estimate.id));
   await (answer.result === 'approved' ? moveJob(ctx, id, 'approval', { status: 'repair' }, null)
     : moveJob(ctx, id, 'approval', { status: 'ready', outcome: 'not_repaired' }, answer.reason));
-  return {};
 }
 
 /** POST /jobs/:id/not-worth-repairing. */
