@@ -1,8 +1,9 @@
 // The crm module's library (ADR-001 §5): its services, which apps/api's routes/crm.ts mounts.
 export {
-  createEnquiryForm, formEnquiry, formEnquiryJob, googleLead, googleLeadJob, metaLead, metaLeadJob, metaLeadWaiting, takeFormEnquiry, turnstileBefore, whatsappMessage, type Turnstile,
+  createEnquiryForm, formEnquiry, formEnquiryJob, googleLead, googleLeadJob, metaLead, metaLeadJob, takeFormEnquiry, turnstileBefore, whatsappMessage, type Turnstile,
   whatsappMessageJob,
 } from './services/doors.ts';
+export { catchUpMeta, checkMeta, metaCatchUpJob, metaCheckJob, metaFetchJob, NO_META, type MetaDeps } from './services/meta-leads.ts';
 export { settings, whatsappSendJob, whatsappTemplatesSyncJob, type WhatsappDeps } from './services/whatsapp-send.ts';
 export {
   addLostReason, addPlan, addQuickReply, changeLostReason, changePlan, changeQuickReply, leadLists,
