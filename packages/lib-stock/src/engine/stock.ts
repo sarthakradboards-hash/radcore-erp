@@ -283,12 +283,13 @@ export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMoveme
     if (!delivered.has(`${u.itemId} ${serialKey(u.serialNo)}`)) events.push({ itemId: u.itemId, serialNo: u.serialNo, kind: 'released' });
   }
   await writeUnitEvents(ctx, base, events);
+  // A mapped item is pushed to the store within a minute (RC-183): every place the posting moved, marked once, in (item, place) order,
+  // before the revaluation entry draws its JV number (ADR-013 §6: the mark comes before the series).
+  await markStockDirty(ctx, posted);
   if (revalued.length > 0) {
     await postEntry(ctx, { kind: 'revaluation', businessDate: p.businessDate, source: { table: p.sourceTable, id: p.sourceId },
       lines: revalued.flatMap(revaluationLines) });
   }
-  // A mapped item is pushed to the store within a minute (RC-183): every place the posting moved, marked once, in (item, place) order (ADR-013 §6).
-  await markStockDirty(ctx, posted);
   return posted;
 }
 

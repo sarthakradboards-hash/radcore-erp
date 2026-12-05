@@ -1,6 +1,6 @@
 // What the stock movements and the item map need of the store push (RAD-199): the marks, the settings and the status read, kept apart
 // from the push itself so that marking an item doesn't reach the push's own imports (permission reach, ADR-001 §7).
-import { channelStockDirty, channelStockPushes, channelItems, stockTx } from '@radcore/db/stock';
+import { channelStockDirty, channelStockPushes, channelItems, items, stockTx } from '@radcore/db/stock';
 import { type Out } from '@radcore/lib-common';
 import { defineSetting, type Ctx } from '@radcore/lib-platform';
 import { and, desc, eq, inArray } from 'drizzle-orm';
@@ -43,9 +43,9 @@ export const markMapped = (ctx: Ctx, itemId: string) =>
 
 /** GET /stock/channel-stock (integrations:manage): the last push, and the items whose last push failed. */
 export async function channelStockStatusNow(ctx: Ctx): Promise<Out<typeof getChannelStockStatus>> {
-  const rows = await stockTx(ctx).select({ itemId: channelStockPushes.itemId, error: channelStockPushes.error, at: channelStockPushes.updatedAt })
-    .from(channelStockPushes).orderBy(desc(channelStockPushes.updatedAt)).limit(500);
+  const rows = await stockTx(ctx).select({ itemId: channelStockPushes.itemId, sku: items.sku, name: items.name, error: channelStockPushes.error, at: channelStockPushes.updatedAt })
+    .from(channelStockPushes).innerJoin(items, eq(items.id, channelStockPushes.itemId)).orderBy(desc(channelStockPushes.updatedAt)).limit(500);
   const ok = rows.filter((r) => r.error === null).map((r) => r.at.getTime());
-  const failed = rows.flatMap((r) => (r.error === null ? [] : [{ itemId: r.itemId, error: r.error, at: r.at.toISOString() }])).slice(0, 50);
+  const failed = rows.flatMap((r) => (r.error === null ? [] : [{ itemId: r.itemId, sku: r.sku, name: r.name, error: r.error, at: r.at.toISOString() }])).slice(0, 50);
   return { lastPushAt: ok.length === 0 ? null : new Date(Math.max(...ok)).toISOString(), failed };
 }
