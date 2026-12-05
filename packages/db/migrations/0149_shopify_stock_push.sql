@@ -22,13 +22,29 @@ CREATE TABLE "radcore"."channel_stock_pushes" (
 	CONSTRAINT "ck_channel_stock_pushes_outcome" CHECK (("radcore"."channel_stock_pushes"."pushed_qty" is null) <> ("radcore"."channel_stock_pushes"."error" is null))
 );
 --> statement-breakpoint
+DROP VIEW "radcore"."v_schema_missing_triggers";--> statement-breakpoint
 ALTER TABLE "radcore"."channel_stock_dirty" ADD CONSTRAINT "channel_stock_dirty_item_id_items_id_fk" FOREIGN KEY ("item_id") REFERENCES "radcore"."items"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "radcore"."channel_stock_dirty" ADD CONSTRAINT "channel_stock_dirty_location_id_locations_id_fk" FOREIGN KEY ("location_id") REFERENCES "radcore"."locations"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "radcore"."channel_stock_pushes" ADD CONSTRAINT "channel_stock_pushes_item_id_items_id_fk" FOREIGN KEY ("item_id") REFERENCES "radcore"."items"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "ix_channel_stock_dirty_location" ON "radcore"."channel_stock_dirty" USING btree ("location_id");
+CREATE INDEX "ix_channel_stock_dirty_location" ON "radcore"."channel_stock_dirty" USING btree ("location_id");--> statement-breakpoint
+CREATE VIEW "radcore"."v_schema_missing_triggers" AS (select n.nspname::text as schema_name, c.relname::text as table_name, t.name::text as missing
+  from pg_catalog.pg_class c
+  join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+  cross join (values ('stamp_who_when'), ('audit_row')) as t(name)
+  where c.relkind in ('r', 'p') and not c.relispartition
+    and n.nspname not in ('pg_catalog', 'information_schema', 'pgboss', 'drizzle', 'radcore_ext', 'ratelimit')
+    and left(n.nspname, 3) <> 'pg_'
+    and not (t.name = 'audit_row' and n.nspname = 'radcore'
+      and c.relname in ('audit_log', 'access_log', 'event_log', 'saved_once', 'jobs_outbox', 'webhook_deliveries', 'sessions',
+        'change_reasons', 'user_sign_ins', 'number_counters', 'pending_document_checks', 'stock_positions', 'channel_stock_dirty', 'notifications'))
+    and not exists (select 1 from pg_catalog.pg_trigger g
+      where g.tgrelid = c.oid and g.tgname = t.name and not g.tgisinternal));
+-- RAD-24's rule for a view's migration: no writing through a view, since a simple view writes as its owner.
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON "radcore"."v_schema_missing_triggers" FROM radcore_app;
 --> statement-breakpoint
 -- RAD-199 (M7-04; ADR-013 §6). Audited like every table (ADR-005 §5, §7c).
-SELECT radcore.audit_attach('channel_stock_dirty', keep => array['item_id', 'location_id', 'marked_at']);
+-- The marks are machinery (ADR-005 §7c): the who-and-when trigger only; the movement they mark is audited itself.
+SELECT radcore.audit_attach('channel_stock_dirty', capture => false);
 --> statement-breakpoint
 SELECT radcore.audit_attach('channel_stock_pushes', keep => array['item_id', 'pushed_qty', 'error']);
 --> statement-breakpoint
