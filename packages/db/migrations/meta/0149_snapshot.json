@@ -1,5 +1,5 @@
 {
-  "id": "ffc576b5-603e-4006-909b-e94483f94c42",
+  "id": "d1ec1048-42a0-4a55-b23f-fdda28179f85",
   "prevId": "b72570d1-8125-405b-8e0a-bde49680577d",
   "version": "7",
   "dialect": "postgresql",
@@ -14142,338 +14142,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "radcore.message_templates": {
-      "name": "message_templates",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "language": {
-          "name": "language",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "params": {
-          "name": "params",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "approval": {
-          "name": "approval",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        }
-      },
-      "indexes": {
-        "ux_message_templates_name_language": {
-          "name": "ux_message_templates_name_language",
-          "columns": [
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "language",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_message_templates_name": {
-          "name": "ck_message_templates_name",
-          "value": "\"radcore\".\"message_templates\".\"name\" ~ '^[a-z][a-z0-9_]{0,59}$'"
-        },
-        "ck_message_templates_language": {
-          "name": "ck_message_templates_language",
-          "value": "\"radcore\".\"message_templates\".\"language\" ~ '^[a-z]{2}(_[A-Z]{2})?$'"
-        },
-        "ck_message_templates_params": {
-          "name": "ck_message_templates_params",
-          "value": "\"radcore\".\"message_templates\".\"params\" between 0 and 10"
-        },
-        "ck_message_templates_approval": {
-          "name": "ck_message_templates_approval",
-          "value": "\"radcore\".\"message_templates\".\"approval\" in ('pending', 'approved', 'rejected')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "radcore.outbound_messages": {
-      "name": "outbound_messages",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "template_id": {
-          "name": "template_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "params": {
-          "name": "params",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'queued'"
-        },
-        "provider_id": {
-          "name": "provider_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error_code": {
-          "name": "error_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "about_table": {
-          "name": "about_table",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "about_id": {
-          "name": "about_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sending_at": {
-          "name": "sending_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ux_outbound_messages_provider_id": {
-          "name": "ux_outbound_messages_provider_id",
-          "columns": [
-            {
-              "expression": "provider_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_outbound_messages_template": {
-          "name": "ix_outbound_messages_template",
-          "columns": [
-            {
-              "expression": "template_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_outbound_messages_about": {
-          "name": "ix_outbound_messages_about",
-          "columns": [
-            {
-              "expression": "about_table",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "about_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_outbound_messages_created_by": {
-          "name": "ix_outbound_messages_created_by",
-          "columns": [
-            {
-              "expression": "created_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_outbound_messages_sending": {
-          "name": "ix_outbound_messages_sending",
-          "columns": [
-            {
-              "expression": "sending_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "outbound_messages_template_id_message_templates_id_fk": {
-          "name": "outbound_messages_template_id_message_templates_id_fk",
-          "tableFrom": "outbound_messages",
-          "tableTo": "message_templates",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "template_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_outbound_messages_phone": {
-          "name": "ck_outbound_messages_phone",
-          "value": "\"radcore\".\"outbound_messages\".\"phone\" ~ '^\\+[1-9][0-9]{6,14}$'"
-        },
-        "ck_outbound_messages_status": {
-          "name": "ck_outbound_messages_status",
-          "value": "\"radcore\".\"outbound_messages\".\"status\" in ('queued', 'sending', 'sent', 'delivered', 'read', 'failed', 'unknown')"
-        },
-        "ck_outbound_messages_about": {
-          "name": "ck_outbound_messages_about",
-          "value": "(\"radcore\".\"outbound_messages\".\"about_table\" is null) = (\"radcore\".\"outbound_messages\".\"about_id\" is null)"
-        }
-      },
       "isRLSEnabled": false
     },
     "radcore.projects": {
@@ -28843,9 +28511,41 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "text_key": {
+          "name": "text_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "as": "lower(btrim(text))",
+            "type": "stored"
+          }
         }
       },
-      "indexes": {},
+      "indexes": {
+        "ux_checklist_items_text": {
+          "name": "ux_checklist_items_text",
+          "columns": [
+            {
+              "expression": "product_type_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "text_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "checklist_items_product_type_id_product_types_id_fk": {
           "name": "checklist_items_product_type_id_product_types_id_fk",
@@ -29349,6 +29049,340 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "radcore.job_checks": {
+      "name": "job_checks",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_type_id": {
+          "name": "product_type_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ok": {
+          "name": "ok",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "ix_job_checks_product_type": {
+          "name": "ix_job_checks_product_type",
+          "columns": [
+            {
+              "expression": "product_type_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "job_checks_job_id_jobs_id_fk": {
+          "name": "job_checks_job_id_jobs_id_fk",
+          "tableFrom": "job_checks",
+          "tableTo": "jobs",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "job_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "job_checks_product_type_id_product_types_id_fk": {
+          "name": "job_checks_product_type_id_product_types_id_fk",
+          "tableFrom": "job_checks",
+          "tableTo": "product_types",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "product_type_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "job_checks_job_id_product_type_id_text_pk": {
+          "name": "job_checks_job_id_product_type_id_text_pk",
+          "columns": [
+            "job_id",
+            "product_type_id",
+            "text"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_job_checks_text": {
+          "name": "ck_job_checks_text",
+          "value": "char_length(\"radcore\".\"job_checks\".\"text\") <= 60"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.job_diagnoses": {
+      "name": "job_diagnoses",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "job_diagnoses_job_id_jobs_id_fk": {
+          "name": "job_diagnoses_job_id_jobs_id_fk",
+          "tableFrom": "job_diagnoses",
+          "tableTo": "jobs",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "job_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_job_diagnoses_note": {
+          "name": "ck_job_diagnoses_note",
+          "value": "char_length(\"radcore\".\"job_diagnoses\".\"note\") <= 2000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.job_parts": {
+      "name": "job_parts",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "ux_job_parts_job_item": {
+          "name": "ux_job_parts_job_item",
+          "columns": [
+            {
+              "expression": "job_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_job_parts_item": {
+          "name": "ix_job_parts_item",
+          "columns": [
+            {
+              "expression": "item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "job_parts_job_id_jobs_id_fk": {
+          "name": "job_parts_job_id_jobs_id_fk",
+          "tableFrom": "job_parts",
+          "tableTo": "jobs",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "job_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "job_parts_item_id_service_parts_item_id_fk": {
+          "name": "job_parts_item_id_service_parts_item_id_fk",
+          "tableFrom": "job_parts",
+          "tableTo": "service_parts",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "item_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_job_parts_quantity": {
+          "name": "ck_job_parts_quantity",
+          "value": "\"radcore\".\"job_parts\".\"quantity\" between 1 and 99"
+        }
+      },
       "isRLSEnabled": false
     },
     "radcore.job_events": {
@@ -29858,6 +29892,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -30071,6 +30111,10 @@
         "ck_jobs_warranty": {
           "name": "ck_jobs_warranty",
           "value": "\"radcore\".\"jobs\".\"warranty\" in ('warranty', 'out_of_warranty', 'non_warranty')"
+        },
+        "ck_jobs_outcome": {
+          "name": "ck_jobs_outcome",
+          "value": "(\"radcore\".\"jobs\".\"outcome\" is not null) = (\"radcore\".\"jobs\".\"status\" in ('ready', 'handed_back', 'returned'))\n    and (\"radcore\".\"jobs\".\"outcome\" is null or \"radcore\".\"jobs\".\"outcome\" in ('repaired', 'not_repaired'))"
         },
         "ck_jobs_items_left": {
           "name": "ck_jobs_items_left",

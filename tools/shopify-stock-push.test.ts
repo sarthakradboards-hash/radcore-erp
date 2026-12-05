@@ -127,7 +127,9 @@ describe.skipIf(!url || !superUrl)('Shopify stock push', { timeout: 60_000 }, ()
     await run();
     store.answer = 200;
     expect(await dirty(s.itemId)).toBe(true);
-    expect((await as((ctx) => channelStockStatusNow(ctx))).failed.map((f) => f.itemId)).toContain(s.itemId);
+    const shown = (await as((ctx) => channelStockStatusNow(ctx))).failed.find((f) => f.itemId === s.itemId);
+    expect(shown).toMatchObject({ name: 'Helmet', error: 'Shopify answered 500' });
+    expect(shown?.sku).toMatch(/^P-/);
     await run();
     expect(await dirty(s.itemId)).toBe(false);
     expect((await as((ctx) => channelStockStatusNow(ctx))).failed.map((f) => f.itemId)).not.toContain(s.itemId);

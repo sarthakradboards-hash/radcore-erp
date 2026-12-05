@@ -33,6 +33,7 @@ import * as serviceJobs from './service/tables-jobs.ts';
 import * as serviceSetup from './service/tables-setup.ts';
 import * as serviceCatalog from './service/tables-catalog.ts';
 import * as serviceStaff from './service/tables-staff.ts';
+import * as serviceWork from './service/tables-work.ts';
 import { applyRequestContext, type RequestContext } from './request-context.ts';
 import { bind, unbind, type RawTx, type Tx } from './tx.ts';
 
@@ -71,12 +72,13 @@ export * from './service/tables-jobs.ts';
 export * from './service/tables-setup.ts';
 export * from './service/tables-catalog.ts';
 export * from './service/tables-staff.ts';
+export * from './service/tables-work.ts';
 
 /** Every module's tables and relations, as they land: the same files drizzle.config.ts lists. */
 export const SCHEMA: Readonly<Record<string, unknown>> = Object.freeze({ ...platform, ...platformMessages, ...platformSignIn, ...accounts, ...accountsClose, ...crm, ...gst, ...hr, ...sales,
   ...salesCredit, ...salesPrices, ...salesBookings, ...salesQuickBills, ...salesAmendments, ...salesChannel, ...stockChannel, ...stock, ...stockMoves, ...stockJobWork, ...purchasingOrders,
   ...purchasingReceipts, ...purchasingBills, ...purchasingReturns, ...accountsExpenses, ...accountsTds, ...accountsTransfers, ...accountsBank, ...accountsFilings,
-  ...serviceSetup, ...serviceCatalog, ...serviceJobs, ...serviceStaff });
+  ...serviceSetup, ...serviceCatalog, ...serviceJobs, ...serviceStaff, ...serviceWork });
 
 /** The Drizzle client lib-platform builds on its pool. */
 export type Database = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
