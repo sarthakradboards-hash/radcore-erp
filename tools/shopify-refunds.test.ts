@@ -9,7 +9,7 @@ import { percentString, quantityString, unitPriceString } from '@radcore/lib-com
 import { Settings, type Ctx, type Principal, type WebhookDelivery } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addInvoice, getCreditNoteById, getDeliveryById, getOrderById, postDeliveryNow, postInvoiceNow, releaseOnlineOrderNow, takeShopifyOrder, takeShopifyRefund, takeShopifyTransaction,
+  addDelivery, addInvoice, getCreditNoteById, getDeliveryById, getOrderById, listOnlineOrdersNow, postDeliveryNow, postInvoiceNow, releaseOnlineOrderNow, takeShopifyOrder, takeShopifyRefund, takeShopifyTransaction,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace, listChannelItemsNow, mapChannelItemNow } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -194,5 +194,35 @@ describe.skipIf(!url || !superUrl)('Shopify refunds', { timeout: 60_000 }, () =>
     const [r] = await refunds(o.id);
     expect([r?.status, r?.credit_note_id, r?.hold_reasons.map((h) => h.code)]).toEqual(['held', null, ['refund_total_mismatch']]);
     expect((await sql('select id from radcore.credit_notes where invoice_id = $1', [o.invoice]))).toHaveLength(0);
+  });
+
+  it('shows a held refund on the review list whatever its order’s status, a cancelled order or an unknown one included', async () => {
+    const o = await taken();
+    await sql("update radcore.channel_orders set status = 'cancelled' where external_id = $1", [o.id]);
+    const body = withVariant(refund(o.id), o);
+    await takeRefund(body);
+    const unknown = refund(String(randomBytes(6).readUIntBE(0, 6)));
+    await takeRefund(unknown);
+    const { items } = await as(STAFF, (ctx) => listOnlineOrdersNow(ctx, {}));
+    const mine = items.find((i) => i.label === o.label);
+    expect([mine?.status, mine?.reasons.map((r) => r.code)]).toEqual(['cancelled', ['refund_held']]);
+    expect(mine?.reasons[0]?.message).toContain(`Refund ${String(body['id'])}`);
+    expect(items.some((i) => i.label === `Refund ${String(unknown['id'])}`)).toBe(true);
+  });
+
+  it('holds a refund in another currency, one that names no goods, and one for an order not taken, drafting nothing', async () => {
+    const o = await invoiced();
+    const usd = withVariant(refund(o.id), o);
+    (usd['transactions'] as { currency: string }[])[0]!.currency = 'USD';
+    const bare = withVariant(refund(o.id), o);
+    bare['refund_line_items'] = [];
+    await takeRefund(usd);
+    await takeRefund(bare);
+    const codes = (await refunds(o.id)).map((r) => r.hold_reasons.map((h) => h.code).sort().join());
+    expect(codes.sort()).toEqual(['currency', 'refund_no_lines']);
+    const other = refund(String(randomBytes(6).readUIntBE(0, 6)));
+    await takeRefund(other);
+    expect((await refunds(String(other['order_id'])))[0]).toMatchObject({ status: 'held', hold_reasons: [{ code: 'refund_no_order' }] });
+    expect(await sql('select id from radcore.credit_notes where invoice_id = $1', [o.invoice])).toHaveLength(0);
   });
 });

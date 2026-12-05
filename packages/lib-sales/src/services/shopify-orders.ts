@@ -7,7 +7,7 @@
 //   unreadable, its total or tax is off lib-gst's by over ₹1 (RC-140), or the order's own checks refuse it. The order and
 //   its party are made in a savepoint, so a held order leaves neither.
 // shortcut: a payload that doesn't parse is left stored and unprocessed until RAD-196's delivery outcome can show it as refused.
-import { channelOrderEvents, channelOrderPayments, channelOrders, salesOrders, salesTx } from '@radcore/db/sales';
+import { channelOrderEvents, channelOrderPayments, channelOrderRefunds, channelOrders, salesOrders, salesTx } from '@radcore/db/sales';
 import { addParty, getPartyById, lockPeriod, partiesWithPhone } from '@radcore/lib-accounts';
 import { dec, indiaDate, type In, type Out, normalisePhone, percentString, roundMoney, roundQty, roundRate, sum } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
@@ -227,7 +227,18 @@ export async function listOnlineOrdersNow(ctx: Ctx, { status }: In<typeof listOn
     shopTotal: channelOrders.shopTotal, status: channelOrders.status, orderId: channelOrders.orderId, holdReasons: channelOrders.holdReasons,
     decisionReason: channelOrders.decisionReason, receivedAt: channelOrders.createdAt }).from(channelOrders)
     .where(eq(channelOrders.status, status ?? 'held')).orderBy(desc(channelOrders.createdAt), desc(channelOrders.id)).limit(200);
-  return { items: rows.map(({ holdReasons, status: s, ...r }) => ({ ...r, receivedAt: isoMoment(r.receivedAt), status: z.enum(['held', 'taken', 'rejected', 'cancelled']).parse(s), reasons: reasonsOf(holdReasons) })) };
+  const items = rows.map(({ holdReasons, status: s, ...r }) => ({ ...r, receivedAt: isoMoment(r.receivedAt), status: z.enum(['held', 'taken', 'rejected', 'cancelled']).parse(s), reasons: reasonsOf(holdReasons) }));
+  if ((status ?? 'held') !== 'held') return { items };
+  // A refund held for a person (RAD-201) shows here whatever its order's status, a cancelled one included, or its money would sit unseen.
+  const refunds = await salesTx(ctx).select({ refundId: channelOrderRefunds.id, externalId: channelOrderRefunds.externalId, holdReasons: channelOrderRefunds.holdReasons,
+    receivedAt: channelOrderRefunds.createdAt, rowId: channelOrders.id, label: channelOrders.label, customerName: channelOrders.customerName, shopTotal: channelOrders.shopTotal,
+    status: channelOrders.status, orderId: channelOrders.orderId, decisionReason: channelOrders.decisionReason })
+    .from(channelOrderRefunds).leftJoin(channelOrders, and(eq(channelOrders.channel, channelOrderRefunds.channel), eq(channelOrders.externalId, channelOrderRefunds.orderExternalId)))
+    .where(eq(channelOrderRefunds.status, 'held')).orderBy(desc(channelOrderRefunds.createdAt)).limit(200);
+  const extra = refunds.filter((r) => r.status !== 'held').map((r) => ({ id: r.rowId ?? r.refundId, label: r.label ?? `Refund ${r.externalId}`, customerName: r.customerName, shopTotal: r.shopTotal,
+    status: z.enum(['held', 'taken', 'rejected', 'cancelled']).parse(r.status ?? 'held'), orderId: r.orderId, decisionReason: r.decisionReason, receivedAt: isoMoment(r.receivedAt),
+    reasons: [{ code: 'refund_held', message: `Refund ${r.externalId}: ${reasonsOf(r.holdReasons).map((x) => x.message).join('; ')}` }] }));
+  return { items: [...items, ...extra].sort((x, y) => (x.receivedAt < y.receivedAt ? 1 : -1)).slice(0, 200) };
 }
 
 async function heldRow(ctx: Ctx, id: string) {
