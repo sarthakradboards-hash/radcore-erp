@@ -195,7 +195,8 @@ export function parse(delivery: WebhookDelivery): ShopifyOrder | null {
 export async function takeShopifyCancel(ctx: Ctx, delivery: WebhookDelivery): Promise<void> {
   const o = parse(delivery);
   if (o === null) return;
-  await lockPeriod(ctx); // the period first, then the channel row (ADR-006 §1)
+  await lockPeriod(ctx); // the period first, then this order's turn, then the channel row (ADR-006 §1)
+  await holdTurn(ctx, orderTurn(o.externalId));
   const tx = salesTx(ctx);
   const [fresh] = await tx.insert(channelOrders).values({ channel: CHANNEL, externalId: o.externalId, label: o.label, customerName: o.name,
     status: 'cancelled', sourceUpdatedAt: o.updatedAt, deliveryId: delivery.id }).onConflictDoNothing().returning({ id: channelOrders.id });
@@ -244,7 +245,7 @@ export async function releaseOnlineOrderNow(reviewer: Ctx, { id }: In<typeof rel
   const [named] = await salesTx(ctx).select({ externalId: channelOrders.externalId }).from(channelOrders).where(eq(channelOrders.id, id));
   if (named !== undefined) await holdTurn(ctx, orderTurn(named.externalId));
   const row = await heldRow(ctx, id);
-  if (row.orderId !== null) throw new AppError('cannot_release', 'Goods have gone on this order: close it short or credit it by hand, then reject this hold');
+  if (row.orderId !== null) throw new AppError('cannot_release', 'This order already exists, and the hold is on a change or cancel Shopify sent for it: apply that by hand, then reject this hold');
   const delivery = row.deliveryId === null ? null : await webhookDeliveryById(ctx, row.deliveryId);
   const o = delivery === null ? null : parse(delivery);
   if (o === null) throw new AppError('cannot_release', 'The stored order can’t be read again');

@@ -1,5 +1,5 @@
 // A Shopify order edited after it was made (M7-03, RAD-201; ADR-013 §3, §5, §8; D-21): events apply in Shopify's own `updated_at`
-// order, an older or equal one recorded and skipped. An order not yet taken is tried again on the newest payload. A confirmed
+// order, an older one recorded and skipped (an equal one is applied again: two edits in one second both count, and a repeat changes nothing). An order not yet taken is tried again on the newest payload. A confirmed
 // order with nothing delivered takes the change through its own checks (changeOrder), the lines and the ship-to together, or the
 // edit is held for a person with its reasons and the order left as it was. Once goods have gone, any edit is held, never applied.
 import { channelOrders, salesOrders, salesTx } from '@radcore/db/sales';
@@ -9,12 +9,14 @@ import { noteChannelVariants } from '@radcore/lib-stock';
 import { type ShopifyOrder } from '@radcore/lib-integrations';
 import { AppError, holdTurn, type Ctx, type WebhookDelivery } from '@radcore/lib-platform';
 import { and, eq } from 'drizzle-orm';
-import { orderDelivered } from './delivered.ts';
-import { changeOrder, getOrderById } from './orders.ts';
+import { hasDeliveries, orderDelivered } from './delivered.ts';
+import { changeOrder, getOrderById, lockOrder } from './orders.ts';
 import {
   CHANNEL, Hold, noteEvent, orderTurn, parse, settle, shopLines, shopMismatch, takeOrder, takeShopifyOrder, type Reason,
 } from './shopify-orders.ts';
 import { receiveOnlinePayments } from './shopify-payments.ts';
+
+const AFTER_DELIVERY: Reason = { code: 'edit_after_delivery', message: 'Shopify changed an order whose goods have gone: change it by hand, or credit it, then reject this hold' };
 
 /** The edit applied to the confirmed order, or the reasons it can't be: the order's own checks refuse, or Shopify's figures
  * differ from GST's by more than ₹1. Unchanged lines and ship-to touch nothing but what was paid. */
@@ -29,6 +31,9 @@ async function applyEdit(ctx: Ctx, orderId: string, o: ShopifyOrder): Promise<{ 
   const stateCode = o.shipTo.stateCode;
   try {
     await salesTx(ctx).transaction(async () => {
+      await lockOrder(ctx, orderId);
+      // A draft delivery, or one being made now, fixes the lines too: held, as a posted one is, before anything is written.
+      if (await hasDeliveries(ctx, orderId)) throw new Hold([AFTER_DELIVERY]);
       const order = await getOrderById(ctx, { id: orderId });
       const lines = await shopLines(ctx, o, o.lines.map((l) => mapped.get(l.variantId ?? '') ?? ''), order.businessDate);
       const same = lines.length === order.lines.length && lines.every((l, n) => {
@@ -63,7 +68,7 @@ export async function takeShopifyUpdate(ctx: Ctx, delivery: WebhookDelivery): Pr
   // Before any create: the first event makes the row, as a create does (the body is the same order).
   if (row === undefined) return takeShopifyOrder(ctx, delivery);
   const note = (outcome: 'applied' | 'held' | 'stale') => noteEvent(ctx, row.id, 'orders/updated', delivery, o.updatedAt, outcome);
-  if (o.updatedAt <= row.at || o.cancelled || row.status === 'cancelled' || row.status === 'rejected') return note('stale');
+  if (o.updatedAt < row.at || o.cancelled || row.status === 'cancelled' || row.status === 'rejected') return note('stale');
   const set = (change: Partial<typeof channelOrders.$inferInsert>) => tx.update(channelOrders).set({ sourceUpdatedAt: o.updatedAt, deliveryId: delivery.id,
     label: o.label, customerName: o.name, shopTotal: sum(o.lines.map((l) => dec(l.price).times(String(l.qty)).minus(l.discount))).toFixed(2), ...change })
     .where(eq(channelOrders.id, row.id));
@@ -76,7 +81,7 @@ export async function takeShopifyUpdate(ctx: Ctx, delivery: WebhookDelivery): Pr
     return note('orderId' in result ? 'applied' : 'held');
   }
   if ((await orderDelivered(ctx, row.orderId)).any) {
-    await set({ status: 'held', holdReasons: [{ code: 'edit_after_delivery', message: 'Shopify changed an order whose goods have gone: change it by hand, or credit it, then reject this hold' }] });
+    await set({ status: 'held', holdReasons: [AFTER_DELIVERY] });
     return note('held');
   }
   const refused = await applyEdit(ctx, row.orderId, o);

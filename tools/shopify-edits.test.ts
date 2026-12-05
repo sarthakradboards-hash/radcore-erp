@@ -189,6 +189,30 @@ describe.skipIf(!url || !superUrl)('Shopify edits', { timeout: 60_000 }, () => {
     expect((await events(o.id)).map((e) => e.outcome)).toEqual(['held', 'held']);
   });
 
+  it('receives a payment that arrives while an edit is held, and holds an address edit once a draft delivery exists', async () => {
+    const o = await taken();
+    await update(updated('orders-updated.quantity.json', o, (e) => { (e['line_items'] as { tax_lines: { price: string }[] }[])[0]!.tax_lines[0]!.price = '100.00'; }));
+    expect((await row(o.id))?.status).toBe('held');
+    const payment = JSON.stringify({ id: String(randomBytes(6).readUIntBE(0, 6)), order_id: o.id, kind: 'sale', status: 'success', amount: '2360.00', currency: 'INR', test: false });
+    await as(SHOP, async (ctx) => takeShopifyTransaction(ctx, await stored('POST /hooks/shopify/order-transactions-create', payment)));
+    const [paid] = await sql<{ receipt_id: string | null }>('select receipt_id from radcore.channel_order_payments where order_external_id = $1', [o.id]);
+    expect(paid?.receipt_id).not.toBeNull();
+    // A draft delivery names the lines, so a later address edit is held too, before anything is written.
+    const other = await taken();
+    const [{ d: date = '' } = {}] = await sql<{ d: string }>("select to_char(now() at time zone 'Asia/Kolkata', 'YYYY-MM-DD') d");
+    await as(STAFF, async (ctx) => {
+      const order = await getOrderById(ctx, { id: other.orderId });
+      const [batch] = await sql<{ id: string }>('select id from radcore.batches where item_id = $1', [state.item]);
+      await addDelivery(ctx, { orderId: other.orderId, locationId: state.place, businessDate: date, notes: null,
+        lines: order.lines.map((l) => ({ orderLineId: l.id, qty: quantityString().parse(l.qty), batches: [{ batchId: batch?.id ?? '', qty: quantityString().parse(l.qty) }], serials: [] })) });
+    });
+    await update(updated('orders-updated.address.json', other, (e) => { e['updated_at'] = '2026-12-05T12:00:00+05:30'; }));
+    const [ship] = await sql<{ ship_to_address: string }>('select ship_to_address from radcore.sales_orders where id = $1', [other.orderId]);
+    expect(ship?.ship_to_address).not.toContain('99 Changed Road');
+    const r = await row(other.id);
+    expect([r?.status, r?.hold_reasons.map((h) => h.code)]).toEqual(['held', ['edit_after_delivery']]);
+  });
+
   it('makes the order when its first event is an update, and tries a held order again on the newest payload', async () => {
     const first = made('orders-create.paid.json');
     await as(STAFF, async (ctx) => { await listChannelItemsNow(ctx); });
