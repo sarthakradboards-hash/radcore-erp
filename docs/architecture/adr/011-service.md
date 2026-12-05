@@ -207,13 +207,16 @@ a conditional update on its status, so two moves can't both win.
   Tax is at the shop: parts are handed over there and the repair is done there.
   - **The job names its order and delivery** (`jobs.order_id`, `jobs.delivery_id`, set once at hand-back), not its
     invoice: Bill again invoices that same delivery, so the job's invoice is the delivery's one not cancelled, read
-    from lib-sales. No table of bills is needed.
+    from lib-sales. No table of bills is needed. There's only ever one, because lib-sales' own invoice route refuses
+    a delivery of a `source = 'job'` order (`use_job`): only the hand-back and Bill again invoice it, always whole.
   - **The route** is `POST /jobs/:id/hand-back` (`businessDate`, `payments[]`), under `jobs:hand_back` and the quick
-    bill's own keys. Its lines are the job's fitted parts (`job_parts`) at their approved estimate rates with the
-    fitting transfer's serials, the approved service lines, and the warranty lines at 0. Payments may be short or
+    bill's own keys. Its lines are the approved estimate's lines, each at its own rate and count: part lines take
+    their serials and batches from the job's fitting transfers (`job_parts`), service lines and warranty lines (at 0)
+    as approved. The estimate wins on rate and count; fitting more than approved is already refused (`not_approved`). Payments may be short or
     none for a named party: the credit check judges the rest.
-  - **A repaired hand-back** refuses an approved part not yet fitted (`parts_not_fitted`, naming it): the bill is
-    what the customer approved, never silently less. An unrepaired one bills only what was fitted (below).
+  - **A repaired hand-back** refuses an approved part not yet fitted, or fitted in a smaller quantity than the
+    estimate's lines for that item add up to (`parts_not_fitted`, naming it): the bill is what the customer approved,
+    never silently less. An unrepaired one bills only what was fitted (below).
 - **Service lines** (the service charge, labour) are items with `stocked = false` and a SAC as HSN. Their delivery
   lines move no stock and post no Goods Delivered Not Invoiced. W5 adds the column; W8 teaches deliveries. A service
   charge is always added by hand, never by itself. How they meet the checks and the returns:
