@@ -6,7 +6,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { platformTx, roles } from '@radcore/db/platform';
 import { defineContract } from '@radcore/lib-common';
-import { AppError, defineRoute, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, createSecrets, defineRoute, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { testSettings } from '@radcore/test-helpers';
 import { eq } from 'drizzle-orm';
@@ -214,7 +214,7 @@ describe.skipIf(!url)('roles and the permission matrix', { timeout: 30_000 }, ()
     });
     const cfg = loadConfig(testSettings(), 'api');
     const server = await listen(createApp(cfg, { info: () => undefined, error: () => undefined },
-      { db, authenticate: async () => as, routes: [...platform, rename] }), 0, '127.0.0.1');
+      { db, authenticate: async () => as, routes: [...platform, rename], secrets: createSecrets(cfg.secrets) }), 0, '127.0.0.1');
     const send = (method: string, path: string, body: unknown) => fetch(`http://127.0.0.1:${server.port}${path}`, { method,
       body: JSON.stringify(body), headers: { 'content-type': 'application/json', origin: cfg.publicOrigin, 'idempotency-key': randomUUID() } });
     const why = [`Audit-only now ${letters()}`, `Moved to the other team ${letters()}`];

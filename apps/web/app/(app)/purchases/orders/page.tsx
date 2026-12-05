@@ -6,11 +6,10 @@ import { listPurchaseOrders } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 import { numberText, statusName } from '../shared.tsx';
 
 type Row = z.output<typeof listPurchaseOrders.output>['items'][number];
@@ -27,20 +26,12 @@ const columns: Column<Row>[] = [
 ];
 
 export default function PurchaseOrdersPage() {
-  const mayWrite = useMe().permissions.includes('purchasing:write');
   const [show, setShow] = useState<Show>('all');
   const list = useApiList(listPurchaseOrders, { filter: show === 'all' ? {} : { status: show } });
   return (
-    <>
-      <h1>{t('purchases.orders.title')}</h1>
-      <p>{t('purchases.orders.intro')}</p>
-      <div className="admin-toolbar">
-        <ChoiceButtons<Show> label={t('purchases.status')} value={show} onChange={setShow} options={[
-          { value: 'all', label: t('purchases.all') }, ...PURCHASE_ORDER_STATUSES.map((s) => ({ value: s, label: statusName(s) })),
-        ]} />
-        {mayWrite ? <Link className="kit-button kit-button-primary" href="/purchases/orders/new">{t('purchases.orders.new')}</Link> : null}
-      </div>
-      <DataTable caption={t('purchases.orders.title')} columns={columns} rowKey={(o) => o.id} list={list} empty={t('purchases.orders.empty')} />
-    </>
+    <DocList title={t('purchases.orders.title')} intro={t('purchases.orders.intro')} label={t('purchases.status')}
+      show={show} onShow={setShow} all={t('purchases.all')} statuses={PURCHASE_ORDER_STATUSES} name={statusName}
+      add={{ may: 'purchasing:write', href: '/purchases/orders/new', label: t('purchases.orders.new') }}
+      list={list} columns={columns} empty={t('purchases.orders.empty')} />
   );
 }

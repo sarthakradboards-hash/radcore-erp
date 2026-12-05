@@ -7,11 +7,10 @@ import { listJobWorkChallans } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 import { statusName } from '../shared.tsx';
 
 type Row = z.output<typeof listJobWorkChallans.output>['items'][number];
@@ -30,20 +29,14 @@ const FILTERS: Record<Show, z.input<typeof listJobWorkChallans.input>['filter']>
 };
 
 export default function JobWorkChallansPage() {
-  const mayWrite = useMe().permissions.includes('job_work:write');
   const [show, setShow] = useState<Show>('all');
   const list = useApiList(listJobWorkChallans, { filter: FILTERS[show] });
   return (
-    <>
-      <h1>{t('stock.jobWork.title')}</h1>
-      <p>{t('stock.jobWork.intro')}</p>
-      <div className="admin-toolbar">
-        <ChoiceButtons<Show> label={t('stock.status')} value={show} onChange={setShow} options={(['all', 'open', 'late', 'cancelled'] as const)
-          .map((s) => ({ value: s, label: t(`stock.jobWork.show.${s}`) }))} />
-        <Link className="kit-button" href="/stock/job-work/receipts">{t('stock.jobWork.receipts')}</Link>
-        {mayWrite ? <Link className="kit-button kit-button-primary" href="/stock/job-work/new">{t('stock.jobWork.new')}</Link> : null}
-      </div>
-      <DataTable caption={t('stock.jobWork.title')} columns={columns} rowKey={(r) => r.id} list={list} empty={t('stock.jobWork.empty')} />
-    </>
+    <DocList title={t('stock.jobWork.title')} intro={t('stock.jobWork.intro')} label={t('stock.status')}
+      show={show} onShow={setShow} all={t('stock.jobWork.show.all')} statuses={['open', 'late', 'cancelled'] as const}
+      name={(s) => t(`stock.jobWork.show.${s}`)}
+      tools={<Link className="kit-button" href="/stock/job-work/receipts">{t('stock.jobWork.receipts')}</Link>}
+      add={{ may: 'job_work:write', href: '/stock/job-work/new', label: t('stock.jobWork.new') }}
+      list={list} columns={columns} empty={t('stock.jobWork.empty')} />
   );
 }
