@@ -1,0 +1,32 @@
+'use client';
+// Where the person is, in the top bar (RAD-208): "Sales › Quotes", and a third crumb on a record or the New page.
+// Built from the menu's own entries, so a screen names itself once. Home has none.
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { t } from '../../lib/i18n/index.ts';
+import { areaOf, currentHref } from './nav.ts';
+
+export function Breadcrumb() {
+  const path = usePathname();
+  const area = areaOf(path);
+  if (area === undefined || area.label === 'nav.home') return null;
+  const page = currentHref(area.pages.map((p) => p.href), path);
+  const entry = area.pages.find((p) => p.href === page);
+  const deeper = page !== undefined && path !== page ? path.slice(page.length + 1).split('/')[0] : undefined;
+  const crumbs = [
+    { text: t(area.label) },
+    ...(entry === undefined ? [] : [deeper === undefined ? { text: t(entry.label) } : { text: t(entry.label), href: entry.href }]),
+    ...(deeper === undefined || deeper === '' ? [] : [{ text: t(deeper === 'new' ? 'crumb.new' : 'crumb.detail') }]),
+  ];
+  return (
+    <nav aria-label={t('crumb.label')} className="shell-crumbs">
+      <ol>
+        {crumbs.map((c, i) => (
+          <li key={c.text} aria-current={i === crumbs.length - 1 ? 'page' : undefined}>
+            {'href' in c ? <Link href={c.href}>{c.text}</Link> : c.text}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}

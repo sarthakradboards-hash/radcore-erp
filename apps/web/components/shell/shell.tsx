@@ -10,6 +10,7 @@ import { t, type MessageKey } from '../../lib/i18n/index.ts';
 import { Wordmark } from '../brand/wordmark.tsx';
 import { Menu } from '../ui/dialog/menu.tsx';
 import { Bell } from './bell.tsx';
+import { Breadcrumb } from './breadcrumb.tsx';
 import { ProfileMenu } from './profile-menu.tsx';
 import { JobAlarm } from './job-alarm.tsx';
 import { areaOf, currentHref, menuFor, NAV, pagesFor } from './nav.ts';
@@ -73,8 +74,17 @@ export function Shell({ children }: { children: ReactNode }) {
           <ul className="shell-menu-list">
             <li>{link({ href: '/', label: 'nav.home' }, path === '/')}</li>
             {entries.filter((e) => e.item.label !== 'nav.home').map(({ item, pages: own }) => {
-              // Home and the dashboard have one page each: a plain link. Icons only, a module is its icon, a link to its first page.
-              if (own.length === 1 || narrow) return <li key={item.label}>{link({ href: own[0]!.href, label: item.label }, item === mod)}</li>;
+              // A module with one page is a plain link.
+              if (own.length === 1) return <li key={item.label}>{link({ href: own[0]!.href, label: item.label }, item === mod)}</li>;
+              // Icons only: the module's icon opens a menu of all its pages, so none is out of reach (e2e-2 on #652).
+              if (narrow) {
+                return (
+                  <li key={item.label}>
+                    <Menu label={t(item.label)} className="shell-rail-menu" icon={<NavIcon label={item.label} />}
+                      items={own.map((p) => ({ label: t(p.label), href: p.href, current: item === mod && p.href === current }))} />
+                  </li>
+                );
+              }
               const open = folds[item.label] ?? item === mod;
               const here = item === mod ? current : undefined;
               return (
@@ -101,6 +111,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </nav>
       </div>
       <header className="shell-header">
+        <Breadcrumb />
         <div className="shell-user">
           <Bell />
           <p className="shell-user-name">{t('shell.signedInAs', { name: me.user.displayName })}</p>

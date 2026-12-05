@@ -49,3 +49,7 @@
   border-block-end: 2px solid transparent; margin-block-end: -1px; }
 .kit-tabs .kit-button[aria-pressed="true"] { color: var(--text); border-block-end-color: var(--accent); font-weight: 700; }
 .kit-tab-n { font-variant-numeric: tabular-nums; }
+/* Placeholder rows while the first page loads (RAD-208). */
+.kit-skeleton { display: block; block-size: 1em; border-radius: var(--radius-sm); background: var(--border-subtle); animation: kit-pulse 1.4s ease-in-out infinite; }
+@keyframes kit-pulse { 50% { opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) { .kit-skeleton { animation: none; } }
