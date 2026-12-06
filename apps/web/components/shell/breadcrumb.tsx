@@ -4,10 +4,12 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { t } from '../../lib/i18n/index.ts';
+import { useCrumbText } from './crumb.ts';
 import { areaOf, currentHref } from './nav.ts';
 
 export function Breadcrumb() {
   const path = usePathname();
+  const record = useCrumbText();
   const area = areaOf(path);
   if (area === undefined || area.label === 'nav.home') return null;
   const page = currentHref(area.pages.map((p) => p.href), path);
@@ -19,7 +21,7 @@ export function Breadcrumb() {
     { text: t(area.label) },
     // A module of one page (the Dashboard) is named once.
     ...(entry === undefined || entry.label === area.label ? [] : [deeper === undefined ? { text: t(entry.label) } : { text: t(entry.label), href: entry.href }]),
-    ...(deeper === undefined ? [] : [{ text: t(deeper === 'new' ? 'crumb.new' : 'crumb.detail') }]),
+    ...(deeper === undefined ? [] : [{ text: deeper === 'new' ? t('crumb.new') : record ?? t('crumb.detail') }]),
     ...(deeper !== undefined && deeper !== 'new' && rest[1] === 'edit' ? [{ text: t('crumb.edit') }] : []),
   ];
   return (

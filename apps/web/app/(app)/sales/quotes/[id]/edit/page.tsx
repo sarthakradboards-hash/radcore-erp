@@ -8,11 +8,13 @@ import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts'
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../../admin/decimal.ts';
 import { DocumentForm } from '../../../document-form.tsx';
+import { useCrumb } from '../../../../../../components/shell/crumb.ts';
 
 export default function EditQuotePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const q = useApiQuery(getQuote, { id });
+  useCrumb(q.data === undefined ? null : q.data.number ?? t('sales.draft'));
   const update = useApiMutation(updateQuote, { invalidates: [getQuote, listQuotes] });
   const quote = q.data;
   const back = <p><Link href={`/sales/quotes/${id}`}>{t('sales.back')}</Link></p>;

@@ -1,7 +1,7 @@
 // lib-service's route contracts (ADR-001 §6, ADR-011): declared once, shared by the API and the web app. Like every
 // contract file it imports only zod and lib-common (D5), so the browser can load it. A job card answers no price,
 // payment, balance or customer contact (ADR-011 §5): a technician reads it too.
-import { dateString, emailString, idString, listInput, listOf, momentString, principalOut, searchText, sessionContract, sortInput } from '@radcore/lib-common';
+import { dateString, emailString, idString, listInput, listOf, momentString, moneyString, principalOut, searchText, sessionContract, sortInput } from '@radcore/lib-common';
 import { exportContract, printContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
@@ -131,6 +131,8 @@ const registerRow = jobRow.extend({
 const registerFilter = z.object({
   search: searchText().optional(), state: z.enum(['open', 'closed']).optional(), technician: idString().optional(),
   from: dateString().optional(), to: dateString().optional(), warranty: warranty.optional(), band: z.enum(DAYS_OPEN_BANDS).optional(),
+  // Whether the job's bill is paid up: the money is the service head's (jobs:reports), so it is refused without that key.
+  payment: z.enum(['paid', 'unpaid']).optional(),
 });
 export const listJobRegister = sessionContract('GET', '/jobs/register', 'jobs:read', {
   input: listInput(registerFilter, sortInput(['receivedAt', 'status', 'warranty'])),
@@ -155,7 +157,7 @@ export const DASHBOARD_LIST_SIZE = 20;
  * technician's handed-back jobs with their turnaround (received to handed back, in days). Lists: the estimates to
  * prepare and the jobs open 8 days or more, oldest first, 20 at most. Deadlines (W7): the overdue count and, as alerts, the open
  * jobs overdue or at risk, the least time left first. A technician's row also holds the turnaround breaches (a job ready
- * after a deadline) and the share ready in time; the technicians are listed only to one who holds jobs:reports. Money is not here yet.
+ * after a deadline) and the share ready in time; the technicians are listed only to one who holds jobs:reports, who also gets `money`.
  */
 export const getJobDashboard = sessionContract('GET', '/jobs/dashboard', 'jobs:read', {
   input: z.object({}),
@@ -167,7 +169,22 @@ export const getJobDashboard = sessionContract('GET', '/jobs/dashboard', 'jobs:r
     technicians: z.array(z.object({ technician: principalOut, handedBack: z.number().int(), averageDays: z.number(), late: z.number().int(),
       onTimePercent: z.number().int().nullable() })),
     quotes: z.array(registerRow), old: z.array(registerRow), alerts: z.array(registerRow.extend({ clock: clockOut })),
+    // The money, for a caller who holds jobs:reports, else null: what the open jobs' approved estimates come to before GST, what is
+    // still owed on the bills of jobs handed back, and those jobs, the biggest debt first, 20 at most.
+    money: z.object({ pending: moneyString(), owed: moneyString(), unpaid: z.array(registerRow.extend({ billed: moneyString(), owed: moneyString() })) }).nullable(),
   }),
+});
+
+/**
+ * GET /jobs/revenue (jobs:reports; RAD-189): what the jobs handed back from `from` to `to` (default the last 30 days, by the day
+ * handed back) were billed before GST, by technician, by model and by category (the model item's category), each with its jobs' count.
+ * Jobs without a live bill are not counted; a typed model is named as typed, and a job with no model item is under "Other" (an empty name).
+ */
+const revenueLine = z.object({ name: z.string(), jobs: z.number().int(), revenue: moneyString() });
+export const getJobRevenue = sessionContract('GET', '/jobs/revenue', 'jobs:reports', {
+  input: z.object({ from: dateString().optional(), to: dateString().optional() }),
+  output: z.object({ from: dateString(), to: dateString(), total: moneyString(), technicians: z.array(revenueLine), models: z.array(revenueLine),
+    categories: z.array(revenueLine) }),
 });
 
 /** GET /jobs/:id (jobs:read, at the person's scope): the job card as taken in, with its history. */

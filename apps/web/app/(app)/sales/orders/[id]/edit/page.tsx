@@ -10,11 +10,13 @@ import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts'
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../../admin/decimal.ts';
 import { DocumentForm } from '../../../document-form.tsx';
+import { useCrumb } from '../../../../../../components/shell/crumb.ts';
 
 export default function EditOrderPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const q = useApiQuery(getOrder, { id });
+  useCrumb(q.data === undefined ? null : q.data.number ?? t('sales.draft'));
   const update = useApiMutation(updateOrder, { invalidates: [getOrder, listOrders] });
   const order = q.data;
   const back = <p><Link href={`/sales/orders/${id}`}>{t('sales.back')}</Link></p>;

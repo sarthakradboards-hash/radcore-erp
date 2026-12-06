@@ -5,7 +5,7 @@
 // accounts, and nothing from another module.
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures.ts';
+import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedRole, type Person } from './people.ts';
 
 const ROLE = 'menu_journal_reader';
@@ -44,4 +44,11 @@ test('at 1280 px the menu is the list of links under the module name, and there 
   await expect(menu(page).getByRole('link')).toHaveText(['Home', 'Journal', 'Chart of accounts']);
   await expect(menu(page)).toContainText('Accounts');
   await expect(menu(page).getByRole('link', { name: 'Journal' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('at 320 px a two-digit bell count leaves every top-bar button a big enough target (RAD-208)', async ({ page, baseURL }) => {
+  await page.route('**/api/me/notifications/unread*', (r) => r.fulfill({ json: { unread: 12 } }));
+  await open(page, baseURL!, 320);
+  await expect(page.locator('.bell-count')).toHaveText('12');
+  await expectAccessible(page);
 });

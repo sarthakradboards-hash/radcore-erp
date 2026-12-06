@@ -221,7 +221,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'jobs:share', module: 'Workshop', label: 'Make a job’s tracking link and send it on WhatsApp' },
   { key: 'jobs:hand_back', module: 'Workshop', label: 'Hand a device back, with or without a bill' },
   { key: 'jobs:cancel', module: 'Workshop', label: 'Cancel and reopen jobs' },
-  { key: 'jobs:reports', module: 'Workshop', label: 'See the workshop’s money and the technicians’ figures on its dashboard, and export the job register' },
+  { key: 'jobs:reports', module: 'Workshop', label: 'See the workshop’s money and the technicians’ figures on its dashboard, and export the job register', allOnly: true },
   { key: 'warranty_claims:write', module: 'Workshop', label: 'Claim a fitted part from its supplier, and book the supplier’s credit' },
   // Tasks (M6-O1/O2, RAD-192/193; the architect, 5 Dec): every role at `own`, its own tasks; admin, owner and operations
   // at `all`. tasks:allocate (all-only) hands any task to anyone, sees the unallocated ones and keeps the projects.

@@ -97,6 +97,11 @@ test('the export is behind its own key: a file for the one who holds jobs:report
   await page.getByRole('searchbox', { name: 'Search by Service No, serial, model or issue' }).fill(`Register ${R}`);
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByRole('table', { name: 'Job register' }).getByRole('row')).toHaveCount(3);
+  // The payment filter is for jobs:reports too: no job here has a bill, so none is paid up or owing.
+  await page.getByLabel('Payment').selectOption('unpaid');
+  await expect(page.getByRole('table', { name: 'Job register' }).getByRole('link', { name: numbers.plain })).toHaveCount(0);
+  await page.getByLabel('Payment').selectOption('');
+  await expect(page.getByRole('table', { name: 'Job register' }).getByRole('row')).toHaveCount(3);
   await page.getByRole('button', { name: 'Export as CSV' }).click();
   await expect(page.getByText('The file is ready.')).toBeVisible({ timeout: 60_000 });
   const download = page.waitForEvent('download');
@@ -114,6 +119,7 @@ test('the export is behind its own key: a file for the one who holds jobs:report
     await other.goto('/workshop/register');
     await expect(other.getByRole('heading', { level: 1, name: 'Job register' })).toBeVisible();
     await expect(other.getByRole('button', { name: 'Export as CSV' })).toHaveCount(0);
+    await expect(other.getByLabel('Payment')).toHaveCount(0);
   } finally {
     await ctx.close();
     await counter.dispose();

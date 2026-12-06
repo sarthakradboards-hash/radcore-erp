@@ -43,11 +43,12 @@ test('the dashboard counts the open jobs, the weeks and the stages, each chart w
   await expect(page.getByText('Open jobs').first()).toBeVisible();
   await expect(page.getByText('Estimates to prepare').first()).toBeVisible();
 
-  // The weeks' table: eight rows, and this week's received is at least this run's two jobs.
+  // The weeks' table: eight rows, and the weeks together received at least this run's two jobs (they came in ten days ago,
+  // which is this week or last by the day the run is on).
   const weeks = page.getByRole('table', { name: 'Received and handed back, by week' });
   await expect(weeks.getByRole('row')).toHaveCount(9);
-  const thisWeek = weeks.getByRole('row').last();
-  expect(Number(await thisWeek.getByRole('cell').first().textContent())).toBeGreaterThanOrEqual(2);
+  const received = await weeks.getByRole('row').evaluateAll((rows) => rows.map((r) => Number(r.querySelector('td')?.textContent)));
+  expect(received.filter((n) => !Number.isNaN(n)).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(2);
 
   // The stages' table: Diagnosis holds at least those two.
   const stages = page.getByRole('table', { name: 'Open jobs by stage' });
@@ -56,6 +57,10 @@ test('the dashboard counts the open jobs, the weeks and the stages, each chart w
   await expect(page.getByRole('table', { name: 'Open jobs by product type' })).toBeAttached();
   await expect(page.getByRole('heading', { name: 'Open 8 days or more' })).toBeVisible();
   await expect(page.getByText('Overdue jobs').first()).toBeVisible();
+  // The money is for jobs:reports: the admin has it.
+  await expect(page.getByText('Owed on bills').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Owing on a bill' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Revenue, jobs handed back' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Deadline alerts' })).toBeVisible();
   await expect(page.getByText('Technicians, last 8 weeks', { exact: true })).toBeVisible();
   await expectAccessible(page);
@@ -69,6 +74,8 @@ test('the technician figures are for jobs:reports: the counter sees the rest', a
     await page.goto('/workshop/dashboard');
     await expect(page.getByRole('heading', { name: 'Deadline alerts' })).toBeVisible();
     await expect(page.getByText('Technicians, last 8 weeks', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Owed on bills')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Revenue, jobs handed back' })).toHaveCount(0);
   } finally {
     await ctx.close();
     await counter.dispose();
@@ -78,14 +85,17 @@ test('the technician figures are for jobs:reports: the counter sees the rest', a
 // A fresh context, with the dashboard the first page it loads: a page another test already visited could hold the kit's CSS.
 test('at 320 px the dashboard does not scroll sideways: its tables scroll inside their own region', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL: baseURL!, storageState: await api.storageState(), viewport: { width: 320, height: 800 } });
-  const page = await context.newPage();
-  await page.goto('/workshop/dashboard');
-  await expect(page.getByRole('heading', { name: 'Deadline alerts' })).toBeVisible();
-  const [wide, narrow] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
-  expect(wide).toBeLessThanOrEqual(narrow);
-  // And each table sits in a region that scrolls on its own: without the kit's table CSS it would not.
-  const regions = await page.locator('.kit-table-scroll').evaluateAll((els) => els.map((e) => getComputedStyle(e).overflowX));
-  expect(regions.length).toBeGreaterThan(0);
-  expect(regions.every((o) => o === 'auto')).toBe(true);
-  await context.close();
+  try {
+    const page = await context.newPage();
+    await page.goto('/workshop/dashboard');
+    await expect(page.getByRole('heading', { name: 'Deadline alerts' })).toBeVisible();
+    const [wide, narrow] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    expect(wide).toBeLessThanOrEqual(narrow);
+    // And each table sits in a region that scrolls on its own: without the kit's table CSS it would not.
+    const regions = await page.locator('.kit-table-scroll').evaluateAll((els) => els.map((e) => getComputedStyle(e).overflowX));
+    expect(regions.length).toBeGreaterThan(0);
+    expect(regions.every((o) => o === 'auto')).toBe(true);
+  } finally {
+    await context.close();
+  }
 });
