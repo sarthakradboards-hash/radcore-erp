@@ -2,7 +2,7 @@
 // Supplier warranty claims (W12 RAD-191, ADR-011 §10): a fitted part of a warranty job claimed back from its supplier, the claims with
 // their status, and the supplier's credit note booked against an open claim (its number, date and file, a rate for each part).
 import { listParties } from '@radcore/lib-accounts/contract';
-import { formatDate } from '@radcore/lib-common';
+import { formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { supplierCreditFiles } from '@radcore/lib-platform/contract';
 import { bookClaimCredit, cancelWarrantyClaim, createWarrantyClaim, listClaimableParts, listWarrantyClaims } from '@radcore/lib-service/contract';
 import { useState } from 'react';
@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { ConfirmDialog } from '../../admin/shared.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
@@ -19,14 +20,14 @@ import { PickedField } from '../../sales/picked-field.tsx';
 type Claim = z.output<typeof listWarrantyClaims.output>['claims'][number];
 const useSuppliers = (query: string) => useApiSearch(listParties, query, { params: { filter: { buysFrom: true, active: true } } });
 const refresh = [listWarrantyClaims, listClaimableParts] as const;
-const MESSAGES: Partial<Record<string, string>> = Object.fromEntries(['over_fitted', 'not_fitted', 'not_warranty', 'part_twice', 'not_a_supplier', 'unknown_party', 'wrong_status',
+const MESSAGES: Partial<Record<string, string>> = Object.fromEntries(['over_fitted', 'not_fitted', 'not_warranty', 'part_twice', 'not_a_supplier', 'overseas_services_only', 'unknown_party', 'unknown_item', 'account_inactive', 'not_pending', 'wrong_status',
   'rates_mismatch', 'date_before_source', 'wrong_file_kind', 'not_ready', 'upload_refused', 'no_gst_rate', 'company_profile_incomplete', 'duplicate_credit_note', 'year_not_open', 'period_locked', 'month_filed',
   'series_full'].map((c) => [c, t(`claims.err.${c}` as MessageKey)]));
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t('claims.err.date'));
 const RATE = z.string().regex(/^\d{1,12}(\.\d{1,6})?$/, t('claims.err.rate'));
 const newSchema = z.object({ jobPartId: z.string().min(1, t('claims.choose')), count: z.string().regex(/^[1-9]\d?$/, t('claims.err.quantity')),
   supplierId: z.string().min(1, t('claims.err.supplier')), notes: z.string().max(500) });
-const todayInIndia = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const todayInIndia = () => indiaDate(new Date());
 
 function Credit({ claim, done }: { claim: Claim; done: () => void }) {
   const book = useApiMutation(bookClaimCredit, { invalidates: refresh });
@@ -57,12 +58,13 @@ function Credit({ claim, done }: { claim: Claim; done: () => void }) {
 
 export default function WarrantyClaimsPage() {
   const may = useMe().permissions.includes('warranty_claims:write');
+  const mayPick = useMe().permissions.includes('parties:read');
   const claims = useApiQuery(listWarrantyClaims, {}, { enabled: may });
   const claimable = useApiQuery(listClaimableParts, {}, { enabled: may });
   const create = useApiMutation(createWarrantyClaim, { invalidates: refresh });
   const cancel = useApiMutation(cancelWarrantyClaim, { invalidates: refresh });
+  const [cancelling, setCancelling] = useState<Claim | null>(null);
   const [booking, setBooking] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   if (!may) return <><h1>{t('claims.title')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'warranty_claims:write' })}</p></>;
   const parts = claimable.data?.parts ?? [];
   return (
@@ -70,7 +72,7 @@ export default function WarrantyClaimsPage() {
       <h1>{t('claims.title')}</h1>
       <p>{t('claims.intro')}</p>
       <h2>{t('claims.new')}</h2>
-      {parts.length === 0 ? <p>{t('claims.none.claimable')}</p> : (
+      {!mayPick ? <p className="admin-notice">{t('jobs.cannot', { key: 'parties:read' })}</p> : parts.length === 0 ? <p>{t('claims.none.claimable')}</p> : (
         <Form schema={newSchema} saved={t('claims.made')} messages={MESSAGES} defaultValues={{ jobPartId: '', count: '1', supplierId: '', notes: '' }}
           onSubmit={async (v) => {
             await create.submit({ supplierId: v.supplierId, notes: v.notes === '' ? null : v.notes, lines: [{ jobPartId: v.jobPartId, count: Number(v.count) }] });
@@ -84,24 +86,27 @@ export default function WarrantyClaimsPage() {
         </Form>
       )}
       <h2>{t('claims.list')}</h2>
-      <p role="alert" className="kit-form-alert">{error}</p>
+      {claims.error !== null ? <p role="alert" className="kit-form-alert">{t('claims.err.load')}</p> : null}
       {(claims.data?.claims ?? []).length === 0 ? <p>{t('claims.none')}</p> : (
         <ul>
           {(claims.data?.claims ?? []).map((c) => (
             <li key={c.id}>
               <strong>{t(`claims.status.${c.status}` as MessageKey)}</strong>{' '}
               {t('claims.line', { supplier: c.supplier, date: formatDate(c.claimedOn), parts: c.lines.map((l) => `${l.count} × ${l.name} (${l.number ?? '—'})`).join(', ') })}
-              {c.credit === null ? null : ` ${t('claims.credit.line', { number: c.credit.noteNumber, total: c.credit.total })}`}{' '}
+              {c.credit === null ? null : ` ${t('claims.credit.line', { number: c.credit.noteNumber, total: formatMoney(c.credit.total) })}`}{' '}
               {c.status !== 'open' ? null : booking === c.id ? <Credit claim={c} done={() => setBooking(null)} /> : (
                 <>
                   <button type="button" className="kit-button" onClick={() => setBooking(c.id)}>{t('claims.credit.book')}</button>{' '}
-                  <button type="button" className="kit-button" onClick={() => { setError(null); cancel.submit({ id: c.id }).then(() => later(t('claims.cancelled')), () => setError(t('claims.err.wrong_status'))); }}>{t('claims.cancel')}</button>
+                  <button type="button" className="kit-button" onClick={() => setCancelling(c)}>{t('claims.cancel')}</button>
                 </>
               )}
             </li>
           ))}
         </ul>
       )}
+      <ConfirmDialog open={cancelling !== null} onOpenChange={(o) => { if (!o) setCancelling(null); }} messages={MESSAGES} title={t('claims.cancel.title')}
+        body={t('claims.cancel.body')} action={t('claims.cancel')} done={t('claims.cancelled')}
+        onConfirm={async () => { if (cancelling !== null) await cancel.submit({ id: cancelling.id }); }} />
     </>
   );
 }

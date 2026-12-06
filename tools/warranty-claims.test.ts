@@ -144,6 +144,30 @@ describe.skipIf(!url || !superUrl)('supplier warranty claims', { timeout: 60_000
     }
   });
 
+  // The architect on RAD-191: claims are the shop's dealings with a supplier, so warranty_claims:write is all-only and needs no jobs:read.
+  it('holds warranty_claims:write at all only, and lists and books claims without jobs:read', async () => {
+    const c = await su.connect();
+    try {
+      await c.query('begin');
+      await c.query("set local app.principal = 'system:test'");
+      const refused = await c.query("insert into radcore.role_grants (role, permission, scope) values ('sales', 'warranty_claims:write', 'own')")
+        .then(() => 'ok', (e: unknown) => (e as { constraint?: string }).constraint);
+      expect(refused).toBe('ck_role_grants_scope');
+    } finally {
+      await c.query('rollback');
+      c.release();
+    }
+    const { partId } = await fittedJob();
+    const supplierId = await supplier();
+    const credit = await file('supplier_credit');
+    const accounts = person(['warranty_claims:write', 'parties:read', 'stock:read', 'items:read', 'purchasing:read', 'journal:read']);
+    const { id } = await run((ctx) => viaRoute(createWarrantyClaim, ctx, { supplierId, notes: null, lines: [{ jobPartId: partId, count: 1 }] }), accounts);
+    expect((await run((ctx) => viaRoute(listWarrantyClaims, ctx, {}), accounts)).claims.find((x) => x.id === id)?.lines).toHaveLength(1);
+    await sys('update radcore.warranty_claims set claimed_on = $2 from p where id = $1', [id, DAY]);
+    expect((await run((ctx) => viaRoute(bookClaimCredit, ctx, { id, businessDate: DAY, noteNumber: `CN-${tag()}`, noteDate: DAY, fileId: credit,
+      rates: [{ jobPartId: partId, rate: unitPriceString().parse('1000') }] }), accounts)).total).toBe('1000.00');
+  });
+
   it('refuses an overseas supplier, when claiming and when booking its credit', async () => {
     const { partId } = await fittedJob();
     const supplierId = await supplier();

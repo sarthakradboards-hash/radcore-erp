@@ -4,7 +4,7 @@
 import { jobParts, jobs, serviceTx, warrantyClaimLines, warrantyClaims } from '@radcore/db/service';
 import { holdPeriod } from '@radcore/lib-accounts';
 import { type In, type Out, type Quantity, type Money } from '@radcore/lib-common';
-import { AppError, listScope, today, type Ctx } from '@radcore/lib-platform';
+import { AppError, today, type Ctx } from '@radcore/lib-platform';
 import { buyingFrom, postSupplierCredit, supplierCreditsOf, supplierNames } from '@radcore/lib-purchasing';
 import { itemLabels } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm';
@@ -24,14 +24,17 @@ async function claimedOf(ctx: Ctx, partIds: readonly string[]): Promise<Map<stri
 }
 
 /** The jobs these parts belong to, locked in id order (§9). */
-const lockJobs = (ctx: Ctx, ids: readonly string[]) =>
-  serviceTx(ctx).select({ id: jobs.id }).from(jobs).where(and(inArray(jobs.id, [...new Set(ids)]), listScope(ctx, 'jobs:read', jobs.technicianId))).orderBy(asc(jobs.id)).for('update');
+async function lockJobs(ctx: Ctx, ids: readonly string[]) {
+  if (!ctx.can('warranty_claims:write')) throw new AppError('forbidden', 'You may not work with warranty claims');
+  return serviceTx(ctx).select({ id: jobs.id }).from(jobs).where(inArray(jobs.id, [...new Set(ids)])).orderBy(asc(jobs.id)).for('update');
+}
 
 /** GET /warranty-claims/claimable. */
 export async function claimableParts(ctx: Ctx): Promise<Out<typeof listClaimableParts>> {
+  if (!ctx.can('warranty_claims:write')) throw new AppError('forbidden', 'You may not work with warranty claims');
   const rows = await serviceTx(ctx).select({ jobId: jobs.id, number: jobs.number, jobPartId: jobParts.id, itemId: jobParts.itemId, fitted: jobParts.quantity })
     .from(jobParts).innerJoin(jobs, eq(jobs.id, jobParts.jobId))
-    .where(and(eq(jobs.warranty, 'warranty'), isNotNull(jobParts.transferId), listScope(ctx, 'jobs:read', jobs.technicianId))).orderBy(desc(jobs.number), asc(jobParts.id));
+    .where(and(eq(jobs.warranty, 'warranty'), isNotNull(jobParts.transferId))).orderBy(desc(jobs.number), asc(jobParts.id));
   const taken = await claimedOf(ctx, rows.map((r) => r.jobPartId));
   const labels = await itemLabels(ctx, rows.map((r) => r.itemId));
   return { parts: rows.flatMap((r) => {
@@ -43,11 +46,12 @@ export async function claimableParts(ctx: Ctx): Promise<Out<typeof listClaimable
 
 /** POST /warranty-claims. */
 export async function createClaim(ctx: Ctx, { supplierId, notes, lines }: In<typeof createWarrantyClaim>): Promise<Out<typeof createWarrantyClaim>> {
+  if (!ctx.can('warranty_claims:write')) throw new AppError('forbidden', 'You may not work with warranty claims');
   await buyingFrom(ctx, supplierId, { goods: true });
   // Lock the parts' jobs first (§9), then read what they hold.
   await lockJobs(ctx, (await serviceTx(ctx).select({ jobId: jobParts.jobId }).from(jobParts).where(inArray(jobParts.id, lines.map((l) => l.jobPartId)))).map((p) => p.jobId));
   const parts = await serviceTx(ctx).select({ id: jobParts.id, jobId: jobParts.jobId, fitted: jobParts.quantity, transferId: jobParts.transferId, warranty: jobs.warranty })
-    .from(jobParts).innerJoin(jobs, eq(jobs.id, jobParts.jobId)).where(and(inArray(jobParts.id, lines.map((l) => l.jobPartId)), listScope(ctx, 'jobs:read', jobs.technicianId)));
+    .from(jobParts).innerJoin(jobs, eq(jobs.id, jobParts.jobId)).where(and(inArray(jobParts.id, lines.map((l) => l.jobPartId))));
   const taken = await claimedOf(ctx, parts.map((p) => p.id));
   for (const [n, l] of lines.entries()) {
     const p = parts.find((x) => x.id === l.jobPartId);
@@ -98,6 +102,7 @@ export async function bookCredit(ctx: Ctx, { id, businessDate, noteNumber, noteD
 
 /** GET /warranty-claims. */
 export async function claimsList(ctx: Ctx, { status }: In<typeof listWarrantyClaims>): Promise<Out<typeof listWarrantyClaims>> {
+  if (!ctx.can('warranty_claims:write')) throw new AppError('forbidden', 'You may not work with warranty claims');
   const tx = serviceTx(ctx);
   const claims = await tx.select().from(warrantyClaims).where(status === undefined ? undefined : eq(warrantyClaims.status, status))
     .orderBy(desc(warrantyClaims.claimedOn), desc(warrantyClaims.createdAt), desc(warrantyClaims.id)).limit(200);
@@ -105,7 +110,7 @@ export async function claimsList(ctx: Ctx, { status }: In<typeof listWarrantyCla
   const lines = await tx.select({ claimId: warrantyClaimLines.claimId, jobPartId: warrantyClaimLines.jobPartId, count: warrantyClaimLines.count,
     jobId: jobParts.jobId, itemId: jobParts.itemId, number: jobs.number }).from(warrantyClaimLines)
     .innerJoin(jobParts, eq(jobParts.id, warrantyClaimLines.jobPartId)).innerJoin(jobs, eq(jobs.id, jobParts.jobId))
-    .where(and(inArray(warrantyClaimLines.claimId, claims.map((c) => c.id)), listScope(ctx, 'jobs:read', jobs.technicianId))).orderBy(asc(warrantyClaimLines.id));
+    .where(and(inArray(warrantyClaimLines.claimId, claims.map((c) => c.id)))).orderBy(asc(warrantyClaimLines.id));
   const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
   const names = await supplierNames(ctx, claims.map((c) => c.supplierId));
   const credits = await supplierCreditsOf(ctx, claims.flatMap((c) => (c.creditId === null ? [] : [c.creditId])));

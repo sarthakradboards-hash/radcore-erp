@@ -93,23 +93,37 @@ test('a fitted part of a warranty job is claimed from its supplier and the suppl
 
   await page.goto('/workshop/claims');
   await expect(page.getByRole('heading', { level: 1, name: 'Supplier warranty claims' })).toBeVisible();
-  await page.getByLabel('Fitted part').selectOption({ label: `${job.number}: ${job.part} (CL-${u}-P), 2 of 2 left to claim` });
-  await page.getByLabel('How many').fill('2');
-  const supplier = page.getByRole('combobox', { name: /^Supplier/ });
-  await supplier.click();
-  await supplier.fill(job.supplier);
-  await page.getByRole('option', { name: new RegExp(job.supplier) }).first().click();
+  const makeClaim = async (left: number, count: string) => {
+    await page.getByLabel('Fitted part').selectOption({ label: `${job.number}: ${job.part} (CL-${u}-P), ${left} of 2 left to claim` });
+    await page.getByLabel('How many').fill(count);
+    const supplier = page.getByRole('combobox', { name: /^Supplier/ });
+    await supplier.click();
+    await supplier.fill(job.supplier);
+    await page.getByRole('option', { name: new RegExp(job.supplier) }).first().click();
+    await page.getByRole('button', { name: 'Make the claim' }).click();
+  };
+  const noSideways = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // One of the two first, cancelled after a confirmation: the part is claimable again.
+  await makeClaim(2, '1');
   await expectAccessible(page);
-  await page.getByRole('button', { name: 'Make the claim' }).click();
-  const claim = page.getByRole('listitem').filter({ hasText: job.supplier });
-  await expect(claim).toContainText('Open');
+  const claim = page.getByRole('listitem').filter({ hasText: job.supplier }).filter({ hasText: 'Open' });
+  await expect(claim).toHaveCount(1);
+  await claim.getByRole('button', { name: 'Cancel the claim' }).click();
+  await expectAccessible(page);
+  await page.getByRole('dialog', { name: 'Cancel this claim?' }).getByRole('button', { name: 'Cancel the claim' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: job.supplier }).filter({ hasText: 'Cancelled' })).toHaveCount(1);
+  // Then both, at a phone's width, and its credit booked.
+  await page.setViewportSize({ width: 320, height: 700 });
+  await makeClaim(2, '2');
+  await noSideways();
+  await expect(claim).toHaveCount(1);
   await claim.getByRole('button', { name: 'Book the supplier’s credit' }).click();
   await claim.getByLabel('Their credit note number').fill(`CN-${u}`);
   await claim.getByLabel('Their credit note', { exact: true }).setInputFiles({ name: 'credit.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 e2e') });
   await claim.getByLabel(/^Their rate for/).fill('1000');
+  await noSideways();
   await claim.getByRole('button', { name: 'Book the credit' }).click();
   // 2 × 1,000.00 = 2,000.00 taxable; the supplier is unregistered, so no GST on it
-  await expect(claim).toContainText('Credited');
-  await expect(claim).toContainText(`Credit note CN-${u}, ₹2000.00`);
+  await expect(page.getByRole('listitem').filter({ hasText: `Credit note CN-${u}, ₹2,000.00` }).filter({ hasText: 'Credited' })).toHaveCount(1);
   await expectAccessible(page);
 });
