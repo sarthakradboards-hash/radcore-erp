@@ -57,6 +57,7 @@ export const service = {
   'service.public.photos.err.closed': 'Pictures can no longer be added to this job.',
   'service.public.photos.failed': 'We could not add that picture. Try again.',
   'service.public.receipts': 'Payment receipts',
+  'service.public.receipts.err': 'We could not load your payment receipts. Please reload the page.',
   'service.public.receipt.line': 'Receipt {number}, {date}: {amount}',
   'service.public.err.answered': 'This estimate can no longer be answered here.',
   'service.public.err.moved': 'This estimate has changed. The latest is shown below.',

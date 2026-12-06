@@ -175,6 +175,8 @@ function Job({ v, token, reload }: { v: View; token: string; reload: () => void 
 /** The payment receipts of the bill, once there are any. */
 function Receipts({ token }: { token: string }) {
   const q = useApiQuery(viewJobReceipts, { token }, { staleTime: Infinity });
+  // A failed read says so: hiding the section would look like no payment was taken.
+  if (q.error !== null) return <p role="alert">{t('service.public.receipts.err')}</p>;
   const list = q.data?.receipts ?? [];
   if (list.length === 0) return null;
   return (
