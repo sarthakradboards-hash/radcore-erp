@@ -72,7 +72,7 @@ export { claimSavedOnce, cleanSavedOnce, SAVED_ONCE_KEEP_MS, savedOnceCleanup, t
 export { FILE_KINDS, SERVER_FILE_KINDS, type FileKind, type ServerFileKind } from './files/kinds.ts';
 export { attachment, createFileStore, UploadRefused, type FileStore } from './files/store.ts';
 export {
-  checkUpload, confirmPendingFiles, deliveryNoteFileService, deliveryPhotoFileService, dropFiles, fileCheck, importFileService, itemPictureFileService, photoFileService, purchaseBillFileService, expenseBillFileService, jobPhotoFileService, jobSignatureFileService, readyFile, recordFileCheck, rekeyFiles, resumeFileService, storeKeys,
+  checkUpload, confirmPendingFiles, deliveryNoteFileService, deliveryPhotoFileService, dropFiles, fileCheck, importFileService, itemPictureFileService, photoFileService, purchaseBillFileService, expenseBillFileService, jobPhotoFileService, jobSignatureFileService, readyFile, recordFileCheck, rekeyFiles, resumeFileService, stalePending, storeKeys,
   statementFileService, viewLinks,
 } from './files/service.ts';
 export { cleanOutbox, outboxCleanup } from './outbox.ts';

@@ -2,14 +2,14 @@
 // customer's decline. The link's own job is the only one it reads or writes (`linkRecord`), and it shows no staff name or cost.
 import { estimateLines, estimates, jobPhotos, jobs, serviceTx } from '@radcore/db/service';
 import { lineAmount, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
-import { AppError, confirmPendingFiles, createLink, type Ctx, linkMaxDays, linkRecord, linkUrl } from '@radcore/lib-platform';
+import { AppError, confirmPendingFiles, createLink, dropFiles, stalePending, type Ctx, linkMaxDays, linkRecord, linkUrl } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { approveJobLink, confirmJobPhotos, declineJobLink, shareJob, startJobPhoto, viewJobLink } from '../contract.ts';
 import { TRACK_LINK_DAYS } from '../settings.ts';
 import { addJobPhoto } from './counter.ts';
 import { lockJob, recordAnswer } from './estimates.ts';
-import { jobFor, rowsOf } from './jobs.ts';
+import { jobFor } from './jobs.ts';
 
 const ACTION = 'service.track';
 const DAY = 86_400_000;
@@ -30,7 +30,7 @@ export async function jobByLink(ctx: Ctx): Promise<Out<typeof viewJobLink>> {
   const tx = serviceTx(ctx);
   const [job] = await tx.select().from(jobs).where(eq(jobs.id, id));
   if (job === undefined) throw new AppError('not_found', 'Not found');
-  const [row] = await rowsOf(ctx, [job]);
+  const [model] = job.itemId === null ? [] : [...(await itemLabels(ctx, [job.itemId])).values()];
   // The customer sees an estimate only once it is sent: never a draft or a version revised away.
   const [latest] = await tx.select().from(estimates).where(and(eq(estimates.jobId, id), inArray(estimates.status, ['sent', 'approved', 'declined']))).orderBy(desc(estimates.version)).limit(1);
   const lines = latest === undefined ? [] : await tx.select().from(estimateLines).where(eq(estimateLines.estimateId, latest.id)).orderBy(asc(estimateLines.lineNo));
@@ -38,7 +38,7 @@ export async function jobByLink(ctx: Ctx): Promise<Out<typeof viewJobLink>> {
   const shown = lines.map((l) => ({ lineNo: l.lineNo, name: labels.get(l.itemId)?.name ?? '', count: l.quantity, rate: l.rate, amount: lineAmount(String(l.quantity), l.rate) }));
   const quotation = latest === undefined ? null : { version: latest.version, status: latest.status as 'sent' | 'approved' | 'declined', lines: shown, total: roundMoney(sum(shown.map((l) => l.amount))) };
   const photos = await tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, id));
-  return { number: job.number, status: job.status, outcome: job.outcome as Out<typeof viewJobLink>['outcome'], model: row?.model ?? '', receivedAt: job.createdAt.toISOString(),
+  return { number: job.number, status: job.status, outcome: job.outcome as Out<typeof viewJobLink>['outcome'], model: model?.name ?? job.modelText ?? '', receivedAt: job.createdAt.toISOString(),
     // The estimate to answer: the sent version, while the job waits in approval.
     estimate: job.status === 'approval' && quotation?.status === 'sent' ? quotation : null,
     receipt: job.number === null ? null : { serialNo: job.serialNo, colour: job.colour, issue: job.issue, itemsLeft: job.itemsLeft },
@@ -49,8 +49,17 @@ export async function jobByLink(ctx: Ctx): Promise<Out<typeof viewJobLink>> {
 
 /** POST /l/job/photo: the customer adds a photo while the job is received and awaiting diagnosis. */
 export async function startPhotoByLink(ctx: Ctx, f: In<typeof startJobPhoto>) {
-  await lockJob(ctx, linkRecord(ctx, ACTION), 'diagnosis', false);
-  return addJobPhoto(ctx, linkRecord(ctx, ACTION), f);
+  const id = linkRecord(ctx, ACTION);
+  await lockJob(ctx, id, 'diagnosis', false);
+  // A presign whose upload never arrived must not keep its place: once its policy has run out, its row goes.
+  const tx = serviceTx(ctx);
+  const held = (await tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, id))).map((r) => r.id);
+  const stale = await stalePending(ctx, held);
+  if (stale.length > 0) {
+    await tx.delete(jobPhotos).where(inArray(jobPhotos.fileId, stale));
+    await dropFiles(ctx, stale);
+  }
+  return addJobPhoto(ctx, id, f);
 }
 
 /** POST /l/job/photos/confirm: every photo made so far goes to its check. */

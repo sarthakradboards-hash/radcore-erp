@@ -11,6 +11,7 @@ import { CheckboxField, TextAreaField, TextField } from '../../../../components/
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
+import { photoMessage, photoType } from './photo-errors.ts';
 import { postToBucket } from '../../../../lib/files/post-to-bucket.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { asPrice } from '../../../(app)/admin/decimal.ts';
@@ -70,8 +71,7 @@ function Decline({ token, version, done, reload }: { token: string; version: num
   );
 }
 
-type Table = NonNullable<View['quotation']>;
-function Lines({ q, caption }: { q: Table; caption: string }) {
+function Lines({ q, caption }: { q: { lines: NonNullable<View['quotation']>['lines']; total: string }; caption: string }) {
   return (
     <>
       <Table caption={caption} rows={q.lines} rowKey={(l) => String(l.lineNo)} columns={[
@@ -89,29 +89,38 @@ function Lines({ q, caption }: { q: Table; caption: string }) {
 function Photos({ token, n, reload }: { token: string; n: number; reload: () => void }) {
   const start = useApiMutation(startJobPhoto);
   const confirm = useApiMutation(confirmJobPhotos);
-  const [note, setNote] = useState<'added' | 'failed' | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
   return (
     <section>
       <h2>{t('service.public.photos')}</h2>
       <p>{t('service.public.photos.count', { n: String(n) })}</p>
       {n >= 3 ? null : (
-        <input type="file" accept={PHOTO_TYPES.join(',')} aria-label={t('service.public.photos')}
-          onChange={async (e) => {
-            const f = e.currentTarget.files?.[0];
-            e.currentTarget.value = '';
-            if (f === undefined || !(PHOTO_TYPES as readonly string[]).includes(f.type)) { setNote('failed'); return; }
-            try {
-              const up = await start.submit({ token, filename: f.name, contentType: f.type as (typeof PHOTO_TYPES)[number] });
-              await postToBucket(up.url, up.fields, f);
-              await confirm.submit({ token });
-              setNote('added');
-            } catch {
-              setNote('failed');
-            }
-            reload();
-          }} />
+        <>
+          <label htmlFor="job-photo">{t('service.public.photos.pick')}</label>
+          <input id="job-photo" type="file" accept={PHOTO_TYPES.join(',')} aria-disabled={busy}
+            onChange={async (e) => {
+              const f = e.currentTarget.files?.[0];
+              e.currentTarget.value = '';
+              if (busy || f === undefined) return;
+              const type = photoType(f);
+              if (!(PHOTO_TYPES as readonly string[]).includes(type)) { setNote({ ok: false, text: t('service.public.photos.failed') }); return; }
+              setBusy(true);
+              setNote({ ok: true, text: t('service.public.photos.busy') });
+              try {
+                const up = await start.submit({ token, filename: f.name, contentType: type as (typeof PHOTO_TYPES)[number] });
+                await postToBucket(up.url, up.fields, f.slice(0, f.size, type));
+                await confirm.submit({ token });
+                setNote({ ok: true, text: t('service.public.photos.added') });
+              } catch (err) {
+                setNote({ ok: false, text: photoMessage(err) });
+              }
+              setBusy(false);
+              reload();
+            }} />
+        </>
       )}
-      {note === null ? null : <p role="status">{t(`service.public.photos.${note}` as MessageKey)}</p>}
+      {note === null ? null : <p role={note.ok ? 'status' : 'alert'}>{note.text}</p>}
     </section>
   );
 }
@@ -131,7 +140,7 @@ function Job({ v, token, reload }: { v: View; token: string; reload: () => void 
       {e === null ? null : (
         <section>
           <h2>{t('service.public.estimate')}</h2>
-          <Lines q={{ ...e, status: 'sent' }} caption={t('service.public.estimate')} />
+          <Lines q={e} caption={t('service.public.estimate')} />
           <Approve token={token} version={e.version} done={setAnswered} reload={reload} />
           <h3>{t('service.public.decline.or')}</h3>
           <Decline token={token} version={e.version} done={setAnswered} reload={reload} />

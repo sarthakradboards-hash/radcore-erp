@@ -4,20 +4,36 @@
 // to ready, not repaired, with its reason. Only the assigned technician works it, only in diagnosis, and no answer has a
 // price. Each test makes its own model, parts and job.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { percentString } from '@radcore/lib-common';
+import { type Contract, type In, type Out, percentString, PLATFORM_ERRORS } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, linkPrincipal, revokeLink, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { answerEstimateNow, approveByLink, confirmPhotosByLink, startPhotoByLink, cantFix, declineByLink, jobByLink, shareJobLink, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
-import { answerEstimate, getJobWork, listJobParts } from '@radcore/lib-service/contract';
+import { answerEstimateNow, approveByLink, confirmPhotosByLink, cantFix, declineByLink, jobByLink, shareJobLink, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
+import { answerEstimate, getJobWork, listJobParts, startJobPhoto, viewJobLink } from '@radcore/lib-service/contract';
 import { addCategory, addItem, serviceItems } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import serviceRoutes from '../apps/api/src/routes/service.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
+/** A route's service as the handler runs it: its answer must satisfy the contract's output, and what it refuses must be declared (else 500). */
+async function viaRoute<C extends Contract>(contract: C, ctx: Ctx, input: In<C>): Promise<Out<C>> {
+  const route = serviceRoutes.find((r) => r.contract === contract);
+  if (route === undefined) throw new Error('route not registered');
+  const declared = new Set([...Object.keys(PLATFORM_ERRORS), ...contract.errors, ...Object.keys(contract.dbErrors ?? {})]);
+  let out: unknown;
+  try {
+    out = await route.service(ctx, input, { before: undefined });
+  } catch (e) {
+    expect(e instanceof AppError ? declared.has(e.code) : true).toBe(true);
+    throw e;
+  }
+  expect(contract.output.safeParse(out).success).toBe(true);
+  return out as Out<C>;
+}
 const person = (keys: string[], ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: keys, ownScope });
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 
@@ -227,11 +243,25 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const holder: Principal = { kind: 'link', linkId, action: 'service.track', recordId: id, permissions: [] };
     const store = { presignUpload: (kind: string) => Promise.resolve({ key: `${kind}/${randomUUID()}`, url: 'http://localhost/up', fields: {} }) } as unknown as FileStore;
     const asLink = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, holder, randomUUID(), fn, store);
-    const view = () => asLink((ctx) => jobByLink(ctx));
+    const view = () => asLink((ctx) => viaRoute(viewJobLink, ctx, { token: token as never }));
     const photo = { token: token as never, filename: 'a.jpg', contentType: 'image/jpeg' as const };
     expect(await view()).toMatchObject({ status: 'diagnosis', estimate: null, quotation: null, amountDue: null, canAddPhotos: true, photos: 0, receipt: { issue: 'Wobbles', itemsLeft: [] } });
-    for (let i = 0; i < 3; i++) await asLink((ctx) => startPhotoByLink(ctx, photo));
-    expect(await code(asLink((ctx) => startPhotoByLink(ctx, photo)))).toBe('too_many_files');
+    for (let i = 0; i < 3; i++) await asLink((ctx) => viaRoute(startJobPhoto, ctx, photo));
+    expect(await code(asLink((ctx) => viaRoute(startJobPhoto, ctx, photo)))).toBe('too_many_files');
+    // An upload that never arrived frees its place once its 5-minute policy has run out, and only then.
+    const c = await su.connect();
+    try {
+      // created_at is an audit column that a trigger holds still: this transaction alone skips triggers, to age the file.
+      await c.query('begin');
+      await c.query('set local session_replication_role = replica');
+      await c.query("update radcore.files set created_at = now() - interval '10 minutes' where id = (select file_id from radcore.job_photos where job_id = $1 and position = 0)", [id]);
+      await c.query('commit');
+    } finally {
+      c.release();
+    }
+    await sys("update radcore.files set created_at = now() - interval '10 minutes' from p where files.id = (select file_id from radcore.job_photos where job_id = $1 and position = 0)", [id]);
+    await asLink((ctx) => viaRoute(startJobPhoto, ctx, photo));
+    expect(await code(asLink((ctx) => viaRoute(startJobPhoto, ctx, photo)))).toBe('too_many_files');
     await asLink((ctx) => confirmPhotosByLink(ctx));
     expect((await view()).photos).toBe(3);
     // Priced but not sent: the customer sees no estimate, and no photos may be added once diagnosed.
@@ -239,7 +269,7 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     await run((ctx) => diagnose(ctx, { id, note: 'Motor worn' }), tech);
     await as((ctx) => setEstimate(ctx, { id, lines: [{ kind: 'part', itemId: fitting, count: 2, rate: '150' as never }] }));
     expect(await view()).toMatchObject({ status: 'quote', estimate: null, quotation: null, canAddPhotos: false });
-    expect(await code(asLink((ctx) => startPhotoByLink(ctx, photo)))).toBe('wrong_status');
+    expect(await code(asLink((ctx) => viaRoute(startJobPhoto, ctx, photo)))).toBe('wrong_status');
     await as((ctx) => sendEstimateNow(ctx, { id }));
     expect(await view()).toMatchObject({ estimate: { version: 1, total: '300.00' }, quotation: { status: 'sent', total: '300.00' }, amountDue: null });
     await asLink((ctx) => approveByLink(ctx, { token: token as never, version: 1, name: 'A. Customer', agreed: true }));
