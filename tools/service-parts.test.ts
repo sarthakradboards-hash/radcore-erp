@@ -11,12 +11,12 @@ import { addInvoice, cancelInvoiceNow } from '@radcore/lib-sales';
 import { AppError, Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  answerEstimateNow, blockedOnParts, cancelPartOrder, diagnose, fitPart, jobById, jobSupply, orderPart, receivePart, resumeRepair, sendEstimateNow,
+  answerEstimateNow, blockedOnParts, jobDashboard, jobRegister, jobRevenue, cancelPartOrder, diagnose, fitPart, jobById, jobSupply, orderPart, receivePart, resumeRepair, sendEstimateNow,
   cancel as cancelJob, setEstimate, setJobParts, settings as serviceSettings, takeIn,
 } from '@radcore/lib-service';
 import { addCategory, addItem, addPlace, addTransfer, cancelTransferNow, requalifyTransfer } from '@radcore/lib-stock';
 import { receiptsByLink } from '@radcore/lib-service';
-import { billJobAgain, handBackRepaired, handBackUnrepaired } from '@radcore/lib-service/contract';
+import { billJobAgain, getJobDashboard, getJobRevenue, handBackRepaired, handBackUnrepaired, listJobRegister } from '@radcore/lib-service/contract';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import serviceRoutes from '../apps/api/src/routes/service.ts';
@@ -234,6 +234,17 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     expect(await code(run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: [] }), counter, settings))).toBe('needs_override');
     const bill = await run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: pay }), counter, settings);
     expect([bill.total, bill.paid, bill.left]).toEqual(['354.00', '354.00', '0.00']);
+    // The money views: a paid bill is "paid" on the register (to one who holds jobs:reports), owes nothing, and is in the revenue.
+    const head = person(['jobs:read', 'jobs:reports']);
+    const listed = (payment: 'paid' | 'unpaid') => run((ctx) => jobRegister(ctx, listJobRegister.input.parse({ filter: { payment }, limit: 100 })), head, settings);
+    expect((await listed('paid')).items.map((j) => j.id)).toContain(id);
+    expect((await listed('unpaid')).items.map((j) => j.id)).not.toContain(id);
+    expect(await code(run((ctx) => jobRegister(ctx, listJobRegister.input.parse({ filter: { payment: 'paid' }, limit: 10 })), counter, settings))).toBe('forbidden');
+    const revenue = getJobRevenue.output.parse(await run((ctx) => jobRevenue(ctx, {}), head, settings));
+    expect(revenue.technicians.reduce((n, x) => n + x.jobs, 0)).toBeGreaterThanOrEqual(1);
+    expect(revenue.models.reduce((n, x) => n + x.jobs, 0)).toBe(revenue.technicians.reduce((n, x) => n + x.jobs, 0));
+    expect(revenue.categories.reduce((n, x) => n + x.jobs, 0)).toBe(revenue.models.reduce((n, x) => n + x.jobs, 0));
+    expect(Number(revenue.total)).toBeGreaterThan(0);
     expect(await statusOf(id, counter)).toBe('handed_back');
     // The customer's link shows the payment receipt (number, date, amount), and nothing for a link to another action.
     const holder: Principal = { kind: 'link', linkId: randomUUID(), action: 'service.track', recordId: id, permissions: [] };
@@ -260,12 +271,35 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     const bill = await run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: [] }), counter, settings);
     expect([bill.paid, bill.left]).toEqual(['0.00', '354.00']);
     expect((await run((ctx) => receiptsByLink(ctx), { kind: 'link', linkId: randomUUID(), action: 'service.track', recordId: id, permissions: [] })).receipts).toEqual([]);
+    // Unpaid: on the dashboard's money (for jobs:reports only) with what is owed, and on the register's unpaid filter.
+    const head = person(['jobs:read', 'jobs:reports']);
+    const money = getJobDashboard.output.parse(await run(jobDashboard, head, settings)).money;
+    expect(money?.unpaid.find((j) => j.id === id)).toMatchObject({ billed: '354.00', owed: '354.00' });
+    expect(Number(money?.owed)).toBeGreaterThanOrEqual(354);
+    expect(getJobDashboard.output.parse(await run(jobDashboard, person(['jobs:read']), settings)).money).toBeNull();
+    const unpaid = await run((ctx) => jobRegister(ctx, listJobRegister.input.parse({ filter: { payment: 'unpaid' }, limit: 100 })), head, settings);
+    expect(unpaid.items.map((j) => j.id)).toContain(id);
     expect(await code(run((ctx) => viaRoute(billJobAgain, ctx, { id, businessDate: ON() }), counter, settings))).toBe('already_billed');
     await run((ctx) => cancelInvoiceNow(ctx, { id: bill.invoice.id, businessDate: ON(), reason: 'Wrong rate' }), counter);
     const again = await run((ctx) => viaRoute(billJobAgain, ctx, { id, businessDate: ON() }), counter, settings);
     expect(again.total).toBe('354.00');
     expect(again.invoice.id).not.toBe(bill.invoice.id);
     expect(await code(run((ctx) => viaRoute(billJobAgain, ctx, { id, businessDate: ON() }), counter, settings))).toBe('already_billed');
+  });
+
+  // The architect on RAD-189: the workshop's money is shop-wide, so an `own` grant of jobs:reports is refused by the database.
+  it('holds jobs:reports at all only: an own grant is refused', async () => {
+    const c = await su.connect();
+    try {
+      await c.query('begin');
+      await c.query("set local app.principal = 'system:test'");
+      const refused = await c.query("insert into radcore.role_grants (role, permission, scope) values ('sales', 'jobs:reports', 'own')")
+        .then(() => 'ok', (e: unknown) => (e as { constraint?: string }).constraint);
+      expect(refused).toBe('ck_role_grants_scope');
+    } finally {
+      await c.query('rollback');
+      c.release();
+    }
   });
 
   it('refuses a hand-back when fewer parts were fitted than the estimate adds up to', async () => {

@@ -2,14 +2,14 @@
 // the Excel sheet. The times come from the job's history (v_job_times), and days open and its band are worked out when
 // read (§8), never stored. A technician sees only the jobs assigned to them, as on the queue.
 import { after, jobs, notInNonEmpty, onIndiaDays, searchWords, serviceTx } from '@radcore/db/service';
-import { vJobTimes } from '@radcore/db/views';
+import { vJobBills, vJobTimes } from '@radcore/db/views';
 import { partyIdsNamed } from '@radcore/lib-accounts';
 import { addDays, indiaDate, type In, type Out } from '@radcore/lib-common';
 import {
-  decodeCursor, isoMoment, listScope, momentKey, pageRows, principalsOf, sortedCursor, today, type Ctx,
+  AppError, decodeCursor, isoMoment, listScope, momentKey, pageRows, principalsOf, sortedCursor, today, type Ctx,
 } from '@radcore/lib-platform';
 import { itemIdsNamed } from '@radcore/lib-stock';
-import { and, asc, desc, eq, inArray, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, lte, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { listJobRegister } from '../contract.ts';
 import { rowsOf } from './jobs.ts';
@@ -30,6 +30,8 @@ const BANDS = { green: [0, 7], amber: [8, 14], red: [15, null] } as const;
 
 /** GET /jobs/register (jobs:read, at the person's scope). */
 export async function jobRegister(ctx: Ctx, input: In<typeof listJobRegister>): Promise<Out<typeof listJobRegister>> {
+  // The bill's payment is the workshop's money, seen with jobs:reports (the register's export has the same key).
+  if (input.filter.payment !== undefined && !ctx.can('jobs:reports')) throw new AppError('forbidden', 'The payment filter is for those who see the workshop’s money');
   const sort = input.sort ?? { column: 'receivedAt', desc: true };
   const { column, value } = SORTS[sort.column];
   const key = input.after === undefined ? undefined : decodeCursor(sortedCursor(sort, value), input.after);
@@ -48,12 +50,13 @@ export async function jobRegister(ctx: Ctx, input: In<typeof listJobRegister>): 
   // The search also finds a job by its catalog model's name, whole text.
   const models = f.search === undefined || f.search.trim() === '' ? [] : await itemIdsNamed(ctx, f.search);
   const rows = await tx.select({ job: jobs, receivedAt: vJobTimes.receivedAt, closedAt: vJobTimes.closedAt, sortValue: column }).from(jobs)
-    .innerJoin(vJobTimes, eq(vJobTimes.jobId, jobs.id))
+    .innerJoin(vJobTimes, eq(vJobTimes.jobId, jobs.id)).leftJoin(vJobBills, eq(vJobBills.jobId, jobs.id))
     .where(and(
       listScope(ctx, 'jobs:read', jobs.technicianId), state,
       or(searchWords([jobs.number, jobs.serialNo, jobs.modelText, jobs.issue], f.search), named.length === 0 ? undefined : inArray(jobs.partyId, named), models.length === 0 ? undefined : inArray(jobs.itemId, models)),
       f.technician === undefined ? undefined : eq(jobs.technicianId, `user:${f.technician}`),
       f.warranty === undefined ? undefined : eq(jobs.warranty, f.warranty),
+      f.payment === undefined ? undefined : f.payment === 'unpaid' ? gt(vJobBills.unpaid, '0') : and(isNotNull(vJobBills.invoiceId), lte(vJobBills.unpaid, '0')),
       onIndiaDays(vJobTimes.receivedAt, came),
       after([column, jobs.id], key && [key.value, key.id], sort.desc ? 'desc' : 'asc'),
     ))
