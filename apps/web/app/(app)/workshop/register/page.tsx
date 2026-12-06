@@ -71,6 +71,7 @@ export default function JobRegisterPage() {
   const [search, setSearch] = useState('');
   const [show, setShow] = useState<Show>('all');
   const [warranty, setWarranty] = useState('');
+  const [payment, setPayment] = useState('');
   const [band, setBand] = useState('');
   const [technician, setTechnician] = useState('');
   const [from, setFrom] = useState('');
@@ -84,6 +85,7 @@ export default function JobRegisterPage() {
   const people = useApiQuery(getTechnicians, {}, { enabled: perms.includes('jobs:assign') }).data?.technicians ?? [];
   const filter = {
     ...(search === '' ? {} : { search }), ...(show === 'all' ? {} : { state: show }), ...(warranty === '' ? {} : { warranty: warranty as (typeof WARRANTIES)[number] }),
+    ...(payment === '' ? {} : { payment: payment as 'paid' | 'unpaid' }),
     ...(band === '' ? {} : { band: band as (typeof DAYS_OPEN_BANDS)[number] }), ...(technician === '' ? {} : { technician }),
     ...(from === '' ? {} : { from }), ...(to === '' ? {} : { to }),
   };
@@ -116,6 +118,8 @@ export default function JobRegisterPage() {
       <div className="admin-toolbar">
         <Pick label={t('jobs.queue.col.warranty')} value={warranty} onChange={setWarranty}
           options={WARRANTIES.map((w) => ({ value: w, label: t(`jobs.warranty.${w}` as MessageKey) }))} />
+        {perms.includes('jobs:reports') ? <Pick label={t('jobs.register.payment')} value={payment} onChange={setPayment}
+          options={(['paid', 'unpaid'] as const).map((p) => ({ value: p, label: t(`jobs.register.payment.${p}` as MessageKey) }))} /> : null}
         <Pick label={t('jobs.register.col.days')} value={band} onChange={setBand}
           options={DAYS_OPEN_BANDS.map((b) => ({ value: b, label: t(`jobs.register.band.${b}` as MessageKey) }))} />
         {perms.includes('jobs:assign') ? <Pick label={t('jobs.register.col.technician')} value={technician} onChange={setTechnician}
