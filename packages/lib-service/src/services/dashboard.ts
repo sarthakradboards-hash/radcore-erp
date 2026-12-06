@@ -3,12 +3,12 @@
 // hand-back bill (W8).
 // shortcut: the open jobs and the last 8 weeks' jobs are read whole and counted here; a workshop's open jobs number in the
 // hundreds. Count in the database (a view) if a shop ever holds tens of thousands open.
-import { jobs, notInNonEmpty, onIndiaDays, productTypes, serviceTx } from '@radcore/db/service';
-import { vJobTimes } from '@radcore/db/views';
-import { addDays, dec, indiaDate, type Out } from '@radcore/lib-common';
-import { isoMoment, listScope, principalsOf, today, type Ctx } from '@radcore/lib-platform';
-import { and, eq, inArray } from 'drizzle-orm';
-import { DASHBOARD_LIST_SIZE as LIST_SIZE, type getJobDashboard } from '../contract.ts';
+import { estimateLines, estimates, jobs, notInNonEmpty, onIndiaDays, productTypes, serviceTx } from '@radcore/db/service';
+import { vJobBills, vJobTimes } from '@radcore/db/views';
+import { addDays, dec, indiaDate, type In, moneyString, type Out, roundMoney } from '@radcore/lib-common';
+import { AppError, isoMoment, listScope, principalsOf, today, type Ctx } from '@radcore/lib-platform';
+import { and, desc, eq, gt, inArray } from 'drizzle-orm';
+import { DASHBOARD_LIST_SIZE as LIST_SIZE, type getJobDashboard, type getJobRevenue } from '../contract.ts';
 import { clocksOf } from './jobs.ts';
 import { days, FINAL, registerItems } from './register.ts';
 
@@ -18,6 +18,43 @@ const byLeft = <T extends { clock: { leftMs: number } }>(a: T, b: T) => a.clock.
 
 /** The Monday on or before a date. */
 const monday = (date: string): string => addDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7));
+
+/** The money, for the one who holds jobs:reports: the open jobs' approved estimates before GST, and what is owed on bills. */
+async function moneyOf(ctx: Ctx, openIds: readonly string[]): Promise<NonNullable<Out<typeof getJobDashboard>['money']>> {
+  const tx = serviceTx(ctx);
+  const lines = openIds.length === 0 ? [] : await tx.select({ qty: estimateLines.quantity, rate: estimateLines.rate }).from(estimateLines)
+    .innerJoin(estimates, eq(estimates.id, estimateLines.estimateId)).where(and(eq(estimates.status, 'approved'), inArray(estimates.jobId, [...openIds])));
+  const pending = lines.reduce((sum, l) => sum.plus(dec(l.rate).times(String(l.qty))), dec('0'));
+  const owing = await tx.select({ job: jobs, receivedAt: vJobTimes.receivedAt, closedAt: vJobTimes.closedAt, total: vJobBills.total, unpaid: vJobBills.unpaid }).from(jobs)
+    .innerJoin(vJobTimes, eq(vJobTimes.jobId, jobs.id)).innerJoin(vJobBills, eq(vJobBills.jobId, jobs.id)).where(and(gt(vJobBills.unpaid, '0'), listScope(ctx, 'jobs:read', jobs.technicianId)))
+    .orderBy(desc(vJobBills.unpaid));
+  const page = owing.slice(0, LIST_SIZE);
+  const items = await registerItems(ctx, page);
+  return { pending: moneyString().parse(roundMoney(pending)), owed: moneyString().parse(roundMoney(owing.reduce((s, r) => s.plus(dec(r.unpaid ?? '0')), dec('0')))),
+    unpaid: items.map((item, i) => ({ ...item, billed: moneyString().parse(roundMoney(dec(page[i]?.total ?? '0'))), owed: moneyString().parse(roundMoney(dec(page[i]?.unpaid ?? '0'))) })) };
+}
+
+/** GET /jobs/revenue (jobs:reports): the jobs handed back in the days asked, what they were billed before GST, three ways. */
+export async function jobRevenue(ctx: Ctx, input: In<typeof getJobRevenue>): Promise<Out<typeof getJobRevenue>> {
+  // The money is the report keys' own, at every technician's jobs; the route's key says so, and so does the function.
+  if (!ctx.can('jobs:reports')) throw new AppError('not_found', 'There is no such report');
+  const to = input.to ?? today();
+  const from = input.from ?? addDays(to, -29);
+  const rows = await serviceTx(ctx).select({ technicianId: jobs.technicianId, taxable: vJobBills.taxable, model: vJobBills.model, brand: vJobBills.brand }).from(jobs)
+    .innerJoin(vJobTimes, eq(vJobTimes.jobId, jobs.id)).innerJoin(vJobBills, eq(vJobBills.jobId, jobs.id)).where(onIndiaDays(vJobTimes.closedAt, { from, to }));
+  const who = await principalsOf(ctx, [...new Set(rows.flatMap((r) => (r.technicianId === null ? [] : [r.technicianId])))]);
+  const group = (name: (r: (typeof rows)[number]) => string) => {
+    const by = new Map<string, { jobs: number; revenue: ReturnType<typeof dec> }>();
+    for (const r of rows) {
+      const g = by.get(name(r)) ?? { jobs: 0, revenue: dec('0') };
+      by.set(name(r), { jobs: g.jobs + 1, revenue: g.revenue.plus(dec(r.taxable ?? '0')) });
+    }
+    return [...by].map(([n, g]) => ({ name: n, jobs: g.jobs, revenue: moneyString().parse(roundMoney(g.revenue)) }))
+      .toSorted((a, b) => dec(b.revenue).comparedTo(dec(a.revenue)) || a.name.localeCompare(b.name));
+  };
+  return { from, to, total: moneyString().parse(roundMoney(rows.reduce((s, r) => s.plus(dec(r.taxable ?? '0')), dec('0')))),
+    technicians: group((r) => (r.technicianId === null ? '' : who(r.technicianId).displayName ?? '')), models: group((r) => r.model ?? ''), brands: group((r) => r.brand ?? '') };
+}
 
 /** GET /jobs/dashboard (jobs:read, at the person's scope). */
 export async function jobDashboard(ctx: Ctx): Promise<Out<typeof getJobDashboard>> {
@@ -70,5 +107,6 @@ export async function jobDashboard(ctx: Ctx): Promise<Out<typeof getJobDashboard
     }).toSorted((a, b) => b.handedBack - a.handedBack),
     quotes: await registerItems(ctx, oldest.filter((r) => r.job.status === 'quote').slice(0, LIST_SIZE)),
     old: await registerItems(ctx, oldest.filter((r) => ageOf(r) >= 8).slice(0, LIST_SIZE)), alerts,
+    money: ctx.can('jobs:reports') ? await moneyOf(ctx, open.map((r) => r.job.id)) : null,
   };
 }

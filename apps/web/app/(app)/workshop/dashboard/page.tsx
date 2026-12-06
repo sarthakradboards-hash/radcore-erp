@@ -1,9 +1,10 @@
 'use client';
 // The service dashboard (RAD-189, ADR-011 §11): the workshop's figures for the service head. Tiles, charts that each carry
-// a table of their figures for screen readers (the dashboard's own charts), the deadline alerts and two lists. No money yet:
-// the API sends none. A technician sees the same at their own jobs; the technicians' table is for those who hold jobs:reports.
-import { formatDate, formatMoment } from '@radcore/lib-common';
-import { DASHBOARD_LIST_SIZE, getJobDashboard } from '@radcore/lib-service/contract';
+// a table of their figures for screen readers (the dashboard's own charts), the deadline alerts and two lists. The money (value
+// pending, what is owed, the revenue) is sent only to one who holds jobs:reports, as are the technicians' figures. A technician
+// sees the same at their own jobs.
+import { formatDate, formatMoment, formatMoney } from '@radcore/lib-common';
+import { DASHBOARD_LIST_SIZE, getJobDashboard, getJobRevenue } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -15,6 +16,8 @@ import '../../dashboard/dashboard.css';
 
 type Job = z.output<typeof getJobDashboard.output>['quotes'][number];
 type Alert = z.output<typeof getJobDashboard.output>['alerts'][number];
+type Owing = NonNullable<z.output<typeof getJobDashboard.output>['money']>['unpaid'][number];
+type Revenue = z.output<typeof getJobRevenue.output>;
 const TONES: readonly Tone[] = [1, 2, 3, 4];
 const count = (v: string) => v;
 
@@ -79,6 +82,55 @@ function AlertList({ alerts }: { alerts: readonly Alert[] }) {
   );
 }
 
+function OwingList({ jobs }: { jobs: readonly Owing[] }) {
+  return (
+    <section className="dash-card">
+      <h2>{t('jobs.dash.unpaidList')}</h2>
+      {jobs.length === 0 ? <p>{t('jobs.dash.noUnpaid')}</p> : (
+        <div className="kit-table"><div className="kit-table-scroll" role="region" aria-label={t('jobs.dash.unpaidList')} tabIndex={0}>
+          <table>
+            <caption className="visually-hidden">{t('jobs.dash.unpaidList')}</caption>
+            <thead><tr>
+              <th scope="col">{t('jobs.queue.col.number')}</th><th scope="col">{t('jobs.queue.col.customer')}</th>
+              <th scope="col">{t('jobs.dash.billed')}</th><th scope="col">{t('jobs.dash.owedCol')}</th>
+            </tr></thead>
+            <tbody>{jobs.map((j) => (
+              <tr key={j.id}>
+                <th scope="row"><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
+                <td>{j.customer ?? '—'}</td><td>{formatMoney(j.billed)}</td><td>{formatMoney(j.owed)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div></div>
+      )}
+    </section>
+  );
+}
+
+function RevenueTable({ title, lines }: { title: string; lines: Revenue['models'] }) {
+  return (
+    <div className="kit-table"><div className="kit-table-scroll" role="region" aria-label={title} tabIndex={0}>
+      <table>
+        <caption className="visually-hidden">{title}</caption>
+        <thead><tr><th scope="col">{title}</th><th scope="col">{t('jobs.rev.jobs')}</th><th scope="col">{t('jobs.rev.revenue')}</th></tr></thead>
+        <tbody>{lines.map((l) => <tr key={l.name}><th scope="row">{l.name === '' ? t('jobs.rev.none') : l.name}</th><td>{l.jobs}</td><td>{formatMoney(l.revenue)}</td></tr>)}</tbody>
+      </table>
+    </div></div>
+  );
+}
+
+function RevenueSection({ r }: { r: Revenue }) {
+  return (
+    <section className="dash-card">
+      <h2>{t('jobs.rev.title')}</h2>
+      <p>{t('jobs.rev.range', { from: formatDate(r.from), to: formatDate(r.to), total: formatMoney(r.total) })}</p>
+      <RevenueTable title={t('jobs.rev.technician')} lines={r.technicians} />
+      <RevenueTable title={t('jobs.rev.model')} lines={r.models} />
+      <RevenueTable title={t('jobs.rev.brand')} lines={r.brands} />
+    </section>
+  );
+}
+
 /** The product types as slices: the colours are 4, so a fifth type and the rest are one "Other". */
 const sliceTypes = (types: readonly { name: string; n: number }[]) => {
   const head = types.length <= TONES.length ? types : types.slice(0, TONES.length - 1);
@@ -90,6 +142,7 @@ export default function ServiceDashboardPage() {
   const perms = useMe().permissions;
   const may = perms.includes('jobs:read');
   const q = useApiQuery(getJobDashboard, {}, { enabled: may });
+  const rev = useApiQuery(getJobRevenue, {}, { enabled: may && perms.includes('jobs:reports') });
   if (!may) return <><h1>{t('jobs.dash.title')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p></>;
   const d = q.data;
   return (
@@ -103,6 +156,8 @@ export default function ServiceDashboardPage() {
           <section aria-label={t('dash.figures')} className="dash-kpis">
             <Tile tint={0} label={t('jobs.dash.open')} value={String(d.tiles.open)} />
             <Tile tint={2} label={t('jobs.dash.overdue')} value={String(d.tiles.overdue)} />
+            {d.money === null ? null : <Tile tint={4} label={t('jobs.dash.pending')} value={formatMoney(d.money.pending)} />}
+            {d.money === null ? null : <Tile tint={2} label={t('jobs.dash.owed')} value={formatMoney(d.money.owed)} />}
             <Tile tint={1} label={t('jobs.dash.quotes')} value={String(d.tiles.quotes)} />
             <Tile tint={3} label={t('jobs.dash.oldest')} value={d.tiles.oldestDays === null ? '—' : t('jobs.dash.days', { n: String(d.tiles.oldestDays) })} />
           </section>
@@ -144,6 +199,8 @@ export default function ServiceDashboardPage() {
             </ChartCard> : null}
           </section>
           <AlertList alerts={d.alerts} />
+          {d.money === null ? null : <OwingList jobs={d.money.unpaid} />}
+          {rev.data === undefined ? null : <RevenueSection r={rev.data} />}
           <JobList title={t('jobs.dash.quotesList')} jobs={d.quotes} empty={t('jobs.dash.noQuotes')} />
           <JobList title={t('jobs.dash.oldList')} jobs={d.old} empty={t('jobs.dash.noOld')} />
         </>

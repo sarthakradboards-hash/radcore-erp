@@ -56,6 +56,10 @@ test('the dashboard counts the open jobs, the weeks and the stages, each chart w
   await expect(page.getByRole('table', { name: 'Open jobs by product type' })).toBeAttached();
   await expect(page.getByRole('heading', { name: 'Open 8 days or more' })).toBeVisible();
   await expect(page.getByText('Overdue jobs').first()).toBeVisible();
+  // The money is for jobs:reports: the admin has it.
+  await expect(page.getByText('Owed on bills').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Owing on a bill' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Revenue, jobs handed back' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Deadline alerts' })).toBeVisible();
   await expect(page.getByText('Technicians, last 8 weeks', { exact: true })).toBeVisible();
   await expectAccessible(page);
@@ -69,6 +73,8 @@ test('the technician figures are for jobs:reports: the counter sees the rest', a
     await page.goto('/workshop/dashboard');
     await expect(page.getByRole('heading', { name: 'Deadline alerts' })).toBeVisible();
     await expect(page.getByText('Technicians, last 8 weeks', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Owed on bills')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Revenue, jobs handed back' })).toHaveCount(0);
   } finally {
     await ctx.close();
     await counter.dispose();
