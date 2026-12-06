@@ -51,9 +51,15 @@ export async function addFormFile(ctx: Ctx, f: { filename: string; contentType: 
     await tx.insert(jobSignatures).values({ jobId: id, signer: 'customer', fileId: up.id });
     return up;
   }
+  return addJobPhoto(ctx, id, f);
+}
+
+/** One more photo on a job (at most 3, with the customer's own): the next free place, its row written with the presign. The caller holds the job's lock. */
+export async function addJobPhoto(ctx: Ctx, id: string, f: { filename: string; contentType: string }) {
+  const tx = serviceTx(ctx);
   const have = await tx.select({ position: jobPhotos.position }).from(jobPhotos).where(eq(jobPhotos.jobId, id));
   const position = [0, 1, 2].find((p) => !have.some((h) => h.position === p));
-  if (position === undefined) throw new AppError('too_many_files', 'The form holds at most 3 photos');
+  if (position === undefined) throw new AppError('too_many_files', 'A job holds at most 3 photos');
   const up = await jobPhotoFileService.startUpload(ctx, f);
   await tx.insert(jobPhotos).values({ fileId: up.id, jobId: id, position });
   return up;

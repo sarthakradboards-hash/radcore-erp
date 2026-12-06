@@ -6,9 +6,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { percentString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
-import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, linkPrincipal, revokeLink, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { answerEstimateNow, approveByLink, cantFix, declineByLink, jobByLink, shareJobLink, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
+import { answerEstimateNow, approveByLink, confirmPhotosByLink, startPhotoByLink, cantFix, declineByLink, jobByLink, shareJobLink, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
 import { answerEstimate, getJobWork, listJobParts } from '@radcore/lib-service/contract';
 import { addCategory, addItem, serviceItems } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -217,6 +217,45 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     expect((await as((ctx) => jobById(ctx, { id }))).status).toBe('ready');
     expect(await asLink((ctx) => jobByLink(ctx))).toMatchObject({ status: 'ready', outcome: 'not_repaired', estimate: null });
     expect(await code(asLink((ctx) => declineByLink(ctx, { token: 'x'.repeat(43) as never, version: 1, reason: 'Again' as never })))).toBe('wrong_status');
+  });
+
+  it('shows the customer their job by stage, never an unsent estimate, takes photos only while awaiting diagnosis, and refuses a dead link', async () => {
+    const { id, fitting, tech } = await job();
+    const staff = person(['jobs:read', 'jobs:share', 'estimates:read', 'estimates:write']);
+    const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, staff);
+    const { id: linkId, token } = await as((ctx) => shareJobLink(ctx, { id }));
+    const holder: Principal = { kind: 'link', linkId, action: 'service.track', recordId: id, permissions: [] };
+    const store = { presignUpload: (kind: string) => Promise.resolve({ key: `${kind}/${randomUUID()}`, url: 'http://localhost/up', fields: {} }) } as unknown as FileStore;
+    const asLink = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, holder, randomUUID(), fn, store);
+    const view = () => asLink((ctx) => jobByLink(ctx));
+    const photo = { token: token as never, filename: 'a.jpg', contentType: 'image/jpeg' as const };
+    expect(await view()).toMatchObject({ status: 'diagnosis', estimate: null, quotation: null, amountDue: null, canAddPhotos: true, photos: 0, receipt: { issue: 'Wobbles', itemsLeft: [] } });
+    for (let i = 0; i < 3; i++) await asLink((ctx) => startPhotoByLink(ctx, photo));
+    expect(await code(asLink((ctx) => startPhotoByLink(ctx, photo)))).toBe('too_many_files');
+    await asLink((ctx) => confirmPhotosByLink(ctx));
+    expect((await view()).photos).toBe(3);
+    // Priced but not sent: the customer sees no estimate, and no photos may be added once diagnosed.
+    await run((ctx) => setJobParts(ctx, { id, parts: [{ itemId: fitting, count: 2 }] }), tech);
+    await run((ctx) => diagnose(ctx, { id, note: 'Motor worn' }), tech);
+    await as((ctx) => setEstimate(ctx, { id, lines: [{ kind: 'part', itemId: fitting, count: 2, rate: '150' as never }] }));
+    expect(await view()).toMatchObject({ status: 'quote', estimate: null, quotation: null, canAddPhotos: false });
+    expect(await code(asLink((ctx) => startPhotoByLink(ctx, photo)))).toBe('wrong_status');
+    await as((ctx) => sendEstimateNow(ctx, { id }));
+    expect(await view()).toMatchObject({ estimate: { version: 1, total: '300.00' }, quotation: { status: 'sent', total: '300.00' }, amountDue: null });
+    await asLink((ctx) => approveByLink(ctx, { token: token as never, version: 1, name: 'A. Customer', agreed: true }));
+    expect(await view()).toMatchObject({ status: 'repair', estimate: null, quotation: { status: 'approved' }, amountDue: null });
+    await sys("update radcore.jobs set status = 'ready', outcome = 'repaired' from p where id = $1", [id]);
+    expect(await view()).toMatchObject({ status: 'ready', amountDue: '300.00' });
+    // No staff name, note or cost beyond the estimate's own figures.
+    expect(JSON.stringify(await view())).not.toMatch(/technician|userId|note|cost/i);
+    // A revoked link and an expired one are dead.
+    const live = () => run((ctx) => linkPrincipal(ctx, token, 'service.track'), desk);
+    expect(await live()).not.toBeNull();
+    await as((ctx) => revokeLink(ctx, linkId));
+    expect(await live()).toBeNull();
+    const second = await as((ctx) => shareJobLink(ctx, { id }));
+    await sys("update radcore.public_links set expires_at = now() - interval '1 day' from p where id = $1", [second.id]);
+    expect(await run((ctx) => linkPrincipal(ctx, second.token, 'service.track'), desk)).toBeNull();
   });
 
   it('lets the holder of the link approve the estimate with a typed name, kept with the version', async () => {
