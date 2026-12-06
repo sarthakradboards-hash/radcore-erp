@@ -293,6 +293,7 @@ describe('the admin contracts', () => {
       'POST /files/import/:id/download': ['download'],
       'POST /files/job-photo/:id/download': ['download'],
       'POST /files/job-signature/:id/download': ['download'],
+      'POST /files/supplier-credit/:id/download': ['download'],
       'POST /files/delivery-photo/:id/download': ['download'],
       'POST /files/delivery-note/:id/download': ['download'],
       'POST /files/purchase-bill/:id/download': ['download'],
