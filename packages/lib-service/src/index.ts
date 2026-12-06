@@ -17,7 +17,7 @@ export {
   answerEstimateNow, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
 } from './services/estimates.ts';
 export { blockedOnParts, cancelPartOrder, fitPart, jobSupply, orderPart, receivePart, resumeRepair } from './services/parts.ts';
-export { approveByLink, declineByLink, jobByLink, shareJobLink } from './services/track.ts';
+export { approveByLink, declineByLink, jobByLink, receiptsByLink, shareJobLink } from './services/track.ts';
 export { TRACK_LINK_DAYS } from './settings.ts';
 export { backToRepair, billAgainNow, cancel, handBack, repairDone, reopen, returnUnrepaired } from './services/handback.ts';
 export { cantFix, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType } from './services/work.ts';

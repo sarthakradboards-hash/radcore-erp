@@ -3,9 +3,10 @@
 import { estimateLines, estimates, jobs, serviceTx } from '@radcore/db/service';
 import { lineAmount, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
 import { AppError, createLink, type Ctx, linkMaxDays, linkRecord, linkUrl } from '@radcore/lib-platform';
+import { jobReceipts } from '@radcore/lib-sales';
 import { itemLabels } from '@radcore/lib-stock';
 import { and, asc, desc, eq } from 'drizzle-orm';
-import type { approveJobLink, declineJobLink, shareJob, viewJobLink } from '../contract.ts';
+import type { viewJobReceipts, approveJobLink, declineJobLink, shareJob, viewJobLink } from '../contract.ts';
 import { TRACK_LINK_DAYS } from '../settings.ts';
 import { lockJob, recordAnswer } from './estimates.ts';
 import { jobFor } from './jobs.ts';
@@ -52,4 +53,11 @@ export async function approveByLink(ctx: Ctx, { version, name }: In<typeof appro
   await lockJob(ctx, id, 'approval', false);
   await recordAnswer(ctx, id, version, 'link', { result: 'approved' }, name);
   return {};
+}
+
+/** POST /l/job/receipts: the payment receipts of the link's own job's bill, once handed back. */
+export async function receiptsByLink(ctx: Ctx): Promise<Out<typeof viewJobReceipts>> {
+  const [job] = await serviceTx(ctx).select({ deliveryId: jobs.deliveryId }).from(jobs).where(eq(jobs.id, linkRecord(ctx, ACTION)));
+  if (job === undefined) throw new AppError('not_found', 'Not found');
+  return { receipts: job.deliveryId === null ? [] : (await jobReceipts(ctx, job.deliveryId)).map((r) => ({ ...r, amount: roundMoney(r.amount) })) };
 }

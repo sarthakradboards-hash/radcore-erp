@@ -15,6 +15,7 @@ import {
   cancel as cancelJob, setEstimate, setJobParts, settings as serviceSettings, takeIn,
 } from '@radcore/lib-service';
 import { addCategory, addItem, addPlace, addTransfer, cancelTransferNow, requalifyTransfer } from '@radcore/lib-stock';
+import { receiptsByLink } from '@radcore/lib-service';
 import { billJobAgain, handBackRepaired, handBackUnrepaired } from '@radcore/lib-service/contract';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -234,6 +235,10 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     const bill = await run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: pay }), counter, settings);
     expect([bill.total, bill.paid, bill.left]).toEqual(['354.00', '354.00', '0.00']);
     expect(await statusOf(id, counter)).toBe('handed_back');
+    // The customer's link shows the payment receipt (number, date, amount), and nothing for a link to another action.
+    const holder: Principal = { kind: 'link', linkId: randomUUID(), action: 'service.track', recordId: id, permissions: [] };
+    expect((await run((ctx) => receiptsByLink(ctx), holder)).receipts).toEqual([{ number: expect.any(String), businessDate: ON(), amount: '354.00' }]);
+    expect(await code(run((ctx) => receiptsByLink(ctx), { ...holder, action: 'sales.invoice_view' }))).toBe('not_found');
     const row = (await su.query(`select j.order_id, j.delivery_id, o.source, i.status as invoice, d.status as delivery from radcore.jobs j
       join radcore.sales_orders o on o.id = j.order_id join radcore.deliveries d on d.id = j.delivery_id
       join radcore.invoices i on i.id = $2 where j.id = $1`, [id, bill.invoice.id])).rows[0];
@@ -254,6 +259,7 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     await sys("update radcore.jobs set status = 'ready', outcome = 'repaired' from p where id = $1", [id]);
     const bill = await run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: [] }), counter, settings);
     expect([bill.paid, bill.left]).toEqual(['0.00', '354.00']);
+    expect((await run((ctx) => receiptsByLink(ctx), { kind: 'link', linkId: randomUUID(), action: 'service.track', recordId: id, permissions: [] })).receipts).toEqual([]);
     expect(await code(run((ctx) => viaRoute(billJobAgain, ctx, { id, businessDate: ON() }), counter, settings))).toBe('already_billed');
     await run((ctx) => cancelInvoiceNow(ctx, { id: bill.invoice.id, businessDate: ON(), reason: 'Wrong rate' }), counter);
     const again = await run((ctx) => viaRoute(billJobAgain, ctx, { id, businessDate: ON() }), counter, settings);

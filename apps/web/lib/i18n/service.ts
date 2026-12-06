@@ -33,6 +33,8 @@ export const service = {
   'service.public.declined': 'Thank you. We have noted that you declined the estimate.',
   'service.public.closed': 'This estimate can no longer be answered here. The status above is where things stand.',
   'service.public.status.cancelled': 'This repair was cancelled. Please contact the workshop.',
+  'service.public.receipts': 'Payment receipts',
+  'service.public.receipt.line': 'Receipt {number}, {date}: {amount}',
   'service.public.err.answered': 'This estimate can no longer be answered here.',
   'service.public.err.moved': 'This estimate has changed. The latest is shown below.',
   'service.tab.checklist': 'Checklist',
