@@ -335,6 +335,11 @@ the second finds it no longer `ready`.
   file kind), through a route-less lib-purchasing service: Dr Creditors (the supplier), Cr Cost of Goods Sold, and the
   input GST reversed at the note's rates, registered as a payable credit with the supplier. Its supplier number is
   unique per supplier, as a bill's is. W12 adds its hand-worked figure to ADR-006's.
+  - **Its own document and entry kind** (RAD-191): lib-purchasing owns `supplier_credits` (supplier, their number,
+    date, file, frozen totals, the posted entry) and `supplier_credit_lines` (item, quantity, rate, GST rate, tax);
+    `warranty_claims` names the credit. It posts as a new entry kind, `supplier_credit`, not as `supplier_return`,
+    which moves goods. Its tax lines join `gst_inward_lines` as a supplier return's do (sign −1, the whole tax as
+    credit), so GSTR-3B and the books check see the ITC reduced. A booked credit has no cancel yet.
 
 ### 11. Tables, settings and who builds what
 
