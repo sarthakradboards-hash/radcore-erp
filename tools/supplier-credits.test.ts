@@ -82,9 +82,9 @@ describe.skipIf(!url || !superUrl)('supplier credits', { timeout: 60_000 }, () =
     return { ...made, staff };
   }
   type At = Awaited<ReturnType<typeof setup>>;
-  const book = async (at: At, noteNumber: string, o: { qty?: string; rate?: string; fileId?: string } = {}) => run(async (ctx) => postSupplierCredit(ctx, {
-    supplierId: at.supplierId, businessDate: DATE, noteNumber, noteDate: DATE, fileId: o.fileId ?? await file(),
-    lines: [{ itemId: at.itemId, qty: quantityString().parse(o.qty ?? '2'), rate: unitPriceString().parse(o.rate ?? '1000') }] }), at.staff);
+  const book = async (at: At, noteNumber: string, o: { qty?: string; rate?: string; fileId?: string; noteDate?: string; itemId?: string } = {}) => run(async (ctx) => postSupplierCredit(ctx, {
+    supplierId: at.supplierId, businessDate: DATE, noteNumber, noteDate: o.noteDate ?? DATE, fileId: o.fileId ?? await file(),
+    lines: [{ itemId: o.itemId ?? at.itemId, qty: quantityString().parse(o.qty ?? '2'), rate: unitPriceString().parse(o.rate ?? '1000') }] }), at.staff);
   const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (typeof e === 'object' && e !== null && 'code' in e ? String((e as { code: unknown }).code) : String(e)));
 
   // ADR-006's hand-worked figure: 2 motors at 1,000.00 with 5% GST in the company's state is 2,000.00 and 50.00 + 50.00 tax, so the
@@ -121,6 +121,8 @@ describe.skipIf(!url || !superUrl)('supplier credits', { timeout: 60_000 }, () =
     const n = `CN/${tag()}`;
     await book(at, n);
     expect(await code(book(at, ` ${n.toLowerCase()} `))).not.toBe('ok');
+    // The same number is a new note in the next financial year, as a bill's is.
+    expect(await code(book(at, n, { noteDate: '2027-04-05' }))).toBe('ok');
   });
 
   it('wants the note’s own file, a supplier, and a ready file of the right kind', async () => {
@@ -128,5 +130,6 @@ describe.skipIf(!url || !superUrl)('supplier credits', { timeout: 60_000 }, () =
     expect(await code(book(at, `CN/${tag()}`, { fileId: await file('purchase_bill') }))).toBe('wrong_file_kind');
     const nobody = { ...at, supplierId: randomUUID() };
     expect(await code(book(nobody, `CN/${tag()}`))).toBe('unknown_party');
+    expect(await code(book(at, `CN/${tag()}`, { itemId: randomUUID() }))).toBe('unknown_item');
   });
 });

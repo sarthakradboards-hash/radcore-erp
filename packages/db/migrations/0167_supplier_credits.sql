@@ -39,6 +39,7 @@ CREATE TABLE "radcore"."supplier_credits" (
 	"note_number" text NOT NULL,
 	"note_key" text GENERATED ALWAYS AS (upper(btrim(note_number))) STORED NOT NULL,
 	"note_date" date NOT NULL,
+	"note_fy" date GENERATED ALWAYS AS (make_date(extract(year from note_date)::int - (extract(month from note_date) < 4)::int, 4, 1)) STORED NOT NULL,
 	"supplier_gstin" text,
 	"file_id" uuid NOT NULL,
 	"place_of_supply" text NOT NULL,
@@ -73,7 +74,7 @@ ALTER TABLE "radcore"."supplier_credits" ADD CONSTRAINT "supplier_credits_file_i
 ALTER TABLE "radcore"."supplier_credits" ADD CONSTRAINT "supplier_credits_posted_entry_id_journal_entries_id_fk" FOREIGN KEY ("posted_entry_id") REFERENCES "radcore"."journal_entries"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_supplier_credit_lines_line" ON "radcore"."supplier_credit_lines" USING btree ("credit_id","line_no");--> statement-breakpoint
 CREATE INDEX "ix_supplier_credit_lines_item" ON "radcore"."supplier_credit_lines" USING btree ("item_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "ux_supplier_credits_note" ON "radcore"."supplier_credits" USING btree ("party_id","note_key");--> statement-breakpoint
+CREATE UNIQUE INDEX "ux_supplier_credits_note" ON "radcore"."supplier_credits" USING btree ("party_id","note_fy","note_key");--> statement-breakpoint
 CREATE INDEX "ix_supplier_credits_file" ON "radcore"."supplier_credits" USING btree ("file_id");--> statement-breakpoint
 CREATE INDEX "ix_supplier_credits_posted_entry" ON "radcore"."supplier_credits" USING btree ("posted_entry_id");--> statement-breakpoint
 CREATE INDEX "ix_supplier_credits_date" ON "radcore"."supplier_credits" USING btree ("business_date","created_at","id");--> statement-breakpoint
@@ -174,7 +175,7 @@ END $$;
 -- A credit note is written once; its posting sets posted_entry_id in the same save (as gst_payments, 0126).
 REVOKE UPDATE, DELETE, TRUNCATE ON radcore.supplier_credits, radcore.supplier_credit_lines FROM radcore_app;--> statement-breakpoint
 GRANT UPDATE (posted_entry_id) ON radcore.supplier_credits TO radcore_app;--> statement-breakpoint
-SELECT radcore.audit_attach('supplier_credits', keep => array['status', 'party_id', 'business_date', 'note_number', 'note_key', 'note_date', 'supplier_gstin',
+SELECT radcore.audit_attach('supplier_credits', keep => array['status', 'party_id', 'business_date', 'note_number', 'note_key', 'note_date', 'note_fy', 'supplier_gstin',
   'file_id', 'place_of_supply', 'taxable', 'cgst', 'sgst', 'igst', 'round_off', 'total', 'posted_entry_id']);--> statement-breakpoint
 SELECT radcore.audit_attach('supplier_credit_lines', keep => array['credit_id', 'line_no', 'item_id', 'qty', 'rate', 'gst_rate', 'gst_rate_source', 'taxable', 'cgst',
   'sgst', 'igst', 'line_total'], owner => 'credit_id', owner_table => 'supplier_credits');--> statement-breakpoint

@@ -1,5 +1,5 @@
 {
-  "id": "ac3736f9-74b2-4912-b63a-96c358ca5181",
+  "id": "e5fbbb5a-d882-4a31-a1d9-05fd48d98324",
   "prevId": "244819fd-35a1-498a-a2b7-6c6cca374d37",
   "version": "7",
   "dialect": "postgresql",
@@ -25254,6 +25254,16 @@
           "primaryKey": false,
           "notNull": true
         },
+        "note_fy": {
+          "name": "note_fy",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "as": "make_date(extract(year from note_date)::int - (extract(month from note_date) < 4)::int, 4, 1)",
+            "type": "stored"
+          }
+        },
         "supplier_gstin": {
           "name": "supplier_gstin",
           "type": "text",
@@ -25321,6 +25331,12 @@
           "columns": [
             {
               "expression": "party_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "note_fy",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

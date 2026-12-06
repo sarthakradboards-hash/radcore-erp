@@ -25,6 +25,8 @@ export async function postSupplierCredit(ctx: Ctx, note: CreditNote): Promise<{ 
   if (company === null) throw new AppError('company_profile_incomplete', 'Set the company’s GSTIN, address and state to work out the GST');
   const place = placeOfSupply(supplier.stateCode, company.stateCode, null);
   const labels = await itemLabels(ctx, note.lines.map((l) => l.itemId));
+  const gone = note.lines.findIndex((l) => !labels.has(l.itemId));
+  if (gone >= 0) throw new AppError('unknown_item', 'One of these items doesn’t exist', [{ path: ['lines', gone, 'itemId'], code: 'unknown', message: 'Choose an item' }]);
   // A supplier with no GSTIN, or a composition dealer, charged no GST, so there's none to reverse.
   const charges = supplier.gstin !== null && !supplier.composition;
   const taxed: (LineTax & { gstRate: string; gstRateSource: string })[] = [];

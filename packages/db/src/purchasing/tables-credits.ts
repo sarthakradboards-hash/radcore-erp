@@ -13,10 +13,13 @@ export const supplierCredits = radcoreTable('supplier_credits', {
   status: text().notNull().default('posted'),
   partyId: uuid().notNull().references(() => parties.id, { onDelete: 'restrict' }),
   businessDate: date({ mode: 'string' }).notNull(),
-  // The supplier's own number for the note, unique per supplier as a bill's is, upper-cased and trimmed.
+  // The supplier's own number for the note, unique per supplier and year as a bill's is, upper-cased and trimmed.
   noteNumber: boundedText({ max: 40 }).notNull(),
   noteKey: text().notNull().generatedAlwaysAs(sql`upper(btrim(note_number))`),
   noteDate: date({ mode: 'string' }).notNull(),
+  // The financial year of the note's date, as a bill's is: the number is unique per supplier per year.
+  noteFy: date({ mode: 'string' }).notNull()
+    .generatedAlwaysAs(sql`make_date(extract(year from note_date)::int - (extract(month from note_date) < 4)::int, 4, 1)`),
   supplierGstin: text(),
   fileId: uuid().notNull().references(() => files.id, { onDelete: 'restrict' }),
   placeOfSupply: text().notNull(),
@@ -29,7 +32,7 @@ export const supplierCredits = radcoreTable('supplier_credits', {
   check('ck_supplier_credits_place', sql`${t.placeOfSupply} ~ '^[0-9]{2}$'`),
   check('ck_supplier_credits_identity', sql`${t.total} = ${t.taxable} + ${t.cgst} + ${t.sgst} + ${t.igst} + ${t.roundOff}
     and abs(${t.roundOff}) < 1 and ${t.cgst} = ${t.sgst} and (${t.igst} = 0 or ${t.cgst} = 0)`),
-  uniqueIndex('ux_supplier_credits_note').on(t.partyId, t.noteKey),
+  uniqueIndex('ux_supplier_credits_note').on(t.partyId, t.noteFy, t.noteKey),
   index('ix_supplier_credits_file').on(t.fileId),
   index('ix_supplier_credits_posted_entry').on(t.postedEntryId),
   index('ix_supplier_credits_date').on(t.businessDate, t.createdAt, t.id),
