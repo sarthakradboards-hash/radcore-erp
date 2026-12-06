@@ -25,13 +25,15 @@ async function viaRoute<C extends Contract>(contract: C, ctx: Ctx, input: In<C>)
   if (route === undefined) throw new Error('route not registered');
   const declared = new Set([...Object.keys(PLATFORM_ERRORS), ...contract.errors, ...Object.keys(contract.dbErrors ?? {})]);
   let out: unknown;
+  let failed: unknown;
   try {
     out = await route.service(ctx, input, { before: undefined });
   } catch (e) {
-    expect(e instanceof AppError ? declared.has(e.code) : true).toBe(true);
-    throw e;
+    failed = e;
   }
-  expect(contract.output.safeParse(out).success).toBe(true);
+  expect(failed instanceof AppError ? declared.has(failed.code) : true).toBe(true);
+  expect(failed === undefined ? contract.output.safeParse(out).success : true).toBe(true);
+  if (failed !== undefined) throw failed;
   return out as Out<C>;
 }
 const person = (keys: string[], ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: keys, ownScope });
