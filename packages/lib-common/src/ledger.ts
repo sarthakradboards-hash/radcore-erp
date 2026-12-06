@@ -4,7 +4,7 @@
 export const ENTRY_KINDS = [
   'opening', 'goods_receipt', 'purchase_bill', 'supplier_return', 'delivery', 'delivery_return', 'invoice',
   'credit_note', 'payment_in', 'payment_out', 'expense', 'stock_transfer', 'stock_adjustment', 'job_work',
-  'revaluation', 'salary_advance', 'payroll', 'payroll_payment', 'statutory_payment', 'tds_deposit', 'transfer',
+  'revaluation', 'supplier_credit', 'salary_advance', 'payroll', 'payroll_payment', 'statutory_payment', 'tds_deposit', 'transfer',
   // bank_charge: a bank charge or interest booked from a statement line (M5-13, ADR-009 §12).
   'manual', 'year_close', 'bank_charge',
   // GST paid into the portal's cash ledger, and a filed 3B's settlement (M5-07, ADR-010 §8).
@@ -21,12 +21,12 @@ export type ControlKind = (typeof CONTROL_KINDS)[number];
 
 /** The entry kinds that may post to each control kind (ADR-006 §2). Every control kind takes `opening`, for cut-over. */
 export const POSTING_RULES: Readonly<Record<Exclude<ControlKind, 'none'>, readonly EntryKind[]>> = {
-  party: ['opening', 'invoice', 'credit_note', 'purchase_bill', 'supplier_return', 'expense', 'payment_in', 'payment_out'],
+  party: ['opening', 'invoice', 'credit_note', 'purchase_bill', 'supplier_return', 'supplier_credit', 'expense', 'payment_in', 'payment_out'],
   stock: ['opening', 'goods_receipt', 'purchase_bill', 'supplier_return', 'delivery', 'delivery_return', 'credit_note',
     'stock_transfer', 'stock_adjustment', 'job_work', 'revaluation'],
   gdni: ['opening', 'delivery', 'delivery_return', 'invoice', 'credit_note'],
   grni: ['opening', 'goods_receipt', 'purchase_bill', 'supplier_return', 'job_work'],
-  gst: ['opening', 'invoice', 'credit_note', 'purchase_bill', 'supplier_return', 'expense', 'gst_payment', 'gst_settlement'],
+  gst: ['opening', 'invoice', 'credit_note', 'purchase_bill', 'supplier_return', 'supplier_credit', 'expense', 'gst_payment', 'gst_settlement'],
   tds: ['opening', 'invoice', 'purchase_bill', 'expense', 'payment_in', 'payment_out', 'payroll', 'tds_deposit'],
   payroll: ['opening', 'payroll', 'payroll_payment', 'salary_advance', 'statutory_payment'],
   opening: ['opening'],

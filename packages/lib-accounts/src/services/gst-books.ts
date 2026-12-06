@@ -13,7 +13,7 @@ type Filed3b = { t31: { a: Heads; d: Heads }; t4: { a2: Heads; a3: Heads; a5: He
 export type GstBooksProblem = { check: 'gst_return' | 'gst_cash_ledger'; itemId: null; locationId: null; message: string };
 
 const OUTWARD = ['invoice', 'credit_note'];
-const INWARD = ['purchase_bill', 'supplier_return', 'expense'];
+const INWARD = ['purchase_bill', 'supplier_return', 'supplier_credit', 'expense'];
 const total = (h: Heads): Decimal => HEADS.reduce<Decimal>((s, k) => s.plus(dec(h[k])), dec('0'));
 
 /** Each system account's debits less credits over `where`, by its key. */

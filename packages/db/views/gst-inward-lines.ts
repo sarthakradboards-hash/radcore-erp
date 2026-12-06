@@ -54,13 +54,18 @@ export const vGstInwardLines = radcore.view('gst_inward_lines', {
     from radcore.supplier_returns r join radcore.supplier_return_debits d on d.return_id = r.id
       join radcore.purchase_bill_lines bl on bl.id = d.bill_line_id join radcore.purchase_bills b on b.id = d.bill_id
       join radcore.parties p on p.id = b.party_id left join radcore.journal_entries ce on ce.id = r.cancel_entry_id
-    where r.status <> 'draft')
+    where r.status <> 'draft'
+    union all
+    -- A supplier's credit note (W12, ADR-011 §10) reverses its whole tax, as the note states it.
+    select 'supplier_credits', c.id, l.id, c.status, c.business_date, null::date, c.note_date, c.supplier_gstin is not null, p.composition, p.overseas,
+      p.state_code = (select state_code from ours), l.gst_rate, l.taxable, l.cgst, l.sgst, l.igst, null, null, null, l.cgst, l.sgst, l.igst, null
+    from radcore.supplier_credits c join radcore.supplier_credit_lines l on l.credit_id = c.id join radcore.parties p on p.id = c.party_id)
   select document_table, document_id, line_id, business_date as document_date,
-    case when document_table = 'supplier_returns' then -1 else 1 end as sign, supplier_invoice_date, registered, composition, overseas, intra_state,
+    case when document_table in ('supplier_returns', 'supplier_credits') then -1 else 1 end as sign, supplier_invoice_date, registered, composition, overseas, intra_state,
     gst_rate, taxable, cgst, sgst, igst, rcm_cgst, rcm_sgst, rcm_igst, credit_cgst, credit_sgst, credit_igst, credit_reason
   from base
   union all
-  select document_table, document_id, line_id, cancel_date, case when document_table = 'supplier_returns' then 1 else -1 end, supplier_invoice_date,
+  select document_table, document_id, line_id, cancel_date, case when document_table in ('supplier_returns', 'supplier_credits') then 1 else -1 end, supplier_invoice_date,
     registered, composition, overseas, intra_state, gst_rate, taxable, cgst, sgst, igst, rcm_cgst, rcm_sgst, rcm_igst, credit_cgst, credit_sgst,
     credit_igst, credit_reason
   from base where status = 'cancelled' and cancel_date is not null`);

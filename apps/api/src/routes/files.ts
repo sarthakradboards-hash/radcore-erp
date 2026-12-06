@@ -1,11 +1,11 @@
 // Uploaded files' routes (RAD-43): each kind has its own read and write permissions.
 import {
   defineRoute, deliveryNoteFileService, deliveryPhotoFileService, importFileService, itemPictureFileService, photoFileService, purchaseBillFileService, expenseBillFileService,
-  jobPhotoFileService, jobSignatureFileService, resumeFileService, statementFileService,
+  jobPhotoFileService, jobSignatureFileService, resumeFileService, statementFileService, supplierCreditFileService,
 } from '@radcore/lib-platform';
 import {
   deliveryNoteFiles, deliveryPhotoFiles, importFiles, itemPictureFiles, jobPhotoFiles, jobSignatureFiles, photoFiles, purchaseBillFiles, expenseBillFiles,
-  resumeFiles, statementFiles,
+  resumeFiles, statementFiles, supplierCreditFiles,
 } from '@radcore/lib-platform/contract';
 
 export default [
@@ -44,4 +44,8 @@ export default [
   defineRoute(jobPhotoFiles.confirmUpload, jobPhotoFileService.confirmUpload),
   defineRoute(jobSignatureFiles.startUpload, jobSignatureFileService.startUpload),
   defineRoute(jobSignatureFiles.confirmUpload, jobSignatureFileService.confirmUpload),
+  // A supplier's credit note as it came (RAD-191), under the warranty claims key.
+  defineRoute(supplierCreditFiles.startUpload, supplierCreditFileService.startUpload),
+  defineRoute(supplierCreditFiles.confirmUpload, supplierCreditFileService.confirmUpload),
+  defineRoute(supplierCreditFiles.downloadLink, supplierCreditFileService.downloadLink),
 ];
