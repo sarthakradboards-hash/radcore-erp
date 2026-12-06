@@ -9,7 +9,7 @@ import { dec, type Decimal, type Money, type Quantity } from '@radcore/lib-commo
 import { gstRateFor, lineTax, placeOfSupply, totalsOf, type LineTax } from '@radcore/lib-gst';
 import { AppError, holdSeries, readyFile, type Ctx } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { at, signed } from './shared.ts';
 import { buyingFrom } from './suppliers.ts';
 
@@ -51,4 +51,12 @@ export async function postSupplierCredit(ctx: Ctx, note: CreditNote): Promise<{ 
       ...signed({ system: 'round_off' }, neg(t.roundOff))] });
   await tx.update(supplierCredits).set({ postedEntryId: entry.id }).where(eq(supplierCredits.id, row.id));
   return { id: row.id, total: t.total };
+}
+
+/** The credits' note number, date and total by id, for a screen that lists what they were booked for. */
+export async function supplierCreditsOf(ctx: Ctx, ids: readonly string[]): Promise<Map<string, { noteNumber: string; noteDate: string; total: Money }>> {
+  if (ids.length === 0) return new Map();
+  const rows = await purchasingTx(ctx).select({ id: supplierCredits.id, noteNumber: supplierCredits.noteNumber, noteDate: supplierCredits.noteDate, total: supplierCredits.total })
+    .from(supplierCredits).where(inArray(supplierCredits.id, [...ids]));
+  return new Map(rows.map((r) => [r.id, { noteNumber: r.noteNumber, noteDate: r.noteDate, total: r.total as Money }]));
 }

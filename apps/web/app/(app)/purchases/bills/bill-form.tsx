@@ -26,8 +26,8 @@ const CHARGE_KINDS = ['freight', 'packing', 'insurance', 'other'] as const;
 
 /** The supplier's bill itself: chosen, sent straight to the bucket, then checked by the server; the draft keeps its id. An
  * expense's form uses it too, with its own file kind and wording, so both forms hold the id as `fileId`. */
-export function BillFile({ files = purchaseBillFiles, messages = PURCHASE_MESSAGES }: {
-  files?: Pick<typeof purchaseBillFiles, 'startUpload' | 'confirmUpload'>; messages?: Partial<Record<string, string>>;
+export function BillFile({ files = purchaseBillFiles, messages = PURCHASE_MESSAGES, label = t('purchases.bill.file'), hint = t('purchases.bill.file.hint') }: {
+  files?: Pick<typeof purchaseBillFiles, 'startUpload' | 'confirmUpload'>; messages?: Partial<Record<string, string>>; label?: string; hint?: string;
 }) {
   const inputId = useId();
   const { control, setValue } = useFormContext<{ fileId: string }>();
@@ -52,8 +52,8 @@ export function BillFile({ files = purchaseBillFiles, messages = PURCHASE_MESSAG
   };
   return (
     <div className="kit-field">
-      <label htmlFor={inputId}>{t('purchases.bill.file')}</label>
-      <p className="kit-hint">{fileId === '' ? t('purchases.bill.file.hint') : t('purchases.bill.file.ready')}</p>
+      <label htmlFor={inputId}>{label}</label>
+      <p className="kit-hint">{fileId === '' ? hint : t('purchases.bill.file.ready')}</p>
       <input id={inputId} type="file" accept={files.startUpload.input.shape.contentType.options.join(',')} disabled={state.busy}
         onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f !== undefined) void add(f); }} />
       {state.busy ? <p role="status">{t('purchases.bill.file.uploading')}</p> : null}
