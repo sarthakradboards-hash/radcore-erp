@@ -103,6 +103,7 @@ function OwingList({ jobs }: { jobs: readonly Owing[] }) {
           </table>
         </div></div>
       )}
+      {jobs.length >= DASHBOARD_LIST_SIZE ? <p>{t('jobs.dash.firstOwing', { n: String(DASHBOARD_LIST_SIZE) })}</p> : null}
     </section>
   );
 }
@@ -124,9 +125,11 @@ function RevenueSection({ r }: { r: Revenue }) {
     <section className="dash-card">
       <h2>{t('jobs.rev.title')}</h2>
       <p>{t('jobs.rev.range', { from: formatDate(r.from), to: formatDate(r.to), total: formatMoney(r.total) })}</p>
-      <RevenueTable title={t('jobs.rev.technician')} lines={r.technicians} />
-      <RevenueTable title={t('jobs.rev.model')} lines={r.models} />
-      <RevenueTable title={t('jobs.rev.category')} lines={r.categories} none={t('jobs.rev.other')} />
+      {r.models.length === 0 ? <p>{t('jobs.rev.empty')}</p> : <>
+        <RevenueTable title={t('jobs.rev.technician')} lines={r.technicians} />
+        <RevenueTable title={t('jobs.rev.model')} lines={r.models} />
+        <RevenueTable title={t('jobs.rev.category')} lines={r.categories} none={t('jobs.rev.other')} />
+      </>}
     </section>
   );
 }
