@@ -4,6 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { asSuperuser } from './outside.ts';
 import { apiSignIn, seedPerson, seedReadyFile } from './people.ts';
 
 const R = randomUUID().slice(0, 6).toUpperCase();
@@ -29,6 +30,9 @@ test.beforeAll(async ({ baseURL }) => {
       warranty: 'non_warranty', warrantyReason: null, photoIds: [], customerSignatureId: await seedReadyFile('job_signature'),
       receiverSignatureId: await seedReadyFile('job_signature') });
   }
+  // Received ten days ago, so the open-8-days list and the deadline alerts hold this run's jobs and the tables are on the page.
+  await asSuperuser((db) => db.query("update radcore.job_events set created_at = now() - interval '10 days' where job_id in (select id from radcore.jobs where serial_no like $1)",
+    [`SN-${R}-%`]), true);
 });
 test.afterAll(async () => { await api?.dispose(); });
 test.beforeEach(async ({ page }) => { await page.context().addCookies((await api.storageState()).cookies); });
@@ -51,5 +55,37 @@ test('the dashboard counts the open jobs, the weeks and the stages, each chart w
   expect(Number(await diagnosis.getByRole('cell').first().textContent())).toBeGreaterThanOrEqual(2);
   await expect(page.getByRole('table', { name: 'Open jobs by product type' })).toBeAttached();
   await expect(page.getByRole('heading', { name: 'Open 8 days or more' })).toBeVisible();
+  await expect(page.getByText('Overdue jobs').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Deadline alerts' })).toBeVisible();
+  await expect(page.getByText('Technicians, last 8 weeks', { exact: true })).toBeVisible();
   await expectAccessible(page);
+});
+
+test('the technician figures are for jobs:reports: the counter sees the rest', async ({ baseURL, browser }) => {
+  const counter = await apiSignIn(baseURL!, (await seedPerson('counter', { name: `E2E Counter ${R}` })).email);
+  const ctx = await browser.newContext({ storageState: await counter.storageState() });
+  try {
+    const page = await ctx.newPage();
+    await page.goto('/workshop/dashboard');
+    await expect(page.getByRole('heading', { name: 'Deadline alerts' })).toBeVisible();
+    await expect(page.getByText('Technicians, last 8 weeks', { exact: true })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+    await counter.dispose();
+  }
+});
+
+// A fresh context, with the dashboard the first page it loads: a page another test already visited could hold the kit's CSS.
+test('at 320 px the dashboard does not scroll sideways: its tables scroll inside their own region', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL: baseURL!, storageState: await api.storageState(), viewport: { width: 320, height: 800 } });
+  const page = await context.newPage();
+  await page.goto('/workshop/dashboard');
+  await expect(page.getByRole('heading', { name: 'Deadline alerts' })).toBeVisible();
+  const [wide, narrow] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  expect(wide).toBeLessThanOrEqual(narrow);
+  // And each table sits in a region that scrolls on its own: without the kit's table CSS it would not.
+  const regions = await page.locator('.kit-table-scroll').evaluateAll((els) => els.map((e) => getComputedStyle(e).overflowX));
+  expect(regions.length).toBeGreaterThan(0);
+  expect(regions.every((o) => o === 'auto')).toBe(true);
+  await context.close();
 });

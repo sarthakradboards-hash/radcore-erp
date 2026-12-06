@@ -29,9 +29,10 @@ const jobRow = z.object({
 
 /** The deadline clock a job is on, worked out when read (ADR-011 §8): when it is due, the time left (negative once overdue)
  * the time allowed (so the bar's full length) and its state; null where no clock runs. `daysOpen` is how long it has been open, banded green to 7, amber 8 to 14, red over 14. */
+const clockOut = z.object({ kind: z.enum(['diagnosis', 'completion']), dueAt: momentString(), leftMs: z.number().int(), allowedMs: z.number().int(),
+  state: z.enum(['normal', 'approaching', 'at_risk', 'overdue']) });
 const timed = jobRow.extend({
-  clock: z.object({ kind: z.enum(['diagnosis', 'completion']), dueAt: momentString(), leftMs: z.number().int(), allowedMs: z.number().int(),
-    state: z.enum(['normal', 'approaching', 'at_risk', 'overdue']) }).nullable(),
+  clock: clockOut.nullable(),
   daysOpen: z.object({ days: z.number().int(), band: z.enum(['green', 'amber', 'red']) }).nullable(),
 });
 
@@ -144,22 +145,28 @@ export const jobRegisterExport = exportContract('service.job-register', 'jobs:re
 /** The open stages the dashboard counts: a counter form isn't received yet. */
 const DASHBOARD_STAGES = ['diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready'] as const;
 
+/** How many jobs each of the dashboard's lists holds at most. */
+export const DASHBOARD_LIST_SIZE = 20;
+
 /**
  * GET /jobs/dashboard (jobs:read, at the person's scope; RAD-189): the workshop's figures for the service head. Tiles: open
  * jobs, those waiting on an estimate (`quote`) and the oldest open one's days. Charts, each with its figures: jobs received
  * and handed back in each of the last 8 weeks (Monday first), open jobs by stage and by product type, and each
  * technician's handed-back jobs with their turnaround (received to handed back, in days). Lists: the estimates to
- * prepare and the jobs open 8 days or more, oldest first, 20 at most. Money and deadlines are not here yet.
+ * prepare and the jobs open 8 days or more, oldest first, 20 at most. Deadlines (W7): the overdue count and, as alerts, the open
+ * jobs overdue or at risk, the least time left first. A technician's row also holds the turnaround breaches (a job ready
+ * after a deadline) and the share ready in time; the technicians are listed only to one who holds jobs:reports. Money is not here yet.
  */
 export const getJobDashboard = sessionContract('GET', '/jobs/dashboard', 'jobs:read', {
   input: z.object({}),
   output: z.object({
-    tiles: z.object({ open: z.number().int(), quotes: z.number().int(), oldestDays: z.number().int().nullable() }),
+    tiles: z.object({ open: z.number().int(), quotes: z.number().int(), oldestDays: z.number().int().nullable(), overdue: z.number().int() }),
     weeks: z.array(z.object({ weekStart: dateString(), received: z.number().int(), handedBack: z.number().int() })),
     stages: z.array(z.object({ status: z.enum(DASHBOARD_STAGES), n: z.number().int() })),
     types: z.array(z.object({ name: z.string(), n: z.number().int() })),
-    technicians: z.array(z.object({ technician: principalOut, handedBack: z.number().int(), averageDays: z.number() })),
-    quotes: z.array(registerRow), old: z.array(registerRow),
+    technicians: z.array(z.object({ technician: principalOut, handedBack: z.number().int(), averageDays: z.number(), late: z.number().int(),
+      onTimePercent: z.number().int().nullable() })),
+    quotes: z.array(registerRow), old: z.array(registerRow), alerts: z.array(registerRow.extend({ clock: clockOut })),
   }),
 });
 

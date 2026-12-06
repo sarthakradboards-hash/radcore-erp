@@ -1,18 +1,20 @@
 'use client';
 // The service dashboard (RAD-189, ADR-011 §11): the workshop's figures for the service head. Tiles, charts that each carry
-// a table of their figures for screen readers (the dashboard's own charts), and two lists. No money and no deadlines yet:
-// the API sends none. A technician sees the same at their own jobs.
-import { formatDate } from '@radcore/lib-common';
-import { getJobDashboard } from '@radcore/lib-service/contract';
+// a table of their figures for screen readers (the dashboard's own charts), the deadline alerts and two lists. No money yet:
+// the API sends none. A technician sees the same at their own jobs; the technicians' table is for those who hold jobs:reports.
+import { formatDate, formatMoment } from '@radcore/lib-common';
+import { DASHBOARD_LIST_SIZE, getJobDashboard } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { Bars, ChartCard, Donut, type Tone } from '../../dashboard/charts.tsx';
+import '../../../../components/ui/table/table.css';
 import '../../dashboard/dashboard.css';
 
 type Job = z.output<typeof getJobDashboard.output>['quotes'][number];
+type Alert = z.output<typeof getJobDashboard.output>['alerts'][number];
 const TONES: readonly Tone[] = [1, 2, 3, 4];
 const count = (v: string) => v;
 
@@ -27,29 +29,66 @@ function Tile({ label, value, tint }: { label: string; value: string; tint: 0 | 
 
 function JobList({ title, jobs, empty }: { title: string; jobs: readonly Job[]; empty: string }) {
   return (
-    <section className="dash-card" aria-label={title}>
+    <section className="dash-card">
       <h2>{title}</h2>
       {jobs.length === 0 ? <p>{empty}</p> : (
-        <table>
-          <caption className="visually-hidden">{title}</caption>
-          <thead><tr>
-            <th scope="col">{t('jobs.queue.col.number')}</th><th scope="col">{t('jobs.queue.col.customer')}</th>
-            <th scope="col">{t('jobs.queue.col.model')}</th><th scope="col">{t('jobs.register.col.days')}</th>
-          </tr></thead>
-          <tbody>{jobs.map((j) => (
-            <tr key={j.id}>
-              <th scope="row"><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
-              <td>{j.customer ?? '—'}</td><td>{j.model}</td><td>{j.daysOpen}</td>
-            </tr>
-          ))}</tbody>
-        </table>
+        <div className="kit-table"><div className="kit-table-scroll" role="region" aria-label={title} tabIndex={0}>
+          <table>
+            <caption className="visually-hidden">{title}</caption>
+            <thead><tr>
+              <th scope="col">{t('jobs.queue.col.number')}</th><th scope="col">{t('jobs.queue.col.customer')}</th>
+              <th scope="col">{t('jobs.queue.col.model')}</th><th scope="col">{t('jobs.register.col.days')}</th>
+            </tr></thead>
+            <tbody>{jobs.map((j) => (
+              <tr key={j.id}>
+                <th scope="row"><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
+                <td>{j.customer ?? '—'}</td><td>{j.model}</td><td>{j.daysOpen}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div></div>
       )}
     </section>
   );
 }
 
+function AlertList({ alerts }: { alerts: readonly Alert[] }) {
+  return (
+    <section className="dash-card">
+      <h2>{t('jobs.dash.alertsList')}</h2>
+      {alerts.length === 0 ? <p>{t('jobs.dash.noAlerts')}</p> : (
+        <div className="kit-table"><div className="kit-table-scroll" role="region" aria-label={t('jobs.dash.alertsList')} tabIndex={0}>
+          <table>
+            <caption className="visually-hidden">{t('jobs.dash.alertsList')}</caption>
+            <thead><tr>
+              <th scope="col">{t('jobs.queue.col.number')}</th><th scope="col">{t('jobs.queue.col.customer')}</th>
+              <th scope="col">{t('jobs.queue.col.model')}</th><th scope="col">{t('jobs.dash.due')}</th><th scope="col">{t('jobs.queue.col.status')}</th>
+            </tr></thead>
+            <tbody>{alerts.map((j) => (
+              <tr key={j.id}>
+                <th scope="row"><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
+                <td>{j.customer ?? '—'}</td><td>{j.model}</td><td>{formatMoment(j.clock.dueAt)}</td>
+                <td>{t(`jobs.clock.state.${j.clock.state}` as MessageKey)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div></div>
+      )}
+      {alerts.length >= DASHBOARD_LIST_SIZE ? <p>{t('jobs.dash.firstN', { n: String(DASHBOARD_LIST_SIZE) })}</p> : null}
+    </section>
+  );
+}
+
+/** The product types as slices: the colours are 4, so a fifth type and the rest are one "Other". */
+const sliceTypes = (types: readonly { name: string; n: number }[]) => {
+  const head = types.length <= TONES.length ? types : types.slice(0, TONES.length - 1);
+  const rest = types.length <= TONES.length ? [] : types.slice(TONES.length - 1);
+  return [...head.map((x) => ({ name: x.name, n: x.n })), ...(rest.length === 0 ? [] : [{ name: t('jobs.dash.other'), n: rest.reduce((s, x) => s + x.n, 0) }])];
+};
+
 export default function ServiceDashboardPage() {
-  const may = useMe().permissions.includes('jobs:read');
+  const perms = useMe().permissions;
+  const may = perms.includes('jobs:read');
   const q = useApiQuery(getJobDashboard, {}, { enabled: may });
   if (!may) return <><h1>{t('jobs.dash.title')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p></>;
   const d = q.data;
@@ -63,6 +102,7 @@ export default function ServiceDashboardPage() {
         <>
           <section aria-label={t('dash.figures')} className="dash-kpis">
             <Tile tint={0} label={t('jobs.dash.open')} value={String(d.tiles.open)} />
+            <Tile tint={2} label={t('jobs.dash.overdue')} value={String(d.tiles.overdue)} />
             <Tile tint={1} label={t('jobs.dash.quotes')} value={String(d.tiles.quotes)} />
             <Tile tint={3} label={t('jobs.dash.oldest')} value={d.tiles.oldestDays === null ? '—' : t('jobs.dash.days', { n: String(d.tiles.oldestDays) })} />
           </section>
@@ -82,23 +122,28 @@ export default function ServiceDashboardPage() {
             <ChartCard title={t('jobs.dash.types')}>
               <Donut caption={t('jobs.dash.types')} nameHead={t('jobs.dash.type')} valueHead={t('jobs.dash.open')} shareHead={t('jobs.dash.share')}
                 centre={String(d.tiles.open)} format={count}
-                slices={d.types.map((x, i) => ({ name: x.name, value: String(x.n), tone: TONES[i % TONES.length] ?? 1 }))} />
+                slices={sliceTypes(d.types).map((x, i) => ({ name: x.name, value: String(x.n), tone: TONES[i % TONES.length] ?? 1 }))} />
             </ChartCard>
-            <ChartCard title={t('jobs.dash.technicians')}>
+            {perms.includes('jobs:reports') ? <ChartCard title={t('jobs.dash.technicians')}>
               {d.technicians.length === 0 ? <p>{t('jobs.dash.noneHanded')}</p> : (
-                <table>
-                  <caption className="visually-hidden">{t('jobs.dash.technicians')}</caption>
-                  <thead><tr>
-                    <th scope="col">{t('jobs.register.col.technician')}</th><th scope="col">{t('jobs.dash.handedBack')}</th>
-                    <th scope="col">{t('jobs.dash.turnaround')}</th>
-                  </tr></thead>
-                  <tbody>{d.technicians.map((x) => (
-                    <tr key={x.technician.id}><th scope="row">{x.technician.displayName ?? '—'}</th><td>{x.handedBack}</td><td>{x.averageDays}</td></tr>
-                  ))}</tbody>
-                </table>
+                <div className="kit-table"><div className="kit-table-scroll" role="region" aria-label={t('jobs.dash.technicians')} tabIndex={0}>
+                  <table>
+                    <caption className="visually-hidden">{t('jobs.dash.technicians')}</caption>
+                    <thead><tr>
+                      <th scope="col">{t('jobs.register.col.technician')}</th><th scope="col">{t('jobs.dash.handedBack')}</th>
+                      <th scope="col">{t('jobs.dash.turnaround')}</th><th scope="col">{t('jobs.dash.late')}</th>
+                      <th scope="col">{t('jobs.dash.onTime')}</th>
+                    </tr></thead>
+                    <tbody>{d.technicians.map((x) => (
+                      <tr key={x.technician.id}><th scope="row">{x.technician.displayName ?? '—'}</th><td>{x.handedBack}</td><td>{x.averageDays}</td><td>{x.late}</td>
+                        <td>{x.onTimePercent === null ? '—' : `${x.onTimePercent}%`}</td></tr>
+                    ))}</tbody>
+                  </table>
+                </div></div>
               )}
-            </ChartCard>
+            </ChartCard> : null}
           </section>
+          <AlertList alerts={d.alerts} />
           <JobList title={t('jobs.dash.quotesList')} jobs={d.quotes} empty={t('jobs.dash.noQuotes')} />
           <JobList title={t('jobs.dash.oldList')} jobs={d.old} empty={t('jobs.dash.noOld')} />
         </>
