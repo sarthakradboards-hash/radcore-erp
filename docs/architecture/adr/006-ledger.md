@@ -151,11 +151,11 @@ that leaves `account_control_kind` out fails (`NOT NULL`); one that gives `none`
 
 | Control | Entry kinds that may post to it |
 |---|---|
-| party | opening, invoice, credit_note, purchase_bill, supplier_return, expense, payment_in, payment_out |
+| party | opening, invoice, credit_note, purchase_bill, supplier_return, supplier_credit, expense, payment_in, payment_out |
 | stock | opening, goods_receipt, purchase_bill, supplier_return, delivery, delivery_return, credit_note, stock_transfer, stock_adjustment, job_work, revaluation |
 | gdni | opening, delivery, delivery_return, invoice, credit_note |
 | grni | opening, goods_receipt, purchase_bill, supplier_return, job_work |
-| gst | opening, invoice, credit_note, purchase_bill, supplier_return, expense |
+| gst | opening, invoice, credit_note, purchase_bill, supplier_return, supplier_credit, expense |
 | tds | opening, invoice, purchase_bill, expense, payment_in, payment_out, payroll, tds_deposit |
 | payroll | opening, payroll, payroll_payment, salary_advance, statutory_payment |
 | opening | opening |
@@ -174,7 +174,8 @@ delivery they belong to (M5-17), so §7's per-line check still holds.
 ### 3. Journal entries (M2-03, M2-04)
 
 - **Kinds** are a fixed list in lib-common (ADR-005 §4): `opening`, `goods_receipt`, `purchase_bill`,
-  `supplier_return`, `delivery`, `delivery_return`, `invoice`, `credit_note`, `payment_in`, `payment_out`,
+  `supplier_return`, `supplier_credit` (a supplier's credit note for a warranty claim, ADR-011 §10), `delivery`,
+  `delivery_return`, `invoice`, `credit_note`, `payment_in`, `payment_out`,
   `expense`, `stock_transfer`, `stock_adjustment`, `job_work`, `revaluation`, `salary_advance`, `payroll`,
   `payroll_payment`, `statutory_payment`, `tds_deposit`, `transfer` (between own accounts), `bank_charge`
   (a bank charge or interest booked from a statement, M5-13), `manual` and `year_close`. A ticket that adds a kind

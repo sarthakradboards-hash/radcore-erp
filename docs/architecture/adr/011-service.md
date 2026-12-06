@@ -358,7 +358,7 @@ lib-service's tables split by family, so no two slices write one file; each is n
 | W9 | RAD-188 | the rest of the tracking page on that link: status in the customer's words, documents per stage, photo upload |
 | W10 | RAD-189 | the register and the service dashboard, read from views; export under `jobs:reports` |
 | W11 | RAD-190 | `tables-catalog.ts`: `service_parts` and what they fit, `checklist_items`; the setup screens; `service.receipt_terms`, `service.quote_terms`; the KingSong parts list as sample data on the test copy |
-| W12 | RAD-191 | `tables-claims.ts`; §10; the `supplier_credit` file kind; `warranty_claims:write` |
+| W12 | RAD-191 | `tables-claims.ts`; lib-purchasing's `supplier_credits` and `supplier_credit_lines`; the `supplier_credit` entry kind and file kind; §10; `warranty_claims:write` |
 
 - Each slice is one user-visible feature: its migration, service, API, screen and e2e. Its e2e covers its part of plan
   flow 8; W12 adds the whole journey (M6-25).
