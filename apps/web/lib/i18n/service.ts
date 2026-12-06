@@ -56,6 +56,8 @@ export const service = {
   'service.public.photos.err.full': 'You have already added 3 pictures.',
   'service.public.photos.err.closed': 'Pictures can no longer be added to this job.',
   'service.public.photos.failed': 'We could not add that picture. Try again.',
+  'service.public.receipts': 'Payment receipts',
+  'service.public.receipt.line': 'Receipt {number}, {date}: {amount}',
   'service.public.err.answered': 'This estimate can no longer be answered here.',
   'service.public.err.moved': 'This estimate has changed. The latest is shown below.',
   'service.tab.checklist': 'Checklist',

@@ -1,9 +1,9 @@
 // "Bill again" for a service job (ADR-011 §6), reached by no route: after its invoice was cancelled, the job's delivery is invoiced
 // again, whole, so a job has one live invoice. The goods stay delivered, and the new invoice is shipped to the shop as the first was.
 import { deliveryLines, deliveries, invoiceLines, invoices, salesOrders, salesTx } from '@radcore/db/sales';
-import { companyForInvoice } from '@radcore/lib-accounts';
+import { companyForInvoice, receiptsApplied } from '@radcore/lib-accounts';
 import { quantityString } from '@radcore/lib-common';
-import { AppError, type Ctx } from '@radcore/lib-platform';
+import { AppError, type Ctx, linkRecord } from '@radcore/lib-platform';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { postInvoiceNow } from './invoice-post.ts';
 import { addJobInvoice } from './invoices.ts';
@@ -29,4 +29,12 @@ export async function invoiceJobDelivery(ctx: Ctx, { deliveryId, businessDate }:
     lines: lines.map((l) => ({ deliveryLineId: l.id, qty: quantityString().parse(l.qty) })) });
   const posted = await postInvoiceNow(ctx, invoice);
   return { id: invoice.id, number: posted.number, total: posted.total };
+}
+
+/** The receipts paid against a job's live invoice, for the customer's tracking page (RAD-188), read only by that page's own link (the caller names its job's delivery): its number, date and amount, never the account or payer. */
+export async function jobReceipts(ctx: Ctx, deliveryId: string): Promise<{ number: string; businessDate: string; amount: string }[]> {
+  linkRecord(ctx, 'service.track');
+  const live = await salesTx(ctx).select({ id: invoices.id }).from(invoiceLines).innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
+    .innerJoin(deliveryLines, eq(deliveryLines.id, invoiceLines.deliveryLineId)).where(and(eq(deliveryLines.deliveryId, deliveryId), eq(invoices.status, 'posted')));
+  return receiptsApplied(ctx, 'invoices', [...new Set(live.map((i: { id: string }) => i.id))]);
 }

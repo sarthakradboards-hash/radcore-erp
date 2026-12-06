@@ -2,7 +2,7 @@
 // The customer's job: where it stands, and the estimate while it waits, which they may decline with a reason. The server decides
 // what is shown (no staff name, no cost); the page shows what it is given and works nothing out.
 import { formatDate, formatMoney } from '@radcore/lib-common';
-import { approveJobLink, confirmJobPhotos, declineJobLink, startJobPhoto, viewJobLink } from '@radcore/lib-service/contract';
+import { approveJobLink, confirmJobPhotos, declineJobLink, startJobPhoto, viewJobLink, viewJobReceipts } from '@radcore/lib-service/contract';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { ApiError } from '../../../../lib/api-client.ts';
@@ -172,11 +172,24 @@ function Job({ v, token, reload }: { v: View; token: string; reload: () => void 
   );
 }
 
+/** The payment receipts of the bill, once there are any. */
+function Receipts({ token }: { token: string }) {
+  const q = useApiQuery(viewJobReceipts, { token }, { staleTime: Infinity });
+  const list = q.data?.receipts ?? [];
+  if (list.length === 0) return null;
+  return (
+    <section>
+      <h2>{t('service.public.receipts')}</h2>
+      <ul>{list.map((r) => <li key={r.number}>{t('service.public.receipt.line', { number: r.number, date: formatDate(r.businessDate), amount: formatMoney(r.amount) })}</li>)}</ul>
+    </section>
+  );
+}
+
 export function JobView() {
   const token = useLinkToken();
   const q = useApiQuery(viewJobLink, { token: token ?? '' }, { enabled: typeof token === 'string', staleTime: Infinity });
   if (token === undefined) return <p role="status">{t('service.public.loading')}</p>;
   if (token === null || q.error !== null) return <p role="alert">{t('service.public.bad')}</p>;
   if (q.data === undefined) return <p role="status">{t('service.public.loading')}</p>;
-  return <Job v={q.data} token={token} reload={q.refetch} />;
+  return <><Job v={q.data} token={token} reload={q.refetch} /><Receipts token={token} /></>;
 }
