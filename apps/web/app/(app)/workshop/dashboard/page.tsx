@@ -31,19 +31,21 @@ function JobList({ title, jobs, empty }: { title: string; jobs: readonly Job[]; 
     <section className="dash-card">
       <h2>{title}</h2>
       {jobs.length === 0 ? <p>{empty}</p> : (
-        <table>
-          <caption className="visually-hidden">{title}</caption>
-          <thead><tr>
-            <th scope="col">{t('jobs.queue.col.number')}</th><th scope="col">{t('jobs.queue.col.customer')}</th>
-            <th scope="col">{t('jobs.queue.col.model')}</th><th scope="col">{t('jobs.register.col.days')}</th>
-          </tr></thead>
-          <tbody>{jobs.map((j) => (
-            <tr key={j.id}>
-              <th scope="row"><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
-              <td>{j.customer ?? '—'}</td><td>{j.model}</td><td>{j.daysOpen}</td>
-            </tr>
-          ))}</tbody>
-        </table>
+        <div className="kit-table"><div className="kit-table-scroll" role="region" aria-label={title} tabIndex={0}>
+          <table>
+            <caption className="visually-hidden">{title}</caption>
+            <thead><tr>
+              <th scope="col">{t('jobs.queue.col.number')}</th><th scope="col">{t('jobs.queue.col.customer')}</th>
+              <th scope="col">{t('jobs.queue.col.model')}</th><th scope="col">{t('jobs.register.col.days')}</th>
+            </tr></thead>
+            <tbody>{jobs.map((j) => (
+              <tr key={j.id}>
+                <th scope="row"><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
+                <td>{j.customer ?? '—'}</td><td>{j.model}</td><td>{j.daysOpen}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div></div>
       )}
     </section>
   );
@@ -54,21 +56,24 @@ function AlertList({ alerts }: { alerts: readonly Alert[] }) {
     <section className="dash-card">
       <h2>{t('jobs.dash.alertsList')}</h2>
       {alerts.length === 0 ? <p>{t('jobs.dash.noAlerts')}</p> : (
-        <table>
-          <caption className="visually-hidden">{t('jobs.dash.alertsList')}</caption>
-          <thead><tr>
-            <th scope="col">{t('jobs.queue.col.number')}</th><th scope="col">{t('jobs.queue.col.customer')}</th>
-            <th scope="col">{t('jobs.queue.col.model')}</th><th scope="col">{t('jobs.dash.due')}</th><th scope="col">{t('jobs.queue.col.status')}</th>
-          </tr></thead>
-          <tbody>{alerts.map((j) => (
-            <tr key={j.id}>
-              <th scope="row"><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
-              <td>{j.customer ?? '—'}</td><td>{j.model}</td><td>{formatMoment(j.clock.dueAt)}</td>
-              <td>{t(`jobs.clock.state.${j.clock.state}` as MessageKey)}</td>
-            </tr>
-          ))}</tbody>
-        </table>
+        <div className="kit-table"><div className="kit-table-scroll" role="region" aria-label={t('jobs.dash.alertsList')} tabIndex={0}>
+          <table>
+            <caption className="visually-hidden">{t('jobs.dash.alertsList')}</caption>
+            <thead><tr>
+              <th scope="col">{t('jobs.queue.col.number')}</th><th scope="col">{t('jobs.queue.col.customer')}</th>
+              <th scope="col">{t('jobs.queue.col.model')}</th><th scope="col">{t('jobs.dash.due')}</th><th scope="col">{t('jobs.queue.col.status')}</th>
+            </tr></thead>
+            <tbody>{alerts.map((j) => (
+              <tr key={j.id}>
+                <th scope="row"><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
+                <td>{j.customer ?? '—'}</td><td>{j.model}</td><td>{formatMoment(j.clock.dueAt)}</td>
+                <td>{t(`jobs.clock.state.${j.clock.state}` as MessageKey)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div></div>
       )}
+      {alerts.length >= 20 ? <p>{t('jobs.dash.firstN', { n: '20' })}</p> : null}
     </section>
   );
 }
@@ -120,18 +125,20 @@ export default function ServiceDashboardPage() {
             </ChartCard>
             {perms.includes('jobs:reports') ? <ChartCard title={t('jobs.dash.technicians')}>
               {d.technicians.length === 0 ? <p>{t('jobs.dash.noneHanded')}</p> : (
-                <table>
-                  <caption className="visually-hidden">{t('jobs.dash.technicians')}</caption>
-                  <thead><tr>
-                    <th scope="col">{t('jobs.register.col.technician')}</th><th scope="col">{t('jobs.dash.handedBack')}</th>
-                    <th scope="col">{t('jobs.dash.turnaround')}</th><th scope="col">{t('jobs.dash.late')}</th>
-                    <th scope="col">{t('jobs.dash.onTime')}</th>
-                  </tr></thead>
-                  <tbody>{d.technicians.map((x) => (
-                    <tr key={x.technician.id}><th scope="row">{x.technician.displayName ?? '—'}</th><td>{x.handedBack}</td><td>{x.averageDays}</td><td>{x.late}</td>
-                      <td>{x.onTimePercent === null ? '—' : `${x.onTimePercent}%`}</td></tr>
-                  ))}</tbody>
-                </table>
+                <div className="kit-table"><div className="kit-table-scroll" role="region" aria-label={t('jobs.dash.technicians')} tabIndex={0}>
+                  <table>
+                    <caption className="visually-hidden">{t('jobs.dash.technicians')}</caption>
+                    <thead><tr>
+                      <th scope="col">{t('jobs.register.col.technician')}</th><th scope="col">{t('jobs.dash.handedBack')}</th>
+                      <th scope="col">{t('jobs.dash.turnaround')}</th><th scope="col">{t('jobs.dash.late')}</th>
+                      <th scope="col">{t('jobs.dash.onTime')}</th>
+                    </tr></thead>
+                    <tbody>{d.technicians.map((x) => (
+                      <tr key={x.technician.id}><th scope="row">{x.technician.displayName ?? '—'}</th><td>{x.handedBack}</td><td>{x.averageDays}</td><td>{x.late}</td>
+                        <td>{x.onTimePercent === null ? '—' : `${x.onTimePercent}%`}</td></tr>
+                    ))}</tbody>
+                  </table>
+                </div></div>
               )}
             </ChartCard> : null}
           </section>

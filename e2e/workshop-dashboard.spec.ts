@@ -70,3 +70,11 @@ test('the technician figures are for jobs:reports: the counter sees the rest', a
     await counter.dispose();
   }
 });
+
+test('at 320 px the dashboard does not scroll sideways: its tables scroll inside their own region', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/workshop/dashboard');
+  await expect(page.getByRole('heading', { name: 'Deadline alerts' })).toBeVisible();
+  const [wide, narrow] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  expect(wide).toBeLessThanOrEqual(narrow);
+});

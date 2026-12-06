@@ -138,6 +138,7 @@ export const jobs = {
   'jobs.dash.alertsList': 'Deadline alerts',
   'jobs.dash.noAlerts': 'No job is overdue or at risk.',
   'jobs.dash.due': 'Due',
+  'jobs.dash.firstN': 'Showing the first {n}, the least time left first.',
   'jobs.dash.open': 'Open jobs',
   'jobs.dash.quotes': 'Estimates to prepare',
   'jobs.dash.oldest': 'Oldest open job',
