@@ -14,7 +14,8 @@ export { supplierReturnPrint } from './print/return.ts';
 export { addBill, changeBill, dropBill, getBillById, listBillsPage } from './services/bills.ts';
 export { BILL_SERIES, overPoRate } from './services/bill-checks.ts';
 export { billApproval, cancelBillNow, postBillNow } from './services/bill-post.ts';
-export { postSupplierCredit, type CreditNote } from './services/supplier-credits.ts';
+export { postSupplierCredit, supplierCreditsOf, type CreditNote } from './services/supplier-credits.ts';
+export { buyingFrom, supplierNames } from './services/suppliers.ts';
 export { purchasingCounts } from './services/counts.ts';
 
 // This library's settings and number series, for apps/api's catalogue (RAD-132, ADR-001 §8c).

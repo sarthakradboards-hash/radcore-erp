@@ -41,6 +41,7 @@ import { technicians } from './technicians.ts';
 import { whatsapp } from './whatsapp.ts';
 import { workshop } from './workshop.ts';
 import { service } from './service.ts';
+import { claims } from './claims.ts';
 
 /** The app's own text; the admin screens', the masters', the accounts screens' and the kit's are in admin.ts, masters.ts,
  * books.ts and kit.ts. */
@@ -171,7 +172,7 @@ export const core = {
 
 // Spreading lets a later key silently replace an earlier one (TypeScript allows it), so index.test.ts checks that the
 // catalogues share no key: a clash once put the account page's words on the admin Sessions page.
-const en = { ...core, ...admin, ...integrations, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...find, ...ops, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...whatsapp, ...workshop, ...technicians, ...tasks, ...jobs, ...service, ...counter } as const;
+const en = { ...core, ...admin, ...integrations, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...find, ...ops, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...whatsapp, ...workshop, ...technicians, ...tasks, ...jobs, ...service, ...claims, ...counter } as const;
 
 export type MessageKey = keyof typeof en;
 /** A worded status (RAD-208): the catalogue's words for `<prefix>.<status>`, or the code with its underscores read as spaces. */
