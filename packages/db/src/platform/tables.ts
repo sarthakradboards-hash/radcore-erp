@@ -83,7 +83,7 @@ export const roles = radcoreTable('roles', {
 }, (t) => [check('ck_roles_key', sql`${t.key} ~ '^[a-z][a-z_]{1,31}$'`), uniqueIndex('ux_roles_name_key').on(t.nameKey)]);
 
 // An allOnly key (parties:contact, RAD-90, ...) is granted only at `all`.
-const scopeCheck = (name: string, t: { permission: AnyPgColumn; scope: AnyPgColumn }) => check(`ck_${name}_scope`, sql`${t.scope} in ('all', 'own') and (${t.permission} not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate', 'integrations:manage', 'online_orders:review', 'integrations:read', 'integrations:retry') or ${t.scope} = 'all')`);
+const scopeCheck = (name: string, t: { permission: AnyPgColumn; scope: AnyPgColumn }) => check(`ck_${name}_scope`, sql`${t.scope} in ('all', 'own') and (${t.permission} not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate', 'integrations:manage', 'online_orders:review', 'integrations:read', 'integrations:retry', 'jobs:reports') or ${t.scope} = 'all')`);
 
 /** The built-in roles' templates (RAD-83): the grants each shipped with, seeded; a reset restores them. */
 export const roleTemplates = radcoreTable('role_templates', {

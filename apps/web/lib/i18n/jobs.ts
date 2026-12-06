@@ -148,7 +148,7 @@ export const jobs = {
   'jobs.rev.range': 'From {from} to {to}, before GST: {total}',
   'jobs.rev.technician': 'By technician',
   'jobs.rev.model': 'By model',
-  'jobs.rev.category': 'By category',
+  'jobs.rev.category': 'Category',
   'jobs.rev.jobs': 'Jobs',
   'jobs.rev.revenue': 'Revenue',
   'jobs.rev.none': '—',

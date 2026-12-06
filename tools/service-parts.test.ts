@@ -281,6 +281,21 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     expect(await code(run((ctx) => viaRoute(billJobAgain, ctx, { id, businessDate: ON() }), counter, settings))).toBe('already_billed');
   });
 
+  // The architect on RAD-189: the workshop's money is shop-wide, so an `own` grant of jobs:reports is refused by the database.
+  it('holds jobs:reports at all only: an own grant is refused', async () => {
+    const c = await su.connect();
+    try {
+      await c.query('begin');
+      await c.query("set local app.principal = 'system:test'");
+      const refused = await c.query("insert into radcore.role_grants (role, permission, scope) values ('sales', 'jobs:reports', 'own')")
+        .then(() => 'ok', (e: unknown) => (e as { constraint?: string }).constraint);
+      expect(refused).toBe('ck_role_grants_scope');
+    } finally {
+      await c.query('rollback');
+      c.release();
+    }
+  });
+
   it('refuses a hand-back when fewer parts were fitted than the estimate adds up to', async () => {
     const { id, settings, counter } = await readyToBill();
     await sys("update radcore.jobs set status = 'ready', outcome = 'repaired' from p where id = $1", [id]);

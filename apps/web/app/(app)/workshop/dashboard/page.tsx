@@ -200,7 +200,7 @@ export default function ServiceDashboardPage() {
           </section>
           <AlertList alerts={d.alerts} />
           {d.money === null ? null : <OwingList jobs={d.money.unpaid} />}
-          {rev.data === undefined ? null : <RevenueSection r={rev.data} />}
+          {rev.error !== null ? <p role="alert" className="kit-form-alert">{t('dash.failed')}</p> : rev.data === undefined ? null : <RevenueSection r={rev.data} />}
           <JobList title={t('jobs.dash.quotesList')} jobs={d.quotes} empty={t('jobs.dash.noQuotes')} />
           <JobList title={t('jobs.dash.oldList')} jobs={d.old} empty={t('jobs.dash.noOld')} />
         </>
