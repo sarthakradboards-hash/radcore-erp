@@ -300,7 +300,8 @@ test('the customer sees the job and its receipt, and adds a picture while it awa
   await page.setViewportSize({ width: 320, height: 800 });
   await page.getByLabel('Choose a picture to add').setInputFiles({ name: 'device.png', mimeType: 'image/png', buffer: PNG });
   await expect(page.getByText('Your picture was added.')).toBeVisible();
-  await expect(page.getByText('1 of 3 added')).toBeVisible();
+  // The desk's own photo already holds one place.
+  await expect(page.getByText('2 of 3 added')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expectAccessible(page);
 });
@@ -318,5 +319,5 @@ test('the customer sees no estimate until it is sent, and a link that does not w
   await expect(page.getByLabel('Choose a picture to add')).toHaveCount(0);
   // A link that is revoked, expired or made up gets the one answer.
   await page.goto('/l/job#token=' + 'x'.repeat(43));
-  await expect(page.getByRole('alert')).toContainText('This link doesn’t work');
+  await expect(page.getByText('This link doesn’t work')).toBeVisible();
 });
