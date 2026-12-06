@@ -11,6 +11,12 @@ export const shareJob = sessionContract('POST', '/jobs/:id/links', 'jobs:share',
   input: z.object({ id: idString() }), output: z.object({ id: idString(), token: z.string(), path: z.string(), expiresAt: momentString() }),
 });
 
+const estimate = z.object({
+  version: z.number().int(),
+  lines: z.array(z.object({ lineNo: z.number().int(), name: z.string(), count: z.number().int(), rate: unitPriceString(), amount: moneyString() })),
+  total: moneyString(),
+});
+
 /** A job, for whoever holds its link (`service.track`): its number, where it stands, and the estimate while one is waiting. */
 export const viewJobLink = defineContract({
   method: 'POST', path: '/l/job', auth: 'link', action: 'service.track', rateLimit: 'token-link', perm: null, tx: read,
@@ -20,11 +26,18 @@ export const viewJobLink = defineContract({
     status: z.string(),
     /** Once the job is `ready`: whether it was repaired. */
     outcome: z.enum(['repaired', 'not_repaired']).nullable(),
-    estimate: z.object({
-      version: z.number().int(),
-      lines: z.array(z.object({ lineNo: z.number().int(), name: z.string(), count: z.number().int(), rate: unitPriceString(), amount: moneyString() })),
-      total: moneyString(),
-    }).nullable(),
+    model: z.string(),
+    receivedAt: momentString(),
+    /** The estimate while one waits for an answer (sent, the job in approval). */
+    estimate: estimate.nullable(),
+    /** Documents by stage, each only once it exists: the receipt from receiving, the quotation once sent (and after its answer). */
+    receipt: z.object({ serialNo: z.string().nullable(), colour: z.string().nullable(), issue: z.string(), itemsLeft: z.array(z.string()) }).nullable(),
+    quotation: estimate.extend({ status: z.enum(['sent', 'approved', 'declined']) }).nullable(),
+    /** What to pay when a repaired job is ready: its approved estimate's total. */
+    amountDue: moneyString().nullable(),
+    /** Photos may be added while the job is still received, awaiting diagnosis; how many it holds (of 3). */
+    canAddPhotos: z.boolean(),
+    photos: z.number().int(),
   }),
 });
 
@@ -44,6 +57,19 @@ export const approveJobLink = defineContract({
   errors: ['wrong_status', 'version_changed'],
 });
 
+const upload = z.object({
+  token: linkToken(),
+  filename: z.string().trim().min(1, 'Name the file').max(255).regex(/^[^\p{Cc}]+$/u, 'Not a file name'),
+  contentType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/heic'], { error: "This kind of file isn't accepted here" }),
+});
+const holder = { method: 'POST', auth: 'link', action: 'service.track', rateLimit: 'token-link', perm: null, tx: write } as const;
+
+/** POST /l/job/photo: a 5-minute presigned upload for one more photo (at most 3 on a job), its row written now under the job's lock.
+ * Only while the job is `diagnosis` (received, awaiting diagnosis). */
+export const startJobPhoto = defineContract({ ...holder, path: '/l/job/photo', storesAnswer: false, input: upload,
+  output: z.object({ id: idString(), url: z.url(), fields: z.record(z.string(), z.string()) }), errors: ['too_many_files', 'wrong_status'] });
+/** POST /l/job/photos/confirm: sends every photo of the job uploaded so far to its check. */
+export const confirmJobPhotos = defineContract({ ...holder, path: '/l/job/photos/confirm', input: z.object({ token: linkToken() }), output: z.object({}) });
 /** The payment receipts of the job's hand-back bill, for whoever holds its link: number, date and amount, nothing of the account or the payer. */
 export const viewJobReceipts = defineContract({
   method: 'POST', path: '/l/job/receipts', auth: 'link', action: 'service.track', rateLimit: 'token-link', perm: null, tx: read,

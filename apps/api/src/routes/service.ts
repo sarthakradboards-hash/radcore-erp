@@ -4,7 +4,7 @@ import { defineExport, defineRoute } from '@radcore/lib-platform';
 import {
   blockedOnParts, cancelPartOrder, fitPart, jobSupply, orderPart, receivePart, resumeRepair,
   homeNumbers, searchAll,
-  answerEstimateNow, counterForms, approveByLink, declineByLink, receiptsByLink, discardForm, jobByLink, receiveForm, shareJobLink, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
+  answerEstimateNow, counterForms, approveByLink, declineByLink, startPhotoByLink, confirmPhotosByLink, receiptsByLink, discardForm, jobByLink, receiveForm, shareJobLink, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
   addProductType, jobDashboard, jobRevenue, jobRegister, backToRepair, billAgainNow, cancel, handBack, repairDone, reopen, returnUnrepaired, cantFix, changeProductType, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
   setServiceModel, setServicePart, takeIn,
   serviceExports,
@@ -13,7 +13,7 @@ import { jobPhotoFiles, jobSignatureFiles } from '@radcore/lib-platform/contract
 import {
   cancelJobPartOrder, fitJobPart, getJobSupply, listBlockedOnParts, orderJobPart, receiveJobPart, resumeJobRepair,
   getHomeNumbers, search,
-  answerEstimate, approveJobLink, declineJobLink, viewJobReceipts, discardCounterForm, listCounterForms, receiveCounterForm, shareJob, viewJobLink, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate,
+  answerEstimate, approveJobLink, declineJobLink, startJobPhoto, confirmJobPhotos, viewJobReceipts, discardCounterForm, listCounterForms, receiveCounterForm, shareJob, viewJobLink, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate,
   ackJobAlarm, getJobDashboard, getJobRevenue, listJobRegister, cancelJob, createProductType, billJobAgain, handBackRepaired, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair, getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis, getJobAlarm, getTechnicians, putTechnician, reassignJob, removeTechnician, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
   putServiceModel, putServicePart, takeInJob, updateProductType,
 } from '@radcore/lib-service/contract';
@@ -26,6 +26,8 @@ export default [
   defineRoute(viewJobLink, jobByLink),
   defineRoute(declineJobLink, declineByLink),
   defineRoute(approveJobLink, approveByLink),
+  defineRoute(startJobPhoto, startPhotoByLink),
+  defineRoute(confirmJobPhotos, confirmPhotosByLink),
   defineRoute(viewJobReceipts, receiptsByLink),
   defineRoute(getServiceSetup, serviceSetup),
   defineRoute(createProductType, addProductType),

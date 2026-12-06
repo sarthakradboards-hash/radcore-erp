@@ -13,7 +13,7 @@ const R = randomUUID().slice(0, 6).toUpperCase();
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
 let api: APIRequestContext;
 // Saving the job before its photo and signatures are checked answers 422 not_ready; the save is retried.
-test.use({ expectedStatuses: [422] });
+test.use({ expectedStatuses: [404, 422] });
 
 async function send<T>(method: 'post' | 'put', url: string, data: unknown): Promise<T> {
   const r = await api[method](`/api${url}`, { headers: { 'idempotency-key': randomUUID() }, data });
@@ -285,4 +285,39 @@ test('the customer approves the estimate from the link with a typed name and a t
   await expect(page.getByText('We have noted your approval')).toBeVisible();
   await page.goto(job);
   await expect(page.getByText('Repair', { exact: true }).first()).toBeVisible();
+});
+
+test('the customer sees the job and its receipt, and adds a picture while it awaits diagnosis', async ({ page }) => {
+  await takeIn(page, 'Tracking wobble');
+  await page.getByRole('button', { name: 'Make a tracking link' }).click();
+  const address = await page.getByLabel('Tracking link').inputValue();
+  await page.goto(address);
+  await expect(page.getByText('We are checking your device.')).toBeVisible();
+  await expect(page.getByText(`E2E model ${R}, received`)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your documents' })).toBeVisible();
+  await expect(page.getByText('Problem reported: Tracking wobble')).toBeVisible();
+  // A narrow phone: nothing pushes the page wider than the screen.
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.getByLabel('Choose a picture to add').setInputFiles({ name: 'device.png', mimeType: 'image/png', buffer: PNG });
+  await expect(page.getByText('Your picture was added.')).toBeVisible();
+  // The desk's own photo already holds one place.
+  await expect(page.getByText('2 of 3 added')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expectAccessible(page);
+});
+
+test('the customer sees no estimate until it is sent, and a link that does not work says so', async ({ page }) => {
+  await toEstimate(page, 'Estimate hidden');
+  await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('150');
+  await page.getByRole('button', { name: 'Make a tracking link' }).click();
+  const address = await page.getByLabel('Tracking link').inputValue();
+  // Priced but not sent: the status says it is being prepared, and no estimate, answer form or picture upload is there.
+  await page.goto(address);
+  await expect(page.getByText('We are preparing your estimate.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Estimate', exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Your name')).toHaveCount(0);
+  await expect(page.getByLabel('Choose a picture to add')).toHaveCount(0);
+  // A link that is revoked, expired or made up gets the one answer.
+  await page.goto('/l/job#token=' + 'x'.repeat(43));
+  await expect(page.getByText('This link doesn’t work')).toBeVisible();
 });

@@ -2,7 +2,7 @@
 // The customer's job: where it stands, and the estimate while it waits, which they may decline with a reason. The server decides
 // what is shown (no staff name, no cost); the page shows what it is given and works nothing out.
 import { formatDate, formatMoney } from '@radcore/lib-common';
-import { approveJobLink, declineJobLink, viewJobLink, viewJobReceipts } from '@radcore/lib-service/contract';
+import { approveJobLink, confirmJobPhotos, declineJobLink, startJobPhoto, viewJobLink, viewJobReceipts } from '@radcore/lib-service/contract';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { ApiError } from '../../../../lib/api-client.ts';
@@ -11,11 +11,14 @@ import { CheckboxField, TextAreaField, TextField } from '../../../../components/
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
+import { photoMessage, photoType } from './photo-errors.ts';
+import { postToBucket } from '../../../../lib/files/post-to-bucket.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { asPrice } from '../../../(app)/admin/decimal.ts';
 import '../invoice/invoice.css';
 
-const STATUSES = ['diagnosis', 'quote', 'approval', 'repair', 'ready', 'cancelled'];
+const STATUSES = ['diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready', 'handed_back', 'returned', 'cancelled'];
+const PHOTO_TYPES = startJobPhoto.input.shape.contentType.options;
 type Answer = 'approved' | 'declined' | 'closed';
 // The job has moved on (answered in another tab, or cancelled): the form is about to go, so the word is kept up at the Job.
 const closed = (e: unknown, done: (how: Answer) => void) => { if (e instanceof ApiError && e.envelope.code === 'wrong_status') done('closed'); };
@@ -68,6 +71,60 @@ function Decline({ token, version, done, reload }: { token: string; version: num
   );
 }
 
+function Lines({ q, caption }: { q: { lines: NonNullable<View['quotation']>['lines']; total: string }; caption: string }) {
+  return (
+    <>
+      <Table caption={caption} rows={q.lines} rowKey={(l) => String(l.lineNo)} columns={[
+        { header: t('service.public.col.item'), cell: (l) => l.name },
+        { header: t('service.public.col.qty'), numeric: true, cell: (l) => String(l.count) },
+        { header: t('service.public.col.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
+        { header: t('service.public.col.amount'), numeric: true, cell: (l) => formatMoney(l.amount) },
+      ]} />
+      <p><strong>{t('service.public.total', { total: formatMoney(q.total) })}</strong></p>
+    </>
+  );
+}
+
+/** One photo at a time: presigned, posted straight to the bucket, then confirmed; the page is read again for the count. */
+function Photos({ token, n, reload }: { token: string; n: number; reload: () => void }) {
+  const start = useApiMutation(startJobPhoto);
+  const confirm = useApiMutation(confirmJobPhotos);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <section>
+      <h2>{t('service.public.photos')}</h2>
+      <p>{t('service.public.photos.count', { n: String(n) })}</p>
+      {n >= 3 ? null : (
+        <>
+          <label htmlFor="job-photo">{t('service.public.photos.pick')}</label>
+          <input id="job-photo" type="file" accept={PHOTO_TYPES.join(',')} aria-disabled={busy}
+            onChange={async (e) => {
+              const f = e.currentTarget.files?.[0];
+              e.currentTarget.value = '';
+              if (busy || f === undefined) return;
+              const type = photoType(f);
+              if (!(PHOTO_TYPES as readonly string[]).includes(type)) { setNote({ ok: false, text: t('service.public.photos.failed') }); return; }
+              setBusy(true);
+              setNote({ ok: true, text: t('service.public.photos.busy') });
+              try {
+                const up = await start.submit({ token, filename: f.name, contentType: type as (typeof PHOTO_TYPES)[number] });
+                await postToBucket(up.url, up.fields, f.slice(0, f.size, type));
+                await confirm.submit({ token });
+                setNote({ ok: true, text: t('service.public.photos.added') });
+              } catch (err) {
+                setNote({ ok: false, text: photoMessage(err) });
+              }
+              setBusy(false);
+              reload();
+            }} />
+        </>
+      )}
+      {note === null ? null : <p role={note.ok ? 'status' : 'alert'}>{note.text}</p>}
+    </section>
+  );
+}
+
 function Job({ v, token, reload }: { v: View; token: string; reload: () => void }) {
   const [answered, setAnswered] = useState<Answer | null>(null);
   const result = useRef<HTMLParagraphElement>(null);
@@ -78,19 +135,36 @@ function Job({ v, token, reload }: { v: View; token: string; reload: () => void 
     <>
       <h1>{v.number === null ? t('service.public.title') : t('service.public.title.number', { number: v.number })}</h1>
       <p>{t(`service.public.status.${v.status === 'ready' && v.outcome === 'not_repaired' ? 'ready_not_repaired' : STATUSES.includes(v.status) ? v.status : 'other'}` as MessageKey)}</p>
+      <p>{t('service.public.device', { model: v.model, date: formatDate(v.receivedAt.slice(0, 10)) })}</p>
+      {v.amountDue === null ? null : <p><strong>{t('service.public.due', { amount: formatMoney(v.amountDue) })}</strong></p>}
       {e === null ? null : (
         <section>
           <h2>{t('service.public.estimate')}</h2>
-          <Table caption={t('service.public.estimate')} rows={e.lines} rowKey={(l) => String(l.lineNo)} columns={[
-            { header: t('service.public.col.item'), cell: (l) => l.name },
-            { header: t('service.public.col.qty'), numeric: true, cell: (l) => String(l.count) },
-            { header: t('service.public.col.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
-            { header: t('service.public.col.amount'), numeric: true, cell: (l) => formatMoney(l.amount) },
-          ]} />
-          <p><strong>{t('service.public.total', { total: formatMoney(e.total) })}</strong></p>
+          <Lines q={e} caption={t('service.public.estimate')} />
           <Approve token={token} version={e.version} done={setAnswered} reload={reload} />
           <h3>{t('service.public.decline.or')}</h3>
           <Decline token={token} version={e.version} done={setAnswered} reload={reload} />
+        </section>
+      )}
+      {v.canAddPhotos ? <Photos token={token} n={v.photos} reload={reload} /> : null}
+      {v.receipt === null && (v.quotation === null || e !== null) ? null : (
+        <section>
+          <h2>{t('service.public.documents')}</h2>
+          {v.receipt === null ? null : (
+            <div>
+              <h3>{t('service.public.doc.receipt')}</h3>
+              <p>{t('service.public.doc.receipt.issue', { issue: v.receipt.issue })}</p>
+              {v.receipt.serialNo === null ? null : <p>{t('service.public.doc.receipt.serial', { serial: v.receipt.serialNo })}</p>}
+              {v.receipt.colour === null ? null : <p>{t('service.public.doc.receipt.colour', { colour: v.receipt.colour })}</p>}
+              {v.receipt.itemsLeft.length === 0 ? null : <p>{t('service.public.doc.receipt.left', { items: v.receipt.itemsLeft.join(', ') })}</p>}
+            </div>
+          )}
+          {v.quotation === null || e !== null ? null : (
+            <div>
+              <h3>{t('service.public.doc.quotation', { version: String(v.quotation.version), status: t(`service.public.doc.status.${v.quotation.status}` as MessageKey) })}</h3>
+              <Lines q={v.quotation} caption={t('service.public.estimate')} />
+            </div>
+          )}
         </section>
       )}
       {answered === null ? null : <p role="status" tabIndex={-1} ref={result}>{t(`service.public.${answered}` as MessageKey)}</p>}
@@ -101,6 +175,8 @@ function Job({ v, token, reload }: { v: View; token: string; reload: () => void 
 /** The payment receipts of the bill, once there are any. */
 function Receipts({ token }: { token: string }) {
   const q = useApiQuery(viewJobReceipts, { token }, { staleTime: Infinity });
+  // A failed read says so: hiding the section would look like no payment was taken.
+  if (q.error !== null) return <p role="alert">{t('service.public.receipts.err')}</p>;
   const list = q.data?.receipts ?? [];
   if (list.length === 0) return null;
   return (
