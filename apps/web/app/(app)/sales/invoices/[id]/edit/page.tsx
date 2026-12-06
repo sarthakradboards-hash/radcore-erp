@@ -9,11 +9,13 @@ import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts'
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../../admin/decimal.ts';
 import { InvoiceForm } from '../../invoice-form.tsx';
+import { useCrumb } from '../../../../../../components/shell/crumb.ts';
 
 export default function EditInvoicePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const q = useApiQuery(getInvoice, { id });
+  useCrumb(q.data === undefined ? null : q.data.number ?? t('sales.draft'));
   const update = useApiMutation(updateInvoice, { invalidates: [getInvoice, listInvoices] });
   const invoice = q.data;
   const back = <p><Link href={`/sales/invoices/${id}`}>{t('sales.back')}</Link></p>;

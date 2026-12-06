@@ -18,6 +18,7 @@ import { Supply } from './supply.tsx';
 import { JobSteps } from './steps.tsx';
 import { TrackingLink } from './tracking-link.tsx';
 import { ChecklistTab, DiagnosisTab, PartsTab } from './work-tabs.tsx';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 type Job = z.output<typeof getJob.output>;
 
@@ -74,6 +75,7 @@ export default function JobCardPage() {
   const heading = useRef<HTMLHeadingElement>(null);
   // The time left is the server's, so an open card asks again each minute.
   const q = useApiQuery(getJob, { id }, { enabled: may, refetchInterval: 60_000 });
+  useCrumb(q.data?.number ?? null);
   if (!may) return <p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p>;
   if (q.error instanceof ApiError && q.error.code === 'not_found') return <p className="admin-notice">{t('jobs.card.notFound')}</p>;
   if (q.error !== null) return <p role="alert" className="admin-notice">{q.error instanceof ApiError ? q.error.envelope.message : t('jobs.err.offline')}</p>;

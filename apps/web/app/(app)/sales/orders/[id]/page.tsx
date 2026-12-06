@@ -24,6 +24,7 @@ import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
 import { AmountsSummary, LinesTable, SALES_MESSAGES } from '../../shared.tsx';
 import { orderSteps } from '../../status.ts';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 // An empty reason box means none: the server asks for one only when lines are still undelivered.
 const closeSchema = z.object({
@@ -36,6 +37,7 @@ export default function OrderPage() {
   const router = useRouter();
   const mayWrite = useMe().permissions.includes('sales:write');
   const q = useApiQuery(getOrder, { id });
+  useCrumb(q.data === undefined ? null : q.data.number ?? t('sales.draft'));
   const again = [getOrder, listOrders];
   const confirm = useApiMutation(confirmOrder, { invalidates: again });
   const override = useApiMutation(requestOrderOverride, { invalidates: again });

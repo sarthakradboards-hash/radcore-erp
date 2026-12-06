@@ -26,6 +26,7 @@ import { SALES_MESSAGES } from '../../shared.tsx';
 import { invoiceSteps } from '../../status.ts';
 import { INVOICE_CANCEL_MESSAGES, INVOICE_MESSAGES, type Invoice } from '../shared.ts';
 import { PrintButtons } from '../../print-buttons.tsx';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelInvoice.input.shape.reason });
 type Dialogs = 'post' | 'cancel' | 'delete' | null;
@@ -112,6 +113,7 @@ export default function InvoicePage() {
   const mayWrite = permissions.includes('invoices:write');
   const mayCancel = permissions.includes('invoices:cancel');
   const q = useApiQuery(getInvoice, { id });
+  useCrumb(q.data === undefined ? null : q.data.number ?? t('sales.draft'));
   const again = [getInvoice, listInvoices];
   const post = useApiMutation(postInvoice, { invalidates: again });
   const override = useApiMutation(requestInvoiceOverride, { invalidates: again });

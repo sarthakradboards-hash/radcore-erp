@@ -13,6 +13,7 @@ export function ListFilter({ onChange }: { onChange: (value: ListFilterValue) =>
   const search = useRef<HTMLInputElement>(null);
   const from = useRef<HTMLInputElement>(null);
   const to = useRef<HTMLInputElement>(null);
+  const unmark = () => to.current?.setCustomValidity('');
   return (
     <form role="search" className="kit-search" onSubmit={(e) => {
       e.preventDefault();
@@ -26,10 +27,12 @@ export function ListFilter({ onChange }: { onChange: (value: ListFilterValue) =>
       <div className="kit-field"><label htmlFor={`${id}s`}>{t('kit.filter.search')}</label>
         <input ref={search} id={`${id}s`} type="search" maxLength={100} autoComplete="off" /></div>
       <div className="kit-field"><label htmlFor={`${id}f`}>{t('kit.filter.from')}</label>
-        <input ref={from} id={`${id}f`} type="date" /></div>
+        <input ref={from} id={`${id}f`} type="date" onChange={unmark} /></div>
       <div className="kit-field"><label htmlFor={`${id}t`}>{t('kit.filter.to')}</label>
-        <input ref={to} id={`${id}t`} type="date" onChange={(e) => e.currentTarget.setCustomValidity('')} /></div>
+        <input ref={to} id={`${id}t`} type="date" onChange={unmark} /></div>
       <button type="submit" className="kit-button">{t('kit.filter.apply')}</button>
+      {/* One click puts every field back and shows the whole list again. */}
+      <button type="reset" className="kit-button" onClick={() => { unmark(); onChange({}); }}>{t('kit.filter.clear')}</button>
     </form>
   );
 }

@@ -40,6 +40,8 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
         {tools}
       </div>
       {onFilter === undefined ? null : <ListFilter onChange={(v) => { setFiltered(Object.keys(v).length > 0); onFilter(v); }} />}
+      {/* Said aloud when a search finds nothing: the empty state alone is silent. */}
+      <p role="status" className="visually-hidden">{filtered && !list.isPending && list.items.length === 0 ? t('kit.filter.none') : ''}</p>
       {/* The server's search is the one filter box on a list that has it (RAD-208). */}
       <DataTable caption={title} columns={columns} rowKey={(r) => r.id} list={list} empty={filtered ? t('kit.filter.none') : empty} action={addLink}
         rowFilter={onFilter === undefined} />

@@ -20,6 +20,7 @@ import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { AmountsSummary, LinesTable, SALES_MESSAGES } from '../../shared.tsx';
 import { quoteSteps } from '../../status.ts';
 import { PrintButtons } from '../../print-buttons.tsx';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 const acceptSchema = z.object({ businessDate: dateString() });
 const closeSchema = closeQuote.input.pick({ outcome: true });
@@ -30,6 +31,7 @@ export default function QuotePage() {
   const router = useRouter();
   const mayWrite = useMe().permissions.includes('sales:write');
   const q = useApiQuery(getQuote, { id });
+  useCrumb(q.data === undefined ? null : q.data.number ?? t('sales.draft'));
   const again = [getQuote, listQuotes];
   const send = useApiMutation(sendQuote, { invalidates: again });
   const accept = useApiMutation(acceptQuote, { invalidates: again });

@@ -106,12 +106,24 @@ test('the quotes list narrows by party name and by date range (RAD-208)', async 
   await expect(page.getByRole('cell', { name: `Home customer ${R}` })).toHaveCount(1);
   await search.fill(`nobody-${R}`);
   await page.getByRole('search').getByRole('button', { name: 'Show' }).click();
-  await expect(page.getByText('Nothing matches the search')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Nothing matches the search' })).toBeVisible();
   // A range that ends before it starts is refused beside its field and sends nothing.
   await search.fill('');
   await page.getByLabel('From date').fill('2026-12-31');
   await page.getByLabel('To date').fill('2026-01-01');
   await page.getByRole('search').getByRole('button', { name: 'Show' }).click();
   expect(await page.getByLabel('To date').evaluate((el: HTMLInputElement) => el.validationMessage)).toBe('The start date is after the end date');
+  // Changing From (not only To) lifts the refusal; Clear puts every field back and shows the list again.
+  await page.getByLabel('From date').fill('2026-01-01');
+  expect(await page.getByLabel('To date').evaluate((el: HTMLInputElement) => el.validationMessage)).toBe('');
+  await search.fill(`nobody-${R}`);
+  await page.getByRole('search').getByRole('button', { name: 'Show' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Nothing matches the search' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('cell', { name: `Home customer ${R}` })).toHaveCount(1);
+  // A record's page names it in the trail, not "Details".
+  await page.getByRole('row').filter({ hasText: `Home customer ${R}` }).getByRole('link').first().click();
+  await expect(page.getByRole('navigation', { name: 'You are here' }).getByText('Draft')).toBeVisible();
   await expectAccessible(page);
 });
