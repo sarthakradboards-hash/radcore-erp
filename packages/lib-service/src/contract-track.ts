@@ -1,7 +1,7 @@
 // A job's tracking link (ADR-011 §7; W5 RAD-184, ADR-001 §6a, §7a), re-exported by contract.ts: made under jobs:share, it shows
 // the job's status in the customer's words and its estimate once sent, and lets the customer decline it with a reason. It shows
 // no staff name, cost or internal note. Like every contract file it imports only zod and lib-common (D5).
-import { defineContract, idString, momentString, moneyString, reason, READ_TX as read, sessionContract, unitPriceString, WRITE_TX as write } from '@radcore/lib-common';
+import { dateString, defineContract, idString, momentString, moneyString, reason, READ_TX as read, sessionContract, unitPriceString, WRITE_TX as write } from '@radcore/lib-common';
 import { linkToken } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
@@ -42,4 +42,11 @@ export const approveJobLink = defineContract({
   input: z.object({ token: linkToken(), version: z.number().int().min(1), name: z.string().trim().min(1).max(100), agreed: z.literal(true) }),
   output: z.object({}),
   errors: ['wrong_status', 'version_changed'],
+});
+
+/** The payment receipts of the job's hand-back bill, for whoever holds its link: number, date and amount, nothing of the account or the payer. */
+export const viewJobReceipts = defineContract({
+  method: 'POST', path: '/l/job/receipts', auth: 'link', action: 'service.track', rateLimit: 'token-link', perm: null, tx: read,
+  input: z.object({ token: linkToken() }),
+  output: z.object({ receipts: z.array(z.object({ number: z.string(), businessDate: dateString(), amount: moneyString() })) }),
 });
