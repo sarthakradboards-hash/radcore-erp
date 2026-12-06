@@ -3,9 +3,11 @@
 // ready as unrepaired. The catalog (type, checklist, model, parts) is seeded through W11's setup routes, new each run; the
 // jobs are taken in through the desk screen, as W1's spec does.
 import { randomBytes, randomUUID } from 'node:crypto';
+import { indiaDate } from '@radcore/lib-common';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, seedPerson } from './people.ts';
+import { openYearFor } from './seed-stock.ts';
 
 const R = randomUUID().slice(0, 6).toUpperCase();
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
@@ -128,6 +130,7 @@ test('a job that can’t be fixed goes to ready, not repaired', async ({ page })
 
 // RAD-187 (M6-W8): the steps around hand-back, each with its reason where one is asked.
 test('hand back unrepaired, reopen, cancel and reopen again', async ({ page }) => {
+  await openYearFor(indiaDate(new Date())); // the hand-back's document needs the year open; do not rely on another spec
   await takeIn(page, 'Frame cracked');
   await page.getByRole('tab', { name: 'Diagnosis' }).click();
   await page.getByRole('button', { name: 'Can’t be fixed' }).click();
