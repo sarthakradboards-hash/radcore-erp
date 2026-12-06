@@ -8,13 +8,12 @@ import { vJobTimes } from '@radcore/db/views';
 import { addDays, dec, indiaDate, type Out } from '@radcore/lib-common';
 import { isoMoment, listScope, principalsOf, today, type Ctx } from '@radcore/lib-platform';
 import { and, eq, inArray } from 'drizzle-orm';
-import type { getJobDashboard } from '../contract.ts';
+import { DASHBOARD_LIST_SIZE as LIST_SIZE, type getJobDashboard } from '../contract.ts';
 import { clocksOf } from './jobs.ts';
 import { days, FINAL, registerItems } from './register.ts';
 
 const STAGES = ['diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready'] as const;
 type Stage = (typeof STAGES)[number];
-const LIST_SIZE = 20;
 const byLeft = <T extends { clock: { leftMs: number } }>(a: T, b: T) => a.clock.leftMs - b.clock.leftMs;
 
 /** The Monday on or before a date. */

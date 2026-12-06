@@ -3,13 +3,14 @@
 // a table of their figures for screen readers (the dashboard's own charts), the deadline alerts and two lists. No money yet:
 // the API sends none. A technician sees the same at their own jobs; the technicians' table is for those who hold jobs:reports.
 import { formatDate, formatMoment } from '@radcore/lib-common';
-import { getJobDashboard } from '@radcore/lib-service/contract';
+import { DASHBOARD_LIST_SIZE, getJobDashboard } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { Bars, ChartCard, Donut, type Tone } from '../../dashboard/charts.tsx';
+import '../../../../components/ui/table/table.css';
 import '../../dashboard/dashboard.css';
 
 type Job = z.output<typeof getJobDashboard.output>['quotes'][number];
@@ -73,7 +74,7 @@ function AlertList({ alerts }: { alerts: readonly Alert[] }) {
           </table>
         </div></div>
       )}
-      {alerts.length >= 20 ? <p>{t('jobs.dash.firstN', { n: '20' })}</p> : null}
+      {alerts.length >= DASHBOARD_LIST_SIZE ? <p>{t('jobs.dash.firstN', { n: String(DASHBOARD_LIST_SIZE) })}</p> : null}
     </section>
   );
 }

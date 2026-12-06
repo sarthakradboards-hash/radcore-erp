@@ -145,6 +145,9 @@ export const jobRegisterExport = exportContract('service.job-register', 'jobs:re
 /** The open stages the dashboard counts: a counter form isn't received yet. */
 const DASHBOARD_STAGES = ['diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready'] as const;
 
+/** How many jobs each of the dashboard's lists holds at most. */
+export const DASHBOARD_LIST_SIZE = 20;
+
 /**
  * GET /jobs/dashboard (jobs:read, at the person's scope; RAD-189): the workshop's figures for the service head. Tiles: open
  * jobs, those waiting on an estimate (`quote`) and the oldest open one's days. Charts, each with its figures: jobs received
