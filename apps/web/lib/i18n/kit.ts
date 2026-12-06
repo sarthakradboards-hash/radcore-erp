@@ -21,6 +21,7 @@ export const kit = {
   'kit.filter.from': 'From date',
   'kit.filter.to': 'To date',
   'kit.filter.apply': 'Show',
+  'kit.filter.clear': 'Clear',
   'kit.filter.none': 'Nothing matches the search',
   'kit.filter.badRange': 'The start date is after the end date',
   'kit.picker.searching': 'Searching…',

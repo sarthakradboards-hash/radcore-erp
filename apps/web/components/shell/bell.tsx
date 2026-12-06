@@ -76,7 +76,8 @@ export function Bell() {
     <>
       <button type="button" className="kit-button bell" aria-haspopup="dialog" onClick={() => setOpen(true)}
         aria-label={unread === 0 ? t('bell.label') : t('bell.labelUnread', { n: String(unread) })}>
-        {t('bell.label')}
+        <svg className="shell-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7 M10 20a2 2 0 0 0 4 0" /></svg>
+        <span className="bell-word">{t('bell.label')}</span>
         {unread === 0 ? null : <span className="bell-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
       </button>
       <Dialog open={open} onOpenChange={setOpen} title={t('bell.title')}>
