@@ -31,6 +31,10 @@ export const FILE_KINDS = {
   job_photo: { maxBytes: 10 * MB, types: ['image/jpeg', 'image/png', 'image/webp', 'image/heic'],
     perms: { read: 'jobs:read', write: 'jobs:intake' } },
   job_signature: { maxBytes: 1 * MB, types: ['image/png'], perms: { read: 'jobs:read', write: 'jobs:intake' } },
+  // A supplier's credit note as it came (RAD-191, ADR-011 §10): the supplier's credit posts only with it. Kept with the warranty
+  // claims key, since a claim is where it's booked; seen by whoever reads purchasing.
+  supplier_credit: { maxBytes: 10 * MB, types: ['application/pdf', 'image/jpeg', 'image/png'],
+    perms: { read: 'purchasing:read', write: 'warranty_claims:write' } },
 } as const satisfies Record<string, { maxBytes: number; types: readonly string[]; view?: true;
   perms?: { read: string; write: string } }>;
 

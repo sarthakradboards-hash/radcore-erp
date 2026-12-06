@@ -11,6 +11,7 @@ export const books = {
   'books.kind.goods_receipt': 'Goods receipt',
   'books.kind.purchase_bill': 'Purchase bill',
   'books.kind.supplier_return': 'Return to supplier',
+  'books.kind.supplier_credit': 'Supplier credit note',
   'books.kind.delivery': 'Delivery',
   'books.kind.delivery_return': 'Delivery return',
   'books.kind.invoice': 'Invoice',

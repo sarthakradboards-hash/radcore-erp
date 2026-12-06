@@ -418,6 +418,10 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /files/job-signature': 'jobs:intake',
   'POST /files/job-signature/:id/confirm': 'jobs:intake',
   'POST /files/job-signature/:id/download': 'jobs:read',
+  // A supplier's credit note as it came (RAD-191, ADR-011 §10): booked under warranty_claims:write, seen under purchasing:read.
+  'POST /files/supplier-credit': 'warranty_claims:write',
+  'POST /files/supplier-credit/:id/confirm': 'warranty_claims:write',
+  'POST /files/supplier-credit/:id/download': 'purchasing:read',
   // The workshop's desk (RAD-180, ADR-011 §4, §5): intake under jobs:intake; the queue, a job card and its receipt under
   // jobs:read, at the person's scope (a technician's own).
   'POST /jobs/customer': 'jobs:intake',
@@ -1076,6 +1080,9 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /files/job-signature': PLATFORM,
   'POST /files/job-signature/:id/confirm': PLATFORM,
   'POST /files/job-signature/:id/download': ['lib-platform', 'lib-service'],
+  'POST /files/supplier-credit': PLATFORM,
+  'POST /files/supplier-credit/:id/confirm': PLATFORM,
+  'POST /files/supplier-credit/:id/download': PLATFORM,
   'POST /jobs/customer': SERVICE_DESK,
   'GET /jobs/models': SERVICE_DESK,
   'GET /jobs/device': SERVICE_DESK,

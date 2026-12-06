@@ -9,7 +9,7 @@ import { eachHead, setOff, type ByHead } from './set-off.ts';
 
 /** A purchase line as gst_inward_lines answers it: its sign (1, or -1 for a return or a cancel) and month by date. */
 export type InwardLine = {
-  documentTable: 'purchase_bills' | 'expenses' | 'supplier_returns'; documentId: string; lineId: string; documentDate: string; sign: number;
+  documentTable: 'purchase_bills' | 'expenses' | 'supplier_returns' | 'supplier_credits'; documentId: string; lineId: string; documentDate: string; sign: number;
   supplierInvoiceDate: string; registered: boolean; composition: boolean; overseas: boolean; intraState: boolean; gstRate: string;
   taxable: string; cgst: string; sgst: string; igst: string; rcmCgst: string | null; rcmSgst: string | null; rcmIgst: string | null;
   creditCgst: string | null; creditSgst: string | null; creditIgst: string | null; creditReason: string | null;
