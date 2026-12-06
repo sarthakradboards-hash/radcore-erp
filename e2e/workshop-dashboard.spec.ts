@@ -77,7 +77,7 @@ test('the technician figures are for jobs:reports: the counter sees the rest', a
 
 // A fresh context, with the dashboard the first page it loads: a page another test already visited could hold the kit's CSS.
 test('at 320 px the dashboard does not scroll sideways: its tables scroll inside their own region', async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ baseURL, storageState: await api.storageState(), viewport: { width: 320, height: 800 } });
+  const context = await browser.newContext({ baseURL: baseURL!, storageState: await api.storageState(), viewport: { width: 320, height: 800 } });
   const page = await context.newPage();
   await page.goto('/workshop/dashboard');
   await expect(page.getByRole('heading', { name: 'Deadline alerts' })).toBeVisible();
