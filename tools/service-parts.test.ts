@@ -242,6 +242,7 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     const revenue = getJobRevenue.output.parse(await run((ctx) => jobRevenue(ctx, {}), head, settings));
     expect(revenue.technicians.reduce((n, x) => n + x.jobs, 0)).toBeGreaterThanOrEqual(1);
     expect(revenue.models.reduce((n, x) => n + x.jobs, 0)).toBe(revenue.technicians.reduce((n, x) => n + x.jobs, 0));
+    expect(revenue.categories.reduce((n, x) => n + x.jobs, 0)).toBe(revenue.models.reduce((n, x) => n + x.jobs, 0));
     expect(Number(revenue.total)).toBeGreaterThan(0);
     expect(await statusOf(id, counter)).toBe('handed_back');
     const row = (await su.query(`select j.order_id, j.delivery_id, o.source, i.status as invoice, d.status as delivery from radcore.jobs j

@@ -107,13 +107,13 @@ function OwingList({ jobs }: { jobs: readonly Owing[] }) {
   );
 }
 
-function RevenueTable({ title, lines }: { title: string; lines: Revenue['models'] }) {
+function RevenueTable({ title, lines, none = t('jobs.rev.none') }: { title: string; lines: Revenue['models']; none?: string }) {
   return (
     <div className="kit-table"><div className="kit-table-scroll" role="region" aria-label={title} tabIndex={0}>
       <table>
         <caption className="visually-hidden">{title}</caption>
         <thead><tr><th scope="col">{title}</th><th scope="col">{t('jobs.rev.jobs')}</th><th scope="col">{t('jobs.rev.revenue')}</th></tr></thead>
-        <tbody>{lines.map((l) => <tr key={l.name}><th scope="row">{l.name === '' ? t('jobs.rev.none') : l.name}</th><td>{l.jobs}</td><td>{formatMoney(l.revenue)}</td></tr>)}</tbody>
+        <tbody>{lines.map((l) => <tr key={l.name}><th scope="row">{l.name === '' ? none : l.name}</th><td>{l.jobs}</td><td>{formatMoney(l.revenue)}</td></tr>)}</tbody>
       </table>
     </div></div>
   );
@@ -126,7 +126,7 @@ function RevenueSection({ r }: { r: Revenue }) {
       <p>{t('jobs.rev.range', { from: formatDate(r.from), to: formatDate(r.to), total: formatMoney(r.total) })}</p>
       <RevenueTable title={t('jobs.rev.technician')} lines={r.technicians} />
       <RevenueTable title={t('jobs.rev.model')} lines={r.models} />
-      <RevenueTable title={t('jobs.rev.brand')} lines={r.brands} />
+      <RevenueTable title={t('jobs.rev.category')} lines={r.categories} none={t('jobs.rev.other')} />
     </section>
   );
 }

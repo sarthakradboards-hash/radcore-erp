@@ -177,14 +177,14 @@ export const getJobDashboard = sessionContract('GET', '/jobs/dashboard', 'jobs:r
 
 /**
  * GET /jobs/revenue (jobs:reports; RAD-189): what the jobs handed back from `from` to `to` (default the last 30 days, by the day
- * handed back) were billed before GST, by technician, by model and by brand (the model's category), each with its jobs' count.
- * Jobs without a live bill are not counted; a typed model is named as typed, and a job with no model item has no brand.
+ * handed back) were billed before GST, by technician, by model and by category (the model item's category), each with its jobs' count.
+ * Jobs without a live bill are not counted; a typed model is named as typed, and a job with no model item is under "Other" (an empty name).
  */
 const revenueLine = z.object({ name: z.string(), jobs: z.number().int(), revenue: moneyString() });
 export const getJobRevenue = sessionContract('GET', '/jobs/revenue', 'jobs:reports', {
   input: z.object({ from: dateString().optional(), to: dateString().optional() }),
   output: z.object({ from: dateString(), to: dateString(), total: moneyString(), technicians: z.array(revenueLine), models: z.array(revenueLine),
-    brands: z.array(revenueLine) }),
+    categories: z.array(revenueLine) }),
 });
 
 /** GET /jobs/:id (jobs:read, at the person's scope): the job card as taken in, with its history. */

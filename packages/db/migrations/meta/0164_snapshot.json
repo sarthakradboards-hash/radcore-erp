@@ -32667,14 +32667,14 @@
           "primaryKey": false,
           "notNull": false
         },
-        "brand": {
-          "name": "brand",
+        "category": {
+          "name": "category",
           "type": "text",
           "primaryKey": false,
           "notNull": false
         }
       },
-      "definition": "select b.job_id, b.invoice_id, b.taxable, b.total, b.paid, b.total - b.paid as unpaid, b.model, b.brand\n  from (select j.id as job_id, i.id as invoice_id, i.taxable, i.total,\n      coalesce((select sum(case a.direction when 'apply' then a.amount else -a.amount end) from radcore.payment_allocations a\n        where a.document_table = 'invoices' and a.document_id = i.id), 0)\n      + coalesce((select sum(case c.direction when 'apply' then c.amount else -c.amount end) from radcore.credit_applications c\n        where c.document_table = 'invoices' and c.document_id = i.id), 0) as paid,\n      coalesce(m.name, j.model_text) as model, cat.name as brand\n    from radcore.jobs j\n    join radcore.delivery_lines dl on dl.delivery_id = j.delivery_id\n    join radcore.invoice_lines il on il.delivery_line_id = dl.id\n    join radcore.invoices i on i.id = il.invoice_id and i.status = 'posted'\n    left join radcore.items m on m.id = j.item_id\n    left join radcore.item_categories cat on cat.id = m.category_id\n    group by j.id, i.id, i.taxable, i.total, m.name, j.model_text, cat.name) as b",
+      "definition": "select b.job_id, b.invoice_id, b.taxable, b.total, b.paid, b.total - b.paid as unpaid, b.model, b.category\n  from (select j.id as job_id, i.id as invoice_id, i.taxable, i.total,\n      coalesce((select sum(case a.direction when 'apply' then a.amount else -a.amount end) from radcore.payment_allocations a\n        where a.document_table = 'invoices' and a.document_id = i.id), 0)\n      + coalesce((select sum(case c.direction when 'apply' then c.amount else -c.amount end) from radcore.credit_applications c\n        where c.document_table = 'invoices' and c.document_id = i.id), 0) as paid,\n      coalesce(m.name, j.model_text) as model, cat.name as category\n    from radcore.jobs j\n    join radcore.delivery_lines dl on dl.delivery_id = j.delivery_id\n    join radcore.invoice_lines il on il.delivery_line_id = dl.id\n    join radcore.invoices i on i.id = il.invoice_id and i.status = 'posted'\n    left join radcore.items m on m.id = j.item_id\n    left join radcore.item_categories cat on cat.id = m.category_id\n    group by j.id, i.id, i.taxable, i.total, m.name, j.model_text, cat.name) as b",
       "name": "v_job_bills",
       "schema": "radcore",
       "isExisting": false,

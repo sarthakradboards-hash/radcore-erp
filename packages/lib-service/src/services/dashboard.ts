@@ -40,7 +40,7 @@ export async function jobRevenue(ctx: Ctx, input: In<typeof getJobRevenue>): Pro
   if (!ctx.can('jobs:reports')) throw new AppError('not_found', 'There is no such report');
   const to = input.to ?? today();
   const from = input.from ?? addDays(to, -29);
-  const rows = await serviceTx(ctx).select({ technicianId: jobs.technicianId, taxable: vJobBills.taxable, model: vJobBills.model, brand: vJobBills.brand }).from(jobs)
+  const rows = await serviceTx(ctx).select({ technicianId: jobs.technicianId, taxable: vJobBills.taxable, model: vJobBills.model, category: vJobBills.category }).from(jobs)
     .innerJoin(vJobTimes, eq(vJobTimes.jobId, jobs.id)).innerJoin(vJobBills, eq(vJobBills.jobId, jobs.id)).where(onIndiaDays(vJobTimes.closedAt, { from, to }));
   const who = await principalsOf(ctx, [...new Set(rows.flatMap((r) => (r.technicianId === null ? [] : [r.technicianId])))]);
   const group = (name: (r: (typeof rows)[number]) => string) => {
@@ -53,7 +53,7 @@ export async function jobRevenue(ctx: Ctx, input: In<typeof getJobRevenue>): Pro
       .toSorted((a, b) => dec(b.revenue).comparedTo(dec(a.revenue)) || a.name.localeCompare(b.name));
   };
   return { from, to, total: moneyString().parse(roundMoney(rows.reduce((s, r) => s.plus(dec(r.taxable ?? '0')), dec('0')))),
-    technicians: group((r) => (r.technicianId === null ? '' : who(r.technicianId).displayName ?? '')), models: group((r) => r.model ?? ''), brands: group((r) => r.brand ?? '') };
+    technicians: group((r) => (r.technicianId === null ? '' : who(r.technicianId).displayName ?? '')), models: group((r) => r.model ?? ''), categories: group((r) => r.category ?? '') };
 }
 
 /** GET /jobs/dashboard (jobs:read, at the person's scope). */
