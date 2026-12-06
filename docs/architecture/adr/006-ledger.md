@@ -617,6 +617,16 @@ each, plus GST.
     in Hand (Rejected) 61,000.00.
   - After both: Rejected 0 at 0.00, Goods Received Not Billed 0.00 for both lines, and Cost of Goods Sold nets to 0.
 
+**F4b. Supplier credit note** (W12, ADR-011 §10). A supplier's own credit note: 2 at 1,000.00 with 5% GST, the supplier in the
+company's state. No movement: no goods go out.
+- Figures: taxable 2,000.00; CGST 50.00; SGST 50.00; total 2,100.00.
+- Entry `supplier_credit`: Dr Creditors (supplier) 2,100.00; Cr Cost of Goods Sold 2,000.00; Cr Input CGST 50.00; Cr Input SGST
+  50.00. Debits and credits are both 2,100.00.
+- A supplier in another state gives Cr Input IGST 100.00 instead; one with no GSTIN, or a composition dealer, charged no GST, so
+  the credit is 2,000.00 and nothing is reversed.
+- Its tax lines are in `gst_inward_lines` at sign -1, the whole tax as credit, so 3B's 4(A)(5) less 4(B)(1) lowers by 100.00.
+- The supplier's number is unique per supplier, ignoring case and spaces.
+
 **F5. Delivery** (M3-08). Start: SCOOTER at Showroom, 4 at 245,000.00 (average 61,250.00). Unit S-0003 is
 delivered.
 - Movement: Showroom out 1, round(245,000.00 × 1 / 4, 2) = 61,250.00.

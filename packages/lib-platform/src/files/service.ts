@@ -150,3 +150,4 @@ export const purchaseBillFileService = fileServices('purchase_bill');
 export const expenseBillFileService = fileServices('expense_bill');
 export const jobPhotoFileService = fileServices('job_photo');
 export const jobSignatureFileService = fileServices('job_signature');
+export const supplierCreditFileService = fileServices('supplier_credit');

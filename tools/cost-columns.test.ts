@@ -85,6 +85,11 @@ const NOT_COSTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   supplier_return_debits: { qty: 'a quantity', rate: 'the bill line’s rate (purchasing:read)', gst_rate: 'a tax rate',
     taxable: 'a billed part’s value at its bill’s rate (purchasing:read)', cgst: 'tax on it (purchasing:read)', sgst: 'tax on it (purchasing:read)',
     igst: 'tax on it (purchasing:read)' },
+  // A supplier's credit note (RAD-191): its value at its own rates and the tax it reverses, under purchasing:read as a debit note's are.
+  supplier_credits: { taxable: 'a credit note’s value (purchasing:read)', cgst: 'tax on a credit note (purchasing:read)', sgst: 'tax on a credit note (purchasing:read)',
+    igst: 'tax on a credit note (purchasing:read)', round_off: 'a credit note’s round-off (purchasing:read)', total: 'a credit note’s total (purchasing:read)' },
+  supplier_credit_lines: { qty: 'a quantity', rate: 'the note’s rate (purchasing:read)', gst_rate: 'a tax rate', taxable: 'a line’s value (purchasing:read)',
+    cgst: 'tax on a line (purchasing:read)', sgst: 'tax on a line (purchasing:read)', igst: 'tax on a line (purchasing:read)', line_total: 'a line’s total (purchasing:read)' },
   supplier_return_lines: { qty: 'a quantity', rate: 'the receipt line’s rate (purchasing:read)', unbilled_qty: 'a quantity',
     unbilled_value: 'the unbilled part’s value, as its receipt accrued it (purchasing:read)' },
   // A quote's and an order's amounts, frozen when sent or confirmed (RAD-112): what was offered, its tax and round-off;
