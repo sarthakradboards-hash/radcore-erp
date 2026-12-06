@@ -36,7 +36,7 @@ export const bookClaimCredit = sessionContract('POST', '/warranty-claims/:id/cre
   input: z.object({ id: idString(), businessDate: dateString(), noteNumber: z.string().trim().min(1).max(40), noteDate: dateString(), fileId: idString(),
     rates: z.array(z.object({ jobPartId: idString(), rate: unitPriceString() })).min(1).max(50) }),
   output: z.object({ total: moneyString() }),
-  errors: ['wrong_status', 'rates_mismatch', 'date_before_source', 'not_a_supplier', 'unknown_party', 'unknown_item', 'wrong_file_kind', 'not_ready', 'upload_refused', 'no_gst_rate', 'company_profile_incomplete',
+  errors: ['wrong_status', 'rates_mismatch', 'date_before_source', 'not_a_supplier', 'overseas_services_only', 'unknown_party', 'unknown_item', 'wrong_file_kind', 'not_ready', 'upload_refused', 'no_gst_rate', 'company_profile_incomplete',
     'year_not_open', 'period_locked', 'month_filed', 'series_full', 'account_inactive', 'duplicate_credit_note'], dbErrors: CREDIT_DB_ERRORS,
 });
 

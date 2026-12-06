@@ -11,7 +11,7 @@ import { answerEstimateNow, diagnose, fitPart, sendEstimateNow, setEstimate, set
 import { bookClaimCredit, cancelWarrantyClaim, createWarrantyClaim, listClaimableParts, listWarrantyClaims } from '@radcore/lib-service/contract';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import serviceRoutes from '../apps/api/src/routes/service.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
@@ -46,7 +46,7 @@ async function viaRoute<C extends Contract>(contract: C, ctx: Ctx, input: In<C>)
 
 describe.skipIf(!url || !superUrl)('supplier warranty claims', { timeout: 60_000 }, () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
-  const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  const su = new pg.Pool({ connectionString: superUrl, max: 2 });
   const db = createDatabase(pool);
   afterAll(async () => {
     await pool.end();
@@ -121,6 +121,38 @@ describe.skipIf(!url || !superUrl)('supplier warranty claims', { timeout: 60_000
     await run((ctx) => viaRoute(cancelWarrantyClaim, ctx, { id: first.id }));
     expect(await claimable(partId)).toMatchObject({ left: 1 });
     expect(await code(run((ctx) => viaRoute(cancelWarrantyClaim, ctx, { id: first.id })))).toBe('wrong_status');
+  });
+
+  it('serialises two claims on the same part on its job: one wins, the other is over_fitted', async () => {
+    const { id, partId } = await fittedJob();
+    const supplierId = await supplier();
+    const claim = () => code(run((ctx) => viaRoute(createWarrantyClaim, ctx, { supplierId, notes: null, lines: [{ jobPartId: partId, count: 2 }] })));
+    const holder = await su.connect();
+    try {
+      await holder.query('begin');
+      await holder.query('select 1 from radcore.jobs where id = $1 for update', [id]);
+      const pid = (await holder.query<{ pid: number }>('select pg_backend_pid() pid')).rows[0]?.pid;
+      const both = [claim(), claim()];
+      // Both wait on the job's row; neither has read the part's claims before it holds it.
+      await vi.waitFor(async () => expect((await su.query<{ n: number }>(
+        'select count(*)::int n from pg_stat_activity where $1 = any(pg_blocking_pids(pid))', [pid])).rows[0]?.n).toBeGreaterThanOrEqual(1), { timeout: 10_000 });
+      await holder.query('commit');
+      expect((await Promise.all(both)).sort()).toEqual(['ok', 'over_fitted']);
+    } finally {
+      await holder.query('rollback').catch(() => undefined);
+      holder.release();
+    }
+  });
+
+  it('refuses an overseas supplier, when claiming and when booking its credit', async () => {
+    const { partId } = await fittedJob();
+    const supplierId = await supplier();
+    const { id } = await run((ctx) => viaRoute(createWarrantyClaim, ctx, { supplierId, notes: null, lines: [{ jobPartId: partId, count: 1 }] }));
+    await sys("update radcore.parties set overseas = true, state_code = '96' from p where id = $1", [supplierId]);
+    await sys('update radcore.warranty_claims set claimed_on = $2 from p where id = $1', [id, DAY]);
+    expect(await code(run((ctx) => viaRoute(createWarrantyClaim, ctx, { supplierId, notes: null, lines: [{ jobPartId: partId, count: 1 }] })))).toBe('overseas_services_only');
+    expect(await code(run((ctx) => viaRoute(bookClaimCredit, ctx, { id, businessDate: DAY, noteNumber: `CN-${tag()}`, noteDate: DAY, fileId: randomUUID(),
+      rates: [{ jobPartId: partId, rate: unitPriceString().parse('1000') }] })))).toBe('overseas_services_only');
   });
 
   it('refuses a part that is not fitted or whose job is not under warranty', async () => {

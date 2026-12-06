@@ -43,10 +43,11 @@ export async function claimableParts(ctx: Ctx): Promise<Out<typeof listClaimable
 
 /** POST /warranty-claims. */
 export async function createClaim(ctx: Ctx, { supplierId, notes, lines }: In<typeof createWarrantyClaim>): Promise<Out<typeof createWarrantyClaim>> {
-  await buyingFrom(ctx, supplierId);
+  await buyingFrom(ctx, supplierId, { goods: true });
+  // Lock the parts' jobs first (§9), then read what they hold.
+  await lockJobs(ctx, (await serviceTx(ctx).select({ jobId: jobParts.jobId }).from(jobParts).where(inArray(jobParts.id, lines.map((l) => l.jobPartId)))).map((p) => p.jobId));
   const parts = await serviceTx(ctx).select({ id: jobParts.id, jobId: jobParts.jobId, fitted: jobParts.quantity, transferId: jobParts.transferId, warranty: jobs.warranty })
     .from(jobParts).innerJoin(jobs, eq(jobs.id, jobParts.jobId)).where(and(inArray(jobParts.id, lines.map((l) => l.jobPartId)), listScope(ctx, 'jobs:read', jobs.technicianId)));
-  await lockJobs(ctx, parts.map((p) => p.jobId));
   const taken = await claimedOf(ctx, parts.map((p) => p.id));
   for (const [n, l] of lines.entries()) {
     const p = parts.find((x) => x.id === l.jobPartId);

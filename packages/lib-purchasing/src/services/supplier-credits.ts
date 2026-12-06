@@ -19,7 +19,7 @@ export type CreditNote = { supplierId: string; businessDate: string; noteNumber:
 /** Books the note: answers its id and total. `date_before_source` is the caller's to check against what the note is for. */
 export async function postSupplierCredit(ctx: Ctx, note: CreditNote): Promise<{ id: string; total: Money }> {
   await holdPeriod(ctx, note.businessDate);
-  const supplier = await buyingFrom(ctx, note.supplierId);
+  const supplier = await buyingFrom(ctx, note.supplierId, { goods: true });
   await readyFile(ctx, 'supplier_credit', note.fileId, { wrongKind: ['fileId'] });
   const { company } = await getCompanyProfile(ctx);
   if (company === null) throw new AppError('company_profile_incomplete', 'Set the company’s GSTIN, address and state to work out the GST');
