@@ -18,7 +18,7 @@ import type { ApprovedThrough } from './checks.ts';
 import { addDelivery, DELIVERY_SERIES, postDeliveryNow, postDeliveryThrough } from './deliveries.ts';
 import { B2C_DETAILS_BASIS, B2C_DETAILS_LIMIT, INVOICE_SERIES, postInvoiceNow, postInvoiceThrough } from './invoice-post.ts';
 import { needsBuyerDetails } from './invoice-rules.ts';
-import { addInvoice } from './invoices.ts';
+import { addInvoice, addJobInvoice } from './invoices.ts';
 import { amountsOf } from './document-amounts.ts';
 import { checkedLines, sellingTo } from './document-lines.ts';
 import { heldExposure, orderCheckNow, orderIssues, orderOverride } from './order-checks.ts';
@@ -114,7 +114,7 @@ async function walkInPaysInFull(ctx: Ctx, partyId: string, orderId: string, paid
 
 /** The confirmed order's whole delivery from the place, posted, and its invoice of exactly that delivery, shipped to the
  * shop, posted: through the order's approval when completing a held bill (`through`). */
-async function deliverAndBill(ctx: Ctx, s: { orderId: string; partyId: string; businessDate: string; locationId: string; lines: Lines },
+async function deliverAndBill(ctx: Ctx, s: { orderId: string; partyId: string; businessDate: string; locationId: string; lines: Lines; job?: boolean },
   through?: ApprovedThrough) {
   const tx = salesTx(ctx);
   const orderLines = await tx.select({ id: salesOrderLines.id }).from(salesOrderLines).where(eq(salesOrderLines.orderId, s.orderId))
@@ -127,7 +127,7 @@ async function deliverAndBill(ctx: Ctx, s: { orderId: string; partyId: string; b
   // Shipped to the shop: the goods are handed over at the counter, so its tax is the counter's, whoever buys (the
   // architect on RAD-115; CA-08's default until the CA answers).
   const shop = await companyForInvoice(ctx);
-  const invoice = await addInvoice(ctx, { partyId: s.partyId, businessDate: s.businessDate, notes: null, shipTo: { name: shop.legalName,
+  const invoice = await (s.job === true ? addJobInvoice : addInvoice)(ctx, { partyId: s.partyId, businessDate: s.businessDate, notes: null, shipTo: { name: shop.legalName,
     address: [shop.addressLine1, shop.addressLine2, shop.city, shop.pincode].filter((x) => x !== null && x !== '').join(', '),
     stateCode: shop.stateCode }, lines: s.lines.map((l, i) => ({ deliveryLineId: billed[i]?.id ?? '', qty: l.qty })) });
   const posted = through === undefined ? await postInvoiceNow(ctx, invoice)
@@ -187,7 +187,7 @@ async function billOf(ctx: Ctx, input: In<typeof createQuickBill>, job?: JobBill
     if (e instanceof AppError && e.code === 'needs_override') throw new AppError('needs_override', 'This bill needs someone else’s approval for an override; hold it to ask for one', e.issues);
     throw e;
   });
-  const b = await deliverAndBill(ctx, { orderId: order.id, partyId, businessDate, locationId: input.locationId, lines: input.lines });
+  const b = await deliverAndBill(ctx, { orderId: order.id, partyId, businessDate, locationId: input.locationId, lines: input.lines, job: job !== undefined });
   return { order: { id: order.id, number: confirmed.number }, delivery: b.delivery, invoice: b.invoice, total: b.total,
     ...await settle(ctx, receipts, { partyId, invoiceId: b.invoice.id, total: b.total, businessDate }) };
 }

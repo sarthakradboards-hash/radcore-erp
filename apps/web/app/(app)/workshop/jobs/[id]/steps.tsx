@@ -2,7 +2,7 @@
 // The steps around hand-back (RAD-187, ADR-011 §2): repair done, back to repair, hand back unrepaired, cancel and reopen.
 // Each shows only in the status it applies to, for a person holding its key; the server holds every rule. A reason is asked
 // where the move needs one. The bill and payment come in their own part.
-import { cancelJob, getJob, getJobWork, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair } from '@radcore/lib-service/contract';
+import { cancelJob, getJob, getJobSupply, getJobWork, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair } from '@radcore/lib-service/contract';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -16,7 +16,11 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 
 const MESSAGES: Partial<Record<string, string>> = { wrong_status: t('service.err.wrong_status'), was_repaired: t('steps.err.was_repaired'), parts_fitted: t('steps.err.parts_fitted'),
-  not_found: t('steps.err.not_found') };
+  not_found: t('steps.err.not_found'),
+  // What billing the fitted parts can still refuse if one is fitted after the page was read (the button is blocked while any is).
+  walk_in_pays_in_full: t('steps.err.pay'), parts_not_fitted: t('steps.err.pay'), places_not_set: t('supply.err.places_not_set'), period_locked: t('sales.err.period_locked'),
+  year_not_open: t('sales.err.year_not_open'), month_filed: t('sales.err.month_filed'), company_profile_incomplete: t('sales.err.company_profile_incomplete'),
+  no_gst_rate: t('sales.err.no_gst_rate'), not_enough_stock: t('sales.err.not_enough_stock') };
 const reasonSchema = z.object({ reason: cancelJob.input.shape.reason });
 type Ask = 'back' | 'cancel' | 'reopen' | 'return' | null;
 
@@ -34,6 +38,9 @@ export function JobSteps({ id, status, toHeading }: { id: string; status: string
   const [problem, setProblem] = useState<string | null>(null);
   // Only a job at ready needs its outcome: a repaired one is handed back with its bill, which comes in its own part.
   const work = useApiQuery(getJobWork, { id }, { enabled: status === 'ready' && has('jobs:hand_back') });
+  // A part fitted to the job is billed at hand-back, which takes payment on its own screen: until it lands, this one only hands back a job with nothing fitted.
+  const supply = useApiQuery(getJobSupply, { id }, { enabled: status === 'ready' && has('jobs:hand_back') });
+  const fitted = supply.data?.fit.some((f) => f.fitted) === true;
   const shut = (said: string) => { setAsk(null); toHeading(); later(said); };
   const open = ['diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready'].includes(status);
   const reasonDialog = (kind: 'back' | 'cancel' | 'reopen', send: (v: { reason: string }) => Promise<unknown>) => (
@@ -49,23 +56,25 @@ export function JobSteps({ id, status, toHeading }: { id: string; status: string
     status === 'repair' && has('jobs:work') ? { key: 'done', label: t('steps.done'), go: () => { if (done.isPending) return; setProblem(null); done.submit({ id }).then(() => { toHeading(); later(t('steps.done.done')); },
       (e: { code?: string }) => setProblem(MESSAGES[e.code ?? ''] ?? t('service.err.unknown'))); } } : null,
     status === 'ready' && has('jobs:work') ? { key: 'back', label: t('steps.back'), go: () => setAsk('back') } : null,
-    status === 'ready' && has('jobs:hand_back') && work.data?.outcome === 'not_repaired' ? { key: 'return', label: t('steps.return'), go: () => setAsk('return') } : null,
+    status === 'ready' && has('jobs:hand_back') && work.data?.outcome === 'not_repaired' && supply.data !== undefined && !fitted ? { key: 'return', label: t('steps.return'), go: () => setAsk('return') } : null,
     open && has('jobs:cancel') ? { key: 'cancel', label: t('steps.cancel'), go: () => setAsk('cancel') } : null,
     (status === 'returned' || status === 'cancelled') && has('jobs:cancel') ? { key: 'reopen', label: t('steps.reopen'), go: () => setAsk('reopen') } : null,
   ].filter((b) => b !== null);
-  if (buttons.length === 0) return null;
+  const blocked = status === 'ready' && has('jobs:hand_back') && work.data?.outcome === 'not_repaired' && fitted;
+  if (buttons.length === 0 && !blocked) return null;
   return (
     <div>
       <div className="kit-actions">
         {buttons.map((b) => <button key={b.key} type="button" className="kit-button" aria-disabled={b.key === 'done' && done.isPending} onClick={b.go}>{b.label}</button>)}
       </div>
+      {blocked ? <p>{t('steps.return.fitted')}</p> : null}
       {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       {work.error === null || work.error === undefined ? null : <p role="alert" className="kit-form-alert">{t('steps.err.work')}</p>}
       {reasonDialog('back', (v) => back.submit({ id, ...v }))}
       {reasonDialog('cancel', (v) => cancel.submit({ id, ...v }))}
       {reasonDialog('reopen', (v) => reopen.submit({ id, ...v }))}
       <ConfirmDialog open={ask === 'return'} onOpenChange={(o) => { if (!o) setAsk(null); }} messages={MESSAGES} title={t('steps.return')} body={t('steps.return.body')}
-        action={t('steps.return.submit')} done={t('steps.return.done')} onConfirm={async () => { await give.submit({ id }); toHeading(); }} />
+        action={t('steps.return.submit')} done={t('steps.return.done')} onConfirm={async () => { await give.submit({ id, payments: [] }); toHeading(); }} />
     </div>
   );
 }

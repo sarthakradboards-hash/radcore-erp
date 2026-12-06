@@ -5,6 +5,7 @@ import { boolean, check, date, index, primaryKey, smallint, text, timestamp, uni
 import { parties } from '../accounts/tables.ts';
 import { boundedText, id, radcoreTable } from '../columns.ts';
 import { files } from '../platform/tables.ts';
+import { deliveries, salesOrders } from '../sales/tables.ts';
 import { items, units } from '../stock/tables.ts';
 import { productTypes } from './tables-setup.ts';
 
@@ -38,6 +39,9 @@ export const jobs = radcoreTable('jobs', {
   technicianSeenAt: timestamp({ withTimezone: true }),
   // Set at `ready` (ADR-011 §2): repaired, or not (its reason on the job_events row).
   outcome: text(),
+  // The order and delivery of the hand-back bill (ADR-011 §6), set once; Bill again invoices the same delivery.
+  orderId: uuid().unique().references(() => salesOrders.id, { onDelete: 'restrict' }),
+  deliveryId: uuid().unique().references(() => deliveries.id, { onDelete: 'restrict' }),
 }, (t) => [
   index('ix_jobs_status').on(t.status, t.createdAt),
   index('ix_jobs_party').on(t.partyId),

@@ -180,6 +180,8 @@ export const service = {
   'steps.return.body': 'The device goes back to the customer as it came, with nothing to pay.',
   'steps.return.submit': 'Hand back',
   'steps.return.done': 'Handed back unrepaired.',
+  'steps.return.fitted': 'Parts are fitted to this job, so they have to be billed: hand-back with a bill and payment is coming. This job can’t be handed back unrepaired until then.',
+  'steps.err.pay': 'Parts are fitted to this job, so handing it back takes a bill and payment, which this screen can’t take yet.',
   'steps.cancel': 'Cancel job',
   'steps.cancel.body': 'The job is closed without a hand-back. It can be reopened.',
   'steps.cancel.submit': 'Cancel job',

@@ -53,6 +53,7 @@ export {
   addAdvance, addBooking, cancelBookingNow, getBookingById, listBookingsPage, refundBookingNow, saveChecklist,
 } from './services/bookings.ts';
 export { listTestRidesPage, recordRide, scheduleRide } from './services/test-rides.ts';
+export { invoiceJobDelivery } from './services/job-invoice.ts';
 export { CARD_ACCOUNT, completeBillNow, holdBillNow, jobBill, previewBill, quickBill } from './services/quick-bills.ts';
 export { heldBillsPage } from './services/held-bills.ts';
 

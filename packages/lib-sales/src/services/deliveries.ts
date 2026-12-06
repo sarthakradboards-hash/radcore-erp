@@ -50,7 +50,7 @@ export async function deliveryOf(ctx: Ctx, id: string, permission: string, forUp
  * so two deliveries of one order take turns over what's left of it. */
 async function orderFor(ctx: Ctx, orderId: string, forUpdate = false) {
   const sel = salesTx(ctx).select({ id: salesOrders.id, partyId: salesOrders.partyId, businessDate: salesOrders.businessDate,
-    status: salesOrders.status, owner: salesOrders.createdBy }).from(salesOrders).where(eq(salesOrders.id, orderId));
+    status: salesOrders.status, owner: salesOrders.createdBy, source: salesOrders.source }).from(salesOrders).where(eq(salesOrders.id, orderId));
   const [order] = forUpdate ? await sel.for('update') : await sel;
   if (order === undefined) {
     throw new AppError('not_found', 'There is no such order', [{ path: ['orderId'], code: 'unknown', message: 'Choose an order' }]);
@@ -128,7 +128,8 @@ async function leftToInvoice(ctx: Ctx, lines: readonly { id: string; qty: string
 async function drafted(ctx: Ctx, id: string | null, input: In<typeof createDelivery>): Promise<string> {
   const order = await orderFor(ctx, input.orderId);
   checkDate(input.businessDate, today(), { date: order.businessDate, what: 'order' });
-  await checkPlace(ctx, input.locationId, { sellable: true });
+  // Only a job's own bill delivers from a service bay (ADR-011 §6).
+  await checkPlace(ctx, input.locationId, { sellable: true, bay: order.source === 'job' });
   const lines = await checkedLines(ctx, order.id, input.lines);
   const tx = salesTx(ctx);
   const head = { orderId: order.id, partyId: order.partyId, owner: order.owner, locationId: input.locationId, businessDate: input.businessDate,
@@ -198,7 +199,7 @@ async function postDeliveryFor(ctx: Ctx, id: string, through?: ApprovedThrough):
   if (d.businessDate !== held) throw new AppError('version_changed', 'This delivery changed while it was being posted: post it again');
   const order = await orderFor(ctx, d.orderId, true);
   checkDate(d.businessDate, today(), { date: order.businessDate, what: 'order' });
-  await checkPlace(ctx, d.locationId, { sellable: true });
+  await checkPlace(ctx, d.locationId, { sellable: true, bay: order.source === 'job' });
   const lines = await deliveryLinesOf(ctx, id);
   // The documents step's last: the lines' live bookings, before the party and the units (the architect on RAD-117).
   const booked = await lockLiveBookings(ctx, lines.map((l) => l.orderLineId));

@@ -57,7 +57,7 @@ export const createStockTransfer = sessionContract('POST', '/stock/transfers', '
   // Posted: its number, and no approval. Waiting: no number, and the approval request it waits on.
   output: z.object({ id: idString(), number: z.string().nullable(),
     approval: z.object({ id: idString(), versionHash: z.string() }).nullable() }),
-  errors: ['transfer_same_location', 'needs_qc', 'use_job_work', 'use_job', ...LINE_ERRORS, ...POSTING_ERRORS],
+  errors: ['transfer_same_location', 'needs_qc', 'use_job_work', ...LINE_ERRORS, ...POSTING_ERRORS],
 });
 /** A draft transfer waiting for approval, thrown away; its pending request is closed with it (withdrawPending). */
 export const deleteStockTransfer = sessionContract('DELETE', '/stock/transfers/:id', 'stock:move', {
@@ -82,7 +82,7 @@ export const requalifyStockTransfer = sessionContract('POST', '/stock/transfers/
   input: z.object({ fromId: idString(), toId: idString(), businessDate: dateString(), reason: reason(), condition: z.enum(['new', 'used']),
     lines: lines(moveLineIn) }),
   output: z.object({ id: idString(), number: z.string() }),
-  errors: ['not_a_rejects_place', 'place_not_sellable', 'requalify_to_own_place', 'transfer_same_location', 'use_job', ...LINE_ERRORS, ...POSTING_ERRORS],
+  errors: ['not_a_rejects_place', 'place_not_sellable', 'requalify_to_own_place', 'transfer_same_location', ...LINE_ERRORS, ...POSTING_ERRORS],
 });
 /** Undoes a posted transfer (RC-124): its mirror at the same values, dated the cancellation's day; refused once the
  * goods have left where it put them, or a unit on it has moved since (`goods_moved_on`). */
@@ -141,7 +141,7 @@ export const requestStockCountApproval = sessionContract('POST', '/stock/counts/
 });
 /** The count approval routes (RAD-38): approving posts the differences (F14, F21). */
 export const stockCountApproval = approvalContracts('stock-count', 'stock:approve',
-  ['wrong_status', 'serial_elsewhere', 'serial_unknown', 'unknown_batch', ...POSTING_ERRORS]);
+  ['wrong_status', 'serial_elsewhere', 'serial_unknown', 'unknown_batch', 'use_job', ...POSTING_ERRORS]);
 /** Cancels a posted count: its mirror, dated the cancellation's day. */
 export const cancelStockCount = sessionContract('POST', '/stock/counts/:id/cancel', 'stock:approve', {
   input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS],
@@ -202,7 +202,7 @@ export const requestStockAdjustmentApproval = sessionContract('POST', '/stock/ad
 // A found unit's chassis number is judged again as it posts: the item's flag may have changed since the draft.
 export const stockAdjustmentApproval = approvalContracts('stock-adjustment', 'stock:approve',
   ['wrong_status', 'serial_elsewhere', 'chassis_required', 'chassis_not_allowed', 'unknown_batch', 'serials_mismatch', 'condition_required',
-    ...POSTING_ERRORS]);
+    'use_job', ...POSTING_ERRORS]);
 /** Cancels a posted adjustment: its mirror, dated the cancellation's day. */
 export const cancelStockAdjustment = sessionContract('POST', '/stock/adjustments/:id/cancel', 'stock:approve', {
   input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS],

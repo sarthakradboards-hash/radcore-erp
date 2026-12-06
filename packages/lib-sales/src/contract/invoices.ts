@@ -63,7 +63,7 @@ const invoice = piiRecord('invoices', header.extend({
 
 // The refusals a draft shares: its date (§4), its lines, its party and its status.
 const DRAFT_ERRORS = ['date_in_future', 'date_before_source', 'invoice_too_late', 'wrong_status', 'not_on_source', 'over_quantity',
-  'quantity_too_precise', 'unknown_party', 'not_a_customer', 'other_party'] as const;
+  'quantity_too_precise', 'unknown_party', 'not_a_customer', 'other_party', 'use_job'] as const;
 const POST_ERRORS = [...DRAFT_ERRORS, 'version_changed', 'year_not_open', 'period_locked', 'month_filed', 'account_inactive', 'no_gst_rate',
   'company_profile_incomplete', 'buyer_details_required', 'needs_override', 'series_full'] as const;
 
