@@ -1170,6 +1170,13 @@
       "when": 1796537650717,
       "tag": "0167_supplier_credits",
       "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1796542137699,
+      "tag": "0168_warranty_claims",
+      "breakpoints": true
     }
   ]
 }

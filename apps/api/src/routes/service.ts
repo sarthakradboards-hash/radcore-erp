@@ -2,6 +2,7 @@
 // come before GET /jobs/:id, which would otherwise answer for them (Express takes the first match).
 import { defineExport, defineRoute } from '@radcore/lib-platform';
 import {
+  bookCredit, cancelClaim, claimableParts, claimsList, createClaim,
   blockedOnParts, cancelPartOrder, fitPart, jobSupply, orderPart, receivePart, resumeRepair,
   homeNumbers, searchAll,
   answerEstimateNow, counterForms, approveByLink, declineByLink, startPhotoByLink, confirmPhotosByLink, receiptsByLink, discardForm, jobByLink, receiveForm, shareJobLink, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
@@ -11,6 +12,7 @@ import {
 } from '@radcore/lib-service';
 import { jobPhotoFiles, jobSignatureFiles } from '@radcore/lib-platform/contract';
 import {
+  bookClaimCredit, cancelWarrantyClaim, createWarrantyClaim, listClaimableParts, listWarrantyClaims,
   cancelJobPartOrder, fitJobPart, getJobSupply, listBlockedOnParts, orderJobPart, receiveJobPart, resumeJobRepair,
   getHomeNumbers, search,
   answerEstimate, approveJobLink, declineJobLink, startJobPhoto, confirmJobPhotos, viewJobReceipts, discardCounterForm, listCounterForms, receiveCounterForm, shareJob, viewJobLink, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate,
@@ -21,6 +23,11 @@ import {
 export default [
   ...defineExport(serviceExports),
   defineRoute(search, searchAll),
+  defineRoute(listClaimableParts, claimableParts),
+  defineRoute(listWarrantyClaims, claimsList),
+  defineRoute(createWarrantyClaim, createClaim),
+  defineRoute(cancelWarrantyClaim, cancelClaim),
+  defineRoute(bookClaimCredit, bookCredit),
   defineRoute(getHomeNumbers, homeNumbers),
   defineRoute(shareJob, shareJobLink),
   defineRoute(viewJobLink, jobByLink),
