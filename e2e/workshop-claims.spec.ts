@@ -97,9 +97,12 @@ test('a fitted part of a warranty job is claimed from its supplier and the suppl
     await page.getByLabel('Fitted part').selectOption({ label: `${job.number}: ${job.part} (CL-${u}-P), ${left} of 2 left to claim` });
     await page.getByLabel('How many').fill(count);
     const supplier = page.getByRole('combobox', { name: /^Supplier/ });
-    await supplier.click();
-    await supplier.fill(job.supplier);
-    await page.getByRole('option', { name: new RegExp(job.supplier) }).first().click();
+    // The form keeps the supplier after a claim, and a box already holding the name searches for nothing.
+    if ((await supplier.inputValue()) !== job.supplier) {
+      await supplier.click();
+      await supplier.fill(job.supplier);
+      await page.getByRole('option', { name: new RegExp(job.supplier) }).first().click();
+    }
     await page.getByRole('button', { name: 'Make the claim' }).click();
   };
   const noSideways = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
