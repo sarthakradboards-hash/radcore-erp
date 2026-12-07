@@ -40,7 +40,7 @@ it('marks parties:manage as needing the second factor, and parties:contact as al
   // have no scope to give, nor gst:returns (RAD-154), the whole company's returns, nor gst:file (RAD-156), its filings.
   expect(PERMISSIONS.filter((p) => p.allOnly).map((p) => p.key)).toEqual(['integrations:read', 'integrations:retry', 'gst:returns', 'gst:file', 'parties:contact', 'money_accounts:read', 'payments:read', 'tds:read', 'receipts:print',
     'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'sales:counter_credit', 'integrations:manage', 'online_orders:review',
-    'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'jobs:reports', 'tasks:allocate']);
+    'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'jobs:reports', 'warranty_claims:write', 'tasks:allocate']);
 });
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {

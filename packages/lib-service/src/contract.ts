@@ -9,3 +9,4 @@ export * from './contract-estimates.ts';
 export * from './contract-parts.ts';
 export * from './contract-track.ts';
 export * from './contract-search.ts';
+export * from './contract-claims.ts';

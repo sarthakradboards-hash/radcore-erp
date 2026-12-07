@@ -469,6 +469,12 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /jobs/:id/cant-fix': 'jobs:work',
   // Parts on order and fitted (RAD-185): read at jobs:read, worked at jobs:work, each at the person's scope.
   'GET /jobs/blocked-on-parts': 'jobs:read',
+  // Supplier warranty claims (RAD-191, ADR-011 §10): all under one key.
+  'GET /warranty-claims/claimable': 'warranty_claims:write',
+  'GET /warranty-claims': 'warranty_claims:write',
+  'POST /warranty-claims': 'warranty_claims:write',
+  'POST /warranty-claims/:id/cancel': 'warranty_claims:write',
+  'POST /warranty-claims/:id/credit': 'warranty_claims:write',
   'GET /jobs/:id/supply': 'jobs:read',
   'POST /jobs/:id/orders': 'jobs:work',
   'POST /jobs/:id/orders/:orderId/receive': 'jobs:work',
@@ -701,6 +707,8 @@ const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib
 // lib-service's desk reads parties and the company (lib-accounts, with its lib-gst) and items (lib-stock) (RAD-180).
 const SERVICE_DESK = ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-service', 'lib-stock'];
 // lib-service's routes reach the libraries its entry does (the books check among them).
+// A claim's credit is lib-purchasing's route-less service, its tax lib-gst's, its books lib-accounts'.
+const CLAIMS = ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-purchasing', 'lib-service', 'lib-stock'];
 const SERVICE = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-service', 'lib-stock'];
 // Search and Home's numbers gather from the libraries below lib-service (RAD-208).
 const SEARCH = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-ops', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
@@ -1125,6 +1133,11 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /jobs/:id/not-worth-repairing': SERVICE,
   'POST /jobs/:id/cant-fix': SERVICE_DESK,
   'GET /jobs/blocked-on-parts': SERVICE_DESK,
+  'GET /warranty-claims/claimable': CLAIMS,
+  'GET /warranty-claims': CLAIMS,
+  'POST /warranty-claims': CLAIMS,
+  'POST /warranty-claims/:id/cancel': CLAIMS,
+  'POST /warranty-claims/:id/credit': CLAIMS,
   'GET /jobs/:id/supply': SERVICE_DESK,
   'POST /jobs/:id/orders': SERVICE_DESK,
   'POST /jobs/:id/orders/:orderId/receive': SERVICE_DESK,

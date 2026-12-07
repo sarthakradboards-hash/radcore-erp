@@ -24,6 +24,7 @@ export { cantFix, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, 
 export {
   addProductType, changeProductType, serviceSetup, servicePartsOf, setChecklist, setServiceModel, setServicePart,
 } from './services/setup.ts';
+export { bookCredit, cancelClaim, claimableParts, claimsList, createClaim } from './services/claims.ts';
 export { homeNumbers, searchAll } from './services/find.ts';
 export { settings } from './settings.ts';
 
