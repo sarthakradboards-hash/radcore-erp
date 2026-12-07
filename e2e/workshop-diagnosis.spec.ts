@@ -302,6 +302,8 @@ test('the customer sees the job and its receipt, and adds a picture while it awa
   await expect(page.getByText('Your picture was added.')).toBeVisible();
   // The desk's own photo already holds one place.
   await expect(page.getByText('2 of 3 added')).toBeVisible();
+  // Within its column, not only the screen: the input's own width differs with the system's fonts.
+  expect(await page.getByLabel('Choose a picture to add').evaluate((e) => e.getBoundingClientRect().width <= e.parentElement!.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expectAccessible(page);
 });
