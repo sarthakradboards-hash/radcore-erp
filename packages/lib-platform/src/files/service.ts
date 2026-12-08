@@ -1,7 +1,7 @@
 // The upload routes' services and the upload check (RAD-43, RC-096, RC-191). The browser sends the bytes straight to
 // S3; checking them there is a network call, so a job does it before its transaction opens (ADR-001 §8).
 import { files, platformTx } from '@radcore/db/platform';
-import { and, eq, inArray, lt } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Ctx } from '../ctx.ts';
 import { AppError, found } from '../errors.ts';
@@ -96,11 +96,10 @@ export async function storeKeys(ctx: Ctx, ids: readonly string[]): Promise<strin
   return (await platformTx(ctx).select({ key: files.storeKey }).from(files).where(inArray(files.id, [...ids]))).map((r) => r.key);
 }
 
-/** Of these files, those still `pending` after their presigned policy ran out (5 minutes, with a minute's grace): an upload that never arrived. */
-export async function stalePending(ctx: Ctx, ids: readonly string[]): Promise<string[]> {
+/** Of these files, those still `pending`: presigned, and never confirmed as uploaded. */
+export async function pendingFiles(ctx: Ctx, ids: readonly string[]): Promise<string[]> {
   if (ids.length === 0) return [];
-  return (await platformTx(ctx).select({ id: files.id }).from(files)
-    .where(and(inArray(files.id, [...ids]), eq(files.status, 'pending'), lt(files.createdAt, new Date(Date.now() - 6 * 60_000))))).map((r) => r.id);
+  return (await platformTx(ctx).select({ id: files.id }).from(files).where(and(inArray(files.id, [...ids]), eq(files.status, 'pending')))).map((r) => r.id);
 }
 
 /** Removes these files' rows once nothing refers to them (a deleted counter form's, RAD-181); their objects go by the job that removes the staged copies. */

@@ -15,7 +15,7 @@ import {
   cancel as cancelJob, setEstimate, setJobParts, settings as serviceSettings, takeIn,
 } from '@radcore/lib-service';
 import { addCategory, addItem, addPlace, addTransfer, cancelTransferNow, requalifyTransfer } from '@radcore/lib-stock';
-import { billJobAgain, viewJobReceipts, getJobDashboard, getJobRevenue, handBackRepaired, handBackUnrepaired, listJobRegister } from '@radcore/lib-service/contract';
+import { billJobAgain, viewJobLink, viewJobReceipts, getJobDashboard, getJobRevenue, handBackRepaired, handBackUnrepaired, listJobRegister } from '@radcore/lib-service/contract';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import serviceRoutes from '../apps/api/src/routes/service.ts';
@@ -224,6 +224,8 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
   it('hands a repaired job back through its bill: the fitted parts from the bay at the approved rate, paid, and recorded on the job', async () => {
     const { id, fitting, bay, settings, counter, partyId } = await readyToBill();
     const pay = cash('354');
+    const link: Principal = { kind: 'link', linkId: randomUUID(), action: 'service.track', recordId: id, permissions: [] };
+    const due = () => run((ctx) => viaRoute(viewJobLink, ctx, { token: 'x'.repeat(43) as never }), link);
     // Not ready yet, and not handed back unrepaired while it was repaired.
     expect(await code(run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: pay }), counter, settings))).toBe('wrong_status');
     await sys("update radcore.jobs set status = 'ready', outcome = 'repaired' from p where id = $1", [id]);
@@ -231,8 +233,10 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     expect(await code(run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: pay }), person(['jobs:read']), settings))).toBe('not_found');
     // A customer with no credit can't leave the bill unpaid: the credit check judges what's left.
     expect(await code(run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: [] }), counter, settings))).toBe('needs_override');
+    // What the tracking page asks for is what the bill comes to, GST and all.
+    const asked = (await due()).amountDue;
     const bill = await run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: pay }), counter, settings);
-    expect([bill.total, bill.paid, bill.left]).toEqual(['354.00', '354.00', '0.00']);
+    expect([asked, bill.total, bill.paid, bill.left]).toEqual(['354.00', '354.00', '354.00', '0.00']);
     // The money views: a paid bill is "paid" on the register (to one who holds jobs:reports), owes nothing, and is in the revenue.
     const head = person(['jobs:read', 'jobs:reports']);
     const listed = (payment: 'paid' | 'unpaid') => run((ctx) => jobRegister(ctx, listJobRegister.input.parse({ filter: { payment }, limit: 100 })), head, settings);

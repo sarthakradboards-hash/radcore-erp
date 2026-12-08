@@ -248,23 +248,14 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const view = () => asLink((ctx) => viaRoute(viewJobLink, ctx, { token: token as never }));
     const photo = { token: token as never, filename: 'a.jpg', contentType: 'image/jpeg' as const };
     expect(await view()).toMatchObject({ status: 'diagnosis', estimate: null, quotation: null, amountDue: null, canAddPhotos: true, photos: 0, receipt: { issue: 'Wobbles', itemsLeft: [] } });
-    for (let i = 0; i < 3; i++) await asLink((ctx) => viaRoute(startJobPhoto, ctx, photo));
-    expect(await code(asLink((ctx) => viaRoute(startJobPhoto, ctx, photo)))).toBe('too_many_files');
-    // An upload that never arrived frees its place once its 5-minute policy has run out, and only then.
-    const c = await su.connect();
-    try {
-      // created_at is an audit column that a trigger holds still: this transaction alone skips triggers, to age the file.
-      await c.query('begin');
-      await c.query('set local session_replication_role = replica');
-      await c.query("update radcore.files set created_at = now() - interval '10 minutes' where id = (select file_id from radcore.job_photos where job_id = $1 and position = 0)", [id]);
-      await c.query('commit');
-    } finally {
-      c.release();
-    }
-    await sys("update radcore.files set created_at = now() - interval '10 minutes' from p where files.id = (select file_id from radcore.job_photos where job_id = $1 and position = 0)", [id]);
+    // An upload that never arrived (never confirmed) holds no place and is not counted.
     await asLink((ctx) => viaRoute(startJobPhoto, ctx, photo));
+    expect((await view()).photos).toBe(0);
+    for (let i = 0; i < 3; i++) {
+      await asLink((ctx) => viaRoute(startJobPhoto, ctx, photo));
+      await asLink((ctx) => confirmPhotosByLink(ctx));
+    }
     expect(await code(asLink((ctx) => viaRoute(startJobPhoto, ctx, photo)))).toBe('too_many_files');
-    await asLink((ctx) => confirmPhotosByLink(ctx));
     expect((await view()).photos).toBe(3);
     // Priced but not sent: the customer sees no estimate, and no photos may be added once diagnosed.
     await run((ctx) => setJobParts(ctx, { id, parts: [{ itemId: fitting, count: 2 }] }), tech);
@@ -277,7 +268,7 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     await asLink((ctx) => approveByLink(ctx, { token: token as never, version: 1, name: 'A. Customer', agreed: true }));
     expect(await view()).toMatchObject({ status: 'repair', estimate: null, quotation: { status: 'approved' }, amountDue: null });
     await sys("update radcore.jobs set status = 'ready', outcome = 'repaired' from p where id = $1", [id]);
-    expect(await view()).toMatchObject({ status: 'ready', amountDue: '300.00' });
+    expect(await view()).toMatchObject({ status: 'ready', amountDue: '354.00' });
     // No staff name, note or cost beyond the estimate's own figures.
     expect(JSON.stringify(await view())).not.toMatch(/technician|userId|note|cost/i);
     // A revoked link and an expired one are dead.

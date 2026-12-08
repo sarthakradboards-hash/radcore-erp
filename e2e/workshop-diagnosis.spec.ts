@@ -24,8 +24,11 @@ async function send<T>(method: 'post' | 'put', url: string, data: unknown): Prom
 test.beforeAll(async ({ baseURL }) => {
   api = await apiSignIn(baseURL!, (await seedPerson('admin', { name: `E2E Diagnosis ${R}` })).email);
   const { id: categoryId } = await send<{ id: string }>('post', '/item-categories', { name: `E2E diagnosis ${R}` });
+  // An HSN of this run's own, at 18%, so the amount to pay on the tracking page is known.
+  const hsn = `8714${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
+  await send('put', '/gst/rates', { hsn, effectiveFrom: '2025-04-01', rate: '18', source: 'E2E', note: null, reason: 'E2E' });
   const item = async (sku: string, name: string) => (await send<{ id: string }>('post', '/items', { sku: `E2E-${R}-${sku}`, name: `${name} ${R}`, categoryId,
-    hsn: '8714', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: null })).id;
+    hsn, unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: null })).id;
   const { id: typeId } = await send<{ id: string }>('post', '/service/product-types', { name: `E2E diag type ${R}` });
   await send('put', `/service/product-types/${typeId}/checklist`, { items: ['Battery', 'Motor'] });
   const model = await item('M1', 'E2E model');
@@ -322,4 +325,19 @@ test('the customer sees no estimate until it is sent, and a link that does not w
   // A link that is revoked, expired or made up gets the one answer.
   await page.goto('/l/job#token=' + 'x'.repeat(43));
   await expect(page.getByText('This link doesn’t work')).toBeVisible();
+});
+
+test('the amount to pay when the device is ready is the bill’s, GST and all', async ({ page }) => {
+  await toEstimate(page, 'Amount due');
+  await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('125');
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Total ₹250.00')).toBeVisible();
+  await page.getByLabel('How the answer came').selectOption('phone');
+  await page.getByLabel('Answer', { exact: true }).selectOption('approved');
+  await page.getByRole('button', { name: 'Record answer' }).click();
+  await page.getByRole('button', { name: 'Repair done' }).click();
+  await page.getByRole('button', { name: 'Make a tracking link' }).click();
+  await page.goto(await page.getByLabel('Tracking link').inputValue());
+  // 250 plus 18% GST.
+  await expect(page.getByText('Amount to pay when you collect: ₹295.00')).toBeVisible();
 });

@@ -1,9 +1,9 @@
 // A job's tracking link (ADR-011 §7; W5 RAD-184): made under jobs:share, shows the status and the estimate sent, and takes the
 // customer's decline. The link's own job is the only one it reads or writes (`linkRecord`), and it shows no staff name or cost.
 import { estimateLines, estimates, jobPhotos, jobs, serviceTx } from '@radcore/db/service';
-import { lineAmount, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
-import { AppError, confirmPendingFiles, createLink, dropFiles, stalePending, type Ctx, linkMaxDays, linkRecord, linkUrl } from '@radcore/lib-platform';
-import { jobReceipts } from '@radcore/lib-sales';
+import { lineAmount, percentString, quantityString, roundMoney, sum, unitPriceString, type In, type Out } from '@radcore/lib-common';
+import { AppError, confirmPendingFiles, createLink, dropFiles, pendingFiles, today, type Ctx, linkMaxDays, linkRecord, linkUrl } from '@radcore/lib-platform';
+import { jobBillTotal, jobReceipts } from '@radcore/lib-sales';
 import { itemLabels } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { approveJobLink, confirmJobPhotos, declineJobLink, shareJob, startJobPhoto, viewJobLink, viewJobReceipts } from '../contract.ts';
@@ -44,21 +44,31 @@ export async function jobByLink(ctx: Ctx): Promise<Out<typeof viewJobLink>> {
     estimate: job.status === 'approval' && quotation?.status === 'sent' ? quotation : null,
     receipt: job.number === null ? null : { serialNo: job.serialNo, colour: job.colour, issue: job.issue, itemsLeft: job.itemsLeft },
     quotation,
-    amountDue: job.status === 'ready' && job.outcome === 'repaired' && quotation?.status === 'approved' ? quotation.total : null,
-    canAddPhotos: job.status === 'diagnosis', photos: photos.length };
+    // What the bill will ask, GST and all: the approved lines, a warranty line at 0, as billJob bills them.
+    amountDue: job.status === 'ready' && job.outcome === 'repaired' && quotation?.status === 'approved'
+      ? await jobBillTotal(ctx, today(), lines.map((l) => ({ itemId: l.itemId, qty: quantityString().parse(String(l.quantity)),
+        rate: unitPriceString().parse(l.warranty ? '0' : l.rate), discountPercent: percentString().parse('0') }))).catch(noRate) : null,
+    canAddPhotos: job.status === 'diagnosis', photos: photos.length - (await pendingFiles(ctx, photos.map((p) => p.id))).length };
+}
+
+/** An HSN with no rate today shows no amount: the page must still open, and the bill itself says what's missing. */
+function noRate(e: unknown): null {
+  if (e instanceof AppError && e.code === 'no_gst_rate') return null;
+  throw e;
 }
 
 /** POST /l/job/photo: the customer adds a photo while the job is received and awaiting diagnosis. */
 export async function startPhotoByLink(ctx: Ctx, f: In<typeof startJobPhoto>) {
   const id = linkRecord(ctx, ACTION);
   await lockJob(ctx, id, 'diagnosis', false);
-  // A presign whose upload never arrived must not keep its place: once its policy has run out, its row goes.
+  // A photo never confirmed (its upload failed) holds no place: its row goes before the next is counted.
+  // shortcut: a second tab's upload still in flight loses its row too, give each presign a client key if that is ever seen.
   const tx = serviceTx(ctx);
   const held = (await tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, id))).map((r) => r.id);
-  const stale = await stalePending(ctx, held);
-  if (stale.length > 0) {
-    await tx.delete(jobPhotos).where(inArray(jobPhotos.fileId, stale));
-    await dropFiles(ctx, stale);
+  const failed = await pendingFiles(ctx, held);
+  if (failed.length > 0) {
+    await tx.delete(jobPhotos).where(inArray(jobPhotos.fileId, failed));
+    await dropFiles(ctx, failed);
   }
   return addJobPhoto(ctx, id, f);
 }
