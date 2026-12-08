@@ -291,7 +291,7 @@ test('the customer approves the estimate from the link with a typed name, a tick
   await expect(page.getByText('Draw your signature and press “Add signature” before approving.')).toBeVisible();
   // A narrow phone: the pad shrinks with the page.
   await page.setViewportSize({ width: 320, height: 800 });
-  const pad = page.getByRole('img', { name: 'Your signature' });
+  const pad = page.getByRole('application', { name: 'Your signature' });
   expect((await pad.boundingBox())!.width).toBeLessThanOrEqual(320);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   // The keyboard alone can sign: the pad takes focus and the arrow keys draw.
@@ -328,14 +328,14 @@ test('the customer is told the estimate changed, and still sees why once the new
   const moved = customer.getByText('This estimate has changed. The latest is shown below.');
   // Adding the signature to the old version.
   await revise(2, '175');
-  await customer.getByRole('img', { name: 'Your signature' }).press('ArrowRight');
+  await customer.getByRole('application', { name: 'Your signature' }).press('ArrowRight');
   await customer.getByRole('button', { name: 'Add signature' }).click();
   await expect(customer.getByText('Total ₹350.00 before GST')).toBeVisible();
   await expect(moved).toBeVisible();
   // Approving the old version.
   await revise(3, '200');
   // Drawing again takes the signature's own message away, so what is seen next is the approval's.
-  await customer.getByRole('img', { name: 'Your signature' }).press('ArrowRight');
+  await customer.getByRole('application', { name: 'Your signature' }).press('ArrowRight');
   await expect(moved).toHaveCount(0);
   await customer.getByLabel('Your name').fill('Asha Customer');
   await customer.getByLabel('I approve this estimate').check();
