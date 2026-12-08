@@ -255,7 +255,7 @@ test('the customer opens the tracking link, sees the estimate and declines it', 
   const job = page.url();
   await page.goto(address);
   await expect(page.getByText('Your estimate is ready')).toBeVisible();
-  await expect(page.getByText('Total ₹300.00')).toBeVisible();
+  await expect(page.getByText('Total ₹300.00 before GST')).toBeVisible();
   await expect(page.getByLabel('Your name')).toBeVisible();
   await expectAccessible(page);
   // A narrow phone: nothing pushes the page wider than the screen.
@@ -271,7 +271,7 @@ test('the customer opens the tracking link, sees the estimate and declines it', 
   await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
 });
 
-test('the customer approves the estimate from the link with a typed name and a tick', async ({ page }) => {
+test('the customer approves the estimate from the link with a typed name, a tick and a drawn signature', async ({ page }) => {
   await toEstimate(page, 'Estimate approve');
   await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('150');
   await page.getByRole('button', { name: 'Send estimate' }).click();
@@ -285,7 +285,23 @@ test('the customer approves the estimate from the link with a typed name and a t
   await expect(page.getByText('Tick the box to approve.')).toBeVisible();
   await page.getByLabel('I approve this estimate').check();
   await page.getByRole('button', { name: 'Approve the estimate' }).click();
-  await expect(page.getByText('We have noted your approval')).toBeVisible();
+  await expect(page.getByText('Draw your signature and press “Add signature” before approving.')).toBeVisible();
+  // A narrow phone: the pad shrinks with the page.
+  await page.setViewportSize({ width: 320, height: 800 });
+  const pad = page.getByRole('img', { name: 'Your signature' });
+  expect((await pad.boundingBox())!.width).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // The keyboard alone can sign: the pad takes focus and the arrow keys draw.
+  await pad.focus();
+  for (const key of ['ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowUp']) await page.keyboard.press(key);
+  await page.getByRole('button', { name: 'Add signature' }).click();
+  await expect(page.getByText('Signature added.')).toBeVisible();
+  await expectAccessible(page);
+  // Refused as not ready until the worker has checked the file: pressed again, as a customer would.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Approve the estimate' }).click();
+    await expect(page.getByText('We have noted your approval')).toBeVisible({ timeout: 2000 });
+  }).toPass();
   await page.goto(job);
   await expect(page.getByText('Repair', { exact: true }).first()).toBeVisible();
 });

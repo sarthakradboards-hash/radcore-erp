@@ -337,4 +337,4 @@ export const KEY_EXEMPT_ROUTES = ['POST /sign-in', 'POST /sign-out', 'POST /sign
 export const ANSWER_NOT_STORED_ROUTES = ['POST /sign-in/second-factor/enrolment', 'POST /me/second-factor/recovery-codes',
   ...fileDownloads, 'POST /exports/:id/download', 'POST /sales/invoices/:id/links', 'POST /jobs/:id/links', 'POST /parties/:id/reminders',
   'POST /public/counter-forms', 'POST /l/counter-form/photo', 'POST /l/counter-form/signature',
-  'POST /l/job/photo'] as const;
+  'POST /l/job/photo', 'POST /l/job/signature'] as const;

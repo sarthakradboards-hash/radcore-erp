@@ -9,7 +9,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, linkPrincipal, revokeLink, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { answerEstimateNow, approveByLink, confirmPhotosByLink, cantFix, declineByLink, jobByLink, shareJobLink, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
-import { answerEstimate, getJobWork, listJobParts, startJobPhoto, viewJobLink } from '@radcore/lib-service/contract';
+import { answerEstimate, getJobWork, listJobParts, startJobPhoto, startJobSignature, approveJobLink, viewJobLink } from '@radcore/lib-service/contract';
 import { addCategory, addItem, serviceItems } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -65,6 +65,17 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
   const sys = (text: string, values: unknown[] = []) => su.query(`with p as (select set_config('app.principal', 'system:test', true)) ${text}`, values);
   const file = async (kind: string) => (await sys(`insert into radcore.files (kind, store_key, filename, content_type, size, status)
     select $1, $2, 'f.png', 'image/png', 2048, 'ready' from p returning id`, [kind, `${kind}/${randomUUID()}`])).rows[0].id as string;
+
+  const store = { presignUpload: (kind: string) => Promise.resolve({ key: `${kind}/${randomUUID()}`, url: 'http://localhost/up', fields: {} }) } as unknown as FileStore;
+  const drawing = { token: 'x'.repeat(43) as never, version: 1, filename: 'signature.png', contentType: 'image/png' as const };
+  /** A signature drawn on the link and passed by the file check. */
+  const sign = async (holder: Principal) => {
+    const asLink = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, holder, randomUUID(), fn, store);
+    const { id } = await asLink((ctx) => viaRoute(startJobSignature, ctx, drawing));
+    await asLink((ctx) => confirmPhotosByLink(ctx));
+    await sys("update radcore.files set status = 'ready', size = 2048 from p where id = $1", [id]);
+    return id;
+  };
 
   /** A stock item, as a model or a part would be. */
   const item = (name: string) => run(async (ctx) => {
@@ -231,7 +242,9 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     expect(await asLink((ctx) => jobByLink(ctx))).toMatchObject({ status: 'approval', estimate: { version: 1, total: '300.00', lines: [{ count: 2, amount: '300.00' }] } });
     expect(await code(run((ctx) => jobByLink(ctx), holder('sales.invoice_view')))).toBe('not_found');
     expect(await code(asLink((ctx) => declineByLink(ctx, { token: 'x'.repeat(43) as never, version: 2, reason: 'Too dear' as never })))).toBe('version_changed');
+    const drawn = await sign(holder());
     await asLink((ctx) => declineByLink(ctx, { token: 'x'.repeat(43) as never, version: 1, reason: 'Too dear' as never }));
+    expect((await sys('select id from radcore.files, p where id = $1', [drawn])).rows).toEqual([]);
     expect((await as((ctx) => jobById(ctx, { id }))).status).toBe('ready');
     expect(await asLink((ctx) => jobByLink(ctx))).toMatchObject({ status: 'ready', outcome: 'not_repaired', estimate: null });
     expect(await code(asLink((ctx) => declineByLink(ctx, { token: 'x'.repeat(43) as never, version: 1, reason: 'Again' as never })))).toBe('wrong_status');
@@ -243,7 +256,6 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, staff);
     const { id: linkId, token } = await as((ctx) => shareJobLink(ctx, { id }));
     const holder: Principal = { kind: 'link', linkId, action: 'service.track', recordId: id, permissions: [] };
-    const store = { presignUpload: (kind: string) => Promise.resolve({ key: `${kind}/${randomUUID()}`, url: 'http://localhost/up', fields: {} }) } as unknown as FileStore;
     const asLink = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, holder, randomUUID(), fn, store);
     const view = () => asLink((ctx) => viaRoute(viewJobLink, ctx, { token: token as never }));
     const photo = { token: token as never, filename: 'a.jpg', contentType: 'image/jpeg' as const };
@@ -265,6 +277,7 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     expect(await code(asLink((ctx) => viaRoute(startJobPhoto, ctx, photo)))).toBe('wrong_status');
     await as((ctx) => sendEstimateNow(ctx, { id }));
     expect(await view()).toMatchObject({ estimate: { version: 1, total: '300.00' }, quotation: { status: 'sent', total: '300.00' }, amountDue: null });
+    await sign(holder);
     await asLink((ctx) => approveByLink(ctx, { token: token as never, version: 1, name: 'A. Customer', agreed: true }));
     expect(await view()).toMatchObject({ status: 'repair', estimate: null, quotation: { status: 'approved' }, amountDue: null });
     await sys("update radcore.jobs set status = 'ready', outcome = 'repaired' from p where id = $1", [id]);
@@ -281,7 +294,7 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     expect(await run((ctx) => linkPrincipal(ctx, second.token, 'service.track'), desk)).toBeNull();
   });
 
-  it('lets the holder of the link approve the estimate with a typed name, kept with the version', async () => {
+  it('lets the holder of the link approve the estimate with a typed name and a drawn signature, kept with the version', async () => {
     const { id, fitting } = await quoteJob();
     const staff = person(['jobs:read', 'jobs:share', 'estimates:read', 'estimates:write']);
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, staff);
@@ -291,7 +304,18 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const holder: Principal = { kind: 'link', linkId, action: 'service.track', recordId: id, permissions: [] };
     const token = 'x'.repeat(43) as never;
     expect(await code(run((ctx) => approveByLink(ctx, { token, version: 2, name: 'A. Customer', agreed: true }), holder))).toBe('version_changed');
-    await run((ctx) => approveByLink(ctx, { token, version: 1, name: 'A. Customer', agreed: true }), holder);
+    const approve = () => run((ctx) => viaRoute(approveJobLink, ctx, { token, version: 1, name: 'A. Customer', agreed: true }), holder);
+    expect(await code(approve())).toBe('signature_missing');
+    const asLink = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, holder, randomUUID(), fn, store);
+    expect(await code(asLink((ctx) => viaRoute(startJobSignature, ctx, { ...drawing, version: 2 })))).toBe('version_changed');
+    const { id: first } = await asLink((ctx) => viaRoute(startJobSignature, ctx, drawing));
+    expect(await code(approve())).toBe('not_ready');
+    // Drawn again: the first one's row goes.
+    const drawn = await sign(holder);
+    expect((await sys('select id from radcore.files, p where id = $1', [first])).rows).toEqual([]);
+    await approve();
+    expect((await sys('select f.store_key from radcore.estimates e join radcore.files f on f.id = e.signature_file_id, p where e.job_id = $1', [id])).rows)
+      .toEqual([{ store_key: `job_signature/${drawn}` }]);
     expect((await as((ctx) => jobById(ctx, { id }))).status).toBe('repair');
     const { rows } = await sys('select status, answered_how, answered_name, hash is not null as hashed from radcore.estimates, p where job_id = $1', [id]);
     expect(rows).toEqual([{ status: 'approved', answered_how: 'link', answered_name: 'A. Customer', hashed: true }]);

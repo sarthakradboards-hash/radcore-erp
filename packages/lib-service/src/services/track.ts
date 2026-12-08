@@ -2,14 +2,14 @@
 // customer's decline. The link's own job is the only one it reads or writes (`linkRecord`), and it shows no staff name or cost.
 import { estimateLines, estimates, jobPhotos, jobs, serviceTx } from '@radcore/db/service';
 import { lineAmount, percentString, quantityString, roundMoney, sum, unitPriceString, type In, type Out } from '@radcore/lib-common';
-import { AppError, confirmPendingFiles, createLink, dropFiles, pendingFiles, today, type Ctx, linkMaxDays, linkRecord, linkUrl } from '@radcore/lib-platform';
+import { AppError, confirmPendingFiles, createLink, dropFiles, jobSignatureFileService, pendingFiles, today, type Ctx, linkMaxDays, linkRecord, linkUrl } from '@radcore/lib-platform';
 import { jobBillTotal, jobReceipts } from '@radcore/lib-sales';
 import { itemLabels } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import type { approveJobLink, confirmJobPhotos, declineJobLink, shareJob, startJobPhoto, viewJobLink, viewJobReceipts } from '../contract.ts';
+import type { approveJobLink, confirmJobPhotos, declineJobLink, shareJob, startJobPhoto, startJobSignature, viewJobLink, viewJobReceipts } from '../contract.ts';
 import { TRACK_LINK_DAYS } from '../settings.ts';
 import { addJobPhoto } from './counter.ts';
-import { lockJob, recordAnswer } from './estimates.ts';
+import { dropSignature, lockJob, recordAnswer, sentVersion } from './estimates.ts';
 import { jobFor } from './jobs.ts';
 
 const ACTION = 'service.track';
@@ -73,10 +73,24 @@ export async function startPhotoByLink(ctx: Ctx, f: In<typeof startJobPhoto>) {
   return addJobPhoto(ctx, id, f);
 }
 
-/** POST /l/job/photos/confirm: every photo made so far goes to its check. */
+/** POST /l/job/signature: the signature drawn for the sent version, replacing any drawn before. */
+export async function startSignatureByLink(ctx: Ctx, { version, ...f }: In<typeof startJobSignature>) {
+  const id = linkRecord(ctx, ACTION);
+  await lockJob(ctx, id, 'approval', false);
+  const estimate = await sentVersion(ctx, id, version);
+  await dropSignature(ctx, estimate);
+  const up = await jobSignatureFileService.startUpload(ctx, f);
+  await serviceTx(ctx).update(estimates).set({ signatureFileId: up.id }).where(eq(estimates.id, estimate.id));
+  return up;
+}
+
+/** POST /l/job/photos/confirm: every photo made so far goes to its check, and the signature drawn, if one waits. */
 export async function confirmPhotosByLink(ctx: Ctx): Promise<Out<typeof confirmJobPhotos>> {
   const id = linkRecord(ctx, ACTION);
-  await confirmPendingFiles(ctx, (await serviceTx(ctx).select({ id: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, id))).map((r) => r.id));
+  const tx = serviceTx(ctx);
+  await confirmPendingFiles(ctx, (await tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, id))).map((r) => r.id));
+  const drawn = await tx.select({ id: estimates.signatureFileId }).from(estimates).where(and(eq(estimates.jobId, id), eq(estimates.status, 'sent')));
+  await confirmPendingFiles(ctx, drawn.flatMap((r) => r.id ?? []), true);
   return {};
 }
 

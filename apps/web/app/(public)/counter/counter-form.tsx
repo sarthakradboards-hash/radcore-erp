@@ -40,31 +40,46 @@ function SendButton() {
   );
 }
 
-/** The signature canvas: drawing is kept in the canvas, and read out as a PNG only when the form is sent. */
-function SignatureCanvas({ canvasRef, inkedRef }: { canvasRef: React.RefObject<HTMLCanvasElement | null>; inkedRef: React.RefObject<boolean> }) {
+const STEPS: Partial<Record<string, readonly [number, number]>> = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] };
+
+/** The signature canvas, also the tracking page's: drawing is kept in the canvas and read out as a PNG by its form. The arrow keys draw too. */
+export function SignatureCanvas({ canvasRef, inkedRef, label = t('counter.public.sign'), hint = t('counter.public.sign.hint'), onDraw }: {
+  canvasRef: React.RefObject<HTMLCanvasElement | null>; inkedRef: React.RefObject<boolean>; label?: string; hint?: string; onDraw?: () => void }) {
   const drawing = useRef(false);
+  const pen = useRef<[number, number]>([300, 100]);
   const at = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     return [(e.clientX - box.left) * (e.currentTarget.width / box.width), (e.clientY - box.top) * (e.currentTarget.height / box.height)] as const;
   };
-  const clear = () => { canvasRef.current?.getContext('2d')?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height); inkedRef.current = false; };
+  const clear = () => { canvasRef.current?.getContext('2d')?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height); inkedRef.current = false; onDraw?.(); };
+  const stroke = (g: CanvasRenderingContext2D) => { g.stroke(); inkedRef.current = true; onDraw?.(); };
+  const style = (g: CanvasRenderingContext2D) => { g.lineWidth = 3; g.lineCap = 'round'; g.strokeStyle = '#000'; };
   return (
     <fieldset className="kit-field">
-      <legend>{t('counter.public.sign')}</legend>
-      <p className="kit-field-hint">{t('counter.public.sign.hint')}</p>
-      <canvas ref={canvasRef} width={600} height={200} role="img" aria-label={t('counter.public.sign')} className="signature-pad"
+      <legend>{label}</legend>
+      <p className="kit-field-hint">{hint}</p>
+      <canvas ref={canvasRef} width={600} height={200} role="img" aria-label={label} className="signature-pad" tabIndex={0}
+        onKeyDown={(e) => {
+          const step = STEPS[e.key];
+          const g = e.currentTarget.getContext('2d');
+          if (step === undefined || g === null) return;
+          e.preventDefault();
+          style(g); g.beginPath(); g.moveTo(...pen.current);
+          pen.current = [Math.min(590, Math.max(10, pen.current[0] + step[0])), Math.min(190, Math.max(10, pen.current[1] + step[1]))];
+          g.lineTo(...pen.current); stroke(g);
+        }}
         onPointerDown={(e) => {
           const g = e.currentTarget.getContext('2d');
           if (g === null) return;
           drawing.current = true;
           e.currentTarget.setPointerCapture(e.pointerId);
-          g.lineWidth = 3; g.lineCap = 'round'; g.strokeStyle = '#000';
+          style(g);
           g.beginPath(); g.moveTo(...at(e));
         }}
         onPointerMove={(e) => {
           const g = e.currentTarget.getContext('2d');
           if (!drawing.current || g === null) return;
-          g.lineTo(...at(e)); g.stroke(); inkedRef.current = true;
+          g.lineTo(...at(e)); stroke(g);
         }}
         onPointerUp={() => { drawing.current = false; }} onPointerCancel={() => { drawing.current = false; }} />
       <button type="button" className="kit-button" onClick={clear}>{t('counter.public.sign.clear')}</button>

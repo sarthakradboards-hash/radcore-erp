@@ -2,7 +2,7 @@
 // The customer's job: where it stands, and the estimate while it waits, which they may decline with a reason. The server decides
 // what is shown (no staff name, no cost); the page shows what it is given and works nothing out.
 import { formatDate, formatMoney } from '@radcore/lib-common';
-import { approveJobLink, confirmJobPhotos, declineJobLink, startJobPhoto, viewJobLink, viewJobReceipts } from '@radcore/lib-service/contract';
+import { approveJobLink, confirmJobPhotos, declineJobLink, startJobPhoto, startJobSignature, viewJobLink, viewJobReceipts } from '@radcore/lib-service/contract';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { ApiError } from '../../../../lib/api-client.ts';
@@ -11,6 +11,7 @@ import { CheckboxField, TextAreaField, TextField } from '../../../../components/
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
+import { SignatureCanvas } from '../../counter/counter-form.tsx';
 import { photoMessage, photoType } from './photo-errors.ts';
 import { postToBucket } from '../../../../lib/files/post-to-bucket.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
@@ -24,6 +25,7 @@ type Answer = 'approved' | 'declined' | 'closed';
 const closed = (e: unknown, done: (how: Answer) => void) => { if (e instanceof ApiError && e.envelope.code === 'wrong_status') done('closed'); };
 const MESSAGES: Partial<Record<string, string>> = {
   wrong_status: t('service.public.err.answered'), version_changed: t('service.public.err.moved'),
+  signature_missing: t('service.public.err.signature_missing'), not_ready: t('service.public.err.not_ready'), upload_refused: t('service.public.err.upload_refused'),
 };
 const schema = z.object({ reason: declineJobLink.input.shape.reason });
 const approveSchema = z.object({ name: z.string().trim().min(1, { message: t('service.public.approve.name.empty') }).max(100), agreed: z.boolean().refine((v) => v, { message: t('service.public.approve.tick') }) });
@@ -32,6 +34,29 @@ type View = NonNullable<ReturnType<typeof useApiQuery<typeof viewJobLink>>['data
 
 function Approve({ token, version, done, reload }: { token: string; version: number; done: (how: Answer) => void; reload: () => void }) {
   const approve = useApiMutation(approveJobLink, { invalidates: [viewJobLink] });
+  const start = useApiMutation(startJobSignature);
+  const confirm = useApiMutation(confirmJobPhotos);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const inked = useRef(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  /** The drawing goes up when it is added, so its file check is done by the time the customer presses Approve. */
+  const add = async () => {
+    const blob = inked.current ? await new Promise<Blob | null>((resolve) => canvas.current?.toBlob(resolve, 'image/png')) : null;
+    if (blob === null) { setNote({ ok: false, text: t('service.public.sign.empty') }); return; }
+    setBusy(true);
+    try {
+      const up = await start.submit({ token, version, filename: 'signature.png', contentType: 'image/png' });
+      await postToBucket(up.url, up.fields, blob);
+      await confirm.submit({ token });
+      setNote({ ok: true, text: t('service.public.sign.added') });
+    } catch (e) {
+      closed(e, done);
+      reload();
+      setNote({ ok: false, text: t('service.public.sign.failed') });
+    }
+    setBusy(false);
+  };
   return (
     <Form schema={approveSchema} saved={false} messages={MESSAGES} defaultValues={{ name: '', agreed: false }}
       onSubmit={async (v) => {
@@ -45,6 +70,9 @@ function Approve({ token, version, done, reload }: { token: string; version: num
         done('approved');
       }}>
       <TextField name="name" label={t('service.public.approve.name')} autoComplete="name" />
+      <SignatureCanvas canvasRef={canvas} inkedRef={inked} label={t('service.public.sign')} hint={t('service.public.sign.hint')} onDraw={() => setNote(null)} />
+      <button type="button" className="kit-button" aria-disabled={busy} onClick={() => { if (!busy) void add(); }}>{t('service.public.sign.add')}</button>
+      {note === null ? null : <p role={note.ok ? 'status' : 'alert'}>{note.text}</p>}
       <CheckboxField name="agreed" label={t('service.public.approve.agree')} />
       <SubmitButton>{t('service.public.approve')}</SubmitButton>
     </Form>
@@ -141,7 +169,7 @@ function Job({ v, token, reload }: { v: View; token: string; reload: () => void 
         <section>
           <h2>{t('service.public.estimate')}</h2>
           <Lines q={e} caption={t('service.public.estimate')} />
-          <Approve token={token} version={e.version} done={setAnswered} reload={reload} />
+          <Approve key={e.version} token={token} version={e.version} done={setAnswered} reload={reload} />
           <h3>{t('service.public.decline.or')}</h3>
           <Decline token={token} version={e.version} done={setAnswered} reload={reload} />
         </section>

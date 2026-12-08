@@ -3,6 +3,7 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, index, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, id, radcoreTable, unitPrice } from '../columns.ts';
+import { files } from '../platform/tables.ts';
 import { items } from '../stock/tables.ts';
 import { jobs } from './tables-jobs.ts';
 
@@ -21,8 +22,11 @@ export const estimates = radcoreTable('estimates', {
   declineReason: boundedText({ max: 500 }),
   // The name the customer typed to approve by their link, kept with the version and its hash (ADR-011 §7); personal data, redacted in the audit.
   answeredName: boundedText({ max: 100 }),
+  // The signature they drew with it (ADR-011 §7): at most one per version, staged until the approval.
+  signatureFileId: uuid().references(() => files.id),
 }, (t) => [
   uniqueIndex('ux_estimates_job_version').on(t.jobId, t.version),
+  uniqueIndex('ux_estimates_signature_file').on(t.signatureFileId),
   check('ck_estimates_status', sql`${t.status} in ('draft', 'sent', 'approved', 'declined', 'superseded')`),
   check('ck_estimates_how', sql`${t.answeredHow} in ('phone', 'in_person', 'link')`),
   check('ck_estimates_sent', sql`(${t.status} = 'draft') = (${t.hash} is null)`),
