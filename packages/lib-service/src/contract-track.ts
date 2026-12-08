@@ -49,12 +49,13 @@ export const declineJobLink = defineContract({
   errors: ['wrong_status', 'version_changed'],
 });
 
-/** The customer approves the estimate they were shown by typing their name and ticking that they agree: the job goes to `repair`. */
+/** The customer approves the estimate they were shown by typing their name, ticking that they agree and drawing their
+ * signature (uploaded before, at /l/job/signature): the job goes to `repair`. */
 export const approveJobLink = defineContract({
   method: 'POST', path: '/l/job/approve', auth: 'link', action: 'service.track', rateLimit: 'token-link', perm: null, tx: write,
   input: z.object({ token: linkToken(), version: z.number().int().min(1), name: z.string().trim().min(1).max(100), agreed: z.literal(true) }),
   output: z.object({}),
-  errors: ['wrong_status', 'version_changed'],
+  errors: ['wrong_status', 'version_changed', 'signature_missing', 'not_ready', 'upload_refused'],
 });
 
 const upload = z.object({
@@ -68,7 +69,12 @@ const holder = { method: 'POST', auth: 'link', action: 'service.track', rateLimi
  * Only while the job is `diagnosis` (received, awaiting diagnosis). */
 export const startJobPhoto = defineContract({ ...holder, path: '/l/job/photo', storesAnswer: false, input: upload,
   output: z.object({ id: idString(), url: z.url(), fields: z.record(z.string(), z.string()) }), errors: ['too_many_files', 'wrong_status'] });
-/** POST /l/job/photos/confirm: sends every photo of the job uploaded so far to its check. */
+/** POST /l/job/signature: a 5-minute presigned upload for the signature on the sent version, a PNG; one drawn again replaces it.
+ * One made just before the link expires can be posted for up to 5 minutes after; it stays unused, as confirming and approving need a live link. */
+export const startJobSignature = defineContract({ ...holder, path: '/l/job/signature', storesAnswer: false,
+  input: upload.extend({ version: z.number().int().min(1), contentType: z.literal('image/png') }),
+  output: z.object({ id: idString(), url: z.url(), fields: z.record(z.string(), z.string()) }), errors: ['wrong_status', 'version_changed'] });
+/** POST /l/job/photos/confirm: sends every photo of the job uploaded so far, and its drawn signature, to their check. */
 export const confirmJobPhotos = defineContract({ ...holder, path: '/l/job/photos/confirm', input: z.object({ token: linkToken() }), output: z.object({}) });
 /** The payment receipts of the job's hand-back bill, for whoever holds its link: number, date and amount, nothing of the account or the payer. */
 export const viewJobReceipts = defineContract({

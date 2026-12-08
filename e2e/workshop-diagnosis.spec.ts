@@ -13,7 +13,8 @@ const R = randomUUID().slice(0, 6).toUpperCase();
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
 let api: APIRequestContext;
 // Saving the job before its photo and signatures are checked answers 422 not_ready; the save is retried.
-test.use({ expectedStatuses: [404, 422] });
+// 409: the customer answers a version the desk has since revised.
+test.use({ expectedStatuses: [404, 409, 422] });
 
 async function send<T>(method: 'post' | 'put', url: string, data: unknown): Promise<T> {
   const r = await api[method](`/api${url}`, { headers: { 'idempotency-key': randomUUID() }, data });
@@ -56,17 +57,19 @@ async function takeIn(page: Page, issue: string): Promise<string> {
   await expect(page.getByText('1 of 3 added')).toBeVisible();
   for (const who of ['Customer’s signature', 'Receiver’s signature']) {
     const group = page.getByRole('group', { name: who });
-    await group.scrollIntoViewIfNeeded();
-    const box = (await group.getByRole('img', { name: who }).boundingBox())!;
-    await page.mouse.move(box.x + 20, box.y + 40);
-    await page.mouse.down();
-    await page.mouse.move(box.x + 160, box.y + 120, { steps: 6 });
-    await page.mouse.up();
-    // The pad uploads in three steps; wait for the last (the confirm) rather than for the text alone.
-    const confirmed = page.waitForResponse((r) => r.request().method() === 'POST' && /\/files\/job-signature\/[^/]+\/confirm$/.test(r.url()));
-    await group.getByRole('button', { name: 'Accept signature' }).click();
-    expect((await confirmed).ok()).toBe(true);
-    await expect(group.getByText('Signature accepted.')).toBeVisible();
+    const pad = group.getByRole('img', { name: who });
+    // Drawn again if it wasn't taken: a stroke that misses a pad which has just moved sends nothing (seen in CI).
+    // "Signature accepted." shows only once the upload is confirmed.
+    await expect(async () => {
+      await pad.scrollIntoViewIfNeeded();
+      const box = (await pad.boundingBox())!;
+      await page.mouse.move(box.x + 20, box.y + 40);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 160, box.y + 120, { steps: 6 });
+      await page.mouse.up();
+      await group.getByRole('button', { name: 'Accept signature' }).click();
+      await expect(group.getByText('Signature accepted.')).toBeVisible({ timeout: 5000 });
+    }).toPass();
   }
   await expect(async () => {
     await page.getByRole('button', { name: 'Save and number the job' }).click();
@@ -255,7 +258,7 @@ test('the customer opens the tracking link, sees the estimate and declines it', 
   const job = page.url();
   await page.goto(address);
   await expect(page.getByText('Your estimate is ready')).toBeVisible();
-  await expect(page.getByText('Total ₹300.00')).toBeVisible();
+  await expect(page.getByText('Total ₹300.00 before GST')).toBeVisible();
   await expect(page.getByLabel('Your name')).toBeVisible();
   await expectAccessible(page);
   // A narrow phone: nothing pushes the page wider than the screen.
@@ -271,7 +274,7 @@ test('the customer opens the tracking link, sees the estimate and declines it', 
   await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
 });
 
-test('the customer approves the estimate from the link with a typed name and a tick', async ({ page }) => {
+test('the customer approves the estimate from the link with a typed name, a tick and a drawn signature', async ({ page }) => {
   await toEstimate(page, 'Estimate approve');
   await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('150');
   await page.getByRole('button', { name: 'Send estimate' }).click();
@@ -285,9 +288,60 @@ test('the customer approves the estimate from the link with a typed name and a t
   await expect(page.getByText('Tick the box to approve.')).toBeVisible();
   await page.getByLabel('I approve this estimate').check();
   await page.getByRole('button', { name: 'Approve the estimate' }).click();
-  await expect(page.getByText('We have noted your approval')).toBeVisible();
+  await expect(page.getByText('Draw your signature and press “Add signature” before approving.')).toBeVisible();
+  // A narrow phone: the pad shrinks with the page.
+  await page.setViewportSize({ width: 320, height: 800 });
+  const pad = page.getByRole('img', { name: 'Your signature' });
+  expect((await pad.boundingBox())!.width).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // The keyboard alone can sign: the pad takes focus and the arrow keys draw.
+  await pad.focus();
+  for (const key of ['ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowUp']) await page.keyboard.press(key);
+  await page.getByRole('button', { name: 'Add signature' }).click();
+  await expect(page.getByText('Signature added.')).toBeVisible();
+  await expectAccessible(page);
+  // Refused as not ready until the worker has checked the file: pressed again, as a customer would.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Approve the estimate' }).click();
+    await expect(page.getByText('We have noted your approval')).toBeVisible({ timeout: 2000 });
+  }).toPass();
   await page.goto(job);
   await expect(page.getByText('Repair', { exact: true }).first()).toBeVisible();
+});
+
+test('the customer is told the estimate changed, and still sees why once the new one has loaded', async ({ page }) => {
+  await toEstimate(page, 'Estimate moved');
+  const rate = page.getByLabel(`Rate of E2E fitting part ${R}`);
+  await rate.fill('150');
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
+  await page.getByRole('button', { name: 'Make a tracking link' }).click();
+  const customer = await page.context().newPage();
+  await customer.goto(await page.getByLabel('Tracking link').inputValue());
+  await expect(customer.getByText('Total ₹300.00 before GST')).toBeVisible();
+  const revise = async (version: number, to: string) => {
+    await page.getByRole('button', { name: 'Revise estimate' }).click();
+    await rate.fill(to);
+    await page.getByRole('button', { name: 'Send estimate' }).click();
+    await expect(page.getByText(`Version ${version} sent: waiting for the customer.`)).toBeVisible();
+  };
+  const moved = customer.getByText('This estimate has changed. The latest is shown below.');
+  // Adding the signature to the old version.
+  await revise(2, '175');
+  await customer.getByRole('img', { name: 'Your signature' }).press('ArrowRight');
+  await customer.getByRole('button', { name: 'Add signature' }).click();
+  await expect(customer.getByText('Total ₹350.00 before GST')).toBeVisible();
+  await expect(moved).toBeVisible();
+  // Approving the old version.
+  await revise(3, '200');
+  // Drawing again takes the signature's own message away, so what is seen next is the approval's.
+  await customer.getByRole('img', { name: 'Your signature' }).press('ArrowRight');
+  await expect(moved).toHaveCount(0);
+  await customer.getByLabel('Your name').fill('Asha Customer');
+  await customer.getByLabel('I approve this estimate').check();
+  await customer.getByRole('button', { name: 'Approve the estimate' }).click();
+  await expect(customer.getByText('Total ₹400.00 before GST')).toBeVisible();
+  await expect(moved).toBeVisible();
 });
 
 test('the customer sees the job and its receipt, and adds a picture while it awaits diagnosis', async ({ page }) => {

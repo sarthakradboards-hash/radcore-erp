@@ -4,11 +4,12 @@
 import { createHash } from 'node:crypto';
 import { estimateLines, estimates, jobParts, jobs, partWaits, serviceParts, serviceTx } from '@radcore/db/service';
 import { lineAmount, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
-import { AppError, type Ctx, today } from '@radcore/lib-platform';
+import { AppError, type Ctx, readyFile, rekeyFiles, storeKeys, today } from '@radcore/lib-platform';
 import { salePrice } from '@radcore/lib-sales';
 import { itemLabels, serviceItems } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { answerEstimate, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate } from '../contract.ts';
+import { removeFormFiles, sendFormMoves } from './counter-files.ts';
 import { jobFor } from './jobs.ts';
 import { moveJob } from './work.ts';
 
@@ -100,6 +101,7 @@ export async function reviseEstimateNow(ctx: Ctx, { id }: In<typeof reviseEstima
   const tx = serviceTx(ctx);
   const { estimate, lines } = await latest(ctx, id);
   if (estimate?.status !== 'sent') throw new AppError('wrong_status', 'There is no sent estimate to revise');
+  await dropSignature(ctx, estimate);
   await tx.update(estimates).set({ status: 'superseded' }).where(eq(estimates.id, estimate.id));
   const [draft] = await tx.insert(estimates).values({ jobId: id, version: estimate.version + 1, status: 'draft' }).returning();
   if (draft === undefined) throw new Error('the estimate was not stored');
@@ -116,12 +118,35 @@ export async function answerEstimateNow(ctx: Ctx, { id, version, how, answer }: 
   return {};
 }
 
+/** The job's sent estimate, if it is still the version the answer is for. */
+export async function sentVersion(ctx: Ctx, jobId: string, version: number) {
+  const { estimate } = await latest(ctx, jobId);
+  if (estimate?.status !== 'sent') throw new AppError('wrong_status', 'There is no sent estimate to answer');
+  if (estimate.version !== version) throw new AppError('version_changed', 'The estimate was revised: answer the new version');
+  return estimate;
+}
+
+/** The staged signature moved to its record key, once the file check has passed it. */
+async function keepSignature(ctx: Ctx, fileId: string | null): Promise<void> {
+  if (fileId === null) throw new AppError('signature_missing', 'Draw your signature and add it before approving');
+  await readyFile(ctx, 'job_signature', fileId);
+  await sendFormMoves(ctx, await rekeyFiles(ctx, [fileId]));
+}
+
+/** A signature drawn and not used (drawn again, declined, or the estimate revised): its row and its staged upload go. */
+export async function dropSignature(ctx: Ctx, { id, signatureFileId }: { id: string; signatureFileId: string | null }): Promise<void> {
+  if (signatureFileId === null) return;
+  await serviceTx(ctx).update(estimates).set({ signatureFileId: null }).where(eq(estimates.id, id));
+  await removeFormFiles(ctx, { fileIds: [signatureFileId], moves: (await storeKeys(ctx, [signatureFileId])).map((from) => ({ from, to: null })) });
+}
+
 /** The sent version's answer, the job (locked, in `approval`) moved on: approved → `repair`, declined → `ready`, not repaired. Also the customer's own, by link. */
 export async function recordAnswer(ctx: Ctx, id: string, version: number, how: 'phone' | 'in_person' | 'link',
   answer: In<typeof answerEstimate>['answer'], name: string | null = null): Promise<void> {
-  const { estimate } = await latest(ctx, id);
-  if (estimate?.status !== 'sent') throw new AppError('wrong_status', 'There is no sent estimate to answer');
-  if (estimate.version !== version) throw new AppError('version_changed', 'The estimate was revised: answer the new version');
+  const estimate = await sentVersion(ctx, id, version);
+  // Approving by the link keeps the drawn signature; any other answer drops one drawn and not used (ADR-011 §7).
+  if (how === 'link' && answer.result === 'approved') await keepSignature(ctx, estimate.signatureFileId);
+  else await dropSignature(ctx, estimate);
   const approved = answer.result === 'approved';
   await serviceTx(ctx).update(estimates).set({ status: approved ? 'approved' : 'declined', answeredAt: new Date(), answeredHow: how, declineReason: answer.result === 'declined' ? answer.reason : null, answeredName: name })
     .where(eq(estimates.id, estimate.id));

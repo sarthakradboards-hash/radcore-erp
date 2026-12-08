@@ -578,7 +578,8 @@ codes.
   - a counter form's submit, `POST /public/counter-forms` (RAD-181), whose answer carries the token for its uploads
     (shown this once), and that token's presign routes, `POST /l/counter-form/photo` and `/signature`, whose answers
     are live presigned links (ADR-011 §7);
-  - a tracking link's photo presign, `POST /l/job/photo` (RAD-188), whose answer is a live presigned link.
+  - a tracking link's photo presign, `POST /l/job/photo` (RAD-188), whose answer is a live presigned link;
+  - the same for its drawn signature, `POST /l/job/signature` (RAD-184).
 
   How it works:
   - Saved-once still claims the key, so a repeat can't run the work twice. It stores no answer, though, so the
