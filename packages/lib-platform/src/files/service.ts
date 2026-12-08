@@ -96,6 +96,12 @@ export async function storeKeys(ctx: Ctx, ids: readonly string[]): Promise<strin
   return (await platformTx(ctx).select({ key: files.storeKey }).from(files).where(inArray(files.id, [...ids]))).map((r) => r.key);
 }
 
+/** Of these files, those still `pending`: presigned, and never confirmed as uploaded. */
+export async function pendingFiles(ctx: Ctx, ids: readonly string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  return (await platformTx(ctx).select({ id: files.id }).from(files).where(and(inArray(files.id, [...ids]), eq(files.status, 'pending')))).map((r) => r.id);
+}
+
 /** Removes these files' rows once nothing refers to them (a deleted counter form's, RAD-181); their objects go by the job that removes the staged copies. */
 export async function dropFiles(ctx: Ctx, ids: readonly string[]): Promise<void> {
   if (ids.length > 0) await platformTx(ctx).delete(files).where(inArray(files.id, [...ids]));

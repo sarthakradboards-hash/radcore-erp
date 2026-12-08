@@ -1,13 +1,14 @@
 // A job's tracking link (ADR-011 §7; W5 RAD-184): made under jobs:share, shows the status and the estimate sent, and takes the
 // customer's decline. The link's own job is the only one it reads or writes (`linkRecord`), and it shows no staff name or cost.
-import { estimateLines, estimates, jobs, serviceTx } from '@radcore/db/service';
-import { lineAmount, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
-import { AppError, createLink, type Ctx, linkMaxDays, linkRecord, linkUrl } from '@radcore/lib-platform';
-import { jobReceipts } from '@radcore/lib-sales';
+import { estimateLines, estimates, jobPhotos, jobs, serviceTx } from '@radcore/db/service';
+import { lineAmount, percentString, quantityString, roundMoney, sum, unitPriceString, type In, type Out } from '@radcore/lib-common';
+import { AppError, confirmPendingFiles, createLink, dropFiles, pendingFiles, today, type Ctx, linkMaxDays, linkRecord, linkUrl } from '@radcore/lib-platform';
+import { jobBillTotal, jobReceipts } from '@radcore/lib-sales';
 import { itemLabels } from '@radcore/lib-stock';
-import { and, asc, desc, eq } from 'drizzle-orm';
-import type { viewJobReceipts, approveJobLink, declineJobLink, shareJob, viewJobLink } from '../contract.ts';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import type { approveJobLink, confirmJobPhotos, declineJobLink, shareJob, startJobPhoto, viewJobLink, viewJobReceipts } from '../contract.ts';
 import { TRACK_LINK_DAYS } from '../settings.ts';
+import { addJobPhoto } from './counter.ts';
 import { lockJob, recordAnswer } from './estimates.ts';
 import { jobFor } from './jobs.ts';
 
@@ -24,19 +25,59 @@ export async function shareJobLink(ctx: Ctx, { id }: In<typeof shareJob>): Promi
   return { id: link.id, token: link.token, path: linkUrl('', '/l/job', link.token), expiresAt: expiresAt.toISOString() };
 }
 
-/** POST /l/job (a `service.track` link): the link's own job. */
+/** POST /l/job (a `service.track` link): the link's own job, its documents so far, and what is left to pay. */
 export async function jobByLink(ctx: Ctx): Promise<Out<typeof viewJobLink>> {
   const id = linkRecord(ctx, ACTION);
   const tx = serviceTx(ctx);
-  const [job] = await tx.select({ number: jobs.number, status: jobs.status, outcome: jobs.outcome }).from(jobs).where(eq(jobs.id, id));
+  const [job] = await tx.select().from(jobs).where(eq(jobs.id, id));
   if (job === undefined) throw new AppError('not_found', 'Not found');
-  // The estimate is shown only while it waits for an answer (sent, the job in approval).
-  const [sent] = job.status !== 'approval' ? [] : await tx.select().from(estimates).where(and(eq(estimates.jobId, id), eq(estimates.status, 'sent'))).orderBy(desc(estimates.version)).limit(1);
-  const lines = sent === undefined ? [] : await tx.select().from(estimateLines).where(eq(estimateLines.estimateId, sent.id)).orderBy(asc(estimateLines.lineNo));
+  const [model] = job.itemId === null ? [] : [...(await itemLabels(ctx, [job.itemId])).values()];
+  // The customer sees an estimate only once it is sent: never a draft or a version revised away.
+  const [latest] = await tx.select().from(estimates).where(and(eq(estimates.jobId, id), inArray(estimates.status, ['sent', 'approved', 'declined']))).orderBy(desc(estimates.version)).limit(1);
+  const lines = latest === undefined ? [] : await tx.select().from(estimateLines).where(eq(estimateLines.estimateId, latest.id)).orderBy(asc(estimateLines.lineNo));
   const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
   const shown = lines.map((l) => ({ lineNo: l.lineNo, name: labels.get(l.itemId)?.name ?? '', count: l.quantity, rate: l.rate, amount: lineAmount(String(l.quantity), l.rate) }));
-  return { number: job.number, status: job.status, outcome: job.outcome as Out<typeof viewJobLink>['outcome'],
-    estimate: sent === undefined ? null : { version: sent.version, lines: shown, total: roundMoney(sum(shown.map((l) => l.amount))) } };
+  const quotation = latest === undefined ? null : { version: latest.version, status: latest.status as 'sent' | 'approved' | 'declined', lines: shown, total: roundMoney(sum(shown.map((l) => l.amount))) };
+  const photos = await tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, id));
+  return { number: job.number, status: job.status, outcome: job.outcome as Out<typeof viewJobLink>['outcome'], model: model?.name ?? job.modelText ?? '', receivedAt: job.createdAt.toISOString(),
+    // The estimate to answer: the sent version, while the job waits in approval.
+    estimate: job.status === 'approval' && quotation?.status === 'sent' ? quotation : null,
+    receipt: job.number === null ? null : { serialNo: job.serialNo, colour: job.colour, issue: job.issue, itemsLeft: job.itemsLeft },
+    quotation,
+    // What the bill will ask, GST and all: the approved lines, a warranty line at 0, as billJob bills them.
+    amountDue: job.status === 'ready' && job.outcome === 'repaired' && quotation?.status === 'approved'
+      ? await jobBillTotal(ctx, today(), lines.map((l) => ({ itemId: l.itemId, qty: quantityString().parse(String(l.quantity)),
+        rate: unitPriceString().parse(l.warranty ? '0' : l.rate), discountPercent: percentString().parse('0') }))).catch(noRate) : null,
+    canAddPhotos: job.status === 'diagnosis', photos: photos.length - (await pendingFiles(ctx, photos.map((p) => p.id))).length };
+}
+
+/** An HSN with no rate today shows no amount: the page must still open, and the bill itself says what's missing. */
+function noRate(e: unknown): null {
+  if (e instanceof AppError && e.code === 'no_gst_rate') return null;
+  throw e;
+}
+
+/** POST /l/job/photo: the customer adds a photo while the job is received and awaiting diagnosis. */
+export async function startPhotoByLink(ctx: Ctx, f: In<typeof startJobPhoto>) {
+  const id = linkRecord(ctx, ACTION);
+  await lockJob(ctx, id, 'diagnosis', false);
+  // A photo never confirmed (its upload failed) holds no place: its row goes before the next is counted.
+  // shortcut: a second tab's upload still in flight loses its row too, give each presign a client key if that is ever seen.
+  const tx = serviceTx(ctx);
+  const held = (await tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, id))).map((r) => r.id);
+  const failed = await pendingFiles(ctx, held);
+  if (failed.length > 0) {
+    await tx.delete(jobPhotos).where(inArray(jobPhotos.fileId, failed));
+    await dropFiles(ctx, failed);
+  }
+  return addJobPhoto(ctx, id, f);
+}
+
+/** POST /l/job/photos/confirm: every photo made so far goes to its check. */
+export async function confirmPhotosByLink(ctx: Ctx): Promise<Out<typeof confirmJobPhotos>> {
+  const id = linkRecord(ctx, ACTION);
+  await confirmPendingFiles(ctx, (await serviceTx(ctx).select({ id: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, id))).map((r) => r.id));
+  return {};
 }
 
 /** POST /l/job/decline: the customer's no to the version they saw, with a reason. */

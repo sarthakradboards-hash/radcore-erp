@@ -4,7 +4,7 @@
 // lineTax), and the totals rounded to the rupee (totalsOf). A draft's are worked out on read; sending a quote or
 // confirming an order stores them, and they're never worked out again.
 import { getCompanyProfile, getPartyById } from '@radcore/lib-accounts';
-import { dec, roundMoney } from '@radcore/lib-common';
+import { type Money, dec, roundMoney } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
@@ -26,13 +26,24 @@ export async function amountsOf(ctx: Ctx, partyId: string, on: string, lines: re
   }
   const party = await getPartyById(ctx, { id: partyId });
   const place = placeOfSupply(company.stateCode, party.stateCode, shipToState ?? null);
+  const priced = await taxed(ctx, on, lines, place.intraState);
+  return { placeOfSupply: place.state, lines: priced, totals: totalsOf(priced) };
+}
+
+/** Each line's tax at its HSN's rate on `on`. */
+async function taxed(ctx: Ctx, on: string, lines: readonly Line[], intraState: boolean): Promise<PricedLine[]> {
   const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
   const priced: PricedLine[] = [];
   for (const [n, l] of lines.entries()) {
     const rate = await gstRateFor(ctx, labels.get(l.itemId)?.hsn ?? '', on).catch(atPath(['lines', n, 'itemId']));
-    priced.push({ ...lineTax({ ...l, gstPercent: rate.rate }, place.intraState), gstRate: rate.rate, gstRateSource: rate.source });
+    priced.push({ ...lineTax({ ...l, gstPercent: rate.rate }, intraState), gstRate: rate.rate, gstRateSource: rate.source });
   }
-  return { placeOfSupply: place.state, lines: priced, totals: totalsOf(priced) };
+  return priced;
+}
+
+/** What a job's bill of these lines will come to with GST, for its tracking page (RAD-188): taxed as the bill is, shipped to the shop, so within the state. */
+export async function jobBillTotal(ctx: Ctx, on: string, lines: readonly Line[]): Promise<Money> {
+  return totalsOf(await taxed(ctx, on, lines, true)).total;
 }
 
 type StoredHeader = { placeOfSupply: string | null; taxable: string | null; cgst: string | null; sgst: string | null; igst: string | null;
