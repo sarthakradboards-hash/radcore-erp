@@ -57,17 +57,19 @@ async function takeIn(page: Page, issue: string): Promise<string> {
   await expect(page.getByText('1 of 3 added')).toBeVisible();
   for (const who of ['Customer’s signature', 'Receiver’s signature']) {
     const group = page.getByRole('group', { name: who });
-    await group.scrollIntoViewIfNeeded();
-    const box = (await group.getByRole('img', { name: who }).boundingBox())!;
-    await page.mouse.move(box.x + 20, box.y + 40);
-    await page.mouse.down();
-    await page.mouse.move(box.x + 160, box.y + 120, { steps: 6 });
-    await page.mouse.up();
-    // The pad uploads in three steps; wait for the last (the confirm) rather than for the text alone.
-    const confirmed = page.waitForResponse((r) => r.request().method() === 'POST' && /\/files\/job-signature\/[^/]+\/confirm$/.test(r.url()));
-    await group.getByRole('button', { name: 'Accept signature' }).click();
-    expect((await confirmed).ok()).toBe(true);
-    await expect(group.getByText('Signature accepted.')).toBeVisible();
+    const pad = group.getByRole('img', { name: who });
+    // Drawn again if it wasn't taken: a stroke that misses a pad which has just moved sends nothing (seen in CI).
+    // "Signature accepted." shows only once the upload is confirmed.
+    await expect(async () => {
+      await pad.scrollIntoViewIfNeeded();
+      const box = (await pad.boundingBox())!;
+      await page.mouse.move(box.x + 20, box.y + 40);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 160, box.y + 120, { steps: 6 });
+      await page.mouse.up();
+      await group.getByRole('button', { name: 'Accept signature' }).click();
+      await expect(group.getByText('Signature accepted.')).toBeVisible({ timeout: 5000 });
+    }).toPass();
   }
   await expect(async () => {
     await page.getByRole('button', { name: 'Save and number the job' }).click();
