@@ -101,3 +101,4 @@ differs from plan.md, this log and the ADR win.
 **Still open**, and recorded here when decided:
 - Whether the Vercel test copy fits the Hobby plan's non-commercial terms, or needs Pro (ADR-004 §7).
 - The other D-items, by milestone, as listed in plan.md §4.
+- Whether D-20 allows a payroll entry's total in the books (seen with `journal:read`) when its batch is fewer than three people, such as a final settlement (ADR-014 §6). Until then, only admin or owner records such a batch.

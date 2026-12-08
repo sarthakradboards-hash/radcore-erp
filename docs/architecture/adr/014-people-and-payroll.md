@@ -96,19 +96,30 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
 - **Paid by the day:** each paid day earns 1/`payroll.day_basis` (the month's calendar days by default) of the salary
   in force that day, so a mid-month raise is paid at each rate for its days (RC-100). Paid days are present, paid
   leave, holidays and earned weekly offs.
-- **Rules as they stood:** the statutory rows and settings in force on the month's last day are used, and frozen in
-  the payslips at approval (RC-013).
+- **Rules as they stood:** the statutory rows in force on the month's last day are used. The `hr.*` and `payroll.*`
+  settings a month uses are copied onto its `payroll_months` row when it's first prepared, and a re-prepare or
+  reopen uses that copy, not today's values (RC-013). Everything is frozen in the payslips at approval.
+- **D-14's defaults are confirmed once:** until an admin sets `hr.rules_confirmed` (after the labour adviser's check),
+  no month can be approved (`rules_unchecked`), as `statutory_unchecked` guards the rates.
 - **Reopening** an `approved` month needs `payroll:approve` and a reason. It posts the reversal of its entry dated in
   that month (refused if the period is locked, ADR-006), and goes back to `open`. **A paid month never reopens:** a
   correction is an adjustment in the next run.
-- **Paying:** the payer picks payslips, either everyone with bank details (the bank list, P3) or named people (cash
-  or bank). It posts one `payroll_payment` entry for the batch. The month is `paid` when every payslip is. The pay
-  screen shows a count and a total, not anyone's figures, so `payroll:pay` needs no `pay:read`.
+- **Paying:** a batch is a set of the month's payslips, paid by bank or cash, and posts one `payroll_payment` entry
+  for its total. The month is `paid` when every payslip is.
+  - **The bank batch:** admin or owner downloads the bank list (§9) and sends it to the bank. Accounts then records
+    the batch under `payroll:pay`, seeing its count and total only.
+  - **D-20 and small batches:** per-person figures (payslips, salary, bank details) are `pay:read`'s. A batch shows
+    only a total, and the books carry only totals, naming no one. A batch of fewer than `payroll.min_batch` (3)
+    payslips can't be recorded without `pay:read` (`batch_too_small`), since its total would show a person's pay. This
+    covers paying named people, a `final` month and a very small month. Such a batch's entry is still a total in the
+    books that `journal:read` sees: Sarthak is asked to confirm that this is within D-20 (decisions.md, still
+    open).
 - **Self-pay guards:** preparer, approver and payer are three people (`same_person`). Nobody gives themselves an
   advance (`own_advance`, RC-034).
 - **Advances:** given under `payroll:pay` (entry `salary_advance`), with an amount to recover each month, deducted in
   later runs until cleared.
-- **Lock order:** period `FOR SHARE` → the payroll month → employees by id → the entry, last.
+- **Lock order:** period `FOR SHARE` → the payroll month → employees by id → `holdSeries([JOURNAL_SERIES])` → the
+  entry (ADR-006 §1).
 
 ### 7. Posting to the books (ADR-006)
 
@@ -149,8 +160,9 @@ payables, and F17 stays the hand-worked figure.
   - **Sent by the worker** when the month is paid: an email to the employee only. Nobody else sees a token.
   - **Self-service:** a person makes a fresh link to their own payslip in My work (`/me/payslips`).
   - **The message text carries no figures** (RC-049).
-- **The bank list** is a file of the payslips being paid by bank. It's a download under `pay:read`, logged, and
-  leaves out anyone without an account number and IFSC, naming them instead (RC-166).
+- **The bank list** is the bank's transfer file for the payslips being paid by bank: a download under `pay:read`
+  (admin or owner), logged. It leaves out anyone without an account number and IFSC, naming them instead (RC-166).
+  Accounts records the payment from its count and total (§6).
 
 ### 10. Leaving (H5)
 
@@ -161,7 +173,8 @@ payables, and F17 stays the hand-worked figure.
   - encashed leave balances;
   - notice shortfall, recovered only when `hr.notice_recovery` is on (off by default);
   - outstanding advances, deducted;
-  - gratuity after 5 years' service (15/26 × last basic × completed years), for the CA to check (RC-180).
+  - gratuity after 5 years' service (15/26 × last basic × completed years), for the CA to check (RC-180). Two
+    points for them: 4 years 240 days is often read as 5 years, and "last basic" usually means basic plus DA.
 - **Everything is kept** (D-12): the employee, attendance, leave, payslips and settlement.
 
 ### 11. Keys and their default roles
@@ -177,7 +190,7 @@ payables, and F17 stays the hand-worked figure.
 | `pay:read` | see salaries, bank details, payslips, the bank list (exists, D-20) | admin, owner only |
 | `pay:write` | propose or approve salary and bank changes; prepare a month | admin, owner only |
 | `payroll:approve` | approve or reopen a month | admin, owner only |
-| `payroll:pay` | pay a month, give advances, pay over statutory dues | admin, accounts |
+| `payroll:pay` | record payment batches, give advances, pay over statutory dues | admin, accounts |
 | `payroll:setup` | the statutory tables | admin |
 
 - **Self-service is not a key:** `/me/*` routes (clock, leave, payslip link) run under `session:read` for the
@@ -209,6 +222,8 @@ Migration numbers are taken at merge.
 - No one person can set, approve and pay anyone's pay, their own included.
 - A past month is always worked out, and reversed, on its own rules.
 - Only admin and owner ever see a salary. HR and accounts work on attendance, leave and totals.
+- Every salary or bank change needs both admin and owner, one proposing and the other approving, since only they
+  hold `pay:write`.
 
 ## Alternatives considered
 
