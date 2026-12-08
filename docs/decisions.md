@@ -95,6 +95,8 @@ differs from plan.md, this log and the ADR win.
 | 2026-12-05 | **Integration keys:** `integrations:read`, `integrations:retry` and `integrations:manage` for admin and owner; `online_orders:review` for admin, owner, sales and stores. None requires the second factor | Sarthak, via the coordinator ("Yes, use defaults") | ADR-013 §11; RAD-196, RAD-197 |
 
 | 2026-12-05 | **M7 starts without waiting for Sarthak,** as vertical slices built to ADR-013 against synthetic fixtures and fake servers; connecting the real accounts waits for him. plan.md's M7 table is replaced by the slices, and Amazon and Flipkart stay later | Sarthak, via the coordinator | [ADR-013](architecture/adr/013-integrations.md); plan.md §6 M7 (RAD-195) |
+| 2026-12-08 | **D-13, payroll is built in RadCore.** PF, ESIC, PT and LWF are worked out in RadCore. Rates, limits and state slabs go in dated tables an admin edits, as GST's are (D-08). The CA or labour adviser checks the figures before the first real payroll | Sarthak (RAD-209) | [ADR-014](architecture/adr/014-people-and-payroll.md) §8; RAD-217 |
+| 2026-12-08 | **D-14, HR rules are settings with defaults.** Leave types, working days, weekly offs, late marks and attendance rules are admin settings, each with a standard Indian default. The labour adviser confirms them before the first real payroll | Sarthak (RAD-209) | [ADR-014](architecture/adr/014-people-and-payroll.md) §4, §5; RAD-214, RAD-215 |
 
 **Still open**, and recorded here when decided:
 - Whether the Vercel test copy fits the Hobby plan's non-commercial terms, or needs Pro (ADR-004 §7).
