@@ -4,7 +4,7 @@
 // then go to the form with that token (each straight to the bucket, then one confirm). If an upload fails the form is
 // still sent: the page says so and the counter takes the device as it is.
 import { submitCounterForm, listCounterFormModels, startFormPhoto, startFormSignature, confirmFormFiles } from '@radcore/lib-service/contract';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { SelectField, TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
@@ -45,6 +45,7 @@ const STEPS: Partial<Record<string, readonly [number, number]>> = { ArrowLeft: [
 /** The signature canvas, also the tracking page's: drawing is kept in the canvas and read out as a PNG by its form. The arrow keys draw too. */
 export function SignatureCanvas({ canvasRef, inkedRef, label = t('counter.public.sign'), hint = t('counter.public.sign.hint'), onDraw }: {
   canvasRef: React.RefObject<HTMLCanvasElement | null>; inkedRef: React.RefObject<boolean>; label?: string; hint?: string; onDraw?: () => void }) {
+  const hintId = useId();
   const drawing = useRef(false);
   const pen = useRef<[number, number]>([300, 100]);
   const at = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -57,8 +58,9 @@ export function SignatureCanvas({ canvasRef, inkedRef, label = t('counter.public
   return (
     <fieldset className="kit-field">
       <legend>{label}</legend>
-      <p className="kit-field-hint">{hint}</p>
-      <canvas ref={canvasRef} width={600} height={200} role="img" aria-label={label} className="signature-pad" tabIndex={0}
+      <p className="kit-field-hint" id={hintId}>{hint}</p>
+      {/* `application`: it takes the arrow keys itself, so a screen reader hands them through. */}
+      <canvas ref={canvasRef} width={600} height={200} role="application" aria-label={label} aria-describedby={hintId} className="signature-pad" tabIndex={0}
         onKeyDown={(e) => {
           const step = STEPS[e.key];
           const g = e.currentTarget.getContext('2d');

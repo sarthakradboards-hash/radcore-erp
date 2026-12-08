@@ -93,16 +93,20 @@ function DeviceStep({ models }: { models: Models }) {
   const typeKnown = model?.productTypeId != null;
   const [problem, setProblem] = useState('');
   const checked = useRef('');
+  // Only the latest lookup's answer is applied: a slow earlier one must not overwrite it.
+  const asked = useRef(0);
   const check = useCallback(async () => {
     checked.current = `${serialNo}|${getValues('itemId')}`;
     setProblem('');
+    const mine = ++asked.current;
     let d;
     try {
       d = await callContract(findJobDevice, { ...(serialNo === '' ? {} : { serialNo }), ...(getValues('itemId') === '' ? {} : { itemId: getValues('itemId') }) });
     } catch (e) {
-      setProblem(e instanceof ApiError ? e.envelope.message : t('jobs.err.offline'));
+      if (mine === asked.current) setProblem(e instanceof ApiError ? e.envelope.message : t('jobs.err.offline'));
       return;
     }
+    if (mine !== asked.current) return;
     const said = t(`jobs.warranty.${d.warranty}` as MessageKey);
     setWorked({ warranty: d.warranty, line: d.soldOn === null ? t('jobs.intake.serial.notOurs', { warranty: said }) : t('jobs.intake.serial.sold', { date: d.soldOn, warranty: said }) });
     setValue('warranty', d.warranty);

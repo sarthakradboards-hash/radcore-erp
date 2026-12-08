@@ -29,6 +29,29 @@ test.use({ expectedStatuses: [422] });
 test.afterAll(async () => { await api?.dispose(); });
 test.beforeEach(async ({ page }) => { await page.context().addCookies((await api.storageState()).cookies); });
 
+test('a slow serial lookup answering after a newer one is ignored', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  // The first lookup is held back, then answers "sold by us"; the second goes to the server, which says it is not.
+  await page.route('**/api/jobs/device?*SLOW*', async (route) => {
+    await held;
+    await route.fulfill({ json: { unitId: null, itemId: null, model: null, soldOn: '2020-01-01', warrantyMonths: null, warranty: 'warranty' } });
+  });
+  await page.goto('/workshop/intake');
+  const slow = page.waitForRequest(/SLOW/);
+  await page.getByLabel('Serial number').fill(`SLOW-${R}`);
+  await slow;
+  await page.getByLabel('Serial number').fill(`FAST-${R}`);
+  await expect(page.getByText(/Not one of our sales/)).toBeVisible();
+  const late = page.waitForResponse(/SLOW/);
+  release();
+  await (await late).finished();
+  // Two frames for the page to have taken the late answer, were it going to.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.getByText(/Not one of our sales/)).toBeVisible();
+  await expect(page.getByText(/01-01-2020|2020-01-01/)).toHaveCount(0);
+});
+
 test('the desk takes a device in and finds it in the queue', async ({ page }) => {
   await page.goto('/workshop/intake');
   await expect(page.getByRole('heading', { level: 1, name: 'Take in a device' })).toBeVisible();
