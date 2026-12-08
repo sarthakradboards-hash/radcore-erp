@@ -69,7 +69,8 @@ const holder = { method: 'POST', auth: 'link', action: 'service.track', rateLimi
  * Only while the job is `diagnosis` (received, awaiting diagnosis). */
 export const startJobPhoto = defineContract({ ...holder, path: '/l/job/photo', storesAnswer: false, input: upload,
   output: z.object({ id: idString(), url: z.url(), fields: z.record(z.string(), z.string()) }), errors: ['too_many_files', 'wrong_status'] });
-/** POST /l/job/signature: a 5-minute presigned upload for the signature on the sent version, a PNG; one drawn again replaces it. */
+/** POST /l/job/signature: a 5-minute presigned upload for the signature on the sent version, a PNG; one drawn again replaces it.
+ * One made just before the link expires can be posted for up to 5 minutes after; it stays unused, as confirming and approving need a live link. */
 export const startJobSignature = defineContract({ ...holder, path: '/l/job/signature', storesAnswer: false,
   input: upload.extend({ version: z.number().int().min(1), contentType: z.literal('image/png') }),
   output: z.object({ id: idString(), url: z.url(), fields: z.record(z.string(), z.string()) }), errors: ['wrong_status', 'version_changed'] });

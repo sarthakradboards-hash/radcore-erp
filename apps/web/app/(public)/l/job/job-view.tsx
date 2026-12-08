@@ -38,8 +38,15 @@ function Approve({ token, version, done, reload }: { token: string; version: num
   const confirm = useApiMutation(confirmJobPhotos);
   const canvas = useRef<HTMLCanvasElement>(null);
   const inked = useRef(false);
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  /** `of`: the version "Signature added" was said for, so it is not shown under a later one. A refusal's reason has none. */
+  const [note, setNote] = useState<{ ok: boolean; text: string; of?: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  // A revised estimate is signed afresh: the drawing was for the old version. Not a `key` on the form, which would lose a
+  // refusal's reason as the new version loads.
+  useEffect(() => {
+    canvas.current?.getContext('2d')?.clearRect(0, 0, canvas.current.width, canvas.current.height);
+    inked.current = false;
+  }, [version]);
   /** The drawing goes up when it is added, so its file check is done by the time the customer presses Approve. */
   const add = async () => {
     const blob = inked.current ? await new Promise<Blob | null>((resolve) => canvas.current?.toBlob(resolve, 'image/png')) : null;
@@ -49,11 +56,11 @@ function Approve({ token, version, done, reload }: { token: string; version: num
       const up = await start.submit({ token, version, filename: 'signature.png', contentType: 'image/png' });
       await postToBucket(up.url, up.fields, blob);
       await confirm.submit({ token });
-      setNote({ ok: true, text: t('service.public.sign.added') });
+      setNote({ ok: true, text: t('service.public.sign.added'), of: version });
     } catch (e) {
       closed(e, done);
       reload();
-      setNote({ ok: false, text: t('service.public.sign.failed') });
+      setNote({ ok: false, text: e instanceof ApiError && e.envelope.code === 'version_changed' ? t('service.public.err.moved') : t('service.public.sign.failed') });
     }
     setBusy(false);
   };
@@ -72,7 +79,7 @@ function Approve({ token, version, done, reload }: { token: string; version: num
       <TextField name="name" label={t('service.public.approve.name')} autoComplete="name" />
       <SignatureCanvas canvasRef={canvas} inkedRef={inked} label={t('service.public.sign')} hint={t('service.public.sign.hint')} onDraw={() => setNote(null)} />
       <button type="button" className="kit-button" aria-disabled={busy} onClick={() => { if (!busy) void add(); }}>{t('service.public.sign.add')}</button>
-      {note === null ? null : <p role={note.ok ? 'status' : 'alert'}>{note.text}</p>}
+      {note === null || (note.of !== undefined && note.of !== version) ? null : <p role={note.ok ? 'status' : 'alert'}>{note.text}</p>}
       <CheckboxField name="agreed" label={t('service.public.approve.agree')} />
       <SubmitButton>{t('service.public.approve')}</SubmitButton>
     </Form>
@@ -169,7 +176,7 @@ function Job({ v, token, reload }: { v: View; token: string; reload: () => void 
         <section>
           <h2>{t('service.public.estimate')}</h2>
           <Lines q={e} caption={t('service.public.estimate')} />
-          <Approve key={e.version} token={token} version={e.version} done={setAnswered} reload={reload} />
+          <Approve token={token} version={e.version} done={setAnswered} reload={reload} />
           <h3>{t('service.public.decline.or')}</h3>
           <Decline token={token} version={e.version} done={setAnswered} reload={reload} />
         </section>

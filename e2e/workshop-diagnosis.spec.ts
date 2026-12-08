@@ -13,7 +13,8 @@ const R = randomUUID().slice(0, 6).toUpperCase();
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
 let api: APIRequestContext;
 // Saving the job before its photo and signatures are checked answers 422 not_ready; the save is retried.
-test.use({ expectedStatuses: [404, 422] });
+// 409: the customer answers a version the desk has since revised.
+test.use({ expectedStatuses: [404, 409, 422] });
 
 async function send<T>(method: 'post' | 'put', url: string, data: unknown): Promise<T> {
   const r = await api[method](`/api${url}`, { headers: { 'idempotency-key': randomUUID() }, data });
@@ -304,6 +305,41 @@ test('the customer approves the estimate from the link with a typed name, a tick
   }).toPass();
   await page.goto(job);
   await expect(page.getByText('Repair', { exact: true }).first()).toBeVisible();
+});
+
+test('the customer is told the estimate changed, and still sees why once the new one has loaded', async ({ page }) => {
+  await toEstimate(page, 'Estimate moved');
+  const rate = page.getByLabel(`Rate of E2E fitting part ${R}`);
+  await rate.fill('150');
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
+  await page.getByRole('button', { name: 'Make a tracking link' }).click();
+  const customer = await page.context().newPage();
+  await customer.goto(await page.getByLabel('Tracking link').inputValue());
+  await expect(customer.getByText('Total ₹300.00 before GST')).toBeVisible();
+  const revise = async (version: number, to: string) => {
+    await page.getByRole('button', { name: 'Revise estimate' }).click();
+    await rate.fill(to);
+    await page.getByRole('button', { name: 'Send estimate' }).click();
+    await expect(page.getByText(`Version ${version} sent: waiting for the customer.`)).toBeVisible();
+  };
+  const moved = customer.getByText('This estimate has changed. The latest is shown below.');
+  // Adding the signature to the old version.
+  await revise(2, '175');
+  await customer.getByRole('img', { name: 'Your signature' }).press('ArrowRight');
+  await customer.getByRole('button', { name: 'Add signature' }).click();
+  await expect(customer.getByText('Total ₹350.00 before GST')).toBeVisible();
+  await expect(moved).toBeVisible();
+  // Approving the old version.
+  await revise(3, '200');
+  // Drawing again takes the signature's own message away, so what is seen next is the approval's.
+  await customer.getByRole('img', { name: 'Your signature' }).press('ArrowRight');
+  await expect(moved).toHaveCount(0);
+  await customer.getByLabel('Your name').fill('Asha Customer');
+  await customer.getByLabel('I approve this estimate').check();
+  await customer.getByRole('button', { name: 'Approve the estimate' }).click();
+  await expect(customer.getByText('Total ₹400.00 before GST')).toBeVisible();
+  await expect(moved).toBeVisible();
 });
 
 test('the customer sees the job and its receipt, and adds a picture while it awaits diagnosis', async ({ page }) => {

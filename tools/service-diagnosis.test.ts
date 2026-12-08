@@ -322,6 +322,18 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     expect(await code(run((ctx) => approveByLink(ctx, { token, version: 1, name: 'Again', agreed: true }), holder))).toBe('wrong_status');
   });
 
+  it('drops a signature drawn and not used when the estimate is revised', async () => {
+    const { id, fitting } = await quoteJob();
+    const staff = person(['jobs:read', 'jobs:share', 'estimates:read', 'estimates:write']);
+    const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, staff);
+    await as((ctx) => setEstimate(ctx, { id, lines: [{ kind: 'part', itemId: fitting, count: 1, rate: '150' as never }] }));
+    await as((ctx) => sendEstimateNow(ctx, { id }));
+    const { id: linkId } = await as((ctx) => shareJobLink(ctx, { id }));
+    const drawn = await sign({ kind: 'link', linkId, action: 'service.track', recordId: id, permissions: [] });
+    await as((ctx) => reviseEstimateNow(ctx, { id }));
+    expect((await sys('select id from radcore.files, p where id = $1', [drawn])).rows).toEqual([]);
+  });
+
   it('sends a declined estimate or a job not worth repairing to ready, not repaired', async () => {
     const declined = await quoteJob();
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, declined.head);
