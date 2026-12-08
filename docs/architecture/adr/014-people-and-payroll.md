@@ -111,11 +111,9 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
   - **D-20 and small batches:** per-person figures (payslips, salary, bank details) are `pay:read`'s. A batch shows
     only a total, and the books carry only totals, naming no one. A batch of fewer than `payroll.min_batch` (3)
     payslips can't be recorded without `pay:read` (`batch_too_small`), since its total would show a person's pay.
-    Nor can a batch that would leave fewer than that many of the month's payslips unpaid, since the month's total
-    less the batch would show them. This
-    covers paying named people, a `final` month and a very small month. Such a batch's entry is still a total in the
-    books that `journal:read` sees: Sarthak is asked to confirm that this is within D-20 (decisions.md, still
-    open).
+    Nor can a batch that would leave between 1 and `payroll.min_batch` − 1 of the month's payslips unpaid, since the
+    month's total less the batch would show them; paying all the rest is allowed. This covers paying named people, a
+    `final` month and a very small month, and stays admin or owner only (Sarthak, 8 Dec, D-20 in decisions.md).
 - **Self-pay guards:** preparer, approver and payer are three people (`same_person`). Nobody gives themselves an
   advance (`own_advance`, RC-034).
 - **Advances:** given under `payroll:pay` (entry `salary_advance`), with an amount to recover each month, deducted in
