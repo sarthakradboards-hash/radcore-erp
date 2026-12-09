@@ -11,6 +11,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addAccount, addExpense, addExpenseCategory, addParty, openFinancialYear, postExpenseNow, postManual, recordPayment, recordTransfer, setCreditTerms, systemAccountId, vyaparParties } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
+import { hire, newApplicant, newOpening } from '@radcore/lib-hr';
 import { newProject } from '@radcore/lib-ops';
 import { addAdSpend, addCampaign, captureEnquiry, createEnquiryForm, leadSourcesList } from '@radcore/lib-crm';
 import { createCounterForm } from '@radcore/lib-service';
@@ -551,6 +552,12 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         warrantyReason: null, photoIds: [], customerSignatureId: await signature(), receiverSignatureId: await signature() }));
       add(['GET /jobs/:id', 'GET /jobs/:id/pdf', 'GET /jobs/:id/work', 'GET /jobs/:id/parts', 'GET /jobs/:id/estimate', 'GET /jobs/:id/supply'], id);
     });
+    await step('hire', async () => {
+      const opening = (await run((ctx) => newOpening(ctx, { title: 'Sweep' }))).id;
+      const person = (await run((ctx) => newApplicant(ctx, { openingId: opening, name: 'Sweep', phone: '9876512345' }))).id;
+      add(['opening'], opening);
+      add(['GET /hr/employees/:id'], (await run((ctx) => hire(ctx, { id: person, code: `SW-${tag()}`, joinedOn: DATE, designation: 'Sweep', workState: '27' }))).id);
+    });
     return ids;
   }
 
@@ -574,6 +581,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       // Today's ageing: a past day is refused (ageing_in_past).
       'GET /reports/ageing': { filter: { side: 'receivable' }, limit: 50 },
       'GET /search': { q: 'a' },
+      'GET /hr/applicants': { openingId: ids['opening']?.[0] ?? '' },
       'GET /sales/price': { partyId: party, itemId: item, on: DATE },
       'GET /tasks': { filter: { project: ids['project']?.[0] ?? '', status: 'todo' }, limit: 50 },
       'GET /gst/rates/in-force': { hsn: ids['hsn']?.[0] ?? '', on: DATE },

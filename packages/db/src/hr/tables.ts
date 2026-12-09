@@ -1,8 +1,9 @@
 // The hr module's tables (ADR-005, M2-14 / RAD-92): the employee master. SQL zone (ADR-002 §3): `sql` only in a
 // generated column. Pay, salary history and bank details come with payroll (M6-03), not here.
 import { sql } from 'drizzle-orm';
-import { boolean, date, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, char, check, date, index, text, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { boundedText, id, radcoreTable } from '../columns.ts';
+import { users } from '../platform/tables.ts';
 
 /** A person who works here. Phone (E.164) and email are pii(). Switched off, never deleted (ADR-005 §3, D-12). */
 export const employees = radcoreTable('employees', {
@@ -15,4 +16,16 @@ export const employees = radcoreTable('employees', {
   joinedOn: date({ mode: 'string' }),
   active: boolean().notNull().default(true),
   codeKey: text().notNull().generatedAlwaysAs(sql`upper(btrim(code))`),
-}, (t) => [uniqueIndex('ux_employees_code_key').on(t.codeKey)]);
+  // Set at hire (ADR-014 §2, RAD-212): the manager is another employee; the work state (its GST state code) decides PT and LWF.
+  department: boundedText({ max: 80 }),
+  managerId: uuid().references((): AnyPgColumn => employees.id, { onDelete: 'restrict' }),
+  workState: char({ length: 2 }),
+  // Their sign-in, given through the user invite under users:write; one each.
+  userId: uuid().references(() => users.id, { onDelete: 'restrict' }),
+}, (t) => [
+  uniqueIndex('ux_employees_code_key').on(t.codeKey),
+  uniqueIndex('ux_employees_user').on(t.userId),
+  index('ix_employees_manager').on(t.managerId),
+  check('ck_employees_manager', sql`${t.managerId} <> ${t.id}`),
+  check('ck_employees_work_state', sql`${t.workState} ~ '^[0-9]{2}$'`),
+]);
