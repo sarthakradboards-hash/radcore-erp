@@ -3,7 +3,7 @@
 // §3, D-12). The phone and email are personal data: masked for a principal without pii:read, and each record shown
 // unmasked is logged as a look at that employee (ADR-005 §7c, RAD-40). Pay comes with payroll (M6-03).
 import {
-  dateString, defineContract, emailString, idString, listInput, listOf, phoneString, pii, piiRecord, searchText,
+  dateString, defineContract, emailString, idString, listInput, listOf, phoneString, pii, piiRecord, searchText, stateCodeString,
 } from '@radcore/lib-common';
 import { z } from 'zod';
 
@@ -48,4 +48,76 @@ export const updateEmployee = defineContract({
     designation: designation().nullable().optional(), joinedOn: dateString().nullable().optional(),
     active: z.boolean().optional() }),
   output: z.object({}), errors: ['code_taken'],
+});
+
+// Hiring (ADR-014 §2, RAD-212): openings, the people who apply, and "Hire", which makes the employee.
+const STAGES = ['applied', 'interview', 'offer', 'hired', 'rejected'] as const;
+const opening = z.object({ id: idString(), title: z.string(), open: z.boolean() });
+
+/** Every opening, open ones first, then by title. */
+export const listOpenings = defineContract({
+  method: 'GET', path: '/hr/openings', auth: 'session', perm: 'employees:read', tx: read,
+  input: z.object({}), output: z.object({ openings: z.array(opening) }),
+});
+/** A new opening, open. */
+export const addOpening = defineContract({
+  method: 'POST', path: '/hr/openings', auth: 'session', perm: 'employees:write', tx: write,
+  input: z.object({ title: z.string().trim().min(1, 'Enter a title').max(80) }), output: z.object({ id: idString() }),
+});
+/** An opening closed, or opened again. */
+export const setOpening = defineContract({
+  method: 'PATCH', path: '/hr/openings/:id', auth: 'session', perm: 'employees:write', tx: write,
+  input: z.object({ id: idString(), open: z.boolean() }), output: z.object({}),
+});
+
+/** An applicant as a screen sees one: phone and email masked without pii:read. */
+export const applicant = piiRecord('applicants', z.object({
+  id: idString(), openingId: idString(), name: z.string(), phone: pii(z.string().nullable(), 'last4'), email: pii(z.string().nullable()),
+  stage: z.enum(STAGES), notes: z.string().nullable(), employeeId: idString().nullable(),
+}));
+/** An opening's applicants, oldest first (at most 500). */
+export const listApplicants = defineContract({
+  method: 'GET', path: '/hr/applicants', auth: 'session', perm: 'employees:read', tx: read,
+  input: z.object({ openingId: idString() }), output: z.object({ applicants: z.array(applicant) }),
+});
+/** Someone applying to an opening, at `applied`. */
+export const addApplicant = defineContract({
+  method: 'POST', path: '/hr/applicants', auth: 'session', perm: 'employees:write', tx: write,
+  input: z.object({ openingId: idString(), name: employeeName(), phone: phoneString().optional(), email: emailString().optional(),
+    notes: z.string().trim().max(1000).optional() }),
+  output: z.object({ id: idString() }),
+});
+/** An applicant moved to another stage; only "Hire" makes one hired, and a hired one stays so (`wrong_stage`). */
+export const moveApplicant = defineContract({
+  method: 'PUT', path: '/hr/applicants/:id/stage', auth: 'session', perm: 'employees:write', tx: write,
+  input: z.object({ id: idString(), stage: z.enum(['applied', 'interview', 'offer', 'rejected']) }),
+  output: z.object({}), errors: ['wrong_stage'],
+});
+/** "Hire": the employee made from the applicant in one save, with their name, phone and email. It sets no salary and no
+ * sign-in (ADR-014 §2, RC-094). `workState` is the GST state code of where they work (for PT and LWF). */
+export const hireApplicant = defineContract({
+  method: 'POST', path: '/hr/applicants/:id/hire', auth: 'session', perm: 'employees:write', tx: write,
+  input: z.object({ id: idString(), code: employeeCode(), joinedOn: dateString(), designation: designation().min(1, 'Enter a designation'),
+    department: z.string().trim().max(80).optional(), managerId: idString().optional(),
+    workState: stateCodeString() }),
+  output: z.object({ id: idString() }), errors: ['code_taken', 'wrong_stage'],
+});
+
+/** One employee's profile: phone and email masked without pii:read; whether they have a sign-in. */
+export const getEmployee = defineContract({
+  method: 'GET', path: '/hr/employees/:id', auth: 'session', perm: 'employees:read', tx: read,
+  input: z.object({ id: idString() }),
+  output: piiRecord('employees', z.object({
+    id: idString(), code: z.string(), name: z.string(), phone: pii(z.string().nullable(), 'last4'), email: pii(z.string().nullable()),
+    designation: z.string().nullable(), department: z.string().nullable(), joinedOn: z.string().nullable(), workState: z.string().nullable(),
+    manager: z.object({ id: idString(), name: z.string() }).nullable(), active: z.boolean(), signIn: z.boolean(),
+  })),
+});
+
+/** Gives an employee a sign-in through the user invite (users:write, ADR-014 §2): the invite is emailed, and the account is
+ * linked to them. has_sign_in: they have one already. */
+export const giveSignIn = defineContract({
+  method: 'POST', path: '/hr/employees/:id/sign-in', auth: 'session', perm: 'users:write', tx: write,
+  input: z.object({ id: idString(), email: emailString(), role: z.string().regex(/^[a-z][a-z_]{1,31}$/, 'Choose a role') }),
+  output: z.object({ userId: idString() }), errors: ['own_account', 'has_sign_in', 'email_taken', 'role_not_grantable'],
 });

@@ -121,6 +121,42 @@ describe.skipIf(!url || !superUrl)('the employee master', () => {
     });
   });
 
+  // RAD-212 (ADR-014 §2): an applicant moved through stages and hired; the employee carries their contact; their profile is
+  // masked without pii:read; a sign-in is given once, through the user invite.
+  it('hires an applicant into an employee, shows the profile masked without pii:read, and gives one sign-in', async () => {
+    const code = `H-${tag()}`;
+    const [admin] = await asSuper<{ id: string }>(`insert into radcore.users (email, display_name, status, password_hash,
+      password_set_at, role) values ($1, 'Admin', 'active', '$argon2id$v=19$m=19456,t=2,p=1$x$y', now(), 'admin') returning id`,
+    [`admin.${tag().toLowerCase()}@example.in`]);
+    const boss = (await runInTransaction(db, WRITE, SYSTEM, randomUUID(), (ctx) => principalFor(ctx, admin?.id ?? ''))) ?? SYSTEM;
+    const id = await serve(boss, async (call) => {
+      const opening = (await call('POST', '/hr/openings', { title: 'Mechanic' })).body['id'] as string;
+      const person = (await call('POST', '/hr/applicants', { openingId: opening, name: 'Kiran Das', phone: '9876512345', email: 'Kiran@Example.IN' })).body['id'] as string;
+      expect((await call('PUT', `/hr/applicants/${person}/stage`, { id: person, stage: 'offer' })).status).toBe(200);
+      const manager = (await call('POST', '/hr/employees', { code: `${code}-M`, name: 'Manager' })).body['id'] as string;
+      const hired = await call('POST', `/hr/applicants/${person}/hire`, { id: person, code, joinedOn: '2026-12-01', designation: 'Mechanic',
+        department: 'Workshop', managerId: manager, workState: '27' });
+      expect(hired.status).toBe(200);
+      const again = await call('POST', `/hr/applicants/${person}/hire`, { id: person, code: `${code}-2`, joinedOn: '2026-12-01', designation: 'x', workState: '27' });
+      expect([again.status, again.body['code']]).toEqual([422, 'wrong_stage']);
+      expect((await call('PUT', `/hr/applicants/${person}/stage`, { id: person, stage: 'applied' })).body['code']).toBe('wrong_stage');
+      const listed = await call('GET', `/hr/applicants?input=${encodeURIComponent(JSON.stringify({ openingId: opening }))}`);
+      expect(listed.body['applicants']).toEqual([expect.objectContaining({ stage: 'hired', employeeId: hired.body['id'] })]);
+      const employee = hired.body['id'] as string;
+      const signIn = { id: employee, email: `kiran.${tag().toLowerCase()}@example.in`, role: 'technician' };
+      expect((await call('POST', `/hr/employees/${employee}/sign-in`, signIn)).status).toBe(200);
+      expect((await call('POST', `/hr/employees/${employee}/sign-in`, signIn)).body['code']).toBe('has_sign_in');
+      const own = (await call('POST', '/hr/employees', { code: `${code}-O`, name: 'Admin' })).body['id'] as string;
+      await asSuper('update radcore.employees set user_id = $1 where id = $2', [admin?.id, own]);
+      expect((await call('POST', `/hr/employees/${own}/sign-in`, { ...signIn, id: own })).body['code']).toBe('own_account');
+      return employee;
+    });
+    const profile = (pii: boolean) => serve(hrStaff(pii), async (call) => (await call('GET', `/hr/employees/${id}?input=${encodeURIComponent(JSON.stringify({ id }))}`)).body);
+    expect(await profile(true)).toMatchObject({ code, name: 'Kiran Das', phone: '+919876512345', email: 'kiran@example.in', designation: 'Mechanic',
+      department: 'Workshop', workState: '27', manager: { name: 'Manager' }, signIn: true });
+    expect(await profile(false)).toMatchObject({ phone: { masked: '••••••2345' }, email: { masked: '••••••' } });
+  });
+
   // The built-in roles only: another file's test copies roles, and its copies hold these keys too (auditor-2).
   it('grants the starting keys from the plan, and none of them is held back to named roles', async () => {
     const { rows } = await su.query<{ grant: string }>(`select permission || ' ' || role as grant from radcore.role_grants
@@ -128,7 +164,7 @@ describe.skipIf(!url || !superUrl)('the employee master', () => {
         and role in (select role from radcore.role_templates) order by permission, role`);
     expect(rows.map((r) => r.grant)).toEqual([
       ...['accounts', 'admin', 'owner', 'stores'].map((r) => `cost:read ${r}`),
-      ...['accounts', 'admin', 'hr', 'operations', 'owner', 'service_head'].map((r) => `employees:read ${r}`),
+      ...['admin', 'hr', 'owner'].map((r) => `employees:read ${r}`),
       ...['admin', 'hr'].map((r) => `employees:write ${r}`)]);
   });
 

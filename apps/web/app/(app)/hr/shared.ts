@@ -1,0 +1,9 @@
+// What the HR screens share (RAD-212): the refusals in the screens' words.
+import { ApiError } from '../../../lib/api-client.ts';
+import { t } from '../../../lib/i18n/index.ts';
+
+const CODES = ['code_taken', 'wrong_stage', 'own_account', 'has_sign_in', 'email_taken', 'role_not_grantable'] as const;
+export const HR_MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CODES.map((c) => [c, t(`hr.err.${c}`)]));
+/** A failed request in the screen's words: ours for a known refusal, else the server's, else offline. */
+export const failure = (e: unknown): string =>
+  (e instanceof ApiError ? HR_MESSAGES[e.code] ?? e.envelope.message : t('hr.err.offline'));

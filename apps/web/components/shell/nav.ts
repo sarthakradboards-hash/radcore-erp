@@ -150,6 +150,12 @@ const WORKSHOP_PAGES = [
   { href: '/service/technicians', label: 'tech.nav.technicians', perm: 'jobs:assign' },
 ] as const satisfies readonly NavPage[];
 
+/** People (RAD-212, ADR-014): the employees, then hiring. */
+const HR_PAGES = [
+  { href: '/hr/employees', label: 'hr.nav.employees', perm: 'employees:read' },
+  { href: '/hr/hiring', label: 'hr.nav.hiring', perm: 'employees:read' },
+] as const satisfies readonly NavPage[];
+
 export const NAV: readonly NavItem[] = [
   { label: 'nav.home', pages: [{ href: '/', label: 'nav.home', perm: null }] },
   // The dashboard (RAD-176): offered to whoever reads any of its figures; each card checks its own key.
@@ -164,6 +170,7 @@ export const NAV: readonly NavItem[] = [
   { label: 'nav.purchases', pages: PURCHASES_PAGES, section: '/purchases' },
   { label: 'nav.stock', pages: STOCK_PAGES, section: '/stock' },
   { label: 'nav.accounts', pages: ACCOUNTS_PAGES, section: '/accounts' },
+  { label: 'nav.hr', pages: HR_PAGES, section: '/hr' },
   { label: 'nav.gst', pages: GST_PAGES },
   { label: 'nav.masters', pages: MASTERS_PAGES },
   { label: 'nav.admin', pages: ADMIN_PAGES, section: '/admin' },
