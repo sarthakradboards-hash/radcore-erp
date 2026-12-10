@@ -12,6 +12,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { addAccount, addExpense, addExpenseCategory, addParty, openFinancialYear, postExpenseNow, postManual, recordPayment, recordTransfer, setCreditTerms, systemAccountId, vyaparParties } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
 import { hire, newApplicant, newOpening } from '@radcore/lib-hr';
+import { newBank, newSalary } from '@radcore/lib-payroll';
 import { newProject } from '@radcore/lib-ops';
 import { addAdSpend, addCampaign, captureEnquiry, createEnquiryForm, leadSourcesList } from '@radcore/lib-crm';
 import { createCounterForm } from '@radcore/lib-service';
@@ -65,6 +66,7 @@ const KEYS = PERMISSIONS.map((p) => p.key).filter((k) => !UNMASKING.has(k));
 const NOT_REACHED: Readonly<Record<string, string>> = {
   // shortcut: an approved version's price starts on its approval day, the run date, which no test reads (RC-156); reach it by reading the version's start date from the database.
   'GET /price-lists/:id/price': 'an approved price starts on the run date, which this file never reads (RC-156)',
+  'GET /payroll/bank-accounts/:id': 'its only key is pay:read, which this reader leaves out (RC-040); tools/payroll-pay.test.ts reads it',
 };
 
 /** What each /:id route is called with: the seed's ids, by route. */
@@ -556,7 +558,16 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const opening = (await run((ctx) => newOpening(ctx, { title: 'Sweep' }))).id;
       const person = (await run((ctx) => newApplicant(ctx, { openingId: opening, name: 'Sweep', phone: '9876512345' }))).id;
       add(['opening'], opening);
-      add(['GET /hr/employees/:id'], (await run((ctx) => hire(ctx, { id: person, code: `SW-${tag()}`, joinedOn: DATE, designation: 'Sweep', workState: '27' }))).id);
+      const employeeId = (await run((ctx) => hire(ctx, { id: person, code: `SW-${tag()}`, joinedOn: DATE, designation: 'Sweep', workState: '27' }))).id;
+      add(['GET /hr/employees/:id', 'GET /payroll/employees/:id/pay'], employeeId);
+      // A salary and a bank account, each waiting for approval (RAD-213).
+      const salary = (await run((ctx) => newSalary(ctx, { employeeId, fromDate: DATE, basic: m('20000.00'),
+        hra: m('0.00'), otherAllowances: m('0.00'), pfOnFullBasic: false }))).id;
+      const bank = (await run((ctx) => newBank(ctx, { employeeId, fromDate: DATE, holder: 'Sweep', accountNumber: '123456789012', ifsc: 'SBIN0001234' }))).id;
+      add(['GET /payroll/bank-accounts/:id'], bank);
+      const asked = async (recordId: string) => (await su.query<{ id: string }>('select id from radcore.approvals where record_id = $1', [recordId])).rows[0]?.id;
+      add(['GET /approvals/salary-change/:id'], await asked(salary));
+      add(['GET /approvals/bank-change/:id'], await asked(bank));
     });
     return ids;
   }

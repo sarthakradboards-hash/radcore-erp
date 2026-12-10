@@ -15,7 +15,7 @@ import { ConfirmDialog } from './admin/shared.tsx';
 type Approval = ReturnType<typeof approvalContracts<string>>;
 type Request = z.output<Approval['getApproval']['output']>;
 type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: Request['requestedBy'] };
-type Prefix = 'stock.approvals' | 'purchases.approvals' | 'books.unlocks' | 'books.expense.approvals';
+type Prefix = 'hr.payApprovals' | 'stock.approvals' | 'purchases.approvals' | 'books.unlocks' | 'books.expense.approvals';
 
 export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages, link, h3, focus, mayApprove, hideActions, refused, children }: {
   approval: Approval; id: string; refresh: readonly Contract[];

@@ -579,6 +579,18 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'PATCH /hr/employees/:id': 'employees:write',
   'GET /hr/employees/:id': 'employees:read',
   'POST /hr/employees/:id/sign-in': 'users:write',
+  'GET /payroll/employees/:id/pay': 'employees:read',
+  'GET /payroll/bank-accounts/:id': 'pay:read',
+  'POST /payroll/salaries': 'pay:write',
+  'POST /payroll/bank-accounts': 'pay:write',
+  'GET /approvals/salary-change': 'pay:write',
+  'GET /approval-counts/salary-change': 'pay:write',
+  'GET /approvals/salary-change/:id': 'pay:write',
+  'POST /approvals/salary-change/:id/decision': 'pay:write',
+  'GET /approvals/bank-change': 'pay:write',
+  'GET /approval-counts/bank-change': 'pay:write',
+  'GET /approvals/bank-change/:id': 'pay:write',
+  'POST /approvals/bank-change/:id/decision': 'pay:write',
   'GET /hr/openings': 'employees:read',
   'POST /hr/openings': 'employees:write',
   'PATCH /hr/openings/:id': 'employees:write',
@@ -707,6 +719,7 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
 const PLATFORM = ['lib-platform'];
 const STOCK = ['lib-platform', 'lib-stock'];
 const HR = ['lib-hr', 'lib-platform'];
+const PAYROLL = ['lib-hr', 'lib-payroll', 'lib-platform'];
 const OPS = ['lib-ops', 'lib-platform'];
 const CRM = ['lib-crm', 'lib-platform'];
 // lib-crm's outside doors parse with lib-integrations (RAD-107).
@@ -1253,6 +1266,19 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'PATCH /hr/employees/:id': HR,
   'GET /hr/employees/:id': HR,
   'POST /hr/employees/:id/sign-in': HR,
+  // Payroll's routes reach lib-payroll, and through it lib-hr and lib-platform.
+  'GET /payroll/employees/:id/pay': PAYROLL,
+  'GET /payroll/bank-accounts/:id': PAYROLL,
+  'POST /payroll/salaries': PAYROLL,
+  'POST /payroll/bank-accounts': PAYROLL,
+  'GET /approvals/salary-change': PAYROLL,
+  'GET /approval-counts/salary-change': PAYROLL,
+  'GET /approvals/salary-change/:id': PAYROLL,
+  'POST /approvals/salary-change/:id/decision': PAYROLL,
+  'GET /approvals/bank-change': PAYROLL,
+  'GET /approval-counts/bank-change': PAYROLL,
+  'GET /approvals/bank-change/:id': PAYROLL,
+  'POST /approvals/bank-change/:id/decision': PAYROLL,
   'GET /hr/openings': HR,
   'POST /hr/openings': HR,
   'PATCH /hr/openings/:id': HR,

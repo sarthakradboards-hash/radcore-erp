@@ -27,8 +27,9 @@ const APPEND_ONLY = ['journal_entries', 'journal_lines', 'stock_movements', 'uni
 const NO_INSERT = ['audit_log', 'access_log', 'event_log'];
 const EVERY = 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER';
 // RAD-40 (D-20, ADR-005 §7c): every pii('pay') column, as 'table.column', each closed to the read-only login by the
-// migration that adds it. None exists yet; M6-03 adds the first, and names it here.
-const PAY_COLUMNS: readonly string[] = [];
+// migration that adds it. M6-03 (RAD-213) added the first: salaries and bank details.
+const PAY_COLUMNS: readonly string[] = ['bank_accounts.account_number', 'bank_accounts.holder', 'bank_accounts.ifsc', 'salary_history.basic',
+  'salary_history.hra', 'salary_history.other_allowances'];
 // A column whose name says pay must be on that list, so a pay column can't land unlisted and readable.
 const PAY_LIKE = '(salar|wage|ctc|gross|net_pay|basic_pay|bank|ifsc|account_number|iban|upi_id)';
 // Columns PAY_LIKE matches that aren't pay, as 'table.column', each with its reason, such as an invoice's
@@ -216,14 +217,14 @@ describe.skipIf(!url)('the three logins', () => {
       // The check finds a pay column made the way the owner's default privileges leave it, then closed column by column.
       await c.query('set local role radcore_owner');
       await c.query('create table radcore.t_payslips (id int primary key, net_pay numeric, note text)');
-      expect(await problems([], {})).toEqual([{ col: 't_payslips.net_pay', readable: true }]);
+      expect(await problems(PAY_COLUMNS, {})).toEqual([{ col: 't_payslips.net_pay', readable: true }]);
       await c.query('revoke select on radcore.t_payslips from radcore_read');
       await c.query('grant select (id, note) on radcore.t_payslips to radcore_read');
-      expect(await problems(['t_payslips.net_pay'], {})).toEqual([]);
+      expect(await problems([...PAY_COLUMNS, 't_payslips.net_pay'], {})).toEqual([]);
       // A false match is named in NOT_PAY with its reason, and stays readable.
       await c.query('create table radcore.t_invoices (id int primary key, gross_amount numeric)');
-      expect(await problems(['t_payslips.net_pay'], {})).toEqual([{ col: 't_invoices.gross_amount', readable: true }]);
-      expect(await problems(['t_payslips.net_pay'], { 't_invoices.gross_amount': 'an invoice total, not pay' })).toEqual([]);
+      expect(await problems([...PAY_COLUMNS, 't_payslips.net_pay'], {})).toEqual([{ col: 't_invoices.gross_amount', readable: true }]);
+      expect(await problems([...PAY_COLUMNS, 't_payslips.net_pay'], { 't_invoices.gross_amount': 'an invoice total, not pay' })).toEqual([]);
     });
   });
 

@@ -41,7 +41,10 @@ export async function applicantList(ctx: Ctx, { openingId }: In<typeof listAppli
 /** POST /hr/applicants: a phone in E.164 and an email in lower case, as the employee master keeps them. */
 export async function newApplicant(ctx: Ctx, f: In<typeof addApplicant>): Promise<Out<typeof addApplicant>> {
   const tx = hrTx(ctx);
-  if ((await tx.select({ id: openings.id }).from(openings).where(eq(openings.id, f.openingId))).length === 0) throw none('opening');
+  // Shared, so a close at the same moment waits for this applicant or refuses them.
+  const [opening] = await tx.select({ open: openings.open }).from(openings).where(eq(openings.id, f.openingId)).for('share');
+  if (opening === undefined) throw none('opening');
+  if (!opening.open) throw new AppError('opening_closed', 'This opening is closed');
   const [row] = await tx.insert(applicants).values({ openingId: f.openingId, name: f.name, notes: f.notes || null,
     phone: f.phone === undefined ? null : normalisePhone(f.phone) ?? null, email: f.email === undefined ? null : normaliseEmail(f.email) })
     .returning({ id: applicants.id });
