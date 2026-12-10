@@ -1,7 +1,7 @@
 // Salary history and bank details (ADR-014 §3, RAD-213): a change is a new row from a date, proposed by one person
 // with pay:write and approved by another (maker-checker, RAD-38). Approving makes it count; nothing is ever rewritten.
 import { bankAccounts, payrollTx, salaryHistory } from '@radcore/db/payroll';
-import { employeeProfile } from '@radcore/lib-hr';
+import { employeeProfile, signInOf } from '@radcore/lib-hr';
 import { AppError, requestApproval, versionHash, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
 import { desc, eq } from 'drizzle-orm';
 import type { z } from 'zod';
@@ -79,9 +79,15 @@ export const bankSpec: ApprovalSpec = {
   rejected: decided(bankAccounts, 'rejected'),
 };
 
+/** Nobody proposes a change to their own pay (ADR-014 §3): the other pay holder does, and they may approve it. */
+async function notOwn(ctx: Ctx, employeeId: string): Promise<void> {
+  const user = await signInOf(ctx, employeeId);
+  if (ctx.principal.kind === 'user' && ctx.principal.userId === user) throw new AppError('own_pay', 'You can’t change your own pay: someone else with pay rights must');
+}
+
 /** POST /payroll/salaries: a pending salary from a date, sent for approval. */
 export async function newSalary(ctx: Ctx, f: In<typeof proposeSalary>): Promise<Out<typeof proposeSalary>> {
-  await employeeProfile(ctx, { id: f.employeeId });
+  await notOwn(ctx, f.employeeId);
   const [row] = await newDate(payrollTx(ctx).insert(salaryHistory).values({ ...f, liveFrom: f.fromDate }).returning({ id: salaryHistory.id }), 'ux_salary_history_date');
   if (row === undefined) throw new Error('the insert returned no row');
   await requestApproval(ctx, salarySpec, row.id);
@@ -90,7 +96,7 @@ export async function newSalary(ctx: Ctx, f: In<typeof proposeSalary>): Promise<
 
 /** POST /payroll/bank-accounts: a pending account from a date, sent for approval. */
 export async function newBank(ctx: Ctx, f: In<typeof proposeBank>): Promise<Out<typeof proposeBank>> {
-  await employeeProfile(ctx, { id: f.employeeId });
+  await notOwn(ctx, f.employeeId);
   const [row] = await newDate(payrollTx(ctx).insert(bankAccounts).values({ ...f, liveFrom: f.fromDate }).returning({ id: bankAccounts.id }), 'ux_bank_accounts_date');
   if (row === undefined) throw new Error('the insert returned no row');
   await requestApproval(ctx, bankSpec, row.id);

@@ -105,5 +105,27 @@ describe.skipIf(!url || !superUrl)('salary history and bank details', () => {
       expect((await call('GET', `/payroll/bank-accounts/${bank}${q({ id: bank })}`)).status).toBe(403);
       expect((await call('POST', '/payroll/salaries', salary('2027-01-01', '1.00'))).status).toBe(403);
     });
+    // The audit keeps who and when, never a figure, holder, account or IFSC (RC-036).
+    const { rows } = await su.query<{ changed: string }>(`select changed::text from radcore.audit_log
+      where table_name in ('salary_history', 'bank_accounts') and record_id = any($1)`, [[april, october, bank]]);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.map((r) => r.changed).join(' ')).not.toMatch(/20000|25000|8000|Asha Rao|123456789012|9012|SBIN/);
+  });
+
+  it('refuses a proposal for your own pay (own_pay), and lets you approve the other pay holder’s proposal for you', async () => {
+    const me = await person('admin');
+    const other = await person('owner');
+    const mine = (await serve(HR, (call) => call('POST', '/hr/employees', { code: `OWN-${tag()}`, name: 'Me' }))).body['id'] as string;
+    await su.query(`with p as (select set_config('app.principal', 'system:test', true)) update radcore.employees set user_id = $1
+      from p where id = $2`, [me.kind === 'user' ? me.userId : null, mine]);
+    const salary = { employeeId: mine, fromDate: '2026-04-01', basic: '50000.00', hra: '0.00', otherAllowances: '0.00', pfOnFullBasic: true };
+    await serve(me, async (call) => {
+      const own = await call('POST', '/payroll/salaries', salary);
+      expect([own.status, own.body['code']]).toEqual([422, 'own_pay']);
+      const bank = await call('POST', '/payroll/bank-accounts', { employeeId: mine, fromDate: '2026-04-01', holder: 'Me', accountNumber: '111122223333', ifsc: 'SBIN0001234' });
+      expect(bank.body['code']).toBe('own_pay');
+    });
+    const proposed = (await serve(other, (call) => call('POST', '/payroll/salaries', salary))).body['id'] as string;
+    expect((await serve(me, (call) => approve(call, 'salary-change', proposed))).body).toEqual({ status: 'approved' });
   });
 });

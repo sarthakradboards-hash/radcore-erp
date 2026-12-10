@@ -43,12 +43,10 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
 - **Salary history:** `salary_history` (employee, `from_date`, monthly basic, HRA, other allowances, whether PF is on
   the full basic or the ceiling). Every amount is `pii('pay')`. The row in force on a day is the latest `from_date`
   on or before it.
-- **Bank details:** `bank_accounts` (employee, holder, account number, IFSC, `from_date`), `pii('pay')`. The list
-  shows the last 4 digits only, even with `pay:read`. "Show" reveals one account and writes a download event
-  (RC-043).
+- **Bank details:** `bank_accounts` (employee, holder, account number, IFSC, `from_date`), `pii('pay')`. The list shows the last 4 digits only, even with `pay:read`. "Show" (`GET /payroll/bank-accounts/:id`, `pay:read`) returns one whole account and logs it as a look (ADR-001 §7a, RC-043).
 - **Both change only by approval** (`defineApproval`): one person proposes and another approves the exact version
   seen (its hash). Each needs `pay:write` (`own_approval` if the same person). The audit row keeps who proposed, who
-  approved and when, with the account number redacted to its last 4 (RC-036).
+  approved and when, with every amount and the holder, account number and IFSC redacted (RC-036). Nobody proposes a change to their own salary or bank details (`own_pay`); the other pay holder proposes it, and they may approve it.
 - **A change dated into an approved or paid month is refused** (`month_closed`, RC-098).
 
 ### 4. Attendance (H3)

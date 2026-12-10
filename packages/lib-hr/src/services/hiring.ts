@@ -89,6 +89,13 @@ export async function employeeProfile(ctx: Ctx, { id }: In<typeof getEmployee>):
     joinedOn: e.joinedOn, workState: e.workState, manager: manager ?? null, active: e.active, signIn: e.userId !== null };
 }
 
+/** The sign-in linked to an employee, or null (ADR-014 §2): lib-payroll's own_pay guard reads it. */
+export async function signInOf(ctx: Ctx, id: string): Promise<string | null> {
+  const [e] = await hrTx(ctx).select({ userId: employees.userId }).from(employees).where(eq(employees.id, id));
+  if (e === undefined) throw none('employee');
+  return e.userId;
+}
+
 /** POST /hr/employees/:id/sign-in (users:write): the user invite, in their name, linked to them under their lock. */
 export async function signInFor(ctx: Ctx, { id, email, role }: In<typeof giveSignIn>): Promise<Out<typeof giveSignIn>> {
   const tx = hrTx(ctx);

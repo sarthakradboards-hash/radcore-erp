@@ -19,6 +19,9 @@ async function signedIn(page: Page, baseURL: string, who: Person): Promise<void>
   await page.context().addCookies((await a.storageState()).cookies);
   await a.dispose();
 }
+// Nothing scrolls the page sideways: a wide table scrolls in its own box (auditor-3 on #695).
+const noSideways = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 const post = async (api: APIRequestContext, url: string, data: unknown) => {
   const res = await api.post(url, { headers: { 'idempotency-key': randomUUID() }, data });
   expect(res.status(), await res.text()).toBe(200);
@@ -65,12 +68,14 @@ test('a salary from October leaves April as it was, and a bank change waits for 
   await expect(banks.getByRole('row').filter({ hasText: 'Ends 9012' })).toContainText('Waiting for approval');
   await expectAccessible(page);
 
-  // The owner approves both in Pay approvals, exactly as shown.
+  // The owner approves both in Pay approvals, exactly as shown, at a phone's width.
   await signedIn(page, baseURL!, owner);
+  await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/hr/pay-approvals');
   for (const [n, [caption, figure]] of ([['Salary changes waiting', '₹25,000.00'], ['Bank changes waiting', 'Ends 9012']] as const).entries()) {
     await page.getByRole('table', { name: caption }).getByRole('button', { name: new RegExp(`^Review change [0-9]+, by E2E Pay Admin ${R}`) }).click();
     await expect(page.locator('dl[aria-label="The change"]').filter({ hasText: figure })).toBeVisible();
+    await noSideways(page);
     await expectAccessible(page);
     await page.getByRole('button', { name: 'Approve', exact: true }).click();
     await page.getByRole('dialog', { name: 'Approve this change?' }).getByRole('button', { name: 'Approve' }).click();
@@ -80,8 +85,11 @@ test('a salary from October leaves April as it was, and a bank change waits for 
   await expect(salaries.getByRole('row').filter({ hasText: '25,000.00' })).toContainText('Approved');
   await expect(salaries.getByRole('row').filter({ hasText: '20,000.00' })).toContainText('8,000.00');
   await expect(banks.getByRole('row').filter({ hasText: 'Ends 9012' })).toContainText('Approved');
+  await noSideways(page);
   await banks.getByRole('button', { name: 'Show the account ending 9012' }).click();
   await expect(banks).toContainText('123456789012');
+  await banks.getByRole('button', { name: 'Hide the account ending 9012' }).click();
+  await expect(banks).not.toContainText('123456789012');
 });
 
 test('HR without pay:read sees every figure and account masked, and can\'t change them', async ({ page, baseURL }) => {

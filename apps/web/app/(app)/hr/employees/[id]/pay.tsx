@@ -15,7 +15,7 @@ import { DataTable, type Column } from '../../../../../components/ui/table/data-
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { wholeList } from '../../../admin/workshop/shared.ts';
-import { HR_MESSAGES } from '../../shared.ts';
+import { failure, HR_MESSAGES } from '../../shared.ts';
 
 type Pay = z.output<typeof getPay.output>;
 const amount = (v: string | Masked) => (isMasked(v) ? <Pii value={v} /> : formatMoney(v));
@@ -27,16 +27,23 @@ const bankSchema = z.object({ fromDate: proposeBank.input.shape.fromDate, holder
 
 function Account({ id, ends }: { id: string; ends: string | Masked }) {
   const [shown, setShown] = useState(false);
-  const mayShow = useMe().permissions.includes('pay:read') && !isMasked(ends);
+  const mayShow = useMe().permissions.includes('pay:read');
   const whole = useApiQuery(showAccount, { id }, { enabled: shown });
   if (isMasked(ends)) return <Pii value={ends} />;
-  const number = whole.data?.accountNumber;
-  if (shown && typeof number === 'string') return number;
+  const number = shown ? whole.data?.accountNumber : undefined;
+  // A failed read says so and offers Show again, which retries (auditor-3 on #695).
+  const failed = shown && whole.error !== null;
+  const hiding = typeof number === 'string' && !failed;
   return (
     <>
-      {t('hr.pay.ends', { end: ends })}{' '}
-      {mayShow ? <button type="button" className="kit-button" aria-label={t('hr.pay.showFor', { end: ends })} onClick={() => setShown(true)}>
-        {t('hr.pay.show')}</button> : null}
+      {hiding ? number : t('hr.pay.ends', { end: ends })}{' '}
+      {mayShow ? (
+        <button type="button" className="kit-button" aria-label={t(hiding ? 'hr.pay.hideFor' : 'hr.pay.showFor', { end: ends })}
+          onClick={() => { if (failed) void whole.refetch(); else setShown(!shown); }}>
+          {t(hiding ? 'hr.pay.hide' : 'hr.pay.show')}
+        </button>
+      ) : null}
+      {failed ? <span role="alert" className="kit-form-alert">{failure(whole.error)}</span> : null}
     </>
   );
 }
