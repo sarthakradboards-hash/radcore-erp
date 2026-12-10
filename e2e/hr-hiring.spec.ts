@@ -28,9 +28,11 @@ test.beforeAll(async ({ baseURL }) => {
   api = await apiSignIn(baseURL!, admin.email);
   const opening = await api.post('/api/hr/openings', { headers: { 'idempotency-key': randomUUID() }, data: { title: `Mechanic ${R}` } });
   expect(opening.status(), await opening.text()).toBe(200);
-  const applicant = await api.post('/api/hr/applicants', { headers: { 'idempotency-key': randomUUID() }, data: {
-    openingId: ((await opening.json()) as { id: string }).id, name: `Kiran ${R}`, phone: '9876512345', email: `kiran.${R.toLowerCase()}@e2e.test` } });
-  expect(applicant.status(), await applicant.text()).toBe(200);
+  const openingId = ((await opening.json()) as { id: string }).id;
+  for (const data of [{ openingId, name: `Kiran ${R}`, phone: '9876512345', email: `kiran.${R.toLowerCase()}@e2e.test` }, { openingId, name: `Ravi ${R}` }]) {
+    const applicant = await api.post('/api/hr/applicants', { headers: { 'idempotency-key': randomUUID() }, data });
+    expect(applicant.status(), await applicant.text()).toBe(200);
+  }
 });
 test.afterAll(async () => { await api?.dispose(); });
 
@@ -44,6 +46,12 @@ test('a hired applicant becomes an employee, and is given a sign-in', async ({ p
   await row.getByRole('button', { name: `Actions for Kiran ${R}` }).click();
   await page.getByRole('menuitem', { name: 'Move to Offer' }).click();
   await expect(row).toContainText('Offer');
+  // Rejecting asks first.
+  const ravi = page.getByRole('row').filter({ hasText: `Ravi ${R}` });
+  await ravi.getByRole('button', { name: `Actions for Ravi ${R}` }).click();
+  await page.getByRole('menuitem', { name: 'Move to Rejected' }).click();
+  await page.getByRole('dialog', { name: `Reject Ravi ${R}?` }).getByRole('button', { name: 'Reject' }).click();
+  await expect(ravi).toContainText('Rejected');
   await row.getByRole('button', { name: `Actions for Kiran ${R}` }).click();
   await page.getByRole('menuitem', { name: 'Hire' }).click();
   const dialog = page.getByRole('dialog', { name: `Hire Kiran ${R}` });
@@ -74,6 +82,10 @@ test('without pii:read the profile and the list show the phone and email masked'
   await expect(page.getByText('+919876512345')).toHaveCount(0);
   await expect(page.getByText(`kiran.${R.toLowerCase()}@e2e.test`)).toHaveCount(0);
   await expectAccessible(page);
+  // At a phone's width the facts keep admin.css's grid (auditor-3: the HR layout imports it) and nothing scrolls sideways.
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.getByRole('definition').first().evaluate((d) => getComputedStyle(d.parentElement!).display)).toBe('grid');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await page.goto('/hr/employees');
   await expect(page.getByRole('row').filter({ hasText: `Kiran ${R}` })).toContainText('Hidden, ends 2345');
 });

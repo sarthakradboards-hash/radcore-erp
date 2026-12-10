@@ -55,3 +55,8 @@ SELECT radcore.audit_attach('openings', keep => array['title', 'open']);
 SELECT radcore.audit_attach('applicants', keep => array['opening_id', 'name', 'stage', 'employee_id'], redact => array['phone', 'email', 'notes']);
 --> statement-breakpoint
 REVOKE DELETE, TRUNCATE ON radcore.openings, radcore.applicants FROM radcore_app;
+--> statement-breakpoint
+-- The architect on RAD-212: employees:read starts with admin, owner and HR only; others are granted it on the role screen.
+DELETE FROM radcore.role_grants WHERE permission = 'employees:read' AND role IN ('accounts', 'operations', 'service_head');
+--> statement-breakpoint
+DELETE FROM radcore.role_templates WHERE permission = 'employees:read' AND role IN ('accounts', 'operations', 'service_head');

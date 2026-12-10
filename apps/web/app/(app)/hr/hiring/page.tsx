@@ -16,7 +16,8 @@ import { DataTable, type Column } from '../../../../components/ui/table/data-tab
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
-import { HR_MESSAGES } from '../shared.ts';
+import { ConfirmDialog } from '../../admin/shared.tsx';
+import { failure, HR_MESSAGES } from '../shared.ts';
 
 type Applicant = z.output<typeof listApplicants.output>['applicants'][number];
 const MOVES = moveApplicant.input.shape.stage.options;
@@ -47,15 +48,19 @@ export default function HiringPage() {
   const newApplicant = useApiMutation(addApplicant, refresh);
   const move = useApiMutation(moveApplicant, refresh);
   const hire = useApiMutation(hireApplicant, { invalidates: [listApplicants, listEmployees] });
-  const [acting, setActing] = useState<'opening' | 'applicant' | Applicant | null>(null);
+  const [acting, setActing] = useState<'opening' | 'applicant' | { kind: 'hire' | 'reject'; a: Applicant } | null>(null);
   const close = (open: boolean) => { if (!open) setActing(null); };
-  const hiring = typeof acting === 'object' ? acting : null;
+  const hiring = typeof acting === 'object' && acting?.kind === 'hire' ? acting.a : null;
+  const rejecting = typeof acting === 'object' && acting?.kind === 'reject' ? acting.a : null;
+  const [problem, setProblem] = useState('');
+  const tried = (p: Promise<unknown>, done?: string) => p.then(() => { setProblem(''); if (done !== undefined) later(done); }, (e: unknown) => setProblem(failure(e)));
 
   const actions = (a: Applicant): MenuItem[] => [
     ...MOVES.filter((m) => m !== a.stage).map((m) => ({ label: t('hr.hiring.moveTo', { stage: stage(m) }), onSelect: () => {
-      void move.submit({ id: a.id, stage: m }).then(() => later(stage(m)), () => later(t('hr.err.wrong_stage')));
+      if (m === 'rejected') setActing({ kind: 'reject', a });
+      else void tried(move.submit({ id: a.id, stage: m }), stage(m));
     } })),
-    ...(a.stage === 'rejected' ? [] : [{ label: t('hr.hiring.hire'), onSelect: () => setActing(a) }]),
+    ...(a.stage === 'rejected' ? [] : [{ label: t('hr.hiring.hire'), onSelect: () => setActing({ kind: 'hire', a }) }]),
   ];
   const columns: Column<Applicant>[] = [
     { id: 'name', header: t('hr.col.name'), cell: (a) => a.name },
@@ -80,16 +85,21 @@ export default function HiringPage() {
         {mayWrite && current !== undefined ? (
           <>
             <button type="button" className="kit-button kit-button-primary" onClick={() => setActing('applicant')}>{t('hr.hiring.addApplicant')}</button>
-            <button type="button" className="kit-button" onClick={() => void toggle.submit({ id: current.id, open: !current.open })}>
+            <button type="button" className="kit-button" onClick={() => void tried(toggle.submit({ id: current.id, open: !current.open }))}>
               {t(current.open ? 'hr.hiring.close' : 'hr.hiring.reopen')}
             </button>
           </>
         ) : null}
       </div>
+      {problem === '' ? null : <p role="alert" className="admin-notice">{problem}</p>}
       {current === undefined ? null : (
         <DataTable caption={t('hr.hiring.applicants')} columns={columns} rowKey={(a) => a.id} list={wholeList(applicants, (d) => d.applicants)}
           empty={t('hr.hiring.applicants.empty')} />
       )}
+
+      <ConfirmDialog open={rejecting !== null} onOpenChange={close} title={t('hr.reject.title', { name: rejecting?.name ?? '' })}
+        body={t('hr.reject.body')} action={t('hr.reject.action')} done={t('hr.stage.rejected')} messages={HR_MESSAGES}
+        onConfirm={async () => { if (rejecting !== null) await move.submit({ id: rejecting.id, stage: 'rejected' }); }} />
 
       <FormDialog open={acting === 'opening'} onOpenChange={close} title={t('hr.hiring.addOpening')} schema={openingSchema} defaultValues={{ title: '' }}
         cancel={t('admin.cancel')} action={t('hr.hiring.addOpening')} onSubmit={async (v) => {

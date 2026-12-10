@@ -29,14 +29,13 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
 
 ### 2. Employees and hiring (H1)
 
-- **Hiring:** `openings` (title, open or closed) and `applicants` (an opening, name, phone and email as `pii()`, a CV
-  as file kind `applicant_cv`, a stage: applied, interview, offer, hired or rejected, and notes).
+- **Hiring:** `openings` (title, open or closed) and `applicants` (an opening, name, phone and email as `pii()`,
+  a stage: applied, interview, offer, hired or rejected, and notes).
 - **"Hire" makes the employee** from the applicant, in one save: code, name, contact, designation, joining date,
-  manager (an employee), work state (for PT and LWF). It sets **no salary and no sign-in** (RC-094): salary is
+  manager (an employee), work state (`work_state`, the two-digit GST state code, for PT and LWF). It sets **no salary and no sign-in** (RC-094): salary is
   `pay:write`'s (§3), sign-in is `users:write`'s.
-- **Sign-in** is linked by `users.employee_id` (unique), given or removed under `users:write`. Nobody links or
-  unlinks their own (`own_account`, RC-034).
-- **Statutory numbers** (PAN, UAN, ESIC number) are on the employee as `pii()`.
+- **Sign-in** is linked by `employees.user_id` (unique, references `users`; platform tables name no module), set or cleared by lib-hr's `POST /hr/employees/:id/sign-in` under `users:write`. Nobody links or unlinks their own (`own_account`, RC-034).
+- **Statutory numbers** (PAN, UAN, ESIC number) are on the employee as `pii()`, added by P2.
 - An employee is switched off, never deleted; applicants and employees are kept (D-12).
 
 ### 3. Salary and bank details (H2)
@@ -206,12 +205,12 @@ payables, and F17 stays the hand-worked figure.
 
 | Slice | Ticket | Builds |
 |---|---|---|
-| H1 | RAD-212 | `openings`, `applicants`, `applicant_cv`; hire; `employees` gains manager, work state, statutory numbers; `users.employee_id` |
+| H1 | RAD-212 | `openings`, `applicants`; hire; `employees` gains manager and `work_state`; `employees.user_id` and its sign-in route |
 | H2 | RAD-213 | `salary_history`, `bank_accounts`, their approvals and reveal; `pay:write` |
 | H3 | RAD-214 | `attendance_days`, clock-in in My work, `holidays`, the `hr.*` attendance settings; `attendance:*`, `hr:setup` |
 | H4 | RAD-215 | `leave_types` and defaults, `leave_ledger`, leave requests, the accrual job; `leave:approve` |
 | P1 | RAD-216 | `payroll_months`, `payslips`, prepare, approve, reopen, pay, advances, the entries; `payroll:approve`, `payroll:pay` |
-| P2 | RAD-217 | the four statutory tables and their seed, PF, ESIC, PT and LWF in the run, `statutory_payment`, `lwf_payable`, the notice; `payroll:setup` |
+| P2 | RAD-217 | the employee's statutory numbers, the four statutory tables and their seed, PF, ESIC, PT and LWF in the run, `statutory_payment`, `lwf_payable`, the notice; `payroll:setup` |
 | P3 | RAD-218 | the payslip link, its email and My work's link, the bank list |
 | H5 | RAD-219 | the exit, the `final` month, settlement lines |
 

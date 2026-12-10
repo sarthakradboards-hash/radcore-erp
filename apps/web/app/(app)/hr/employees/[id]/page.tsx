@@ -15,7 +15,8 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { Pii } from '../../../../../components/ui/masked.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { HR_MESSAGES } from '../../shared.ts';
+import { ApiError } from '../../../../../lib/api-client.ts';
+import { failure, HR_MESSAGES } from '../../shared.ts';
 
 const signInSchema = z.object({ email: giveSignIn.input.shape.email, role: z.string().min(1, t('hr.signIn.role.pick')) });
 
@@ -44,6 +45,9 @@ export default function EmployeePage() {
   const q = useApiQuery(getEmployee, { id }, { enabled: permissions.includes('employees:read') });
   const e = q.data;
   useCrumb(e?.name);
+  if (!permissions.includes('employees:read')) return <p className="admin-notice">{t('hr.cannot')}</p>;
+  if (q.error instanceof ApiError && q.error.code === 'not_found') return <p className="admin-notice">{t('hr.profile.notFound')}</p>;
+  if (q.error !== null) return <p role="alert" className="admin-notice">{failure(q.error)}</p>;
   if (e === undefined) return <p role="status">{t('loading')}</p>;
   const none = t('hr.none');
   return (

@@ -146,6 +146,9 @@ describe.skipIf(!url || !superUrl)('the employee master', () => {
       const signIn = { id: employee, email: `kiran.${tag().toLowerCase()}@example.in`, role: 'technician' };
       expect((await call('POST', `/hr/employees/${employee}/sign-in`, signIn)).status).toBe(200);
       expect((await call('POST', `/hr/employees/${employee}/sign-in`, signIn)).body['code']).toBe('has_sign_in');
+      const own = (await call('POST', '/hr/employees', { code: `${code}-O`, name: 'Admin' })).body['id'] as string;
+      await asSuper('update radcore.employees set user_id = $1 where id = $2', [admin?.id, own]);
+      expect((await call('POST', `/hr/employees/${own}/sign-in`, { ...signIn, id: own })).body['code']).toBe('own_account');
       return employee;
     });
     const profile = (pii: boolean) => serve(hrStaff(pii), async (call) => (await call('GET', `/hr/employees/${id}?input=${encodeURIComponent(JSON.stringify({ id }))}`)).body);
@@ -161,7 +164,7 @@ describe.skipIf(!url || !superUrl)('the employee master', () => {
         and role in (select role from radcore.role_templates) order by permission, role`);
     expect(rows.map((r) => r.grant)).toEqual([
       ...['accounts', 'admin', 'owner', 'stores'].map((r) => `cost:read ${r}`),
-      ...['accounts', 'admin', 'hr', 'operations', 'owner', 'service_head'].map((r) => `employees:read ${r}`),
+      ...['admin', 'hr', 'owner'].map((r) => `employees:read ${r}`),
       ...['admin', 'hr'].map((r) => `employees:write ${r}`)]);
   });
 

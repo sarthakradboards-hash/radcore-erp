@@ -91,6 +91,8 @@ export async function signInFor(ctx: Ctx, { id, email, role }: In<typeof giveSig
   const tx = hrTx(ctx);
   const [e] = await tx.select({ name: employees.name, userId: employees.userId }).from(employees).where(eq(employees.id, id)).for('update');
   if (e === undefined) throw none('employee');
+  // Nobody links or unlinks their own sign-in (RC-034, ADR-014 §2).
+  if (ctx.principal.kind === 'user' && ctx.principal.userId === e.userId) throw new AppError('own_account', 'You can’t change your own sign-in');
   if (e.userId !== null) throw new AppError('has_sign_in', 'This employee has a sign-in already');
   const { id: userId } = await invitePerson(ctx, { email, displayName: e.name, role });
   await tx.update(employees).set({ userId }).where(eq(employees.id, id));

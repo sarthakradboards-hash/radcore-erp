@@ -3,7 +3,7 @@
 // §3, D-12). The phone and email are personal data: masked for a principal without pii:read, and each record shown
 // unmasked is logged as a look at that employee (ADR-005 §7c, RAD-40). Pay comes with payroll (M6-03).
 import {
-  dateString, defineContract, emailString, idString, listInput, listOf, phoneString, pii, piiRecord, searchText,
+  dateString, defineContract, emailString, idString, listInput, listOf, phoneString, pii, piiRecord, searchText, stateCodeString,
 } from '@radcore/lib-common';
 import { z } from 'zod';
 
@@ -99,7 +99,7 @@ export const hireApplicant = defineContract({
   method: 'POST', path: '/hr/applicants/:id/hire', auth: 'session', perm: 'employees:write', tx: write,
   input: z.object({ id: idString(), code: employeeCode(), joinedOn: dateString(), designation: designation().min(1, 'Enter a designation'),
     department: z.string().trim().max(80).optional(), managerId: idString().optional(),
-    workState: z.string().regex(/^[0-9]{2}$/, 'Choose the state') }),
+    workState: stateCodeString() }),
   output: z.object({ id: idString() }), errors: ['code_taken', 'wrong_stage'],
 });
 
@@ -119,5 +119,5 @@ export const getEmployee = defineContract({
 export const giveSignIn = defineContract({
   method: 'POST', path: '/hr/employees/:id/sign-in', auth: 'session', perm: 'users:write', tx: write,
   input: z.object({ id: idString(), email: emailString(), role: z.string().regex(/^[a-z][a-z_]{1,31}$/, 'Choose a role') }),
-  output: z.object({ userId: idString() }), errors: ['has_sign_in', 'email_taken', 'role_not_grantable'],
+  output: z.object({ userId: idString() }), errors: ['own_account', 'has_sign_in', 'email_taken', 'role_not_grantable'],
 });
