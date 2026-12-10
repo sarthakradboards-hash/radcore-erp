@@ -85,7 +85,7 @@ export const addApplicant = defineContract({
   method: 'POST', path: '/hr/applicants', auth: 'session', perm: 'employees:write', tx: write,
   input: z.object({ openingId: idString(), name: employeeName(), phone: phoneString().optional(), email: emailString().optional(),
     notes: z.string().trim().max(1000).optional() }),
-  output: z.object({ id: idString() }),
+  output: z.object({ id: idString() }), errors: ['opening_closed'],
 });
 /** An applicant moved to another stage; only "Hire" makes one hired, and a hired one stays so (`wrong_stage`). */
 export const moveApplicant = defineContract({

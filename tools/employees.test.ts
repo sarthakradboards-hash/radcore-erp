@@ -142,6 +142,8 @@ describe.skipIf(!url || !superUrl)('the employee master', () => {
       expect((await call('PUT', `/hr/applicants/${person}/stage`, { id: person, stage: 'applied' })).body['code']).toBe('wrong_stage');
       const listed = await call('GET', `/hr/applicants?input=${encodeURIComponent(JSON.stringify({ openingId: opening }))}`);
       expect(listed.body['applicants']).toEqual([expect.objectContaining({ stage: 'hired', employeeId: hired.body['id'] })]);
+      expect((await call('PATCH', `/hr/openings/${opening}`, { id: opening, open: false })).status).toBe(200);
+      expect((await call('POST', '/hr/applicants', { openingId: opening, name: 'Late' })).body['code']).toBe('opening_closed');
       const employee = hired.body['id'] as string;
       const signIn = { id: employee, email: `kiran.${tag().toLowerCase()}@example.in`, role: 'technician' };
       expect((await call('POST', `/hr/employees/${employee}/sign-in`, signIn)).status).toBe(200);

@@ -109,7 +109,7 @@ export default function HiringPage() {
         <TextField name="title" label={t('hr.hiring.openingTitle')} autoComplete="off" />
       </FormDialog>
 
-      <FormDialog open={acting === 'applicant'} onOpenChange={close} title={t('hr.hiring.addApplicant')} schema={applicantSchema}
+      <FormDialog open={acting === 'applicant'} onOpenChange={close} title={t('hr.hiring.addApplicant')} schema={applicantSchema} messages={HR_MESSAGES}
         defaultValues={{ name: '', phone: '', email: '', notes: '' }} cancel={t('admin.cancel')} action={t('hr.hiring.addApplicant')}
         onSubmit={async (v) => {
           await newApplicant.submit({ openingId: current?.id ?? '', ...v });

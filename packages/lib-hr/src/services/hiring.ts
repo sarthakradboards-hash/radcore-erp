@@ -41,7 +41,10 @@ export async function applicantList(ctx: Ctx, { openingId }: In<typeof listAppli
 /** POST /hr/applicants: a phone in E.164 and an email in lower case, as the employee master keeps them. */
 export async function newApplicant(ctx: Ctx, f: In<typeof addApplicant>): Promise<Out<typeof addApplicant>> {
   const tx = hrTx(ctx);
-  if ((await tx.select({ id: openings.id }).from(openings).where(eq(openings.id, f.openingId))).length === 0) throw none('opening');
+  // Shared, so a close at the same moment waits for this applicant or refuses them.
+  const [opening] = await tx.select({ open: openings.open }).from(openings).where(eq(openings.id, f.openingId)).for('share');
+  if (opening === undefined) throw none('opening');
+  if (!opening.open) throw new AppError('opening_closed', 'This opening is closed');
   const [row] = await tx.insert(applicants).values({ openingId: f.openingId, name: f.name, notes: f.notes || null,
     phone: f.phone === undefined ? null : normalisePhone(f.phone) ?? null, email: f.email === undefined ? null : normaliseEmail(f.email) })
     .returning({ id: applicants.id });
@@ -84,6 +87,13 @@ export async function employeeProfile(ctx: Ctx, { id }: In<typeof getEmployee>):
   const [manager] = e.managerId === null ? [] : await tx.select({ id: employees.id, name: employees.name }).from(employees).where(eq(employees.id, e.managerId));
   return { id: e.id, code: e.code, name: e.name, phone: e.phone, email: e.email, designation: e.designation, department: e.department,
     joinedOn: e.joinedOn, workState: e.workState, manager: manager ?? null, active: e.active, signIn: e.userId !== null };
+}
+
+/** The sign-in linked to an employee, or null (ADR-014 §2): lib-payroll's own_pay guard reads it. */
+export async function signInOf(ctx: Ctx, id: string): Promise<string | null> {
+  const [e] = await hrTx(ctx).select({ userId: employees.userId }).from(employees).where(eq(employees.id, id));
+  if (e === undefined) throw none('employee');
+  return e.userId;
 }
 
 /** POST /hr/employees/:id/sign-in (users:write): the user invite, in their name, linked to them under their lock. */

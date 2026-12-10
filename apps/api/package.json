@@ -20,6 +20,7 @@
     "@radcore/lib-integrations": "*",
     "@radcore/lib-hr": "*",
     "@radcore/lib-ops": "*",
+    "@radcore/lib-payroll": "*",
     "@radcore/lib-platform": "*",
     "@radcore/lib-purchasing": "*",
     "@radcore/lib-sales": "*",

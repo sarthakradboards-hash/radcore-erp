@@ -2,7 +2,7 @@
 import { ApiError } from '../../../lib/api-client.ts';
 import { t } from '../../../lib/i18n/index.ts';
 
-const CODES = ['code_taken', 'wrong_stage', 'own_account', 'has_sign_in', 'email_taken', 'role_not_grantable'] as const;
+const CODES = ['own_pay', 'date_taken', 'own_request', 'approver_too_new', 'version_changed', 'not_pending', 'opening_closed', 'code_taken', 'wrong_stage', 'own_account', 'has_sign_in', 'email_taken', 'role_not_grantable'] as const;
 export const HR_MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CODES.map((c) => [c, t(`hr.err.${c}`)]));
 /** A failed request in the screen's words: ours for a known refusal, else the server's, else offline. */
 export const failure = (e: unknown): string =>

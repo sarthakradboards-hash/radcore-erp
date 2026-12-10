@@ -165,6 +165,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'bookings:refund_part', module: 'Bookings', label: 'Refund part of what’s left of a cancelled booking’s advance', secondFactor: true },
   { key: 'pii:read', module: 'Personal data', label: 'See personal details unmasked' },
   { key: 'pay:read', module: 'Personal data', label: 'See salaries and bank details', onlyRoles: ['admin', 'owner'], secondFactor: true },
+  { key: 'pay:write', module: 'Personal data', label: 'Propose or approve salary and bank changes', onlyRoles: ['admin', 'owner'], secondFactor: true },
   { key: 'photo_files:read', module: 'Files', label: 'See job photos' },
   { key: 'photo_files:write', module: 'Files', label: 'Upload job photos' },
   { key: 'resume_files:read', module: 'Files', label: 'See applicants’ résumés', secondFactor: true },

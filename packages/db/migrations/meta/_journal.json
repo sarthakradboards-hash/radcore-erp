@@ -1191,6 +1191,13 @@
       "when": 1796851956689,
       "tag": "0170_hiring",
       "breakpoints": true
+    },
+    {
+      "idx": 170,
+      "version": "7",
+      "when": 1796887653707,
+      "tag": "0171_pay",
+      "breakpoints": true
     }
   ]
 }

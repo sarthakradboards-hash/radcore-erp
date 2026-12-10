@@ -1,0 +1,104 @@
+// Salary history and bank details (ADR-014 §3, RAD-213): a change is a new row from a date, proposed by one person
+// with pay:write and approved by another (maker-checker, RAD-38). Approving makes it count; nothing is ever rewritten.
+import { bankAccounts, payrollTx, salaryHistory } from '@radcore/db/payroll';
+import { employeeProfile, signInOf } from '@radcore/lib-hr';
+import { AppError, requestApproval, versionHash, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
+import { desc, eq } from 'drizzle-orm';
+import type { z } from 'zod';
+import type { getPay, proposeBank, proposeSalary, showAccount } from '../contract.ts';
+
+type In<C extends { input: z.ZodType }> = z.output<C['input']>;
+type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
+
+/** A second live row on the same date is refused: a change is a new date, never an edit. */
+async function newDate<T>(write: Promise<T>, index: string): Promise<T> {
+  try {
+    return await write;
+  } catch (e) {
+    if ((e as { cause?: { constraint?: string } }).cause?.constraint !== index) throw e;
+    throw new AppError('date_taken', 'There is already a change from this date', [{ path: ['fromDate'], code: 'taken', message: 'Choose another date' }]);
+  }
+}
+
+/** GET /payroll/employees/:id/pay: newest first; a bank account by its last 4 digits only. */
+export async function payOf(ctx: Ctx, { id }: In<typeof getPay>): Promise<Out<typeof getPay>> {
+  await employeeProfile(ctx, { id });
+  const tx = payrollTx(ctx);
+  const salaries = await tx.select({ id: salaryHistory.id, fromDate: salaryHistory.fromDate, basic: salaryHistory.basic, hra: salaryHistory.hra,
+    otherAllowances: salaryHistory.otherAllowances, pfOnFullBasic: salaryHistory.pfOnFullBasic, status: salaryHistory.status })
+    .from(salaryHistory).where(eq(salaryHistory.employeeId, id)).orderBy(desc(salaryHistory.fromDate), desc(salaryHistory.createdAt));
+  const banks = await tx.select().from(bankAccounts).where(eq(bankAccounts.employeeId, id))
+    .orderBy(desc(bankAccounts.fromDate), desc(bankAccounts.createdAt));
+  return {
+    salaries: salaries.map((s) => ({ ...s, status: s.status as 'pending' })),
+    banks: banks.map((b) => ({ id: b.id, fromDate: b.fromDate, holder: b.holder, accountEnds: b.accountNumber.slice(-4), ifsc: b.ifsc,
+      status: b.status as 'pending' })),
+  };
+}
+
+/** GET /payroll/bank-accounts/:id (pay:read): the whole number, which the handler logs as a look. */
+export async function accountNumberOf(ctx: Ctx, { id }: In<typeof showAccount>): Promise<Out<typeof showAccount>> {
+  const [row] = await payrollTx(ctx).select({ id: bankAccounts.id, accountNumber: bankAccounts.accountNumber }).from(bankAccounts)
+    .where(eq(bankAccounts.id, id));
+  if (row === undefined) throw new AppError('not_found', 'Not found');
+  return row;
+}
+
+// A rejected change frees its date for another (live_from null).
+const decided = (table: typeof salaryHistory | typeof bankAccounts, status: 'approved' | 'rejected') => async (ctx: Ctx, id: string) => {
+  await payrollTx(ctx).update(table).set(status === 'rejected' ? { status, liveFrom: null } : { status }).where(eq(table.id, id));
+};
+
+/** What the approver approves: the employee and the figures, exactly. */
+export const salarySpec: ApprovalSpec = {
+  kind: 'salary-change', table: 'salary_history',
+  async version(ctx, id, { forUpdate }) {
+    const q = payrollTx(ctx).select().from(salaryHistory).where(eq(salaryHistory.id, id));
+    const [s] = forUpdate ? await q.for('update') : await q;
+    if (s === undefined) return null;
+    const e = await employeeProfile(ctx, { id: s.employeeId });
+    return { employeeId: e.id, code: e.code, name: e.name, fromDate: s.fromDate, basic: s.basic, hra: s.hra,
+      otherAllowances: s.otherAllowances, pfOnFullBasic: s.pfOnFullBasic };
+  },
+  approved: decided(salaryHistory, 'approved'),
+  rejected: decided(salaryHistory, 'rejected'),
+};
+
+/** The account by its last 4 digits, with the whole number's hash, so approving approves exactly that number. */
+export const bankSpec: ApprovalSpec = {
+  kind: 'bank-change', table: 'bank_accounts',
+  async version(ctx, id, { forUpdate }) {
+    const q = payrollTx(ctx).select().from(bankAccounts).where(eq(bankAccounts.id, id));
+    const [b] = forUpdate ? await q.for('update') : await q;
+    if (b === undefined) return null;
+    const e = await employeeProfile(ctx, { id: b.employeeId });
+    return { employeeId: e.id, code: e.code, name: e.name, fromDate: b.fromDate, holder: b.holder, accountEnds: b.accountNumber.slice(-4),
+      account: versionHash(b.accountNumber), ifsc: b.ifsc };
+  },
+  approved: decided(bankAccounts, 'approved'),
+  rejected: decided(bankAccounts, 'rejected'),
+};
+
+/** Nobody proposes a change to their own pay (ADR-014 §3): the other pay holder does, and they may approve it. */
+async function notOwn(ctx: Ctx, employeeId: string): Promise<void> {
+  const user = await signInOf(ctx, employeeId);
+  if (ctx.principal.kind === 'user' && ctx.principal.userId === user) throw new AppError('own_pay', 'You can’t change your own pay: someone else with pay rights must');
+}
+
+/** POST /payroll/salaries: a pending salary from a date, sent for approval. */
+export async function newSalary(ctx: Ctx, f: In<typeof proposeSalary>): Promise<Out<typeof proposeSalary>> {
+  await notOwn(ctx, f.employeeId);
+  const [row] = await newDate(payrollTx(ctx).insert(salaryHistory).values({ ...f, liveFrom: f.fromDate }).returning({ id: salaryHistory.id }), 'ux_salary_history_date');
+  if (row === undefined) throw new Error('the insert returned no row');
+  await requestApproval(ctx, salarySpec, row.id);
+  return row;
+}
+
+/** POST /payroll/bank-accounts: a pending account from a date, sent for approval. */
+export async function newBank(ctx: Ctx, f: In<typeof proposeBank>): Promise<Out<typeof proposeBank>> {
+  await notOwn(ctx, f.employeeId);
+  const [row] = await newDate(payrollTx(ctx).insert(bankAccounts).values({ ...f, liveFrom: f.fromDate }).returning({ id: bankAccounts.id }), 'ux_bank_accounts_date');
+  if (row === undefined) throw new Error('the insert returned no row');
+  await requestApproval(ctx, bankSpec, row.id);
+  return row;
+}
