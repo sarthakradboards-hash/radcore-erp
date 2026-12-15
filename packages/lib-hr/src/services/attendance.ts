@@ -6,7 +6,7 @@ import { AppError, principalsOf, today, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { addHoliday, attendanceDays as daysContract, attendanceMonth, clock, correctDay, listHolidays, myClock } from '../contract-attendance.ts';
-import { refuseIfClosed } from './months.ts';
+import { refuseIfClosed } from './month-locks.ts';
 import { CLOCK_CLOSE_HOURS, HALF_DAY_BELOW, LATE_AFTER, LATES_PER_HALF_DAY, MISSING_OUT, SHIFT_START, WEEKLY_OFF, weekdayOf } from '../settings.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;

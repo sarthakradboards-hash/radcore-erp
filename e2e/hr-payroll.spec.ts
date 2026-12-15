@@ -1,13 +1,13 @@
 // RAD-216 (ADR-014 §6): a month run for two employees by one admin, approved by the owner (never the person who ran it),
-// and paid by a third person; the journal balances. Dates are fixed and past (January 2026, everyone present every day, so a
-// month's salary is exact), so nothing depends on the day or time it runs. The pages run at 320 px.
+// and paid by a third person. Everyone is present every day of last month, so a month's salary is exact whatever its length. The pages run at 320 px.
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, seedBooksOpen, seedPaidEmployee, seedPerson, seedSetting, type Person } from './people.ts';
+import { apiSignIn, lastMonth, seedBooksOpen, seedPaidEmployee, seedPerson, seedSetting, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
 
+const MONTH = lastMonth();
 const R = randomBytes(3).toString('hex').toUpperCase();
 let maker: Person;
 let owner: Person;
@@ -26,19 +26,19 @@ test.beforeAll(async () => {
   maker = await seedPerson('admin', { name: `E2E Payroll Maker ${R}` });
   owner = await seedPerson('owner', { name: `E2E Payroll Owner ${R}` });
   payer = await seedPerson('admin', { name: `E2E Payroll Payer ${R}` });
-  await seedPaidEmployee(await seedPerson('stores', { name: `E2E Payroll One ${R}` }), '31000.00');
-  await seedPaidEmployee(await seedPerson('stores', { name: `E2E Payroll Two ${R}` }), '15500.00');
+  await seedPaidEmployee(await seedPerson('stores', { name: `E2E Payroll One ${R}` }), '31000.00', MONTH);
+  await seedPaidEmployee(await seedPerson('stores', { name: `E2E Payroll Two ${R}` }), '15500.00', MONTH);
   await seedSetting('hr.rules_confirmed', true);
-  await seedBooksOpen();
+  await seedBooksOpen(MONTH);
 });
 
 test('a month is run, approved by someone else, and paid by a third person', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await signedIn(page, baseURL!, maker);
   await page.goto('/hr/payroll');
-  await page.getByLabel('Month', { exact: true }).fill('2026-01');
+  await page.getByLabel('Month', { exact: true }).fill(MONTH);
   await page.getByRole('button', { name: 'Prepare the month' }).click();
-  const slips = page.getByRole('table', { name: 'Payslips for 2026-01' });
+  const slips = page.getByRole('table', { name: `Payslips for ${MONTH}` });
   await expect(slips.getByRole('row', { name: new RegExp(`E2E Payroll One ${R}.*31,000\\.00`) })).toBeVisible();
   await expect(slips.getByRole('row', { name: new RegExp(`E2E Payroll Two ${R}.*15,500\\.00`) })).toBeVisible();
   await noSideways(page);
@@ -66,9 +66,9 @@ test('a month is run, approved by someone else, and paid by a third person', asy
   // A third person pays it from Cash, and the month is paid.
   await signedIn(page, baseURL!, payer);
   await page.goto('/hr/payroll-payments');
-  await page.getByRole('button', { name: 'Pay 2026-01' }).click();
+  await page.getByRole('button', { name: `Pay ${MONTH}` }).click();
   await page.getByLabel('Pay from').selectOption({ label: 'Cash' });
   await page.getByRole('dialog').getByRole('button', { name: 'Pay what’s left' }).click();
-  await expect(page.getByRole('row', { name: /2026-01.*Paid/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: new RegExp(`${MONTH}.*Paid`) })).toBeVisible();
   await noSideways(page);
 });

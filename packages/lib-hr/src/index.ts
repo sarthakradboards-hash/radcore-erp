@@ -4,5 +4,6 @@ export { applicantList, employeeProfile, hire, moveStage, namesOf, newApplicant,
 export { hrSheets } from './sheets.ts';
 export { clockIt, clockNow, correct, dayList, holidayList, monthTotals, newHoliday } from './services/attendance.ts';
 export { settings, LATES_PER_HALF_DAY, RULES_CONFIRMED, WEEKLY_OFF, WEEKLY_OFF_NEEDS_PRESENCE } from './settings.ts';
-export { paidDaysOf, setMonthClosed, type DayRules } from './services/months.ts';
+export { setMonthClosed } from './services/month-locks.ts';
+export { paidDaysOf, type DayRules } from './services/months.ts';
 export { accrueLeave, accrueMonth, ask, changeType, decide, leaveAccrualJob, leaveNow, newType, typeList, waiting } from './services/leave.ts';

@@ -1,25 +1,10 @@
-// A month payroll has approved or paid is closed to attendance and leave (ADR-014 §4, `month_closed`), and a month's paid
-// days are worked out here from the register (ADR-014 §6), so payroll reads the days as HR left them.
-import { attendanceDays, employees, hrTx, monthLocks } from '@radcore/db/hr';
+// A month's paid days are worked out here from the register (ADR-014 §6), so payroll reads the days as HR left them.
+import { attendanceDays, employees, hrTx } from '@radcore/db/hr';
 import { addDays, period } from '@radcore/lib-common';
-import { AppError, type Ctx } from '@radcore/lib-platform';
+import type { Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, gte, lte } from 'drizzle-orm';
 import { holidaySet } from './attendance.ts';
 import { weekdayOf } from '../settings.ts';
-
-/** payroll approves or reopens a month: the days in it stop or start changing. */
-export async function setMonthClosed(ctx: Ctx, month: string, closed: boolean): Promise<void> {
-  await hrTx(ctx).insert(monthLocks).values({ month, closed }).onConflictDoUpdate({ target: monthLocks.month, set: { closed } });
-}
-
-/** Refuses a change to a day in a closed month. */
-export async function refuseIfClosed(ctx: Ctx, days: readonly string[]): Promise<void> {
-  const months = [...new Set(days.map((d) => d.slice(0, 7)))];
-  for (const month of months) {
-    const [lock] = await hrTx(ctx).select({ closed: monthLocks.closed }).from(monthLocks).where(eq(monthLocks.month, month));
-    if (lock?.closed === true) throw new AppError('month_closed', `Payroll has closed ${month}: reopen the month first`);
-  }
-}
 
 /** The rules a month's paid days follow, copied onto the payroll month when it's first prepared (RC-013). */
 export type DayRules = Readonly<{ weeklyOff: string; latesPerHalfDay: number; weeklyOffNeedsPresence: boolean }>;

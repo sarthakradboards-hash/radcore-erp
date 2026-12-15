@@ -8,7 +8,7 @@ import { z } from 'zod';
 import type { addLeaveType, askLeave, decideLeave, listLeaveTypes, myLeave, updateLeaveType, waitingLeave } from '../contract-leave.ts';
 import { LEAVE_OVER_BALANCE, weekdayOf, WEEKLY_OFF } from '../settings.ts';
 import { holidaySet, mine } from './attendance.ts';
-import { refuseIfClosed } from './months.ts';
+import { refuseIfClosed } from './month-locks.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
