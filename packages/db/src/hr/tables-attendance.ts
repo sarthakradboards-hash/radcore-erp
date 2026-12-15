@@ -1,7 +1,7 @@
 // lib-hr's attendance (ADR-014 §4, RAD-214). SQL zone (ADR-002 §3): `sql` only as a CHECK's argument. Kept, never
 // deleted (D-12): a correction changes a day and records its before and after with a reason.
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, index, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, id, radcoreTable } from '../columns.ts';
 import { employees } from './tables.ts';
 
@@ -16,7 +16,10 @@ export const attendanceDays = radcoreTable('attendance_days', {
   clockIn: timestamp({ withTimezone: true }),
   clockOut: timestamp({ withTimezone: true }),
   late: boolean().notNull().default(false),
+  // Halves of this day's leave that are unpaid, frozen when the leave was approved (RAD-216 reads it, never the request).
+  unpaidHalves: integer().notNull().default(0),
 }, (t) => [
+  check('ck_attendance_days_unpaid', sql`${t.unpaidHalves} between 0 and 2`),
   uniqueIndex('ux_attendance_days_day').on(t.employeeId, t.day),
   check('ck_attendance_days_status', sql`${t.status} in ('present', 'half_day', 'absent', 'leave', 'holiday', 'weekly_off')`),
   check('ck_attendance_days_source', sql`${t.source} in ('clock', 'hr')`),
@@ -43,4 +46,13 @@ export const holidays = radcoreTable('holidays', {
   name: boundedText({ max: 80 }).notNull(),
 }, (t) => [
   uniqueIndex('ux_holidays_day').on(t.day),
+]);
+
+/** A month payroll has approved or paid: no day in it changes (`month_closed`, ADR-014 §4). Payroll closes and reopens it. */
+export const monthLocks = radcoreTable('month_locks', {
+  id: id(),
+  month: text().notNull(),
+  closed: boolean().notNull(),
+}, (t) => [
+  uniqueIndex('ux_month_locks_month').on(t.month),
 ]);

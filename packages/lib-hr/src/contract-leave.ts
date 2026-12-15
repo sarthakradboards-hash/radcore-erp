@@ -50,5 +50,5 @@ export const decideLeave = defineContract({
   method: 'POST', path: '/hr/leave/:id/decision', auth: 'session', perm: 'session:read', tx: write,
   input: z.object({ id: idString(), decision: z.enum(['approve', 'reject']), reason: z.string().trim().max(300).optional() })
     .refine((v) => v.decision === 'approve' || (v.reason ?? '') !== '', { message: 'Say why', path: ['reason'] }),
-  output: z.object({}), errors: ['not_your_team', 'own_request', 'not_pending', 'leave_short'],
+  output: z.object({}), errors: ['not_your_team', 'own_request', 'not_pending', 'leave_short', 'month_closed', 'day_marked'],
 });

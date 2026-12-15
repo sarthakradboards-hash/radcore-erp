@@ -140,6 +140,43 @@ describe.skipIf(!url || !superUrl)('attendance', () => {
     }
   });
 
+  it('freezes the unpaid halves on the register, refuses a day already marked, and refuses a closed month (RAD-216)', async () => {
+    const hrPerson = await staff('hr');
+    const worker = await staff('stores', hrPerson.employee);
+    const earned = await grant(worker.employee);
+    const ask = (call: Call, fromDay: string, toDay: string) => call('POST', '/me/leave', { typeId: earned, fromDay, toDay, half: false });
+    const mark = (day: string) => su.query(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.attendance_days (employee_id, day, status, source) select $1, $2, 'present', 'hr' from p`, [worker.employee, day]);
+    await su.query(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.settings (key, value) select 'hr.leave_over_balance', '"unpaid"'::json from p on conflict (key) do update set value = excluded.value`);
+    try {
+      // 2026-06-01 (Mon) is already marked present: approving leave over it is refused, not silently overwritten.
+      await mark('2026-06-01');
+      const clash = await serve(worker.principal, async (call) => (await ask(call, '2026-06-01', '2026-06-01')).body['id'] as string);
+      await serve(hrPerson.principal, async (call) => {
+        const res = await call('POST', `/hr/leave/${clash}/decision`, { decision: 'approve' });
+        expect([res.status, res.body['code']]).toEqual([422, 'day_marked']);
+      });
+      // Twenty-six working days against 30 halves: the 22 unpaid halves are stored per day, so a holiday added later changes nothing.
+      const big = await serve(worker.principal, async (call) => (await ask(call, '2026-07-01', '2026-07-31')).body['id'] as string);
+      await serve(hrPerson.principal, async (call) => expect((await call('POST', `/hr/leave/${big}/decision`, { decision: 'approve' })).status).toBe(200));
+      const days = await su.query<{ halves: number; unpaid: number }>(`select count(*)::int as halves, coalesce(sum(unpaid_halves), 0)::int as unpaid
+        from radcore.attendance_days where employee_id = $1 and day between '2026-07-01' and '2026-07-31' and status = 'leave'`, [worker.employee]);
+      const { rows } = await su.query<{ unpaid_halves: number }>('select unpaid_halves from radcore.leave_requests where id = $1', [big]);
+      expect(days.rows[0]?.unpaid).toBe(rows[0]?.unpaid_halves);
+      // A closed month takes no leave decision (payroll closed it).
+      await su.query(`with p as (select set_config('app.principal', 'system:test', true))
+        insert into radcore.month_locks (month, closed) select '2026-09', true from p`);
+      const late = await serve(worker.principal, async (call) => (await ask(call, '2026-09-07', '2026-09-07')).body['id'] as string);
+      await serve(hrPerson.principal, async (call) => {
+        const res = await call('POST', `/hr/leave/${late}/decision`, { decision: 'approve' });
+        expect([res.status, res.body['code']]).toEqual([422, 'month_closed']);
+      });
+    } finally {
+      await su.query(`with p as (select set_config('app.principal', 'system:test', true)) update radcore.settings set value = '"refuse"'::json from p where key = 'hr.leave_over_balance'`);
+    }
+  });
+
   it('accrues the month just ended once, in exact halves, for every active employee', async () => {
     const worker = await staff('stores');
     const run = () => runInTransaction(db, WRITE, { kind: 'system', name: 'leave-accrual', permissions: ['leave:approve'] }, randomUUID(), (ctx) => accrueLeave(ctx));

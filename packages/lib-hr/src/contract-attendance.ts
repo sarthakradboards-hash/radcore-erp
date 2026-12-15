@@ -48,7 +48,7 @@ export const attendanceDays = defineContract({
 export const correctDay = defineContract({
   method: 'POST', path: '/hr/attendance/corrections', auth: 'session', perm: 'session:read', tx: write,
   input: z.object({ employeeId: idString(), day: dateString(), status: dayStatus, late: z.boolean(), reason: z.string().trim().min(1, 'Say why').max(500) }),
-  output: z.object({}), errors: ['not_your_team', 'own_attendance', 'day_out_of_range'],
+  output: z.object({}), errors: ['not_your_team', 'own_attendance', 'day_out_of_range', 'month_closed'],
 });
 
 /** GET /hr/holidays: a year's holidays. */

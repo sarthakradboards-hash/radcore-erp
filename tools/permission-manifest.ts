@@ -591,6 +591,16 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /approval-counts/bank-change': 'pay:write',
   'GET /approvals/bank-change/:id': 'pay:write',
   'POST /approvals/bank-change/:id/decision': 'pay:write',
+  'GET /payroll/months': 'session:read',
+  'GET /payroll/months/:id': 'pay:read',
+  'POST /payroll/months': 'pay:write',
+  'POST /payroll/months/:id/reopen': 'payroll:approve',
+  'POST /payroll/months/:id/payments': 'payroll:pay',
+  'POST /payroll/advances': 'payroll:pay',
+  'GET /approvals/payroll-month': 'payroll:approve',
+  'GET /approval-counts/payroll-month': 'payroll:approve',
+  'GET /approvals/payroll-month/:id': 'payroll:approve',
+  'POST /approvals/payroll-month/:id/decision': 'payroll:approve',
   'GET /hr/openings': 'employees:read',
   'POST /hr/openings': 'employees:write',
   'PATCH /hr/openings/:id': 'employees:write',
@@ -735,6 +745,7 @@ const PLATFORM = ['lib-platform'];
 const STOCK = ['lib-platform', 'lib-stock'];
 const HR = ['lib-hr', 'lib-platform'];
 const PAYROLL = ['lib-hr', 'lib-payroll', 'lib-platform'];
+const PAYROLL_BOOKS = ['lib-accounts', 'lib-gst', 'lib-hr', 'lib-payroll', 'lib-platform'];
 const OPS = ['lib-ops', 'lib-platform'];
 const CRM = ['lib-crm', 'lib-platform'];
 // lib-crm's outside doors parse with lib-integrations (RAD-107).
@@ -743,7 +754,7 @@ const SHOPIFY_ORDERS = ['lib-accounts', 'lib-gst', 'lib-integrations', 'lib-plat
 const SETTLEMENTS = ['lib-accounts', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
 const CRM_DOORS = ['lib-crm', 'lib-integrations', 'lib-platform'];
 // lib-sales' index reaches lib-crm for its bookings' leads (RAD-117), and through it lib-integrations.
-const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-hr', 'lib-integrations', 'lib-ops', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
+const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-hr', 'lib-integrations', 'lib-ops', 'lib-payroll', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
 // lib-service's desk reads parties and the company (lib-accounts, with its lib-gst) and items (lib-stock) (RAD-180).
 const SERVICE_DESK = ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-service', 'lib-stock'];
 // lib-service's routes reach the libraries its entry does (the books check among them).
@@ -1294,6 +1305,16 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /approval-counts/bank-change': PAYROLL,
   'GET /approvals/bank-change/:id': PAYROLL,
   'POST /approvals/bank-change/:id/decision': PAYROLL,
+  'GET /payroll/months': PAYROLL_BOOKS,
+  'GET /payroll/months/:id': PAYROLL_BOOKS,
+  'POST /payroll/months': PAYROLL_BOOKS,
+  'POST /payroll/months/:id/reopen': PAYROLL_BOOKS,
+  'POST /payroll/months/:id/payments': PAYROLL_BOOKS,
+  'POST /payroll/advances': PAYROLL_BOOKS,
+  'GET /approvals/payroll-month': PAYROLL_BOOKS,
+  'GET /approval-counts/payroll-month': PAYROLL_BOOKS,
+  'GET /approvals/payroll-month/:id': PAYROLL_BOOKS,
+  'POST /approvals/payroll-month/:id/decision': PAYROLL_BOOKS,
   'GET /hr/openings': HR,
   'POST /hr/openings': HR,
   'PATCH /hr/openings/:id': HR,

@@ -3,7 +3,7 @@
 import { applicants, employees, hrTx, openings } from '@radcore/db/hr';
 import { normaliseEmail, normalisePhone } from '@radcore/lib-common';
 import { AppError, invitePerson, type Ctx } from '@radcore/lib-platform';
-import { and, asc, desc, eq, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { addApplicant, addOpening, getEmployee, giveSignIn, hireApplicant, listApplicants, listOpenings, moveApplicant, setOpening } from '../contract.ts';
 import { addPerson } from './employees.ts';
@@ -107,4 +107,11 @@ export async function signInFor(ctx: Ctx, { id, email, role }: In<typeof giveSig
   const { id: userId } = await invitePerson(ctx, { email, displayName: e.name, role });
   await tx.update(employees).set({ userId }).where(eq(employees.id, id));
   return { userId };
+}
+
+/** Employees' codes and names by id, for payroll's screens. */
+export async function namesOf(ctx: Ctx, ids: readonly string[]): Promise<Map<string, { code: string; name: string }>> {
+  if (ids.length === 0) return new Map();
+  const rows = await hrTx(ctx).select({ id: employees.id, code: employees.code, name: employees.name }).from(employees).where(inArray(employees.id, [...ids]));
+  return new Map(rows.map((r) => [r.id, { code: r.code, name: r.name }]));
 }

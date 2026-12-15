@@ -201,3 +201,33 @@ export const seedLeaveBalance = (employeeId: string, halves: number): Promise<vo
   await db.query(`insert into radcore.leave_ledger (employee_id, type_id, day, halves, why, period)
     select $1, id, '2026-01-01', $2, 'accrual', $3 from radcore.leave_types where name = 'Earned'`, [employeeId, halves, `E2E-${randomBytes(4).toString('hex')}`]);
 });
+
+/** The calendar month before the server's today, as YYYY-MM: ended, and after the books lock flow-09 sets (two months back). */
+export const lastMonth = (): string => {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+};
+
+/** A salary in force from April 2025 and every day of `month` marked present, so a payroll month for it pays a month's salary exactly. */
+export const seedPaidEmployee = (who: Person, basic: string, month: string): Promise<string> => withDb(async (db) => {
+  const id = await seedEmployee(who);
+  await db.query(`insert into radcore.salary_history (employee_id, from_date, basic, hra, other_allowances, pf_on_full_basic, status, live_from)
+    values ($1, '2025-04-01', $2, '0.00', '0.00', false, 'approved', '2025-04-01')`, [id, basic]);
+  await db.query(`insert into radcore.attendance_days (employee_id, day, status, source)
+    select $1, d::date, 'present', 'hr' from generate_series(($2 || '-01')::date, (($2 || '-01')::date + interval '1 month - 1 day')::date, interval '1 day') d`, [id, month]);
+  return id;
+});
+
+/** Opens the financial years the e2e posts in: April 2025's, today's and `month`'s (the server's dates, not the clock's). */
+export const seedBooksOpen = (month: string): Promise<void> => withDb(async (db) => {
+  await db.query(`insert into radcore.financial_years (start) select distinct case when extract(month from d) >= 4 then make_date(extract(year from d)::int, 4, 1)
+    else make_date(extract(year from d)::int - 1, 4, 1) end from (values ('2025-04-01'::date), (current_date), (($1 || '-01')::date)) v(d) on conflict do nothing`, [month]);
+});
+
+/** Forgets a payroll month an earlier run of the same spec left (its payslips, batches and lock), so the spec can run again on one database. */
+export const seedPayrollReset = (month: string): Promise<void> => withDb(async (db) => {
+  await db.query(`delete from radcore.payslips where month_id in (select id from radcore.payroll_months where month = $1)`, [month]);
+  await db.query(`delete from radcore.payroll_batches where month_id in (select id from radcore.payroll_months where month = $1)`, [month]);
+  await db.query(`delete from radcore.payroll_months where month = $1`, [month]);
+  await db.query(`delete from radcore.month_locks where month = $1`, [month]);
+});

@@ -1,9 +1,9 @@
 // Salary history and bank details (ADR-014 §3, RAD-213): a change is a new row from a date, proposed by one person
 // with pay:write and approved by another (maker-checker, RAD-38). Approving makes it count; nothing is ever rewritten.
-import { bankAccounts, payrollTx, salaryHistory } from '@radcore/db/payroll';
+import { bankAccounts, payrollMonths, payrollTx, salaryHistory } from '@radcore/db/payroll';
 import { employeeProfile, signInOf } from '@radcore/lib-hr';
 import { AppError, requestApproval, versionHash, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { getPay, proposeBank, proposeSalary, showAccount } from '../contract.ts';
 
@@ -46,6 +46,11 @@ export async function accountNumberOf(ctx: Ctx, { id }: In<typeof showAccount>):
 
 // A rejected change frees its date for another (live_from null).
 const decided = (table: typeof salaryHistory | typeof bankAccounts, status: 'approved' | 'rejected') => async (ctx: Ctx, id: string) => {
+  // A month can close between the proposal and its approval: a salary then doesn't count (RC-098).
+  if (table === salaryHistory && status === 'approved') {
+    const [s] = await payrollTx(ctx).select({ fromDate: salaryHistory.fromDate }).from(salaryHistory).where(eq(salaryHistory.id, id));
+    if (s !== undefined) await openMonth(ctx, s.fromDate);
+  }
   await payrollTx(ctx).update(table).set(status === 'rejected' ? { status, liveFrom: null } : { status }).where(eq(table.id, id));
 };
 
@@ -85,9 +90,17 @@ async function notOwn(ctx: Ctx, employeeId: string): Promise<void> {
   if (ctx.principal.kind === 'user' && ctx.principal.userId === user) throw new AppError('own_pay', 'You can’t change your own pay: someone else with pay rights must');
 }
 
+/** A change dated into an approved or paid month is refused (ADR-014 §3, RC-098). */
+async function openMonth(ctx: Ctx, fromDate: string): Promise<void> {
+  const [closed] = await payrollTx(ctx).select({ id: payrollMonths.id }).from(payrollMonths)
+    .where(and(eq(payrollMonths.month, fromDate.slice(0, 7)), eq(payrollMonths.kind, 'regular'), inArray(payrollMonths.status, ['approved', 'paid'])));
+  if (closed !== undefined) throw new AppError('month_closed', `Payroll has closed ${fromDate.slice(0, 7)}: date this from a later month`);
+}
+
 /** POST /payroll/salaries: a pending salary from a date, sent for approval. */
 export async function newSalary(ctx: Ctx, f: In<typeof proposeSalary>): Promise<Out<typeof proposeSalary>> {
   await notOwn(ctx, f.employeeId);
+  await openMonth(ctx, f.fromDate);
   const [row] = await newDate(payrollTx(ctx).insert(salaryHistory).values({ ...f, liveFrom: f.fromDate }).returning({ id: salaryHistory.id }), 'ux_salary_history_date');
   if (row === undefined) throw new Error('the insert returned no row');
   await requestApproval(ctx, salarySpec, row.id);

@@ -40,7 +40,7 @@ export const proposeSalary = defineContract({
   method: 'POST', path: '/payroll/salaries', auth: 'session', perm: 'pay:write', tx: write,
   input: z.object({ employeeId: idString(), fromDate: dateString(), basic: moneyString(), hra: moneyString(),
     otherAllowances: moneyString(), pfOnFullBasic: z.boolean() }),
-  output: z.object({ id: idString() }), errors: ['own_pay', 'date_taken'],
+  output: z.object({ id: idString() }), errors: ['own_pay', 'date_taken', 'month_closed'],
 });
 
 /** A new bank account from a date, waiting for a second person's approval. */
@@ -52,5 +52,6 @@ export const proposeBank = defineContract({
   output: z.object({ id: idString() }), errors: ['own_pay', 'date_taken'],
 });
 
-export const salaryApproval = approvalContracts('salary-change', 'pay:write');
+export const salaryApproval = approvalContracts('salary-change', 'pay:write', ['month_closed']);
+export * from './contract-runs.ts';
 export const bankApproval = approvalContracts('bank-change', 'pay:write');

@@ -1,11 +1,12 @@
 // Attendance (ADR-014 §4, RAD-214): the clock in My work, the month's register, and corrections that keep before and
-// after. shortcut: no clock window, work-place radius or month_closed yet (the last waits for P1's payroll months).
+// after. shortcut: no clock window or work-place radius yet.
 import { attendanceCorrections, attendanceDays, employees, holidays, hrTx } from '@radcore/db/hr';
 import { addDays, momentToIndiaTime, period } from '@radcore/lib-common';
 import { AppError, principalsOf, today, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { addHoliday, attendanceDays as daysContract, attendanceMonth, clock, correctDay, listHolidays, myClock } from '../contract-attendance.ts';
+import { refuseIfClosed } from './month-locks.ts';
 import { CLOCK_CLOSE_HOURS, HALF_DAY_BELOW, LATE_AFTER, LATES_PER_HALF_DAY, MISSING_OUT, SHIFT_START, WEEKLY_OFF, weekdayOf } from '../settings.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
@@ -138,6 +139,7 @@ export async function correct(ctx: Ctx, { employeeId, day, status, late, reason 
   if (!(await mayCorrect(ctx, e.managerId))) throw new AppError('not_your_team', 'Only HR or their manager can correct this person’s attendance');
   // After who may, so no one learns when someone joined by probing.
   if (day > today() || (e.joinedOn !== null && day < e.joinedOn)) throw new AppError('day_out_of_range', 'Choose a day from when they joined up to today');
+  await refuseIfClosed(ctx, [day]);
   const [old] = await tx.select().from(attendanceDays).where(and(eq(attendanceDays.employeeId, employeeId), eq(attendanceDays.day, day))).for('update');
   const dayId = old === undefined ? (await tx.insert(attendanceDays).values({ employeeId, day, status, late, source: 'hr' })
     .onConflictDoUpdate({ target: [attendanceDays.employeeId, attendanceDays.day], set: { status, late, source: 'hr' } }).returning({ id: attendanceDays.id }))[0]?.id ?? ''
