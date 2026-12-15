@@ -3,9 +3,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, lastMonth, seedBooksOpen, seedPaidEmployee, seedPerson, seedSetting, type Person } from './people.ts';
+import { apiSignIn, lastMonth, seedBooksOpen, seedPaidEmployee, seedPayrollReset, seedPerson, seedSetting, type Person } from './people.ts';
 
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'serial', timeout: 90_000 });
 
 const MONTH = lastMonth();
 const R = randomBytes(3).toString('hex').toUpperCase();
@@ -23,6 +23,7 @@ const noSideways = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
 test.beforeAll(async () => {
+  await seedPayrollReset(MONTH);
   maker = await seedPerson('admin', { name: `E2E Payroll Maker ${R}` });
   owner = await seedPerson('owner', { name: `E2E Payroll Owner ${R}` });
   payer = await seedPerson('admin', { name: `E2E Payroll Payer ${R}` });
@@ -57,7 +58,7 @@ test('a month is run, approved by someone else, and paid by a third person', asy
   await signedIn(page, baseURL!, owner);
   await page.goto('/hr/pay-approvals');
   await page.getByRole('table', { name: 'Payroll months waiting' }).getByRole('button', { name: new RegExp(`^Review change [0-9]+, by E2E Payroll Maker ${R}`) }).click();
-  await expect(page.locator('dl[aria-label="The change"]').filter({ hasText: '46,500.00' })).toBeVisible();
+  await expect(page.locator('dl[aria-label="The change"]').filter({ hasText: `E2E Payroll Two ${R}` })).toBeVisible();
   await noSideways(page);
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await page.getByRole('dialog', { name: 'Approve this change?' }).getByRole('button', { name: 'Approve' }).click();

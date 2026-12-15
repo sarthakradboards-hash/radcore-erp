@@ -223,3 +223,11 @@ export const seedBooksOpen = (month: string): Promise<void> => withDb(async (db)
   await db.query(`insert into radcore.financial_years (start) select distinct case when extract(month from d) >= 4 then make_date(extract(year from d)::int, 4, 1)
     else make_date(extract(year from d)::int - 1, 4, 1) end from (values ('2025-04-01'::date), (current_date), (($1 || '-01')::date)) v(d) on conflict do nothing`, [month]);
 });
+
+/** Forgets a payroll month an earlier run of the same spec left (its payslips, batches and lock), so the spec can run again on one database. */
+export const seedPayrollReset = (month: string): Promise<void> => withDb(async (db) => {
+  await db.query(`delete from radcore.payslips where month_id in (select id from radcore.payroll_months where month = $1)`, [month]);
+  await db.query(`delete from radcore.payroll_batches where month_id in (select id from radcore.payroll_months where month = $1)`, [month]);
+  await db.query(`delete from radcore.payroll_months where month = $1`, [month]);
+  await db.query(`delete from radcore.month_locks where month = $1`, [month]);
+});
