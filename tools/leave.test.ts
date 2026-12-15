@@ -2,7 +2,7 @@
 // leave and their manager approves it (never themself), the balance drops and the register shows it; leave over the balance
 // is refused, or goes unpaid by setting; the nightly accrual is exact and once only; and a stranger decides nothing.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { accrueLeave } from '../packages/lib-hr/src/index.ts';
+import { accrueLeave, accrueMonth } from '../packages/lib-hr/src/index.ts';
 import { loadConfig, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { testPassword, testSettings } from '@radcore/test-helpers';
@@ -132,6 +132,9 @@ describe.skipIf(!url || !superUrl)('attendance', () => {
       });
       const { rows } = await su.query<{ halves: number; unpaid_halves: number }>('select halves, unpaid_halves from radcore.leave_requests where id = $1', [big]);
       expect(rows[0]).toEqual({ halves: 48, unpaid_halves: 18 });
+      // Only the 30 paid halves are debited: the balance is zero, not -18 (payroll docks the unpaid days, once).
+      expect(await serve(worker.principal, async (call) =>
+        ((await call('GET', `/me/leave${q({})}`)).body['onHand'] as { typeId: string; halves: number }[]).find((b) => b.typeId === earned)?.halves)).toBe(0);
     } finally {
       await su.query(`with p as (select set_config('app.principal', 'system:test', true)) update radcore.settings set value = '"refuse"'::json from p where key = 'hr.leave_over_balance'`);
     }
@@ -147,5 +150,21 @@ describe.skipIf(!url || !superUrl)('attendance', () => {
     expect(once).toBeGreaterThan(0);
     await run();
     expect(await sum()).toBe(once);
+  });
+
+  it('lapses only what is over the carry cap at the closing year\'s end, not counting the next year\'s leave', async () => {
+    const worker = await staff('stores');
+    const earned = await grant(worker.employee);
+    const put = (day: string, halves: number, why: string, period: string | null) => su.query(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.leave_ledger (employee_id, type_id, day, halves, why, period) select $1, $2, $3, $4, $5, $6 from p`, [worker.employee, earned, day, halves, why, period]);
+    await put('2030-06-01', 70, 'accrual', 'T-2030');
+    await put('2031-01-05', -10, 'taken', null);
+    await runInTransaction(db, WRITE, { kind: 'system', name: 'leave-accrual', permissions: ['leave:approve'] }, randomUUID(), (ctx) => accrueMonth(ctx, '2030-12-31'));
+    const rows = (await su.query<{ why: string; halves: number }>(`select why, halves from radcore.leave_ledger where employee_id = $1 and type_id = $2 and day <= '2030-12-31' order by why`, [worker.employee, earned])).rows;
+    const through = rows.reduce((n, r) => n + r.halves, 0);
+    // Earned carries 45 days (90 halves): 30 granted + 70 + December's accrual, less 90, lapses; January's -10 doesn't count.
+    const lapse = rows.find((r) => r.why === 'lapse')?.halves ?? 0;
+    expect(lapse).toBeLessThan(0);
+    expect(through).toBe(90);
   });
 });

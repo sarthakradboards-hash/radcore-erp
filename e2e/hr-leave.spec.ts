@@ -83,3 +83,35 @@ test('leave over the balance is refused under the default setting', async ({ bas
   expect(((await over.json()) as { code: string }).code).toBe('leave_short');
   await api.dispose();
 });
+
+test('a rejection needs a reason, and the employee sees it', async ({ page, baseURL }) => {
+  await signedIn(page, baseURL!, worker);
+  const api = await apiSignIn(baseURL!, worker.email);
+  const types = (await (await api.get(`/api/hr/leave-types?input=${encodeURIComponent('{}')}`)).json()) as { items: { id: string; name: string }[] };
+  const typeId = types.items.find((t) => t.name === 'Earned')?.id ?? '';
+  const asked = await api.post('/api/me/leave', { headers: { 'idempotency-key': randomUUID() }, data: { typeId, fromDay: '2026-03-16', toDay: '2026-03-16', half: false } });
+  expect(asked.status(), await asked.text()).toBe(200);
+  await api.dispose();
+
+  await signedIn(page, baseURL!, boss);
+  await page.goto('/hr/leave');
+  await page.getByRole('button', { name: `Reject E2E Leave Worker ${R}’s leave` }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Reject' }).click();
+  await expect(dialog.getByText('Say why')).toBeVisible();
+  await dialog.getByLabel('Reason').fill('Month-end rush');
+  await dialog.getByRole('button', { name: 'Reject' }).click();
+  await expect(page.getByText('Nothing is waiting.')).toBeVisible();
+
+  await signedIn(page, baseURL!, worker);
+  await page.goto('/tasks/my-work');
+  await expect(page.getByRole('row', { name: /Rejected: Month-end rush/ })).toBeVisible();
+});
+
+test('Leave types fit a phone and show the defaults', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await signedIn(page, baseURL!, await seedPerson('admin', { name: `E2E Leave Admin ${R}` }));
+  await page.goto('/hr/leave-types');
+  await expect(page.getByRole('row', { name: /Earned/ })).toBeVisible();
+  await noSideways(page);
+});

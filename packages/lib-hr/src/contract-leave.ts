@@ -30,7 +30,7 @@ const request = z.object({ id: idString(), type: z.string(), fromDay: dateString
 /** GET /me/leave: the signed-in person's balances (`onHand`) (in halves of a day) and their asks. */
 export const myLeave = defineContract({
   method: 'GET', path: '/me/leave', auth: 'session', perm: 'session:read', tx: read, input: z.object({}),
-  output: z.object({ linked: z.boolean(), onHand: z.array(z.object({ typeId: idString(), name: z.string(), halves: z.number() })), requests: z.array(request) }),
+  output: z.object({ linked: z.boolean(), manages: z.boolean(), onHand: z.array(z.object({ typeId: idString(), name: z.string(), halves: z.number() })), requests: z.array(request) }),
 });
 /** POST /me/leave: ask for leave from one day to another, or a half day. */
 export const askLeave = defineContract({

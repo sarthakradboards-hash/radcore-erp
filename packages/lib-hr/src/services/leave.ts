@@ -36,8 +36,10 @@ export async function changeType(ctx: Ctx, { id, ...f }: In<typeof updateLeaveTy
   return {};
 }
 
-async function balanceOf(ctx: Ctx, employeeId: string, typeId: string): Promise<number> {
-  const [r] = await hrTx(ctx).select({ n: sum(leaveLedger.halves) }).from(leaveLedger).where(and(eq(leaveLedger.employeeId, employeeId), eq(leaveLedger.typeId, typeId)));
+/** The balance in halves, through `through` if given (a year's end: the next year's leave isn't this year's to lapse). */
+async function balanceOf(ctx: Ctx, employeeId: string, typeId: string, through?: string): Promise<number> {
+  const [r] = await hrTx(ctx).select({ n: sum(leaveLedger.halves) }).from(leaveLedger)
+    .where(and(eq(leaveLedger.employeeId, employeeId), eq(leaveLedger.typeId, typeId), through === undefined ? undefined : lte(leaveLedger.day, through)));
   return Number(r?.n ?? 0);
 }
 
@@ -53,14 +55,15 @@ async function workingDays(ctx: Ctx, from: string, to: string): Promise<string[]
 /** GET /me/leave. */
 export async function leaveNow(ctx: Ctx): Promise<Out<typeof myLeave>> {
   const me = await mine(ctx);
-  if (me === undefined) return { linked: false, onHand: [], requests: [] };
+  if (me === undefined) return { linked: false, manages: false, onHand: [], requests: [] };
   const tx = hrTx(ctx);
+  const [report] = await tx.select({ id: employees.id }).from(employees).where(eq(employees.managerId, me.id)).limit(1);
   const types = await tx.select({ id: leaveTypes.id, name: leaveTypes.name }).from(leaveTypes).where(eq(leaveTypes.active, true)).orderBy(asc(leaveTypes.name));
   const sums = new Map((await tx.select({ typeId: leaveLedger.typeId, n: sum(leaveLedger.halves) }).from(leaveLedger).where(eq(leaveLedger.employeeId, me.id)).groupBy(leaveLedger.typeId))
     .map((r) => [r.typeId, Number(r.n ?? 0)]));
   const rows = await tx.select({ r: leaveRequests, type: leaveTypes.name }).from(leaveRequests).innerJoin(leaveTypes, eq(leaveTypes.id, leaveRequests.typeId))
     .where(eq(leaveRequests.employeeId, me.id)).orderBy(desc(leaveRequests.fromDay), desc(leaveRequests.id)).limit(100);
-  return { linked: true, onHand: types.map((t) => ({ typeId: t.id, name: t.name, halves: sums.get(t.id) ?? 0 })),
+  return { linked: true, manages: report !== undefined, onHand: types.map((t) => ({ typeId: t.id, name: t.name, halves: sums.get(t.id) ?? 0 })),
     requests: rows.map(({ r, type }) => ({ id: r.id, type, fromDay: r.fromDay, toDay: r.toDay, half: r.half, halves: r.halves, status: r.status as 'pending', note: r.note, reason: r.reason })) };
 }
 
@@ -121,8 +124,17 @@ export async function decide(ctx: Ctx, { id, decision, reason }: In<typeof decid
     unpaid = req.halves - Math.max(held, 0);
   }
   const days = await workingDays(ctx, req.fromDay, req.toDay);
-  await tx.insert(leaveLedger).values(days.map((day) => ({ employeeId: req.employeeId, typeId: req.typeId, day, halves: -(req.half ? 1 : 2), why: 'taken' })));
-  const status = req.half ? 'half_day' : 'leave';
+  // Only the paid halves are debited: the unpaid ones are recorded on the request for payroll, never lost twice.
+  let left = req.halves - unpaid;
+  const rows = [];
+  for (const day of days) {
+    const take = Math.min(left, req.half ? 1 : 2);
+    if (take > 0) rows.push({ employeeId: req.employeeId, typeId: req.typeId, day, halves: -take, why: 'taken' });
+    left -= take;
+  }
+  if (rows.length > 0) await tx.insert(leaveLedger).values(rows);
+  // 'leave' either way: a half day of leave isn't a half day worked (the ledger and the request keep the halves).
+  const status = 'leave';
   for (const day of days) {
     await tx.insert(attendanceDays).values({ employeeId: req.employeeId, day, status, source: 'hr' })
       .onConflictDoUpdate({ target: [attendanceDays.employeeId, attendanceDays.day], set: { status, late: false, source: 'hr' } });
@@ -141,9 +153,12 @@ export const leaveAccrualJob: JobContract<object | null> = {
   oneAtATime: true,
 };
 
-export async function accrueLeave(ctx: Ctx): Promise<void> {
+export const accrueLeave = (ctx: Ctx): Promise<void> => accrueMonth(ctx, addDays(`${today().slice(0, 7)}-01`, -1));
+
+/** The accrual for the month that ends on `lastDay`. */
+export async function accrueMonth(ctx: Ctx, lastDay: string): Promise<void> {
   const tx = hrTx(ctx);
-  const ended = period(addDays(`${today().slice(0, 7)}-01`, -1));
+  const ended = period(lastDay);
   const [year, month] = ended.label.split('-').map(Number) as [number, number];
   const people = (await tx.select({ id: employees.id, joinedOn: employees.joinedOn }).from(employees).where(eq(employees.active, true)))
     .filter((p) => p.joinedOn === null || p.joinedOn <= ended.end);
@@ -160,7 +175,9 @@ export async function accrueLeave(ctx: Ctx): Promise<void> {
   const lapse = [];
   const grant = [];
   for (const t of types) for (const p of people) {
-    const over = (await balanceOf(ctx, p.id, t.id)) - t.carryCap * 2;
+    // The employee's row is locked, as at ask and decide, so a lapse and an approval take turns.
+    await tx.select({ id: employees.id }).from(employees).where(eq(employees.id, p.id)).for('no key update');
+    const over = (await balanceOf(ctx, p.id, t.id, ended.end)) - t.carryCap * 2;
     if (over > 0) lapse.push(row(p.id, t.id, -over, 'lapse', String(year)));
     if (t.accrual === 'yearly' && t.daysAYear > 0) grant.push({ ...row(p.id, t.id, t.daysAYear * 2, 'accrual', String(year + 1)), day: addDays(ended.end, 1) });
   }
