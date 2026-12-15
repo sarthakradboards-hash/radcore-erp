@@ -66,6 +66,8 @@ const KEYS = PERMISSIONS.map((p) => p.key).filter((k) => !UNMASKING.has(k));
 const NOT_REACHED: Readonly<Record<string, string>> = {
   // shortcut: an approved version's price starts on its approval day, the run date, which no test reads (RC-156); reach it by reading the version's start date from the database.
   'GET /price-lists/:id/price': 'an approved price starts on the run date, which this file never reads (RC-156)',
+  'GET /payroll/months/:id': 'its only key is pay:read, which this reader leaves out (RC-040); tools/payroll-run.test.ts reads it',
+  'GET /approvals/payroll-month/:id': 'a month must be prepared and asked for first, in a finished month; tools/payroll-run.test.ts reads it',
   'GET /payroll/bank-accounts/:id': 'its only key is pay:read, which this reader leaves out (RC-040); tools/payroll-pay.test.ts reads it',
 };
 

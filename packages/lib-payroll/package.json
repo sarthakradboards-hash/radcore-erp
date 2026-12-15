@@ -7,6 +7,7 @@
   "exports": { ".": "./src/index.ts", "./contract": "./src/contract.ts" },
   "dependencies": {
     "@radcore/db": "*",
+    "@radcore/lib-accounts": "*",
     "@radcore/lib-common": "*",
     "@radcore/lib-hr": "*",
     "@radcore/lib-platform": "*",

@@ -159,6 +159,8 @@ const HR_PAGES = [
   { href: '/hr/leave-types', label: 'hr.nav.leaveTypes', perm: 'hr:setup' },
   { href: '/hr/holidays', label: 'hr.nav.holidays', perm: 'hr:setup' },
   { href: '/hr/pay-approvals', label: 'hr.nav.payApprovals', perm: 'pay:write' },
+  { href: '/hr/payroll', label: 'hr.nav.payroll', perm: 'pay:write' },
+  { href: '/hr/payroll-payments', label: 'hr.nav.payrollPayments', perm: 'payroll:pay' },
 ] as const satisfies readonly NavPage[];
 
 export const NAV: readonly NavItem[] = [

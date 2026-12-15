@@ -8,6 +8,7 @@ import { z } from 'zod';
 import type { addLeaveType, askLeave, decideLeave, listLeaveTypes, myLeave, updateLeaveType, waitingLeave } from '../contract-leave.ts';
 import { LEAVE_OVER_BALANCE, weekdayOf, WEEKLY_OFF } from '../settings.ts';
 import { holidaySet, mine } from './attendance.ts';
+import { refuseIfClosed } from './months.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -124,20 +125,30 @@ export async function decide(ctx: Ctx, { id, decision, reason }: In<typeof decid
     unpaid = req.halves - Math.max(held, 0);
   }
   const days = await workingDays(ctx, req.fromDay, req.toDay);
+  await refuseIfClosed(ctx, days);
+  // A day already marked (a clock-in, HR's mark) is never overwritten without a correction: correct it first (RAD-216).
+  const marked = await tx.select({ status: attendanceDays.status }).from(attendanceDays)
+    .where(and(eq(attendanceDays.employeeId, req.employeeId), inArray(attendanceDays.day, days)));
+  if (marked.some((m) => m.status !== 'absent')) throw new AppError('day_marked', 'Some of those days are already marked in the register: correct them first');
   // Only the paid halves are debited: the unpaid ones are recorded on the request for payroll, never lost twice.
   let left = req.halves - unpaid;
   const rows = [];
+  const unpaidOn = new Map<string, number>();
   for (const day of days) {
-    const take = Math.min(left, req.half ? 1 : 2);
+    const whole = req.half ? 1 : 2;
+    const take = Math.min(left, whole);
     if (take > 0) rows.push({ employeeId: req.employeeId, typeId: req.typeId, day, halves: -take, why: 'taken' });
+    // Frozen on the day: payroll reads the unpaid halves from the register, not from a request it would recount.
+    unpaidOn.set(day, whole - take);
     left -= take;
   }
   if (rows.length > 0) await tx.insert(leaveLedger).values(rows);
   // 'leave' either way: a half day of leave isn't a half day worked (the ledger and the request keep the halves).
   const status = 'leave';
   for (const day of days) {
-    await tx.insert(attendanceDays).values({ employeeId: req.employeeId, day, status, source: 'hr' })
-      .onConflictDoUpdate({ target: [attendanceDays.employeeId, attendanceDays.day], set: { status, late: false, source: 'hr' } });
+    const unpaidHalves = unpaidOn.get(day) ?? 0;
+    await tx.insert(attendanceDays).values({ employeeId: req.employeeId, day, status, source: 'hr', unpaidHalves })
+      .onConflictDoUpdate({ target: [attendanceDays.employeeId, attendanceDays.day], set: { status, late: false, source: 'hr', unpaidHalves } });
   }
   await tx.update(leaveRequests).set({ status: 'approved', unpaidHalves: unpaid }).where(eq(leaveRequests.id, id));
   return {};

@@ -1,0 +1,74 @@
+// RAD-216 (ADR-014 §6): a month run for two employees by one admin, approved by the owner (never the person who ran it),
+// and paid by a third person; the journal balances. Dates are fixed and past (January 2026, everyone present every day, so a
+// month's salary is exact), so nothing depends on the day or time it runs. The pages run at 320 px.
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
+import { apiSignIn, seedBooksOpen, seedPaidEmployee, seedPerson, seedSetting, type Person } from './people.ts';
+
+test.describe.configure({ mode: 'serial' });
+
+const R = randomBytes(3).toString('hex').toUpperCase();
+let maker: Person;
+let owner: Person;
+let payer: Person;
+
+async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
+  await page.context().clearCookies();
+  const a = await apiSignIn(baseURL, who.email);
+  await page.context().addCookies((await a.storageState()).cookies);
+  await a.dispose();
+}
+const noSideways = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+test.beforeAll(async () => {
+  maker = await seedPerson('admin', { name: `E2E Payroll Maker ${R}` });
+  owner = await seedPerson('owner', { name: `E2E Payroll Owner ${R}` });
+  payer = await seedPerson('admin', { name: `E2E Payroll Payer ${R}` });
+  await seedPaidEmployee(await seedPerson('stores', { name: `E2E Payroll One ${R}` }), '31000.00');
+  await seedPaidEmployee(await seedPerson('stores', { name: `E2E Payroll Two ${R}` }), '15500.00');
+  await seedSetting('hr.rules_confirmed', true);
+  await seedBooksOpen();
+});
+
+test('a month is run, approved by someone else, and paid by a third person', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await signedIn(page, baseURL!, maker);
+  await page.goto('/hr/payroll');
+  await page.getByLabel('Month', { exact: true }).fill('2026-01');
+  await page.getByRole('button', { name: 'Prepare the month' }).click();
+  const slips = page.getByRole('table', { name: 'Payslips for 2026-01' });
+  await expect(slips.getByRole('row', { name: new RegExp(`E2E Payroll One ${R}.*31,000\\.00`) })).toBeVisible();
+  await expect(slips.getByRole('row', { name: new RegExp(`E2E Payroll Two ${R}.*15,500\\.00`) })).toBeVisible();
+  await noSideways(page);
+
+  // The person who ran it is refused as approver.
+  const api = await apiSignIn(baseURL!, maker.email);
+  const pending = (await (await api.get(`/api/approvals/payroll-month?input=${encodeURIComponent('{"filter":{},"limit":200}')}`)).json()) as { items: { id: string }[] };
+  const id = pending.items[0]?.id ?? '';
+  const shown = (await (await api.get(`/api/approvals/payroll-month/${id}?input=${encodeURIComponent(JSON.stringify({ id }))}`)).json()) as { versionHash: string };
+  const own = await api.post(`/api/approvals/payroll-month/${id}/decision`, { headers: { 'idempotency-key': randomUUID() }, data: { id, decision: 'approve', versionHash: shown.versionHash } });
+  expect(own.status()).toBe(422);
+  expect(((await own.json()) as { code: string }).code).toBe('own_request');
+  await api.dispose();
+
+  // The owner approves exactly what's shown.
+  await signedIn(page, baseURL!, owner);
+  await page.goto('/hr/pay-approvals');
+  await page.getByRole('table', { name: 'Payroll months waiting' }).getByRole('button', { name: new RegExp(`^Review change [0-9]+, by E2E Payroll Maker ${R}`) }).click();
+  await expect(page.locator('dl[aria-label="The change"]').filter({ hasText: '46,500.00' })).toBeVisible();
+  await noSideways(page);
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Approve this change?' }).getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText('Approved.', { exact: true })).toBeVisible();
+
+  // A third person pays it from Cash, and the month is paid.
+  await signedIn(page, baseURL!, payer);
+  await page.goto('/hr/payroll-payments');
+  await page.getByRole('button', { name: 'Pay 2026-01' }).click();
+  await page.getByLabel('Pay from').selectOption({ label: 'Cash' });
+  await page.getByRole('dialog').getByRole('button', { name: 'Pay what’s left' }).click();
+  await expect(page.getByRole('row', { name: /2026-01.*Paid/ })).toBeVisible();
+  await noSideways(page);
+});

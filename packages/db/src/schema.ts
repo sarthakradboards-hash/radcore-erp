@@ -11,6 +11,7 @@ import * as hrHiring from './hr/tables-hiring.ts';
 import * as hrAttendance from './hr/tables-attendance.ts';
 import * as hrLeave from './hr/tables-leave.ts';
 import * as payrollPay from './payroll/tables-pay.ts';
+import * as payrollRuns from './payroll/tables-runs.ts';
 import * as platform from './platform/tables.ts';
 import * as platformMessages from './platform/tables-messages.ts';
 import * as platformSignIn from './platform/tables-sign-in.ts';
@@ -56,6 +57,7 @@ export * from './hr/tables-hiring.ts';
 export * from './hr/tables-attendance.ts';
 export * from './hr/tables-leave.ts';
 export * from './payroll/tables-pay.ts';
+export * from './payroll/tables-runs.ts';
 export * from './ops/tables-tasks.ts';
 export * from './platform/tables.ts';
 export * from './platform/tables-messages.ts';
@@ -89,7 +91,7 @@ export * from './service/tables-work.ts';
 export * from './service/tables-estimates.ts';
 
 /** Every module's tables and relations, as they land: the same files drizzle.config.ts lists. */
-export const SCHEMA: Readonly<Record<string, unknown>> = Object.freeze({ ...platform, ...platformMessages, ...platformSignIn, ...accounts, ...accountsClose, ...crm, ...gst, ...hr, ...hrHiring, ...hrAttendance, ...hrLeave, ...payrollPay, ...sales,
+export const SCHEMA: Readonly<Record<string, unknown>> = Object.freeze({ ...platform, ...platformMessages, ...platformSignIn, ...accounts, ...accountsClose, ...crm, ...gst, ...hr, ...hrHiring, ...hrAttendance, ...hrLeave, ...payrollPay, ...payrollRuns, ...sales,
   ...salesCredit, ...salesPrices, ...salesBookings, ...salesQuickBills, ...salesAmendments, ...salesChannel, ...stockChannel, ...stock, ...stockMoves, ...stockJobWork, ...purchasingOrders,
   ...purchasingReceipts, ...purchasingBills, ...purchasingReturns, ...purchasingCredits, ...accountsExpenses, ...accountsTds, ...accountsTransfers, ...accountsBank, ...accountsFilings,
   ...serviceSetup, ...serviceCatalog, ...serviceJobs, ...serviceStaff, ...serviceWork, ...serviceEstimates, ...serviceClaims });

@@ -2,8 +2,8 @@
 // Pay approvals (RAD-213 on the `salary-change` and `bank-change` approval routes, RAD-38; ADR-014 §3): changes waiting
 // for someone other than their sender holding pay:write, oldest first. Each shows exactly what approving makes count (an
 // account by its last 4 digits), and is approved as shown or rejected with a reason. The server refuses the sender.
-import { formatDate, formatMoment, formatMoney } from '@radcore/lib-common';
-import { bankApproval, getPay, salaryApproval } from '@radcore/lib-payroll/contract';
+import { dec, formatDate, formatMoment, formatMoney, sum } from '@radcore/lib-common';
+import { bankApproval, getPay, listPayrollMonths, monthApproval, salaryApproval } from '@radcore/lib-payroll/contract';
 import { Fragment } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -19,6 +19,11 @@ const text = (v: unknown) => (typeof v === 'string' ? v : '');
 function facts(v: unknown): [string, string][] | null {
   if (v === null || typeof v !== 'object') return null;
   const r = v as Record<string, unknown>;
+  if (Array.isArray(r['payslips'])) {
+    const slips = r['payslips'] as { name?: string; code?: string; paidDays?: string; net?: string }[];
+    return [[t('hr.pr.col.month'), text(r['month'])], [t('hr.pr.col.total'), formatMoney(sum(slips.map((s) => dec(s.net ?? '0'))))],
+      ...slips.map((s): [string, string] => [`${s.name ?? ''} (${s.code ?? ''})`, t('hr.payApprovals.slip', { days: s.paidDays ?? '', net: formatMoney(s.net ?? '0') })])];
+  }
   const base: [string, string][] = [[t('hr.payApprovals.employee'), `${text(r['name'])} (${text(r['code'])})`], [t('hr.pay.from'), formatDate(text(r['fromDate']))]];
   if (typeof r['basic'] === 'string') {
     return [...base, [t('hr.pay.basic'), formatMoney(text(r['basic']))], [t('hr.pay.hra'), formatMoney(text(r['hra']))],
@@ -30,12 +35,12 @@ function facts(v: unknown): [string, string][] | null {
   return null;
 }
 
-function Queue({ approval, caption }: { approval: Approval; caption: string }) {
+function Queue({ approval, caption }: { approval: Approval | typeof monthApproval; caption: string }) {
   return (
     <ApprovalQueue approval={approval} p="hr.payApprovals" caption={caption} empty={t('hr.payApprovals.empty')} who={who}
       label={(r, n) => t('hr.payApprovals.review.for', { n, who: who(r.requestedBy), when: formatMoment(r.requestedAt) })}>
       {(r) => (
-        <ApprovalReview approval={approval} id={r.id} refresh={[getPay]} p="hr.payApprovals" who={who} messages={HR_MESSAGES} focus
+        <ApprovalReview approval={approval} id={r.id} refresh={[getPay, listPayrollMonths]} p="hr.payApprovals" who={who} messages={HR_MESSAGES} focus
           mayApprove={(a) => facts(a.version) !== null}>
           {(a) => {
             const f = facts(a.version);
@@ -52,7 +57,9 @@ function Queue({ approval, caption }: { approval: Approval; caption: string }) {
 }
 
 export default function PayApprovalsPage() {
-  const may = useMe().permissions.includes('pay:write');
+  const perms = useMe().permissions;
+  const may = perms.includes('pay:write');
+  const mayApproveMonth = perms.includes('payroll:approve');
   return (
     <>
       <h1>{t('hr.payApprovals.title')}</h1>
@@ -61,6 +68,7 @@ export default function PayApprovalsPage() {
         <>
           <Queue approval={salaryApproval} caption={t('hr.payApprovals.salaries')} />
           <Queue approval={bankApproval} caption={t('hr.payApprovals.banks')} />
+          {mayApproveMonth ? <Queue approval={monthApproval} caption={t('hr.payApprovals.months')} /> : null}
         </>
       )}
     </>
