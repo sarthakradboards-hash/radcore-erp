@@ -3,6 +3,7 @@
 // no employee record.
 import { formatMoment } from '@radcore/lib-common';
 import { clock, myClock } from '@radcore/lib-hr/contract';
+import Link from 'next/link';
 import { useState } from 'react';
 import { announce } from '../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../lib/api/query.ts';
@@ -30,6 +31,8 @@ export function ClockCard() {
       <button type="button" className="kit-button" aria-disabled={go.isPending} onClick={() => { if (!go.isPending) press(open ? 'out' : 'in'); }}>
         {open ? t('hr.clock.out') : t('hr.clock.in')}
       </button>
+      {/* Everyone with an employee record reaches their own month, and a manager their team's, from here. */}
+      <p><Link href="/hr/attendance">{t('hr.att.title')}</Link></p>
     </section>
   );
 }
