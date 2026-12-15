@@ -185,3 +185,13 @@ export async function apiSignIn(baseURL: string, email: string): Promise<APIRequ
 export const stateFor = (role: string): string => file(`state-${role}.json`);
 /** The address of the seeded person with `role`. */
 export const roleEmail = (role: string): string => `${role}@e2e.test`;
+
+/** An employee record linked to `who`'s sign-in, under `managerId` if given (a journey on attendance). */
+export const seedEmployee = (who: Person, managerId: string | null = null): Promise<string> => withDb(async (db) => (await db.query<{ id: string }>(
+  `insert into radcore.employees (code, name, user_id, manager_id) values ($1, $2, $3, $4) returning id`,
+  [`E2E-${randomBytes(4).toString('hex').toUpperCase()}`, who.name, who.id, managerId])).rows[0]?.id ?? '');
+
+/** Sets an admin setting directly, as the settings screen would. */
+export const seedSetting = (key: string, value: unknown): Promise<void> => withDb(async (db) => {
+  await db.query(`insert into radcore.settings (key, value) values ($1, $2::json) on conflict (key) do update set value = excluded.value`, [key, JSON.stringify(value)]);
+});

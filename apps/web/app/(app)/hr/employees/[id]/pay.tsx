@@ -34,13 +34,14 @@ function Account({ id, ends }: { id: string; ends: string | Masked }) {
   // A failed read says so and offers Show again, which retries (auditor-3 on #695).
   const failed = shown && whole.error !== null;
   const hiding = typeof number === 'string' && !failed;
+  const busy = shown && whole.isFetching && !failed;
   return (
     <>
       {hiding ? number : t('hr.pay.ends', { end: ends })}{' '}
       {mayShow ? (
         <button type="button" className="kit-button" aria-label={t(hiding ? 'hr.pay.hideFor' : 'hr.pay.showFor', { end: ends })}
-          onClick={() => { if (failed) void whole.refetch(); else setShown(!shown); }}>
-          {t(hiding ? 'hr.pay.hide' : 'hr.pay.show')}
+          aria-busy={busy} onClick={() => { if (busy) return; if (failed) void whole.refetch(); else setShown(!shown); }}>
+          {busy ? t('hr.pay.showing') : t(hiding ? 'hr.pay.hide' : 'hr.pay.show')}
         </button>
       ) : null}
       {failed ? <span role="alert" className="kit-form-alert">{failure(whole.error)}</span> : null}

@@ -598,6 +598,13 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /hr/applicants': 'employees:write',
   'PUT /hr/applicants/:id/stage': 'employees:write',
   'POST /hr/applicants/:id/hire': 'employees:write',
+  'GET /me/clock': 'session:read',
+  'POST /me/clock': 'session:read',
+  'GET /hr/attendance': 'session:read',
+  'GET /hr/attendance/days': 'session:read',
+  'POST /hr/attendance/corrections': 'session:read',
+  'GET /hr/holidays': 'session:read',
+  'POST /hr/holidays': 'hr:setup',
   // Leads (RAD-106): capture by hand or at the counter, and one lead.
   'POST /leads': 'leads:write',
   'GET /leads/:id': 'leads:read',
@@ -728,7 +735,7 @@ const SHOPIFY_ORDERS = ['lib-accounts', 'lib-gst', 'lib-integrations', 'lib-plat
 const SETTLEMENTS = ['lib-accounts', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
 const CRM_DOORS = ['lib-crm', 'lib-integrations', 'lib-platform'];
 // lib-sales' index reaches lib-crm for its bookings' leads (RAD-117), and through it lib-integrations.
-const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-ops', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
+const SETTINGS = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-hr', 'lib-integrations', 'lib-ops', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'];
 // lib-service's desk reads parties and the company (lib-accounts, with its lib-gst) and items (lib-stock) (RAD-180).
 const SERVICE_DESK = ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-service', 'lib-stock'];
 // lib-service's routes reach the libraries its entry does (the books check among them).
@@ -1286,6 +1293,13 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /hr/applicants': HR,
   'PUT /hr/applicants/:id/stage': HR,
   'POST /hr/applicants/:id/hire': HR,
+  'GET /me/clock': HR,
+  'POST /me/clock': HR,
+  'GET /hr/attendance': HR,
+  'GET /hr/attendance/days': HR,
+  'POST /hr/attendance/corrections': HR,
+  'GET /hr/holidays': HR,
+  'POST /hr/holidays': HR,
   // Leads' routes reach lib-crm and, through it, lib-platform (notifications).
   'POST /leads': CRM,
   'GET /leads/:id': CRM,

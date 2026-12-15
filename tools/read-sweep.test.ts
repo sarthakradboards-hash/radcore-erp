@@ -592,6 +592,8 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       // Today's ageing: a past day is refused (ageing_in_past).
       'GET /reports/ageing': { filter: { side: 'receivable' }, limit: 50 },
       'GET /search': { q: 'a' },
+      'GET /hr/attendance': { month: DATE.slice(0, 7) },
+      'GET /hr/attendance/days': { employeeId: ids['GET /hr/employees/:id']?.[0] ?? '', month: DATE.slice(0, 7) },
       'GET /hr/applicants': { openingId: ids['opening']?.[0] ?? '' },
       'GET /sales/price': { partyId: party, itemId: item, on: DATE },
       'GET /tasks': { filter: { project: ids['project']?.[0] ?? '', status: 'todo' }, limit: 50 },

@@ -121,3 +121,4 @@ export const giveSignIn = defineContract({
   input: z.object({ id: idString(), email: emailString(), role: z.string().regex(/^[a-z][a-z_]{1,31}$/, 'Choose a role') }),
   output: z.object({ userId: idString() }), errors: ['own_account', 'has_sign_in', 'email_taken', 'role_not_grantable'],
 });
+export * from './contract-attendance.ts';
