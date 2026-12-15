@@ -12,10 +12,13 @@ export const LATES_PER_HALF_DAY = whole('hr.lates_per_half_day', 31, 3, 'Late ma
 export const HALF_DAY_BELOW = whole('hr.half_day_below_hours', 24, 4, 'Half day below (hours)', 'A day with fewer hours than this between clock-in and clock-out is a half day.');
 export const CLOCK_CLOSE_HOURS = whole('hr.clock_close_hours', 24, 16, 'Clock-out closes after (hours)', 'A clock-out closes a clock-in up to this many hours old, so a night shift ends the next day.');
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
+export const MISSING_OUT = defineSetting('hr.missing_out', z.enum(['present', 'half_day', 'absent']), 'half_day', {
+  label: 'A day with no clock-out counts as', description: 'What a day is until someone corrects it, when a person clocked in and never out.',
+  input: { kind: 'choice', choices: [{ value: 'half_day', label: 'Half day' }, { value: 'present', label: 'Present' }, { value: 'absent', label: 'Absent' }] } });
 export const WEEKLY_OFF = defineSetting('hr.weekly_off', z.enum(DAYS), 'sunday', {
   label: 'Weekly off', description: 'The day of the week nobody works. Every other day is a working day.',
   input: { kind: 'choice', choices: DAYS.map((d) => ({ value: d, label: d[0]?.toUpperCase() + d.slice(1) })) } });
 export const weekdayOf = (day: string): (typeof DAYS)[number] => DAYS[new Date(`${day}T00:00:00Z`).getUTCDay()] ?? 'sunday';
 
 /** This library's settings, for apps/api's catalogue (ADR-001 §8c). */
-export const settings: readonly SettingDef<unknown>[] = [SHIFT_START, LATE_AFTER, LATES_PER_HALF_DAY, HALF_DAY_BELOW, CLOCK_CLOSE_HOURS, WEEKLY_OFF];
+export const settings: readonly SettingDef<unknown>[] = [SHIFT_START, LATE_AFTER, LATES_PER_HALF_DAY, HALF_DAY_BELOW, CLOCK_CLOSE_HOURS, MISSING_OUT, WEEKLY_OFF];

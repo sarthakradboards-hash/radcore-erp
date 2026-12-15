@@ -40,15 +40,15 @@ export const attendanceDays = defineContract({
   output: z.object({ name: z.string(), mayCorrect: z.boolean(), days: z.array(z.object({
     day: dateString(), status: dayStatus, source: z.enum(['clock', 'hr', 'rule']), late: z.boolean(),
     clockIn: momentString().nullable(), clockOut: momentString().nullable(),
-    corrections: z.array(z.object({ before: z.string().nullable(), after: z.string(), reason: z.string(), by: principalOut, at: momentString() })),
+    corrections: z.array(z.object({ before: z.string().nullable(), after: z.string(), beforeLate: z.boolean().nullable(), afterLate: z.boolean(), reason: z.string(), by: principalOut, at: momentString() })),
   })) }),
 });
 
 /** POST /hr/attendance/corrections: HR (attendance:write) or the employee's manager sets a day, with a reason. */
 export const correctDay = defineContract({
   method: 'POST', path: '/hr/attendance/corrections', auth: 'session', perm: 'session:read', tx: write,
-  input: z.object({ employeeId: idString(), day: dateString(), status: dayStatus, reason: z.string().trim().min(1, 'Say why').max(500) }),
-  output: z.object({}), errors: ['not_your_team'],
+  input: z.object({ employeeId: idString(), day: dateString(), status: dayStatus, late: z.boolean(), reason: z.string().trim().min(1, 'Say why').max(500) }),
+  output: z.object({}), errors: ['not_your_team', 'own_attendance', 'day_out_of_range'],
 });
 
 /** GET /hr/holidays: a year's holidays. */

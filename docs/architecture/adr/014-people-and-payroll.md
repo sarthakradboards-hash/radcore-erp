@@ -59,6 +59,7 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
   - a clock-out closes an open clock-in up to `hr.clock_close_hours` (16) later, so a night shift ends on the
     next day, counted on the clock-in's date;
   - a day with no clock-out is `hr.missing_out` (half day) until corrected.
+- **Nobody corrects their own attendance** (`own_attendance`); HR or their manager does.
 - **HR's mark wins:** an `hr` row is never overwritten by a clock (RC-099). HR's corrections need
   `attendance:write` and a reason. The register keeps unsaved marks across paging (RC-105).
 - **Holidays:** `holidays` (date, name), under `hr:setup`. A weekly off (`hr.weekly_off`, Sunday) is paid only in

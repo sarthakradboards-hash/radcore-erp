@@ -190,8 +190,8 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'employees:read', module: 'HR', label: 'See the employee list' },
   { key: 'employees:write', module: 'HR', label: 'Add and change employees, switch them off', secondFactor: true },
   // Attendance (RAD-214, ADR-014 §4, §11): the register, HR's marks and corrections, and the holidays.
-  { key: 'attendance:read', module: 'HR', label: 'See everyone’s attendance' },
-  { key: 'attendance:write', module: 'HR', label: 'Mark and correct anyone’s attendance', secondFactor: true },
+  { key: 'attendance:read', module: 'HR', label: 'See everyone’s attendance', allOnly: true },
+  { key: 'attendance:write', module: 'HR', label: 'Mark and correct anyone’s attendance', secondFactor: true, allOnly: true },
   { key: 'hr:setup', module: 'HR', label: 'Set the holidays' },
   // Cost prices (RC-164): a field marked cost() is masked whole without it, on screens and in exports. Any role may be
   // granted it; admin, owner, accounts and stores start with it (the architect on RAD-92; Sarthak, 15 Nov).

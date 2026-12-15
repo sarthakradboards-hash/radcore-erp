@@ -86,20 +86,24 @@ describe.skipIf(!url || !superUrl)('attendance', () => {
       expect(now['late']).toBe(minutes > 0);
       // Out within seconds of in is under the half-day hours: a half day, counted in the month.
       expect((await call('GET', `/hr/attendance${q({ month })}`)).body['items']).toEqual([expect.objectContaining({ id: worker.employee, halfDay: 1, present: 0 })]);
-      const own = (await call('POST', '/hr/attendance/corrections', { employeeId: worker.employee, day: today, status: 'present', reason: 'Own' }));
-      expect(own.body['code']).toBe('not_your_team');
+      const own = (await call('POST', '/hr/attendance/corrections', { employeeId: worker.employee, day: today, status: 'present', late: false, reason: 'Own' }));
+      expect(own.body['code']).toBe('own_attendance');
     });
     await serve(stranger.principal, async (call) => {
+      expect((await call('POST', '/hr/attendance/corrections', { employeeId: worker.employee, day: today, status: 'present', late: false, reason: 'Not mine' })).body['code']).toBe('not_your_team');
       expect((await call('GET', `/hr/attendance/days${q({ employeeId: worker.employee, month })}`)).status).toBe(404);
     });
     await serve(boss.principal, async (call) => {
       expect(((await call('GET', `/hr/attendance${q({ month })}`)).body['items'] as unknown[]).length).toBe(2);
-      expect((await call('POST', '/hr/attendance/corrections', { employeeId: worker.employee, day: today, status: 'present', reason: '' })).status).toBe(400);
-      expect((await call('POST', '/hr/attendance/corrections', { employeeId: worker.employee, day: today, status: 'present', reason: 'Forgot to clock out' })).status).toBe(200);
-      const shown = (await call('GET', `/hr/attendance/days${q({ employeeId: worker.employee, month })}`)).body as { mayCorrect: boolean; days: { day: string; status: string; source: string; corrections: object[] }[] };
+      expect((await call('POST', '/hr/attendance/corrections', { employeeId: worker.employee, day: today, status: 'present', late: false, reason: '' })).status).toBe(400);
+      expect((await call('POST', '/hr/attendance/corrections', { employeeId: worker.employee, day: '2999-01-01', status: 'present', late: false, reason: 'Future' })).body['code']).toBe('day_out_of_range');
+      expect((await call('POST', '/hr/attendance/corrections', { employeeId: worker.employee, day: today, status: 'present', late: false, reason: 'Forgot to clock out' })).status).toBe(200);
+      const shown = (await call('GET', `/hr/attendance/days${q({ employeeId: worker.employee, month })}`)).body as { mayCorrect: boolean; days: { day: string; status: string; source: string; late: boolean; corrections: object[] }[] };
       expect(shown.mayCorrect).toBe(true);
       expect(shown.days.find((d) => d.day === today)).toMatchObject({ status: 'present', source: 'hr',
-        corrections: [expect.objectContaining({ before: 'half_day', after: 'present', reason: 'Forgot to clock out' })] });
+        late: false, corrections: [expect.objectContaining({ before: 'half_day', after: 'present', beforeLate: minutes > 0, afterLate: false, reason: 'Forgot to clock out' })] });
+      // The late mark is cleared by the correction, so the month no longer counts it.
+      expect(((await call('GET', `/hr/attendance${q({ month })}`)).body['items'] as { id: string; late: number }[]).find((i) => i.id === worker.employee)?.late).toBe(0);
     });
     // HR's mark wins: the worker's clock won't touch a day HR or the manager marked.
     await serve(worker.principal, async (call) => {

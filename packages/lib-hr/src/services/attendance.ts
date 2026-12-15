@@ -6,7 +6,7 @@ import { AppError, principalsOf, today, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { addHoliday, attendanceDays as daysContract, attendanceMonth, clock, correctDay, listHolidays, myClock } from '../contract-attendance.ts';
-import { CLOCK_CLOSE_HOURS, HALF_DAY_BELOW, LATE_AFTER, LATES_PER_HALF_DAY, SHIFT_START, WEEKLY_OFF, weekdayOf } from '../settings.ts';
+import { CLOCK_CLOSE_HOURS, HALF_DAY_BELOW, LATE_AFTER, LATES_PER_HALF_DAY, MISSING_OUT, SHIFT_START, WEEKLY_OFF, weekdayOf } from '../settings.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -41,8 +41,8 @@ export async function clockIt(ctx: Ctx, { direction }: In<typeof clock>): Promis
     const [h = 0, m = 0] = ctx.settings.get(SHIFT_START).split(':').map(Number);
     const at = momentToIndiaTime(now).slice(11).split(':').map(Number);
     const late = (at[0] ?? 0) * 60 + (at[1] ?? 0) > h * 60 + m + ctx.settings.get(LATE_AFTER);
-    // Half day until the clock-out says otherwise (a day with no clock-out stays one until corrected).
-    const made = await tx.insert(attendanceDays).values({ employeeId: me.id, day: today(), status: 'half_day', source: 'clock', clockIn: now, late })
+    // `hr.missing_out` (a half day) until the clock-out says otherwise: a day with no clock-out stays so until corrected.
+    const made = await tx.insert(attendanceDays).values({ employeeId: me.id, day: today(), status: ctx.settings.get(MISSING_OUT), source: 'clock', clockIn: now, late })
       .onConflictDoNothing().returning({ id: attendanceDays.id });
     if (made.length === 0) throw new AppError('clocked_in', 'You have clocked in today already');
     return {};
@@ -123,20 +123,25 @@ export async function dayList(ctx: Ctx, { employeeId, month }: In<typeof daysCon
   return { name: person.name, mayCorrect: await mayCorrect(ctx, person.managerId),
     days: daysOf(ctx, month, rows, await holidaySet(ctx, start, end), person.joinedOn).map((d) => ({
       day: d.day, status: d.status, source: d.source, late: d.late, clockIn: d.row?.clockIn?.toISOString() ?? null, clockOut: d.row?.clockOut?.toISOString() ?? null,
-      corrections: fixes.filter((f) => f.dayId === d.row?.id).map((f) => ({ before: f.before, after: f.after, reason: f.reason, by: who(f.createdBy), at: f.createdAt.toISOString() })),
+      corrections: fixes.filter((f) => f.dayId === d.row?.id).map((f) => ({ before: f.before, after: f.after, beforeLate: f.beforeLate, afterLate: f.afterLate, reason: f.reason, by: who(f.createdBy), at: f.createdAt.toISOString() })),
     })) };
 }
 
 /** POST /hr/attendance/corrections: sets the day as HR's mark and keeps what it was and why. */
-export async function correct(ctx: Ctx, { employeeId, day, status, reason }: In<typeof correctDay>): Promise<Out<typeof correctDay>> {
+export async function correct(ctx: Ctx, { employeeId, day, status, late, reason }: In<typeof correctDay>): Promise<Out<typeof correctDay>> {
   const tx = hrTx(ctx);
-  const [e] = await tx.select({ managerId: employees.managerId }).from(employees).where(eq(employees.id, employeeId));
+  // The employee's row is locked first, so two corrections of one person's day take turns (no 23505 between them).
+  const [e] = await tx.select({ managerId: employees.managerId, joinedOn: employees.joinedOn }).from(employees).where(eq(employees.id, employeeId)).for('no key update');
   if (e === undefined) throw new AppError('not_found', 'There is no such employee');
+  if (day > today() || (e.joinedOn !== null && day < e.joinedOn)) throw new AppError('day_out_of_range', 'Choose a day from when they joined up to today');
+  // Nobody corrects their own day (ADR-014 §4): HR or their manager does.
+  if ((await mine(ctx))?.id === employeeId) throw new AppError('own_attendance', 'You can’t correct your own attendance: HR or your manager must');
   if (!(await mayCorrect(ctx, e.managerId))) throw new AppError('not_your_team', 'Only HR or their manager can correct this person’s attendance');
   const [old] = await tx.select().from(attendanceDays).where(and(eq(attendanceDays.employeeId, employeeId), eq(attendanceDays.day, day))).for('update');
-  const dayId = old === undefined ? (await tx.insert(attendanceDays).values({ employeeId, day, status, source: 'hr' }).returning({ id: attendanceDays.id }))[0]?.id ?? ''
-    : (await tx.update(attendanceDays).set({ status, source: 'hr' }).where(eq(attendanceDays.id, old.id)).returning({ id: attendanceDays.id }))[0]?.id ?? '';
-  await tx.insert(attendanceCorrections).values({ dayId, before: old?.status ?? null, after: status, reason });
+  const dayId = old === undefined ? (await tx.insert(attendanceDays).values({ employeeId, day, status, late, source: 'hr' })
+    .onConflictDoUpdate({ target: [attendanceDays.employeeId, attendanceDays.day], set: { status, late, source: 'hr' } }).returning({ id: attendanceDays.id }))[0]?.id ?? ''
+    : (await tx.update(attendanceDays).set({ status, late, source: 'hr' }).where(eq(attendanceDays.id, old.id)).returning({ id: attendanceDays.id }))[0]?.id ?? '';
+  await tx.insert(attendanceCorrections).values({ dayId, before: old?.status ?? null, after: status, beforeLate: old?.late ?? null, afterLate: late, reason });
   return {};
 }
 

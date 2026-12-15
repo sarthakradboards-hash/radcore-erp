@@ -7,6 +7,8 @@ CREATE TABLE "radcore"."attendance_corrections" (
 	"day_id" uuid NOT NULL,
 	"before" text,
 	"after" text NOT NULL,
+	"before_late" boolean,
+	"after_late" boolean NOT NULL,
 	"reason" text NOT NULL,
 	CONSTRAINT "ck_attendance_corrections_reason" CHECK (char_length("radcore"."attendance_corrections"."reason") <= 500)
 );
@@ -40,16 +42,21 @@ CREATE TABLE "radcore"."holidays" (
 	CONSTRAINT "ck_holidays_name" CHECK (char_length("radcore"."holidays"."name") <= 80)
 );
 --> statement-breakpoint
+ALTER TABLE "radcore"."role_grants" DROP CONSTRAINT "ck_role_grants_scope";--> statement-breakpoint
+ALTER TABLE "radcore"."role_templates" DROP CONSTRAINT "ck_role_templates_scope";--> statement-breakpoint
 ALTER TABLE "radcore"."attendance_corrections" ADD CONSTRAINT "attendance_corrections_day_id_attendance_days_id_fk" FOREIGN KEY ("day_id") REFERENCES "radcore"."attendance_days"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "radcore"."attendance_days" ADD CONSTRAINT "attendance_days_employee_id_employees_id_fk" FOREIGN KEY ("employee_id") REFERENCES "radcore"."employees"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "ix_attendance_corrections_day" ON "radcore"."attendance_corrections" USING btree ("day_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_attendance_days_day" ON "radcore"."attendance_days" USING btree ("employee_id","day");--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_holidays_day" ON "radcore"."holidays" USING btree ("day");--> statement-breakpoint
+ALTER TABLE "radcore"."role_grants" ADD CONSTRAINT "ck_role_grants_scope" CHECK ("radcore"."role_grants"."scope" in ('all', 'own') and ("radcore"."role_grants"."permission" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate', 'integrations:manage', 'online_orders:review', 'integrations:read', 'integrations:retry', 'jobs:reports', 'warranty_claims:write', 'attendance:read', 'attendance:write') or "radcore"."role_grants"."scope" = 'all'));--> statement-breakpoint
+ALTER TABLE "radcore"."role_templates" ADD CONSTRAINT "ck_role_templates_scope" CHECK ("radcore"."role_templates"."scope" in ('all', 'own') and ("radcore"."role_templates"."permission" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate', 'integrations:manage', 'online_orders:review', 'integrations:read', 'integrations:retry', 'jobs:reports', 'warranty_claims:write', 'attendance:read', 'attendance:write') or "radcore"."role_templates"."scope" = 'all'));
+--> statement-breakpoint
 -- RAD-214 (ADR-014 §4, §11): attendance is audited and kept, never deleted (D-12). attendance:read for admin, owner and
 -- HR; attendance:write for admin and HR; hr:setup (the holidays) for admin.
 SELECT radcore.audit_attach('attendance_days', keep => array['employee_id', 'day', 'status', 'source', 'clock_in', 'clock_out', 'late']);
 --> statement-breakpoint
-SELECT radcore.audit_attach('attendance_corrections', keep => array['day_id', 'before', 'after', 'reason']);
+SELECT radcore.audit_attach('attendance_corrections', keep => array['day_id', 'before', 'after', 'before_late', 'after_late', 'reason']);
 --> statement-breakpoint
 SELECT radcore.audit_attach('holidays', keep => array['day', 'name']);
 --> statement-breakpoint

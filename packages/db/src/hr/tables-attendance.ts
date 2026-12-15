@@ -29,6 +29,8 @@ export const attendanceCorrections = radcoreTable('attendance_corrections', {
   dayId: uuid().notNull().references(() => attendanceDays.id, { onDelete: 'restrict' }),
   before: text(),
   after: text().notNull(),
+  beforeLate: boolean(),
+  afterLate: boolean().notNull(),
   reason: boundedText({ max: 500 }).notNull(),
 }, (t) => [
   index('ix_attendance_corrections_day').on(t.dayId),

@@ -16,6 +16,10 @@ async function signedIn(page: Page, baseURL: string, who: Person): Promise<void>
   await a.dispose();
 }
 
+// Nothing scrolls the page sideways: a wide table scrolls in its own box (auditor-3 on #697).
+const noSideways = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
 test.beforeAll(async () => {
   boss = await seedPerson('stores', { name: `E2E Boss ${R}` });
   worker = await seedPerson('stores', { name: `E2E Worker ${R}` });
@@ -32,6 +36,7 @@ test('a clock-in is late, the manager corrects it with a reason, and the history
   const ist = new Date(Date.now() + 5.5 * 3_600_000).toISOString();
   const shown = `${ist.slice(8, 10)}-${ist.slice(5, 7)}-${ist.slice(0, 4)}`;
 
+  await page.setViewportSize({ width: 320, height: 800 });
   await signedIn(page, baseURL!, worker);
   await page.goto('/tasks/my-work');
   await page.getByRole('button', { name: 'Clock in' }).click();
@@ -39,13 +44,19 @@ test('a clock-in is late, the manager corrects it with a reason, and the history
   await expect(page.getByText(/marked late/)).toBeVisible();
   await page.getByRole('button', { name: 'Clock out' }).click();
   await expect(page.getByText(/out at /)).toBeVisible();
+  await noSideways(page);
 
   await signedIn(page, baseURL!, boss);
   await page.goto('/hr/attendance');
+  await noSideways(page);
   await page.getByRole('link', { name: new RegExp(`E2E Worker ${R}`) }).click();
   await expect(page.getByRole('heading', { name: new RegExp(`E2E Worker ${R}`) })).toBeVisible();
   await page.getByRole('button', { name: `Correct ${shown}` }).click();
+  await expect(page.getByLabel('Status')).toHaveValue('half_day');
+  await page.getByLabel('Status').selectOption('present');
+  await page.getByLabel('Marked late').uncheck();
   await page.getByLabel('Reason').fill('Forgot to clock out');
   await page.getByRole('button', { name: 'Save correction' }).click();
-  await expect(page.getByText(/Half day → Present: Forgot to clock out/)).toBeVisible();
+  await expect(page.getByText(/Half day → Present: Forgot to clock out.*late mark cleared/)).toBeVisible();
+  await noSideways(page);
 });
