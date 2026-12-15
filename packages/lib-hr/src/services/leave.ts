@@ -1,0 +1,169 @@
+// Leave (ADR-014 §5, RAD-215): types, balances as a ledger, asks and their decision, and the monthly accrual. Days are
+// held as halves. shortcut: no encashment at exit (H5) and no carry rows: the year-end lapse takes what's over the cap.
+import { attendanceDays, employees, hrTx, leaveLedger, leaveRequests, leaveTypes } from '@radcore/db/hr';
+import { addDays, period } from '@radcore/lib-common';
+import { AppError, today, type Ctx, type JobContract } from '@radcore/lib-platform';
+import { and, asc, desc, eq, gte, inArray, lte, sum } from 'drizzle-orm';
+import { z } from 'zod';
+import type { addLeaveType, askLeave, decideLeave, listLeaveTypes, myLeave, updateLeaveType, waitingLeave } from '../contract-leave.ts';
+import { LEAVE_OVER_BALANCE, weekdayOf, WEEKLY_OFF } from '../settings.ts';
+import { holidaySet, mine } from './attendance.ts';
+
+type In<C extends { input: z.ZodType }> = z.output<C['input']>;
+type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
+const taken = () => new AppError('name_taken', 'A leave type has that name already');
+
+/** GET /hr/leave-types. */
+export async function typeList(ctx: Ctx): Promise<Out<typeof listLeaveTypes>> {
+  return { items: await hrTx(ctx).select().from(leaveTypes).orderBy(asc(leaveTypes.name), asc(leaveTypes.id)).limit(200)
+    .then((rows) => rows.map(({ id, name, paid, daysAYear, accrual, carryCap, encashed, active }) => ({ id, name, paid, daysAYear, accrual: accrual as 'monthly', carryCap, encashed, active }))) };
+}
+/** POST /hr/leave-types. */
+export async function newType(ctx: Ctx, f: In<typeof addLeaveType>): Promise<Out<typeof addLeaveType>> {
+  const [row] = await hrTx(ctx).insert(leaveTypes).values(f).onConflictDoNothing().returning({ id: leaveTypes.id });
+  if (row === undefined) throw taken();
+  return { id: row.id };
+}
+/** PATCH /hr/leave-types/:id. */
+export async function changeType(ctx: Ctx, { id, ...f }: In<typeof updateLeaveType>): Promise<Out<typeof updateLeaveType>> {
+  try {
+    const done = await hrTx(ctx).update(leaveTypes).set(f).where(eq(leaveTypes.id, id)).returning({ id: leaveTypes.id });
+    if (done.length === 0) throw new AppError('not_found', 'There is no such leave type');
+  } catch (e) {
+    if ((e as { cause?: { code?: string } }).cause?.code === '23505') throw taken();
+    throw e;
+  }
+  return {};
+}
+
+async function balanceOf(ctx: Ctx, employeeId: string, typeId: string): Promise<number> {
+  const [r] = await hrTx(ctx).select({ n: sum(leaveLedger.halves) }).from(leaveLedger).where(and(eq(leaveLedger.employeeId, employeeId), eq(leaveLedger.typeId, typeId)));
+  return Number(r?.n ?? 0);
+}
+
+/** The working days from `from` to `to`: not the weekly off, not a holiday. */
+async function workingDays(ctx: Ctx, from: string, to: string): Promise<string[]> {
+  const hol = await holidaySet(ctx, from, to);
+  const off = ctx.settings.get(WEEKLY_OFF);
+  const out: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) if (!hol.has(d) && weekdayOf(d) !== off) out.push(d);
+  return out;
+}
+
+/** GET /me/leave. */
+export async function leaveNow(ctx: Ctx): Promise<Out<typeof myLeave>> {
+  const me = await mine(ctx);
+  if (me === undefined) return { linked: false, onHand: [], requests: [] };
+  const tx = hrTx(ctx);
+  const types = await tx.select({ id: leaveTypes.id, name: leaveTypes.name }).from(leaveTypes).where(eq(leaveTypes.active, true)).orderBy(asc(leaveTypes.name));
+  const sums = new Map((await tx.select({ typeId: leaveLedger.typeId, n: sum(leaveLedger.halves) }).from(leaveLedger).where(eq(leaveLedger.employeeId, me.id)).groupBy(leaveLedger.typeId))
+    .map((r) => [r.typeId, Number(r.n ?? 0)]));
+  const rows = await tx.select({ r: leaveRequests, type: leaveTypes.name }).from(leaveRequests).innerJoin(leaveTypes, eq(leaveTypes.id, leaveRequests.typeId))
+    .where(eq(leaveRequests.employeeId, me.id)).orderBy(desc(leaveRequests.fromDay), desc(leaveRequests.id)).limit(100);
+  return { linked: true, onHand: types.map((t) => ({ typeId: t.id, name: t.name, halves: sums.get(t.id) ?? 0 })),
+    requests: rows.map(({ r, type }) => ({ id: r.id, type, fromDay: r.fromDay, toDay: r.toDay, half: r.half, halves: r.halves, status: r.status as 'pending', note: r.note, reason: r.reason })) };
+}
+
+/** POST /me/leave: the balance is checked now (and again at the decision). */
+export async function ask(ctx: Ctx, f: In<typeof askLeave>): Promise<Out<typeof askLeave>> {
+  const me = await mine(ctx);
+  if (me === undefined) throw new AppError('not_an_employee', 'You have no employee record, so you can’t ask for leave');
+  const tx = hrTx(ctx);
+  // The employee's row is locked, so two asks of one person take turns (the overlap check can't be raced).
+  await tx.select({ id: employees.id }).from(employees).where(eq(employees.id, me.id)).for('no key update');
+  const [type] = await tx.select().from(leaveTypes).where(and(eq(leaveTypes.id, f.typeId), eq(leaveTypes.active, true)));
+  if (type === undefined) throw new AppError('not_found', 'There is no such leave type');
+  const dayCount = (await workingDays(ctx, f.fromDay, f.toDay)).length;
+  if (dayCount === 0) throw new AppError('no_working_days', 'Those days are weekly offs or holidays: there is nothing to take');
+  const halves = f.half ? 1 : dayCount * 2;
+  const clash = await tx.select({ id: leaveRequests.id }).from(leaveRequests).where(and(eq(leaveRequests.employeeId, me.id),
+    inArray(leaveRequests.status, ['pending', 'approved']), lte(leaveRequests.fromDay, f.toDay), gte(leaveRequests.toDay, f.fromDay))).limit(1);
+  if (clash.length > 0) throw new AppError('leave_overlaps', 'You have asked for leave on some of those days already');
+  if (type.paid && ctx.settings.get(LEAVE_OVER_BALANCE) === 'refuse' && halves > await balanceOf(ctx, me.id, type.id)) {
+    throw new AppError('leave_short', 'That is more than your balance');
+  }
+  const [row] = await tx.insert(leaveRequests).values({ employeeId: me.id, typeId: type.id, fromDay: f.fromDay, toDay: f.toDay, half: f.half, halves, note: f.note ?? null })
+    .returning({ id: leaveRequests.id });
+  return { id: row?.id ?? '' };
+}
+
+/** GET /hr/leave: whom the caller may decide for: everyone with leave:approve, else the people who report to them. */
+export async function waiting(ctx: Ctx): Promise<Out<typeof waitingLeave>> {
+  const me = await mine(ctx);
+  const rows = await hrTx(ctx).select({ r: leaveRequests, type: leaveTypes.name, who: employees.name, boss: employees.managerId }).from(leaveRequests)
+    .innerJoin(leaveTypes, eq(leaveTypes.id, leaveRequests.typeId)).innerJoin(employees, eq(employees.id, leaveRequests.employeeId))
+    .where(eq(leaveRequests.status, 'pending')).orderBy(asc(leaveRequests.fromDay), asc(leaveRequests.id)).limit(500);
+  const all = ctx.can('leave:approve');
+  return { items: rows.filter((x) => (all || (me !== undefined && x.boss === me.id)) && x.r.employeeId !== me?.id).map(({ r, type, who }) =>
+    ({ id: r.id, employee: who, type, fromDay: r.fromDay, toDay: r.toDay, half: r.half, halves: r.halves, note: r.note })) };
+}
+
+/** POST /hr/leave/:id/decision. Approving writes the days taken and the `leave` rows of the register in one save. */
+export async function decide(ctx: Ctx, { id, decision, reason }: In<typeof decideLeave>): Promise<Out<typeof decideLeave>> {
+  const tx = hrTx(ctx);
+  const [req] = await tx.select().from(leaveRequests).where(eq(leaveRequests.id, id)).for('update');
+  if (req === undefined) throw new AppError('not_found', 'There is no such request');
+  const [e] = await tx.select({ boss: employees.managerId }).from(employees).where(eq(employees.id, req.employeeId)).for('no key update');
+  const me = await mine(ctx);
+  // Who may decide is judged before anything else is said about the request (no probing).
+  if (!(ctx.can('leave:approve') || (me !== undefined && e?.boss === me.id))) throw new AppError('not_your_team', 'Only HR or their manager can decide this leave');
+  if (me?.id === req.employeeId) throw new AppError('own_request', 'You can’t decide your own leave');
+  if (req.status !== 'pending') throw new AppError('not_pending', 'This request has been decided already');
+  if (decision === 'reject') {
+    await tx.update(leaveRequests).set({ status: 'rejected', reason: reason ?? null }).where(eq(leaveRequests.id, id));
+    return {};
+  }
+  const [type] = await tx.select().from(leaveTypes).where(eq(leaveTypes.id, req.typeId));
+  const held = await balanceOf(ctx, req.employeeId, req.typeId);
+  let unpaid = type?.paid === false ? req.halves : 0;
+  if (type?.paid && req.halves > held) {
+    if (ctx.settings.get(LEAVE_OVER_BALANCE) === 'refuse') throw new AppError('leave_short', 'That is more than their balance now');
+    unpaid = req.halves - Math.max(held, 0);
+  }
+  const days = await workingDays(ctx, req.fromDay, req.toDay);
+  await tx.insert(leaveLedger).values(days.map((day) => ({ employeeId: req.employeeId, typeId: req.typeId, day, halves: -(req.half ? 1 : 2), why: 'taken' })));
+  const status = req.half ? 'half_day' : 'leave';
+  for (const day of days) {
+    await tx.insert(attendanceDays).values({ employeeId: req.employeeId, day, status, source: 'hr' })
+      .onConflictDoUpdate({ target: [attendanceDays.employeeId, attendanceDays.day], set: { status, late: false, source: 'hr' } });
+  }
+  await tx.update(leaveRequests).set({ status: 'approved', unpaidHalves: unpaid }).where(eq(leaveRequests.id, id));
+  return {};
+}
+
+/** Each night at 00:10 India time: the month just ended's accrual for every active employee, and at a year's end the
+ * lapse of what's over each type's carry cap. Idempotent (unique index), so a missed night is made up the next. */
+export const leaveAccrualJob: JobContract<object | null> = {
+  name: 'hr.leave-accrual',
+  principal: { kind: 'system', name: 'leave-accrual', permissions: ['leave:approve'] },
+  input: z.strictObject({}).nullable(),
+  every: '40 18 * * *',
+  oneAtATime: true,
+};
+
+export async function accrueLeave(ctx: Ctx): Promise<void> {
+  const tx = hrTx(ctx);
+  const ended = period(addDays(`${today().slice(0, 7)}-01`, -1));
+  const [year, month] = ended.label.split('-').map(Number) as [number, number];
+  const people = (await tx.select({ id: employees.id, joinedOn: employees.joinedOn }).from(employees).where(eq(employees.active, true)))
+    .filter((p) => p.joinedOn === null || p.joinedOn <= ended.end);
+  const types = await tx.select().from(leaveTypes).where(eq(leaveTypes.active, true));
+  const cum = (days: number, k: number) => Math.round((days * 2 * k) / 12);
+  const row = (employeeId: string, typeId: string, halves: number, why: string, key: string) => ({ employeeId, typeId, day: ended.end, halves, why, period: key });
+  const add = [];
+  for (const t of types) for (const p of people) {
+    if (t.accrual === 'monthly') add.push(row(p.id, t.id, cum(t.daysAYear, month) - cum(t.daysAYear, month - 1), 'accrual', ended.label));
+  }
+  if (add.length > 0) await tx.insert(leaveLedger).values(add.filter((r) => r.halves > 0)).onConflictDoNothing();
+  if (month !== 12) return;
+  // The year ended: yearly types grant the new year's quota, and what's over the carry cap lapses.
+  const lapse = [];
+  const grant = [];
+  for (const t of types) for (const p of people) {
+    const over = (await balanceOf(ctx, p.id, t.id)) - t.carryCap * 2;
+    if (over > 0) lapse.push(row(p.id, t.id, -over, 'lapse', String(year)));
+    if (t.accrual === 'yearly' && t.daysAYear > 0) grant.push({ ...row(p.id, t.id, t.daysAYear * 2, 'accrual', String(year + 1)), day: addDays(ended.end, 1) });
+  }
+  if (lapse.length > 0) await tx.insert(leaveLedger).values(lapse).onConflictDoNothing();
+  if (grant.length > 0) await tx.insert(leaveLedger).values(grant).onConflictDoNothing();
+}

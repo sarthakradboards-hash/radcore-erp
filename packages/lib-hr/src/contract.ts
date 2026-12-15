@@ -122,3 +122,4 @@ export const giveSignIn = defineContract({
   output: z.object({ userId: idString() }), errors: ['own_account', 'has_sign_in', 'email_taken', 'role_not_grantable'],
 });
 export * from './contract-attendance.ts';
+export * from './contract-leave.ts';

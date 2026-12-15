@@ -4,3 +4,4 @@ export { applicantList, employeeProfile, hire, moveStage, newApplicant, newOpeni
 export { hrSheets } from './sheets.ts';
 export { clockIt, clockNow, correct, dayList, holidayList, monthTotals, newHoliday } from './services/attendance.ts';
 export { settings } from './settings.ts';
+export { accrueLeave, ask, changeType, decide, leaveAccrualJob, leaveNow, newType, typeList, waiting } from './services/leave.ts';

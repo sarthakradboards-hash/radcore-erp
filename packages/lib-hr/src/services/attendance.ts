@@ -13,7 +13,7 @@ type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Status = 'present' | 'half_day' | 'absent' | 'leave' | 'holiday' | 'weekly_off';
 
 /** The caller's own employee record, if they have one. */
-async function mine(ctx: Ctx) {
+export async function mine(ctx: Ctx) {
   if (ctx.principal.kind !== 'user') return undefined;
   const [e] = await hrTx(ctx).select({ id: employees.id }).from(employees).where(eq(employees.userId, ctx.principal.userId));
   return e;
@@ -74,7 +74,7 @@ function daysOf(ctx: Ctx, month: string, rows: readonly Row[], holidayDays: Read
   return out;
 }
 
-const holidaySet = async (ctx: Ctx, from: string, to: string) =>
+export const holidaySet = async (ctx: Ctx, from: string, to: string) =>
   new Set((await hrTx(ctx).select({ day: holidays.day }).from(holidays).where(and(gte(holidays.day, from), lte(holidays.day, to)))).map((h) => h.day));
 
 /** Whom the caller sees: everyone with attendance:read, else themself and the people who report to them. */
@@ -133,10 +133,11 @@ export async function correct(ctx: Ctx, { employeeId, day, status, late, reason 
   // The employee's row is locked first, so two corrections of one person's day take turns (no 23505 between them).
   const [e] = await tx.select({ managerId: employees.managerId, joinedOn: employees.joinedOn }).from(employees).where(eq(employees.id, employeeId)).for('no key update');
   if (e === undefined) throw new AppError('not_found', 'There is no such employee');
-  if (day > today() || (e.joinedOn !== null && day < e.joinedOn)) throw new AppError('day_out_of_range', 'Choose a day from when they joined up to today');
   // Nobody corrects their own day (ADR-014 §4): HR or their manager does.
   if ((await mine(ctx))?.id === employeeId) throw new AppError('own_attendance', 'You can’t correct your own attendance: HR or your manager must');
   if (!(await mayCorrect(ctx, e.managerId))) throw new AppError('not_your_team', 'Only HR or their manager can correct this person’s attendance');
+  // After who may, so no one learns when someone joined by probing.
+  if (day > today() || (e.joinedOn !== null && day < e.joinedOn)) throw new AppError('day_out_of_range', 'Choose a day from when they joined up to today');
   const [old] = await tx.select().from(attendanceDays).where(and(eq(attendanceDays.employeeId, employeeId), eq(attendanceDays.day, day))).for('update');
   const dayId = old === undefined ? (await tx.insert(attendanceDays).values({ employeeId, day, status, late, source: 'hr' })
     .onConflictDoUpdate({ target: [attendanceDays.employeeId, attendanceDays.day], set: { status, late, source: 'hr' } }).returning({ id: attendanceDays.id }))[0]?.id ?? ''

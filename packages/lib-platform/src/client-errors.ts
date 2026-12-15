@@ -51,6 +51,8 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/hr/employees/[id]',
   '/hr/hiring',
   '/hr/holidays',
+  '/hr/leave',
+  '/hr/leave-types',
   '/hr/pay-approvals',
   '/invite', '/kit', '/l/invoice', '/l/job', '/password-reset',
   '/password-reset/new', '/purchases/approvals',
