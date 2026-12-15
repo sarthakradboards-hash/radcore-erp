@@ -8,6 +8,7 @@ import * as crm from './crm/tables.ts';
 import * as gst from './gst/tables.ts';
 import * as hr from './hr/tables.ts';
 import * as hrHiring from './hr/tables-hiring.ts';
+import * as hrAttendance from './hr/tables-attendance.ts';
 import * as payrollPay from './payroll/tables-pay.ts';
 import * as platform from './platform/tables.ts';
 import * as platformMessages from './platform/tables-messages.ts';
@@ -51,6 +52,7 @@ export * from './crm/tables.ts';
 export * from './gst/tables.ts';
 export * from './hr/tables.ts';
 export * from './hr/tables-hiring.ts';
+export * from './hr/tables-attendance.ts';
 export * from './payroll/tables-pay.ts';
 export * from './ops/tables-tasks.ts';
 export * from './platform/tables.ts';
@@ -85,7 +87,7 @@ export * from './service/tables-work.ts';
 export * from './service/tables-estimates.ts';
 
 /** Every module's tables and relations, as they land: the same files drizzle.config.ts lists. */
-export const SCHEMA: Readonly<Record<string, unknown>> = Object.freeze({ ...platform, ...platformMessages, ...platformSignIn, ...accounts, ...accountsClose, ...crm, ...gst, ...hr, ...hrHiring, ...payrollPay, ...sales,
+export const SCHEMA: Readonly<Record<string, unknown>> = Object.freeze({ ...platform, ...platformMessages, ...platformSignIn, ...accounts, ...accountsClose, ...crm, ...gst, ...hr, ...hrHiring, ...hrAttendance, ...payrollPay, ...sales,
   ...salesCredit, ...salesPrices, ...salesBookings, ...salesQuickBills, ...salesAmendments, ...salesChannel, ...stockChannel, ...stock, ...stockMoves, ...stockJobWork, ...purchasingOrders,
   ...purchasingReceipts, ...purchasingBills, ...purchasingReturns, ...purchasingCredits, ...accountsExpenses, ...accountsTds, ...accountsTransfers, ...accountsBank, ...accountsFilings,
   ...serviceSetup, ...serviceCatalog, ...serviceJobs, ...serviceStaff, ...serviceWork, ...serviceEstimates, ...serviceClaims });

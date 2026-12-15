@@ -1,7 +1,8 @@
 // lib-hr's routes (RAD-92).
 import { defineRoute } from '@radcore/lib-platform';
-import { addPerson, applicantList, employeeProfile, hire, listPeople, moveStage, newApplicant, newOpening, openingList, openOrClose, signInFor, updatePerson } from '@radcore/lib-hr';
+import { addPerson, clockIt, clockNow, correct, dayList, holidayList, monthTotals, newHoliday, applicantList, employeeProfile, hire, listPeople, moveStage, newApplicant, newOpening, openingList, openOrClose, signInFor, updatePerson } from '@radcore/lib-hr';
 import {
+  addHoliday, attendanceDays, attendanceMonth, clock, correctDay, listHolidays, myClock,
   addApplicant, addEmployee, addOpening, getEmployee, giveSignIn, hireApplicant, listApplicants, listEmployees, listOpenings, moveApplicant, setOpening, updateEmployee,
 } from '@radcore/lib-hr/contract';
 
@@ -18,4 +19,11 @@ export default [
   defineRoute(addApplicant, newApplicant),
   defineRoute(moveApplicant, moveStage),
   defineRoute(hireApplicant, hire),
+  defineRoute(myClock, clockNow),
+  defineRoute(clock, clockIt),
+  defineRoute(attendanceMonth, monthTotals),
+  defineRoute(attendanceDays, dayList),
+  defineRoute(correctDay, correct),
+  defineRoute(listHolidays, holidayList),
+  defineRoute(addHoliday, newHoliday),
 ];

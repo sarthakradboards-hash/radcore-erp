@@ -10,6 +10,7 @@ import { DataTable, type Column } from '../../../../components/ui/table/data-tab
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { ClockCard } from '../../hr/clock.tsx';
 import { wholeList } from '../../admin/workshop/shared.ts';
 import { formatDate } from '@radcore/lib-common';
 
@@ -39,6 +40,7 @@ export default function MyWorkPage() {
     <>
       <h1 id="my-work-title" tabIndex={-1}>{t('ops.myWork.title')}</h1>
       <p>{t('ops.myWork.intro')}</p>
+      <ClockCard />
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       <DataTable caption={t('ops.myWork.title')} columns={columns} rowKey={(r) => r.id} empty={t('ops.myWork.empty')} list={wholeList(q, (d) => d.items)} />
     </>
