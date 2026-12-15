@@ -49,13 +49,14 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
     }
   }
   const asSystem = (sql: string, args: unknown[] = []) => su.query(`with p as (select set_config('app.principal', 'system:test', true)) ${sql}`, args);
+  // Earlier payroll people leave the months; other test files' employees stay untouched (they run beside this one).
+  const quiet = () => asSystem(`update radcore.employees set active = false from p where id in (select employee_id from radcore.salary_history where from_date < '2026-01-01')`);
   async function person(role: 'admin' | 'owner' | 'accounts' | 'hr'): Promise<{ principal: Principal; id: string }> {
     const { rows } = await asSystem(`insert into radcore.users (email, display_name, status, password_hash, password_set_at, role)
       select $1, $2, 'active', '$argon2id$v=19$m=19456,t=2,p=1$x$y', now(), $3 from p returning id`, [`${role}.${tag().toLowerCase()}@example.in`, `Pay ${role}`, role]);
     const id = (rows[0] as { id: string }).id;
     return { principal: (await runInTransaction(db, WRITE, SYSTEM, randomUUID(), (ctx) => principalFor(ctx, id))) ?? SYSTEM, id };
   }
-  const quiet = () => asSystem('update radcore.employees set active = false from p');
   async function employee(name: string, salary: [string, string, string, string][]): Promise<string> {
     const id = (await serve(HR, (call) => call('POST', '/hr/employees', { code: `PR-${tag()}`, name }))).body['id'] as string;
     for (const [from, basic, hra, other] of salary) {
@@ -217,8 +218,17 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
     await asSystem(`insert into radcore.settings (key, value) select 'payroll.day_basis', '30'::json from p on conflict (key) do update set value = excluded.value`);
     try {
       await serve(maker.principal, async (call) => expect((await call('POST', '/payroll/months', { month: '2025-09' })).status).toBe(200));
-      // The first owner reopened it, so another approves; the entry is the same 140,000 (28 days over 28, not 30).
-      await serve(owner2.principal, async (call) => {
+      // The owner who reopened it approves the re-run: reopening makes no figure, only the maker's run counts. Same 140,000 (28 days over 28, not 30).
+      await serve(owner.principal, async (call) => {
+      // D-20: a holder of payroll:approve without pay:read can't see or approve a month (a role can't be built that way, so the key is dropped here).
+      const blind = { ...owner.principal, permissions: owner.principal.permissions.filter((k) => k !== 'pay:read') };
+      await serve(blind, async (b) => {
+        expect(((await b('GET', `/approvals/payroll-month${q({ filter: {}, limit: 200 })}`)).body['items'] as unknown[]).length).toBe(0);
+        const pending = (await call('GET', `/approvals/payroll-month${q({ filter: {}, limit: 200 })}`)).body['items'] as { id: string; recordId: string }[];
+        const aid = pending.find((p) => p.recordId === month)?.id ?? '';
+        const no = await b('POST', `/approvals/payroll-month/${aid}/decision`, { id: aid, decision: 'reject', reason: 'x' });
+        expect([no.status, no.body['code']]).toEqual([422, 'pay_read_needed']);
+      });
         const again = await approve(call, month);
         expect(again.status, JSON.stringify(again.body)).toBe(200);
       });

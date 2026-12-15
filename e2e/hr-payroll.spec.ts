@@ -68,7 +68,7 @@ test('a month is run, approved by someone else, and paid by a third person', asy
   // A third person pays it from Cash, and the month is paid.
   await signedIn(page, baseURL!, payer);
   await page.goto('/hr/payroll-payments');
-  await page.getByRole('button', { name: `Pay ${MONTH}` }).click();
+  await page.getByRole('button', { name: `Pay what’s left for ${MONTH}` }).click();
   await page.getByLabel('Pay from').selectOption({ label: 'Cash' });
   await page.getByRole('dialog').getByRole('button', { name: 'Pay what’s left' }).click();
   await expect(page.getByRole('row', { name: new RegExp(`${MONTH}.*Paid`) })).toBeVisible();

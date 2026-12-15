@@ -83,6 +83,7 @@ async function work(ctx: Ctx, row: Month, kept: ReadonlyMap<string, Slip>, given
 
 /** POST /payroll/months: works the month out again, keeping each person's entered TDS and adjustment unless given. */
 export async function prepare(ctx: Ctx, { month, inputs = [] }: In<typeof prepareMonth>): Promise<Out<typeof prepareMonth>> {
+  if (!ctx.can('pay:read')) throw new AppError('pay_read_needed', 'You need pay-reading rights to prepare a payroll month');
   const { end } = period(`${month}-01`);
   if (end >= today()) throw new AppError('month_not_ended', 'A month is run after it ends');
   const tx = payrollTx(ctx);
@@ -157,7 +158,10 @@ const lastDay = async (ctx: Ctx, id: string): Promise<string> => {
 /** What the approver approves: every figure of every payslip, and the rules the month used (ADR-014 §6, RC-035). */
 export const monthSpec: ApprovalSpec = {
   kind: 'payroll-month', table: 'payroll_months', parts: ['payslips'],
+  // Reopening writes approved_by (to null) and the reason; it makes no figure, so its author may approve the re-run.
+  notAChange: (changed) => 'approved_by' in changed,
   async version(ctx, id, { forUpdate }) {
+    if (!ctx.can('pay:read')) return null; // D-20: nobody sees pay they can't read (a decision is refused in lockFirst)
     const tx = payrollTx(ctx);
     const q = tx.select().from(payrollMonths).where(eq(payrollMonths.id, id));
     const [m] = forUpdate ? await q.for('update') : await q;
@@ -169,7 +173,10 @@ export const monthSpec: ApprovalSpec = {
       otherAllowances: s.otherAllowances, adjustment: s.adjustment, adjustmentReason: s.adjustmentReason, tds: s.tds,
       advanceRecovered: s.advanceRecovered, net: s.net })) };
   },
-  async lockFirst(ctx, id) { await holdPeriod(ctx, await lastDay(ctx, id)); },
+  async lockFirst(ctx, id) {
+    if (!ctx.can('pay:read')) throw new AppError('pay_read_needed', 'You need pay-reading rights to approve a payroll month');
+    await holdPeriod(ctx, await lastDay(ctx, id));
+  },
   async approved(ctx, id) {
     if (!ctx.settings.get(RULES_CONFIRMED)) throw new AppError('rules_unchecked', 'The pay rules haven’t been confirmed yet: an admin sets them as checked first');
     if (!ctx.settings.get(STATUTORY_CONFIRMED)) throw new AppError('statutory_unchecked', 'PF, ESIC, professional tax and LWF aren’t worked out yet: an admin confirms they are handled outside first');

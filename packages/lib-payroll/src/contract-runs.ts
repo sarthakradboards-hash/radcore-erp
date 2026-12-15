@@ -40,10 +40,10 @@ export const prepareMonth = defineContract({
   input: z.object({ month: monthString(), inputs: z.array(z.object({ employeeId: idString(), tds: moneyString(), adjustment: moneyString(),
     reason: z.string().trim().max(300).optional() })).max(1000).optional() }),
   output: z.object({ id: idString(), count: z.number().int(), without: z.array(z.string()) }),
-  errors: ['month_not_ended', 'month_not_open', 'pay_short', 'reason_needed'],
+  errors: ['month_not_ended', 'month_not_open', 'pay_short', 'reason_needed', 'pay_read_needed'],
 });
 
-export const monthApproval = approvalContracts('payroll-month', 'payroll:approve', ['rules_unchecked', 'statutory_unchecked', 'prepare_stale', ...POSTING]);
+export const monthApproval = approvalContracts('payroll-month', 'payroll:approve', ['pay_read_needed', 'rules_unchecked', 'statutory_unchecked', 'prepare_stale', ...POSTING]);
 
 /** An approved month goes back to open, with the reversal of its entry; a paid month never does. */
 export const reopenMonth = defineContract({

@@ -20,8 +20,8 @@ import { failure, HR_MESSAGES } from '../shared.ts';
 
 type Month = z.output<typeof listPayrollMonths.output>['items'][number];
 type Slip = z.output<typeof getPayrollMonth.output>['payslips'][number];
+const figureText = (v: string | Masked) => (isMasked(v) ? '0' : v); // only once basic is shown, and hra, other follow it
 const figure = (v: string | Masked) => (isMasked(v) ? <Pii value={v} /> : formatMoney(v));
-const plain = (v: string | Masked) => (isMasked(v) ? '0' : v);
 const amount = z.string().trim().regex(/^-?[0-9]+(\.[0-9]{1,2})?$/, t('hr.pr.err.amount'));
 const schema = z.object({ tds: amount.refine((s) => !s.startsWith('-'), t('hr.pr.err.amount')), adjustment: amount, reason: z.string().trim().max(300) });
 
@@ -59,13 +59,13 @@ export default function PayrollPage() {
   const slips: Column<Slip>[] = [
     { id: 'who', header: t('hr.pr.col.who'), cell: (s) => `${s.name} (${s.code})` },
     { id: 'days', header: t('hr.pr.col.days'), cell: (s) => (isMasked(s.paidDays) ? <Pii value={s.paidDays} /> : s.paidDays) },
-    { id: 'earned', header: t('hr.pr.col.earned'), cell: (s) => figure(dec(plain(s.basic)).plus(plain(s.hra)).plus(plain(s.otherAllowances)).toFixed(2)) },
+    { id: 'earned', header: t('hr.pr.col.earned'), cell: (s) => (isMasked(s.basic) ? <Pii value={s.basic} /> : formatMoney(dec(s.basic).plus(figureText(s.hra)).plus(figureText(s.otherAllowances)))) },
     { id: 'adj', header: t('hr.pr.col.adjustment'), cell: (s) => figure(s.adjustment) },
     { id: 'tds', header: t('hr.pr.col.tds'), cell: (s) => figure(s.tds) },
     { id: 'adv', header: t('hr.pr.col.advance'), cell: (s) => figure(s.advanceRecovered) },
     { id: 'net', header: t('hr.pr.col.net'), cell: (s) => figure(s.net) },
-    ...(detail.data?.status === 'open' ? [{ id: 'edit', header: '', cell: (s: Slip) => (
-      <button type="button" className="kit-button" aria-label={t('hr.pr.editFor', { name: s.name })} onClick={() => setEditing(s)}>{t('hr.pr.edit')}</button>
+    ...(detail.data?.status === 'open' && !isMasked(detail.data.payslips[0]?.tds ?? '0') ? [{ id: 'edit', header: '', cell: (s: Slip) => (
+      <button type="button" className="kit-button" aria-label={t('hr.pr.editBtn', { name: s.name })} onClick={() => setEditing(s)}>{t('hr.pr.edit')}</button>
     ) }] : []),
   ];
   return (
@@ -79,14 +79,15 @@ export default function PayrollPage() {
       </form>
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       <DataTable caption={t('hr.pr.months')} columns={columns} rowKey={(m) => m.id} empty={t('hr.pr.none')} list={wholeList(months, (d) => d.items)} />
-      {open === null ? null : (
+      {open !== null && detail.error !== null ? <p role="alert" className="kit-form-alert">{t('hr.pr.needRead')}</p> : null}
+      {open === null || detail.error !== null ? null : (
         <section aria-labelledby="pr-detail">
           <h2 id="pr-detail">{t('hr.pr.slips', { month: detail.data?.month ?? '' })}</h2>
           <DataTable caption={t('hr.pr.slips', { month: detail.data?.month ?? '' })} columns={slips} rowKey={(s) => s.id} empty={t('hr.pr.noSlips')} list={wholeList(detail, (d) => d.payslips)} />
         </section>
       )}
       <FormDialog key={editing?.id ?? ''} open={editing !== null} onOpenChange={(o) => { if (!o) setEditing(null); }} title={t('hr.pr.editFor', { name: editing?.name ?? '' })}
-        schema={schema} defaultValues={{ tds: plain(editing?.tds ?? '0'), adjustment: plain(editing?.adjustment ?? '0'), reason: plain(editing?.adjustmentReason ?? '') }}
+        schema={schema} defaultValues={{ tds: figureText(editing?.tds ?? '0'), adjustment: figureText(editing?.adjustment ?? '0'), reason: figureText(editing?.adjustmentReason ?? '') }}
         messages={HR_MESSAGES} cancel={t('admin.cancel')} action={t('hr.pr.save')}
         onSubmit={async (v) => {
           await prepare.submit({ month: detail.data?.month ?? '', inputs: [{ employeeId: editing?.employeeId ?? '', tds: v.tds, adjustment: v.adjustment, reason: v.reason }] });

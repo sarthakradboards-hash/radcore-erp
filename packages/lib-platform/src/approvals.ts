@@ -40,6 +40,11 @@ export type ApprovalSpec<V extends ApprovalVersion = ApprovalVersion> = {
    * architect on RAD-114). It refuses nothing: it runs for a reject too, before version()'s scope check (the auditor on #275).
    */
   lockFirst?(ctx: Ctx, recordId: string): Promise<void>;
+  /**
+   * A write to the record's own table that makes none of its figures (a reopen), so whoever did it may still approve the
+   * re-run. Given a row's changed columns; parts are never excused.
+   */
+  notAChange?(changed: Record<string, unknown>): boolean;
   /** The record takes effect, in the approval's transaction. */
   approved(ctx: Ctx, recordId: string): Promise<void>;
   /** The record goes back to its maker, in the rejection's transaction. Left out, a rejection changes nothing on the record. */
@@ -216,15 +221,15 @@ async function makersSinceApproval<V extends ApprovalVersion>(ctx: Ctx, spec: Ap
   const approvedIds = new Set(decided.filter((d) => d.status === 'approved').map((d) => d.id));
   const last = Math.max(0, ...byDecider.filter((r) => approvedIds.has(r.id)).map((r) => r.seq));
   const parts = spec.parts ?? [];
-  const rows = await tx.select({ by: auditLog.createdBy, at: auditLog.occurredAt }).from(auditLog).where(and(
+  const rows = await tx.select({ by: auditLog.createdBy, at: auditLog.occurredAt, table: auditLog.tableName, changed: auditLog.changed }).from(auditLog).where(and(
     last === 0 ? undefined : gt(auditLog.seq, last),
     like(auditLog.createdBy, 'user:%'),
     or(and(eq(auditLog.tableName, spec.table), eq(auditLog.recordId, recordId)),
-      parts.length === 0 ? undefined : and(inArray(auditLog.tableName, [...parts]), eq(auditLog.ownerId, recordId)))))
-    .groupBy(auditLog.createdBy, auditLog.occurredAt);
+      parts.length === 0 ? undefined : and(inArray(auditLog.tableName, [...parts]), eq(auditLog.ownerId, recordId)))));
   // A rejecter's rejected() write is no change of theirs (auditor): reject, fix and approve again by them must work.
   const inDecision = (r: { by: string; at: string }) => byDecider.some((d) => d.by === r.by && d.at === r.at);
-  return [...new Set(rows.filter((r) => !inDecision(r)).map((r) => r.by))];
+  const excused = (r: { table: string; changed: unknown }) => r.table === spec.table && spec.notAChange?.(r.changed as Record<string, unknown>) === true;
+  return [...new Set(rows.filter((r) => !inDecision(r) && !excused(r)).map((r) => r.by))];
 }
 
 type ApprovalContracts = ReturnType<typeof approvalContracts>;

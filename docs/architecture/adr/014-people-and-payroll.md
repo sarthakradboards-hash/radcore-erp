@@ -191,6 +191,9 @@ payables, and F17 stays the hand-worked figure.
 | `payroll:pay` | record payment batches, give advances, pay over statutory dues | admin, accounts |
 | `payroll:setup` | the statutory tables | admin |
 
+- **Approving pay needs seeing it:** a month's approval view and decision need `pay:read` as well as `payroll:approve`
+  (`pay_read_needed`), since nobody should approve pay they can't see. A reopen is not a maker's change: only whoever
+  prepares or re-runs the month counts against approving it.
 - **Self-service is not a key:** `/me/*` routes (clock, leave, payslip link) run under `session:read` for the
   person's own linked employee only. A person with no employee record is refused (`not_an_employee`).
 - **A manager's approval** is checked against `employees.manager_id`, not a key, so the managers' roles don't need

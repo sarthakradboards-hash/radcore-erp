@@ -4,6 +4,7 @@
 import { formatMoney } from '@radcore/lib-common';
 import { listMoneyAccounts } from '@radcore/lib-accounts/contract';
 import { listPayrollMonths, payMonth } from '@radcore/lib-payroll/contract';
+import Link from 'next/link';
 import { useState } from 'react';
 import { z } from 'zod';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
@@ -29,13 +30,15 @@ export default function PayrollPaymentsPage() {
     { id: 'left', header: t('hr.pp.col.left'), cell: (m) => m.unpaidCount },
     { id: 'total', header: t('hr.pp.col.leftTotal'), cell: (m) => (m.unpaidTotal === null ? '—' : formatMoney(m.unpaidTotal)) },
     { id: 'act', header: '', cell: (m) => (m.status === 'approved' && m.unpaidCount > 0 ? (
-      <button type="button" className="kit-button" aria-label={t('hr.pp.payFor', { month: m.month })} onClick={() => setPaying(m)}>{t('hr.pp.pay')}</button>) : null) },
+      <button type="button" className="kit-button" aria-label={t('hr.pp.payBtn', { month: m.month })} onClick={() => setPaying(m)}>{t('hr.pp.pay')}</button>) : null) },
   ];
   return (
     <>
       <h1>{t('hr.pp.title')}</h1>
       <p>{t('hr.pp.intro')}</p>
       <DataTable caption={t('hr.pr.months')} columns={columns} rowKey={(m) => m.id} empty={t('hr.pr.none')} list={wholeList(months, (d) => d.items)} />
+      {money.error !== null ? <p role="alert" className="kit-form-alert">{t('hr.pp.accountsFailed')}</p>
+        : money.data !== undefined && money.data.items.length === 0 ? <p>{t('hr.pp.noAccounts')} <Link href="/accounts/chart">{t('hr.pp.noAccountsLink')}</Link></p> : null}
       <FormDialog key={paying?.id ?? ''} open={paying !== null} onOpenChange={(o) => { if (!o) setPaying(null); }}
         title={t('hr.pp.payFor', { month: paying?.month ?? '' })} description={t('hr.pp.confirm', { n: String(paying?.unpaidCount ?? 0), total: paying?.unpaidTotal == null ? '—' : formatMoney(paying.unpaidTotal) })}
         schema={schema} defaultValues={{ accountId: '' }} messages={HR_MESSAGES} cancel={t('admin.cancel')} action={t('hr.pp.pay')}
