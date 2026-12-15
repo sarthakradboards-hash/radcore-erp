@@ -32,7 +32,8 @@ export default function AttendancePage() {
     <>
       <h1>{t('hr.att.title')}</h1>
       <p>{t('hr.att.intro')}</p>
-      <label>{t('hr.att.month')} <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></label>
+      <label>{t('hr.att.month')} <input type="month" value={month} placeholder={t('hr.att.monthHint')} aria-describedby="month-hint" onChange={(e) => setMonth(e.target.value)} /></label>
+      <p id="month-hint">{t('hr.att.monthHint')}</p>
       <DataTable caption={t('hr.att.title')} columns={columns} rowKey={(r) => r.id} empty={t('hr.att.empty')} list={wholeList(q, (d) => d.items)} />
     </>
   );

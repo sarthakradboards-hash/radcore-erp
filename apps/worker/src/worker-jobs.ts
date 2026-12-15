@@ -12,6 +12,7 @@ import { serviceExports } from '@radcore/lib-service';
 import { shopifyPushJob, stockReportExports, vyaparOpeningBalances, vyaparOpeningStock, type ShopifyPushDeps } from '@radcore/lib-stock';
 import accounts from './jobs/accounts.ts';
 import crm from './jobs/crm.ts';
+import hr from './jobs/hr.ts';
 import ops from './jobs/ops.ts';
 import platform from './jobs/platform.ts';
 import sales from './jobs/sales.ts';
@@ -20,7 +21,7 @@ import { masters } from './masters.ts';
 
 export const workerJobs = (start: Parameters<typeof passwordResetEmailJob>[0], push: PushDeps, whatsapp: WhatsappDeps,
   store: Pick<ShopifyPushDeps, 'origin' | 'outbound'> = NO_STORE, meta: MetaDeps = NO_META): readonly JobDefinition[] =>
-  [...platform, ...accounts, ...crm, ...ops, ...sales, ...service, defineExportJob([masters, ...reportExports, ...stockReportExports, ...gstReportExports, ...serviceExports]),
+  [...platform, ...accounts, ...crm, ...hr, ...ops, ...sales, ...service, defineExportJob([masters, ...reportExports, ...stockReportExports, ...gstReportExports, ...serviceExports]),
     defineImportJob([vyaparParties, vyaparItems, vyaparOpeningStock, vyaparOpeningBalances]), passwordResetEmailJob(start), inviteEmailJob(start),
     pushNotificationJob(push), whatsappSendJob(whatsapp), whatsappTemplatesSyncJob(whatsapp), shopifyPushJob({ secrets: push.secrets, ...store }),
     metaFetchJob(meta), metaCatchUpJob(meta), metaCheckJob(meta)];

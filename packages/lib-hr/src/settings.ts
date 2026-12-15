@@ -18,7 +18,10 @@ export const MISSING_OUT = defineSetting('hr.missing_out', z.enum(['present', 'h
 export const WEEKLY_OFF = defineSetting('hr.weekly_off', z.enum(DAYS), 'sunday', {
   label: 'Weekly off', description: 'The day of the week nobody works. Every other day is a working day.',
   input: { kind: 'choice', choices: DAYS.map((d) => ({ value: d, label: d[0]?.toUpperCase() + d.slice(1) })) } });
+export const LEAVE_OVER_BALANCE = defineSetting('hr.leave_over_balance', z.enum(['refuse', 'unpaid']), 'refuse', {
+  label: 'Leave over the balance', description: 'Refuse leave that goes past a person’s balance, or approve it with the extra days unpaid.',
+  input: { kind: 'choice', choices: [{ value: 'refuse', label: 'Refuse it' }, { value: 'unpaid', label: 'Approve, the extra days unpaid' }] } });
 export const weekdayOf = (day: string): (typeof DAYS)[number] => DAYS[new Date(`${day}T00:00:00Z`).getUTCDay()] ?? 'sunday';
 
 /** This library's settings, for apps/api's catalogue (ADR-001 §8c). */
-export const settings: readonly SettingDef<unknown>[] = [SHIFT_START, LATE_AFTER, LATES_PER_HALF_DAY, HALF_DAY_BELOW, CLOCK_CLOSE_HOURS, MISSING_OUT, WEEKLY_OFF];
+export const settings: readonly SettingDef<unknown>[] = [SHIFT_START, LATE_AFTER, LATES_PER_HALF_DAY, HALF_DAY_BELOW, CLOCK_CLOSE_HOURS, MISSING_OUT, WEEKLY_OFF, LEAVE_OVER_BALANCE];

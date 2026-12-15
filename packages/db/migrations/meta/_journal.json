@@ -1205,6 +1205,13 @@
       "when": 1797346318886,
       "tag": "0172_attendance",
       "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1797349814856,
+      "tag": "0173_leave",
+      "breakpoints": true
     }
   ]
 }

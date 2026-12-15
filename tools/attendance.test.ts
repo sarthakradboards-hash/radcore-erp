@@ -91,6 +91,8 @@ describe.skipIf(!url || !superUrl)('attendance', () => {
     });
     await serve(stranger.principal, async (call) => {
       expect((await call('POST', '/hr/attendance/corrections', { employeeId: worker.employee, day: today, status: 'present', late: false, reason: 'Not mine' })).body['code']).toBe('not_your_team');
+      // A stranger can't learn when the person joined: the team check comes before the date range.
+      expect((await call('POST', '/hr/attendance/corrections', { employeeId: worker.employee, day: '2999-01-01', status: 'present', late: false, reason: 'Probe' })).body['code']).toBe('not_your_team');
       expect((await call('GET', `/hr/attendance/days${q({ employeeId: worker.employee, month })}`)).status).toBe(404);
     });
     await serve(boss.principal, async (call) => {

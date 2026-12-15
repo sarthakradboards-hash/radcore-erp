@@ -155,6 +155,8 @@ const HR_PAGES = [
   { href: '/hr/employees', label: 'hr.nav.employees', perm: 'employees:read' },
   { href: '/hr/hiring', label: 'hr.nav.hiring', perm: 'employees:read' },
   { href: '/hr/attendance', label: 'hr.nav.attendance', perm: 'attendance:read' },
+  { href: '/hr/leave', label: 'hr.nav.leave', perm: 'leave:approve' },
+  { href: '/hr/leave-types', label: 'hr.nav.leaveTypes', perm: 'hr:setup' },
   { href: '/hr/holidays', label: 'hr.nav.holidays', perm: 'hr:setup' },
   { href: '/hr/pay-approvals', label: 'hr.nav.payApprovals', perm: 'pay:write' },
 ] as const satisfies readonly NavPage[];

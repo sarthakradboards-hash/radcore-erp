@@ -195,3 +195,9 @@ export const seedEmployee = (who: Person, managerId: string | null = null): Prom
 export const seedSetting = (key: string, value: unknown): Promise<void> => withDb(async (db) => {
   await db.query(`insert into radcore.settings (key, value) values ($1, $2::json) on conflict (key) do update set value = excluded.value`, [key, JSON.stringify(value)]);
 });
+
+/** Days of Earned leave granted to an employee, as the nightly accrual would (halves of a day), for a leave journey. */
+export const seedLeaveBalance = (employeeId: string, halves: number): Promise<void> => withDb(async (db) => {
+  await db.query(`insert into radcore.leave_ledger (employee_id, type_id, day, halves, why, period)
+    select $1, id, '2026-01-01', $2, 'accrual', $3 from radcore.leave_types where name = 'Earned'`, [employeeId, halves, `E2E-${randomBytes(4).toString('hex')}`]);
+});
