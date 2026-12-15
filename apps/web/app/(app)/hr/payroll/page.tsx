@@ -48,7 +48,7 @@ export default function PayrollPage() {
     { id: 'month', header: t('hr.pr.col.month'), cell: (m) => m.month },
     { id: 'status', header: t('hr.pr.col.status'), cell: (m) => t(`hr.pr.status.${m.status}` as MessageKey) },
     { id: 'count', header: t('hr.pr.col.people'), cell: (m) => m.count },
-    { id: 'total', header: t('hr.pr.col.total'), cell: (m) => formatMoney(m.total) },
+    { id: 'total', header: t('hr.pr.col.total'), cell: (m) => (m.total === null ? '—' : formatMoney(m.total)) },
     { id: 'act', header: '', cell: (m) => (
       <>
         <button type="button" className="kit-button" aria-label={t('hr.pr.openFor', { month: m.month })} onClick={() => setOpen(m.id)}>{t('hr.pr.open')}</button>{' '}

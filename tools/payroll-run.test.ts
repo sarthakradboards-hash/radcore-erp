@@ -68,7 +68,8 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
     select $1, d::date, 'present', 'hr' from p, generate_series($2::date, $3::date, interval '1 day') d where d::date::text <> all($4::text[])`, [id, from, to, except]);
   const mark = (id: string, day: string, status: string, unpaid = 0) => asSystem(`insert into radcore.attendance_days (employee_id, day, status, source, unpaid_halves)
     select $1, $2, $3, 'hr', $4 from p`, [id, day, status, unpaid]);
-  const confirmRules = () => asSystem(`insert into radcore.settings (key, value) select 'hr.rules_confirmed', 'true'::json from p on conflict (key) do update set value = excluded.value`);
+  const setting = (key: string, value: string) => asSystem(`insert into radcore.settings (key, value) select $1, $2::json from p on conflict (key) do update set value = excluded.value`, [key, value]);
+  const confirmRules = async () => { await setting('hr.rules_confirmed', 'true'); await setting('payroll.statutory_confirmed', 'true'); };
   const cash = async () => ((await su.query(`select id from radcore.accounts where system_key = 'cash'`)).rows[0] as { id: string }).id;
   const lines = async (source: string, id: string) => (await su.query<{ key: string; debit: string; credit: string }>(
     `select a.system_key as key, l.debit, l.credit from radcore.journal_lines l join radcore.accounts a on a.id = l.account_id
@@ -78,7 +79,7 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
     `select a.system_key as key, l.debit, l.credit from radcore.journal_lines l join radcore.accounts a on a.id = l.account_id
      join radcore.payroll_months m on m.entry_id = l.entry_id where m.id = $1 order by a.system_key`, [month])).rows;
   const slipsOf = async (call: Call, id: string) => (await call('GET', `/payroll/months/${id}${q({ id })}`)).body['payslips'] as Slip[];
-  const monthsList = async (call: Call) => (await call('GET', `/payroll/months${q({})}`)).body['items'] as { month: string; status: string; count: number; unpaidCount: number }[];
+  const monthsList = async (call: Call) => (await call('GET', `/payroll/months${q({})}`)).body['items'] as { month: string; status: string; count: number; unpaidCount: number; total: string | null; unpaidTotal: string | null }[];
   const payIt = (call: Call, month: string, body: object) => call('POST', `/payroll/months/${month}/payments`, { id: month, ...body });
   async function approve(call: Call, recordId: string) {
     const pending = (await call('GET', `/approvals/payroll-month${q({ filter: {}, limit: 200 })}`)).body['items'] as { id: string; recordId: string }[];
@@ -152,7 +153,19 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
       const done = await payIt(call, month, { accountId: await cash(), payslipIds: [first] });
       expect(done.status, JSON.stringify(done.body)).toBe(200);
     });
+    // Two are left: a batch under the minimum of 3 needs pay:read even when it is all that's left, and the list shows no total for them.
     await serve(accounts.principal, async (call) => {
+      const rest = await payIt(call, month, { accountId: await cash() });
+      expect([rest.status, rest.body['code']]).toEqual([422, 'batch_too_small']);
+      expect((await monthsList(call)).find((m) => m.month === '2025-08')).toMatchObject({ status: 'approved', count: 3, unpaidCount: 2, unpaidTotal: null });
+      expect((await call('POST', `/payroll/months/${month}/reopen`, { id: month, reason: 'x' })).status).toBe(403);
+    });
+    await serve(owner.principal, async (call) => {
+      const r = await call('POST', `/payroll/months/${month}/reopen`, { id: month, reason: 'Part paid' });
+      expect([r.status, r.body['code']]).toEqual([422, 'month_part_paid']);
+    });
+    await serve(maker.principal, async (call) => expect((await call('POST', '/payroll/months', { month: '2025-08' })).body['code']).toBe('month_not_open'));
+    await serve(payer.principal, async (call) => {
       const rest = await payIt(call, month, { accountId: await cash() });
       expect(rest.status, JSON.stringify(rest.body)).toBe(200);
       expect(rest.body['count']).toBe(2);
@@ -183,12 +196,16 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
       const id = await employee(`Emp ${n}`, [['2025-04-01', '28000.00', '0.00', '0.00']]);
       await presentAll(id, '2025-09-01', '2025-09-30');
     }
-    await asSystem(`insert into radcore.settings (key, value) select 'hr.rules_confirmed', 'false'::json from p on conflict (key) do update set value = excluded.value`);
+    await setting('hr.rules_confirmed', 'false');
+    await setting('payroll.statutory_confirmed', 'false');
     const month = await serve(maker.principal, async (call) => (await call('POST', '/payroll/months', { month: '2025-09' })).body['id'] as string);
     // Unconfirmed rules stop an approval; confirmed, it posts 5 × 28,000.
     await serve(owner.principal, async (call) => {
       const no = await approve(call, month);
       expect([no.status, no.body['code']]).toEqual([422, 'rules_unchecked']);
+      await setting('hr.rules_confirmed', 'true');
+      const open = await approve(call, month);
+      expect([open.status, open.body['code']]).toEqual([422, 'statutory_unchecked']);
       await confirmRules();
       expect((await approve(call, month)).status).toBe(200);
       expect(await linesOf(month)).toEqual([{ key: 'salaries', debit: '140000.00', credit: '0.00' }, { key: 'salaries_payable', debit: '0.00', credit: '140000.00' }]);
@@ -220,11 +237,41 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
     });
     // With pay:read the payer may pay 2; accounts then pays the 3 left, which is all of what's left.
     await serve(payer.principal, async (call) => expect((await payIt(call, month, { accountId: await cash(), payslipIds: ids.slice(0, 2) })).status).toBe(200));
+    await serve(owner2.principal, async (call) => expect((await call('POST', `/payroll/months/${month}/reopen`, { id: month, reason: 'Late' })).body['code']).toBe('month_part_paid'));
     await serve(accounts.principal, async (call) => {
       const rest = await payIt(call, month, { accountId: await cash() });
       expect(rest.status, JSON.stringify(rest.body)).toBe(200);
       expect(rest.body['count']).toBe(3);
       expect((await monthsList(call)).find((m) => m.month === '2025-09')?.status).toBe('paid');
     });
+  });
+
+  it('pays a short day basis no more than a month’s salary, and refuses to approve a month that changed since it was prepared', async () => {
+    await quiet();
+    await books();
+    const [maker, owner] = [await person('admin'), await person('owner')];
+    await confirmRules();
+    const x = await employee('Xena X', [['2025-04-01', '26000.00', '2600.00', '0.00']]);
+    await presentAll(x, '2025-07-01', '2025-07-31');
+    await setting('payroll.day_basis', '26');
+    try {
+      const month = await serve(maker.principal, async (call) => {
+        const id = (await call('POST', '/payroll/months', { month: '2025-07' })).body['id'] as string;
+        // 31 paid days over a basis of 26 would be 31,000 and 3,100: capped at the month's salary.
+        const slip = (await slipsOf(call, id))[0];
+        expect([slip?.basic, slip?.hra, slip?.net]).toEqual(['26000.00', '2600.00', '28600.00']);
+        return id;
+      });
+      // A day corrected after the month was prepared isn't in its payslip: approval refuses, and preparing again takes it in.
+      await asSystem(`update radcore.attendance_days set status = 'absent' from p where employee_id = $1 and day = '2025-07-10'`, [x]);
+      await serve(owner.principal, async (call) => {
+        const stale = await approve(call, month);
+        expect([stale.status, stale.body['code']]).toEqual([422, 'prepare_stale']);
+      });
+      await serve(maker.principal, async (call) => expect((await call('POST', '/payroll/months', { month: '2025-07' })).status).toBe(200));
+      await serve(owner.principal, async (call) => expect((await approve(call, month)).status).toBe(200));
+    } finally {
+      await asSystem(`update radcore.settings set value = '0'::json from p where key = 'payroll.day_basis'`);
+    }
   });
 });

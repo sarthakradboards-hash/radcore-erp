@@ -16,7 +16,7 @@ const POSTING = ['year_not_open', 'period_locked', 'month_filed', 'account_inact
 export const listPayrollMonths = defineContract({
   method: 'GET', path: '/payroll/months', auth: 'session', perm: 'session:read', tx: read, input: z.object({}),
   output: z.object({ items: z.array(z.object({ id: idString(), month: monthString(), status: z.enum(['open', 'approved', 'paid']),
-    count: z.number().int(), unpaidCount: z.number().int(), total: moneyString(), unpaidTotal: moneyString() })) }),
+    count: z.number().int(), unpaidCount: z.number().int(), total: moneyString().nullable(), unpaidTotal: moneyString().nullable() })) }),
 });
 
 /** One employee's pay for the month. */
@@ -43,13 +43,13 @@ export const prepareMonth = defineContract({
   errors: ['month_not_ended', 'month_not_open', 'pay_short', 'reason_needed'],
 });
 
-export const monthApproval = approvalContracts('payroll-month', 'payroll:approve', ['rules_unchecked', ...POSTING]);
+export const monthApproval = approvalContracts('payroll-month', 'payroll:approve', ['rules_unchecked', 'statutory_unchecked', 'prepare_stale', ...POSTING]);
 
 /** An approved month goes back to open, with the reversal of its entry; a paid month never does. */
 export const reopenMonth = defineContract({
   method: 'POST', path: '/payroll/months/:id/reopen', auth: 'session', perm: 'payroll:approve', tx: write,
   input: z.object({ id: idString(), reason: z.string().trim().min(1, 'Say why').max(500) }),
-  output: z.object({}), errors: ['month_not_approved', ...POSTING],
+  output: z.object({}), errors: ['month_not_approved', 'month_part_paid', ...POSTING],
 });
 
 /** Records a payment of some of an approved month's payslips (all that are left when none are named). */

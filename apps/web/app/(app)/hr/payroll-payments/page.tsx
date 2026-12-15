@@ -27,7 +27,7 @@ export default function PayrollPaymentsPage() {
     { id: 'month', header: t('hr.pr.col.month'), cell: (m) => m.month },
     { id: 'status', header: t('hr.pr.col.status'), cell: (m) => t(`hr.pr.status.${m.status}` as MessageKey) },
     { id: 'left', header: t('hr.pp.col.left'), cell: (m) => m.unpaidCount },
-    { id: 'total', header: t('hr.pp.col.leftTotal'), cell: (m) => formatMoney(m.unpaidTotal) },
+    { id: 'total', header: t('hr.pp.col.leftTotal'), cell: (m) => (m.unpaidTotal === null ? '—' : formatMoney(m.unpaidTotal)) },
     { id: 'act', header: '', cell: (m) => (m.status === 'approved' && m.unpaidCount > 0 ? (
       <button type="button" className="kit-button" aria-label={t('hr.pp.payFor', { month: m.month })} onClick={() => setPaying(m)}>{t('hr.pp.pay')}</button>) : null) },
   ];
@@ -37,7 +37,7 @@ export default function PayrollPaymentsPage() {
       <p>{t('hr.pp.intro')}</p>
       <DataTable caption={t('hr.pr.months')} columns={columns} rowKey={(m) => m.id} empty={t('hr.pr.none')} list={wholeList(months, (d) => d.items)} />
       <FormDialog key={paying?.id ?? ''} open={paying !== null} onOpenChange={(o) => { if (!o) setPaying(null); }}
-        title={t('hr.pp.payFor', { month: paying?.month ?? '' })} description={t('hr.pp.confirm', { n: String(paying?.unpaidCount ?? 0), total: formatMoney(paying?.unpaidTotal ?? '0') })}
+        title={t('hr.pp.payFor', { month: paying?.month ?? '' })} description={t('hr.pp.confirm', { n: String(paying?.unpaidCount ?? 0), total: paying?.unpaidTotal == null ? '—' : formatMoney(paying.unpaidTotal) })}
         schema={schema} defaultValues={{ accountId: '' }} messages={HR_MESSAGES} cancel={t('admin.cancel')} action={t('hr.pp.pay')}
         onSubmit={async (v) => {
           await pay.submit({ id: paying?.id ?? '', accountId: v.accountId });

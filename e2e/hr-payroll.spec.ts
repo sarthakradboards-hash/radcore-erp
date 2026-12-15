@@ -30,6 +30,7 @@ test.beforeAll(async () => {
   await seedPaidEmployee(await seedPerson('stores', { name: `E2E Payroll One ${R}` }), '31000.00', MONTH);
   await seedPaidEmployee(await seedPerson('stores', { name: `E2E Payroll Two ${R}` }), '15500.00', MONTH);
   await seedSetting('hr.rules_confirmed', true);
+  await seedSetting('payroll.statutory_confirmed', true);
   await seedBooksOpen(MONTH);
 });
 

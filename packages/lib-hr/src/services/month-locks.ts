@@ -12,7 +12,7 @@ export async function setMonthClosed(ctx: Ctx, month: string, closed: boolean): 
 export async function refuseIfClosed(ctx: Ctx, days: readonly string[]): Promise<void> {
   const months = [...new Set(days.map((d) => d.slice(0, 7)))];
   for (const month of months) {
-    const [lock] = await hrTx(ctx).select({ closed: monthLocks.closed }).from(monthLocks).where(eq(monthLocks.month, month));
+    const [lock] = await hrTx(ctx).select({ closed: monthLocks.closed }).from(monthLocks).where(eq(monthLocks.month, month)).for('share'); // waits for an approval closing the month
     if (lock?.closed === true) throw new AppError('month_closed', `Payroll has closed ${month}: reopen the month first`);
   }
 }
