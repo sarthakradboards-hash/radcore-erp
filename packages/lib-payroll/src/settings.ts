@@ -3,12 +3,9 @@
 import { defineSetting, type SettingDef } from '@radcore/lib-platform';
 import { z } from 'zod';
 
-export const DAY_BASIS = defineSetting('payroll.day_basis', z.number().int().min(0).max(31), 0, {
-  label: 'Days a month is paid over', description: 'Each paid day earns 1 of this many days of the salary. 0 means the month’s calendar days.',
-  input: { kind: 'integer' } });
 export const MIN_BATCH = defineSetting('payroll.min_batch', z.number().int().min(1).max(50), 3, {
   label: 'Fewest payslips in a payment', description: 'Without pay-reading rights, a payment is recorded only with at least this many payslips, and never leaves fewer than this many unpaid, so a total doesn’t show one person’s pay.',
   input: { kind: 'integer' } });
 
 /** This library's settings, for apps/api's catalogue (ADR-001 §8c). */
-export const settings: readonly SettingDef<unknown>[] = [DAY_BASIS, MIN_BATCH];
+export const settings: readonly SettingDef<unknown>[] = [MIN_BATCH];

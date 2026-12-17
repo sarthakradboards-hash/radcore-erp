@@ -37,7 +37,14 @@ export async function clockIt(ctx: Ctx, { direction }: In<typeof clock>): Promis
   const tx = hrTx(ctx);
   const now = new Date();
   if (direction === 'in') {
-    const [onDay] = await tx.select({ source: attendanceDays.source }).from(attendanceDays).where(and(eq(attendanceDays.employeeId, me.id), eq(attendanceDays.day, today())));
+    const [onDay] = await tx.select({ source: attendanceDays.source, status: attendanceDays.status, leaveHalves: attendanceDays.leaveHalves, id: attendanceDays.id })
+      .from(attendanceDays).where(and(eq(attendanceDays.employeeId, me.id), eq(attendanceDays.day, today()))).for('update');
+    if (onDay?.status === 'leave') throw new AppError('on_leave', 'You are on leave today, so there is nothing to clock');
+    // Half a day of leave leaves the other half to be clocked: the row keeps its leave and takes the clock-in (no late mark, no missing-out half day).
+    if (onDay?.leaveHalves === 1 && onDay.source === 'hr' && onDay.status === 'absent') {
+      await tx.update(attendanceDays).set({ source: 'clock', clockIn: now }).where(eq(attendanceDays.id, onDay.id));
+      return {};
+    }
     if (onDay?.source === 'hr') throw new AppError('day_marked', 'HR has marked today, so it can’t be clocked');
     const [h = 0, m = 0] = ctx.settings.get(SHIFT_START).split(':').map(Number);
     const at = momentToIndiaTime(now).slice(11).split(':').map(Number);
@@ -53,7 +60,7 @@ export async function clockIt(ctx: Ctx, { direction }: In<typeof clock>): Promis
     isNull(attendanceDays.clockOut), gte(attendanceDays.clockIn, since))).orderBy(desc(attendanceDays.clockIn)).limit(1).for('update');
   if (open?.clockIn == null) throw new AppError('not_clocked_in', 'You are not clocked in');
   const hours = (now.getTime() - open.clockIn.getTime()) / 3_600_000;
-  await tx.update(attendanceDays).set({ clockOut: now, status: hours < ctx.settings.get(HALF_DAY_BELOW) ? 'half_day' : 'present' }).where(eq(attendanceDays.id, open.id));
+  await tx.update(attendanceDays).set({ clockOut: now, status: open.leaveHalves === 1 || hours >= ctx.settings.get(HALF_DAY_BELOW) ? 'present' : 'half_day' }).where(eq(attendanceDays.id, open.id));
   return {};
 }
 

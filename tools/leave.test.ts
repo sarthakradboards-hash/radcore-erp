@@ -164,6 +164,15 @@ describe.skipIf(!url || !superUrl)('attendance', () => {
         from radcore.attendance_days where employee_id = $1 and day between '2026-07-01' and '2026-07-31' and status = 'leave'`, [worker.employee]);
       const { rows } = await su.query<{ unpaid_halves: number }>('select unpaid_halves from radcore.leave_requests where id = $1', [big]);
       expect(days.rows[0]?.unpaid).toBe(rows[0]?.unpaid_halves);
+      // Half a day of leave sits beside a worked half: the present day stays present with its leave half, and a day with no row is absent + ½ leave.
+      await mark('2026-08-03');
+      const halfOf = (day: string) => serve(worker.principal, async (call) => (await call('POST', '/me/leave', { typeId: earned, fromDay: day, toDay: day, half: true })).body['id'] as string);
+      for (const day of ['2026-08-03', '2026-08-04']) {
+        const id = await halfOf(day);
+        await serve(hrPerson.principal, async (call) => expect((await call('POST', `/hr/leave/${id}/decision`, { decision: 'approve' })).status).toBe(200));
+      }
+      expect((await su.query(`select day::text, status, leave_halves from radcore.attendance_days where employee_id = $1 and day in ('2026-08-03', '2026-08-04') order by day`, [worker.employee])).rows)
+        .toEqual([{ day: '2026-08-03', status: 'present', leave_halves: 1 }, { day: '2026-08-04', status: 'absent', leave_halves: 1 }]);
       // A closed month takes no leave decision (payroll closed it).
       await su.query(`with p as (select set_config('app.principal', 'system:test', true))
         insert into radcore.month_locks (month, closed) select '2026-09', true from p`);

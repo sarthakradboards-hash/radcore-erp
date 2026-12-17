@@ -77,6 +77,7 @@ ALTER TABLE "radcore"."payslips" DROP CONSTRAINT "ck_payslips_sum";--> statement
 ALTER TABLE "radcore"."employees" ADD COLUMN "pan" text;--> statement-breakpoint
 ALTER TABLE "radcore"."employees" ADD COLUMN "uan" text;--> statement-breakpoint
 ALTER TABLE "radcore"."employees" ADD COLUMN "esic_number" text;--> statement-breakpoint
+ALTER TABLE "radcore"."attendance_days" ADD COLUMN "leave_halves" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "radcore"."payroll_months" ADD COLUMN "preparers" text[] DEFAULT '{}' NOT NULL;--> statement-breakpoint
 ALTER TABLE "radcore"."payroll_months" ADD COLUMN "approvers" text[] DEFAULT '{}' NOT NULL;--> statement-breakpoint
 ALTER TABLE "radcore"."payslips" ADD COLUMN "pf_employee" numeric(18, 2) DEFAULT '0' NOT NULL;--> statement-breakpoint
@@ -96,6 +97,7 @@ CREATE UNIQUE INDEX "ux_pt_slabs_from" ON "radcore"."pt_slabs" USING btree ("sta
 ALTER TABLE "radcore"."employees" ADD CONSTRAINT "ck_employees_pan" CHECK (char_length("radcore"."employees"."pan") <= 10);--> statement-breakpoint
 ALTER TABLE "radcore"."employees" ADD CONSTRAINT "ck_employees_uan" CHECK (char_length("radcore"."employees"."uan") <= 12);--> statement-breakpoint
 ALTER TABLE "radcore"."employees" ADD CONSTRAINT "ck_employees_esic_number" CHECK (char_length("radcore"."employees"."esic_number") <= 17);--> statement-breakpoint
+ALTER TABLE "radcore"."attendance_days" ADD CONSTRAINT "ck_attendance_days_leave_halves" CHECK ("radcore"."attendance_days"."leave_halves" between 0 and 1);--> statement-breakpoint
 ALTER TABLE "radcore"."payslips" ADD CONSTRAINT "ck_payslips_pf_employee" CHECK ("radcore"."payslips"."pf_employee" >= 0 and "radcore"."payslips"."pf_employee" <> 'NaN');--> statement-breakpoint
 ALTER TABLE "radcore"."payslips" ADD CONSTRAINT "ck_payslips_esic_employee" CHECK ("radcore"."payslips"."esic_employee" >= 0 and "radcore"."payslips"."esic_employee" <> 'NaN');--> statement-breakpoint
 ALTER TABLE "radcore"."payslips" ADD CONSTRAINT "ck_payslips_pt" CHECK ("radcore"."payslips"."pt" >= 0 and "radcore"."payslips"."pt" <> 'NaN');--> statement-breakpoint
@@ -152,3 +154,5 @@ INSERT INTO radcore.lwf_rates (state, effective_from, employee_amount, employer_
   ('27', '2000-04-01', 25, 75, '6,12'), ('29', '2000-04-01', 20, 40, '12');
 --> statement-breakpoint
 SELECT radcore.audit_attach('payroll_months', keep => array['month', 'kind', 'status', 'rules', 'prepared_by', 'approved_by', 'entry_id', 'reopened_because', 'preparers', 'approvers']);
+--> statement-breakpoint
+SELECT radcore.audit_attach('attendance_days', keep => array['employee_id', 'day', 'status', 'source', 'clock_in', 'clock_out', 'late', 'unpaid_halves', 'leave_halves']);

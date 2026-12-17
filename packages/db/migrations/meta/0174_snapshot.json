@@ -1,5 +1,5 @@
 {
-  "id": "b033288c-a914-467e-8aaa-d3e28b9ec4a8",
+  "id": "3d22c3a3-5b67-4fbb-9628-69d1e20438e0",
   "prevId": "5c102b00-1c61-411c-be4d-0b15c917dca4",
   "version": "7",
   "dialect": "postgresql",
@@ -33344,6 +33344,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "leave_halves": {
+          "name": "leave_halves",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {
@@ -33389,6 +33396,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "ck_attendance_days_leave_halves": {
+          "name": "ck_attendance_days_leave_halves",
+          "value": "\"radcore\".\"attendance_days\".\"leave_halves\" between 0 and 1"
+        },
         "ck_attendance_days_unpaid": {
           "name": "ck_attendance_days_unpaid",
           "value": "\"radcore\".\"attendance_days\".\"unpaid_halves\" between 0 and 2"

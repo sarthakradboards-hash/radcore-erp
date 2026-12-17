@@ -14,7 +14,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { getPayrollMonth, giveAdvance, listPayrollMonths, payMonth, prepareMonth, reopenMonth } from '../contract-runs.ts';
-import { DAY_BASIS, MIN_BATCH, settings as payrollSettings } from '../settings.ts';
+import { MIN_BATCH, settings as payrollSettings } from '../settings.ts';
 import { loadRates, NO_STATUTORY, type Statutory, statutoryFor } from './statutory.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
@@ -27,22 +27,18 @@ const days = (halves: number) => String(halves / 2);
 /** The hr.* and payroll.* settings as they stand now, copied onto a month when it's first prepared. */
 const rulesNow = (ctx: Ctx): Rules => Object.fromEntries([...hrSettings, ...payrollSettings].map((d) => [d.key, ctx.settings.get(d)]));
 
-/** The pay of a month for one person: each paid day earns 1/day-basis of the salary in force that day (RC-100). */
+/** The pay of a month for one person: each paid day earns 1/(the month's calendar days) of the salary in force that day (RC-100). */
 function earn(salary: readonly { fromDate: string; basic: string; hra: string; otherAllowances: string }[],
   paid: readonly { day: string; halves: number }[], basis: number) {
   let basic = dec('0'); let hra = dec('0'); let other = dec('0');
-  const top = { basic: dec('0'), hra: dec('0'), other: dec('0') };
   for (const { day, halves } of paid) {
     if (halves === 0) continue;
     const s = salary.findLast((r) => r.fromDate <= day);
     if (s === undefined) continue;
     const per = (monthly: string) => dec(monthly).times(halves).div(2).div(basis);
     basic = basic.plus(per(s.basic)); hra = hra.plus(per(s.hra)); other = other.plus(per(s.otherAllowances));
-    for (const [k, v] of [['basic', s.basic], ['hra', s.hra], ['other', s.otherAllowances]] as const) if (dec(v).gt(top[k])) top[k] = dec(v);
   }
-  // A short day basis (26) over a month's weekly offs and holidays would pay more than the salary: never more than one month's.
-  const cap = (v: ReturnType<typeof dec>, max: ReturnType<typeof dec>) => roundMoney(v.gt(max) ? max : v);
-  return { basic: cap(basic, top.basic), hra: cap(hra, top.hra), otherAllowances: cap(other, top.other) };
+  return { basic: roundMoney(basic), hra: roundMoney(hra), otherAllowances: roundMoney(other) };
 }
 
 type Slip = typeof payslips.$inferSelect;
@@ -54,7 +50,7 @@ async function work(ctx: Ctx, row: Month, kept: ReadonlyMap<string, Slip>, given
   const tx = payrollTx(ctx);
   const { end } = period(`${row.month}-01`);
   const rules = row.rules;
-  const basis = rule(rules, DAY_BASIS) === 0 ? Number(end.slice(8)) : rule(rules, DAY_BASIS);
+  const basis = Number(end.slice(8)); // calendar days only (ADR-014 §6): a fixed basis would pay a full month despite absences
   const worked = await paidDaysOf(ctx, row.month, { weeklyOff: rule(rules, WEEKLY_OFF), latesPerHalfDay: rule(rules, LATES_PER_HALF_DAY),
     weeklyOffNeedsPresence: rule(rules, WEEKLY_OFF_NEEDS_PRESENCE) });
   const ids = worked.map((w) => w.employeeId);

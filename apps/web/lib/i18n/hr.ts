@@ -129,6 +129,7 @@ export const hr = {
   'hr.err.not_your_team': 'Only HR or their manager can correct this person’s attendance.',
   'hr.err.clocked_in': 'You have clocked in today already.',
   'hr.err.not_clocked_in': 'You are not clocked in.',
+  'hr.err.on_leave': 'You are on leave today, so there is nothing to clock.',
   'hr.err.day_marked': 'HR has marked today, so it can’t be clocked.',
   'hr.err.not_an_employee': 'You have no employee record, so there is nothing to clock.',
   'hr.cannot': 'You can’t see employees: that needs the employees:read permission.',

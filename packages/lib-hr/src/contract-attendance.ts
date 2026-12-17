@@ -19,7 +19,7 @@ export const myClock = defineContract({
 export const clock = defineContract({
   method: 'POST', path: '/me/clock', auth: 'session', perm: 'session:read', tx: write,
   input: z.object({ direction: z.enum(['in', 'out']) }), output: z.object({}),
-  errors: ['not_an_employee', 'clocked_in', 'not_clocked_in', 'day_marked'],
+  errors: ['not_an_employee', 'clocked_in', 'not_clocked_in', 'day_marked', 'on_leave'],
 });
 
 /** GET /hr/attendance: a month's totals for everyone (attendance:read), else for yourself and your team. */

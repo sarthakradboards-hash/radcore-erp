@@ -222,11 +222,10 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
       expect(re.status, JSON.stringify(re.body)).toBe(200);
       expect((await call('POST', `/payroll/months/${month}/reopen`, { id: month, reason: 'Again' })).body['code']).toBe('month_not_approved');
     });
-    // Reopened: the days are free again, and a changed setting doesn't change this month (it uses its own copy).
-    await asSystem(`insert into radcore.settings (key, value) select 'payroll.day_basis', '30'::json from p on conflict (key) do update set value = excluded.value`);
-    try {
+    // Reopened: the days are free again, and the month is prepared again on its own copy of the rules.
+    {
       await serve(maker.principal, async (call) => expect((await call('POST', '/payroll/months', { month: '2025-09' })).status).toBe(200));
-      // The owner who reopened it approves the re-run: reopening makes no figure, only the maker's run counts. Same 140,000 (28 days over 28, not 30).
+      // The owner who reopened it approves the re-run: reopening makes no figure, only the maker's run counts. Same 140,000 (28 days over 28).
       await serve(owner.principal, async (call) => {
       // D-20: a holder of payroll:approve without pay:read can't see or approve a month (a role can't be built that way, so the key is dropped here).
       const blind = { ...owner.principal, permissions: owner.principal.permissions.filter((k) => k !== 'pay:read') };
@@ -241,8 +240,6 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
         expect(again.status, JSON.stringify(again.body)).toBe(200);
       });
       expect(await linesOf(month)).toEqual([{ key: 'salaries', debit: '140000.00', credit: '0.00' }, { key: 'salaries_payable', debit: '0.00', credit: '140000.00' }]);
-    } finally {
-      await asSystem(`update radcore.settings set value = '0'::json from p where key = 'payroll.day_basis'`);
     }
     const ids = await serve(payer.principal, async (call) => (await slipsOf(call, month)).map((r) => r.id));
     await serve(accounts.principal, async (call) => {
@@ -264,20 +261,26 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
     });
   });
 
-  it('pays a short day basis no more than a month’s salary, and refuses to approve a month that changed since it was prepared', async () => {
+  it('pays calendar days and half a day of leave, and refuses to approve a month that changed since it was prepared', async () => {
     await quiet();
     await books();
     const [maker, owner] = [await person('admin'), await person('owner')];
     await confirmRules();
     const x = await employee('Xena X', [['2025-04-01', '26000.00', '2600.00', '0.00']]);
     await presentAll(x, '2025-07-01', '2025-07-31');
-    await setting('payroll.day_basis', '26');
-    try {
+    // Half a day of leave beside a worked half (ADR-014 §4): the 10th is leave + present (a whole day), the 11th leave + absent (half),
+    // the 12th unpaid leave + present (half): 28 whole days and 2,000 of 31,000 over 31 days = 30,000.
+    const y = await employee('Yara Y', [['2025-04-01', '31000.00', '0.00', '0.00']]);
+    await presentAll(y, '2025-07-01', '2025-07-31', ['2025-07-10', '2025-07-11', '2025-07-12']);
+    await asSystem(`insert into radcore.attendance_days (employee_id, day, status, source, leave_halves, unpaid_halves) select $1, d, s, 'hr', 1, u from p,
+      (values ('2025-07-10'::date, 'present', 0), ('2025-07-11', 'absent', 0), ('2025-07-12', 'present', 1)) v(d, s, u)`, [y]);
+    {
       const month = await serve(maker.principal, async (call) => {
         const id = (await call('POST', '/payroll/months', { month: '2025-07' })).body['id'] as string;
-        // 31 paid days over a basis of 26 would be 31,000 and 3,100: capped at the month's salary.
-        const slip = (await slipsOf(call, id))[0];
+        // 31 paid days over the month's 31 calendar days is exactly the salary.
+        const slip = (await slipsOf(call, id)).find((r) => r.employeeId === x);
         expect([slip?.basic, slip?.hra, slip?.net]).toEqual(['26000.00', '2600.00', '28600.00']);
+        expect((await slipsOf(call, id)).find((r) => r.employeeId === y)?.basic).toBe('30000.00');
         return id;
       });
       // A day corrected after the month was prepared isn't in its payslip: approval refuses, and preparing again takes it in.
@@ -288,8 +291,6 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
       });
       await serve(maker.principal, async (call) => expect((await call('POST', '/payroll/months', { month: '2025-07' })).status).toBe(200));
       await serve(owner.principal, async (call) => expect((await approve(call, month)).status).toBe(200));
-    } finally {
-      await asSystem(`update radcore.settings set value = '0'::json from p where key = 'payroll.day_basis'`);
     }
   });
   // RAD-217 (ADR-014 §8): PF, ESIC and professional tax worked by hand for April 2025 (before the zero rows above), in Maharashtra.

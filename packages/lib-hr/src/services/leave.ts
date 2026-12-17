@@ -129,7 +129,8 @@ export async function decide(ctx: Ctx, { id, decision, reason }: In<typeof decid
   // A day already marked (a clock-in, HR's mark) is never overwritten without a correction: correct it first (RAD-216).
   const marked = await tx.select({ status: attendanceDays.status }).from(attendanceDays)
     .where(and(eq(attendanceDays.employeeId, req.employeeId), inArray(attendanceDays.day, days)));
-  if (marked.some((m) => m.status !== 'absent')) throw new AppError('day_marked', 'Some of those days are already marked in the register: correct them first');
+  // Half a day of leave may sit beside a worked half (a clock-in, or HR's present or half day); nothing else is overwritten.
+  if (marked.some((m) => (req.half ? !['absent', 'present', 'half_day'].includes(m.status) : m.status !== 'absent'))) throw new AppError('day_marked', 'Some of those days are already marked in the register: correct them first');
   // Only the paid halves are debited: the unpaid ones are recorded on the request for payroll, never lost twice.
   let left = req.halves - unpaid;
   const rows = [];
@@ -143,12 +144,17 @@ export async function decide(ctx: Ctx, { id, decision, reason }: In<typeof decid
     left -= take;
   }
   if (rows.length > 0) await tx.insert(leaveLedger).values(rows);
-  // 'leave' either way: a half day of leave isn't a half day worked (the ledger and the request keep the halves).
-  const status = 'leave';
   for (const day of days) {
     const unpaidHalves = unpaidOn.get(day) ?? 0;
-    await tx.insert(attendanceDays).values({ employeeId: req.employeeId, day, status, source: 'hr', unpaidHalves })
-      .onConflictDoUpdate({ target: [attendanceDays.employeeId, attendanceDays.day], set: { status, late: false, source: 'hr', unpaidHalves } });
+    if (req.half) {
+      // The day's status belongs to the worked half: what is there stays (a clock-in, HR's mark), else absent; the leave half is `leaveHalves`.
+      const done = await tx.update(attendanceDays).set({ leaveHalves: 1, unpaidHalves, late: false })
+        .where(and(eq(attendanceDays.employeeId, req.employeeId), eq(attendanceDays.day, day))).returning({ id: attendanceDays.id });
+      if (done.length === 0) await tx.insert(attendanceDays).values({ employeeId: req.employeeId, day, status: 'absent', source: 'hr', unpaidHalves, leaveHalves: 1 });
+      continue;
+    }
+    await tx.insert(attendanceDays).values({ employeeId: req.employeeId, day, status: 'leave', source: 'hr', unpaidHalves })
+      .onConflictDoUpdate({ target: [attendanceDays.employeeId, attendanceDays.day], set: { status: 'leave', late: false, source: 'hr', unpaidHalves, leaveHalves: 0 } });
   }
   await tx.update(leaveRequests).set({ status: 'approved', unpaidHalves: unpaid }).where(eq(leaveRequests.id, id));
   return {};
