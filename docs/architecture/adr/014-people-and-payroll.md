@@ -53,6 +53,11 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
 
 - **`attendance_days`** (employee, date): `status` (present, half day, absent, leave, holiday, weekly off), `source`
   (`clock` or `hr`), and a reason when HR set it.
+- **A half-day leave shares its day with the worked half** (RAD-217): the row records the leave half, and its
+  `status` is the worked half's, from a clock-in or HR's mark, so a clock-in on that day is allowed. The day pays 0.5
+  for the leave if it's paid (over the balance it's unpaid, counted in `unpaid_halves`) plus 0.5 if the worked half
+  is present (clocked in, or marked present by HR), and nothing for it if absent. Late marks and `hr.missing_out`
+  don't apply to it. A full-day leave still takes the whole day, and refuses a clock-in (`day_marked`).
 - **Clock-in and out are in My work** (`/me/clock`), on the server's time. The phone's location is stored and
   flagged when it's outside `hr.clock_radius_m` of the work place, but never trusted (RC-178). Further rules:
   - a clock-in opens only within `hr.clock_window` of the shift's start;
@@ -91,9 +96,10 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
   - **Approve** (`payroll:approve`): another person approves the exact payslips seen (`defineApproval`, the hash
     of every figure; RC-035).
   - **Pay** (`payroll:pay`): a third person.
-- **Paid by the day:** each paid day earns 1/`payroll.day_basis` (the month's calendar days by default) of the salary
-  in force that day, so a mid-month raise is paid at each rate for its days (RC-100). Paid days are present, paid
-  leave, holidays and earned weekly offs.
+- **Paid by the day:** each paid day earns 1/(the month's calendar days) of the salary in force that day, so a
+  mid-month raise is paid at each rate for its days (RC-100). Paid days are present, paid leave, holidays and earned
+  weekly offs. There's no fixed basis such as 26 (RAD-217): with weekly offs and holidays paid, it would pay a full
+  month despite absences.
 - **Rules as they stood:** the statutory rows in force on the month's last day are used. The `hr.*` and `payroll.*`
   settings a month uses are copied onto its `payroll_months` row when it's first prepared, and a re-prepare or
   reopen uses that copy, not today's values (RC-013). Everything is frozen in the payslips at approval.
