@@ -18,6 +18,7 @@ import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { failure, HR_MESSAGES } from '../shared.ts';
+import { BankList } from './bank-list.tsx';
 
 type Month = z.output<typeof listPayrollMonths.output>['items'][number];
 type Slip = z.output<typeof getPayrollMonth.output>['payslips'][number];
@@ -38,6 +39,7 @@ export default function PayrollPage() {
   const [month, setMonth] = useState('');
   const [problem, setProblem] = useState('');
   const [editing, setEditing] = useState<Slip | null>(null);
+  const [bank, setBank] = useState<string | null>(null);
   const [reopening, setReopening] = useState<string | null>(null);
   const run = (m: string, inputs: z.input<typeof prepareMonth.input>['inputs']) => {
     setProblem('');
@@ -55,6 +57,7 @@ export default function PayrollPage() {
     { id: 'act', header: '', cell: (m) => (
       <>
         <button type="button" className="kit-button" aria-label={t('hr.pr.openFor', { month: m.month })} onClick={() => setOpen(m.id)}>{t('hr.pr.open')}</button>{' '}
+        {m.status !== 'open' && may.includes('pay:read') ? <><button type="button" className="kit-button" aria-label={t('hr.bank.openFor', { month: m.month })} onClick={() => setBank(m.id)}>{t('hr.bank.open')}</button>{' '}</> : null}
         {m.status === 'approved' && may.includes('payroll:approve') ? <button type="button" className="kit-button" aria-label={t('hr.pr.reopenFor', { month: m.month })} onClick={() => setReopening(m.id)}>{t('hr.pr.reopen')}</button> : null}
       </>
     ) },
@@ -96,6 +99,7 @@ export default function PayrollPage() {
             </dl>)}
         </section>
       )}
+      {bank === null ? null : <BankList id={bank} />}
       <FormDialog key={editing?.id ?? ''} open={editing !== null} onOpenChange={(o) => { if (!o) setEditing(null); }} title={t('hr.pr.editFor', { name: editing?.name ?? '' })}
         schema={schema} defaultValues={{ tds: figureText(editing?.tds ?? '0'), adjustment: figureText(editing?.adjustment ?? '0'), reason: figureText(editing?.adjustmentReason ?? '') }}
         messages={HR_MESSAGES} cancel={t('admin.cancel')} action={t('hr.pr.save')}

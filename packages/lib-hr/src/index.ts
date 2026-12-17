@@ -2,7 +2,7 @@
 export { addPerson, listPeople, updatePerson } from './services/employees.ts';
 export { applicantList, employeeProfile, hire, moveStage, namesOf, newApplicant, newOpening, openingList, openOrClose, signInFor, signInOf } from './services/hiring.ts';
 export { hrSheets } from './sheets.ts';
-export { clockIt, clockNow, correct, dayList, holidayList, monthTotals, newHoliday } from './services/attendance.ts';
+export { clockIt, clockNow, mine, correct, dayList, holidayList, monthTotals, newHoliday } from './services/attendance.ts';
 export { settings, LATES_PER_HALF_DAY, RULES_CONFIRMED, WEEKLY_OFF, WEEKLY_OFF_NEEDS_PRESENCE } from './settings.ts';
 export { setMonthClosed } from './services/month-locks.ts';
 export { paidDaysOf, type DayRules } from './services/months.ts';
