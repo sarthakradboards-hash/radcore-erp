@@ -3,7 +3,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, lastMonth, seedBooksOpen, seedPaidEmployee, seedPayrollReset, seedPerson, seedSetting, type Person } from './people.ts';
+import { apiSignIn, lastMonth, seedBooksOpen, seedPaidEmployee, seedPayrollReset, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 90_000 });
 
@@ -30,7 +30,7 @@ test.beforeAll(async () => {
   await seedPaidEmployee(await seedPerson('stores', { name: `E2E Payroll One ${R}` }), '31000.00', MONTH);
   await seedPaidEmployee(await seedPerson('stores', { name: `E2E Payroll Two ${R}` }), '15500.00', MONTH);
   await seedSetting('hr.rules_confirmed', true);
-  await seedSetting('payroll.statutory_confirmed', true);
+  await seedStatutoryConfirmed();
   await seedBooksOpen(MONTH);
 });
 
@@ -38,11 +38,15 @@ test('a month is run, approved by someone else, and paid by a third person', asy
   await page.setViewportSize({ width: 320, height: 800 });
   await signedIn(page, baseURL!, maker);
   await page.goto('/hr/payroll');
+  // The page hydrates before the button works: wait for the months table, then fill.
+  await expect(page.getByRole('table', { name: 'Payroll months' })).toBeVisible();
   await page.getByLabel('Month', { exact: true }).fill(MONTH);
+  await expect(page.getByRole('button', { name: 'Prepare the month' })).toBeEnabled();
   await page.getByRole('button', { name: 'Prepare the month' }).click();
   const slips = page.getByRole('table', { name: `Payslips for ${MONTH}` });
-  await expect(slips.getByRole('row', { name: new RegExp(`E2E Payroll One ${R}.*31,000\\.00`) })).toBeVisible();
-  await expect(slips.getByRole('row', { name: new RegExp(`E2E Payroll Two ${R}.*15,500\\.00`) })).toBeVisible();
+  // One: 31,000 less PF 1,800 (not under ESIC). Two: 15,500 less PF 1,800 and ESIC 117 (rounded up from 116.25).
+  await expect(slips.getByRole('row', { name: new RegExp(`E2E Payroll One ${R}.*31,000\\.00.*29,200\\.00`) })).toBeVisible();
+  await expect(slips.getByRole('row', { name: new RegExp(`E2E Payroll Two ${R}.*15,500\\.00.*13,583\\.00`) })).toBeVisible();
   await noSideways(page);
 
   // The person who ran it is refused as approver.
@@ -72,5 +76,15 @@ test('a month is run, approved by someone else, and paid by a third person', asy
   await page.getByLabel('Pay from').selectOption({ label: 'Cash' });
   await page.getByRole('dialog').getByRole('button', { name: 'Pay what’s left' }).click();
   await expect(page.getByRole('row', { name: new RegExp(`${MONTH}.*Paid`) })).toBeVisible();
+  await noSideways(page);
+});
+
+test('the rates page lists PF, ESIC, professional tax and LWF, each with a Confirm until a person confirms it', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await signedIn(page, baseURL!, maker);
+  await page.goto('/hr/statutory');
+  await expect(page.getByRole('table', { name: 'PF rates' })).toBeVisible();
+  for (const name of ['ESIC rates', 'Professional tax slabs', 'LWF rates']) await expect(page.getByRole('table', { name })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Professional tax slabs' }).getByRole('button', { name: 'Confirm' }).first()).toBeVisible();
   await noSideways(page);
 });

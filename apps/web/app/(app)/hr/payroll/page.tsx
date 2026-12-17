@@ -4,7 +4,7 @@
 import { dec, formatMoney, isMasked, type Masked } from '@radcore/lib-common';
 import { getPayrollMonth, listPayrollMonths, prepareMonth, reopenMonth } from '@radcore/lib-payroll/contract';
 import Link from 'next/link';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { z } from 'zod';
 import { Pii } from '../../../../components/ui/masked.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -21,6 +21,8 @@ import { failure, HR_MESSAGES } from '../shared.ts';
 type Month = z.output<typeof listPayrollMonths.output>['items'][number];
 type Slip = z.output<typeof getPayrollMonth.output>['payslips'][number];
 const figureText = (v: string | Masked) => (isMasked(v) ? '0' : v); // only once basic is shown, and hra, other follow it
+type Fig = 'pfEmployee' | 'esicEmployee' | 'pt' | 'lwfEmployee' | 'pfEpf' | 'pfEps' | 'pfEdli' | 'pfAdmin' | 'esicEmployer' | 'lwfEmployer';
+const sum = (s: Record<Fig, string | Masked>, keys: readonly Fig[]) => keys.reduce((t0, k) => t0.plus(figureText(s[k])), dec('0'));
 const figure = (v: string | Masked) => (isMasked(v) ? <Pii value={v} /> : formatMoney(v));
 const amount = z.string().trim().regex(/^-?[0-9]+(\.[0-9]{1,2})?$/, t('hr.pr.err.amount'));
 const schema = z.object({ tds: amount.refine((s) => !s.startsWith('-'), t('hr.pr.err.amount')), adjustment: amount, reason: z.string().trim().max(300) });
@@ -63,6 +65,8 @@ export default function PayrollPage() {
     { id: 'adj', header: t('hr.pr.col.adjustment'), cell: (s) => figure(s.adjustment) },
     { id: 'tds', header: t('hr.pr.col.tds'), cell: (s) => figure(s.tds) },
     { id: 'adv', header: t('hr.pr.col.advance'), cell: (s) => figure(s.advanceRecovered) },
+    { id: 'ded', header: t('hr.pr.col.statutory'), cell: (s) => (isMasked(s.pfEmployee) ? <Pii value={s.pfEmployee} /> : formatMoney(sum(s, ['pfEmployee', 'esicEmployee', 'pt', 'lwfEmployee']))) },
+    { id: 'er', header: t('hr.pr.col.employer'), cell: (s) => (isMasked(s.pfEpf) ? <Pii value={s.pfEpf} /> : formatMoney(sum(s, ['pfEpf', 'pfEps', 'pfEdli', 'pfAdmin', 'esicEmployer', 'lwfEmployer']))) },
     { id: 'net', header: t('hr.pr.col.net'), cell: (s) => figure(s.net) },
     ...(detail.data?.status === 'open' && !isMasked(detail.data.payslips[0]?.tds ?? '0') ? [{ id: 'edit', header: '', cell: (s: Slip) => (
       <button type="button" className="kit-button" aria-label={t('hr.pr.editBtn', { name: s.name })} onClick={() => setEditing(s)}>{t('hr.pr.edit')}</button>
@@ -84,6 +88,11 @@ export default function PayrollPage() {
         <section aria-labelledby="pr-detail">
           <h2 id="pr-detail">{t('hr.pr.slips', { month: detail.data?.month ?? '' })}</h2>
           <DataTable caption={t('hr.pr.slips', { month: detail.data?.month ?? '' })} columns={slips} rowKey={(s) => s.id} empty={t('hr.pr.noSlips')} list={wholeList(detail, (d) => d.payslips)} />
+          {detail.data === undefined || detail.data.payslips.length === 0 || isMasked(detail.data.payslips[0]?.pfEmployee ?? '0') ? null : (
+            <dl className="admin-facts" aria-label={t('hr.pr.summary', { month: detail.data.month })}>
+              {([['pf', ['pfEmployee', 'pfEpf', 'pfEps', 'pfEdli', 'pfAdmin']], ['esic', ['esicEmployee', 'esicEmployer']], ['pt', ['pt']], ['lwf', ['lwfEmployee', 'lwfEmployer']]] as const).map(([k, keys]) => (
+                <Fragment key={k}><dt>{t(`hr.pr.sum.${k}` as MessageKey)}</dt><dd>{formatMoney(detail.data.payslips.reduce((n, p) => n.plus(sum(p, keys)), dec('0')))}</dd></Fragment>))}
+            </dl>)}
         </section>
       )}
       <FormDialog key={editing?.id ?? ''} open={editing !== null} onOpenChange={(o) => { if (!o) setEditing(null); }} title={t('hr.pr.editFor', { name: editing?.name ?? '' })}

@@ -26,7 +26,8 @@ export async function paidDaysOf(ctx: Ctx, month: string, rules: DayRules): Prom
   for (const p of people) {
     if (p.joinedOn !== null && p.joinedOn > end) continue;
     const mine = new Map(rows.filter((r) => r.employeeId === p.id).map((r) => [r.day, r]));
-    const present = (d: string) => ['present', 'half_day'].includes(mine.get(d)?.status ?? '');
+    // A day on paid leave counts as a day worked for the weekly off beside it.
+    const present = (d: string) => { const r = mine.get(d); return r !== undefined && (['present', 'half_day'].includes(r.status) || (r.status === 'leave' && r.unpaidHalves < 2)); };
     const halves: { day: string; halves: number }[] = [];
     let lates = 0;
     for (let d = start; d <= end; d = addDays(d, 1)) {

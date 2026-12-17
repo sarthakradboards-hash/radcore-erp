@@ -211,11 +211,19 @@ export const lastMonth = (): string => {
 /** A salary in force from April 2025 and every day of `month` marked present, so a payroll month for it pays a month's salary exactly. */
 export const seedPaidEmployee = (who: Person, basic: string, month: string): Promise<string> => withDb(async (db) => {
   const id = await seedEmployee(who);
+  // A state with no professional tax or LWF rows, so a month's statutory figures are PF and ESIC only whatever the month is.
+  await db.query(`update radcore.employees set work_state = '07' where id = $1`, [id]);
   await db.query(`insert into radcore.salary_history (employee_id, from_date, basic, hra, other_allowances, pf_on_full_basic, status, live_from)
     values ($1, '2025-04-01', $2, '0.00', '0.00', false, 'approved', '2025-04-01')`, [id, basic]);
   await db.query(`insert into radcore.attendance_days (employee_id, day, status, source)
     select $1, d::date, 'present', 'hr' from generate_series(($2 || '-01')::date, (($2 || '-01')::date + interval '1 month - 1 day')::date, interval '1 day') d`, [id, month]);
   return id;
+});
+
+/** Confirms the PF and ESIC starting rows, as an admin does on the rates page (so a month can be approved). */
+export const seedStatutoryConfirmed = (): Promise<void> => withDb(async (db) => {
+  await db.query(`update radcore.pf_rates set confirmed = true`);
+  await db.query(`update radcore.esic_rates set confirmed = true`);
 });
 
 /** Opens the financial years the e2e posts in: April 2025's, today's and `month`'s (the server's dates, not the clock's). */

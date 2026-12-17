@@ -54,4 +54,5 @@ export const proposeBank = defineContract({
 
 export const salaryApproval = approvalContracts('salary-change', 'pay:write', ['month_closed']);
 export * from './contract-runs.ts';
+export * from './contract-statutory.ts';
 export const bankApproval = approvalContracts('bank-change', 'pay:write');

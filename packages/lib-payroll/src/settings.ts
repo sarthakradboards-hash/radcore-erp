@@ -10,9 +10,5 @@ export const MIN_BATCH = defineSetting('payroll.min_batch', z.number().int().min
   label: 'Fewest payslips in a payment', description: 'Without pay-reading rights, a payment is recorded only with at least this many payslips, and never leaves fewer than this many unpaid, so a total doesn’t show one person’s pay.',
   input: { kind: 'integer' } });
 
-export const STATUTORY_CONFIRMED = defineSetting('payroll.statutory_confirmed', z.boolean(), false, {
-  label: 'Statutory deductions handled', description: 'PF, ESIC, professional tax and LWF are not worked out yet. Until they are, set this only if they are handled outside, or no month can be approved.',
-  input: { kind: 'yes_no' } });
-
 /** This library's settings, for apps/api's catalogue (ADR-001 §8c). */
-export const settings: readonly SettingDef<unknown>[] = [DAY_BASIS, MIN_BATCH, STATUTORY_CONFIRMED];
+export const settings: readonly SettingDef<unknown>[] = [DAY_BASIS, MIN_BATCH];

@@ -167,6 +167,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'pay:read', module: 'Personal data', label: 'See salaries and bank details', onlyRoles: ['admin', 'owner'], secondFactor: true },
   { key: 'pay:write', module: 'Personal data', label: 'Propose or approve salary and bank changes, and prepare a payroll month', onlyRoles: ['admin', 'owner'], secondFactor: true },
   { key: 'payroll:approve', module: 'Personal data', label: 'Approve or reopen a payroll month', onlyRoles: ['admin', 'owner'], secondFactor: true },
+  { key: 'payroll:setup', module: 'Personal data', label: 'Change and confirm the PF, ESIC, professional tax and LWF rates', onlyRoles: ['admin'], secondFactor: true },
   { key: 'payroll:pay', module: 'Personal data', label: 'Record payroll payments and give advances', onlyRoles: ['admin', 'accounts'], secondFactor: true },
   { key: 'photo_files:read', module: 'Files', label: 'See job photos' },
   { key: 'photo_files:write', module: 'Files', label: 'Upload job photos' },

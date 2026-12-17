@@ -63,6 +63,9 @@ export default function EmployeePage() {
         <dt>{t('hr.profile.state')}</dt><dd>{e.workState === null ? none : stateName(e.workState) ?? e.workState}</dd>
         <dt>{t('hr.col.phone')}</dt><dd><Pii value={e.phone ?? none} /></dd>
         <dt>{t('hr.col.email')}</dt><dd><Pii value={e.email ?? none} /></dd>
+        <dt>{t('hr.profile.pan')}</dt><dd><Pii value={e.pan ?? none} /></dd>
+        <dt>{t('hr.profile.uan')}</dt><dd><Pii value={e.uan ?? none} /></dd>
+        <dt>{t('hr.profile.esic')}</dt><dd><Pii value={e.esicNumber ?? none} /></dd>
         <dt>{t('hr.profile.status')}</dt><dd>{t(e.active ? 'hr.profile.active' : 'hr.profile.inactive')}</dd>
         <dt>{t('hr.profile.signIn')}</dt><dd>{t(e.signIn ? 'hr.profile.signIn.yes' : 'hr.profile.signIn.no')}</dd>
       </dl>

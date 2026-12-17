@@ -86,7 +86,7 @@ export async function employeeProfile(ctx: Ctx, { id }: In<typeof getEmployee>):
   if (e === undefined) throw none('employee');
   const [manager] = e.managerId === null ? [] : await tx.select({ id: employees.id, name: employees.name }).from(employees).where(eq(employees.id, e.managerId));
   return { id: e.id, code: e.code, name: e.name, phone: e.phone, email: e.email, designation: e.designation, department: e.department,
-    joinedOn: e.joinedOn, workState: e.workState, manager: manager ?? null, active: e.active, signIn: e.userId !== null };
+    joinedOn: e.joinedOn, workState: e.workState, pan: e.pan, uan: e.uan, esicNumber: e.esicNumber, manager: manager ?? null, active: e.active, signIn: e.userId !== null };
 }
 
 /** The sign-in linked to an employee, or null (ADR-014 §2): lib-payroll's own_pay guard reads it. */
@@ -109,9 +109,10 @@ export async function signInFor(ctx: Ctx, { id, email, role }: In<typeof giveSig
   return { userId };
 }
 
-/** Employees' codes and names by id, for payroll's screens. */
-export async function namesOf(ctx: Ctx, ids: readonly string[]): Promise<Map<string, { code: string; name: string }>> {
+/** Employees' codes, names, work state and joining date by id, for payroll's screens and statutory rules. */
+export async function namesOf(ctx: Ctx, ids: readonly string[]): Promise<Map<string, { code: string; name: string; workState: string | null; joinedOn: string | null }>> {
   if (ids.length === 0) return new Map();
-  const rows = await hrTx(ctx).select({ id: employees.id, code: employees.code, name: employees.name }).from(employees).where(inArray(employees.id, [...ids]));
-  return new Map(rows.map((r) => [r.id, { code: r.code, name: r.name }]));
+  const rows = await hrTx(ctx).select({ id: employees.id, code: employees.code, name: employees.name, workState: employees.workState, joinedOn: employees.joinedOn })
+    .from(employees).where(inArray(employees.id, [...ids]));
+  return new Map(rows.map((r) => [r.id, { code: r.code, name: r.name, workState: r.workState, joinedOn: r.joinedOn }]));
 }

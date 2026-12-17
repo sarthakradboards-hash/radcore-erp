@@ -24,7 +24,7 @@ const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const HR: Principal = { kind: 'user', userId: '00000000-0000-4000-8000-000000000093', permissions: ['employees:read', 'employees:write', 'attendance:write'] };
 const q = (input: object) => `?input=${encodeURIComponent(JSON.stringify(input))}`;
 type Call = (method: string, path: string, body?: object) => Promise<{ status: number; body: Record<string, unknown> }>;
-type Slip = { id: string; employeeId: string; paidDays: string; basic: string; hra: string; adjustment: string; tds: string; advanceRecovered: string; net: string };
+type Slip = { id: string; employeeId: string; paidDays: string; basic: string; hra: string; adjustment: string; tds: string; advanceRecovered: string; net: string } & Record<'pfEmployee' | 'pfEps' | 'pfEpf' | 'pfEdli' | 'pfAdmin' | 'esicEmployee' | 'esicEmployer' | 'pt' | 'lwfEmployee', string>;
 
 describe.skipIf(!url || !superUrl)('the payroll month', () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
@@ -59,6 +59,7 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
   }
   async function employee(name: string, salary: [string, string, string, string][]): Promise<string> {
     const id = (await serve(HR, (call) => call('POST', '/hr/employees', { code: `PR-${tag()}`, name }))).body['id'] as string;
+    await asSystem(`update radcore.employees set work_state = '07' from p where id = $1`, [id]);
     for (const [from, basic, hra, other] of salary) {
       await asSystem(`insert into radcore.salary_history (employee_id, from_date, basic, hra, other_allowances, pf_on_full_basic, status, live_from)
         select $1, $2, $3, $4, $5, false, 'approved', $2 from p`, [id, from, basic, hra, other]);
@@ -70,7 +71,13 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
   const mark = (id: string, day: string, status: string, unpaid = 0) => asSystem(`insert into radcore.attendance_days (employee_id, day, status, source, unpaid_halves)
     select $1, $2, $3, 'hr', $4 from p`, [id, day, status, unpaid]);
   const setting = (key: string, value: string) => asSystem(`insert into radcore.settings (key, value) select $1, $2::json from p on conflict (key) do update set value = excluded.value`, [key, value]);
-  const confirmRules = async () => { await setting('hr.rules_confirmed', 'true'); await setting('payroll.statutory_confirmed', 'true'); };
+  // These months' figures are worked by hand without statutory deductions: from June 2025 a zero-rate row is in force, in a state with no
+  // professional tax or LWF rows. (The statutory tests have their own months before June.) Confirming is the labour adviser's check.
+  const zeroRates = (confirmed: boolean) => asSystem(`insert into radcore.pf_rates (effective_from, employee_rate, employer_epf_rate, employer_eps_rate, edli_rate, admin_rate, wage_ceiling, confirmed)
+    select '2025-06-01', 0, 0, 0, 0, 0, 0, $1 from p on conflict (effective_from) do update set confirmed = excluded.confirmed`, [confirmed])
+    .then(() => asSystem(`insert into radcore.esic_rates (effective_from, employee_rate, employer_rate, wage_limit, confirmed) select '2025-06-01', 0, 0, 0, $1 from p
+      on conflict (effective_from) do update set confirmed = excluded.confirmed`, [confirmed]));
+  const confirmRules = async () => { await setting('hr.rules_confirmed', 'true'); await zeroRates(true); };
   const cash = async () => ((await su.query(`select id from radcore.accounts where system_key = 'cash'`)).rows[0] as { id: string }).id;
   const lines = async (source: string, id: string) => (await su.query<{ key: string; debit: string; credit: string }>(
     `select a.system_key as key, l.debit, l.credit from radcore.journal_lines l join radcore.accounts a on a.id = l.account_id
@@ -89,6 +96,7 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
     return call('POST', `/approvals/payroll-month/${id}/decision`, { id, decision: 'approve', versionHash: shown['versionHash'] });
   }
   const books = async () => {
+    await zeroRates(false);
     await runInTransaction(db, WRITE, SYSTEM, randomUUID(), (ctx) => openFinancialYear(ctx, '2025-08-31'));
     const today = ((await su.query<{ d: string }>('select current_date::text as d')).rows[0] as { d: string }).d;
     await runInTransaction(db, WRITE, SYSTEM, randomUUID(), (ctx) => openFinancialYear(ctx, today));
@@ -198,7 +206,7 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
       await presentAll(id, '2025-09-01', '2025-09-30');
     }
     await setting('hr.rules_confirmed', 'false');
-    await setting('payroll.statutory_confirmed', 'false');
+    await zeroRates(false);
     const month = await serve(maker.principal, async (call) => (await call('POST', '/payroll/months', { month: '2025-09' })).body['id'] as string);
     // Unconfirmed rules stop an approval; confirmed, it posts 5 × 28,000.
     await serve(owner.principal, async (call) => {
@@ -283,5 +291,47 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
     } finally {
       await asSystem(`update radcore.settings set value = '0'::json from p where key = 'payroll.day_basis'`);
     }
+  });
+  // RAD-217 (ADR-014 §8): PF, ESIC and professional tax worked by hand for April 2025 (before the zero rows above), in Maharashtra.
+  // A earns 20,000: PF on 15,000 (employee 1,800; EPS 8.33% = 1,249.50 → 1,250; EPF 12% = 1,800 less EPS = 550; EDLI and admin 75 each),
+  // ESIC on 20,000 (150 and 650, rounded up), PT 200. B earns 25,000: the same PF, no ESIC (over 21,000), PT 200.
+  it('works PF, ESIC and PT, posts each to its own payable, balances, and recovers an advance only once across open months', async () => {
+    await books();
+    await asSystem(`update radcore.pf_rates set confirmed = true from p where effective_from = '2014-09-01'`);
+    await asSystem(`update radcore.esic_rates set confirmed = true from p where effective_from = '2019-07-01'`);
+    await asSystem(`update radcore.pt_slabs set confirmed = true from p where state = '27'`);
+    await asSystem(`update radcore.lwf_rates set confirmed = true from p where state = '27'`);
+    await setting('hr.rules_confirmed', 'true');
+    const [maker, maker2, owner] = [await person('admin'), await person('admin'), await person('owner')];
+    const a = await employee('Statutory A', [['2025-04-01', '20000.00', '0.00', '0.00']]);
+    const b = await employee('Statutory B', [['2025-04-01', '25000.00', '0.00', '0.00']]);
+    await asSystem(`update radcore.employees set work_state = '27' from p where id = any($1::uuid[])`, [[a, b]]);
+    for (const id of [a, b]) { await presentAll(id, '2025-04-01', '2025-04-30'); await presentAll(id, '2025-05-01', '2025-05-31'); }
+    await asSystem(`insert into radcore.salary_advances (employee_id, given_on, amount, per_month, entry_id) select $1, '2025-03-15', '500.00', '400.00', $2 from p`, [a, randomUUID()]);
+    const only = (rows: Slip[]) => rows.filter((r) => [a, b].includes(r.employeeId));
+    const april = await serve(maker.principal, async (call) => {
+      const id = (await call('POST', '/payroll/months', { month: '2025-04' })).body['id'] as string;
+      const rows = only(await slipsOf(call, id));
+      const sa = rows.find((r) => r.employeeId === a);
+      expect([sa?.pfEmployee, sa?.pfEps, sa?.pfEpf, sa?.pfEdli, sa?.pfAdmin, sa?.esicEmployee, sa?.esicEmployer, sa?.pt, sa?.lwfEmployee, sa?.advanceRecovered, sa?.net])
+        .toEqual(['1800.00', '1250.00', '550.00', '75.00', '75.00', '150.00', '650.00', '200.00', '0.00', '400.00', '17450.00']);
+      const sb = rows.find((r) => r.employeeId === b);
+      expect([sb?.pfEmployee, sb?.esicEmployee, sb?.esicEmployer, sb?.pt, sb?.net]).toEqual(['1800.00', '0.00', '0.00', '200.00', '23000.00']);
+      return id;
+    });
+    // May is prepared while April is still open: A's advance has only 100 left after April's 400, so May recovers 100, not another 400.
+    await serve(maker.principal, async (call) => {
+      const id = (await call('POST', '/payroll/months', { month: '2025-05' })).body['id'] as string;
+      expect(only(await slipsOf(call, id)).find((r) => r.employeeId === a)?.advanceRecovered).toBe('100.00');
+    });
+    // Someone else prepares April again; the first preparer is still refused as approver.
+    await serve(maker2.principal, async (call) => expect((await call('POST', '/payroll/months', { month: '2025-04' })).status).toBe(200));
+    await serve(maker.principal, async (call) => expect((await approve(call, april)).body['code']).toBe('own_request'));
+    await serve(owner.principal, async (call) => expect((await approve(call, april)).status).toBe(200));
+    const got = Object.fromEntries((await linesOf(april)).map((l) => [l.key, l]));
+    const dc = (k: string) => [got[k]?.debit, got[k]?.credit];
+    expect([dc('employer_pf'), dc('employer_esic'), dc('salaries_payable'), dc('pf_payable'), dc('esic_payable'), dc('pt_payable'), dc('staff_advances')]).toEqual([
+      ['3900.00', '0.00'], ['650.00', '0.00'], ['0.00', '40450.00'], ['0.00', '7500.00'], ['0.00', '800.00'], ['0.00', '400.00'], ['0.00', '400.00']]);
+    expect(got['salaries']?.debit).toBe('45000.00');
   });
 });
