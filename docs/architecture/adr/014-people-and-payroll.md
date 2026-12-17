@@ -53,10 +53,11 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
 
 - **`attendance_days`** (employee, date): `status` (present, half day, absent, leave, holiday, weekly off), `source`
   (`clock` or `hr`), and a reason when HR set it.
-- **A half-day leave shares its day with the worked half** (RAD-217): the row's `leave_days` is 0.5 and `status` is
-  the worked half's, from a clock-in or HR's mark, so a clock-in on that day is allowed. The day pays 0.5 for the
-  leave (if its type is paid) plus 0.5 if the other half is present, and nothing for it if absent. Late marks and
-  `hr.missing_out` don't apply to it. A full-day leave still takes the whole day, and refuses a clock-in.
+- **A half-day leave shares its day with the worked half** (RAD-217): the row records the leave half, and its
+  `status` is the worked half's, from a clock-in or HR's mark, so a clock-in on that day is allowed. The day pays 0.5
+  for the leave if it's paid (over the balance it's unpaid, counted in `unpaid_halves`) plus 0.5 if the worked half
+  is present (clocked in, or marked present by HR), and nothing for it if absent. Late marks and `hr.missing_out`
+  don't apply to it. A full-day leave still takes the whole day, and refuses a clock-in (`day_marked`).
 - **Clock-in and out are in My work** (`/me/clock`), on the server's time. The phone's location is stored and
   flagged when it's outside `hr.clock_radius_m` of the work place, but never trusted (RC-178). Further rules:
   - a clock-in opens only within `hr.clock_window` of the shift's start;
