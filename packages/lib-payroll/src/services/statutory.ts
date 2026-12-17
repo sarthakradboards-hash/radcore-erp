@@ -5,7 +5,7 @@
 import { esicRates, lwfRates, payrollTx, pfRates, ptSlabs } from '@radcore/db/payroll';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { dec, Decimal, roundMoney } from '@radcore/lib-common';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { addEsicRate, addLwfRate, addPfRate, addPtSlab, confirmStatutory, listStatutory } from '../contract-statutory.ts';
 
@@ -42,7 +42,8 @@ const periodStart = (month: string): string => {
   return m >= 10 ? `${y}-10-01` : m >= 4 ? `${y}-04-01` : `${y - 1}-10-01`;
 };
 
-type Person = { month: string; end: string; state: string | null; joinedOn: string | null; basic: string; hra: string; otherAllowances: string;
+type Person = { month: string; end: string; state: string | null; joinedOn: string | null; basic: string; hra: string; otherAllowances: string; adjustment?: string;
+  epsMember?: boolean; ptExempt?: boolean;
   salary: readonly { fromDate: string; basic: string; hra: string; otherAllowances: string; pfOnFullBasic: boolean }[] };
 
 /** One person's statutory figures for a month, and what stops them being relied on (a missing or unconfirmed row). */
@@ -57,10 +58,13 @@ export function statutoryFor(rates: Rates, p: Person): { figures: Statutory; unc
   if (pf !== undefined && dec(p.basic).gt(0)) {
     const full = p.salary.findLast((s) => s.fromDate <= p.end)?.pfOnFullBasic === true;
     const wage = full || dec(p.basic).lte(pf.wageCeiling) ? dec(p.basic) : dec(pf.wageCeiling);
-    const eps = rupee(pct(wage, pf.employerEpsRate));
-    f.pfEmployee = rupee(pct(wage, pf.employeeRate)); f.pfEps = eps;
+    // On the full basic, EPS and EDLI stay on the ceiling; the employee's rate, the employer's whole share and the admin charge go on the whole wage.
+    const capped = wage.gt(pf.wageCeiling) ? dec(pf.wageCeiling) : wage;
+    // Someone outside EPS (joined late on high wages, or 58 or over) has the employer's whole share in EPF.
+    const eps = p.epsMember === false ? dec('0') : rupee(pct(capped, pf.employerEpsRate));
+    f.pfEmployee = rupee(pct(wage, pf.employeeRate)); f.pfEps = roundMoney(eps);
     f.pfEpf = roundMoney(dec(rupee(pct(wage, dec(pf.employerEpfRate).plus(pf.employerEpsRate).toString()))).minus(eps));
-    f.pfEdli = rupee(pct(wage, pf.edliRate)); f.pfAdmin = rupee(pct(wage, pf.adminRate));
+    f.pfEdli = rupee(pct(capped, pf.edliRate)); f.pfAdmin = rupee(pct(wage, pf.adminRate));
   }
   // ESIC: covered for a whole contribution period if the salary on its first day (or the day they joined) is within the limit.
   const [esic] = inForce(rates.esic, p.end);
@@ -70,20 +74,24 @@ export function statutoryFor(rates: Rates, p: Person): { figures: Statutory; unc
     const ref = p.joinedOn !== null && p.joinedOn > start ? p.joinedOn : start;
     const then = p.salary.findLast((s) => s.fromDate <= ref) ?? p.salary[0];
     if (then !== undefined && dec(then.basic).plus(then.hra).plus(then.otherAllowances).lte(esic.wageLimit)) {
-      f.esicEmployee = upRupee(pct(gross, esic.employeeRate)); f.esicEmployer = upRupee(pct(gross, esic.employerRate));
+      // Arrears and other adjustments are ESIC wages too.
+      const wages = gross.plus(p.adjustment ?? '0');
+      if (wages.gt(0)) { f.esicEmployee = upRupee(pct(wages, esic.employeeRate)); f.esicEmployer = upRupee(pct(wages, esic.employerRate)); }
     }
   }
-  // PT and LWF follow the work state; a state with no rows at all has neither.
+  // PT and LWF follow the work state. A state with no rows is unchecked, never silently nothing: a state that levies neither
+  // needs a confirmed row of 0 (a PT slab of 0 and up for 0, an LWF row of 0 and 0), so a person has checked it.
   if (p.state === null) unchecked.push('work state');
   else {
     const slabs = inForce(rates.pt.filter((s) => s.state === p.state), p.end);
-    if (rates.pt.some((s) => s.state === p.state)) check(`professional tax of state ${p.state}`, slabs);
+    check(`professional tax of state ${p.state}`, slabs);
+    // Dues are on wages paid: someone who earned nothing this month has none.
     const slab = slabs.find((s) => gross.gte(s.grossFrom) && (s.grossTo === null || gross.lte(s.grossTo)));
-    if (slab !== undefined) f.pt = roundMoney(p.month.endsWith('-02') && slab.februaryAmount !== null ? slab.februaryAmount : slab.amount);
+    if (slab !== undefined && gross.gt(0) && p.ptExempt !== true) f.pt = roundMoney(p.month.endsWith('-02') && slab.februaryAmount !== null ? slab.februaryAmount : slab.amount);
     const lwf = inForce(rates.lwf.filter((s) => s.state === p.state), p.end);
-    if (rates.lwf.some((s) => s.state === p.state)) check(`LWF of state ${p.state}`, lwf);
+    check(`LWF of state ${p.state}`, lwf);
     const due = lwf.find((s) => s.months.split(',').includes(String(Number(p.month.slice(5)))));
-    if (due !== undefined) { f.lwfEmployee = roundMoney(due.employeeAmount); f.lwfEmployer = roundMoney(due.employerAmount); }
+    if (due !== undefined && gross.gt(0)) { f.lwfEmployee = roundMoney(due.employeeAmount); f.lwfEmployer = roundMoney(due.employerAmount); }
   }
   return { figures: f, unchecked };
 }
@@ -101,30 +109,26 @@ const exists = (): never => { throw new AppError('rate_exists', 'There is alread
 /** POST /payroll/statutory/pf. */
 export async function addPf(ctx: Ctx, i: In<typeof addPfRate>): Promise<Out<typeof addPfRate>> {
   const tx = payrollTx(ctx);
-  if ((await tx.select({ id: pfRates.id }).from(pfRates).where(eq(pfRates.effectiveFrom, i.effectiveFrom))).length > 0) exists();
-  const [r] = await tx.insert(pfRates).values(i).returning({ id: pfRates.id });
-  return { id: r?.id ?? '' };
+  const [r] = await tx.insert(pfRates).values(i).onConflictDoNothing().returning({ id: pfRates.id });
+  return { id: r?.id ?? exists() };
 }
 /** POST /payroll/statutory/esic. */
 export async function addEsic(ctx: Ctx, i: In<typeof addEsicRate>): Promise<Out<typeof addEsicRate>> {
   const tx = payrollTx(ctx);
-  if ((await tx.select({ id: esicRates.id }).from(esicRates).where(eq(esicRates.effectiveFrom, i.effectiveFrom))).length > 0) exists();
-  const [r] = await tx.insert(esicRates).values(i).returning({ id: esicRates.id });
-  return { id: r?.id ?? '' };
+  const [r] = await tx.insert(esicRates).values(i).onConflictDoNothing().returning({ id: esicRates.id });
+  return { id: r?.id ?? exists() };
 }
 /** POST /payroll/statutory/pt: one slab of a state's table from a date. */
 export async function addPt(ctx: Ctx, i: In<typeof addPtSlab>): Promise<Out<typeof addPtSlab>> {
   const tx = payrollTx(ctx);
-  if ((await tx.select({ id: ptSlabs.id }).from(ptSlabs).where(and(eq(ptSlabs.state, i.state), eq(ptSlabs.effectiveFrom, i.effectiveFrom), eq(ptSlabs.grossFrom, i.grossFrom)))).length > 0) exists();
-  const [r] = await tx.insert(ptSlabs).values({ ...i, grossTo: i.grossTo ?? null, februaryAmount: i.februaryAmount ?? null }).returning({ id: ptSlabs.id });
-  return { id: r?.id ?? '' };
+  const [r] = await tx.insert(ptSlabs).values({ ...i, grossTo: i.grossTo ?? null, februaryAmount: i.februaryAmount ?? null }).onConflictDoNothing().returning({ id: ptSlabs.id });
+  return { id: r?.id ?? exists() };
 }
 /** POST /payroll/statutory/lwf. */
 export async function addLwf(ctx: Ctx, i: In<typeof addLwfRate>): Promise<Out<typeof addLwfRate>> {
   const tx = payrollTx(ctx);
-  if ((await tx.select({ id: lwfRates.id }).from(lwfRates).where(and(eq(lwfRates.state, i.state), eq(lwfRates.effectiveFrom, i.effectiveFrom)))).length > 0) exists();
-  const [r] = await tx.insert(lwfRates).values(i).returning({ id: lwfRates.id });
-  return { id: r?.id ?? '' };
+  const [r] = await tx.insert(lwfRates).values(i).onConflictDoNothing().returning({ id: lwfRates.id });
+  return { id: r?.id ?? exists() };
 }
 /** POST /payroll/statutory/:table/:id/confirm. */
 export async function confirm(ctx: Ctx, { table, id }: In<typeof confirmStatutory>): Promise<Out<typeof confirmStatutory>> {

@@ -16,6 +16,7 @@ import { DataTable, type Column } from '../../../../components/ui/table/data-tab
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
+import { ApiError } from '../../../../lib/api-client.ts';
 import { failure, HR_MESSAGES } from '../shared.ts';
 
 type Month = z.output<typeof listPayrollMonths.output>['items'][number];
@@ -83,7 +84,7 @@ export default function PayrollPage() {
       </form>
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       <DataTable caption={t('hr.pr.months')} columns={columns} rowKey={(m) => m.id} empty={t('hr.pr.none')} list={wholeList(months, (d) => d.items)} />
-      {open !== null && detail.error !== null ? <p role="alert" className="kit-form-alert">{t('hr.pr.needRead')}</p> : null}
+      {open !== null && detail.error !== null ? <p role="alert" className="kit-form-alert">{detail.error instanceof ApiError && detail.error.code === 'pay_read_needed' ? t('hr.pr.needRead') : failure(detail.error)}</p> : null}
       {open === null || detail.error !== null ? null : (
         <section aria-labelledby="pr-detail">
           <h2 id="pr-detail">{t('hr.pr.slips', { month: detail.data?.month ?? '' })}</h2>

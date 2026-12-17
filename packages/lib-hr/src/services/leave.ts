@@ -3,7 +3,7 @@
 import { attendanceDays, employees, hrTx, leaveLedger, leaveRequests, leaveTypes } from '@radcore/db/hr';
 import { addDays, period } from '@radcore/lib-common';
 import { AppError, today, type Ctx, type JobContract } from '@radcore/lib-platform';
-import { and, asc, desc, eq, gte, inArray, lte, sum } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sum } from 'drizzle-orm';
 import { z } from 'zod';
 import type { addLeaveType, askLeave, decideLeave, listLeaveTypes, myLeave, updateLeaveType, waitingLeave } from '../contract-leave.ts';
 import { LEAVE_OVER_BALANCE, weekdayOf, WEEKLY_OFF } from '../settings.ts';
@@ -148,7 +148,10 @@ export async function decide(ctx: Ctx, { id, decision, reason }: In<typeof decid
     const unpaidHalves = unpaidOn.get(day) ?? 0;
     if (req.half) {
       // The day's status belongs to the worked half: what is there stays (a clock-in, HR's mark), else absent; the leave half is `leaveHalves`.
-      const done = await tx.update(attendanceDays).set({ leaveHalves: 1, unpaidHalves, late: false })
+      // A clock-in still open holds the `hr.missing_out` placeholder; it goes back to absent until the clock-out, as for a clock-in after the leave.
+      const [open] = await tx.select({ id: attendanceDays.id }).from(attendanceDays).where(and(eq(attendanceDays.employeeId, req.employeeId),
+        eq(attendanceDays.day, day), eq(attendanceDays.source, 'clock'), isNull(attendanceDays.clockOut)));
+      const done = await tx.update(attendanceDays).set({ leaveHalves: 1, unpaidHalves, late: false, ...(open === undefined ? {} : { status: 'absent' }) })
         .where(and(eq(attendanceDays.employeeId, req.employeeId), eq(attendanceDays.day, day))).returning({ id: attendanceDays.id });
       if (done.length === 0) await tx.insert(attendanceDays).values({ employeeId: req.employeeId, day, status: 'absent', source: 'hr', unpaidHalves, leaveHalves: 1 });
       continue;

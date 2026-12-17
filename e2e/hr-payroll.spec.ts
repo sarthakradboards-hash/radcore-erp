@@ -87,5 +87,11 @@ test('the rates page lists PF, ESIC, professional tax and LWF, each with a Confi
   await expect(page.getByRole('table', { name: 'PF rates' })).toBeVisible();
   for (const name of ['ESIC rates', 'Professional tax slabs', 'LWF rates']) await expect(page.getByRole('table', { name })).toBeVisible();
   await expect(page.getByRole('table', { name: 'Professional tax slabs' }).getByRole('button', { name: 'Confirm' }).first()).toBeVisible();
+  // The add dialog checks its fields on the page before asking the server.
+  await page.getByRole('region', { name: 'PF rates' }).getByRole('button', { name: 'Add a row' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Add a row' }).click();
+  await expect(dialog.getByText('Enter a date')).toBeVisible();
+  await expect(dialog.getByText('Enter a percentage like 12 or 3.67').first()).toBeVisible();
   await noSideways(page);
 });

@@ -77,6 +77,8 @@ ALTER TABLE "radcore"."payslips" DROP CONSTRAINT "ck_payslips_sum";--> statement
 ALTER TABLE "radcore"."employees" ADD COLUMN "pan" text;--> statement-breakpoint
 ALTER TABLE "radcore"."employees" ADD COLUMN "uan" text;--> statement-breakpoint
 ALTER TABLE "radcore"."employees" ADD COLUMN "esic_number" text;--> statement-breakpoint
+ALTER TABLE "radcore"."employees" ADD COLUMN "eps_member" boolean DEFAULT true NOT NULL;--> statement-breakpoint
+ALTER TABLE "radcore"."employees" ADD COLUMN "pt_exempt" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "radcore"."attendance_days" ADD COLUMN "leave_halves" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "radcore"."payroll_months" ADD COLUMN "preparers" text[] DEFAULT '{}' NOT NULL;--> statement-breakpoint
 ALTER TABLE "radcore"."payroll_months" ADD COLUMN "approvers" text[] DEFAULT '{}' NOT NULL;--> statement-breakpoint
@@ -121,7 +123,7 @@ SELECT radcore.audit_attach('pt_slabs', keep => array['state', 'effective_from',
 SELECT radcore.audit_attach('lwf_rates', keep => array['state', 'effective_from', 'employee_amount', 'employer_amount', 'months', 'confirmed']);
 --> statement-breakpoint
 SELECT radcore.audit_attach('employees', keep => array['code', 'name', 'designation', 'joined_on', 'active', 'code_key', 'department', 'manager_id',
-  'work_state', 'user_id'], redact => array['phone', 'email', 'pan', 'uan', 'esic_number']);
+  'work_state', 'user_id', 'eps_member', 'pt_exempt'], redact => array['phone', 'email', 'pan', 'uan', 'esic_number']);
 --> statement-breakpoint
 SELECT radcore.audit_attach('payslips', keep => array['month_id', 'employee_id', 'paid_halves', 'adjustment_reason', 'batch_id'],
   redact => array['basic', 'hra', 'other_allowances', 'adjustment', 'tds', 'advance_recovered', 'net', 'pf_employee', 'esic_employee', 'pt', 'lwf_employee',
@@ -151,8 +153,14 @@ INSERT INTO radcore.pt_slabs (state, effective_from, gross_from, gross_to, amoun
   ('36', '2000-04-01', 0, 15000, 0, NULL), ('36', '2000-04-01', 15000.01, 20000, 150, NULL), ('36', '2000-04-01', 20000.01, NULL, 200, NULL);
 --> statement-breakpoint
 INSERT INTO radcore.lwf_rates (state, effective_from, employee_amount, employer_amount, months) VALUES
-  ('27', '2000-04-01', 25, 75, '6,12'), ('29', '2000-04-01', 20, 40, '12');
+  ('27', '2000-04-01', 25, 75, '6,12'), ('29', '2000-04-01', 20, 40, '12'), ('36', '2000-04-01', 2, 5, '12');
 --> statement-breakpoint
 SELECT radcore.audit_attach('payroll_months', keep => array['month', 'kind', 'status', 'rules', 'prepared_by', 'approved_by', 'entry_id', 'reopened_because', 'preparers', 'approvers']);
 --> statement-breakpoint
 SELECT radcore.audit_attach('attendance_days', keep => array['employee_id', 'day', 'status', 'source', 'clock_in', 'clock_out', 'late', 'unpaid_halves', 'leave_halves']);
+--> statement-breakpoint
+-- PAN, UAN and the ESIC number are personal identity: the read-only login keeps the rest of employees (RAD-40).
+REVOKE SELECT ON radcore.employees FROM radcore_read;
+--> statement-breakpoint
+GRANT SELECT ("created_at", "created_by", "updated_at", "updated_by", "id", "code", "name", "phone", "email", "designation", "joined_on", "active", "code_key",
+  "department", "manager_id", "work_state", "user_id", "eps_member", "pt_exempt") ON "radcore"."employees" TO radcore_read;

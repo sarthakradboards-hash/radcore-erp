@@ -224,6 +224,9 @@ export const seedPaidEmployee = (who: Person, basic: string, month: string): Pro
 export const seedStatutoryConfirmed = (): Promise<void> => withDb(async (db) => {
   await db.query(`update radcore.pf_rates set confirmed = true`);
   await db.query(`update radcore.esic_rates set confirmed = true`);
+  // Delhi has neither professional tax nor LWF here: a confirmed row of 0 says so.
+  await db.query(`insert into radcore.pt_slabs (state, effective_from, gross_from, amount, confirmed) values ('07', '2000-04-01', 0, 0, true) on conflict (state, effective_from, gross_from) do update set confirmed = true`);
+  await db.query(`insert into radcore.lwf_rates (state, effective_from, employee_amount, employer_amount, months, confirmed) values ('07', '2000-04-01', 0, 0, '12', true) on conflict (state, effective_from) do update set confirmed = true`);
   // Other specs' employees have no work state, and a month can't be approved while anyone in it lacks one.
   await db.query(`update radcore.employees set work_state = '07' where work_state is null`);
 });

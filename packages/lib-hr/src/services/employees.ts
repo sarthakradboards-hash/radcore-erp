@@ -74,7 +74,8 @@ export async function updatePerson(ctx: Ctx, input: In<typeof updateEmployee>): 
   const fields = { code: kept(input.code, String), name: kept(input.name, String), phone: kept(input.phone, phoneOf),
     email: kept(input.email, normaliseEmail), designation: kept(input.designation, (d) => d || null),
     joinedOn: kept(input.joinedOn, String), active: kept(input.active, Boolean), workState: kept(input.workState, String),
-    pan: kept(input.pan, String), uan: kept(input.uan, String), esicNumber: kept(input.esicNumber, String) };
+    pan: kept(input.pan, String), uan: kept(input.uan, String), esicNumber: kept(input.esicNumber, String),
+    epsMember: kept(input.epsMember, Boolean), ptExempt: kept(input.ptExempt, Boolean) };
   const changes = Object.fromEntries(Object.entries(fields).flatMap(([k, f]) => ('value' in f ? [[k, f.value]] : [])));
   const tx = hrTx(ctx);
   const found = Object.keys(changes).length === 0

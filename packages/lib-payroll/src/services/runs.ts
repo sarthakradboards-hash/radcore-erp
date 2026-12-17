@@ -73,7 +73,7 @@ async function work(ctx: Ctx, row: Month, kept: ReadonlyMap<string, Slip>, given
     if (!dec(adjustment).eq(0) && reason === null) throw new AppError('reason_needed', `Say why ${w.code} has an adjustment`);
     const e = earn(salary, w.halves, basis);
     const st = statutoryFor(rates, { month: row.month, end, state: who.get(w.employeeId)?.workState ?? null, joinedOn: who.get(w.employeeId)?.joinedOn ?? null,
-      ...e, salary });
+      epsMember: who.get(w.employeeId)?.epsMember ?? true, ptExempt: who.get(w.employeeId)?.ptExempt ?? false, adjustment, ...e, salary });
     for (const u of st.unchecked) unchecked.add(u);
     const taken = sum([st.figures.pfEmployee, st.figures.esicEmployee, st.figures.pt, st.figures.lwfEmployee]);
     const available = sum([e.basic, e.hra, e.otherAllowances, adjustment]).minus(tds).minus(taken);

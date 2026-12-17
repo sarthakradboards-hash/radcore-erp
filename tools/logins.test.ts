@@ -29,7 +29,7 @@ const EVERY = 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER';
 // RAD-40 (D-20, ADR-005 §7c): every pii('pay') column, as 'table.column', each closed to the read-only login by the
 // migration that adds it. M6-03 (RAD-213) added the first: salaries and bank details.
 const PAY_COLUMNS: readonly string[] = ['bank_accounts.account_number', 'bank_accounts.holder', 'bank_accounts.ifsc', 'salary_history.basic',
-  'salary_history.hra', 'salary_history.other_allowances'];
+  'salary_history.hra', 'salary_history.other_allowances', 'employees.pan', 'employees.uan', 'employees.esic_number'];
 // A column whose name says pay must be on that list, so a pay column can't land unlisted and readable.
 const PAY_LIKE = '(salar|wage|ctc|gross|net_pay|basic_pay|bank|ifsc|account_number|iban|upi_id)';
 // Columns PAY_LIKE matches that aren't pay, as 'table.column', each with its reason, such as an invoice's

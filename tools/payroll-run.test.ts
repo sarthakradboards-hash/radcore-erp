@@ -75,6 +75,11 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
   // professional tax or LWF rows. (The statutory tests have their own months before June.) Confirming is the labour adviser's check.
   const zeroRates = (confirmed: boolean) => asSystem(`insert into radcore.pf_rates (effective_from, employee_rate, employer_epf_rate, employer_eps_rate, edli_rate, admin_rate, wage_ceiling, confirmed)
     select '2025-06-01', 0, 0, 0, 0, 0, 0, $1 from p on conflict (effective_from) do update set confirmed = excluded.confirmed`, [confirmed])
+    // Delhi levies neither professional tax nor LWF here: a confirmed row of 0 says a person checked, which is not the same as no row.
+    .then(() => asSystem(`insert into radcore.pt_slabs (state, effective_from, gross_from, gross_to, amount, confirmed) select '07', '2000-04-01', 0, null, 0, $1 from p
+      on conflict (state, effective_from, gross_from) do update set confirmed = excluded.confirmed`, [confirmed]))
+    .then(() => asSystem(`insert into radcore.lwf_rates (state, effective_from, employee_amount, employer_amount, months, confirmed) select '07', '2000-04-01', 0, 0, '12', $1 from p
+      on conflict (state, effective_from) do update set confirmed = excluded.confirmed`, [confirmed]))
     .then(() => asSystem(`insert into radcore.esic_rates (effective_from, employee_rate, employer_rate, wage_limit, confirmed) select '2025-06-01', 0, 0, 0, $1 from p
       on conflict (effective_from) do update set confirmed = excluded.confirmed`, [confirmed]));
   const confirmRules = async () => { await setting('hr.rules_confirmed', 'true'); await zeroRates(true); };
@@ -300,8 +305,9 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
     await books();
     await asSystem(`update radcore.pf_rates set confirmed = true from p where effective_from = '2014-09-01'`);
     await asSystem(`update radcore.esic_rates set confirmed = true from p where effective_from = '2019-07-01'`);
-    await asSystem(`update radcore.pt_slabs set confirmed = true from p where state = '27'`);
-    await asSystem(`update radcore.lwf_rates set confirmed = true from p where state = '27'`);
+    // Every state's rows (the earlier tests' people, in Delhi, are in April's month too).
+    await asSystem(`update radcore.pt_slabs set confirmed = true from p`);
+    await asSystem(`update radcore.lwf_rates set confirmed = true from p`);
     await setting('hr.rules_confirmed', 'true');
     const [maker, maker2, owner] = [await person('admin'), await person('admin'), await person('owner')];
     const a = await employee('Statutory A', [['2025-04-01', '20000.00', '0.00', '0.00']]);

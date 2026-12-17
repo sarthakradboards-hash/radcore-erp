@@ -49,7 +49,7 @@ export const updateEmployee = defineContract({
     workState: stateCodeString().nullable().optional(), pan: panString().nullable().optional(),
     uan: z.string().regex(/^[0-9]{12}$/, 'A UAN is 12 digits').nullable().optional(),
     esicNumber: z.string().regex(/^[0-9]{10,17}$/, 'An ESIC number is 10 to 17 digits').nullable().optional(),
-    active: z.boolean().optional() }),
+    epsMember: z.boolean().optional(), ptExempt: z.boolean().optional(), active: z.boolean().optional() }),
   output: z.object({}), errors: ['code_taken'],
 });
 
@@ -114,6 +114,7 @@ export const getEmployee = defineContract({
     id: idString(), code: z.string(), name: z.string(), phone: pii(z.string().nullable(), 'last4'), email: pii(z.string().nullable()),
     designation: z.string().nullable(), department: z.string().nullable(), joinedOn: z.string().nullable(), workState: z.string().nullable(),
     pan: pii(z.string().nullable()), uan: pii(z.string().nullable()), esicNumber: pii(z.string().nullable()),
+    epsMember: z.boolean(), ptExempt: z.boolean(),
     manager: z.object({ id: idString(), name: z.string() }).nullable(), active: z.boolean(), signIn: z.boolean(),
   })),
 });
