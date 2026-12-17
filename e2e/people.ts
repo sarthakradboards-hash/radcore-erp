@@ -239,10 +239,18 @@ export const seedBooksOpen = (month: string): Promise<void> => withDb(async (db)
 
 /** Forgets a payroll month an earlier run of the same spec left (its payslips, batches and lock), so the spec can run again on one database. */
 export const seedPayrollReset = (month: string): Promise<void> => withDb(async (db) => {
-  await db.query(`delete from radcore.payslips where month_id in (select id from radcore.payroll_months where month = $1)`, [month]);
-  await db.query(`delete from radcore.payroll_batches where month_id in (select id from radcore.payroll_months where month = $1)`, [month]);
-  await db.query(`delete from radcore.payroll_months where month = $1`, [month]);
-  await db.query(`delete from radcore.month_locks where month = $1`, [month]);
+  // The regular month only: a leaver's final settlement of the month is another spec's (hr-exit).
+  await db.query(`delete from radcore.payslips where month_id in (select id from radcore.payroll_months where month = $1 and employee_id is null)`, [month]);
+  await db.query(`delete from radcore.payroll_batches where month_id in (select id from radcore.payroll_months where month = $1 and employee_id is null)`, [month]);
+  await db.query(`delete from radcore.payroll_months where month = $1 and employee_id is null`, [month]);
+  await db.query(`delete from radcore.month_locks where month = $1 and not exists (select 1 from radcore.payroll_months where month = $1)`, [month]);
+});
+
+/** Forgets one leaver's final settlement and the month's lock if nothing else holds it, so hr-exit can run again on one database. */
+export const seedFinalReset = (employeeId: string, month: string): Promise<void> => withDb(async (db) => {
+  await db.query(`delete from radcore.payslips where month_id in (select id from radcore.payroll_months where employee_id = $1)`, [employeeId]);
+  await db.query(`delete from radcore.payroll_months where employee_id = $1`, [employeeId]);
+  await db.query(`delete from radcore.month_locks where month = $1 and not exists (select 1 from radcore.payroll_months where month = $1)`, [month]);
 });
 
 /** A paid month with one payslip per person (net pay as given, nothing else), and an approved bank account for those who have one:

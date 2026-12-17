@@ -6,7 +6,7 @@
 import { opsTx, routines, tasks } from '@radcore/db/ops';
 import type { In, Out } from '@radcore/lib-common';
 import { AppError, type Ctx, isActiveUser, type JobContract, peopleHolding, principalId, principalsOf, today } from '@radcore/lib-platform';
-import { and, asc, desc, eq, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { addRoutine, listRoutineHolders, listRoutines, myWork, setRoutineActive, tickTask } from '../contract.ts';
 import { isDue } from '../schedule.ts';
@@ -86,5 +86,27 @@ export async function makeRoutineTasks(ctx: Ctx): Promise<void> {
     if (!isDue({ every: r.every as 'daily', onDay: r.onDay, startsOn: r.startsOn }, on)) continue;
     const owner = await isActiveUser(ctx, r.assignee.slice('user:'.length)) ? r.assignee : null;
     await tx.insert(tasks).values({ title: r.title, owner, dueOn: on, routineId: r.id }).onConflictDoNothing();
+  }
+}
+
+/** Each night after the sign-ins that ended: an open task held by someone whose sign-in is off becomes unallocated, which flags it
+ * for whoever holds tasks:allocate (ADR-014 §10, RAD-219); their routines are paused. Idempotent. */
+export const releaseLeaverTasksJob: JobContract<object | null> = {
+  name: 'ops.release-leaver-tasks',
+  principal: { kind: 'system', name: 'release-leaver-tasks', permissions: ['tasks:write'] },
+  input: z.strictObject({}).nullable(),
+  every: '10 19 * * *',
+  oneAtATime: true,
+};
+
+export async function releaseLeaverTasks(ctx: Ctx): Promise<void> {
+  if (!ctx.can('tasks:write')) return; // the job's own key: it reaches every task
+  const tx = opsTx(ctx);
+  const held = await tx.select({ owner: tasks.owner }).from(tasks).where(and(isNotNull(tasks.owner), ne(tasks.status, 'done')));
+  const routined = await tx.select({ owner: routines.assignee }).from(routines).where(eq(routines.active, true));
+  for (const owner of new Set([...held, ...routined].flatMap((r) => (r.owner === null ? [] : [r.owner])))) {
+    if (await isActiveUser(ctx, owner.slice('user:'.length))) continue;
+    await tx.update(tasks).set({ owner: null }).where(and(eq(tasks.owner, owner), ne(tasks.status, 'done')));
+    await tx.update(routines).set({ active: false }).where(and(eq(routines.assignee, owner), eq(routines.active, true)));
   }
 }

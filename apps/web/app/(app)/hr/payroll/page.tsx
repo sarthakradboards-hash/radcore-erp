@@ -2,7 +2,7 @@
 // Payroll (RAD-216, ADR-014 §6): prepare a month, look at each person's pay, enter TDS and adjustments, and reopen an
 // approved month. Approving is on Pay approvals; paying is on Payroll payments. Everything here is pay:write's.
 import { dec, formatMoney, isMasked, type Masked } from '@radcore/lib-common';
-import { getPayrollMonth, listPayrollMonths, prepareMonth, reopenMonth } from '@radcore/lib-payroll/contract';
+import { getPayrollMonth, listPayrollMonths, prepareFinal, prepareMonth, reopenMonth } from '@radcore/lib-payroll/contract';
 import Link from 'next/link';
 import { Fragment, useState } from 'react';
 import { z } from 'zod';
@@ -35,6 +35,7 @@ export default function PayrollPage() {
   const [open, setOpen] = useState<string | null>(null);
   const detail = useApiQuery(getPayrollMonth, { id: open ?? '' }, { enabled: open !== null });
   const prepare = useApiMutation(prepareMonth, { invalidates: [listPayrollMonths, getPayrollMonth] });
+  const prepareLeaver = useApiMutation(prepareFinal, { invalidates: [listPayrollMonths, getPayrollMonth] });
   const reopen = useApiMutation(reopenMonth, { invalidates: [listPayrollMonths, getPayrollMonth] });
   const [month, setMonth] = useState('');
   const [problem, setProblem] = useState('');
@@ -50,7 +51,7 @@ export default function PayrollPage() {
     }, (e: unknown) => setProblem(failure(e)));
   };
   const columns: Column<Month>[] = [
-    { id: 'month', header: t('hr.pr.col.month'), cell: (m) => m.month },
+    { id: 'month', header: t('hr.pr.col.month'), cell: (m) => (m.who === null ? m.month : `${m.month}: ${t('hr.pr.final', { who: m.who })}`) },
     { id: 'status', header: t('hr.pr.col.status'), cell: (m) => t(`hr.pr.status.${m.status}` as MessageKey) },
     { id: 'count', header: t('hr.pr.col.people'), cell: (m) => m.count },
     { id: 'total', header: t('hr.pr.col.total'), cell: (m) => (m.total === null ? '—' : formatMoney(m.total)) },
@@ -67,6 +68,7 @@ export default function PayrollPage() {
     { id: 'days', header: t('hr.pr.col.days'), cell: (s) => (isMasked(s.paidDays) ? <Pii value={s.paidDays} /> : s.paidDays) },
     { id: 'earned', header: t('hr.pr.col.earned'), cell: (s) => (isMasked(s.basic) ? <Pii value={s.basic} /> : formatMoney(dec(s.basic).plus(figureText(s.hra)).plus(figureText(s.otherAllowances)))) },
     { id: 'adj', header: t('hr.pr.col.adjustment'), cell: (s) => figure(s.adjustment) },
+    { id: 'enc', header: t('hr.pr.col.encashment'), cell: (s) => figure(s.encashment) },
     { id: 'tds', header: t('hr.pr.col.tds'), cell: (s) => figure(s.tds) },
     { id: 'adv', header: t('hr.pr.col.advance'), cell: (s) => figure(s.advanceRecovered) },
     { id: 'ded', header: t('hr.pr.col.statutory'), cell: (s) => (isMasked(s.pfEmployee) ? <Pii value={s.pfEmployee} /> : formatMoney(sum(s, ['pfEmployee', 'esicEmployee', 'pt', 'lwfEmployee']))) },
@@ -104,7 +106,9 @@ export default function PayrollPage() {
         schema={schema} defaultValues={{ tds: figureText(editing?.tds ?? '0'), adjustment: figureText(editing?.adjustment ?? '0'), reason: figureText(editing?.adjustmentReason ?? '') }}
         messages={HR_MESSAGES} cancel={t('admin.cancel')} action={t('hr.pr.save')}
         onSubmit={async (v) => {
-          await prepare.submit({ month: detail.data?.month ?? '', inputs: [{ employeeId: editing?.employeeId ?? '', tds: v.tds, adjustment: v.adjustment, reason: v.reason }] });
+          const employeeId = editing?.employeeId ?? '';
+          if (detail.data?.kind === 'final') await prepareLeaver.submit({ employeeId, tds: v.tds, adjustment: v.adjustment, reason: v.reason });
+          else await prepare.submit({ month: detail.data?.month ?? '', inputs: [{ employeeId, tds: v.tds, adjustment: v.adjustment, reason: v.reason }] });
           setEditing(null);
           later(t('hr.pr.saved'));
         }}>

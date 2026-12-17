@@ -22,10 +22,11 @@ export const clock = defineContract({
   errors: ['not_an_employee', 'clocked_in', 'not_clocked_in', 'day_marked', 'on_leave'],
 });
 
-/** GET /hr/attendance: a month's totals for everyone (attendance:read), else for yourself and your team. */
+/** GET /hr/attendance: a month's totals for everyone (attendance:read), else for yourself and your team, 1,000 a page: `next` is the
+ * code to ask `after`. Someone who left is there up to their last day's month. */
 export const attendanceMonth = defineContract({
-  method: 'GET', path: '/hr/attendance', auth: 'session', perm: 'session:read', tx: read, input: z.object({ month: month() }),
-  output: z.object({ items: z.array(z.object({
+  method: 'GET', path: '/hr/attendance', auth: 'session', perm: 'session:read', tx: read, input: z.object({ month: month(), after: z.string().max(20).optional() }),
+  output: z.object({ next: z.string().nullable(), items: z.array(z.object({
     id: idString(), code: z.string(), name: z.string(), present: z.number(), halfDay: z.number(), absent: z.number(),
     late: z.number(), weeklyOff: z.number(), holiday: z.number(), leave: z.number(),
     /** Half days lost to late marks: one each `hr.lates_per_half_day`. */

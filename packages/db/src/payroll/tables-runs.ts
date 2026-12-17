@@ -1,6 +1,6 @@
 // lib-payroll's months, payslips, advances and payment batches (ADR-014 §6, RAD-216). SQL zone (ADR-002 §3): `sql` only as a
 // CHECK's argument. Kept, never deleted (D-12). Every figure is a pay figure (D-20): seen only with pay:read.
-import { sql } from 'drizzle-orm';
+import { isNotNull, isNull, sql } from 'drizzle-orm';
 import { check, date, index, integer, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, id, json, money, radcoreTable } from '../columns.ts';
 import { employees } from '../hr/tables.ts';
@@ -21,8 +21,13 @@ export const payrollMonths = radcoreTable('payroll_months', {
   // The journal entry posted at approval; the reversal of a reopen is its own entry.
   entryId: uuid(),
   reopenedBecause: boundedText({ max: 500 }),
+  // A final settlement is one employee's month (ADR-014 §10): who, and the last working day it pays to.
+  employeeId: uuid().references(() => employees.id, { onDelete: 'restrict' }),
+  through: date({ mode: 'string' }),
 }, (t) => [
-  uniqueIndex('ux_payroll_months_month').on(t.month, t.kind),
+  uniqueIndex('ux_payroll_months_regular').on(t.month).where(isNull(t.employeeId)),
+  uniqueIndex('ux_payroll_months_final').on(t.employeeId).where(isNotNull(t.employeeId)),
+  check('ck_payroll_months_final', sql`(${t.kind} = 'final') = (${t.employeeId} is not null) and (${t.employeeId} is null) = (${t.through} is null)`),
   check('ck_payroll_months_month', sql`${t.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
   check('ck_payroll_months_kind', sql`${t.kind} in ('regular', 'final')`),
   check('ck_payroll_months_status', sql`${t.status} in ('open', 'approved', 'paid')`),
@@ -65,6 +70,8 @@ export const payslips = radcoreTable('payslips', {
   hra: money().notNull(),
   otherAllowances: money().notNull(),
   adjustment: money({ signed: true }).notNull().default('0'),
+  // Leave paid out at a final settlement (ADR-014 §10); no statutory wage.
+  encashment: money().notNull().default('0'),
   adjustmentReason: boundedText({ max: 300 }),
   tds: money().notNull().default('0'),
   advanceRecovered: money().notNull().default('0'),
@@ -87,6 +94,6 @@ export const payslips = radcoreTable('payslips', {
   index('ix_payslips_batch').on(t.batchId),
   check('ck_payslips_halves', sql`${t.paidHalves} between 0 and 62`),
   check('ck_payslips_reason', sql`${t.adjustment} = 0 or ${t.adjustmentReason} is not null`),
-  check('ck_payslips_sum', sql`${t.net} = ${t.basic} + ${t.hra} + ${t.otherAllowances} + ${t.adjustment} - ${t.tds} - ${t.advanceRecovered}
+  check('ck_payslips_sum', sql`${t.net} = ${t.basic} + ${t.hra} + ${t.otherAllowances} + ${t.adjustment} + ${t.encashment} - ${t.tds} - ${t.advanceRecovered}
     - ${t.pfEmployee} - ${t.esicEmployee} - ${t.pt} - ${t.lwfEmployee}`),
 ]);

@@ -86,7 +86,8 @@ export async function employeeProfile(ctx: Ctx, { id }: In<typeof getEmployee>):
   if (e === undefined) throw none('employee');
   const [manager] = e.managerId === null ? [] : await tx.select({ id: employees.id, name: employees.name }).from(employees).where(eq(employees.id, e.managerId));
   return { id: e.id, code: e.code, name: e.name, phone: e.phone, email: e.email, designation: e.designation, department: e.department,
-    joinedOn: e.joinedOn, workState: e.workState, pan: e.pan, uan: e.uan, esicNumber: e.esicNumber, epsMember: e.epsMember, ptExempt: e.ptExempt, manager: manager ?? null, active: e.active, signIn: e.userId !== null };
+    joinedOn: e.joinedOn, workState: e.workState, pan: e.pan, uan: e.uan, esicNumber: e.esicNumber, epsMember: e.epsMember, ptExempt: e.ptExempt,
+    exit: e.exitOn === null || e.exitKind === null ? null : { kind: e.exitKind as 'resignation', lastDay: e.exitOn, reason: e.exitReason }, manager: manager ?? null, active: e.active, signIn: e.userId !== null };
 }
 
 /** The sign-in linked to an employee, or null (ADR-014 §2): lib-payroll's own_pay guard reads it. */

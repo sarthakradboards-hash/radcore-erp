@@ -44,6 +44,13 @@ async function balanceOf(ctx: Ctx, employeeId: string, typeId: string, through?:
   return Number(r?.n ?? 0);
 }
 
+/** What a leaver is paid out for (ADR-014 §10, RAD-219): the balance, in halves, of each leave type that is encashed, at the end of their last day. */
+export async function encashableHalves(ctx: Ctx, employeeId: string, through: string): Promise<number> {
+  const types = await hrTx(ctx).select({ id: leaveTypes.id }).from(leaveTypes).where(eq(leaveTypes.encashed, true));
+  const held = await Promise.all(types.map((t) => balanceOf(ctx, employeeId, t.id, through)));
+  return held.filter((h) => h > 0).reduce((n, h) => n + h, 0);
+}
+
 /** The working days from `from` to `to`: not the weekly off, not a holiday. */
 async function workingDays(ctx: Ctx, from: string, to: string): Promise<string[]> {
   const hol = await holidaySet(ctx, from, to);

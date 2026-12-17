@@ -30,7 +30,7 @@ async function viewOf(ctx: Ctx, id: string): Promise<{ view: Slip; employeeId: s
   const { company } = await getCompanyProfile(ctx);
   const { s } = r;
   return { employeeId: s.employeeId, status: r.status, view: { month: r.month, company: company?.legalName ?? null, code: who?.code ?? '', name: who?.name ?? '',
-    paidDays: String(s.paidHalves / 2), basic: s.basic, hra: s.hra, otherAllowances: s.otherAllowances, adjustment: s.adjustment,
+    paidDays: String(s.paidHalves / 2), basic: s.basic, hra: s.hra, otherAllowances: s.otherAllowances, adjustment: s.adjustment, encashment: s.encashment,
     adjustmentReason: s.adjustmentReason, tds: s.tds, advanceRecovered: s.advanceRecovered, pfEmployee: s.pfEmployee, esicEmployee: s.esicEmployee,
     pt: s.pt, lwfEmployee: s.lwfEmployee, net: s.net } };
 }
@@ -82,7 +82,7 @@ export async function payslipByLink(ctx: Ctx): Promise<Out<typeof viewPayslipLin
   return r.view;
 }
 
-const LINES = (v: Slip): [string, string][] => [['Basic', v.basic], ['HRA', v.hra], ['Other allowances', v.otherAllowances], ['Adjustment', v.adjustment],
+const LINES = (v: Slip): [string, string][] => [['Basic', v.basic], ['HRA', v.hra], ['Other allowances', v.otherAllowances], ['Adjustment', v.adjustment], ['Leave paid out', v.encashment],
   ['TDS', v.tds], ['Advance recovered', v.advanceRecovered], ['PF', v.pfEmployee], ['ESIC', v.esicEmployee], ['Professional tax', v.pt], ['LWF', v.lwfEmployee]];
 
 /** GET /payroll/payslips/:id/pdf: anyone's with pay:read; otherwise your own, once its month is paid. */
@@ -100,7 +100,7 @@ export const payslipPrint: PrintDef<Slip & { id: string }> = {
     ];
     return blocks;
   },
-  looks: (v) => [{ table: 'payslips', id: v.id }],
+  // No looks here: the route logs the print's own table once (RAD-219).
 };
 
 /** GET /payroll/months/:id/bank-list (pay:read): who is paid by transfer, to which account, and how much. */
@@ -113,7 +113,7 @@ export async function bankListOf(ctx: Ctx, { id }: In<typeof bankList>): Promise
   const who = await namesOf(ctx, slips.map((s) => s.employeeId));
   // The account in force now, not at the month's end: pay goes to the latest approved account, so a changed one isn't sent the old.
   const accounts = await tx.select().from(bankAccounts).where(and(inArray(bankAccounts.employeeId, slips.map((s) => s.employeeId)),
-    eq(bankAccounts.status, 'approved'), lte(bankAccounts.fromDate, today()))).orderBy(desc(bankAccounts.fromDate));
+    eq(bankAccounts.status, 'approved'), lte(bankAccounts.fromDate, today()))).orderBy(desc(bankAccounts.fromDate), desc(bankAccounts.id)); // ux_bank_accounts_date already bars two on a date; the id makes the order total
   const items = [], skipped = [];
   for (const s of slips.toSorted((a, b) => (who.get(a.employeeId)?.code ?? '').localeCompare(who.get(b.employeeId)?.code ?? ''))) {
     const a = accounts.find((x) => x.employeeId === s.employeeId);

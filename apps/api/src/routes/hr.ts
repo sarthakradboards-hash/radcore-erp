@@ -1,9 +1,9 @@
 // lib-hr's routes (RAD-92).
 import { defineRoute } from '@radcore/lib-platform';
-import { addPerson, ask, changeType, decide, leaveNow, newType, typeList, waiting, clockIt, clockNow, correct, dayList, holidayList, monthTotals, newHoliday, applicantList, employeeProfile, hire, listPeople, moveStage, newApplicant, newOpening, openingList, openOrClose, signInFor, updatePerson } from '@radcore/lib-hr';
+import { addPerson, exit, ask, changeType, decide, leaveNow, newType, typeList, waiting, clockIt, clockNow, correct, dayList, holidayList, monthTotals, newHoliday, applicantList, employeeProfile, hire, listPeople, moveStage, newApplicant, newOpening, openingList, openOrClose, signInFor, updatePerson } from '@radcore/lib-hr';
 import {
   addLeaveType, askLeave, decideLeave, listLeaveTypes, myLeave, updateLeaveType, waitingLeave, addHoliday, attendanceDays, attendanceMonth, clock, correctDay, listHolidays, myClock,
-  addApplicant, addEmployee, addOpening, getEmployee, giveSignIn, hireApplicant, listApplicants, listEmployees, listOpenings, moveApplicant, setOpening, updateEmployee,
+  addApplicant, addEmployee, addOpening, getEmployee, giveSignIn, recordExit, hireApplicant, listApplicants, listEmployees, listOpenings, moveApplicant, setOpening, updateEmployee,
 } from '@radcore/lib-hr/contract';
 
 export default [
@@ -12,6 +12,7 @@ export default [
   defineRoute(updateEmployee, updatePerson),
   defineRoute(getEmployee, employeeProfile),
   defineRoute(giveSignIn, signInFor),
+  defineRoute(recordExit, exit),
   defineRoute(listOpenings, openingList),
   defineRoute(addOpening, newOpening),
   defineRoute(setOpening, openOrClose),

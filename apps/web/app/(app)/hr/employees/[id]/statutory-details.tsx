@@ -20,6 +20,7 @@ const schema = z.object({
   esicNumber: z.string().regex(/^[0-9]{10,17}$/, t('hr.stat.err.esic')).or(blank),
   epsMember: z.boolean(),
   ptExempt: z.boolean(),
+  clearWorkState: z.boolean(), clearPan: z.boolean(), clearUan: z.boolean(), clearEsicNumber: z.boolean(),
 });
 const STATES = Object.entries(GST_STATES).sort(([, a], [, b]) => a.localeCompare(b)).map(([value, label]) => ({ value, label }));
 const shown = (v: string | null | { masked: string }) => (v === null || isMasked(v) ? '' : v);
@@ -31,17 +32,22 @@ export function StatutoryDetails({ e }: { e: Employee }) {
       <h2 id="stat-title">{t('hr.stat.title')}</h2>
       <p>{t('hr.stat.intro')}</p>
       <Form key={`${e.workState ?? ''}${shown(e.pan)}${shown(e.uan)}${shown(e.esicNumber)}${e.epsMember}${e.ptExempt}`} schema={schema} saved={false} messages={HR_MESSAGES}
-        defaultValues={{ workState: e.workState ?? '', pan: shown(e.pan), uan: shown(e.uan), esicNumber: shown(e.esicNumber), epsMember: e.epsMember, ptExempt: e.ptExempt }}
+        defaultValues={{ workState: e.workState ?? '', pan: shown(e.pan), uan: shown(e.uan), esicNumber: shown(e.esicNumber), epsMember: e.epsMember, ptExempt: e.ptExempt,
+          clearWorkState: false, clearPan: false, clearUan: false, clearEsicNumber: false }}
         onSubmit={async (v) => {
-          // Only what was typed: a blank is "leave it", never "clear it".
-          await save.submit({ id: e.id, ...(v.workState === '' ? {} : { workState: v.workState }), ...(v.pan === '' ? {} : { pan: v.pan }),
-            ...(v.uan === '' ? {} : { uan: v.uan }), ...(v.esicNumber === '' ? {} : { esicNumber: v.esicNumber }), epsMember: v.epsMember, ptExempt: v.ptExempt });
+          // Only what was typed: a blank is "leave it"; a ticked Remove sets it to nothing (null).
+          const field = <K extends 'workState' | 'pan' | 'uan' | 'esicNumber'>(k: K) => (v[`clear${k[0]?.toUpperCase() ?? ''}${k.slice(1)}` as 'clearPan'] ? { [k]: null } : v[k] === '' ? {} : { [k]: v[k] });
+          await save.submit({ id: e.id, ...field('workState'), ...field('pan'), ...field('uan'), ...field('esicNumber'), epsMember: v.epsMember, ptExempt: v.ptExempt });
           later(t('hr.stat.saved'));
         }}>
         <SelectField name="workState" label={t('hr.profile.state')} placeholder={t('hr.stat.choose')} options={STATES} />
+        <CheckboxField name="clearWorkState" label={t('hr.stat.clear', { what: t('hr.profile.state') })} />
         <TextField name="pan" label={t('hr.profile.pan')} autoComplete="off" hint={t('hr.stat.blank')} />
+        <CheckboxField name="clearPan" label={t('hr.stat.clear', { what: t('hr.profile.pan') })} />
         <TextField name="uan" label={t('hr.profile.uan')} inputMode="numeric" autoComplete="off" hint={t('hr.stat.blank')} />
+        <CheckboxField name="clearUan" label={t('hr.stat.clear', { what: t('hr.profile.uan') })} />
         <TextField name="esicNumber" label={t('hr.profile.esic')} inputMode="numeric" autoComplete="off" hint={t('hr.stat.blank')} />
+        <CheckboxField name="clearEsicNumber" label={t('hr.stat.clear', { what: t('hr.profile.esic') })} />
         <CheckboxField name="epsMember" label={t('hr.stat.eps')} hint={t('hr.stat.epsHint')} />
         <CheckboxField name="ptExempt" label={t('hr.stat.ptExempt')} hint={t('hr.stat.ptExemptHint')} />
         <SubmitButton>{t('hr.stat.save')}</SubmitButton>

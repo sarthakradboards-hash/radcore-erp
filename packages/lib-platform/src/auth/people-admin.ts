@@ -50,14 +50,25 @@ export async function resendPersonInvite(ctx: Ctx, { id }: In<typeof resendInvit
 /** POST /admin/users/:id/deactivate (users:write): no sign-in, no session, no open link. */
 export async function deactivatePerson(ctx: Ctx, { id }: In<typeof deactivateUser>): Promise<Out<typeof deactivateUser>> {
   notSelf(ctx, id, 'Nobody deactivates their own account');
+  return switchOff(ctx, id, true);
+}
+
+/** A leaver's sign-in goes off by the same path as an admin's deactivation, with no caller to check (the exit job's, RAD-219):
+ * someone has to stay an admin, so an exit that would leave none waits as a failed job. An already-disabled sign-in is left. */
+export async function disableSignIn(ctx: Ctx, id: string): Promise<void> {
+  const [u] = await platformTx(ctx).select({ status: users.status }).from(users).where(eq(users.id, id));
+  if (u !== undefined && u.status !== 'disabled') await switchOff(ctx, id, false);
+}
+
+async function switchOff(ctx: Ctx, id: string, asCaller: boolean): Promise<Out<typeof deactivateUser>> {
   const tx = platformTx(ctx);
   // As a role change: the active admins are locked first, in one order, and the caller is read after the lock.
   const admins = await tx.select({ id: users.id }).from(users).where(and(eq(users.role, ADMIN), eq(users.status, 'active')))
     .orderBy(asc(users.id)).for('update');
-  const caller = await callerOf(ctx);
+  const caller = asCaller ? await callerOf(ctx) : undefined;
   const target = await found(tx.select({ role: users.role, status: users.status }).from(users).where(eq(users.id, id)).limit(1)
     .for('update'), 'There is no such person');
-  if (!mayGive(caller, target.role, await keysByRole(tx))) throw notGrantable();
+  if (caller !== undefined && !mayGive(caller, target.role, await keysByRole(tx))) throw notGrantable();
   if (target.status === 'disabled') throw new AppError('already_disabled', 'This person is already deactivated');
   if (target.role === ADMIN && target.status === 'active' && admins.filter((a) => a.id !== id).length === 0) {
     throw new AppError('last_admin', 'Someone has to stay an admin: give another person the admin role first');
