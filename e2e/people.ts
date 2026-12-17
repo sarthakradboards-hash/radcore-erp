@@ -246,6 +246,11 @@ export const seedPayrollReset = (month: string): Promise<void> => withDb(async (
   await db.query(`delete from radcore.month_locks where month = $1 and not exists (select 1 from radcore.payroll_months where month = $1)`, [month]);
 });
 
+/** Takes an employee out of every payroll run, as an exit does, so a regular month prepared by another spec at the same moment never counts them. */
+export const seedOffPayroll = (employeeId: string): Promise<void> => withDb(async (db) => {
+  await db.query(`update radcore.employees set active = false where id = $1`, [employeeId]);
+});
+
 /** Forgets one leaver's final settlement and the month's lock if nothing else holds it, so hr-exit can run again on one database. */
 export const seedFinalReset = (employeeId: string, month: string): Promise<void> => withDb(async (db) => {
   await db.query(`delete from radcore.payslips where month_id in (select id from radcore.payroll_months where employee_id = $1)`, [employeeId]);

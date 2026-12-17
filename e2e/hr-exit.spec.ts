@@ -4,7 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, lastMonth, seedBooksOpen, seedFinalReset, seedPaidEmployee, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
+import { apiSignIn, lastMonth, seedBooksOpen, seedFinalReset, seedOffPayroll, seedPaidEmployee, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 90_000 });
 
@@ -30,6 +30,8 @@ test.beforeAll(async () => {
   owner = await seedPerson('owner', { name: `E2E Exit Owner ${R}` });
   leaver = await seedPerson('stores', { name: `E2E Exit Leaver ${R}` });
   leaverId = await seedPaidEmployee(leaver, '30000.00', MONTH);
+  // Off the regular runs from the start: hr-payroll prepares last month too, and a person who left after that would make its month stale.
+  await seedOffPayroll(leaverId);
   await seedSetting('hr.rules_confirmed', true);
   await seedStatutoryConfirmed();
   await seedBooksOpen(MONTH);
@@ -90,14 +92,12 @@ test('the final settlement is prepared by one person and approved by another', a
 
 test('the leaver’s history stays readable', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 320, height: 800 });
-  await signedIn(page, baseURL!, owner);
+  await signedIn(page, baseURL!, maker); // not the owner: a second owner sign-in waits out the authenticator's 30 s window
   await page.goto(`/hr/employees/${leaverId}`);
   await expect(page.getByRole('heading', { name: new RegExp(`E2E Exit Leaver ${R}`) })).toBeVisible();
   await expect(page.getByText('Switched off').first()).toBeVisible();
   await expect(page.getByText('Resignation, last working day', { exact: false }).first()).toBeVisible();
   await noSideways(page);
-  const api = await apiSignIn(baseURL!, owner.email);
-  const days = (await (await api.get(`/api/hr/attendance/days?input=${encodeURIComponent(JSON.stringify({ employeeId: leaverId, month: MONTH }))}`)).json()) as { days: unknown[] };
+  const days = (await (await page.request.get(`/api/hr/attendance/days?input=${encodeURIComponent(JSON.stringify({ employeeId: leaverId, month: MONTH }))}`)).json()) as { days: unknown[] };
   expect(days.days.length).toBe(Number(LAST_DAY.slice(8)));
-  await api.dispose();
 });
