@@ -59,6 +59,9 @@
   "overrides": {
     "fast-xml-parser": "5.12.1",
     "joi": "18.3.2",
+    "dependency-cruiser": {
+      "semver": "7.8.6"
+    },
     "@esbuild-kit/core-utils": {
       "esbuild": "0.25.12"
     },
