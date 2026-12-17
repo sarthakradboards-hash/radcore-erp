@@ -12,7 +12,7 @@ export type PaidDays = { employeeId: string; code: string; name: string; halves:
 
 /**
  * Each active employee's paid halves of a day, for each day of the month from when they joined: present 2, half day 1,
- * leave 2 less its unpaid halves, a holiday 2, a weekly off 2 when earned (a day present in the week before it, if the
+ * leave 2 less its unpaid halves (half a day of leave: its half if paid, plus 1 if the other half is present or a half day), a holiday 2, a weekly off 2 when earned (a day present in the week before it, if the
  * rule says so), absent 0. A half day is taken off for every `latesPerHalfDay` late marks, from the month's last paid days.
  */
 export async function paidDaysOf(ctx: Ctx, month: string, rules: DayRules): Promise<PaidDays[]> {
@@ -26,15 +26,19 @@ export async function paidDaysOf(ctx: Ctx, month: string, rules: DayRules): Prom
   for (const p of people) {
     if (p.joinedOn !== null && p.joinedOn > end) continue;
     const mine = new Map(rows.filter((r) => r.employeeId === p.id).map((r) => [r.day, r]));
-    const present = (d: string) => ['present', 'half_day'].includes(mine.get(d)?.status ?? '');
+    // A day on paid leave counts as a day worked for the weekly off beside it.
+    const present = (d: string) => { const r = mine.get(d); return r !== undefined && (['present', 'half_day'].includes(r.status) || (r.status === 'leave' && r.unpaidHalves < 2) || (r.leaveHalves === 1 && r.unpaidHalves < 1)); };
     const halves: { day: string; halves: number }[] = [];
     let lates = 0;
     for (let d = start; d <= end; d = addDays(d, 1)) {
       if (p.joinedOn !== null && d < p.joinedOn) continue;
       const row = mine.get(d);
-      if (row?.late === true) lates += 1;
+      // A half day of leave beside a worked half has no late mark (ADR-014 §4).
+      if (row?.late === true && row.leaveHalves === 0) lates += 1;
       const status = row?.status ?? (off.has(d) ? 'holiday' : weekdayOf(d) === rules.weeklyOff ? 'weekly_off' : 'absent');
-      const worth = status === 'present' || status === 'holiday' ? 2 : status === 'half_day' ? 1
+      // Half a day of leave pays its own half if it's paid, and the worked half pays 1 when present or a half day, 0 when absent.
+      const worth = row?.leaveHalves === 1 ? 1 - row.unpaidHalves + (status === 'present' || status === 'half_day' ? 1 : 0)
+        : status === 'present' || status === 'holiday' ? 2 : status === 'half_day' ? 1
         : status === 'leave' ? 2 - (row?.unpaidHalves ?? 0)
         : status === 'weekly_off' ? (!rules.weeklyOffNeedsPresence || [1, 2, 3, 4, 5, 6].some((k) => present(addDays(d, -k))) ? 2 : 0) : 0;
       halves.push({ day: d, halves: worth });

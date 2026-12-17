@@ -18,7 +18,10 @@ export const attendanceDays = radcoreTable('attendance_days', {
   late: boolean().notNull().default(false),
   // Halves of this day's leave that are unpaid, frozen when the leave was approved (RAD-216 reads it, never the request).
   unpaidHalves: integer().notNull().default(0),
+  // 1 when half of this day is leave beside a worked half: `status` is then the worked half's, and `unpaidHalves` counts the leave half (ADR-014 §4).
+  leaveHalves: integer().notNull().default(0),
 }, (t) => [
+  check('ck_attendance_days_leave_halves', sql`${t.leaveHalves} between 0 and 1`),
   check('ck_attendance_days_unpaid', sql`${t.unpaidHalves} between 0 and 2`),
   uniqueIndex('ux_attendance_days_day').on(t.employeeId, t.day),
   check('ck_attendance_days_status', sql`${t.status} in ('present', 'half_day', 'absent', 'leave', 'holiday', 'weekly_off')`),

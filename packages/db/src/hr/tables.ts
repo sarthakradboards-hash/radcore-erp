@@ -20,6 +20,14 @@ export const employees = radcoreTable('employees', {
   department: boundedText({ max: 80 }),
   managerId: uuid().references((): AnyPgColumn => employees.id, { onDelete: 'restrict' }),
   workState: char({ length: 2 }),
+  // The statutory numbers (ADR-014 §2, RAD-217): personal data, shown only with pii:read.
+  pan: boundedText({ max: 10 }),
+  uan: boundedText({ max: 12 }),
+  esicNumber: boundedText({ max: 17 }),
+  // Whether the employer's PF share is split into EPS (false: someone outside EPS, the whole share goes to EPF), and whether the
+  // professional tax is waived for them (a state's exemption, such as Maharashtra's for women to a limit). HR sets both (RAD-217).
+  epsMember: boolean().notNull().default(true),
+  ptExempt: boolean().notNull().default(false),
   // Their sign-in, given through the user invite under users:write; one each.
   userId: uuid().references(() => users.id, { onDelete: 'restrict' }),
 }, (t) => [

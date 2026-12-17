@@ -15,6 +15,9 @@ export const payrollMonths = radcoreTable('payroll_months', {
   rules: json().$type<Record<string, unknown>>().notNull(),
   preparedBy: text().notNull(),
   approvedBy: text(),
+  // Everyone who has prepared or approved it, even before a reopen: none of them pays it, and a preparer never approves it.
+  preparers: text().array().notNull().default([]),
+  approvers: text().array().notNull().default([]),
   // The journal entry posted at approval; the reversal of a reopen is its own entry.
   entryId: uuid(),
   reopenedBecause: boundedText({ max: 500 }),
@@ -65,6 +68,17 @@ export const payslips = radcoreTable('payslips', {
   adjustmentReason: boundedText({ max: 300 }),
   tds: money().notNull().default('0'),
   advanceRecovered: money().notNull().default('0'),
+  // Statutory (ADR-014 §8, RAD-217): what is taken from the person, and the employer's own share, each to its own payable.
+  pfEmployee: money().notNull().default('0'),
+  esicEmployee: money().notNull().default('0'),
+  pt: money().notNull().default('0'),
+  lwfEmployee: money().notNull().default('0'),
+  pfEpf: money().notNull().default('0'),
+  pfEps: money().notNull().default('0'),
+  pfEdli: money().notNull().default('0'),
+  pfAdmin: money().notNull().default('0'),
+  esicEmployer: money().notNull().default('0'),
+  lwfEmployer: money().notNull().default('0'),
   net: money().notNull(),
   batchId: uuid().references(() => payrollBatches.id, { onDelete: 'restrict' }),
 }, (t) => [
@@ -73,5 +87,6 @@ export const payslips = radcoreTable('payslips', {
   index('ix_payslips_batch').on(t.batchId),
   check('ck_payslips_halves', sql`${t.paidHalves} between 0 and 62`),
   check('ck_payslips_reason', sql`${t.adjustment} = 0 or ${t.adjustmentReason} is not null`),
-  check('ck_payslips_sum', sql`${t.net} = ${t.basic} + ${t.hra} + ${t.otherAllowances} + ${t.adjustment} - ${t.tds} - ${t.advanceRecovered}`),
+  check('ck_payslips_sum', sql`${t.net} = ${t.basic} + ${t.hra} + ${t.otherAllowances} + ${t.adjustment} - ${t.tds} - ${t.advanceRecovered}
+    - ${t.pfEmployee} - ${t.esicEmployee} - ${t.pt} - ${t.lwfEmployee}`),
 ]);

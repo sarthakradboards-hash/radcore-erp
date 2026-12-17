@@ -1,7 +1,7 @@
 // lib-payroll's routes (RAD-213): salary history and bank details, each with its approval routes (RAD-38).
 import { defineApproval, defineRoute } from '@radcore/lib-platform';
-import { accountNumberOf, advance, bankSpec, monthOf, months, monthSpec, newBank, newSalary, pay, payOf, prepare, reopen, salarySpec } from '@radcore/lib-payroll';
-import { bankApproval, getPay, getPayrollMonth, giveAdvance, listPayrollMonths, monthApproval, payMonth, prepareMonth, proposeBank, proposeSalary, reopenMonth, salaryApproval, showAccount } from '@radcore/lib-payroll/contract';
+import { accountNumberOf, addEsic, addLwf, addPf, addPt, advance, confirmStatutory, statutory, bankSpec, monthOf, months, monthSpec, newBank, newSalary, pay, payOf, prepare, reopen, salarySpec } from '@radcore/lib-payroll';
+import { addEsicRate, addLwfRate, addPfRate, addPtSlab, bankApproval, confirmStatutory as confirmRow, listStatutory, getPay, getPayrollMonth, giveAdvance, listPayrollMonths, monthApproval, payMonth, prepareMonth, proposeBank, proposeSalary, reopenMonth, salaryApproval, showAccount } from '@radcore/lib-payroll/contract';
 
 export default [
   defineRoute(getPay, payOf),
@@ -14,6 +14,12 @@ export default [
   defineRoute(reopenMonth, reopen),
   defineRoute(payMonth, pay),
   defineRoute(giveAdvance, advance),
+  defineRoute(listStatutory, statutory),
+  defineRoute(addPfRate, addPf),
+  defineRoute(addEsicRate, addEsic),
+  defineRoute(addPtSlab, addPt),
+  defineRoute(addLwfRate, addLwf),
+  defineRoute(confirmRow, confirmStatutory),
   ...defineApproval(monthApproval, monthSpec),
   ...defineApproval(salaryApproval, salarySpec),
   ...defineApproval(bankApproval, bankSpec),

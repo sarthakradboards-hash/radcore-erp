@@ -78,6 +78,7 @@ export const SYSTEM_ACCOUNTS: readonly SystemAccount[] = [
   acc('pf_payable', 'PF Payable', 'liability', 'payroll'),
   acc('esic_payable', 'ESIC Payable', 'liability', 'payroll'),
   acc('pt_payable', 'Professional Tax Payable', 'liability', 'payroll'),
+  acc('lwf_payable', 'Labour Welfare Fund Payable', 'liability', 'payroll'),
   acc('opening_equity', 'Opening Balance Equity', 'equity', 'opening'),
   acc('retained_earnings', 'Retained Earnings', 'equity', 'year_close'),
   acc('sales', 'Sales', 'income'),

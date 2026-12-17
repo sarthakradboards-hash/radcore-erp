@@ -3,7 +3,7 @@
 // §3, D-12). The phone and email are personal data: masked for a principal without pii:read, and each record shown
 // unmasked is logged as a look at that employee (ADR-005 §7c, RAD-40). Pay comes with payroll (M6-03).
 import {
-  dateString, defineContract, emailString, idString, listInput, listOf, phoneString, pii, piiRecord, searchText, stateCodeString,
+  dateString, defineContract, emailString, idString, listInput, listOf, panString, phoneString, pii, piiRecord, searchText, stateCodeString,
 } from '@radcore/lib-common';
 import { z } from 'zod';
 
@@ -46,7 +46,10 @@ export const updateEmployee = defineContract({
   input: z.object({ id: idString(), code: employeeCode().optional(), name: employeeName().optional(),
     phone: phoneString().nullable().optional(), email: emailString().nullable().optional(),
     designation: designation().nullable().optional(), joinedOn: dateString().nullable().optional(),
-    active: z.boolean().optional() }),
+    workState: stateCodeString().nullable().optional(), pan: panString().nullable().optional(),
+    uan: z.string().regex(/^[0-9]{12}$/, 'A UAN is 12 digits').nullable().optional(),
+    esicNumber: z.string().regex(/^[0-9]{10,17}$/, 'An ESIC number is 10 to 17 digits').nullable().optional(),
+    epsMember: z.boolean().optional(), ptExempt: z.boolean().optional(), active: z.boolean().optional() }),
   output: z.object({}), errors: ['code_taken'],
 });
 
@@ -110,6 +113,8 @@ export const getEmployee = defineContract({
   output: piiRecord('employees', z.object({
     id: idString(), code: z.string(), name: z.string(), phone: pii(z.string().nullable(), 'last4'), email: pii(z.string().nullable()),
     designation: z.string().nullable(), department: z.string().nullable(), joinedOn: z.string().nullable(), workState: z.string().nullable(),
+    pan: pii(z.string().nullable()), uan: pii(z.string().nullable()), esicNumber: pii(z.string().nullable()),
+    epsMember: z.boolean(), ptExempt: z.boolean(),
     manager: z.object({ id: idString(), name: z.string() }).nullable(), active: z.boolean(), signIn: z.boolean(),
   })),
 });

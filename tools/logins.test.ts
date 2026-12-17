@@ -29,13 +29,18 @@ const EVERY = 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER';
 // RAD-40 (D-20, ADR-005 §7c): every pii('pay') column, as 'table.column', each closed to the read-only login by the
 // migration that adds it. M6-03 (RAD-213) added the first: salaries and bank details.
 const PAY_COLUMNS: readonly string[] = ['bank_accounts.account_number', 'bank_accounts.holder', 'bank_accounts.ifsc', 'salary_history.basic',
-  'salary_history.hra', 'salary_history.other_allowances'];
+  'salary_history.hra', 'salary_history.other_allowances', 'employees.pan', 'employees.uan', 'employees.esic_number'];
 // A column whose name says pay must be on that list, so a pay column can't land unlisted and readable.
 const PAY_LIKE = '(salar|wage|ctc|gross|net_pay|basic_pay|bank|ifsc|account_number|iban|upi_id)';
 // Columns PAY_LIKE matches that aren't pay, as 'table.column', each with its reason, such as an invoice's
 // gross_amount or a payment's bank_account_id: business data the read-only login keeps (the architect and the auditor
 // on #156). The test skips them.
-const NOT_PAY: Readonly<Record<string, string>> = {};
+const NOT_PAY: Readonly<Record<string, string>> = {
+  'esic_rates.wage_limit': 'the ESIC wage limit, a statutory rate and no one’s pay (payroll:setup)',
+  'pf_rates.wage_ceiling': 'the PF wage ceiling, a statutory rate and no one’s pay (payroll:setup)',
+  'pt_slabs.gross_from': 'a professional tax slab’s lower bound, a statutory table and no one’s pay',
+  'pt_slabs.gross_to': 'a professional tax slab’s upper bound, a statutory table and no one’s pay',
+};
 const PAY_READABLE = `select c.table_name || '.' || c.column_name as col,
     has_column_privilege('radcore_read', format('radcore.%I', c.table_name), c.column_name, 'SELECT') as readable
   from information_schema.columns c join pg_catalog.pg_class r on r.relname = c.table_name
@@ -217,14 +222,14 @@ describe.skipIf(!url)('the three logins', () => {
       // The check finds a pay column made the way the owner's default privileges leave it, then closed column by column.
       await c.query('set local role radcore_owner');
       await c.query('create table radcore.t_payslips (id int primary key, net_pay numeric, note text)');
-      expect(await problems(PAY_COLUMNS, {})).toEqual([{ col: 't_payslips.net_pay', readable: true }]);
+      expect(await problems(PAY_COLUMNS, NOT_PAY)).toEqual([{ col: 't_payslips.net_pay', readable: true }]);
       await c.query('revoke select on radcore.t_payslips from radcore_read');
       await c.query('grant select (id, note) on radcore.t_payslips to radcore_read');
-      expect(await problems([...PAY_COLUMNS, 't_payslips.net_pay'], {})).toEqual([]);
+      expect(await problems([...PAY_COLUMNS, 't_payslips.net_pay'], NOT_PAY)).toEqual([]);
       // A false match is named in NOT_PAY with its reason, and stays readable.
       await c.query('create table radcore.t_invoices (id int primary key, gross_amount numeric)');
-      expect(await problems([...PAY_COLUMNS, 't_payslips.net_pay'], {})).toEqual([{ col: 't_invoices.gross_amount', readable: true }]);
-      expect(await problems([...PAY_COLUMNS, 't_payslips.net_pay'], { 't_invoices.gross_amount': 'an invoice total, not pay' })).toEqual([]);
+      expect(await problems([...PAY_COLUMNS, 't_payslips.net_pay'], NOT_PAY)).toEqual([{ col: 't_invoices.gross_amount', readable: true }]);
+      expect(await problems([...PAY_COLUMNS, 't_payslips.net_pay'], { ...NOT_PAY, 't_invoices.gross_amount': 'an invoice total, not pay' })).toEqual([]);
     });
   });
 

@@ -24,7 +24,9 @@ export const payslipRow = piiRecord('payslips', z.object({
   id: idString(), employeeId: idString(), code: z.string(), name: z.string(), paidDays: pay(z.string()),
   basic: pay(moneyString()), hra: pay(moneyString()), otherAllowances: pay(moneyString()),
   adjustment: pay(moneyString()), adjustmentReason: pay(z.string().nullable()), tds: pay(moneyString()),
-  advanceRecovered: pay(moneyString()), net: pay(moneyString()), paid: z.boolean(),
+  advanceRecovered: pay(moneyString()), pfEmployee: pay(moneyString()), esicEmployee: pay(moneyString()), pt: pay(moneyString()),
+  lwfEmployee: pay(moneyString()), pfEpf: pay(moneyString()), pfEps: pay(moneyString()), pfEdli: pay(moneyString()), pfAdmin: pay(moneyString()),
+  esicEmployer: pay(moneyString()), lwfEmployer: pay(moneyString()), net: pay(moneyString()), paid: z.boolean(),
 }));
 
 /** A month with its payslips. */

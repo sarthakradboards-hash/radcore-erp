@@ -113,6 +113,23 @@ describe.skipIf(!url || !superUrl)('attendance', () => {
     });
   });
 
+  // ADR-014 §4: half a day of leave leaves the other half to be clocked; a full day of leave refuses a clock-in with its own code.
+  it('clocks the worked half beside half a day of leave, and refuses a clock-in on a full day of leave', async () => {
+    const [half, full] = [await staff('stores'), await staff('stores')];
+    const row = (emp: string, status: string, leaveHalves: number) => su.query(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.attendance_days (employee_id, day, status, source, leave_halves) select $1, (now() at time zone 'Asia/Kolkata')::date, $2, 'hr', $3 from p`, [emp, status, leaveHalves]);
+    await row(half.employee, 'absent', 1);
+    await row(full.employee, 'leave', 0);
+    await serve(full.principal, async (call) => expect([(await call('POST', '/me/clock', { direction: 'in' })).status, (await call('POST', '/me/clock', { direction: 'in' })).body['code']]).toEqual([422, 'on_leave']));
+    await serve(half.principal, async (call) => {
+      expect((await call('POST', '/me/clock', { direction: 'in' })).status).toBe(200);
+      expect((await call('POST', '/me/clock', { direction: 'out' })).status).toBe(200);
+    });
+    // Out within seconds is under the half-day hours, but the worked half of a leave day is present, and keeps its leave half; no late mark.
+    expect((await su.query(`select status, source, leave_halves, late from radcore.attendance_days where employee_id = $1`, [half.employee])).rows)
+      .toEqual([{ status: 'present', source: 'clock', leave_halves: 1, late: false }]);
+  });
+
   it('shows a holiday in the month, and only hr:setup adds one', async () => {
     // A month long past, whatever day the suite runs.
     const last = { label: '2026-01' };
