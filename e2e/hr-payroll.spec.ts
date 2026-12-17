@@ -40,6 +40,7 @@ test('a month is run, approved by someone else, and paid by a third person', asy
   await page.goto('/hr/payroll');
   // The page hydrates before the button works: wait for the months table, then fill.
   await expect(page.getByRole('table', { name: 'Payroll months' })).toBeVisible();
+  await seedStatutoryConfirmed();
   await page.getByLabel('Month', { exact: true }).fill(MONTH);
   await expect(page.getByRole('button', { name: 'Prepare the month' })).toBeEnabled();
   await page.getByRole('button', { name: 'Prepare the month' }).click();

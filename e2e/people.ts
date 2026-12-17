@@ -224,6 +224,8 @@ export const seedPaidEmployee = (who: Person, basic: string, month: string): Pro
 export const seedStatutoryConfirmed = (): Promise<void> => withDb(async (db) => {
   await db.query(`update radcore.pf_rates set confirmed = true`);
   await db.query(`update radcore.esic_rates set confirmed = true`);
+  // Other specs' employees have no work state, and a month can't be approved while anyone in it lacks one.
+  await db.query(`update radcore.employees set work_state = '07' where work_state is null`);
 });
 
 /** Opens the financial years the e2e posts in: April 2025's, today's and `month`'s (the server's dates, not the clock's). */
