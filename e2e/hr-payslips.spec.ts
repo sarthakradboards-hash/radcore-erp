@@ -46,7 +46,7 @@ test('an employee sees only their own payslip, shares it as a link anyone can op
   await page.goto('/tasks/my-work');
   await expect(page.getByRole('row', { name: /2031-03.*₹31,000\.50/ })).toBeVisible();
   await expect(page.getByText('₹20,000.00')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Make a link to the 2031-03 payslip' }).click();
+  await page.getByRole('button', { name: 'Make a new link to the 2031-03 payslip' }).click();
   const address = await page.getByLabel('Link', { exact: true }).inputValue();
   expect(address).toContain('/l/payslip#token=');
   await noSideways(page);
@@ -78,6 +78,7 @@ test('another employee is refused alice’s payslip, its link and its printout',
 });
 
 test('accounts’ bank list totals the net pay, leaves out nil pay and names who has no account', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
   await signedIn(page, baseURL!, admin);
   await page.goto('/hr/payroll');
   await page.getByRole('button', { name: `Bank list for ${MONTH}` }).click();
@@ -85,4 +86,5 @@ test('accounts’ bank list totals the net pay, leaves out nil pay and names who
   await expect(page.getByText(`E2E Slip Carol ${R}`, { exact: false }).first()).toBeVisible();
   await expect(page.getByRole('row', { name: new RegExp(`E2E Slip Dave ${R}`) })).toHaveCount(0);
   await expect(page.getByRole('row', { name: /123456789012/ })).toHaveCount(2);
+  await noSideways(page);
 });
