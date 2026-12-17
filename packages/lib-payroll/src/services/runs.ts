@@ -2,8 +2,7 @@
 // for a second person's approval; approving posts the month's entry and closes the month's days; reopening reverses it;
 // paying records batches. All sums are lib-common Decimal, rounded to paise once per figure, never floats.
 //   locks (ADR-014 §6): the period FOR SHARE → the payroll month → the series → the entry.
-// shortcut: no PF, ESIC, PT or LWF yet (P2 adds the rates, their lines and `statutory_unchecked`), no final month (H5) and
-// no payslip link or bank list (P3).
+// shortcut: no final month yet (H5); the payslip link and bank list are payslips.ts (P3).
 import { payrollBatches, payrollMonths, payrollTx, payslips, salaryAdvances, salaryHistory } from '@radcore/db/payroll';
 import { holdPeriod, JOURNAL_SERIES, moneyAccountRefusal, postEntry, reverseEntry } from '@radcore/lib-accounts';
 import { dec, period, roundMoney, sum } from '@radcore/lib-common';

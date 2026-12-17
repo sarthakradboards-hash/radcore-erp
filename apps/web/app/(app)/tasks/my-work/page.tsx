@@ -12,6 +12,7 @@ import { ApiError } from '../../../../lib/api-client.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ClockCard } from '../../hr/clock.tsx';
 import { LeaveCard } from '../../hr/leave.tsx';
+import { PayslipsCard } from '../../hr/payslips.tsx';
 import { wholeList } from '../../admin/workshop/shared.ts';
 import { formatDate } from '@radcore/lib-common';
 
@@ -43,6 +44,7 @@ export default function MyWorkPage() {
       <p>{t('ops.myWork.intro')}</p>
       <ClockCard />
       <LeaveCard />
+      <PayslipsCard />
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       <DataTable caption={t('ops.myWork.title')} columns={columns} rowKey={(r) => r.id} empty={t('ops.myWork.empty')} list={wholeList(q, (d) => d.items)} />
     </>

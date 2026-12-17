@@ -244,3 +244,21 @@ export const seedPayrollReset = (month: string): Promise<void> => withDb(async (
   await db.query(`delete from radcore.payroll_months where month = $1`, [month]);
   await db.query(`delete from radcore.month_locks where month = $1`, [month]);
 });
+
+/** A paid month with one payslip per person (net pay as given, nothing else), and an approved bank account for those who have one:
+ * the engine's own journeys are hr-payroll's; this is for the ones about who may see a payslip and the bank list. Returns the payslips' ids. */
+export const seedPaidMonth = (month: string, people: readonly { employeeId: string; net: string; account: boolean }[]): Promise<string[]> => withDb(async (db) => {
+  await db.query(`delete from radcore.payslips where month_id in (select id from radcore.payroll_months where month = $1)`, [month]);
+  await db.query(`delete from radcore.payroll_months where month = $1`, [month]);
+  const m = (await db.query<{ id: string }>(`insert into radcore.payroll_months (month, status, rules, prepared_by) values ($1, 'paid', '{}'::json, 'e2e') returning id`, [month])).rows[0]!.id;
+  const ids: string[] = [];
+  for (const p of people) {
+    ids.push((await db.query<{ id: string }>(`insert into radcore.payslips (month_id, employee_id, paid_halves, basic, hra, other_allowances, net)
+      values ($1, $2, 60, $3, 0, 0, $3) returning id`, [m, p.employeeId, p.net])).rows[0]!.id);
+    if (p.account) {
+      await db.query(`insert into radcore.bank_accounts (employee_id, from_date, holder, account_number, ifsc, status, live_from)
+        values ($1, '2000-01-01', 'E2E Holder', '123456789012', 'SBIN0001234', 'approved', '2000-01-01') on conflict do nothing`, [p.employeeId]);
+    }
+  }
+  return ids;
+});
