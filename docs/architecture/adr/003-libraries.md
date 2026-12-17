@@ -229,6 +229,10 @@ A dependency is added in the PR that first needs it. **That PR also adds its row
   fast-xml-parser 5.11.2 (GHSA-474x-hrwr-fgx4, GHSA-7cfw-w2rf-f3jc, moderate), which C5 refuses. Both fixes are older than 15 days, so C9 passes them.
   - They drop when mailauth is upgraded to a release that depends on them.
 
+- **`semver` 7.8.6 under `dependency-cruiser`** is pinned by `overrides`. dependency-cruiser 18.7.0 depends on semver 7.8.5 exactly
+  (GHSA-rfgr-cjwv-66j6, moderate, production). 7.8.6 was published on 2 Nov 2026, so C9 passes it.
+  - It drops when dependency-cruiser is upgraded to a release whose own semver is 7.8.6 or later.
+
 **A known advisory C5 lets through (not an exception):**
 - `esbuild` 0.18.20, pulled in by drizzle-kit through `@esbuild-kit/core-utils`, is in the range of
   GHSA-67mh-4wv8-2f99. That advisory is moderate: esbuild's dev server answers requests from any website.
