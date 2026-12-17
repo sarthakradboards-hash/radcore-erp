@@ -3,9 +3,9 @@
 // not_found (it leaks nothing); the payslip's figures reach a person only as their own, never the employer's side.
 import { bankAccounts, payrollMonths, payrollTx, payslips } from '@radcore/db/payroll';
 import { getCompanyProfile } from '@radcore/lib-accounts';
-import { dec, formatMoney, period, roundMoney, sum } from '@radcore/lib-common';
+import { dec, formatMoney, roundMoney, sum } from '@radcore/lib-common';
 import { mine, namesOf } from '@radcore/lib-hr';
-import { AppError, createLink, type Ctx, linkMaxDays, linkRecord, linkUrl, listLinks, type PrintBlock, type PrintDef, revokeLink, wrongStatus } from '@radcore/lib-platform';
+import { AppError, createLink, type Ctx, linkMaxDays, linkRecord, linkUrl, listLinks, type PrintBlock, type PrintDef, revokeLink, today, wrongStatus } from '@radcore/lib-platform';
 import { and, desc, eq, inArray, lte, ne } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { bankList, listPayslipLinks, myPayslips, revokePayslipLink, sharePayslip, viewPayslipLink } from '../contract-payslips.ts';
@@ -111,15 +111,15 @@ export async function bankListOf(ctx: Ctx, { id }: In<typeof bankList>): Promise
   if (m.status === 'open') throw wrongStatus('payroll month', m.status, 'listed for the bank');
   const slips = await tx.select().from(payslips).where(and(eq(payslips.monthId, id), ne(payslips.net, '0')));
   const who = await namesOf(ctx, slips.map((s) => s.employeeId));
-  // The account in force at the month's end: the latest approved one from a date on or before it.
+  // The account in force now, not at the month's end: pay goes to the latest approved account, so a changed one isn't sent the old.
   const accounts = await tx.select().from(bankAccounts).where(and(inArray(bankAccounts.employeeId, slips.map((s) => s.employeeId)),
-    eq(bankAccounts.status, 'approved'), lte(bankAccounts.fromDate, period(`${m.month}-01`).end))).orderBy(desc(bankAccounts.fromDate));
+    eq(bankAccounts.status, 'approved'), lte(bankAccounts.fromDate, today()))).orderBy(desc(bankAccounts.fromDate));
   const items = [], skipped = [];
   for (const s of slips.toSorted((a, b) => (who.get(a.employeeId)?.code ?? '').localeCompare(who.get(b.employeeId)?.code ?? ''))) {
     const a = accounts.find((x) => x.employeeId === s.employeeId);
     const person = { code: who.get(s.employeeId)?.code ?? '', name: who.get(s.employeeId)?.name ?? '' };
     if (a === undefined) skipped.push(person);
-    else items.push({ id: a.id, ...person, holder: a.holder, accountNumber: a.accountNumber, ifsc: a.ifsc, net: s.net });
+    else items.push({ id: a.id, ...person, holder: a.holder, accountNumber: a.accountNumber, ifsc: a.ifsc, net: s.net, paid: s.batchId !== null });
   }
   return { month: m.month, total: roundMoney(sum(items.map((i) => i.net))), items, skipped };
 }

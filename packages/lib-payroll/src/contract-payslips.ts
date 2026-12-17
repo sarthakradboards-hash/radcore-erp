@@ -44,12 +44,12 @@ export const viewPayslipLink = defineContract({
 export const printPayslip = printContract('/payroll/payslips/:id/pdf', 'session:read', 'payslips');
 
 const pay = <T extends z.ZodType>(s: T) => pii(s, 'pay');
-/** The transfer list for a month: each person with an account, their account number, IFSC and net pay (none of nil pay),
+/** The transfer list for a month, to the latest approved account now (`paid` marks a payslip already in a payment): each person with an account, their account number, IFSC and net pay (none of nil pay),
  * and by name those left out for want of an account. Each account shown whole is logged as a look. */
 export const bankList = sessionContract('GET', '/payroll/months/:id/bank-list', 'pay:read', {
   input: z.object({ id: idString() }), errors: ['wrong_status'],
   output: z.object({ month: monthString(), total: moneyString(),
     items: z.array(piiRecord('bank_accounts', z.object({ id: idString(), code: z.string(), name: z.string(), holder: pay(z.string()),
-      accountNumber: pay(z.string()), ifsc: pay(z.string()), net: pay(moneyString()) }))),
+      accountNumber: pay(z.string()), ifsc: pay(z.string()), net: pay(moneyString()), paid: z.boolean() }))),
     skipped: z.array(z.object({ code: z.string(), name: z.string() })) }),
 });

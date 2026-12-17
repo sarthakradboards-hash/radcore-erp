@@ -237,7 +237,7 @@ export const hr = {
   'hr.slip.item.basic': 'Basic', 'hr.slip.item.hra': 'HRA', 'hr.slip.item.otherAllowances': 'Other allowances', 'hr.slip.item.adjustment': 'Adjustment', 'hr.slip.item.tds': 'TDS',
   'hr.slip.item.advanceRecovered': 'Advance recovered', 'hr.slip.item.pfEmployee': 'PF', 'hr.slip.item.esicEmployee': 'ESIC', 'hr.slip.item.pt': 'Professional tax', 'hr.slip.item.lwfEmployee': 'LWF',
   'hr.bank.open': 'Bank list', 'hr.bank.openFor': 'Bank list for {month}', 'hr.bank.title': 'Bank list for {month}', 'hr.bank.none': 'Nobody in this month has an account to pay.',
-  'hr.bank.col.who': 'Person', 'hr.bank.col.holder': 'Account holder', 'hr.bank.col.account': 'Account number', 'hr.bank.col.ifsc': 'IFSC', 'hr.bank.col.net': 'Net pay',
+  'hr.bank.col.who': 'Person', 'hr.bank.col.holder': 'Account holder', 'hr.bank.col.account': 'Account number', 'hr.bank.col.ifsc': 'IFSC', 'hr.bank.col.net': 'Net pay', 'hr.bank.col.paid': 'Payment', 'hr.bank.paid': 'Already paid', 'hr.bank.unpaid': 'To pay', 'hr.bank.hidden': 'Some figures are hidden from you, so the list can’t be downloaded.',
   'hr.bank.total': 'Total to transfer: {total}', 'hr.bank.skipped': 'Left out, with no bank account: {who}.', 'hr.bank.download': 'Download the list',
   'hr.pr.slips': 'Payslips for {month}',
   'hr.pr.noSlips': 'No payslips.',

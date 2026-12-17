@@ -125,6 +125,11 @@ describe.skipIf(!url || !superUrl)('payslips and the bank list', () => {
       // Nil pay is left out, a person with no account is named, and the total is the listed net pay.
       expect(list.body['total']).toBe('51000.50');
       expect(list.body.items).toHaveLength(2);
+      expect(list.body.items?.every((i) => i['paid'] === false)).toBe(true);
+      // A changed account is the one paid today, not the one in force at the month's end.
+      await asSystem(`insert into radcore.bank_accounts (employee_id, from_date, holder, account_number, ifsc, status, live_from)
+        select employee_id, '2001-01-01', 'New', '999999999999', 'HDFC0001234', 'approved', '2001-01-01' from radcore.bank_accounts, p where holder = 'Holder' and employee_id = $1`, [mine.id]);
+      expect((await call('GET', `/payroll/months/${paid}/bank-list`)).body.items?.map((i) => i['accountNumber'])).toContain('999999999999');
       expect(list.body['skipped']).toHaveLength(1);
       expect((await call('GET', `/payroll/months/${approved}/bank-list`)).status).toBe(200);
     });
