@@ -14,11 +14,13 @@ let viewer: Person;
 let api: APIRequestContext;
 let profile = '';
 
-async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
+// `from`: a sign-in already made for this person. A second one within the authenticator's 30 s window waits out the rest of it,
+// which is most of the test's 30 s whenever the spec before ends on a window's edge (hr-exit did).
+async function signedIn(page: Page, baseURL: string, who: Person, from?: APIRequestContext): Promise<void> {
   await page.context().clearCookies();
-  const a = await apiSignIn(baseURL, who.email);
+  const a = from ?? await apiSignIn(baseURL, who.email);
   await page.context().addCookies((await a.storageState()).cookies);
-  await a.dispose();
+  if (from === undefined) await a.dispose();
 }
 
 test.beforeAll(async ({ baseURL }) => {
@@ -37,7 +39,7 @@ test.beforeAll(async ({ baseURL }) => {
 test.afterAll(async () => { await api?.dispose(); });
 
 test('a hired applicant becomes an employee, and is given a sign-in', async ({ page, baseURL }) => {
-  await signedIn(page, baseURL!, admin);
+  await signedIn(page, baseURL!, admin, api);
   await page.goto('/hr/hiring');
   await page.getByLabel('Opening').selectOption({ label: `Mechanic ${R}` });
   const row = page.getByRole('row').filter({ hasText: `Kiran ${R}` });
