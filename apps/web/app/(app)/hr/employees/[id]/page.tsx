@@ -18,6 +18,7 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { failure, HR_MESSAGES } from '../../shared.ts';
 import { PaySection } from './pay.tsx';
+import { StatutoryDetails } from './statutory-details.tsx';
 
 const signInSchema = z.object({ email: giveSignIn.input.shape.email, role: z.string().min(1, t('hr.signIn.role.pick')) });
 
@@ -70,6 +71,7 @@ export default function EmployeePage() {
         <dt>{t('hr.profile.signIn')}</dt><dd>{t(e.signIn ? 'hr.profile.signIn.yes' : 'hr.profile.signIn.no')}</dd>
       </dl>
       {!e.signIn && permissions.includes('users:write') && permissions.includes('roles:read') ? <SignIn id={e.id} /> : null}
+      {permissions.includes('employees:write') ? <StatutoryDetails e={e} /> : null}
       <PaySection id={e.id} name={e.name} />
     </>
   );
