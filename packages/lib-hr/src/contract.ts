@@ -115,6 +115,7 @@ export const getEmployee = defineContract({
     designation: z.string().nullable(), department: z.string().nullable(), joinedOn: z.string().nullable(), workState: z.string().nullable(),
     pan: pii(z.string().nullable()), uan: pii(z.string().nullable()), esicNumber: pii(z.string().nullable()),
     epsMember: z.boolean(), ptExempt: z.boolean(),
+    exit: z.object({ kind: z.enum(['resignation', 'termination']), lastDay: dateString(), reason: z.string().nullable() }).nullable(),
     manager: z.object({ id: idString(), name: z.string() }).nullable(), active: z.boolean(), signIn: z.boolean(),
   })),
 });
@@ -125,6 +126,13 @@ export const giveSignIn = defineContract({
   method: 'POST', path: '/hr/employees/:id/sign-in', auth: 'session', perm: 'users:write', tx: write,
   input: z.object({ id: idString(), email: emailString(), role: z.string().regex(/^[a-z][a-z_]{1,31}$/, 'Choose a role') }),
   output: z.object({ userId: idString() }), errors: ['own_account', 'has_sign_in', 'email_taken', 'role_not_grantable'],
+});
+/** Records an exit (ADR-014 §10, RAD-219): a resignation or termination and the last working day. The sign-in goes off and the
+ * person is switched off the day after that day, here if it is past or by the nightly job. exit_recorded: one is already. */
+export const recordExit = defineContract({
+  method: 'POST', path: '/hr/employees/:id/exit', auth: 'session', perm: 'employees:write', tx: write,
+  input: z.object({ id: idString(), kind: z.enum(['resignation', 'termination']), lastDay: dateString(), reason: z.string().trim().max(300).optional() }),
+  output: z.object({ applied: z.boolean() }), errors: ['exit_recorded', 'exit_before_joined', 'own_account'],
 });
 export * from './contract-attendance.ts';
 export * from './contract-leave.ts';

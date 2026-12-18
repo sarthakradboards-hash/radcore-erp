@@ -69,7 +69,7 @@ describe.skipIf(!url || !superUrl)('payslips and the bank list', () => {
     } };
   }
   const month = (m: string, status: string) => asSystem(`insert into radcore.payroll_months (month, status, rules, prepared_by)
-    select $1, $2, '{}'::json, 'x' from p on conflict (month, kind) do update set status = excluded.status`, [m, status]);
+    select $1, $2, '{}'::json, 'x' from p on conflict (month) where employee_id is null do update set status = excluded.status`, [m, status]);
 
   it('gives a person only their own payslips, by link, in print and in My work, and the bank list its total', async () => {
     await month('2031-03', 'paid');

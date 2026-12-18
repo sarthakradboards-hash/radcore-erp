@@ -30,7 +30,7 @@ export const revokePayslipLink = sessionContract('DELETE', '/me/payslips/:id/lin
 /** A payslip as the link shows it: the person's own figures, none of the employer's side. */
 export const payslipView = z.object({
   month: monthString(), company: z.string().nullable(), code: z.string(), name: z.string(), paidDays: z.string(),
-  basic: moneyString(), hra: moneyString(), otherAllowances: moneyString(), adjustment: moneyString(), adjustmentReason: z.string().nullable(),
+  basic: moneyString(), hra: moneyString(), otherAllowances: moneyString(), adjustment: moneyString(), encashment: moneyString(), adjustmentReason: z.string().nullable(),
   tds: moneyString(), advanceRecovered: moneyString(), pfEmployee: moneyString(), esicEmployee: moneyString(), pt: moneyString(),
   lwfEmployee: moneyString(), net: moneyString(),
 });
