@@ -13,6 +13,7 @@ import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { categoryChoices } from '../../purchases/bills/bill-values.ts';
 import { BillFile } from '../../purchases/bills/bill-form.tsx';
+import { supplierMasters } from '../../masters-create.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
 import { useMoneyAccounts } from '../../sales/money-accounts.ts';
 import { importWhenChecked } from '../bank/statement-values.ts';
@@ -31,7 +32,7 @@ function Supplier({ saved }: { saved: { id: string; name: string } | null }) {
   return (
     <>
       <PickedField key={cleared} name="supplierId" label={t('books.expense.form.supplier')} hint={t('books.expense.form.supplier.hint')}
-        initial={saved !== null && saved.id === supplierId ? saved : null} useSearch={useSuppliers} optionLabel={(p) => p.name} />
+        initial={saved !== null && saved.id === supplierId ? saved : null} useSearch={useSuppliers} optionLabel={(p) => p.name} masters={supplierMasters} />
       {/* Always drawn, so focus doesn't fall to the body when it's pressed. */}
       <button type="button" className="kit-button" aria-disabled={supplierId === ''} onClick={() => {
         if (supplierId === '') return;

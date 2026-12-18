@@ -17,6 +17,7 @@ import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../../
 import { BucketRefused, postToBucket } from '../../../../lib/files/post-to-bucket.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../admin/decimal.ts';
+import { supplierMasters } from '../../masters-create.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
 import { PURCHASE_MESSAGES } from '../shared.tsx';
 import { billSchema, blankCharge, categoryChoices, type BillInput, type BillLineInput } from './bill-values.ts';
@@ -249,7 +250,7 @@ export function BillForm({ labelledBy, initial, supplier, submit, onSubmit }: {
 }) {
   return (
     <Form aria-labelledby={labelledBy} schema={billSchema} saved={false} messages={PURCHASE_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
-      <PickedField name="supplierId" label={t('purchases.order.supplier')} initial={supplier ?? null} useSearch={useSuppliers} optionLabel={(p) => p.name} />
+      <PickedField name="supplierId" label={t('purchases.order.supplier')} initial={supplier ?? null} useSearch={useSuppliers} optionLabel={(p) => p.name} masters={supplierMasters} />
       <TextField name="supplierInvoiceNumber" label={t('purchases.bill.invoiceNumber')} hint={t('purchases.bill.invoiceNumber.hint')} autoComplete="off" />
       <TextField name="supplierInvoiceDate" label={t('purchases.bill.invoiceDate')} type="date" />
       <TextField name="businessDate" label={t('purchases.bill.date')} hint={t('purchases.bill.date.hint')} type="date" />

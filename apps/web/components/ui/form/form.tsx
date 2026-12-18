@@ -100,6 +100,8 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       <NamesContext.Provider value={names}>
         <form className="kit-form" noValidate onSubmit={(event) => {
           event.preventDefault();
+          // A form in a dialog opened from a form (a picker's "Create and edit…") is its React child, portal or not.
+          event.stopPropagation();
           if (sending.current) return;
           sending.current = true;
           void submit(event).finally(() => { sending.current = false; });
