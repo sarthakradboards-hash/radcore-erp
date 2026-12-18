@@ -20,7 +20,7 @@ const columns: Column<OrderRow>[] = [
   { id: 'number', header: t('sales.number'), cell: (o) => <Link href={`/sales/orders/${o.id}`}>{numberText(o.number)}</Link> },
   { id: 'party', header: t('sales.party'), cell: (o) => o.partyName },
   { id: 'date', header: t('sales.date'), cell: (o) => formatDate(o.businessDate) },
-  { id: 'total', header: t('sales.col.total'), numeric: true, cell: (o) => (o.total === null ? '' : formatMoney(o.total)) },
+  { id: 'total', header: t('sales.col.total'), numeric: true, total: (o) => o.total, cell: (o) => (o.total === null ? '' : formatMoney(o.total)) },
   { id: 'status', header: t('sales.status'), cell: (o) => t(`sales.order.status.${o.status}`) },
 ];
 

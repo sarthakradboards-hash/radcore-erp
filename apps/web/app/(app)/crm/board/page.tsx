@@ -19,6 +19,7 @@ import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/que
 import { ApiError } from '../../../../lib/api-client.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ChoiceButtons } from '../../admin/shared.tsx';
+import { ViewSwitch } from '../view-switch.tsx';
 import { droppedId, LEAD_MESSAGES, leadName, ownerText, stageName, type Stage } from '../shared.ts';
 
 type Lead = z.output<typeof listLeads.output>['items'][number];
@@ -125,6 +126,7 @@ export default function LeadBoardPage() {
   return (
     <>
       <h1>{t('crm.board.title')}</h1>
+      <ViewSwitch on="board" />
       <p>{t('crm.board.intro')}</p>
       <div className="admin-toolbar">
         <ChoiceButtons<Whose> label={t('crm.leads.whose')} value={whose} onChange={setWhose} options={[

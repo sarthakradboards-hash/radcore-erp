@@ -36,7 +36,7 @@ function AgeingReport() {
       // This financial year's lines up to today, since each bill's open amount is today's.
       <Link href={`/accounts/reports/party-ledger?partyId=${r.partyId}&from=${financialYear(today).start}&to=${today}`}>{r.name}</Link>
     )) },
-    ...BUCKETS.map((b): Column<Row> => ({ id: b, header: t(`reports.ageing.col.${b}`), numeric: true, cell: (r) => formatMoney(r[b]) })),
+    ...BUCKETS.map((b): Column<Row> => ({ id: b, header: t(`reports.ageing.col.${b}`), numeric: true, total: (r) => r[b], cell: (r) => formatMoney(r[b]) })),
   ];
   // The form refuses an earlier day; the server does too when the page was left open past midnight. Then its words are
   // all there is to show: the table would add a second, vaguer alert.

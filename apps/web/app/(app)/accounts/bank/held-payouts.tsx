@@ -26,8 +26,8 @@ export function HeldPayouts() {
   const cols: Column<Row>[] = [
     { id: 'when', header: t('books.bank.held.col.when'), cell: (r) => formatMoment(r.createdAt) },
     { id: 'ref', header: t('books.bank.held.col.ref'), cell: (r) => `${t(`books.bank.held.channel.${r.channel}`)} ${r.reference}` },
-    { id: 'net', header: t('books.bank.held.col.net'), numeric: true, cell: (r) => formatMoney(r.net) },
-    { id: 'fee', header: t('books.bank.held.col.fee'), numeric: true, cell: (r) => formatMoney(r.fee) },
+    { id: 'net', header: t('books.bank.held.col.net'), numeric: true, total: (r) => r.net, cell: (r) => formatMoney(r.net) },
+    { id: 'fee', header: t('books.bank.held.col.fee'), numeric: true, total: (r) => r.fee, cell: (r) => formatMoney(r.fee) },
     { id: 'why', header: t('books.bank.held.col.why'), cell: (r) => r.reasons.map((x) => x.message).join('; ') },
     { id: 'actions', header: t('books.bank.held.col.actions'), cell: (r) => (
       <button type="button" className="kit-button" aria-label={t('books.bank.held.closeFor', { name: r.reference })} onClick={() => setClosing(r)}>{t('books.bank.held.close')}</button>

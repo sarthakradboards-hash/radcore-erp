@@ -22,7 +22,7 @@ const columns: Column<Row>[] = [
   { id: 'supplier', header: t('books.expense.supplier'), cell: (r) => r.supplierName ?? t('books.expense.noSupplier') },
   { id: 'invoice', header: t('books.expense.supplierBill'), cell: (r) => r.supplierInvoiceNumber },
   { id: 'paid', header: t('books.expense.col.paid'), cell: (r) => t(r.onCredit ? 'books.expense.onCredit' : 'books.expense.atOnce') },
-  { id: 'total', header: t('books.expense.col.total'), numeric: true, cell: (r) => formatMoney(r.statedTotal) },
+  { id: 'total', header: t('books.expense.col.total'), numeric: true, total: (r) => r.statedTotal, cell: (r) => formatMoney(r.statedTotal) },
   { id: 'status', header: t('books.expense.col.status'),
     cell: (r) => t(r.awaitingApproval ? 'books.expense.status.awaiting' : `books.expense.status.${r.status}`) },
 ];

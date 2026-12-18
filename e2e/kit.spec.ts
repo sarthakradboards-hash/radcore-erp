@@ -27,7 +27,7 @@ const chosen = (page: Page) => page.locator('output[aria-label="Chosen"]');
 const picker = (page: Page) => page.getByRole('combobox', { name: 'Party' });
 // The picker's own suggestions: a native select's options on the page are options too (WebKit lists them).
 const suggestions = (page: Page) => page.getByRole('listbox', { name: 'Suggestions' }).getByRole('option');
-const cellTexts = (page: Page, col: number) => rows(page).locator(`td:nth-child(${col})`).allTextContents();
+const cellTexts = (page: Page, col: number) => rows(page).locator(`td:nth-child(${col + 1})`).allTextContents();
 
 /** Opens /kit once React has hydrated it (typing before that is lost), with the list's first page or the board. */
 async function open(page: Page, first: 'list' | 'board' = 'list') {
