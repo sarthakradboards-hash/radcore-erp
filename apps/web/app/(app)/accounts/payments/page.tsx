@@ -22,7 +22,7 @@ const columns: Column<Row>[] = [
   { id: 'number', header: t('books.pay.list.col.number'), cell: (p) => <Link href={`/accounts/payments/${p.id}`}>{p.number ?? t('books.pay.list.waiting')}</Link> },
   { id: 'kind', header: t('books.pay.list.col.kind'), cell: (p) => t(`books.pay.kind.short.${p.kind}`) },
   { id: 'party', header: t('books.pay.list.col.party'), cell: (p) => p.partyName },
-  { id: 'amount', header: t('books.pay.list.col.amount'), numeric: true, cell: (p) => formatMoney(p.amount) },
+  { id: 'amount', header: t('books.pay.list.col.amount'), numeric: true, total: (p) => p.amount, cell: (p) => formatMoney(p.amount) },
   { id: 'account', header: t('books.pay.list.col.account'), cell: (p) => p.accountName },
   { id: 'reference', header: t('books.pay.list.col.reference'), cell: (p) => p.reference ?? '' },
   { id: 'status', header: t('books.pay.list.col.status'), cell: (p) => t(`books.pay.status.${p.status}`) },

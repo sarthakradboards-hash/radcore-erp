@@ -81,7 +81,7 @@ export default function AdSpendPage() {
   const columns: Column<Spend>[] = [
     { id: 'on', header: t('crm.adSpend.col.on'), cell: (s) => nameOf(s) },
     { id: 'range', header: t('crm.adSpend.col.range'), cell: (s) => t('crm.adSpend.range', { from: formatDate(s.fromDate), to: formatDate(s.toDate) }) },
-    { id: 'amount', header: t('crm.adSpend.col.amount'), numeric: true, cell: (s) => formatMoney(s.amount) },
+    { id: 'amount', header: t('crm.adSpend.col.amount'), numeric: true, total: (s) => s.amount, cell: (s) => formatMoney(s.amount) },
     { id: 'note', header: t('crm.adSpend.col.note'), cell: (s) => s.note ?? '' },
   ];
   return (

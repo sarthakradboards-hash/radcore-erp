@@ -13,8 +13,8 @@ type Row = z.output<typeof listToCollect.output>['items'][number];
 
 const columns: Column<Row>[] = [
   { id: 'party', header: t('books.collect.col.party'), cell: (r) => <Link href={`/accounts/collect/${r.partyId}`} aria-label={t('books.collect.statement', { party: r.name })}>{r.name}</Link> },
-  { id: 'outstanding', header: t('books.collect.col.outstanding'), numeric: true, cell: (r) => formatMoney(r.outstanding) },
-  { id: 'overdue', header: t('books.collect.col.overdue'), numeric: true, cell: (r) => formatMoney(r.overdue) },
+  { id: 'outstanding', header: t('books.collect.col.outstanding'), numeric: true, total: (r) => r.outstanding, cell: (r) => formatMoney(r.outstanding) },
+  { id: 'overdue', header: t('books.collect.col.overdue'), numeric: true, total: (r) => r.overdue, cell: (r) => formatMoney(r.overdue) },
   { id: 'oldest', header: t('books.collect.col.oldest'), cell: (r) => (r.oldestDue === null ? '' : formatDate(r.oldestDue)) },
   { id: 'reminded', header: t('books.collect.col.reminded'), cell: (r) => (r.lastReminderAt === null ? t('books.collect.never') : formatMoment(r.lastReminderAt)) },
 ];

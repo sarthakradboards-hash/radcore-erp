@@ -40,9 +40,9 @@ export default function TdsPage() {
           date: formatDate(d.businessDate), n: rowNumber(d) })}>{t(source.label)}</Link>
       );
     } },
-    { id: 'base', header: t('books.tdsDeposit.col.base'), numeric: true, cell: (d) => formatMoney(d.base) },
+    { id: 'base', header: t('books.tdsDeposit.col.base'), numeric: true, total: (d) => d.base, cell: (d) => formatMoney(d.base) },
     { id: 'rate', header: t('books.tdsDeposit.col.rate'), numeric: true, cell: (d) => asWritten(d.rate) },
-    { id: 'amount', header: t('books.tdsDeposit.col.amount'), numeric: true, cell: (d) => formatMoney(d.amount) },
+    { id: 'amount', header: t('books.tdsDeposit.col.amount'), numeric: true, total: (d) => d.amount, cell: (d) => formatMoney(d.amount) },
     { id: 'state', header: t('books.tdsDeposit.col.state'), cell: (d) => t(`books.tdsDeposit.state.${stateOf(d)}`) },
   ];
   return (

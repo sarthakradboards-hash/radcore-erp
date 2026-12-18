@@ -20,7 +20,7 @@ const columns: Column<Row>[] = [
   { id: 'number', header: t('books.transfers.col.number'), cell: (r) => <Link href={`/accounts/transfers/${r.id}`}>{r.number}</Link> },
   { id: 'from', header: t('books.transfers.col.from'), cell: (r) => r.from.name },
   { id: 'to', header: t('books.transfers.col.to'), cell: (r) => r.to.name },
-  { id: 'amount', header: t('books.transfers.col.amount'), numeric: true, cell: (r) => formatMoney(r.amount) },
+  { id: 'amount', header: t('books.transfers.col.amount'), numeric: true, total: (r) => r.amount, cell: (r) => formatMoney(r.amount) },
   { id: 'reference', header: t('books.transfers.col.reference'), cell: (r) => r.reference ?? '' },
   { id: 'status', header: t('books.transfers.col.status'), cell: (r) => t(`books.transfers.status.${r.status}`) },
 ];

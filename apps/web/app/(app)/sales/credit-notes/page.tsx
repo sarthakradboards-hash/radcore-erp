@@ -19,7 +19,7 @@ const columns: Column<CreditRow>[] = [
   { id: 'party', header: t('sales.party'), cell: (c) => c.partyName },
   { id: 'date', header: t('sales.date'), cell: (c) => formatDate(c.businessDate) },
   { id: 'kind', header: t('sales.credit.col.kind'), cell: (c) => t(`sales.credit.kind.${c.kind}`) },
-  { id: 'total', header: t('sales.credit.col.total'), numeric: true, cell: (c) => formatMoney(c.total) },
+  { id: 'total', header: t('sales.credit.col.total'), numeric: true, total: (c) => c.total, cell: (c) => formatMoney(c.total) },
   { id: 'status', header: t('sales.status'), cell: (c) => t(`sales.credit.status.${c.status}`) },
 ];
 

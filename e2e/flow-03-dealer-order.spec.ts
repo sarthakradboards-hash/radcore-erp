@@ -373,7 +373,7 @@ test.describe('accounts, collecting', () => {
   test('the dealer owes both invoices: To collect lists 64,000.00, and the statement shows the two open bills', async ({ page }) => {
     await findDealer(page);
     await expect(dealerRow(page)).toBeVisible();
-    await expect(dealerRow(page).getByRole('cell').nth(1)).toHaveText(rupees(64000));
+    await expect(dealerRow(page).getByRole('cell').nth(2)).toHaveText(rupees(64000));
     await dealerRow(page).getByRole('link').click();
     await expect(page.getByRole('heading', { level: 1, name: `Statement: ${DEALER.name}` })).toBeVisible();
     const bills = page.getByRole('region', { name: 'Open bills' }).first().getByRole('row');
@@ -408,7 +408,7 @@ test.describe('accounts, collecting', () => {
 
   test('after the first receipt the dealer owes 14,000.00, all of it on the second invoice', async ({ page }) => {
     await findDealer(page);
-    await expect(dealerRow(page).getByRole('cell').nth(1)).toHaveText(rupees(14000));
+    await expect(dealerRow(page).getByRole('cell').nth(2)).toHaveText(rupees(14000));
     await dealerRow(page).getByRole('link').click();
     const bills = page.getByRole('region', { name: 'Open bills' }).first().getByRole('row');
     await expect(bills).toHaveCount(2); // the header and one open bill
