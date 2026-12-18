@@ -39,6 +39,10 @@ test('a new customer is created from an invoice, by name or with the form, and i
 
   await box.fill(R);
   await page.getByRole('option', { name: 'Search more…' }).click();
+  // Searching in the dialog must not send the invoice behind it.
+  await page.getByRole('dialog').getByRole('searchbox').press('Enter');
+  await expect(page.getByText('Choose a customer', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('dialog').getByRole('button', { name: `Arjun ${R}` })).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: `Arjun ${R}` }).click();
   await expect(box).toHaveValue(`Arjun ${R}`);
 
@@ -56,4 +60,54 @@ test('without parties:write the list offers no create', async ({ page, baseURL }
   await page.getByRole('combobox', { name: 'Customer' }).fill(`Nobody ${R}`);
   await expect(page.getByRole('option', { name: 'Search more…' })).toBeVisible();
   await expect(page.getByRole('option', { name: /Create/ })).toHaveCount(0);
+});
+
+test('an item is created into Masters from a quote line', async ({ page, baseURL }) => {
+  const admin = await apiSignIn(baseURL!, (await seedPerson('admin')).email);
+  const made = await admin.post('/api/item-categories', { headers: { 'idempotency-key': randomUUID() }, data: { name: `E2E picker ${R}` } });
+  expect(made.status(), await made.text()).toBe(200);
+  await page.context().addCookies((await admin.storageState()).cookies);
+  await admin.dispose();
+
+  await page.goto('/sales/quotes/new');
+  const box = page.getByRole('combobox', { name: 'Item' });
+  await box.fill(`Bolt ${R}`);
+  await page.getByRole('option', { name: 'Create and edit…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New item' });
+  await dialog.getByLabel('SKU').fill(`BOLT-${R}`);
+  await dialog.getByLabel('Category').selectOption({ label: `E2E picker ${R}` });
+  await dialog.getByLabel('HSN').fill('7318');
+  await dialog.getByLabel('Unit').selectOption('NOS');
+  await dialog.getByRole('button', { name: 'New item' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(box).toHaveValue(`Bolt ${R}`);
+  await page.goto('/admin/items');
+  await expect(page.getByRole('cell', { name: `Bolt ${R}`, exact: true })).toBeVisible();
+});
+
+test.describe('when the server refuses', () => {
+  test.use({ expectedStatuses: [409, 500] });
+
+  test('a refused one-click create says why, and a failed search is not "no match"', async ({ page, baseURL }) => {
+    await signIn(page, baseURL!, 'admin');
+    const refuse = (status: number, code: string, message: string) => ({ status, contentType: 'application/json',
+      body: JSON.stringify({ code, message, issues: [], requestId: 'e2e' }) });
+    await page.goto('/sales/invoices/new');
+    const box = page.getByRole('combobox', { name: 'Customer' });
+    await box.fill(`Ravi ${R}`);
+    await expect(page.getByRole('option', { name: `Create “Ravi ${R}”` })).toBeVisible();
+    await page.route('**/api/parties', (route) => (route.request().method() === 'POST'
+      ? route.fulfill(refuse(409, 'conflict', 'That party could not be added just now.')) : route.fallback()));
+    await page.getByRole('option', { name: `Create “Ravi ${R}”` }).click();
+    const dialog = page.getByRole('dialog', { name: 'New party' });
+    await expect(dialog).toContainText('That party could not be added just now.');
+    await page.keyboard.press('Escape');
+
+    // The same text again wouldn't open the list.
+    await box.fill(`Ravi again ${R}`);
+    await expect(page.getByRole('option', { name: 'Search more…' })).toBeVisible();
+    await page.route('**/api/parties?**', (route) => route.fulfill(refuse(500, 'internal', 'Something went wrong.')));
+    await page.getByRole('option', { name: 'Search more…' }).click();
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('The search could not be run');
+  });
 });

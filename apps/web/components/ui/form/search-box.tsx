@@ -22,6 +22,8 @@ export function SearchBox({ label, action, onSearch, maxLength = 100 }: Props) {
   return (
     <form role="search" className="kit-search" onSubmit={(e) => {
       e.preventDefault();
+      // In a dialog opened from a form, this would otherwise send that form too.
+      e.stopPropagation();
       onSearch((field.current?.value ?? '').trim());
     }}>
       <div className="kit-field">

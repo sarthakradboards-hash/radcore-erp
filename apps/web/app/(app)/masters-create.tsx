@@ -9,6 +9,7 @@ import { Dialog } from '../../components/ui/dialog/dialog.tsx';
 import { FormDialog } from '../../components/ui/dialog/form-dialog.tsx';
 import { SearchBox } from '../../components/ui/form/search-box.tsx';
 import { later } from '../../components/ui/live-region.tsx';
+import { ApiError } from '../../lib/api-client.ts';
 import { useApiList, useApiMutation, useApiQuery } from '../../lib/api/query.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { costField } from './admin/items/cost-field.ts';
@@ -24,7 +25,11 @@ export type Masters = (label: string, query: string, choose: Choose) => {
   dialog: ReactNode;
 };
 
-type Open = { kind: 'edit' | 'more'; name: string } | null;
+type Open = { kind: 'edit' | 'more'; name: string; why?: string } | null;
+
+/** Why a one-click create didn't save, in the party form's own words. */
+const refusal = (e: unknown) => (e instanceof ApiError
+  ? (PARTY_MESSAGES as Partial<Record<string, string>>)[e.code] ?? e.envelope.message : t('kit.form.offline'));
 
 function actionsFor(query: string, mayCreate: boolean, open: (o: Open) => void, quick?: (name: string) => void) {
   return [
@@ -36,7 +41,8 @@ function actionsFor(query: string, mayCreate: boolean, open: (o: Open) => void, 
   ];
 }
 
-type List = { items: readonly Found[]; isPending: boolean; hasNextPage: boolean; fetchNextPage: () => void };
+type List = { items: readonly Found[]; isPending: boolean; error: Error | null; refetch: () => void; hasNextPage: boolean;
+  fetchNextPage: () => void };
 
 /** "Search more…": every match, a page at a time. */
 function More({ title, search, onSearch, list, choose, close }: {
@@ -45,7 +51,11 @@ function More({ title, search, onSearch, list, choose, close }: {
   return (
     <Dialog open onOpenChange={close} title={title}>
       <SearchBox label={title} action={t('kit.picker.more.apply')} onSearch={onSearch} />
-      {list.isPending ? <p>{t('loading')}</p> : list.items.length === 0 ? <p>{t('kit.picker.none', { query: search })}</p> : (
+      {list.error !== null ? (
+        <div role="alert" className="kit-form-alert">
+          {t('kit.picker.error')} <button type="button" className="kit-button" onClick={list.refetch}>{t('error.retry')}</button>
+        </div>
+      ) : list.isPending ? <p>{t('loading')}</p> : list.items.length === 0 ? <p>{t('kit.picker.none', { query: search })}</p> : (
         <ul>
           {list.items.map((r) => (
             <li key={r.id}><button type="button" className="kit-button" onClick={() => { choose(r); close(); }}>{r.name}</button></li>
@@ -82,24 +92,26 @@ function partyMasters(kind: PartyKind): Masters {
     const may = permissions.includes('parties:write');
     const [open, setOpen] = useState<Open>(null);
     const add = useApiMutation(createParty, { invalidates: [listParties] });
-    // A party needs a state. A name alone takes the company's own, as a walk-in's does; someone who can't read the
-    // company profile gets the dialog, with the name filled in.
-    const state = useApiQuery(getCompany, {}, { enabled: may && permissions.includes('company:read') }).data?.company?.stateCode;
+    // A party needs a state. A customer named alone takes the company's own, as a walk-in's does. A supplier's decides
+    // the GST on its bills, so it is asked for; so is a customer's from someone who can't read the company profile.
+    const company = useApiQuery(getCompany, {}, { enabled: kind === 'customer' && may && permissions.includes('company:read') });
+    const state = kind === 'customer' ? company.data?.company?.stateCode : undefined;
     const added = (id: string, name: string) => { choose({ id, name }); later(t('admin.parties.added', { name })); };
     const quick = (name: string) => {
       if (state === undefined) return setOpen({ kind: 'edit', name });
       add.submit({ name, kinds: [kind], gstin: null, pan: null, composition: false, stateCode: state, phone: null, email: null,
         addressLine1: null, addressLine2: null, city: null, pincode: null })
-        // Refused or unreachable: the dialog says why when it is sent from there.
-        .then(({ id }) => added(id, name), () => setOpen({ kind: 'edit', name }));
+        .then(({ id }) => added(id, name), (e: unknown) => setOpen({ kind: 'edit', name, why: refusal(e) }));
     };
     const close = () => setOpen(null);
     return {
-      actions: actionsFor(query, may, setOpen, quick),
+      // No second create while one is still saving: it would add the party twice.
+      actions: actionsFor(query, may, setOpen, quick).filter((a) => a.key !== 'create' || !add.isPending),
       dialog: open === null ? null : open.kind === 'more' ? (
         <MoreParties kind={kind} initial={open.name} title={t('kit.picker.more.title', { what: label })} choose={choose} close={close} />
       ) : (
         <FormDialog onOpenChange={close} title={t('admin.parties.add')} schema={newPartySchema}
+          {...(open.why === undefined ? {} : { description: open.why })}
           defaultValues={{ ...blankParty, name: open.name, kinds: [kind] }} messages={PARTY_MESSAGES} cancel={t('admin.cancel')}
           action={t('admin.parties.add')} onSubmit={async (v) => { const { id } = await add.submit(v); close(); added(id, v.name); }}>
           <PartyFields />
@@ -114,14 +126,22 @@ export const supplierMasters = partyMasters('supplier');
 
 function NewItem({ name, close, added }: { name: string; close: () => void; added: (id: string, name: string) => void }) {
   const cost = costField(useMe().permissions.includes('cost:read'), undefined);
-  const categories = useApiQuery(listItemCategories, {}).data?.categories ?? [];
-  const units = useApiQuery(listUnitsOfMeasure, {}).data?.units ?? [];
+  const categoryList = useApiQuery(listItemCategories, {});
+  const unitList = useApiQuery(listUnitsOfMeasure, {});
+  const categories = categoryList.data?.categories ?? [];
+  const units = unitList.data?.units ?? [];
+  const retry = () => { void categoryList.refetch(); void unitList.refetch(); };
   const add = useApiMutation(createItem, { invalidates: [listItems] });
   return (
     <FormDialog onOpenChange={close} title={t('admin.items.add')} schema={newItemSchema}
       defaultValues={{ sku: '', name, categoryId: '', hsn: '', unit: '', barcode: '', serialised: false, hasChassis: false, ...cost.defaults }}
       messages={MESSAGES} cancel={t('admin.cancel')} action={t('admin.items.add')}
       onSubmit={async (v) => { const { id } = await add.submit(v); close(); later(t('admin.items.added', { sku: v.sku })); added(id, v.name); }}>
+      {categoryList.error === null && unitList.error === null ? null : (
+        <div role="alert" className="kit-form-alert">
+          {t('kit.picker.lists.error')} <button type="button" className="kit-button" onClick={retry}>{t('error.retry')}</button>
+        </div>
+      )}
       <ItemFields categories={categories} units={units} withSku cost={cost.cost} />
     </FormDialog>
   );

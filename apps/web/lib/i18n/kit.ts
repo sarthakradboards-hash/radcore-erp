@@ -42,6 +42,7 @@ export const kit = {
   'kit.picker.error': 'The search could not be run. Try again.',
   'kit.picker.create': 'Create “{name}”',
   'kit.picker.createEdit': 'Create and edit…',
+  'kit.picker.lists.error': 'The categories and units could not be loaded.',
   'kit.picker.more': 'Search more…',
   'kit.picker.more.title': 'Search: {what}',
   'kit.picker.more.apply': 'Search',
