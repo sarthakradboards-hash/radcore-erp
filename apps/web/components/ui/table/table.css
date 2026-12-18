@@ -18,7 +18,7 @@
   text-align: start;
 }
 .kit-table .kit-pick { inline-size: 1.5rem; }
-.kit-pick input { inline-size: 1.25rem; block-size: 1.25rem; }
+.kit-pick input { inline-size: 1.5rem; block-size: 1.5rem; }
 .kit-table tfoot td { font-weight: 700; border-block-start: 2px solid var(--border-subtle); border-block-end: 0; }
 .kit-group th { background: var(--surface); }
 .kit-group button { min-block-size: 2rem; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }

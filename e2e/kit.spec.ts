@@ -298,6 +298,43 @@ test.describe('the table', () => {
     await expectAccessible(page);
   });
 
+  test('rows are ticked and totalled, grouped and folded by keyboard, and the grouping saved as a favourite (RAD-220)', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await open(page);
+    const foot = table(page).locator('tfoot');
+    const all = table(page).getByRole('checkbox', { name: 'Select all rows' });
+    await expect(foot).toContainText('Total of the 50 shown');
+    const boxes = rows(page).getByRole('checkbox', { name: /^Select \S+ Traders \d+$/ });
+    await boxes.nth(0).check();
+    await boxes.nth(1).check();
+    await expect(foot).toContainText('Selected total');
+    await expect(shown(page)).toHaveText('50 shown · 2 selected');
+    await all.check();
+    await expect(shown(page)).toHaveText('50 shown · 50 selected');
+    await all.uncheck();
+
+    await page.getByLabel('Group by').selectOption({ label: 'City' });
+    const group = table(page).getByRole('button', { name: /Pune \(\d+\)/ });
+    const inGroup = Number(/Pune \((\d+)\)/.exec(await group.innerText())![1]);
+    await group.focus();
+    await page.keyboard.press('Enter');
+    await expect(group).toHaveAttribute('aria-expanded', 'false');
+    // A folded group's rows are left alone.
+    await all.click();
+    await expect(shown(page)).toHaveText(`50 shown · ${50 - inGroup} selected`);
+    await group.focus();
+    await page.keyboard.press('Space');
+    await expect(group).toHaveAttribute('aria-expanded', 'true');
+
+    await page.getByRole('button', { name: 'Favourites' }).click();
+    await page.getByRole('menuitem', { name: 'Save current view' }).click();
+    await page.getByLabel('Group by').selectOption({ label: 'Nothing' });
+    await page.getByRole('button', { name: 'Favourites' }).click();
+    await page.getByRole('menuitem', { name: 'City' }).click();
+    await expect(page.getByLabel('Group by')).toHaveValue('city');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+
   test('at 320 px the page never scrolls sideways; a too-wide table scrolls in its own region, by keyboard too', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await open(page);

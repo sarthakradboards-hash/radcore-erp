@@ -44,6 +44,9 @@ test('at 1280 px the menus sit beside the app name, and there is no Menu button'
   await expect(menu(page).getByRole('link', { name: 'Journal' })).toHaveAttribute('aria-current', 'page');
   await menu(page).getByRole('button', { name: 'Configuration' }).click();
   await expect(page.getByRole('menuitem')).toHaveText(['Chart of accounts']);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  await expect(menu(page).getByRole('button', { name: 'Configuration' })).toBeFocused();
 });
 
 test('at 320 px a two-digit bell count leaves every top-bar button a big enough target (RAD-208)', async ({ page, baseURL }) => {

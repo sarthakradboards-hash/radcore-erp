@@ -4,7 +4,7 @@
 // the server says there is no next page, so no list stops at a fixed size (RC-086).
 import { formatMoney, sum } from '@radcore/lib-common';
 import { rowSortingFeature, tableFeatures, useTable, type ColumnDef, type RowData, type SortingState } from '@tanstack/react-table';
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import '../form/form.css'; // .kit-button
 import './table.css';
@@ -84,7 +84,7 @@ export function DataTable<T extends RowData, K extends string = string>(
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
-  const body = useRef<HTMLTableSectionElement>(null);
+  const body = useRef<HTMLTableElement>(null);
   const [filter, setFilter] = useState('');
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -131,6 +131,9 @@ export function DataTable<T extends RowData, K extends string = string>(
   const ticked = shown.filter((r) => picked.has(rowKey(r)));
   const totals = columns.filter((c) => c.total !== undefined);
   const totalOf = (c: Column<T, K>, rows: readonly T[]) => formatMoney(sum(rows.map((r) => c.total!(r)).filter((v) => v !== null)));
+  // "Select all rows" leaves folded groups alone: it never ticks what can't be seen.
+  const open = groupBy === undefined ? shown : shown.filter((r) => !folded.has(String(groupBy.cell(r))));
+  const allTicked = open.length > 0 && open.every((r) => picked.has(rowKey(r)));
   const toggle = (set: ReadonlySet<string>, key: string) => {
     const next = new Set(set);
     if (!next.delete(key)) next.add(key);
@@ -162,16 +165,17 @@ export function DataTable<T extends RowData, K extends string = string>(
       )}
       {filtering && list.items.length > 0 && shown.length === 0 ? <p role="status">{t('find.table.noMatch')}</p> : null}
       {/* Scrolls sideways on a narrow screen; focusable so a keyboard can scroll it too. */}
+      <span id={`${captionId}-pick`} hidden>{t('kit.table.pick')}</span>
       <div ref={region} className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-        <table>
+        <table ref={body}>
           <caption id={captionId}>{caption}</caption>
           <thead>
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
                 <th scope="col" className="kit-pick">
-                  <input type="checkbox" aria-label={t('kit.table.pickAll')} checked={shown.length > 0 && ticked.length === shown.length}
-                    ref={(el) => { if (el !== null) el.indeterminate = ticked.length > 0 && ticked.length < shown.length; }}
-                    onChange={() => setPicked(ticked.length === shown.length ? new Set() : new Set(shown.map(rowKey)))} />
+                  <input type="checkbox" aria-label={t('kit.table.pickAll')} checked={allTicked}
+                    ref={(el) => { if (el !== null) el.indeterminate = !allTicked && ticked.length > 0; }}
+                    onChange={() => setPicked(allTicked ? new Set() : new Set([...picked, ...open.map(rowKey)]))} />
                 </th>
                 {group.headers.map(({ column }) => {
                   const col = byId.get(column.id);
@@ -190,28 +194,29 @@ export function DataTable<T extends RowData, K extends string = string>(
               </tr>
             ))}
           </thead>
-          <tbody ref={body}>
             {[...groups].map(([name, rows]) => {
               const left = rows.filter((r) => !hidden.has(r.id));
               return (
-              <Fragment key={name}>
+              <tbody key={name}>
               {groupBy === undefined || left.length === 0 ? null : (
-                <tr className="kit-group"><th colSpan={columns.length + 1} scope="colgroup">
+                <tr className="kit-group"><th colSpan={columns.length + 1} scope="rowgroup">
                   <button type="button" aria-expanded={!folded.has(name)} onClick={() => setFolded(toggle(folded, name))}>
                     <span aria-hidden="true">{folded.has(name) ? '▸ ' : '▾ '}</span>
                     {name === '' ? t('kit.table.groupBlank') : name} ({left.length})
+                    {list.hasNextPage && totals.length > 0 ? ` · ${t('kit.table.totalShown', { count: String(left.length) })}` : ''}
                     {totals.map((c) => ` · ${c.header} ${totalOf(c, left.map((r) => r.original))}`)}
                   </button>
                 </th></tr>
               )}
-              {rows.map((row, i) => (
+              {rows.map((row) => (
               <tr key={row.id} data-row data-key={row.id} data-group={groupBy === undefined ? undefined : name}>
                 <td className="kit-pick">
-                  <input type="checkbox" aria-label={t('kit.table.pick', { n: String(i + 1) })} checked={picked.has(row.id)}
+                  {/* Named "Select" and the row's first cell, so no two boxes read alike. */}
+                  <input type="checkbox" aria-labelledby={`${captionId}-pick ${captionId}-r${row.id}`} checked={picked.has(row.id)}
                     onChange={() => setPicked(toggle(picked, row.id))} />
                 </td>
                 {columns.map((c) => (
-                  <td key={c.id} className={c.numeric === true ? 'kit-numeric' : undefined}>
+                  <td key={c.id} id={c === columns[0] ? `${captionId}-r${row.id}` : undefined} className={c.numeric === true ? 'kit-numeric' : undefined}>
                     {c.id === 'status' && statusOf(row.original) !== undefined
                       ? <span className="kit-badge" data-tone={toneOf(statusOf(row.original)!)}>{c.cell(row.original)}</span>
                       : c.cell(row.original)}
@@ -219,9 +224,11 @@ export function DataTable<T extends RowData, K extends string = string>(
                 ))}
               </tr>
               ))}
-              </Fragment>
+              </tbody>
               );
             })}
+            {list.items.length > 0 ? null : (
+            <tbody>
             {/* Grey rows hold the table's shape while the first page loads (RAD-208); the words are for speech. */}
             {list.items.length === 0 && list.error === null && list.isPending
               ? Array.from({ length: SKELETON_ROWS }, (_, i) => (
@@ -241,7 +248,8 @@ export function DataTable<T extends RowData, K extends string = string>(
                 </div>
               </td></tr>
             ) : null}
-          </tbody>
+            </tbody>
+            )}
           {totals.length === 0 || shown.length === 0 ? null : (
             <tfoot>
               <tr>
@@ -249,7 +257,8 @@ export function DataTable<T extends RowData, K extends string = string>(
                 {columns.map((c, i) => (
                   <td key={c.id} className={c.numeric === true ? 'kit-numeric' : undefined}>
                     {c.total !== undefined ? totalOf(c, ticked.length > 0 ? ticked : shown)
-                      : i === 0 ? t(ticked.length > 0 ? 'kit.table.totalPicked' : 'kit.table.total') : null}
+                      : i !== 0 ? null : ticked.length > 0 ? t('kit.table.totalPicked')
+                        : list.hasNextPage ? t('kit.table.totalShown', { count: String(shown.length) }) : t('kit.table.total')}
                   </td>
                 ))}
               </tr>
