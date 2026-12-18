@@ -43,8 +43,8 @@ test('a new customer is created from an invoice, by name or with the form, and i
   await expect(box).toHaveValue(`Arjun ${R}`);
 
   await page.goto('/admin/parties');
-  await page.getByRole('searchbox').fill(R);
-  await page.getByRole('searchbox').press('Enter');
+  await page.getByRole('searchbox', { name: 'Search by name or GSTIN' }).fill(R);
+  await page.getByRole('searchbox', { name: 'Search by name or GSTIN' }).press('Enter');
   await expect(page.getByRole('link', { name: `Arjun ${R}` })).toBeVisible();
   await expect(page.getByRole('link', { name: `Meera ${R}` })).toBeVisible();
 });
