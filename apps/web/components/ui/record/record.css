@@ -18,3 +18,20 @@
 }
 .record-card dt { color: var(--text-muted); font-size: var(--text-sm); }
 .record-card dd { margin: 0; font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* The form view and its inline lines (RAD-221). */
+.record-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.record-linked { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.record-sheet { display: grid; gap: var(--space-3); padding: var(--space-3); background: var(--surface-raised);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); min-inline-size: 0; }
+.record-sheet h1 { margin: 0; }
+.record-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
+.record-tabs button { min-block-size: var(--tap); padding: 0 var(--space-3); border: 0; border-block-end: 3px solid transparent;
+  background: none; color: var(--text); font: inherit; cursor: pointer; }
+.record-tabs button[data-state="active"] { border-block-end-color: var(--accent); font-weight: 700; }
+.record-lines { display: grid; gap: var(--space-2); justify-items: start; }
+.record-lines fieldset { display: grid; gap: var(--space-2); align-items: start; justify-self: stretch; min-inline-size: 0; }
+.record-total { justify-self: end; font-variant-numeric: tabular-nums; }
+@media (min-width: 64rem) {
+  .record-fields > dl { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
+  .record-lines fieldset { grid-template-columns: minmax(14rem, 3fr) repeat(auto-fit, minmax(7rem, 1fr)); }
+}

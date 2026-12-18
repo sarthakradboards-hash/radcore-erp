@@ -10,6 +10,7 @@ import { getItem, listItems } from '@radcore/lib-stock/contract';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
+import { InlineLines } from '../../../../components/ui/record/inline-lines.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -56,8 +57,9 @@ function ItemBox({ index }: { index: number }) {
 function Lines() {
   const { control } = useFormContext<PoInput>();
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
+  const lines = useWatch({ control, name: 'lines' });
   return (
-    <>
+    <InlineLines lines={lines}>
       {fields.map((f, i) => (
         <fieldset key={f.id}>
           <legend>{t('purchases.line', { n: String(i + 1) })}</legend>
@@ -70,7 +72,7 @@ function Lines() {
         </fieldset>
       ))}
       {fields.length < 200 ? <button type="button" className="kit-button" onClick={() => append(blankLine)}>{t('purchases.line.add')}</button> : null}
-    </>
+    </InlineLines>
   );
 }
 

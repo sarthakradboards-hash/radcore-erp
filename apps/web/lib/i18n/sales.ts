@@ -9,6 +9,7 @@ export const sales = {
   'sales.party.hint': 'Search by name or GSTIN.',
   'sales.date': 'Date',
   'sales.notes': 'Notes',
+  'sales.invoice.otherInfo': 'Other info',
   'sales.noNotes': 'No notes',
   'sales.number': 'Number',
   'sales.draft': 'Draft',

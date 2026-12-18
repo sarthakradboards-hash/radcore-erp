@@ -119,6 +119,8 @@ test.describe('sales', () => {
       await lineSet(page, i + 1).getByLabel('Quantity').fill(String(it.qty));
       await lineSet(page, i + 1).getByLabel('Rate').fill(it.rate);
     }
+    // The running total under the lines (RAD-221): there, and no longer zero.
+    await expect(page.getByText(/^Untaxed amount ₹[1-9]/)).toBeVisible();
     await accessible(page);
     await btn(page, 'Save the quote').click();
     await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
@@ -333,6 +335,13 @@ test.describe('accounts, posting', () => {
       await expect(fact(page, 'IGST')).toHaveText(e.igst);
       await expect(fact(page, 'Total').last()).toHaveText(e.total);
       await accessible(page);
+      // The form view at 320 px (RAD-221): nothing sideways, and the other tab opens by keyboard.
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.getByRole('tab', { name: 'Lines' }).press('ArrowRight');
+      await expect(fact(page, 'Billed by')).toBeVisible();
+      await accessible(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      await page.setViewportSize({ width: 1280, height: 720 });
     }
   });
 });

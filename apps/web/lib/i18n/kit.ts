@@ -38,6 +38,7 @@ export const kit = {
   'kit.filter.badRange': 'The start date is after the end date',
   'kit.picker.searching': 'Searching…',
   'kit.picker.none': 'Nothing matches “{query}”',
+  'kit.record.untaxed': 'Untaxed amount',
   'kit.picker.error': 'The search could not be run. Try again.',
   'kit.record.done': 'done',
   'kit.record.now': 'now',
