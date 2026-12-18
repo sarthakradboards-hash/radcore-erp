@@ -20,7 +20,7 @@ export const kit = {
   'kit.table.groupNone': 'Nothing',
   'kit.table.groupBlank': 'None',
   'kit.table.pick': 'Select row {n}',
-  'kit.table.pickAll': 'Select all rows shown',
+  'kit.table.pickAll': 'Select all rows',
   'kit.table.picked': '{count} selected',
   'kit.table.total': 'Total',
   'kit.table.totalPicked': 'Selected total',

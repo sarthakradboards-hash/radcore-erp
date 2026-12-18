@@ -147,12 +147,14 @@ export function DataTable<T extends RowData, K extends string = string>(
       ) : null}
       {groupable.length === 0 && view === undefined ? null : (
         <div className="kit-table-tools">
-          <label>{t('kit.table.groupBy')}
-            <select value={groupBy?.id ?? ''} onChange={(e) => { setGroupId(e.target.value); setFolded(new Set()); }}>
+          <div>
+            {/* A label of its own, not one wrapped round: the options' words would join the name ("Type"). */}
+            <label htmlFor={`${captionId}-group`}>{t('kit.table.groupBy')}</label>
+            <select id={`${captionId}-group`} value={groupBy?.id ?? ''} onChange={(e) => { setGroupId(e.target.value); setFolded(new Set()); }}>
               <option value="">{t('kit.table.groupNone')}</option>
               {groupable.map((c) => <option key={c.id} value={c.id}>{c.header}</option>)}
             </select>
-          </label>
+          </div>
           <Favourites name={caption} current={{ group: groupBy?.id ?? '', ...(view === undefined ? {} : { view: view.value, viewName: view.name }) }}
             label={(f: Favourite) => [f.viewName, columns.find((c) => c.id === f.group)?.header].filter(Boolean).join(' · ')}
             onApply={(f) => { setGroupId(f.group); setFolded(new Set()); if (f.view !== undefined) view?.apply(f.view); }} />
