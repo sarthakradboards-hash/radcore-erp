@@ -1,5 +1,5 @@
 'use client';
-// The Home launcher (RAD-176): one tile per area of the main menu that this person may open, so a tile they can't use is
+// Home's app grid (RAD-176, RAD-220): one tile per app that this person may open, so a tile they can't use is
 // never shown, and each opens on the first page they may open, as the menu does (RC-151). A new module adds its menu
 // entry in nav.ts (and a drawing in module-icons.tsx); the grid needs no change.
 import Link from 'next/link';
@@ -17,8 +17,6 @@ export function Launcher() {
     <div className="launcher">
       <h1>{t('nav.home')}</h1>
       <p className="launcher-lede">{t('home.lede')}</p>
-      <HomeNumbers />
-      <Waiting />
       <nav aria-label={t('home.modules')}>
         <ul className="launcher-grid">
           {tiles.map((entry) => (
@@ -31,6 +29,8 @@ export function Launcher() {
           ))}
         </ul>
       </nav>
+      <HomeNumbers />
+      <Waiting />
     </div>
   );
 }

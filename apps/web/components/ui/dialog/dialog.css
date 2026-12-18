@@ -38,6 +38,7 @@
 }
 
 .kit-menu {
+  max-block-size: var(--radix-dropdown-menu-content-available-height); overflow-y: auto;
   z-index: 16;
   min-inline-size: 12rem;
   padding: var(--space-1);
