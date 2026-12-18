@@ -6,7 +6,8 @@ import type { PermissionKey } from '@radcore/lib-common';
 import type { MessageKey } from '../../lib/i18n/index.ts';
 
 /** `also`: a second key the page needs, when it reads two kinds of record (the bank page: its lines and the money accounts). */
-export type NavPage = { href: string; label: MessageKey; perm: PermissionKey | null; also?: PermissionKey };
+/** `menu`: the top bar dropdown the page sits under (RAD-220); without one it is a link of its own. */
+export type NavPage = { href: string; label: MessageKey; perm: PermissionKey | null; also?: PermissionKey; menu?: MessageKey };
 /** `section`: a path prefix whose pages all count as this entry (the admin area's pages), unless another entry lists a
  * longer match (Masters within /admin). */
 export type NavItem = { label: MessageKey; pages: readonly NavPage[]; section?: string };
@@ -18,14 +19,14 @@ export type MenuEntry = { href: string; label: MessageKey; section?: string };
 export const ADMIN_PAGES = [
   { href: '/admin/users', label: 'admin.nav.users', perm: 'users:read' },
   { href: '/admin/roles', label: 'admin.nav.roles', perm: 'roles:read' },
-  { href: '/admin/permissions', label: 'admin.nav.permissions', perm: 'roles:read' },
-  { href: '/admin/sessions', label: 'admin.nav.sessions', perm: 'users:read' },
-  { href: '/admin/audit', label: 'admin.nav.audit', perm: 'audit:read' },
-  { href: '/admin/company', label: 'admin.nav.company', perm: 'company:read' },
-  { href: '/admin/settings', label: 'admin.nav.settings', perm: 'settings:read' },
-  { href: '/admin/number-series', label: 'admin.nav.series', perm: 'settings:read' },
-  { href: '/admin/integrations', label: 'admin.nav.integrations', perm: 'integrations:read' },
-  { href: '/admin/whatsapp', label: 'whatsapp.nav', perm: 'integrations:manage' },
+  { href: '/admin/permissions', label: 'admin.nav.permissions', perm: 'roles:read', menu: 'menu.config' },
+  { href: '/admin/sessions', label: 'admin.nav.sessions', perm: 'users:read', menu: 'menu.config' },
+  { href: '/admin/audit', label: 'admin.nav.audit', perm: 'audit:read', menu: 'menu.config' },
+  { href: '/admin/company', label: 'admin.nav.company', perm: 'company:read', menu: 'menu.config' },
+  { href: '/admin/settings', label: 'admin.nav.settings', perm: 'settings:read', menu: 'menu.config' },
+  { href: '/admin/number-series', label: 'admin.nav.series', perm: 'settings:read', menu: 'menu.config' },
+  { href: '/admin/integrations', label: 'admin.nav.integrations', perm: 'integrations:read', menu: 'menu.config' },
+  { href: '/admin/whatsapp', label: 'whatsapp.nav', perm: 'integrations:manage', menu: 'menu.config' },
 ] as const satisfies readonly NavPage[];
 
 /** The masters (RAD-176): the lists every document draws on, split out of Admin. Parties and items first, as they're
@@ -35,53 +36,53 @@ export const MASTERS_PAGES = [
   { href: '/admin/items', label: 'admin.nav.items', perm: 'items:read' },
   { href: '/admin/locations', label: 'admin.nav.locations', perm: 'locations:read' },
   { href: '/admin/price-lists', label: 'admin.nav.prices', perm: 'prices:read' },
-  { href: '/admin/price-approvals', label: 'admin.nav.priceApprovals', perm: 'prices:approve' },
-  { href: '/admin/discount-limits', label: 'admin.nav.discounts', perm: 'prices:read' },
-  { href: '/admin/po-limits', label: 'purchases.nav.limits', perm: 'purchasing:read' },
-  { href: '/admin/gst-rates', label: 'admin.nav.gst', perm: 'gst:read' },
-  { href: '/admin/rcm-rules', label: 'gst.nav.rcm', perm: 'gst:read' },
-  { href: '/admin/workshop', label: 'workshop.nav.setup', perm: 'jobs:setup', also: 'items:read' },
-  { href: '/admin/workshop/parts', label: 'workshop.nav.parts', perm: 'jobs:setup', also: 'items:read' },
+  { href: '/admin/price-approvals', label: 'admin.nav.priceApprovals', perm: 'prices:approve', menu: 'menu.config' },
+  { href: '/admin/discount-limits', label: 'admin.nav.discounts', perm: 'prices:read', menu: 'menu.config' },
+  { href: '/admin/po-limits', label: 'purchases.nav.limits', perm: 'purchasing:read', menu: 'menu.config' },
+  { href: '/admin/gst-rates', label: 'admin.nav.gst', perm: 'gst:read', menu: 'menu.config' },
+  { href: '/admin/rcm-rules', label: 'gst.nav.rcm', perm: 'gst:read', menu: 'menu.config' },
+  { href: '/admin/workshop', label: 'workshop.nav.setup', perm: 'jobs:setup', also: 'items:read', menu: 'menu.config' },
+  { href: '/admin/workshop/parts', label: 'workshop.nav.parts', perm: 'jobs:setup', also: 'items:read', menu: 'menu.config' },
 ] as const satisfies readonly NavPage[];
 
 /** The GST returns and payments (RAD-176), split out of Accounts; the pages keep their /accounts/gst addresses. */
 export const GST_PAGES = [
-  { href: '/accounts/gst/gstr1', label: 'gst.nav.gstr1', perm: 'gst:returns' },
-  { href: '/accounts/gst/gstr3b', label: 'gst.nav.gstr3b', perm: 'gst:returns' },
-  { href: '/accounts/gst/filings', label: 'gst.fil.nav', perm: 'gst:returns' },
-  { href: '/accounts/gst/filings/approvals', label: 'gst.fil.navApprovals', perm: 'books:unlock' },
-  { href: '/accounts/gst/payments', label: 'gst.pay.nav', perm: 'payments:read' },
+  { href: '/accounts/gst/gstr1', label: 'gst.nav.gstr1', perm: 'gst:returns', menu: 'nav.gst' },
+  { href: '/accounts/gst/gstr3b', label: 'gst.nav.gstr3b', perm: 'gst:returns', menu: 'nav.gst' },
+  { href: '/accounts/gst/filings', label: 'gst.fil.nav', perm: 'gst:returns', menu: 'nav.gst' },
+  { href: '/accounts/gst/filings/approvals', label: 'gst.fil.navApprovals', perm: 'books:unlock', menu: 'menu.approvals' },
+  { href: '/accounts/gst/payments', label: 'gst.pay.nav', perm: 'payments:read', menu: 'nav.gst' },
 ] as const satisfies readonly NavPage[];
 
 /** The accounts area's pages (RAD-100): the journal first, as accounts staff read it most. */
 export const ACCOUNTS_PAGES = [
   { href: '/accounts/journal', label: 'books.nav.journal', perm: 'journal:read' },
-  { href: '/accounts/chart', label: 'books.nav.chart', perm: 'journal:read' },
-  { href: '/accounts/reports/trial-balance', label: 'reports.nav.trial', perm: 'reports:read' },
-  { href: '/accounts/reports/profit-and-loss', label: 'reports.nav.pl', perm: 'reports:read' },
-  { href: '/accounts/reports/balance-sheet', label: 'reports.nav.bs', perm: 'reports:read' },
-  { href: '/accounts/reports/cash-book', label: 'reports.nav.cash', perm: 'reports:read', also: 'money_accounts:read' },
-  { href: '/accounts/reports/stock-valuation', label: 'reports.nav.valuation', perm: 'reports:read' },
-  { href: '/accounts/reports/profit', label: 'reports.nav.profit', perm: 'reports:read' },
-  { href: '/accounts/reports/hsn-summary', label: 'reports.nav.hsn', perm: 'reports:read' },
-  { href: '/accounts/reports/ledger', label: 'reports.nav.ledger', perm: 'reports:read', also: 'journal:read' },
-  { href: '/accounts/reports/party-ledger', label: 'reports.nav.party', perm: 'reports:read', also: 'parties:read' },
-  { href: '/accounts/reports/day-book', label: 'reports.nav.day', perm: 'reports:read' },
-  { href: '/accounts/reports/ageing', label: 'reports.nav.ageing', perm: 'reports:read' },
+  { href: '/accounts/chart', label: 'books.nav.chart', perm: 'journal:read', menu: 'menu.config' },
+  { href: '/accounts/reports/trial-balance', label: 'reports.nav.trial', perm: 'reports:read', menu: 'menu.reporting' },
+  { href: '/accounts/reports/profit-and-loss', label: 'reports.nav.pl', perm: 'reports:read', menu: 'menu.reporting' },
+  { href: '/accounts/reports/balance-sheet', label: 'reports.nav.bs', perm: 'reports:read', menu: 'menu.reporting' },
+  { href: '/accounts/reports/cash-book', label: 'reports.nav.cash', perm: 'reports:read', also: 'money_accounts:read', menu: 'menu.reporting' },
+  { href: '/accounts/reports/stock-valuation', label: 'reports.nav.valuation', perm: 'reports:read', menu: 'menu.reporting' },
+  { href: '/accounts/reports/profit', label: 'reports.nav.profit', perm: 'reports:read', menu: 'menu.reporting' },
+  { href: '/accounts/reports/hsn-summary', label: 'reports.nav.hsn', perm: 'reports:read', menu: 'menu.reporting' },
+  { href: '/accounts/reports/ledger', label: 'reports.nav.ledger', perm: 'reports:read', also: 'journal:read', menu: 'menu.reporting' },
+  { href: '/accounts/reports/party-ledger', label: 'reports.nav.party', perm: 'reports:read', also: 'parties:read', menu: 'menu.reporting' },
+  { href: '/accounts/reports/day-book', label: 'reports.nav.day', perm: 'reports:read', menu: 'menu.reporting' },
+  { href: '/accounts/reports/ageing', label: 'reports.nav.ageing', perm: 'reports:read', menu: 'menu.reporting' },
   { href: '/accounts/collect', label: 'books.nav.collect', perm: 'receivables:read' },
   { href: '/accounts/payments', label: 'books.nav.pay', perm: 'payments:read' },
   { href: '/accounts/bank', label: 'books.nav.bank', perm: 'bank:read', also: 'money_accounts:read' },
-  { href: '/accounts/bank/reconciliation', label: 'books.nav.reconciliation', perm: 'bank:read', also: 'money_accounts:read' },
-  { href: '/accounts/transfers', label: 'books.nav.transfers', perm: 'payments:read' },
+  { href: '/accounts/bank/reconciliation', label: 'books.nav.reconciliation', perm: 'bank:read', also: 'money_accounts:read', menu: 'menu.more' },
+  { href: '/accounts/transfers', label: 'books.nav.transfers', perm: 'payments:read', menu: 'menu.more' },
   { href: '/accounts/expenses', label: 'books.nav.expenses', perm: 'expenses:read' },
-  { href: '/accounts/expenses/approvals', label: 'books.nav.expenseApprovals', perm: 'payments:approve', also: 'expenses:read' },
-  { href: '/accounts/tds', label: 'books.nav.tdsDeposits', perm: 'tds:read' },
-  { href: '/accounts/tds/rates', label: 'books.nav.tdsRates', perm: 'tds:read' },
-  { href: '/accounts/period', label: 'books.nav.period', perm: 'books:lock' },
-  { href: '/accounts/period/approvals', label: 'books.nav.unlocks', perm: 'books:unlock' },
-  { href: '/accounts/expense-categories', label: 'books.nav.expenseCategories', perm: 'journal:read', also: 'expenses:read' },
-  { href: '/accounts/vyapar', label: 'books.nav.vyapar', perm: 'migration:write', also: 'import_files:write' },
-  { href: '/accounts/vyapar/opening', label: 'books.nav.opening', perm: 'reports:read' },
+  { href: '/accounts/expenses/approvals', label: 'books.nav.expenseApprovals', perm: 'payments:approve', also: 'expenses:read', menu: 'menu.approvals' },
+  { href: '/accounts/tds', label: 'books.nav.tdsDeposits', perm: 'tds:read', menu: 'menu.config' },
+  { href: '/accounts/tds/rates', label: 'books.nav.tdsRates', perm: 'tds:read', menu: 'menu.config' },
+  { href: '/accounts/period', label: 'books.nav.period', perm: 'books:lock', menu: 'menu.config' },
+  { href: '/accounts/period/approvals', label: 'books.nav.unlocks', perm: 'books:unlock', menu: 'menu.approvals' },
+  { href: '/accounts/expense-categories', label: 'books.nav.expenseCategories', perm: 'journal:read', also: 'expenses:read', menu: 'menu.config' },
+  { href: '/accounts/vyapar', label: 'books.nav.vyapar', perm: 'migration:write', also: 'import_files:write', menu: 'menu.config' },
+  { href: '/accounts/vyapar/opening', label: 'books.nav.opening', perm: 'reports:read', menu: 'menu.config' },
 ] as const satisfies readonly NavPage[];
 
 /** The sales area's pages (RAD-125): quotes first, as an order usually starts from one. */
@@ -89,14 +90,14 @@ export const SALES_PAGES = [
   { href: '/sales/quotes', label: 'sales.nav.quotes', perm: 'sales:read' },
   { href: '/sales/orders', label: 'sales.nav.orders', perm: 'sales:read' },
   { href: '/sales/deliveries', label: 'sales.nav.deliveries', perm: 'sales:read' },
-  { href: '/sales/delivery-returns', label: 'sales.nav.returns', perm: 'sales:read' },
+  { href: '/sales/delivery-returns', label: 'sales.nav.returns', perm: 'sales:read', menu: 'menu.more' },
   { href: '/sales/invoices', label: 'sales.nav.invoices', perm: 'sales:read' },
-  { href: '/sales/credit-notes', label: 'sales.nav.credits', perm: 'sales:read' },
+  { href: '/sales/credit-notes', label: 'sales.nav.credits', perm: 'sales:read', menu: 'menu.more' },
   { href: '/sales/quick-bill', label: 'sales.nav.quick', perm: 'invoices:write' },
-  { href: '/sales/test-rides', label: 'sales.nav.rides', perm: 'bookings:read' },
-  { href: '/sales/bookings', label: 'sales.nav.bookings', perm: 'bookings:read' },
+  { href: '/sales/test-rides', label: 'sales.nav.rides', perm: 'bookings:read', menu: 'menu.more' },
+  { href: '/sales/bookings', label: 'sales.nav.bookings', perm: 'bookings:read', menu: 'menu.more' },
   // Whoever may decide an override, or a credit note: one page, offered under either key (the section menu lists it once).
-  { href: '/sales/online-orders', label: 'sales.nav.online', perm: 'online_orders:review' },
+  { href: '/sales/online-orders', label: 'sales.nav.online', perm: 'online_orders:review', menu: 'menu.more' },
   { href: '/sales/approvals', label: 'sales.nav.approvals', perm: 'sales:override' },
   { href: '/sales/approvals', label: 'sales.nav.approvals', perm: 'credit_notes:approve' },
 ] as const satisfies readonly NavPage[];
@@ -105,9 +106,9 @@ export const SALES_PAGES = [
 const CRM_PAGES = [
   { href: '/crm/leads', label: 'crm.nav.leads', perm: 'leads:read' },
   { href: '/crm/board', label: 'crm.nav.board', perm: 'leads:read' },
-  { href: '/crm/lists', label: 'crm.nav.lists', perm: 'leads:setup' },
-  { href: '/crm/sources', label: 'crm.nav.sources', perm: 'leads:setup' },
-  { href: '/crm/set-aside', label: 'crm.nav.setAside', perm: 'leads:setup' },
+  { href: '/crm/lists', label: 'crm.nav.lists', perm: 'leads:setup', menu: 'menu.config' },
+  { href: '/crm/sources', label: 'crm.nav.sources', perm: 'leads:setup', menu: 'menu.config' },
+  { href: '/crm/set-aside', label: 'crm.nav.setAside', perm: 'leads:setup', menu: 'menu.config' },
   { href: '/crm/campaigns', label: 'crm.nav.campaigns', perm: 'campaigns:read' },
   { href: '/crm/ad-spend', label: 'crm.nav.adSpend', perm: 'campaigns:read' },
 ] as const satisfies readonly NavPage[];
@@ -116,11 +117,11 @@ const CRM_PAGES = [
 /** The workshop's desk (RAD-180, ADR-011): taking a device in, and the jobs. */
 const WORKSHOP_DESK_PAGES = [
   { href: '/workshop/intake', label: 'jobs.nav.intake', perm: 'jobs:intake' },
-  { href: '/workshop/counter', label: 'counter.nav', perm: 'jobs:intake' },
+  { href: '/workshop/counter', label: 'counter.nav', perm: 'jobs:intake', menu: 'menu.more' },
   { href: '/workshop/jobs', label: 'jobs.nav.queue', perm: 'jobs:read' },
   { href: '/workshop/dashboard', label: 'jobs.nav.dashboard', perm: 'jobs:read' },
-  { href: '/workshop/register', label: 'jobs.nav.register', perm: 'jobs:read' },
-  { href: '/workshop/claims', label: 'claims.nav', perm: 'warranty_claims:write' },
+  { href: '/workshop/register', label: 'jobs.nav.register', perm: 'jobs:read', menu: 'menu.more' },
+  { href: '/workshop/claims', label: 'claims.nav', perm: 'warranty_claims:write', menu: 'menu.more' },
 ] as const satisfies readonly NavPage[];
 
 export const PURCHASES_PAGES = [
@@ -128,8 +129,8 @@ export const PURCHASES_PAGES = [
   { href: '/purchases/receipts', label: 'inward.nav.receipts', perm: 'purchasing:read' },
   { href: '/purchases/bills', label: 'purchases.nav.bills', perm: 'purchasing:read' },
   { href: '/purchases/returns', label: 'purchases.nav.returns', perm: 'purchasing:read' },
-  { href: '/purchases/approvals', label: 'purchases.nav.approvals', perm: 'purchasing:approve' },
-  { href: '/purchases/bills/approvals', label: 'purchases.nav.billApprovals', perm: 'bills:approve' },
+  { href: '/purchases/approvals', label: 'purchases.nav.approvals', perm: 'purchasing:approve', menu: 'menu.approvals' },
+  { href: '/purchases/bills/approvals', label: 'purchases.nav.billApprovals', perm: 'bills:approve', menu: 'menu.approvals' },
 ] as const satisfies readonly NavPage[];
 
 /** The stock area's pages (RAD-144): counts first, as stores work them most; the queue for those who approve. */
@@ -139,48 +140,49 @@ const STOCK_PAGES = [
   { href: '/stock/counts', label: 'stock.nav.counts', perm: 'stock:read' },
   { href: '/stock/adjustments', label: 'stock.nav.adjustments', perm: 'stock:read' },
   { href: '/stock/transfers', label: 'stock.nav.transfers', perm: 'stock:read' },
-  { href: '/stock/job-work', label: 'stock.nav.jobWork', perm: 'stock:read' },
-  { href: '/stock/online-items', label: 'stock.nav.online', perm: 'integrations:manage', also: 'items:read' },
+  { href: '/stock/job-work', label: 'stock.nav.jobWork', perm: 'stock:read', menu: 'menu.more' },
+  { href: '/stock/online-items', label: 'stock.nav.online', perm: 'integrations:manage', also: 'items:read', menu: 'menu.more' },
   { href: '/stock/approvals', label: 'stock.nav.approvals', perm: 'stock:approve' },
 ] as const satisfies readonly NavPage[];
 
 /** The workshop's pages (RAD-182): a technician's own jobs, and the service head's technicians. */
 const WORKSHOP_PAGES = [
   { href: '/service/my-jobs', label: 'tech.nav.jobs', perm: 'jobs:read' },
-  { href: '/service/technicians', label: 'tech.nav.technicians', perm: 'jobs:assign' },
+  { href: '/service/technicians', label: 'tech.nav.technicians', perm: 'jobs:assign', menu: 'menu.more' },
 ] as const satisfies readonly NavPage[];
 
 /** People (RAD-212, ADR-014): the employees, then hiring. */
 const HR_PAGES = [
   { href: '/hr/employees', label: 'hr.nav.employees', perm: 'employees:read' },
-  { href: '/hr/hiring', label: 'hr.nav.hiring', perm: 'employees:read' },
+  { href: '/hr/hiring', label: 'hr.nav.hiring', perm: 'employees:read', menu: 'menu.more' },
   { href: '/hr/attendance', label: 'hr.nav.attendance', perm: 'attendance:read' },
   { href: '/hr/leave', label: 'hr.nav.leave', perm: 'leave:approve' },
-  { href: '/hr/leave-types', label: 'hr.nav.leaveTypes', perm: 'hr:setup' },
-  { href: '/hr/holidays', label: 'hr.nav.holidays', perm: 'hr:setup' },
-  { href: '/hr/pay-approvals', label: 'hr.nav.payApprovals', perm: 'pay:write' },
+  { href: '/hr/leave-types', label: 'hr.nav.leaveTypes', perm: 'hr:setup', menu: 'menu.config' },
+  { href: '/hr/holidays', label: 'hr.nav.holidays', perm: 'hr:setup', menu: 'menu.config' },
+  { href: '/hr/pay-approvals', label: 'hr.nav.payApprovals', perm: 'pay:write', menu: 'menu.approvals' },
   { href: '/hr/payroll', label: 'hr.nav.payroll', perm: 'pay:write' },
-  { href: '/hr/payroll-payments', label: 'hr.nav.payrollPayments', perm: 'payroll:pay' },
-  { href: '/hr/statutory', label: 'hr.nav.statutory', perm: 'payroll:setup' },
+  { href: '/hr/payroll-payments', label: 'hr.nav.payrollPayments', perm: 'payroll:pay', menu: 'menu.more' },
+  { href: '/hr/statutory', label: 'hr.nav.statutory', perm: 'payroll:setup', menu: 'menu.more' },
 ] as const satisfies readonly NavPage[];
 
+/** The apps (RAD-220), in the order Home's grid shows them. */
 export const NAV: readonly NavItem[] = [
   { label: 'nav.home', pages: [{ href: '/', label: 'nav.home', perm: null }] },
+  { label: 'nav.sales', pages: SALES_PAGES, section: '/sales' },
+  { label: 'nav.crm', pages: CRM_PAGES, section: '/crm' },
+  // GST is a menu of Accounts.
+  { label: 'nav.accounts', pages: [...ACCOUNTS_PAGES, ...GST_PAGES], section: '/accounts' },
+  { label: 'nav.stock', pages: STOCK_PAGES, section: '/stock' },
+  { label: 'nav.purchases', pages: PURCHASES_PAGES, section: '/purchases' },
+  // One Service app: the desk's pages (RAD-180) and the technicians' (RAD-182), each listed so each counts as it.
+  { label: 'nav.workshop', pages: [...WORKSHOP_DESK_PAGES, ...WORKSHOP_PAGES], section: '/service' },
+  { label: 'nav.masters', pages: MASTERS_PAGES },
+  { label: 'nav.hr', pages: HR_PAGES, section: '/hr' },
   // The dashboard (RAD-176): offered to whoever reads any of its figures; each card checks its own key.
   { label: 'nav.dashboard', pages: [{ href: '/dashboard', label: 'nav.dashboard', perm: 'reports:read' }, { href: '/dashboard', label: 'nav.dashboard', perm: 'gst:returns' }] },
-  // The owner holds audit:read alone (RAD-35), so Admin opens on the audit trail for them.
-  { label: 'nav.sales', pages: SALES_PAGES, section: '/sales' },
-  // One Workshop entry: the desk's pages (RAD-180) and the technicians' (RAD-182), each listed so each counts as it.
-  { label: 'nav.workshop', pages: [...WORKSHOP_DESK_PAGES, ...WORKSHOP_PAGES], section: '/service' },
-  { label: 'nav.crm', pages: CRM_PAGES, section: '/crm' },
   { label: 'nav.tasks', section: '/tasks', pages: [{ href: '/tasks', label: 'tasks.nav.board', perm: 'tasks:read' },
     { href: '/tasks/my-work', label: 'ops.nav.myWork', perm: 'tasks:read' }, { href: '/tasks/routines', label: 'ops.nav.routines', perm: 'routines:setup' }] },
-  { label: 'nav.purchases', pages: PURCHASES_PAGES, section: '/purchases' },
-  { label: 'nav.stock', pages: STOCK_PAGES, section: '/stock' },
-  { label: 'nav.accounts', pages: ACCOUNTS_PAGES, section: '/accounts' },
-  { label: 'nav.hr', pages: HR_PAGES, section: '/hr' },
-  { label: 'nav.gst', pages: GST_PAGES },
-  { label: 'nav.masters', pages: MASTERS_PAGES },
+  // The owner holds audit:read alone (RAD-35), so Admin opens on the audit trail for them.
   { label: 'nav.admin', pages: ADMIN_PAGES, section: '/admin' },
 ];
 

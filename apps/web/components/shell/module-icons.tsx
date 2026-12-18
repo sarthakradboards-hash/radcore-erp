@@ -58,14 +58,6 @@ const DRAWINGS: Readonly<Partial<Record<MessageKey, ReactNode>>> = {
       <rect x="32" y="18" width="9" height="22" rx="3" fill={ORANGE} />
     </>
   ),
-  'nav.gst': (
-    <>
-      <rect x="6" y="6" width="26" height="34" rx="5" fill={TEAL} />
-      <circle cx="32" cy="30" r="12" fill={ORANGE} opacity=".88" />
-      <path d="M26 30l4 4 8-8" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-      <rect x="11" y="13" width="14" height="3" rx="1.5" fill="#fff" />
-    </>
-  ),
   'nav.masters': (
     <>
       <rect x="6" y="8" width="24" height="16" rx="4" fill={BLUE} opacity=".9" />
