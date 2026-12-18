@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { t, type MessageKey } from '../../lib/i18n/index.ts';
+import { Wordmark } from '../brand/wordmark.tsx';
 import { Menu } from '../ui/dialog/menu.tsx';
 import { Bell } from './bell.tsx';
 import { Breadcrumb } from './breadcrumb.tsx';
@@ -58,7 +59,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </nav>
         <Search />
         <div className="shell-user">
-          <span className="shell-company">{t('shell.brand')}</span>
+          <Wordmark className="shell-company shell-wordmark" label={t('shell.brand')} />
           <Bell />
           <p className="shell-user-name">{t('shell.signedInAs', { name: me.user.displayName })}</p>
           <ProfileMenu />

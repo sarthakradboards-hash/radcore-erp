@@ -68,6 +68,7 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-h)
 .shell-app-menus a:hover, .shell-app-menu:hover, .shell-app-menus [aria-current], .shell-apps:hover { background: var(--side-selected); }
 .shell-app-menus [aria-current] { font-weight: 700; }
 .shell-menu-button { display: none; }
+.shell-wordmark { inline-size: 8rem; block-size: auto; }
 /* Where you are (RAD-208): above the screen. */
 .shell-crumbs { color: var(--text-muted); font-size: var(--text-sm); padding-block: var(--space-1); }
 .shell-crumbs ol { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
