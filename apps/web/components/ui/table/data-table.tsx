@@ -212,11 +212,11 @@ export function DataTable<T extends RowData, K extends string = string>(
               <tr key={row.id} data-row data-key={row.id} data-group={groupBy === undefined ? undefined : name}>
                 <td className="kit-pick">
                   {/* Named "Select" and the row's first cell, so no two boxes read alike. */}
-                  <input type="checkbox" aria-labelledby={`${captionId}-pick ${captionId}-r${row.id}`} checked={picked.has(row.id)}
+                  <input type="checkbox" aria-labelledby={`${captionId}-pick ${captionId}-r${encodeURIComponent(row.id)}`} checked={picked.has(row.id)}
                     onChange={() => setPicked(toggle(picked, row.id))} />
                 </td>
                 {columns.map((c) => (
-                  <td key={c.id} id={c === columns[0] ? `${captionId}-r${row.id}` : undefined} className={c.numeric === true ? 'kit-numeric' : undefined}>
+                  <td key={c.id} id={c === columns[0] ? `${captionId}-r${encodeURIComponent(row.id)}` : undefined} className={c.numeric === true ? 'kit-numeric' : undefined}>
                     {c.id === 'status' && statusOf(row.original) !== undefined
                       ? <span className="kit-badge" data-tone={toneOf(statusOf(row.original)!)}>{c.cell(row.original)}</span>
                       : c.cell(row.original)}

@@ -53,7 +53,8 @@ export function Shell({ children }: { children: ReactNode }) {
                   </li>
                 ))}
               </ul>
-              <div className="shell-menu-button"><Menu label={t('shell.menuButton')} items={pages.map(item)} /></div>
+              <div className="shell-menu-button"><Menu label={t('shell.menuButton')} items={[...groups].flatMap(([key, own]) =>
+                own.map((p) => ({ ...item(p), ...(p.menu === undefined ? {} : { group: t(key) }) })))} /></div>
             </>
           )}
         </nav>

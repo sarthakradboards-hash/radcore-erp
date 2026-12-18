@@ -23,7 +23,7 @@ export function Favourites({ name, current, label, onApply }: {
     <Menu label={t('kit.fav.menu')} items={[
       ...saved.map((f) => ({ label: label(f), onSelect: () => onApply(f) })),
       { label: t('kit.fav.save'), disabled: label(current) === '' || saved.some((f) => label(f) === label(current)), onSelect: () => keep([...saved, current]) },
-      ...(saved.length === 0 ? [] : [{ label: t('kit.fav.clear'), onSelect: () => keep([]) }]),
+      ...saved.map((f) => ({ label: t('kit.fav.clear', { name: label(f) }), onSelect: () => keep(saved.filter((x) => x !== f)) })),
     ]} />
   );
 }

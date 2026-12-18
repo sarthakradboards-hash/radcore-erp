@@ -14,6 +14,7 @@ import { InlineLines } from '../../../../components/ui/record/inline-lines.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { itemMasters, supplierMasters } from '../../masters-create.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
 import { PURCHASE_MESSAGES } from '../shared.tsx';
 
@@ -50,7 +51,7 @@ function ItemBox({ index }: { index: number }) {
   const item = useApiQuery(getItem, { id: itemId }, { enabled: itemId !== '' }).data ?? null;
   return (
     <PickedField name={`lines.${index}.itemId`} label={t('purchases.line.item')} hint={t('purchases.line.item.hint')} initial={item}
-      useSearch={useItems} optionLabel={(i) => i.name} optionDetail={(i) => i.sku} />
+      useSearch={useItems} optionLabel={(i) => i.name} optionDetail={(i) => i.sku} masters={itemMasters} />
   );
 }
 
@@ -95,7 +96,7 @@ export function PoForm({ labelledBy, initial, supplier, placed = false, submit, 
       ) : (
         <>
           <PickedField name="supplierId" label={t('purchases.order.supplier')} hint={t('purchases.order.supplier.hint')} initial={supplier ?? null}
-            useSearch={useSuppliers} optionLabel={(p) => p.name} />
+            useSearch={useSuppliers} optionLabel={(p) => p.name} masters={supplierMasters} />
           <TextField name="businessDate" label={t('purchases.order.date')} type="date" />
         </>
       )}

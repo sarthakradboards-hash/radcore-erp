@@ -330,7 +330,7 @@ test.describe('the table', () => {
     await page.getByRole('menuitem', { name: 'Save current view' }).click();
     await page.getByLabel('Group by').selectOption({ label: 'Nothing' });
     await page.getByRole('button', { name: 'Favourites' }).click();
-    await page.getByRole('menuitem', { name: 'City' }).click();
+    await page.getByRole('menuitem', { name: 'City', exact: true }).click();
     await expect(page.getByLabel('Group by')).toHaveValue('city');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
