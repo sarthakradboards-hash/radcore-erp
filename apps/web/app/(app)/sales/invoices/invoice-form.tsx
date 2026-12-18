@@ -15,6 +15,7 @@ import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiList, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
+import { customerMasters } from '../../masters-create.tsx';
 import { PickedField } from '../picked-field.tsx';
 import { INVOICE_MESSAGES } from './shared.ts';
 
@@ -117,7 +118,7 @@ export function InvoiceForm({ labelledBy, initial, party, submit, onSubmit }: {
         })),
       })}>
       <PickedField name="partyId" label={t('sales.party')} hint={t('sales.party.hint')} initial={party ?? null}
-        useSearch={useParties} optionLabel={(p) => p.name} />
+        useSearch={useParties} optionLabel={(p) => p.name} masters={customerMasters} />
       <TextField name="businessDate" label={t('sales.date')} type="date" />
       <TextAreaField name="notes" label={t('sales.invoice.notes')} />
       <Lines />
