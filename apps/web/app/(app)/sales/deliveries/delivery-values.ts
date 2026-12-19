@@ -1,9 +1,10 @@
 // What a delivery's form holds and how it goes to the contract (RAD-125): the schema, its types, and what a new delivery starts
 // from. Apart from the form so the stock picker can read the types without importing the form that imports it.
-import { indiaDate, quantityString } from '@radcore/lib-common';
+import { dec, indiaDate, quantityString } from '@radcore/lib-common';
 import { createDelivery } from '@radcore/lib-sales/contract';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
+import { asWritten } from '../../admin/decimal.ts';
 
 const shape = createDelivery.input.shape;
 const lineShape = shape.lines.element.shape;
@@ -34,6 +35,12 @@ export const deliverySchema = z.object({
 export type DeliveryInput = z.input<typeof deliverySchema>;
 export type DeliveryValues = z.output<typeof deliverySchema>;
 export type LineInput = DeliveryInput['lines'][number];
+
+/** An order's lines still to deliver, as the form starts them: what is left is only a suggestion, and the server holds the limit. */
+export const linesLeft = (lines: readonly { id: string; itemId: string; name: string; sku: string; qty: string; delivered: string }[]): LineInput[] =>
+  lines.filter((l) => dec(l.qty).gt(l.delivered)).map((l) => ({
+    orderLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: asWritten(dec(l.qty).minus(l.delivered).toString()), pick: {}, serials: [],
+  }));
 
 /** What a new delivery starts from: today, nothing chosen. */
 export const NEW_DELIVERY: DeliveryInput = { orderId: '', locationId: '', businessDate: indiaDate(new Date()), notes: '', lines: [] };
