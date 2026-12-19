@@ -1,0 +1,158 @@
+// The Sales flow on one form (RAD-222; BRD AC-02): a quotation is sent and confirmed into a sales order, part of it is
+// delivered by chassis number, what was delivered is invoiced, the invoice is confirmed, the dealer's outstanding shows
+// it, and the payment is registered from the invoice. Every figure to the paisa; the books check ends it (RAD-95).
+import { randomUUID } from 'node:crypto';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { indiaDate } from '@radcore/lib-common';
+import { expect, expectAccessible, test } from './fixtures.ts';
+import { stateFor } from './people.ts';
+import { openYearFor, receiveStock } from './seed-stock.ts';
+
+test.use({ storageState: stateFor('admin') });
+
+const u = randomUUID().slice(0, 6).toUpperCase();
+const DEALER = `Flow dealer ${u}`;
+const ITEM = `Flow scooter ${u}`;
+const CHASSIS = [1, 2, 3].map((n) => `MA1${u}${n}`);
+const PLACE = `Flow showroom ${u}`;
+
+async function api<T>(request: APIRequestContext, method: 'post' | 'put', path: string, data: unknown): Promise<T> {
+  const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
+  const res = await request[method](`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin } });
+  expect(res.status(), `${method} ${path}: ${await res.text()}`).toBe(200);
+  return (await res.json()) as T;
+}
+
+test.beforeAll(async ({ browser, baseURL }) => {
+  const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  try {
+    const r = admin.request;
+    const today = indiaDate(new Date());
+    await openYearFor(today);
+    await api(r, 'put', '/gst/rates', { hsn: '9503', effectiveFrom: '2020-01-01', rate: '5', source: 'E2E notification', note: null, reason: 'E2E: GST rate' });
+    const { id: categoryId } = await api<{ id: string }>(r, 'post', '/item-categories', { name: `Flow goods ${u}` });
+    const { id: itemId } = await api<{ id: string }>(r, 'post', '/items', { sku: `FS-${u}`, name: ITEM, categoryId, hsn: '9503', unit: 'NOS',
+      barcode: null, serialised: true, hasChassis: true, purchasePrice: '30000' });
+    const { id: placeId } = await api<{ id: string }>(r, 'post', '/stock/locations', { code: `FLOW-${u}`, name: PLACE, kind: 'store' });
+    await receiveStock([{ itemId, qty: '3', rate: '30000', units: CHASSIS.map((chassisNo) => ({ serialNo: `S${chassisNo}`, chassisNo })) }], placeId, today);
+    const dealer = await api<{ id: string }>(r, 'post', '/parties', { name: DEALER, kinds: ['customer', 'dealer'], gstin: null, pan: null, composition: false,
+      stateCode: '27', phone: null, email: null, addressLine1: `${u} Estate`, addressLine2: null, city: 'Pune', pincode: '411001' });
+    await api(r, 'put', `/parties/${dealer.id}/credit`, { id: dealer.id, creditDays: 30, creditLimit: '1000000.00', reason: 'E2E: terms' });
+    // The dealer's price list, so the price check has a price to check against: drafted, then approved by the owner.
+    const list = await api<{ id: string; draftId: string }>(r, 'post', '/price-lists', { name: `Flow list ${u}`, taxInclusive: false });
+    await api(r, 'put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: [{ itemId, rate: '45678.95' }] });
+    await api(r, 'post', `/price-lists/versions/${list.draftId}/approval`, { id: list.draftId });
+    const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+    try {
+      const o = owner.request;
+      const q = (v: unknown) => encodeURIComponent(JSON.stringify(v));
+      const pending = (await (await o.get(`/api/approvals/price-list?input=${q({ filter: {}, limit: 100 })}`)).json()) as { items: { id: string; recordId: string }[] };
+      const request = pending.items.find((p) => p.recordId === list.draftId)!.id;
+      const { versionHash } = (await (await o.get(`/api/approvals/price-list/${request}?input=${q({ id: request })}`)).json()) as { versionHash: string };
+      await api(o, 'post', `/approvals/price-list/${request}/decision`, { id: request, decision: 'approve', versionHash });
+      await api(o, 'put', `/sales/party-price-lists/${dealer.id}`, { partyId: dealer.id, priceListId: list.id, reason: 'E2E: price list' });
+    } finally {
+      await owner.close();
+    }
+  } finally {
+    await admin.close();
+  }
+});
+
+const dialog = (page: Page) => page.getByRole('dialog');
+const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const bar = (page: Page) => page.getByRole('list', { name: 'Where it is' }).getByRole('listitem');
+const linked = (page: Page) => page.getByRole('navigation', { name: 'Related records' });
+const fact = (page: Page, term: string) => page.locator('dt', { hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
+const cells = (page: Page) => page.getByRole('table', { name: /^Lines/ }).getByRole('row').nth(1).getByRole('cell');
+const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+
+test('quote, send, confirm, deliver part by chassis, invoice what was delivered, confirm, register the payment', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('/sales/quotes/new');
+  const customer = page.getByRole('combobox', { name: 'Customer' });
+  await customer.fill(DEALER);
+  await page.getByRole('option', { name: DEALER }).first().click();
+  // Clearing the picked name leaves the box empty, and the next letter is the first one (RAD-222).
+  await customer.focus();
+  await customer.press('ControlOrMeta+a');
+  await customer.press('Backspace');
+  await expect(customer).toHaveValue('');
+  await customer.press('F');
+  await expect(customer).toHaveValue('F');
+  await customer.fill(DEALER);
+  await page.getByRole('option', { name: DEALER }).first().click();
+
+  const line = page.getByRole('group', { name: /^Line 1\b/ });
+  await line.getByRole('combobox', { name: 'Item' }).fill(ITEM);
+  await page.getByRole('option', { name: ITEM }).first().click();
+  await line.getByLabel('Quantity').fill('3');
+  await line.getByLabel('Rate').fill('45678.95');
+  await btn(page, 'Save the quote').click();
+  await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
+  await expect(bar(page)).toHaveText(['Quotation (now)', 'Sent', 'Sales Order']);
+
+  await btn(page, 'Mark as sent').click();
+  await dialog(page).getByRole('button', { name: 'Mark as sent' }).click();
+  await expect(bar(page)).toHaveText(['Quotation (done)', 'Sent (now)', 'Sales Order']);
+  await expect(fact(page, 'Total')).toHaveText('₹1,43,889.00');
+  await expectAccessible(page);
+
+  await btn(page, 'Confirm').click();
+  await dialog(page).getByRole('button', { name: 'Confirm' }).click();
+  await expect(page).toHaveURL(/\/sales\/orders\/[0-9a-f-]{36}$/);
+  const orderPath = new URL(page.url()).pathname;
+  await expect(bar(page)).toHaveText(['Quotation (done)', 'Sent (done)', 'Sales Order (now)']);
+  await expect(fact(page, 'Invoice status')).toHaveText('Nothing to invoice');
+
+  await linked(page).getByRole('link', { name: 'Delivery', exact: true }).click();
+  await page.getByLabel('Deliver from').selectOption({ label: PLACE });
+  const delivering = page.getByRole('group', { name: /^Line 1\b/ });
+  for (const chassis of CHASSIS.slice(0, 2)) await delivering.getByRole('checkbox', { name: new RegExp(chassis) }).check();
+  await expect(delivering.getByLabel('Quantity to deliver')).toHaveValue('2');
+  await btn(page, 'Save the delivery').click();
+  await expect(page).toHaveURL(/\/sales\/deliveries\/[0-9a-f-]{36}$/);
+  await btn(page, 'Validate').click();
+  await dialog(page).getByRole('button', { name: 'Validate' }).click();
+  await expect(heading(page)).toHaveText(/^Delivery \S+/);
+
+  await page.goto(orderPath);
+  // Item, Quantity, Delivered, Invoiced, To deliver, To invoice.
+  await expect(cells(page).nth(2)).toHaveText('2');
+  await expect(cells(page).nth(4)).toHaveText('1');
+  await expect(cells(page).nth(5)).toHaveText('2');
+  await expect(fact(page, 'Invoice status')).toHaveText('To invoice');
+  await expect(linked(page).getByRole('link', { name: 'Delivery', exact: true })).toBeVisible(); // the rest stays open
+  await expectAccessible(page);
+
+  await btn(page, 'Create invoice').click();
+  await expect(page).toHaveURL(/\/sales\/invoices\/[0-9a-f-]{36}$/);
+  await btn(page, 'Confirm').click();
+  await dialog(page).getByRole('button', { name: 'Confirm' }).click();
+  await expect(heading(page)).toHaveText(/^Invoice \S+/);
+  // Two of three: 2 × 45,678.95 = 91,357.90, plus 2.5% twice, rounded to the rupee.
+  await expect(fact(page, 'Taxable value')).toHaveText('₹91,357.90');
+  await expect(fact(page, 'CGST')).toHaveText('₹2,283.95');
+  await expect(fact(page, 'SGST')).toHaveText('₹2,283.95');
+  await expect(fact(page, 'Round-off')).toHaveText('₹0.20');
+  await expect(fact(page, 'Total').last()).toHaveText('₹95,926.00');
+  // AC-02: the dealer's outstanding shows it.
+  await expect(fact(page, 'Amount due')).toHaveText('₹95,926.00');
+
+  await btn(page, 'Register payment').click();
+  const pay = page.getByRole('dialog', { name: 'Register payment' });
+  await expect(pay.getByLabel('Amount')).toHaveValue('95926.00');
+  const account = pay.getByLabel('Money account');
+  const bank = (await account.locator('option').allTextContents()).find((o) => /bank/i.test(o))!;
+  await account.selectOption({ label: bank });
+  await expectAccessible(page);
+  await pay.getByRole('button', { name: 'Register payment' }).click();
+  await expect(pay).toHaveCount(0);
+  await expect(fact(page, 'Amount due')).toHaveText('₹0.00');
+  await expect(btn(page, 'Register payment')).toHaveCount(0);
+
+  await page.goto(orderPath);
+  await expect(cells(page).nth(3)).toHaveText('2');
+  await expect(cells(page).nth(5)).toHaveText('0');
+  await expect(fact(page, 'Invoice status')).toHaveText('Nothing to invoice');
+});

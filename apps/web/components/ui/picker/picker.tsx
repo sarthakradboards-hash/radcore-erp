@@ -73,7 +73,8 @@ export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, 
           if (e.key === 'Escape' && shown) { e.preventDefault(); setOpen(false); }
         }}>
         <Command.Input ref={input} aria-describedby={hint === undefined ? undefined : hintId}
-          value={shown ? query : value === null ? query : optionLabel(value)}
+          // While it is open the box holds what was typed, even nothing, so clearing it never puts the picked name back.
+          value={open || value === null ? query : optionLabel(value)}
           onFocus={(e) => e.currentTarget.select()} onBlur={() => setOpen(false)}
           onValueChange={(text) => { setOpen(true); onQueryChange(text); }} />
         {/* Pressing an option would blur the input and close the list before the click lands. */}

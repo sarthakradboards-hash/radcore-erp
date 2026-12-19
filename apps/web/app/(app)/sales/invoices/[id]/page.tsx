@@ -28,6 +28,7 @@ import { invoiceSteps } from '../../status.ts';
 import { INVOICE_CANCEL_MESSAGES, INVOICE_MESSAGES, type Invoice } from '../shared.ts';
 import { PrintButtons } from '../../print-buttons.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
+import { useInvoicePayment } from '../register-payment.tsx';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelInvoice.input.shape.reason });
 type Dialogs = 'post' | 'cancel' | 'delete' | null;
@@ -131,6 +132,7 @@ export default function InvoicePage() {
   const remove = useApiMutation(deleteInvoice, { invalidates: [listInvoices] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const invoice = q.data;
+  const payment = useInvoicePayment(invoice);
 
   if (q.error !== null) return <Missing back={<p><Link href="/sales/invoices">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
   if (invoice === undefined) return <p>{t('loading')}</p>;
@@ -144,6 +146,7 @@ export default function InvoicePage() {
       <FormView
         actions={(
           <>
+          {payment.button}
           {invoice.status !== 'draft' ? <PrintButtons contract={printInvoice} id={id} /> : null}
           {mayWrite && invoice.status === 'draft' ? (
             <>
@@ -162,6 +165,7 @@ export default function InvoicePage() {
           <CountCards label={t('sales.counts')} cards={[
             { label: t('sales.count.lines'), value: String(invoice.lines.length) },
             ...(worked ? [{ label: t('sales.invoice.total'), value: formatMoney(invoice.total) }] : []),
+            ...(payment.due === null ? [] : [{ label: t('sales.invoice.due'), value: formatMoney(payment.due) }]),
           ]} />
         )}
         title={invoice.number === null ? t('sales.invoice.title.draft') : t('sales.invoice.title', { number: invoice.number })}
@@ -170,6 +174,8 @@ export default function InvoicePage() {
           { key: 'lines', label: t('sales.lines'), content: <><Lines i={invoice} />{worked ? <Totals i={invoice} /> : <p>{t('sales.invoice.notPosted')}</p>}</> },
           { key: 'other', label: t('sales.invoice.otherInfo'), content: <Other i={invoice} /> },
         ]} />
+
+      {payment.dialog}
 
       <OverrideConfirm open={dialog === 'post'} onOpenChange={shut} title={t('sales.invoice.post.title')} body={t('sales.invoice.post.body')}
         action={t('sales.invoice.post')} messages={INVOICE_MESSAGES} overrideBody={t('sales.invoice.override.body')} overrideAction={t('sales.invoice.override')}
