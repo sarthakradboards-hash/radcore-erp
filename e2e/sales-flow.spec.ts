@@ -92,8 +92,8 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
   await expect(bar(page)).toHaveText(['Quotation (now)', 'Sent', 'Sales Order']);
 
-  await btn(page, 'Send').click();
-  await dialog(page).getByRole('button', { name: 'Send' }).click();
+  await btn(page, 'Mark as sent').click();
+  await dialog(page).getByRole('button', { name: 'Mark as sent' }).click();
   await expect(bar(page)).toHaveText(['Quotation (done)', 'Sent (now)', 'Sales Order']);
   await expect(fact(page, 'Total')).toHaveText('₹1,43,889.00');
   await expectAccessible(page);

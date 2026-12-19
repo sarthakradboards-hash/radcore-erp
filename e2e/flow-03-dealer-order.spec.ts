@@ -124,8 +124,8 @@ test.describe('sales', () => {
     await accessible(page);
     await btn(page, 'Save the quote').click();
     await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
-    await btn(page, 'Send').click();
-    await dialog(page).getByRole('button', { name: 'Send' }).click();
+    await btn(page, 'Mark as sent').click();
+    await dialog(page).getByRole('button', { name: 'Mark as sent' }).click();
     await expect(page.getByRole('heading', { level: 1, name: /^Quote \S+/ })).toBeVisible();
     run.quoteUrl = new URL(page.url()).pathname;
     run.quoteNumber = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Quote ', '').trim();
