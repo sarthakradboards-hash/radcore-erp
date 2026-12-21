@@ -135,7 +135,7 @@ export async function leadById(ctx: Ctx, { id }: In<typeof getLead>): Promise<Ou
   const tx = crmTx(ctx);
   const lead = await found(tx.select({ id: leads.id, name: leads.name, phone: leads.phone, email: leads.email, owner: leads.owner,
     followUpOn: leads.followUpOn, notes: leads.notes, stage: leads.stage, lostReasonId: leads.lostReasonId, value: leads.value,
-    score: leads.score, planId: leads.planId, planStep: leads.planStep }).from(leads).where(eq(leads.id, id)), 'There is no such lead');
+    score: leads.score, planId: leads.planId, planStep: leads.planStep, partyId: leads.partyId }).from(leads).where(eq(leads.id, id)), 'There is no such lead');
   if (!ctx.can('leads:read', { owner: lead.owner ?? '' }) && !(lead.owner === null && ctx.can('leads:unassigned'))) {
     throw new AppError('not_found', 'There is no such lead');
   }

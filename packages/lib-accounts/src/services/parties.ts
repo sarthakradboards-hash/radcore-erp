@@ -104,6 +104,12 @@ export async function partiesWithPhone(ctx: Ctx, phone: string): Promise<{ id: s
     .where(and(eq(parties.phone, p), isNull(parties.systemKey), eq(parties.active, true))).orderBy(asc(parties.name), asc(parties.id));
 }
 
+/** The party holding this GSTIN, switched off or not (a GSTIN names one party), or null (RAD-229). */
+export async function partyWithGstin(ctx: Ctx, gstin: string): Promise<string | null> {
+  const [row] = await accountsTx(ctx).select({ id: parties.id }).from(parties).where(eq(parties.gstin, gstin)).limit(1);
+  return row?.id ?? null;
+}
+
 /** The parties whose name holds this text, any case, other than a system party, at most 200: the workshop register's
  * customer search (RAD-189), and the document lists' search by party name (RAD-208). A job's or document's own party name is on
  * its row already, so this adds no one's name to a screen.
