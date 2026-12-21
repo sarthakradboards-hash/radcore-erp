@@ -232,6 +232,9 @@ describe.skipIf(!url || !superUrl)('leaving the company', () => {
       expect(made.body['advanceLeft']).toBe('4000.00');
       const s = (await slipsOf(call, made.body['id'] as string))[0];
       expect([s?.advanceRecovered, s?.net]).toEqual(['1000.00', '0.00']);
+      // What is still owed is kept with the settlement, for the approver and anyone reading it later.
+      const kept = await call('GET', `/payroll/months/${made.body['id'] as string}${q({ id: made.body['id'] as string })}`);
+      expect(kept.body['settlement']).toEqual({ advanceLeft: '4000.00', overpaidDays: '0' });
       const more = await call('POST', '/payroll/advances', { employeeId: short, amount: '10.00', perMonth: '10.00', accountId: await cash() });
       expect([more.status, more.body['code']]).toEqual([422, 'exit_recorded']);
     });
@@ -292,5 +295,16 @@ describe.skipIf(!url || !superUrl)('leaving the company', () => {
       const s = (await slipsOf(call, made.body['id'] as string)).find((x) => x.employeeId === after);
       expect(s?.paidDays).toBe('31');
     });
+    // A month only prepared when someone leaves: stale once, then prepared again and approved.
+    const gone = await employee('Gone G', [['2025-04-01', '3100.00', '0.00', '0.00']]);
+    await presentAll(gone, '2026-04-01', '2026-04-10');
+    const april = await serve(maker.principal, async (call) => (await call('POST', '/payroll/months', { month: '2026-04' })).body['id'] as string);
+    await serve(maker.principal, async (call) => {
+      expect((await call('POST', `/hr/employees/${gone}/exit`, { id: gone, kind: 'resignation', lastDay: '2026-04-10' })).body['applied']).toBe(true);
+      expect((await call('POST', '/payroll/finals', { employeeId: gone })).status).toBe(200);
+    });
+    await serve(owner.principal, async (call) => expect((await approve(call, april)).body['code']).toBe('prepare_stale'));
+    await serve(maker.principal, async (call) => expect((await call('POST', '/payroll/months', { month: '2026-04' })).status).toBe(200));
+    await serve(owner.principal, async (call) => expect((await approve(call, april)).status).toBe(200));
   });
 });

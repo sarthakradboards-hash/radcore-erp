@@ -67,7 +67,7 @@ export function Leaving({ e }: { e: Employee }) {
                 dec(r.overpaidDays).gt('0') ? t('hr.exit.overpaid', { days: r.overpaidDays }) : ''].filter(Boolean).join(' '));
             }, (x: unknown) => setProblem(failure(x)));
           }}>{t('hr.exit.final')}</button>{' '}
-          {made ? <Link href="/hr/payroll">{t('hr.exit.finalMade')}</Link> : null}
+          {made ? <Link className="kit-button" href="/hr/payroll">{t('hr.exit.finalMade')}</Link> : null}
         </p>
       ) : null}
       {may.includes('pay:write') && !e.active ? <p>{t('hr.exit.gratuity')}</p> : null}

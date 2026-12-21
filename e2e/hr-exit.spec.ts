@@ -90,7 +90,10 @@ test('the final settlement is prepared by one person and approved by another', a
   await page.goto(`/hr/employees/${leaverId}`);
   await expect(page.getByText('Gratuity and notice recovery aren’t worked out here.', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Prepare final settlement' }).click();
-  await page.getByRole('link', { name: 'Prepared: see Payroll' }).click();
+  const see = page.getByRole('link', { name: 'Prepared: see Payroll' });
+  await expect(see).toBeVisible();
+  expect((await see.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  await see.click();
   const mine = page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(`${MONTH}: Final settlement: E2E Exit Leaver ${R}.*Being prepared`) });
   await expect(mine).toBeVisible();
   await mine.getByRole('button', { name: new RegExp(`Open .*${MONTH}`) }).click();
