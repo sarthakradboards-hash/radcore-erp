@@ -3,6 +3,7 @@
 export const invoices = {
   'sales.nav.invoices': 'Invoices',
   'sales.invoices.title': 'Invoices',
+  'sales.invoices.intro.order': 'Invoices billing one order’s deliveries.',
   'sales.invoices.intro': 'What has been billed, newest first. An invoice bills the posted deliveries’ lines, all or part, and gets its number when it’s posted.',
   'sales.invoices.empty': 'No invoices here.',
   'sales.invoices.new': 'New invoice',

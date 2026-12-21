@@ -4,6 +4,7 @@
 import { formatDate, formatMoney } from '@radcore/lib-common';
 import { listInvoices } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
@@ -27,9 +28,11 @@ const columns: Column<InvoiceRow>[] = [
 export default function InvoicesPage() {
   const [show, setShow] = useState<Show>(useShowFromUrl(INVOICE_STATUSES));
   const [filter, setFilter] = useState<ListFilterValue>({});
-  const list = useApiList(listInvoices, { filter: { ...(show === 'all' ? {} : { status: show }), ...filter } });
+  // From an order's Invoices button.
+  const orderId = useSearchParams().get('orderId') ?? undefined;
+  const list = useApiList(listInvoices, { filter: { ...(orderId === undefined ? {} : { orderId }), ...(show === 'all' ? {} : { status: show }), ...filter } });
   return (
-    <DocList title={t('sales.invoices.title')} intro={t('sales.invoices.intro')} label={t('sales.status')}
+    <DocList title={t('sales.invoices.title')} intro={t(orderId === undefined ? 'sales.invoices.intro' : 'sales.invoices.intro.order')} label={t('sales.status')}
       show={show} onShow={setShow} all={t('sales.all')} statuses={INVOICE_STATUSES} name={(s) => t(`sales.invoice.status.${s}`)}
       add={{ may: 'invoices:write', href: '/sales/invoices/new', label: t('sales.invoices.new') }}
       onFilter={setFilter} list={list} columns={columns} empty={t('sales.invoices.empty')} />
