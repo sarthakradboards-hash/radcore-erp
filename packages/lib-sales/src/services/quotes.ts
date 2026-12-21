@@ -24,7 +24,7 @@ const header = { id: salesQuotes.id, number: salesQuotes.number, partyId: salesQ
 
 /** The quote, locked when it's to be written, within the principal's scope for `permission` (else not_found). */
 export async function quoteOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
-  const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesQuotes.createdBy, emailedAt: salesQuotes.emailedAt, emailedBy: salesQuotes.emailedBy, stored: { placeOfSupply: salesQuotes.placeOfSupply,
+  const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesQuotes.createdBy, leadId: salesQuotes.leadId, emailedAt: salesQuotes.emailedAt, emailedBy: salesQuotes.emailedBy, stored: { placeOfSupply: salesQuotes.placeOfSupply,
     taxable: salesQuotes.taxable, cgst: salesQuotes.cgst, sgst: salesQuotes.sgst, igst: salesQuotes.igst, roundOff: salesQuotes.roundOff,
     total: salesQuotes.total } }).from(salesQuotes).where(eq(salesQuotes.id, id)), forUpdate, 'There is no such quote');
   const { owner, ...quote } = row;

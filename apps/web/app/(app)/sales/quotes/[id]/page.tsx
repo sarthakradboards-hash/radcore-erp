@@ -31,7 +31,8 @@ type Dialogs = 'send' | 'email' | 'confirm' | 'close' | 'delete' | null;
 export default function QuotePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const mayWrite = useMe().permissions.includes('sales:write');
+  const permissions = useMe().permissions;
+  const mayWrite = permissions.includes('sales:write');
   const q = useApiQuery(getQuote, { id });
   useCrumb(q.data === undefined ? null : q.data.number ?? t('sales.draft'));
   const again = [getQuote, listQuotes];
@@ -51,6 +52,10 @@ export default function QuotePage() {
 
   if (q.error !== null) return <Missing back={<p><Link href="/sales/quotes">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
   if (quote === undefined) return <p>{t('loading')}</p>;
+  const links = [
+    ...(quote.leadId !== null && permissions.includes('leads:read') ? [{ label: t('sales.quote.lead'), href: `/crm/leads/${quote.leadId}` }] : []),
+    ...(quote.orderId === null ? [] : [{ label: t('sales.quote.order'), href: `/sales/orders/${quote.orderId}` }]),
+  ];
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => {
     if (isOpen) return;
@@ -87,9 +92,7 @@ export default function QuotePage() {
           </>
         )}
         status={<StatusBar label={t('sales.status.step')} steps={quoteSteps(quote.status)} current={at} />}
-        linked={quote.orderId === null ? undefined : (
-          <RelatedRecords label={t('sales.related')} links={[{ label: t('sales.quote.order'), href: `/sales/orders/${quote.orderId}` }]} />
-        )}
+        linked={links.length === 0 ? undefined : <RelatedRecords label={t('sales.related')} links={links} />}
         title={quote.number === null ? t('sales.quote.title.draft') : t('sales.quote.title', { number: quote.number })}
         fields={(
           <dl className="admin-facts" aria-label={t('sales.facts')}>
