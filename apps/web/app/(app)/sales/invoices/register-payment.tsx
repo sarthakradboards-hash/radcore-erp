@@ -34,6 +34,7 @@ function PaymentDialog({ due, onClose, onSubmit }: {
   return (
     <FormDialog open onOpenChange={(isOpen) => { if (!isOpen) onClose(); }} title={t('sales.invoice.pay')} schema={paySchema}
       messages={PAYMENT_MESSAGES} defaultValues={{ amount: due, accountId: '', businessDate: indiaDate(new Date()), reference: '' }}
+      description={t('sales.invoice.pay.over')}
       cancel={t('sales.cancel')} action={t('sales.invoice.pay')} onSubmit={onSubmit}>
       <TextField name="amount" label={t('sales.invoice.pay.amount')} inputMode="decimal" autoComplete="off" />
       <SelectField name="accountId" label={t('sales.invoice.pay.account')} placeholder={t('sales.invoice.pay.account.none')}
@@ -53,6 +54,9 @@ export function useInvoicePayment(invoice: Invoice | undefined) {
   const allocate = useApiMutation(allocatePaymentContract, { invalidates: [listPaymentsContract, getPartyStatement] });
   const [open, setOpen] = useState(false);
   const [unapplied, setUnapplied] = useState<{ id: string; text: string } | null>(null);
+  // The invoice a receipt was saved for but not (yet) applied to: its due is unchanged, so offering again would record the money twice.
+  // shortcut: forgotten on reload; reading the customer's unapplied receipts would hold it, if that proves needed.
+  const [held, setHeld] = useState('');
 
   // What is open on this invoice; a bill the statement no longer lists is paid.
   const due = !mayRead || statement.data === undefined ? null
@@ -61,7 +65,7 @@ export function useInvoicePayment(invoice: Invoice | undefined) {
 
   return {
     due,
-    button: may ? <button type="button" className="kit-button kit-button-primary" onClick={() => setOpen(true)}>{t('sales.invoice.pay')}</button> : null,
+    button: may && held !== invoice?.id ? <button type="button" className="kit-button kit-button-primary" onClick={() => setOpen(true)}>{t('sales.invoice.pay')}</button> : null,
     dialog: (
       <>
         {unapplied === null ? null : (
@@ -72,12 +76,14 @@ export function useInvoicePayment(invoice: Invoice | undefined) {
             const { reference, ...values } = v;
             const receipt = await record.submit({ kind: 'receipt', partyId: invoice.partyId, ...values, ...(reference === '' ? {} : { reference }) });
             setOpen(false);
+            setHeld(invoice.id);
             if (receipt.status !== 'posted') { later(t('sales.invoice.pay.waiting')); return; }
             const number = receipt.number ?? '';
             try {
               await allocate.submit({ id: receipt.id, businessDate: v.businessDate, lines: [
                 { documentTable: 'invoices', documentId: invoice.id, amount: dec(v.amount).gt(due) ? due : v.amount },
               ] });
+              setHeld('');
               later(t('sales.invoice.pay.done', { number }));
             } catch (e) {
               const why = e instanceof ApiError ? PAYMENT_MESSAGES[e.code] ?? e.message : t('error.title');

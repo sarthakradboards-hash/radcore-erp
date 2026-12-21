@@ -19,7 +19,7 @@ import { PAYMENT_KINDS, paymentSchema, sectionLabel, type PaymentInput, type Pay
 
 const OWN = ['invalid_tds', 'exceeds_receipt', 'refund_through_owner', 'not_money_account', 'account_inactive', 'series_full', 'looks_like_card_number',
   'exceeds_payment', 'exceeds_document', 'party_mismatch', 'side_mismatch', 'document_not_posted', 'document_missing', 'not_allocatable', 'not_posted',
-  'date_before_source', 'forbidden', 'has_refunds', 'has_allocations', 'refund_needs_receipt', 'receipt_not_posted', 'refund_other_party', 'not_draft',
+  'date_before_source', 'date_in_future', 'forbidden', 'has_refunds', 'has_allocations', 'refund_needs_receipt', 'receipt_not_posted', 'refund_other_party', 'not_draft',
   'already_reversed', 'amount_not_positive',
   // A payment's TDS (RAD-158). tds_mismatch is left to the server's words, which give the figure it works out.
   'tds_overseas', 'no_tds_rate', 'tds_payee_mismatch', 'unknown_section', 'tds_deposited'] as const;

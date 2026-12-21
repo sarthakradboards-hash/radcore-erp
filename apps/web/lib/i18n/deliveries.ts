@@ -108,6 +108,7 @@ export const deliveries = {
   'sales.delivery.edit': 'Edit',
   'sales.delivery.save': 'Save the delivery',
   'sales.delivery.saved': 'Delivery saved',
+  'sales.delivery.order.failed': 'The order didn’t load.',
   'sales.delivery.form.order': 'Order',
   'sales.delivery.form.order.hint': 'A confirmed order with goods still to deliver.',
   'sales.delivery.form.order.none': 'Choose an order',

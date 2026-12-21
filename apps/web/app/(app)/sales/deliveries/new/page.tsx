@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
+import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { DeliveryForm } from '../delivery-form.tsx';
@@ -19,11 +20,12 @@ export default function NewDeliveryPage() {
   const order = useApiQuery(getOrder, { id: orderId }, { enabled: orderId !== '' });
   const initial = order.data === undefined ? NEW_DELIVERY : { ...NEW_DELIVERY, orderId, lines: linesLeft(order.data.lines) };
   if (!mayWrite) return <><p><Link href="/sales/deliveries">{t('sales.back')}</Link></p><p role="alert" className="kit-form-alert">{t('sales.delivery.err.forbidden')}</p></>;
+  if (order.error !== null) return <Missing back={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} text={t('sales.delivery.order.failed')} retry={order.refetch} />;
   return (
     <>
       <p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>
       <h1 id="new-delivery">{t('sales.delivery.new.title')}</h1>
-      {orderId !== '' && order.error === null && !order.isFetchedAfterMount ? <p>{t('loading')}</p> : <DeliveryForm labelledBy="new-delivery" initial={initial} submit={t('sales.delivery.save')}
+      {orderId !== '' && !order.isFetchedAfterMount ? <p>{t('loading')}</p> : <DeliveryForm labelledBy="new-delivery" initial={initial} submit={t('sales.delivery.save')}
         onSubmit={async (v) => {
           const { id } = await create.submit(v);
           later(t('sales.delivery.saved'));

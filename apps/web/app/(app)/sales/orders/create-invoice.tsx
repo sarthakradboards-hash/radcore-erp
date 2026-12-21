@@ -14,6 +14,8 @@ export function CreateInvoice({ partyId, deliveryIds }: { partyId: string; deliv
   const router = useRouter();
   const create = useApiMutation(createInvoice, { invalidates: [listInvoices] });
   const [problem, setProblem] = useState('');
+  // Stays pressed after a save until the page changes, so a second click can't make a second draft.
+  const [busy, setBusy] = useState(false);
   const waiting = useApiList(listToInvoice, { filter: { partyId } }, { enabled: deliveryIds.length > 0 });
   // The list is the customer's, oldest first, so this order's deliveries can be on a later page.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = waiting;
@@ -21,18 +23,21 @@ export function CreateInvoice({ partyId, deliveryIds }: { partyId: string; deliv
   const due = waiting.items.filter((d) => deliveryIds.includes(d.id));
   if (due.length === 0 || hasNextPage) return null;
   const start = async () => {
+    if (busy) return;
+    setBusy(true);
     setProblem('');
     try {
       const { id } = await create.submit({ partyId, businessDate: indiaDate(new Date()), notes: null, shipTo: null,
         lines: due.flatMap((d) => d.lines.map((l) => ({ deliveryLineId: l.id, qty: l.qtyToInvoice }))) });
       router.push(`/sales/invoices/${id}`);
     } catch (e) {
+      setBusy(false);
       setProblem(e instanceof ApiError ? INVOICE_MESSAGES[e.code] ?? e.message : t('error.title'));
     }
   };
   return (
     <>
-      <button type="button" className="kit-button kit-button-primary" disabled={create.isPending} onClick={() => void start()}>{t('sales.order.createInvoice')}</button>
+      <button type="button" className="kit-button kit-button-primary" aria-disabled={busy} onClick={() => void start()}>{t('sales.order.createInvoice')}</button>
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
     </>
   );

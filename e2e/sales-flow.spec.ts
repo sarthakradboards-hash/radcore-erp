@@ -66,8 +66,16 @@ const linked = (page: Page) => page.getByRole('navigation', { name: 'Related rec
 const fact = (page: Page, term: string) => page.locator('dt', { hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
 const cells = (page: Page) => page.getByRole('table', { name: /^Lines/ }).getByRole('row').nth(1).getByRole('cell');
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+/** The page at 320 px: nothing sideways, and axe clean. */
+async function narrow(page: Page) {
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expectAccessible(page);
+  await page.setViewportSize(wide);
+}
 
-test('quote, send, confirm, deliver part by chassis, invoice what was delivered, confirm, register the payment', async ({ page }) => {
+test('quote, send, confirm, deliver part by chassis, invoice what was delivered, confirm, register the payment', async ({ page, pageProblems }) => {
   test.setTimeout(180_000);
   await page.goto('/sales/quotes/new');
   const customer = page.getByRole('combobox', { name: 'Customer' });
@@ -97,6 +105,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(bar(page)).toHaveText(['Quotation (done)', 'Sent (now)', 'Sales Order']);
   await expect(fact(page, 'Total')).toHaveText('₹1,43,889.00');
   await expectAccessible(page);
+  await narrow(page);
 
   await btn(page, 'Confirm').click();
   await dialog(page).getByRole('button', { name: 'Confirm' }).click();
@@ -124,12 +133,17 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(fact(page, 'Invoice status')).toHaveText('To invoice');
   await expect(linked(page).getByRole('link', { name: 'Delivery', exact: true })).toBeVisible(); // the rest stays open
   await expectAccessible(page);
+  await narrow(page);
 
-  await btn(page, 'Create invoice').click();
+  // A double click makes one draft, not two.
+  let drafts = 0;
+  page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/sales/invoices') drafts += 1; });
+  await btn(page, 'Create invoice').dblclick();
   await expect(page).toHaveURL(/\/sales\/invoices\/[0-9a-f-]{36}$/);
   await btn(page, 'Confirm').click();
   await dialog(page).getByRole('button', { name: 'Confirm' }).click();
   await expect(heading(page)).toHaveText(/^Invoice \S+/);
+  expect(drafts).toBe(1);
   // Two of three: 2 × 45,678.95 = 91,357.90, plus 2.5% twice, rounded to the rupee.
   await expect(fact(page, 'Taxable value')).toHaveText('₹91,357.90');
   await expect(fact(page, 'CGST')).toHaveText('₹2,283.95');
@@ -139,12 +153,31 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   // AC-02: the dealer's outstanding shows it.
   await expect(fact(page, 'Amount due')).toHaveText('₹95,926.00');
 
-  await btn(page, 'Register payment').click();
   const pay = page.getByRole('dialog', { name: 'Register payment' });
-  await expect(pay.getByLabel('Amount')).toHaveValue('95926.00');
   const account = pay.getByLabel('Money account');
-  const bank = (await account.locator('option').allTextContents()).find((o) => /bank/i.test(o))!;
-  await account.selectOption({ label: bank });
+  const fill = async () => {
+    await btn(page, 'Register payment').click();
+    await expect(pay).toContainText('stays on the customer’s account');
+    await expect(pay.getByLabel('Amount')).toHaveValue('95926.00');
+    const bank = (await account.locator('option').allTextContents()).find((o) => /bank/i.test(o))!;
+    await account.selectOption({ label: bank });
+  };
+  // A receipt that saves but isn't applied is not offered again: a second press would record the money twice.
+  await fill();
+  await pay.getByLabel('Amount').fill('1.00');
+  await pay.getByLabel('Payment date').fill('2099-01-01');
+  await pay.getByRole('button', { name: 'Register payment' }).click();
+  await expect(pay).toContainText('The date can’t be after today.');
+  await pay.getByLabel('Payment date').fill(indiaDate(new Date()));
+  await page.route('**/api/payments/*/allocations', (route) => route.abort());
+  await pay.getByRole('button', { name: 'Register payment' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'recorded but not applied' })).toBeVisible();
+  await expect(btn(page, 'Register payment')).toHaveCount(0);
+  await page.unroute('**/api/payments/*/allocations');
+  // The two refusals made on purpose above, and nothing else.
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/payments$/), expect.stringContaining('/allocations (net::ERR_FAILED)')]);
+  await page.reload();
+  await fill();
   await expectAccessible(page);
   await pay.getByRole('button', { name: 'Register payment' }).click();
   await expect(pay).toHaveCount(0);

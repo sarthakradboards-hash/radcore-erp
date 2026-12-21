@@ -121,6 +121,7 @@ export const sales = {
   'sales.order.invoiceStatus.to_invoice': 'To invoice',
   'sales.order.invoiceStatus.invoiced': 'Fully invoiced',
   'sales.order.delivery': 'Delivery',
+  'sales.order.deliveries.failed': 'The order’s deliveries didn’t load.',
   'sales.order.delivery.of': 'Delivery {number}',
   'sales.order.delivery.draft': 'Delivery to validate',
   'sales.order.createInvoice': 'Create invoice',

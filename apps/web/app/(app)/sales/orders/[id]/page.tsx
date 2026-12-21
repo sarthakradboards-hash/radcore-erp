@@ -71,6 +71,11 @@ export default function OrderPage() {
   return (
     <>
       <p><Link href="/sales/orders">{t('sales.back')}</Link></p>
+      {deliveries.error === null ? null : (
+        <div role="alert" className="kit-form-alert">
+          {t('sales.order.deliveries.failed')} <button type="button" className="kit-button" onClick={() => void deliveries.refetch()}>{t('error.retry')}</button>
+        </div>
+      )}
       <FormView
         actions={(
           <>
