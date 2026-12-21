@@ -85,8 +85,16 @@ function useLoose(target: Target | null) {
   const waiting = useApiList(listPaymentsContract, { filter: { ...filter, status: 'draft' } }, { enabled: may });
   const posted = useApiList(listPaymentsContract, { filter: { ...filter, status: 'posted' } }, { enabled: may });
   // shortcut: the newest page of each only; an older unapplied one is missed, and a server filter would be the fix.
-  return { failed: waiting.error !== null || posted.error !== null, waiting: waiting.items, unapplied: posted.items.filter((p) => p.left !== null && dec(p.left).gt(0)) };
+  return { failed: waiting.error !== null || posted.error !== null, waiting: waiting.items.filter((p) => p.awaitingApproval), unapplied: posted.items.filter((p) => p.left !== null && dec(p.left).gt(0)) };
 }
+
+/** The button that opened the dialog goes once money is saved, taking the keyboard with it: the page's heading takes it. */
+const toHeading = () => setTimeout(() => {
+  const heading = document.querySelector<HTMLElement>('#main h1');
+  if (heading === null || document.activeElement !== document.body) return;
+  heading.tabIndex = -1;
+  heading.focus();
+}, 0);
 
 function usePayment(target: Target | null, mayPay: boolean) {
   const { permissions } = useMe();
@@ -136,6 +144,7 @@ function usePayment(target: Target | null, mayPay: boolean) {
             const saved = await record.submit({ kind: target.side, partyId: target.partyId, ...values, ...(reference === '' ? {} : { reference }) });
             setOpen(null);
             setHeld(target.id);
+            toHeading();
             if (saved.status !== 'posted') { later(t(receipt ? 'sales.invoice.pay.waiting' : 'books.pay.waiting.payment')); return; }
             const number = saved.number ?? '';
             const gets = paymentSplit(v.amount, split, target.due);

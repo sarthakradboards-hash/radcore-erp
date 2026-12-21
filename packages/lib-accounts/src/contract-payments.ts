@@ -22,7 +22,8 @@ const payment = z.object({
 /** GET /payments (payments:read): newest first, a page at a time. */
 export const listPaymentsContract = sessionContract('GET', '/payments', 'payments:read', {
   input: listInput(z.object({ kind: kind.optional(), status: status.optional(), partyId: idString().optional() })),
-  output: listOf(payment),
+  /** `awaitingApproval`: a draft whose cash-limit request is still undecided, false for a refused one (RAD-223). */
+  output: listOf(payment.extend({ awaitingApproval: z.boolean() })),
 });
 
 /** GET /payments/:id (payments:read): with its narration, why it was cancelled, what it's applied to (each live

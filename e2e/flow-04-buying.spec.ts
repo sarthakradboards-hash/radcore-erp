@@ -536,6 +536,7 @@ test.describe('accounts, paying a bill from its page', () => {
     await accessible(page);
     await dialog(page).getByRole('button', { name: 'Register payment' }).click();
     await expect(dialog(page)).toHaveCount(0);
+    await expect(page.locator('#main h1')).toBeFocused();
     await expect(page.getByText('Paid', { exact: true })).toBeVisible();
     await expect(btn(page, 'Register payment')).toHaveCount(0);
   });

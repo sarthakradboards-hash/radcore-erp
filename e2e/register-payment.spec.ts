@@ -101,6 +101,7 @@ test('one receipt against two invoices, with warnings for money that has not rea
   await page.setViewportSize(wide);
   await pay(page).getByRole('button', { name: 'Register payment' }).click();
   await expect(pay(page)).toHaveCount(0);
+  await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused();
   await expect(fact(page, 'Amount due')).toHaveText('₹49.50');
   await expect(main(page).getByText('Partially paid', { exact: true })).toBeVisible();
   await page.goto(`/sales/invoices/${second.id}`);

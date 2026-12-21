@@ -2,11 +2,11 @@
 // one by one, under payments:read. The list is newest first, a page at a time, filtered by party, kind and status; one
 // payment answers what it's applied to (its live allocations) and what's left of it. Each test uses a party of its own.
 import { randomUUID } from 'node:crypto';
-import { getPaymentById, listPaymentsPage, openFinancialYear, recordPayment } from '@radcore/lib-accounts';
+import { cashLimitSpec, getPaymentById, listPaymentsPage, openFinancialYear, recordPayment } from '@radcore/lib-accounts';
 import { getPaymentContract, listPaymentsContract } from '@radcore/lib-accounts/contract';
 import { testSettings } from '@radcore/test-helpers';
 import { moneyString, requestFor } from '@radcore/lib-common';
-import { AppError, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -105,6 +105,36 @@ describe.skipIf(!url || !superUrl)('reading receipts, payments and refunds', { t
     const listed = await read((ctx) => listPaymentsPage(ctx, { filter: { partyId: p, kind: 'receipt' }, limit: 10 }));
     expect(listed.items.map((i) => i.left)).toEqual(['3300.00']);
     expect(await code(read((ctx) => getPaymentById(ctx, { id: randomUUID() })))).toBe('not_found');
+  });
+
+  // e2e-3 on #719: a refused cash receipt stays a draft, so only the request tells it from one still waiting.
+  it('says over the real handler, to a cashier without payments:approve, which drafts still wait for an owner', async () => {
+    const [p, cash] = [await party(), (await su.query<{ id: string }>("select id from radcore.accounts where system_key = 'cash'")).rows[0]?.id ?? ''];
+    const ownerId = (await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.users (email, display_name, role) select $1, 'Owner', 'owner' from p returning id`, [`${randomUUID()}@example.test`])).rows[0]?.id ?? '';
+    const owner: Principal = { kind: 'user', userId: ownerId, permissions: ['payments:approve'] };
+    const held = () => write((ctx) => recordPayment(ctx, { kind: 'receipt', partyId: p, businessDate: DAY, amount: m('200000.00'), accountId: cash }));
+    const [pending, refused, approved] = [await held(), await held(), await held()];
+    const decide = async (id: string, decision: 'approve' | 'reject') => {
+      const [request] = (await su.query<{ id: string; version_digest: string }>(
+        "select id, version_digest from radcore.approvals where kind = 'cash-limit' and record_id = $1", [id])).rows;
+      await runInTransaction(db, WRITE, owner, randomUUID(), (ctx) => decideApproval(ctx, cashLimitSpec, request?.id ?? '',
+        decision === 'approve' ? { decision, versionHash: request?.version_digest ?? '' } : { decision, reason: 'Take it by bank' }));
+    };
+    await decide(refused.id, 'reject');
+    await decide(approved.id, 'approve');
+    const cfg = loadConfig(testSettings(), 'api');
+    const server = await listen(createApp(cfg, { info: vi.fn(), error: vi.fn() }, { db, authenticate: async () => READER, routes: accountRoutes }),
+      0, '127.0.0.1');
+    try {
+      const sent = requestFor(listPaymentsContract, { filter: { partyId: p }, limit: 10 });
+      const res = await fetch(`http://127.0.0.1:${String(server.port)}${sent.path}`, { headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin' } });
+      const { items } = (await res.json()) as { items: { id: string; status: string; awaitingApproval: boolean }[] };
+      expect(Object.fromEntries(items.map((i) => [i.id, [i.status, i.awaitingApproval]])))
+        .toEqual({ [pending.id]: ['draft', true], [refused.id]: ['draft', false], [approved.id]: ['posted', false] });
+    } finally {
+      await server.stop();
+    }
   });
 
   // e2e-playwright on #369: over the real handler, a list and a get answer 200 with recordedAt as an ISO moment, so the

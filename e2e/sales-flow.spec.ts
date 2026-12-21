@@ -216,6 +216,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expectAccessible(page);
   await pay.getByRole('button', { name: 'Register payment' }).click();
   await expect(pay).toHaveCount(0);
+  await expect(page.locator('#main h1')).toBeFocused();
   await expect(fact(page, 'Amount due')).toHaveText('₹0.00');
   await expect(btn(page, 'Register payment')).toHaveCount(0);
 
