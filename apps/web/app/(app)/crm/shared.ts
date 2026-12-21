@@ -1,7 +1,12 @@
 // What the CRM screens share (RAD-122): the refusals in the screen's words, and how a lead's owner and name read.
 // The server holds every rule (scope, claiming, stages, plans); the screens draw what it sends and word what it refuses.
 import { LEAD_STAGES } from '@radcore/lib-crm/contract';
+import { z } from 'zod';
 import { t } from '../../../lib/i18n/index.ts';
+
+/** An empty box means none given: the contract takes the field left out, not an empty string. */
+export const emptyIsLeftOut = <T extends z.ZodType<unknown, string | undefined>>(inner: T) =>
+  z.string().trim().transform((s) => (s === '' ? undefined : s)).pipe(inner);
 
 export type Stage = (typeof LEAD_STAGES)[number];
 

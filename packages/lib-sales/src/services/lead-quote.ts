@@ -30,7 +30,7 @@ export async function quoteFromLead(ctx: Ctx, { id, partyId, gstin, stateCode, n
     .where(and(eq(salesQuotes.leadId, id), inArray(salesQuotes.status, ['draft', 'sent', 'accepted'])));
   if (made !== undefined) {
     ctx.see('sales:write', { owner: made.owner });
-    return { quoteId: made.id, partyId: made.partyId, partyCreated: false };
+    return { quoteId: made.id, partyId: made.partyId, partyCreated: false, existing: true };
   }
   const holder = gstin === undefined ? null : await partyWithGstin(ctx, gstin);
   let party = partyId ?? lead.partyId ?? holder ?? await phoneParty(ctx, lead.phone);
@@ -54,5 +54,5 @@ export async function quoteFromLead(ctx: Ctx, { id, partyId, gstin, stateCode, n
   await tx.update(salesQuotes).set({ leadId: id }).where(eq(salesQuotes.id, quoteId));
   await linkLeadParty(ctx, id, party);
   await leadConverted(ctx, id, 'Quotation made');
-  return { quoteId, partyId: party, partyCreated };
+  return { quoteId, partyId: party, partyCreated, existing: false };
 }

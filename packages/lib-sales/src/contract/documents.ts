@@ -60,9 +60,9 @@ export const countQuotes = sessionContract('GET', '/sales/quote-counts', 'sales:
   output: z.object({ byStatus: z.record(z.enum(SALES_QUOTE_STATUSES), z.number().int().nonnegative()) }),
 });
 /** One quote with its lines, and the order it became (`orderId`, read through the order's quote_id; null when there's
- * none, or it's an order the principal may not open). */
+ * none, or it's an order the principal may not open). `leadId` is the lead it was made from, if any. */
 export const getQuote = sessionContract('GET', '/sales/quotes/:id', 'sales:read', {
-  input: z.object({ id: idString() }), output: quote.extend({ orderId: idString().nullable() }),
+  input: z.object({ id: idString() }), output: quote.extend({ orderId: idString().nullable(), leadId: idString().nullable() }),
 });
 /** A new draft quote. */
 export const createQuote = sessionContract('POST', '/sales/quotes', 'sales:write', {
@@ -73,12 +73,12 @@ export const createQuote = sessionContract('POST', '/sales/quotes', 'sales:write
  * `partyId`, else the one the lead already has, else the holder of `gstin`, else the one with the lead's phone, else a
  * new customer in Masters (`stateCode`, or the GSTIN's, or the company's; `name`, or the lead's). Several parties on
  * the phone are `choose_party`, and so is a typed GSTIN the party found doesn't hold. The lead becomes converted. A lead has one live quote: asked again, it answers that one
- * and changes nothing, until that one is declined or expired.
+ * with `existing` true and changes nothing, until that one is declined or expired.
  */
 export const quoteLead = sessionContract('POST', '/sales/leads/:id/quote', 'sales:write', {
   input: quoteIn.omit({ partyId: true }).extend({ id: idString(), partyId: idString().optional(), gstin: gstinString().optional(),
     stateCode: stateCodeString().optional(), name: z.string().trim().min(1).max(200).optional() }),
-  output: z.object({ quoteId: idString(), partyId: idString(), partyCreated: z.boolean() }),
+  output: z.object({ quoteId: idString(), partyId: idString(), partyCreated: z.boolean(), existing: z.boolean() }),
   errors: [...DOCUMENT_ERRORS, 'counter_customer_only', 'choose_party', 'gstin_taken', 'lead_taken', 'company_profile_incomplete'],
 });
 /** A draft quote, rewritten whole. */
