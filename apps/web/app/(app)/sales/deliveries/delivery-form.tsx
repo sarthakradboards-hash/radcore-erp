@@ -4,7 +4,6 @@
 // the units) it takes. Choosing an order offers its confirmed lines; the quantity starts as what's left. What may be
 // delivered (the quantity left, the place's kind, stock on hand, the credit) is the server's to say; the form is checked
 // with the contract's own schema, and what the picker shows is a convenience posting checks again.
-import { dec } from '@radcore/lib-common';
 import { getOrder, listOrders } from '@radcore/lib-sales/contract';
 import { useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
@@ -12,9 +11,8 @@ import { SelectField, TextAreaField, TextField } from '../../../../components/ui
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asWritten } from '../../admin/decimal.ts';
 import { DELIVERY_MESSAGES, usePlaces } from './shared.tsx';
-import { deliverySchema, type DeliveryInput, type DeliveryValues, type LineInput } from './delivery-values.ts';
+import { deliverySchema, linesLeft, type DeliveryInput, type DeliveryValues, type LineInput } from './delivery-values.ts';
 import { StockPick } from './stock-pick.tsx';
 
 /** Brings an order's lines in: a choice among the confirmed orders, and the button that adds its lines still to deliver. */
@@ -41,10 +39,7 @@ function AddOrder({ append, hasLines }: { append: (lines: LineInput[]) => void; 
         onClick={() => {
           if (order === undefined) return;
           setValue('orderId', order.id);
-          // What is left to deliver starts the quantity; it is only a suggestion, and the server holds the limit.
-          append(order.lines.filter((l) => dec(l.qty).gt(l.delivered)).map((l) => ({
-            orderLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: asWritten(dec(l.qty).minus(l.delivered).toString()), pick: {}, serials: [],
-          })));
+          append(linesLeft(order.lines));
           setOrderId('');
         }}>{t('sales.delivery.form.order.add')}</button>
     </div>

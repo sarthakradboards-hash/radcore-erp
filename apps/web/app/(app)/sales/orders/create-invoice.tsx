@@ -1,0 +1,44 @@
+'use client';
+// "Create invoice" on an order (RAD-222): a draft invoice of what is delivered on this order and not yet billed, at the
+// order's rates. The person checks it and confirms it on the invoice's own page; the server holds every limit.
+import { indiaDate } from '@radcore/lib-common';
+import { createInvoice, listInvoices, listToInvoice } from '@radcore/lib-sales/contract';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { ApiError } from '../../../../lib/api-client.ts';
+import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';
+import { t } from '../../../../lib/i18n/index.ts';
+import { INVOICE_MESSAGES } from '../invoices/shared.ts';
+
+export function CreateInvoice({ partyId, deliveryIds }: { partyId: string; deliveryIds: readonly string[] }) {
+  const router = useRouter();
+  const create = useApiMutation(createInvoice, { invalidates: [listInvoices] });
+  const [problem, setProblem] = useState('');
+  // Stays pressed after a save until the page changes, so a second click can't make a second draft.
+  const [busy, setBusy] = useState(false);
+  const waiting = useApiList(listToInvoice, { filter: { partyId } }, { enabled: deliveryIds.length > 0 });
+  // The list is the customer's, oldest first, so this order's deliveries can be on a later page.
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = waiting;
+  useEffect(() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage(); });
+  const due = waiting.items.filter((d) => deliveryIds.includes(d.id));
+  if (due.length === 0 || hasNextPage) return null;
+  const start = async () => {
+    if (busy) return;
+    setBusy(true);
+    setProblem('');
+    try {
+      const { id } = await create.submit({ partyId, businessDate: indiaDate(new Date()), notes: null, shipTo: null,
+        lines: due.flatMap((d) => d.lines.map((l) => ({ deliveryLineId: l.id, qty: l.qtyToInvoice }))) });
+      router.push(`/sales/invoices/${id}`);
+    } catch (e) {
+      setBusy(false);
+      setProblem(e instanceof ApiError ? INVOICE_MESSAGES[e.code] ?? e.message : t('error.title'));
+    }
+  };
+  return (
+    <>
+      <button type="button" className="kit-button kit-button-primary" aria-disabled={busy} onClick={() => void start()}>{t('sales.order.createInvoice')}</button>
+      {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
+    </>
+  );
+}

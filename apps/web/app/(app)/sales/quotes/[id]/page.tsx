@@ -1,30 +1,31 @@
 'use client';
-// One quote (RAD-125 on RAD-112's contracts), in the record layout: where it is (the status bar), its facts, its lines, and
-// what can be done next. A draft is edited, sent (it draws its number then) or deleted; a sent quote is accepted, which
-// makes a draft order, or closed as declined or expired. sales:write does all of it; the server says whether the status
-// still allows it.
-import { dateString, formatDate, formatMoney, indiaDate, stateName } from '@radcore/lib-common';
-import { acceptQuote, closeQuote, deleteQuote, getQuote, listQuotes, printQuote, sendQuote } from '@radcore/lib-sales/contract';
+// One quote, on the sales form (RAD-221, RAD-222): a draft is edited, sent (it draws its number then) or deleted; a sent
+// quote is confirmed, which makes its order and confirms it, or closed as declined or expired. The quote and the order stay
+// two records; sales:write does all of it and the server says whether it still may.
+import { formatDate, indiaDate, stateName } from '@radcore/lib-common';
+import {
+  acceptQuote, closeQuote, confirmOrder, deleteQuote, getOrder, getQuote, listOrders, listQuotes, printQuote, requestOrderOverride, sendQuote,
+} from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useState } from 'react';
-import { z } from 'zod';
+import { useRef, useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
-import { RadioField, TextField } from '../../../../../components/ui/form/fields.tsx';
+import { RadioField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
-import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { FormView } from '../../../../../components/ui/record/form-view.tsx';
+import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
+import { OverrideConfirm } from '../../override-confirm.tsx';
 import { AmountsSummary, LinesTable, SALES_MESSAGES } from '../../shared.tsx';
 import { quoteSteps } from '../../status.ts';
 import { PrintButtons } from '../../print-buttons.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
-const acceptSchema = z.object({ businessDate: dateString() });
 const closeSchema = closeQuote.input.pick({ outcome: true });
-type Dialogs = 'send' | 'accept' | 'close' | 'delete' | null;
+type Dialogs = 'send' | 'confirm' | 'close' | 'delete' | null;
 
 export default function QuotePage() {
   const { id } = useParams<{ id: string }>();
@@ -34,56 +35,68 @@ export default function QuotePage() {
   useCrumb(q.data === undefined ? null : q.data.number ?? t('sales.draft'));
   const again = [getQuote, listQuotes];
   const send = useApiMutation(sendQuote, { invalidates: again });
-  const accept = useApiMutation(acceptQuote, { invalidates: again });
+  const accept = useApiMutation(acceptQuote, { invalidates: [...again, listOrders] });
+  const confirm = useApiMutation(confirmOrder, { invalidates: [getOrder, listOrders] });
+  const override = useApiMutation(requestOrderOverride, { invalidates: [getOrder] });
+  // The order this dialog made, kept so a retry confirms it rather than accepting twice, and closing the dialog goes to it.
+  const made = useRef('');
   const close = useApiMutation(closeQuote, { invalidates: again });
   // A deleted record is gone: refetching it would be a 404, so only the list is refreshed (e2e-2 on #278).
   const remove = useApiMutation(deleteQuote, { invalidates: [listQuotes] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const quote = q.data;
+  const order = useApiQuery(getOrder, { id: quote?.orderId ?? '' }, { enabled: typeof quote?.orderId === 'string' }).data;
 
   if (q.error !== null) return <Missing back={<p><Link href="/sales/quotes">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
   if (quote === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
-  const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
+  const shut = (isOpen: boolean) => {
+    if (isOpen) return;
+    setDialog(null);
+    if (made.current !== '') router.push(`/sales/orders/${made.current}`);
+  };
+  const orderId = async () => (made.current ||= (await accept.submit({ id, businessDate: indiaDate(new Date()) })).orderId);
+  // An accepted quote shows Sales Order only once its order is confirmed.
+  const at = quote.status !== 'accepted' ? quote.status : order === undefined || order.status === 'draft' ? 'sent' : 'confirmed';
 
   return (
     <>
       <p><Link href="/sales/quotes">{t('sales.back')}</Link></p>
-      <h1>{quote.number === null ? t('sales.quote.title.draft') : t('sales.quote.title', { number: quote.number })}</h1>
-      <StatusBar label={t('sales.status.step')} steps={quoteSteps(quote.status)} current={quote.status} />
-      <RelatedRecords label={t('sales.related')}
-        links={quote.orderId === null ? [] : [{ label: t('sales.quote.order'), href: `/sales/orders/${quote.orderId}` }]} />
-      <CountCards label={t('sales.counts')} cards={[
-        { label: t('sales.count.lines'), value: String(quote.lines.length) },
-        ...(quote.amounts.total === null ? [] : [{ label: t('sales.amounts.total'), value: formatMoney(quote.amounts.total) }]),
-      ]} />
-      <dl className="admin-facts" aria-label={t('sales.facts')}>
-        <dt>{t('sales.party')}</dt><dd>{quote.partyName}</dd>
-        <dt>{t('sales.date')}</dt><dd>{formatDate(quote.businessDate)}</dd>
-        {quote.amounts.placeOfSupply === null ? null : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(quote.amounts.placeOfSupply) ?? quote.amounts.placeOfSupply}</dd></>}
-        <dt>{t('sales.quote.validUntil')}</dt><dd>{quote.validUntil === null ? t('sales.quote.noValidUntil') : formatDate(quote.validUntil)}</dd>
-        <dt>{t('sales.notes')}</dt><dd>{quote.notes ?? t('sales.noNotes')}</dd>
-      </dl>
-      <LinesTable number={quote.number} lines={quote.lines} />
-      <AmountsSummary number={quote.number} amounts={quote.amounts} />
-      <div className="kit-actions"><PrintButtons contract={printQuote} id={id} /></div>
-      {mayWrite ? (
-        <div className="kit-actions">
-          {quote.status === 'draft' ? (
-            <>
-              <Link className="kit-button" href={`/sales/quotes/${id}/edit`}>{t('sales.edit')}</Link>
-              <button type="button" className="kit-button kit-button-primary" onClick={open('send')}>{t('sales.quote.send')}</button>
-              <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
-            </>
-          ) : null}
-          {quote.status === 'sent' ? (
-            <>
-              <button type="button" className="kit-button kit-button-primary" onClick={open('accept')}>{t('sales.quote.accept')}</button>
-              <button type="button" className="kit-button" onClick={open('close')}>{t('sales.quote.close')}</button>
-            </>
-          ) : null}
-        </div>
-      ) : null}
+      <FormView
+        actions={(
+          <>
+            <PrintButtons contract={printQuote} id={id} />
+            {mayWrite && quote.status === 'draft' ? (
+              <>
+                <Link className="kit-button" href={`/sales/quotes/${id}/edit`}>{t('sales.edit')}</Link>
+                <button type="button" className="kit-button kit-button-primary" onClick={open('send')}>{t('sales.quote.send')}</button>
+                <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
+              </>
+            ) : null}
+            {mayWrite && quote.status === 'sent' ? (
+              <>
+                <button type="button" className="kit-button kit-button-primary" onClick={open('confirm')}>{t('sales.order.confirm')}</button>
+                <button type="button" className="kit-button" onClick={open('close')}>{t('sales.quote.close')}</button>
+              </>
+            ) : null}
+          </>
+        )}
+        status={<StatusBar label={t('sales.status.step')} steps={quoteSteps(quote.status)} current={at} />}
+        linked={quote.orderId === null ? undefined : (
+          <RelatedRecords label={t('sales.related')} links={[{ label: t('sales.quote.order'), href: `/sales/orders/${quote.orderId}` }]} />
+        )}
+        title={quote.number === null ? t('sales.quote.title.draft') : t('sales.quote.title', { number: quote.number })}
+        fields={(
+          <dl className="admin-facts" aria-label={t('sales.facts')}>
+            <dt>{t('sales.party')}</dt><dd>{quote.partyName}</dd>
+            <dt>{t('sales.date')}</dt><dd>{formatDate(quote.businessDate)}</dd>
+            {quote.amounts.placeOfSupply === null ? null : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(quote.amounts.placeOfSupply) ?? quote.amounts.placeOfSupply}</dd></>}
+            <dt>{t('sales.quote.validUntil')}</dt><dd>{quote.validUntil === null ? t('sales.quote.noValidUntil') : formatDate(quote.validUntil)}</dd>
+            <dt>{t('sales.notes')}</dt><dd>{quote.notes ?? t('sales.noNotes')}</dd>
+          </dl>
+        )}
+        tabsLabel={t('sales.lines')}
+        tabs={[{ key: 'lines', label: t('sales.lines'), content: <><LinesTable number={quote.number} lines={quote.lines} /><AmountsSummary number={quote.number} amounts={quote.amounts} /></> }]} />
 
       <ConfirmDialog open={dialog === 'send'} onOpenChange={shut} messages={SALES_MESSAGES} title={t('sales.quote.send.title')}
         body={t('sales.quote.send.body')} action={t('sales.quote.send')} done=""
@@ -92,16 +105,10 @@ export default function QuotePage() {
         body={t('sales.quote.delete.body')} action={t('sales.delete')} done={t('sales.quote.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/quotes'); }} />
 
-      <FormDialog open={dialog === 'accept'} onOpenChange={shut} title={t('sales.quote.accept.title')} description={t('sales.quote.accept.body')}
-        schema={acceptSchema} defaultValues={{ businessDate: indiaDate(new Date()) }} messages={SALES_MESSAGES} cancel={t('sales.cancel')}
-        action={t('sales.quote.accept')} onSubmit={async (v) => {
-          const { orderId } = await accept.submit({ id, ...v });
-          setDialog(null);
-          later(t('sales.quote.accepted'));
-          router.push(`/sales/orders/${orderId}`);
-        }}>
-        <TextField name="businessDate" label={t('sales.quote.accept.date')} type="date" />
-      </FormDialog>
+      <OverrideConfirm open={dialog === 'confirm'} onOpenChange={shut} title={t('sales.order.confirm.title')} body={t('sales.order.confirm.body')}
+        action={t('sales.order.confirm')} overrideBody={t('sales.order.override.body')} overrideAction={t('sales.order.override')}
+        onConfirm={async () => t('sales.order.confirmed', { number: (await confirm.submit({ id: await orderId() })).number })}
+        onAskOverride={async () => { await override.submit({ id: await orderId() }); return t('sales.order.overridden'); }} />
 
       <FormDialog open={dialog === 'close'} onOpenChange={shut} title={t('sales.quote.close.title')} schema={closeSchema}
         defaultValues={{ outcome: 'declined' }} messages={SALES_MESSAGES} cancel={t('sales.cancel')} action={t('sales.quote.close')}

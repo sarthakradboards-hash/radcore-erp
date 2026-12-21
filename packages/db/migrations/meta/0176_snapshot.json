@@ -1,6 +1,6 @@
 {
-  "id": "d5519558-c58f-4335-bf71-272761a4676d",
-  "prevId": "c7e3c60a-d403-49f4-92c1-6e2958eeca5d",
+  "id": "7d3a3c93-e1ce-41cb-9f8e-32637ef1d151",
+  "prevId": "416fbf18-cc25-4bdc-9c79-46f396744a82",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4145,6 +4145,12 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
+        "party_id": {
+          "name": "party_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "phone": {
           "name": "phone",
           "type": "text",
@@ -4297,9 +4303,38 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "ix_leads_party": {
+          "name": "ix_leads_party",
+          "columns": [
+            {
+              "expression": "party_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
+        "leads_party_id_parties_id_fk": {
+          "name": "leads_party_id_parties_id_fk",
+          "tableFrom": "leads",
+          "tableTo": "parties",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "party_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
         "leads_lost_reason_id_lead_lost_reasons_id_fk": {
           "name": "leads_lost_reason_id_lead_lost_reasons_id_fk",
           "tableFrom": "leads",
@@ -11309,6 +11344,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "lead_id": {
+          "name": "lead_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "business_date": {
           "name": "business_date",
           "type": "date",
@@ -11393,6 +11434,21 @@
           "method": "btree",
           "with": {}
         },
+        "ux_sales_quotes_lead": {
+          "name": "ux_sales_quotes_lead",
+          "columns": [
+            {
+              "expression": "lead_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "ix_sales_quotes_date": {
           "name": "ix_sales_quotes_date",
           "columns": [
@@ -11429,6 +11485,20 @@
           "schemaTo": "radcore",
           "columnsFrom": [
             "party_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "sales_quotes_lead_id_leads_id_fk": {
+          "name": "sales_quotes_lead_id_leads_id_fk",
+          "tableFrom": "sales_quotes",
+          "tableTo": "leads",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "lead_id"
           ],
           "columnsTo": [
             "id"
@@ -33594,12 +33664,6 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true
-        },
-        "employee_id": {
-          "name": "employee_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -33614,50 +33678,12 @@
             }
           ],
           "isUnique": true,
-          "where": "\"radcore\".\"month_locks\".\"employee_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ux_month_locks_employee": {
-          "name": "ux_month_locks_employee",
-          "columns": [
-            {
-              "expression": "employee_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "month",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"radcore\".\"month_locks\".\"employee_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
         }
       },
-      "foreignKeys": {
-        "month_locks_employee_id_employees_id_fk": {
-          "name": "month_locks_employee_id_employees_id_fk",
-          "tableFrom": "month_locks",
-          "tableTo": "employees",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "employee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

@@ -3,6 +3,7 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, date, index, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { journalEntries, parties } from '../accounts/tables.ts';
+import { leads } from '../crm/tables.ts';
 import { boundedText, createdMoment, frozenLine, frozenTotals, id, json, money, percent, postingColumns, qty, radcoreTable,
   unitPrice } from '../columns.ts';
 import { items, locations } from '../stock/tables.ts';
@@ -34,6 +35,8 @@ export const salesQuotes = radcoreTable('sales_quotes', {
   id: id(), createdAt: createdMoment(),
   number: text().unique(),
   partyId: uuid().notNull().references(() => parties.id, { onDelete: 'restrict' }),
+  // The lead this quote was made from (RAD-229): one per lead.
+  leadId: uuid().references(() => leads.id, { onDelete: 'restrict' }),
   businessDate: date({ mode: 'string' }).notNull(),
   validUntil: date({ mode: 'string' }),
   status: text().notNull().default('draft'),
@@ -42,6 +45,7 @@ export const salesQuotes = radcoreTable('sales_quotes', {
 }, (t) => [
   ...totalsChecks('sales_quotes', t),
   index('ix_sales_quotes_party').on(t.partyId),
+  uniqueIndex('ux_sales_quotes_lead').on(t.leadId),
   index('ix_sales_quotes_date').on(t.businessDate, t.createdAt, t.id),
   // lib-common's SALES_QUOTE_STATUSES, written out (L1); tools/sales-lists.test.ts holds them equal.
   check('ck_sales_quotes_status', sql`${t.status} in ('draft', 'sent', 'accepted', 'declined', 'expired')`),

@@ -38,6 +38,7 @@ export async function listQuotesPage(ctx: Ctx, input: In<typeof listQuotes>): Pr
   const rows = await salesTx(ctx).select({ ...header, createdAt: salesQuotes.createdAt }).from(salesQuotes).where(and(
     input.filter.status === undefined ? undefined : eq(salesQuotes.status, input.filter.status),
     input.filter.partyId === undefined ? undefined : eq(salesQuotes.partyId, input.filter.partyId),
+    input.filter.leadId === undefined ? undefined : eq(salesQuotes.leadId, input.filter.leadId),
     listScope(ctx, 'sales:read', salesQuotes.createdBy),
     await listFilterOf(ctx, { number: salesQuotes.number, partyId: salesQuotes.partyId, date: salesQuotes.businessDate }, input.filter),
     after([salesQuotes.businessDate, salesQuotes.createdAt, salesQuotes.id], key && [key.date, key.at, key.id], 'desc'),

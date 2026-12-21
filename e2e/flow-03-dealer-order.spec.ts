@@ -30,7 +30,7 @@ const ITEMS = [
 const CREDIT_LIMIT = '50000.00';
 
 // Handed from one step to the next (the steps run in order, in one worker).
-const run = { dealerId: '', placeName: '', quoteNumber: '', orderUrl: '', orderNumber: '', deliveries: [] as string[], secondDelivery: '', invoices: [] as string[], invoiceNumbers: [] as string[] };
+const run = { dealerId: '', placeName: '', quoteNumber: '', quoteUrl: '', orderUrl: '', orderNumber: '', deliveries: [] as string[], secondDelivery: '', invoices: [] as string[], invoiceNumbers: [] as string[] };
 
 /** The repo's axe scan, from the top of the page: the sticky header overlaps what is scrolled under it, which axe's target-size reads as overlapping targets. */
 const accessible = async (page: Page) => { await page.evaluate(() => window.scrollTo(0, 0)); await expectAccessible(page); };
@@ -109,7 +109,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
 test.describe('sales', () => {
   test.use({ storageState: stateFor('sales') });
 
-  test('quotes the dealer at the dealer price list, sends the quote, and the dealer accepts: a draft order', async ({ page }) => {
+  test('quotes the dealer at the dealer price list and sends the quote', async ({ page }) => {
     await page.goto('/sales/quotes/new');
     await expect(page.getByRole('heading', { level: 1, name: 'New quote' })).toBeVisible();
     await pick(page, /^Customer/, DEALER.name);
@@ -124,23 +124,17 @@ test.describe('sales', () => {
     await accessible(page);
     await btn(page, 'Save the quote').click();
     await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
-    await btn(page, 'Send').click();
-    await dialog(page).getByRole('button', { name: 'Send' }).click();
+    await btn(page, 'Mark as sent').click();
+    await dialog(page).getByRole('button', { name: 'Mark as sent' }).click();
     await expect(page.getByRole('heading', { level: 1, name: /^Quote \S+/ })).toBeVisible();
+    run.quoteUrl = new URL(page.url()).pathname;
     run.quoteNumber = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Quote ', '').trim();
-    await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (done)', 'Sent (now)', 'Accepted']);
-    await btn(page, 'Customer accepted').click();
-    await dialog(page).getByRole('button', { name: 'Customer accepted' }).click();
-    await expect(page).toHaveURL(/\/sales\/orders\/[0-9a-f-]{36}$/);
-    run.orderUrl = new URL(page.url()).pathname;
-    await expect(page.getByRole('heading', { level: 1, name: 'Draft order' })).toBeVisible();
-    await expect(page.getByRole('table', { name: 'Lines' })).toContainText(ITEMS[0]!.name);
-    await expect(page.getByRole('table', { name: 'Lines' })).toContainText(ITEMS[1]!.name);
+    await expect(bar(page).getByRole('listitem')).toHaveText(['Quotation (done)', 'Sent (now)', 'Sales Order']);
     await accessible(page);
   });
 
-  test('confirming the order stops at the dealer’s credit limit; asking for an override is not yet an answer', async ({ page }) => {
-    await page.goto(run.orderUrl);
+  test('confirming the quote stops at the dealer’s credit limit, leaving a draft order; asking for an override is not yet an answer', async ({ page }) => {
+    await page.goto(run.quoteUrl);
     await btn(page, 'Confirm').click();
     await dialog(page).getByRole('button', { name: 'Confirm' }).click();
     const alert = dialog(page).getByRole('alert').first();
@@ -150,6 +144,12 @@ test.describe('sales', () => {
     await dialog(page).getByRole('button', { name: 'Ask for an override' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'An override was asked for')).not.toHaveCount(0);
+    await expect(page).toHaveURL(/\/sales\/orders\/[0-9a-f-]{36}$/);
+    run.orderUrl = new URL(page.url()).pathname;
+    await expect(page.getByRole('heading', { level: 1, name: 'Draft order' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Lines' })).toContainText(ITEMS[0]!.name);
+    await expect(page.getByRole('table', { name: 'Lines' })).toContainText(ITEMS[1]!.name);
+    await accessible(page);
     await btn(page, 'Confirm').click();
     await dialog(page).getByRole('button', { name: 'Confirm' }).click();
     await expect(dialog(page).getByRole('alert').first()).toContainText('needs someone else to approve an override');
@@ -176,7 +176,7 @@ test.describe('sales, again', () => {
     await expect(dialog(page)).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 1, name: /^Order \S+/ })).toBeVisible();
     run.orderNumber = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Order ', '').trim();
-    await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (done)', 'Confirmed (now)', 'Closed']);
+    await expect(bar(page).getByRole('listitem')).toHaveText(['Quotation (done)', 'Sent (done)', 'Sales Order (now)']);
     await accessible(page);
   });
 });
@@ -212,8 +212,8 @@ test.describe('stores', () => {
     return new URL(page.url()).pathname;
   }
   async function postIt(page: Page) {
-    await btn(page, 'Post').click();
-    await dialog(page).getByRole('button', { name: 'Post' }).click();
+    await btn(page, 'Validate').click();
+    await dialog(page).getByRole('button', { name: 'Validate' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 1, name: /^Delivery \S+/ })).toBeVisible();
     await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (done)', 'Posted (now)']);
@@ -226,7 +226,7 @@ test.describe('stores', () => {
     await expect(page.getByRole('table', { name: /^Lines of/ })).toContainText('6');
     await accessible(page);
     await page.goto(run.orderUrl);
-    await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (done)', 'Confirmed (now)', 'Closed']);
+    await expect(bar(page).getByRole('listitem')).toHaveText(['Quotation (done)', 'Sent (done)', 'Sales Order (now)']);
     // Item, Quantity, Delivered, Invoiced: 6 of 10 chargers and all 4 batteries have gone
     await expect(cells(page, 1).nth(1)).toHaveText('10');
     await expect(cells(page, 1).nth(2)).toHaveText('6');
@@ -236,8 +236,8 @@ test.describe('stores', () => {
 
   test('the second delivery, the rest of the chargers, takes the dealer past the credit limit again: it stops, and an override is asked for', async ({ page }) => {
     run.secondDelivery = await draftDelivery(page, [4, 0]);
-    await btn(page, 'Post').click();
-    await dialog(page).getByRole('button', { name: 'Post' }).click();
+    await btn(page, 'Validate').click();
+    await dialog(page).getByRole('button', { name: 'Validate' }).click();
     await expect(dialog(page).getByRole('alert').first()).toContainText('needs someone else to approve an override');
     await expect(dialog(page)).toContainText(/credit limit/i);
     await dialog(page).getByRole('button', { name: 'Ask for an override' }).click();
@@ -259,8 +259,8 @@ test.describe('stores, again', () => {
 
   test('the second delivery now posts', async ({ page }) => {
     await page.goto(run.secondDelivery);
-    await btn(page, 'Post').click();
-    await dialog(page).getByRole('button', { name: 'Post' }).click();
+    await btn(page, 'Validate').click();
+    await dialog(page).getByRole('button', { name: 'Validate' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (done)', 'Posted (now)']);
     run.deliveries.push((await page.getByRole('heading', { level: 1 }).innerText()).replace('Delivery ', '').trim());
@@ -284,8 +284,8 @@ test.describe('accounts, invoicing', () => {
       await btn(page, 'Save the invoice').click();
       await expect(page).toHaveURL(/\/sales\/invoices\/[0-9a-f-]{36}$/);
       run.invoices.push(new URL(page.url()).pathname);
-      await btn(page, 'Post').click();
-      await dialog(page).getByRole('button', { name: 'Post' }).click();
+      await btn(page, 'Confirm').click();
+      await dialog(page).getByRole('button', { name: 'Confirm' }).click();
       await expect(dialog(page).getByRole('alert').first()).toContainText('needs someone else to approve an override');
       await dialog(page).getByRole('button', { name: 'Ask for an override' }).click();
       await expect(dialog(page)).toHaveCount(0);
@@ -312,8 +312,8 @@ test.describe('accounts, posting', () => {
     ];
     for (const [i, url] of run.invoices.entries()) {
       await page.goto(url);
-      await btn(page, 'Post').click();
-      await dialog(page).getByRole('button', { name: 'Post' }).click();
+      await btn(page, 'Confirm').click();
+      await dialog(page).getByRole('button', { name: 'Confirm' }).click();
       await expect(dialog(page)).toHaveCount(0);
       await expect(page.getByRole('heading', { level: 1, name: /^Invoice \S+/ })).toBeVisible();
       run.invoiceNumbers.push((await page.getByRole('heading', { level: 1 }).innerText()).replace('Invoice ', '').trim());
@@ -455,7 +455,7 @@ test.describe('sales, looking back', () => {
 
   test('the order is closed by its last delivery, and shows all of it delivered and invoiced', async ({ page }) => {
     await page.goto(run.orderUrl);
-    await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (done)', 'Confirmed (done)', 'Closed (now)']);
+    await expect(bar(page).getByRole('listitem')).toHaveText(['Quotation (done)', 'Sent (done)', 'Sales Order (done)', 'Closed (now)']);
     await expect(fact(page, 'Place of supply')).toHaveText('Karnataka');
     for (const [row, qty] of [[1, '10'], [2, '4']] as const) {
       await expect(cells(page, row).nth(1)).toHaveText(qty);
