@@ -1,0 +1,120 @@
+// CRM on the board and the lead's page (RAD-224; BRD AC-04): a lead is added on the board, quoted (its customer made in
+// Masters, the lead converted, the quotation linked both ways), moved by keyboard, marked lost with a reason and won; and
+// a phone two customers share asks which one.
+import { randomInt, randomUUID } from 'node:crypto';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { expect, expectAccessible, test } from './fixtures.ts';
+import { stateFor } from './people.ts';
+
+test.use({ storageState: stateFor('admin') });
+
+const u = randomUUID().slice(0, 6).toUpperCase();
+const ITEM = `CRM scooter ${u}`;
+const BUYER = `CRM buyer ${u}`;
+const TWIN = `CRM twin ${u}`;
+const REASON = `Too costly ${u}`;
+const phone = () => `9${String(randomInt(100_000_000, 999_999_999))}`;
+const SHARED = phone();
+
+async function api<T>(request: APIRequestContext, path: string, data: unknown): Promise<T> {
+  const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
+  const res = await request.post(`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin } });
+  expect(res.status(), `POST ${path}: ${await res.text()}`).toBe(200);
+  return (await res.json()) as T;
+}
+
+test.beforeAll(async ({ browser, baseURL }) => {
+  const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  try {
+    const r = admin.request;
+    const { id: categoryId } = await api<{ id: string }>(r, '/item-categories', { name: `CRM goods ${u}` });
+    await api(r, '/items', { sku: `CRM-${u}`, name: ITEM, categoryId, hsn: '9503', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: '30000' });
+    await api(r, '/lead-lists/lost-reasons', { label: REASON });
+    for (const name of [`${TWIN} one`, `${TWIN} two`]) {
+      await api(r, '/parties', { name, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: SHARED, email: null,
+        addressLine1: null, addressLine2: null, city: null, pincode: null });
+    }
+  } finally {
+    await admin.close();
+  }
+});
+
+const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const column = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
+const bar = (page: Page) => page.getByRole('list', { name: 'Stage' }).getByRole('listitem');
+/** The page at 320 px: nothing sideways, and axe clean. */
+async function narrow(page: Page) {
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expectAccessible(page);
+  await page.setViewportSize(wide);
+}
+/** Quick create at the top of the New column, then the new lead's page. */
+async function quickAdd(page: Page, number: string, name: string) {
+  await page.goto('/crm/board');
+  await btn(page, 'Quick add a lead').click();
+  const form = page.getByRole('form', { name: 'Quick add a lead' });
+  await form.getByLabel('Phone').fill(number);
+  await form.getByLabel('Name').fill(name);
+  await form.getByRole('button', { name: 'Add the lead' }).click();
+  await column(page, 'New').getByRole('link', { name, exact: true }).click();
+}
+async function quoteLead(page: Page) {
+  await page.getByRole('link', { name: 'New quotation', exact: true }).click();
+  const line = page.getByRole('group', { name: /^Line 1\b/ });
+  await line.getByRole('combobox', { name: 'Item' }).fill(ITEM);
+  await page.getByRole('option', { name: ITEM }).first().click();
+  await line.getByLabel('Rate').fill('45000');
+  await btn(page, 'Save the quote').click();
+}
+
+test('AC-04: a lead added on the board becomes a customer with a quotation', async ({ page }) => {
+  await quickAdd(page, phone(), BUYER);
+  await expect(bar(page)).toHaveText(['New (now)', 'Contacted', 'Interested', 'Meeting booked', 'Converted']);
+  const leadPath = new URL(page.url()).pathname;
+  await quoteLead(page);
+  await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('definition').filter({ hasText: BUYER })).toBeVisible();
+
+  await page.goto(leadPath);
+  await expect(bar(page).last()).toHaveText('Converted (now)');
+  await expect(page.getByRole('navigation', { name: 'Quotations and orders' }).getByRole('link', { name: 'Quotation Draft' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'New quotation', exact: true })).toHaveCount(0);
+  await expectAccessible(page);
+  await narrow(page);
+});
+
+test('a phone two customers share asks which; a card moves by keyboard; lost takes a reason, then won', async ({ page, pageProblems }) => {
+  const name = `CRM shared ${u}`;
+  await quickAdd(page, SHARED, name);
+  const leadPath = new URL(page.url()).pathname;
+
+  await page.goto('/crm/board');
+  await column(page, 'New').getByRole('button', { name: `Move ${name} to…` }).press('Enter');
+  await page.getByRole('menuitem', { name: 'Move to Lost' }).press('Enter');
+  const lost = page.getByRole('dialog');
+  await lost.getByLabel('Why it was lost').selectOption({ label: REASON });
+  await lost.getByRole('button', { name: 'Move it' }).click();
+  await expect(column(page, 'Lost').getByRole('link', { name, exact: true })).toBeFocused();
+  await narrow(page);
+
+  await page.goto(leadPath);
+  await expect(bar(page)).toHaveText(['Lost (now)']);
+  await btn(page, 'Mark as won').click();
+  await expect(bar(page).last()).toHaveText('Converted (now)');
+  await btn(page, 'Mark as lost').click();
+  await lost.getByLabel('Why it was lost').selectOption({ label: REASON });
+  await lost.getByRole('button', { name: 'Move it' }).click();
+  await expect(bar(page)).toHaveText(['Lost (now)']);
+
+  await quoteLead(page);
+  await expect(page.getByRole('alert').filter({ hasText: 'More than one customer could be meant' })).toBeVisible();
+  await narrow(page);
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/quote$/)]);
+  await page.getByRole('combobox', { name: 'Existing customer (optional)' }).fill(TWIN);
+  await page.getByRole('option', { name: `${TWIN} two` }).click();
+  await btn(page, 'Save the quote').click();
+  await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('definition').filter({ hasText: `${TWIN} two` })).toBeVisible();
+});
