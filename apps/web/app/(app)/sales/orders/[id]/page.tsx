@@ -6,7 +6,7 @@
 // (with a reason, before anything is delivered). sales:write does all of it; the server says whether it still may.
 import { formatDate, stateName } from '@radcore/lib-common';
 import {
-  cancelOrder, closeOrder, confirmOrder, deleteOrder, getOrder, listDeliveries, listOrders, requestOrderOverride,
+  cancelOrder, closeOrder, confirmOrder, deleteOrder, getOrder, listDeliveries, listInvoices, listOrders, requestOrderOverride,
 } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -53,6 +53,9 @@ export default function OrderPage() {
   const order = q.data;
   const deliveries = useApiList(listDeliveries, { filter: { orderId: id } });
 
+  const mayReadInvoices = permissions.includes('sales:read');
+  const invoices = useApiList(listInvoices, { filter: { orderId: id } }, { enabled: mayReadInvoices });
+
   if (q.error !== null) return <Missing back={<p><Link href="/sales/orders">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
   if (order === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
@@ -63,10 +66,12 @@ export default function OrderPage() {
   // The Delivery button opens the draft there is; with none and something left, it starts one.
   const start = mayDeliver && order.status === 'confirmed' && !deliveries.isPending && !live.some((d) => d.status === 'draft')
     && progress.lines.some((l) => l.toDeliver !== '0');
+  const billed = invoices.items.length;
   const linked = [
     ...(order.quoteId === null ? [] : [{ label: t('sales.order.quote'), href: `/sales/quotes/${order.quoteId}` }]),
     ...live.map((d) => ({ label: d.number === null ? t('sales.order.delivery.draft') : t('sales.order.delivery.of', { number: d.number }), href: `/sales/deliveries/${d.id}` })),
     ...(start ? [{ label: t('sales.order.delivery'), href: `/sales/deliveries/new?orderId=${id}` }] : []),
+    ...(billed === 0 ? [] : [{ label: t('sales.order.invoices', { count: `${billed}${invoices.hasNextPage ? '+' : ''}` }), href: `/sales/invoices?orderId=${id}` }]),
   ];
   return (
     <>

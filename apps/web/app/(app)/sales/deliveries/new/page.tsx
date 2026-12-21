@@ -20,7 +20,8 @@ export default function NewDeliveryPage() {
   const order = useApiQuery(getOrder, { id: orderId }, { enabled: orderId !== '' });
   const initial = order.data === undefined ? NEW_DELIVERY : { ...NEW_DELIVERY, orderId, lines: linesLeft(order.data.lines) };
   if (!mayWrite) return <><p><Link href="/sales/deliveries">{t('sales.back')}</Link></p><p role="alert" className="kit-form-alert">{t('sales.delivery.err.forbidden')}</p></>;
-  if (order.error !== null) return <Missing back={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} text={t('sales.delivery.order.failed')} retry={order.refetch} />;
+  // Only when nothing was read: a failed background refresh must not wipe a half-filled delivery.
+  if (order.data === undefined && order.error !== null) return <Missing back={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} text={t('sales.delivery.order.failed')} retry={order.refetch} />;
   return (
     <>
       <p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>
