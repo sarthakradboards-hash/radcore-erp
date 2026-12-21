@@ -3,6 +3,8 @@
 // delivery line than is still out (not taken back, not already invoiced), at its order line's rate and discount unless
 // the person sets another.
 import { after, deliveries, deliveryLines, invoiceAmendments, invoiceLines, invoices, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
+import { vDocumentPaid } from '@radcore/db/views';
+import { paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
 import { dec, type In, type Money, type Out } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, rowOf, today, wrongStatus,
@@ -122,7 +124,10 @@ export async function checkedLines(ctx: Ctx, partyId: string, lines: readonly Li
 /** GET /sales/invoices (sales:read): newest first, a page at a time, the principal's own when that's their scope. */
 export async function listInvoicesPage(ctx: Ctx, input: In<typeof listInvoices>): Promise<Out<typeof listInvoices>> {
   const key = cursorOf(DATED_PAGE_KEY, input.after);
-  const rows = await salesTx(ctx).select({ ...header, createdAt: invoices.createdAt }).from(invoices).where(and(
+  const is = paymentStatusWhere(invoices.total);
+  const rows = await salesTx(ctx).select({ ...header, createdAt: invoices.createdAt, is }).from(invoices)
+    .leftJoin(vDocumentPaid, and(eq(vDocumentPaid.documentTable, 'invoices'), eq(vDocumentPaid.documentId, invoices.id))).where(and(
+    input.filter.paymentStatus === undefined ? undefined : and(eq(invoices.status, 'posted'), is[input.filter.paymentStatus]),
     input.filter.status === undefined ? undefined : eq(invoices.status, input.filter.status),
     input.filter.partyId === undefined ? undefined : eq(invoices.partyId, input.filter.partyId),
     input.filter.orderId === undefined ? undefined : inArray(invoices.id, salesTx(ctx).select({ id: invoiceLines.invoiceId }).from(invoiceLines)
@@ -133,7 +138,7 @@ export async function listInvoicesPage(ctx: Ctx, input: In<typeof listInvoices>)
     after([invoices.businessDate, invoices.createdAt, invoices.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(invoices.businessDate), desc(invoices.createdAt), desc(invoices.id)).limit(input.limit + 1);
   const { items, next } = await datedPage(ctx, rows, input.limit);
-  return { items: items.map((r) => ({ ...r, status: r.status as Status })), next };
+  return { items: items.map(({ is: states, ...r }) => ({ ...r, status: r.status as Status, paymentStatus: paymentStatusOf(r.status, states) })), next };
 }
 
 /** Each delivery line's batches as its goods left, with their numbers, and its units still out (ui-2 on #298). */

@@ -4,7 +4,7 @@
 // and the goods' cost from GDNI to COGS, and draws its number (INV) last. Like every contract file it imports only zod,
 // lib-common and other libraries' contract entries (D5).
 import {
-  cost, dateString, gstinString, idString, listInput, listOf, moneyString, percentString, pii, piiRecord, quantityString, reason, sessionContract,
+  cost, dateString, gstinString, idString, listInput, listOf, moneyString, paymentStatus, percentString, pii, piiRecord, quantityString, reason, sessionContract,
   unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
@@ -43,6 +43,8 @@ const header = z.object({
   id: idString(), number: z.string().nullable(), partyId: idString(), partyName: z.string(), businessDate: dateString(), status,
   notes: z.string().nullable(), total: money(),
 });
+/** A list's row: `paymentStatus` is null for a draft or cancelled invoice (RAD-223). */
+const listRow = header.extend({ paymentStatus: paymentStatus().nullable() });
 // The buyer's and ship-to addresses are personal data, as on the party (RAD-40): shown to whoever sees a party's contact
 // details (parties:contact) or holds pii:read, and a look at them is logged against the invoice.
 const invoice = piiRecord('invoices', header.extend({
@@ -70,8 +72,9 @@ const POST_ERRORS = [...DRAFT_ERRORS, 'version_changed', 'year_not_open', 'perio
 /** Invoices, newest first, a page at a time. */
 export const listInvoices = sessionContract('GET', '/sales/invoices', 'sales:read', {
   // `orderId`: those billing any of that order's deliveries (RAD-229).
-  input: listInput(z.object({ status: status.optional(), partyId: idString().optional(), orderId: idString().optional(), ...listFilter })),
-  output: listOf(header),
+  input: listInput(z.object({ status: status.optional(), partyId: idString().optional(), orderId: idString().optional(),
+    paymentStatus: paymentStatus().optional(), ...listFilter })),
+  output: listOf(listRow),
 });
 /** One invoice, with its frozen issuer and buyer and its lines. */
 export const getInvoice = sessionContract('GET', '/sales/invoices/:id', 'sales:read', {

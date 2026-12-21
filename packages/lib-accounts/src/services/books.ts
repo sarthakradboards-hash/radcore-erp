@@ -129,12 +129,14 @@ async function shownOf(ctx: Ctx, rows: readonly EntryRow[]) {
 /** GET /journal: newest business date first, then number, so a page key is unique and paging never skips or repeats. */
 export async function journalPage(ctx: Ctx, input: In<typeof listJournal>): Promise<Out<typeof listJournal>> {
   const key = cursorOf(z.object({ date: z.iso.date(), number: z.string().max(40) }), input.after);
-  const { from, to, kind } = input.filter;
+  const { from, to, kind, sourceTable, sourceId } = input.filter;
   const rows = await accountsTx(ctx).select(entryColumns).from(journalEntries)
     .where(and(
       from === undefined ? undefined : gte(journalEntries.businessDate, from),
       to === undefined ? undefined : lte(journalEntries.businessDate, to),
       kind === undefined ? undefined : eq(journalEntries.kind, kind),
+      sourceTable === undefined || sourceId === undefined ? undefined
+        : and(eq(journalEntries.sourceTable, sourceTable), eq(journalEntries.sourceId, sourceId)),
       after([journalEntries.businessDate, journalEntries.number], key && [key.date, key.number], 'desc'),
     ))
     .orderBy(desc(journalEntries.businessDate), desc(journalEntries.number)).limit(input.limit + 1);
