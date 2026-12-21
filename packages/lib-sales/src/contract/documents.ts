@@ -60,9 +60,9 @@ export const countQuotes = sessionContract('GET', '/sales/quote-counts', 'sales:
   output: z.object({ byStatus: z.record(z.enum(SALES_QUOTE_STATUSES), z.number().int().nonnegative()) }),
 });
 /** One quote with its lines, and the order it became (`orderId`, read through the order's quote_id; null when there's
- * none, or it's an order the principal may not open). */
+ * none, or it's an order the principal may not open). `leadId` is the lead it was made from, if any. */
 export const getQuote = sessionContract('GET', '/sales/quotes/:id', 'sales:read', {
-  input: z.object({ id: idString() }), output: quote.extend({ orderId: idString().nullable() }),
+  input: z.object({ id: idString() }), output: quote.extend({ orderId: idString().nullable(), leadId: idString().nullable() }),
 });
 /** A new draft quote. */
 export const createQuote = sessionContract('POST', '/sales/quotes', 'sales:write', {

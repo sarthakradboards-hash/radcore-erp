@@ -106,6 +106,7 @@ describe.skipIf(!url || !superUrl)('quoting a lead', { timeout: 60_000 }, () => 
     const { quoteId, partyId } = first.body as unknown as { quoteId: string; partyId: string };
     expect((await http('GET', `/leads/${l.id}`)).body).toMatchObject({ stage: 'converted', partyId });
     expect((await quote(l.id)).body).toEqual({ quoteId, partyId, partyCreated: false, existing: true });
+    expect((await http('GET', `/sales/quotes/${quoteId}`)).body).toMatchObject({ leadId: l.id });
     expect((await made(l.id)).items.map((q) => q.id)).toEqual([quoteId]);
     expect(await partiesOn(l.phone)).toBe('1');
   });

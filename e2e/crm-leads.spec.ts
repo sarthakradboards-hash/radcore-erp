@@ -86,6 +86,9 @@ test('AC-04: a lead added on the board becomes a customer with a quotation', asy
   await quoteLead(page);
   await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('definition').filter({ hasText: BUYER })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Related records' }).getByRole('link', { name: 'Lead', exact: true }).click();
+  await expect(page).toHaveURL(leadPath);
+  await page.goBack();
 
   // Back after saving, or the address opened again: the quotation is linked and there is no form to lose.
   const linked = page.getByRole('main').getByRole('link', { name: 'Quotation Draft' });
@@ -120,12 +123,14 @@ test('a phone two customers share asks which; a card moves by keyboard; lost tak
 
   await page.goto(leadPath);
   await expect(bar(page)).toHaveText(['Lost (now)']);
-  await btn(page, 'Mark as won').click();
+  await btn(page, 'Mark as won').press('Enter');
   await expect(bar(page).last()).toHaveText('Converted (now)');
+  await expect(page.getByRole('heading', { level: 1, name })).toBeFocused();
   await btn(page, 'Mark as lost').click();
   await lost.getByLabel('Why it was lost').selectOption({ label: REASON });
   await lost.getByRole('button', { name: 'Move it' }).click();
   await expect(bar(page)).toHaveText(['Lost (now)']);
+  await expect(page.getByRole('heading', { level: 1, name })).toBeFocused();
 
   await quoteLead(page);
   await expect(page.getByRole('alert').filter({ hasText: 'More than one customer could be meant' })).toBeVisible();

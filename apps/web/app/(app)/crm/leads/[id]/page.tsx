@@ -58,11 +58,17 @@ export default function LeadPage() {
   // One live quote at a time: a declined or expired one lets the lead be quoted again (RAD-229).
   const mayQuote = mayWrite && me.permissions.includes('sales:write') && maySee && !quotes.isPending && quotes.error === null
     && !quotes.items.some((x) => x.status !== 'declined' && x.status !== 'expired');
+  // The button just pressed goes with the old stage, so focus moves to the heading rather than dropping to the top.
+  const moved = (stage: 'converted' | 'lost') => setTimeout(() => {
+    const heading = document.querySelector<HTMLElement>('.record-sheet h1');
+    if (heading !== null) { heading.tabIndex = -1; heading.focus(); }
+    announce(t('crm.move.done', { stage: stageName(stage) }));
+  }, 0);
   const won = () => {
     if (move.isPending) return;
     setProblem(null);
     move.submit({ id, stage: 'converted' }).then(
-      () => announce(t('crm.move.done', { stage: stageName('converted') })),
+      () => moved('converted'),
       (e: unknown) => setProblem(e instanceof ApiError ? LEAD_MESSAGES[e.code] ?? e.message : t('error.title')),
     );
   };
@@ -156,7 +162,7 @@ export default function LeadPage() {
       {dialog === 'edit' ? <EditDialog lead={lead} open onOpenChange={shut} /> : null}
       {dialog === 'assign' ? <AssignDialog id={id} open onOpenChange={shut} /> : null}
       {dialog === 'lost' ? <LostDialog lead={lead} onClose={() => setDialog(null)}
-        onMoved={() => { setDialog(null); announce(t('crm.move.done', { stage: stageName('lost') })); }} /> : null}
+        onMoved={() => { setDialog(null); moved('lost'); }} /> : null}
     </>
   );
 }

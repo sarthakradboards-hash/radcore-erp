@@ -141,6 +141,7 @@ export const sales = {
   'sales.err.change_over_checks': 'This change would need an override, and a confirmed order can’t get one. Change the lines to stay within the checks, or cancel the order and write a new one.',
   'sales.err.date_in_future': 'The date can’t be after today.',
   'sales.err.date_before_source': 'The order can’t be dated before its quote.',
+  'sales.quote.lead': 'Lead',
   'sales.lead.back': 'Back to the lead',
   'sales.lead.intro': 'Saving makes a draft quotation, links its customer in Masters or adds them there, and marks the lead converted.',
   'sales.lead.party': 'Existing customer (optional)',
