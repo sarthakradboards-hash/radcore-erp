@@ -3,7 +3,7 @@
 import { attendanceCorrections, attendanceDays, employees, holidays, hrTx } from '@radcore/db/hr';
 import { addDays, momentToIndiaTime, period } from '@radcore/lib-common';
 import { AppError, principalsOf, today, type Ctx } from '@radcore/lib-platform';
-import { and, asc, desc, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, or } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { addHoliday, attendanceDays as daysContract, attendanceMonth, clock, correctDay, listHolidays, myClock } from '../contract-attendance.ts';
 import { refuseIfClosed } from './month-locks.ts';
@@ -68,12 +68,12 @@ type Row = typeof attendanceDays.$inferSelect;
 type Day = { day: string; status: Status; source: 'clock' | 'hr' | 'rule'; late: boolean; row: Row | undefined };
 
 /** A month's days up to today: the stored row, else a holiday, the weekly off, or absent. */
-function daysOf(ctx: Ctx, month: string, rows: readonly Row[], holidayDays: ReadonlySet<string>, joinedOn: string | null): Day[] {
+function daysOf(ctx: Ctx, month: string, rows: readonly Row[], holidayDays: ReadonlySet<string>, joinedOn: string | null, exitOn: string | null = null): Day[] {
   const { start, end } = period(`${month}-01`);
   const byDay = new Map(rows.map((r) => [r.day, r]));
   const off = ctx.settings.get(WEEKLY_OFF);
   const out: Day[] = [];
-  for (let d = start; d <= end && d <= today(); d = addDays(d, 1)) {
+  for (let d = start; d <= end && d <= today() && (exitOn === null || d <= exitOn); d = addDays(d, 1)) {
     if (joinedOn !== null && d < joinedOn) continue;
     const row = byDay.get(d);
     out.push(row !== undefined ? { day: d, status: row.status as Status, source: row.source as 'clock' | 'hr', late: row.late, row }
@@ -85,32 +85,40 @@ function daysOf(ctx: Ctx, month: string, rows: readonly Row[], holidayDays: Read
 export const holidaySet = async (ctx: Ctx, from: string, to: string) =>
   new Set((await hrTx(ctx).select({ day: holidays.day }).from(holidays).where(and(gte(holidays.day, from), lte(holidays.day, to)))).map((h) => h.day));
 
-/** Whom the caller sees: everyone with attendance:read, else themself and the people who report to them. */
-async function visible(ctx: Ctx) {
+/** The register's page: a month's totals for this many people at a time, by code. */
+const PAGE = 1000;
+
+/** Whom the caller sees in a month: everyone with attendance:read, else themself and the people who report to them. Someone who left
+ * stays in the months up to and including their last day, since the final settlement reads them (ADR-014 §10). One person, or a
+ * page after a code, when asked: the page is PAGE + 1 long, the extra one saying there is more. */
+async function visible(ctx: Ctx, start: string, o: { after?: string | undefined; id?: string } = {}) {
   const tx = hrTx(ctx);
-  const cols = { id: employees.id, code: employees.code, name: employees.name, joinedOn: employees.joinedOn, managerId: employees.managerId };
-  if (ctx.can('attendance:read')) return tx.select(cols).from(employees).where(eq(employees.active, true)).orderBy(asc(employees.code)).limit(1000);
+  const cols = { id: employees.id, code: employees.code, name: employees.name, joinedOn: employees.joinedOn, managerId: employees.managerId, exitOn: employees.exitOn };
+  const here = and(or(eq(employees.active, true), gte(employees.exitOn, start)), o.after === undefined ? undefined : gt(employees.code, o.after),
+    o.id === undefined ? undefined : eq(employees.id, o.id));
+  if (ctx.can('attendance:read')) return tx.select(cols).from(employees).where(here).orderBy(asc(employees.code)).limit(PAGE + 1);
   const me = await mine(ctx);
   if (me === undefined) return [];
-  return (await tx.select(cols).from(employees).where(eq(employees.active, true)).orderBy(asc(employees.code)))
+  return (await tx.select(cols).from(employees).where(here).orderBy(asc(employees.code)))
     .filter((e) => e.id === me.id || e.managerId === me.id);
 }
 
 /** GET /hr/attendance. */
-export async function monthTotals(ctx: Ctx, { month }: In<typeof attendanceMonth>): Promise<Out<typeof attendanceMonth>> {
-  const people = await visible(ctx);
+export async function monthTotals(ctx: Ctx, { month, after }: In<typeof attendanceMonth>): Promise<Out<typeof attendanceMonth>> {
   const { start, end } = period(`${month}-01`);
+  const more = await visible(ctx, start, { after });
+  const people = more.slice(0, PAGE);
   const rows = people.length === 0 ? [] : await hrTx(ctx).select().from(attendanceDays)
     .where(and(inArray(attendanceDays.employeeId, people.map((p) => p.id)), gte(attendanceDays.day, start), lte(attendanceDays.day, end)));
   const hol = await holidaySet(ctx, start, end);
   const per = ctx.settings.get(LATES_PER_HALF_DAY);
   return { items: people.map((p) => {
-    const ds = daysOf(ctx, month, rows.filter((r) => r.employeeId === p.id), hol, p.joinedOn);
+    const ds = daysOf(ctx, month, rows.filter((r) => r.employeeId === p.id), hol, p.joinedOn, p.exitOn);
     const n = (s: Status) => ds.filter((d) => d.status === s).length;
     const late = ds.filter((d) => d.late).length;
     return { id: p.id, code: p.code, name: p.name, present: n('present'), halfDay: n('half_day'), absent: n('absent'), late,
       weeklyOff: n('weekly_off'), holiday: n('holiday'), leave: n('leave'), lateHalfDays: per === 0 ? 0 : Math.floor(late / per) };
-  }) };
+  }), next: more.length > PAGE ? people[PAGE - 1]?.code ?? null : null };
 }
 
 /** Who may correct this employee's days: attendance:write, or their manager. */
@@ -120,16 +128,16 @@ async function mayCorrect(ctx: Ctx, managerId: string | null): Promise<boolean> 
 
 /** GET /hr/attendance/days: not_found for anyone the caller may not see. */
 export async function dayList(ctx: Ctx, { employeeId, month }: In<typeof daysContract>): Promise<Out<typeof daysContract>> {
-  const person = (await visible(ctx)).find((p) => p.id === employeeId);
-  if (person === undefined) throw new AppError('not_found', 'There is no such employee');
   const { start, end } = period(`${month}-01`);
+  const person = (await visible(ctx, start, { id: employeeId }))[0];
+  if (person === undefined) throw new AppError('not_found', 'There is no such employee');
   const tx = hrTx(ctx);
   const rows = await tx.select().from(attendanceDays).where(and(eq(attendanceDays.employeeId, employeeId), gte(attendanceDays.day, start), lte(attendanceDays.day, end)));
   const fixes = rows.length === 0 ? [] : await tx.select().from(attendanceCorrections).where(inArray(attendanceCorrections.dayId, rows.map((r) => r.id)))
     .orderBy(asc(attendanceCorrections.createdAt), asc(attendanceCorrections.id));
   const who = await principalsOf(ctx, fixes.map((f) => f.createdBy));
   return { name: person.name, mayCorrect: await mayCorrect(ctx, person.managerId),
-    days: daysOf(ctx, month, rows, await holidaySet(ctx, start, end), person.joinedOn).map((d) => ({
+    days: daysOf(ctx, month, rows, await holidaySet(ctx, start, end), person.joinedOn, person.exitOn).map((d) => ({
       day: d.day, status: d.status, source: d.source, late: d.late, clockIn: d.row?.clockIn?.toISOString() ?? null, clockOut: d.row?.clockOut?.toISOString() ?? null,
       corrections: fixes.filter((f) => f.dayId === d.row?.id).map((f) => ({ before: f.before, after: f.after, beforeLate: f.beforeLate, afterLate: f.afterLate, reason: f.reason, by: who(f.createdBy), at: f.createdAt.toISOString() })),
     })) };
@@ -146,7 +154,7 @@ export async function correct(ctx: Ctx, { employeeId, day, status, late, reason 
   if (!(await mayCorrect(ctx, e.managerId))) throw new AppError('not_your_team', 'Only HR or their manager can correct this person’s attendance');
   // After who may, so no one learns when someone joined by probing.
   if (day > today() || (e.joinedOn !== null && day < e.joinedOn)) throw new AppError('day_out_of_range', 'Choose a day from when they joined up to today');
-  await refuseIfClosed(ctx, [day]);
+  await refuseIfClosed(ctx, [day], employeeId);
   const [old] = await tx.select().from(attendanceDays).where(and(eq(attendanceDays.employeeId, employeeId), eq(attendanceDays.day, day))).for('update');
   const dayId = old === undefined ? (await tx.insert(attendanceDays).values({ employeeId, day, status, late, source: 'hr' })
     .onConflictDoUpdate({ target: [attendanceDays.employeeId, attendanceDays.day], set: { status, late, source: 'hr' } }).returning({ id: attendanceDays.id }))[0]?.id ?? ''

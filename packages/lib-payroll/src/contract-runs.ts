@@ -15,7 +15,7 @@ const POSTING = ['year_not_open', 'period_locked', 'month_filed', 'account_inact
 /** The months so far, each with its count and total: for anyone who prepares, approves or pays payroll. */
 export const listPayrollMonths = defineContract({
   method: 'GET', path: '/payroll/months', auth: 'session', perm: 'session:read', tx: read, input: z.object({}),
-  output: z.object({ items: z.array(z.object({ id: idString(), month: monthString(), status: z.enum(['open', 'approved', 'paid']),
+  output: z.object({ items: z.array(z.object({ id: idString(), month: monthString(), kind: z.enum(['regular', 'final']), who: z.string().nullable(), status: z.enum(['open', 'approved', 'paid']),
     count: z.number().int(), unpaidCount: z.number().int(), total: moneyString().nullable(), unpaidTotal: moneyString().nullable() })) }),
 });
 
@@ -23,7 +23,7 @@ export const listPayrollMonths = defineContract({
 export const payslipRow = piiRecord('payslips', z.object({
   id: idString(), employeeId: idString(), code: z.string(), name: z.string(), paidDays: pay(z.string()),
   basic: pay(moneyString()), hra: pay(moneyString()), otherAllowances: pay(moneyString()),
-  adjustment: pay(moneyString()), adjustmentReason: pay(z.string().nullable()), tds: pay(moneyString()),
+  adjustment: pay(moneyString({ signed: true })), encashment: pay(moneyString()), adjustmentReason: pay(z.string().nullable()), tds: pay(moneyString()),
   advanceRecovered: pay(moneyString()), pfEmployee: pay(moneyString()), esicEmployee: pay(moneyString()), pt: pay(moneyString()),
   lwfEmployee: pay(moneyString()), pfEpf: pay(moneyString()), pfEps: pay(moneyString()), pfEdli: pay(moneyString()), pfAdmin: pay(moneyString()),
   esicEmployer: pay(moneyString()), lwfEmployer: pay(moneyString()), net: pay(moneyString()), paid: z.boolean(),
@@ -32,17 +32,31 @@ export const payslipRow = piiRecord('payslips', z.object({
 /** A month with its payslips. */
 export const getPayrollMonth = defineContract({
   method: 'GET', path: '/payroll/months/:id', auth: 'session', perm: 'pay:read', tx: read, input: z.object({ id: idString() }),
-  output: z.object({ id: idString(), month: monthString(), status: z.enum(['open', 'approved', 'paid']), payslips: z.array(payslipRow) }),
+  // settlement: for a final month, what the person preparing it and the one approving it should know; null otherwise.
+  output: z.object({ id: idString(), month: monthString(), kind: z.enum(['regular', 'final']), status: z.enum(['open', 'approved', 'paid']), payslips: z.array(payslipRow),
+    settlement: z.object({ advanceLeft: moneyString(), overpaidDays: z.string() }).nullable() }),
 });
 
 /** Works out the month's payslips again (a month is redone until it's approved), then asks for a second person's approval.
  * TDS and adjustments are entered per person; an adjustment needs its reason. */
 export const prepareMonth = defineContract({
   method: 'POST', path: '/payroll/months', auth: 'session', perm: 'pay:write', tx: write,
-  input: z.object({ month: monthString(), inputs: z.array(z.object({ employeeId: idString(), tds: moneyString(), adjustment: moneyString(),
+  input: z.object({ month: monthString(), inputs: z.array(z.object({ employeeId: idString(), tds: moneyString(), adjustment: moneyString({ signed: true }),
     reason: z.string().trim().max(300).optional() })).max(1000).optional() }),
   output: z.object({ id: idString(), count: z.number().int(), without: z.array(z.string()) }),
   errors: ['month_not_ended', 'month_not_open', 'pay_short', 'reason_needed', 'pay_read_needed'],
+});
+
+/** A leaver's final settlement (ADR-014 §10, RAD-219): a one-person `final` month paying to their last day, their leave paid out
+ * as the rules say, and every advance still owed taken. Run again to change the TDS or adjustment, until it is approved; approving,
+ * reopening and paying are the month's own. no_exit: no exit is recorded, or its last day hasn't passed. */
+export const prepareFinal = defineContract({
+  method: 'POST', path: '/payroll/finals', auth: 'session', perm: 'pay:write', tx: write,
+  input: z.object({ employeeId: idString(), tds: moneyString().optional(), adjustment: moneyString({ signed: true }).optional(), reason: z.string().trim().max(300).optional() }),
+  // advanceLeft: what of their advances the pay doesn't cover; it stays on Staff Advances as owed by them.
+  // overpaidDays: days after their last day that paid regular months already covered; reported, never deducted on its own.
+  output: z.object({ id: idString(), count: z.number().int(), without: z.array(z.string()), advanceLeft: moneyString(), overpaidDays: z.string() }),
+  errors: ['no_exit', 'already_paid', 'month_not_open', 'pay_short', 'reason_needed', 'pay_read_needed'],
 });
 
 export const monthApproval = approvalContracts('payroll-month', 'payroll:approve', ['pay_read_needed', 'rules_unchecked', 'statutory_unchecked', 'prepare_stale', ...POSTING]);
@@ -68,5 +82,5 @@ export const giveAdvance = defineContract({
   input: z.object({ employeeId: idString(), amount: moneyString(), perMonth: moneyString(), accountId: idString() })
     .refine((a) => dec(a.perMonth).gt(0) && dec(a.perMonth).lte(a.amount), { path: ['perMonth'], error: 'Enter a monthly amount above 0 and no more than the advance' }),
   output: z.object({ id: idString() }),
-  errors: ['own_advance', 'not_money_account', ...POSTING],
+  errors: ['own_advance', 'exit_recorded', 'not_money_account', ...POSTING],
 });

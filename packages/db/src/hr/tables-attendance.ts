@@ -1,6 +1,6 @@
 // lib-hr's attendance (ADR-014 §4, RAD-214). SQL zone (ADR-002 §3): `sql` only as a CHECK's argument. Kept, never
 // deleted (D-12): a correction changes a day and records its before and after with a reason.
-import { sql } from 'drizzle-orm';
+import { isNotNull, isNull, sql } from 'drizzle-orm';
 import { boolean, check, date, index, integer, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, id, radcoreTable } from '../columns.ts';
 import { employees } from './tables.ts';
@@ -56,6 +56,9 @@ export const monthLocks = radcoreTable('month_locks', {
   id: id(),
   month: text().notNull(),
   closed: boolean().notNull(),
+  // A leaver's final settlement closes the month for that person alone (RAD-219); null is the whole month's lock.
+  employeeId: uuid().references(() => employees.id, { onDelete: 'restrict' }),
 }, (t) => [
-  uniqueIndex('ux_month_locks_month').on(t.month),
+  uniqueIndex('ux_month_locks_month').on(t.month).where(isNull(t.employeeId)),
+  uniqueIndex('ux_month_locks_employee').on(t.employeeId, t.month).where(isNotNull(t.employeeId)),
 ]);

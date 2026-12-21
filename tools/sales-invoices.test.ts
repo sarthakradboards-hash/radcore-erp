@@ -5,10 +5,11 @@
 // as the superuser at the end.
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  addParty, allocatePayment, journalEntryById, journalPage, openFinancialYear, paidOf, recordPayment, setCompanyProfile, setCreditTerms,
+  addParty, allocatePayment, journalEntryById, journalPage, openFinancialYear, paidOf, recordPayment, reverseAllocation, setCompanyProfile, setCreditTerms,
 } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
+import { listInvoices } from '@radcore/lib-sales/contract';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
@@ -265,6 +266,44 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
       return [invoice.total, (await paidOf(ctx, 'invoices', [invoice.id])).get(invoice.id)?.paid];
     });
     expect(out).toEqual(['1050.00', '500.00']);
+  });
+
+  // RAD-223: the row's payment status and the filter are one definition; a page of one walks the filtered list.
+  it('says how each invoice is paid, over several receipts and a reversed one, and filters by it', async () => {
+    const at = await setup({ stock: '4', stockRate: '100', ordered: '4', rate: '1000', delivered: '4' });
+    const out = await inBooks(async (ctx) => {
+      const [inParts, unpaid, undone] = [await post(ctx, at, '1'), await post(ctx, at, '1'), await post(ctx, at, '1')];
+      const draft = await bill(ctx, at, '1');
+      const bank = (await su.query<{ id: string }>("select id from radcore.accounts where system_key = 'bank'")).rows[0]?.id ?? '';
+      const pay = async (documentId: string, amount: string) => {
+        const receipt = await recordPayment(ctx, { kind: 'receipt', partyId: at.partyId, businessDate: DATE, amount: m(amount), accountId: bank });
+        await allocatePayment(ctx, { id: receipt.id, businessDate: DATE, lines: [{ documentTable: 'invoices', documentId, amount: m(amount) }] });
+        return receipt.id;
+      };
+      const names = new Map([[inParts.id, 'inParts'], [unpaid.id, 'unpaid'], [undone.id, 'undone'], [draft.id, 'draft']]);
+      const list = async (paymentStatus?: 'not_paid' | 'partially_paid' | 'paid' | 'reversed') => {
+        const seen: [string, string | null][] = [];
+        let next: string | undefined;
+        do {
+          const page = listInvoices.output.parse(await listInvoicesPage(ctx, { limit: 1, filter: { partyId: at.partyId,
+            ...(paymentStatus === undefined ? {} : { paymentStatus }) }, ...(next === undefined ? {} : { after: next }) }));
+          seen.push(...page.items.map((i): [string, string | null] => [names.get(i.id) ?? '', i.paymentStatus]));
+          next = page.next ?? undefined;
+        } while (next !== undefined);
+        return seen.toSorted();
+      };
+      await pay(inParts.id, '500');
+      const receiptId = await pay(undone.id, '1050');
+      const before = await list();
+      const { rows: [applied] } = (await rawOf(ctx.tx).execute(sql`select id from radcore.payment_allocations where payment_id = ${receiptId}`)) as unknown as { rows: { id: string }[] };
+      await reverseAllocation(ctx, { id: applied?.id ?? '', businessDate: DATE, reason: 'Applied in error' });
+      await pay(inParts.id, '550');
+      return { before, all: await list(), notPaid: await list('not_paid'), partly: await list('partially_paid'), paid: await list('paid') };
+    });
+    expect(out).toEqual({
+      before: [['draft', null], ['inParts', 'partially_paid'], ['undone', 'paid'], ['unpaid', 'not_paid']],
+      all: [['draft', null], ['inParts', 'paid'], ['undone', 'not_paid'], ['unpaid', 'not_paid']],
+      notPaid: [['undone', 'not_paid'], ['unpaid', 'not_paid']], partly: [], paid: [['inParts', 'paid']] });
   });
 
   // F10 (RAD-114, ADR-007 §6): cancelled on a later day, its entry mirrored on that day, so the cost is back in GDNI and

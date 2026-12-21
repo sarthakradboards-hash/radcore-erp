@@ -28,6 +28,10 @@ export const employees = radcoreTable('employees', {
   // professional tax is waived for them (a state's exemption, such as Maharashtra's for women to a limit). HR sets both (RAD-217).
   epsMember: boolean().notNull().default(true),
   ptExempt: boolean().notNull().default(false),
+  // An exit (ADR-014 §10, RAD-219): the last working day and why. The sign-in goes off and `active` clears the day after.
+  exitOn: date({ mode: 'string' }),
+  exitKind: text(),
+  exitReason: boundedText({ max: 300 }),
   // Their sign-in, given through the user invite under users:write; one each.
   userId: uuid().references(() => users.id, { onDelete: 'restrict' }),
 }, (t) => [
@@ -35,5 +39,7 @@ export const employees = radcoreTable('employees', {
   uniqueIndex('ux_employees_user').on(t.userId),
   index('ix_employees_manager').on(t.managerId),
   check('ck_employees_manager', sql`${t.managerId} <> ${t.id}`),
+  check('ck_employees_exit', sql`(${t.exitOn} is null) = (${t.exitKind} is null)`),
+  check('ck_employees_exit_kind', sql`${t.exitKind} in ('resignation', 'termination')`),
   check('ck_employees_work_state', sql`${t.workState} ~ '^[0-9]{2}$'`),
 ]);

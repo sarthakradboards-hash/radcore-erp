@@ -5,14 +5,14 @@
 // sellable places holding the item, and to cost of goods sold for what's gone; a line past the tolerance waits for
 // someone else's approval under bills:approve, which posts it.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addExpenseCategory, addParty, allocatePayment, JOURNAL_SERIES, journalEntryById, journalPage, openFinancialYear, recordPayment } from '@radcore/lib-accounts';
+import { addExpenseCategory, addParty, allocatePayment, JOURNAL_SERIES, journalEntryById, journalPage, openFinancialYear, recordPayment, reverseAllocation } from '@radcore/lib-accounts';
 import { gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { CREDIT_FROM, putGstRate, putRcmRule } from '@radcore/lib-gst';
 import { AppError, decideApproval, loadConfig, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addBill, addOrder, addReceipt, addReturn, BILL_SERIES, grniByReceiptLine, billApproval, cancelBillNow, cancelReceiptNow, getBillById, getOrderById, getReceiptById, placeOrder, postBillNow,
-  postReceipt, postReturn,
+  listBillsPage, postReceipt, postReturn,
 } from '@radcore/lib-purchasing';
 import { addCategory, addItem, addPlace, requalifyTransfer } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
@@ -243,6 +243,22 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     const owed = (await pool.query('select total::text, tds::text, owed::text from radcore.purchase_bills where id = $1', [id])).rows;
     expect(owed).toEqual([{ total: '47200.00', tds: '8000.00', owed: '39200.00' }]);
     expect((await entryOf(at, id)).filter((l) => l.startsWith('Creditors') || l.startsWith('TDS'))).toEqual(['Creditors 0.00 39200.00', 'TDS Payable 0.00 8000.00']);
+    // RAD-223: a bill owes its total less its TDS, so unpaid reads not_paid, not partly paid.
+    const statusOf = async () => (await run((ctx) => listBillsPage(ctx, { limit: 10, filter: { supplierId: at.supplierId } }), at.staff)).items[0]?.paymentStatus;
+    const settled = async (paymentStatus: 'not_paid' | 'partially_paid' | 'paid') => (await run((ctx) => listBillsPage(ctx,
+      { limit: 10, filter: { supplierId: at.supplierId, paymentStatus } }), at.staff)).items.length;
+    expect([await statusOf(), await settled('not_paid'), await settled('partially_paid'), await settled('paid')]).toEqual(['not_paid', 1, 0, 0]);
+    const bank = (await su.query<{ id: string }>("select id from radcore.accounts where system_key = 'bank'")).rows[0]?.id ?? '';
+    const reversal = await run(async (ctx) => {
+      const { id: paymentId } = await recordPayment(ctx, { kind: 'payment', partyId: at.supplierId, businessDate: DATE,
+        amount: moneyString().parse('39200'), accountId: bank });
+      await allocatePayment(ctx, { id: paymentId, businessDate: DATE, lines: [{ documentTable: 'purchase_bills', documentId: id,
+        amount: moneyString().parse('39200') }] });
+      return paymentId;
+    }, at.staff);
+    expect([await statusOf(), await settled('paid'), await settled('not_paid')]).toEqual(['paid', 1, 0]);
+    const [applied] = (await su.query<{ id: string }>('select id from radcore.payment_allocations where payment_id = $1', [reversal])).rows;
+    await run((ctx) => reverseAllocation(ctx, { id: applied?.id ?? '', businessDate: DATE, reason: 'Applied in error' }), at.staff);
     await run((ctx) => cancelBillNow(ctx, { id, businessDate: DATE, reason: 'Entered twice' }), at.staff);
     expect((await pool.query("select coalesce(sum(amount), 0)::numeric(18, 2)::text as v from radcore.tds_deductions where source_id = $1", [id])).rows)
       .toEqual([{ v: '0.00' }]);
