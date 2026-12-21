@@ -9,6 +9,7 @@ import type { z } from 'zod';
 import { t } from '../../../lib/i18n/index.ts';
 import { Table } from '../../../components/ui/table/table.tsx';
 import { asPrice, asWritten } from '../admin/decimal.ts';
+import { orderProgress } from './status.ts';
 
 type Quote = z.output<typeof getQuote.output>;
 export type QuoteRow = z.output<typeof listQuotes.output>['items'][number];
@@ -36,14 +37,19 @@ const money = (x: string | null) => (x === null ? '' : formatMoney(x));
 
 /** The lines: item, quantity (and for an order, delivered and invoiced), rate before GST, discount, and the amounts. While a
  * draft's tax can't be worked out the tax columns are empty; the document's note says why. */
-export function LinesTable({ number, lines }: { number: string | null; lines: readonly TableLine[] }) {
+export function LinesTable({ number, lines, status }: { number: string | null; lines: readonly TableLine[]; status?: string }) {
   const progress = lines.some((l) => l.delivered !== undefined);
+  // What is still to do, when the document is an order.
+  const left = progress ? orderProgress(status ?? '', lines.map((l) => ({ qty: l.qty, delivered: l.delivered ?? '0', invoiced: l.invoiced ?? '0' }))).lines : [];
+  const leftOf = (l: TableLine, k: 'toDeliver' | 'toInvoice') => asWritten(left[lines.indexOf(l)]?.[k] ?? '0');
   return (
     <Table caption={number === null ? t('sales.lines') : t('sales.lines.of', { number })} rows={lines} rowKey={(l) => l.id} columns={[
       { header: t('sales.line.item'), cell: (l) => `${l.name} (${l.sku})` },
       { header: t('sales.line.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
       progress && { header: t('sales.line.delivered'), numeric: true, cell: (l) => (l.delivered === undefined ? '' : asWritten(l.delivered)) },
       progress && { header: t('sales.line.invoiced'), numeric: true, cell: (l) => (l.invoiced === undefined ? '' : asWritten(l.invoiced)) },
+      progress && { header: t('sales.line.toDeliver'), numeric: true, cell: (l) => leftOf(l, 'toDeliver') },
+      progress && { header: t('sales.line.toInvoice'), numeric: true, cell: (l) => leftOf(l, 'toInvoice') },
       { header: t('sales.line.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
       { header: t('sales.line.discount'), numeric: true, cell: (l) => asWritten(l.discountPercent) },
       ...(['taxable', 'cgst', 'sgst', 'igst', 'lineTotal'] as const).map((k) => ({ header: t(`sales.amounts.${k}`), numeric: true, cell: (l: TableLine) => money(l.amounts[k]) })),

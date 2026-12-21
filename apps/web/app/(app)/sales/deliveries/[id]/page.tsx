@@ -6,7 +6,7 @@
 // deliveries:cancel, while nothing on it is invoiced or taken back. Its form waits for the stock-by-batch read.
 import { dateString, formatDate, indiaDate } from '@radcore/lib-common';
 import {
-  cancelDelivery, countDeliveryReturns, deleteDelivery, getDelivery, listDeliveries, listDeliveryReturns, postDelivery, printChallan, requestDeliveryOverride,
+  cancelDelivery, countDeliveryReturns, deleteDelivery, getDelivery, getOrder, listDeliveries, listToInvoice, listDeliveryReturns, postDelivery, printChallan, requestDeliveryOverride,
 } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -39,7 +39,7 @@ export default function DeliveryPage() {
   const returns = useApiList(listDeliveryReturns, { filter: { deliveryId: id } });
   // The count comes from the server's own count, never from adding up the page of links above (RC-176).
   const counts = useApiQuery(countDeliveryReturns, { deliveryId: id });
-  const again = [getDelivery, listDeliveries];
+  const again = [getDelivery, listDeliveries, getOrder, listToInvoice];
   const post = useApiMutation(postDelivery, { invalidates: again });
   const override = useApiMutation(requestDeliveryOverride, { invalidates: again });
   const cancel = useApiMutation(cancelDelivery, { invalidates: again });

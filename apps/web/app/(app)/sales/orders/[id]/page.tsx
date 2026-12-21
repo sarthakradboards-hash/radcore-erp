@@ -1,12 +1,12 @@
 'use client';
-// One order (RAD-125 on RAD-112's contracts), in the record layout: where it is (the status bar), the quote it came from,
-// its facts and lines, and what can be done next. A draft is edited, confirmed or deleted; confirming runs the credit and
+// One order, on the sales form (RAD-221, RAD-222): the status bar, the quote and deliveries it links to, its facts and
+// lines with what is still to deliver and to invoice, and what can be done next. A draft is edited, confirmed or deleted; confirming runs the credit and
 // price checks, and when they find issues the dialog names them and offers to ask for an override (someone else with
 // sales:override decides). A confirmed order is closed (short, with a reason, while lines are undelivered) or cancelled
 // (with a reason, before anything is delivered). sales:write does all of it; the server says whether it still may.
-import { formatDate, formatMoney, stateName } from '@radcore/lib-common';
+import { formatDate, stateName } from '@radcore/lib-common';
 import {
-  cancelOrder, closeOrder, confirmOrder, deleteOrder, getOrder, listOrders, requestOrderOverride,
+  cancelOrder, closeOrder, confirmOrder, deleteOrder, getOrder, listDeliveries, listOrders, requestOrderOverride,
 } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -17,13 +17,15 @@ import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx'
 import { ReasonDialog } from '../../../../../components/ui/dialog/reason-dialog.tsx';
 import { TextAreaField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
-import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
-import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
+import { FormView } from '../../../../../components/ui/record/form-view.tsx';
+import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
 import { AmountsSummary, LinesTable, SALES_MESSAGES } from '../../shared.tsx';
-import { orderSteps } from '../../status.ts';
+import { orderProgress, orderSteps } from '../../status.ts';
+import { CreateInvoice } from '../create-invoice.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 // An empty reason box means none: the server asks for one only when lines are still undelivered.
@@ -35,7 +37,9 @@ type Dialogs = 'confirm' | 'close' | 'cancel' | 'delete' | null;
 export default function OrderPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const mayWrite = useMe().permissions.includes('sales:write');
+  const { permissions } = useMe();
+  const mayWrite = permissions.includes('sales:write');
+  const mayDeliver = permissions.includes('deliveries:write');
   const q = useApiQuery(getOrder, { id });
   useCrumb(q.data === undefined ? null : q.data.number ?? t('sales.draft'));
   const again = [getOrder, listOrders];
@@ -47,53 +51,78 @@ export default function OrderPage() {
   const remove = useApiMutation(deleteOrder, { invalidates: [listOrders] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const order = q.data;
+  const deliveries = useApiList(listDeliveries, { filter: { orderId: id } });
 
   if (q.error !== null) return <Missing back={<p><Link href="/sales/orders">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
   if (order === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
+  const progress = orderProgress(order.status, order.lines);
+  const sold = order.status === 'confirmed' || order.status === 'closed';
+  const live = deliveries.items.filter((d) => d.status !== 'cancelled');
+  // The Delivery button opens the draft there is; with none and something left, it starts one.
+  const start = mayDeliver && order.status === 'confirmed' && !deliveries.isPending && !live.some((d) => d.status === 'draft')
+    && progress.lines.some((l) => l.toDeliver !== '0');
+  const linked = [
+    ...(order.quoteId === null ? [] : [{ label: t('sales.order.quote'), href: `/sales/quotes/${order.quoteId}` }]),
+    ...live.map((d) => ({ label: d.number === null ? t('sales.order.delivery.draft') : t('sales.order.delivery.of', { number: d.number }), href: `/sales/deliveries/${d.id}` })),
+    ...(start ? [{ label: t('sales.order.delivery'), href: `/sales/deliveries/new?orderId=${id}` }] : []),
+  ];
   return (
     <>
       <p><Link href="/sales/orders">{t('sales.back')}</Link></p>
-      <h1>{order.number === null ? t('sales.order.title.draft') : t('sales.order.title', { number: order.number })}</h1>
-      <StatusBar label={t('sales.status.step')} steps={orderSteps(order.status)} current={order.status} />
-      <RelatedRecords label={t('sales.related')}
-        links={order.quoteId === null ? [] : [{ label: t('sales.order.quote'), href: `/sales/quotes/${order.quoteId}` }]} />
-      <CountCards label={t('sales.counts')} cards={[
-        { label: t('sales.count.lines'), value: String(order.lines.length) },
-        ...(order.amounts.total === null ? [] : [{ label: t('sales.amounts.total'), value: formatMoney(order.amounts.total) }]),
-      ]} />
-      <dl className="admin-facts" aria-label={t('sales.facts')}>
-        <dt>{t('sales.party')}</dt><dd>{order.partyName}</dd>
-        <dt>{t('sales.date')}</dt><dd>{formatDate(order.businessDate)}</dd>
-        {order.amounts.placeOfSupply === null ? null : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(order.amounts.placeOfSupply) ?? order.amounts.placeOfSupply}</dd></>}
-        <dt>{t('sales.notes')}</dt><dd>{order.notes ?? t('sales.noNotes')}</dd>
-        {order.closeReason === null ? null : <><dt>{t('sales.order.closeReason')}</dt><dd>{order.closeReason}</dd></>}
-      </dl>
-      <LinesTable number={order.number} lines={order.lines} />
-      <AmountsSummary number={order.number} amounts={order.amounts} />
-      {order.status === 'draft' && order.override !== 'none' ? (
-        <p className="admin-notice">{t(order.override === 'pending' ? 'sales.order.override.pending' : 'sales.order.override.approved')}</p>
-      ) : null}
-      {mayWrite ? (
-        <div className="kit-actions">
-          {order.status === 'draft' || order.status === 'confirmed' ? (
-            <Link className="kit-button" href={`/sales/orders/${id}/edit`}>{t('sales.edit')}</Link>
-          ) : null}
-          {order.status === 'draft' ? (
-            <>
-              <button type="button" className="kit-button kit-button-primary" onClick={open('confirm')}>{t('sales.order.confirm')}</button>
-              <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
-            </>
-          ) : null}
-          {order.status === 'confirmed' ? (
-            <>
-              <button type="button" className="kit-button" onClick={open('close')}>{t('sales.order.close')}</button>
-              <button type="button" className="kit-button" onClick={open('cancel')}>{t('sales.order.cancel')}</button>
-            </>
-          ) : null}
+      {deliveries.error === null ? null : (
+        <div role="alert" className="kit-form-alert">
+          {t('sales.order.deliveries.failed')} <button type="button" className="kit-button" onClick={() => void deliveries.refetch()}>{t('error.retry')}</button>
         </div>
-      ) : null}
+      )}
+      <FormView
+        actions={(
+          <>
+            {sold && permissions.includes('invoices:write') ? (
+              <CreateInvoice partyId={order.partyId} deliveryIds={live.filter((d) => d.status === 'posted').map((d) => d.id)} />
+            ) : null}
+            {mayWrite && (order.status === 'draft' || order.status === 'confirmed') ? (
+              <Link className="kit-button" href={`/sales/orders/${id}/edit`}>{t('sales.edit')}</Link>
+            ) : null}
+            {mayWrite && order.status === 'draft' ? (
+              <>
+                <button type="button" className="kit-button kit-button-primary" onClick={open('confirm')}>{t('sales.order.confirm')}</button>
+                <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
+              </>
+            ) : null}
+            {mayWrite && order.status === 'confirmed' ? (
+              <>
+                <button type="button" className="kit-button" onClick={open('close')}>{t('sales.order.close')}</button>
+                <button type="button" className="kit-button" onClick={open('cancel')}>{t('sales.order.cancel')}</button>
+              </>
+            ) : null}
+          </>
+        )}
+        status={<StatusBar label={t('sales.status.step')} steps={orderSteps(order.status)}
+          current={order.status === 'draft' && order.quoteId !== null ? 'sent' : order.status} />}
+        linked={linked.length === 0 ? undefined : <RelatedRecords label={t('sales.related')} links={linked} />}
+        title={order.number === null ? t('sales.order.title.draft') : t('sales.order.title', { number: order.number })}
+        fields={(
+          <dl className="admin-facts" aria-label={t('sales.facts')}>
+            <dt>{t('sales.party')}</dt><dd>{order.partyName}</dd>
+            <dt>{t('sales.date')}</dt><dd>{formatDate(order.businessDate)}</dd>
+            {order.amounts.placeOfSupply === null ? null : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(order.amounts.placeOfSupply) ?? order.amounts.placeOfSupply}</dd></>}
+            {sold ? <><dt>{t('sales.order.invoiceStatus')}</dt><dd>{t(`sales.order.invoiceStatus.${progress.invoice}`)}</dd></> : null}
+            <dt>{t('sales.notes')}</dt><dd>{order.notes ?? t('sales.noNotes')}</dd>
+            {order.closeReason === null ? null : <><dt>{t('sales.order.closeReason')}</dt><dd>{order.closeReason}</dd></>}
+          </dl>
+        )}
+        tabsLabel={t('sales.lines')}
+        tabs={[{ key: 'lines', label: t('sales.lines'), content: (
+          <>
+            <LinesTable number={order.number} lines={order.lines} status={order.status} />
+            <AmountsSummary number={order.number} amounts={order.amounts} />
+            {order.status === 'draft' && order.override !== 'none' ? (
+              <p className="admin-notice">{t(order.override === 'pending' ? 'sales.order.override.pending' : 'sales.order.override.approved')}</p>
+            ) : null}
+          </>
+        ) }]} />
 
       <OverrideConfirm open={dialog === 'confirm'} onOpenChange={shut} title={t('sales.order.confirm.title')} body={t('sales.order.confirm.body')}
         action={t('sales.order.confirm')} overrideBody={t('sales.order.override.body')} overrideAction={t('sales.order.override')}

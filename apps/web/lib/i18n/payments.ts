@@ -93,6 +93,7 @@ export const payments = {
   'books.pay.err.not_allocatable': 'A receipt isn’t applied to that kind of document.',
   'books.pay.err.not_posted': 'The receipt isn’t posted yet, so it can’t be applied.',
   'books.pay.err.date_before_source': 'The date can’t be before the receipt or a bill it is applied to.',
+  'books.pay.err.date_in_future': 'The date can’t be after today.',
   'books.pay.err.forbidden': 'You don’t have permission to do this, or your session wasn’t signed in with the second factor.',
 
   'books.pay.list.title': 'Payments',
