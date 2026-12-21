@@ -125,6 +125,11 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await dialog(page).getByRole('button', { name: 'Keep it' }).click();
   const refused = expect.stringMatching(/^HTTP \d{3}: POST .*\/email$/);
   expect(pageProblems.splice(0)).toEqual([refused, refused]);
+  // Once the worker has sent it, the quote says when and by whom.
+  await expect(async () => {
+    await page.reload();
+    await expect(fact(page, 'Emailed on')).toHaveText(/\d{4}.* by \S+/, { timeout: 3000 });
+  }).toPass({ timeout: 40_000 });
 
   await btn(page, 'Confirm').click();
   await dialog(page).getByRole('button', { name: 'Confirm' }).click();

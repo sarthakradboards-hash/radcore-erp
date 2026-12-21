@@ -2,7 +2,7 @@
 // One quote, on the sales form (RAD-221, RAD-222): a draft is edited, sent (it draws its number then) or deleted; a sent
 // quote is confirmed, which makes its order and confirms it, or closed as declined or expired. The quote and the order stay
 // two records; sales:write does all of it and the server says whether it still may.
-import { formatDate, indiaDate, stateName } from '@radcore/lib-common';
+import { formatDate, formatMoment, indiaDate, stateName } from '@radcore/lib-common';
 import {
   acceptQuote, closeQuote, confirmOrder, deleteQuote, emailQuote, getOrder, getQuote, listOrders, listQuotes, printQuote, requestOrderOverride, sendQuote,
 } from '@radcore/lib-sales/contract';
@@ -97,6 +97,8 @@ export default function QuotePage() {
             <dt>{t('sales.date')}</dt><dd>{formatDate(quote.businessDate)}</dd>
             {quote.amounts.placeOfSupply === null ? null : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(quote.amounts.placeOfSupply) ?? quote.amounts.placeOfSupply}</dd></>}
             <dt>{t('sales.quote.validUntil')}</dt><dd>{quote.validUntil === null ? t('sales.quote.noValidUntil') : formatDate(quote.validUntil)}</dd>
+            {quote.emailedAt === null ? null : <><dt>{t('sales.quote.emailedOn')}</dt><dd>{t('sales.quote.emailedBy',
+              { when: formatMoment(quote.emailedAt), who: quote.emailedBy?.displayName ?? t('sales.quote.emailedSomeone') })}</dd></>}
             <dt>{t('sales.notes')}</dt><dd>{quote.notes ?? t('sales.noNotes')}</dd>
           </dl>
         )}
