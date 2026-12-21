@@ -125,6 +125,9 @@ export async function listInvoicesPage(ctx: Ctx, input: In<typeof listInvoices>)
   const rows = await salesTx(ctx).select({ ...header, createdAt: invoices.createdAt }).from(invoices).where(and(
     input.filter.status === undefined ? undefined : eq(invoices.status, input.filter.status),
     input.filter.partyId === undefined ? undefined : eq(invoices.partyId, input.filter.partyId),
+    input.filter.orderId === undefined ? undefined : inArray(invoices.id, salesTx(ctx).select({ id: invoiceLines.invoiceId }).from(invoiceLines)
+      .innerJoin(deliveryLines, eq(deliveryLines.id, invoiceLines.deliveryLineId))
+      .innerJoin(deliveries, eq(deliveries.id, deliveryLines.deliveryId)).where(eq(deliveries.orderId, input.filter.orderId))),
     listScope(ctx, 'sales:read', invoices.owner),
     await listFilterOf(ctx, { number: invoices.number, partyId: invoices.partyId, date: invoices.businessDate }, input.filter),
     after([invoices.businessDate, invoices.createdAt, invoices.id], key && [key.date, key.at, key.id], 'desc'),
