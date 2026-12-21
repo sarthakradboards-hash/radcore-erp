@@ -4,7 +4,7 @@
 // two records; sales:write does all of it and the server says whether it still may.
 import { formatDate, indiaDate, stateName } from '@radcore/lib-common';
 import {
-  acceptQuote, closeQuote, confirmOrder, deleteQuote, getOrder, getQuote, listOrders, listQuotes, printQuote, requestOrderOverride, sendQuote,
+  acceptQuote, closeQuote, confirmOrder, deleteQuote, emailQuote, getOrder, getQuote, listOrders, listQuotes, printQuote, requestOrderOverride, sendQuote,
 } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -20,12 +20,13 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
 import { AmountsSummary, LinesTable, SALES_MESSAGES } from '../../shared.tsx';
+import { EMAIL_MESSAGES } from '../email-messages.ts';
 import { quoteSteps } from '../../status.ts';
 import { PrintButtons } from '../../print-buttons.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 const closeSchema = closeQuote.input.pick({ outcome: true });
-type Dialogs = 'send' | 'confirm' | 'close' | 'delete' | null;
+type Dialogs = 'send' | 'email' | 'confirm' | 'close' | 'delete' | null;
 
 export default function QuotePage() {
   const { id } = useParams<{ id: string }>();
@@ -35,6 +36,7 @@ export default function QuotePage() {
   useCrumb(q.data === undefined ? null : q.data.number ?? t('sales.draft'));
   const again = [getQuote, listQuotes];
   const send = useApiMutation(sendQuote, { invalidates: again });
+  const email = useApiMutation(emailQuote);
   const accept = useApiMutation(acceptQuote, { invalidates: [...again, listOrders] });
   const confirm = useApiMutation(confirmOrder, { invalidates: [getOrder, listOrders] });
   const override = useApiMutation(requestOrderOverride, { invalidates: [getOrder] });
@@ -73,6 +75,9 @@ export default function QuotePage() {
                 <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
               </>
             ) : null}
+            {mayWrite && (quote.status === 'sent' || quote.status === 'accepted') ? (
+              <button type="button" className="kit-button" onClick={open('email')}>{t('sales.quote.email')}</button>
+            ) : null}
             {mayWrite && quote.status === 'sent' ? (
               <>
                 <button type="button" className="kit-button kit-button-primary" onClick={open('confirm')}>{t('sales.order.confirm')}</button>
@@ -101,6 +106,9 @@ export default function QuotePage() {
       <ConfirmDialog open={dialog === 'send'} onOpenChange={shut} messages={SALES_MESSAGES} title={t('sales.quote.send.title')}
         body={t('sales.quote.send.body')} action={t('sales.quote.send')} done=""
         onConfirm={async () => t('sales.quote.sent', { number: (await send.submit({ id })).number })} />
+      <ConfirmDialog open={dialog === 'email'} onOpenChange={shut} messages={EMAIL_MESSAGES} title={t('sales.quote.email.title')}
+        body={t('sales.quote.email.body', { name: quote.partyName })} action={t('sales.quote.email')} done={t('sales.quote.email.queued', { number: quote.number ?? '' })}
+        onConfirm={async () => { await email.submit({ id }); }} />
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={SALES_MESSAGES} title={t('sales.quote.delete.title')}
         body={t('sales.quote.delete.body')} action={t('sales.delete')} done={t('sales.quote.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/quotes'); }} />

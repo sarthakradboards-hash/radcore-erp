@@ -15,8 +15,9 @@ const DEALER = `Flow dealer ${u}`;
 const ITEM = `Flow scooter ${u}`;
 const CHASSIS = [1, 2, 3].map((n) => `MA1${u}${n}`);
 const PLACE = `Flow showroom ${u}`;
+let dealerId = '';
 
-async function api<T>(request: APIRequestContext, method: 'post' | 'put', path: string, data: unknown): Promise<T> {
+async function api<T>(request: APIRequestContext, method: 'post' | 'put' | 'patch', path: string, data: unknown): Promise<T> {
   const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
   const res = await request[method](`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin } });
   expect(res.status(), `${method} ${path}: ${await res.text()}`).toBe(200);
@@ -38,6 +39,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     const dealer = await api<{ id: string }>(r, 'post', '/parties', { name: DEALER, kinds: ['customer', 'dealer'], gstin: null, pan: null, composition: false,
       stateCode: '27', phone: null, email: null, addressLine1: `${u} Estate`, addressLine2: null, city: 'Pune', pincode: '411001' });
     await api(r, 'put', `/parties/${dealer.id}/credit`, { id: dealer.id, creditDays: 30, creditLimit: '1000000.00', reason: 'E2E: terms' });
+    dealerId = dealer.id;
     // The dealer's price list, so the price check has a price to check against: drafted, then approved by the owner.
     const list = await api<{ id: string; draftId: string }>(r, 'post', '/price-lists', { name: `Flow list ${u}`, taxInclusive: false });
     await api(r, 'put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: [{ itemId, rate: '45678.95' }] });
@@ -107,6 +109,23 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expectAccessible(page);
   await narrow(page);
 
+  // By email: no address is said in words; with one it is queued; a second send so soon is refused.
+  const byEmail = async () => {
+    await btn(page, 'Send by email').click();
+    await dialog(page).getByRole('button', { name: 'Send by email' }).click();
+  };
+  await byEmail();
+  await expect(dialog(page)).toContainText('This customer has no email address.');
+  await dialog(page).getByRole('button', { name: 'Keep it' }).click();
+  await api(page.request, 'patch', `/parties/${dealerId}`, { id: dealerId, email: `flow-${u.toLowerCase()}@example.test` });
+  await byEmail();
+  await expect(page.getByText(/is on its way by email/).first()).toBeVisible();
+  await byEmail();
+  await expect(dialog(page)).toContainText('emailed a few minutes ago');
+  await dialog(page).getByRole('button', { name: 'Keep it' }).click();
+  const refused = expect.stringMatching(/^HTTP \d{3}: POST .*\/email$/);
+  expect(pageProblems.splice(0)).toEqual([refused, refused]);
+
   await btn(page, 'Confirm').click();
   await dialog(page).getByRole('button', { name: 'Confirm' }).click();
   await expect(page).toHaveURL(/\/sales\/orders\/[0-9a-f-]{36}$/);
@@ -119,6 +138,16 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   const delivering = page.getByRole('group', { name: /^Line 1\b/ });
   for (const chassis of CHASSIS.slice(0, 2)) await delivering.getByRole('checkbox', { name: new RegExp(chassis) }).check();
   await expect(delivering.getByLabel('Quantity to deliver')).toHaveValue('2');
+  // A background refresh of the order that fails leaves the half-filled delivery alone.
+  const orderRead = (url: URL) => url.pathname === `/api${orderPath}`;
+  await page.route(orderRead, (route) => route.fulfill({ status: 404, contentType: 'application/json', body: '{"code":"not_found","message":"gone"}' }));
+  const refreshed = page.waitForResponse((r) => orderRead(new URL(r.url())));
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await refreshed;
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 500)));
+  await expect(delivering.getByLabel('Quantity to deliver')).toHaveValue('2');
+  await page.unroute(orderRead);
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 404: GET .*\/api\/sales\/orders\//)]);
   await btn(page, 'Save the delivery').click();
   await expect(page).toHaveURL(/\/sales\/deliveries\/[0-9a-f-]{36}$/);
   await btn(page, 'Validate').click();
@@ -131,6 +160,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(cells(page).nth(4)).toHaveText('1');
   await expect(cells(page).nth(5)).toHaveText('2');
   await expect(fact(page, 'Invoice status')).toHaveText('To invoice');
+  await expect(linked(page).getByRole('link', { name: /^Invoices/ })).toHaveCount(0);
   await expect(linked(page).getByRole('link', { name: 'Delivery', exact: true })).toBeVisible(); // the rest stays open
   await expectAccessible(page);
   await narrow(page);
@@ -188,4 +218,8 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(cells(page).nth(3)).toHaveText('2');
   await expect(cells(page).nth(5)).toHaveText('0');
   await expect(fact(page, 'Invoice status')).toHaveText('Nothing to invoice');
+  await linked(page).getByRole('link', { name: 'Invoices 1', exact: true }).click();
+  await expect(page).toHaveURL(/\/sales\/invoices\?orderId=/);
+  await expect(page.getByRole('row').filter({ hasText: DEALER })).toHaveCount(1);
+  await expect(page.getByText('Invoices billing one order’s deliveries.')).toBeVisible();
 });
