@@ -1,6 +1,6 @@
 // lib-sales's quotes, orders, deliveries and delivery returns (M3-08, RAD-112), and invoices (M3-09, RAD-113).
 // SQL zone (ADR-002 §3): `sql` only as a CHECK's argument or a generated column.
-import { sql, type SQL } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { boolean, check, date, index, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { journalEntries, parties } from '../accounts/tables.ts';
 import { leads } from '../crm/tables.ts';
@@ -39,7 +39,7 @@ export const salesQuotes = radcoreTable('sales_quotes', {
   leadId: uuid().references(() => leads.id, { onDelete: 'restrict' }),
   // The lead while the quote is live, so a lead has one live quote: a declined or expired one doesn't count, and the
   // lead can be quoted again (RAD-229).
-  liveLeadId: uuid().generatedAlwaysAs((): SQL => sql`case when status in ('draft', 'sent', 'accepted') then lead_id end`),
+  liveLeadId: uuid().generatedAlwaysAs(sql`case when status in ('draft', 'sent', 'accepted') then lead_id end`),
   businessDate: date({ mode: 'string' }).notNull(),
   // Its PDF by email (RAD-229): when it was last asked for, and when it last went, sent by whom.
   emailQueuedAt: timestamp({ withTimezone: true }),
