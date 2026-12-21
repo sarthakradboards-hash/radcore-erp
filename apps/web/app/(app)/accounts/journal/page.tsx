@@ -4,6 +4,7 @@
 import { formatDate, formatMoney } from '@radcore/lib-common';
 import { listJournal } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -37,7 +38,13 @@ export default function JournalPage() {
   const mayPost = useMe().permissions.includes('journal:post');
   const [applied, setApplied] = useState({ from: '', to: '' });
   const [kind, setKind] = useState<Kind>('all');
+  // A document's page links here with its table and id (RAD-223); the server takes them only together.
+  const asked = useSearchParams();
+  const sourceTable = asked.get('sourceTable');
+  const sourceId = asked.get('sourceId');
+  const source = sourceTable === null || sourceId === null ? {} : { sourceTable, sourceId };
   const list = useApiList(listJournal, { filter: {
+    ...source,
     ...(applied.from === '' ? {} : { from: applied.from }),
     ...(applied.to === '' ? {} : { to: applied.to }),
     ...(kind === 'all' ? {} : { kind }),
@@ -47,6 +54,7 @@ export default function JournalPage() {
       <h1>{t('books.journal.title')}</h1>
       <p>{t('books.journal.intro')}</p>
       <PrefixNote />
+      {'sourceId' in source ? <p className="admin-notice">{t('books.journal.oneDocument')} <Link href="/accounts/journal">{t('books.journal.everything')}</Link></p> : null}
       <section aria-labelledby="journal-filters" className="admin-toolbar">
         <h2 id="journal-filters" className="visually-hidden">{t('books.journal.filters')}</h2>
         <Form aria-labelledby="journal-filters" schema={filters} defaultValues={applied} saved={false}

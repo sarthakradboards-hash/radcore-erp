@@ -49,7 +49,7 @@ export default function PaymentPage() {
     ...(p.refundOf === null ? [] : [{ label: t('books.pay.rec.refundOf'), href: `/accounts/payments/${p.refundOf}` }]),
     ...(p.credit === null ? [] : [{ label: t('books.pay.rec.credit'), href: documentHref(p.credit.table, p.credit.id) ?? '' }].filter((l) => l.href !== '')),
   ];
-  const title = p.number === null ? t('books.pay.rec.title.draft', { kind: t(`books.pay.kind.short.${p.kind}`) }) : t('books.pay.rec.title', { kind: t(`books.pay.kind.short.${p.kind}`), number: p.number });
+  const title = p.number === null ? t(p.awaitingApproval ? 'books.pay.rec.title.draft' : 'books.pay.rec.title.refused', { kind: t(`books.pay.kind.short.${p.kind}`) }) : t('books.pay.rec.title', { kind: t(`books.pay.kind.short.${p.kind}`), number: p.number });
   return (
     <>
       {back}

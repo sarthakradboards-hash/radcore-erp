@@ -127,11 +127,14 @@ describe.skipIf(!url || !superUrl)('reading receipts, payments and refunds', { t
     const server = await listen(createApp(cfg, { info: vi.fn(), error: vi.fn() }, { db, authenticate: async () => READER, routes: accountRoutes }),
       0, '127.0.0.1');
     try {
-      const sent = requestFor(listPaymentsContract, { filter: { partyId: p }, limit: 10 });
-      const res = await fetch(`http://127.0.0.1:${String(server.port)}${sent.path}`, { headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin' } });
-      const { items } = (await res.json()) as { items: { id: string; status: string; awaitingApproval: boolean }[] };
+      const call = async <T>(sent: { path: string }) => (await (await fetch(`http://127.0.0.1:${String(server.port)}${sent.path}`,
+        { headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin' } })).json()) as T;
+      type Seen = { id: string; status: string; awaitingApproval: boolean };
+      const { items } = await call<{ items: Seen[] }>(requestFor(listPaymentsContract, { filter: { partyId: p }, limit: 10 }));
       expect(Object.fromEntries(items.map((i) => [i.id, [i.status, i.awaitingApproval]])))
         .toEqual({ [pending.id]: ['draft', true], [refused.id]: ['draft', false], [approved.id]: ['posted', false] });
+      const each = await Promise.all([pending, refused, approved].map(({ id }) => call<Seen>(requestFor(getPaymentContract, { id }))));
+      expect(each.map((one) => one.awaitingApproval)).toEqual([true, false, false]);
     } finally {
       await server.stop();
     }

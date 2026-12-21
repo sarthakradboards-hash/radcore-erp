@@ -96,7 +96,11 @@ const toHeading = () => setTimeout(() => {
   heading.focus();
 }, 0);
 
-function usePayment(target: Target | null, mayPay: boolean) {
+/** A read behind what's offered: a failed refresh keeps the old figures, and paying them again would pay twice. */
+type Read = { error: unknown; refetch: () => unknown };
+
+function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read[]) {
+  const stale = reads.some((r) => r.error !== null);
   const { permissions } = useMe();
   const invalidates = [listPaymentsContract, getPartyStatement, getPurchaseBill, listPurchaseBills, getInvoice, listInvoices];
   const record = useApiMutation(recordPaymentContract, { invalidates });
@@ -110,7 +114,7 @@ function usePayment(target: Target | null, mayPay: boolean) {
   const [held, setHeld] = useState('');
   const receipt = target?.side === 'receipt';
 
-  const may = mayPay && target !== null && target.due !== null && dec(target.due).gt(0)
+  const may = mayPay && !stale && target !== null && target.due !== null && dec(target.due).gt(0)
     && permissions.includes('payments:write') && permissions.includes('money_accounts:read');
 
   const amountText = (p: { number: string | null; left: string | null; amount: string }) =>
@@ -120,12 +124,14 @@ function usePayment(target: Target | null, mayPay: boolean) {
     ...loose.unapplied.map((p) => ({ p, text: t(receipt ? 'books.pay.loose.unapplied.receipt' : 'books.pay.loose.unapplied.payment', { which: amountText(p) }) })),
   ];
   // The alert for a save that just failed to apply already names that one.
+  const shownLinks = links.filter(({ p }) => p.id !== unapplied?.id);
   const warnings = (
     <>
       {loose.failed ? <p className="admin-notice">{t('books.pay.loose.unread')} <Link href="/accounts/payments">{t('books.nav.pay')}</Link></p> : null}
-      {links.filter(({ p }) => p.id !== unapplied?.id).map(({ p, text }) => (
+      {shownLinks.slice(0, 3).map(({ p, text }) => (
         <p key={p.id} className="admin-notice">{text} <Link href={`/accounts/payments/${p.id}`}>{t(receipt ? 'books.pay.loose.open.receipt' : 'books.pay.loose.open.payment')}</Link></p>
       ))}
+      {shownLinks.length > 3 ? <p className="admin-notice">{t('books.pay.loose.more', { count: String(shownLinks.length - 3) })} <Link href="/accounts/payments">{t('books.nav.pay')}</Link></p> : null}
     </>
   );
 
@@ -133,6 +139,9 @@ function usePayment(target: Target | null, mayPay: boolean) {
     button: may && held !== target.id ? <button type="button" className="kit-button kit-button-primary" onClick={() => setOpen({ ...target, due: target.due! })}>{t('sales.invoice.pay')}</button> : null,
     dialog: (
       <>
+        {stale ? (
+          <p className="admin-notice">{t('books.pay.stale')} <button type="button" className="kit-button" onClick={() => reads.forEach((r) => void r.refetch())}>{t('error.retry')}</button></p>
+        ) : null}
         {warnings}
         {unapplied === null ? null : (
           <p role="alert" className="kit-form-alert">{unapplied.text} <Link href={`/accounts/payments/${unapplied.id}`}>{t(receipt ? 'sales.invoice.pay.open' : 'books.pay.loose.open.payment')}</Link></p>
@@ -145,7 +154,11 @@ function usePayment(target: Target | null, mayPay: boolean) {
             setOpen(null);
             setHeld(target.id);
             toHeading();
-            if (saved.status !== 'posted') { later(t(receipt ? 'sales.invoice.pay.waiting' : 'books.pay.waiting.payment')); return; }
+            if (saved.status !== 'posted') {
+              const waits = t(receipt ? 'sales.invoice.pay.waiting' : 'books.pay.waiting.payment');
+              later(split.some((a) => a !== '') ? `${waits} ${t('books.pay.waiting.split')}` : waits);
+              return;
+            }
             const number = saved.number ?? '';
             const gets = paymentSplit(v.amount, split, target.due);
             const lines = [
@@ -157,8 +170,11 @@ function usePayment(target: Target | null, mayPay: boolean) {
               setHeld('');
               later(t(receipt ? 'sales.invoice.pay.done' : 'books.pay.done.payment', { number }));
             } catch (e) {
-              const why = e instanceof ApiError ? (receipt ? PAYMENT_MESSAGES : SUPPLIER_MESSAGES)[e.code] ?? e.message : t('error.title');
-              setUnapplied({ id: saved.id, text: t(receipt ? 'sales.invoice.pay.unapplied' : 'books.pay.unapplied.payment', { number, why }) });
+              // A refusal means nothing was applied; a lost answer doesn't say either way.
+              const text = e instanceof ApiError
+                ? t(receipt ? 'sales.invoice.pay.unapplied' : 'books.pay.unapplied.payment', { number, why: (receipt ? PAYMENT_MESSAGES : SUPPLIER_MESSAGES)[e.code] ?? e.message })
+                : t(receipt ? 'books.pay.unsure.receipt' : 'books.pay.unsure.payment', { number });
+              setUnapplied({ id: saved.id, text });
             }
           }} />
         ) : null}
@@ -167,13 +183,7 @@ function usePayment(target: Target | null, mayPay: boolean) {
   };
 }
 
-const TONES = { not_paid: 'danger', partially_paid: 'warn', paid: 'ok', reversed: 'neutral' } as const;
-
-export function PaymentBadge({ status }: { status: keyof typeof TONES }) {
-  return <span className="kit-badge" data-tone={TONES[status]}>{t(`books.pay.paid.${status}`)}</span>;
-}
-
-export function useInvoicePayment(invoice: Invoice | undefined) {
+export function useInvoicePayment(invoice: Invoice | undefined, page: Read) {
   const { permissions } = useMe();
   const today = indiaDate(new Date());
   const mayRead = invoice?.status === 'posted' && permissions.includes('receivables:read');
@@ -185,10 +195,10 @@ export function useInvoicePayment(invoice: Invoice | undefined) {
   const others = (open ?? []).filter((b) => b !== mine && dec(b.open).gt(0))
     .map((b) => ({ table: b.table, id: b.id, label: b.documentNumber ?? b.entryNumber, open: b.open, date: b.date }));
   const target: Target | null = mayRead ? { side: 'receipt', table: 'invoices', id: invoice.id, partyId: invoice.partyId, date: invoice.businessDate, due, others } : null;
-  return { due, ...usePayment(target, true) };
+  return { due, ...usePayment(target, true, [page, statement]) };
 }
 
-export function useBillPayment(bill: Bill | undefined) {
+export function useBillPayment(bill: Bill | undefined, page: Read) {
   const posted = bill?.status === 'posted';
   const list = useApiList(listPurchaseBills, { filter: { supplierId: bill?.supplierId ?? '', open: true } }, { limit: 50, enabled: posted });
   const due = posted ? bill.open : null;
@@ -196,5 +206,5 @@ export function useBillPayment(bill: Bill | undefined) {
   const others = list.items.flatMap((b) => (b.id === bill?.id || b.open === null || !dec(b.open).gt(0) ? []
     : [{ table: 'purchase_bills', id: b.id, label: `${b.number ?? ''} (${b.supplierInvoiceNumber})`, open: b.open, date: b.businessDate }]));
   const target: Target | null = posted ? { side: 'payment', table: 'purchase_bills', id: bill.id, partyId: bill.supplierId, date: bill.businessDate, due, others } : null;
-  return { due, ...usePayment(target, !list.isPending) };
+  return { due, ...usePayment(target, !list.isPending, [page, list]) };
 }

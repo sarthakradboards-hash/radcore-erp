@@ -24,6 +24,7 @@ export const purchaseBills = {
   'purchases.bill.counts': 'Bill totals',
   'purchases.bill.statedTotal': 'Total on the supplier’s bill',
   'purchases.bill.workedTotal': 'Total worked out',
+  'purchases.bill.tdsHeld': 'TDS held back',
   'purchases.bill.facts': 'Bill details',
   'purchases.bill.file': 'Supplier’s bill',
   'purchases.bill.file.none': 'Not attached',

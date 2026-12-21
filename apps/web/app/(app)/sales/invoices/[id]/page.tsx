@@ -28,8 +28,8 @@ import { invoiceSteps } from '../../status.ts';
 import { INVOICE_CANCEL_MESSAGES, INVOICE_MESSAGES, type Invoice } from '../shared.ts';
 import { PrintButtons } from '../../print-buttons.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
-import { PaymentBadge, useInvoicePayment } from '../register-payment.tsx';
-import '../../../../../components/ui/table/table.css';
+import { useInvoicePayment } from '../register-payment.tsx';
+import { JournalButton, PaymentBadge } from '../../../payment-status.tsx';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelInvoice.input.shape.reason });
 type Dialogs = 'post' | 'cancel' | 'delete' | null;
@@ -133,7 +133,7 @@ export default function InvoicePage() {
   const remove = useApiMutation(deleteInvoice, { invalidates: [listInvoices] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const invoice = q.data;
-  const payment = useInvoicePayment(invoice);
+  const payment = useInvoicePayment(invoice, q);
 
   // A failed background refresh keeps what's loaded, so an open dialog keeps what's typed.
   if (invoice === undefined && q.error !== null) return <Missing back={<p><Link href="/sales/invoices">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
@@ -166,6 +166,7 @@ export default function InvoicePage() {
         linked={(
           <>
           {invoice.paymentStatus === null ? null : <PaymentBadge status={invoice.paymentStatus} />}
+          {worked ? <JournalButton table="invoices" id={id} /> : null}
           <CountCards label={t('sales.counts')} cards={[
             { label: t('sales.count.lines'), value: String(invoice.lines.length) },
             ...(worked ? [{ label: t('sales.invoice.total'), value: formatMoney(invoice.total) }] : []),
