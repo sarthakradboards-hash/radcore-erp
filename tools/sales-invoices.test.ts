@@ -12,7 +12,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addDeliveryReturn, addInvoice, addOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listToInvoicePage,
+  addDelivery, addDeliveryReturn, addInvoice, addOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listToInvoicePage, listInvoicesPage,
   cancelInvoiceNow, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow, setPartyList,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
@@ -161,6 +161,19 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     expect(i.lines.map((l) => [l.hsn, l.gstRate, l.gstRateSource, l.taxable, l.cgst, l.lineTotal, l.cost])).toEqual([[at.hsn, '5.000000',
       'Notification 1/2017-CT(R)', '80000.00', '2000.00', '84000.00', '61250.00']]);
     expect(out.waiting).toBe(0);
+  });
+
+  it('lists the invoices that bill an order’s deliveries, and no other order’s', async () => {
+    const at = await setup({ stock: '3', stockRate: '100', ordered: '2', rate: '1000', delivered: '2' });
+    const other = await alsoFor(at, '1', staff);
+    const out = await inBooks(async (ctx) => {
+      const first = await post(ctx, at, '1');
+      const second = await bill(ctx, at, '1');
+      await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null, lines: [{ deliveryLineId: other, qty: q('1') }] });
+      const listed = await listInvoicesPage(ctx, { filter: { orderId: at.orderId }, limit: 10 });
+      return { expected: [first.id, second.id], listed: listed.items.map((i) => i.id) };
+    });
+    expect(out.listed.sort()).toEqual(out.expected.sort());
   });
 
   // F7 (ADR-005 §2, RAD-96): a total rounded to the rupee, with its round-off under 1 posted to Round Off.

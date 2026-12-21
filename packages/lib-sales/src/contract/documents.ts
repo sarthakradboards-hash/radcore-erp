@@ -79,6 +79,11 @@ export const sendQuote = sessionContract('POST', '/sales/quotes/:id/send', 'sale
   input: z.object({ id: idString() }), output: z.object({ number: z.string() }),
   errors: ['wrong_status', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'company_profile_incomplete', 'no_gst_rate', 'series_full'],
 });
+/** Emails a sent (or accepted) quote's PDF to its party (RAD-229): queued, and sent once the request has committed.
+ * `no_email`: the party has no email address. WhatsApp waits for RAD-108. */
+export const emailQuote = sessionContract('POST', '/sales/quotes/:id/email', 'sales:write', {
+  input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status', 'no_email'],
+});
 /** The party accepted a sent quote: it makes a draft order with its lines, dated `businessDate` (not before the quote). */
 export const acceptQuote = sessionContract('POST', '/sales/quotes/:id/accept', 'sales:write', {
   input: z.object({ id: idString(), businessDate: dateString() }), output: z.object({ orderId: idString() }),

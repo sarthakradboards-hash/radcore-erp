@@ -1,10 +1,10 @@
-// Sending email (M1-14, ADR-003, ADR-004): invite and password-reset links. A message carries a one-time link, so
-// neither mailer ever logs its text; only a masked address is logged.
+// Sending email (M1-14, ADR-003, ADR-004): invite and password-reset links, and a quotation with its PDF (RAD-229). A
+// message may carry a one-time link or a customer's document, so neither mailer logs its text; only a masked address.
 import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
 import type { Config } from './config.ts';
 import type { Logger } from './log.ts';
 
-export type Mail = { to: string; subject: string; text: string };
+export type Mail = { to: string; subject: string; text: string; pdf?: { name: string; content: Uint8Array } };
 export type Mailer = { send(mail: Mail): Promise<void> };
 
 /** `asha.rao@example.in` as `a…o@example.in`: enough to tell which address, not enough to read it. */
@@ -21,11 +21,12 @@ type SesClient = { send(command: SendEmailCommand): Promise<unknown> };
 export function createSesMailer({ region, from, client }: { region: string; from: string; client?: SesClient }): Mailer {
   const ses: SesClient = client ?? new SESv2Client({ region });
   return {
-    async send({ to, subject, text }) {
+    async send({ to, subject, text, pdf }) {
       await ses.send(new SendEmailCommand({
         FromEmailAddress: from,
         Destination: { ToAddresses: [to] },
-        Content: { Simple: { Subject: { Data: subject, Charset: 'UTF-8' }, Body: { Text: { Data: text, Charset: 'UTF-8' } } } },
+        Content: { Simple: { Subject: { Data: subject, Charset: 'UTF-8' }, Body: { Text: { Data: text, Charset: 'UTF-8' } },
+          ...(pdf === undefined ? {} : { Attachments: [{ FileName: pdf.name, ContentType: 'application/pdf', RawContent: pdf.content }] }) } },
       }));
     },
   };

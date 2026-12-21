@@ -15,6 +15,8 @@ const payment = z.object({
   /** The receipt a refund pays back, or the credit (a credit note) it pays out. */
   refundOf: idString().nullable(), credit: z.object({ table: z.string(), id: idString() }).nullable(),
   recordedAt: momentString(),
+  /** What's left of a posted receipt or payment to apply (RAD-229); null for any other row. */
+  left: moneyString({ signed: true }).nullable(),
 });
 
 /** GET /payments (payments:read): newest first, a page at a time. */
