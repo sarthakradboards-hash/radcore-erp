@@ -46,7 +46,7 @@ const quote = z.object({
 });
 const quoteIn = z.object({ partyId: idString(), businessDate: dateString(), validUntil: dateString().nullable(), notes: notes(), lines: lines() });
 // A list shows the total stored when a quote was sent or an order confirmed; a draft's isn't worked out for a list.
-const quoteRow = quote.omit({ lines: true, amounts: true }).extend({ total: moneyString().nullable() });
+const quoteRow = quote.omit({ lines: true, amounts: true, emailedAt: true, emailedBy: true }).extend({ total: moneyString().nullable() });
 
 /** Quotes, newest first, a page at a time. */
 export const listQuotes = sessionContract('GET', '/sales/quotes', 'sales:read', {
