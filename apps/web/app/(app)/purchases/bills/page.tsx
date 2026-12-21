@@ -21,7 +21,7 @@ const columns: Column<Row>[] = [
   { id: 'invoice', header: t('purchases.bill.supplierInvoice'), cell: (r) => `${r.supplierInvoiceNumber}, ${formatDate(r.supplierInvoiceDate)}` },
   { id: 'date', header: t('purchases.bill.date'), cell: (r) => formatDate(r.businessDate) },
   { id: 'status', header: t('purchases.col.status'), cell: (r) => (r.awaitingApproval ? t('purchases.bill.awaitingShort') : billStatusName(r.status)) },
-  { id: 'total', header: t('purchases.col.total'), numeric: true, cell: (r) => (r.total === null ? t('purchases.bill.totalPending') : formatMoney(r.total)) },
+  { id: 'total', header: t('purchases.col.total'), numeric: true, total: (r) => r.total, cell: (r) => (r.total === null ? t('purchases.bill.totalPending') : formatMoney(r.total)) },
 ];
 
 export default function PurchaseBillsPage() {

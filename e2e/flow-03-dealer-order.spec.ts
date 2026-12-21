@@ -119,6 +119,8 @@ test.describe('sales', () => {
       await lineSet(page, i + 1).getByLabel('Quantity').fill(String(it.qty));
       await lineSet(page, i + 1).getByLabel('Rate').fill(it.rate);
     }
+    // The running total under the lines (RAD-221): there, and no longer zero.
+    await expect(page.getByText(/^Untaxed amount ₹[1-9]/)).toBeVisible();
     await accessible(page);
     await btn(page, 'Save the quote').click();
     await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
@@ -333,6 +335,13 @@ test.describe('accounts, posting', () => {
       await expect(fact(page, 'IGST')).toHaveText(e.igst);
       await expect(fact(page, 'Total').last()).toHaveText(e.total);
       await accessible(page);
+      // The form view at 320 px (RAD-221): nothing sideways, and the other tab opens by keyboard.
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.getByRole('tab', { name: 'Lines' }).press('ArrowRight');
+      await expect(fact(page, 'Billed by')).toBeVisible();
+      await accessible(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      await page.setViewportSize({ width: 1280, height: 720 });
     }
   });
 });
@@ -373,7 +382,7 @@ test.describe('accounts, collecting', () => {
   test('the dealer owes both invoices: To collect lists 64,000.00, and the statement shows the two open bills', async ({ page }) => {
     await findDealer(page);
     await expect(dealerRow(page)).toBeVisible();
-    await expect(dealerRow(page).getByRole('cell').nth(1)).toHaveText(rupees(64000));
+    await expect(dealerRow(page).getByRole('cell').nth(2)).toHaveText(rupees(64000));
     await dealerRow(page).getByRole('link').click();
     await expect(page.getByRole('heading', { level: 1, name: `Statement: ${DEALER.name}` })).toBeVisible();
     const bills = page.getByRole('region', { name: 'Open bills' }).first().getByRole('row');
@@ -408,7 +417,7 @@ test.describe('accounts, collecting', () => {
 
   test('after the first receipt the dealer owes 14,000.00, all of it on the second invoice', async ({ page }) => {
     await findDealer(page);
-    await expect(dealerRow(page).getByRole('cell').nth(1)).toHaveText(rupees(14000));
+    await expect(dealerRow(page).getByRole('cell').nth(2)).toHaveText(rupees(14000));
     await dealerRow(page).getByRole('link').click();
     const bills = page.getByRole('region', { name: 'Open bills' }).first().getByRole('row');
     await expect(bills).toHaveCount(2); // the header and one open bill

@@ -93,8 +93,8 @@ test('a count is the list it opens: the home page, the api and the Quotes screen
   await link.click();
   await expect(page).toHaveURL(/\/sales\/quotes\?status=draft$/);
   await expect(page.getByRole('button', { name: /^Draft/ })).toHaveAttribute('aria-pressed', 'true');
-  // The header row, then one row per draft quote.
-  await expect(page.getByRole('row')).toHaveCount(shown + 1);
+  // The header row, one row per draft quote, then the totals row.
+  await expect(page.getByRole('row')).toHaveCount(shown + 2);
 });
 
 test('the quotes list narrows by party name and by date range (RAD-208)', async ({ page, baseURL }) => {

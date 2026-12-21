@@ -60,7 +60,7 @@ async function screenOnHand(page: Page, place: { name: string }, qty: string) {
   await page.getByRole('combobox', { name: 'Place', exact: true }).selectOption({ label: place.name });
   const row = page.getByRole('row').filter({ hasText: ITEM.sku });
   await expect(row).toHaveCount(1, { timeout: 15_000 });
-  await expect(row.getByRole('cell').nth(2)).toHaveText(`${qty} NOS`);
+  await expect(row.getByRole('cell').nth(3)).toHaveText(`${qty} NOS`);
 }
 
 /** Writes and posts a transfer from the stockroom to the showroom of `qty` of the item, with a reason. */

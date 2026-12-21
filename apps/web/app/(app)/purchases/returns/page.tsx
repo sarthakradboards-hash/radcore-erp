@@ -21,7 +21,7 @@ const columns: Column<Row>[] = [
   { id: 'date', header: t('purchases.col.date'), cell: (r) => formatDate(r.businessDate) },
   { id: 'status', header: t('purchases.col.status'), cell: (r) => statusName(r.status) },
   { id: 'debit', header: t('purchases.return.debitNote'), cell: (r) => (r.debitNoteNumber === null ? '' : r.debitNoteNumber) },
-  { id: 'total', header: t('purchases.return.debitTotal'), numeric: true, cell: (r) => (r.debitTotal === null ? '' : formatMoney(r.debitTotal)) },
+  { id: 'total', header: t('purchases.return.debitTotal'), numeric: true, total: (r) => r.debitTotal, cell: (r) => (r.debitTotal === null ? '' : formatMoney(r.debitTotal)) },
 ];
 
 export default function SupplierReturnsPage() {

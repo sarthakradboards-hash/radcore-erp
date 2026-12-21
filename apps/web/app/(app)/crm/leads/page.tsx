@@ -14,6 +14,7 @@ import { DataTable, type Column } from '../../../../components/ui/table/data-tab
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ChoiceButtons } from '../../admin/shared.tsx';
+import { ViewSwitch } from '../view-switch.tsx';
 import { leadName, ownerText, stageName, type Stage } from '../shared.ts';
 
 type Row = z.output<typeof listLeads.output>['items'][number];
@@ -36,12 +37,13 @@ export default function LeadsPage() {
     { id: 'stage', header: t('crm.col.stage'), cell: (l) => stageName(l.stage) },
     { id: 'owner', header: t('crm.col.owner'), cell: (l) => ownerText(l.owner, me.user.id) },
     { id: 'followUp', header: t('crm.col.followUp'), cell: (l) => (l.followUpOn === null ? '' : formatDate(l.followUpOn)) },
-    { id: 'value', header: t('crm.col.value'), numeric: true, cell: (l) => (l.value === null ? '' : formatMoney(l.value)) },
+    { id: 'value', header: t('crm.col.value'), numeric: true, total: (l) => l.value, cell: (l) => (l.value === null ? '' : formatMoney(l.value)) },
     { id: 'last', header: t('crm.col.lastEnquiry'), cell: (l) => formatMoment(l.lastEnquiryAt) },
   ];
   return (
     <>
       <h1>{t('crm.leads.title')}</h1>
+      <ViewSwitch on="list" />
       <p>{t('crm.leads.intro')}</p>
       <div className="admin-toolbar">
         <ChoiceButtons<Whose> label={t('crm.leads.whose')} value={whose} onChange={setWhose} options={[

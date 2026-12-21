@@ -45,7 +45,7 @@ async function listParties(o: { search?: string; sort?: Sort<SortBy>; after?: st
 const COLUMNS: Column<Party, SortBy>[] = [
   { id: 'name', header: 'Name', cell: (p) => p.name, sortable: true },
   { id: 'city', header: 'City', cell: (p) => p.city, sortable: true },
-  { id: 'limit', header: 'Credit limit (₹)', cell: (p) => p.limit, sortable: true, numeric: true },
+  { id: 'limit', header: 'Credit limit (₹)', cell: (p) => p.limit, sortable: true, numeric: true, total: (p) => p.limit },
 ];
 
 export function Lists({ initialView }: { initialView: View }) {

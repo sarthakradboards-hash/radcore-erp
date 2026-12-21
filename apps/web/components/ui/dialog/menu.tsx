@@ -3,14 +3,15 @@
 // so arrow keys, Home, End, type-ahead and Escape work.
 import Link from 'next/link';
 import { DropdownMenu } from 'radix-ui';
-import { useRef, type ReactNode } from 'react';
+import { Fragment, useRef, type ReactNode } from 'react';
 import '../form/form.css'; // .kit-button
 import './dialog.css';
 import './style-nonce.ts';
 
 /** An action, or a link to a page: a link stays a link (its href, opening in a new tab), with `current` for the page
  * the person is on. */
-export type MenuItem = { label: string; onSelect: () => void; disabled?: boolean; href?: never } | { label: string; href: string; current?: boolean };
+export type MenuItem = { label: string; /** A heading over the first of its items. */ group?: string }
+  & ({ onSelect: () => void; disabled?: boolean; href?: never } | { href: string; current?: boolean });
 
 /** `label` names the button, for example "Actions for INV-0042"; give it the row's name so each one differs. */
 /** `icon` and `className` dress the button for a rail that shows icons only (RAD-208): the label is then for speech alone. */
@@ -27,16 +28,22 @@ export function Menu({ label, items, icon, className = 'kit-button', current }: 
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="kit-menu" align="end" sideOffset={4}
           onCloseAutoFocus={() => { const run = chosen.current; chosen.current = null; run?.(); }}>
-          {items.map((item) => (item.href !== undefined ? (
-            <DropdownMenu.Item key={item.label} className="kit-menu-item" asChild>
+          {items.map((item, i) => (
+            <Fragment key={item.label}>
+              {item.group === undefined || item.group === items[i - 1]?.group ? null
+                : <DropdownMenu.Label className="kit-menu-group">{item.group}</DropdownMenu.Label>}
+              {item.href !== undefined ? (
+            <DropdownMenu.Item className="kit-menu-item" asChild>
               <Link href={item.href} aria-current={item.current === true ? 'page' : undefined}>{item.label}</Link>
             </DropdownMenu.Item>
           ) : (
-            <DropdownMenu.Item key={item.label} className="kit-menu-item" disabled={item.disabled ?? false}
+            <DropdownMenu.Item className="kit-menu-item" disabled={item.disabled ?? false}
               onSelect={() => { chosen.current = item.onSelect; }}>
               {item.label}
             </DropdownMenu.Item>
-          )))}
+              )}
+            </Fragment>
+          ))}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

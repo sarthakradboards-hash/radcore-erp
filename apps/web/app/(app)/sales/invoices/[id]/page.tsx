@@ -14,6 +14,7 @@ import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Pii } from '../../../../../components/ui/masked.tsx';
+import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { CountCards, Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { Table } from '../../../../../components/ui/table/table.tsx';
@@ -78,13 +79,12 @@ function Address({ parts }: { parts: readonly (string | Masked | null)[] }) {
 }
 
 function Facts({ i }: { i: Invoice }) {
-  const { buyer, issuer, shipTo } = i;
+  const { buyer, shipTo } = i;
   return (
     <dl className="admin-facts" aria-label={t('sales.facts')}>
       <dt>{t('sales.party')}</dt><dd>{i.partyName}</dd>
       <dt>{t('sales.date')}</dt><dd>{formatDate(i.businessDate)}</dd>
       {i.placeOfSupply === null ? null : <><dt>{t('sales.invoice.placeOfSupply')}</dt><dd>{stateName(i.placeOfSupply) ?? i.placeOfSupply}</dd></>}
-      <dt>{t('sales.invoice.notes')}</dt><dd>{i.notes ?? t('sales.noNotes')}</dd>
       {buyer === null ? null : (
         <>
           <dt>{t('sales.invoice.buyer')}</dt><dd>{buyer.name}</dd>
@@ -96,6 +96,15 @@ function Facts({ i }: { i: Invoice }) {
       {shipTo === null ? null : (
         <><dt>{t('sales.invoice.shipTo')}</dt><dd>{shipTo.name}, <Pii value={shipTo.address} />, {stateName(shipTo.stateCode) ?? shipTo.stateCode}</dd></>
       )}
+    </dl>
+  );
+}
+
+function Other({ i }: { i: Invoice }) {
+  const { issuer } = i;
+  return (
+    <dl className="admin-facts" aria-label={t('sales.invoice.otherInfo')}>
+      <dt>{t('sales.invoice.notes')}</dt><dd>{i.notes ?? t('sales.noNotes')}</dd>
       {issuer === null ? null : (
         <>
           <dt>{t('sales.invoice.issuer')}</dt>
@@ -132,28 +141,35 @@ export default function InvoicePage() {
   return (
     <>
       <p><Link href="/sales/invoices">{t('sales.back')}</Link></p>
-      <h1>{invoice.number === null ? t('sales.invoice.title.draft') : t('sales.invoice.title', { number: invoice.number })}</h1>
-      <StatusBar label={t('sales.status.step')} steps={invoiceSteps(invoice.status)} current={invoice.status} />
-      <CountCards label={t('sales.counts')} cards={[
-        { label: t('sales.count.lines'), value: String(invoice.lines.length) },
-        ...(worked ? [{ label: t('sales.invoice.total'), value: formatMoney(invoice.total) }] : []),
-      ]} />
-      <Facts i={invoice} />
-      <Lines i={invoice} />
-      {worked ? <Totals i={invoice} /> : <p>{t('sales.invoice.notPosted')}</p>}
-      <div className="kit-actions">
-        {invoice.status !== 'draft' ? <PrintButtons contract={printInvoice} id={id} /> : null}
-        {mayWrite && invoice.status === 'draft' ? (
+      <FormView
+        actions={(
           <>
-            <Link className="kit-button" href={`/sales/invoices/${id}/edit`}>{t('sales.edit')}</Link>
-            <button type="button" className="kit-button kit-button-primary" onClick={open('post')}>{t('sales.invoice.post')}</button>
-            <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
+          {invoice.status !== 'draft' ? <PrintButtons contract={printInvoice} id={id} /> : null}
+          {mayWrite && invoice.status === 'draft' ? (
+            <>
+              <Link className="kit-button" href={`/sales/invoices/${id}/edit`}>{t('sales.edit')}</Link>
+              <button type="button" className="kit-button kit-button-primary" onClick={open('post')}>{t('sales.invoice.post')}</button>
+              <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
+            </>
+          ) : null}
+          {mayCancel && invoice.status === 'posted' ? (
+            <button type="button" className="kit-button" onClick={open('cancel')}>{t('sales.invoice.cancel')}</button>
+          ) : null}
           </>
-        ) : null}
-        {mayCancel && invoice.status === 'posted' ? (
-          <button type="button" className="kit-button" onClick={open('cancel')}>{t('sales.invoice.cancel')}</button>
-        ) : null}
-      </div>
+        )}
+        status={<StatusBar label={t('sales.status.step')} steps={invoiceSteps(invoice.status)} current={invoice.status} />}
+        linked={(
+          <CountCards label={t('sales.counts')} cards={[
+            { label: t('sales.count.lines'), value: String(invoice.lines.length) },
+            ...(worked ? [{ label: t('sales.invoice.total'), value: formatMoney(invoice.total) }] : []),
+          ]} />
+        )}
+        title={invoice.number === null ? t('sales.invoice.title.draft') : t('sales.invoice.title', { number: invoice.number })}
+        fields={<Facts i={invoice} />} tabsLabel={t('sales.lines')}
+        tabs={[
+          { key: 'lines', label: t('sales.lines'), content: <><Lines i={invoice} />{worked ? <Totals i={invoice} /> : <p>{t('sales.invoice.notPosted')}</p>}</> },
+          { key: 'other', label: t('sales.invoice.otherInfo'), content: <Other i={invoice} /> },
+        ]} />
 
       <OverrideConfirm open={dialog === 'post'} onOpenChange={shut} title={t('sales.invoice.post.title')} body={t('sales.invoice.post.body')}
         action={t('sales.invoice.post')} messages={INVOICE_MESSAGES} overrideBody={t('sales.invoice.override.body')} overrideAction={t('sales.invoice.override')}

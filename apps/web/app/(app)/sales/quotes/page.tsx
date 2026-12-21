@@ -22,7 +22,7 @@ const columns: Column<QuoteRow>[] = [
   { id: 'party', header: t('sales.party'), cell: (q) => q.partyName },
   { id: 'date', header: t('sales.date'), cell: (q) => formatDate(q.businessDate) },
   { id: 'valid', header: t('sales.quote.validUntil'), cell: (q) => (q.validUntil === null ? t('sales.quote.noValidUntil') : formatDate(q.validUntil)) },
-  { id: 'total', header: t('sales.col.total'), numeric: true, cell: (q) => (q.total === null ? '' : formatMoney(q.total)) },
+  { id: 'total', header: t('sales.col.total'), numeric: true, total: (q) => q.total, cell: (q) => (q.total === null ? '' : formatMoney(q.total)) },
   { id: 'status', header: t('sales.status'), cell: (q) => t(`sales.quote.status.${q.status}`) },
 ];
 

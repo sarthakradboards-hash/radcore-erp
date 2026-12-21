@@ -32,7 +32,7 @@ export default function GstPaymentsPage() {
     ...(mayAccounts ? [{ id: 'account', header: t('gst.pay.account'),
       cell: (p: GstPayment) => money.data?.items.find((a) => a.id === p.accountId)?.name ?? '' }] : []),
     ...HEADS.map((h): Column<GstPayment> => ({ id: h, header: t(`gst.r1.col.${h}`), numeric: true, cell: (p) => formatMoney(p[h]) })),
-    { id: 'amount', header: t('gst.pay.col.amount'), numeric: true, cell: (p) => formatMoney(p.amount) },
+    { id: 'amount', header: t('gst.pay.col.amount'), numeric: true, total: (p) => p.amount, cell: (p) => formatMoney(p.amount) },
     { id: 'status', header: t('gst.pay.col.status'), cell: (p) => t(p.cancelled ? 'gst.pay.status.cancelled' : 'gst.pay.status.recorded') },
     ...(mayWrite ? [{ id: 'actions', header: t('admin.users.col.actions'), cell: (p: GstPayment) => (p.cancelled ? null : (
       <button type="button" className="kit-button" aria-label={t('gst.pay.cancel.open', { number: p.number })}

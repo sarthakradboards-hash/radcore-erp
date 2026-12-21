@@ -25,7 +25,7 @@ const columns: Column<Entry>[] = [
   { id: 'number', header: t('books.journal.number'), cell: (e) => <Link href={`/accounts/journal/${e.id}`}>{e.number}</Link> },
   { id: 'date', header: t('books.journal.date'), cell: (e) => formatDate(e.businessDate) },
   { id: 'kind', header: t('books.journal.kind'), cell: (e) => kindText(e.kind) },
-  { id: 'total', header: t('books.journal.total'), numeric: true, cell: (e) => formatMoney(e.total) },
+  { id: 'total', header: t('books.journal.total'), numeric: true, total: (e) => e.total, cell: (e) => formatMoney(e.total) },
   { id: 'status', header: t('books.journal.status'), cell: (e) => t(e.reversedBy !== null ? 'books.journal.reversed'
     : e.reversesEntryId !== null ? 'books.journal.reversal' : 'books.journal.standing') },
   { id: 'who', header: t('books.journal.who'), cell: (e) => postedBy(e.postedBy) },

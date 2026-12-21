@@ -27,7 +27,7 @@ type By = 'bill' | 'customer';
 const PATHS = { invoices: '/sales/invoices', credit_notes: '/sales/credit-notes' } as const;
 
 const earned = <T extends Earned>(): Column<T>[] => [
-  { id: 'sales', header: t('reports.profit.sales'), numeric: true, cell: (r) => formatMoney(r.sales) },
+  { id: 'sales', header: t('reports.profit.sales'), numeric: true, total: (r) => r.sales, cell: (r) => formatMoney(r.sales) },
   { id: 'cost', header: t('reports.profit.cost'), numeric: true, cell: (r) => <Value x={r.cost} /> },
   { id: 'profit', header: t('reports.profit.profit'), numeric: true, cell: (r) => <Value x={r.profit} /> },
 ];

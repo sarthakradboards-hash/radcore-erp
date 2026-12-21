@@ -11,6 +11,7 @@ import { RadioField, SelectField, TextAreaField, TextField } from '../../../../c
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { customerMasters, supplierMasters } from '../../masters-create.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
 import { useMoneyAccounts } from '../../sales/money-accounts.ts';
 import { JOURNAL_MESSAGES } from '../shared.tsx';
@@ -46,8 +47,8 @@ function PartyBox() {
   }, [kind, setValue]);
   // Keyed by kind: the picker keeps what was typed and picked, so each kind gets its own.
   return kind === 'receipt'
-    ? <PickedField key="receipt" name="partyId" label={t('books.pay.party.receipt')} hint={t('books.pay.party.hint')} initial={null} useSearch={useCustomers} optionLabel={(p) => p.name} />
-    : <PickedField key="payment" name="partyId" label={t('books.pay.party.payment')} hint={t('books.pay.party.hint')} initial={null} useSearch={useSuppliers} optionLabel={(p) => p.name} />;
+    ? <PickedField key="receipt" name="partyId" label={t('books.pay.party.receipt')} hint={t('books.pay.party.hint')} initial={null} useSearch={useCustomers} optionLabel={(p) => p.name} masters={customerMasters} />
+    : <PickedField key="payment" name="partyId" label={t('books.pay.party.payment')} hint={t('books.pay.party.hint')} initial={null} useSearch={useSuppliers} optionLabel={(p) => p.name} masters={supplierMasters} />;
 }
 
 /** A receipt's TDS is what the customer held back, as typed. A payment's is worked out by the server from its section when

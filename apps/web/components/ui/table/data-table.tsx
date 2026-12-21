@@ -1,13 +1,15 @@
 'use client';
-// The one list table (M1-44): pages come from the server over the `{ items, next }` envelope, and so does the order.
+// The one list table (M1-44, laid out as RAD-220): rows can be ticked, grouped into folding rows and totalled at the foot; pages come from the server over the `{ items, next }` envelope, and so does the order.
 // Pass it `useApiList(...)` as `list`. There is no total and no last page to jump to (RC-176); "Show more" works until
 // the server says there is no next page, so no list stops at a fixed size (RC-086).
+import { formatMoney, sum } from '@radcore/lib-common';
 import { rowSortingFeature, tableFeatures, useTable, type ColumnDef, type RowData, type SortingState } from '@tanstack/react-table';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import '../form/form.css'; // .kit-button
 import './table.css';
 import { t } from '../../../lib/i18n/index.ts';
+import { Favourites, type Favourite } from './favourites.tsx';
 
 const features = tableFeatures({ rowSortingFeature });
 const SKELETON_ROWS = 5;
@@ -32,6 +34,8 @@ type ColumnBase<T> = {
   cell: (row: T) => ReactNode;
   /** Right-aligned, for amounts and counts. */
   numeric?: boolean;
+  /** The row's amount in this column: the foot and each group add them up. */
+  total?: (row: T) => string | null;
 };
 /** A column. Only one of the list contract's sortable columns (K, from its sortInput) may be marked sortable. */
 export type Column<T, K extends string = string> =
@@ -71,16 +75,21 @@ type Props<T, K extends string> = {
   action?: ReactNode;
   /** False where the screen has its own server search bar above the list, so a second box doesn't hide rows the first one found. */
   rowFilter?: boolean;
+  /** The screen's own Show choice, saved in a favourite with the grouping. */
+  view?: { value: string; name: string; apply: (value: string) => void };
 };
 
 export function DataTable<T extends RowData, K extends string = string>(
-  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true }: Props<T, K>,
+  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, view }: Props<T, K>,
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
-  const body = useRef<HTMLTableSectionElement>(null);
+  const body = useRef<HTMLTableElement>(null);
   const [filter, setFilter] = useState('');
-  const [hidAll, setHidAll] = useState(false);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [groupId, setGroupId] = useState('');
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const filtering = rowFilter && list.items.length > 5;
   // RAD-208: a box over the rows shown so far, for every list; it hides rows by their text, so no screen wires it. The server's own
   // search and dates stay on the screens whose lists have them. shortcut: rows loaded so far only, as "Show more" loads the rest.
@@ -88,9 +97,10 @@ export function DataTable<T extends RowData, K extends string = string>(
     // Only while the box is shown: a status tab with few rows drops the box, and a stale filter must not hide them.
     const words = filtering ? filter.toLowerCase().split(/\s+/).filter(Boolean) : [];
     const rows = [...body.current?.querySelectorAll<HTMLTableRowElement>('tr[data-row]') ?? []];
-    for (const row of rows) row.hidden = !words.every((w) => (row.textContent ?? '').toLowerCase().includes(w));
-    setHidAll(rows.length > 0 && rows.every((r) => r.hidden));
-  }, [filtering, filter, list.items]);
+    const misses = rows.filter((row) => !words.every((w) => (row.textContent ?? '').toLowerCase().includes(w)));
+    for (const row of rows) row.hidden = misses.includes(row) || folded.has(row.dataset['group'] ?? '');
+    setHidden(new Set(misses.map((row) => row.dataset['key']!)));
+  }, [filtering, filter, list.items, groupId, folded]);
   const defs = useMemo(() => columns.map((c): ColumnDef<typeof features, T> => ({
     id: c.id, header: c.header, accessorFn: () => null, enableSorting: c.sortable === true,
   })), [columns]);
@@ -107,6 +117,28 @@ export function DataTable<T extends RowData, K extends string = string>(
     },
   });
   const byId = new Map(columns.map((c) => [c.id, c]));
+  // A column whose cells are plain words (a party, a date, a status) can group the rows.
+  const groupable = columns.filter((c) => c.numeric !== true && list.items.length > 0 && list.items.every((r) => typeof c.cell(r) === 'string'));
+  const groupBy = groupable.find((c) => c.id === groupId);
+  const model = table.getRowModel().rows;
+  const groups = new Map<string, typeof model>();
+  for (const row of model) {
+    const name = groupBy === undefined ? '' : String(groupBy.cell(row.original));
+    groups.set(name, [...(groups.get(name) ?? []), row]);
+  }
+  // Totals and ticks count the rows the filter left. shortcut: rows loaded so far only, as "Show more" loads the rest.
+  const shown = list.items.filter((r) => !hidden.has(rowKey(r)));
+  const ticked = shown.filter((r) => picked.has(rowKey(r)));
+  const totals = columns.filter((c) => c.total !== undefined);
+  const totalOf = (c: Column<T, K>, rows: readonly T[]) => formatMoney(sum(rows.map((r) => c.total!(r)).filter((v) => v !== null)));
+  // "Select all rows" leaves folded groups alone: it never ticks what can't be seen.
+  const open = groupBy === undefined ? shown : shown.filter((r) => !folded.has(String(groupBy.cell(r))));
+  const allTicked = open.length > 0 && open.every((r) => picked.has(rowKey(r)));
+  const toggle = (set: ReadonlySet<string>, key: string) => {
+    const next = new Set(set);
+    if (!next.delete(key)) next.add(key);
+    return next;
+  };
 
   return (
     <div className="kit-table">
@@ -116,14 +148,35 @@ export function DataTable<T extends RowData, K extends string = string>(
           <small id={`${captionId}-hint`}>{t('find.table.filterHint')}</small>
         </label>
       ) : null}
-      {filtering && hidAll ? <p role="status">{t('find.table.noMatch')}</p> : null}
+      {groupable.length === 0 && view === undefined ? null : (
+        <div className="kit-table-tools">
+          <div>
+            {/* A label of its own, not one wrapped round: the options' words would join the name ("Type"). */}
+            <label htmlFor={`${captionId}-group`}>{t('kit.table.groupBy')}</label>
+            <select id={`${captionId}-group`} value={groupBy?.id ?? ''} onChange={(e) => { setGroupId(e.target.value); setFolded(new Set()); }}>
+              <option value="">{t('kit.table.groupNone')}</option>
+              {groupable.map((c) => <option key={c.id} value={c.id}>{c.header}</option>)}
+            </select>
+          </div>
+          <Favourites name={caption} current={{ group: groupBy?.id ?? '', ...(view === undefined ? {} : { view: view.value, viewName: view.name }) }}
+            label={(f: Favourite) => [f.viewName, columns.find((c) => c.id === f.group)?.header].filter(Boolean).join(' · ')}
+            onApply={(f) => { setGroupId(f.group); setFolded(new Set()); if (f.view !== undefined) view?.apply(f.view); }} />
+        </div>
+      )}
+      {filtering && list.items.length > 0 && shown.length === 0 ? <p role="status">{t('find.table.noMatch')}</p> : null}
       {/* Scrolls sideways on a narrow screen; focusable so a keyboard can scroll it too. */}
+      <span id={`${captionId}-pick`} hidden>{t('kit.table.pick')}</span>
       <div ref={region} className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
-        <table>
+        <table ref={body}>
           <caption id={captionId}>{caption}</caption>
           <thead>
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
+                <th scope="col" className="kit-pick">
+                  <input type="checkbox" aria-label={t('kit.table.pickAll')} checked={allTicked}
+                    ref={(el) => { if (el !== null) el.indeterminate = !allTicked && ticked.length > 0; }}
+                    onChange={() => setPicked(allTicked ? new Set() : new Set([...picked, ...open.map(rowKey)]))} />
+                </th>
                 {group.headers.map(({ column }) => {
                   const col = byId.get(column.id);
                   const dir = column.getIsSorted();
@@ -141,29 +194,53 @@ export function DataTable<T extends RowData, K extends string = string>(
               </tr>
             ))}
           </thead>
-          <tbody ref={body}>
-            {table.getRowModel().rows.map((row) => (
-              <tr key={row.id} data-row>
+            {[...groups].map(([name, rows]) => {
+              const left = rows.filter((r) => !hidden.has(r.id));
+              return (
+              <tbody key={name}>
+              {groupBy === undefined || left.length === 0 ? null : (
+                <tr className="kit-group"><th colSpan={columns.length + 1} scope="rowgroup">
+                  <button type="button" aria-expanded={!folded.has(name)} onClick={() => setFolded(toggle(folded, name))}>
+                    <span aria-hidden="true">{folded.has(name) ? '▸ ' : '▾ '}</span>
+                    {name === '' ? t('kit.table.groupBlank') : name} ({left.length})
+                    {list.hasNextPage && totals.length > 0 ? ` · ${t('kit.table.totalShown', { count: String(left.length) })}` : ''}
+                    {totals.map((c) => ` · ${c.header} ${totalOf(c, left.map((r) => r.original))}`)}
+                  </button>
+                </th></tr>
+              )}
+              {rows.map((row) => (
+              <tr key={row.id} data-row data-key={row.id} data-group={groupBy === undefined ? undefined : name}>
+                <td className="kit-pick">
+                  {/* Named "Select" and the row's first cell, so no two boxes read alike. */}
+                  <input type="checkbox" aria-labelledby={`${captionId}-pick ${captionId}-r${encodeURIComponent(row.id)}`} checked={picked.has(row.id)}
+                    onChange={() => setPicked(toggle(picked, row.id))} />
+                </td>
                 {columns.map((c) => (
-                  <td key={c.id} className={c.numeric === true ? 'kit-numeric' : undefined}>
+                  <td key={c.id} id={c === columns[0] ? `${captionId}-r${encodeURIComponent(row.id)}` : undefined} className={c.numeric === true ? 'kit-numeric' : undefined}>
                     {c.id === 'status' && statusOf(row.original) !== undefined
                       ? <span className="kit-badge" data-tone={toneOf(statusOf(row.original)!)}>{c.cell(row.original)}</span>
                       : c.cell(row.original)}
                   </td>
                 ))}
               </tr>
-            ))}
+              ))}
+              </tbody>
+              );
+            })}
+            {list.items.length > 0 ? null : (
+            <tbody>
             {/* Grey rows hold the table's shape while the first page loads (RAD-208); the words are for speech. */}
             {list.items.length === 0 && list.error === null && list.isPending
               ? Array.from({ length: SKELETON_ROWS }, (_, i) => (
                 <tr key={i} className="kit-skeleton-row" aria-hidden={i > 0 ? 'true' : undefined}>
+                  <td />
                   {columns.map((c, j) => (
                     <td key={c.id}>{i === 0 && j === 0 ? <span className="visually-hidden">{t('loading')}</span> : null}<span className="kit-skeleton" /></td>
                   ))}
                 </tr>))
               : null}
             {list.items.length === 0 && list.error === null && !list.isPending ? (
-              <tr><td colSpan={columns.length}>
+              <tr><td colSpan={columns.length + 1}>
                 <div className="kit-empty">
                   <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="32" height="32"><path d="M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10" /></svg>
                   <p>{empty}</p>
@@ -171,7 +248,22 @@ export function DataTable<T extends RowData, K extends string = string>(
                 </div>
               </td></tr>
             ) : null}
-          </tbody>
+            </tbody>
+            )}
+          {totals.length === 0 || shown.length === 0 ? null : (
+            <tfoot>
+              <tr>
+                <td />
+                {columns.map((c, i) => (
+                  <td key={c.id} className={c.numeric === true ? 'kit-numeric' : undefined}>
+                    {c.total !== undefined ? totalOf(c, ticked.length > 0 ? ticked : shown)
+                      : i !== 0 ? null : ticked.length > 0 ? t('kit.table.totalPicked')
+                        : list.hasNextPage ? t('kit.table.totalShown', { count: String(shown.length) }) : t('kit.table.total')}
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
       {list.error === null ? null : (
@@ -183,7 +275,8 @@ export function DataTable<T extends RowData, K extends string = string>(
         </div>
       )}
       <div className="kit-table-foot">
-        <p role="status">{list.items.length === 0 ? '' : t('kit.table.shown', { count: String(count) })}</p>
+        <p role="status">{list.items.length === 0 ? '' : t('kit.table.shown', { count: String(count) })}
+          {ticked.length === 0 ? '' : ` · ${t('kit.table.picked', { count: String(ticked.length) })}`}</p>
         {/* aria-disabled while a page loads, not disabled: a disabled button drops focus to the body (e2e-2 on #468). */}
         {list.hasNextPage ? (
           <button type="button" className="kit-button" onClick={() => { if (!list.isFetchingNextPage) list.fetchNextPage(); }}

@@ -38,6 +38,7 @@
 }
 
 .kit-menu {
+  max-block-size: var(--radix-dropdown-menu-content-available-height); overflow-y: auto;
   z-index: 16;
   min-inline-size: 12rem;
   padding: var(--space-1);
@@ -63,3 +64,4 @@ a.kit-menu-item[aria-current="page"] { font-weight: 600; text-decoration: underl
 .kit-menu-item[data-disabled] { color: var(--text-muted); cursor: not-allowed; }
 /* Radix moves focus onto the item, so the ring has to be drawn here. */
 .kit-menu-item:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.kit-menu-group { padding: var(--space-1) var(--space-3); color: var(--text-muted); font-size: var(--text-sm); }

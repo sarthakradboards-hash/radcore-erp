@@ -1,6 +1,9 @@
 // The CRM screens' text (RAD-122): leads, the pipeline and a lead's page. Every key starts with "crm.".
 export const crm = {
   'crm.nav.leads': 'Leads',
+  'crm.view.label': 'View',
+  'crm.view.list': 'List',
+  'crm.view.board': 'Board',
   'crm.public.title': 'Send us an enquiry',
   'crm.public.intro': 'Leave your number and we’ll call you back. Your name, email and a message help us help you.',
   'crm.public.message': 'Your message',

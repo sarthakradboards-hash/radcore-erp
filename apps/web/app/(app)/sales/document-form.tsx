@@ -9,9 +9,11 @@ import { getItem, listItems } from '@radcore/lib-stock/contract';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
+import { InlineLines } from '../../../components/ui/record/inline-lines.tsx';
 import { Form, SubmitButton } from '../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
+import { customerMasters, itemMasters } from '../masters-create.tsx';
 import { PickedField } from './picked-field.tsx';
 import { SALES_MESSAGES } from './shared.tsx';
 
@@ -49,15 +51,16 @@ function ItemBox({ index }: { index: number }) {
   const item = useApiQuery(getItem, { id: itemId }, { enabled: itemId !== '' }).data ?? null;
   return (
     <PickedField name={`lines.${index}.itemId`} label={t('sales.line.item')} hint={t('sales.line.item.hint')} initial={item}
-      useSearch={useItems} optionLabel={(i) => i.name} optionDetail={(i) => i.sku} />
+      useSearch={useItems} optionLabel={(i) => i.name} optionDetail={(i) => i.sku} masters={itemMasters} />
   );
 }
 
 function Lines() {
   const { control } = useFormContext<DocumentInput>();
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
+  const lines = useWatch({ control, name: 'lines' });
   return (
-    <>
+    <InlineLines lines={lines}>
       {fields.map((f, i) => (
         <fieldset key={f.id}>
           <legend>{t('sales.line', { n: String(i + 1) })}</legend>
@@ -71,7 +74,7 @@ function Lines() {
         </fieldset>
       ))}
       <button type="button" className="kit-button" onClick={() => append(blankLine)}>{t('sales.line.add')}</button>
-    </>
+    </InlineLines>
   );
 }
 
@@ -85,7 +88,7 @@ export function DocumentForm({ labelledBy, initial, party, quote, submit, onSubm
     <Form aria-labelledby={labelledBy} schema={documentSchema} saved={false} messages={SALES_MESSAGES} defaultValues={initial}
       onSubmit={onSubmit}>
       <PickedField name="partyId" label={t('sales.party')} hint={t('sales.party.hint')} initial={party ?? null}
-        useSearch={useParties} optionLabel={(p) => p.name} />
+        useSearch={useParties} optionLabel={(p) => p.name} masters={customerMasters} />
       <TextField name="businessDate" label={t('sales.date')} type="date" />
       {quote ? <TextField name="validUntil" label={t('sales.quote.validUntil')} type="date" /> : null}
       <TextAreaField name="notes" label={t('sales.notes')} />

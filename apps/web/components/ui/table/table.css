@@ -12,11 +12,19 @@
 .kit-table th { color: var(--text-muted); font-size: var(--text-sm); font-weight: 600; }
 .kit-table tbody tr:last-child > * { border-block-end: 0; }
 .kit-table th, .kit-table td {
-  block-size: var(--row-h);
+  block-size: 2rem;
   padding: var(--space-1) var(--space-2);
   border-block-end: 1px solid var(--border-subtle);
   text-align: start;
 }
+.kit-table .kit-pick { inline-size: 1.5rem; }
+.kit-pick input { inline-size: 1.5rem; block-size: 1.5rem; }
+.kit-table tfoot td { font-weight: 700; border-block-start: 2px solid var(--border-subtle); border-block-end: 0; }
+.kit-group th { background: var(--surface); }
+.kit-group button { min-block-size: 2rem; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.kit-table-tools { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); font-size: var(--text-sm); color: var(--text-muted); }
+.kit-table-tools > div { display: grid; gap: var(--space-1); }
+.kit-table-tools select { min-block-size: var(--btn-h); }
 .kit-table .kit-numeric { text-align: end; font-variant-numeric: tabular-nums; }
 .kit-sort {
   min-block-size: var(--tap);

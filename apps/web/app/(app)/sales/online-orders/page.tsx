@@ -38,7 +38,7 @@ export default function OnlineOrdersPage() {
     { id: 'received', header: t('sales.online.col.received'), cell: (r) => formatMoment(r.receivedAt) },
     { id: 'order', header: t('sales.online.col.order'), cell: (r) => r.label ?? '' },
     { id: 'customer', header: t('sales.online.col.customer'), cell: (r) => r.customerName ?? '' },
-    { id: 'total', header: t('sales.online.col.total'), numeric: true, cell: (r) => (r.shopTotal === null ? '' : formatMoney(r.shopTotal)) },
+    { id: 'total', header: t('sales.online.col.total'), numeric: true, total: (r) => r.shopTotal, cell: (r) => (r.shopTotal === null ? '' : formatMoney(r.shopTotal)) },
     { id: 'why', header: t('sales.online.col.why'), cell: (r) => (r.decisionReason ?? r.reasons.map((x) => x.message).join('; ')) },
     { id: 'actions', header: t('sales.online.col.actions'), cell: (r) => (r.refundId !== null ? (
       <button type="button" className="kit-button" aria-label={t('sales.online.closeFor', { name: r.label ?? t('sales.online.thisEntry') })} onClick={() => setClosing(r)}>{t('sales.online.close')}</button>

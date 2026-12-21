@@ -28,10 +28,13 @@ type Props<T> = {
   optionDetail?: (option: T) => ReactNode;
   loading?: boolean;
   error?: Error | null;
+  /** What the list ends with, such as Create "…" (RAD-221). Not offered while a search is still running, so Enter can't
+   * create a record the search was about to find. */
+  actions?: readonly { key: string; label: string; onSelect: () => void }[];
 };
 
 export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, options, optionKey, optionLabel,
-  optionDetail, loading = false, error = null }: Props<T>) {
+  optionDetail, loading = false, error = null, actions = [] }: Props<T>) {
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -76,12 +79,15 @@ export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, 
         {/* Pressing an option would blur the input and close the list before the click lands. */}
         <Command.List ref={list} hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
           {loading && options.length === 0 ? <Command.Loading>{t('kit.picker.searching')}</Command.Loading> : null}
-          {!loading && error === null ? <Command.Empty>{t('kit.picker.none', { query: query.trim() })}</Command.Empty> : null}
+          {!loading && error === null && options.length === 0 ? <div cmdk-empty="">{t('kit.picker.none', { query: query.trim() })}</div> : null}
           {options.map((option) => (
             <Command.Item key={optionKey(option)} value={optionKey(option)} onSelect={() => choose(option)}>
               <span>{optionLabel(option)}</span>
               {optionDetail === undefined ? null : <span className="kit-picker-detail">{optionDetail(option)}</span>}
             </Command.Item>
+          ))}
+          {loading ? null : actions.map((a) => (
+            <Command.Item key={a.key} value={`action:${a.key}`} onSelect={() => { setOpen(false); a.onSelect(); }}>{a.label}</Command.Item>
           ))}
         </Command.List>
       </Command>
