@@ -1,5 +1,5 @@
 {
-  "id": "7d3a3c93-e1ce-41cb-9f8e-32637ef1d151",
+  "id": "088030ff-aeef-4a67-a0e1-af9f22259658",
   "prevId": "416fbf18-cc25-4bdc-9c79-46f396744a82",
   "version": "7",
   "dialect": "postgresql",
@@ -5052,24 +5052,6 @@
           "notNull": true,
           "default": false
         },
-        "exit_on": {
-          "name": "exit_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "exit_kind": {
-          "name": "exit_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "exit_reason": {
-          "name": "exit_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "user_id": {
           "name": "user_id",
           "type": "uuid",
@@ -5194,21 +5176,9 @@
           "name": "ck_employees_esic_number",
           "value": "char_length(\"radcore\".\"employees\".\"esic_number\") <= 17"
         },
-        "ck_employees_exit_reason": {
-          "name": "ck_employees_exit_reason",
-          "value": "char_length(\"radcore\".\"employees\".\"exit_reason\") <= 300"
-        },
         "ck_employees_manager": {
           "name": "ck_employees_manager",
           "value": "\"radcore\".\"employees\".\"manager_id\" <> \"radcore\".\"employees\".\"id\""
-        },
-        "ck_employees_exit": {
-          "name": "ck_employees_exit",
-          "value": "(\"radcore\".\"employees\".\"exit_on\" is null) = (\"radcore\".\"employees\".\"exit_kind\" is null)"
-        },
-        "ck_employees_exit_kind": {
-          "name": "ck_employees_exit_kind",
-          "value": "\"radcore\".\"employees\".\"exit_kind\" in ('resignation', 'termination')"
         },
         "ck_employees_work_state": {
           "name": "ck_employees_work_state",
@@ -11350,11 +11320,39 @@
           "primaryKey": false,
           "notNull": false
         },
+        "live_lead_id": {
+          "name": "live_lead_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "case when status in ('draft', 'sent', 'accepted') then lead_id end",
+            "type": "stored"
+          }
+        },
         "business_date": {
           "name": "business_date",
           "type": "date",
           "primaryKey": false,
           "notNull": true
+        },
+        "email_queued_at": {
+          "name": "email_queued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "emailed_at": {
+          "name": "emailed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "emailed_by": {
+          "name": "emailed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "valid_until": {
           "name": "valid_until",
@@ -11434,11 +11432,26 @@
           "method": "btree",
           "with": {}
         },
-        "ux_sales_quotes_lead": {
-          "name": "ux_sales_quotes_lead",
+        "ix_sales_quotes_lead": {
+          "name": "ix_sales_quotes_lead",
           "columns": [
             {
               "expression": "lead_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ux_sales_quotes_live_lead": {
+          "name": "ux_sales_quotes_live_lead",
+          "columns": [
+            {
+              "expression": "live_lead_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -34732,70 +34745,32 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "employee_id": {
-          "name": "employee_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "through": {
-          "name": "through",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
-        "ux_payroll_months_regular": {
-          "name": "ux_payroll_months_regular",
+        "ux_payroll_months_month": {
+          "name": "ux_payroll_months_month",
           "columns": [
             {
               "expression": "month",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"radcore\".\"payroll_months\".\"employee_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ux_payroll_months_final": {
-          "name": "ux_payroll_months_final",
-          "columns": [
+            },
             {
-              "expression": "employee_id",
+              "expression": "kind",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"radcore\".\"payroll_months\".\"employee_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
         }
       },
-      "foreignKeys": {
-        "payroll_months_employee_id_employees_id_fk": {
-          "name": "payroll_months_employee_id_employees_id_fk",
-          "tableFrom": "payroll_months",
-          "tableTo": "employees",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "employee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -34803,10 +34778,6 @@
         "ck_payroll_months_reopened_because": {
           "name": "ck_payroll_months_reopened_because",
           "value": "char_length(\"radcore\".\"payroll_months\".\"reopened_because\") <= 500"
-        },
-        "ck_payroll_months_final": {
-          "name": "ck_payroll_months_final",
-          "value": "(\"radcore\".\"payroll_months\".\"kind\" = 'final') = (\"radcore\".\"payroll_months\".\"employee_id\" is not null) and (\"radcore\".\"payroll_months\".\"employee_id\" is null) = (\"radcore\".\"payroll_months\".\"through\" is null)"
         },
         "ck_payroll_months_month": {
           "name": "ck_payroll_months_month",
@@ -34900,13 +34871,6 @@
         },
         "adjustment": {
           "name": "adjustment",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'0'"
-        },
-        "encashment": {
-          "name": "encashment",
           "type": "numeric(18, 2)",
           "primaryKey": false,
           "notNull": true,
@@ -35132,10 +35096,6 @@
           "name": "ck_payslips_adjustment",
           "value": "\"radcore\".\"payslips\".\"adjustment\" <> 'NaN'"
         },
-        "ck_payslips_encashment": {
-          "name": "ck_payslips_encashment",
-          "value": "\"radcore\".\"payslips\".\"encashment\" >= 0 and \"radcore\".\"payslips\".\"encashment\" <> 'NaN'"
-        },
         "ck_payslips_adjustment_reason": {
           "name": "ck_payslips_adjustment_reason",
           "value": "char_length(\"radcore\".\"payslips\".\"adjustment_reason\") <= 300"
@@ -35202,7 +35162,7 @@
         },
         "ck_payslips_sum": {
           "name": "ck_payslips_sum",
-          "value": "\"radcore\".\"payslips\".\"net\" = \"radcore\".\"payslips\".\"basic\" + \"radcore\".\"payslips\".\"hra\" + \"radcore\".\"payslips\".\"other_allowances\" + \"radcore\".\"payslips\".\"adjustment\" + \"radcore\".\"payslips\".\"encashment\" - \"radcore\".\"payslips\".\"tds\" - \"radcore\".\"payslips\".\"advance_recovered\"\n    - \"radcore\".\"payslips\".\"pf_employee\" - \"radcore\".\"payslips\".\"esic_employee\" - \"radcore\".\"payslips\".\"pt\" - \"radcore\".\"payslips\".\"lwf_employee\""
+          "value": "\"radcore\".\"payslips\".\"net\" = \"radcore\".\"payslips\".\"basic\" + \"radcore\".\"payslips\".\"hra\" + \"radcore\".\"payslips\".\"other_allowances\" + \"radcore\".\"payslips\".\"adjustment\" - \"radcore\".\"payslips\".\"tds\" - \"radcore\".\"payslips\".\"advance_recovered\"\n    - \"radcore\".\"payslips\".\"pf_employee\" - \"radcore\".\"payslips\".\"esic_employee\" - \"radcore\".\"payslips\".\"pt\" - \"radcore\".\"payslips\".\"lwf_employee\""
         }
       },
       "isRLSEnabled": false

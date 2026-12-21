@@ -37,7 +37,14 @@ export const salesQuotes = radcoreTable('sales_quotes', {
   partyId: uuid().notNull().references(() => parties.id, { onDelete: 'restrict' }),
   // The lead this quote was made from (RAD-229): one per lead.
   leadId: uuid().references(() => leads.id, { onDelete: 'restrict' }),
+  // The lead while the quote is live, so a lead has one live quote: a declined or expired one doesn't count, and the
+  // lead can be quoted again (RAD-229).
+  liveLeadId: uuid().generatedAlwaysAs(sql`case when status in ('draft', 'sent', 'accepted') then lead_id end`),
   businessDate: date({ mode: 'string' }).notNull(),
+  // Its PDF by email (RAD-229): when it was last asked for, and when it last went, sent by whom.
+  emailQueuedAt: timestamp({ withTimezone: true }),
+  emailedAt: timestamp({ withTimezone: true }),
+  emailedBy: text(),
   validUntil: date({ mode: 'string' }),
   status: text().notNull().default('draft'),
   notes: boundedText({ max: 500 }),
@@ -45,7 +52,8 @@ export const salesQuotes = radcoreTable('sales_quotes', {
 }, (t) => [
   ...totalsChecks('sales_quotes', t),
   index('ix_sales_quotes_party').on(t.partyId),
-  uniqueIndex('ux_sales_quotes_lead').on(t.leadId),
+  index('ix_sales_quotes_lead').on(t.leadId),
+  uniqueIndex('ux_sales_quotes_live_lead').on(t.liveLeadId),
   index('ix_sales_quotes_date').on(t.businessDate, t.createdAt, t.id),
   // lib-common's SALES_QUOTE_STATUSES, written out (L1); tools/sales-lists.test.ts holds them equal.
   check('ck_sales_quotes_status', sql`${t.status} in ('draft', 'sent', 'accepted', 'declined', 'expired')`),

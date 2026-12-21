@@ -1,6 +1,6 @@
 {
-  "id": "a88ed219-c6ed-411d-b0d4-c311c8aea994",
-  "prevId": "7d3a3c93-e1ce-41cb-9f8e-32637ef1d151",
+  "id": "0a6a64df-f7e0-4da9-bed9-20b3c7a27c22",
+  "prevId": "088030ff-aeef-4a67-a0e1-af9f22259658",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -11350,11 +11350,39 @@
           "primaryKey": false,
           "notNull": false
         },
+        "live_lead_id": {
+          "name": "live_lead_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "case when status in ('draft', 'sent', 'accepted') then lead_id end",
+            "type": "stored"
+          }
+        },
         "business_date": {
           "name": "business_date",
           "type": "date",
           "primaryKey": false,
           "notNull": true
+        },
+        "email_queued_at": {
+          "name": "email_queued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "emailed_at": {
+          "name": "emailed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "emailed_by": {
+          "name": "emailed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "valid_until": {
           "name": "valid_until",
@@ -11434,11 +11462,26 @@
           "method": "btree",
           "with": {}
         },
-        "ux_sales_quotes_lead": {
-          "name": "ux_sales_quotes_lead",
+        "ix_sales_quotes_lead": {
+          "name": "ix_sales_quotes_lead",
           "columns": [
             {
               "expression": "lead_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ux_sales_quotes_live_lead": {
+          "name": "ux_sales_quotes_live_lead",
+          "columns": [
+            {
+              "expression": "live_lead_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -33664,12 +33707,6 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true
-        },
-        "employee_id": {
-          "name": "employee_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -33684,50 +33721,12 @@
             }
           ],
           "isUnique": true,
-          "where": "\"radcore\".\"month_locks\".\"employee_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ux_month_locks_employee": {
-          "name": "ux_month_locks_employee",
-          "columns": [
-            {
-              "expression": "employee_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "month",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"radcore\".\"month_locks\".\"employee_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
         }
       },
-      "foreignKeys": {
-        "month_locks_employee_id_employees_id_fk": {
-          "name": "month_locks_employee_id_employees_id_fk",
-          "tableFrom": "month_locks",
-          "tableTo": "employees",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "employee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

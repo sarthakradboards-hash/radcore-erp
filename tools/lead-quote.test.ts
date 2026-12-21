@@ -18,6 +18,7 @@ import crmRoutes from '../apps/api/src/routes/crm.ts';
 import salesRoutes from '../apps/api/src/routes/sales.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
+const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 // A fixed past day, so no test reads the run date (RC-156).
 const DATE = '2026-11-15';
@@ -36,10 +37,14 @@ it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
   expect.fail('TEST_DATABASE_URL is not set: in CI the lead quote tests must run, not skip');
 });
 
-describe.skipIf(!url)('quoting a lead', { timeout: 60_000 }, () => {
+describe.skipIf(!url || !superUrl)('quoting a lead', { timeout: 60_000 }, () => {
   const pool = new pg.Pool({ connectionString: url, max: 6 });
   const db = createDatabase(pool);
-  afterAll(() => pool.end());
+  const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  afterAll(async () => {
+    await pool.end();
+    await su.end();
+  });
   const staff = person();
   const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = staff) => runInTransaction(db, WRITE, as, randomUUID(), fn);
   /** A new item to quote. */
@@ -79,6 +84,19 @@ describe.skipIf(!url)('quoting a lead', { timeout: 60_000 }, () => {
   const listed = async (path: string, leadId: string) => (await http('GET',
     `${path}?input=${encodeURIComponent(JSON.stringify({ filter: { leadId }, limit: 10 }))}`)).body as unknown as { items: { id: string }[] };
   const made = (leadId: string) => listed('/sales/quotes', leadId);
+  /** A quote sent and declined, without the company's profile that sending needs. */
+  const decline = async (quoteId: string) => {
+    const c = await su.connect();
+    try {
+      await c.query('begin');
+      await c.query("set local app.principal = 'system:test'");
+      await c.query(`update radcore.sales_quotes set status = 'declined', number = $2, place_of_supply = '27', taxable = 70000,
+        cgst = 1750, sgst = 1750, igst = 0, round_off = 0, total = 73500 where id = $1`, [quoteId, `QT/T/${tag()}`]);
+      await c.query('commit');
+    } finally {
+      c.release();
+    }
+  };
   const partiesOn = async (phone: string) => (await pool.query<{ n: string }>('select count(*) n from radcore.parties where phone = $1', [phone])).rows[0]?.n;
 
   it('makes the customer and a draft quote, converts the lead, and answers the same quote when asked again', async () => {
@@ -130,6 +148,28 @@ describe.skipIf(!url)('quoting a lead', { timeout: 60_000 }, () => {
     const second = await lead();
     const byPhone = await party({ phone: second.phone });
     expect((await quote(second.id)).body).toMatchObject({ partyId: byPhone, partyCreated: false });
+  });
+
+  it('never drops a typed GSTIN: a party found without it is for the person to choose', async () => {
+    const l = await lead();
+    const phoneOnly = await party({ phone: l.phone });
+    const number = gstin();
+    expect(await quote(l.id, { gstin: number })).toMatchObject({ status: 422, body: { code: 'choose_party' } });
+    const first = (await quote(l.id, { partyId: phoneOnly })).body as unknown as { quoteId: string };
+    // Once the lead has a party, a GSTIN it doesn't hold is still asked about.
+    await decline(first.quoteId);
+    expect(await quote(l.id, { gstin: number })).toMatchObject({ body: { code: 'choose_party' } });
+  });
+
+  it('quotes a lead again once its quote is declined, and then answers the new one', async () => {
+    const l = await lead();
+    const first = (await quote(l.id)).body as unknown as { quoteId: string; partyId: string };
+    await decline(first.quoteId);
+    const second = (await quote(l.id)).body as unknown as { quoteId: string };
+    expect(second).toMatchObject({ partyId: first.partyId, partyCreated: false });
+    expect(second.quoteId).not.toBe(first.quoteId);
+    expect((await quote(l.id)).body).toMatchObject({ quoteId: second.quoteId });
+    expect((await made(l.id)).items).toHaveLength(2);
   });
 
   it('asks which, when several parties have the phone', async () => {
