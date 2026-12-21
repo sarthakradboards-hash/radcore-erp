@@ -28,7 +28,8 @@ import { invoiceSteps } from '../../status.ts';
 import { INVOICE_CANCEL_MESSAGES, INVOICE_MESSAGES, type Invoice } from '../shared.ts';
 import { PrintButtons } from '../../print-buttons.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
-import { useInvoicePayment } from '../register-payment.tsx';
+import { PaymentBadge, useInvoicePayment } from '../register-payment.tsx';
+import '../../../../../components/ui/table/table.css';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelInvoice.input.shape.reason });
 type Dialogs = 'post' | 'cancel' | 'delete' | null;
@@ -162,11 +163,14 @@ export default function InvoicePage() {
         )}
         status={<StatusBar label={t('sales.status.step')} steps={invoiceSteps(invoice.status)} current={invoice.status} />}
         linked={(
+          <>
+          {payment.status === null ? null : <PaymentBadge status={payment.status} />}
           <CountCards label={t('sales.counts')} cards={[
             { label: t('sales.count.lines'), value: String(invoice.lines.length) },
             ...(worked ? [{ label: t('sales.invoice.total'), value: formatMoney(invoice.total) }] : []),
             ...(payment.due === null ? [] : [{ label: t('sales.invoice.due'), value: formatMoney(payment.due) }]),
           ]} />
+          </>
         )}
         title={invoice.number === null ? t('sales.invoice.title.draft') : t('sales.invoice.title', { number: invoice.number })}
         fields={<Facts i={invoice} />} tabsLabel={t('sales.lines')}

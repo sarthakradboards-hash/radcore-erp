@@ -1,0 +1,123 @@
+// Register payment (RAD-223; BRD AC-03): one receipt recorded from an invoice is applied to it and to the dealer's other open
+// invoice, to the paisa. The dialog and the page warn of a receipt waiting for approval and of money not yet applied.
+import { randomUUID } from 'node:crypto';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { indiaDate } from '@radcore/lib-common';
+import { expect, expectAccessible, test } from './fixtures.ts';
+import { stateFor } from './people.ts';
+import { openYearFor, receiveStock } from './seed-stock.ts';
+
+test.use({ storageState: stateFor('admin') });
+
+const u = randomUUID().slice(0, 6).toUpperCase();
+const today = indiaDate(new Date());
+const enc = (o: unknown) => encodeURIComponent(JSON.stringify(o));
+const invoices: { id: string; number: string }[] = [];
+let dealerId = '';
+
+async function api<T>(request: APIRequestContext, method: 'get' | 'post' | 'put', path: string, data?: unknown): Promise<T> {
+  const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
+  const res = method === 'get' ? await request.get(`/api${path}`) : await request[method](`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin } });
+  expect(res.status(), `${method} ${path}: ${await res.text()}`).toBe(200);
+  return (await res.json()) as T;
+}
+
+test.beforeAll(async ({ browser, baseURL }) => {
+  const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  try {
+    const r = admin.request;
+    await openYearFor(today);
+    await api(r, 'put', '/gst/rates', { hsn: '9503', effectiveFrom: '2020-01-01', rate: '5', source: 'E2E notification', note: null, reason: 'E2E: GST rate' });
+    const { id: categoryId } = await api<{ id: string }>(r, 'post', '/item-categories', { name: `Pay goods ${u}` });
+    const { id: itemId } = await api<{ id: string }>(r, 'post', '/items', { sku: `PY-${u}`, name: `Pay part ${u}`, categoryId, hsn: '9503', unit: 'NOS',
+      barcode: null, serialised: false, hasChassis: false, purchasePrice: '500' });
+    const { id: locationId } = await api<{ id: string }>(r, 'post', '/stock/locations', { code: `PAY-${u}`, name: `Pay store ${u}`, kind: 'store' });
+    const batchId = (await receiveStock([{ itemId, qty: '10', rate: '500' }], locationId, today))[itemId]!;
+    dealerId = (await api<{ id: string }>(r, 'post', '/parties', { name: `Pay dealer ${u}`, kinds: ['customer', 'dealer'], gstin: null, pan: null, composition: false,
+      stateCode: '27', phone: null, email: null, addressLine1: `${u} Estate`, addressLine2: null, city: 'Pune', pincode: '411001' })).id;
+    await api(r, 'put', `/parties/${dealerId}/credit`, { id: dealerId, creditDays: 30, creditLimit: '1000000.00', reason: 'E2E: terms' });
+    const list = await api<{ id: string; draftId: string }>(r, 'post', '/price-lists', { name: `Pay list ${u}`, taxInclusive: false });
+    await api(r, 'put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: [{ itemId, rate: '1000.00' }] });
+    await api(r, 'post', `/price-lists/versions/${list.draftId}/approval`, { id: list.draftId });
+    const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+    try {
+      const o = owner.request;
+      const pending = await api<{ items: { id: string; recordId: string }[] }>(o, 'get', `/approvals/price-list?input=${enc({ filter: {}, limit: 100 })}`);
+      const request = pending.items.find((p) => p.recordId === list.draftId)!.id;
+      const { versionHash } = await api<{ versionHash: string }>(o, 'get', `/approvals/price-list/${request}?input=${enc({ id: request })}`);
+      await api(o, 'post', `/approvals/price-list/${request}/decision`, { id: request, decision: 'approve', versionHash });
+      await api(o, 'put', `/sales/party-price-lists/${dealerId}`, { partyId: dealerId, priceListId: list.id, reason: 'E2E: price list' });
+    } finally {
+      await owner.close();
+    }
+    // Two invoices: 1,000.00 + 5% = 1,050.00 and 2,000.00 + 5% = 2,100.00.
+    for (const qty of ['1', '2']) {
+      const order = await api<{ id: string }>(r, 'post', '/sales/orders', { partyId: dealerId, businessDate: today, notes: null,
+        lines: [{ itemId, qty, rate: '1000.00', discountPercent: '0' }] });
+      await api(r, 'post', `/sales/orders/${order.id}/confirm`, { id: order.id });
+      const { lines } = await api<{ lines: { id: string }[] }>(r, 'get', `/sales/orders/${order.id}?input=${enc({ id: order.id })}`);
+      const delivery = await api<{ id: string }>(r, 'post', '/sales/deliveries', { orderId: order.id, locationId, businessDate: today, notes: null,
+        lines: [{ orderLineId: lines[0]!.id, qty, batches: [{ batchId, qty }], serials: [] }] });
+      await api(r, 'post', `/sales/deliveries/${delivery.id}/post`, { id: delivery.id });
+      const delivered = await api<{ lines: { id: string }[] }>(r, 'get', `/sales/deliveries/${delivery.id}?input=${enc({ id: delivery.id })}`);
+      const draft = await api<{ id: string }>(r, 'post', '/sales/invoices', { partyId: dealerId, businessDate: today, notes: null, shipTo: null,
+        lines: [{ deliveryLineId: delivered.lines[0]!.id, qty }] });
+      const { number } = await api<{ number: string }>(r, 'post', `/sales/invoices/${draft.id}/post`, { id: draft.id });
+      invoices.push({ id: draft.id, number });
+    }
+  } finally {
+    await admin.close();
+  }
+});
+
+const pay = (page: Page) => page.getByRole('dialog', { name: 'Register payment' });
+const open = (page: Page) => page.getByRole('button', { name: 'Register payment', exact: true });
+const fact = (page: Page, term: string) => page.locator('dt', { hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
+const main = (page: Page) => page.locator('#main');
+const account = async (page: Page, name: RegExp) => {
+  const select = pay(page).getByLabel('Money account');
+  await select.selectOption({ label: (await select.locator('option').allTextContents()).find((o) => name.test(o))! });
+};
+
+test('one receipt against two invoices, with warnings for money that has not reached a bill', async ({ page }) => {
+  test.setTimeout(120_000);
+  const [first, second] = [invoices[0]!, invoices[1]!];
+  await page.goto(`/sales/invoices/${first.id}`);
+  await expect(main(page).getByText('Not paid', { exact: true })).toBeVisible();
+  await open(page).click();
+  await expect(pay(page).getByLabel('Amount', { exact: true })).toHaveValue('1050.00');
+  // More on the other invoice than the amount is refused before anything is saved.
+  const other = pay(page).getByLabel(new RegExp(`^Pay ${second.number}`));
+  await other.fill('2000.00');
+  await account(page, /bank/i);
+  await pay(page).getByRole('button', { name: 'Register payment' }).click();
+  await expect(pay(page)).toContainText('The other bills add up to more than this amount');
+  await pay(page).getByLabel('Amount', { exact: true }).fill('3000.50');
+  await expect(pay(page)).toContainText('This invoice gets ₹1,000.50.');
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expectAccessible(page);
+  await page.setViewportSize(wide);
+  await pay(page).getByRole('button', { name: 'Register payment' }).click();
+  await expect(pay(page)).toHaveCount(0);
+  await expect(fact(page, 'Amount due')).toHaveText('₹49.50');
+  await expect(main(page).getByText('Partially paid', { exact: true })).toBeVisible();
+  await page.goto(`/sales/invoices/${second.id}`);
+  await expect(fact(page, 'Amount due')).toHaveText('₹100.00');
+
+  // A receipt over the day's cash limit waits for approval, and one recorded but never applied stays on account: both are named.
+  const accounts = await api<{ items: { id: string; cash: boolean }[] }>(page.request, 'get', `/money-accounts?input=${enc({})}`);
+  const receipt = (cash: boolean, amount: string) => api(page.request, 'post', '/payments', { kind: 'receipt', partyId: dealerId, businessDate: today, amount,
+    accountId: accounts.items.find((a) => a.cash === cash)!.id });
+  await receipt(true, '200000.00');
+  await receipt(false, '25.00');
+  await page.reload();
+  const waiting = 'A receipt of ₹2,00,000.00 from this customer is waiting for approval.';
+  await expect(main(page).getByText(waiting)).toBeVisible();
+  await expect(main(page).getByText(/money not yet applied: receipt .*₹25\.00 left/)).toBeVisible();
+  await expect(main(page).getByRole('link', { name: 'Open the receipt' })).toHaveCount(2);
+  await open(page).click();
+  await expect(pay(page).getByText(waiting)).toBeVisible();
+  await expectAccessible(page);
+});

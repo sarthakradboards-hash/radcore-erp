@@ -1,48 +1,161 @@
 'use client';
-// "Register payment" on a posted invoice (RAD-222): a receipt from its customer, applied to it, in one dialog. What is due
-// is read from the customer's statement. The receipt and its application are two saves; if the second is refused the
-// receipt stands, so the screen names it and links to it, and nothing is recorded twice.
+// "Register payment" on a posted invoice (RAD-222) or purchase bill (RAD-223): a receipt from the customer, or a payment to
+// the supplier, in one dialog, applied to this document and to any of the party's other open ones (BRD AC-03). Recording and
+// applying are two saves; if the second is refused the money stands recorded, so the screen names it and links to it, and
+// nothing is recorded twice. It warns of the party's money already waiting for approval or not yet applied.
 import { allocatePaymentContract, getPartyStatement, listPaymentsContract, recordPaymentContract } from '@radcore/lib-accounts/contract';
-import { dec, indiaDate, looksLikeCardNumber, moneyString } from '@radcore/lib-common';
+import { dec, formatMoney, indiaDate, looksLikeCardNumber, moneyString } from '@radcore/lib-common';
+import { getPurchaseBill, listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { ApiError } from '../../../../lib/api-client.ts';
-import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
+import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { SUPPLIER_MESSAGES } from '../../accounts/payments/allocate-form.tsx';
 import { PAYMENT_MESSAGES } from '../../accounts/payments/payment-form.tsx';
+import type { Bill } from '../../purchases/bills/bill-shared.tsx';
 import { useMoneyAccounts } from '../money-accounts.ts';
+import { paymentSplit, splitSchema, type OpenDoc } from './split.ts';
 import type { Invoice } from './shared.ts';
 
+type Side = 'receipt' | 'payment';
+type Target = { side: Side; table: 'invoices' | 'purchase_bills'; id: string; partyId: string; due: string | null; others: readonly OpenDoc[] };
+
 const shape = recordPaymentContract.input.shape;
-/** The payment screen's rules for these boxes: more than nothing, an account, never card digits. */
-const paySchema = z.object({
+/** The payment screen's rules for these boxes: more than nothing, an account, never card digits; and the split within what's open. */
+const paySchema = (others: readonly OpenDoc[]) => splitSchema(others, {
   amount: z.string().trim().refine((a) => moneyString().safeParse(a).success && dec(a).gt(0), t('books.pay.err.amount')).pipe(shape.amount),
   accountId: z.string().min(1, t('books.pay.err.account')).pipe(shape.accountId),
   businessDate: shape.businessDate,
   reference: z.string().trim().refine((r) => !looksLikeCardNumber(r), t('books.pay.err.card.digits')),
 });
+type Values = z.output<ReturnType<typeof paySchema>>;
 
-function PaymentDialog({ due, onClose, onSubmit }: {
-  due: string; onClose: () => void; onSubmit: (values: z.output<typeof paySchema>) => Promise<void>;
+/** What this document gets of the amount entered, once the others have theirs. */
+function ThisGets({ target }: { target: Target & { due: string } }) {
+  const { control } = useFormContext<Values>();
+  const amount: string = useWatch({ control, name: 'amount' });
+  const split: string[] = useWatch({ control, name: 'split' });
+  const gets = paymentSplit(amount, split, target.due);
+  return <p>{t(target.side === 'receipt' ? 'books.pay.split.this.receipt' : 'books.pay.split.this.payment', { amount: formatMoney(gets) })}</p>;
+}
+
+function PaymentDialog({ target, warnings, onClose, onSubmit }: {
+  target: Target & { due: string }; warnings: React.ReactNode; onClose: () => void; onSubmit: (values: Values) => Promise<void>;
 }) {
   const accounts = useMoneyAccounts();
+  const receipt = target.side === 'receipt';
   return (
-    <FormDialog open onOpenChange={(isOpen) => { if (!isOpen) onClose(); }} title={t('sales.invoice.pay')} schema={paySchema}
-      messages={PAYMENT_MESSAGES} defaultValues={{ amount: due, accountId: '', businessDate: indiaDate(new Date()), reference: '' }}
-      description={t('sales.invoice.pay.over')}
+    <FormDialog open onOpenChange={(isOpen) => { if (!isOpen) onClose(); }} title={t('sales.invoice.pay')} schema={paySchema(target.others)}
+      messages={receipt ? PAYMENT_MESSAGES : SUPPLIER_MESSAGES}
+      defaultValues={{ amount: target.due, accountId: '', businessDate: indiaDate(new Date()), reference: '', split: target.others.map(() => '') }}
+      description={t(receipt ? 'sales.invoice.pay.over' : 'books.pay.split.over.payment')}
       cancel={t('sales.cancel')} action={t('sales.invoice.pay')} onSubmit={onSubmit}>
+      {warnings}
       <TextField name="amount" label={t('sales.invoice.pay.amount')} inputMode="decimal" autoComplete="off" />
       <SelectField name="accountId" label={t('sales.invoice.pay.account')} placeholder={t('sales.invoice.pay.account.none')}
         options={Array.isArray(accounts) ? accounts : []} />
       <TextField name="businessDate" label={t('sales.invoice.pay.date')} type="date" />
       <TextField name="reference" label={t('sales.invoice.pay.reference')} autoComplete="off" />
+      {target.others.length === 0 ? null : (
+        <fieldset className="kit-field">
+          <legend>{t(receipt ? 'books.pay.split.legend.receipt' : 'books.pay.split.legend.payment')}</legend>
+          {target.others.map((d, i) => (
+            <TextField key={`${d.table}:${d.id}`} name={`split.${i}`} inputMode="decimal" autoComplete="off"
+              label={t('books.pay.split.box', { document: d.label, open: formatMoney(d.open) })} />
+          ))}
+          <ThisGets target={target} />
+        </fieldset>
+      )}
     </FormDialog>
   );
+}
+
+/** The party's receipts or payments that haven't reached a document yet: waiting for approval, or posted with money left. */
+function useLoose(target: Target | null) {
+  const may = useMe().permissions.includes('payments:read') && target !== null;
+  const filter = { partyId: target?.partyId ?? '', kind: target?.side ?? 'receipt' } as const;
+  const waiting = useApiList(listPaymentsContract, { filter: { ...filter, status: 'draft' } }, { enabled: may });
+  const posted = useApiList(listPaymentsContract, { filter: { ...filter, status: 'posted' } }, { enabled: may });
+  // shortcut: the newest page of each only; an older unapplied one is missed, and a server filter would be the fix.
+  return { waiting: waiting.items, unapplied: posted.items.filter((p) => p.left !== null && dec(p.left).gt(0)) };
+}
+
+function usePayment(target: Target | null, mayPay: boolean) {
+  const { permissions } = useMe();
+  const invalidates = [listPaymentsContract, getPartyStatement, getPurchaseBill, listPurchaseBills];
+  const record = useApiMutation(recordPaymentContract, { invalidates });
+  const allocate = useApiMutation(allocatePaymentContract, { invalidates });
+  const loose = useLoose(target);
+  const [open, setOpen] = useState(false);
+  const [unapplied, setUnapplied] = useState<{ id: string; text: string } | null>(null);
+  // The document money was saved for but not (yet) applied to: its due is unchanged, so offering again would record it twice.
+  // shortcut: forgotten on reload; the warnings below still name what is waiting or unapplied.
+  const [held, setHeld] = useState('');
+  const receipt = target?.side === 'receipt';
+
+  const may = mayPay && target !== null && target.due !== null && dec(target.due).gt(0)
+    && permissions.includes('payments:write') && permissions.includes('money_accounts:read');
+
+  const amountText = (p: { number: string | null; left: string | null; amount: string }) =>
+    `${p.number ?? t('books.pay.list.waiting')}, ${formatMoney(p.left ?? p.amount)}`;
+  const links = [
+    ...loose.waiting.map((p) => ({ p, text: t(receipt ? 'books.pay.loose.waiting.receipt' : 'books.pay.loose.waiting.payment', { amount: formatMoney(p.amount) }) })),
+    ...loose.unapplied.map((p) => ({ p, text: t(receipt ? 'books.pay.loose.unapplied.receipt' : 'books.pay.loose.unapplied.payment', { which: amountText(p) }) })),
+  ];
+  // The alert for a save that just failed to apply already names that one.
+  const warnings = links.filter(({ p }) => p.id !== unapplied?.id).map(({ p, text }) => (
+    <p key={p.id} className="admin-notice">{text} <Link href={`/accounts/payments/${p.id}`}>{t(receipt ? 'books.pay.loose.open.receipt' : 'books.pay.loose.open.payment')}</Link></p>
+  ));
+
+  return {
+    button: may && held !== target.id ? <button type="button" className="kit-button kit-button-primary" onClick={() => setOpen(true)}>{t('sales.invoice.pay')}</button> : null,
+    dialog: (
+      <>
+        {warnings}
+        {unapplied === null ? null : (
+          <p role="alert" className="kit-form-alert">{unapplied.text} <Link href={`/accounts/payments/${unapplied.id}`}>{t(receipt ? 'sales.invoice.pay.open' : 'books.pay.loose.open.payment')}</Link></p>
+        )}
+        {open && target !== null && target.due !== null ? (
+          <PaymentDialog target={{ ...target, due: target.due }} warnings={warnings} onClose={() => setOpen(false)} onSubmit={async (v) => {
+            const { reference, split, ...values } = v;
+            const saved = await record.submit({ kind: target.side, partyId: target.partyId, ...values, ...(reference === '' ? {} : { reference }) });
+            setOpen(false);
+            setHeld(target.id);
+            if (saved.status !== 'posted') { later(t(receipt ? 'sales.invoice.pay.waiting' : 'books.pay.waiting.payment')); return; }
+            const number = saved.number ?? '';
+            const gets = paymentSplit(v.amount, split, target.due!);
+            const lines = [
+              ...(dec(gets).gt(0) ? [{ documentTable: target.table, documentId: target.id, amount: gets }] : []),
+              ...target.others.flatMap((d, i) => (split[i] === '' ? [] : [{ documentTable: d.table, documentId: d.id, amount: split[i]! }])),
+            ];
+            try {
+              await allocate.submit({ id: saved.id, businessDate: v.businessDate, lines });
+              setHeld('');
+              later(t(receipt ? 'sales.invoice.pay.done' : 'books.pay.done.payment', { number }));
+            } catch (e) {
+              const why = e instanceof ApiError ? (receipt ? PAYMENT_MESSAGES : SUPPLIER_MESSAGES)[e.code] ?? e.message : t('error.title');
+              setUnapplied({ id: saved.id, text: t(receipt ? 'sales.invoice.pay.unapplied' : 'books.pay.unapplied.payment', { number, why }) });
+            }
+          }} />
+        ) : null}
+      </>
+    ),
+  };
+}
+
+/** Where a posted document's money stands, from what's open on it and what it first owed. */
+const statusOf = (due: string | null, owed: string) =>
+  (due === null ? null : dec(due).lte(0) ? 'paid' as const : dec(due).gte(owed) ? 'not_paid' as const : 'partially_paid' as const);
+
+export function PaymentBadge({ status }: { status: 'paid' | 'not_paid' | 'partially_paid' }) {
+  return <span className="kit-badge" data-tone={status === 'paid' ? 'ok' : status === 'partially_paid' ? 'warn' : 'danger'}>{t(`books.pay.paid.${status}`)}</span>;
 }
 
 export function useInvoicePayment(invoice: Invoice | undefined) {
@@ -50,48 +163,24 @@ export function useInvoicePayment(invoice: Invoice | undefined) {
   const today = indiaDate(new Date());
   const mayRead = invoice?.status === 'posted' && permissions.includes('receivables:read');
   const statement = useApiQuery(getPartyStatement, { id: invoice?.partyId ?? '', from: today, to: today }, { enabled: mayRead });
-  const record = useApiMutation(recordPaymentContract, { invalidates: [listPaymentsContract, getPartyStatement] });
-  const allocate = useApiMutation(allocatePaymentContract, { invalidates: [listPaymentsContract, getPartyStatement] });
-  const [open, setOpen] = useState(false);
-  const [unapplied, setUnapplied] = useState<{ id: string; text: string } | null>(null);
-  // The invoice a receipt was saved for but not (yet) applied to: its due is unchanged, so offering again would record the money twice.
-  // shortcut: forgotten on reload; reading the customer's unapplied receipts would hold it, if that proves needed.
-  const [held, setHeld] = useState('');
-
+  const open = mayRead ? statement.data?.openBills : undefined;
   // What is open on this invoice; a bill the statement no longer lists is paid.
-  const due = !mayRead || statement.data === undefined ? null
-    : statement.data.openBills.find((b) => b.table === 'invoices' && b.id === invoice.id)?.open ?? '0.00';
-  const may = due !== null && dec(due).gt(0) && permissions.includes('payments:write') && permissions.includes('money_accounts:read');
+  const mine = open?.find((b) => b.table === 'invoices' && b.id === invoice!.id);
+  const due = open === undefined ? null : mine?.open ?? '0.00';
+  const others = (open ?? []).filter((b) => b !== mine && dec(b.open).gt(0))
+    .map((b) => ({ table: b.table, id: b.id, label: b.documentNumber ?? b.entryNumber, open: b.open }));
+  const target: Target | null = mayRead ? { side: 'receipt', table: 'invoices', id: invoice.id, partyId: invoice.partyId, due, others } : null;
+  return { due, status: statusOf(due, mine?.amount ?? invoice?.total ?? '0'), ...usePayment(target, true) };
+}
 
-  return {
-    due,
-    button: may && held !== invoice?.id ? <button type="button" className="kit-button kit-button-primary" onClick={() => setOpen(true)}>{t('sales.invoice.pay')}</button> : null,
-    dialog: (
-      <>
-        {unapplied === null ? null : (
-          <p role="alert" className="kit-form-alert">{unapplied.text} <Link href={`/accounts/payments/${unapplied.id}`}>{t('sales.invoice.pay.open')}</Link></p>
-        )}
-        {open && invoice !== undefined && due !== null ? (
-          <PaymentDialog due={due} onClose={() => setOpen(false)} onSubmit={async (v) => {
-            const { reference, ...values } = v;
-            const receipt = await record.submit({ kind: 'receipt', partyId: invoice.partyId, ...values, ...(reference === '' ? {} : { reference }) });
-            setOpen(false);
-            setHeld(invoice.id);
-            if (receipt.status !== 'posted') { later(t('sales.invoice.pay.waiting')); return; }
-            const number = receipt.number ?? '';
-            try {
-              await allocate.submit({ id: receipt.id, businessDate: v.businessDate, lines: [
-                { documentTable: 'invoices', documentId: invoice.id, amount: dec(v.amount).gt(due) ? due : v.amount },
-              ] });
-              setHeld('');
-              later(t('sales.invoice.pay.done', { number }));
-            } catch (e) {
-              const why = e instanceof ApiError ? PAYMENT_MESSAGES[e.code] ?? e.message : t('error.title');
-              setUnapplied({ id: receipt.id, text: t('sales.invoice.pay.unapplied', { number, why }) });
-            }
-          }} />
-        ) : null}
-      </>
-    ),
-  };
+export function useBillPayment(bill: Bill | undefined) {
+  const posted = bill?.status === 'posted';
+  const list = useApiList(listPurchaseBills, { filter: { supplierId: bill?.supplierId ?? '', open: true } }, { limit: 50, enabled: posted });
+  const due = posted ? bill.open : null;
+  // shortcut: the first 50 open bills are offered for the split; the rest are applied from the payment's page.
+  const others = list.items.flatMap((b) => (b.id === bill?.id || b.open === null || !dec(b.open).gt(0) ? []
+    : [{ table: 'purchase_bills', id: b.id, label: `${b.number ?? ''} (${b.supplierInvoiceNumber})`, open: b.open }]));
+  const target: Target | null = posted ? { side: 'payment', table: 'purchase_bills', id: bill.id, partyId: bill.supplierId, due, others } : null;
+  const owed = posted && bill.amounts.total !== null ? dec(bill.amounts.total).minus(bill.tds).toString() : '0';
+  return { due, status: statusOf(due, owed), ...usePayment(target, !list.isPending) };
 }
