@@ -35,7 +35,7 @@ export const salesQuotes = radcoreTable('sales_quotes', {
   id: id(), createdAt: createdMoment(),
   number: text().unique(),
   partyId: uuid().notNull().references(() => parties.id, { onDelete: 'restrict' }),
-  // The lead this quote was made from (RAD-229): one per lead.
+  // The lead this quote was made from (RAD-229): one live one per lead (`liveLeadId`); a declined or expired one can be followed.
   leadId: uuid().references(() => leads.id, { onDelete: 'restrict' }),
   // The lead while the quote is live, so a lead has one live quote: a declined or expired one doesn't count, and the
   // lead can be quoted again (RAD-229).

@@ -6,7 +6,7 @@
 // or charges above it as a share of the goods, waits for someone else's approval under bills:approve, which posts it.
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
 import {
-  dateString, gstinString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract, unitPriceString,
+  dateString, gstinString, idString, listInput, listOf, moneyString, paymentStatus, quantityString, reason, sessionContract, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -73,6 +73,8 @@ const header = z.object({
    * §7, ADR-005 §7a). Null while a draft, and for a cancelled bill (RAD-143, the architect). */
   open: money(),
 });
+/** A list's row: `paymentStatus` is null for a draft or cancelled bill (RAD-223). */
+const listRow = header.extend({ paymentStatus: paymentStatus().nullable() });
 const bill = header.extend({
   /** The GSTIN as printed on the supplier's bill: the party's own, or none for an unregistered supplier. */
   supplierGstin: gstinString().nullable(),
@@ -117,8 +119,8 @@ const posted = z.object({ status: z.enum(['posted', 'pending_approval']), number
 /** Purchase bills, newest first, a page at a time; the principal's own where that's their scope. */
 export const listPurchaseBills = sessionContract('GET', '/purchasing/bills', 'purchasing:read', {
   // `open`: only posted bills with something still to pay, for applying a payment out to them (RAD-143).
-  input: listInput(z.object({ status: status.optional(), supplierId: idString().optional(), open: z.literal(true).optional() })),
-  output: listOf(header),
+  input: listInput(z.object({ status: status.optional(), supplierId: idString().optional(), open: z.literal(true).optional(), paymentStatus: paymentStatus().optional() })),
+  output: listOf(listRow),
 });
 /** One purchase bill, with its lines, how each stands against its PO rate, and its amounts. */
 export const getPurchaseBill = sessionContract('GET', '/purchasing/bills/:id', 'purchasing:read', {

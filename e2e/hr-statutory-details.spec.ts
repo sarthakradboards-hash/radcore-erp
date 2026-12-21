@@ -17,18 +17,23 @@ test('an admin sets an employee’s work state and statutory numbers on the prof
   await page.goto(`/hr/employees/${id}`);
   const form = page.getByRole('region', { name: 'Work state and statutory numbers' });
   await expect(form).toBeVisible();
-  await form.getByLabel('Works in').selectOption({ label: 'Maharashtra' });
-  await form.getByLabel('PAN').fill('ABCPE1234F');
-  await form.getByLabel('PF UAN').fill('12345');
+  await form.getByLabel('Works in', { exact: true }).selectOption({ label: 'Maharashtra' });
+  await form.getByLabel('PAN', { exact: true }).fill('ABCPE1234F');
+  await form.getByLabel('PF UAN', { exact: true }).fill('12345');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form.getByText('A UAN is 12 digits')).toBeVisible();
-  await form.getByLabel('PF UAN').fill('123456789012');
-  await form.getByLabel('ESIC number').fill('1234567890');
+  await form.getByLabel('PF UAN', { exact: true }).fill('123456789012');
+  await form.getByLabel('ESIC number', { exact: true }).fill('1234567890');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
   const facts = page.getByRole('list', { name: 'Facts' }).or(page.locator('dl.admin-facts'));
   await expect(facts.getByText('Maharashtra')).toBeVisible();
   await expect(facts.getByText('ABCPE1234F')).toBeVisible();
   await expect(facts.getByText('123456789012')).toBeVisible();
+  // A ticked Remove clears just that number (RAD-219); the others stay.
+  await form.getByLabel('Remove the saved PF UAN').check();
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(facts.getByText('123456789012')).toHaveCount(0);
+  await expect(facts.getByText('ABCPE1234F')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

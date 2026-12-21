@@ -8,6 +8,7 @@ import {
   chartOfAccounts, journalEntryById, journalPage, openFinancialYear, postEntry, postManual, reverseJournalEntry,
 } from '@radcore/lib-accounts';
 import type { Money } from '@radcore/lib-common';
+import { listJournal } from '@radcore/lib-accounts/contract';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
@@ -113,6 +114,15 @@ describe.skipIf(!url || !superUrl)('the journal routes', { timeout: 30_000 }, ()
     expect(await run((ctx) => journalEntryById(ctx, { id: opening.id }))).toMatchObject({ reversedBy: null });
     expect(await code(run((ctx) => reverseJournalEntry(ctx, { id: randomUUID(), businessDate: '2028-06-06', reason: 'Wrong' }))))
       .toBe('not_found');
+  });
+
+  // RAD-223: a document's own entries, by its table and id; one without the other is refused.
+  it('filters the journal by the document its entries are of', async () => {
+    const [mine] = [await manual('2028-10-01', '4.00'), await manual('2028-10-01', '5.00')];
+    const { source } = await run((ctx) => journalEntryById(ctx, { id: mine.id }));
+    const page = await run((ctx) => journalPage(ctx, { limit: 50, filter: { sourceTable: source.table, sourceId: source.id } }));
+    expect(page.items.map((e) => e.id)).toEqual([mine.id]);
+    expect(listJournal.input.safeParse({ limit: 50, filter: { sourceId: source.id } }).success).toBe(false);
   });
 
   it('pages the journal newest first, by business date then number, never skipping or repeating, filtered by kind', async () => {

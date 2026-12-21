@@ -6,7 +6,8 @@ import { percentString, quantityString, unitPriceString } from '@radcore/lib-com
 import { putGstRate } from '@radcore/lib-gst';
 import { loadConfig, type Ctx, type Mailer, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { addQuote, emailQuoteNow, QUOTE_EMAIL, quoteEmailJob, sendQuoteNow } from '@radcore/lib-sales';
+import { addQuote, emailQuoteNow, getQuoteById, QUOTE_EMAIL, quoteEmailJob, sendQuoteNow } from '@radcore/lib-sales';
+import { getQuote } from '@radcore/lib-sales/contract';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
@@ -131,6 +132,8 @@ describe.skipIf(!url || !superUrl)('emailing a quote', { timeout: 60_000 }, () =
     await markSent(id);
     expect((await runJob(id)).send).toHaveBeenCalledOnce();
     expect(await row(id)).toMatchObject({ emailed: true, emailed_by: `user:${staff.userId}` });
+    const read = getQuote.output.parse(await run((ctx) => getQuoteById(ctx, { id })));
+    expect([typeof read.emailedAt, read.emailedBy?.id]).toEqual(['string', staff.userId]);
     expect((await su.query("select 1 from radcore.access_log where record_table = 'parties' and record_id = $1 and created_by = $2",
       [(await row(id))?.party_id, `user:${staff.userId}`])).rows).toHaveLength(1);
   });

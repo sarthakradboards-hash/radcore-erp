@@ -201,9 +201,11 @@ const entry = z.object({
   reversedBy: idString().nullable(), postedAt: momentString(), postedBy: principalOut,
 });
 
-/** GET /journal (journal:read): newest business date first, then number, a page at a time; by dates and kind. */
+/** GET /journal (journal:read): newest business date first, then number, a page at a time; by dates, kind and the document they're of. */
 export const listJournal = sessionContract('GET', '/journal', 'journal:read', {
-  input: listInput(dateRange().and(z.object({ kind: z.enum(ENTRY_KINDS).optional() }))),
+  input: listInput(dateRange().and(z.object({ kind: z.enum(ENTRY_KINDS).optional(),
+    sourceTable: z.string().max(63).regex(/^[a-z][a-z0-9_]*$/).optional(), sourceId: idString().optional() })
+    .refine((f) => (f.sourceTable === undefined) === (f.sourceId === undefined), { error: 'Name both the document’s table and its id', path: ['sourceId'] }))),
   output: listOf(entry),
 });
 

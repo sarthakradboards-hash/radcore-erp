@@ -13,7 +13,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, principalId, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addCreditNote, addDelivery, addInvoice, addOrder, askCreditNoteApproval, cancelCreditNoteNow, cancelInvoiceNow, confirmOrderNow, CREDIT_NOTE_SERIES,
+  addCreditNote, addDelivery, addInvoice, addOrder, askCreditNoteApproval, cancelCreditNoteNow, listInvoicesPage, cancelInvoiceNow, confirmOrderNow, CREDIT_NOTE_SERIES,
   creditNoteApprovalSpec, dropCreditNote, getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, postDeliveryNow, postInvoiceNow,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
@@ -445,6 +445,34 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
     expect(out.posted).toEqual([false]);
     expect(out.after).toEqual([[true, 'invoices', true, out.number, '1050.00', DATE, true], [false, 'invoices', true, out.number, '1050.00', DATE, false]]);
     expect(out.number?.startsWith('INV/')).toBe(true);
+  });
+
+  // RAD-223: notes alone settle an invoice as `reversed`; with money it is `paid`.
+  it('calls an invoice reversed when notes alone settle it, and paid once any money does', async () => {
+    const approver = await approverWith(['credit_notes:approve']);
+    const at = await setup({ stock: '1', stockRate: '61250', rate: '80000', sold: '1' });
+    const statusOf = async (ctx: Ctx) => (await listInvoicesPage(ctx, { limit: 10, filter: { partyId: at.partyId } })).items[0]?.paymentStatus;
+    const credit = async (ctx: Ctx, inv: Inv, taxable: string) => {
+      const { id } = await valueOff(ctx, at, inv, taxable);
+      await approve(ctx, id, approver);
+    };
+    const notesOnly = await inBooks(async (ctx) => {
+      const inv = await invoice(ctx, at);
+      await credit(ctx, inv, '1000');
+      const part = await statusOf(ctx);
+      await credit(ctx, inv, '79000');
+      const reversed = (await listInvoicesPage(ctx, { limit: 10, filter: { partyId: at.partyId, paymentStatus: 'reversed' } })).items.length;
+      return [part, await statusOf(ctx), reversed];
+    });
+    const withMoney = await inBooks(async (ctx) => {
+      const inv = await invoice(ctx, at);
+      await credit(ctx, inv, '1000');
+      const bank = (await su.query<{ id: string }>("select id from radcore.accounts where system_key = 'bank'")).rows[0]?.id ?? '';
+      const receipt = await recordPayment(ctx, { kind: 'receipt', partyId: at.partyId, businessDate: DATE, amount: m('82950'), accountId: bank });
+      await allocatePayment(ctx, { id: receipt.id, businessDate: DATE, lines: [{ documentTable: 'invoices', documentId: inv.id, amount: m('82950') }] });
+      return statusOf(ctx);
+    });
+    expect([notesOnly, withMoney]).toEqual([['partially_paid', 'reversed', 1], 'paid']);
   });
 
   // auditor-3's finding, the architect on RAD-114: a draft note thrown away while its approval waits closes the request,
