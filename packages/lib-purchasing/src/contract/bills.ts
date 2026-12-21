@@ -76,6 +76,8 @@ const header = z.object({
 /** A list's row: `paymentStatus` is null for a draft or cancelled bill (RAD-223). */
 const listRow = header.extend({ paymentStatus: paymentStatus().nullable() });
 const bill = header.extend({
+  /** As a list row's (RAD-223): null for a draft or cancelled bill. */
+  paymentStatus: paymentStatus().nullable(),
   /** The GSTIN as printed on the supplier's bill: the party's own, or none for an unregistered supplier. */
   supplierGstin: gstinString().nullable(),
   /** The total the supplier's bill states, which posting holds the worked-out total to within the round-off. */

@@ -173,12 +173,16 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
   // A draft's units' condition is read as it stands; a posted line's is the one it carries (the architect on RAD-112).
   const live = frozen ? new Map<string, string | null>() : await soldCondition(ctx, lines.map((l) => l.deliveryLineId));
   const goods = await goodsOf(ctx, lines.map((l) => l.deliveryLineId));
+  const [settled] = await salesTx(ctx).select({ is: paymentStatusWhere(invoices.total) }).from(invoices)
+    .leftJoin(vDocumentPaid, and(eq(vDocumentPaid.documentTable, 'invoices'), eq(vDocumentPaid.documentId, invoices.id)))
+    .where(and(eq(invoices.id, id), listScope(ctx, 'sales:read', invoices.owner)));
   const shown = (await labelled(ctx, lines)).map((l) => ({ ...l,
     unitCondition: (frozen ? l.unitCondition : live.get(l.deliveryLineId) ?? null) as 'demo' | 'used' | 'damaged' | null,
     goods: goods.get(l.deliveryLineId) ?? { batches: [], units: [] } }));
   return {
     id: r.id, number: r.number, partyId: r.partyId, partyName: await partyName(ctx, r.partyId), businessDate: r.businessDate,
     status: r.status as Status, notes: r.notes, total: r.total as Money, ...issuedParts(r),
+    paymentStatus: paymentStatusOf(r.status, settled?.is ?? {} as never),
     // A draft has no issuer or buyer yet: they're frozen onto it as it posts.
     ...(frozen ? {} : { issuer: null, buyer: null }),
     amendedGstin: frozen ? await amendedGstinOf(ctx, r.id) : null,

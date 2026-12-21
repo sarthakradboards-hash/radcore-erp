@@ -6,6 +6,7 @@
 import { allocatePaymentContract, getPartyStatement, listPaymentsContract, recordPaymentContract } from '@radcore/lib-accounts/contract';
 import { dec, formatMoney, indiaDate, looksLikeCardNumber, moneyString } from '@radcore/lib-common';
 import { getPurchaseBill, listPurchaseBills } from '@radcore/lib-purchasing/contract';
+import { getInvoice, listInvoices } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
@@ -25,11 +26,11 @@ import { paymentSplit, splitSchema, type OpenDoc } from './split.ts';
 import type { Invoice } from './shared.ts';
 
 type Side = 'receipt' | 'payment';
-type Target = { side: Side; table: 'invoices' | 'purchase_bills'; id: string; partyId: string; due: string | null; others: readonly OpenDoc[] };
+type Target = { side: Side; table: 'invoices' | 'purchase_bills'; id: string; partyId: string; date: string; due: string | null; others: readonly OpenDoc[] };
 
 const shape = recordPaymentContract.input.shape;
 /** The payment screen's rules for these boxes: more than nothing, an account, never card digits; and the split within what's open. */
-const paySchema = (others: readonly OpenDoc[]) => splitSchema(others, {
+const paySchema = (others: readonly OpenDoc[], doc: { date: string; due: string }) => splitSchema(others, doc, {
   amount: z.string().trim().refine((a) => moneyString().safeParse(a).success && dec(a).gt(0), t('books.pay.err.amount')).pipe(shape.amount),
   accountId: z.string().min(1, t('books.pay.err.account')).pipe(shape.accountId),
   businessDate: shape.businessDate,
@@ -52,7 +53,7 @@ function PaymentDialog({ target, warnings, onClose, onSubmit }: {
   const accounts = useMoneyAccounts();
   const receipt = target.side === 'receipt';
   return (
-    <FormDialog open onOpenChange={(isOpen) => { if (!isOpen) onClose(); }} title={t('sales.invoice.pay')} schema={paySchema(target.others)}
+    <FormDialog open onOpenChange={(isOpen) => { if (!isOpen) onClose(); }} title={t('sales.invoice.pay')} schema={paySchema(target.others, target)}
       messages={receipt ? PAYMENT_MESSAGES : SUPPLIER_MESSAGES}
       defaultValues={{ amount: target.due, accountId: '', businessDate: indiaDate(new Date()), reference: '', split: target.others.map(() => '') }}
       description={t(receipt ? 'sales.invoice.pay.over' : 'books.pay.split.over.payment')}
@@ -84,12 +85,12 @@ function useLoose(target: Target | null) {
   const waiting = useApiList(listPaymentsContract, { filter: { ...filter, status: 'draft' } }, { enabled: may });
   const posted = useApiList(listPaymentsContract, { filter: { ...filter, status: 'posted' } }, { enabled: may });
   // shortcut: the newest page of each only; an older unapplied one is missed, and a server filter would be the fix.
-  return { waiting: waiting.items, unapplied: posted.items.filter((p) => p.left !== null && dec(p.left).gt(0)) };
+  return { failed: waiting.error !== null || posted.error !== null, waiting: waiting.items, unapplied: posted.items.filter((p) => p.left !== null && dec(p.left).gt(0)) };
 }
 
 function usePayment(target: Target | null, mayPay: boolean) {
   const { permissions } = useMe();
-  const invalidates = [listPaymentsContract, getPartyStatement, getPurchaseBill, listPurchaseBills];
+  const invalidates = [listPaymentsContract, getPartyStatement, getPurchaseBill, listPurchaseBills, getInvoice, listInvoices];
   const record = useApiMutation(recordPaymentContract, { invalidates });
   const allocate = useApiMutation(allocatePaymentContract, { invalidates });
   const loose = useLoose(target);
@@ -111,9 +112,14 @@ function usePayment(target: Target | null, mayPay: boolean) {
     ...loose.unapplied.map((p) => ({ p, text: t(receipt ? 'books.pay.loose.unapplied.receipt' : 'books.pay.loose.unapplied.payment', { which: amountText(p) }) })),
   ];
   // The alert for a save that just failed to apply already names that one.
-  const warnings = links.filter(({ p }) => p.id !== unapplied?.id).map(({ p, text }) => (
-    <p key={p.id} className="admin-notice">{text} <Link href={`/accounts/payments/${p.id}`}>{t(receipt ? 'books.pay.loose.open.receipt' : 'books.pay.loose.open.payment')}</Link></p>
-  ));
+  const warnings = (
+    <>
+      {loose.failed ? <p className="admin-notice">{t('books.pay.loose.unread')} <Link href="/accounts/payments">{t('books.nav.pay')}</Link></p> : null}
+      {links.filter(({ p }) => p.id !== unapplied?.id).map(({ p, text }) => (
+        <p key={p.id} className="admin-notice">{text} <Link href={`/accounts/payments/${p.id}`}>{t(receipt ? 'books.pay.loose.open.receipt' : 'books.pay.loose.open.payment')}</Link></p>
+      ))}
+    </>
+  );
 
   return {
     button: may && held !== target.id ? <button type="button" className="kit-button kit-button-primary" onClick={() => setOpen({ ...target, due: target.due! })}>{t('sales.invoice.pay')}</button> : null,
@@ -152,12 +158,10 @@ function usePayment(target: Target | null, mayPay: boolean) {
   };
 }
 
-/** Where a posted document's money stands, from what's open on it and what it first owed. */
-const statusOf = (due: string | null, owed: string) =>
-  (due === null ? null : dec(due).lte(0) ? 'paid' as const : dec(due).gte(owed) ? 'not_paid' as const : 'partially_paid' as const);
+const TONES = { not_paid: 'danger', partially_paid: 'warn', paid: 'ok', reversed: 'neutral' } as const;
 
-export function PaymentBadge({ status }: { status: 'paid' | 'not_paid' | 'partially_paid' }) {
-  return <span className="kit-badge" data-tone={status === 'paid' ? 'ok' : status === 'partially_paid' ? 'warn' : 'danger'}>{t(`books.pay.paid.${status}`)}</span>;
+export function PaymentBadge({ status }: { status: keyof typeof TONES }) {
+  return <span className="kit-badge" data-tone={TONES[status]}>{t(`books.pay.paid.${status}`)}</span>;
 }
 
 export function useInvoicePayment(invoice: Invoice | undefined) {
@@ -170,9 +174,9 @@ export function useInvoicePayment(invoice: Invoice | undefined) {
   const mine = open?.find((b) => b.table === 'invoices' && b.id === invoice!.id);
   const due = open === undefined ? null : mine?.open ?? '0.00';
   const others = (open ?? []).filter((b) => b !== mine && dec(b.open).gt(0))
-    .map((b) => ({ table: b.table, id: b.id, label: b.documentNumber ?? b.entryNumber, open: b.open }));
-  const target: Target | null = mayRead ? { side: 'receipt', table: 'invoices', id: invoice.id, partyId: invoice.partyId, due, others } : null;
-  return { due, status: statusOf(due, mine?.amount ?? invoice?.total ?? '0'), ...usePayment(target, true) };
+    .map((b) => ({ table: b.table, id: b.id, label: b.documentNumber ?? b.entryNumber, open: b.open, date: b.date }));
+  const target: Target | null = mayRead ? { side: 'receipt', table: 'invoices', id: invoice.id, partyId: invoice.partyId, date: invoice.businessDate, due, others } : null;
+  return { due, ...usePayment(target, true) };
 }
 
 export function useBillPayment(bill: Bill | undefined) {
@@ -181,8 +185,7 @@ export function useBillPayment(bill: Bill | undefined) {
   const due = posted ? bill.open : null;
   // shortcut: the first 50 open bills are offered for the split; the rest are applied from the payment's page.
   const others = list.items.flatMap((b) => (b.id === bill?.id || b.open === null || !dec(b.open).gt(0) ? []
-    : [{ table: 'purchase_bills', id: b.id, label: `${b.number ?? ''} (${b.supplierInvoiceNumber})`, open: b.open }]));
-  const target: Target | null = posted ? { side: 'payment', table: 'purchase_bills', id: bill.id, partyId: bill.supplierId, due, others } : null;
-  const owed = posted && bill.amounts.total !== null ? dec(bill.amounts.total).minus(bill.tds).toString() : '0';
-  return { due, status: statusOf(due, owed), ...usePayment(target, !list.isPending) };
+    : [{ table: 'purchase_bills', id: b.id, label: `${b.number ?? ''} (${b.supplierInvoiceNumber})`, open: b.open, date: b.businessDate }]));
+  const target: Target | null = posted ? { side: 'payment', table: 'purchase_bills', id: bill.id, partyId: bill.supplierId, date: bill.businessDate, due, others } : null;
+  return { due, ...usePayment(target, !list.isPending) };
 }

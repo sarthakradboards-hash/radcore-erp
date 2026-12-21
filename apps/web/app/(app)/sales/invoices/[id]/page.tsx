@@ -135,7 +135,8 @@ export default function InvoicePage() {
   const invoice = q.data;
   const payment = useInvoicePayment(invoice);
 
-  if (q.error !== null) return <Missing back={<p><Link href="/sales/invoices">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
+  // A failed background refresh keeps what's loaded, so an open dialog keeps what's typed.
+  if (invoice === undefined && q.error !== null) return <Missing back={<p><Link href="/sales/invoices">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
   if (invoice === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
@@ -164,7 +165,7 @@ export default function InvoicePage() {
         status={<StatusBar label={t('sales.status.step')} steps={invoiceSteps(invoice.status)} current={invoice.status} />}
         linked={(
           <>
-          {payment.status === null ? null : <PaymentBadge status={payment.status} />}
+          {invoice.paymentStatus === null ? null : <PaymentBadge status={invoice.paymentStatus} />}
           <CountCards label={t('sales.counts')} cards={[
             { label: t('sales.count.lines'), value: String(invoice.lines.length) },
             ...(worked ? [{ label: t('sales.invoice.total'), value: formatMoney(invoice.total) }] : []),

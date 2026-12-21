@@ -38,7 +38,8 @@ export default function PurchaseBillPage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const b = q.data;
   const payment = useBillPayment(b);
-  if (q.error !== null) return <Missing back={<p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>} text={t('purchases.bill.missing')} retry={q.refetch} />;
+  // A failed background refresh keeps what's loaded, so an open dialog keeps what's typed.
+  if (b === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>} text={t('purchases.bill.missing')} retry={q.refetch} />;
   if (b === undefined) return <p>{t('loading')}</p>;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = b.status === 'draft';
@@ -47,7 +48,7 @@ export default function PurchaseBillPage() {
       <p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>
       <h1>{b.number === null ? t('purchases.bill.title.draft', { invoice: b.supplierInvoiceNumber }) : t('purchases.bill.title', { number: b.number })}</h1>
       <StatusBar label={t('purchases.status.step')} steps={billSteps(b.status)} current={b.status} />
-      {payment.status === null ? null : <p><PaymentBadge status={payment.status} /></p>}
+      {b.paymentStatus === null ? null : <p><PaymentBadge status={b.paymentStatus} /></p>}
       {payment.button === null ? null : <div className="kit-actions">{payment.button}</div>}
       {payment.dialog}
       {b.awaitingApproval ? <p className="admin-notice">{t('purchases.bill.awaiting')}</p> : null}

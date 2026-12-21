@@ -171,7 +171,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await pay.getByLabel('Payment date').fill(indiaDate(new Date()));
   await page.route('**/api/payments/*/allocations', (route) => route.abort());
   await pay.getByRole('button', { name: 'Register payment' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'recorded but not applied' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'none of it was applied' })).toBeVisible();
   await expect(btn(page, 'Register payment')).toHaveCount(0);
   await page.unroute('**/api/payments/*/allocations');
   // The two refusals made on purpose above, and nothing else.
