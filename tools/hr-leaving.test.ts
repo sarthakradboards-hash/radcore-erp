@@ -31,24 +31,28 @@ type Slip = { id: string; employeeId: string; paidDays: string; basic: string; h
 describe.skipIf(!adminUrl)('leaving the company', () => {
   // Its own database: approving a regular month closes it for the whole company and takes in everyone employed then, which
   // would reach into the other files' months (they share the run's database).
-  let own: Awaited<ReturnType<typeof freshDatabase>>;
-  let pool: pg.Pool;
-  let su: pg.Pool;
-  let db: ReturnType<typeof createDatabase>;
+  // RC-222: no shared `let`; set once in beforeAll, as ageing's.
+  const own: { pool?: pg.Pool; su?: pg.Pool; db?: ReturnType<typeof createDatabase>; drop?: () => Promise<void> } = {};
+  const made = <T>(x: T | undefined): T => {
+    if (x === undefined) throw new Error('The database is made in beforeAll');
+    return x;
+  };
+  const su = { query: <R extends pg.QueryResultRow = pg.QueryResultRow>(sql: string, args?: unknown[]) => made(own.su).query<R>(sql, args) };
   beforeAll(async () => {
-    own = await freshDatabase(adminUrl!);
-    pool = new pg.Pool({ connectionString: own.appUrl, max: 3 });
-    su = new pg.Pool({ connectionString: own.superUrl, max: 1 });
-    db = createDatabase(pool);
+    const fresh = await freshDatabase(adminUrl ?? '');
+    own.drop = fresh.drop;
+    own.pool = new pg.Pool({ connectionString: fresh.appUrl, max: 3 });
+    own.su = new pg.Pool({ connectionString: fresh.superUrl, max: 1 });
+    own.db = createDatabase(own.pool);
   }, 120_000);
   afterAll(async () => {
-    await pool.end();
-    await su.end();
-    await own.drop();
-  });
+    await own.pool?.end();
+    await own.su?.end();
+    await own.drop?.();
+  }, 120_000);
 
   async function serve<T>(principal: Principal, fn: (call: Call) => Promise<T>): Promise<T> {
-    const app = createApp(config(), { info: () => undefined, error: () => undefined }, { db, authenticate: async () => principal, routes: [...hr, ...payroll] });
+    const app = createApp(config(), { info: () => undefined, error: () => undefined }, { db: made(own.db), authenticate: async () => principal, routes: [...hr, ...payroll] });
     const server = await listen(app, 0, '127.0.0.1');
     try {
       return await fn(async (method, path, body) => {
@@ -67,7 +71,7 @@ describe.skipIf(!adminUrl)('leaving the company', () => {
     const { rows } = await asSystem(`insert into radcore.users (email, display_name, status, password_hash, password_set_at, role)
       select $1, $2, 'active', '$argon2id$v=19$m=19456,t=2,p=1$x$y', now(), $3 from p returning id`, [`${role}.${tag().toLowerCase()}@example.in`, `Pay ${role}`, role]);
     const id = (rows[0] as { id: string }).id;
-    return { principal: (await runInTransaction(db, WRITE, SYSTEM, randomUUID(), (ctx) => principalFor(ctx, id))) ?? SYSTEM, id };
+    return { principal: (await runInTransaction(made(own.db), WRITE, SYSTEM, randomUUID(), (ctx) => principalFor(ctx, id))) ?? SYSTEM, id };
   }
   async function employee(name: string, salary: [string, string, string, string][]): Promise<string> {
     const id = (await serve(HR, (call) => call('POST', '/hr/employees', { code: `PR-${tag()}`, name }))).body['id'] as string;
@@ -107,9 +111,9 @@ describe.skipIf(!adminUrl)('leaving the company', () => {
   }
   const books = async () => {
     await zeroRates(false);
-    await runInTransaction(db, WRITE, SYSTEM, randomUUID(), (ctx) => openFinancialYear(ctx, '2025-08-31'));
+    await runInTransaction(made(own.db), WRITE, SYSTEM, randomUUID(), (ctx) => openFinancialYear(ctx, '2025-08-31'));
     const today = ((await su.query<{ d: string }>('select current_date::text as d')).rows[0] as { d: string }).d;
-    await runInTransaction(db, WRITE, SYSTEM, randomUUID(), (ctx) => openFinancialYear(ctx, today));
+    await runInTransaction(made(own.db), WRITE, SYSTEM, randomUUID(), (ctx) => openFinancialYear(ctx, today));
   };
 
   it('records an exit, switches the sign-in off, frees the work, settles the final month with a second person, and keeps the history', async () => {
@@ -161,14 +165,14 @@ describe.skipIf(!adminUrl)('leaving the company', () => {
     // The date comes round: the nightly job switches them and their sign-in off, and does it once.
     await asSystem(`update radcore.employees set exit_on = '2025-11-10' from p where id = $1`, [e]);
     const night: Principal = { kind: 'system', name: 'night', permissions: ['tasks:write', 'jobs:assign'] };
-    await runInTransaction(db, WRITE, night, randomUUID(), (ctx) => applyDueExits(ctx));
-    await runInTransaction(db, WRITE, night, randomUUID(), (ctx) => applyDueExits(ctx));
+    await runInTransaction(made(own.db), WRITE, night, randomUUID(), (ctx) => applyDueExits(ctx));
+    await runInTransaction(made(own.db), WRITE, night, randomUUID(), (ctx) => applyDueExits(ctx));
     expect(await status()).toEqual({ user: 'disabled', active: false });
     expect((await su.query(`select status from radcore.users where id = (select user_id from radcore.employees where id = $1)`, [chief])).rows).toEqual([{ status: 'disabled' }]);
     await serve(maker.principal, async (call) => expect((await call('POST', `/hr/employees/${e}/exit/withdraw`, { id: e })).body['code']).toBe('exit_applied'));
     // Their open task and job are freed for someone to take, and the history is kept.
-    await runInTransaction(db, WRITE, night, randomUUID(), (ctx) => releaseLeaverTasks(ctx));
-    await runInTransaction(db, WRITE, night, randomUUID(), (ctx) => releaseLeaverJobs(ctx));
+    await runInTransaction(made(own.db), WRITE, night, randomUUID(), (ctx) => releaseLeaverTasks(ctx));
+    await runInTransaction(made(own.db), WRITE, night, randomUUID(), (ctx) => releaseLeaverJobs(ctx));
     expect((await su.query(`select owner from radcore.tasks where title = 'Count stock' and id = $1`, [task.id])).rows).toEqual([{ owner: null }]);
     expect((await su.query(`select technician_id from radcore.jobs where id = $1`, [job.id])).rows).toEqual([{ technician_id: null }]);
 
