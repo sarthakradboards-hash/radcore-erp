@@ -7,6 +7,10 @@ export const MIN_BATCH = defineSetting('payroll.min_batch', z.number().int().min
   label: 'Fewest payslips in a payment', description: 'Without pay-reading rights, a payment is recorded only with at least this many payslips, and never leaves fewer than this many unpaid, so a total doesn’t show one person’s pay.',
   input: { kind: 'integer' } });
 
+export const ENCASH_DIVISOR = defineSetting('payroll.encashment_divisor', z.number().int().min(26).max(31), 30, {
+  label: 'Leave paid out at', description: 'A day of encashed leave is paid as the last basic divided by this many days.',
+  input: { kind: 'integer' } });
+
 export const PAYSLIP_LINK_DAYS = defineSetting('payroll.payslip_link_days', z.number().int().min(1).max(365), 7, {
   label: 'Payslip links last', description: 'How many days a link to a payslip stays open (never longer than any shared link may).',
   input: { kind: 'integer' },
@@ -16,4 +20,4 @@ export const PAYSLIP_LINK_DAYS = defineSetting('payroll.payslip_link_days', z.nu
   } });
 
 /** This library's settings, for apps/api's catalogue (ADR-001 §8c). */
-export const settings: readonly SettingDef<unknown>[] = [MIN_BATCH, PAYSLIP_LINK_DAYS];
+export const settings: readonly SettingDef<unknown>[] = [MIN_BATCH, ENCASH_DIVISOR, PAYSLIP_LINK_DAYS];

@@ -5,10 +5,11 @@
 import { assignmentTurns, jobEvents, jobs, productTypes, serviceTx, technicians, technicianSkills } from '@radcore/db/service';
 import type { In, Out } from '@radcore/lib-common';
 import {
-  AppError, type Ctx, defineNotification, found, holdsKey, listScope, notify, peopleHolding, principalId, principalsOf,
+  AppError, type Ctx, defineNotification, found, holdsKey, isActiveUser, type JobContract, listScope, notify, peopleHolding, principalId, principalsOf,
 } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
-import { and, asc, count, eq, inArray, isNull } from 'drizzle-orm';
+import { z } from 'zod';
+import { and, asc, count, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import {
   type ackJobAlarm, type getJobAlarm, type getTechnicians, OPEN_JOB_STATUSES, type putTechnician, type reassignJob, type removeTechnician,
 } from '../contract.ts';
@@ -150,4 +151,30 @@ export async function jobSeen(ctx: Ctx, { id }: In<typeof ackJobAlarm>): Promise
     .where(and(eq(jobs.id, id), eq(jobs.technicianId, me), listScope(ctx, 'jobs:work', jobs.technicianId))), 'There is no such job');
   await serviceTx(ctx).update(jobs).set({ technicianSeenAt: new Date() }).where(and(eq(jobs.id, id), isNull(jobs.technicianSeenAt)));
   return {};
+}
+
+/** Each night after the sign-ins that ended: a received job held by someone whose sign-in is off is left unassigned, with its
+ * move in the job's history, so the service head sees it waiting (ADR-014 §10, RAD-219). Idempotent. */
+export const releaseLeaverJobsJob: JobContract<object | null> = {
+  name: 'service.release-leaver-jobs',
+  principal: { kind: 'system', name: 'release-leaver-jobs', permissions: ['jobs:assign'] },
+  input: z.strictObject({}).nullable(),
+  every: '15 19 * * *',
+  oneAtATime: true,
+};
+
+export async function releaseLeaverJobs(ctx: Ctx): Promise<void> {
+  if (!ctx.can('jobs:assign')) return; // the job's own key: it reaches every job
+  const tx = serviceTx(ctx);
+  const held = await tx.select({ id: jobs.id, status: jobs.status, technicianId: jobs.technicianId }).from(jobs)
+    .where(and(inArray(jobs.status, RECEIVED), isNotNull(jobs.technicianId))).for('update');
+  const gone = new Map<string, boolean>();
+  for (const j of held) {
+    const user = userOf(j.technicianId);
+    if (user === null) continue;
+    if (!gone.has(user)) gone.set(user, !(await isActiveUser(ctx, user)));
+    if (gone.get(user) !== true) continue;
+    await tx.update(jobs).set({ technicianId: null, technicianSeenAt: null }).where(eq(jobs.id, j.id));
+    await tx.insert(jobEvents).values({ jobId: j.id, fromStatus: j.status, toStatus: j.status, reason: 'Their technician left the company', technicianId: null });
+  }
 }

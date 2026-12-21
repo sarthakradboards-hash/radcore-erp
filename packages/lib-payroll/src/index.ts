@@ -1,6 +1,6 @@
 // lib-payroll (ADR-014): salary, bank details and, later, the payroll month.
 export { accountNumberOf, bankSpec, newBank, newSalary, payOf, salarySpec } from './services/pay.ts';
-export { advance, monthOf, months, monthSpec, pay, prepare, reopen } from './services/runs.ts';
+export { advance, monthOf, months, monthSpec, pay, prepare, prepareLeaver, reopen } from './services/runs.ts';
 export { bankListOf, myPayslipList, payslipByLink, payslipPrint, payslipLinks, revokePayslipLinkNow, sharePayslipLink } from './services/payslips.ts';
 export { addEsic, addLwf, addPf, addPt, confirm as confirmStatutory, statutory } from './services/statutory.ts';
 export { settings } from './settings.ts';

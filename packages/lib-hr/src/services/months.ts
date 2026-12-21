@@ -2,7 +2,7 @@
 import { attendanceDays, employees, hrTx } from '@radcore/db/hr';
 import { addDays, period } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, isNull, lte, or } from 'drizzle-orm';
 import { holidaySet } from './attendance.ts';
 import { weekdayOf } from '../settings.ts';
 
@@ -15,11 +15,14 @@ export type PaidDays = { employeeId: string; code: string; name: string; halves:
  * leave 2 less its unpaid halves (half a day of leave: its half if paid, plus 1 if the other half is present or a half day), a holiday 2, a weekly off 2 when earned (a day present in the week before it, if the
  * rule says so), absent 0. A half day is taken off for every `latesPerHalfDay` late marks, from the month's last paid days.
  */
-export async function paidDaysOf(ctx: Ctx, month: string, rules: DayRules): Promise<PaidDays[]> {
+export async function paidDaysOf(ctx: Ctx, month: string, rules: DayRules, only?: { employeeId: string; through: string }): Promise<PaidDays[]> {
   const { start, end } = period(`${month}-01`);
   const tx = hrTx(ctx);
-  const people = await tx.select({ id: employees.id, code: employees.code, name: employees.name, joinedOn: employees.joinedOn }).from(employees)
-    .where(eq(employees.active, true)).orderBy(asc(employees.code));
+  const people = await tx.select({ id: employees.id, code: employees.code, name: employees.name, joinedOn: employees.joinedOn, exitOn: employees.exitOn }).from(employees)
+    // A final settlement is one person, switched off by then, paid to their last day (ADR-014 §10). A regular month leaves out anyone whose
+    // last day was before it (even one still switched on), and pays someone who leaves in it only to that day: the final is for the rest.
+    // Someone already switched off who left after the month ended worked all of it, so they stay in.
+    .where(only === undefined ? or(and(eq(employees.active, true), or(isNull(employees.exitOn), gte(employees.exitOn, start))), gt(employees.exitOn, end)) : eq(employees.id, only.employeeId)).orderBy(asc(employees.code));
   const rows = await tx.select().from(attendanceDays).where(and(gte(attendanceDays.day, addDays(start, -6)), lte(attendanceDays.day, end)));
   const off = await holidaySet(ctx, start, end);
   const out: PaidDays[] = [];
@@ -30,7 +33,7 @@ export async function paidDaysOf(ctx: Ctx, month: string, rules: DayRules): Prom
     const present = (d: string) => { const r = mine.get(d); return r !== undefined && (['present', 'half_day'].includes(r.status) || (r.status === 'leave' && r.unpaidHalves < 2) || (r.leaveHalves === 1 && r.unpaidHalves < 1)); };
     const halves: { day: string; halves: number }[] = [];
     let lates = 0;
-    for (let d = start; d <= end; d = addDays(d, 1)) {
+    for (let d = start; d <= (only !== undefined ? (only.through > end ? end : only.through) : p.exitOn !== null && p.exitOn < end ? p.exitOn : end); d = addDays(d, 1)) {
       if (p.joinedOn !== null && d < p.joinedOn) continue;
       const row = mine.get(d);
       // A half day of leave beside a worked half has no late mark (ADR-014 §4).

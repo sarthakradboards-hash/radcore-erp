@@ -12,7 +12,7 @@ export { jobRegister } from './services/register.ts';
 export { serviceExports } from './services/report-exports.ts';
 export { jobPhotoLink, jobSignatureLink } from './services/job-files.ts';
 export { jobReceiptPrint } from './print/receipt.ts';
-export { dropTechnician, jobAlarm, jobSeen, reassign, setTechnician, technicianSetup } from './services/technicians.ts';
+export { dropTechnician, jobAlarm, jobSeen, reassign, releaseLeaverJobs, releaseLeaverJobsJob, setTechnician, technicianSetup } from './services/technicians.ts';
 export {
   answerEstimateNow, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
 } from './services/estimates.ts';
