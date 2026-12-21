@@ -69,7 +69,8 @@ const POST_ERRORS = [...DRAFT_ERRORS, 'version_changed', 'year_not_open', 'perio
 
 /** Invoices, newest first, a page at a time. */
 export const listInvoices = sessionContract('GET', '/sales/invoices', 'sales:read', {
-  input: listInput(z.object({ status: status.optional(), partyId: idString().optional(), ...listFilter })),
+  // `orderId`: those billing any of that order's deliveries (RAD-229).
+  input: listInput(z.object({ status: status.optional(), partyId: idString().optional(), orderId: idString().optional(), ...listFilter })),
   output: listOf(header),
 });
 /** One invoice, with its frozen issuer and buyer and its lines. */

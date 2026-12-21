@@ -70,6 +70,8 @@ describe.skipIf(!url || !superUrl)('reading receipts, payments and refunds', { t
     expect(r).toMatchObject({ kind: 'receipt', status: 'posted', number: expect.stringMatching(/^RV\//) as unknown, amount: '5000.00', tds: '0.00',
       accountId: account, reference: 'UTR123456', refundOf: null, credit: null });
     expect((await page({ kind: 'refund' })).items.map((i) => i.refundOf)).toEqual([receipt.id]);
+    // What's left to apply (RAD-229): a posted receipt's and payment's, and none for a refund.
+    expect([r?.left, (await page({ kind: 'payment' })).items[0]?.left, (await page({ kind: 'refund' })).items[0]?.left]).toEqual(['4700.00', '700.00', null]);
     expect((await read((ctx) => listPaymentsPage(ctx, { filter: { partyId: p, status: 'draft' }, limit: 10 }))).items).toEqual([]);
   });
 
@@ -99,6 +101,9 @@ describe.skipIf(!url || !superUrl)('reading receipts, payments and refunds', { t
     const one = await read((ctx) => getPaymentById(ctx, { id: receipt.id }));
     expect([one.narration, one.allocations.map((a) => [a.id, a.amount]), one.allocated, one.refunded, one.left])
       .toEqual(['Advance for two scooters', [[kept, '1200.00']], '1200.00', '500.00', '3300.00']);
+    // The list works it out the same, the reversed allocation given back (RAD-229).
+    const listed = await read((ctx) => listPaymentsPage(ctx, { filter: { partyId: p, kind: 'receipt' }, limit: 10 }));
+    expect(listed.items.map((i) => i.left)).toEqual(['3300.00']);
     expect(await code(read((ctx) => getPaymentById(ctx, { id: randomUUID() })))).toBe('not_found');
   });
 
