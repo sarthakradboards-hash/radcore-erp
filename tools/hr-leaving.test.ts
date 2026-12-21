@@ -10,14 +10,14 @@ import { loadConfig, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { testPassword, testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import hr from '../apps/api/src/routes/hr.ts';
 import payroll from '../apps/api/src/routes/payroll.ts';
 import { principalFor } from '../packages/lib-platform/src/auth/principal.ts';
+import { freshDatabase } from './test-database.ts';
 
-const url = process.env['TEST_DATABASE_URL'];
-const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
+const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 const config = () => loadConfig(testSettings({ DATABASE_URL: `postgres://radcore:${testPassword()}@127.0.0.1:1/radcore` }), 'api');
 const ORIGIN = config().publicOrigin;
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
@@ -28,13 +28,23 @@ const q = (input: object) => `?input=${encodeURIComponent(JSON.stringify(input))
 type Call = (method: string, path: string, body?: object) => Promise<{ status: number; body: Record<string, unknown> }>;
 type Slip = { id: string; employeeId: string; paidDays: string; basic: string; hra: string; adjustment: string; tds: string; advanceRecovered: string; net: string } & Record<'pfEmployee' | 'pfEps' | 'pfEpf' | 'pfEdli' | 'pfAdmin' | 'esicEmployee' | 'esicEmployer' | 'pt' | 'lwfEmployee', string>;
 
-describe.skipIf(!url || !superUrl)('leaving the company', () => {
-  const pool = new pg.Pool({ connectionString: url, max: 3 });
-  const su = new pg.Pool({ connectionString: superUrl, max: 1 });
-  const db = createDatabase(pool);
+describe.skipIf(!adminUrl)('leaving the company', () => {
+  // Its own database: approving a regular month closes it for the whole company and takes in everyone employed then, which
+  // would reach into the other files' months (they share the run's database).
+  let own: Awaited<ReturnType<typeof freshDatabase>>;
+  let pool: pg.Pool;
+  let su: pg.Pool;
+  let db: ReturnType<typeof createDatabase>;
+  beforeAll(async () => {
+    own = await freshDatabase(adminUrl!);
+    pool = new pg.Pool({ connectionString: own.appUrl, max: 3 });
+    su = new pg.Pool({ connectionString: own.superUrl, max: 1 });
+    db = createDatabase(pool);
+  }, 120_000);
   afterAll(async () => {
     await pool.end();
     await su.end();
+    await own.drop();
   });
 
   async function serve<T>(principal: Principal, fn: (call: Call) => Promise<T>): Promise<T> {
@@ -51,7 +61,7 @@ describe.skipIf(!url || !superUrl)('leaving the company', () => {
     }
   }
   const asSystem = (sql: string, args: unknown[] = []) => su.query(`with p as (select set_config('app.principal', 'system:test', true)) ${sql}`, args);
-  // Earlier payroll people leave the months; other test files' employees stay untouched (they run beside this one).
+  // Each test's people leave the months before the next one's: the tests run in any order.
   const quiet = () => asSystem(`update radcore.employees set active = false from p where id in (select employee_id from radcore.salary_history where from_date < '2026-01-01')`);
   async function person(role: 'admin' | 'owner' | 'accounts' | 'hr'): Promise<{ principal: Principal; id: string }> {
     const { rows } = await asSystem(`insert into radcore.users (email, display_name, status, password_hash, password_set_at, role)
