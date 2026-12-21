@@ -162,7 +162,11 @@ export async function getBillById(ctx: Ctx, { id }: In<typeof getPurchaseBill>):
   // The charges as a share of the goods' taxable value: past the tolerance, the bill needs approval (ADR-008 §7).
   const chargesOverTolerance = chargesPast(lines, (i) => lineAmounts[i]?.taxable ?? '0', tolerance);
   const empty = { gstRate: null, gstRateSource: null, taxable: '0.00', ...none, lineTotal: null, reverseCharge: null };
+  const [settled] = await purchasingTx(ctx).select({ is: paymentStatusWhere(purchaseBills.owed) }).from(purchaseBills)
+    .leftJoin(vDocumentPaid, and(eq(vDocumentPaid.documentTable, 'purchase_bills'), eq(vDocumentPaid.documentId, purchaseBills.id)))
+    .where(and(eq(purchaseBills.id, id), listScope(ctx, 'purchasing:read', purchaseBills.createdBy)));
   return {
+    paymentStatus: paymentStatusOf(b.status, settled?.is ?? {} as never),
     id: b.id, number: b.number, supplierId: b.partyId, supplierName: supplier.name, businessDate: b.businessDate, status: b.status as Status,
     supplierInvoiceNumber: b.supplierInvoiceNumber, supplierInvoiceDate: b.supplierInvoiceDate, total: b.total as Money | null,
     awaitingApproval: (await awaitingApproval(ctx, billApproval, [id])).has(id),

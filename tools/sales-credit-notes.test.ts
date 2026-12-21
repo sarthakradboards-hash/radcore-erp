@@ -462,7 +462,7 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       const part = await statusOf(ctx);
       await credit(ctx, inv, '79000');
       const reversed = (await listInvoicesPage(ctx, { limit: 10, filter: { partyId: at.partyId, paymentStatus: 'reversed' } })).items.length;
-      return [part, await statusOf(ctx), reversed];
+      return [part, await statusOf(ctx), reversed, (await getInvoiceById(ctx, { id: inv.id })).paymentStatus];
     });
     const withMoney = await inBooks(async (ctx) => {
       const inv = await invoice(ctx, at);
@@ -472,7 +472,7 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       await allocatePayment(ctx, { id: receipt.id, businessDate: DATE, lines: [{ documentTable: 'invoices', documentId: inv.id, amount: m('82950') }] });
       return statusOf(ctx);
     });
-    expect([notesOnly, withMoney]).toEqual([['partially_paid', 'reversed', 1], 'paid']);
+    expect([notesOnly, withMoney]).toEqual([['partially_paid', 'reversed', 1, 'reversed'], 'paid']);
   });
 
   // auditor-3's finding, the architect on RAD-114: a draft note thrown away while its approval waits closes the request,

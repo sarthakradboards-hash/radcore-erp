@@ -3,10 +3,11 @@
 // table, so a role sees every one or none.
 import { accounts, accountsTx, after, parties, paymentAllocations, payments } from '@radcore/db/accounts';
 import { dec, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
-import { cursorOf, DATED_PAGE_KEY, found, isoMoment, pageRows, type Ctx } from '@radcore/lib-platform';
+import { awaitingApproval, cursorOf, DATED_PAGE_KEY, found, isoMoment, pageRows, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { getPaymentContract, listPaymentsContract } from '../contract.ts';
 import { paymentUsed } from './allocations.ts';
+import { cashLimitSpec } from './payments.ts';
 
 type Row = Out<typeof listPaymentsContract>['items'][number];
 
@@ -18,7 +19,7 @@ const columns = {
 };
 const select = (ctx: Ctx) => accountsTx(ctx).select(columns).from(payments).innerJoin(parties, eq(parties.id, payments.partyId))
   .innerJoin(accounts, eq(accounts.id, payments.accountId));
-const shown = (r: Awaited<ReturnType<ReturnType<typeof select>['execute']>>[number]): Omit<Row, 'left'> => ({
+const shown = (r: Awaited<ReturnType<ReturnType<typeof select>['execute']>>[number]): Omit<Row, 'left' | 'awaitingApproval'> => ({
   id: r.id, kind: r.kind as Row['kind'], status: r.status as Row['status'], number: r.number, partyId: r.partyId, partyName: r.partyName,
   businessDate: r.businessDate, amount: roundMoney(r.amount), tds: roundMoney(r.tds), accountId: r.accountId, accountName: r.accountName,
   reference: r.reference, refundOf: r.refundOf, credit: r.creditTable === null || r.creditId === null ? null : { table: r.creditTable, id: r.creditId },
@@ -52,7 +53,8 @@ export async function listPaymentsPage(ctx: Ctx, input: In<typeof listPaymentsCo
   )).orderBy(desc(payments.businessDate), desc(payments.createdAt), desc(payments.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.businessDate, at: r.recordedAt, id: r.id }));
   const left = await leftOf(ctx, page.filter((r) => r.status === 'posted' && r.kind !== 'refund'));
-  return { items: page.map((r) => ({ ...shown(r), left: left.get(r.id) ?? null })), next };
+  const waiting = await awaitingApproval(ctx, cashLimitSpec, page.filter((r) => r.status === 'draft').map((r) => r.id));
+  return { items: page.map((r) => ({ ...shown(r), left: left.get(r.id) ?? null, awaitingApproval: waiting.has(r.id) })), next };
 }
 
 /** GET /payments/:id (payments:read): one, with its live allocations

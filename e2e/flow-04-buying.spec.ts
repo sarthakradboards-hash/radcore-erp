@@ -522,3 +522,22 @@ test.describe('stores, taking the return back', () => {
     await accessible(page);
   });
 });
+
+test.describe('accounts, paying a bill from its page', () => {
+  test.use({ storageState: stateFor('accounts') });
+
+  test('the bill the return put back to owing reads Not paid; Register payment on it pays it (RAD-223)', async ({ page }) => {
+    await page.goto(bills.third);
+    await expect(page.getByText('Not paid', { exact: true })).toBeVisible();
+    await btn(page, 'Register payment').click();
+    await expect(dialog(page).getByLabel('Amount', { exact: true })).toHaveValue('1180.00');
+    const account = dialog(page).getByLabel('Money account');
+    await account.selectOption({ label: (await account.locator('option').allTextContents()).find((o) => /bank/i.test(o))! });
+    await accessible(page);
+    await dialog(page).getByRole('button', { name: 'Register payment' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page.locator('#main h1')).toBeFocused();
+    await expect(page.getByText('Paid', { exact: true })).toBeVisible();
+    await expect(btn(page, 'Register payment')).toHaveCount(0);
+  });
+});

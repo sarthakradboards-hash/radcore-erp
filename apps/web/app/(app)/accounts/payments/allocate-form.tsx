@@ -22,7 +22,7 @@ type Props = { paymentId: string; partyId: string; amount: string; onDone: (n: n
 type Bill = { table: string; id: string; label: string };
 
 // A payment out names a supplier's bills, so the shared wording about a receipt and a customer's bills doesn't fit these refusals.
-const SUPPLIER_MESSAGES: Partial<Record<string, string>> = {
+export const SUPPLIER_MESSAGES: Partial<Record<string, string>> = {
   ...PAYMENT_MESSAGES, party_mismatch: t('books.pay.err.pay.party_mismatch'), side_mismatch: t('books.pay.err.pay.side_mismatch'),
   document_not_posted: t('books.pay.err.pay.document_not_posted'), not_posted: t('books.pay.err.pay.not_posted'),
   exceeds_payment: t('books.pay.err.pay.exceeds_payment'), not_allocatable: t('books.pay.err.pay.not_allocatable'),

@@ -66,7 +66,7 @@ export const invoices = {
   'sales.invoice.pay.reference': 'Reference (optional)',
   'sales.invoice.pay.done': 'Receipt {number} recorded against this invoice',
   'sales.invoice.pay.waiting': 'The receipt is over the day’s cash limit and waits for approval. Apply it once it is posted.',
-  'sales.invoice.pay.unapplied': 'Receipt {number} is recorded but not applied to this invoice: {why}',
+  'sales.invoice.pay.unapplied': 'Receipt {number} is recorded, but none of it was applied: {why} Don’t record it again.',
   'sales.invoice.pay.over': 'Anything over the amount due stays on the customer’s account.',
   'sales.invoice.pay.open': 'Open the receipt to apply it',
   'sales.invoice.posted': 'Invoice {number} posted, total {total}',

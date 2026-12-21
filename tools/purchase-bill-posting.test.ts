@@ -136,6 +136,9 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
   }
   const dec2 = (a: string, b: string) => String(Number(a) + Number(b));
   type At = Awaited<ReturnType<typeof setup>>;
+  // The supplier's own, made by setup's one receipt: the item also holds opening stock in a batch with no supplier.
+  const receivedBatch = async (at: At) => (await pool.query<{ id: string }>('select id from radcore.batches where item_id = $1 and supplier_id = $2',
+    [at.itemId, at.supplierId])).rows[0]?.id ?? '';
   const goods = (at: At, qty: string, rate: string, receiptLineId: string | null = at.receiptLineId) => ({ kind: 'goods' as const, poLineId: at.poLineId,
     receiptLineId, qty: q(qty), rate: unitPriceString().parse(rate) });
   const freight = (amount: string) => ({ kind: 'charge' as const, charge: 'freight' as const, description: 'Freight', hsn: '9965',
@@ -181,7 +184,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
   it('posts F3’s variants: 1 held of the 2 billed splits 500.00 to stock and 500.00 to COGS; Stores 1 and Store 3 take 250.00 and 750.00', async () => {
     const one = await setup({ stock: {}, ordered: '3', received: { accepted: '2', rejected: '1' } });
     // The 2 accepted came into Stores; one has gone since, so 1 is held of the 2 billed.
-    const batchId = (await pool.query<{ id: string }>('select id from radcore.batches where item_id = $1 limit 1', [one.itemId])).rows[0]?.id ?? null;
+    const batchId = await receivedBatch(one);
     await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, outs: [{ itemId: one.itemId,
       locationId: one.places.stores, qty: q('1'), batches: [{ batchId, qty: q('1') }] }] }), one.staff);
     const { id } = await draft(one, { lines: [goods(one, '2', '62500')], total: '131250' });
@@ -212,7 +215,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
 
   it('bills a receipt line less the rejects returned before it was billed, and GRNB ends at exactly 0 (ADR-008 §7)', async () => {
     const at = await setup({ stock: {}, ordered: '4', received: { accepted: '2', rejected: '2' } });
-    const batchId = (await pool.query<{ id: string }>('select id from radcore.batches where item_id = $1 limit 1', [at.itemId])).rows[0]?.id ?? '';
+    const batchId = await receivedBatch(at);
     const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.rejected,
       reason: 'Dented', notes: null, lines: [{ receiptLineId: at.receiptLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] }),
     at.staff);
@@ -327,6 +330,23 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     expect((await run((ctx) => getBillById(ctx, { id }), at.staff)).open).toBe('0.00');
   });
 
+  // RAD-223: a debit note alone settles a bill: `reversed`, not `paid`, on the list and on the bill's own read.
+  it('reads a bill settled wholly by its debit note as reversed', async () => {
+    const at = await setup();
+    // The accepted two billed first, so the next bill is the reject's own.
+    await post(at, (await draft(at, { lines: [goods(at, '2', '62000')], total: '130200' })).id);
+    const { id } = await draft(at, { lines: [goods(at, '1', '62000')], total: '65100' });
+    await post(at, id);
+    const batchId = await receivedBatch(at);
+    const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.rejected,
+      reason: 'Dented', notes: null, lines: [{ receiptLineId: at.receiptLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] }),
+    at.staff);
+    await run((ctx) => postReturn(ctx, { id: back }), at.staff);
+    expect((await run((ctx) => getBillById(ctx, { id }), at.staff)).paymentStatus).toBe('reversed');
+    expect((await run((ctx) => listBillsPage(ctx, { limit: 10, filter: { supplierId: at.supplierId, paymentStatus: 'reversed' } }), at.staff))
+      .items.map((b) => b.id)).toEqual([id]);
+  });
+
   // The architect on RAD-143: the bill list's open amount and `open` filter, for applying a payment out on screen. F3's
   // bill (131,250.00) with 100,000.00 of a payment allocated to it reads 31,250.00 open, through the real route; paid in
   // full, it leaves the open list; a draft is never on it.
@@ -357,7 +377,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       expect(all.map((b) => [b.status, b.open]).sort()).toEqual([['draft', null], ['posted', '31250.00']]);
       expect((await list({ supplierId: at.supplierId, open: true })).map((b) => [b.id, b.open])).toEqual([[id, '31250.00']]);
       const page = await fetch(`http://127.0.0.1:${server.port}/purchasing/bills/${id}`, { headers: { origin: config.publicOrigin } });
-      expect(((await page.json()) as { open: string }).open).toBe('31250.00');
+      expect(await page.json()).toMatchObject({ open: '31250.00', paymentStatus: 'partially_paid' });
       await pay('31250');
       expect(await list({ supplierId: at.supplierId, open: true })).toEqual([]);
     } finally {

@@ -16,7 +16,7 @@ import {
   addDelivery, addDeliveryReturn, addInvoice, addOrder, changeOrder, confirmOrderNow, deliveryReturnCounts, getDeliveryById,
   getDeliveryReturnById, getInvoiceById, getOrderById, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow,
 } from '@radcore/lib-sales';
-import { postDelivery } from '@radcore/lib-sales/contract';
+import { getInvoice, postDelivery } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import { sql } from 'drizzle-orm';
@@ -210,6 +210,28 @@ describe.skipIf(!url || !superUrl)('invoice and delivery lines', () => {
       const res = await fetch(`http://127.0.0.1:${server.port}${sent.path}`, { method: sent.method, body: sent.body ?? null,
         headers: { 'content-type': 'application/json', origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin', 'idempotency-key': randomUUID() } });
       expect([res.status, ((await res.json()) as { code?: string }).code]).toEqual([422, 'mixed_condition']);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  // RAD-223: read over the real route, so the output check runs on the status: none on a draft, not_paid once posted.
+  it('reads a draft invoice with no payment status, and a posted one as not paid', async () => {
+    const at = await setup({ stock: '1' });
+    const { deliveryLineId } = await delivered(at, '1', '1');
+    const { id } = await bill(at, deliveryLineId, '1');
+    const cfg = loadConfig(testSettings(), 'api');
+    const server = await listen(createApp(cfg, { info: vi.fn(), error: vi.fn() }, { db, authenticate: async () => staff, routes: salesRoutes }),
+      0, '127.0.0.1');
+    try {
+      const status = async () => {
+        const res = await fetch(`http://127.0.0.1:${server.port}${requestFor(getInvoice, { id }).path}`, { headers: { origin: cfg.publicOrigin } });
+        expect(res.status).toBe(200);
+        return ((await res.json()) as { paymentStatus: string | null }).paymentStatus;
+      };
+      expect(await status()).toBeNull();
+      await run((ctx) => postInvoiceNow(ctx, { id }));
+      expect(await status()).toBe('not_paid');
     } finally {
       await server.stop();
     }
