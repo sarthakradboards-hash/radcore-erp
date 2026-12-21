@@ -78,3 +78,4 @@ export const settings: readonly SettingDef<unknown>[] = [cashIn, cashOut, credit
 export const series: readonly Series[] = [journal, received, paid, transferred, spent, tdsDeposited, gstPaid, opening];
 export { CUT_OVER_DATE, OPENING_SERIES } from './services/cut-over.ts';
 export { closeOpening, OPENING_CLOSED_ON, refuseIfOpeningClosed } from './services/opening-close.ts';
+export { paymentStatusOf, paymentStatusWhere } from './services/payment-status.ts';
