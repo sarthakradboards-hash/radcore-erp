@@ -4,7 +4,7 @@
 import { accounts, accountsTx, after, parties, paymentAllocations, payments } from '@radcore/db/accounts';
 import { dec, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
 import { cursorOf, DATED_PAGE_KEY, found, isoMoment, pageRows, type Ctx } from '@radcore/lib-platform';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { getPaymentContract, listPaymentsContract } from '../contract.ts';
 import { paymentUsed } from './allocations.ts';
 
@@ -18,13 +18,28 @@ const columns = {
 };
 const select = (ctx: Ctx) => accountsTx(ctx).select(columns).from(payments).innerJoin(parties, eq(parties.id, payments.partyId))
   .innerJoin(accounts, eq(accounts.id, payments.accountId));
-const shown = (r: Awaited<ReturnType<ReturnType<typeof select>['execute']>>[number]): Row => ({
+const shown = (r: Awaited<ReturnType<ReturnType<typeof select>['execute']>>[number]): Omit<Row, 'left'> => ({
   id: r.id, kind: r.kind as Row['kind'], status: r.status as Row['status'], number: r.number, partyId: r.partyId, partyName: r.partyName,
   businessDate: r.businessDate, amount: roundMoney(r.amount), tds: roundMoney(r.tds), accountId: r.accountId, accountName: r.accountName,
   reference: r.reference, refundOf: r.refundOf, credit: r.creditTable === null || r.creditId === null ? null : { table: r.creditTable, id: r.creditId },
   // The column's text keeps the page key's microseconds (momentKey); the answer carries it as an ISO moment (momentString).
   recordedAt: isoMoment(r.recordedAt),
 });
+
+/** What's left of each of these after its live allocations and posted refunds, as paymentUsed works one out, in two reads
+ * for the page. */
+async function leftOf(ctx: Ctx, rows: readonly { id: string; amount: string }[]) {
+  if (rows.length === 0) return new Map<string, Row['left']>();
+  const ids = rows.map((r) => r.id);
+  const tx = accountsTx(ctx);
+  const applied = await tx.select({ id: paymentAllocations.paymentId, direction: paymentAllocations.direction, amount: paymentAllocations.amount })
+    .from(paymentAllocations).where(inArray(paymentAllocations.paymentId, ids));
+  const refunded = await tx.select({ id: payments.refundOfId, amount: payments.amount }).from(payments)
+    .where(and(inArray(payments.refundOfId, ids), eq(payments.status, 'posted')));
+  return new Map(rows.map((r) => [r.id, roundMoney(dec(r.amount).minus(sum([
+    ...applied.filter((a) => a.id === r.id).map((a) => (a.direction === 'apply' ? a.amount : dec(a.amount).neg())),
+    ...refunded.filter((f) => f.id === r.id).map((f) => f.amount)])))]));
+}
 
 /** GET /payments (payments:read): newest first (by date, then the moment each was recorded, then id), a page at a time. */
 export async function listPaymentsPage(ctx: Ctx, input: In<typeof listPaymentsContract>): Promise<Out<typeof listPaymentsContract>> {
@@ -36,7 +51,8 @@ export async function listPaymentsPage(ctx: Ctx, input: In<typeof listPaymentsCo
     after([payments.businessDate, payments.createdAt, payments.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(payments.businessDate), desc(payments.createdAt), desc(payments.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.businessDate, at: r.recordedAt, id: r.id }));
-  return { items: page.map(shown), next };
+  const left = await leftOf(ctx, page.filter((r) => r.status === 'posted' && r.kind !== 'refund'));
+  return { items: page.map((r) => ({ ...shown(r), left: left.get(r.id) ?? null })), next };
 }
 
 /** GET /payments/:id (payments:read): one, with its live allocations

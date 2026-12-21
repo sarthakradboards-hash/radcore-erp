@@ -70,8 +70,8 @@ export const createQuote = sessionContract('POST', '/sales/quotes', 'sales:write
  * A quotation from a lead (BRD AC-04, RAD-229; leads:write too, and parties:write when a party is made). The party is
  * `partyId`, else the one the lead already has, else the holder of `gstin`, else the one with the lead's phone, else a
  * new customer in Masters (`stateCode`, or the GSTIN's, or the company's; `name`, or the lead's). Several parties on
- * the phone are `choose_party`. The lead becomes converted. It makes one quote per lead: asked again, it answers that
- * one and changes nothing.
+ * the phone are `choose_party`, and so is a typed GSTIN the party found doesn't hold. The lead becomes converted. A lead has one live quote: asked again, it answers that one
+ * and changes nothing, until that one is declined or expired.
  */
 export const quoteLead = sessionContract('POST', '/sales/leads/:id/quote', 'sales:write', {
   input: quoteIn.omit({ partyId: true }).extend({ id: idString(), partyId: idString().optional(), gstin: gstinString().optional(),
@@ -91,6 +91,12 @@ export const deleteQuote = sessionContract('DELETE', '/sales/quotes/:id', 'sales
 export const sendQuote = sessionContract('POST', '/sales/quotes/:id/send', 'sales:write', {
   input: z.object({ id: idString() }), output: z.object({ number: z.string() }),
   errors: ['wrong_status', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'company_profile_incomplete', 'no_gst_rate', 'series_full'],
+});
+/** Emails a sent (or accepted) quote's PDF to its party (RAD-229): queued, and sent once the request has committed.
+ * `no_email`: the party has no email address. `emailed_recently`: it was asked for a few minutes ago. The quote must be
+ * within `sales:write`'s scope. WhatsApp waits for RAD-108. */
+export const emailQuote = sessionContract('POST', '/sales/quotes/:id/email', 'sales:write', {
+  input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status', 'no_email', 'emailed_recently'],
 });
 /** The party accepted a sent quote: it makes a draft order with its lines, dated `businessDate` (not before the quote). */
 export const acceptQuote = sessionContract('POST', '/sales/quotes/:id/accept', 'sales:write', {
