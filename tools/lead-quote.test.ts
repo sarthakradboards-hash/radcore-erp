@@ -12,7 +12,7 @@ import { acceptQuoteNow, listOrdersPage, sendQuoteNow } from '@radcore/lib-sales
 import { addCategory, addItem } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import crmRoutes from '../apps/api/src/routes/crm.ts';
 import salesRoutes from '../apps/api/src/routes/sales.ts';
@@ -42,13 +42,11 @@ describe.skipIf(!url)('quoting a lead', { timeout: 60_000 }, () => {
   afterAll(() => pool.end());
   const staff = person();
   const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = staff) => runInTransaction(db, WRITE, as, randomUUID(), fn);
-  let itemId = '';
-  beforeAll(async () => {
-    itemId = await run(async (ctx) => {
-      const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
-      return (await addItem(ctx, { sku: `LQ-${tag()}`, name: 'Electric scooter', categoryId, hsn: HSN, unit: 'NOS', barcode: null,
-        serialised: false, hasChassis: false, purchasePrice: unitPriceString().parse('50000') })).id;
-    });
+  /** A new item to quote. */
+  const item = () => run(async (ctx) => {
+    const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
+    return (await addItem(ctx, { sku: `LQ-${tag()}`, name: 'Electric scooter', categoryId, hsn: HSN, unit: 'NOS', barcode: null,
+      serialised: false, hasChassis: false, purchasePrice: unitPriceString().parse('50000') })).id;
   });
 
   /** A request through the API, so a refusal is checked as declared on its route, not answered as a 500. */
@@ -74,9 +72,10 @@ describe.skipIf(!url)('quoting a lead', { timeout: 60_000 }, () => {
   const party = (o: { phone?: string; gstin?: string }) => run((ctx) => addParty(ctx, { name: `Party ${tag()}`, kinds: ['customer'],
     gstin: o.gstin ?? null, pan: null, composition: false, stateCode: '27', phone: o.phone ?? null, email: null, addressLine1: null,
     addressLine2: null, city: null, pincode: null })).then((p) => p.id);
-  const quoteBody = (extra: object = {}) => ({ businessDate: DATE, validUntil: null, notes: null, stateCode: '27', lines: [{ itemId,
+  const quoteBody = async (extra: object = {}) => ({ businessDate: DATE, validUntil: null, notes: null, stateCode: '27', lines: [{ itemId: await item(),
     qty: quantityString().parse('1'), rate: unitPriceString().parse('70000'), discountPercent: percentString({ max: '100' }).parse('0') }], ...extra });
-  const quote = (leadId: string, extra: object = {}, as?: Principal) => http('POST', `/sales/leads/${leadId}/quote`, quoteBody(extra), as);
+  const quote = async (leadId: string, extra: object = {}, as?: Principal) =>
+    http('POST', `/sales/leads/${leadId}/quote`, await quoteBody(extra), as);
   const listed = async (path: string, leadId: string) => (await http('GET',
     `${path}?input=${encodeURIComponent(JSON.stringify({ filter: { leadId }, limit: 10 }))}`)).body as unknown as { items: { id: string }[] };
   const made = (leadId: string) => listed('/sales/quotes', leadId);

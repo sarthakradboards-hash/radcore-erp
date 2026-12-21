@@ -1,5 +1,5 @@
 {
-  "id": "91de82e3-546a-4c53-a684-efea55b24ea7",
+  "id": "416fbf18-cc25-4bdc-9c79-46f396744a82",
   "prevId": "ccb5bdf7-3e11-476d-8ea0-c91153617dff",
   "version": "7",
   "dialect": "postgresql",
@@ -4294,6 +4294,21 @@
           "columns": [
             {
               "expression": "plan_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_leads_party": {
+          "name": "ix_leads_party",
+          "columns": [
+            {
+              "expression": "party_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
