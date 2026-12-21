@@ -20,6 +20,14 @@ describe('the mailer', () => {
     }]);
   });
 
+  it('attaches a PDF by its name', async () => {
+    const send = vi.fn<(command: { input: unknown }) => Promise<object>>(async () => ({}));
+    const content = new Uint8Array([37, 80, 68, 70]);
+    await createSesMailer({ region: 'ap-south-1', from: 'erp@example.in', client: { send } }).send({ ...MAIL, pdf: { name: 'QT-1.pdf', content } });
+    expect(send.mock.calls[0]?.[0].input).toMatchObject({ Content: { Simple: { Attachments: [{ FileName: 'QT-1.pdf',
+      ContentType: 'application/pdf', RawContent: content }] } } });
+  });
+
   it('in development and CI, sends nothing and logs only a masked address, never the text or its link', async () => {
     const log = { info: vi.fn<(m: string) => void>(), error: vi.fn() };
     await createUnsentMailer(log).send(MAIL);

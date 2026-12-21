@@ -1,12 +1,13 @@
 // A lead quoted (BRD AC-04, RAD-229): its party found in Masters or made there, a draft quote for them, the lead
 // converted. The lead's row lock makes two of these take turns, so one lead makes one party and one quote;
-// ux_sales_quotes_lead backs that.
+// ux_sales_quotes_live_lead backs that. A declined or expired quote isn't live, so the
+// lead can be quoted again.
 import { salesQuotes, salesTx } from '@radcore/db/sales';
 import { addParty, companyForInvoice, partiesWithPhone, partyWithGstin } from '@radcore/lib-accounts';
 import type { In, Out } from '@radcore/lib-common';
 import { holdLeadToQuote, leadConverted, linkLeadParty } from '@radcore/lib-crm';
 import { AppError, type Ctx } from '@radcore/lib-platform';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { quoteLead } from '../contract.ts';
 import { addQuote } from './quotes.ts';
 
@@ -26,12 +27,18 @@ export async function quoteFromLead(ctx: Ctx, { id, partyId, gstin, stateCode, n
   const lead = await holdLeadToQuote(ctx, id);
   const tx = salesTx(ctx);
   const [made] = await tx.select({ id: salesQuotes.id, partyId: salesQuotes.partyId, owner: salesQuotes.createdBy }).from(salesQuotes)
-    .where(eq(salesQuotes.leadId, id));
+    .where(and(eq(salesQuotes.leadId, id), inArray(salesQuotes.status, ['draft', 'sent', 'accepted'])));
   if (made !== undefined) {
     ctx.see('sales:write', { owner: made.owner });
     return { quoteId: made.id, partyId: made.partyId, partyCreated: false };
   }
-  let party = partyId ?? lead.partyId ?? (gstin === undefined ? null : await partyWithGstin(ctx, gstin)) ?? await phoneParty(ctx, lead.phone);
+  const holder = gstin === undefined ? null : await partyWithGstin(ctx, gstin);
+  let party = partyId ?? lead.partyId ?? holder ?? await phoneParty(ctx, lead.phone);
+  // A typed GSTIN is never dropped silently: a party found that doesn't hold it is for the person to choose.
+  if (partyId === undefined && gstin !== undefined && party !== null && party !== holder) {
+    throw new AppError('choose_party', 'The party found doesn’t have this GSTIN: choose one',
+      [{ path: ['partyId'], code: 'choose_party', message: 'Choose the party' }]);
+  }
   const partyCreated = party === null;
   if (party === null) {
     if (!ctx.can('parties:write')) throw new AppError('forbidden', 'Adding a new customer needs parties:write');

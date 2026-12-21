@@ -6,15 +6,16 @@ import type { PrintDef } from '@radcore/lib-platform';
 import { getQuoteById } from '../services/quotes.ts';
 import { issuerBlocks, partyBlocks, partyLook, partyOf, percent, quantity, rupees, signature, taxTotals } from './shared.ts';
 
-const quoteOf = async (ctx: Parameters<PrintDef<unknown>['read']>[0], id: string) => {
+/** `statutory` shows the party's address whole, as the customer's own emailed copy must (RAD-229). */
+export const quoteModel = async (ctx: Parameters<PrintDef<unknown>['read']>[0], id: string, statutory = false) => {
   const q = await getQuoteById(ctx, { id });
   const { company } = await getCompanyProfile(ctx);
-  const party = await partyOf(ctx, q.partyId, false);
+  const party = await partyOf(ctx, q.partyId, statutory);
   return { ...q, company, party };
 };
 
-export const quotePrint: PrintDef<Awaited<ReturnType<typeof quoteOf>>> = {
-  read: quoteOf,
+export const quotePrint: PrintDef<Awaited<ReturnType<typeof quoteModel>>> = {
+  read: (ctx, id) => quoteModel(ctx, id),
   title: (m) => (m.number === null ? 'Quotation (draft)' : `Quotation ${m.number}`),
   looks: (m) => partyLook(m.party),
   layout: (m) => [
