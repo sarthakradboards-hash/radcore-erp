@@ -102,10 +102,10 @@ describe.skipIf(!url || !superUrl)('quoting a lead', { timeout: 60_000 }, () => 
   it('makes the customer and a draft quote, converts the lead, and answers the same quote when asked again', async () => {
     const l = await lead();
     const first = await quote(l.id);
-    expect(first).toMatchObject({ status: 200, body: { partyCreated: true } });
+    expect(first).toMatchObject({ status: 200, body: { partyCreated: true, existing: false } });
     const { quoteId, partyId } = first.body as unknown as { quoteId: string; partyId: string };
     expect((await http('GET', `/leads/${l.id}`)).body).toMatchObject({ stage: 'converted', partyId });
-    expect((await quote(l.id)).body).toEqual({ quoteId, partyId, partyCreated: false });
+    expect((await quote(l.id)).body).toEqual({ quoteId, partyId, partyCreated: false, existing: true });
     expect((await made(l.id)).items.map((q) => q.id)).toEqual([quoteId]);
     expect(await partiesOn(l.phone)).toBe('1');
   });
@@ -134,6 +134,8 @@ describe.skipIf(!url || !superUrl)('quoting a lead', { timeout: 60_000 }, () => 
     const both = await Promise.all([quote(l.id), quote(l.id)]);
     expect(both.map((r) => r.status)).toEqual([200, 200]);
     expect(new Set(both.map((r) => (r.body as unknown as { quoteId: string }).quoteId)).size).toBe(1);
+    // One made it; the other is told it was already there.
+    expect(both.map((r) => (r.body as unknown as { existing: boolean }).existing).sort()).toEqual([false, true]);
     expect((await made(l.id)).items).toHaveLength(1);
     expect(await partiesOn(l.phone)).toBe('1');
   });

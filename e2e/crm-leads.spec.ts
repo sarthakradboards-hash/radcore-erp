@@ -87,6 +87,15 @@ test('AC-04: a lead added on the board becomes a customer with a quotation', asy
   await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('definition').filter({ hasText: BUYER })).toBeVisible();
 
+  // Back after saving, or the address opened again: the quotation is linked and there is no form to lose.
+  const linked = page.getByRole('main').getByRole('link', { name: 'Quotation Draft' });
+  await page.goBack();
+  await expect(linked).toBeVisible();
+  await expect(btn(page, 'Save the quote')).toHaveCount(0);
+  await page.goto(`${leadPath}/quote`);
+  await expect(linked).toBeVisible();
+  await expect(btn(page, 'Save the quote')).toHaveCount(0);
+
   await page.goto(leadPath);
   await expect(bar(page).last()).toHaveText('Converted (now)');
   await expect(page.getByRole('navigation', { name: 'Quotations and orders' }).getByRole('link', { name: 'Quotation Draft' })).toBeVisible();
@@ -156,4 +165,43 @@ test('a declined quote lets the lead be quoted again; a GSTIN the found customer
   await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
   await page.goto(leadPath);
   await expect(page.getByRole('navigation', { name: 'Quotations and orders' }).getByRole('link')).toHaveCount(2);
+});
+
+test('a failed background refresh keeps what was typed', async ({ page, pageProblems }) => {
+  await quickAdd(page, phone(), `CRM offline ${u}`);
+  await page.getByRole('link', { name: 'New quotation', exact: true }).click();
+  await page.getByLabel('Notes').fill('typed before the line dropped');
+  let dropped = 0;
+  await page.route(/\/api\/(leads|sales\/quotes)\b/, (route) => { dropped += 1; return route.abort(); });
+  // What coming back to the tab does: the reads run again, with their two retries.
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => dropped, { timeout: 15_000 }).toBeGreaterThanOrEqual(6);
+  await expect(page.getByLabel('Notes')).toHaveValue('typed before the line dropped');
+  await page.unroute(/\/api\/(leads|sales\/quotes)\b/);
+  expect(pageProblems.splice(0).filter((p) => !p.includes('net::ERR_FAILED'))).toEqual([]);
+});
+
+test('a quotation made meanwhile is never called saved, and the typed lines stay', async ({ page }) => {
+  await quickAdd(page, phone(), `CRM two tabs ${u}`);
+  const leadPath = new URL(page.url()).pathname;
+  await page.getByRole('link', { name: 'New quotation', exact: true }).click();
+  const line = page.getByRole('group', { name: /^Line 1\b/ });
+  await line.getByRole('combobox', { name: 'Item' }).fill(ITEM);
+  await page.getByRole('option', { name: ITEM }).first().click();
+  await line.getByLabel('Rate').fill('41000');
+  // A second tab saves first.
+  const other = await page.context().newPage();
+  await other.goto(`${leadPath}/quote`);
+  const theirs = other.getByRole('group', { name: /^Line 1\b/ });
+  await theirs.getByRole('combobox', { name: 'Item' }).fill(ITEM);
+  await other.getByRole('option', { name: ITEM }).first().click();
+  await theirs.getByLabel('Rate').fill('45000');
+  await btn(other, 'Save the quote').click();
+  await expect(other).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
+  await other.close();
+
+  await btn(page, 'Save the quote').click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Not saved' })).toBeVisible();
+  await expect(line.getByLabel('Rate')).toHaveValue('41000');
+  await expect(page.getByRole('link', { name: 'Open that quotation' })).toBeVisible();
 });

@@ -119,7 +119,7 @@ export function LeadQuoteForm({ labelledBy, leadName, messages, onSubmit }: {
     <Form aria-labelledby={labelledBy} schema={leadQuoteSchema} saved={false} messages={messages}
       defaultValues={{ ...NEW_DOCUMENT, name: leadName, gstin: '', stateCode: '' }} onSubmit={onSubmit}>
       <PickedField name="partyId" label={t('sales.lead.party')} hint={t('sales.lead.party.hint')} initial={null}
-        useSearch={useParties} optionLabel={(p) => p.name} />
+        useSearch={useParties} optionLabel={(p) => p.name} masters={customerMasters} />
       <TextField name="name" label={t('sales.lead.name')} autoComplete="off" />
       <TextField name="gstin" label={t('sales.lead.gstin')} autoComplete="off" />
       <SelectField name="stateCode" label={t('sales.lead.state')} options={STATES} />

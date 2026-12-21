@@ -56,7 +56,7 @@ export default function LeadPage() {
   const step = plan === undefined ? null : shownStep(plan.steps, lead.planStep);
   const lostReason = lists.lostReasons.find((r) => r.id === lead.lostReasonId);
   // One live quote at a time: a declined or expired one lets the lead be quoted again (RAD-229).
-  const mayQuote = mayWrite && me.permissions.includes('sales:write') && maySee && !quotes.isPending
+  const mayQuote = mayWrite && me.permissions.includes('sales:write') && maySee && !quotes.isPending && quotes.error === null
     && !quotes.items.some((x) => x.status !== 'declined' && x.status !== 'expired');
   const won = () => {
     if (move.isPending) return;
