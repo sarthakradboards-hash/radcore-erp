@@ -1,5 +1,5 @@
 {
-  "id": "416fbf18-cc25-4bdc-9c79-46f396744a82",
+  "id": "54a8ecfa-dfb0-4c06-9c67-367e65d0a16d",
   "prevId": "ccb5bdf7-3e11-476d-8ea0-c91153617dff",
   "version": "7",
   "dialect": "postgresql",
@@ -4145,12 +4145,6 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "party_id": {
-          "name": "party_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "phone": {
           "name": "phone",
           "type": "text",
@@ -4303,38 +4297,9 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "ix_leads_party": {
-          "name": "ix_leads_party",
-          "columns": [
-            {
-              "expression": "party_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
-        "leads_party_id_parties_id_fk": {
-          "name": "leads_party_id_parties_id_fk",
-          "tableFrom": "leads",
-          "tableTo": "parties",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "party_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
         "leads_lost_reason_id_lead_lost_reasons_id_fk": {
           "name": "leads_lost_reason_id_lead_lost_reasons_id_fk",
           "tableFrom": "leads",
@@ -11314,12 +11279,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "lead_id": {
-          "name": "lead_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "business_date": {
           "name": "business_date",
           "type": "date",
@@ -11404,21 +11363,6 @@
           "method": "btree",
           "with": {}
         },
-        "ux_sales_quotes_lead": {
-          "name": "ux_sales_quotes_lead",
-          "columns": [
-            {
-              "expression": "lead_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "ix_sales_quotes_date": {
           "name": "ix_sales_quotes_date",
           "columns": [
@@ -11455,20 +11399,6 @@
           "schemaTo": "radcore",
           "columnsFrom": [
             "party_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "sales_quotes_lead_id_leads_id_fk": {
-          "name": "sales_quotes_lead_id_leads_id_fk",
-          "tableFrom": "sales_quotes",
-          "tableTo": "leads",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "lead_id"
           ],
           "columnsTo": [
             "id"
