@@ -17,15 +17,12 @@ import { announce, later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { LEAD_MESSAGES, stageName } from '../../shared.ts';
+import { emptyIsLeftOut, LEAD_MESSAGES, leadName, stageName } from '../../shared.ts';
 
 type Lead = z.output<typeof getLead.output>;
 type Lists = z.output<typeof getLeadLists.output>;
 type Open = { open: boolean; onOpenChange: (open: boolean) => void };
 
-/** An empty box means none given: the contract takes the field left out, not an empty string. */
-const emptyIsLeftOut = <T extends z.ZodType<unknown, string | undefined>>(inner: T) =>
-  z.string().trim().transform((s) => (s === '' ? undefined : s)).pipe(inner);
 /** An empty box clears the field: the contract takes null for that. */
 const emptyIsNull = <T extends z.ZodType<unknown, string | null>>(inner: T) =>
   z.string().trim().transform((s) => (s === '' ? null : s)).pipe(inner);
@@ -85,6 +82,27 @@ export function MoveDialog({ lead, lists, open, onOpenChange }: { lead: Lead; li
         <RadioField name="stage" label={t('crm.stage')} options={LEAD_STAGES.map((s) => ({ value: s, label: stageName(s) }))} />
         <LostReason reasons={lists.lostReasons} />
         <TextAreaField name="note" label={t('crm.move.note')} />
+        <Actions save={t('crm.move.save')} />
+      </Form>
+    </Dialog>
+  );
+}
+
+const lostSchema = z.object({ lostReasonId: z.string().min(1, t('crm.move.needsReason')).pipe(moveShape.lostReasonId.unwrap()) });
+
+/** Why a lead was lost, asked when it's marked lost or moved to Lost (the board and the lead's page). */
+export function LostDialog({ lead, onClose, onMoved }: {
+  lead: { id: string; name: string | null; phone: { masked: string } | string }; onClose: () => void; onMoved: () => void;
+}) {
+  const reasons = useApiQuery(getLeadLists, {}).data?.lostReasons.filter((r) => r.active) ?? [];
+  const move = useApiMutation(moveLead, { invalidates: refresh });
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }} title={t('crm.board.lost.title', { name: leadName(lead.name, lead.phone) })}
+      description={t('crm.move.body')}>
+      <Form schema={lostSchema} saved={false} messages={LEAD_MESSAGES} defaultValues={{ lostReasonId: '' }}
+        onSubmit={async (v) => { await move.submit({ id: lead.id, stage: 'lost', lostReasonId: v.lostReasonId }); onMoved(); }}>
+        <SelectField name="lostReasonId" label={t('crm.move.reason')} placeholder={t('crm.move.reason.pick')}
+          options={reasons.map((r) => ({ value: r.id, label: r.label }))} />
         <Actions save={t('crm.move.save')} />
       </Form>
     </Dialog>

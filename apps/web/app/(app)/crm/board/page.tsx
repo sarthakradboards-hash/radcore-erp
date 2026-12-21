@@ -4,46 +4,27 @@
 // for everyone (keyboard, screen readers, touch), moved with its "Move to" menu (the kit's Radix menu). Lost asks for a
 // reason. Every move is the server's moveLead; the board draws what it sends and words what it refuses. No new library
 // (the coordinator on RAD-122). Phones are the server's last-4 mask, as on every lead list (RC-041).
-import { LEAD_STAGES, getLeadLists, listLeads, moveLead } from '@radcore/lib-crm/contract';
+import { captureLead, LEAD_STAGES, listLeads, moveLead } from '@radcore/lib-crm/contract';
 import Link from 'next/link';
-import { useId, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
 import { Menu } from '../../../../components/ui/dialog/menu.tsx';
-import { SelectField } from '../../../../components/ui/form/fields.tsx';
+import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce } from '../../../../components/ui/live-region.tsx';
+import { announce, later } from '../../../../components/ui/live-region.tsx';
 import { Pii } from '../../../../components/ui/masked.tsx';
-import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
+import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ChoiceButtons } from '../../admin/shared.tsx';
 import { ViewSwitch } from '../view-switch.tsx';
-import { droppedId, LEAD_MESSAGES, leadName, ownerText, stageName, type Stage } from '../shared.ts';
+import { LostDialog } from '../leads/[id]/lead-dialogs.tsx';
+import { CRM_MESSAGES, droppedId, emptyIsLeftOut, LEAD_MESSAGES, leadName, ownerText, stageName, type Stage } from '../shared.ts';
 
 type Lead = z.output<typeof listLeads.output>['items'][number];
 type Whose = 'all' | 'me' | 'none';
 const DRAG_TYPE = 'application/x-radcore-lead';
-
-const lostSchema = z.object({ lostReasonId: z.string().min(1, t('crm.move.needsReason')).pipe(moveLead.input.shape.lostReasonId.unwrap()) });
-
-/** Why a lead was lost, asked when it's moved to Lost. */
-function LostDialog({ lead, onClose, onMoved }: { lead: Lead; onClose: () => void; onMoved: () => void }) {
-  const reasons = useApiQuery(getLeadLists, {}).data?.lostReasons.filter((r) => r.active) ?? [];
-  const move = useApiMutation(moveLead, { invalidates: [listLeads] });
-  return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }} title={t('crm.board.lost.title', { name: leadName(lead.name, lead.phone) })}
-      description={t('crm.move.body')}>
-      <Form schema={lostSchema} saved={false} messages={LEAD_MESSAGES} defaultValues={{ lostReasonId: '' }}
-        onSubmit={async (v) => { await move.submit({ id: lead.id, stage: 'lost', lostReasonId: v.lostReasonId }); onMoved(); }}>
-        <SelectField name="lostReasonId" label={t('crm.move.reason')} placeholder={t('crm.move.reason.pick')}
-          options={reasons.map((r) => ({ value: r.id, label: r.label }))} />
-        <div className="kit-actions"><CloseButton>{t('crm.cancel')}</CloseButton><SubmitButton>{t('crm.move.save')}</SubmitButton></div>
-      </Form>
-    </Dialog>
-  );
-}
 
 type Props = {
   meId: string; mayWrite: boolean; onMove: (lead: Lead, to: Stage) => void;
@@ -78,6 +59,41 @@ function Card({ lead, meId, mayWrite, onMove, onDrag }: { lead: Lead } & Props) 
   );
 }
 
+const capture = captureLead.input.shape;
+const quickSchema = z.object({ phone: capture.phone, name: emptyIsLeftOut(capture.name) });
+
+/** Quick create at the top of the New column: a phone and a name. The full form is "Add a lead". */
+function QuickAdd() {
+  const [open, setOpen] = useState(false);
+  const add = useApiMutation(captureLead, { invalidates: [listLeads] });
+  const box = useRef<HTMLDivElement>(null);
+  const was = useRef(false);
+  // Focus follows: into the form when it opens, back to the button when it closes.
+  useEffect(() => {
+    if (open !== was.current) box.current?.querySelector<HTMLElement>(open ? 'input' : 'button')?.focus();
+    was.current = open;
+  }, [open]);
+  return (
+    <div ref={box}>
+      {!open ? <button type="button" className="kit-button" onClick={() => setOpen(true)}>{t('crm.board.quickAdd')}</button> : (
+        <Form aria-label={t('crm.board.quickAdd')} schema={quickSchema} saved={false} messages={CRM_MESSAGES} defaultValues={{ phone: '', name: '' }}
+          onSubmit={async (v) => {
+            const { id, repeat } = await add.submit({ ...v, source: 'manual' });
+            setOpen(false);
+            later(!repeat ? t('crm.capture.added') : id === undefined ? t('crm.capture.joinedHidden') : t('crm.capture.joined'));
+          }}>
+          <TextField name="phone" label={t('crm.capture.phone')} type="tel" inputMode="tel" autoComplete="off" />
+          <TextField name="name" label={t('crm.capture.name')} autoComplete="off" />
+          <div className="kit-actions">
+            <button type="button" className="kit-button" onClick={() => setOpen(false)}>{t('crm.cancel')}</button>
+            <SubmitButton>{t('crm.capture.save')}</SubmitButton>
+          </div>
+        </Form>
+      )}
+    </div>
+  );
+}
+
 function Column({ stage, whose, ...props }: { stage: Stage; whose: Whose } & Props) {
   const headingId = useId();
   const list = useApiList(listLeads, { filter: { stage, ...(whose === 'all' ? {} : { owner: whose }) } }, { limit: 50 });
@@ -95,6 +111,7 @@ function Column({ stage, whose, ...props }: { stage: Stage; whose: Whose } & Pro
       onDragOver={(e) => { if (mayWrite && e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setOver(true); } }}
       onDragLeave={() => setOver(false)} onDrop={drop}>
       <h2 id={headingId} tabIndex={-1}>{stageName(stage)}</h2>
+      {stage === 'new' && mayWrite ? <QuickAdd /> : null}
       {list.error !== null ? <p role="alert" className="kit-form-alert">{t('error.title')}</p>
         : list.isPending ? <p>{t('loading')}</p>
         : list.items.length === 0 ? <p>{t('crm.board.empty')}</p> : (

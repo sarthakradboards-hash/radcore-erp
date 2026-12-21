@@ -12,12 +12,9 @@ import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { CRM_MESSAGES } from '../../shared.ts';
+import { CRM_MESSAGES, emptyIsLeftOut } from '../../shared.ts';
 
 const shape = captureLead.input.shape;
-/** An empty box means none given: the contract takes the field left out, not an empty string. */
-const emptyIsLeftOut = <T extends z.ZodType<unknown, string | undefined>>(inner: T) =>
-  z.string().trim().transform((s) => (s === '' ? undefined : s)).pipe(inner);
 const schema = z.object({ phone: shape.phone, name: emptyIsLeftOut(shape.name), email: emptyIsLeftOut(shape.email), source: shape.source });
 
 export default function NewLeadPage() {

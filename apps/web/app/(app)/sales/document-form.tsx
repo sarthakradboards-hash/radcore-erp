@@ -3,12 +3,12 @@
 // quantity, a rate before GST and a discount. A quote also takes the date it's valid until. The form is checked with the
 // contract's own schema, so it refuses what the server would; credit, price and status are the server's to judge.
 import { listParties } from '@radcore/lib-accounts/contract';
-import { indiaDate } from '@radcore/lib-common';
-import { createQuote } from '@radcore/lib-sales/contract';
+import { GST_STATES, indiaDate } from '@radcore/lib-common';
+import { createQuote, quoteLead } from '@radcore/lib-sales/contract';
 import { getItem, listItems } from '@radcore/lib-stock/contract';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
-import { TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
+import { SelectField, TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
 import { InlineLines } from '../../../components/ui/record/inline-lines.tsx';
 import { Form, SubmitButton } from '../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../lib/api/query.ts';
@@ -36,6 +36,18 @@ const documentSchema = z.object({
 });
 export type DocumentValues = z.output<typeof documentSchema>;
 export type DocumentInput = z.input<typeof documentSchema>;
+
+/** A quotation from a lead: the customer may be left to the server, which finds or makes them in Masters (RAD-229). */
+const leadShape = quoteLead.input.shape;
+const leftOut = <T extends z.ZodType<unknown, string | undefined>>(inner: T) => z.string().trim().transform((s) => (s === '' ? undefined : s)).pipe(inner);
+const leadQuoteSchema = documentSchema.extend({
+  partyId: leftOut(leadShape.partyId), name: leftOut(leadShape.name),
+  gstin: z.string().trim().toUpperCase().transform((s) => (s === '' ? undefined : s)).pipe(leadShape.gstin),
+  stateCode: leftOut(leadShape.stateCode),
+});
+export type LeadQuoteValues = z.output<typeof leadQuoteSchema>;
+const STATES = [{ value: '', label: t('sales.lead.state.ours') }, ...Object.entries(GST_STATES)
+  .sort(([, a], [, b]) => a.localeCompare(b)).map(([value, label]) => ({ value, label }))];
 
 const blankLine = { itemId: '', qty: '1', rate: '', discountPercent: '0' };
 /** What a new document starts from: today, one empty line. */
@@ -95,6 +107,28 @@ export function DocumentForm({ labelledBy, initial, party, quote, submit, onSubm
       <Lines />
       <p>{t('sales.rate.note')}</p>
       <SubmitButton>{submit}</SubmitButton>
+    </Form>
+  );
+}
+
+/** The same form for a lead's quotation. */
+export function LeadQuoteForm({ labelledBy, leadName, messages, onSubmit }: {
+  labelledBy: string; leadName: string; messages: Partial<Record<string, string>>; onSubmit: (values: LeadQuoteValues) => Promise<unknown>;
+}) {
+  return (
+    <Form aria-labelledby={labelledBy} schema={leadQuoteSchema} saved={false} messages={messages}
+      defaultValues={{ ...NEW_DOCUMENT, name: leadName, gstin: '', stateCode: '' }} onSubmit={onSubmit}>
+      <PickedField name="partyId" label={t('sales.lead.party')} hint={t('sales.lead.party.hint')} initial={null}
+        useSearch={useParties} optionLabel={(p) => p.name} />
+      <TextField name="name" label={t('sales.lead.name')} autoComplete="off" />
+      <TextField name="gstin" label={t('sales.lead.gstin')} autoComplete="off" />
+      <SelectField name="stateCode" label={t('sales.lead.state')} options={STATES} />
+      <TextField name="businessDate" label={t('sales.date')} type="date" />
+      <TextField name="validUntil" label={t('sales.quote.validUntil')} type="date" />
+      <TextAreaField name="notes" label={t('sales.notes')} />
+      <Lines />
+      <p>{t('sales.rate.note')}</p>
+      <SubmitButton>{t('sales.quote.save')}</SubmitButton>
     </Form>
   );
 }
