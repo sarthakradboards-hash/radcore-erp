@@ -9,7 +9,7 @@ import {
   AppError, awaitingApproval, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
   today, withdrawPending,
 } from '@radcore/lib-platform';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { listFilterOf } from './list-filter.ts';
 import { datedPage, partyName } from './party-names.ts';
 import type {
@@ -75,6 +75,8 @@ export async function listOrdersPage(ctx: Ctx, input: In<typeof listOrders>): Pr
     input.filter.status === undefined ? undefined : eq(salesOrders.status, input.filter.status),
     input.filter.partyId === undefined ? undefined : eq(salesOrders.partyId, input.filter.partyId),
     input.filter.quoteId === undefined ? undefined : eq(salesOrders.quoteId, input.filter.quoteId),
+    input.filter.leadId === undefined ? undefined : inArray(salesOrders.quoteId,
+      salesTx(ctx).select({ id: salesQuotes.id }).from(salesQuotes).where(eq(salesQuotes.leadId, input.filter.leadId))),
     listScope(ctx, 'sales:read', salesOrders.createdBy),
     await listFilterOf(ctx, { number: salesOrders.number, partyId: salesOrders.partyId, date: salesOrders.businessDate }, input.filter),
     after([salesOrders.businessDate, salesOrders.createdAt, salesOrders.id], key && [key.date, key.at, key.id], 'desc'),

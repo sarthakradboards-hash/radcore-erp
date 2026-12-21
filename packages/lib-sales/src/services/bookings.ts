@@ -11,7 +11,7 @@
 import { after, salesOrderLines, salesOrders, salesTx, vehicleBookings } from '@radcore/db/sales';
 import { heldLeft, holdParty, holdPeriod, JOURNAL_SERIES, PAYMENT_SERIES, RECEIPT_SERIES, recordHeldReceipt, refundHeld } from '@radcore/lib-accounts';
 import { dec, type In, type Out, roundMoney } from '@radcore/lib-common';
-import { bookingCancelled, bookingMade, holdLead } from '@radcore/lib-crm';
+import { bookingCancelled, holdLead, leadConverted } from '@radcore/lib-crm';
 import {
   AppError, type Ctx, cursorOf, defineSeries, found, holdSeries, listScope, nextNumber, pageRows, readyFile, rowOf, today, wrongStatus,
 } from '@radcore/lib-platform';
@@ -135,7 +135,7 @@ export async function addBooking(ctx: Ctx, input: In<typeof createBooking>): Pro
     serialNo: input.serialNo, leadId: input.leadId ?? null, businessDate: advance.businessDate })
     .onConflictDoNothing().returning({ id: vehicleBookings.id });
   if (made === undefined) throw new AppError('line_booked', 'This order line is booked already', [{ path: ['orderLineId'], code: 'line_booked', message: 'Cancel its booking first' }]);
-  if (input.leadId !== undefined) await bookingMade(ctx, input.leadId, `Booked ${input.serialNo}`);
+  if (input.leadId !== undefined) await leadConverted(ctx, input.leadId, `Booked ${input.serialNo}`);
   await holdParty(ctx, order.partyId);
   // The unit: one a delivery would take, promised to no one, then promised to this line.
   // Judged under the unit's own lock (§1's step 5, after the party), so a booking or move at the same time waits for it.

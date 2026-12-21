@@ -2,6 +2,7 @@
 import { isNull, sql } from 'drizzle-orm';
 import { boolean, check, date, index, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, createdMoment, id, money, radcoreTable } from '../columns.ts';
+import { parties } from '../accounts/tables.ts';
 import { webhookDeliveries } from '../platform/tables.ts';
 
 // The CRM's lists, kept up under leads:setup (M3-05, RAD-109; ADR-001 §8c): switched off, never deleted. Each name's
@@ -101,6 +102,8 @@ export const adSpend = radcoreTable('ad_spend', {
  * lead_enquiries (RC-173). Pipeline: M3-05, RAD-109. `followUpToldOn`: so its owner is told once. */
 export const leads = radcoreTable('leads', {
   id: id(),
+  // The party in Masters this lead became when it was quoted (RAD-229).
+  partyId: uuid().references(() => parties.id, { onDelete: 'restrict' }),
   phone: text().notNull(),
   name: boundedText({ max: 120 }),
   email: boundedText({ max: 254 }),
@@ -121,6 +124,7 @@ export const leads = radcoreTable('leads', {
   index('ix_leads_owner_follow_up').on(t.owner, t.followUpOn),
   index('ix_leads_lost_reason').on(t.lostReasonId),
   index('ix_leads_plan').on(t.planId),
+  index('ix_leads_party').on(t.partyId),
   check('ck_leads_phone', sql`${t.phone} ~ '^[+][1-9][0-9]{6,14}$'`),
   check('ck_leads_owner', sql`${t.owner} ~ '^user:[0-9a-f-]{36}$'`),
   check('ck_leads_stage', sql`${t.stage} in ('new', 'contacted', 'interested', 'meeting_booked', 'converted', 'lost')`),

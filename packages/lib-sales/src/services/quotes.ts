@@ -23,7 +23,7 @@ const header = { id: salesQuotes.id, number: salesQuotes.number, partyId: salesQ
   validUntil: salesQuotes.validUntil, status: salesQuotes.status, notes: salesQuotes.notes, total: salesQuotes.total };
 
 /** The quote, locked when it's to be written, within the principal's scope for `permission` (else not_found). */
-async function quoteOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
+export async function quoteOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
   const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesQuotes.createdBy, stored: { placeOfSupply: salesQuotes.placeOfSupply,
     taxable: salesQuotes.taxable, cgst: salesQuotes.cgst, sgst: salesQuotes.sgst, igst: salesQuotes.igst, roundOff: salesQuotes.roundOff,
     total: salesQuotes.total } }).from(salesQuotes).where(eq(salesQuotes.id, id)), forUpdate, 'There is no such quote');
@@ -38,6 +38,7 @@ export async function listQuotesPage(ctx: Ctx, input: In<typeof listQuotes>): Pr
   const rows = await salesTx(ctx).select({ ...header, createdAt: salesQuotes.createdAt }).from(salesQuotes).where(and(
     input.filter.status === undefined ? undefined : eq(salesQuotes.status, input.filter.status),
     input.filter.partyId === undefined ? undefined : eq(salesQuotes.partyId, input.filter.partyId),
+    input.filter.leadId === undefined ? undefined : eq(salesQuotes.leadId, input.filter.leadId),
     listScope(ctx, 'sales:read', salesQuotes.createdBy),
     await listFilterOf(ctx, { number: salesQuotes.number, partyId: salesQuotes.partyId, date: salesQuotes.businessDate }, input.filter),
     after([salesQuotes.businessDate, salesQuotes.createdAt, salesQuotes.id], key && [key.date, key.at, key.id], 'desc'),

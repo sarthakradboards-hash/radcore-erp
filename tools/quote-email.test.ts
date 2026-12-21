@@ -49,9 +49,9 @@ describe.skipIf(!url || !superUrl)('emailing a quote', { timeout: 60_000 }, () =
     return (await addQuote(ctx, { partyId, businessDate: DATE, validUntil: null, notes: null, lines: [{ itemId, qty: quantityString().parse('1'),
       rate: unitPriceString().parse('70000'), discountPercent: percentString({ max: '100' }).parse('0') }] })).id;
   };
-  const post = async (path: string) => {
+  const post = async (path: string, as: Principal = staff) => {
     const config = loadConfig(testSettings(), 'api');
-    const app = createApp(config, { info: () => undefined, error: () => undefined }, { db, authenticate: async () => staff, routes: salesRoutes });
+    const app = createApp(config, { info: () => undefined, error: () => undefined }, { db, authenticate: async () => as, routes: salesRoutes });
     const server = await listen(app, 0, '127.0.0.1');
     try {
       const res = await fetch(`http://127.0.0.1:${server.port}${path}`, { method: 'POST', body: '{}',
@@ -85,6 +85,66 @@ describe.skipIf(!url || !superUrl)('emailing a quote', { timeout: 60_000 }, () =
     expect(await post(`/sales/quotes/${noEmail}/email`)).toEqual([422, 'no_email']);
     expect(await post(`/sales/quotes/${id}/email`)).toEqual([200, 'ok']);
     expect([await queued(id), await queued(noEmail)]).toEqual(['1', '0']);
+  });
+
+  const runJob = async (quoteId: string) => {
+    const send = vi.fn<Mailer['send']>(async () => undefined);
+    const alert = vi.fn(async () => undefined);
+    await quoteEmailJob({ mailer: { send } }).handle({ input: { quoteId }, by: `user:${staff.userId}` }, randomUUID(), {
+      open: (as, _job, work) => runInTransaction(db, WRITE, as, randomUUID(), work), load: async () => staff, alert });
+    return { send, alert };
+  };
+  const row = async (id: string) => (await su.query<{ emailed: boolean; emailed_by: string | null; party_id: string }>(
+    'select emailed_at is not null emailed, emailed_by, party_id from radcore.sales_quotes where id = $1', [id])).rows[0];
+  const sql = async (text: string, values: unknown[]) => {
+    const c = await su.connect();
+    try {
+      await c.query('begin');
+      await c.query("set local app.principal = 'system:test'");
+      await c.query(text, values);
+      await c.query('commit');
+    } finally {
+      c.release();
+    }
+  };
+
+  it('refuses someone who only reads another’s quote, queuing nothing', async () => {
+    const id = await run((ctx) => draft(ctx, 'asha.rao@example.in'));
+    await markSent(id);
+    const other: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope: ['sales:write'] };
+    expect(await post(`/sales/quotes/${id}/email`, other)).toEqual([404, 'not_found']);
+    expect(await queued(id)).toBe('0');
+  });
+
+  it('refuses a second email within minutes, and allows one later', async () => {
+    const id = await run((ctx) => draft(ctx, 'asha.rao@example.in'));
+    await markSent(id);
+    expect(await post(`/sales/quotes/${id}/email`)).toEqual([200, 'ok']);
+    expect(await post(`/sales/quotes/${id}/email`)).toEqual([422, 'emailed_recently']);
+    await sql("update radcore.sales_quotes set email_queued_at = email_queued_at - interval '6 minutes' where id = $1", [id]);
+    expect(await post(`/sales/quotes/${id}/email`)).toEqual([200, 'ok']);
+    expect(await queued(id)).toBe('2');
+  });
+
+  it('records who emailed it, and logs the look at the address even for a sender who sees it masked', async () => {
+    const id = await run((ctx) => draft(ctx, 'asha.rao@example.in'));
+    await markSent(id);
+    expect((await runJob(id)).send).toHaveBeenCalledOnce();
+    expect(await row(id)).toMatchObject({ emailed: true, emailed_by: `user:${staff.userId}` });
+    expect((await su.query("select 1 from radcore.access_log where record_table = 'parties' and record_id = $1 and created_by = $2",
+      [(await row(id))?.party_id, `user:${staff.userId}`])).rows).toHaveLength(1);
+  });
+
+  it('sends nothing for a quote declined, or a party left without an email, while it waited', async () => {
+    const [declined, noEmail] = [await run((ctx) => draft(ctx, 'asha.rao@example.in')), await run((ctx) => draft(ctx, null))];
+    await markSent(declined);
+    await markSent(noEmail);
+    await sql("update radcore.sales_quotes set status = 'declined' where id = $1", [declined]);
+    expect((await runJob(declined)).send).not.toHaveBeenCalled();
+    const gone = await runJob(noEmail);
+    expect(gone.send).not.toHaveBeenCalled();
+    expect(gone.alert).toHaveBeenCalledOnce();
+    expect(await row(declined)).toMatchObject({ emailed: false });
   });
 
   it('mails the party the quote’s PDF, running as the sender', async () => {

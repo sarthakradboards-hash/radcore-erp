@@ -8,9 +8,9 @@ import { eq, inArray } from 'drizzle-orm';
 
 const noLead = () => new AppError('not_found', 'There is no such lead', [{ path: ['leadId'], code: 'unknown', message: 'Choose a lead' }]);
 
-/** A booking made from a lead the maker may read (else not_found, so no lead id can be tied to a booking blind). The
- * lead becomes converted, unless it is already, which ends its follow-ups and plan and clears a lost reason. */
-export async function bookingMade(ctx: Ctx, leadId: string, note: string): Promise<void> {
+/** A booking or quotation made from a lead the maker may read (else not_found, so no lead id can be tied to one blind).
+ * The lead becomes converted, unless it is already, which ends its follow-ups and plan and clears a lost reason. */
+export async function leadConverted(ctx: Ctx, leadId: string, note: string): Promise<void> {
   const tx = crmTx(ctx);
   const [lead] = await tx.select({ owner: leads.owner, stage: leads.stage }).from(leads).where(eq(leads.id, leadId)).for('update');
   if (lead === undefined || !(ctx.can('leads:read', { owner: lead.owner ?? '' }) || (lead.owner === null && ctx.can('leads:unassigned')))) throw noLead();

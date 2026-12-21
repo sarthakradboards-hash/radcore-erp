@@ -3,8 +3,8 @@
 // not after today, and an order not before its quote. Like every contract file it imports only zod, lib-common and
 // other libraries' contract entries (D5).
 import {
-  dateRange, dateString, idString, listInput, listOf, moneyString, percentString, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
-  searchText, sessionContract, unitPriceString,
+  dateRange, dateString, gstinString, idString, listInput, listOf, moneyString, percentString, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
+  searchText, sessionContract, stateCodeString, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -48,7 +48,7 @@ const quoteRow = quote.omit({ lines: true, amounts: true }).extend({ total: mone
 
 /** Quotes, newest first, a page at a time. */
 export const listQuotes = sessionContract('GET', '/sales/quotes', 'sales:read', {
-  input: listInput(z.object({ status: z.enum(SALES_QUOTE_STATUSES).optional(), partyId: idString().optional(), ...listFilter })),
+  input: listInput(z.object({ status: z.enum(SALES_QUOTE_STATUSES).optional(), partyId: idString().optional(), leadId: idString().optional(), ...listFilter })),
   output: listOf(quoteRow),
 });
 /** How many quotes are in each status, within the principal's scope as the list is: a screen's count cards (ADR-001,
@@ -66,6 +66,19 @@ export const getQuote = sessionContract('GET', '/sales/quotes/:id', 'sales:read'
 export const createQuote = sessionContract('POST', '/sales/quotes', 'sales:write', {
   input: quoteIn, output: z.object({ id: idString() }), errors: [...DOCUMENT_ERRORS, 'counter_customer_only'],
 });
+/**
+ * A quotation from a lead (BRD AC-04, RAD-229; leads:write too, and parties:write when a party is made). The party is
+ * `partyId`, else the one the lead already has, else the holder of `gstin`, else the one with the lead's phone, else a
+ * new customer in Masters (`stateCode`, or the GSTIN's, or the company's; `name`, or the lead's). Several parties on
+ * the phone are `choose_party`, and so is a typed GSTIN the party found doesn't hold. The lead becomes converted. A lead has one live quote: asked again, it answers that one
+ * and changes nothing, until that one is declined or expired.
+ */
+export const quoteLead = sessionContract('POST', '/sales/leads/:id/quote', 'sales:write', {
+  input: quoteIn.omit({ partyId: true }).extend({ id: idString(), partyId: idString().optional(), gstin: gstinString().optional(),
+    stateCode: stateCodeString().optional(), name: z.string().trim().min(1).max(200).optional() }),
+  output: z.object({ quoteId: idString(), partyId: idString(), partyCreated: z.boolean() }),
+  errors: [...DOCUMENT_ERRORS, 'counter_customer_only', 'choose_party', 'gstin_taken', 'lead_taken', 'company_profile_incomplete'],
+});
 /** A draft quote, rewritten whole. */
 export const updateQuote = sessionContract('PUT', '/sales/quotes/:id', 'sales:write', {
   input: quoteIn.extend({ id: idString() }), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'counter_customer_only'],
@@ -80,9 +93,10 @@ export const sendQuote = sessionContract('POST', '/sales/quotes/:id/send', 'sale
   errors: ['wrong_status', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'company_profile_incomplete', 'no_gst_rate', 'series_full'],
 });
 /** Emails a sent (or accepted) quote's PDF to its party (RAD-229): queued, and sent once the request has committed.
- * `no_email`: the party has no email address. WhatsApp waits for RAD-108. */
+ * `no_email`: the party has no email address. `emailed_recently`: it was asked for a few minutes ago. The quote must be
+ * within `sales:write`'s scope. WhatsApp waits for RAD-108. */
 export const emailQuote = sessionContract('POST', '/sales/quotes/:id/email', 'sales:write', {
-  input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status', 'no_email'],
+  input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status', 'no_email', 'emailed_recently'],
 });
 /** The party accepted a sent quote: it makes a draft order with its lines, dated `businessDate` (not before the quote). */
 export const acceptQuote = sessionContract('POST', '/sales/quotes/:id/accept', 'sales:write', {
@@ -109,7 +123,7 @@ const orderRow = order.omit({ lines: true, amounts: true, override: true }).exte
 
 /** Orders, newest first, a page at a time. `quoteId` is the orders a quote became (RAD-125's link from a quote). */
 export const listOrders = sessionContract('GET', '/sales/orders', 'sales:read', {
-  input: listInput(z.object({ status: z.enum(SALES_ORDER_STATUSES).optional(), partyId: idString().optional(), quoteId: idString().optional(), ...listFilter })),
+  input: listInput(z.object({ status: z.enum(SALES_ORDER_STATUSES).optional(), partyId: idString().optional(), leadId: idString().optional(), quoteId: idString().optional(), ...listFilter })),
   output: listOf(orderRow),
 });
 /** How many orders are in each status, within the principal's scope as the list is: a screen's count cards. A party's
