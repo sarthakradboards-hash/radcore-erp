@@ -93,7 +93,8 @@ function usePayment(target: Target | null, mayPay: boolean) {
   const record = useApiMutation(recordPaymentContract, { invalidates });
   const allocate = useApiMutation(allocatePaymentContract, { invalidates });
   const loose = useLoose(target);
-  const [open, setOpen] = useState(false);
+  // As it was when the dialog opened: a refetch mustn't move a typed amount onto another bill.
+  const [open, setOpen] = useState<(Target & { due: string }) | null>(null);
   const [unapplied, setUnapplied] = useState<{ id: string; text: string } | null>(null);
   // The document money was saved for but not (yet) applied to: its due is unchanged, so offering again would record it twice.
   // shortcut: forgotten on reload; the warnings below still name what is waiting or unapplied.
@@ -115,22 +116,23 @@ function usePayment(target: Target | null, mayPay: boolean) {
   ));
 
   return {
-    button: may && held !== target.id ? <button type="button" className="kit-button kit-button-primary" onClick={() => setOpen(true)}>{t('sales.invoice.pay')}</button> : null,
+    button: may && held !== target.id ? <button type="button" className="kit-button kit-button-primary" onClick={() => setOpen({ ...target, due: target.due! })}>{t('sales.invoice.pay')}</button> : null,
     dialog: (
       <>
         {warnings}
         {unapplied === null ? null : (
           <p role="alert" className="kit-form-alert">{unapplied.text} <Link href={`/accounts/payments/${unapplied.id}`}>{t(receipt ? 'sales.invoice.pay.open' : 'books.pay.loose.open.payment')}</Link></p>
         )}
-        {open && target !== null && target.due !== null ? (
-          <PaymentDialog target={{ ...target, due: target.due }} warnings={warnings} onClose={() => setOpen(false)} onSubmit={async (v) => {
+        {open !== null && target !== null ? (
+          <PaymentDialog target={open} warnings={warnings} onClose={() => setOpen(null)} onSubmit={async (v) => {
+            const target = open;
             const { reference, split, ...values } = v;
             const saved = await record.submit({ kind: target.side, partyId: target.partyId, ...values, ...(reference === '' ? {} : { reference }) });
-            setOpen(false);
+            setOpen(null);
             setHeld(target.id);
             if (saved.status !== 'posted') { later(t(receipt ? 'sales.invoice.pay.waiting' : 'books.pay.waiting.payment')); return; }
             const number = saved.number ?? '';
-            const gets = paymentSplit(v.amount, split, target.due!);
+            const gets = paymentSplit(v.amount, split, target.due);
             const lines = [
               ...(dec(gets).gt(0) ? [{ documentTable: target.table, documentId: target.id, amount: gets }] : []),
               ...target.others.flatMap((d, i) => (split[i] === '' ? [] : [{ documentTable: d.table, documentId: d.id, amount: split[i]! }])),
