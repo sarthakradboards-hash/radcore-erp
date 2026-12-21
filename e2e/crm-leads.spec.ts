@@ -3,8 +3,11 @@
 // a phone two customers share asks which one.
 import { randomInt, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
+import { indiaDate } from '@radcore/lib-common';
+import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
+import { openYearFor } from './seed-stock.ts';
 
 test.use({ storageState: stateFor('admin') });
 
@@ -27,6 +30,12 @@ test.beforeAll(async ({ browser, baseURL }) => {
   const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
   try {
     const r = admin.request;
+    // Sending a quote needs an open year and a GST rate for its item's HSN.
+    const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
+    await openYearFor(indiaDate(new Date()));
+    const rate = await r.put('/api/gst/rates', { data: { hsn: '9503', effectiveFrom: '2020-01-01', rate: '5', source: 'E2E notification', note: null, reason: 'E2E: GST rate' },
+      headers: { 'idempotency-key': randomUUID(), origin } });
+    expect(rate.status(), await rate.text()).toBe(200);
     const { id: categoryId } = await api<{ id: string }>(r, '/item-categories', { name: `CRM goods ${u}` });
     await api(r, '/items', { sku: `CRM-${u}`, name: ITEM, categoryId, hsn: '9503', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: '30000' });
     await api(r, '/lead-lists/lost-reasons', { label: REASON });
@@ -59,6 +68,7 @@ async function quickAdd(page: Page, number: string, name: string) {
   await form.getByLabel('Name').fill(name);
   await form.getByRole('button', { name: 'Add the lead' }).click();
   await column(page, 'New').getByRole('link', { name, exact: true }).click();
+  await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
 }
 async function quoteLead(page: Page) {
   await page.getByRole('link', { name: 'New quotation', exact: true }).click();
@@ -117,4 +127,33 @@ test('a phone two customers share asks which; a card moves by keyboard; lost tak
   await btn(page, 'Save the quote').click();
   await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('definition').filter({ hasText: `${TWIN} two` })).toBeVisible();
+});
+
+test('a declined quote lets the lead be quoted again; a GSTIN the found customer lacks asks which', async ({ page, pageProblems }) => {
+  const name = `CRM again ${u}`;
+  await quickAdd(page, phone(), name);
+  const leadPath = new URL(page.url()).pathname;
+  await quoteLead(page);
+  await btn(page, 'Mark as sent').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Mark as sent' }).click();
+  await btn(page, 'Close it').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close it' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.goto(leadPath);
+  await page.getByRole('link', { name: 'New quotation', exact: true }).click();
+  const gstin = `27AAAPL${String(randomInt(1000, 9999))}C1Z`;
+  await page.getByLabel('GSTIN (optional)').fill(gstin + gstinCheckChar(gstin));
+  const line = page.getByRole('group', { name: /^Line 1\b/ });
+  await line.getByRole('combobox', { name: 'Item' }).fill(ITEM);
+  await page.getByRole('option', { name: ITEM }).first().click();
+  await line.getByLabel('Rate').fill('45000');
+  await btn(page, 'Save the quote').click();
+  await expect(page.getByRole('alert').filter({ hasText: 'More than one customer could be meant' })).toBeVisible();
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/quote$/)]);
+  await page.getByLabel('GSTIN (optional)').fill('');
+  await btn(page, 'Save the quote').click();
+  await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
+  await page.goto(leadPath);
+  await expect(page.getByRole('navigation', { name: 'Quotations and orders' }).getByRole('link')).toHaveCount(2);
 });
