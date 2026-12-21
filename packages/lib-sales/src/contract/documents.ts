@@ -3,7 +3,7 @@
 // not after today, and an order not before its quote. Like every contract file it imports only zod, lib-common and
 // other libraries' contract entries (D5).
 import {
-  dateRange, dateString, gstinString, idString, listInput, listOf, moneyString, percentString, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
+  dateRange, dateString, gstinString, idString, listInput, listOf, moneyString, momentString, percentString, principalOut, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
   searchText, sessionContract, stateCodeString, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
@@ -41,6 +41,8 @@ const quote = z.object({
   id: idString(), number: z.string().nullable(), partyId: idString(), partyName: z.string(), businessDate: dateString(),
   validUntil: dateString().nullable(), status: z.enum(SALES_QUOTE_STATUSES), notes: z.string().nullable(), amounts,
   lines: z.array(lineOut),
+  /** When it was last emailed to the party and by whom (RAD-229); null if it never was. */
+  emailedAt: momentString().nullable(), emailedBy: principalOut.nullable(),
 });
 const quoteIn = z.object({ partyId: idString(), businessDate: dateString(), validUntil: dateString().nullable(), notes: notes(), lines: lines() });
 // A list shows the total stored when a quote was sent or an order confirmed; a draft's isn't worked out for a list.

@@ -4,7 +4,7 @@
 import { after, salesOrderLines, salesOrders, salesQuoteLines, salesQuotes, salesTx } from '@radcore/db/sales';
 import { holdPeriod } from '@radcore/lib-accounts';
 import type { In, Out, SalesQuoteStatus } from '@radcore/lib-common';
-import { type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, rowOf, today } from '@radcore/lib-platform';
+import { type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, principalsOf, rowOf, today } from '@radcore/lib-platform';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { priced } from './orders.ts';
 import { listFilterOf } from './list-filter.ts';
@@ -24,7 +24,7 @@ const header = { id: salesQuotes.id, number: salesQuotes.number, partyId: salesQ
 
 /** The quote, locked when it's to be written, within the principal's scope for `permission` (else not_found). */
 export async function quoteOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
-  const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesQuotes.createdBy, stored: { placeOfSupply: salesQuotes.placeOfSupply,
+  const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesQuotes.createdBy, emailedAt: salesQuotes.emailedAt, emailedBy: salesQuotes.emailedBy, stored: { placeOfSupply: salesQuotes.placeOfSupply,
     taxable: salesQuotes.taxable, cgst: salesQuotes.cgst, sgst: salesQuotes.sgst, igst: salesQuotes.igst, roundOff: salesQuotes.roundOff,
     total: salesQuotes.total } }).from(salesQuotes).where(eq(salesQuotes.id, id)), forUpdate, 'There is no such quote');
   const { owner, ...quote } = row;
@@ -54,7 +54,9 @@ export async function getQuoteById(ctx: Ctx, { id }: In<typeof getQuote>): Promi
     .where(and(eq(salesOrders.quoteId, id), listScope(ctx, 'sales:read', salesOrders.createdBy))).limit(1);
   const lines = await salesTx(ctx).select().from(salesQuoteLines).where(eq(salesQuoteLines.quoteId, id)).orderBy(asc(salesQuoteLines.lineNo));
   const worked = await amountsForRead(ctx, { ...row, ...row.stored }, lines);
-  return { ...row, status: row.status as SalesQuoteStatus, partyName: await partyName(ctx, row.partyId), orderId: order?.id ?? null,
+  const who = await principalsOf(ctx, row.emailedBy === null ? [] : [row.emailedBy]);
+  return { ...row, emailedAt: row.emailedAt?.toISOString() ?? null, emailedBy: row.emailedBy === null ? null : who(row.emailedBy),
+    status: row.status as SalesQuoteStatus, partyName: await partyName(ctx, row.partyId), orderId: order?.id ?? null,
     amounts: worked.amounts, lines: (await labelled(ctx, worked.lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku,
       name: l.name, qty: l.qty, rate: l.rate, discountPercent: l.discountPercent, amounts: l.amounts })) };
 }
