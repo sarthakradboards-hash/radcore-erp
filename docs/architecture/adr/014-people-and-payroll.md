@@ -179,6 +179,11 @@ payables, and F17 stays the hand-worked figure.
   - outstanding advances, deducted;
   - gratuity after 5 years' service (15/26 × last basic × completed years), for the CA to check (RC-180). Two
     points for them: 4 years 240 days is often read as 5 years, and "last basic" usually means basic plus DA.
+- **An exit recorded after the month was paid** (RAD-219): if the exit month's regular run is paid or part-paid, the
+  final pays no salary days, only leave and advances. Days already paid after the last day are reported
+  (`overpaidDays`), never deducted on their own: a person may enter an adjustment. A regular month from the exit month
+  on that is approved with nobody paid refuses the final (`already_paid`): reopen it or finish paying it first.
+- **Not built yet:** gratuity and notice recovery are a follow-up to RAD-219, and the settlement screen says so.
 - **Everything is kept** (D-12): the employee, attendance, leave, payslips and settlement.
 
 ### 11. Keys and their default roles

@@ -99,6 +99,11 @@ export default function PayrollPage() {
               {([['pf', ['pfEmployee', 'pfEpf', 'pfEps', 'pfEdli', 'pfAdmin']], ['esic', ['esicEmployee', 'esicEmployer']], ['pt', ['pt']], ['lwf', ['lwfEmployee', 'lwfEmployer']]] as const).map(([k, keys]) => (
                 <Fragment key={k}><dt>{t(`hr.pr.sum.${k}` as MessageKey)}</dt><dd>{formatMoney(detail.data.payslips.reduce((n, p) => n.plus(sum(p, keys)), dec('0')))}</dd></Fragment>))}
             </dl>)}
+          {detail.data?.kind !== 'final' ? null : <>
+            {detail.data.settlement === null || dec(detail.data.settlement.advanceLeft).eq('0') ? null : <p>{t('hr.exit.owed', { n: formatMoney(detail.data.settlement.advanceLeft) })}</p>}
+            {detail.data.settlement === null || dec(detail.data.settlement.overpaidDays).eq('0') ? null : <p>{t('hr.exit.overpaid', { days: detail.data.settlement.overpaidDays })}</p>}
+            <p>{t('hr.exit.gratuity')}</p>
+          </>}
         </section>
       )}
       {bank === null ? null : <BankList id={bank} />}

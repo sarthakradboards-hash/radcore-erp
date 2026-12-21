@@ -2,7 +2,7 @@
 import { attendanceDays, employees, hrTx } from '@radcore/db/hr';
 import { addDays, period } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, gte, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, isNull, lte, or } from 'drizzle-orm';
 import { holidaySet } from './attendance.ts';
 import { weekdayOf } from '../settings.ts';
 
@@ -21,7 +21,8 @@ export async function paidDaysOf(ctx: Ctx, month: string, rules: DayRules, only?
   const people = await tx.select({ id: employees.id, code: employees.code, name: employees.name, joinedOn: employees.joinedOn, exitOn: employees.exitOn }).from(employees)
     // A final settlement is one person, switched off by then, paid to their last day (ADR-014 §10). A regular month leaves out anyone whose
     // last day was before it (even one still switched on), and pays someone who leaves in it only to that day: the final is for the rest.
-    .where(only === undefined ? and(eq(employees.active, true), or(isNull(employees.exitOn), gte(employees.exitOn, start))) : eq(employees.id, only.employeeId)).orderBy(asc(employees.code));
+    // Someone already switched off who left after the month ended worked all of it, so they stay in.
+    .where(only === undefined ? or(and(eq(employees.active, true), or(isNull(employees.exitOn), gte(employees.exitOn, start))), gt(employees.exitOn, end)) : eq(employees.id, only.employeeId)).orderBy(asc(employees.code));
   const rows = await tx.select().from(attendanceDays).where(and(gte(attendanceDays.day, addDays(start, -6)), lte(attendanceDays.day, end)));
   const off = await holidaySet(ctx, start, end);
   const out: PaidDays[] = [];

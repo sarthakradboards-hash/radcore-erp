@@ -127,10 +127,16 @@ describe.skipIf(!url || !superUrl)('leaving the company', () => {
     // A future last day records the exit but leaves the person on until the day has passed. HR alone can't record one for someone
     // with a sign-in, least of all an admin's: the night's job would switch it off.
     const chief = await employee('Chief C', [['2025-04-01', '1000.00', '0.00', '0.00']]);
-    await asSystem(`update radcore.employees set user_id = $1 from p where id = $2`, [owner.id, chief]);
+    const boss = await person('admin');
+    await asSystem(`update radcore.employees set user_id = $1 from p where id = $2`, [boss.id, chief]);
     await serve(HR, async (call) => {
       expect((await call('POST', `/hr/employees/${chief}/exit`, { id: chief, kind: 'termination', lastDay: '2025-11-10' })).body['code']).toBe('exit_needs_admin');
     });
+    await serve(maker.principal, async (call) => expect((await call('POST', `/hr/employees/${chief}/exit`, { id: chief, kind: 'termination', lastDay: '2099-01-01' })).status).toBe(200));
+    await serve(boss.principal, async (call) => expect((await call('POST', `/hr/employees/${chief}/exit/withdraw`, { id: chief })).body['code']).toBe('own_account'));
+    await serve(HR, async (call) => expect((await call('POST', `/hr/employees/${chief}/exit/withdraw`, { id: chief })).body['code']).toBe('exit_needs_admin'));
+    // Marked inactive by hand with the sign-in still on: the night's job switches it off all the same.
+    await asSystem(`update radcore.employees set active = false, exit_on = '2025-11-10' from p where id = $1`, [chief]);
     await serve(maker.principal, async (call) => {
       expect((await call('POST', `/hr/employees/${e}/exit`, { id: e, kind: 'resignation', lastDay: '2025-03-01' })).body['code']).toBe('exit_before_joined');
       const far = await call('POST', `/hr/employees/${e}/exit`, { id: e, kind: 'resignation', lastDay: '2099-01-01', reason: 'Moving away' });
@@ -148,6 +154,7 @@ describe.skipIf(!url || !superUrl)('leaving the company', () => {
     await runInTransaction(db, WRITE, night, randomUUID(), (ctx) => applyDueExits(ctx));
     await runInTransaction(db, WRITE, night, randomUUID(), (ctx) => applyDueExits(ctx));
     expect(await status()).toEqual({ user: 'disabled', active: false });
+    expect((await su.query(`select status from radcore.users where id = (select user_id from radcore.employees where id = $1)`, [chief])).rows).toEqual([{ status: 'disabled' }]);
     await serve(maker.principal, async (call) => expect((await call('POST', `/hr/employees/${e}/exit/withdraw`, { id: e })).body['code']).toBe('exit_applied'));
     // Their open task and job are freed for someone to take, and the history is kept.
     await runInTransaction(db, WRITE, night, randomUUID(), (ctx) => releaseLeaverTasks(ctx));
@@ -213,7 +220,7 @@ describe.skipIf(!url || !superUrl)('leaving the company', () => {
       expect([again.status, again.body['code']]).toEqual([422, 'already_paid']);
     });
     // An advance given after the last day is still taken, as far as the pay goes; the rest is said.
-    await asSystem(`insert into radcore.salary_advances (employee_id, given_on, amount, per_month, entry_id) select $1, '2026-02-01', '5000.00', '100.00', $2 from p`, [short, randomUUID()]);
+    await asSystem(`insert into radcore.salary_advances (employee_id, given_on, amount, per_month, entry_id) select $1, '2025-12-15', '5000.00', '100.00', $2 from p`, [short, randomUUID()]);
     await serve(owner.principal, async (call) => expect((await call('POST', `/payroll/months/${month}/reopen`, { id: month, reason: 'Leaver' })).status).toBe(200));
     // Prepared again while they are still in it.
     await serve(maker.principal, async (call) => expect((await call('POST', '/payroll/months', { month: '2025-12' })).status).toBe(200));
@@ -230,5 +237,60 @@ describe.skipIf(!url || !superUrl)('leaving the company', () => {
     });
     // That month was prepared while they were still in it: it can't be approved with their slip beside the final.
     await serve(owner.principal, async (call) => expect((await approve(call, month)).body['code']).toBe('prepare_stale'));
+    // Run again, their old slip is zeroed and the month can be approved beside the final.
+    await serve(maker.principal, async (call) => expect((await call('POST', '/payroll/months', { month: '2025-12' })).status).toBe(200));
+    await serve(owner.principal, async (call) => expect((await approve(call, month)).status).toBe(200));
+  });
+
+  it('settles only leave and advances when the exit month is already paid, says what was overpaid, and pays a month someone left after', async () => {
+    await quiet();
+    await books();
+    await confirmRules();
+    const [maker, owner, payer] = [await person('admin'), await person('owner'), await person('admin')];
+    const late = await employee('Late L', [['2025-04-01', '31000.00', '0.00', '0.00']]);
+    const after = await employee('After A', [['2025-04-01', '3100.00', '0.00', '0.00']]);
+    for (const [from, to] of [['2026-01-01', '2026-01-31'], ['2026-02-01', '2026-02-28'], ['2026-03-01', '2026-03-31']] as const) await presentAll(late, from, to);
+    await presentAll(after, '2026-03-01', '2026-03-31');
+    await asSystem(`insert into radcore.salary_advances (employee_id, given_on, amount, per_month, entry_id) select $1, '2025-12-31', '1000.00', '100.00', $2 from p`, [late, randomUUID()]);
+    const type = (await asSystem(`insert into radcore.leave_types (name, paid, days_a_year, encashed) select $1, true, 12, true from p returning id`, [`EL ${tag()}`])).rows[0] as { id: string };
+    await asSystem(`insert into radcore.leave_ledger (employee_id, type_id, day, halves, why, period) select $1, $2, '2025-12-31', 4, 'accrual', '2025-12' from p`, [late, type.id]);
+    const run = async (month: string) => {
+      const id = await serve(maker.principal, async (call) => (await call('POST', '/payroll/months', { month })).body['id'] as string);
+      await serve(owner.principal, async (call) => expect((await approve(call, id)).status).toBe(200));
+      return id;
+    };
+    for (const month of ['2026-01', '2026-02']) {
+      const id = await run(month);
+      await serve(payer.principal, async (call) => expect((await call('POST', `/payroll/months/${id}/payments`, { id, accountId: await cash() })).status).toBe(200));
+    }
+    const march = await run('2026-03');
+    await serve(maker.principal, async (call) => {
+      expect((await call('POST', `/hr/employees/${late}/exit`, { id: late, kind: 'resignation', lastDay: '2026-01-20' })).body['applied']).toBe(true);
+      // March is approved with nobody paid: it can still be reopened, so it must be.
+      expect((await call('POST', '/payroll/finals', { employeeId: late })).body['code']).toBe('already_paid');
+    });
+    await serve(owner.principal, async (call) => expect((await call('POST', `/payroll/months/${march}/reopen`, { id: march, reason: 'Leaver' })).status).toBe(200));
+    const final = await serve(maker.principal, async (call) => {
+      // A negative adjustment bigger than the leave pay has nothing to come out of.
+      expect((await call('POST', '/payroll/finals', { employeeId: late, adjustment: '-5000.00', reason: 'Overpaid' })).body['code']).toBe('pay_short');
+      const made = await call('POST', '/payroll/finals', { employeeId: late, adjustment: '-1000.00', reason: 'Overpaid' });
+      // 11 days of January after the 20th and all 28 of February were paid.
+      expect([made.status, made.body['overpaidDays'], made.body['advanceLeft']]).toEqual([200, '39', '0.00']);
+      // No salary days: 2 days of leave at 31,000 / 30, less the adjustment and the 800 the advance still owes.
+      const s = (await slipsOf(call, made.body['id'] as string))[0] as Slip & { encashment: string; pfEmployee: string };
+      expect([s.paidDays, s.basic, s.encashment, s.advanceRecovered, s.pfEmployee, s.net]).toEqual(['0', '0.00', '2066.67', '800.00', '0.00', '266.67']);
+      return made.body['id'] as string;
+    });
+    await serve(owner.principal, async (call) => {
+      expect((await approve(call, final)).status).toBe(200);
+      expect((await call('GET', `/payroll/months/${final}${q({ id: final })}`)).body['settlement']).toEqual({ advanceLeft: '0.00', overpaidDays: '39' });
+    });
+    // Someone who left after March ended, and is already off, is still paid March in full.
+    await serve(maker.principal, async (call) => {
+      expect((await call('POST', `/hr/employees/${after}/exit`, { id: after, kind: 'resignation', lastDay: '2026-04-03' })).body['applied']).toBe(true);
+      const made = await call('POST', '/payroll/months', { month: '2026-03' });
+      const s = (await slipsOf(call, made.body['id'] as string)).find((x) => x.employeeId === after);
+      expect(s?.paidDays).toBe('31');
+    });
   });
 });

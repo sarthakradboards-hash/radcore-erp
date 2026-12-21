@@ -4,7 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, lastMonth, seedBooksOpen, seedFinalReset, seedOffPayroll, seedPaidEmployee, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
+import { apiSignIn, lastMonth, seedBooksOpen, seedEmployee, seedFinalReset, seedOffPayroll, seedPaidEmployee, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 90_000 });
 
@@ -15,6 +15,7 @@ let maker: Person;
 let owner: Person;
 let leaver: Person;
 let leaverId = '';
+let stayerId = '';
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
   await page.context().clearCookies();
@@ -32,6 +33,8 @@ test.beforeAll(async () => {
   leaverId = await seedPaidEmployee(leaver, '30000.00', MONTH);
   // Off the regular runs from the start: hr-payroll prepares last month too, and a person who left after that would make its month stale.
   await seedOffPayroll(leaverId);
+  // No salary, so the payroll runs of other specs leave them out however this goes.
+  stayerId = await seedEmployee(await seedPerson('stores', { name: `E2E Exit Stayer ${R}` }));
   await seedSetting('hr.rules_confirmed', true);
   await seedStatutoryConfirmed();
   await seedBooksOpen(MONTH);
@@ -43,6 +46,22 @@ test('an exit whose last day has passed switches the sign-in off and ends the se
   expect((await before.get('/api/me/payslips')).status()).toBe(200);
   await page.setViewportSize({ width: 320, height: 800 });
   await signedIn(page, baseURL!, maker);
+  // A last day still to come can be recorded and taken back.
+  await page.goto(`/hr/employees/${stayerId}`);
+  await page.getByLabel('Kind').selectOption({ label: 'Termination' });
+  await page.getByLabel('Last working day').fill('2099-01-01');
+  await page.getByRole('button', { name: 'Record exit' }).click();
+  const far = page.getByRole('dialog', { name: `Record E2E Exit Stayer ${R}’s exit?` });
+  await expect(far).toContainText('You can take it back until then');
+  await far.getByRole('button', { name: 'Record exit' }).click();
+  await expect(far).toBeHidden();
+  await page.getByRole('button', { name: 'Take the exit back' }).click();
+  const sure = page.getByRole('dialog', { name: `Take back E2E Exit Stayer ${R}’s exit?` });
+  await noSideways(page);
+  await sure.getByRole('button', { name: 'Take the exit back' }).click();
+  await expect(sure).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Record exit' })).toBeVisible();
+
   await page.goto(`/hr/employees/${leaverId}`);
   await expect(page.getByRole('heading', { name: 'Leaving the company' })).toBeVisible();
   await page.getByLabel('Kind').selectOption({ label: 'Resignation' });
@@ -53,7 +72,7 @@ test('an exit whose last day has passed switches the sign-in off and ends the se
   // Nothing happens until it is confirmed, with the person, the kind, the last day and what follows.
   const ask = page.getByRole('dialog', { name: `Record E2E Exit Leaver ${R}’s exit?` });
   await expect(ask).toContainText('Resignation, last working day');
-  await expect(ask).toContainText('sign-in switches off, their sessions end, and they leave payroll');
+  await expect(ask).toContainText('takes effect now and can’t be taken back: their sign-in switches off, their sessions end, and they leave payroll');
   expect((await before.get('/api/me/payslips')).status()).toBe(200);
   await noSideways(page);
   await ask.getByRole('button', { name: 'Record exit' }).click();
@@ -69,6 +88,7 @@ test('the final settlement is prepared by one person and approved by another', a
   await page.setViewportSize({ width: 320, height: 800 });
   await signedIn(page, baseURL!, maker);
   await page.goto(`/hr/employees/${leaverId}`);
+  await expect(page.getByText('Gratuity and notice recovery aren’t worked out here.', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Prepare final settlement' }).click();
   await page.getByRole('link', { name: 'Prepared: see Payroll' }).click();
   const mine = page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(`${MONTH}: Final settlement: E2E Exit Leaver ${R}.*Being prepared`) });

@@ -138,7 +138,7 @@ export const recordExit = defineContract({
  * exit_applied: the person is already switched off. */
 export const withdrawExit = defineContract({
   method: 'POST', path: '/hr/employees/:id/exit/withdraw', auth: 'session', perm: 'employees:write', tx: write,
-  input: z.object({ id: idString() }), output: z.object({}), errors: ['no_exit', 'exit_applied'],
+  input: z.object({ id: idString() }), output: z.object({}), errors: ['no_exit', 'exit_applied', 'own_account', 'exit_needs_admin'],
 });
 export * from './contract-attendance.ts';
 export * from './contract-leave.ts';

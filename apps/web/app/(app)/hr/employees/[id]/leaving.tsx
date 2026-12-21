@@ -1,7 +1,7 @@
 'use client';
 // Leaving the company (RAD-219, ADR-014 §10): employees:write records a resignation or termination with its last working day;
 // the sign-in goes off the day after. pay:write then prepares the final settlement, which a second person approves in Pay approvals.
-import { dec, formatDate, formatMoney } from '@radcore/lib-common';
+import { dec, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { getEmployee, recordExit, withdrawExit } from '@radcore/lib-hr/contract';
 import { prepareFinal } from '@radcore/lib-payroll/contract';
 import Link from 'next/link';
@@ -10,7 +10,6 @@ import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { SelectField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
@@ -27,6 +26,8 @@ export function Leaving({ e }: { e: Employee }) {
   const [problem, setProblem] = useState('');
   const [made, setMade] = useState(false);
   const [pending, setPending] = useState<z.output<typeof schema> | null>(null);
+  const [asking, setAsking] = useState(false);
+  const today = indiaDate(new Date());
   if (e.exit === null) {
     if (!may.includes('employees:write')) return null;
     return (
@@ -42,7 +43,7 @@ export function Leaving({ e }: { e: Employee }) {
         </Form>
         <ConfirmDialog open={pending !== null} onOpenChange={(o) => { if (!o) setPending(null); }} messages={HR_MESSAGES}
           title={t('hr.exit.confirm.title', { name: e.name })}
-          body={t('hr.exit.confirm.body', { name: e.name, kind: t(`hr.exit.${pending?.kind === 'termination' ? 'termination' : 'resignation'}`), day: pending === null ? '' : formatDate(pending.lastDay) })}
+          body={t(pending !== null && pending.lastDay < today ? 'hr.exit.confirm.now' : 'hr.exit.confirm.body', { name: e.name, kind: t(`hr.exit.${pending?.kind === 'termination' ? 'termination' : 'resignation'}`), day: pending === null ? '' : formatDate(pending.lastDay) })}
           action={t('hr.exit.confirm.action')} done={t('hr.exit.saved')}
           onConfirm={async () => {
             if (pending === null) return;
@@ -57,22 +58,25 @@ export function Leaving({ e }: { e: Employee }) {
       <p>{t('hr.exit.recorded', { kind: t(`hr.exit.${e.exit.kind}`), day: formatDate(e.exit.lastDay) })}{e.exit.reason === null ? '' : ` ${e.exit.reason}`}</p>
       {may.includes('pay:write') && !e.active ? (
         <p>
-          <button type="button" className="kit-button" disabled={final.isPending} onClick={() => {
+          <button type="button" className="kit-button" aria-disabled={final.isPending} onClick={() => {
+            if (final.isPending) return;
             setProblem('');
             void final.submit({ employeeId: e.id }).then((r) => {
               setMade(true);
-              if (dec(r.advanceLeft).gt('0')) setProblem(t('hr.exit.advanceLeft', { n: formatMoney(r.advanceLeft) }));
+              setProblem([dec(r.advanceLeft).gt('0') ? t('hr.exit.advanceLeft', { n: formatMoney(r.advanceLeft) }) : '',
+                dec(r.overpaidDays).gt('0') ? t('hr.exit.overpaid', { days: r.overpaidDays }) : ''].filter(Boolean).join(' '));
             }, (x: unknown) => setProblem(failure(x)));
           }}>{t('hr.exit.final')}</button>{' '}
           {made ? <Link href="/hr/payroll">{t('hr.exit.finalMade')}</Link> : null}
         </p>
       ) : null}
+      {may.includes('pay:write') && !e.active ? <p>{t('hr.exit.gratuity')}</p> : null}
       {e.active && may.includes('employees:write') ? (
-        <p><button type="button" className="kit-button" disabled={back.isPending} onClick={() => {
-          setProblem('');
-          void back.submit({ id: e.id }).then(() => later(t('hr.exit.withdrawn')), (x: unknown) => setProblem(failure(x)));
-        }}>{t('hr.exit.withdraw')}</button></p>
+        <p><button type="button" className="kit-button" onClick={() => setAsking(true)}>{t('hr.exit.withdraw')}</button></p>
       ) : null}
+      <ConfirmDialog open={asking} onOpenChange={setAsking} messages={HR_MESSAGES} title={t('hr.exit.withdraw.title', { name: e.name })}
+        body={t('hr.exit.withdraw.body')} action={t('hr.exit.withdraw')} done={t('hr.exit.withdrawn')}
+        onConfirm={async () => { await back.submit({ id: e.id }); }} />
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
     </section>
   );
