@@ -2,7 +2,7 @@ export { ConfigError, loadConfig, type AppEnv, type Config, type ProcessName } f
 export { principalId, today, type Ctx, type Files, type Owned, type Principal, type SessionCookie, type SignInCookie } from './ctx.ts';
 export { holdsKey, roleNeedsSecondFactor } from './auth/principal.ts';
 export { changeUserRole, listRolesFor, permissionMatrix, setRoleGrants } from './auth/roles-admin.ts';
-export { deactivatePerson, disableSignIn, invitePerson, reactivatePerson, resendPersonInvite } from './auth/people-admin.ts';
+export { deactivatePerson, disableSignIn, invitePerson, mayDisableSignIn, reactivatePerson, resendPersonInvite } from './auth/people-admin.ts';
 export { createCustomRole, deleteCustomRole, renameRole, resetRoleToTemplate } from './auth/roles-custom.ts';
 export { listPeople } from './auth/people-list.ts';
 export { assignRole } from './auth/roles.ts';

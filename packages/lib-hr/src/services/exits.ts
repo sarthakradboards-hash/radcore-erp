@@ -2,10 +2,10 @@
 // their sign-in goes by the same path an admin's deactivation takes (sessions end). Nothing is deleted (D-12); the final
 // settlement is lib-payroll's.
 import { employees, hrTx } from '@radcore/db/hr';
-import { AppError, disableSignIn, today, type Ctx, type JobContract } from '@radcore/lib-platform';
+import { AppError, disableSignIn, mayDisableSignIn, today, type Ctx, type JobContract } from '@radcore/lib-platform';
 import { and, eq, isNotNull, lt } from 'drizzle-orm';
 import { z } from 'zod';
-import type { recordExit } from '../contract.ts';
+import type { recordExit, withdrawExit } from '../contract.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -29,9 +29,22 @@ export async function exit(ctx: Ctx, { id, kind, lastDay, reason }: In<typeof re
   if (e === undefined) throw new AppError('not_found', 'There is no such employee');
   if (ctx.principal.kind === 'user' && ctx.principal.userId === e.userId) throw new AppError('own_account', 'You can’t record your own exit');
   if (e.exitOn !== null) throw new AppError('exit_recorded', 'An exit is already recorded for this person');
+  // The night's job switches the sign-in off with no caller to check, so only someone who could on the users screen may record the exit.
+  if (e.userId !== null && !(await mayDisableSignIn(ctx, e.userId))) throw new AppError('exit_needs_admin', 'This person has a sign-in: an exit for them is recorded by someone who can deactivate users and hold their role');
   if (e.joinedOn !== null && lastDay < e.joinedOn) throw new AppError('exit_before_joined', 'The last day is before they joined', [{ path: ['lastDay'], code: 'before_joined', message: 'Choose a day after they joined' }]);
   await tx.update(employees).set({ exitOn: lastDay, exitKind: kind, exitReason: reason === undefined || reason === '' ? null : reason }).where(eq(employees.id, id));
   return { applied: lastDay < today() && await switchOff(ctx, id, e.userId) };
+}
+
+/** POST /hr/employees/:id/exit/withdraw (employees:write): before the person is switched off; the columns are audited. */
+export async function withdraw(ctx: Ctx, { id }: In<typeof withdrawExit>): Promise<Out<typeof withdrawExit>> {
+  const tx = hrTx(ctx);
+  const [e] = await tx.select({ exitOn: employees.exitOn, active: employees.active }).from(employees).where(eq(employees.id, id)).for('update');
+  if (e === undefined) throw new AppError('not_found', 'There is no such employee');
+  if (e.exitOn === null) throw new AppError('no_exit', 'No exit is recorded for this person');
+  if (!e.active) throw new AppError('exit_applied', 'They are already switched off: the exit can’t be taken back');
+  await tx.update(employees).set({ exitOn: null, exitKind: null, exitReason: null }).where(eq(employees.id, id));
+  return {};
 }
 
 /** Each night: everyone whose last day has passed is switched off, and so is their sign-in. Idempotent. */

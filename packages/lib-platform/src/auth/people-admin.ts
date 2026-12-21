@@ -60,6 +60,15 @@ export async function disableSignIn(ctx: Ctx, id: string): Promise<void> {
   if (u !== undefined && u.status !== 'disabled') await switchOff(ctx, id, false);
 }
 
+/** Whether the caller could deactivate this sign-in on the users screen: users:write, and a role whose permissions they hold themselves.
+ * An exit (RAD-219) is recorded only by someone who could, since the nightly job then switches it off with no caller to check. */
+export async function mayDisableSignIn(ctx: Ctx, id: string): Promise<boolean> {
+  if (!ctx.can('users:write')) return false;
+  const tx = platformTx(ctx);
+  const [target] = await tx.select({ role: users.role }).from(users).where(eq(users.id, id));
+  return target === undefined || mayGive(await callerOf(ctx), target.role, await keysByRole(tx));
+}
+
 async function switchOff(ctx: Ctx, id: string, asCaller: boolean): Promise<Out<typeof deactivateUser>> {
   const tx = platformTx(ctx);
   // As a role change: the active admins are locked first, in one order, and the caller is read after the lock.

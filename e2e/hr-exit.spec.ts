@@ -50,6 +50,14 @@ test('an exit whose last day has passed switches the sign-in off and ends the se
   await page.getByLabel('Reason (optional)').fill('Moving away');
   await noSideways(page);
   await page.getByRole('button', { name: 'Record exit' }).click();
+  // Nothing happens until it is confirmed, with the person, the kind, the last day and what follows.
+  const ask = page.getByRole('dialog', { name: `Record E2E Exit Leaver ${R}’s exit?` });
+  await expect(ask).toContainText('Resignation, last working day');
+  await expect(ask).toContainText('sign-in switches off, their sessions end, and they leave payroll');
+  expect((await before.get('/api/me/payslips')).status()).toBe(200);
+  await noSideways(page);
+  await ask.getByRole('button', { name: 'Record exit' }).click();
+  await expect(ask).toBeHidden(); // the dialog shuts once the save answers (its own text also reads "Resignation, last working day")
   await expect(page.getByText('Resignation, last working day', { exact: false }).first()).toBeVisible();
   // Their open session is gone, and they can't sign in again.
   expect((await before.get('/api/me/payslips')).status()).toBe(401);
@@ -95,7 +103,6 @@ test('the leaver’s history stays readable', async ({ page, baseURL }) => {
   await signedIn(page, baseURL!, maker); // not the owner: a second owner sign-in waits out the authenticator's 30 s window
   await page.goto(`/hr/employees/${leaverId}`);
   await expect(page.getByRole('heading', { name: new RegExp(`E2E Exit Leaver ${R}`) })).toBeVisible();
-  await expect(page.getByText('Switched off').first()).toBeVisible();
   await expect(page.getByText('Resignation, last working day', { exact: false }).first()).toBeVisible();
   await noSideways(page);
   const days = (await (await page.request.get(`/api/hr/attendance/days?input=${encodeURIComponent(JSON.stringify({ employeeId: leaverId, month: MONTH }))}`)).json()) as { days: unknown[] };

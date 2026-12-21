@@ -580,6 +580,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /hr/employees/:id': 'employees:read',
   'POST /hr/employees/:id/sign-in': 'users:write',
   'POST /hr/employees/:id/exit': 'employees:write',
+  'POST /hr/employees/:id/exit/withdraw': 'employees:write',
   'GET /payroll/employees/:id/pay': 'employees:read',
   'GET /payroll/bank-accounts/:id': 'pay:read',
   'POST /payroll/salaries': 'pay:write',
@@ -1311,6 +1312,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /hr/employees/:id': HR,
   'POST /hr/employees/:id/sign-in': HR,
   'POST /hr/employees/:id/exit': HR,
+  'POST /hr/employees/:id/exit/withdraw': HR,
   // Payroll's routes reach lib-payroll, and through it lib-hr and lib-platform.
   'GET /payroll/employees/:id/pay': PAYROLL,
   'GET /payroll/bank-accounts/:id': PAYROLL,

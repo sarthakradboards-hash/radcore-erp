@@ -132,7 +132,13 @@ export const giveSignIn = defineContract({
 export const recordExit = defineContract({
   method: 'POST', path: '/hr/employees/:id/exit', auth: 'session', perm: 'employees:write', tx: write,
   input: z.object({ id: idString(), kind: z.enum(['resignation', 'termination']), lastDay: dateString(), reason: z.string().trim().max(300).optional() }),
-  output: z.object({ applied: z.boolean() }), errors: ['exit_recorded', 'exit_before_joined', 'own_account'],
+  output: z.object({ applied: z.boolean() }), errors: ['exit_recorded', 'exit_before_joined', 'own_account', 'exit_needs_admin'],
+});
+/** Takes a recorded exit back, or (with a new one recorded after) corrects it, until it has taken effect. no_exit: none is recorded;
+ * exit_applied: the person is already switched off. */
+export const withdrawExit = defineContract({
+  method: 'POST', path: '/hr/employees/:id/exit/withdraw', auth: 'session', perm: 'employees:write', tx: write,
+  input: z.object({ id: idString() }), output: z.object({}), errors: ['no_exit', 'exit_applied'],
 });
 export * from './contract-attendance.ts';
 export * from './contract-leave.ts';

@@ -51,8 +51,9 @@ export const prepareMonth = defineContract({
 export const prepareFinal = defineContract({
   method: 'POST', path: '/payroll/finals', auth: 'session', perm: 'pay:write', tx: write,
   input: z.object({ employeeId: idString(), tds: moneyString().optional(), adjustment: moneyString().optional(), reason: z.string().trim().max(300).optional() }),
-  output: z.object({ id: idString(), count: z.number().int(), without: z.array(z.string()) }),
-  errors: ['no_exit', 'month_not_open', 'pay_short', 'reason_needed', 'pay_read_needed'],
+  // advanceLeft: what of their advances the pay doesn't cover; it stays on Staff Advances as owed by them.
+  output: z.object({ id: idString(), count: z.number().int(), without: z.array(z.string()), advanceLeft: moneyString() }),
+  errors: ['no_exit', 'already_paid', 'month_not_open', 'pay_short', 'reason_needed', 'pay_read_needed'],
 });
 
 export const monthApproval = approvalContracts('payroll-month', 'payroll:approve', ['pay_read_needed', 'rules_unchecked', 'statutory_unchecked', 'prepare_stale', ...POSTING]);
@@ -78,5 +79,5 @@ export const giveAdvance = defineContract({
   input: z.object({ employeeId: idString(), amount: moneyString(), perMonth: moneyString(), accountId: idString() })
     .refine((a) => dec(a.perMonth).gt(0) && dec(a.perMonth).lte(a.amount), { path: ['perMonth'], error: 'Enter a monthly amount above 0 and no more than the advance' }),
   output: z.object({ id: idString() }),
-  errors: ['own_advance', 'not_money_account', ...POSTING],
+  errors: ['own_advance', 'exit_recorded', 'not_money_account', ...POSTING],
 });

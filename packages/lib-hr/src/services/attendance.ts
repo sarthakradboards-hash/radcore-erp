@@ -154,7 +154,7 @@ export async function correct(ctx: Ctx, { employeeId, day, status, late, reason 
   if (!(await mayCorrect(ctx, e.managerId))) throw new AppError('not_your_team', 'Only HR or their manager can correct this person’s attendance');
   // After who may, so no one learns when someone joined by probing.
   if (day > today() || (e.joinedOn !== null && day < e.joinedOn)) throw new AppError('day_out_of_range', 'Choose a day from when they joined up to today');
-  await refuseIfClosed(ctx, [day]);
+  await refuseIfClosed(ctx, [day], employeeId);
   const [old] = await tx.select().from(attendanceDays).where(and(eq(attendanceDays.employeeId, employeeId), eq(attendanceDays.day, day))).for('update');
   const dayId = old === undefined ? (await tx.insert(attendanceDays).values({ employeeId, day, status, late, source: 'hr' })
     .onConflictDoUpdate({ target: [attendanceDays.employeeId, attendanceDays.day], set: { status, late, source: 'hr' } }).returning({ id: attendanceDays.id }))[0]?.id ?? ''

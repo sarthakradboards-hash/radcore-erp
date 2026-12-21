@@ -132,7 +132,7 @@ export async function decide(ctx: Ctx, { id, decision, reason }: In<typeof decid
     unpaid = req.halves - Math.max(held, 0);
   }
   const days = await workingDays(ctx, req.fromDay, req.toDay);
-  await refuseIfClosed(ctx, days);
+  await refuseIfClosed(ctx, days, req.employeeId);
   // A day already marked (a clock-in, HR's mark) is never overwritten without a correction: correct it first (RAD-216).
   const marked = await tx.select({ status: attendanceDays.status }).from(attendanceDays)
     .where(and(eq(attendanceDays.employeeId, req.employeeId), inArray(attendanceDays.day, days)));

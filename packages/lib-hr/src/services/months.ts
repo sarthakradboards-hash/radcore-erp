@@ -2,7 +2,7 @@
 import { attendanceDays, employees, hrTx } from '@radcore/db/hr';
 import { addDays, period } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lte, or } from 'drizzle-orm';
 import { holidaySet } from './attendance.ts';
 import { weekdayOf } from '../settings.ts';
 
@@ -18,9 +18,10 @@ export type PaidDays = { employeeId: string; code: string; name: string; halves:
 export async function paidDaysOf(ctx: Ctx, month: string, rules: DayRules, only?: { employeeId: string; through: string }): Promise<PaidDays[]> {
   const { start, end } = period(`${month}-01`);
   const tx = hrTx(ctx);
-  const people = await tx.select({ id: employees.id, code: employees.code, name: employees.name, joinedOn: employees.joinedOn }).from(employees)
-    // A final settlement is one person, switched off by then, paid to their last day (ADR-014 §10).
-    .where(only === undefined ? eq(employees.active, true) : eq(employees.id, only.employeeId)).orderBy(asc(employees.code));
+  const people = await tx.select({ id: employees.id, code: employees.code, name: employees.name, joinedOn: employees.joinedOn, exitOn: employees.exitOn }).from(employees)
+    // A final settlement is one person, switched off by then, paid to their last day (ADR-014 §10). A regular month leaves out anyone whose
+    // last day was before it (even one still switched on), and pays someone who leaves in it only to that day: the final is for the rest.
+    .where(only === undefined ? and(eq(employees.active, true), or(isNull(employees.exitOn), gte(employees.exitOn, start))) : eq(employees.id, only.employeeId)).orderBy(asc(employees.code));
   const rows = await tx.select().from(attendanceDays).where(and(gte(attendanceDays.day, addDays(start, -6)), lte(attendanceDays.day, end)));
   const off = await holidaySet(ctx, start, end);
   const out: PaidDays[] = [];
@@ -31,7 +32,7 @@ export async function paidDaysOf(ctx: Ctx, month: string, rules: DayRules, only?
     const present = (d: string) => { const r = mine.get(d); return r !== undefined && (['present', 'half_day'].includes(r.status) || (r.status === 'leave' && r.unpaidHalves < 2) || (r.leaveHalves === 1 && r.unpaidHalves < 1)); };
     const halves: { day: string; halves: number }[] = [];
     let lates = 0;
-    for (let d = start; d <= (only === undefined || only.through > end ? end : only.through); d = addDays(d, 1)) {
+    for (let d = start; d <= (only !== undefined ? (only.through > end ? end : only.through) : p.exitOn !== null && p.exitOn < end ? p.exitOn : end); d = addDays(d, 1)) {
       if (p.joinedOn !== null && d < p.joinedOn) continue;
       const row = mine.get(d);
       // A half day of leave beside a worked half has no late mark (ADR-014 §4).
