@@ -5,7 +5,7 @@
 // Posting, the three-way match against receipts and the approval join with M4-02's goods receipts (RAD-138 PR 3).
 import { after, purchaseBillLines, purchaseBills, purchasingTx } from '@radcore/db/purchasing';
 import { vDocumentPaid } from '@radcore/db/views';
-import { getPartyById, paidOf } from '@radcore/lib-accounts';
+import { getPartyById, paidOf, paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
 import { dec, roundMoney, type In, type Money, type Out } from '@radcore/lib-common';
 import {
   awaitingApproval, cursorOf, DATED_PAGE_KEY, insertOne, listScope, pageRows, withdrawPending, wrongStatus, type Ctx,
@@ -88,7 +88,8 @@ const openOf = (status: string, total: string | null, paid: string | null): Mone
 /** GET /purchasing/bills (purchasing:read): newest first, a page at a time, the principal's own where that's their scope. */
 export async function listBillsPage(ctx: Ctx, input: In<typeof listPurchaseBills>): Promise<Out<typeof listPurchaseBills>> {
   const key = cursorOf(DATED_PAGE_KEY, input.after);
-  const rows = await purchasingTx(ctx).select({ id: purchaseBills.id, number: purchaseBills.number, partyId: purchaseBills.partyId,
+  const is = paymentStatusWhere(purchaseBills.owed);
+  const rows = await purchasingTx(ctx).select({ is, id: purchaseBills.id, number: purchaseBills.number, partyId: purchaseBills.partyId,
     businessDate: purchaseBills.businessDate, status: purchaseBills.status, supplierInvoiceNumber: purchaseBills.supplierInvoiceNumber,
     supplierInvoiceDate: purchaseBills.supplierInvoiceDate, total: purchaseBills.total, owed: purchaseBills.owed, createdAt: purchaseBills.createdAt,
     paid: vDocumentPaid.paid })
@@ -100,6 +101,7 @@ export async function listBillsPage(ctx: Ctx, input: In<typeof listPurchaseBills
       // What's owed is the invoice less its TDS (the architect on RAD-158), as allocations read it.
       input.filter.open === true ? and(eq(purchaseBills.status, 'posted'), or(and(isNull(vDocumentPaid.paid), gt(purchaseBills.owed, '0')),
         gt(purchaseBills.owed, vDocumentPaid.paid))) : undefined,
+      input.filter.paymentStatus === undefined ? undefined : and(eq(purchaseBills.status, 'posted'), is[input.filter.paymentStatus]),
       input.filter.supplierId === undefined ? undefined : eq(purchaseBills.partyId, input.filter.supplierId),
       listScope(ctx, 'purchasing:read', purchaseBills.createdBy),
       after([purchaseBills.businessDate, purchaseBills.createdAt, purchaseBills.id], key && [key.date, key.at, key.id], 'desc'),
@@ -111,7 +113,8 @@ export async function listBillsPage(ctx: Ctx, input: In<typeof listPurchaseBills
     items: page.map((r) => ({ id: r.id, number: r.number, supplierId: r.partyId, supplierName: names.get(r.partyId) ?? '',
       businessDate: r.businessDate, status: r.status as Status, supplierInvoiceNumber: r.supplierInvoiceNumber,
       supplierInvoiceDate: r.supplierInvoiceDate, total: r.total as Money | null,
-      awaitingApproval: waiting.has(r.id), open: openOf(r.status, r.owed, r.paid) })),
+      awaitingApproval: waiting.has(r.id), open: openOf(r.status, r.owed, r.paid),
+      paymentStatus: paymentStatusOf(r.status, r.is) })),
     next,
   };
 }

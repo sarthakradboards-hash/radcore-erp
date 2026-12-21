@@ -61,6 +61,9 @@ export const searchText = () => z.string().max(100, 'Search for at most 100 char
 export const dateRange = () => z.object({ from: dateString().optional(), to: dateString().optional() })
   .refine((r) => r.from === undefined || r.to === undefined || r.from <= r.to,
     { error: 'The start date is after the end date', path: ['to'] });
+/** Where a posted invoice's or bill's payments leave it; `reversed` is settled by credit or debit notes, with no money. */
+export const paymentStatus = () => z.enum(['not_paid', 'partially_paid', 'paid', 'reversed']);
+export type PaymentStatus = z.output<ReturnType<typeof paymentStatus>>;
 /** Who did something (lib-platform's principalsOf): a person's name, or null. A display name isn't pii(). */
 export const principalOut = z.object({ kind: z.enum(['user', 'system', 'link']), id: z.string(), displayName: z.string().nullable() });
 /** A route's input as its service gets it, and its answer as the service gives it. */
