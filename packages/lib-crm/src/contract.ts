@@ -42,6 +42,8 @@ export const getLead = sessionContract('GET', '/leads/:id', 'leads:read', {
     id: idString(), name: z.string().nullable(), phone: pii(z.string(), 'last4'), email: pii(z.string().nullable()),
     owner: principalOut.nullable(), followUpOn: dateString().nullable(), notes: z.string().nullable(), stage,
     lostReasonId: idString().nullable(), value: moneyString().nullable(), score: score.nullable(), planId: idString().nullable(),
+    // The party in Masters it became when it was quoted (RAD-229).
+    partyId: idString().nullable(),
     planStep: z.number().int().nullable(),
     // When the customer opted out of WhatsApp (RAD-198), if they have; a quick reply is then refused.
     optedOutAt: momentString().nullable(),

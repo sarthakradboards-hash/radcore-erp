@@ -66,10 +66,19 @@ async function leadFor(ctx: Ctx, id: string) {
       .where(and(eq(leads.id, id), isNull(leads.owner))).returning({ id: leads.id });
     if (taken === undefined) throw new AppError('lead_taken', 'Someone else has just taken this lead');
   }
-  const lead = await found(tx.select({ name: leads.name, phone: leads.phone, owner: leads.owner, stage: leads.stage, followUpOn: leads.followUpOn,
+  const lead = await found(tx.select({ name: leads.name, phone: leads.phone, email: leads.email, partyId: leads.partyId, owner: leads.owner, stage: leads.stage, followUpOn: leads.followUpOn,
     planId: leads.planId, planStep: leads.planStep }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
   ctx.see('leads:write', { owner: lead.owner ?? '' });
   return lead;
+}
+
+/** A lead about to be quoted (RAD-229; lib-sales calls these two, no route): locked, and one the person may change, so
+ * two converting it at once take turns. */
+export const holdLeadToQuote = (ctx: Ctx, id: string) => leadFor(ctx, id);
+
+/** The party the held lead is now known as. */
+export async function linkLeadParty(ctx: Ctx, id: string, partyId: string): Promise<void> {
+  await crmTx(ctx).update(leads).set({ partyId }).where(eq(leads.id, id));
 }
 
 const wrongStage = () => new AppError('wrong_stage', 'Move the lead back into the pipeline first');
