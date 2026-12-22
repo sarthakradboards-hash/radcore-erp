@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
+import { indianMobile } from './quick-bill-whatsapp.tsx';
 import { approvalIssues, holdChoiceState, quickBillSchema, rateAfterPrice, rateFor } from './quick-bill-values.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const line = (over: object = {}) => ({ itemId: id(1), qty: '2', rate: '500.00', discountPercent: '0', pick: { [id(2)]: '2' }, serials: [] as string[], ...over });
 const noBuyer = { name: '', phone: '', addressLine1: '', city: '', pincode: '' };
-const base = { mode: 'save', buyer: noBuyer, businessDate: '2026-11-22', locationId: id(3), customer: 'counter', partyId: '', notes: '', lines: [line()], payments: [] as object[] };
+const base = { mode: 'save', buyer: noBuyer, businessDate: '2026-11-22', locationId: id(3), customer: 'counter', partyId: '', contactPhone: '', notes: '', lines: [line()], payments: [] as object[] };
 const pay = (over: object) => ({ method: 'cash', amount: '', accountId: '', reference: '', approvalCode: '', ...over });
 const paths = (r: ReturnType<typeof quickBillSchema.safeParse>) => (r.success ? [] : r.error.issues.map((i) => i.path.join('.')));
 
@@ -14,23 +15,30 @@ it('sends the Counter customer as no party, and a named one with its id', () => 
   expect(paths(quickBillSchema.safeParse({ ...base, customer: 'named' }))).toEqual(['partyId']);
 });
 
+it('refuses a quantity of 0 or none on the line, with a message for it', () => {
+  expect(paths(quickBillSchema.safeParse({ ...base, lines: [line({ qty: '0' })] }))).toEqual(['lines.0.qty']);
+  expect(paths(quickBillSchema.safeParse({ ...base, lines: [line({ qty: '' })] }))).toContain('lines.0.qty');
+  expect(quickBillSchema.safeParse({ ...base, lines: [line({ qty: '0.5', pick: { [id(2)]: '0.5' } })] }).success).toBe(true);
+});
+
 it('sends each line with its batches, and refuses a line with none on its quantity box', () => {
   expect(quickBillSchema.parse(base).bill.lines[0]).toEqual({ itemId: id(1), qty: '2', rate: '500.00', discountPercent: '0', batches: [{ batchId: id(2), qty: '2' }], serials: [] });
   expect(paths(quickBillSchema.safeParse({ ...base, lines: [line({ pick: {} })] }))).toEqual(['lines.0.qty']);
 });
 
-it('sends cash, UPI as a bank payment with its account and reference, and a card by its approval code alone', () => {
+it('sends cash, UPI and a bank transfer as bank payments with their account and reference, and a card by its approval code alone', () => {
   const out = quickBillSchema.parse({ ...base, payments: [
-    pay({ amount: '300' }), pay({ method: 'upi', amount: '500', accountId: id(4), reference: 'UTR123' }), pay({ method: 'card', amount: '200', approvalCode: 'A1B2C3' }),
+    pay({ amount: '300' }), pay({ method: 'upi', amount: '500', accountId: id(4), reference: 'UTR123' }), pay({ method: 'card', amount: '200', approvalCode: 'A1B2C3' }), pay({ method: 'bank', amount: '50', accountId: id(4) }),
   ] });
   expect(out.bill.payments).toEqual([
-    { method: 'cash', amount: '300' }, { method: 'bank', amount: '500', accountId: id(4), reference: 'UTR123' }, { method: 'card', amount: '200', approvalCode: 'A1B2C3' },
+    { method: 'cash', amount: '300' }, { method: 'bank', amount: '500', accountId: id(4), reference: 'UTR123' }, { method: 'card', amount: '200', approvalCode: 'A1B2C3' }, { method: 'bank', amount: '50', accountId: id(4) },
   ]);
 });
 
 it('asks for what each payment needs, and refuses anything that reads as card digits', () => {
   expect(paths(quickBillSchema.safeParse({ ...base, payments: [pay({})] }))).toEqual(['payments.0.amount']);
   expect(paths(quickBillSchema.safeParse({ ...base, payments: [pay({ method: 'upi', amount: '5' })] }))).toEqual(['payments.0.accountId']);
+  expect(paths(quickBillSchema.safeParse({ ...base, payments: [pay({ method: 'bank', amount: '5' })] }))).toEqual(['payments.0.accountId']);
   expect(paths(quickBillSchema.safeParse({ ...base, payments: [pay({ method: 'card', amount: '5' })] }))).toEqual(['payments.0.approvalCode']);
   expect(paths(quickBillSchema.safeParse({ ...base, payments: [pay({ method: 'card', amount: '5', approvalCode: '4111 1111 1111 1111' })] }))).toEqual(['payments.0.approvalCode']);
   expect(paths(quickBillSchema.safeParse({ ...base, payments: [pay({ method: 'upi', amount: '5', accountId: id(4), reference: '4111111111111111' })] }))).toEqual(['payments.0.reference']);
@@ -91,4 +99,11 @@ it('draws the hold choice for a check, an override refusal, or a balance left by
 it('leaves the Counter customer’s balance out of the checks that need an approval', () => {
   expect(approvalIssues(['over_limit', 'walk_in_pays_in_full', 'below_cost'])).toEqual(['over_limit', 'below_cost']);
   expect(approvalIssues(['walk_in_pays_in_full'])).toEqual([]);
+});
+
+it('takes a ten-digit Indian mobile with or without +91, and nothing else', () => {
+  expect(['9876543210', '+91 98765 43210', '91-9876543210', '919876543210'].map(indianMobile)).toEqual(['9876543210', '9876543210', '9876543210', '9876543210']);
+  // Ten digits are the whole number, even when they begin with 91.
+  expect(['9123456789', '+919123456789', '919123456789'].map(indianMobile)).toEqual(['9123456789', '9123456789', '9123456789']);
+  expect(['1234567890', '98765', '+1 9876543210', '', '91234567'].map(indianMobile)).toEqual([null, null, null, null, null]);
 });

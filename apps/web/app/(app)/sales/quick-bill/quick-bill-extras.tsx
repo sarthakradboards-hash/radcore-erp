@@ -19,7 +19,7 @@ import { approvalIssues, holdChoiceState, quickBillSchema, type QuickBillInput, 
 import { QUICK_BILL_MESSAGES } from './shared.ts';
 
 /** A value that follows another after it has stood still for `ms`: a bill is previewed when the cashier pauses, not on each key. */
-function useDebounced<T>(value: T, ms: number): T {
+export function useDebounced<T>(value: T, ms: number): T {
   const [shown, setShown] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => setShown(value), ms);
@@ -44,7 +44,8 @@ export function Preview({ onFigures }: { onFigures: (figures: { total: string; l
   const data = input === null ? undefined : preview.data;
   useEffect(() => { onFigures(data === undefined ? null : { total: data.total, left: data.left, issues: data.issues }); }, [data, onFigures]);
   if (input === null) return null;
-  if (preview.error !== null) {
+  // A failed refresh keeps the figures already read; only a bill never read is an error.
+  if (data === undefined && preview.error !== null) {
     const said = preview.error instanceof ApiError ? QUICK_BILL_MESSAGES[preview.error.code] ?? preview.error.message : t('sales.quick.preview.err');
     return <p role="alert" className="kit-form-alert">{said}</p>;
   }
@@ -63,6 +64,7 @@ export function Preview({ onFigures }: { onFigures: (figures: { total: string; l
           <ul>{approvalIssues(data.issues).map((c) => <li key={c}>{issueWords(c)}</li>)}</ul>
         </>
       )}
+      {data.issues.includes('overpaid') ? <p role="alert" className="kit-form-alert">{t('sales.quick.preview.overpaid', { total: formatMoney(data.total) })}</p> : null}
       {data.issues.includes('walk_in_pays_in_full') ? <p>{issueWords('walk_in_pays_in_full')}</p> : null}
     </section>
   );
@@ -90,7 +92,7 @@ export function HoldChoice({ issues, refused, left }: { issues: number; refused:
 }
 
 /** The customer a bill's buyer already is, by phone (parties:contact, which the lookup needs): offered in place of making them again. */
-function PhoneMatch({ phone }: { phone: string }) {
+export function PhoneMatch({ phone }: { phone: string }) {
   const { setValue } = useFormContext<QuickBillInput>();
   const may = useMe().permissions.includes('parties:contact');
   const found = useApiList(listParties, { filter: { phone } }, { enabled: may && phone.replaceAll(/\D/g, '').length >= 10 });

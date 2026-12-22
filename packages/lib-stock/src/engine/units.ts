@@ -184,6 +184,26 @@ export async function refuseDamaged(ctx: Ctx, named: readonly { itemId: string; 
   if (hit !== undefined) throw new AppError('unit_damaged', `Unit ${hit.serialNo} is damaged: change its condition or move it before you sell it`);
 }
 
+/** A unit going out must still be ours and at the place its line leaves from: one sold at another till meanwhile is refused here,
+ * naming the unit, not a line (the caller's lines include ones the engine never sees, such as a service item's) (`units_mismatch`, as a cancel's moved-on unit is), so the cashier knows which to change; the database's RA008
+ * would say it as a server error. Run under the units' locks. */
+export async function refuseGone(ctx: Ctx, outs: readonly { itemId: string; locationId: string; units?: readonly UnitOnLine[] | undefined }[],
+  transfers: readonly { itemId: string; from: string; units?: readonly UnitOnLine[] | undefined }[]): Promise<void> {
+  const lines = [...outs, ...transfers.map((t) => ({ itemId: t.itemId, locationId: t.from, units: t.units }))];
+  for (const l of lines) {
+    const keys = (l.units ?? []).map((u) => serialKey(u.serialNo));
+    if (keys.length === 0) continue;
+    const rows = await stockTx(ctx).select({ key: units.serialKey, ownership: units.ownership, locationId: units.locationId })
+      .from(units).where(and(eq(units.itemId, l.itemId), inArray(units.serialKey, keys)));
+    const here = new Set(rows.filter((r) => r.ownership === 'ours' && r.locationId === l.locationId).map((r) => r.key));
+    const gone = (l.units ?? []).find((u) => !here.has(serialKey(u.serialNo)));
+    if (gone !== undefined) {
+      throw new AppError('units_mismatch', `${gone.serialNo} is no longer in stock here`,
+        [{ path: ['units'], code: 'gone', message: `${gone.serialNo} is no longer in stock here: choose another unit` }]);
+    }
+  }
+}
+
 /** Each delivery line's units are of one condition (the architect on RAD-112), so an invoice line billing part of it
  * carries the line's one condition: a mixed line is refused (`mixed_condition`), naming the odd units. Read under the
  * units' locks; answers each unit's condition, by item and serial key, for its `delivered` event to record. */

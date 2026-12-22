@@ -8,6 +8,7 @@ const OWN = ['cash_over_limit', 'no_payment_amount', 'approval_code_required', '
   'exceeds_payment', 'exceeds_document', 'document_not_posted'] as const;
 
 export const QUICK_BILL_MESSAGES: Partial<Record<string, string>> = {
-  ...SALES_MESSAGES,
+  // units_mismatch is left as the server says it: the unit sold at another till meanwhile is named, so the cashier knows which to change.
+  ...Object.fromEntries(Object.entries(SALES_MESSAGES).filter(([code]) => code !== 'units_mismatch')),
   ...Object.fromEntries(OWN.map((c) => [c, t(`sales.err.${c}`)])),
 };

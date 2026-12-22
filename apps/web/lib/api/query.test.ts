@@ -79,6 +79,17 @@ describe('RC-133: one Idempotency-Key per submit', () => {
     expect(second).not.toBe(first);
   });
 
+  it('renews the key after answer_not_kept, so the next press is a new request that works', async () => {
+    const replies = [json(409, { code: 'answer_not_kept', message: 'Done, answer not kept', issues: [], requestId: 'r' }), json(200, { id: 'p2', name: 'A' })];
+    const fetch = stubFetch(async () => replies.shift()!);
+    const client = makeQueryClient();
+    const obs = new MutationObserver(client, apiMutationOptions(client, createParty, createSubmitKey()));
+    await expect(obs.mutate({ name: 'A' })).rejects.toMatchObject({ code: 'answer_not_kept' });
+    await obs.mutate({ name: 'A' });
+    const [first, second] = fetch.mock.calls.map(([, init]) => keyHeader(init));
+    expect(second).not.toBe(first);
+  });
+
   it('keeps the key after any other refusal', async () => {
     const replies = [json(409, { code: 'conflict', message: 'Changed', issues: [], requestId: 'r' }), json(200, { id: 'p1', name: 'A' })];
     const fetch = stubFetch(async () => replies.shift()!);

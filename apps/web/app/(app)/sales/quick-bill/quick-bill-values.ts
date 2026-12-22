@@ -26,7 +26,9 @@ const line = z.object({
   return { itemId: l.itemId, qty: l.qty, rate: l.rate, discountPercent: l.discountPercent, batches, serials: l.serials };
 });
 
-export const PAYMENT_METHODS = ['cash', 'upi', 'card'] as const;
+export const PAYMENT_METHODS = ['cash', 'upi', 'card', 'bank'] as const;
+/** UPI and a bank transfer are both the contract's `bank` method (an account and a reference: the UPI UTR, the transfer's number). */
+const intoAccount = (m: string) => m === 'upi' || m === 'bank';
 const payment = z.object({
   method: z.enum(PAYMENT_METHODS), amount: z.string().trim(), accountId: z.string(), reference: z.string().trim(), approvalCode: z.string().trim(),
 });
@@ -38,8 +40,8 @@ function mapPayment(p: PaymentBox, i: number, hold: boolean, ctx: z.RefinementCt
   const at = (field: string, message: string) => ctx.addIssue({ code: 'custom', message, path: ['payments', i, field] });
   const amount = moneyString().safeParse(p.amount);
   if (!amount.success) at('amount', t('sales.quick.err.amount'));
-  if (p.method === 'upi' && p.accountId === '') at('accountId', t('sales.quick.err.account'));
-  if (p.method === 'upi' && p.reference !== '' && looksLikeCardNumber(p.reference)) at('reference', t('sales.quick.err.card.digits'));
+  if (intoAccount(p.method) && p.accountId === '') at('accountId', t('sales.quick.err.account'));
+  if (intoAccount(p.method) && p.reference !== '' && looksLikeCardNumber(p.reference)) at('reference', t('sales.quick.err.card.digits'));
   if (p.method === 'card' && !hold && p.approvalCode === '') at('approvalCode', t('sales.quick.err.approval'));
   if (p.method === 'card' && !hold && p.approvalCode !== '' && looksLikeCardNumber(p.approvalCode)) at('approvalCode', t('sales.quick.err.card.digits'));
   if (!amount.success) return z.NEVER;
@@ -60,6 +62,8 @@ export const quickBillSchema = z.object({
   locationId: z.string().min(1, t('sales.quick.err.place')).pipe(shape.locationId),
   customer: z.enum(['counter', 'named']),
   partyId: z.string(),
+  /** The customer's mobile as typed to find them: not sent to the server, only offered when the bill is done. */
+  contactPhone: z.string().trim(),
   buyer: buyerBox,
   notes: z.string().trim().transform((s) => (s === '' ? null : s)).pipe(shape.notes),
   lines: z.array(line).min(1, t('sales.quick.line.none')).max(200, t('sales.lines.max')),
@@ -81,7 +85,7 @@ export const quickBillSchema = z.object({
     name: b.name, phone: b.phone, ...(b.addressLine1 === '' ? {} : { addressLine1: b.addressLine1 }), ...(b.city === '' ? {} : { city: b.city }),
     ...(b.pincode === '' ? {} : { pincode: b.pincode }),
   } : undefined;
-  return { mode: v.mode, bill, ...(buyer === undefined ? {} : { buyer }) };
+  return { mode: v.mode, bill, phone: v.contactPhone, ...(buyer === undefined ? {} : { buyer }) };
 });
 export type QuickBillInput = z.input<typeof quickBillSchema>;
 export type QuickBillValues = z.output<typeof quickBillSchema>;
@@ -89,10 +93,10 @@ export type QuickBillValues = z.output<typeof quickBillSchema>;
 export const blankLine = { itemId: '', qty: '1', rate: '', discountPercent: '0', pick: {}, serials: [] as string[] };
 export const blankPayment = (method: (typeof PAYMENT_METHODS)[number]) => ({ method, amount: '', accountId: '', reference: '', approvalCode: '' });
 
-/** What a new bill starts from: today, the Counter customer, one empty line, no payment. */
+/** What a new bill starts from: today, the Counter customer, no line (the tiles add them), no payment. */
 export const NEW_QUICK_BILL: QuickBillInput = {
-  mode: 'save', businessDate: indiaDate(new Date()), locationId: '', customer: 'counter', partyId: '',
-  buyer: { name: '', phone: '', addressLine1: '', city: '', pincode: '' }, notes: '', lines: [blankLine], payments: [],
+  mode: 'save', businessDate: indiaDate(new Date()), locationId: '', customer: 'counter', partyId: '', contactPhone: '',
+  buyer: { name: '', phone: '', addressLine1: '', city: '', pincode: '' }, notes: '', lines: [], payments: [],
 };
 
 /** The rate box after the list rate changes (the item, the customer or the day): the rate this box filled in itself, or an empty box,
@@ -113,7 +117,7 @@ export type Refusal = 'override' | 'walk_in' | null;
 
 /** The preview's check codes that need someone's approval: all but the Counter customer's balance (`walk_in_pays_in_full`), which is not an
  * approval but a balance only a named buyer can carry (it is told apart, and answered by the balance path of the hold choice). */
-export const approvalIssues = (codes: readonly string[]): string[] => codes.filter((c) => c !== 'walk_in_pays_in_full');
+export const approvalIssues = (codes: readonly string[]): string[] => codes.filter((c) => c !== 'walk_in_pays_in_full' && c !== 'overpaid');
 
 /** Whether the choice between saving and holding is drawn, and whether hold is its default. It is drawn when a check needs an approval
  * (the preview's approval issues), after a needs_override refusal, and for the Counter customer when the payments leave a balance (or a

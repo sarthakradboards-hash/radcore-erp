@@ -8,10 +8,12 @@ import Link from 'next/link';
 import type { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
 import { PrintButtons } from '../print-buttons.tsx';
+import { SendWhatsapp } from './quick-bill-whatsapp.tsx';
 
 export type Sold = z.output<typeof createQuickBill.output>;
 
-export function QuickBillDone({ sold, onNext }: { sold: Sold; onNext: () => void }) {
+/** `phone` is the mobile number the bill already had (typed at payment), if any. */
+export function QuickBillDone({ sold, phone, onNext }: { sold: Sold; phone: string; onNext: () => void }) {
   return (
     <section aria-labelledby="quick-done">
       <h2 id="quick-done">{t('sales.quick.done.title', { number: sold.invoice.number })}</h2>
@@ -27,6 +29,7 @@ export function QuickBillDone({ sold, onNext }: { sold: Sold; onNext: () => void
           <PrintButtons key={r.id} contract={printReceipt} id={r.id} papers={['thermal80']} label={t('sales.quick.print.receipt', { number: r.number })} />
         ))}
       </div>
+      <SendWhatsapp invoice={sold.invoice} total={sold.total} phone={phone} />
       <div className="kit-actions">
         <Link className="kit-button" href={`/sales/invoices/${sold.invoice.id}`}>{t('sales.quick.done.invoice')}</Link>
         <Link className="kit-button" href={`/sales/deliveries/${sold.delivery.id}`}>{t('sales.quick.done.delivery')}</Link>

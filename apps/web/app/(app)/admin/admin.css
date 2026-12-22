@@ -49,3 +49,10 @@
 
 /* A list of checkboxes (a delivery line's serial numbers, RAD-125). */
 .admin-checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+
+/* The counter quick bill (RAD-227): the product tiles and the ticket beside them, the ticket below the tiles on a phone. */
+.quick-counter { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
+@media (max-width: 48rem) { .quick-counter { grid-template-columns: minmax(0, 1fr); } }
+.quick-tiles { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); margin: 0; padding: 0; list-style: none; }
+.quick-tile { display: grid; gap: var(--space-1); align-content: start; inline-size: 100%; min-block-size: 2.75rem; padding: var(--space-2); text-align: start; font: inherit; color: inherit; background: none; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); cursor: pointer; }
+.quick-tile img { inline-size: 100%; block-size: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-sm); }

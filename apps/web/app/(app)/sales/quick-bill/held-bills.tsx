@@ -6,7 +6,7 @@
 // approval still fits (the balance moved) and whether the bill is still held are the server's to say; the screen words the refusals.
 import { dateString, formatMoment, formatMoney, indiaDate, looksLikeCardNumber } from '@radcore/lib-common';
 import { completeQuickBill, deleteOrder, listHeldQuickBills, listInvoices } from '@radcore/lib-sales/contract';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
@@ -50,13 +50,16 @@ function Complete({ held, onClose, onDone }: { held: Held; onClose: () => void; 
   );
 }
 
-export function HeldBills({ onCompleted }: { onCompleted: (sold: Sold) => void }) {
+export function HeldBills({ onCompleted, onDiscarded }: { onCompleted: (sold: Sold) => void; onDiscarded: () => void }) {
   const { permissions } = useMe();
   const mayDiscard = permissions.includes('sales:write');
   const list = useApiList(listHeldQuickBills, { filter: {} });
   const discard = useApiMutation(deleteOrder, { invalidates: [listHeldQuickBills] });
   const [completing, setCompleting] = useState<Held | null>(null);
   const [discarding, setDiscarding] = useState<Held | null>(null);
+  // Focus goes to the page heading once the dialog has closed (while it is open it keeps focus in), and not to the row that is gone.
+  const discarded = useRef(false);
+  useEffect(() => { if (discarded.current && discarding === null) { discarded.current = false; onDiscarded(); } }, [discarding, onDiscarded]);
   const columns: Column<Held>[] = [
     { id: 'party', header: t('sales.held.col.party'), cell: (h) => h.partyName },
     { id: 'items', header: t('sales.held.col.items'), cell: (h) => String(h.items) },
@@ -85,7 +88,7 @@ export function HeldBills({ onCompleted }: { onCompleted: (sold: Sold) => void }
       <ConfirmDialog open={discarding !== null} onOpenChange={(open) => { if (!open) setDiscarding(null); }} messages={MESSAGES}
         title={t('sales.held.discard.title', { party: discarding?.partyName ?? '' })} body={t('sales.held.discard.body')} action={t('sales.held.discard')}
         done={t('sales.held.discarded')}
-        onConfirm={async () => { if (discarding !== null) await discard.submit({ id: discarding.orderId }); }} />
+        onConfirm={async () => { if (discarding !== null) { await discard.submit({ id: discarding.orderId }); discarded.current = true; } }} />
     </section>
   );
 }

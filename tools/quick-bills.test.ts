@@ -15,6 +15,7 @@ import {
   addCreditNote, addDelivery, addInvoice, addOrder, askCreditNoteApproval, CARD_ACCOUNT, confirmOrderNow, creditNoteApprovalSpec, DELIVERY_SERIES,
   getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, INVOICE_SERIES, ORDER_SERIES, postDeliveryNow, postInvoiceNow, previewBill, quickBill,
 } from '@radcore/lib-sales';
+import { createOrder, createQuickBill, holdQuickBill, previewQuickBill } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import { sql } from 'drizzle-orm';
@@ -318,6 +319,27 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
     // The Counter customer can't be given credit at all, so it's asked for the rest, or for the buyer, as the save asks.
     expect(out.walkIn).toEqual(['walk_in_pays_in_full']);
     expect(out.shortKeys).toEqual(['cgst', 'igst', 'issues', 'left', 'lines', 'paid', 'placeOfSupply', 'roundOff', 'sgst', 'taxable', 'total']);
+  });
+
+  // RAD-227: paying more than the bill used to fail the preview's own output (`left` below 0): it answers 0.00 and the code `overpaid`, and the
+  // save refuses it by that code. A quantity of 0 is refused by the contract, for the preview, the save, the hold and a quote's or order's line.
+  it('previews a payment above the bill as left 0.00 and overpaid, and refuses a quantity of 0 at the contract', async () => {
+    const at = await setup({ rate: '345' });
+    const input = (qty: string, payments: Pay[]) => ({ businessDate: DATE, locationId: at.placeId, notes: null, payments,
+      lines: [{ itemId: at.itemId, qty: q(qty), rate: unitPriceString().parse('345'), discountPercent: percentString({ max: '100' }).parse('0'),
+        batches: [{ batchId: at.batchId, qty: q(qty) }], serials: [] }] });
+    const out = await atCounter(at, async (ctx) => {
+      const over = await previewBill(ctx, input('1', [cash('500')]));
+      return { over, parsed: previewQuickBill.output.safeParse(over).success, save: await failure(bill(ctx, at, '1', [cash('500')])) };
+    });
+    expect([out.over.total, out.over.paid, out.over.left, out.over.issues, out.parsed, out.save]).toEqual(['362.00', '500.00', '0.00', ['overpaid'], true, 'overpaid']);
+    for (const c of [previewQuickBill, createQuickBill, holdQuickBill]) {
+      const refused = c.input.safeParse(input('0', [cash('0.01')]));
+      expect(refused.success).toBe(false);
+      expect(refused.error?.issues[0]?.message).toBe('Enter a quantity of more than 0');
+    }
+    expect(createOrder.input.safeParse({ partyId: randomUUID(), businessDate: DATE, notes: null, lines: [{ itemId: at.itemId, qty: '0.000', rate: '1.00', discountPercent: '0' }] }).success).toBe(false);
+    expect(createQuickBill.input.safeParse(input('0.001', [cash('0.01')])).success).toBe(true);
   });
 
   it('keeps the Counter customer to the quick bill: an order of its own is refused', async () => {

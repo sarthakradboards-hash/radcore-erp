@@ -1,0 +1,99 @@
+'use client';
+// The counter's product tiles (RAD-227): the items on sale as pictures with their names, narrowed by a category or a search, and a scan
+// box: a barcode scanner types the code and presses Enter, which adds the item at once. A tile has no price: a price is read per item
+// and per customer (prices:read), which one call per tile would make slow, so the ticket shows the rate once an item is on it.
+import { listItemCategories, listItems } from '@radcore/lib-stock/contract';
+import Image from 'next/image';
+import { useEffect, useRef, useState } from 'react';
+import { later } from '../../../../components/ui/live-region.tsx';
+import { callContract } from '../../../../lib/api-client.ts';
+import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
+import { t } from '../../../../lib/i18n/index.ts';
+import { useDebounced } from './quick-bill-extras.tsx';
+
+export type Tile = { id: string; name: string; serialised: boolean };
+
+export function Tiles({ onPick }: { onPick: (item: Tile) => void }) {
+  const [text, setText] = useState('');
+  const [category, setCategory] = useState('');
+  const [note, setNote] = useState('');
+  const search = useDebounced(text.trim(), 300);
+  const categories = useApiQuery(listItemCategories, {}).data?.categories ?? [];
+  const list = useApiList(listItems, { filter: { active: true, ...(search === '' ? {} : { search }), ...(category === '' ? {} : { categoryId: category }) } }, { limit: 24 });
+  // Enter in the box: the item whose barcode or SKU is exactly the code (any case for the SKU), and nothing else: a code that is only part of
+  // an item's name, SKU or barcode adds nothing and leaves the matches as tiles to click. Never submits the bill behind it.
+  // A scanner can send the next code before the last lookup is back: the box is emptied at once and the lookups run one after the other,
+  // so every scan counts, in order, a repeated code too.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const pick = useRef(onPick);
+  const box = useRef<HTMLInputElement>(null);
+  const [restored, setRestored] = useState(0);
+  useEffect(() => { if (restored > 0) box.current?.select(); }, [restored]);
+  useEffect(() => { pick.current = onPick; }); // the latest, for a lookup that finishes after the screen has drawn again
+  const scan = () => {
+    const code = text.trim();
+    if (code === '') return;
+    setText('');
+    queue.current = queue.current.then(() => lookup(code));
+  };
+  const lookup = async (code: string) => {
+    try {
+      const found = (await callContract(listItems, { filter: { search: code }, limit: 5 })).items;
+      const hit = found.find((i) => i.barcode === code || i.sku.toLowerCase() === code.toLowerCase());
+      // No exact match: the code goes back in the box (if nothing newer is there) and is selected, so its matches show as tiles and the
+      // next scan types over it instead of after it.
+      if (hit === undefined) {
+        if (box.current?.value === '') { setText(code); setRestored((n) => n + 1); }
+        setNote(t('sales.quick.scan.none', { code }));
+        return;
+      }
+      if (!hit.active) { setNote(t('sales.quick.scan.off', { name: hit.name })); return; }
+      setNote('');
+      pick.current(hit);
+      later(t('sales.quick.scan.added', { name: hit.name }));
+    } catch {
+      setNote(t('sales.quick.scan.err'));
+    }
+  };
+  return (
+    <section aria-labelledby="quick-tiles">
+      <h2 id="quick-tiles">{t('sales.quick.tiles')}</h2>
+      <div className="kit-actions">
+        <label>
+          {t('sales.quick.tiles.search')}
+          <input ref={box} type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" aria-describedby="quick-scan-hint"
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan(); } }} />
+        </label>
+        <label>
+          {t('sales.quick.tiles.category')}
+          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">{t('sales.quick.tiles.category.all')}</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <p id="quick-scan-hint" className="kit-field-hint">{t('sales.quick.tiles.hint')}</p>
+      {note === '' ? null : <p role="alert" className="kit-form-alert">{note}</p>}
+      {list.pages.length === 0 && list.error !== null ? (
+        <p role="alert" className="kit-form-alert">{t('sales.quick.tiles.err')} <button type="button" className="kit-button" onClick={list.refetch}>{t('error.retry')}</button></p>
+      ) : list.isPending ? <p>{t('loading')}</p> : list.items.length === 0 ? <p>{t('sales.quick.tiles.none')}</p> : (
+        <ul className="quick-tiles">
+          {list.items.map((i) => {
+            const picture = i.pictures[0]?.url ?? null;
+            return (
+              <li key={i.id}>
+                <button type="button" className="quick-tile" onClick={() => onPick(i)}>
+                  {/* Decorative: the button's own text names the item. */}
+                  {picture === null ? <span className="admin-card-blank" aria-hidden="true" /> : <Image src={picture} alt="" width={240} height={160} unoptimized />}
+                  <span>{i.name}</span>
+                  <span className="kit-field-hint">{i.sku}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {list.hasNextPage ? <button type="button" className="kit-button" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>{t('kit.table.more')}</button> : null}
+    </section>
+  );
+}
