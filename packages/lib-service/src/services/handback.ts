@@ -5,10 +5,10 @@ import { type In, moneyString, type Out } from '@radcore/lib-common';
 import { holdPeriod } from '@radcore/lib-accounts';
 import { AppError, type Ctx, today } from '@radcore/lib-platform';
 import { and, eq, isNotNull } from 'drizzle-orm';
-import { completeJobBill, dropJobBill, invoiceJobDelivery } from '@radcore/lib-sales';
-import type { billJobAgain, cancelJob, completeJobBill as completeBillRoute, dropBill, holdBill, handBackRepaired, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair } from '../contract.ts';
+import { completeJobBill, dropJobBill, invoiceJobDelivery, jobBillApproval } from '@radcore/lib-sales';
+import type { getJobWork, billJobAgain, cancelJob, completeJobBill as completeBillRoute, dropBill, holdBill, handBackRepaired, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair } from '../contract.ts';
 import { billJob, holdJobBillFor } from './job-bill.ts';
-import { moveJob } from './work.ts';
+import { jobWork as workOf, moveJob } from './work.ts';
 
 /** The job, locked, if the person holds `key` for it (else not_found, as if there were none) and it is in one of `from`. A job whose bill is
  * held (RAD-231: `order_id` set, no delivery yet) refuses every move (`bill_held`), except the bill's own, which `held` says it needs (`not_held`). */
@@ -111,4 +111,12 @@ export async function dropBillOn(ctx: Ctx, { id }: In<typeof dropBill>): Promise
   await serviceTx(ctx).update(jobs).set({ orderId: null }).where(eq(jobs.id, id));
   await dropJobBill(ctx, job.orderId ?? '');
   return {};
+}
+
+/** GET /jobs/:id/work: the job's work, with its held bill (RAD-231) and where its approval stands, for one who may hand the job back and bill. */
+export async function jobWork(ctx: Ctx, input: In<typeof getJobWork>): Promise<Out<typeof getJobWork>> {
+  const work = await workOf(ctx, input);
+  const [job] = await serviceTx(ctx).select({ orderId: jobs.orderId, deliveryId: jobs.deliveryId }).from(jobs).where(eq(jobs.id, input.id));
+  const held = job?.orderId != null && job.deliveryId === null && ctx.can('jobs:hand_back') && ctx.can('invoices:write');
+  return { ...work, bill: held ? { orderId: job.orderId ?? '', state: await jobBillApproval(ctx, job.orderId ?? '') } : null };
 }
