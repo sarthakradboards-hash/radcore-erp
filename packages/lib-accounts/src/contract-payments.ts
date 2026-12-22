@@ -17,13 +17,14 @@ const payment = z.object({
   recordedAt: momentString(),
   /** What's left of a posted receipt or payment to apply (RAD-229); null for any other row. */
   left: moneyString({ signed: true }).nullable(),
+  /** A draft whose cash-limit request is still undecided: false for a refused one (RAD-223). */
+  awaitingApproval: z.boolean(),
 });
 
 /** GET /payments (payments:read): newest first, a page at a time. */
 export const listPaymentsContract = sessionContract('GET', '/payments', 'payments:read', {
   input: listInput(z.object({ kind: kind.optional(), status: status.optional(), partyId: idString().optional() })),
-  /** `awaitingApproval`: a draft whose cash-limit request is still undecided, false for a refused one (RAD-223). */
-  output: listOf(payment.extend({ awaitingApproval: z.boolean() })),
+  output: listOf(payment),
 });
 
 /** GET /payments/:id (payments:read): with its narration, why it was cancelled, what it's applied to (each live

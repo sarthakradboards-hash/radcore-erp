@@ -19,7 +19,7 @@ const STATUSES = ['draft', 'posted', 'cancelled'] as const;
 
 const columns: Column<Row>[] = [
   { id: 'date', header: t('books.pay.list.col.date'), cell: (p) => formatDate(p.businessDate) },
-  { id: 'number', header: t('books.pay.list.col.number'), cell: (p) => <Link href={`/accounts/payments/${p.id}`}>{p.number ?? t('books.pay.list.waiting')}</Link> },
+  { id: 'number', header: t('books.pay.list.col.number'), cell: (p) => <Link href={`/accounts/payments/${p.id}`}>{p.number ?? t(p.awaitingApproval ? 'books.pay.list.waiting' : 'books.pay.list.refused')}</Link> },
   { id: 'kind', header: t('books.pay.list.col.kind'), cell: (p) => t(`books.pay.kind.short.${p.kind}`) },
   { id: 'party', header: t('books.pay.list.col.party'), cell: (p) => p.partyName },
   { id: 'amount', header: t('books.pay.list.col.amount'), numeric: true, total: (p) => p.amount, cell: (p) => formatMoney(p.amount) },

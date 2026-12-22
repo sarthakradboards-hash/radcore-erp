@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { stateFor } from './people.ts';
+import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.use({ storageState: stateFor('admin') });
@@ -104,6 +104,19 @@ test('one receipt against two invoices, with warnings for money that has not rea
   await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused();
   await expect(fact(page, 'Amount due')).toHaveText('₹49.50');
   await expect(main(page).getByText('Partially paid', { exact: true })).toBeVisible();
+  // The entry it posted, behind the button (a receipt's is the receipt's, not the invoice's).
+  await page.getByRole('link', { name: 'Journal entries' }).click();
+  await expect(main(page).getByRole('table', { name: 'Journal' }).getByRole('row').filter({ hasText: 'Invoice' })).toHaveCount(1);
+  await expectAccessible(page);
+  // The list carries the status and filters on it.
+  await page.goto('/sales/invoices');
+  const row = (n: string) => main(page).getByRole('row').filter({ hasText: n });
+  await expect(row(first.number)).toContainText('Partially paid');
+  await main(page).getByRole('group', { name: 'Payment status' }).getByRole('button', { name: 'Not paid' }).click();
+  await expect(row(first.number)).toHaveCount(0);
+  await main(page).getByRole('group', { name: 'Payment status' }).getByRole('button', { name: 'Partially paid' }).click();
+  await expect(row(second.number)).toContainText('Partially paid');
+  await expectAccessible(page);
   await page.goto(`/sales/invoices/${second.id}`);
   await expect(fact(page, 'Amount due')).toHaveText('₹100.00');
 
@@ -121,4 +134,93 @@ test('one receipt against two invoices, with warnings for money that has not rea
   await open(page).click();
   await expect(pay(page).getByText(waiting)).toBeVisible();
   await expectAccessible(page);
+});
+
+// auditor-3 on #719: a refresh that fails after a payment keeps the old amount due, so paying must not be offered on it.
+test('after a payment whose refresh failed, offers nothing until a read works; unreadable warnings are said', async ({ page, pageProblems }) => {
+  test.setTimeout(120_000);
+  const second = invoices[1]!;
+  await page.goto(`/sales/invoices/${second.id}`);
+  await open(page).click();
+  // A refresh that fails under an open dialog keeps it; closing it then must not leave focus on the body.
+  const gone = new RegExp(`/api/sales/invoices/${second.id}($|\\?)`);
+  await page.route(gone, (route) => route.abort());
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  const notice = main(page).getByText('These figures couldn’t be refreshed and may be out of date.');
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press('Escape');
+  await expect(pay(page)).toHaveCount(0);
+  await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused();
+  await page.unroute(gone);
+  await main(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(notice).toHaveCount(0);
+  await open(page).click();
+  await pay(page).getByLabel('Amount', { exact: true }).fill('10.00');
+  await account(page, /bank/i);
+  const read = new RegExp(`/api/sales/invoices/${second.id}($|\\?)`);
+  await page.route(read, (route) => route.abort());
+  await pay(page).getByRole('button', { name: 'Register payment' }).click();
+  const stale = main(page).getByText('These figures couldn’t be refreshed and may be out of date.');
+  await expect(stale).toBeVisible({ timeout: 30_000 });
+  await expect(open(page)).toHaveCount(0);
+  await page.unroute(read);
+  await main(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(stale).toHaveCount(0);
+  await expect(fact(page, 'Amount due')).toHaveText('₹90.00');
+  await expect(open(page)).toBeVisible();
+  await page.route('**/api/payments?*', (route) => route.abort());
+  await page.reload();
+  await expect(main(page).getByText(/couldn’t be checked/)).toBeVisible({ timeout: 30_000 });
+  // The reads stopped on purpose above.
+  pageProblems.splice(0);
+});
+
+// e2e-3 on #719: a refused receipt stays a draft, and Payments must not call it waiting.
+test('a refused receipt reads Not approved in Payments, in the list and on its page', async ({ page, browser, baseURL }) => {
+  const accounts = await api<{ items: { id: string; cash: boolean }[] }>(page.request, 'get', `/money-accounts?input=${enc({})}`);
+  const held = await api<{ id: string }>(page.request, 'post', '/payments', { kind: 'receipt', partyId: dealerId, businessDate: today, amount: '210000.00',
+    accountId: accounts.items.find((a) => a.cash)!.id });
+  await page.goto(`/accounts/payments/${held.id}`);
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Receipt waiting for approval' })).toBeVisible();
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+  try {
+    const pending = await api<{ items: { id: string; recordId: string }[] }>(owner.request, 'get', `/approvals/cash-limit?input=${enc({ filter: {}, limit: 100 })}`);
+    const request = pending.items.find((i) => i.recordId === held.id)!.id;
+    await api(owner.request, 'post', `/approvals/cash-limit/${request}/decision`, { id: request, decision: 'reject', reason: 'E2E: take it by bank' });
+  } finally {
+    await owner.close();
+  }
+  await page.reload();
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Receipt not approved' })).toBeVisible();
+  await page.goto('/accounts/payments');
+  await expect(main(page).getByRole('row').filter({ hasText: '2,10,000.00' })).toContainText('Not approved');
+});
+
+// auditor-3 on #721: the retry must not ask for the statement of someone who may not read it, or the notice never clears.
+test.describe('without receivables:read', () => {
+  // Signed out to start with: a sign-in carrying the admin's cookie would end the admin's session.
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test('without receivables:read: the badge and no amount due; a failed refresh clears on retry', async ({ page, context, baseURL, pageProblems }) => {
+    await seedRole('sales_looker', 'E2E sales looker', ['sales:read', 'session:read']);
+    const own = await apiSignIn(baseURL!, (await seedPerson('sales_looker')).email);
+    await context.addCookies((await own.storageState()).cookies);
+    await own.dispose();
+    const second = invoices[1]!;
+    await page.goto(`/sales/invoices/${second.id}`);
+    await expect(main(page).getByText('Partially paid', { exact: true })).toBeVisible();
+    await expect(fact(page, 'Amount due')).toHaveCount(0);
+    const read = new RegExp(`/api/sales/invoices/${second.id}($|\\?)`);
+    await page.route(read, (route) => route.abort());
+    // Coming back to the tab reads the invoice again.
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    const stale = main(page).getByText('These figures couldn’t be refreshed and may be out of date.');
+    await expect(stale).toBeVisible({ timeout: 30_000 });
+    await page.unroute(read);
+    pageProblems.splice(0);
+    await main(page).getByRole('button', { name: 'Try again' }).click();
+    await expect(stale).toHaveCount(0);
+    await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused();
+    await expect(fact(page, 'Amount due')).toHaveCount(0);
+    expect(pageProblems).toEqual([]);
+  });
 });
