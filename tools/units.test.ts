@@ -144,7 +144,7 @@ describe.skipIf(!url || !superUrl)('units by serial', () => {
     await deliver(gone);
     const refused = await deliver(gone).then(() => null, (e: unknown) => e);
     expect(refused).toMatchObject({ code: 'units_mismatch' });
-    expect((refused as AppError).issues[0]?.message).toContain(gone);
+    expect((refused as AppError).issues[0]).toMatchObject({ path: ['units'], message: expect.stringContaining(gone) as string }); // no line number: a service line before it would shift it
     expect(await failure(deliver(kept, at.stores))).toBe('units_mismatch');
     await deliver(kept);
     expect(await unitOf(at.itemId, kept)).toMatchObject({ ownership: 'customer' });

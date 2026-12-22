@@ -235,6 +235,41 @@ test('three scans with no pause between them all count, in order, the third a re
   await expect(page.getByRole('group', { name: SERIAL })).toBeVisible();
 });
 
+// A real scanner types wherever the focus is: the scan box is focused once and nothing but the keyboard is used after, so a scan that moved
+// focus into the new line's Quantity would take the next code there.
+for (const [how, wait] of [['with no pause', false], ['waiting for each line to appear', true]] as const) {
+  test(`scans typed by keyboard alone ${how} keep the focus in the scan box`, async ({ page }) => {
+    await page.goto('/sales/quick-bill');
+    await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+    await search(page).focus();
+    const scan = async (code: string) => { await page.keyboard.type(code); await page.keyboard.press('Enter'); };
+    await scan(BARCODE);
+    if (wait) await expect(page.getByRole('group', { name: PLAIN })).toBeVisible();
+    await scan(`QS-${u}`);
+    if (wait) await expect(page.getByRole('group', { name: SERIAL })).toBeVisible();
+    await scan(BARCODE);
+    await expect(page.getByRole('group', { name: SERIAL })).toBeVisible();
+    await expect(page.getByRole('group', { name: PLAIN }).getByLabel('Quantity')).toHaveValue('2');
+    await expect(search(page)).toBeFocused();
+    await expect(search(page)).toHaveValue('');
+    await expect(page.getByRole('heading', { name: 'Items', exact: true, level: 2 })).toBeVisible();
+  });
+}
+
+test('an unknown code does not spoil the next scan', async ({ page }) => {
+  await page.goto('/sales/quick-bill');
+  await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+  await search(page).focus();
+  await page.keyboard.type(`NOPE${u}`);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: 'exactly the code' })).toBeVisible();
+  await expect(search(page)).toHaveValue(`NOPE${u}`);
+  await page.keyboard.type(BARCODE);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('group', { name: PLAIN })).toBeVisible();
+  await expect(page.getByRole('group', { name: PLAIN }).getByLabel('Quantity')).toHaveValue('1');
+});
+
 test('a quantity of 0 or none is said on its line, and the bill stays on the items', async ({ page }) => {
   await startBill(page, '100.00', '0');
   const quantity = page.getByRole('group', { name: PLAIN }).getByLabel('Quantity');

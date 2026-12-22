@@ -132,7 +132,7 @@ function Counter() {
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
   const add = (item: Tile) => {
     const at = getValues('lines').findIndex((l) => l.itemId === item.id);
-    if (at === -1) append({ ...blankLine, itemId: item.id });
+    if (at === -1) append({ ...blankLine, itemId: item.id }, { shouldFocus: false }); // focus stays where the scanner types
     else if (item.serialised) later(t('sales.quick.line.serialised', { name: item.name }));
     else {
       const qty = getValues(`lines.${at}.qty`).trim();

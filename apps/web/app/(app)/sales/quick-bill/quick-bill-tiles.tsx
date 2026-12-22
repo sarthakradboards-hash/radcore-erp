@@ -26,6 +26,9 @@ export function Tiles({ onPick }: { onPick: (item: Tile) => void }) {
   // so every scan counts, in order, a repeated code too.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const pick = useRef(onPick);
+  const box = useRef<HTMLInputElement>(null);
+  const [restored, setRestored] = useState(0);
+  useEffect(() => { if (restored > 0) box.current?.select(); }, [restored]);
   useEffect(() => { pick.current = onPick; }); // the latest, for a lookup that finishes after the screen has drawn again
   const scan = () => {
     const code = text.trim();
@@ -37,8 +40,13 @@ export function Tiles({ onPick }: { onPick: (item: Tile) => void }) {
     try {
       const found = (await callContract(listItems, { filter: { search: code }, limit: 5 })).items;
       const hit = found.find((i) => i.barcode === code || i.sku.toLowerCase() === code.toLowerCase());
-      // No exact match: the code goes back in the box (if nothing newer is there), so its matches show as tiles.
-      if (hit === undefined) { setText((now) => (now === '' ? code : now)); setNote(t('sales.quick.scan.none', { code })); return; }
+      // No exact match: the code goes back in the box (if nothing newer is there) and is selected, so its matches show as tiles and the
+      // next scan types over it instead of after it.
+      if (hit === undefined) {
+        if (box.current?.value === '') { setText(code); setRestored((n) => n + 1); }
+        setNote(t('sales.quick.scan.none', { code }));
+        return;
+      }
       if (!hit.active) { setNote(t('sales.quick.scan.off', { name: hit.name })); return; }
       setNote('');
       pick.current(hit);
@@ -53,7 +61,7 @@ export function Tiles({ onPick }: { onPick: (item: Tile) => void }) {
       <div className="kit-actions">
         <label>
           {t('sales.quick.tiles.search')}
-          <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" aria-describedby="quick-scan-hint"
+          <input ref={box} type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" aria-describedby="quick-scan-hint"
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan(); } }} />
         </label>
         <label>

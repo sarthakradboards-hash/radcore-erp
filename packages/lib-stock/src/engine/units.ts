@@ -185,12 +185,12 @@ export async function refuseDamaged(ctx: Ctx, named: readonly { itemId: string; 
 }
 
 /** A unit going out must still be ours and at the place its line leaves from: one sold at another till meanwhile is refused here,
- * naming the unit (`units_mismatch`, as a cancel's moved-on unit is), so the cashier knows which to change; the database's RA008
+ * naming the unit, not a line (the caller's lines include ones the engine never sees, such as a service item's) (`units_mismatch`, as a cancel's moved-on unit is), so the cashier knows which to change; the database's RA008
  * would say it as a server error. Run under the units' locks. */
 export async function refuseGone(ctx: Ctx, outs: readonly { itemId: string; locationId: string; units?: readonly UnitOnLine[] | undefined }[],
   transfers: readonly { itemId: string; from: string; units?: readonly UnitOnLine[] | undefined }[]): Promise<void> {
   const lines = [...outs, ...transfers.map((t) => ({ itemId: t.itemId, locationId: t.from, units: t.units }))];
-  for (const [n, l] of lines.entries()) {
+  for (const l of lines) {
     const keys = (l.units ?? []).map((u) => serialKey(u.serialNo));
     if (keys.length === 0) continue;
     const rows = await stockTx(ctx).select({ key: units.serialKey, ownership: units.ownership, locationId: units.locationId })
@@ -199,7 +199,7 @@ export async function refuseGone(ctx: Ctx, outs: readonly { itemId: string; loca
     const gone = (l.units ?? []).find((u) => !here.has(serialKey(u.serialNo)));
     if (gone !== undefined) {
       throw new AppError('units_mismatch', `${gone.serialNo} is no longer in stock here`,
-        [{ path: ['lines', n, 'units'], code: 'gone', message: `${gone.serialNo} is no longer in stock here: choose another unit` }]);
+        [{ path: ['units'], code: 'gone', message: `${gone.serialNo} is no longer in stock here: choose another unit` }]);
     }
   }
 }
