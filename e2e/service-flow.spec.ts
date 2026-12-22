@@ -348,12 +348,12 @@ test('a card payment planned with the bill asks its code again after a reload, a
   await page.reload();
   await page.getByRole('button', { name: 'Complete the bill' }).click();
   const dialog = page.getByRole('dialog', { name: 'Complete the bill' });
-  await expect(dialog.getByLabel(/Card approval code for .*100\.00/)).toBeVisible();
+  await expect(dialog.getByLabel(/Card approval code, card payment 1 of 1/)).toBeVisible();
   // The code is asked for: empty is refused, then typed.
   await dialog.getByRole('button', { name: 'Complete the bill' }).click();
   await expect(dialog.getByText('Enter the approval code from the card machine')).toBeVisible();
   await failReads(page);
-  await dialog.getByLabel(/Card approval code for .*100\.00/).fill('AUTH-2');
+  await dialog.getByLabel(/Card approval code, card payment 1 of 1/).fill('AUTH-2');
   await dialog.getByRole('button', { name: 'Complete the bill' }).click();
   await expect(page.getByRole('link', { name: /^Invoice / })).toBeVisible();
   await noSteps(page);

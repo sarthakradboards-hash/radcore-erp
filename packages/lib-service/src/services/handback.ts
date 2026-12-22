@@ -121,5 +121,5 @@ export async function jobWork(ctx: Ctx, input: In<typeof getJobWork>): Promise<O
   const work = await workOf(ctx, input);
   const job = await jobFor(ctx, input.id);
   const hold = job.orderId === null ? null : await jobBillHold(ctx, job.orderId);
-  return { ...work, bill: job.orderId === null || hold === null ? null : { orderId: hold.actable ? job.orderId : null, state: hold.state, payments: hold.payments } };
+  return { ...work, bill: job.orderId === null || hold === null ? null : { orderId: hold.actable ? job.orderId : null, state: hold.state, cards: hold.cards } };
 }

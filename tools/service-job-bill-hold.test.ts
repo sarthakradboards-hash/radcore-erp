@@ -158,7 +158,7 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     const h = await held();
     expect(h.asked.status).toBe('pending_override');
     expect(await h.ids()).toEqual({ order_id: h.asked.orderId, delivery_id: null, status: 'ready' });
-    expect(await h.bill()).toEqual({ orderId: h.asked.orderId, state: 'waiting', payments: [] });
+    expect(await h.bill()).toEqual({ orderId: h.asked.orderId, state: 'waiting', cards: 0 });
     // The job refuses every other move while its bill is held, and a second hold.
     const pay = cash('354');
     expect(await code(run((ctx) => viaRoute(handBackRepaired, ctx, { id: h.id, businessDate: ON(), payments: pay }), h.counter, h.settings))).toBe('bill_held');
@@ -173,7 +173,7 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     expect(await code(complete(h))).toBe('needs_override');
     expect(await code(run((ctx) => decideApproval(ctx, orderOverride, h.asked.approvalId, { decision: 'approve', versionHash: h.asked.versionHash }), h.counter, h.settings))).not.toBe('ok');
     await h.decide('approve');
-    expect(await h.bill()).toEqual({ orderId: h.asked.orderId, state: 'approved', payments: [] });
+    expect(await h.bill()).toEqual({ orderId: h.asked.orderId, state: 'approved', cards: 0 });
     // Two people completing at once: one wins, the other finds the job handed back.
     const both = await Promise.all([code(complete(h)), code(complete(h))]);
     expect(both.toSorted()).toEqual(['ok', 'wrong_status']);
@@ -187,7 +187,7 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
   it('drops a bill that was turned down, and bills the job another way; a drop needs a held bill', async () => {
     const h = await held();
     await h.decide('reject');
-    expect(await h.bill()).toEqual({ orderId: h.asked.orderId, state: 'rejected', payments: [] });
+    expect(await h.bill()).toEqual({ orderId: h.asked.orderId, state: 'rejected', cards: 0 });
     expect(await code(complete(h))).toBe('needs_override');
     await run((ctx) => viaRoute(dropBill, ctx, { id: h.id }), h.counter, h.settings);
     expect(await h.ids()).toEqual({ order_id: null, delivery_id: null, status: 'ready' });
@@ -238,7 +238,7 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     expect(await code(run((ctx) => viaRoute(sendBackToRepair, ctx, { id, reason: 'Failed' }), made.tech))).toBe('bill_held');
     expect(await code(run((ctx) => viaRoute(cancelJob, ctx, { id, reason: 'Left' }), person(['jobs:cancel', 'jobs:read'])))).toBe('bill_held');
     expect(await code(run((ctx) => viaRoute(holdBill, ctx, { id, businessDate: ON(), payments: [] }), counter, settings))).toBe('bill_held');
-    expect((await run((ctx) => jobWork(ctx, { id }), counter, settings)).bill).toEqual({ orderId: asked.orderId, state: 'waiting', payments: [] });
+    expect((await run((ctx) => jobWork(ctx, { id }), counter, settings)).bill).toEqual({ orderId: asked.orderId, state: 'waiting', cards: 0 });
     // Dropped: the first bill's order is back on the job.
     await run((ctx) => viaRoute(dropBill, ctx, { id }), counter, settings);
     expect(await now()).toEqual({ order_id: first.order_id, delivery_id: first.delivery_id, status: 'ready' });
@@ -262,17 +262,17 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     expect((await h.ids()).order_id).toBeNull();
   });
 
-  it('tells the one who may complete the bill what payments were planned: method and amount, never a reference', async () => {
+  it('tells the one who may complete the bill how many card payments were planned, and nothing else of them', async () => {
     const h = await held('repaired', [{ method: 'cash', amount: moneyString().parse('100') }, { method: 'card', amount: moneyString().parse('50'), approvalCode: 'AUTH123' }]);
     const bill = await h.bill();
-    expect(bill?.payments).toEqual([{ method: 'cash', amount: '100.00' }, { method: 'card', amount: '50.00' }]);
+    expect(bill?.cards).toBe(1);
     expect(JSON.stringify(bill)).not.toContain('AUTH123');
   });
 
   it('opens the job for someone who may see only their own bills, with no order to act on', async () => {
     const h = await held();
     const reader = { ...person(['jobs:read', 'jobs:hand_back', 'invoices:write'], ['invoices:write']) };
-    expect((await run((ctx) => jobWork(ctx, { id: h.id }), reader, h.settings)).bill).toEqual({ orderId: null, state: 'waiting', payments: [] });
+    expect((await run((ctx) => jobWork(ctx, { id: h.id }), reader, h.settings)).bill).toEqual({ orderId: null, state: 'waiting', cards: 0 });
     expect((await h.bill())?.orderId).toBe(h.asked.orderId);
   });
 });

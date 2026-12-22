@@ -269,7 +269,7 @@ export const jobs = {
   'jobs.bill.held.other': 'Someone else sent this bill for approval, and only they can complete or drop it.',
   'jobs.bill.complete': 'Complete the bill',
   'jobs.bill.complete.body': 'Takes the payments planned when the bill was sent, and hands the job back.',
-  'jobs.bill.complete.code': 'Card approval code for {amount}',
+  'jobs.bill.complete.code': 'Card approval code, card payment {n} of {of}',
   'jobs.bill.drop': 'Drop this bill',
   'jobs.bill.drop.body': 'The bill is thrown away, with its request for approval. The job stays Ready and can be billed another way.',
   'jobs.bill.drop.submit': 'Drop the bill',

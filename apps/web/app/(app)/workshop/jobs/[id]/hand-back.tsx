@@ -85,9 +85,8 @@ function SendForApproval({ onSend }: { onSend: (v: Values) => Promise<void> }) {
   return <button type="button" className="kit-button" aria-disabled={busy} onClick={() => void send()}>{t('jobs.bill.send')}</button>;
 }
 
-type Planned = { method: 'cash' | 'card' | 'bank'; amount: string };
 /** What the page knows beyond its last read: the bill made, sent for approval (with its payments), or dropped. A failed refresh must not undo it. */
-export type Mark = { kind: 'billed'; invoice: { id: string; number: string } } | { kind: 'held'; orderId: string; payments: Planned[] } | { kind: 'dropped' } | null;
+export type Mark = { kind: 'billed'; invoice: { id: string; number: string } } | { kind: 'held'; orderId: string; cards: number } | { kind: 'dropped' } | null;
 
 /** Whether the job's bill is held, as far as the page knows: its steps wait for the bill to be completed or dropped. */
 export const isHeld = (mark: Mark, read: { bill: unknown } | undefined) => mark?.kind === 'held' || (mark?.kind !== 'dropped' && mark?.kind !== 'billed' && read?.bill != null);
@@ -116,9 +115,9 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
   const name = t(warranty ? 'jobs.bill.warranty' : 'jobs.bill.create');
   // The held bill: what the page did, else the last read. `orderId` is null when someone else must act on it.
   const read = work.data?.bill ?? null;
-  const held = mark?.kind === 'held' ? { orderId: mark.orderId as string | null, state: read?.state ?? 'waiting' as const, payments: mark.payments }
+  const held = mark?.kind === 'held' ? { orderId: mark.orderId as string | null, state: read?.state ?? 'waiting' as const, cards: mark.cards }
     : mark?.kind === 'dropped' || mark?.kind === 'billed' ? null : read;
-  const cards = (held?.payments ?? []).filter((p) => p.method === 'card');
+  const cards = held?.cards ?? 0;
   const codesSchema = z.object({ businessDate: dateString(), codes: z.array(z.string().trim().min(1, t('jobs.bill.code.err'))) });
   return (
     <>
@@ -156,7 +155,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
           {!refused ? null : <SendForApproval onSend={async (v) => {
             const payments = paymentsOf(v);
             const sent = await hold.submit({ id, businessDate: v.businessDate, payments });
-            onMark({ kind: 'held', orderId: sent.orderId, payments: payments.map((p) => ({ method: p.method, amount: p.amount })) });
+            onMark({ kind: 'held', orderId: sent.orderId, cards: payments.filter((p) => p.method === 'card').length });
             setOpen(false);
             toHeading();
             later(t('jobs.bill.sent'));
@@ -165,7 +164,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
       )}
       {!completing ? null : (
         <FormDialog onOpenChange={setCompleting} title={t('jobs.bill.complete')} description={t('jobs.bill.complete.body')} schema={codesSchema} messages={COMPLETE_MESSAGES}
-          cancel={t('workshop.cancel')} action={t('jobs.bill.complete')} defaultValues={{ businessDate: indiaDate(new Date()), codes: cards.map(() => '') }}
+          cancel={t('workshop.cancel')} action={t('jobs.bill.complete')} defaultValues={{ businessDate: indiaDate(new Date()), codes: Array.from({ length: cards }, () => '') }}
           onSubmit={async (v) => {
             const done = await complete.submit({ id, businessDate: v.businessDate, approvalCodes: v.codes });
             onMark({ kind: 'billed', invoice: done.invoice });
@@ -174,7 +173,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
             later(t('jobs.bill.done', { number: done.invoice.number }));
           }}>
           <TextField name="businessDate" label={t('sales.date')} type="date" />
-          {cards.map((c, i) => <TextField key={i} name={`codes.${i}`} label={t('jobs.bill.complete.code', { amount: formatMoney(c.amount) })} autoComplete="off" />)}
+          {Array.from({ length: cards }, (_, i) => <TextField key={i} name={`codes.${i}`} label={t('jobs.bill.complete.code', { n: String(i + 1), of: String(cards) })} autoComplete="off" />)}
         </FormDialog>
       )}
       <ConfirmDialog open={dropping} onOpenChange={setDropping} messages={BILL_MESSAGES} title={t('jobs.bill.drop')} body={t('jobs.bill.drop.body')}

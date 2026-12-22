@@ -42,17 +42,17 @@ export async function heldBillsPage(ctx: Ctx, input: In<typeof listHeldQuickBill
 /**
  * A job's held bill, judged by the hold itself (ADR-011 §6), called by lib-service: null when the order has no hold; else where its approval
  * stands (waiting, approved or turned down, as the list reads it), whether the reader may complete or drop it (at the order's scope), and if so
- * its planned payments (method and amount).
+ * how many card payments were planned.
  */
-export async function jobBillHold(ctx: Ctx, orderId: string): Promise<{ state: 'waiting' | 'approved' | 'rejected'; actable: boolean; payments: { method: PlannedPayment['method']; amount: string }[] } | null> {
+export async function jobBillHold(ctx: Ctx, orderId: string): Promise<{ state: 'waiting' | 'approved' | 'rejected'; actable: boolean; cards: number } | null> {
   const [row] = await salesTx(ctx).select({ approved: salesOrders.overrideVersion, createdBy: salesOrders.createdBy, payments: quickBillHolds.payments }).from(quickBillHolds)
     .innerJoin(salesOrders, eq(salesOrders.id, quickBillHolds.orderId)).where(eq(quickBillHolds.orderId, orderId));
   if (row === undefined) return null;
   const waiting = (await awaitingApproval(ctx, orderOverride, [orderId])).has(orderId);
   const actable = ctx.can('invoices:write', { owner: row.createdBy });
-  // The planned payments, method and amount only (never a reference), for the one who may complete the bill: it asks a card's code again.
+  // How many card payments were planned, for the one who may complete the bill: each card's code is asked again. No amount, no reference.
   return { state: waiting ? 'waiting' : row.approved !== null ? 'approved' : 'rejected', actable,
-    payments: actable ? (row.payments as PlannedPayment[]).map((p) => ({ method: p.method, amount: roundMoney(p.amount) })) : [] };
+    cards: actable ? (row.payments as PlannedPayment[]).filter((p) => p.method === 'card').length : 0 };
 }
 
 /** The order a delivery was made for (a job's drop puts its earlier bill's order back), or null. */
