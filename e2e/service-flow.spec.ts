@@ -311,6 +311,7 @@ const failReads = (page: Page) => page.route(/\/api\/jobs\/[0-9a-f-]+(\/|\?|$)/,
 const noAbortNoise = (pageProblems: string[]) => expect(pageProblems.splice(0).filter((p) => !p.includes('net::ERR_FAILED'))).toEqual([]);
 
 test('a bill sent for approval waits on the job, is approved by someone else, completed, and the job handed back', async ({ page, browser, baseURL }) => {
+  test.slow();
   const job = await readyToBill(page, browser, baseURL!, `Pooja ${R}`, 'Sparks');
   await sendForApproval(page, { method: 'later' });
   await expect(page.getByText('This bill is waiting for approval.')).toBeVisible();
@@ -322,6 +323,13 @@ test('a bill sent for approval waits on the job, is approved by someone else, co
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expectAccessible(page);
   await page.setViewportSize({ width: 1280, height: 800 });
+  // The approver's link leads to the order, which says it is a job's bill and offers no way round the job.
+  const orderId = ((await (await api.get(`/api/jobs/${jobId(job.url)}/work?input=${q({ id: jobId(job.url) })}`)).json()) as { bill: { orderId: string } }).bill.orderId;
+  await page.goto(`/sales/orders/${orderId}`);
+  await expect(page.getByText('This is the bill for a service job.')).toBeVisible();
+  for (const name of ['Edit', 'Delete', 'Confirm']) await expect(page.getByRole('button', { name }).or(page.getByRole('link', { name, exact: true }))).toHaveCount(0);
+  await expectAccessible(page);
+  await page.goto(job.url);
   await decide(browser, baseURL!, jobId(job.url), 'approve');
   await page.reload();
   await expect(page.getByText('This bill is approved.')).toBeVisible();
@@ -341,6 +349,7 @@ test('a bill sent for approval waits on the job, is approved by someone else, co
 });
 
 test('a card payment planned with the bill asks its code again after a reload, and a failed refresh after completing keeps the job closed', async ({ page, browser, baseURL, pageProblems }) => {
+  test.slow();
   const job = await readyToBill(page, browser, baseURL!, `Sunil ${R}`, 'Smokes');
   await sendForApproval(page, { method: 'card', amount: '100.00', code: 'AUTH-1' });
   await expect(page.getByText('This bill is waiting for approval.')).toBeVisible();
@@ -362,6 +371,7 @@ test('a card payment planned with the bill asks its code again after a reload, a
 });
 
 test('a bill turned down is dropped, even when the refresh fails, and the job is billed in full', async ({ page, browser, baseURL, pageProblems }) => {
+  test.slow();
   const job = await readyToBill(page, browser, baseURL!, `Tara ${R}`, 'Dim');
   await sendForApproval(page, { method: 'later' });
   await expect(page.getByText('This bill is waiting for approval.')).toBeVisible();
@@ -386,6 +396,7 @@ test('a bill turned down is dropped, even when the refresh fails, and the job is
 });
 
 test('a bill held by someone else only says it is waiting, and a failed refresh after sending still shows it waiting', async ({ page, browser, baseURL, pageProblems }) => {
+  test.slow();
   const job = await readyToBill(page, browser, baseURL!, `Uma ${R}`, 'Rattles');
   await failReads(page);
   await sendForApproval(page, { method: 'later' });

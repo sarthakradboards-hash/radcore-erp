@@ -116,12 +116,14 @@ const order = z.object({
   closeReason: z.string().nullable(), amounts,
   // Where its override of the checks stands (auditor-3 on #278): a request waiting, one approved, or neither.
   override: z.enum(['none', 'pending', 'approved']),
+  /** True for the bill of a service job (RAD-231), held for an approval or made: the job's own routes complete or drop it, so the order screen says so and offers no edit. */
+  fromJob: z.boolean(),
   // Each line's progress (the architect on RAD-112): delivered, net of goods taken back, and invoiced on posted invoices,
   // worked out on read and never stored.
   lines: z.array(lineOut.extend({ delivered: quantityString(), invoiced: quantityString() })),
 });
 const orderIn = z.object({ partyId: idString(), businessDate: dateString(), notes: notes(), lines: lines() });
-const orderRow = order.omit({ lines: true, amounts: true, override: true }).extend({ total: moneyString().nullable() });
+const orderRow = order.omit({ lines: true, amounts: true, override: true, fromJob: true }).extend({ total: moneyString().nullable() });
 
 /** Orders, newest first, a page at a time. `quoteId` is the orders a quote became (RAD-125's link from a quote). */
 export const listOrders = sessionContract('GET', '/sales/orders', 'sales:read', {

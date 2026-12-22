@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { type Contract, type In, moneyString, type Out, PLATFORM_ERRORS, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { openFinancialYear } from '@radcore/lib-accounts';
-import { completeBillNow, dropOrder, heldBillsPage, orderOverride } from '@radcore/lib-sales';
+import { changeOrder, completeBillNow, confirmOrderNow, dropOrder, getOrderById, heldBillsPage, orderOverride } from '@radcore/lib-sales';
 import { AppError, decideApproval, Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { diagnose, fitPart, jobWork, reopen, orderPart, sendEstimateNow, answerEstimateNow, setEstimate, setJobParts, takeIn } from '@radcore/lib-service';
@@ -169,6 +169,11 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     expect(await code(run((ctx) => completeBillNow(ctx, { orderId: h.asked.orderId, businessDate: ON(), approvalCodes: [] }), h.counter, h.settings))).toBe('use_job');
     expect(await code(run((ctx) => dropOrder(ctx, { id: h.asked.orderId }), h.counter))).toBe('use_job');
     expect((await run((ctx) => heldBillsPage(ctx, { limit: 100, filter: {} }), h.counter)).items.map((i) => i.orderId)).not.toContain(h.asked.orderId);
+    // The order says it is a job's bill (the approver is shown so), and neither confirming nor changing it there is allowed.
+    expect((await run((ctx) => getOrderById(ctx, { id: h.asked.orderId }), h.counter)).fromJob).toBe(true);
+    expect(await code(run((ctx) => confirmOrderNow(ctx, { id: h.asked.orderId }), h.counter))).toBe('quick_bill_held');
+    const lines = (await run((ctx) => getOrderById(ctx, { id: h.asked.orderId }), h.counter)).lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate, discountPercent: l.discountPercent }));
+    expect(await code(run((ctx) => changeOrder(ctx, { id: h.asked.orderId, partyId: h.partyId, businessDate: ON(), notes: null, lines: lines as never }), h.counter))).toBe('quick_bill_held');
     // Not before it is approved, and not by the one who asked.
     expect(await code(complete(h))).toBe('needs_override');
     expect(await code(run((ctx) => decideApproval(ctx, orderOverride, h.asked.approvalId, { decision: 'approve', versionHash: h.asked.versionHash }), h.counter, h.settings))).not.toBe('ok');

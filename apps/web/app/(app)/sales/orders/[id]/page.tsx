@@ -87,10 +87,10 @@ export default function OrderPage() {
             {sold && permissions.includes('invoices:write') ? (
               <CreateInvoice partyId={order.partyId} deliveryIds={live.filter((d) => d.status === 'posted').map((d) => d.id)} />
             ) : null}
-            {mayWrite && (order.status === 'draft' || order.status === 'confirmed') ? (
+            {mayWrite && (order.status === 'confirmed' || (order.status === 'draft' && !order.fromJob)) ? (
               <Link className="kit-button" href={`/sales/orders/${id}/edit`}>{t('sales.edit')}</Link>
             ) : null}
-            {mayWrite && order.status === 'draft' ? (
+            {mayWrite && order.status === 'draft' && !order.fromJob ? (
               <>
                 <button type="button" className="kit-button kit-button-primary" onClick={open('confirm')}>{t('sales.order.confirm')}</button>
                 <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
@@ -109,6 +109,8 @@ export default function OrderPage() {
         linked={linked.length === 0 ? undefined : <RelatedRecords label={t('sales.related')} links={linked} />}
         title={order.number === null ? t('sales.order.title.draft') : t('sales.order.title', { number: order.number })}
         fields={(
+          <>
+          {order.fromJob ? <p className="admin-notice">{t('sales.order.fromJob')}</p> : null}
           <dl className="admin-facts" aria-label={t('sales.facts')}>
             <dt>{t('sales.party')}</dt><dd>{order.partyName}</dd>
             <dt>{t('sales.date')}</dt><dd>{formatDate(order.businessDate)}</dd>
@@ -117,6 +119,7 @@ export default function OrderPage() {
             <dt>{t('sales.notes')}</dt><dd>{order.notes ?? t('sales.noNotes')}</dd>
             {order.closeReason === null ? null : <><dt>{t('sales.order.closeReason')}</dt><dd>{order.closeReason}</dd></>}
           </dl>
+          </>
         )}
         tabsLabel={t('sales.lines')}
         tabs={[{ key: 'lines', label: t('sales.lines'), content: (
