@@ -212,19 +212,18 @@ test('a whole bill by keyboard alone', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 });
 
-test('someone who may not write deliveries is told what is missing', async ({ browser, baseURL }) => {
-  const role = 'quick_no_delivery';
-  await seedRole(role, 'E2E quick bill without deliveries', ['session:read', 'sales:write', 'invoices:write']);
-  const api = await apiSignIn(baseURL!, (await seedPerson(role)).email);
-  const context = await browser.newContext({ storageState: await api.storageState(), baseURL: baseURL! });
-  await api.dispose();
-  try {
-    const page = await context.newPage();
+// Signed out at first (the file's own person is the admin): the person made here is the one who signs in.
+test.describe('without deliveries:write', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test('someone who may not write deliveries is told what is missing', async ({ page, baseURL }) => {
+    const role = 'quick_no_delivery';
+    await seedRole(role, 'E2E quick bill without deliveries', ['session:read', 'sales:write', 'invoices:write']);
+    const api = await apiSignIn(baseURL!, (await seedPerson(role)).email);
+    await page.context().addCookies((await api.storageState()).cookies);
+    await api.dispose();
     await page.goto('/sales/quick-bill');
     await expect(page.getByRole('alert').filter({ hasText: 'deliveries:write' })).toBeVisible();
     await expect(btn(page, 'Go to payment')).toHaveCount(0);
     await expectAccessible(page);
-  } finally {
-    await context.close();
-  }
+  });
 });
