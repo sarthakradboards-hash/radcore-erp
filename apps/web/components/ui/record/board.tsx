@@ -1,0 +1,39 @@
+'use client';
+// A board of columns by stage (RAD-122 leads, RAD-225 jobs): the column's heading and its four states (failed, loading,
+// empty, the cards, "show more"), and the List / Board switch. The cards, and any drag between columns, are the screen's.
+import Link from 'next/link';
+import { useId, type HTMLAttributes, type ReactNode } from 'react';
+import '../form/form.css'; // .kit-button
+import './board.css';
+import { t } from '../../../lib/i18n/index.ts';
+
+export function ViewSwitch({ on, list, board }: { on: 'list' | 'board'; list: string; board: string }) {
+  return (
+    <nav aria-label={t('crm.view.label')} className="view-switch">
+      <Link className="kit-button" href={list} aria-current={on === 'list' ? 'page' : undefined}>{t('crm.view.list')}</Link>
+      <Link className="kit-button" href={board} aria-current={on === 'board' ? 'page' : undefined}>{t('crm.view.board')}</Link>
+    </nav>
+  );
+}
+
+export const Board = ({ children }: { children: ReactNode }) => <div className="board">{children}</div>;
+
+export function BoardColumn({ stage, title, failed, pending, count, empty, more, head, over, section, children }: {
+  stage: string; title: string; failed: boolean; pending: boolean; count: number; empty: string;
+  /** "Show more" for a column with a next page. */
+  more?: { label: string; busy: boolean; onClick: () => void } | undefined;
+  /** Under the heading, such as a quick add. */
+  head?: ReactNode; over?: boolean; section?: HTMLAttributes<HTMLElement>; children: ReactNode;
+}) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="board-column" data-stage={stage} data-over={over || undefined} {...section}>
+      <h2 id={headingId} tabIndex={-1}>{title}</h2>
+      {head}
+      {failed ? <p role="alert" className="kit-form-alert">{t('error.title')}</p>
+        : pending ? <p>{t('loading')}</p>
+        : count === 0 ? <p>{empty}</p> : <ol className="board-list">{children}</ol>}
+      {more === undefined ? null : <button type="button" className="kit-button" disabled={more.busy} onClick={more.onClick}>{more.label}</button>}
+    </section>
+  );
+}

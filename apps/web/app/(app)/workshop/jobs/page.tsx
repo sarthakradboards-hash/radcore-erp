@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { ViewSwitch } from '../../../../components/ui/record/board.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { formatMoment } from '@radcore/lib-common';
@@ -30,7 +31,8 @@ function Blocked() {
 }
 
 function JobQueue() {
-  const may = useMe().permissions.includes('jobs:read');
+  const { permissions } = useMe();
+  const may = permissions.includes('jobs:read');
   const overdueOnly = useSearchParams().get('show') === 'overdue';
   // The time left is the server's, so the list asks again each minute.
   const q = useApiQuery(getJobQueue, overdueOnly ? { show: 'overdue' } : {}, { enabled: may, refetchInterval: 60_000 });
@@ -52,7 +54,9 @@ function JobQueue() {
   return (
     <>
       <h1>{t('jobs.queue.title')}</h1>
+      <ViewSwitch on="list" list="/workshop/jobs" board="/workshop/jobs/board" />
       <p>{t('jobs.queue.intro')}</p>
+      {permissions.includes('jobs:intake') ? <p><Link className="kit-button kit-button-primary" href="/workshop/jobs/new">{t('jobs.new')}</Link></p> : null}
       <p>{overdueOnly ? <Link href="/workshop/jobs">{t('jobs.queue.showAll')}</Link> : <Link href="/workshop/jobs?show=overdue">{t('jobs.queue.overdue', { n: String(q.data?.overdue ?? 0) })}</Link>}</p>
       <div role="group" aria-label={t('jobs.queue.counts')} className="kit-actions">
         <button type="button" className="kit-button" aria-pressed={stage === ''} onClick={() => setStage('')}>{t('jobs.queue.all', { n: String(total) })}</button>
