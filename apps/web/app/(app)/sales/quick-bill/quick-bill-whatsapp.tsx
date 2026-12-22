@@ -11,7 +11,6 @@ import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import type { Sold } from './quick-bill-done.tsx';
 
 /** The ten digits of an Indian mobile number typed with or without +91 (spaces and dashes allowed), or null. */
 export function indianMobile(raw: string): string | null {
@@ -19,7 +18,7 @@ export function indianMobile(raw: string): string | null {
   return /^[6-9][0-9]{9}$/.test(digits) ? digits : null;
 }
 
-export function SendWhatsapp({ sold, phone }: { sold: Sold; phone: string }) {
+export function SendWhatsapp({ invoice, total, phone }: { invoice: { id: string; number: string }; total: string; phone: string }) {
   const may = useMe().permissions.includes('invoices:share');
   const make = useApiMutation(shareInvoice, {});
   const [number, setNumber] = useState(phone);
@@ -33,8 +32,8 @@ export function SendWhatsapp({ sold, phone }: { sold: Sold; phone: string }) {
     if (make.isPending) return;
     setProblem('');
     setOpened(false);
-    make.submit({ id: sold.invoice.id }).then((r) => {
-      const text = t('sales.quick.wa.text', { number: sold.invoice.number, total: formatMoney(sold.total), link: `${window.location.origin}${r.path}` });
+    make.submit({ id: invoice.id }).then((r) => {
+      const text = t('sales.quick.wa.text', { number: invoice.number, total: formatMoney(total), link: `${window.location.origin}${r.path}` });
       setAddress(`https://wa.me/91${mobile}?text=${encodeURIComponent(text)}`);
       later(t('sales.quick.wa.ready'));
     }, () => setProblem(t('sales.quick.wa.err')));

@@ -29,7 +29,7 @@ export function QuickBillDone({ sold, phone, onNext }: { sold: Sold; phone: stri
           <PrintButtons key={r.id} contract={printReceipt} id={r.id} papers={['thermal80']} label={t('sales.quick.print.receipt', { number: r.number })} />
         ))}
       </div>
-      <SendWhatsapp sold={sold} phone={phone} />
+      <SendWhatsapp invoice={sold.invoice} total={sold.total} phone={phone} />
       <div className="kit-actions">
         <Link className="kit-button" href={`/sales/invoices/${sold.invoice.id}`}>{t('sales.quick.done.invoice')}</Link>
         <Link className="kit-button" href={`/sales/deliveries/${sold.delivery.id}`}>{t('sales.quick.done.delivery')}</Link>
