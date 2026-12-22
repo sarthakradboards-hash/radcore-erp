@@ -18,6 +18,7 @@ import type {
   updatePurchaseOrder,
 } from '../contract.ts';
 import { orderLimitOf } from './order-limits.ts';
+import { toBillOf } from './to-bill.ts';
 import { linesBilled, linesReceived, receivedOf } from './received.ts';
 import { at, labelOf, pageKey, sumOf, taxOrNote } from './shared.ts';
 import { buyingFrom, supplierNames } from './suppliers.ts';
@@ -202,6 +203,8 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getPurchaseOrder>
   }
   const waiting = await awaitingApproval(ctx, orderApproval, [id]);
   const got = await receivedOf(ctx, lines.map((l) => l.id), { drafts: false });
+  const asked = await receivedOf(ctx, lines.map((l) => l.id), { drafts: true });
+  const open = await toBillOf(ctx, lines.map((l) => l.id));
   return {
     id: o.id, number: o.number, supplierId: o.partyId, supplierName: supplier.name, businessDate: o.businessDate, expectedBy: o.expectedBy,
     status: o.status as Status, total: o.total as Money | null, awaitingApproval: waiting.has(id), notes: o.notes, amounts: header,
@@ -209,6 +212,7 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getPurchaseOrder>
     // What has come in against each line: its posted receipts' received quantities, accepted and rejected (M4-02).
     lines: lines.map((l, i) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, qty: l.qty, rate: l.rate, ...labelOf(labels.get(l.itemId)),
       received: (got.get(l.id) ?? dec('0')).toFixed(3),
+      toReceive: dec(l.qty).minus(asked.get(l.id) ?? dec('0')).gt(0) ? dec(l.qty).minus(asked.get(l.id) ?? dec('0')).toFixed(3) : '0.000', toBill: open.get(l.id) ?? [],
       amounts: lineAmounts[i] ?? { gstRate: null, gstRateSource: null, taxable: '0.00', ...none, lineTotal: null } })),
   };
 }

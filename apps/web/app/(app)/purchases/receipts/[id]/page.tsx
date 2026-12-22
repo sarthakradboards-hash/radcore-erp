@@ -6,7 +6,7 @@
 import { dateString, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { cancelGoodsReceipt, deleteGoodsReceipt, getGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -18,6 +18,7 @@ import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
+import { Stale } from '../../shared.tsx';
 import { RECEIPT_MESSAGES, ReceiptLines, receiptNumber, receiptSteps } from '../shared.tsx';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelGoodsReceipt.input.shape.reason });
@@ -26,6 +27,8 @@ type Dialogs = 'cancel' | 'delete' | null;
 export default function ReceiptPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  // QC was just saved: until a read shows the receipt posted, a failed refresh must not bring its Validate link back.
+  const validated = useSearchParams().get('validated') !== null;
   const { permissions } = useMe();
   const mayWrite = permissions.includes('inward:write');
   const mayQc = permissions.includes('inward:qc');
@@ -47,13 +50,14 @@ export default function ReceiptPage() {
       <FormView
         actions={(
           <>
-            {mayQc && receipt.status === 'draft' ? (
+            {mayQc && receipt.status === 'draft' && !validated ? (
               <Link className="kit-button kit-button-primary" href={`/purchases/receipts/${id}/qc`}>{t('inward.qc')}</Link>
             ) : null}
+            {validated && receipt.status === 'draft' ? <Stale refetch={q.refetch} /> : null}
             {receipt.status === 'posted' && permissions.includes('bills:write') ? (
-              <Link className="kit-button kit-button-primary" href={`/purchases/bills/new?orderId=${receipt.orderId}`}>{t('purchases.order.createBill')}</Link>
+              <Link className="kit-button kit-button-primary" href={`/purchases/bills/new?orderId=${receipt.orderId}&receiptId=${id}`}>{t('purchases.order.createBill')}</Link>
             ) : null}
-            {mayWrite && receipt.status === 'draft' ? (
+            {mayWrite && receipt.status === 'draft' && !validated ? (
               <>
                 <Link className="kit-button" href={`/purchases/receipts/${id}/edit`}>{t('inward.edit')}</Link>
                 <button type="button" className="kit-button" onClick={open('delete')}>{t('inward.delete')}</button>

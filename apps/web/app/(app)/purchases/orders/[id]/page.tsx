@@ -21,7 +21,7 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { AmountsSummary } from '../../../sales/shared.tsx';
-import { numberText, OrderLines, orderSteps, PURCHASE_MESSAGES } from '../../shared.tsx';
+import { numberText, OrderLines, orderSteps, PURCHASE_MESSAGES, Stale, toHeading } from '../../shared.tsx';
 
 type Dialogs = 'place' | 'delete' | 'close' | 'cancel' | null;
 
@@ -38,6 +38,8 @@ export default function PurchaseOrderPage() {
   // A deleted record is gone: refetching it would be a 404, so only the lists are refreshed (as the sales screens do).
   const remove = useApiMutation(deletePurchaseOrder, { invalidates: [listPurchaseOrders, purchaseOrderApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
+  // The status a step was taken at: while the page still reads it and its last refresh failed, its steps stay away.
+  const [took, setTook] = useState<string | null>(null);
   const po = q.data;
   const receipts = useApiList(listGoodsReceipts, { filter: { orderId: id } });
   const bills = useApiList(listPurchaseBills, { filter: { orderId: id } });
@@ -47,24 +49,26 @@ export default function PurchaseOrderPage() {
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const editable = po.status === 'draft' || po.status === 'placed';
-  const live = receipts.items.filter((r) => r.status !== 'cancelled').length;
   const count = (n: number, more: boolean) => `${n}${more ? '+' : ''}`;
   const linked = [
     ...(receipts.items.length === 0 ? [] : [{ label: t('purchases.order.receipts', { count: count(receipts.items.length, receipts.hasNextPage) }), href: `/purchases/receipts?orderId=${id}` }]),
     ...(bills.items.length === 0 ? [] : [{ label: t('purchases.order.bills', { count: count(bills.items.length, bills.hasNextPage) }), href: `/purchases/bills?orderId=${id}` }]),
   ];
-  const left = po.lines.some((l) => dec(l.qty).gt(l.received));
+  const held = took === po.status && q.error !== null;
+  const toReceive = po.lines.some((l) => dec(l.toReceive).gt(0));
+  const toBill = po.lines.some((l) => l.toBill.length > 0);
+  const after = <T,>(r: T): T => { setTook(po.status); toHeading(); return r; };
   return (
     <>
       <p><Link href="/purchases/orders">{t('purchases.back')}</Link></p>
       <FormView
         actions={(
           <>
-            {po.status === 'placed' && left && permissions.includes('inward:write')
+            {po.status === 'placed' && toReceive && permissions.includes('inward:write')
               ? <Link className="kit-button kit-button-primary" href={`/purchases/receipts/new?orderId=${id}`}>{t('purchases.order.receive')}</Link> : null}
-            {(po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && live > 0
+            {(po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && toBill
               ? <Link className="kit-button" href={`/purchases/bills/new?orderId=${id}`}>{t('purchases.order.createBill')}</Link> : null}
-            {mayWrite && editable ? (
+            {mayWrite && editable && !held ? (
               <>
                 <Link className="kit-button" href={`/purchases/orders/${id}/edit`}>{t(po.status === 'draft' ? 'purchases.edit' : 'purchases.editLines')}</Link>
                 {po.status === 'draft' ? (
@@ -79,6 +83,7 @@ export default function PurchaseOrderPage() {
                 <button type="button" className="kit-button" onClick={open('cancel')}>{t('purchases.cancelOrder')}</button>
               </>
             ) : null}
+            {held ? <Stale refetch={q.refetch} /> : null}
             {po.status === 'draft' ? null : <PrintButtons contract={printPurchaseOrder} id={id} />}
           </>
         )}
@@ -111,16 +116,16 @@ export default function PurchaseOrderPage() {
       <ConfirmDialog open={dialog === 'place'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.place.title')}
         body={t('purchases.place.body')} action={t('purchases.place')} done={t('purchases.sentForApproval')}
         onConfirm={async () => {
-          const r = await place.submit({ id });
+          const r = after(await place.submit({ id }));
           return r.status === 'placed' && r.number !== null ? t('purchases.placed', { number: r.number }) : t('purchases.sentForApproval');
         }} />
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.delete.title')}
         body={t('purchases.delete.body')} action={t('purchases.delete')} done={t('purchases.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/purchases/orders'); }} />
       <ReasonDialog open={dialog === 'close'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.close.title')}
-        action={t('purchases.close')} done={t('purchases.closed')} onConfirm={(reason) => close.submit({ id, reason })} />
+        action={t('purchases.close')} done={t('purchases.closed')} onConfirm={async (reason) => after(await close.submit({ id, reason }))} />
       <ReasonDialog open={dialog === 'cancel'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.cancel.title')}
-        action={t('purchases.cancelOrder')} done={t('purchases.cancelled')} onConfirm={(reason) => cancel.submit({ id, reason })} />
+        action={t('purchases.cancelOrder')} done={t('purchases.cancelled')} onConfirm={async (reason) => after(await cancel.submit({ id, reason }))} />
     </>
   );
 }

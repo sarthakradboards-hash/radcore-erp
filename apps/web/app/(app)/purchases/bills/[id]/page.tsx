@@ -19,7 +19,7 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { AmountsSummary } from '../../../sales/shared.tsx';
-import { PURCHASE_MESSAGES } from '../../shared.tsx';
+import { PURCHASE_MESSAGES, Stale, toHeading } from '../../shared.tsx';
 import { billNumberText, billSteps, MatchView } from '../bill-shared.tsx';
 import { useBillPayment } from '../../../sales/invoices/register-payment.tsx';
 import { JournalButton, PaymentBadge } from '../../../payment-status.tsx';
@@ -37,6 +37,8 @@ export default function PurchaseBillPage() {
   const cancel = useApiMutation(cancelPurchaseBill, { invalidates: again });
   const remove = useApiMutation(deletePurchaseBill, { invalidates: [listPurchaseBills, purchaseBillApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
+  // The status a step was taken at: while the page still reads it and its last refresh failed, its steps stay away.
+  const [took, setTook] = useState<string | null>(null);
   const b = q.data;
   const payment = useBillPayment(b, q);
   // A failed background refresh keeps what's loaded, so an open dialog keeps what's typed.
@@ -44,6 +46,8 @@ export default function PurchaseBillPage() {
   if (b === undefined) return <p>{t('loading')}</p>;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = b.status === 'draft';
+  const held = took === b.status && q.error !== null;
+  const after = <T,>(r: T): T => { setTook(b.status); toHeading(); return r; };
   return (
     <>
       <p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>
@@ -51,12 +55,12 @@ export default function PurchaseBillPage() {
       <FormView
         actions={(
           <>
-            {mayWrite && draft && !b.awaitingApproval
+            {mayWrite && !held && draft && !b.awaitingApproval
               ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('post')}>{t('purchases.bill.post')}</button> : null}
-            {payment.button}
-            {mayWrite && draft ? <Link className="kit-button" href={`/purchases/bills/${id}/edit`}>{t('purchases.edit')}</Link> : null}
-            {mayWrite && draft ? <button type="button" className="kit-button" onClick={() => setDialog('delete')}>{t('purchases.delete')}</button> : null}
-            {mayWrite && b.status === 'posted' ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('purchases.bill.cancel')}</button> : null}
+            {held ? <Stale refetch={q.refetch} /> : payment.button}
+            {mayWrite && !held && draft ? <Link className="kit-button" href={`/purchases/bills/${id}/edit`}>{t('purchases.edit')}</Link> : null}
+            {mayWrite && !held && draft ? <button type="button" className="kit-button" onClick={() => setDialog('delete')}>{t('purchases.delete')}</button> : null}
+            {mayWrite && !held && b.status === 'posted' ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('purchases.bill.cancel')}</button> : null}
             {draft ? null : <JournalButton table="purchase_bills" id={id} />}
           </>
         )}
@@ -95,7 +99,7 @@ export default function PurchaseBillPage() {
       <ConfirmDialog open={dialog === 'post'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.bill.post.title')}
         body={t('purchases.bill.post.body')} action={t('purchases.bill.post')} done={t('purchases.bill.sentForApproval')}
         onConfirm={async () => {
-          const r = await post.submit({ id });
+          const r = after(await post.submit({ id }));
           return r.status === 'posted' && r.number !== null ? t('purchases.bill.posted', { number: r.number }) : t('purchases.bill.sentForApproval');
         }} />
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.bill.delete.title')}
@@ -104,7 +108,7 @@ export default function PurchaseBillPage() {
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('purchases.bill.cancel.title')}
         description={t('purchases.bill.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
         messages={PURCHASE_MESSAGES} cancel={t('admin.cancel')} action={t('purchases.bill.cancel')}
-        onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('purchases.bill.cancelled')); }}>
+        onSubmit={async (v) => { after(await cancel.submit({ id, ...v })); setDialog(null); later(t('purchases.bill.cancelled')); }}>
         <TextField name="businessDate" label={t('purchases.bill.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('admin.reason')} />
       </FormDialog>

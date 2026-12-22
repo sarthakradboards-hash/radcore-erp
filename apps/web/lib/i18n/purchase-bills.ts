@@ -63,6 +63,8 @@ export const purchaseBills = {
   'purchases.bill.approvals.jobWorkLine': '{name} on {receipt}: {over}% above its charge rate',
   'purchases.bill.chargesPast': 'The charges, as a share of the goods, are past the tolerance.',
   'purchases.bill.post': 'Confirm',
+  'purchases.bill.fromOrder.failed': 'The order couldn’t be read, so there are no lines to start the bill from.',
+  'purchases.bill.fromOrder.none': 'Nothing is left to bill on this order: every accepted quantity received is billed already. Start a bill from the bills page to enter goods or charges by hand.',
   'purchases.bill.post.title': 'Post this bill?',
   'purchases.bill.post.body': 'Within the tolerance it posts now and takes its number. Past it, it waits for someone else’s approval.',
   'purchases.bill.posted': 'Bill {number} posted',

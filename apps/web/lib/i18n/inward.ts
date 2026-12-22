@@ -84,7 +84,7 @@ export const inward = {
   'inward.line.units.none': 'None',
   'inward.place.unknown': 'A place',
   'inward.edit': 'Change the arrival',
-  'inward.qc': 'Validate',
+  'inward.qc': 'Validate…',
   'inward.delete': 'Delete',
   'inward.delete.title': 'Delete this arrival?',
   'inward.delete.body': 'It was never posted and has no number; nothing is in stock. It is thrown away.',

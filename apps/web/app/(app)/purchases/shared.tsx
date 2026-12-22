@@ -19,6 +19,23 @@ const CODES = ['date_in_future', 'year_not_open', 'period_locked', 'month_filed'
 /** The purchasing contracts' refusals in the screen's words, for Form's, ReasonDialog's and ConfirmDialog's `messages`. */
 export const PURCHASE_MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CODES.map((c) => [c, t(`purchases.err.${c}`)]));
 
+/** A finished step's button leaves with the status, taking the keyboard: the page's heading takes it (as the payment dialog does). */
+export const toHeading = () => setTimeout(() => {
+  const h = document.querySelector<HTMLElement>('#main h1');
+  if (h === null) return;
+  h.tabIndex = -1;
+  h.focus();
+}, 50);
+
+/** Said while a failed refresh leaves a finished step's page as it was: the step stays away until a read works. */
+export function Stale({ refetch }: { refetch: () => unknown }) {
+  return (
+    <p role="alert" className="admin-notice">
+      {t('purchases.stale')} <button type="button" className="kit-button" onClick={() => void refetch()}>{t('error.retry')}</button>
+    </p>
+  );
+}
+
 /** A PO's number, or "Draft" while it has none. */
 export const numberText = (number: string | null) => number ?? t('purchases.draft');
 export const statusName = (s: Order['status']) => t(`purchases.status.${s}`);

@@ -11,7 +11,8 @@ import { SelectField, TextAreaField, TextField } from '../../../../components/ui
 import { Form, SubmitButton, useFieldName } from '../../../../components/ui/form/form.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { arrivalSchema, leftToCome, orderLineInfo, type ArrivalInput, type ArrivalLine, type ArrivalValues } from './arrival-values.ts';
+import { asWritten } from '../../admin/decimal.ts';
+import { arrivalSchema, orderLineInfo, type ArrivalInput, type ArrivalLine, type ArrivalValues } from './arrival-values.ts';
 import { RECEIPT_MESSAGES, usePlaceChoices } from './shared.tsx';
 
 /** Brings an order's lines in: a choice among the placed orders, and the button that adds its lines. */
@@ -29,8 +30,8 @@ function AddOrder({ append, hasLines, fixed, preset }: { append: (lines: Arrival
   const bring = () => {
     if (order === undefined) return;
     setValue('orderId', order.id);
-    append(order.lines.filter((l) => dec(l.qty).gt(l.received)).map((l) => ({
-      orderLineId: l.id, label: `${l.name} (${l.sku})`, received: leftToCome(l.qty, l.received),
+    append(order.lines.filter((l) => dec(l.toReceive).gt(0)).map((l) => ({
+      orderLineId: l.id, label: `${l.name} (${l.sku})`, received: asWritten(l.toReceive),
       info: orderLineInfo(order, l.id),
     })));
   };

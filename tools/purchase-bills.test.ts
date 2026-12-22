@@ -60,7 +60,7 @@ describe.skipIf(!url || !superUrl)('purchase bills as drafts', () => {
   // A supplier (registered, unless `gstin` is null), an item with a 5% rate of its own and a SAC for freight at 18%,
   // and a PO for 2 of it at 50,000.00, placed (STAFF's role has no limit row, so the default 0 needs approval: placed
   // straight in the database instead, as the PO tests cover placing).
-  async function setup(o: { gstin?: string | null; place?: boolean; again?: { supplierId: string; itemId: string } } = {}) {
+  async function setup(o: { gstin?: string | null; place?: boolean; again?: { supplierId: string; itemId: string }; as?: Principal } = {}) {
     const gstin = o.gstin === undefined ? GSTIN() : o.gstin;
     const at = await run(async (ctx) => {
       await openFinancialYear(ctx, DATE);
@@ -80,7 +80,7 @@ describe.skipIf(!url || !superUrl)('purchase bills as drafts', () => {
       const { id: orderId } = await addOrder(ctx, { supplierId, businessDate: DATE, expectedBy: null, notes: null,
         lines: [{ itemId, qty: quantityString().parse('2'), rate: unitPriceString().parse('50000') }] });
       return { supplierId, itemId, orderId, gstin };
-    });
+    }, o.as);
     if (o.place !== false) {
       const c = await su.connect();
       try {
@@ -95,7 +95,7 @@ describe.skipIf(!url || !superUrl)('purchase bills as drafts', () => {
         c.release();
       }
     }
-    const poLineId = (await run((ctx) => getOrderById(ctx, { id: at.orderId }))).lines[0]?.id ?? '';
+    const poLineId = (await run((ctx) => getOrderById(ctx, { id: at.orderId }), o.as)).lines[0]?.id ?? '';
     return { ...at, poLineId };
   }
   const goods = (poLineId: string, qty = '2', rate = '50000') =>
@@ -261,5 +261,9 @@ describe.skipIf(!url || !superUrl)('purchase bills as drafts', () => {
     expect(await ids(other.orderId)).toEqual([elsewhere]);
     const mine: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope: ['purchasing:read', 'bills:write'] };
     expect(await ids(one.orderId, mine)).toEqual([]);
+    // What is theirs they still see: their own bill on their own order.
+    const own = await setup({ as: mine });
+    const theirs = (await run((ctx) => addBill(ctx, bill(own, { lines: [goods(own.poLineId)] })), mine)).id;
+    expect([await ids(own.orderId, mine), await ids(own.orderId)]).toEqual([[theirs], [theirs]]);
   });
 });

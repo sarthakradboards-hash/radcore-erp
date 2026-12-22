@@ -24,7 +24,7 @@ import {
 import { accrued, jobWorkAccruals, type Accrual } from './bill-job-work.ts';
 import { billedQty } from './billed.ts';
 import { receiptLinesFor } from './receipt-lines.ts';
-import { billDebited, returnedOf } from './received.ts';
+import { acceptedLeft, billDebited, returnedOf } from './received.ts';
 import { billTds } from './bill-tds.ts';
 import { minOf, signed, zero } from './shared.ts';
 import { buyingFrom } from './suppliers.ts';
@@ -80,7 +80,7 @@ async function judge(ctx: Ctx, b: Row, lines: readonly Line[], receipts: readonl
     // accrued (debit-notes.ts), so with the shares below, taken from the bottom, the last document clears what's left of
     // GRNB exactly. A return's billed part only comes once nothing is unbilled, so counting it here bills nothing more.
     const returned = back.get(r.id) ?? zero();
-    const accLeft = accepted.minus(returned.gt(rejectedAll) ? returned.minus(rejectedAll) : zero());
+    const accLeft = acceptedLeft(accepted, rejectedAll, returned);
     const left = accLeft.plus(rejectedAll.minus(minOf(returned, rejectedAll)));
     if (before.plus(qty).gt(left)) {
       throw refuse('over_received', `Only ${left.minus(before).toFixed()} of that receipt line is left to bill`, ['lines', n, 'qty']);

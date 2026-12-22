@@ -231,6 +231,54 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       .toEqual([{ receiptLineId: at.receiptLineId, accrued: '248000.00', open: '0.00' }]);
   });
 
+  // RAD-226: what an order offers to receive and to bill, from the same sums the checks use.
+  const offered = async (at: At) => (await run((ctx) => getOrderById(ctx, { id: at.orderId }), at.staff)).lines[0]!;
+  const arrive = (at: At, received: string, post: boolean) => run(async (ctx) => {
+    const { id } = await addReceipt(ctx, { orderId: at.orderId, businessDate: DATE, locationId: at.places.stores, rejectsLocationId: at.places.rejected,
+      supplierRef: 'DC-2', notes: null, lines: [{ orderLineId: at.poLineId, received: q(received) }] });
+    if (post) {
+      const lineId = (await getReceiptById(ctx, { id })).lines[0]?.id ?? '';
+      await postReceipt(ctx, { id, lines: [{ lineId, batches: [{ batchNo: null, accepted: q(received), rejected: q('0') }], serials: [], rejectReason: null }] });
+    }
+    return id;
+  }, at.staff);
+
+  it('offers the accepted goods still to bill: not the rejects, not what a posted bill took back, a cancelled bill freeing its quantity (RAD-226)', async () => {
+    const at = await setup();
+    // 3 came in, 2 accepted and 1 rejected: nothing is left to receive, and the 2 accepted are offered, against their receipt.
+    const first = await offered(at);
+    expect([first.toReceive, first.toBill.map((b) => [b.receiptId, b.receiptLineId, b.qty])]).toEqual(['0.000', [[at.receiptId, at.receiptLineId, '2.000']]]);
+    // A draft bill takes nothing off it (posting doesn't count drafts); a posted one does.
+    const { id: draftId } = await draft(at, { lines: [goods(at, '1', '62000')], total: '65100' });
+    expect((await offered(at)).toBill[0]?.qty).toBe('2.000');
+    await post(at, draftId);
+    expect((await offered(at)).toBill[0]?.qty).toBe('1.000');
+    // The last accepted one billed: nothing is offered, though the rejected one could still be typed.
+    const { id: rest } = await draft(at, { lines: [goods(at, '1', '62000')], total: '65100' });
+    await post(at, rest);
+    expect((await offered(at)).toBill).toEqual([]);
+    // Cancelling a bill frees its quantity.
+    await run((ctx) => cancelBillNow(ctx, { id: rest, businessDate: DATE, reason: 'Entered twice' }), at.staff);
+    expect((await offered(at)).toBill[0]?.qty).toBe('1.000');
+  });
+
+  it('counts a return of the rejects as taking nothing off the accepted goods, and lists each receipt with goods left (RAD-226)', async () => {
+    const at = await setup({ stock: {}, ordered: '6', received: { accepted: '2', rejected: '2' } });
+    const batchId = await receivedBatch(at);
+    const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.rejected,
+      reason: 'Dented', notes: null, lines: [{ receiptLineId: at.receiptLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] }),
+    at.staff);
+    await run((ctx) => postReturn(ctx, { id: back }), at.staff);
+    // A return takes the rejects first (ADR-008 §8): the 2 accepted are still offered. 2 + 2 came in less 1 returned: 1 is to come.
+    expect((await offered(at)).toBill.map((b) => b.qty)).toEqual(['2.000']);
+    expect((await offered(at)).toReceive).toBe('3.000');
+    // Two more come in on a second receipt, and 1 on a draft arrival: the draft counts against what is to come, not against billing.
+    const second = await arrive(at, '2', true);
+    await arrive(at, '1', false);
+    const now = await offered(at);
+    expect([now.toReceive, now.toBill.map((b) => [b.receiptId === second, b.qty])]).toEqual(['0.000', [[false, '2.000'], [true, '2.000']]]);
+  });
+
   // RAD-158 PR 2b (ADR-009 §4): a transporter's charge deducted under 194C-O at booking. This file's suppliers have no PAN,
   // so it's the no-PAN 20%: 8,000.00 of the 40,000.00 freight. The supplier is owed the bill less it, and a cancel reverses it.
   it('deducts TDS on a bill’s service line at posting, the supplier owed the bill less it, and reverses it on cancel', async () => {

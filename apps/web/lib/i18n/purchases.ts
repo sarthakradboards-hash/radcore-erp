@@ -96,6 +96,7 @@ export const purchases = {
   'purchases.delete': 'Delete',
   'purchases.place': 'Confirm order',
   'purchases.related': 'Related records',
+  'purchases.stale': 'This page couldn’t refresh after your last step, so its next steps are hidden until it does.',
   'purchases.order.receive': 'Receive products',
   'purchases.order.createBill': 'Create bill',
   'purchases.order.receipts': 'Receipts {count}',

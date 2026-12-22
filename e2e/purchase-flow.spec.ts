@@ -1,6 +1,7 @@
 // The Purchase flow on one form (RAD-226; BRD flow 6.5): a request for quotation to a supplier made from the box, an order above the
-// limit that waits for approval, goods received with chassis numbers and the quality check, bills that are checked against the
-// receipt (a quantity past what came in is refused, a price past the tolerance waits for approval), a bill confirmed and paid.
+// limit that waits for approval, goods received in two parts with chassis numbers and the quality check, bills in two parts (each
+// form filled in with only what is left), a quantity typed past what came in refused, a price past the tolerance waiting for
+// approval, a bill confirmed and paid. After each of the three steps a failed refresh must not bring its button back.
 // The books check ends it (RAD-95).
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
@@ -20,7 +21,7 @@ const STORE = `Flow store ${u}`;
 const REJECTS = `Flow rejects ${u}`;
 const CHASSIS = [1, 2, 3].map((n) => `MA2${u}${n}`);
 const today = () => indiaDate(new Date());
-const run = { po: '', receipt: '', bill: '', second: '' };
+const run = { po: '', receipt: '', receipt2: '', bill: '', second: '' };
 
 async function api<T>(request: APIRequestContext, path: string, data: unknown): Promise<T> {
   const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
@@ -82,7 +83,24 @@ async function answerAttach(page: Page): Promise<void> {
   await page.route(`**/api/files/purchase-bill/${id}/confirm`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'checking' }) }));
 }
 
-test('request for quotation to a new supplier, confirmed above the limit, approved by someone else', async ({ page, browser, baseURL }) => {
+/** Makes the page's next reads of one record fail, as a dropped connection does; the answer undoes it. */
+async function dropReads(page: Page, webPath: string, kind: 'orders' | 'receipts' | 'bills') {
+  const url = `/api/purchasing/${kind}/${webPath.split('/').pop()}`;
+  const handler = (route: import('@playwright/test').Route) => (route.request().method() === 'GET' ? route.abort() : route.continue());
+  const matches = (u: URL) => u.pathname === url;
+  await page.route(matches, handler);
+  return async () => { await page.unroute(matches, handler); };
+}
+/** The failed reads made on purpose, and nothing else. */
+const dropped = (pageProblems: string[]) => {
+  const problems = pageProblems.splice(0);
+  expect(problems.length).toBeGreaterThan(0);
+  for (const p of problems) expect(p).toMatch(/\/api\/purchasing\/(orders|receipts|bills)\/.*net::ERR_FAILED/);
+};
+
+const heading1 = (page: Page) => page.locator('#main h1');
+
+test('request for quotation to a new supplier, confirmed above the limit, approved by someone else', async ({ page, browser, baseURL, pageProblems }) => {
   await page.goto('/purchases/orders/new');
   const supplier = page.getByRole('combobox', { name: 'Supplier' });
   await supplier.fill(SUPPLIER);
@@ -103,14 +121,21 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
   run.po = new URL(page.url()).pathname;
   await expect(heading(page)).toHaveText('Draft purchase order');
   await expect(bar(page)).toHaveText(['Draft (now)', 'Placed', 'Closed']);
-  await expect(btn(page, 'Confirm order')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Receive products' })).toHaveCount(0);
+  await expectAccessible(page);
+  // The step is taken, and the page's refresh after it fails: Confirm order stays away, the page says why, and focus is on the heading.
+  const restore = await dropReads(page, run.po, 'orders');
   await btn(page, 'Confirm order').click();
   await dialog(page).getByRole('button', { name: 'Confirm order' }).click();
   await expect(dialog(page)).toHaveCount(0);
+  await expect(btn(page, 'Confirm order')).toHaveCount(0);
+  await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
+  await expect(heading1(page)).toBeFocused();
+  await restore();
+  await btn(page, 'Try again').click();
   await expect(page.getByText('This purchase order is above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
   await expect(btn(page, 'Confirm order')).toHaveCount(0);
-  await expectAccessible(page);
+  dropped(pageProblems);
   await narrow(page);
 
   // Someone else approves: the owner.
@@ -133,26 +158,39 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
   await expect(fact(page, 'Supplier')).toHaveText(SUPPLIER);
   await expect(linked(page)).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Receive products' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Create bill' })).toHaveCount(0);
 });
 
-test('receive products with chassis numbers and the quality check, then the receipt is posted', async ({ page }) => {
+/** Receives what the form starts with against the order, as many as `units` chassis numbers, then validates it. Answers the receipt's path. */
+async function receive(page: Page, o: { fills: string; units: string[]; first: boolean }, pageProblems?: string[]): Promise<string> {
   await page.goto(run.po);
   await page.getByRole('link', { name: 'Receive products' }).click();
   await expect(page).toHaveURL(/\/purchases\/receipts\/new\?orderId=/);
-  // The order's lines are already in, with what is left to come.
-  await expect(line(page).getByLabel('Received')).toHaveValue('3');
-  await page.getByLabel('Accepted goods go to').selectOption({ label: STORE });
-  await page.getByLabel('Rejected goods go to').selectOption({ label: REJECTS });
+  // Only what is still to come is filled in.
+  await expect(line(page).getByLabel('Received')).toHaveValue(o.fills);
+  if (o.first) {
+    await line(page).getByLabel('Received').fill(String(o.units.length));
+    await page.getByLabel('Accepted goods go to').selectOption({ label: STORE });
+    await page.getByLabel('Rejected goods go to').selectOption({ label: REJECTS });
+  } else {
+    await page.getByLabel('Accepted goods go to').selectOption({ label: STORE });
+    await page.getByLabel('Rejected goods go to').selectOption({ label: REJECTS });
+  }
   await btn(page, 'Save the arrival').click();
   await expect(page).toHaveURL(/\/purchases\/receipts\/[0-9a-f-]{36}$/);
-  run.receipt = new URL(page.url()).pathname;
+  const path = new URL(page.url()).pathname;
   await expect(bar(page)).toHaveText(['Waiting for QC (now)', 'Posted']);
   await expect(linked(page).getByRole('link', { name: /^Purchase order/ })).toBeVisible();
   await expectAccessible(page);
 
-  await page.getByRole('link', { name: 'Validate' }).click();
+  // A draft arrival already holds these goods: the order offers only what no arrival holds, and nothing when that is none.
+  await page.goto(run.po);
+  await expect(page.getByRole('link', { name: 'Receive products' })).toHaveCount(Number(o.fills) > o.units.length ? 1 : 0);
+  await page.goto(path);
+
+  await page.getByRole('link', { name: 'Validate…' }).click();
   await expect(page).toHaveURL(/\/qc$/);
-  for (const [n, chassis] of CHASSIS.entries()) {
+  for (const [n, chassis] of o.units.entries()) {
     await page.getByRole('button', { name: 'Add a unit' }).click();
     const unit = page.getByRole('group', { name: new RegExp(`^Unit ${n + 1}\\b`) });
     await unit.getByLabel('Serial number').fill(`S${chassis}`);
@@ -160,16 +198,34 @@ test('receive products with chassis numbers and the quality check, then the rece
   }
   await expectAccessible(page);
   await narrow(page);
+  // The refresh after QC fails: the receipt is posted, but the page can't say so, and Validate doesn't come back.
+  const restore = pageProblems === undefined ? undefined : await dropReads(page, path, 'receipts');
   await btn(page, 'Validate').click();
-  await expect(page).toHaveURL(new RegExp(`${run.receipt}$`));
+  await expect(page).toHaveURL(new RegExp(`${path}\\?validated=1$`));
+  if (restore !== undefined) {
+    await expect(page.getByRole('link', { name: 'Validate…' })).toHaveCount(0);
+    await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
+    await restore();
+    await btn(page, 'Try again').click();
+    dropped(pageProblems!);
+  }
   await expect(heading(page)).toHaveText(/^Goods receipt \S+/);
   await expect(bar(page)).toHaveText(['Waiting for QC (done)', 'Posted (now)']);
   await expect(page.getByRole('link', { name: 'Create bill' })).toBeVisible();
+  return path;
+}
 
+test('receive products in two parts, each form filled in with only what is left, with chassis numbers and the quality check', async ({ page, pageProblems }) => {
+  // 3 are ordered: 2 come first (the form starts with 3 and is brought down), then the 1 left.
+  run.receipt = await receive(page, { fills: '3', units: CHASSIS.slice(0, 2), first: true }, pageProblems);
+  await page.goto(run.po);
+  await expect(bar(page)).toHaveText(['Draft (done)', 'Placed (now)', 'Closed']);
+  await expect(linked(page).getByRole('link', { name: 'Receipts 1', exact: true })).toBeVisible();
+  run.receipt2 = await receive(page, { fills: '1', units: CHASSIS.slice(2), first: false });
   await page.goto(run.po);
   await expect(bar(page)).toHaveText(['Draft (done)', 'Placed (done)', 'Closed (now)']);
-  await expect(linked(page).getByRole('link', { name: 'Receipts 1', exact: true })).toBeVisible();
-  await expect(linked(page).getByRole('link', { name: /^Bills/ })).toHaveCount(0);
+  await expect(linked(page).getByRole('link', { name: 'Receipts 2', exact: true })).toBeVisible();
+  // Nothing is left to come.
   await expect(page.getByRole('link', { name: 'Receive products' })).toHaveCount(0);
 });
 
@@ -183,15 +239,15 @@ async function theirBill(page: Page, n: number, total: string) {
   await expect(page.getByText('Their bill is attached. Choose another file to replace it.')).toBeVisible();
 }
 
-test('create bill from the order, matching the receipt: confirm it, then register the payment', async ({ page }) => {
-  await page.goto(run.po);
+test('create bill from the first receipt: only its goods, confirmed, then the payment registered', async ({ page, pageProblems }) => {
+  await page.goto(run.receipt);
   await page.getByRole('link', { name: 'Create bill' }).click();
-  await expect(page).toHaveURL(/\/purchases\/bills\/new\?orderId=/);
+  await expect(page).toHaveURL(/\/purchases\/bills\/new\?orderId=.*&receiptId=/);
   await expect(page.getByRole('combobox', { name: 'Supplier' })).toHaveValue(SUPPLIER);
-  await expect(line(page).getByLabel('Quantity')).toHaveValue('3');
+  // The receipt's 2, not the order's 3: the other receipt's goods are not on this bill.
+  await expect(page.getByRole('group', { name: /^Line \d+: / })).toHaveCount(1);
+  await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
   await expect(line(page).getByLabel(/^Billed rate/)).toHaveValue('10000.00');
-  // Billed for two of the three now; the third goes on the next bill.
-  await line(page).getByLabel('Quantity').fill('2');
   // 2 x 10,000.00 = 20,000.00, GST 18%: 23,600.00
   await theirBill(page, 1, '23600.00');
   await expectAccessible(page);
@@ -206,9 +262,18 @@ test('create bill from the order, matching the receipt: confirm it, then registe
   await expect(btn(page, 'Register payment')).toHaveCount(0);
   await narrow(page);
 
+  // Confirmed, and the refresh after it fails: Confirm doesn't come back and focus is on the heading.
+  const restore = await dropReads(page, run.bill, 'bills');
   await btn(page, 'Confirm').click();
   await dialog(page).getByRole('button', { name: 'Confirm' }).click();
   await expect(dialog(page)).toHaveCount(0);
+  await expect(btn(page, 'Confirm')).toHaveCount(0);
+  await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
+  await expect(heading1(page)).toBeFocused();
+  await restore();
+  // The payment's own notice has a retry too; this one is the page's.
+  await page.getByRole('button', { name: 'Try again', exact: true }).first().click();
+  dropped(pageProblems);
   await expect(heading(page)).toHaveText(/^Purchase bill \S+/);
   await expect(bar(page)).toHaveText(['Draft (done)', 'Posted (now)']);
   await expect(fact(page, 'Amount due')).toHaveText('₹23,600.00');
@@ -222,17 +287,21 @@ test('create bill from the order, matching the receipt: confirm it, then registe
   await expectAccessible(page);
   await pay.getByRole('button', { name: 'Register payment' }).click();
   await expect(pay).toHaveCount(0);
-  await expect(page.locator('#main h1')).toBeFocused();
+  await expect(heading1(page)).toBeFocused();
   await expect(fact(page, 'Amount due')).toHaveText('₹0.00');
   await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
   await expect(btn(page, 'Register payment')).toHaveCount(0);
 });
 
-test('a bill past what came in is refused, and one priced above the order waits for approval', async ({ page, pageProblems }) => {
+test('the second bill starts with only what is left; a quantity typed too high is refused, a price past the tolerance waits for approval', async ({ page, pageProblems }) => {
   await page.goto(run.po);
   await expect(linked(page).getByRole('link', { name: 'Bills 1', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Create bill' }).click();
-  // The whole 3 again: 2 are billed already.
+  // The first receipt's 2 are billed: only the second receipt's 1 is offered.
+  await expect(page.getByRole('group', { name: /^Line \d+: / })).toHaveCount(1);
+  await expect(line(page).getByLabel('Quantity')).toHaveValue('1');
+  // The person types 3: past what is left to bill.
+  await line(page).getByLabel('Quantity').fill('3');
   await theirBill(page, 2, '35400.00');
   await btn(page, 'Save the draft').click();
   await expect(page).toHaveURL(/\/purchases\/bills\/[0-9a-f-]{36}$/);
@@ -262,6 +331,8 @@ test('a bill past what came in is refused, and one priced above the order waits 
   await expect(btn(page, 'Confirm')).toHaveCount(0);
   await expectAccessible(page);
 
+  // Everything received is billed or waiting on its own bill: a bill waiting for approval takes nothing off yet, so the order still
+  // offers it; the bills it links to are both there.
   await page.goto(run.po);
   await linked(page).getByRole('link', { name: 'Bills 2', exact: true }).click();
   await expect(page).toHaveURL(/\/purchases\/bills\?orderId=/);
