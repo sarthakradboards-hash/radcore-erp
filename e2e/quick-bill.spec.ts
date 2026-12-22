@@ -2,13 +2,17 @@
 // under a minute; a scanned code adds the item, a tracked unit is picked by its chassis number, a payment is split, and a lost answer
 // on Validate never makes a second bill. Every figure to the paisa; the books check ends each test (RAD-95).
 import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
-test.use({ storageState: stateFor('admin') });
+// A person of its own, with a counter's keys: every screen here asks the API for a great deal, and the admin's 600 requests a minute are shared
+// by every spec running beside this one (a 429 in their beforeAll). The admin only seeds, and the owner approves the price list below.
+const COUNTER = 'quick_counter';
+test.use({ storageState: stateFor(COUNTER) });
 
 const u = randomUUID().slice(0, 6).toUpperCase();
 const PLACE = `QB store ${u}`;
@@ -29,6 +33,13 @@ async function api<T>(request: APIRequestContext, method: 'post' | 'put', path: 
 }
 
 test.beforeAll(async ({ browser, baseURL }) => {
+  await seedRole(COUNTER, 'E2E quick bill counter', ['session:read', 'items:read', 'stock:read', 'prices:read', 'parties:read', 'parties:write', 'company:read',
+    'money_accounts:read', 'locations:read', 'sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'invoices:share', 'receipts:print']);
+  // The file the tests' contexts read must exist before the first request context is made, even empty.
+  writeFileSync(stateFor(COUNTER), JSON.stringify({ cookies: [], origins: [] }));
+  const person = await apiSignIn(baseURL!, (await seedPerson(COUNTER)).email);
+  await person.storageState({ path: stateFor(COUNTER) });
+  await person.dispose();
   const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
   try {
     const r = admin.request;
