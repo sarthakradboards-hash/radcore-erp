@@ -15,6 +15,12 @@ it('sends the Counter customer as no party, and a named one with its id', () => 
   expect(paths(quickBillSchema.safeParse({ ...base, customer: 'named' }))).toEqual(['partyId']);
 });
 
+it('refuses a quantity of 0 or none on the line, with a message for it', () => {
+  expect(paths(quickBillSchema.safeParse({ ...base, lines: [line({ qty: '0' })] }))).toEqual(['lines.0.qty']);
+  expect(paths(quickBillSchema.safeParse({ ...base, lines: [line({ qty: '' })] }))).toContain('lines.0.qty');
+  expect(quickBillSchema.safeParse({ ...base, lines: [line({ qty: '0.5', pick: { [id(2)]: '0.5' } })] }).success).toBe(true);
+});
+
 it('sends each line with its batches, and refuses a line with none on its quantity box', () => {
   expect(quickBillSchema.parse(base).bill.lines[0]).toEqual({ itemId: id(1), qty: '2', rate: '500.00', discountPercent: '0', batches: [{ batchId: id(2), qty: '2' }], serials: [] });
   expect(paths(quickBillSchema.safeParse({ ...base, lines: [line({ pick: {} })] }))).toEqual(['lines.0.qty']);

@@ -231,11 +231,11 @@ function PlaceBox({ options }: { options: { value: string; label: string }[] }) 
   return <SelectField name="locationId" label={t('sales.quick.place')} placeholder={t('sales.quick.place.none')} options={options} />;
 }
 
-/** Whether the ticket has a line, for the button that goes to payment. */
+/** The button that goes to payment: it needs a line, and goes only when the lines are right (a quantity of 0 or none is said on its line). */
 function ToPayment({ onClick }: { onClick: () => void }) {
-  const { control } = useFormContext<QuickBillInput>();
+  const { control, trigger } = useFormContext<QuickBillInput>();
   const n = useWatch({ control, name: 'lines' }).length;
-  return <button type="button" className="kit-button kit-button-primary" disabled={n === 0} onClick={onClick}>{t('sales.quick.to.payment')}</button>;
+  return <button type="button" className="kit-button kit-button-primary" disabled={n === 0} onClick={async () => { if (await trigger('lines')) onClick(); }}>{t('sales.quick.to.payment')}</button>;
 }
 
 /** The form, in two steps: the products on the ticket, then payment (the customer, how it is paid, Validate). `refused` is set when a

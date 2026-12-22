@@ -370,8 +370,10 @@ export async function previewBill(ctx: Ctx, input: In<typeof previewQuickBill>):
   // The Counter customer never carries credit, so a short walk-in is asked for the rest, or for the buyer, as the save and
   // the hold refuse it, never told it's over a limit no approval can lift (auditor-2 on #325).
   const short = partyId === await systemPartyId(ctx, 'walk_in') && dec(paid).lt(a.totals.total);
+  // More than the bill: `left` stays 0.00 (it has no negative), and the page is told by the code (the save refuses it as `overpaid`).
+  const over = dec(paid).gt(a.totals.total);
   const issues = short ? ['walk_in_pays_in_full', ...found.filter((c) => c !== 'over_limit' && c !== 'overdue')] : found;
   return { lines: a.lines.map((l, i) => ({ itemId: lines[i]?.itemId ?? '', gstRate: l.gstRate, taxable: l.taxable, cgst: l.cgst, sgst: l.sgst,
     igst: l.igst, lineTotal: l.lineTotal })), placeOfSupply: a.placeOfSupply, taxable: a.totals.taxable, cgst: a.totals.cgst, sgst: a.totals.sgst,
-    igst: a.totals.igst, roundOff: a.totals.roundOff, total: a.totals.total, paid, left: roundMoney(dec(a.totals.total).minus(paid)), issues };
+    igst: a.totals.igst, roundOff: a.totals.roundOff, total: a.totals.total, paid, left: over ? roundMoney('0') : roundMoney(dec(a.totals.total).minus(paid)), issues: over ? [...issues, 'overpaid'] : issues };
 }

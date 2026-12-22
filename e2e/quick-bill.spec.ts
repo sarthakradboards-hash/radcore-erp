@@ -15,7 +15,11 @@ const PLACE = `QB store ${u}`;
 const PLAIN = `QB part ${u}`;
 const SERIAL = `QB scooter ${u}`;
 const BARCODE = `QB${u}0001`;
-const CHASSIS = [1, 2].map((n) => `MA2${u}${n}`);
+const CHASSIS = [1, 2, 3].map((n) => `MA2${u}${n}`);
+
+let plainId = '';
+let scooterId = '';
+let placeId = '';
 
 async function api<T>(request: APIRequestContext, method: 'post' | 'put', path: string, data: unknown): Promise<T> {
   const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
@@ -36,10 +40,12 @@ test.beforeAll(async ({ browser, baseURL }) => {
       sku, name, categoryId, hsn: '9503', unit: 'NOS', barcode, serialised, hasChassis: serialised, purchasePrice: '30' });
     const plain = await item(`QP-${u}`, PLAIN, false, BARCODE);
     const scooter = await item(`QS-${u}`, SERIAL, true, null);
-    const { id: placeId } = await api<{ id: string }>(r, 'post', '/stock/locations', { code: `QB-${u}`, name: PLACE, kind: 'store' });
+    ({ id: placeId } = await api<{ id: string }>(r, 'post', '/stock/locations', { code: `QB-${u}`, name: PLACE, kind: 'store' }));
+    scooterId = scooter.id;
+    plainId = plain.id;
     await receiveStock([
       { itemId: plain.id, qty: '50', rate: '30' },
-      { itemId: scooter.id, qty: '2', rate: '30', units: CHASSIS.map((chassisNo) => ({ serialNo: `S${chassisNo}`, chassisNo })) },
+      { itemId: scooter.id, qty: '3', rate: '30', units: CHASSIS.map((chassisNo) => ({ serialNo: `S${chassisNo}`, chassisNo })) },
     ], placeId, today);
     // A walk-in has no price list of its own, so the shop's default one holds the prices (without a list rate a priced line needs an
     // approval). Only these two items are in it, so no other journey's items are touched.
@@ -84,6 +90,8 @@ async function startBill(page: Page, rate: string, qty = '2') {
   const line = page.getByRole('group', { name: PLAIN });
   await expect(line).toBeVisible();
   await line.getByLabel('Quantity').fill(qty);
+  // The list's rate fills the box once it is read; typing over it before then races that fill.
+  await expect(line.getByLabel('Rate before GST')).toHaveValue('100.00');
   await line.getByLabel('Rate before GST').fill(rate);
 }
 
@@ -141,7 +149,8 @@ test('scan a tracked unit by its chassis number and split the payment between ca
   await scooter.getByLabel('Rate before GST').fill('5000.00');
   await scooter.getByRole('checkbox', { name: new RegExp(CHASSIS[0]!) }).check();
   await expect(scooter.getByLabel('Quantity')).toHaveValue('1');
-  // A tile for an item already on the ticket adds one more of it.
+  // A tile for an item already on the ticket adds one more of it (the box narrows the tiles to it: a database that has run before holds many).
+  await search(page).fill(`QP-${u}`);
   await page.getByRole('button', { name: new RegExp(`^${PLAIN} QP-`) }).click();
   await expect(page.getByRole('group', { name: PLAIN }).getByLabel('Quantity')).toHaveValue('3');
   await narrow(page);
@@ -202,6 +211,119 @@ test('a code that is only part of an item adds nothing and leaves its tile to cl
   await expect(page.getByRole('group', { name: PLAIN })).toHaveCount(0);
   await page.getByRole('button', { name: new RegExp(`^${PLAIN} QP-`) }).click();
   await expect(page.getByRole('group', { name: PLAIN })).toBeVisible();
+});
+
+test('three scans with no pause between them all count, in order, the third a repeat', async ({ page }) => {
+  await page.goto('/sales/quick-bill');
+  await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+  for (const code of [BARCODE, `QS-${u}`, BARCODE]) {
+    await search(page).fill(code);
+    await search(page).press('Enter');
+  }
+  await expect(page.getByRole('group', { name: PLAIN }).getByLabel('Quantity')).toHaveValue('2');
+  await expect(page.getByRole('group', { name: SERIAL })).toBeVisible();
+});
+
+test('a quantity of 0 or none is said on its line, and the bill stays on the items', async ({ page }) => {
+  await startBill(page, '100.00', '0');
+  const quantity = page.getByRole('group', { name: PLAIN }).getByLabel('Quantity');
+  await btn(page, 'Go to payment').click();
+  await expect(page.getByText('Enter a quantity of more than 0')).toBeVisible();
+  await quantity.fill('');
+  await btn(page, 'Go to payment').click();
+  await expect(page.getByText('Enter a quantity with up to 3 decimals')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Items', exact: true, level: 2 })).toBeVisible();
+  await quantity.fill('1');
+  await btn(page, 'Go to payment').click();
+  await expect(page.getByRole('heading', { name: 'Payment', exact: true, level: 2 })).toBeFocused();
+});
+
+test('paying more than the bill is said, and Validate is refused', async ({ page }) => {
+  await startBill(page, '100.00', '1');
+  await expect(fact(page, 'Total')).toHaveText('₹105.00');
+  await btn(page, 'Go to payment').click();
+  await btn(page, 'Add cash').click();
+  await page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount').fill('500.00');
+  await expect(page.getByRole('alert').filter({ hasText: 'The payments come to more than the bill of ₹105.00' })).toBeVisible();
+  await expect(fact(page, 'Left unpaid')).toHaveText('₹0.00');
+  await btn(page, 'Validate').click();
+  await expect(page.getByRole('alert').filter({ hasText: /more than the bill/ }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Bill / })).toHaveCount(0);
+});
+
+test('a unit sold at another till meanwhile is refused by its name, and another unit then goes through', async ({ page, request, pageProblems }) => {
+  const sold = `S${CHASSIS[1]!}`;
+  await page.goto('/sales/quick-bill');
+  await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+  await search(page).fill(`QS-${u}`);
+  await search(page).press('Enter');
+  const scooter = page.getByRole('group', { name: SERIAL });
+  await scooter.getByLabel('Rate before GST').fill('5000.00');
+  await scooter.getByRole('checkbox', { name: new RegExp(CHASSIS[1]!) }).check();
+  await expect(fact(page, 'Total')).toHaveText('₹5,250.00');
+  await btn(page, 'Go to payment').click();
+  await btn(page, 'Add cash').click();
+  await expect(page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount')).toHaveValue('5250.00');
+  // Another till sells that unit first.
+  const stock = await (await request.get(`/api/stock/on-hand?input=${encodeURIComponent(JSON.stringify({ itemId: scooterId, locationId: placeId, limit: 50 }))}`)).json() as
+    { batches: { batchId: string }[] };
+  await api(request, 'post', '/sales/quick-bills', { businessDate: indiaDate(new Date()), locationId: placeId, notes: null,
+    payments: [{ method: 'cash', amount: '5250.00' }],
+    lines: [{ itemId: scooterId, qty: '1', rate: '5000.00', discountPercent: '0', batches: [{ batchId: stock.batches[0]!.batchId, qty: '1' }], serials: [sold] }] });
+  await btn(page, 'Validate').click();
+  await expect(page.getByRole('alert').filter({ hasText: `${sold} is no longer in stock here` })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Bill / })).toHaveCount(0);
+  expect(pageProblems.splice(0).filter((p) => !p.startsWith('HTTP 422: POST'))).toEqual([]);
+  // Back to the items, the line is taken off and the scooter is added again, with the next unit.
+  await btn(page, 'Back to the items').click();
+  await btn(page, `Remove ${SERIAL}`).click();
+  await search(page).fill(`QS-${u}`);
+  await search(page).press('Enter');
+  await scooter.getByLabel('Rate before GST').fill('5000.00');
+  await scooter.getByRole('checkbox', { name: new RegExp(CHASSIS[2]!) }).check();
+  await btn(page, 'Go to payment').click();
+  await expect(page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount')).toHaveValue('5250.00');
+  await btn(page, 'Validate').click();
+  await expect(page.getByRole('heading', { name: /^Bill / })).toBeVisible();
+});
+
+test('the WhatsApp link can be made again after its answer was lost', async ({ page, pageProblems }) => {
+  await startBill(page, '100.00', '1');
+  await expect(fact(page, 'Total')).toHaveText('₹105.00');
+  await btn(page, 'Go to payment').click();
+  await btn(page, 'Add cash').click();
+  await expect(page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount')).toHaveValue('105.00');
+  await btn(page, 'Validate').click();
+  await expect(page.getByRole('heading', { name: /^Bill / })).toBeVisible();
+  const wa = page.getByRole('region', { name: 'Send the invoice by WhatsApp' });
+  await wa.getByLabel('Customer’s mobile number').fill('9123456789');
+  // The first request reaches the server and its answer is dropped; the cashier's next press is a new request and works.
+  let lost = 0;
+  await page.route('**/api/sales/invoices/*/links', async (route) => {
+    if (route.request().method() !== 'POST' || lost > 0) return route.continue();
+    lost += 1;
+    await route.fetch();
+    return route.abort();
+  });
+  await btn(page, 'Make the WhatsApp link').click();
+  await expect.poll(() => lost).toBe(1);
+  await btn(page, 'Make the WhatsApp link').click();
+  const href = (await wa.getByRole('link', { name: /^Open WhatsApp/ }).getAttribute('href'))!;
+  expect(href).toMatch(/^https:\/\/wa\.me\/919123456789\?text=/);
+  // The dropped request and the server's "answer not kept" to its resend are the lost answer itself.
+  expect(pageProblems.splice(0).filter((p) => !p.includes('net::ERR_FAILED') && !p.startsWith('HTTP 409: POST'))).toEqual([]);
+});
+
+test('Discard on a held bill leaves focus on the page heading', async ({ page, request }) => {
+  // A bill sold below cost needs an approval, so it is held.
+  const stock = await (await request.get(`/api/stock/on-hand?input=${encodeURIComponent(JSON.stringify({ itemId: plainId, locationId: placeId, limit: 50 }))}`)).json() as
+    { batches: { batchId: string }[] };
+  await api(request, 'post', '/sales/quick-bills/hold', { businessDate: indiaDate(new Date()), locationId: placeId, notes: null, payments: [{ method: 'cash', amount: '11.00' }],
+    lines: [{ itemId: plainId, qty: '1', rate: '10.00', discountPercent: '0', batches: [{ batchId: stock.batches[0]!.batchId, qty: '1' }], serials: [] }] });
+  await page.goto('/sales/quick-bill');
+  await page.getByRole('button', { name: /^Discard/ }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 });
 
 test('a whole bill by keyboard alone', async ({ page }) => {

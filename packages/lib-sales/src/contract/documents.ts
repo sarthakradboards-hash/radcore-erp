@@ -14,7 +14,8 @@ export const listFilter = { search: searchText().optional(), dates: dateRange().
 
 /** A line as sent: an item, how many, at what rate per unit before GST, less a discount. */
 export const lineIn = z.object({
-  itemId: idString(), qty: quantityString(), rate: unitPriceString(), discountPercent: percentString({ max: '100' }),
+  // Never negative (quantityString), and more than 0: a line of nothing is refused here, not left for the database to fail on.
+  itemId: idString(), qty: quantityString().refine((q) => /[1-9]/.test(q), 'Enter a quantity of more than 0'), rate: unitPriceString(), discountPercent: percentString({ max: '100' }),
 });
 /** A line's amounts (the architect on RAD-112): its GST rate in force on the document's date and that rate's source, its
  * taxable value and tax, worked out as an invoice's. A draft's are worked out on read; a sent quote's or confirmed

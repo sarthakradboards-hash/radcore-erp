@@ -9,6 +9,7 @@ import { shareInvoice } from '@radcore/lib-sales/contract';
 import { useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
+import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 
@@ -42,7 +43,10 @@ export function SendWhatsapp({ invoice, total, phone }: { invoice: { id: string;
       later(t('sales.quick.wa.ready'));
     };
     if (path !== null) { show(path); return; }
-    make.submit({ id: invoice.id }).then((r) => { setPath(r.path); show(r.path); }, () => setProblem(t('sales.quick.wa.err')));
+    // A first answer that was lost leaves the key used and the answer unkept (answer_not_kept): the key is renewed, so asking once more works,
+    // and a link nobody saw does no harm.
+    const ask = () => make.submit({ id: invoice.id });
+    ask().catch((e: unknown) => { if (e instanceof ApiError && e.code === 'answer_not_kept') return ask(); throw e; }).then((r) => { setPath(r.path); show(r.path); }, () => setProblem(t('sales.quick.wa.err')));
   };
   return (
     <section aria-labelledby="quick-wa">

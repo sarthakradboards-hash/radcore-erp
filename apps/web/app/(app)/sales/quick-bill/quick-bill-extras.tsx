@@ -64,6 +64,7 @@ export function Preview({ onFigures }: { onFigures: (figures: { total: string; l
           <ul>{approvalIssues(data.issues).map((c) => <li key={c}>{issueWords(c)}</li>)}</ul>
         </>
       )}
+      {data.issues.includes('overpaid') ? <p role="alert" className="kit-form-alert">{t('sales.quick.preview.overpaid', { total: formatMoney(data.total) })}</p> : null}
       {data.issues.includes('walk_in_pays_in_full') ? <p>{issueWords('walk_in_pays_in_full')}</p> : null}
     </section>
   );

@@ -20,7 +20,7 @@ import { holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, roundMoney, roundQty, roundRate, type Money, type Quantity, type Rate } from '@radcore/lib-common';
 import { AppError, defineSetting, insertOne, type Ctx } from '@radcore/lib-platform';
 import {
-  checkHeld, checkUnits, lockUnits, oneCondition, refuseDamaged, serialKey, refuseUnstocked, serialisedItems, writeUnitEvents, type InUnitEvent,
+  checkHeld, checkUnits, lockUnits, oneCondition, refuseDamaged, refuseGone, serialKey, refuseUnstocked, serialisedItems, writeUnitEvents, type InUnitEvent,
   type MoveUnitEvent, type OutUnitEvent,
   type UnitEventRow, type UnitOnLine,
 } from './units.ts';
@@ -218,7 +218,7 @@ export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMoveme
   // lines this posting finishes (a booking's, RC-122), in one id-ordered lock.
   const named = [...ins, ...outs, ...transfers].flatMap((l) => (l.units ?? []).map((u) => ({ itemId: l.itemId, serialNo: u.serialNo })));
   const promised = await lockUnits(ctx, named, p.endingPromisesOf ?? []);
-  await checkHeld(ctx, outs);
+  await checkHeld(ctx, outs); await refuseGone(ctx, outs, transfers);
   // A delivery never names a damaged unit (unit_damaged): a return to the supplier may.
   const deliveryLines = outs.filter((o) => (o.unitEvent ?? 'delivered') === 'delivered');
   await refuseDamaged(ctx, deliveryLines.flatMap((o) => (o.units ?? []).map((u) => ({ itemId: o.itemId, serialNo: u.serialNo }))));

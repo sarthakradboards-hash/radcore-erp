@@ -132,6 +132,24 @@ describe.skipIf(!url || !superUrl)('units by serial', () => {
     expect(await unitOf(at.itemId, unit)).toMatchObject({ ownership: 'ours', location: at.showroom, sale: null, batch: lot });
   });
 
+  // RAD-227: a unit sold at another till meanwhile is refused by name (units_mismatch, naming it), where the database's RA008 was a server error;
+  // an ordinary delivery of a unit still here goes through, and a unit at another place is refused the same way.
+  it('refuses a delivery of a unit that is no longer here, naming it, and still delivers one that is', async () => {
+    const at = await setup();
+    const [gone = '', kept = ''] = serials(2);
+    await receive(at.itemId, at.showroom, [{ serialNo: gone }, { serialNo: kept }]);
+    const lot = await lotId(at.itemId, 'B1');
+    const deliver = (serialNo: string, locationId = at.showroom) => post({ outs: [{ itemId: at.itemId, locationId, sourceLineId: randomUUID(), qty: q('1'),
+      batches: [{ batchId: lot, qty: q('1') }], units: [{ serialNo }] }] });
+    await deliver(gone);
+    const refused = await deliver(gone).then(() => null, (e: unknown) => e);
+    expect(refused).toMatchObject({ code: 'units_mismatch' });
+    expect((refused as AppError).issues[0]?.message).toContain(gone);
+    expect(await failure(deliver(kept, at.stores))).toBe('units_mismatch');
+    await deliver(kept);
+    expect(await unitOf(at.itemId, kept)).toMatchObject({ ownership: 'customer' });
+  });
+
   // F12: one `moved` event to Demo, condition demo, named once on each of the transfer's two movements.
   it('moves a unit to Demo on one event across both movements (F12)', async () => {
     const at = await setup();

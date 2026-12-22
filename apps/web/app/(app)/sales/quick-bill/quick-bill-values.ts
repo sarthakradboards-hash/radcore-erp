@@ -117,7 +117,7 @@ export type Refusal = 'override' | 'walk_in' | null;
 
 /** The preview's check codes that need someone's approval: all but the Counter customer's balance (`walk_in_pays_in_full`), which is not an
  * approval but a balance only a named buyer can carry (it is told apart, and answered by the balance path of the hold choice). */
-export const approvalIssues = (codes: readonly string[]): string[] => codes.filter((c) => c !== 'walk_in_pays_in_full');
+export const approvalIssues = (codes: readonly string[]): string[] => codes.filter((c) => c !== 'walk_in_pays_in_full' && c !== 'overpaid');
 
 /** Whether the choice between saving and holding is drawn, and whether hold is its default. It is drawn when a check needs an approval
  * (the preview's approval issues), after a needs_override refusal, and for the Counter customer when the payments leave a balance (or a

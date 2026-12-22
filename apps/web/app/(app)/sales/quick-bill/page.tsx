@@ -84,7 +84,7 @@ export default function QuickBillPage() {
             }} />
         </>
       ) : <QuickBillDone sold={done} phone={phone} onNext={next} />}
-      <HeldBills onCompleted={(sold) => completed(sold)} />
+      <HeldBills onCompleted={(sold) => completed(sold)} onDiscarded={() => heading.current?.focus()} />
     </>
   );
 }

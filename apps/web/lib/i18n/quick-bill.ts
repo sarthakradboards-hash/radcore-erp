@@ -104,6 +104,7 @@ export const quickBill = {
   'sales.quick.preview.loading': 'Working out the bill…',
   'sales.quick.preview.err': 'The bill’s figures couldn’t be worked out. Check the lines and try again.',
   'sales.quick.preview.issues': 'This bill needs someone’s approval:',
+  'sales.quick.preview.overpaid': 'The payments come to more than the bill of {total}. Lower a payment, so they add up to the bill, before you validate.',
   'sales.quick.preview.moved': 'The total changed to {total} since you last looked. Check it, then save again.',
   'sales.quick.mode': 'This bill needs an approval',
   'sales.quick.mode.hint': 'Save it as it is (the server will refuse it if a check needs approval), or hold it: someone who may approve is asked, and you complete it once they do.',

@@ -4,7 +4,7 @@
 // and per customer (prices:read), which one call per tile would make slow, so the ticket shows the rate once an item is on it.
 import { listItemCategories, listItems } from '@radcore/lib-stock/contract';
 import Image from 'next/image';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { callContract } from '../../../../lib/api-client.ts';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
@@ -22,17 +22,26 @@ export function Tiles({ onPick }: { onPick: (item: Tile) => void }) {
   const list = useApiList(listItems, { filter: { active: true, ...(search === '' ? {} : { search }), ...(category === '' ? {} : { categoryId: category }) } }, { limit: 24 });
   // Enter in the box: the item whose barcode or SKU is exactly the code (any case for the SKU), and nothing else: a code that is only part of
   // an item's name, SKU or barcode adds nothing and leaves the matches as tiles to click. Never submits the bill behind it.
-  const scan = async () => {
+  // A scanner can send the next code before the last lookup is back: the box is emptied at once and the lookups run one after the other,
+  // so every scan counts, in order, a repeated code too.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const pick = useRef(onPick);
+  useEffect(() => { pick.current = onPick; }); // the latest, for a lookup that finishes after the screen has drawn again
+  const scan = () => {
     const code = text.trim();
     if (code === '') return;
+    setText('');
+    queue.current = queue.current.then(() => lookup(code));
+  };
+  const lookup = async (code: string) => {
     try {
       const found = (await callContract(listItems, { filter: { search: code }, limit: 5 })).items;
       const hit = found.find((i) => i.barcode === code || i.sku.toLowerCase() === code.toLowerCase());
-      if (hit === undefined) { setNote(t('sales.quick.scan.none', { code })); return; } // the box keeps the code, so its matches show as tiles
-      setText('');
+      // No exact match: the code goes back in the box (if nothing newer is there), so its matches show as tiles.
+      if (hit === undefined) { setText((now) => (now === '' ? code : now)); setNote(t('sales.quick.scan.none', { code })); return; }
       if (!hit.active) { setNote(t('sales.quick.scan.off', { name: hit.name })); return; }
       setNote('');
-      onPick(hit);
+      pick.current(hit);
       later(t('sales.quick.scan.added', { name: hit.name }));
     } catch {
       setNote(t('sales.quick.scan.err'));
@@ -45,7 +54,7 @@ export function Tiles({ onPick }: { onPick: (item: Tile) => void }) {
         <label>
           {t('sales.quick.tiles.search')}
           <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" aria-describedby="quick-scan-hint"
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void scan(); } }} />
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan(); } }} />
         </label>
         <label>
           {t('sales.quick.tiles.category')}
