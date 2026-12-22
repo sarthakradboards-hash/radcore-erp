@@ -4,9 +4,9 @@
 // places it at once, above it asks for someone else's approval (the draft then waits, awaitingApproval). A placed PO's
 // lines change, it's printed, closed short with a reason, or cancelled with one while nothing has come in.
 // purchasing:write does all of it; the server says whether it still may.
-import { formatDate, formatMoney, stateName } from '@radcore/lib-common';
+import { dec, formatDate, formatMoney, stateName } from '@radcore/lib-common';
 import {
-  cancelPurchaseOrder, closePurchaseOrder, deletePurchaseOrder, getPurchaseOrder, listPurchaseOrders, placePurchaseOrder,
+  cancelPurchaseOrder, closePurchaseOrder, deletePurchaseOrder, getPurchaseOrder, listGoodsReceipts, listPurchaseBills, listPurchaseOrders, placePurchaseOrder,
   printPurchaseOrder, purchaseOrderApproval,
 } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
@@ -14,8 +14,9 @@ import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { ReasonDialog } from '../../../../../components/ui/dialog/reason-dialog.tsx';
-import { CountCards, Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
-import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
+import { FormView } from '../../../../../components/ui/record/form-view.tsx';
+import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
@@ -27,7 +28,8 @@ type Dialogs = 'place' | 'delete' | 'close' | 'cancel' | null;
 export default function PurchaseOrderPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const mayWrite = useMe().permissions.includes('purchasing:write');
+  const { permissions } = useMe();
+  const mayWrite = permissions.includes('purchasing:write');
   const q = useApiQuery(getPurchaseOrder, { id });
   const again = [getPurchaseOrder, listPurchaseOrders, purchaseOrderApproval.listPending];
   const place = useApiMutation(placePurchaseOrder, { invalidates: again });
@@ -37,50 +39,74 @@ export default function PurchaseOrderPage() {
   const remove = useApiMutation(deletePurchaseOrder, { invalidates: [listPurchaseOrders, purchaseOrderApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const po = q.data;
+  const receipts = useApiList(listGoodsReceipts, { filter: { orderId: id } });
+  const bills = useApiList(listPurchaseBills, { filter: { orderId: id } });
 
-  if (q.error !== null) return <Missing back={<p><Link href="/purchases/orders">{t('purchases.back')}</Link></p>} text={t('purchases.missing')} retry={q.refetch} />;
+  if (po === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/orders">{t('purchases.back')}</Link></p>} text={t('purchases.missing')} retry={q.refetch} />;
   if (po === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const editable = po.status === 'draft' || po.status === 'placed';
+  const live = receipts.items.filter((r) => r.status !== 'cancelled').length;
+  const count = (n: number, more: boolean) => `${n}${more ? '+' : ''}`;
+  const linked = [
+    ...(receipts.items.length === 0 ? [] : [{ label: t('purchases.order.receipts', { count: count(receipts.items.length, receipts.hasNextPage) }), href: `/purchases/receipts?orderId=${id}` }]),
+    ...(bills.items.length === 0 ? [] : [{ label: t('purchases.order.bills', { count: count(bills.items.length, bills.hasNextPage) }), href: `/purchases/bills?orderId=${id}` }]),
+  ];
+  const left = po.lines.some((l) => dec(l.qty).gt(l.received));
   return (
     <>
       <p><Link href="/purchases/orders">{t('purchases.back')}</Link></p>
-      <h1>{po.number === null ? t('purchases.order.title.draft') : t('purchases.order.title', { number: po.number })}</h1>
-      <StatusBar label={t('purchases.status.step')} steps={orderSteps(po.status)} current={po.status} />
-      {po.awaitingApproval ? <p className="admin-notice">{t('purchases.order.awaiting')}</p> : null}
-      <CountCards label={t('purchases.order.counts')} cards={[
-        { label: t('purchases.order.count.lines'), value: String(po.lines.length) },
-        ...(po.amounts.total === null ? [] : [{ label: t('sales.amounts.total'), value: formatMoney(po.amounts.total) }]),
-      ]} />
-      <dl className="admin-facts" aria-label={t('purchases.order.facts')}>
-        <dt>{t('purchases.order.supplier')}</dt><dd>{po.supplierName}</dd>
-        <dt>{t('purchases.order.date')}</dt><dd>{formatDate(po.businessDate)}</dd>
-        <dt>{t('purchases.order.expectedBy')}</dt><dd>{po.expectedBy === null ? t('purchases.none') : formatDate(po.expectedBy)}</dd>
-        {po.amounts.placeOfSupply === null ? null
-          : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(po.amounts.placeOfSupply) ?? po.amounts.placeOfSupply}</dd></>}
-        {po.approvedTotal === null ? null : <><dt>{t('purchases.order.approvedTotal')}</dt><dd>{formatMoney(po.approvedTotal)}</dd></>}
-        <dt>{t('purchases.order.notes')}</dt><dd>{po.notes ?? t('purchases.order.noNotes')}</dd>
-        {po.closedReason === null ? null : <><dt>{t('purchases.order.closedReason')}</dt><dd>{po.closedReason}</dd></>}
-      </dl>
-      <OrderLines number={po.number} lines={po.lines} />
-      <AmountsSummary number={numberText(po.number)} amounts={po.amounts} />
-      {po.status === 'draft' ? null : <div className="kit-actions"><PrintButtons contract={printPurchaseOrder} id={id} /></div>}
-      {mayWrite && editable ? (
-        <div className="kit-actions">
-          <Link className="kit-button" href={`/purchases/orders/${id}/edit`}>{t(po.status === 'draft' ? 'purchases.edit' : 'purchases.editLines')}</Link>
-          {po.status === 'draft' ? (
-            <>
-              {po.awaitingApproval ? null
-                : <button type="button" className="kit-button kit-button-primary" onClick={open('place')}>{t('purchases.place')}</button>}
-              <button type="button" className="kit-button" onClick={open('delete')}>{t('purchases.delete')}</button>
-            </>
-          ) : (
-            <button type="button" className="kit-button" onClick={open('close')}>{t('purchases.close')}</button>
-          )}
-          <button type="button" className="kit-button" onClick={open('cancel')}>{t('purchases.cancelOrder')}</button>
-        </div>
-      ) : null}
+      <FormView
+        actions={(
+          <>
+            {po.status === 'placed' && left && permissions.includes('inward:write')
+              ? <Link className="kit-button kit-button-primary" href={`/purchases/receipts/new?orderId=${id}`}>{t('purchases.order.receive')}</Link> : null}
+            {(po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && live > 0
+              ? <Link className="kit-button" href={`/purchases/bills/new?orderId=${id}`}>{t('purchases.order.createBill')}</Link> : null}
+            {mayWrite && editable ? (
+              <>
+                <Link className="kit-button" href={`/purchases/orders/${id}/edit`}>{t(po.status === 'draft' ? 'purchases.edit' : 'purchases.editLines')}</Link>
+                {po.status === 'draft' ? (
+                  <>
+                    {po.awaitingApproval ? null
+                      : <button type="button" className="kit-button kit-button-primary" onClick={open('place')}>{t('purchases.place')}</button>}
+                    <button type="button" className="kit-button" onClick={open('delete')}>{t('purchases.delete')}</button>
+                  </>
+                ) : (
+                  <button type="button" className="kit-button" onClick={open('close')}>{t('purchases.close')}</button>
+                )}
+                <button type="button" className="kit-button" onClick={open('cancel')}>{t('purchases.cancelOrder')}</button>
+              </>
+            ) : null}
+            {po.status === 'draft' ? null : <PrintButtons contract={printPurchaseOrder} id={id} />}
+          </>
+        )}
+        status={<StatusBar label={t('purchases.status.step')} steps={orderSteps(po.status)} current={po.status} />}
+        linked={linked.length === 0 ? undefined : <RelatedRecords label={t('purchases.related')} links={linked} />}
+        title={po.number === null ? t('purchases.order.title.draft') : t('purchases.order.title', { number: po.number })}
+        fields={(
+          <>
+            {po.awaitingApproval ? <p className="admin-notice">{t('purchases.order.awaiting')}</p> : null}
+            <dl className="admin-facts" aria-label={t('purchases.order.facts')}>
+              <dt>{t('purchases.order.supplier')}</dt><dd>{po.supplierName}</dd>
+              <dt>{t('purchases.order.date')}</dt><dd>{formatDate(po.businessDate)}</dd>
+              <dt>{t('purchases.order.expectedBy')}</dt><dd>{po.expectedBy === null ? t('purchases.none') : formatDate(po.expectedBy)}</dd>
+              {po.amounts.placeOfSupply === null ? null
+                : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(po.amounts.placeOfSupply) ?? po.amounts.placeOfSupply}</dd></>}
+              {po.approvedTotal === null ? null : <><dt>{t('purchases.order.approvedTotal')}</dt><dd>{formatMoney(po.approvedTotal)}</dd></>}
+              <dt>{t('purchases.order.notes')}</dt><dd>{po.notes ?? t('purchases.order.noNotes')}</dd>
+              {po.closedReason === null ? null : <><dt>{t('purchases.order.closedReason')}</dt><dd>{po.closedReason}</dd></>}
+            </dl>
+          </>
+        )}
+        tabsLabel={t('purchases.lines')}
+        tabs={[{ key: 'lines', label: t('purchases.lines'), content: (
+          <>
+            <OrderLines number={po.number} lines={po.lines} />
+            <AmountsSummary number={numberText(po.number)} amounts={po.amounts} />
+          </>
+        ) }]} />
 
       <ConfirmDialog open={dialog === 'place'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.place.title')}
         body={t('purchases.place.body')} action={t('purchases.place')} done={t('purchases.sentForApproval')}

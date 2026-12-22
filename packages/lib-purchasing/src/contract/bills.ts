@@ -121,7 +121,7 @@ const posted = z.object({ status: z.enum(['posted', 'pending_approval']), number
 /** Purchase bills, newest first, a page at a time; the principal's own where that's their scope. */
 export const listPurchaseBills = sessionContract('GET', '/purchasing/bills', 'purchasing:read', {
   // `open`: only posted bills with something still to pay, for applying a payment out to them (RAD-143).
-  input: listInput(z.object({ status: status.optional(), supplierId: idString().optional(), open: z.literal(true).optional(), paymentStatus: paymentStatus().optional() })),
+  input: listInput(z.object({ status: status.optional(), supplierId: idString().optional(), orderId: idString().optional(), open: z.literal(true).optional(), paymentStatus: paymentStatus().optional() })),
   output: listOf(listRow),
 });
 /** One purchase bill, with its lines, how each stands against its PO rate, and its amounts. */

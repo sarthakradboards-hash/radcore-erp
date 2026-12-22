@@ -4,6 +4,7 @@
 import { formatDate, formatMoney, PURCHASE_BILL_STATUSES } from '@radcore/lib-common';
 import { listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { z } from 'zod';
 import { useShowFromUrl } from '../../show-from-url.ts';
@@ -29,7 +30,8 @@ const columns: Column<Row>[] = [
 export default function PurchaseBillsPage() {
   const [show, setShow] = useState<Show>(useShowFromUrl(PURCHASE_BILL_STATUSES));
   const [paid, setPaid] = useState<PaymentShow>('all');
-  const list = useApiList(listPurchaseBills, { filter: { ...(show === 'all' ? {} : { status: show }), ...(paid === 'all' ? {} : { paymentStatus: paid }) } });
+  const orderId = useSearchParams().get('orderId') ?? undefined;
+  const list = useApiList(listPurchaseBills, { filter: { ...(orderId === undefined ? {} : { orderId }), ...(show === 'all' ? {} : { status: show }), ...(paid === 'all' ? {} : { paymentStatus: paid }) } });
   return (
     <DocList title={t('purchases.bills.title')} intro={t('purchases.bills.intro')} label={t('purchases.col.status')}
       show={show} onShow={setShow} all={t('purchases.bill.all')} statuses={['draft', 'posted', 'cancelled'] as const} name={billStatusName}

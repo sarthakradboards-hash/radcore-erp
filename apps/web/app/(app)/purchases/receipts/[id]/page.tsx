@@ -13,7 +13,8 @@ import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
-import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { FormView } from '../../../../../components/ui/record/form-view.tsx';
+import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
@@ -35,7 +36,7 @@ export default function ReceiptPage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const receipt = q.data;
 
-  if (q.error !== null) return <Missing back={<p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>} text={t('inward.missing')} retry={q.refetch} />;
+  if (receipt === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>} text={t('inward.missing')} retry={q.refetch} />;
   if (receipt === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
@@ -43,32 +44,42 @@ export default function ReceiptPage() {
   return (
     <>
       <p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>
-      <h1>{receipt.number === null ? t('inward.title.draft') : t('inward.title.number', { number: receipt.number })}</h1>
-      <StatusBar label={t('inward.status.step')} steps={receiptSteps(receipt.status)} current={receipt.status} />
-      <RelatedRecords label={t('inward.rec.related')} links={[{ label: `${t('inward.rec.order')}: ${receipt.orderNumber ?? ''}`, href: `/purchases/orders/${receipt.orderId}` }]} />
-      <CountCards label={t('inward.rec.counts')} cards={[{ label: t('inward.rec.count.lines'), value: String(receipt.lines.length) }]} />
-      <dl className="admin-facts" aria-label={t('inward.rec.facts')}>
-        <dt>{t('inward.rec.supplier')}</dt><dd>{receipt.supplierName}</dd>
-        <dt>{t('inward.rec.date')}</dt><dd>{formatDate(receipt.businessDate)}</dd>
-        <dt>{t('inward.rec.place')}</dt><dd>{receipt.locationName}</dd>
-        <dt>{t('inward.rec.rejects')}</dt><dd>{receipt.rejectsLocationName}</dd>
-        <dt>{t('inward.rec.supplierRef')}</dt><dd>{receipt.supplierRef ?? t('inward.rec.none')}</dd>
-        <dt>{t('inward.rec.notes')}</dt><dd>{receipt.notes ?? t('inward.rec.none')}</dd>
-        {receipt.value === null ? null : <><dt>{t('inward.rec.value')}</dt><dd>{formatMoney(receipt.value)}</dd></>}
-      </dl>
-      <ReceiptLines caption={receipt.number === null ? t('inward.lines') : t('inward.lines.of', { number: receipt.number })} lines={receipt.lines} />
-      <div className="kit-actions">
-        {mayQc && receipt.status === 'draft' ? (
-          <Link className="kit-button kit-button-primary" href={`/purchases/receipts/${id}/qc`}>{t('inward.qc')}</Link>
-        ) : null}
-        {mayWrite && receipt.status === 'draft' ? (
+      <FormView
+        actions={(
           <>
-            <Link className="kit-button" href={`/purchases/receipts/${id}/edit`}>{t('inward.edit')}</Link>
-            <button type="button" className="kit-button" onClick={open('delete')}>{t('inward.delete')}</button>
+            {mayQc && receipt.status === 'draft' ? (
+              <Link className="kit-button kit-button-primary" href={`/purchases/receipts/${id}/qc`}>{t('inward.qc')}</Link>
+            ) : null}
+            {receipt.status === 'posted' && permissions.includes('bills:write') ? (
+              <Link className="kit-button kit-button-primary" href={`/purchases/bills/new?orderId=${receipt.orderId}`}>{t('purchases.order.createBill')}</Link>
+            ) : null}
+            {mayWrite && receipt.status === 'draft' ? (
+              <>
+                <Link className="kit-button" href={`/purchases/receipts/${id}/edit`}>{t('inward.edit')}</Link>
+                <button type="button" className="kit-button" onClick={open('delete')}>{t('inward.delete')}</button>
+              </>
+            ) : null}
+            {mayQc && receipt.status === 'posted' ? <button type="button" className="kit-button" onClick={open('cancel')}>{t('inward.cancel')}</button> : null}
           </>
-        ) : null}
-        {mayQc && receipt.status === 'posted' ? <button type="button" className="kit-button" onClick={open('cancel')}>{t('inward.cancel')}</button> : null}
-      </div>
+        )}
+        status={<StatusBar label={t('inward.status.step')} steps={receiptSteps(receipt.status)} current={receipt.status} />}
+        linked={<RelatedRecords label={t('inward.rec.related')} links={[{ label: `${t('inward.rec.order')}: ${receipt.orderNumber ?? ''}`, href: `/purchases/orders/${receipt.orderId}` }]} />}
+        title={receipt.number === null ? t('inward.title.draft') : t('inward.title.number', { number: receipt.number })}
+        fields={(
+          <dl className="admin-facts" aria-label={t('inward.rec.facts')}>
+            <dt>{t('inward.rec.supplier')}</dt><dd>{receipt.supplierName}</dd>
+            <dt>{t('inward.rec.date')}</dt><dd>{formatDate(receipt.businessDate)}</dd>
+            <dt>{t('inward.rec.place')}</dt><dd>{receipt.locationName}</dd>
+            <dt>{t('inward.rec.rejects')}</dt><dd>{receipt.rejectsLocationName}</dd>
+            <dt>{t('inward.rec.supplierRef')}</dt><dd>{receipt.supplierRef ?? t('inward.rec.none')}</dd>
+            <dt>{t('inward.rec.notes')}</dt><dd>{receipt.notes ?? t('inward.rec.none')}</dd>
+            {receipt.value === null ? null : <><dt>{t('inward.rec.value')}</dt><dd>{formatMoney(receipt.value)}</dd></>}
+          </dl>
+        )}
+        tabsLabel={t('inward.lines')}
+        tabs={[{ key: 'lines', label: t('inward.lines'), content: (
+          <ReceiptLines caption={receipt.number === null ? t('inward.lines') : t('inward.lines.of', { number: receipt.number })} lines={receipt.lines} />
+        ) }]} />
 
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={RECEIPT_MESSAGES} title={t('inward.delete.title')}
         body={t('inward.delete.body')} action={t('inward.delete')} done={t('inward.deleted')}

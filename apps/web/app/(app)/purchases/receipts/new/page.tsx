@@ -2,7 +2,7 @@
 // A new arrival (RAD-143): a draft against a placed purchase order. It gets its number only when QC posts it.
 import { createGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
@@ -12,6 +12,7 @@ import { NEW_ARRIVAL } from '../arrival-values.ts';
 
 export default function NewArrivalPage() {
   const router = useRouter();
+  const preset = useSearchParams().get('orderId') ?? '';
   const mayWrite = useMe().permissions.includes('inward:write');
   const create = useApiMutation(createGoodsReceipt, { invalidates: [listGoodsReceipts] });
   const back = <p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>;
@@ -20,7 +21,7 @@ export default function NewArrivalPage() {
     <>
       {back}
       <h1 id="new-arrival">{t('inward.form.new.title')}</h1>
-      <ArrivalForm labelledBy="new-arrival" initial={NEW_ARRIVAL} submit={t('inward.form.save')}
+      <ArrivalForm labelledBy="new-arrival" initial={NEW_ARRIVAL} submit={t('inward.form.save')} preset={preset}
         onSubmit={async (v) => {
           const { id } = await create.submit(v);
           later(t('inward.form.saved'));

@@ -62,7 +62,7 @@ export const purchaseBills = {
   'purchases.bill.jobWork.over': 'Above the charge rate',
   'purchases.bill.approvals.jobWorkLine': '{name} on {receipt}: {over}% above its charge rate',
   'purchases.bill.chargesPast': 'The charges, as a share of the goods, are past the tolerance.',
-  'purchases.bill.post': 'Post it',
+  'purchases.bill.post': 'Confirm',
   'purchases.bill.post.title': 'Post this bill?',
   'purchases.bill.post.body': 'Within the tolerance it posts now and takes its number. Past it, it waits for someone else’s approval.',
   'purchases.bill.posted': 'Bill {number} posted',

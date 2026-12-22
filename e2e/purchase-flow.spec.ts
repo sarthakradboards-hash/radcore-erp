@@ -1,0 +1,266 @@
+// The Purchase flow on one form (RAD-226; BRD flow 6.5): a request for quotation to a supplier made from the box, an order above the
+// limit that waits for approval, goods received with chassis numbers and the quality check, bills that are checked against the
+// receipt (a quantity past what came in is refused, a price past the tolerance waits for approval), a bill confirmed and paid.
+// The books check ends it (RAD-95).
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { indiaDate } from '@radcore/lib-common';
+import pg from 'pg';
+import { expect, expectAccessible, test } from './fixtures.ts';
+import { stateFor } from './people.ts';
+import { openYearFor } from './seed-stock.ts';
+
+test.describe.configure({ mode: 'serial', timeout: 240_000 });
+test.use({ storageState: stateFor('admin') });
+
+const u = randomUUID().slice(0, 6).toUpperCase();
+const SUPPLIER = `Flow supplier ${u}`;
+const ITEM = `Flow motor ${u}`;
+const STORE = `Flow store ${u}`;
+const REJECTS = `Flow rejects ${u}`;
+const CHASSIS = [1, 2, 3].map((n) => `MA2${u}${n}`);
+const today = () => indiaDate(new Date());
+const run = { po: '', receipt: '', bill: '', second: '' };
+
+async function api<T>(request: APIRequestContext, path: string, data: unknown): Promise<T> {
+  const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
+  const res = await request.post(`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin } });
+  expect(res.status(), `post ${path}: ${await res.text()}`).toBe(200);
+  return (await res.json()) as T;
+}
+
+test.beforeAll(async ({ browser, baseURL }) => {
+  const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  try {
+    const r = admin.request;
+    await openYearFor(today());
+    const hsn = `8501${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
+    const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
+    const rate = await r.put('/api/gst/rates', { data: { hsn, effectiveFrom: '2020-01-01', rate: '18', source: 'E2E notification', note: null, reason: 'E2E: GST rate' },
+      headers: { 'idempotency-key': randomUUID(), origin } });
+    expect(rate.status(), await rate.text()).toBe(200);
+    const { id: categoryId } = await api<{ id: string }>(r, '/item-categories', { name: `Flow parts ${u}` });
+    await api(r, '/items', { sku: `FM-${u}`, name: ITEM, categoryId, hsn, unit: 'NOS', barcode: null, serialised: true, hasChassis: true, purchasePrice: null });
+    await api(r, '/stock/locations', { code: `FS${u}`, name: STORE, kind: 'store' });
+    await api(r, '/stock/locations', { code: `FR${u}`, name: REJECTS, kind: 'rejected' });
+  } finally { await admin.close(); }
+});
+
+const dialog = (page: Page) => page.getByRole('dialog');
+const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const bar = (page: Page) => page.getByRole('list', { name: 'Where it is' }).getByRole('listitem');
+const linked = (page: Page) => page.getByRole('navigation', { name: 'Related records' });
+const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+const fact = (page: Page, term: string) => page.locator('dt', { hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
+const line = (page: Page, n = 1) => page.getByRole('group', { name: new RegExp(`^(Line|Goods line) ${n}\\b`) });
+/** The page at 320 px: nothing sideways, and axe clean. */
+async function narrow(page: Page) {
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expectAccessible(page);
+  await page.setViewportSize(wide);
+}
+
+const BUCKET = `http://127.0.0.1:${process.env['E2E_S3_PORT'] ?? 8333}/radcore-files`;
+/** Answers the three calls of attaching the supplier's bill in the browser, with a ready file row (as flow 4 does). */
+async function answerAttach(page: Page): Promise<void> {
+  const id = randomUUID();
+  const su = new pg.Client({ connectionString: process.env['E2E_SEED_DATABASE_URL'] ?? 'postgres://radcore@127.0.0.1:5432/radcore_e2e' });
+  await su.connect();
+  try {
+    await su.query('begin');
+    await su.query("set local app.principal = 'system:e2e-seed'");
+    await su.query(`insert into radcore.files (id, kind, store_key, filename, content_type, size, status)
+      values ($1, 'purchase_bill', $2, 'bill.pdf', 'application/pdf', 2048, 'ready')`, [id, `purchase_bill/${id}`]);
+    await su.query('commit');
+  } finally { await su.end(); }
+  await page.route('**/api/files/purchase-bill', (route) => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id, url: BUCKET, fields: { key: `purchase_bill/${id}` } }) })
+    : route.continue()));
+  await page.route(BUCKET, (route) => route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }));
+  await page.route(`**/api/files/purchase-bill/${id}/confirm`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'checking' }) }));
+}
+
+test('request for quotation to a new supplier, confirmed above the limit, approved by someone else', async ({ page, browser, baseURL }) => {
+  await page.goto('/purchases/orders/new');
+  const supplier = page.getByRole('combobox', { name: 'Supplier' });
+  await supplier.fill(SUPPLIER);
+  await page.getByRole('option', { name: `Create “${SUPPLIER}”` }).click();
+  // A supplier's state decides the GST on its bills, so the box asks for it before it saves into Masters.
+  const created = page.getByRole('dialog', { name: 'New party' });
+  await expect(created.getByLabel('Name')).toHaveValue(SUPPLIER);
+  await created.getByLabel('State').selectOption('27');
+  await created.getByRole('button', { name: 'New party' }).click();
+  await expect(created).toHaveCount(0);
+  await expect(supplier).toHaveValue(SUPPLIER);
+  await line(page).getByRole('combobox', { name: 'Item' }).fill(ITEM);
+  await page.getByRole('option', { name: ITEM }).first().click();
+  await line(page).getByLabel('Quantity').fill('3');
+  await line(page).getByLabel('Rate').fill('10000.00');
+  await btn(page, 'Save the draft').click();
+  await expect(page).toHaveURL(/\/purchases\/orders\/[0-9a-f-]{36}$/);
+  run.po = new URL(page.url()).pathname;
+  await expect(heading(page)).toHaveText('Draft purchase order');
+  await expect(bar(page)).toHaveText(['Draft (now)', 'Placed', 'Closed']);
+  await expect(btn(page, 'Confirm order')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Receive products' })).toHaveCount(0);
+  await btn(page, 'Confirm order').click();
+  await dialog(page).getByRole('button', { name: 'Confirm order' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByText('This purchase order is above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
+  await expect(btn(page, 'Confirm order')).toHaveCount(0);
+  await expectAccessible(page);
+  await narrow(page);
+
+  // Someone else approves: the owner.
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+  try {
+    const o = await owner.newPage();
+    await o.goto('/purchases/approvals');
+    await o.getByRole('button', { name: /^Review the purchase order .* asked about/ }).last().click();
+    await expect(o.getByText(SUPPLIER).first()).toBeVisible({ timeout: 15_000 });
+    // 3 x 10,000.00 = 30,000.00 taxable, 18% GST: 35,400.00
+    await expect(o.getByText('₹35,400.00').first()).toBeVisible();
+    await btn(o, 'Approve and place').first().click();
+    await dialog(o).getByRole('button', { name: 'Approve and place' }).click();
+    await expect(dialog(o)).toHaveCount(0);
+  } finally { await owner.close(); }
+
+  await page.goto(run.po);
+  await expect(heading(page)).toHaveText(/^Purchase order \S+/);
+  await expect(bar(page)).toHaveText(['Draft (done)', 'Placed (now)', 'Closed']);
+  await expect(fact(page, 'Supplier')).toHaveText(SUPPLIER);
+  await expect(linked(page)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Receive products' })).toBeVisible();
+});
+
+test('receive products with chassis numbers and the quality check, then the receipt is posted', async ({ page }) => {
+  await page.goto(run.po);
+  await page.getByRole('link', { name: 'Receive products' }).click();
+  await expect(page).toHaveURL(/\/purchases\/receipts\/new\?orderId=/);
+  // The order's lines are already in, with what is left to come.
+  await expect(line(page).getByLabel('Received')).toHaveValue('3');
+  await page.getByLabel('Accepted goods go to').selectOption({ label: STORE });
+  await page.getByLabel('Rejected goods go to').selectOption({ label: REJECTS });
+  await btn(page, 'Save the arrival').click();
+  await expect(page).toHaveURL(/\/purchases\/receipts\/[0-9a-f-]{36}$/);
+  run.receipt = new URL(page.url()).pathname;
+  await expect(bar(page)).toHaveText(['Waiting for QC (now)', 'Posted']);
+  await expect(linked(page).getByRole('link', { name: /^Purchase order/ })).toBeVisible();
+  await expectAccessible(page);
+
+  await page.getByRole('link', { name: 'Validate' }).click();
+  await expect(page).toHaveURL(/\/qc$/);
+  for (const [n, chassis] of CHASSIS.entries()) {
+    await page.getByRole('button', { name: 'Add a unit' }).click();
+    const unit = page.getByRole('group', { name: new RegExp(`^Unit ${n + 1}\\b`) });
+    await unit.getByLabel('Serial number').fill(`S${chassis}`);
+    await unit.getByLabel('Chassis number').fill(chassis);
+  }
+  await expectAccessible(page);
+  await narrow(page);
+  await btn(page, 'Validate').click();
+  await expect(page).toHaveURL(new RegExp(`${run.receipt}$`));
+  await expect(heading(page)).toHaveText(/^Goods receipt \S+/);
+  await expect(bar(page)).toHaveText(['Waiting for QC (done)', 'Posted (now)']);
+  await expect(page.getByRole('link', { name: 'Create bill' })).toBeVisible();
+
+  await page.goto(run.po);
+  await expect(bar(page)).toHaveText(['Draft (done)', 'Placed (done)', 'Closed (now)']);
+  await expect(linked(page).getByRole('link', { name: 'Receipts 1', exact: true })).toBeVisible();
+  await expect(linked(page).getByRole('link', { name: /^Bills/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Receive products' })).toHaveCount(0);
+});
+
+/** Fills the part of the bill form the order doesn't know: the supplier's own number, date and total, and their paper. */
+async function theirBill(page: Page, n: number, total: string) {
+  await answerAttach(page);
+  await page.getByLabel('Supplier’s invoice number').fill(`INV-${u}-${n}`);
+  await page.getByLabel('Supplier’s invoice date').fill(today());
+  await page.getByLabel('Total on the supplier’s bill').fill(total);
+  await page.getByLabel('Supplier’s bill', { exact: true }).setInputFiles({ name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 e2e') });
+  await expect(page.getByText('Their bill is attached. Choose another file to replace it.')).toBeVisible();
+}
+
+test('create bill from the order, matching the receipt: confirm it, then register the payment', async ({ page }) => {
+  await page.goto(run.po);
+  await page.getByRole('link', { name: 'Create bill' }).click();
+  await expect(page).toHaveURL(/\/purchases\/bills\/new\?orderId=/);
+  await expect(page.getByRole('combobox', { name: 'Supplier' })).toHaveValue(SUPPLIER);
+  await expect(line(page).getByLabel('Quantity')).toHaveValue('3');
+  await expect(line(page).getByLabel(/^Billed rate/)).toHaveValue('10000.00');
+  // Billed for two of the three now; the third goes on the next bill.
+  await line(page).getByLabel('Quantity').fill('2');
+  // 2 x 10,000.00 = 20,000.00, GST 18%: 23,600.00
+  await theirBill(page, 1, '23600.00');
+  await expectAccessible(page);
+  await btn(page, 'Save the draft').click();
+  await expect(page).toHaveURL(/\/purchases\/bills\/[0-9a-f-]{36}$/);
+  run.bill = new URL(page.url()).pathname;
+  await expect(bar(page)).toHaveText(['Draft (now)', 'Posted']);
+  const match = page.getByRole('region', { name: 'Goods against their purchase orders and receipts' }).getByRole('row').nth(1);
+  await expect(match).toContainText(ITEM);
+  await expect(match).toContainText('Received');
+  await expect(match).toContainText('Within tolerance');
+  await expect(btn(page, 'Register payment')).toHaveCount(0);
+  await narrow(page);
+
+  await btn(page, 'Confirm').click();
+  await dialog(page).getByRole('button', { name: 'Confirm' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(heading(page)).toHaveText(/^Purchase bill \S+/);
+  await expect(bar(page)).toHaveText(['Draft (done)', 'Posted (now)']);
+  await expect(fact(page, 'Amount due')).toHaveText('₹23,600.00');
+
+  const pay = page.getByRole('dialog', { name: 'Register payment' });
+  await btn(page, 'Register payment').click();
+  await expect(pay.getByLabel('Amount')).toHaveValue('23600.00');
+  const account = pay.getByLabel('Money account');
+  const bank = (await account.locator('option').allTextContents()).find((o) => /bank/i.test(o))!;
+  await account.selectOption({ label: bank });
+  await expectAccessible(page);
+  await pay.getByRole('button', { name: 'Register payment' }).click();
+  await expect(pay).toHaveCount(0);
+  await expect(page.locator('#main h1')).toBeFocused();
+  await expect(fact(page, 'Amount due')).toHaveText('₹0.00');
+  await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
+  await expect(btn(page, 'Register payment')).toHaveCount(0);
+});
+
+test('a bill past what came in is refused, and one priced above the order waits for approval', async ({ page }) => {
+  await page.goto(run.po);
+  await expect(linked(page).getByRole('link', { name: 'Bills 1', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Create bill' }).click();
+  // The whole 3 again: 2 are billed already.
+  await theirBill(page, 2, '35400.00');
+  await btn(page, 'Save the draft').click();
+  await expect(page).toHaveURL(/\/purchases\/bills\/[0-9a-f-]{36}$/);
+  run.second = new URL(page.url()).pathname;
+  await btn(page, 'Confirm').click();
+  await dialog(page).getByRole('button', { name: 'Confirm' }).click();
+  await expect(dialog(page)).toContainText('A line bills more than came in on its goods receipt.');
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(bar(page)).toHaveText(['Draft (now)', 'Posted']);
+
+  // The one left, at 12,500.00 against the order's 10,000.00: past the tolerance.
+  await page.getByRole('link', { name: 'Edit' }).click();
+  await line(page).getByLabel('Quantity').fill('1');
+  await line(page).getByLabel(/^Billed rate/).fill('12500.00');
+  await page.getByLabel('Total on the supplier’s bill').fill('14750.00');
+  await btn(page, 'Save the draft').click();
+  await expect(page).toHaveURL(new RegExp(`${run.second}$`));
+  const match = page.getByRole('region', { name: 'Goods against their purchase orders and receipts' }).getByRole('row').nth(1);
+  await expect(match).toContainText('Past tolerance');
+  await btn(page, 'Confirm').click();
+  await dialog(page).getByRole('button', { name: 'Confirm' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByText(/waiting for someone else’s approval/).first()).toBeVisible();
+  await expect(btn(page, 'Confirm')).toHaveCount(0);
+  await expectAccessible(page);
+
+  await page.goto(run.po);
+  await linked(page).getByRole('link', { name: 'Bills 2', exact: true }).click();
+  await expect(page).toHaveURL(/\/purchases\/bills\?orderId=/);
+  await expect(page.getByRole('row').filter({ hasText: SUPPLIER })).toHaveCount(2);
+});

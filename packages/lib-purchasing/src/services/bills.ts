@@ -3,7 +3,7 @@
 // check is the database's unique index, over every bill not cancelled. A draft's tax is worked out on read, from its own
 // lines at the rates in force on the supplier's invoice date (RC-056), and how each line stands against its PO rate.
 // Posting, the three-way match against receipts and the approval join with M4-02's goods receipts (RAD-138 PR 3).
-import { after, purchaseBillLines, purchaseBills, purchasingTx } from '@radcore/db/purchasing';
+import { after, purchaseBillLines, purchaseBills, purchaseOrderLines, purchasingTx } from '@radcore/db/purchasing';
 import { vDocumentPaid } from '@radcore/db/views';
 import { getPartyById, paidOf, paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
 import { dec, roundMoney, type In, type Money, type Out } from '@radcore/lib-common';
@@ -11,7 +11,7 @@ import {
   awaitingApproval, cursorOf, DATED_PAGE_KEY, insertOne, listScope, pageRows, withdrawPending, wrongStatus, type Ctx,
 } from '@radcore/lib-platform';
 import { itemLabels, jobWorkLinesFor } from '@radcore/lib-stock';
-import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, exists, gt, isNull, or } from 'drizzle-orm';
 import type { createPurchaseBill, deletePurchaseBill, getPurchaseBill, listPurchaseBills, updatePurchaseBill } from '../contract.ts';
 import {
   amountsOf, BILL_TOLERANCE, billOf, chargesPast, checkDraft, holdJobWork, holdOrders, jobWorkLineIdsOf, linesOf, overPoRate, pastTolerance,
@@ -103,6 +103,10 @@ export async function listBillsPage(ctx: Ctx, input: In<typeof listPurchaseBills
         gt(purchaseBills.owed, vDocumentPaid.paid))) : undefined,
       input.filter.paymentStatus === undefined ? undefined : and(eq(purchaseBills.status, 'posted'), is[input.filter.paymentStatus]),
       input.filter.supplierId === undefined ? undefined : eq(purchaseBills.partyId, input.filter.supplierId),
+      // The bills with a line on one of this order's lines.
+      input.filter.orderId === undefined ? undefined : exists(purchasingTx(ctx).select({ one: purchaseBillLines.id }).from(purchaseBillLines)
+        .innerJoin(purchaseOrderLines, eq(purchaseOrderLines.id, purchaseBillLines.poLineId))
+        .where(and(eq(purchaseBillLines.billId, purchaseBills.id), eq(purchaseOrderLines.orderId, input.filter.orderId)))),
       listScope(ctx, 'purchasing:read', purchaseBills.createdBy),
       after([purchaseBills.businessDate, purchaseBills.createdAt, purchaseBills.id], key && [key.date, key.at, key.id], 'desc'),
     )).orderBy(desc(purchaseBills.businessDate), desc(purchaseBills.createdAt), desc(purchaseBills.id)).limit(input.limit + 1);

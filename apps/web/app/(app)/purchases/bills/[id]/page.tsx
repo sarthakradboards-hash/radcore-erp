@@ -13,7 +13,8 @@ import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
-import { CountCards, Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { FormView } from '../../../../../components/ui/record/form-view.tsx';
+import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
@@ -46,42 +47,50 @@ export default function PurchaseBillPage() {
   return (
     <>
       <p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>
-      <h1>{b.number === null ? t('purchases.bill.title.draft', { invoice: b.supplierInvoiceNumber }) : t('purchases.bill.title', { number: b.number })}</h1>
-      <StatusBar label={t('purchases.status.step')} steps={billSteps(b.status)} current={b.status} />
-      {b.paymentStatus === null ? null : <p><PaymentBadge status={b.paymentStatus} /></p>}
-      {payment.button === null ? null : <div className="kit-actions">{payment.button}</div>}
       {payment.dialog}
-      {draft ? null : <JournalButton table="purchase_bills" id={id} />}
-      {b.awaitingApproval ? <p className="admin-notice">{t('purchases.bill.awaiting')}</p> : null}
-      {draft && b.fileId === null ? <p className="admin-notice">{t('purchases.bill.noFile')}</p> : null}
-      <CountCards label={t('purchases.bill.counts')} cards={[
-        { label: t('purchases.bill.statedTotal'), value: formatMoney(b.statedTotal) },
-        ...(b.amounts.total === null ? [] : [{ label: t('purchases.bill.workedTotal'), value: formatMoney(b.amounts.total) }]),
-        ...(b.amounts.total === null || !dec(b.tds).gt(0) ? [] : [{ label: t('purchases.bill.tdsHeld'), value: formatMoney(b.tds) }]),
-        ...(payment.due === null ? [] : [{ label: t('sales.invoice.due'), value: formatMoney(payment.due) }]),
-      ]} />
-      <dl className="admin-facts" aria-label={t('purchases.bill.facts')}>
-        <dt>{t('purchases.order.supplier')}</dt><dd>{b.supplierName}</dd>
-        <dt>{t('purchases.bill.supplierGstin')}</dt><dd>{b.supplierGstin ?? t('purchases.bill.unregistered')}</dd>
-        <dt>{t('purchases.bill.supplierInvoice')}</dt><dd>{b.supplierInvoiceNumber}, {formatDate(b.supplierInvoiceDate)}</dd>
-        <dt>{t('purchases.bill.date')}</dt><dd>{formatDate(b.businessDate)}</dd>
-        {b.amounts.placeOfSupply === null ? null
-          : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(b.amounts.placeOfSupply) ?? b.amounts.placeOfSupply}</dd></>}
-        <dt>{t('purchases.bill.file')}</dt><dd>{b.fileId === null ? t('purchases.bill.file.none') : t('purchases.bill.file.attached')}</dd>
-        <dt>{t('purchases.order.notes')}</dt><dd>{b.notes ?? t('purchases.order.noNotes')}</dd>
-        {b.cancelReason === null ? null : <><dt>{t('purchases.bill.cancelReason')}</dt><dd>{b.cancelReason}</dd></>}
-      </dl>
-      <MatchView bill={b} />
-      <AmountsSummary number={billNumberText(b.number)} amounts={b.amounts} />
-      {mayWrite ? (
-        <div className="kit-actions">
-          {draft && !b.awaitingApproval
-            ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('post')}>{t('purchases.bill.post')}</button> : null}
-          {draft ? <Link className="kit-button" href={`/purchases/bills/${id}/edit`}>{t('purchases.edit')}</Link> : null}
-          {draft ? <button type="button" className="kit-button" onClick={() => setDialog('delete')}>{t('purchases.delete')}</button> : null}
-          {b.status === 'posted' ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('purchases.bill.cancel')}</button> : null}
-        </div>
-      ) : null}
+      <FormView
+        actions={(
+          <>
+            {mayWrite && draft && !b.awaitingApproval
+              ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('post')}>{t('purchases.bill.post')}</button> : null}
+            {payment.button}
+            {mayWrite && draft ? <Link className="kit-button" href={`/purchases/bills/${id}/edit`}>{t('purchases.edit')}</Link> : null}
+            {mayWrite && draft ? <button type="button" className="kit-button" onClick={() => setDialog('delete')}>{t('purchases.delete')}</button> : null}
+            {mayWrite && b.status === 'posted' ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('purchases.bill.cancel')}</button> : null}
+            {draft ? null : <JournalButton table="purchase_bills" id={id} />}
+          </>
+        )}
+        status={<StatusBar label={t('purchases.status.step')} steps={billSteps(b.status)} current={b.status} />}
+        title={b.number === null ? t('purchases.bill.title.draft', { invoice: b.supplierInvoiceNumber }) : t('purchases.bill.title', { number: b.number })}
+        fields={(
+          <>
+            {b.paymentStatus === null ? null : <p><PaymentBadge status={b.paymentStatus} /></p>}
+            {b.awaitingApproval ? <p className="admin-notice">{t('purchases.bill.awaiting')}</p> : null}
+            {draft && b.fileId === null ? <p className="admin-notice">{t('purchases.bill.noFile')}</p> : null}
+            <dl className="admin-facts" aria-label={t('purchases.bill.facts')}>
+              <dt>{t('purchases.order.supplier')}</dt><dd>{b.supplierName}</dd>
+              <dt>{t('purchases.bill.supplierGstin')}</dt><dd>{b.supplierGstin ?? t('purchases.bill.unregistered')}</dd>
+              <dt>{t('purchases.bill.supplierInvoice')}</dt><dd>{b.supplierInvoiceNumber}, {formatDate(b.supplierInvoiceDate)}</dd>
+              <dt>{t('purchases.bill.date')}</dt><dd>{formatDate(b.businessDate)}</dd>
+              <dt>{t('purchases.bill.statedTotal')}</dt><dd>{formatMoney(b.statedTotal)}</dd>
+              {b.amounts.total === null ? null : <><dt>{t('purchases.bill.workedTotal')}</dt><dd>{formatMoney(b.amounts.total)}</dd></>}
+              {b.amounts.total === null || !dec(b.tds).gt(0) ? null : <><dt>{t('purchases.bill.tdsHeld')}</dt><dd>{formatMoney(b.tds)}</dd></>}
+              {payment.due === null ? null : <><dt>{t('sales.invoice.due')}</dt><dd>{formatMoney(payment.due)}</dd></>}
+              {b.amounts.placeOfSupply === null ? null
+                : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(b.amounts.placeOfSupply) ?? b.amounts.placeOfSupply}</dd></>}
+              <dt>{t('purchases.bill.file')}</dt><dd>{b.fileId === null ? t('purchases.bill.file.none') : t('purchases.bill.file.attached')}</dd>
+              <dt>{t('purchases.order.notes')}</dt><dd>{b.notes ?? t('purchases.order.noNotes')}</dd>
+              {b.cancelReason === null ? null : <><dt>{t('purchases.bill.cancelReason')}</dt><dd>{b.cancelReason}</dd></>}
+            </dl>
+          </>
+        )}
+        tabsLabel={t('purchases.bill.match')}
+        tabs={[{ key: 'match', label: t('purchases.bill.match'), content: (
+          <>
+            <MatchView bill={b} />
+            <AmountsSummary number={billNumberText(b.number)} amounts={b.amounts} />
+          </>
+        ) }]} />
 
       <ConfirmDialog open={dialog === 'post'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.bill.post.title')}
         body={t('purchases.bill.post.body')} action={t('purchases.bill.post')} done={t('purchases.bill.sentForApproval')}
