@@ -5,7 +5,7 @@
 import { after, quickBillHolds, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { type In, type Out, roundMoney } from '@radcore/lib-common';
 import { awaitingApproval, type Ctx, cursorOf, isoMoment, listScope, MOMENT_PAGE_KEY, pageRows, principalsOf } from '@radcore/lib-platform';
-import { and, asc, count, inArray, eq } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 import type { listHeldQuickBills } from '../contract.ts';
 import { orderOverride } from './order-checks.ts';
 import { partyNames } from './party-names.ts';
@@ -17,7 +17,7 @@ export async function heldBillsPage(ctx: Ctx, input: In<typeof listHeldQuickBill
   const rows = await salesTx(ctx).select({ orderId: quickBillHolds.orderId, payments: quickBillHolds.payments, at: quickBillHolds.createdAt,
     by: quickBillHolds.createdBy, partyId: salesOrders.partyId, approved: salesOrders.overrideVersion })
     .from(quickBillHolds).innerJoin(salesOrders, eq(salesOrders.id, quickBillHolds.orderId)).where(and(
-      listScope(ctx, 'invoices:write', salesOrders.createdBy),
+      listScope(ctx, 'invoices:write', salesOrders.createdBy), or(isNull(salesOrders.source), ne(salesOrders.source, 'job')),
       after([quickBillHolds.createdAt, quickBillHolds.orderId], key && [key.at, key.id], 'asc'),
     )).orderBy(asc(quickBillHolds.createdAt), asc(quickBillHolds.orderId)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (r) => ({ at: r.at, id: r.orderId }));
@@ -37,4 +37,12 @@ export async function heldBillsPage(ctx: Ctx, input: In<typeof listHeldQuickBill
       heldBy: who(r.by), heldAt: isoMoment(r.at) })),
     next,
   };
+}
+
+/** Where a job's held bill's approval stands (ADR-011 §6), as the list reads it: waiting, approved or turned down. Called by lib-service. */
+export async function jobBillApproval(ctx: Ctx, orderId: string): Promise<'waiting' | 'approved' | 'rejected'> {
+  const [row] = await salesTx(ctx).select({ approved: salesOrders.overrideVersion, createdBy: salesOrders.createdBy }).from(salesOrders).where(eq(salesOrders.id, orderId));
+  if (row !== undefined) ctx.see('invoices:write', { owner: row.createdBy });
+  if ((await awaitingApproval(ctx, orderOverride, [orderId])).has(orderId)) return 'waiting';
+  return row?.approved != null ? 'approved' : 'rejected';
 }

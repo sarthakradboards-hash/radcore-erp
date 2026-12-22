@@ -205,8 +205,8 @@ a conditional update on its status, so two moves can't both win.
   their serials, the approved service lines, and the payments taken now. So the order, delivery, invoice, receipts,
   GST, credit check (ADR-007 §9, judged on what's left unpaid) and hold-then-complete are the quick bill's, unchanged.
   Tax is at the shop: parts are handed over there and the repair is done there.
-  - **The job names its order and delivery** (`jobs.order_id`, `jobs.delivery_id`, set once at hand-back), not its
-    invoice: Bill again invoices that same delivery, so the job's invoice is the delivery's one not cancelled, read
+  - **The job names its order and delivery** (`jobs.order_id` when it's billed or held, `jobs.delivery_id` when it's
+    billed), not its invoice: Bill again invoices that same delivery, so the job's invoice is the delivery's one not cancelled, read
     from lib-sales. No table of bills is needed. There's only ever one, because lib-sales' own invoice route refuses
     a delivery of a `source = 'job'` order (`use_job`): only the hand-back and Bill again invoice it, always whole.
   - **The route** is `POST /jobs/:id/hand-back` (`businessDate`, `payments[]`), under `jobs:hand_back` and the quick
@@ -214,6 +214,9 @@ a conditional update on its status, so two moves can't both win.
     their serials and batches from the job's fitting transfers (`job_parts`), service lines and warranty lines (at 0)
     as approved. The estimate wins on rate and count; fitting more than approved is already refused (`not_approved`). Payments may be short or
     none for a named party: the credit check judges the rest.
+  - **Holding the bill** (RAD-231): a bill that needs an approval is held as the quick bill's is, on the job
+    (`POST /jobs/:id/bill/hold`, then `…/complete` or `…/drop`). The job stays `ready` and refuses every other move
+    while held (`bill_held`); the counter's routes refuse a job's held order (`use_job`). Dropping it clears `order_id`.
   - **A repaired hand-back** refuses an approved part not yet fitted, or fitted in a smaller quantity than the
     estimate's lines for that item add up to (`parts_not_fitted`, naming it): the bill is what the customer approved,
     never silently less. An unrepaired one bills only what was fitted (below).

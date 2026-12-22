@@ -4,6 +4,7 @@
 import { checklistItems, jobChecks, jobDiagnoses, jobEvents, jobParts, jobs, productTypes, serviceModels, servicePartFits, serviceParts, serviceTx } from '@radcore/db/service';
 import type { In, Out } from '@radcore/lib-common';
 import { AppError, principalsOf, type Ctx } from '@radcore/lib-platform';
+import { jobBillApproval } from '@radcore/lib-sales';
 import { itemLabels, itemPictureUrls } from '@radcore/lib-stock';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis } from '../contract.ts';
@@ -58,6 +59,7 @@ export async function jobWork(ctx: Ctx, { id }: In<typeof getJobWork>): Promise<
       .toSorted((a, b) => a.name.localeCompare(b.name)),
     diagnosis: diagnosis === undefined ? null : { note: diagnosis.note, at: diagnosis.createdAt.toISOString(), by: who(diagnosis.createdBy) },
     outcome: job.outcome as Out<typeof getJobWork>['outcome'],
+    bill: job.orderId !== null && job.deliveryId === null && ctx.can('jobs:hand_back') && ctx.can('invoices:write') ? { orderId: job.orderId, state: await jobBillApproval(ctx, job.orderId) } : null,
   };
 }
 
