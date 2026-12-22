@@ -9,7 +9,7 @@ export {
   startDraft,
 } from './services/price-lists.ts';
 export {
-  addOrder, askOrderOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, dropOrder, getOrderById, listOrdersPage,
+  addOrder, askOrderOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, dropJobBill, dropOrder, getOrderById, listOrdersPage,
   ORDER_SERIES,
 } from './services/orders.ts';
 export { orderOverride } from './services/order-checks.ts';
@@ -57,8 +57,8 @@ export {
 export { listTestRidesPage, recordRide, scheduleRide } from './services/test-rides.ts';
 export { jobBillTotal } from './services/document-amounts.ts';
 export { invoiceJobDelivery, jobReceipts } from './services/job-invoice.ts';
-export { CARD_ACCOUNT, completeBillNow, holdBillNow, jobBill, previewBill, quickBill } from './services/quick-bills.ts';
-export { heldBillsPage } from './services/held-bills.ts';
+export { CARD_ACCOUNT, completeBillNow, completeJobBill, holdBillNow, holdJobBill, jobBill, previewBill, quickBill } from './services/quick-bills.ts';
+export { heldBillsPage, jobBillHold, orderOfDelivery } from './services/held-bills.ts';
 
 // This library's settings and number series, for apps/api's catalogue (RAD-132, ADR-001 §8c).
 import type { Series, SettingDef } from '@radcore/lib-platform';

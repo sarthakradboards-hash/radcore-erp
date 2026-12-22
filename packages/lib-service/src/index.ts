@@ -19,8 +19,8 @@ export {
 export { blockedOnParts, cancelPartOrder, fitPart, jobSupply, orderPart, receivePart, resumeRepair } from './services/parts.ts';
 export { approveByLink, confirmPhotosByLink, declineByLink, jobByLink, receiptsByLink, shareJobLink, startPhotoByLink, startSignatureByLink } from './services/track.ts';
 export { TRACK_LINK_DAYS } from './settings.ts';
-export { backToRepair, billAgainNow, cancel, handBack, repairDone, reopen, returnUnrepaired } from './services/handback.ts';
-export { cantFix, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType } from './services/work.ts';
+export { backToRepair, billAgainNow, cancel, completeBillOn, dropBillOn, handBack, holdBillOn, jobWork, repairDone, reopen, returnUnrepaired } from './services/handback.ts';
+export { cantFix, diagnose, jobPartsPicker, setJobChecks, setJobParts, setJobType } from './services/work.ts';
 export {
   addProductType, changeProductType, serviceSetup, servicePartsOf, setChecklist, setServiceModel, setServicePart,
 } from './services/setup.ts';

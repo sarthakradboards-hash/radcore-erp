@@ -193,10 +193,19 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updateOr
   return {};
 }
 
-/** DELETE /sales/orders/:id (sales:write): a draft only. Its quote stays accepted. */
-export async function dropOrder(ctx: Ctx, { id }: In<typeof deleteOrder>): Promise<Out<typeof deleteOrder>> {
+/** DELETE /sales/orders/:id (sales:write): a draft only. Its quote stays accepted. A job's held bill is dropped on its job (`use_job`). */
+export const dropOrder = (ctx: Ctx, { id }: In<typeof deleteOrder>): Promise<Out<typeof deleteOrder>> => dropDraft(ctx, id, false);
+
+/** A job's held bill thrown away (ADR-011 §6), called by lib-service and by no route, after it clears the job's `order_id`. */
+export const dropJobBill = (ctx: Ctx, id: string): Promise<Out<typeof deleteOrder>> => dropDraft(ctx, id, true);
+
+async function dropDraft(ctx: Ctx, id: string, job: boolean): Promise<Out<typeof deleteOrder>> {
   const now = await orderOf(ctx, id, 'sales:write', true);
   mayEdit('order', now.status);
+  const [{ source } = { source: null }] = await salesTx(ctx).select({ source: salesOrders.source }).from(salesOrders).where(eq(salesOrders.id, id));
+  ctx.see('sales:write', { owner: now.createdBy });
+  if (!job && source === 'job') throw new AppError('use_job', 'This is a job’s held bill: complete or drop it on its job');
+  if (job && (source !== 'job' || await holdOf(ctx, id) === null)) throw new AppError('not_held', 'This order isn’t a job’s held bill');
   // A pending override request goes with it, superseded (the architect on RAD-114).
   await withdrawPending(ctx, orderOverride, id);
   await salesTx(ctx).delete(salesOrders).where(eq(salesOrders.id, id));

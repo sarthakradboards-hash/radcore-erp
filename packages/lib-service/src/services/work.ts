@@ -36,7 +36,7 @@ async function partsFor(ctx: Ctx, job: typeof jobs.$inferSelect) {
 }
 
 /** GET /jobs/:id/work. */
-export async function jobWork(ctx: Ctx, { id }: In<typeof getJobWork>): Promise<Out<typeof getJobWork>> {
+export async function jobWork(ctx: Ctx, { id }: In<typeof getJobWork>): Promise<Omit<Out<typeof getJobWork>, 'bill'>> {
   const job = await jobFor(ctx, id);
   const tx = serviceTx(ctx);
   const types = await tx.select({ id: productTypes.id, name: productTypes.name }).from(productTypes).where(eq(productTypes.active, true))

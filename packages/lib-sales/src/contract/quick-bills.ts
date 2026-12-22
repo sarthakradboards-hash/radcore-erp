@@ -85,7 +85,7 @@ export const holdQuickBill = sessionContract('POST', '/sales/quick-bills/hold', 
  */
 export const completeQuickBill = sessionContract('POST', '/sales/quick-bills/:orderId/complete', 'invoices:write', {
   input: z.object({ orderId: idString(), businessDate: dateString(), approvalCodes: z.array(reference()).max(10) }),
-  output: sold, errors: [...new Set([...ERRORS, 'not_held', 'version_changed'])],
+  output: sold, errors: [...new Set([...ERRORS, 'not_held', 'version_changed', 'use_job'])],
   dbErrors: createQuickBill.dbErrors,
 });
 
