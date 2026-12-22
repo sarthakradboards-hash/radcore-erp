@@ -420,8 +420,8 @@ test.describe('stores, sending the rejects back', () => {
 
   test('posting it takes the 2 out of the rejects place, numbers the return and its debit note, and applies the note to the bill', async ({ page, request }) => {
     await page.goto(back.url);
-    await btn(page, 'Confirm').click();
-    await dialog(page).getByRole('button', { name: 'Confirm' }).click();
+    await btn(page, 'Post it').click();
+    await dialog(page).getByRole('button', { name: 'Post it' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, /^Return \S+ posted, with debit note \S+/).first()).toBeAttached();
     await expect(page.getByRole('heading', { level: 1, name: /^Supplier return \S+/ })).toBeVisible();
