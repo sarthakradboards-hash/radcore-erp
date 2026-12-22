@@ -15,7 +15,7 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 
-const MESSAGES: Partial<Record<string, string>> = { wrong_status: t('service.err.wrong_status'), was_repaired: t('steps.err.was_repaired'), parts_fitted: t('steps.err.parts_fitted'),
+export const MESSAGES: Partial<Record<string, string>> = { wrong_status: t('service.err.wrong_status'), was_repaired: t('steps.err.was_repaired'), parts_fitted: t('steps.err.parts_fitted'),
   not_found: t('steps.err.not_found'),
   // What billing the fitted parts can still refuse if one is fitted after the page was read (the button is blocked while any is).
   walk_in_pays_in_full: t('steps.err.pay'), parts_not_fitted: t('steps.err.pay'), places_not_set: t('supply.err.places_not_set'), period_locked: t('sales.err.period_locked'),

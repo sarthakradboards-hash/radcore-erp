@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
+import { InlineLines } from '../../../../../components/ui/record/inline-lines.tsx';
 import { SelectField, TextAreaField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -70,6 +71,7 @@ function Editor({ id, version, start, warranty, charges }: { id: string; version
       {error === null ? null : <div role="alert" className="kit-form-alert">{error}</div>}
       <p className="kit-field-hint">{version === null ? t('estimate.draft.new') : t('estimate.draft.version', { n: String(version) })}</p>
       {warranty ? <p className="kit-field-hint">{t('estimate.warranty.note')}</p> : null}
+      <InlineLines lines={rows.map((r) => ({ qty: String(r.count), rate: warranty ? '0' : r.rate }))}>
       <ul className="kit-list">
         {rows.map((r, n) => (
           <li key={n}>
@@ -88,6 +90,7 @@ function Editor({ id, version, start, warranty, charges }: { id: string; version
           </li>
         ))}
       </ul>
+      </InlineLines>
       <label>{t('estimate.service.add')}{' '}
         <select value={charge} onChange={(e) => setCharge(e.target.value)}>
           <option value="" />

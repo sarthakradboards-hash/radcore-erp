@@ -62,13 +62,13 @@ function Column({ project, status, ...props }: { project: string; status: Status
   const list = useApiList(listTasks, { filter: { project, status } }, { limit: 50 });
   const { mayWrite, mayAllocate, onMove, onAllocate } = props;
   return (
-    <section aria-labelledby={headingId} className="crm-column" data-status={status}>
+    <section aria-labelledby={headingId} className="board-column" data-status={status}>
       <h2 id={headingId} tabIndex={-1}>{statusName(status)}</h2>
       {list.error !== null ? <p role="alert" className="kit-form-alert">{t('error.title')}</p>
         : list.isPending ? <p>{t('loading')}</p>
         : list.items.length === 0 ? <p>{t('tasks.empty')}</p> : (
           <ol className="crm-list">{list.items.map((task) => (
-            <li key={task.id} className="crm-card" data-task={task.id}>
+            <li key={task.id} className="board-card" data-task={task.id}>
               <p className="crm-list-head">{task.title}</p>
               <p className="kit-field-hint">{task.owner?.displayName ?? t('tasks.owner.none')}</p>
               {task.dueOn === null ? null : <p className="kit-field-hint">{t('tasks.due', { date: formatDate(task.dueOn) })}</p>}
@@ -137,7 +137,7 @@ export default function TaskBoardPage() {
       </div>
       {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       {project === '' ? null : (
-        <div className="crm-board">
+        <div className="board">
           {TASK_STATUSES.map((s) => <Column key={s} project={project} status={s} mayWrite={mayWrite} mayAllocate={mayAllocate}
             onMove={onMove} onAllocate={setDialog} />)}
         </div>
