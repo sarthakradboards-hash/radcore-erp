@@ -96,6 +96,8 @@ it('leaves the Counter customer’s balance out of the checks that need an appro
 });
 
 it('takes a ten-digit Indian mobile with or without +91, and nothing else', () => {
-  expect(['9876543210', '+91 98765 43210', '91-9876543210'].map(indianMobile)).toEqual(['9876543210', '9876543210', '9876543210']);
-  expect(['1234567890', '98765', '+1 9876543210', ''].map(indianMobile)).toEqual([null, null, null, null]);
+  expect(['9876543210', '+91 98765 43210', '91-9876543210', '919876543210'].map(indianMobile)).toEqual(['9876543210', '9876543210', '9876543210', '9876543210']);
+  // Ten digits are the whole number, even when they begin with 91.
+  expect(['9123456789', '+919123456789', '919123456789'].map(indianMobile)).toEqual(['9123456789', '9123456789', '9123456789']);
+  expect(['1234567890', '98765', '+1 9876543210', '', '91234567'].map(indianMobile)).toEqual([null, null, null, null, null]);
 });

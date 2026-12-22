@@ -14,7 +14,9 @@ import { t } from '../../../../lib/i18n/index.ts';
 
 /** The ten digits of an Indian mobile number typed with or without +91 (spaces and dashes allowed), or null. */
 export function indianMobile(raw: string): string | null {
-  const digits = raw.replaceAll(/[\s-]/g, '').replace(/^\+?91/, '');
+  const typed = raw.replaceAll(/[\s-]/g, '');
+  // 91 is the country code only before all ten digits: a ten-digit number is the whole number, whatever it begins with.
+  const digits = /^\+?91[0-9]{10}$/.test(typed) ? typed.slice(-10) : typed;
   return /^[6-9][0-9]{9}$/.test(digits) ? digits : null;
 }
 
@@ -23,6 +25,8 @@ export function SendWhatsapp({ invoice, total, phone }: { invoice: { id: string;
   const make = useApiMutation(shareInvoice, {});
   const [number, setNumber] = useState(phone);
   const [address, setAddress] = useState<string | null>(null);
+  // The link made for this bill is reused when the number changes, so a bill leaves one live link, not one per press.
+  const [path, setPath] = useState<string | null>(null);
   const [problem, setProblem] = useState('');
   const [opened, setOpened] = useState(false);
   if (!may) return null;
@@ -32,11 +36,13 @@ export function SendWhatsapp({ invoice, total, phone }: { invoice: { id: string;
     if (make.isPending) return;
     setProblem('');
     setOpened(false);
-    make.submit({ id: invoice.id }).then((r) => {
-      const text = t('sales.quick.wa.text', { number: invoice.number, total: formatMoney(total), link: `${window.location.origin}${r.path}` });
+    const show = (link: string) => {
+      const text = t('sales.quick.wa.text', { number: invoice.number, total: formatMoney(total), link: `${window.location.origin}${link}` });
       setAddress(`https://wa.me/91${mobile}?text=${encodeURIComponent(text)}`);
       later(t('sales.quick.wa.ready'));
-    }, () => setProblem(t('sales.quick.wa.err')));
+    };
+    if (path !== null) { show(path); return; }
+    make.submit({ id: invoice.id }).then((r) => { setPath(r.path); show(r.path); }, () => setProblem(t('sales.quick.wa.err')));
   };
   return (
     <section aria-labelledby="quick-wa">

@@ -192,6 +192,18 @@ test('a lost answer on Validate never makes two bills, and a failed refresh keep
   expect(pageProblems.splice(0).filter((p) => !p.includes('net::ERR_FAILED'))).toEqual([]);
 });
 
+test('a code that is only part of an item adds nothing and leaves its tile to click', async ({ page }) => {
+  await page.goto('/sales/quick-bill');
+  await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+  // Part of the SKU (and of the item's name): not a code any item has.
+  await search(page).fill(`QP-${u.slice(0, 3)}`);
+  await search(page).press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: 'exactly the code' })).toBeVisible();
+  await expect(page.getByRole('group', { name: PLAIN })).toHaveCount(0);
+  await page.getByRole('button', { name: new RegExp(`^${PLAIN} QP-`) }).click();
+  await expect(page.getByRole('group', { name: PLAIN })).toBeVisible();
+});
+
 test('a whole bill by keyboard alone', async ({ page }) => {
   // Every control is reached by focus and pressed with Enter: no mouse.
   const press = async (control: Locator) => { await control.focus(); await page.keyboard.press('Enter'); };

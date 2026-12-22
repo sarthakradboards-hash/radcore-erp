@@ -20,15 +20,17 @@ export function Tiles({ onPick }: { onPick: (item: Tile) => void }) {
   const search = useDebounced(text.trim(), 300);
   const categories = useApiQuery(listItemCategories, {}).data?.categories ?? [];
   const list = useApiList(listItems, { filter: { active: true, ...(search === '' ? {} : { search }), ...(category === '' ? {} : { categoryId: category }) } }, { limit: 24 });
-  // Enter in the box: the item whose barcode or SKU is the code, or the only item it finds. Never submits the bill behind it.
+  // Enter in the box: the item whose barcode or SKU is exactly the code (any case for the SKU), and nothing else: a code that is only part of
+  // an item's name, SKU or barcode adds nothing and leaves the matches as tiles to click. Never submits the bill behind it.
   const scan = async () => {
     const code = text.trim();
     if (code === '') return;
-    setText('');
     try {
-      const found = (await callContract(listItems, { filter: { active: true, search: code }, limit: 5 })).items;
-      const hit = found.find((i) => i.barcode === code || i.sku.toLowerCase() === code.toLowerCase()) ?? (found.length === 1 ? found[0] : undefined);
-      if (hit === undefined) { setNote(t('sales.quick.scan.none', { code })); return; }
+      const found = (await callContract(listItems, { filter: { search: code }, limit: 5 })).items;
+      const hit = found.find((i) => i.barcode === code || i.sku.toLowerCase() === code.toLowerCase());
+      if (hit === undefined) { setNote(t('sales.quick.scan.none', { code })); return; } // the box keeps the code, so its matches show as tiles
+      setText('');
+      if (!hit.active) { setNote(t('sales.quick.scan.off', { name: hit.name })); return; }
       setNote('');
       onPick(hit);
       later(t('sales.quick.scan.added', { name: hit.name }));
