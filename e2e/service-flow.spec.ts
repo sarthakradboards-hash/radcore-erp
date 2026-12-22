@@ -1,0 +1,268 @@
+// The Service flow on the jobs board and the job's form (RAD-225; BRD AC-05: "Open a job card for a unit received for repair,
+// add a part, close the job and bill it"): a new job takes its customer and its unit from Masters pickers (the customer made
+// on the spot), shows on the board, is diagnosed with a part, estimated with the part and the service charge, approved, the
+// part fitted from stock, repaired, and billed from the form with a cash payment of the GST total; a second, shorter journey
+// closes a job under warranty. The model, the part, its stock, the customer's price list and the service bay are seeded through
+// the API, new each run; the service charge is the one the migrations seed.
+import { randomBytes, randomUUID } from 'node:crypto';
+import { indiaDate } from '@radcore/lib-common';
+import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import { expect, expectAccessible, test } from './fixtures.ts';
+import { apiSignIn, seedPerson, stateFor } from './people.ts';
+import { openYearFor, receiveStock } from './seed-stock.ts';
+
+const R = randomUUID().slice(0, 6).toUpperCase();
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
+let api: APIRequestContext;
+let partId = '';
+// Saving the job before its photo and signatures are checked answers 422 not_ready; the save is retried.
+test.use({ expectedStatuses: [404, 409, 422] });
+
+async function send<T>(method: 'post' | 'put', url: string, data: unknown): Promise<T> {
+  const r = await api[method](`/api${url}`, { headers: { 'idempotency-key': randomUUID() }, data });
+  expect(r.status(), await r.text()).toBe(200);
+  return (await r.json()) as T;
+}
+
+test.beforeAll(async ({ baseURL }) => {
+  api = await apiSignIn(baseURL!, (await seedPerson('admin', { name: `E2E Service ${R}` })).email);
+  await openYearFor(indiaDate(new Date()));
+  // Billing a job takes its service bay from the settings.
+  const { id: bay } = await send<{ id: string }>('post', '/stock/locations', { code: `SB${R}`, name: `E2E service bay ${R}`, kind: 'service_bay', partyId: null });
+  await send('put', '/settings/service.bay', { value: bay, reason: 'E2E' });
+  const { id: categoryId } = await send<{ id: string }>('post', '/item-categories', { name: `E2E service flow ${R}` });
+  await send('put', '/gst/rates', { hsn: '998719', effectiveFrom: '2025-04-01', rate: '18', source: 'E2E', note: null, reason: 'E2E' });
+  const { id: itemId } = await send<{ id: string }>('post', '/items', { sku: `E2E-${R}-S1`, name: `E2E scooter ${R}`, categoryId, hsn: '8711', unit: 'NOS',
+    barcode: null, serialised: false, hasChassis: false, purchasePrice: null });
+  const { id: typeId } = await send<{ id: string }>('post', '/service/product-types', { name: `E2E scooter type ${R}` });
+  await send('put', `/service/models/${itemId}`, { productTypeId: typeId, warrantyMonths: 12 });
+  // A part that fits it, in stock in the parts store the settings name.
+  // An HSN of this run's own, at 18%.
+  const hsn = `8714${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
+  await send('put', '/gst/rates', { hsn, effectiveFrom: '2025-04-01', rate: '18', source: 'E2E', note: null, reason: 'E2E' });
+  partId = (await send<{ id: string }>('post', '/items', { sku: `E2E-${R}-P1`, name: `E2E controller ${R}`, categoryId, hsn, unit: 'NOS', barcode: null,
+    serialised: false, hasChassis: false, purchasePrice: null })).id;
+  await send('put', `/service/parts/${partId}`, { productTypeId: typeId, warrantyMonths: 6, active: true, fits: [itemId] });
+  const { id: store } = await send<{ id: string }>('post', '/stock/locations', { code: `PS${R}`, name: `E2E parts store ${R}`, kind: 'stores', partyId: null });
+  await receiveStock([{ itemId: partId, qty: '10', rate: '100.00' }], store, indiaDate(new Date()));
+  await send('put', '/settings/service.parts_place', { value: store, reason: 'E2E' });
+});
+test.afterAll(async () => { await api?.dispose(); });
+test.beforeEach(async ({ page }) => { await page.context().addCookies((await api.storageState()).cookies); });
+
+
+async function sign(page: Page, who: string) {
+  const group = page.getByRole('group', { name: who });
+  const pad = group.getByRole('img', { name: who });
+  // Drawn again if it wasn't taken: "Signature accepted." shows only once the upload is confirmed.
+  await expect(async () => {
+    await pad.scrollIntoViewIfNeeded();
+    const box = (await pad.boundingBox())!;
+    await page.mouse.move(box.x + 20, box.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 160, box.y + 120, { steps: 6 });
+    await page.mouse.up();
+    await group.getByRole('button', { name: 'Accept signature' }).click();
+    await expect(group.getByText('Signature accepted.')).toBeVisible({ timeout: 5000 });
+  }).toPass();
+}
+
+/** Opens the board, goes to New job by keyboard, makes the customer from the box, picks the unit and saves; answers the job's number, heading and address. */
+async function newJob(page: Page, customer: string, issue: string, warranty: boolean) {
+  await page.goto('/workshop/jobs/board');
+  await expect(page.getByRole('heading', { level: 1, name: 'Jobs board' })).toBeVisible();
+  for (const stage of ['Diagnosis', 'Estimate', 'Repair', 'Ready']) await expect(page.getByRole('heading', { level: 2, name: stage })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expectAccessible(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole('link', { name: 'New job' }).focus();
+  await page.keyboard.press('Enter');
+
+  // The customer is made in Masters from the box; the unit is searched there, and the box offers to make one too.
+  await expect(page.getByRole('heading', { level: 1, name: 'New job' })).toBeVisible();
+  const box = page.getByRole('combobox', { name: 'Customer' });
+  await box.fill(customer);
+  await page.getByRole('option', { name: `Create “${customer}”` }).click();
+  await expect(box).toHaveValue(customer);
+  const unit = page.getByRole('combobox', { name: 'Unit (model)' });
+  await unit.fill(`E2E scooter ${R}`);
+  await expect(page.getByRole('option', { name: 'Create and edit…' })).toBeVisible();
+  await page.getByRole('option', { name: new RegExp(`E2E scooter ${R}`) }).click();
+  // The warranty is worked out as the serial is typed; a choice made before the answer would be set back by it.
+  const worked = page.waitForResponse(/\/jobs\/device/);
+  await page.getByLabel('Serial number').fill(`SN-${randomUUID().slice(0, 6)}`);
+  await worked;
+  await expect(page.getByLabel('Non-warranty')).toBeChecked();
+  await page.getByLabel('What is wrong with it').fill(issue);
+  if (warranty) {
+    // The serial isn't one of our sales, so this warranty is the desk's own call, with its reason.
+    await page.getByLabel('Under warranty').check();
+    await page.getByLabel('Why this warranty').fill('E2E goodwill');
+  }
+  await page.getByLabel('Add a photo').setInputFiles({ name: 'device.png', mimeType: 'image/png', buffer: PNG });
+  await expect(page.getByText('1 of 3 added')).toBeVisible();
+  await sign(page, 'Customer’s signature');
+  await sign(page, 'Receiver’s signature');
+  // The photo and signatures are checked in the background: saving waits for them.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Save and number the job' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: /^Job S\d{3,}$/ })).toBeVisible({ timeout: 4000 });
+  }).toPass({ timeout: 60_000 });
+  const heading = await page.getByRole('heading', { level: 1, name: /^Job S\d{3,}$/ }).innerText();
+  return { heading, number: /S\d{3,}/.exec(heading)?.[0] ?? '', url: page.url() };
+}
+
+/** The board shows the job in Diagnosis, and its card opens by keyboard. */
+async function openFromBoard(page: Page, job: { heading: string; number: string }, customer: string) {
+  await page.goto('/workshop/jobs/board');
+  const card = page.getByRole('region', { name: 'Diagnosis' }).getByRole('listitem').filter({ hasText: job.number });
+  await expect(card).toContainText(customer);
+  await card.getByRole('link', { name: job.number }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: job.heading })).toBeVisible();
+  await expectAccessible(page);
+}
+
+async function diagnose(page: Page) {
+  await page.getByRole('tab', { name: 'Diagnosis' }).click();
+  await page.getByRole('textbox', { name: 'Diagnosis', exact: true }).fill('Controller burnt');
+  await page.getByRole('button', { name: 'Submit diagnosis' }).click();
+  await expect(page.getByText(/Diagnosed on/)).toBeVisible();
+}
+
+/** The estimate's service line, sent and approved by phone: the job goes to Repair. */
+async function approve(page: Page, rate: string | null) {
+  await page.getByRole('tab', { name: 'Estimate' }).click();
+  await page.getByLabel('Add a service').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Add service line' }).click();
+  // The service line is the last one; the part above it already has its list rate.
+  if (rate !== null) await page.getByLabel(/^Rate of /).last().fill(rate);
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
+  await page.getByRole('button', { name: 'Record answer' }).click();
+  await expect(page.getByText('Repair', { exact: true }).first()).toBeVisible();
+}
+
+/** A price list of the customer's own with a rate for the part and the service charge, approved by the owner (as the sales flow does). */
+async function priceList(browser: Browser, baseURL: string, customer: string, jobUrl: string) {
+  const q = (v: unknown) => encodeURIComponent(JSON.stringify(v));
+  const party = ((await (await api.get(`/api/parties?input=${q({ filter: { search: customer }, limit: 10 })}`)).json()) as { items: { id: string }[] }).items[0]!;
+  const jobId = jobUrl.split('/').pop()!;
+  const charge = ((await (await api.get(`/api/jobs/${jobId}/estimate?input=${q({ id: jobId })}`)).json()) as { charges: { itemId: string }[] }).charges[0]!;
+  const list = await send<{ id: string; draftId: string }>('post', '/price-lists', { name: `E2E service list ${randomUUID().slice(0, 6)}`, taxInclusive: false });
+  await send('put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: [{ itemId: partId, rate: '200' }, { itemId: charge.itemId, rate: '300' }] });
+  await send('post', `/price-lists/versions/${list.draftId}/approval`, { id: list.draftId });
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL });
+  try {
+    const o = owner.request;
+    const send2 = async (method: 'post' | 'put', path: string, data: unknown) => {
+      const res = await o[method](`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL).origin } });
+      expect(res.status(), await res.text()).toBe(200);
+    };
+    const pending = (await (await o.get(`/api/approvals/price-list?input=${q({ filter: {}, limit: 100 })}`)).json()) as { items: { id: string; recordId: string }[] };
+    const request = pending.items.find((p) => p.recordId === list.draftId)!.id;
+    const { versionHash } = (await (await o.get(`/api/approvals/price-list/${request}?input=${q({ id: request })}`)).json()) as { versionHash: string };
+    await send2('post', `/approvals/price-list/${request}/decision`, { id: request, decision: 'approve', versionHash });
+  } finally {
+    await owner.close();
+  }
+  await send('put', `/sales/party-price-lists/${party.id}`, { partyId: party.id, priceListId: list.id, reason: 'E2E: price list' });
+}
+
+/** A paid job taken in, diagnosed with one part, estimated, approved, the part fitted and Repair done: the Create invoice button is next. */
+async function readyToBill(page: Page, browser: Browser, baseURL: string, customer: string, issue: string) {
+  const job = await newJob(page, customer, issue, false);
+  // The customer's own price list, so the bill has rates to check the estimate against.
+  await priceList(browser, baseURL, customer, job.url);
+  await openFromBoard(page, job, customer);
+
+  // The part is picked at diagnosis; the estimate starts from it at the list rate, and the service charge is added.
+  await page.getByRole('tab', { name: 'Parts' }).click();
+  await page.getByLabel(`Quantity of E2E controller ${R}`).fill('1');
+  await page.getByLabel(`Quantity of E2E controller ${R}`).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Parts picked' }).locator('xpath=following-sibling::ul[1]')).toContainText('× 1');
+  await diagnose(page);
+  await approve(page, '300');
+
+  // The part is fitted from stock, then Repair done from the header.
+  await page.getByRole('tab', { name: 'Parts' }).click();
+  await page.getByRole('button', { name: `Fit E2E controller ${R}` }).click();
+  await expect(page.getByText('Fitted and issued from stock.').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Repair done' }).click();
+  await expect(page.getByText('Repair done: ready for pickup.').first()).toBeVisible();
+  return job;
+}
+
+test('AC-05: a part is added, the job is closed and billed in cash', async ({ page, browser, baseURL }) => {
+  const customer = `Meera ${R}`;
+  const job = await readyToBill(page, browser, baseURL!, customer, 'Does not start');
+
+  // Create invoice: the dialog shows the GST total and prefills it; paid in cash in full. (200 + 300) + 18% = 590.00.
+  await page.getByRole('button', { name: 'Create invoice' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create invoice' });
+  await expect(dialog.getByText(/590\.00, GST included/)).toBeVisible();
+  await expect(dialog.getByLabel('Amount')).toHaveValue('590.00');
+  await dialog.getByRole('button', { name: 'Create invoice' }).click();
+  await expect(page.getByText(/Invoice .* made and the job handed back/).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create invoice' })).toBeHidden();
+  await page.getByRole('link', { name: /^Invoice / }).click();
+  await expect(page).toHaveURL(/\/sales\/invoices\/[0-9a-f-]+$/);
+  await expect(page.getByText('590.00').first()).toBeVisible();
+
+  // A handed-back job leaves the board; its page still opens.
+  await page.goto('/workshop/jobs/board');
+  await expect(page.getByRole('link', { name: job.number })).toHaveCount(0);
+  await page.goto(job.url);
+  await expect(page.getByRole('list', { name: 'Job stage' }).locator('[aria-current="step"]')).toContainText('Handed back');
+});
+
+test('a job under warranty is closed from the form with nothing to pay', async ({ page }) => {
+  const customer = `Ravi ${R}`;
+  const job = await newJob(page, customer, 'Does not charge', true);
+  await openFromBoard(page, job, customer);
+  await diagnose(page);
+  // Under warranty every line costs nothing.
+  await approve(page, null);
+  await page.getByRole('button', { name: 'Repair done' }).click();
+  await expect(page.getByText('Repair done: ready for pickup.').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Close under warranty' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Close under warranty' });
+  await expect(dialog.getByText(/0\.00, GST included/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close under warranty' }).click();
+  await expect(page.getByText(/Job closed under warranty: invoice .* at nothing to pay/).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Invoice / })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close under warranty' })).toBeHidden();
+});
+
+test('a bill the checks refuse says what to do, keeps what was typed, and paying in full goes through', async ({ page, browser, baseURL }) => {
+  const customer = `Nikhil ${R}`;
+  await readyToBill(page, browser, baseURL!, customer, 'Dead on arrival');
+  await page.getByRole('button', { name: 'Create invoice' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create invoice' });
+  // A customer with no credit limit can't take it all on credit: no hold is offered, the way on is named, and the date stays.
+  await dialog.getByLabel('Payment now').selectOption('later');
+  await dialog.getByRole('button', { name: 'Create invoice' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('ask someone who manages credit limits');
+  await expect(dialog.getByRole('alert')).not.toContainText(/hold/i);
+  await expect(page.getByText('ask someone who manages credit limits')).toHaveCount(1);
+  await expect(dialog.getByLabel('Payment now')).toHaveValue('later');
+  // Paying in full now goes through.
+  await dialog.getByLabel('Payment now').selectOption('cash');
+  await dialog.getByLabel('Amount').fill('590.00');
+  await dialog.getByRole('button', { name: 'Create invoice' }).click();
+  await expect(page.getByText(/Invoice .* made and the job handed back/).first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+});
+
+test('once billed, a failed refresh brings back no button, and the invoice link stays', async ({ page, browser, baseURL, pageProblems }) => {
+  await readyToBill(page, browser, baseURL!, `Omar ${R}`, 'Hums');
+  await page.getByRole('button', { name: 'Create invoice' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create invoice' });
+  // Every read of the job fails from here: the bill itself goes through, the page keeps reading Ready.
+  await page.route(/\/api\/jobs\/[0-9a-f-]+(\/|\?|$)/, (route) => (route.request().method() === 'GET' ? route.abort() : route.fallback()));
+  await dialog.getByRole('button', { name: 'Create invoice' }).click();
+  await expect(page.getByRole('link', { name: /^Invoice / })).toBeVisible();
+  for (const name of ['Create invoice', 'Not ready: back to repair', 'Cancel job']) await expect(page.getByRole('button', { name })).toHaveCount(0);
+  expect(pageProblems.splice(0).filter((p) => !p.includes('net::ERR_FAILED'))).toEqual([]);
+});
