@@ -3,7 +3,7 @@
 // the sheet, the stage on the status bar, the steps and Create invoice in the header. The tabs are the job's sections (the
 // checklist, the parts, the diagnosis, the estimate with its parts and labour lines); later work adds its own to TABS.
 import { formatDate, formatMoment } from '@radcore/lib-common';
-import { getJob, printJobReceipt } from '@radcore/lib-service/contract';
+import { getJob, getJobWork, printJobReceipt } from '@radcore/lib-service/contract';
 import { useParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import type { z } from 'zod';
@@ -18,7 +18,7 @@ import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { EstimateTab } from './estimate-tab.tsx';
 import { Supply } from './supply.tsx';
 import { JobSteps } from './steps.tsx';
-import { HandBack, type Billed } from './hand-back.tsx';
+import { HandBack, isHeld, type Mark } from './hand-back.tsx';
 import { TrackingLink } from './tracking-link.tsx';
 import { ChecklistTab, DiagnosisTab, PartsTab } from './work-tabs.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
@@ -86,9 +86,10 @@ export default function JobCardPage() {
   const { permissions } = useMe();
   const may = permissions.includes('jobs:read');
   // The time left is the server's, so an open card asks again each minute.
-  // Once billed, the steps stay away until a good read of the job says where it is: a failed refresh still reads Ready.
-  const [billed, setBilled] = useState<Billed>(null);
+  // Once billed or sent for approval, the steps stay away until a good read of the job says where it is: a failed refresh still reads Ready.
+  const [mark, setMark] = useState<Mark>(null);
   const q = useApiQuery(getJob, { id }, { enabled: may, refetchInterval: 60_000 });
+  const work = useApiQuery(getJobWork, { id }, { enabled: may && q.data?.status === 'ready' });
   useCrumb(q.data?.number ?? null);
   if (!may) return <p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p>;
   // A failed background refresh keeps the job drawn, so what was typed in a tab and the steps already taken stay.
@@ -103,8 +104,8 @@ export default function JobCardPage() {
       <FormView
         actions={(
           <>
-            {billed !== null && job.status === 'ready' ? null : <JobSteps id={job.id} status={job.status} toHeading={toHeading} />}
-            <HandBack id={job.id} status={job.status} warranty={job.warranty === 'warranty'} toHeading={toHeading} billed={billed} onBilled={setBilled} />
+            {(mark?.kind === 'billed' && job.status === 'ready') || (job.status === 'ready' && isHeld(mark, work.data)) ? null : <JobSteps id={job.id} status={job.status} toHeading={toHeading} />}
+            <HandBack id={job.id} status={job.status} warranty={job.warranty === 'warranty'} toHeading={toHeading} mark={mark} onMark={setMark} />
             <PrintButtons contract={printJobReceipt} id={job.id} papers={['a4']} label={t('jobs.card.receipt')} />
           </>
         )}

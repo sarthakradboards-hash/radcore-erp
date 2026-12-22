@@ -1,7 +1,7 @@
 // Diagnosis (ADR-011 §2, §5, §6; W4 RAD-183), re-exported by contract.ts: the checklist, the parts picked and the
 // diagnosis, all while the job is in `diagnosis`. Like the job card, no price: a technician reads and writes these.
 // Like every contract file it imports only zod and lib-common (D5).
-import { idString, momentString, principalOut, reason, sessionContract } from '@radcore/lib-common';
+import { idString, momentString, moneyString, principalOut, reason, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 /**
@@ -21,7 +21,9 @@ export const getJobWork = sessionContract('GET', '/jobs/:id/work', 'jobs:read', 
     diagnosis: z.object({ note: z.string(), at: momentString(), by: principalOut }).nullable(),
     outcome: z.enum(['repaired', 'not_repaired']).nullable(),
     /** The job's held bill (RAD-231) and where its approval stands; null when none is held; `orderId` is null when the reader may not complete or drop it (invoices:write at its owner's scope). */
-    bill: z.object({ orderId: idString().nullable(), state: z.enum(['waiting', 'approved', 'rejected']) }).nullable(),
+    bill: z.object({ orderId: idString().nullable(), state: z.enum(['waiting', 'approved', 'rejected']),
+      /** The planned payments, method and amount only (never a reference), for a reader who may complete the bill (empty when `orderId` is null). */
+      payments: z.array(z.object({ method: z.enum(['cash', 'card', 'bank']), amount: moneyString() })) }).nullable(),
   }),
 });
 

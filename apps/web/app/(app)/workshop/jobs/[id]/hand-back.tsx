@@ -1,12 +1,13 @@
 'use client';
 // Create invoice (RAD-225 on handBackRepaired, jobs:hand_back): a repaired job at `ready` is billed from its approved estimate
 // and handed back, paid now in cash or by card, or left to be paid later from the invoice (Register payment). A job under
-// warranty has nothing to pay: the same step closes it, and says so. The server holds every rule.
+// warranty has nothing to pay: the same step closes it, and says so. A bill the checks refuse can be sent for approval (RAD-231):
+// it is then held on the job, which says where the approval stands, and is completed once approved or dropped. The server holds every rule.
 import { dateString, formatMoney, indiaDate, moneyString } from '@radcore/lib-common';
-import { getEstimate, getJob, getJobWork, handBackRepaired } from '@radcore/lib-service/contract';
+import { completeJobBill, dropBill, getEstimate, getJob, getJobWork, handBackRepaired, holdBill } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { useState } from 'react';
-import { useWatch } from 'react-hook-form';
+import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
@@ -15,6 +16,7 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { issueWords } from '../../../sales/issue-words.ts';
 import { QUICK_BILL_MESSAGES } from '../../../sales/quick-bill/shared.ts';
 import { MESSAGES } from './steps.tsx';
@@ -22,15 +24,19 @@ import { MESSAGES } from './steps.tsx';
 // What the desk can act on, in its words: the quick bill's (cash over the day's limit, the card's code) and the job's own.
 const BILL_MESSAGES: Partial<Record<string, string>> = { ...QUICK_BILL_MESSAGES, ...MESSAGES, series_full: t('sales.err.series_full'),
   overpaid: t('jobs.bill.err.overpaid'), not_approved: t('jobs.bill.err.not_approved'), not_repaired: t('jobs.bill.err.not_repaired'),
-  invoice_too_late: t('jobs.bill.err.invoice_too_late'), no_estimate: t('jobs.bill.err.no_estimate'), quick_bill_held: t('jobs.bill.err.quick_bill_held') };
+  invoice_too_late: t('jobs.bill.err.invoice_too_late'), no_estimate: t('jobs.bill.err.no_estimate'), quick_bill_held: t('jobs.bill.err.quick_bill_held'),
+  version_changed: t('jobs.bill.err.version_changed'), not_held: t('jobs.bill.err.not_held'), no_override_needed: t('jobs.bill.err.no_override_needed'),
+  bill_held: t('jobs.bill.err.bill_held') };
+// Completing a bill that isn't approved yet is refused with needs_override too.
+const COMPLETE_MESSAGES = { ...BILL_MESSAGES, needs_override: t('jobs.bill.err.notYet') };
 
-/** A bill the checks refuse (needs_override) says what stops it and what can be done from here: a job has no hold or approval to ask for. */
+/** A bill the checks refuse (needs_override) says what stops it and what can be done from here, sending it for approval among them. */
 function refusal(e: unknown): unknown {
   if (!(e instanceof ApiError) || e.code !== 'needs_override') return e;
   const codes = e.envelope.issues.map((i) => i.code);
   const has = (...c: string[]) => codes.some((x) => c.includes(x));
-  const advice = [has('over_limit', 'overdue') ? t('jobs.bill.override.credit') : '', has('no_list_rate') ? t('jobs.bill.override.rate') : '',
-    has('over_discount', 'below_cost', 'cost_unknown') || codes.length === 0 ? t('jobs.bill.override.approval') : ''].filter((x) => x !== '');
+  const advice = [has('over_limit', 'overdue') ? t('jobs.bill.override.credit') : '', has('no_list_rate') ? t('jobs.bill.override.rate') : '', t('jobs.bill.override.send')]
+    .filter((x) => x !== '');
   const lead = codes.length === 0 ? [] : [t('jobs.bill.override.lead', { issues: [...new Set(codes)].map(issueWords).join('; ') })];
   return new ApiError(e.status, { ...e.envelope, message: [...lead, ...advice].join(' '), issues: [] });
 }
@@ -56,46 +62,123 @@ const schema = z.object({
   if (!moneyString().safeParse(v.amount).success) ctx.addIssue({ code: 'custom', path: ['amount'], message: t('books.pay.err.amount') });
   if (v.method === 'card' && v.approvalCode === '') ctx.addIssue({ code: 'custom', path: ['approvalCode'], message: t('jobs.bill.code.err') });
 });
+type Values = z.output<typeof schema>;
 
-export type Billed = { id: string; number: string } | null;
+const paymentsOf = (v: Values) => (v.method === 'later' ? [] : [v.method === 'cash' ? { method: 'cash' as const, amount: v.amount }
+  : { method: 'card' as const, amount: v.amount, approvalCode: v.approvalCode }]);
 
-export function HandBack({ id, status, warranty, toHeading, billed, onBilled }: { id: string; status: string; warranty: boolean; toHeading: () => void; billed: Billed; onBilled: (b: Billed) => void }) {
+/** The button that sends the refused bill for approval, with what is typed in the dialog (checked first, as Create invoice checks it). */
+function SendForApproval({ onSend }: { onSend: (v: Values) => Promise<void> }) {
+  const form = useFormContext<Values>();
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    if (busy || !(await form.trigger())) return;
+    setBusy(true);
+    try {
+      await onSend(form.getValues());
+    } catch (e) {
+      form.setError('root.server' as never, { type: 'hold', message: e instanceof ApiError ? BILL_MESSAGES[e.code] ?? e.envelope.message : t('error.title') });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <button type="button" className="kit-button" aria-disabled={busy} onClick={() => void send()}>{t('jobs.bill.send')}</button>;
+}
+
+type Planned = { method: 'cash' | 'card' | 'bank'; amount: string };
+/** What the page knows beyond its last read: the bill made, sent for approval (with its payments), or dropped. A failed refresh must not undo it. */
+export type Mark = { kind: 'billed'; invoice: { id: string; number: string } } | { kind: 'held'; orderId: string; payments: Planned[] } | { kind: 'dropped' } | null;
+
+/** Whether the job's bill is held, as far as the page knows: its steps wait for the bill to be completed or dropped. */
+export const isHeld = (mark: Mark, read: { bill: unknown } | undefined) => mark?.kind === 'held' || (mark?.kind !== 'dropped' && mark?.kind !== 'billed' && read?.bill != null);
+
+export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id: string; status: string; warranty: boolean; toHeading: () => void; mark: Mark; onMark: (m: Mark) => void }) {
   const may = useMe().permissions.includes('jobs:hand_back');
   const ready = may && status === 'ready';
   const work = useApiQuery(getJobWork, { id }, { enabled: ready });
   // Without estimates:read the total can't be read, and the bill is still made: the amount is left empty.
   const mayRead = useMe().permissions.includes('estimates:read');
   const estimate = useApiQuery(getEstimate, { id }, { enabled: ready && mayRead });
-  const bill = useApiMutation(handBackRepaired, { invalidates: [getJob, getJobWork] });
+  const refresh = { invalidates: [getJob, getJobWork] };
+  const bill = useApiMutation(handBackRepaired, refresh);
+  const hold = useApiMutation(holdBill, refresh);
+  const complete = useApiMutation(completeJobBill, refresh);
+  const drop = useApiMutation(dropBill, refresh);
   const [open, setOpen] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const [completing, setCompleting] = useState(false);
+  const [dropping, setDropping] = useState(false);
   const due = estimate.data?.amountDue ?? null;
   // The amount is prefilled when the dialog opens, so it opens once the estimate has answered.
   const reading = mayRead && estimate.data === undefined && estimate.error === null;
   const total = estimate.data !== undefined ? (due === null ? t('jobs.bill.noTotal') : t('jobs.bill.body', { total: formatMoney(due) }))
     : estimate.error !== null || !mayRead ? t('jobs.bill.totalUnread') : undefined;
+  const name = t(warranty ? 'jobs.bill.warranty' : 'jobs.bill.create');
+  // The held bill: what the page did, else the last read. `orderId` is null when someone else must act on it.
+  const read = work.data?.bill ?? null;
+  const held = mark?.kind === 'held' ? { orderId: mark.orderId as string | null, state: read?.state ?? 'waiting' as const, payments: mark.payments }
+    : mark?.kind === 'dropped' || mark?.kind === 'billed' ? null : read;
+  const cards = (held?.payments ?? []).filter((p) => p.method === 'card');
+  const codesSchema = z.object({ businessDate: dateString(), codes: z.array(z.string().trim().min(1, t('jobs.bill.code.err'))) });
   return (
     <>
-      {billed === null ? null : <Link className="kit-button" href={`/sales/invoices/${billed.id}`}>{t('jobs.bill.open', { number: billed.number })}</Link>}
-      {ready && billed === null && work.data?.outcome === 'repaired' ? (
-        <button type="button" className="kit-button kit-button-primary" aria-disabled={reading} onClick={() => { if (!reading) setOpen(true); }}>{t(warranty ? 'jobs.bill.warranty' : 'jobs.bill.create')}</button>
+      {mark?.kind !== 'billed' ? null : <Link className="kit-button" href={`/sales/invoices/${mark.invoice.id}`}>{t('jobs.bill.open', { number: mark.invoice.number })}</Link>}
+      {ready && held === null && mark?.kind !== 'billed' && work.data?.outcome === 'repaired' ? (
+        <button type="button" className="kit-button kit-button-primary" aria-disabled={reading} onClick={() => { if (!reading) { setRefused(false); setOpen(true); } }}>{name}</button>
       ) : null}
+      {!ready || held === null || mark?.kind === 'billed' ? null : (
+        <>
+          <p role="status">{t(held.orderId === null ? 'jobs.bill.held.other' : `jobs.bill.held.${held.state}` as 'jobs.bill.held.waiting')}</p>
+          {held.orderId === null ? null : (
+            <>
+              {held.state !== 'approved' ? null : <button type="button" className="kit-button kit-button-primary" onClick={() => setCompleting(true)}>{t('jobs.bill.complete')}</button>}
+              <button type="button" className="kit-button" onClick={() => setDropping(true)}>{t('jobs.bill.drop')}</button>
+            </>
+          )}
+        </>
+      )}
       {!open ? null : (
-        <FormDialog onOpenChange={setOpen} title={t(warranty ? 'jobs.bill.warranty' : 'jobs.bill.create')} {...(total === undefined ? {} : { description: total })}
-          schema={schema} messages={BILL_MESSAGES} cancel={t('workshop.cancel')} action={t(warranty ? 'jobs.bill.warranty' : 'jobs.bill.create')}
+        <FormDialog onOpenChange={setOpen} title={name} {...(total === undefined ? {} : { description: total })}
+          schema={schema} messages={BILL_MESSAGES} cancel={t('workshop.cancel')} action={name}
           defaultValues={{ businessDate: indiaDate(new Date()), method: warranty ? 'later' : 'cash', amount: warranty ? '' : due ?? '', approvalCode: '' }}
           onSubmit={async (v) => {
-            const payments = v.method === 'later' ? [] : [v.method === 'cash' ? { method: 'cash' as const, amount: v.amount }
-              : { method: 'card' as const, amount: v.amount, approvalCode: v.approvalCode }];
-            const done = await bill.submit({ id, businessDate: v.businessDate, payments: warranty ? [] : payments }).catch((e: unknown) => { throw refusal(e); });
-            onBilled(done.invoice);
+            const done = await bill.submit({ id, businessDate: v.businessDate, payments: warranty ? [] : paymentsOf(v) }).catch((e: unknown) => {
+              if (e instanceof ApiError && e.code === 'needs_override') setRefused(true);
+              throw refusal(e);
+            });
+            onMark({ kind: 'billed', invoice: done.invoice });
             setOpen(false);
             toHeading();
             later(t(warranty ? 'jobs.bill.warranty.done' : 'jobs.bill.done', { number: done.invoice.number }));
           }}>
           <TextField name="businessDate" label={t('sales.date')} type="date" />
           <PaymentFields warranty={warranty} />
+          {!refused ? null : <SendForApproval onSend={async (v) => {
+            const payments = paymentsOf(v);
+            const sent = await hold.submit({ id, businessDate: v.businessDate, payments });
+            onMark({ kind: 'held', orderId: sent.orderId, payments: payments.map((p) => ({ method: p.method, amount: p.amount })) });
+            setOpen(false);
+            toHeading();
+            later(t('jobs.bill.sent'));
+          }} />}
         </FormDialog>
       )}
+      {!completing ? null : (
+        <FormDialog onOpenChange={setCompleting} title={t('jobs.bill.complete')} description={t('jobs.bill.complete.body')} schema={codesSchema} messages={COMPLETE_MESSAGES}
+          cancel={t('workshop.cancel')} action={t('jobs.bill.complete')} defaultValues={{ businessDate: indiaDate(new Date()), codes: cards.map(() => '') }}
+          onSubmit={async (v) => {
+            const done = await complete.submit({ id, businessDate: v.businessDate, approvalCodes: v.codes });
+            onMark({ kind: 'billed', invoice: done.invoice });
+            setCompleting(false);
+            toHeading();
+            later(t('jobs.bill.done', { number: done.invoice.number }));
+          }}>
+          <TextField name="businessDate" label={t('sales.date')} type="date" />
+          {cards.map((c, i) => <TextField key={i} name={`codes.${i}`} label={t('jobs.bill.complete.code', { amount: formatMoney(c.amount) })} autoComplete="off" />)}
+        </FormDialog>
+      )}
+      <ConfirmDialog open={dropping} onOpenChange={setDropping} messages={BILL_MESSAGES} title={t('jobs.bill.drop')} body={t('jobs.bill.drop.body')}
+        action={t('jobs.bill.drop.submit')} done={t('jobs.bill.drop.done')} onConfirm={async () => { await drop.submit({ id }); onMark({ kind: 'dropped' }); toHeading(); }} />
     </>
   );
 }

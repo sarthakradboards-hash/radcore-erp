@@ -44,7 +44,7 @@ test.beforeAll(async ({ baseURL }) => {
     serialised: false, hasChassis: false, purchasePrice: null })).id;
   await send('put', `/service/parts/${partId}`, { productTypeId: typeId, warrantyMonths: 6, active: true, fits: [itemId] });
   const { id: store } = await send<{ id: string }>('post', '/stock/locations', { code: `PS${R}`, name: `E2E parts store ${R}`, kind: 'stores', partyId: null });
-  await receiveStock([{ itemId: partId, qty: '10', rate: '100.00' }], store, indiaDate(new Date()));
+  await receiveStock([{ itemId: partId, qty: '40', rate: '100.00' }], store, indiaDate(new Date()));
   await send('put', '/settings/service.parts_place', { value: store, reason: 'E2E' });
 });
 test.afterAll(async () => { await api?.dispose(); });
@@ -265,4 +265,144 @@ test('once billed, a failed refresh brings back no button, and the invoice link 
   await expect(page.getByRole('link', { name: /^Invoice / })).toBeVisible();
   for (const name of ['Create invoice', 'Not ready: back to repair', 'Cancel job']) await expect(page.getByRole('button', { name })).toHaveCount(0);
   expect(pageProblems.splice(0).filter((p) => !p.includes('net::ERR_FAILED'))).toEqual([]);
+});
+
+// A bill sent for approval (RAD-231): the job stays Ready and says where the approval stands.
+const q = (v: unknown) => encodeURIComponent(JSON.stringify(v));
+const STEPS = ['Create invoice', 'Not ready: back to repair', 'Cancel job', 'Complete the bill'];
+const jobId = (url: string) => url.split('/').pop()!;
+
+/** Another person (the owner) decides the request for the job's held bill. */
+async function decide(browser: Browser, baseURL: string, job: string, decision: 'approve' | 'reject') {
+  const orderId = ((await (await api.get(`/api/jobs/${job}/work?input=${q({ id: job })}`)).json()) as { bill: { orderId: string } }).bill.orderId;
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL });
+  try {
+    const o = owner.request;
+    const pending = (await (await o.get(`/api/approvals/sales-order-override?input=${q({ filter: {}, limit: 100 })}`)).json()) as { items: { id: string; recordId: string }[] };
+    const request = pending.items.find((p) => p.recordId === orderId)!.id;
+    const { versionHash } = (await (await o.get(`/api/approvals/sales-order-override/${request}?input=${q({ id: request })}`)).json()) as { versionHash: string };
+    const res = await o.post(`/api/approvals/sales-order-override/${request}/decision`, { headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL).origin },
+      data: decision === 'approve' ? { id: request, decision, versionHash } : { id: request, decision, reason: 'E2E: too much owed' } });
+    expect(res.status(), await res.text()).toBe(200);
+  } finally {
+    await owner.close();
+  }
+}
+
+/** Create invoice for a customer with no credit, the bill left (partly) unpaid: refused, then sent for approval. */
+async function sendForApproval(page: Page, pay: { method: 'later' } | { method: 'card'; amount: string; code: string }) {
+  await page.getByRole('button', { name: 'Create invoice' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create invoice' });
+  await dialog.getByLabel('Payment now').selectOption(pay.method);
+  if (pay.method === 'card') {
+    await dialog.getByLabel('Amount').fill(pay.amount);
+    await dialog.getByLabel('Card approval code').fill(pay.code);
+  }
+  await dialog.getByRole('button', { name: 'Create invoice' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('send it for approval');
+  await dialog.getByRole('button', { name: 'Send for approval' }).click();
+}
+
+async function noSteps(page: Page, ...except: string[]) {
+  for (const name of STEPS.filter((n) => !except.includes(n))) await expect(page.getByRole('button', { name })).toHaveCount(0);
+}
+
+const failReads = (page: Page) => page.route(/\/api\/jobs\/[0-9a-f-]+(\/|\?|$)/, (route) => (route.request().method() === 'GET' ? route.abort() : route.fallback()));
+const noAbortNoise = (pageProblems: string[]) => expect(pageProblems.splice(0).filter((p) => !p.includes('net::ERR_FAILED'))).toEqual([]);
+
+test('a bill sent for approval waits on the job, is approved by someone else, completed, and the job handed back', async ({ page, browser, baseURL }) => {
+  const job = await readyToBill(page, browser, baseURL!, `Pooja ${R}`, 'Sparks');
+  await sendForApproval(page, { method: 'later' });
+  await expect(page.getByText('This bill is waiting for approval.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await noSteps(page);
+  await expect(page.getByRole('button', { name: 'Drop this bill' })).toBeVisible();
+  // 320 px and axe on the waiting state.
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expectAccessible(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await decide(browser, baseURL!, jobId(job.url), 'approve');
+  await page.reload();
+  await expect(page.getByText('This bill is approved.')).toBeVisible();
+  await noSteps(page, 'Complete the bill');
+  await expectAccessible(page);
+  // By keyboard: Complete the bill, then its dialog's button.
+  await page.getByRole('button', { name: 'Complete the bill' }).focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Complete the bill' });
+  await expect(dialog.getByLabel(/Card approval code/)).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Complete the bill' }).click();
+  await expect(page.getByRole('link', { name: /^Invoice / })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await noSteps(page);
+  await page.goto(job.url);
+  await expect(page.getByRole('list', { name: 'Job stage' }).locator('[aria-current="step"]')).toContainText('Handed back');
+});
+
+test('a card payment planned with the bill asks its code again after a reload, and a failed refresh after completing keeps the job closed', async ({ page, browser, baseURL, pageProblems }) => {
+  const job = await readyToBill(page, browser, baseURL!, `Sunil ${R}`, 'Smokes');
+  await sendForApproval(page, { method: 'card', amount: '100.00', code: 'AUTH-1' });
+  await expect(page.getByText('This bill is waiting for approval.')).toBeVisible();
+  await decide(browser, baseURL!, jobId(job.url), 'approve');
+  await page.reload();
+  await page.getByRole('button', { name: 'Complete the bill' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Complete the bill' });
+  await expect(dialog.getByLabel(/Card approval code for .*100\.00/)).toBeVisible();
+  // The code is asked for: empty is refused, then typed.
+  await dialog.getByRole('button', { name: 'Complete the bill' }).click();
+  await expect(dialog.getByText('Enter the approval code from the card machine')).toBeVisible();
+  await failReads(page);
+  await dialog.getByLabel(/Card approval code for .*100\.00/).fill('AUTH-2');
+  await dialog.getByRole('button', { name: 'Complete the bill' }).click();
+  await expect(page.getByRole('link', { name: /^Invoice / })).toBeVisible();
+  await noSteps(page);
+  await expect(page.getByRole('button', { name: 'Drop this bill' })).toHaveCount(0);
+  noAbortNoise(pageProblems);
+});
+
+test('a bill turned down is dropped, even when the refresh fails, and the job is billed in full', async ({ page, browser, baseURL, pageProblems }) => {
+  const job = await readyToBill(page, browser, baseURL!, `Tara ${R}`, 'Dim');
+  await sendForApproval(page, { method: 'later' });
+  await expect(page.getByText('This bill is waiting for approval.')).toBeVisible();
+  await decide(browser, baseURL!, jobId(job.url), 'reject');
+  await page.reload();
+  await expect(page.getByText('The approval was turned down.')).toBeVisible();
+  await noSteps(page);
+  await expect(page.getByRole('button', { name: 'Complete the bill' })).toHaveCount(0);
+  await failReads(page);
+  await page.getByRole('button', { name: 'Drop this bill' }).click();
+  await page.getByRole('dialog', { name: 'Drop this bill' }).getByRole('button', { name: 'Drop the bill' }).click();
+  await expect(page.getByText('The approval was turned down.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Create invoice' })).toBeVisible();
+  await page.unroute(/\/api\/jobs\/[0-9a-f-]+(\/|\?|$)/);
+  await page.reload();
+  await page.getByRole('button', { name: 'Create invoice' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create invoice' });
+  await dialog.getByLabel('Amount').fill('590.00');
+  await dialog.getByRole('button', { name: 'Create invoice' }).click();
+  await expect(page.getByRole('link', { name: /^Invoice / })).toBeVisible();
+  noAbortNoise(pageProblems);
+});
+
+test('a bill held by someone else only says it is waiting, and a failed refresh after sending still shows it waiting', async ({ page, browser, baseURL, pageProblems }) => {
+  const job = await readyToBill(page, browser, baseURL!, `Uma ${R}`, 'Rattles');
+  await failReads(page);
+  await sendForApproval(page, { method: 'later' });
+  await expect(page.getByText('This bill is waiting for approval.')).toBeVisible();
+  await noSteps(page);
+  await page.unroute(/\/api\/jobs\/[0-9a-f-]+(\/|\?|$)/);
+  // The reader may not act on it: the read answers no order.
+  await page.route(/\/api\/jobs\/[0-9a-f-]+\/work/, async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { bill: { orderId: string | null } | null };
+    if (body.bill !== null) body.bill.orderId = null;
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.goto(job.url);
+  await expect(page.getByText('Someone else sent this bill for approval, and only they can complete or drop it.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Drop this bill' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Complete the bill' })).toHaveCount(0);
+  await noSteps(page);
+  noAbortNoise(pageProblems);
 });
