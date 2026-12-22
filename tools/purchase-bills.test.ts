@@ -60,10 +60,16 @@ describe.skipIf(!url || !superUrl)('purchase bills as drafts', () => {
   // A supplier (registered, unless `gstin` is null), an item with a 5% rate of its own and a SAC for freight at 18%,
   // and a PO for 2 of it at 50,000.00, placed (STAFF's role has no limit row, so the default 0 needs approval: placed
   // straight in the database instead, as the PO tests cover placing).
-  async function setup(o: { gstin?: string | null; place?: boolean } = {}) {
+  async function setup(o: { gstin?: string | null; place?: boolean; again?: { supplierId: string; itemId: string } } = {}) {
     const gstin = o.gstin === undefined ? GSTIN() : o.gstin;
     const at = await run(async (ctx) => {
       await openFinancialYear(ctx, DATE);
+      if (o.again !== undefined) {
+        const { supplierId, itemId } = o.again;
+        const { id: orderId } = await addOrder(ctx, { supplierId, businessDate: DATE, expectedBy: null, notes: null,
+          lines: [{ itemId, qty: quantityString().parse('2'), rate: unitPriceString().parse('50000') }] });
+        return { supplierId, itemId, orderId, gstin };
+      }
       const { id: supplierId } = await addParty(ctx, { name: `Supplier ${tag()}`, kinds: ['supplier'], gstin, pan: null, composition: false,
         stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
       const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
@@ -237,5 +243,23 @@ describe.skipIf(!url || !superUrl)('purchase bills as drafts', () => {
     expect((await run((ctx) => purchasingCounts(ctx), mine)).billsDraft).toBe(0);
     await run((ctx) => dropBill(ctx, { id }));
     expect(await code(run((ctx) => getBillById(ctx, { id })))).toBe('not_found');
+  });
+
+  it('lists the bills of one order, each once, left out for another order, and only a person’s own at their scope (RAD-226)', async () => {
+    const one = await setup();
+    const two = await setup({ again: one });
+    const other = await setup();
+    const a = (await run((ctx) => addBill(ctx, bill(one, { lines: [goods(one.poLineId)] })))).id;
+    const both = (await run((ctx) => addBill(ctx, bill(one, { lines: [goods(one.poLineId, '1'), goods(two.poLineId, '1')] })))).id;
+    const elsewhere = (await run((ctx) => addBill(ctx, bill(other, { lines: [goods(other.poLineId)] })))).id;
+    const ids = async (orderId: string, as: Principal = STAFF) =>
+      (await run((ctx) => listBillsPage(ctx, { filter: { orderId }, limit: 50 }), as)).items.map((i) => i.id).sort();
+    // The bill over both orders is found under each and listed once. (The filter never looks at status, so a cancelled bill is listed too; a
+    // cancelled bill can't be made here without posting through the whole ledger, which tools/purchase-bill-posting.test.ts covers.)
+    expect(await ids(one.orderId)).toEqual([a, both].sort());
+    expect(await ids(two.orderId)).toEqual([both]);
+    expect(await ids(other.orderId)).toEqual([elsewhere]);
+    const mine: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope: ['purchasing:read', 'bills:write'] };
+    expect(await ids(one.orderId, mine)).toEqual([]);
   });
 });

@@ -228,7 +228,7 @@ test('create bill from the order, matching the receipt: confirm it, then registe
   await expect(btn(page, 'Register payment')).toHaveCount(0);
 });
 
-test('a bill past what came in is refused, and one priced above the order waits for approval', async ({ page }) => {
+test('a bill past what came in is refused, and one priced above the order waits for approval', async ({ page, pageProblems }) => {
   await page.goto(run.po);
   await expect(linked(page).getByRole('link', { name: 'Bills 1', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Create bill' }).click();
@@ -240,7 +240,10 @@ test('a bill past what came in is refused, and one priced above the order waits 
   await btn(page, 'Confirm').click();
   await dialog(page).getByRole('button', { name: 'Confirm' }).click();
   await expect(dialog(page)).toContainText('A line bills more than came in on its goods receipt.');
-  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+  // The refusal made on purpose, and nothing else.
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/post$/)]);
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
   await expect(bar(page)).toHaveText(['Draft (now)', 'Posted']);
 
   // The one left, at 12,500.00 against the order's 10,000.00: past the tolerance.
