@@ -216,7 +216,7 @@ async function receive(page: Page, o: { fills: string; units: string[]; first: b
     // The page says what the step did (posted, with its number) and offers nothing a posted receipt no longer allows.
     await expect(heading(page)).toHaveText(/^Goods receipt \S+/);
     await expect(bar(page)).toHaveText(['Waiting for QC (done)', 'Posted (now)']);
-    for (const gone of ['Validate…', 'Edit', 'Create bill']) await expect(page.getByRole('link', { name: gone, exact: true })).toHaveCount(0);
+    for (const gone of ['Validate…', 'Change the arrival', 'Create bill']) await expect(page.getByRole('link', { name: gone, exact: true })).toHaveCount(0);
     await expect(btn(page, 'Delete')).toHaveCount(0);
     await expect(btn(page, 'Cancel')).toHaveCount(0);
     await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
@@ -373,12 +373,15 @@ async function placedOrder(page: Page, browser: import('@playwright/test').Brows
   return { path: `/purchases/orders/${id}`, id, lineId: order.lines[0]!.id };
 }
 /** An arrival of `received` against the order's one line, inspected with `rejected` of them turned down: posted. */
-async function arrived(page: Page, order: { id: string; lineId: string }, received: number, rejected: number): Promise<void> {
+async function arrived(page: Page, order: { id: string; lineId: string }, received: number, rejected: number, post = true): Promise<string> {
   const { id } = await api<{ id: string }>(page.request, '/purchasing/receipts', { orderId: order.id, businessDate: today(), locationId: made.store,
     rejectsLocationId: made.rejects, supplierRef: null, notes: null, lines: [{ orderLineId: order.lineId, received: `${received}.000` }] });
   const lineId = ((await (await page.request.get(`/api/purchasing/receipts/${id}`)).json()) as { lines: { id: string }[] }).lines[0]!.id;
-  await api(page.request, `/purchasing/receipts/${id}/post`, { lines: [{ lineId, batches: [{ batchNo: null, accepted: `${received - rejected}.000`, rejected: `${rejected}.000` }],
-    rejectReason: rejected === 0 ? null : 'E2E: cracked', serials: [] }] });
+  if (post) {
+    await api(page.request, `/purchasing/receipts/${id}/post`, { lines: [{ lineId, batches: [{ batchNo: null, accepted: `${received - rejected}.000`, rejected: `${rejected}.000` }],
+      rejectReason: rejected === 0 ? null : 'E2E: cracked', serials: [] }] });
+  }
+  return id;
 }
 
 test('bills start from what is left: 2 of 4 received and billed, then the other 2; 3 received with 1 rejected', async ({ page, browser, baseURL }) => {
@@ -428,4 +431,33 @@ test('an order the approver turned down says so, with the reason, until it is se
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByText('This purchase order is above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
   await expect(page.getByText(/The approver turned this order down/)).toHaveCount(0);
+});
+
+test('a receipt trusts its address only when the refresh failed; a cancel whose refresh fails reads Cancelled and offers no step', async ({ page, browser, baseURL, pageProblems }) => {
+  const order = await placedOrder(page, browser, baseURL!, '2.000');
+  const draft = await arrived(page, order, 1, 0, false);
+  // An edited or shared address does not make a draft read Posted: the read is the truth.
+  await page.goto(`/purchases/receipts/${draft}?validated=GRN-MADE-UP`);
+  await expect(heading(page)).toHaveText('Goods receipt waiting for QC');
+  await expect(bar(page)).toHaveText(['Waiting for QC (now)', 'Posted']);
+  await expect(page.getByRole('link', { name: 'Validate…' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Change the arrival', exact: true })).toBeVisible();
+
+  const posted = await arrived(page, order, 1, 0);
+  await page.goto(`/purchases/receipts/${posted}`);
+  await expect(btn(page, 'Cancel the receipt')).toBeVisible();
+  const restore = await dropReads(page, `/purchases/receipts/${posted}`, 'receipts');
+  await btn(page, 'Cancel the receipt').click();
+  await dialog(page).getByLabel('Reason').fill('E2E: sent back');
+  await dialog(page).getByRole('button', { name: 'Cancel the receipt' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(bar(page)).toHaveText(['Waiting for QC (done)', 'Posted (done)', 'Cancelled (now)']);
+  await expect(btn(page, 'Cancel the receipt')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Create bill' })).toHaveCount(0);
+  await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
+  await expect(heading1(page)).toBeFocused();
+  await restore();
+  await btn(page, 'Try again').click();
+  dropped(pageProblems);
+  await expect(bar(page)).toHaveText(['Waiting for QC (done)', 'Posted (done)', 'Cancelled (now)']);
 });

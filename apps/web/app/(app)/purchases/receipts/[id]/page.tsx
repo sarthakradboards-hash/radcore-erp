@@ -18,7 +18,7 @@ import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
-import { Stale } from '../../shared.tsx';
+import { Stale, toHeading } from '../../shared.tsx';
 import { RECEIPT_MESSAGES, ReceiptLines, receiptNumber, receiptSteps } from '../shared.tsx';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelGoodsReceipt.input.shape.reason });
@@ -37,12 +37,18 @@ export default function ReceiptPage() {
   // A deleted record is gone: refetching it would be a 404, so only the list is refreshed.
   const remove = useApiMutation(deleteGoodsReceipt, { invalidates: [listGoodsReceipts] });
   const [dialog, setDialog] = useState<Dialogs>(null);
+  // Cancelled here: until a read shows it, the page says so, and a failed refresh brings no step back.
+  const [cancelledFrom, setCancelledFrom] = useState<string | null>(null);
   const read = q.data;
 
   if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>} text={t('inward.missing')} retry={q.refetch} />;
   if (read === undefined) return <p>{t('loading')}</p>;
-  const held = validated !== null && read.status === 'draft';
-  const receipt = held ? { ...read, status: 'posted' as const, number: validated === '' ? read.number : validated } : read;
+  // The address is only believed while the refresh has failed: otherwise the read is the truth, whatever the address says.
+  const heldPosted = validated !== null && read.status === 'draft' && q.error !== null;
+  const heldCancelled = cancelledFrom === read.status && q.error !== null;
+  const held = heldPosted || heldCancelled;
+  const receipt = heldCancelled ? { ...read, status: 'cancelled' as const }
+    : heldPosted ? { ...read, status: 'posted' as const, number: validated === '' ? read.number : validated } : read;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
 
@@ -94,7 +100,7 @@ export default function ReceiptPage() {
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('inward.cancel.title', { number: receiptNumber(receipt.number) })}
         description={t('inward.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
         messages={RECEIPT_MESSAGES} cancel={t('inward.cancel.keep')} action={t('inward.cancel')}
-        onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('inward.cancelled')); }}>
+        onSubmit={async (v) => { await cancel.submit({ id, ...v }); setCancelledFrom(read.status); toHeading(); setDialog(null); later(t('inward.cancelled')); }}>
         <TextField name="businessDate" label={t('inward.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('inward.cancel.reason')} />
       </FormDialog>
