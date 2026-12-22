@@ -77,7 +77,7 @@ function SendForApproval({ onSend }: { onSend: (v: Values) => Promise<void> }) {
     try {
       await onSend(form.getValues());
     } catch (e) {
-      form.setError('root.server' as never, { type: 'hold', message: e instanceof ApiError ? BILL_MESSAGES[e.code] ?? e.envelope.message : t('error.title') });
+      form.setError('root.server' as never, { type: 'hold', message: e instanceof ApiError ? BILL_MESSAGES[e.code] ?? e.envelope.message : t('kit.form.offline') });
     } finally {
       setBusy(false);
     }

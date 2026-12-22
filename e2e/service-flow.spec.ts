@@ -235,7 +235,7 @@ test('a job under warranty is closed from the form with nothing to pay', async (
   await expect(page.getByRole('button', { name: 'Close under warranty' })).toBeHidden();
 });
 
-test('a bill the checks refuse says what to do, keeps what was typed, and paying in full goes through', async ({ page, browser, baseURL }) => {
+test('a bill the checks refuse says what to do, keeps what was typed, and paying in full goes through', async ({ page, browser, baseURL, pageProblems }) => {
   const customer = `Nikhil ${R}`;
   await readyToBill(page, browser, baseURL!, customer, 'Dead on arrival');
   await page.getByRole('button', { name: 'Create invoice' }).click();
@@ -247,12 +247,18 @@ test('a bill the checks refuse says what to do, keeps what was typed, and paying
   await expect(dialog.getByRole('alert')).not.toContainText(/hold/i);
   await expect(page.getByText('ask someone who manages credit limits')).toHaveCount(1);
   await expect(dialog.getByLabel('Payment now')).toHaveValue('later');
+  // A lost answer to Send for approval says RadCore couldn't be reached, as the other steps do.
+  await page.route(/\/api\/jobs\/[0-9a-f-]+\/bill\/hold/, (route) => route.abort());
+  await dialog.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('RadCore could not be reached');
+  await page.unroute(/\/api\/jobs\/[0-9a-f-]+\/bill\/hold/);
   // Paying in full now goes through.
   await dialog.getByLabel('Payment now').selectOption('cash');
   await dialog.getByLabel('Amount').fill('590.00');
   await dialog.getByRole('button', { name: 'Create invoice' }).click();
   await expect(page.getByText(/Invoice .* made and the job handed back/).first()).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  expect(pageProblems.splice(0).filter((p) => !p.includes('net::ERR_FAILED'))).toEqual([]);
 });
 
 test('once billed, a failed refresh brings back no button, and the invoice link stays', async ({ page, browser, baseURL, pageProblems }) => {
