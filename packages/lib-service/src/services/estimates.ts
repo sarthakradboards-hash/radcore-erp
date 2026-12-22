@@ -3,9 +3,9 @@
 // conditional update. Only here are prices: a warranty line costs 0 (§4).
 import { createHash } from 'node:crypto';
 import { estimateLines, estimates, jobParts, jobs, partWaits, serviceParts, serviceTx } from '@radcore/db/service';
-import { lineAmount, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
+import { lineAmount, percentString, quantityString, roundMoney, sum, unitPriceString, type In, type Out } from '@radcore/lib-common';
 import { AppError, type Ctx, readyFile, rekeyFiles, storeKeys, today } from '@radcore/lib-platform';
-import { salePrice } from '@radcore/lib-sales';
+import { jobBillTotal, salePrice } from '@radcore/lib-sales';
 import { itemLabels, serviceItems } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { answerEstimate, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate } from '../contract.ts';
@@ -32,6 +32,21 @@ async function latest(ctx: Ctx, jobId: string) {
 type Line = Out<typeof getEstimate>['lines'][number];
 const total = (lines: readonly Line[]) => roundMoney(sum(lines.map((l) => l.amount)));
 
+/**
+ * What the hand-back bill will ask, GST and all: the approved lines, a warranty line at 0, as billJob bills them. Null while
+ * the job is not a repaired one at ready with an approved estimate, and where an HSN has no rate today (the page must still
+ * open, and the bill itself says what is missing). Shared by the tracking page and the estimate.
+ */
+export async function amountDue(ctx: Ctx, job: { status: string; outcome: string | null }, estimateStatus: string | undefined,
+  lines: readonly Pick<typeof estimateLines.$inferSelect, 'itemId' | 'quantity' | 'warranty' | 'rate'>[]): Promise<string | null> {
+  if (job.status !== 'ready' || job.outcome !== 'repaired' || estimateStatus !== 'approved') return null;
+  return jobBillTotal(ctx, today(), lines.map((l) => ({ itemId: l.itemId, qty: quantityString().parse(String(l.quantity)),
+    rate: unitPriceString().parse(l.warranty ? '0' : l.rate), discountPercent: percentString().parse('0') }))).catch((e: unknown) => {
+    if (e instanceof AppError && e.code === 'no_gst_rate') return null;
+    throw e;
+  });
+}
+
 /** GET /jobs/:id/estimate. */
 export async function jobEstimate(ctx: Ctx, { id }: In<typeof getEstimate>): Promise<Out<typeof getEstimate>> {
   const job = await jobFor(ctx, id);
@@ -52,7 +67,7 @@ export async function jobEstimate(ctx: Ctx, { id }: In<typeof getEstimate>): Pro
   return {
     warranty: job.warranty === 'warranty',
     version: estimate?.version ?? null, status: estimate === undefined ? null : (estimate.status === 'superseded' ? 'sent' : estimate.status) as Out<typeof getEstimate>['status'],
-    lines: out, total: total(out), charges: (await serviceItems(ctx)).map((c) => ({ itemId: c.itemId, name: c.name })),
+    lines: out, total: total(out), amountDue: await amountDue(ctx, job, estimate?.status, lines), charges: (await serviceItems(ctx)).map((c) => ({ itemId: c.itemId, name: c.name })),
     answer: estimate?.answeredAt == null || estimate.answeredHow === null ? null
       : { at: estimate.answeredAt.toISOString(), how: estimate.answeredHow as 'phone' | 'in_person' | 'link', reason: estimate.declineReason },
   };

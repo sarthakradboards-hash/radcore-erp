@@ -6,7 +6,7 @@
 // (the coordinator on RAD-122). Phones are the server's last-4 mask, as on every lead list (RC-041).
 import { captureLead, LEAD_STAGES, listLeads, moveLead } from '@radcore/lib-crm/contract';
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { Menu } from '../../../../components/ui/dialog/menu.tsx';
@@ -14,6 +14,7 @@ import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { announce, later } from '../../../../components/ui/live-region.tsx';
 import { Pii } from '../../../../components/ui/masked.tsx';
+import { BoardColumn } from '../../../../components/ui/record/board.tsx';
 import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -42,7 +43,7 @@ const focusMoved = (id: string, stage: Stage) => requestAnimationFrame(() => {
 function Card({ lead, meId, mayWrite, onMove, onDrag }: { lead: Lead } & Props) {
   const name = leadName(lead.name, lead.phone);
   return (
-    <li className="crm-card" draggable={mayWrite} data-lead={lead.id}
+    <li className="board-card" draggable={mayWrite} data-lead={lead.id}
       onDragStart={(e) => {
         onDrag(lead);
         e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ id: lead.id }));
@@ -95,7 +96,6 @@ function QuickAdd() {
 }
 
 function Column({ stage, whose, ...props }: { stage: Stage; whose: Whose } & Props) {
-  const headingId = useId();
   const list = useApiList(listLeads, { filter: { stage, ...(whose === 'all' ? {} : { owner: whose }) } }, { limit: 50 });
   const { mayWrite, onMove, takeDragged } = props;
   const [over, setOver] = useState(false);
@@ -107,20 +107,15 @@ function Column({ stage, whose, ...props }: { stage: Stage; whose: Whose } & Pro
     if (lead !== null && lead.id === droppedId(e.dataTransfer.getData(DRAG_TYPE)) && lead.stage !== stage) onMove(lead, stage);
   };
   return (
-    <section aria-labelledby={headingId} className="crm-column" data-stage={stage} data-over={over || undefined}
-      onDragOver={(e) => { if (mayWrite && e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setOver(true); } }}
-      onDragLeave={() => setOver(false)} onDrop={drop}>
-      <h2 id={headingId} tabIndex={-1}>{stageName(stage)}</h2>
-      {stage === 'new' && mayWrite ? <QuickAdd /> : null}
-      {list.error !== null ? <p role="alert" className="kit-form-alert">{t('error.title')}</p>
-        : list.isPending ? <p>{t('loading')}</p>
-        : list.items.length === 0 ? <p>{t('crm.board.empty')}</p> : (
-          <ol className="crm-list">{list.items.map((l) => <Card key={l.id} lead={l} {...props} />)}</ol>
-        )}
-      {list.hasNextPage ? (
-        <button type="button" className="kit-button" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>{t('crm.board.more')}</button>
-      ) : null}
-    </section>
+    <BoardColumn stage={stage} title={stageName(stage)} failed={list.error !== null} pending={list.isPending} count={list.items.length}
+      empty={t('crm.board.empty')} over={over} head={stage === 'new' && mayWrite ? <QuickAdd /> : null}
+      more={list.hasNextPage ? { label: t('crm.board.more'), busy: list.isFetchingNextPage, onClick: () => list.fetchNextPage() } : undefined}
+      section={{
+        onDragOver: (e) => { if (mayWrite && e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setOver(true); } },
+        onDragLeave: () => setOver(false), onDrop: drop,
+      }}>
+      {list.items.map((l) => <Card key={l.id} lead={l} {...props} />)}
+    </BoardColumn>
   );
 }
 
@@ -152,7 +147,7 @@ export default function LeadBoardPage() {
         ]} />
       </div>
       {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
-      <div className="crm-board">
+      <div className="board">
         {LEAD_STAGES.map((s) => <Column key={s} stage={s} whose={whose} meId={me.user.id} mayWrite={mayWrite} onMove={onMove}
           onDrag={(l) => { dragged.current = l; }} takeDragged={() => { const l = dragged.current; dragged.current = null; return l; }} />)}
       </div>

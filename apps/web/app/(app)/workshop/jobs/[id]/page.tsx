@@ -1,13 +1,15 @@
 'use client';
-// A job card (RAD-180, jobs:read at the person's scope): what was taken in, with its receipt and its history. The tab strip
-// is the card's sections; later workshop work (the checklist, the parts, the diagnosis) adds its own entries to TABS.
+// A job's page (RAD-180, jobs:read at the person's scope; RAD-225 in the form layout): what was taken in and its history on
+// the sheet, the stage on the status bar, the steps and Create invoice in the header. The tabs are the job's sections (the
+// checklist, the parts, the diagnosis, the estimate with its parts and labour lines); later work adds its own to TABS.
 import { formatDate, formatMoment } from '@radcore/lib-common';
 import { getJob, printJobReceipt } from '@radcore/lib-service/contract';
-import { Tabs } from 'radix-ui';
 import { useParams } from 'next/navigation';
-import { useRef, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
+import { FormView } from '../../../../../components/ui/record/form-view.tsx';
+import { StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
@@ -16,6 +18,7 @@ import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { EstimateTab } from './estimate-tab.tsx';
 import { Supply } from './supply.tsx';
 import { JobSteps } from './steps.tsx';
+import { HandBack, type Billed } from './hand-back.tsx';
 import { TrackingLink } from './tracking-link.tsx';
 import { ChecklistTab, DiagnosisTab, PartsTab } from './work-tabs.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
@@ -24,6 +27,8 @@ type Job = z.output<typeof getJob.output>;
 
 function Overview({ job }: { job: Job }) {
   const pairs: [string, ReactNode][] = [
+    // The bar shows the stages on the way; this names the one the job is in, which includes those off it (waiting for parts, returned).
+    [t('jobs.queue.col.status'), t(`jobs.status.${job.status}` as MessageKey)],
     [t('jobs.card.customer'), job.customer ?? '—'],
     [t('jobs.card.model'), job.model],
     [t('jobs.card.serial'), job.serialNo ?? '—'],
@@ -58,7 +63,6 @@ function Overview({ job }: { job: Job }) {
 
 /** The card's sections: each a key, a label and what it shows. W3 and W4 add theirs here, behind their own permission. */
 const TABS: readonly { key: string; label: MessageKey; perm: string; render: (job: Job) => ReactNode }[] = [
-  { key: 'overview', label: 'jobs.card.tab.overview', perm: 'jobs:read', render: (job) => <Overview job={job} /> },
   // W4 (RAD-183): the work tabs write only in `diagnosis`, and only for jobs:work.
   { key: 'checklist', label: 'service.tab.checklist', perm: 'jobs:read', render: (job) => <ChecklistTab id={job.id} status={job.status} /> },
   { key: 'parts', label: 'service.tab.parts', perm: 'jobs:read', render: (job) => <><PartsTab id={job.id} status={job.status} /><Supply id={job.id} status={job.status} /></> },
@@ -67,34 +71,47 @@ const TABS: readonly { key: string; label: MessageKey; perm: string; render: (jo
   { key: 'estimate', label: 'service.tab.estimate', perm: 'estimates:read', render: (job) => <EstimateTab id={job.id} status={job.status} /> },
 ];
 
+const STEPS = ['at_counter', 'diagnosis', 'quote', 'approval', 'repair', 'ready', 'handed_back'] as const;
+
+/** The step's button leaves with the status, taking the keyboard: the page's heading takes it (as the payment dialog does). */
+const toHeading = () => setTimeout(() => {
+  const h = document.querySelector<HTMLElement>('#main h1');
+  if (h === null) return;
+  h.tabIndex = -1;
+  h.focus();
+}, 0);
+
 export default function JobCardPage() {
   const { id } = useParams<{ id: string }>();
   const { permissions } = useMe();
   const may = permissions.includes('jobs:read');
-  // A step leaves the page without the button that was pressed, so focus goes to the heading, not the body.
-  const heading = useRef<HTMLHeadingElement>(null);
   // The time left is the server's, so an open card asks again each minute.
+  // Once billed, the steps stay away until a good read of the job says where it is: a failed refresh still reads Ready.
+  const [billed, setBilled] = useState<Billed>(null);
   const q = useApiQuery(getJob, { id }, { enabled: may, refetchInterval: 60_000 });
   useCrumb(q.data?.number ?? null);
   if (!may) return <p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p>;
-  if (q.error instanceof ApiError && q.error.code === 'not_found') return <p className="admin-notice">{t('jobs.card.notFound')}</p>;
-  if (q.error !== null) return <p role="alert" className="admin-notice">{q.error instanceof ApiError ? q.error.envelope.message : t('jobs.err.offline')}</p>;
+  // A failed background refresh keeps the job drawn, so what was typed in a tab and the steps already taken stay.
+  if (q.data === undefined && q.error !== null) {
+    return q.error instanceof ApiError && q.error.code === 'not_found' ? <p className="admin-notice">{t('jobs.card.notFound')}</p>
+      : <p role="alert" className="admin-notice">{q.error instanceof ApiError ? q.error.envelope.message : t('jobs.err.offline')}</p>;
+  }
   if (q.data === undefined) return <p role="status">{t('loading')}</p>;
   const job = q.data;
-  const tabs = TABS.filter((x) => permissions.includes(x.perm));
   return (
     <>
-      <h1 ref={heading} tabIndex={-1}>{t('jobs.card.title', { number: job.number ?? '' })}</h1>
-      <p>{t(`jobs.status.${job.status}` as MessageKey)}</p>
-      <div className="kit-actions"><PrintButtons contract={printJobReceipt} id={job.id} papers={['a4']} label={t('jobs.card.receipt')} /></div>
-      <JobSteps id={job.id} status={job.status} toHeading={() => setTimeout(() => heading.current?.focus(), 0)} />
-      <TrackingLink id={job.id} />
-      <Tabs.Root defaultValue="overview" className="admin-tabs">
-        <Tabs.List aria-label={t('jobs.card.tabs')} className="kit-actions admin-choices">
-          {tabs.map((x) => <Tabs.Trigger key={x.key} value={x.key} className="kit-button">{t(x.label)}</Tabs.Trigger>)}
-        </Tabs.List>
-        {tabs.map((x) => <Tabs.Content key={x.key} value={x.key}>{x.render(job)}</Tabs.Content>)}
-      </Tabs.Root>
+      <FormView
+        actions={(
+          <>
+            {billed !== null && job.status === 'ready' ? null : <JobSteps id={job.id} status={job.status} toHeading={toHeading} />}
+            <HandBack id={job.id} status={job.status} warranty={job.warranty === 'warranty'} toHeading={toHeading} billed={billed} onBilled={setBilled} />
+            <PrintButtons contract={printJobReceipt} id={job.id} papers={['a4']} label={t('jobs.card.receipt')} />
+          </>
+        )}
+        status={<StatusBar label={t('jobs.card.step')} steps={STEPS.map((key) => ({ key, label: t(`jobs.status.${key}` as MessageKey) }))} current={job.status} />}
+        linked={<TrackingLink id={job.id} />}
+        title={t('jobs.card.title', { number: job.number ?? '' })} fields={<Overview job={job} />} tabsLabel={t('jobs.card.tabs')}
+        tabs={TABS.filter((x) => permissions.includes(x.perm)).map((x) => ({ key: x.key, label: t(x.label), content: x.render(job) }))} />
     </>
   );
 }

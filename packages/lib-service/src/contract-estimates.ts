@@ -28,6 +28,8 @@ export const getEstimate = sessionContract('GET', '/jobs/:id/estimate', 'estimat
     status: z.enum(['draft', 'sent', 'approved', 'declined']).nullable(),
     lines: z.array(line.extend({ sku: z.string(), name: z.string(), amount: moneyString() })),
     total: moneyString(),
+    /** What the hand-back bill will ask, GST and all, once the job is repaired and ready with its estimate approved; null before that, and where an HSN has no GST rate today. */
+    amountDue: moneyString().nullable(),
     /** The service items a service line may name. */
     charges: z.array(z.object({ itemId: idString(), name: z.string() })),
     answer: z.object({ at: momentString(), how: z.enum(['phone', 'in_person', 'link']), reason: z.string().nullable() }).nullable(),
