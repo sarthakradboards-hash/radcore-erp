@@ -526,9 +526,24 @@ test.describe('stores, taking the return back', () => {
 test.describe('accounts, paying a bill from its page', () => {
   test.use({ storageState: stateFor('accounts') });
 
-  test('the bill the return put back to owing reads Not paid; Register payment on it pays it (RAD-223)', async ({ page }) => {
+  test('the bill the return put back to owing reads Not paid; Register payment on it pays it (RAD-223)', async ({ page, pageProblems }) => {
     await page.goto(bills.third);
     await expect(page.getByText('Not paid', { exact: true })).toBeVisible();
+    await btn(page, 'Register payment').click();
+    // A failed refresh under the open dialog: Escape and Try again leave focus on the heading, as on an invoice.
+    const gone = new RegExp(`/api/purchasing/bills/${bills.third.split('/').pop()}($|\\?)`);
+    await page.route(gone, (route) => route.abort());
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+    const notice = page.locator('#main').getByText('These figures couldn’t be refreshed and may be out of date.');
+    await expect(notice).toBeVisible({ timeout: 30_000 });
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page.locator('#main h1')).toBeFocused();
+    await page.unroute(gone);
+    pageProblems.splice(0);
+    await btn(page, 'Try again').click();
+    await expect(notice).toHaveCount(0);
+    await expect(page.locator('#main h1')).toBeFocused();
     await btn(page, 'Register payment').click();
     await expect(dialog(page).getByLabel('Amount', { exact: true })).toHaveValue('1180.00');
     const account = dialog(page).getByLabel('Money account');

@@ -8,7 +8,7 @@ import { dec, formatMoney, indiaDate, looksLikeCardNumber, moneyString } from '@
 import { getPurchaseBill, listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import { getInvoice, listInvoices } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -101,6 +101,12 @@ type Read = { error: unknown; refetch: () => unknown };
 
 function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read[]) {
   const stale = reads.some((r) => r.error !== null);
+  // The notice is announced, and when a retry clears it the button that had focus goes with it.
+  const retried = useRef(false);
+  useEffect(() => {
+    if (stale) later(t('books.pay.stale'));
+    else if (retried.current) { retried.current = false; toHeading(); }
+  }, [stale]);
   const { permissions } = useMe();
   const invalidates = [listPaymentsContract, getPartyStatement, getPurchaseBill, listPurchaseBills, getInvoice, listInvoices];
   const record = useApiMutation(recordPaymentContract, { invalidates });
@@ -140,14 +146,14 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
     dialog: (
       <>
         {stale ? (
-          <p className="admin-notice">{t('books.pay.stale')} <button type="button" className="kit-button" onClick={() => reads.forEach((r) => void r.refetch())}>{t('error.retry')}</button></p>
+          <p className="admin-notice">{t('books.pay.stale')} <button type="button" className="kit-button" onClick={() => { retried.current = true; reads.forEach((r) => void r.refetch()); }}>{t('error.retry')}</button></p>
         ) : null}
         {warnings}
         {unapplied === null ? null : (
           <p role="alert" className="kit-form-alert">{unapplied.text} <Link href={`/accounts/payments/${unapplied.id}`}>{t(receipt ? 'sales.invoice.pay.open' : 'books.pay.loose.open.payment')}</Link></p>
         )}
         {open !== null && target !== null ? (
-          <PaymentDialog target={open} warnings={warnings} onClose={() => setOpen(null)} onSubmit={async (v) => {
+          <PaymentDialog target={open} warnings={warnings} onClose={() => { setOpen(null); if (stale) toHeading(); }} onSubmit={async (v) => {
             const target = open;
             const { reference, split, ...values } = v;
             const saved = await record.submit({ kind: target.side, partyId: target.partyId, ...values, ...(reference === '' ? {} : { reference }) });
@@ -195,7 +201,8 @@ export function useInvoicePayment(invoice: Invoice | undefined, page: Read) {
   const others = (open ?? []).filter((b) => b !== mine && dec(b.open).gt(0))
     .map((b) => ({ table: b.table, id: b.id, label: b.documentNumber ?? b.entryNumber, open: b.open, date: b.date }));
   const target: Target | null = mayRead ? { side: 'receipt', table: 'invoices', id: invoice.id, partyId: invoice.partyId, date: invoice.businessDate, due, others } : null;
-  return { due, ...usePayment(target, true, [page, statement]) };
+  // The statement only for those who read it: refetch() runs a switched-off query too, and the refusal would stick.
+  return { due, ...usePayment(target, true, mayRead ? [page, statement] : [page]) };
 }
 
 export function useBillPayment(bill: Bill | undefined, page: Read) {
