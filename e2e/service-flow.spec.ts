@@ -331,7 +331,8 @@ test('a bill sent for approval waits on the job, is approved by someone else, co
   await expectAccessible(page);
   await page.goto(job.url);
   await decide(browser, baseURL!, jobId(job.url), 'approve');
-  await page.reload();
+  // The page left open follows when the window comes back into focus: no reload.
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByText('This bill is approved.')).toBeVisible();
   await noSteps(page, 'Complete the bill');
   await expectAccessible(page);
@@ -385,6 +386,7 @@ test('a bill turned down is dropped, even when the refresh fails, and the job is
   await page.getByRole('dialog', { name: 'Drop this bill' }).getByRole('button', { name: 'Drop the bill' }).click();
   await expect(page.getByText('The approval was turned down.')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Create invoice' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   await page.unroute(/\/api\/jobs\/[0-9a-f-]+(\/|\?|$)/);
   await page.reload();
   await page.getByRole('button', { name: 'Create invoice' }).click();
@@ -416,4 +418,15 @@ test('a bill held by someone else only says it is waiting, and a failed refresh 
   await expect(page.getByRole('button', { name: 'Complete the bill' })).toHaveCount(0);
   await noSteps(page);
   noAbortNoise(pageProblems);
+});
+
+test('a bill dropped from another tab replaces what this page remembers, once a good read comes', async ({ page, browser, baseURL }) => {
+  test.slow();
+  const job = await readyToBill(page, browser, baseURL!, `Vikram ${R}`, 'Clicks');
+  await sendForApproval(page, { method: 'later' });
+  await expect(page.getByText('This bill is waiting for approval.')).toBeVisible();
+  await send('post', `/jobs/${jobId(job.url)}/bill/drop`, { id: jobId(job.url) });
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText('This bill is waiting for approval.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Create invoice' })).toBeVisible();
 });

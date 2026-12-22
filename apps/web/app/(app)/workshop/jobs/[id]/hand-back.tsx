@@ -6,7 +6,7 @@
 import { dateString, formatMoney, indiaDate, moneyString } from '@radcore/lib-common';
 import { completeJobBill, dropBill, getEstimate, getJob, getJobWork, handBackRepaired, holdBill } from '@radcore/lib-service/contract';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -85,8 +85,9 @@ function SendForApproval({ onSend }: { onSend: (v: Values) => Promise<void> }) {
   return <button type="button" className="kit-button" aria-disabled={busy} onClick={() => void send()}>{t('jobs.bill.send')}</button>;
 }
 
-/** What the page knows beyond its last read: the bill made, sent for approval (with its payments), or dropped. A failed refresh must not undo it. */
-export type Mark = { kind: 'billed'; invoice: { id: string; number: string } } | { kind: 'held'; orderId: string; cards: number } | { kind: 'dropped' } | null;
+/** What the page knows beyond its last read: the bill made, sent for approval (with its card count), or dropped. A failed refresh must not undo it,
+ * and a good read made after a sent or dropped bill replaces it (another tab may have changed it since). */
+export type Mark = { kind: 'billed'; invoice: { id: string; number: string } } | { kind: 'held'; orderId: string; cards: number; at: number } | { kind: 'dropped'; at: number } | null;
 
 /** Whether the job's bill is held, as far as the page knows: its steps wait for the bill to be completed or dropped. */
 export const isHeld = (mark: Mark, read: { bill: unknown } | undefined) => mark?.kind === 'held' || (mark?.kind !== 'dropped' && mark?.kind !== 'billed' && read?.bill != null);
@@ -103,6 +104,9 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
   const hold = useApiMutation(holdBill, refresh);
   const complete = useApiMutation(completeJobBill, refresh);
   const drop = useApiMutation(dropBill, refresh);
+  useEffect(() => {
+    if ((mark?.kind === 'held' || mark?.kind === 'dropped') && work.dataUpdatedAt > mark.at) onMark(null);
+  }, [mark, onMark, work.dataUpdatedAt]);
   const [open, setOpen] = useState(false);
   const [refused, setRefused] = useState(false);
   const [completing, setCompleting] = useState(false);
@@ -155,7 +159,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
           {!refused ? null : <SendForApproval onSend={async (v) => {
             const payments = paymentsOf(v);
             const sent = await hold.submit({ id, businessDate: v.businessDate, payments });
-            onMark({ kind: 'held', orderId: sent.orderId, cards: payments.filter((p) => p.method === 'card').length });
+            onMark({ kind: 'held', orderId: sent.orderId, cards: payments.filter((p) => p.method === 'card').length, at: Date.now() });
             setOpen(false);
             toHeading();
             later(t('jobs.bill.sent'));
@@ -177,7 +181,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
         </FormDialog>
       )}
       <ConfirmDialog open={dropping} onOpenChange={setDropping} messages={BILL_MESSAGES} title={t('jobs.bill.drop')} body={t('jobs.bill.drop.body')}
-        action={t('jobs.bill.drop.submit')} done={t('jobs.bill.drop.done')} onConfirm={async () => { await drop.submit({ id }); onMark({ kind: 'dropped' }); toHeading(); }} />
+        action={t('jobs.bill.drop.submit')} done={t('jobs.bill.drop.done')} onConfirm={async () => { await drop.submit({ id }); onMark({ kind: 'dropped', at: Date.now() }); toHeading(); }} />
     </>
   );
 }

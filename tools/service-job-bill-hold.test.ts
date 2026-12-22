@@ -275,9 +275,11 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
   });
 
   it('opens the job for someone who may see only their own bills, with no order to act on', async () => {
-    const h = await held();
+    const h = await held('repaired', [{ method: 'card', amount: moneyString().parse('50'), approvalCode: 'AUTH9' }]);
     const reader = { ...person(['jobs:read', 'jobs:hand_back', 'invoices:write'], ['invoices:write']) };
+    // The planned card is the holder's to know: this reader sees none.
     expect((await run((ctx) => jobWork(ctx, { id: h.id }), reader, h.settings)).bill).toEqual({ orderId: null, state: 'waiting', cards: 0 });
+    expect((await h.bill())?.cards).toBe(1);
     expect((await h.bill())?.orderId).toBe(h.asked.orderId);
   });
 });
