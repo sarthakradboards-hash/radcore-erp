@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { type Contract, type In, moneyString, type Out, PLATFORM_ERRORS, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { openFinancialYear } from '@radcore/lib-accounts';
-import { completeBillNow, dropOrder, heldBillsPage, orderOverride } from '@radcore/lib-sales';
+import { changeOrder, completeBillNow, confirmOrderNow, dropOrder, getOrderById, heldBillsPage, orderOverride } from '@radcore/lib-sales';
 import { AppError, decideApproval, Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { diagnose, fitPart, jobWork, reopen, orderPart, sendEstimateNow, answerEstimateNow, setEstimate, setJobParts, takeIn } from '@radcore/lib-service';
@@ -141,11 +141,11 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     return { kind: 'user', userId: rows[0].id as string, permissions: ['sales:override', 'sales:read'], role: 'owner' };
   }
   /** A ready job whose customer has no credit, so a bill left unpaid needs an approval; its bill held with nothing paid. */
-  async function held(outcome: 'repaired' | 'not_repaired' = 'repaired') {
+  async function held(outcome: 'repaired' | 'not_repaired' = 'repaired', payments: In<typeof holdBill>['payments'] = []) {
     const made = await readyToBill();
     const approver = await boss();
     await sys('update radcore.jobs set status = $2, outcome = $3 from p where id = $1', [made.id, 'ready', outcome]);
-    const asked = await run((ctx) => viaRoute(holdBill, ctx, { id: made.id, businessDate: ON(), payments: [] }), made.counter, made.settings);
+    const asked = await run((ctx) => viaRoute(holdBill, ctx, { id: made.id, businessDate: ON(), payments }), made.counter, made.settings);
     const decide = (decision: 'approve' | 'reject') => run((ctx) => decideApproval(ctx, orderOverride, asked.approvalId,
       decision === 'approve' ? { decision, versionHash: asked.versionHash } : { decision, reason: 'Too much owed' }), approver, made.settings);
     const bill = async () => (await run((ctx) => jobWork(ctx, { id: made.id }), made.counter, made.settings)).bill;
@@ -158,7 +158,7 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     const h = await held();
     expect(h.asked.status).toBe('pending_override');
     expect(await h.ids()).toEqual({ order_id: h.asked.orderId, delivery_id: null, status: 'ready' });
-    expect(await h.bill()).toEqual({ orderId: h.asked.orderId, state: 'waiting' });
+    expect(await h.bill()).toEqual({ orderId: h.asked.orderId, state: 'waiting', cards: 0 });
     // The job refuses every other move while its bill is held, and a second hold.
     const pay = cash('354');
     expect(await code(run((ctx) => viaRoute(handBackRepaired, ctx, { id: h.id, businessDate: ON(), payments: pay }), h.counter, h.settings))).toBe('bill_held');
@@ -169,11 +169,16 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     expect(await code(run((ctx) => completeBillNow(ctx, { orderId: h.asked.orderId, businessDate: ON(), approvalCodes: [] }), h.counter, h.settings))).toBe('use_job');
     expect(await code(run((ctx) => dropOrder(ctx, { id: h.asked.orderId }), h.counter))).toBe('use_job');
     expect((await run((ctx) => heldBillsPage(ctx, { limit: 100, filter: {} }), h.counter)).items.map((i) => i.orderId)).not.toContain(h.asked.orderId);
+    // The order says it is a job's bill (the approver is shown so), and neither confirming nor changing it there is allowed.
+    expect((await run((ctx) => getOrderById(ctx, { id: h.asked.orderId }), h.counter)).fromJob).toBe(true);
+    expect(await code(run((ctx) => confirmOrderNow(ctx, { id: h.asked.orderId }), h.counter))).toBe('quick_bill_held');
+    const lines = (await run((ctx) => getOrderById(ctx, { id: h.asked.orderId }), h.counter)).lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate, discountPercent: l.discountPercent }));
+    expect(await code(run((ctx) => changeOrder(ctx, { id: h.asked.orderId, partyId: h.partyId, businessDate: ON(), notes: null, lines: lines as never }), h.counter))).toBe('quick_bill_held');
     // Not before it is approved, and not by the one who asked.
     expect(await code(complete(h))).toBe('needs_override');
     expect(await code(run((ctx) => decideApproval(ctx, orderOverride, h.asked.approvalId, { decision: 'approve', versionHash: h.asked.versionHash }), h.counter, h.settings))).not.toBe('ok');
     await h.decide('approve');
-    expect(await h.bill()).toEqual({ orderId: h.asked.orderId, state: 'approved' });
+    expect(await h.bill()).toEqual({ orderId: h.asked.orderId, state: 'approved', cards: 0 });
     // Two people completing at once: one wins, the other finds the job handed back.
     const both = await Promise.all([code(complete(h)), code(complete(h))]);
     expect(both.toSorted()).toEqual(['ok', 'wrong_status']);
@@ -187,7 +192,7 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
   it('drops a bill that was turned down, and bills the job another way; a drop needs a held bill', async () => {
     const h = await held();
     await h.decide('reject');
-    expect(await h.bill()).toEqual({ orderId: h.asked.orderId, state: 'rejected' });
+    expect(await h.bill()).toEqual({ orderId: h.asked.orderId, state: 'rejected', cards: 0 });
     expect(await code(complete(h))).toBe('needs_override');
     await run((ctx) => viaRoute(dropBill, ctx, { id: h.id }), h.counter, h.settings);
     expect(await h.ids()).toEqual({ order_id: null, delivery_id: null, status: 'ready' });
@@ -238,7 +243,7 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     expect(await code(run((ctx) => viaRoute(sendBackToRepair, ctx, { id, reason: 'Failed' }), made.tech))).toBe('bill_held');
     expect(await code(run((ctx) => viaRoute(cancelJob, ctx, { id, reason: 'Left' }), person(['jobs:cancel', 'jobs:read'])))).toBe('bill_held');
     expect(await code(run((ctx) => viaRoute(holdBill, ctx, { id, businessDate: ON(), payments: [] }), counter, settings))).toBe('bill_held');
-    expect((await run((ctx) => jobWork(ctx, { id }), counter, settings)).bill).toEqual({ orderId: asked.orderId, state: 'waiting' });
+    expect((await run((ctx) => jobWork(ctx, { id }), counter, settings)).bill).toEqual({ orderId: asked.orderId, state: 'waiting', cards: 0 });
     // Dropped: the first bill's order is back on the job.
     await run((ctx) => viaRoute(dropBill, ctx, { id }), counter, settings);
     expect(await now()).toEqual({ order_id: first.order_id, delivery_id: first.delivery_id, status: 'ready' });
@@ -262,10 +267,19 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     expect((await h.ids()).order_id).toBeNull();
   });
 
+  it('tells the one who may complete the bill how many card payments were planned, and nothing else of them', async () => {
+    const h = await held('repaired', [{ method: 'cash', amount: moneyString().parse('100') }, { method: 'card', amount: moneyString().parse('50'), approvalCode: 'AUTH123' }]);
+    const bill = await h.bill();
+    expect(bill?.cards).toBe(1);
+    expect(JSON.stringify(bill)).not.toContain('AUTH123');
+  });
+
   it('opens the job for someone who may see only their own bills, with no order to act on', async () => {
-    const h = await held();
+    const h = await held('repaired', [{ method: 'card', amount: moneyString().parse('50'), approvalCode: 'AUTH9' }]);
     const reader = { ...person(['jobs:read', 'jobs:hand_back', 'invoices:write'], ['invoices:write']) };
-    expect((await run((ctx) => jobWork(ctx, { id: h.id }), reader, h.settings)).bill).toEqual({ orderId: null, state: 'waiting' });
+    // The planned card is the holder's to know: this reader sees none.
+    expect((await run((ctx) => jobWork(ctx, { id: h.id }), reader, h.settings)).bill).toEqual({ orderId: null, state: 'waiting', cards: 0 });
+    expect((await h.bill())?.cards).toBe(1);
     expect((await h.bill())?.orderId).toBe(h.asked.orderId);
   });
 });

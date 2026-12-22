@@ -35,7 +35,7 @@ const header = { id: salesOrders.id, number: salesOrders.number, partyId: salesO
 /** The order, locked when it's to be written, within the principal's scope for `permission` (else not_found), with
  * its quote's date: an order isn't dated before its quote (§4). The quote is read apart, so only the order is locked. */
 async function orderOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
-  const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesOrders.createdBy, overrideVersion: salesOrders.overrideVersion,
+  const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesOrders.createdBy, overrideVersion: salesOrders.overrideVersion, source: salesOrders.source,
     overrideAfter: salesOrders.overrideAfter,
     stored: { placeOfSupply: salesOrders.placeOfSupply, taxable: salesOrders.taxable, cgst: salesOrders.cgst, sgst: salesOrders.sgst,
       igst: salesOrders.igst, roundOff: salesOrders.roundOff, total: salesOrders.total } })
@@ -102,7 +102,8 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
   // fits), or neither. A change clears an approved one.
   const pending = (await awaitingApproval(ctx, orderOverride, [id])).has(id);
   const override = pending ? 'pending' as const : row.overrideVersion !== null ? 'approved' as const : 'none' as const;
-  return { ...row, partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override,
+  const { source, ...rest } = row;
+  return { ...rest, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override,
     lines: (await labelled(ctx, worked.lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku, name: l.name, qty: l.qty,
       rate: l.rate, discountPercent: l.discountPercent, amounts: l.amounts, delivered: delivered.get(l.id) ?? '0',
       invoiced: invoiced.get(l.id) ?? '0' })) };
