@@ -7,7 +7,7 @@ import { dateString, formatDate, formatMoney, indiaDate } from '@radcore/lib-com
 import { cancelGoodsReceipt, deleteGoodsReceipt, getGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
@@ -40,6 +40,9 @@ export default function ReceiptPage() {
   // Cancelled here: until a read shows it, the page says so, and a failed refresh brings no step back.
   const [cancelledFrom, setCancelledFrom] = useState<string | null>(null);
   const read = q.data;
+  const loaded = read !== undefined;
+  // Validate arrives from another address: once the receipt is here, the heading takes focus, as after every other step.
+  useEffect(() => { if (validated !== null && loaded) toHeading(); }, [validated, loaded]);
 
   if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>} text={t('inward.missing')} retry={q.refetch} />;
   if (read === undefined) return <p>{t('loading')}</p>;

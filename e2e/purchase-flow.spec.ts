@@ -225,6 +225,8 @@ async function receive(page: Page, o: { fills: string; units: string[]; first: b
     dropped(pageProblems!);
   }
   await expect(heading(page)).toHaveText(/^Goods receipt \S+/);
+  // The read worked: the heading has focus on the new address, not the page body.
+  if (restore === undefined) await expect(heading1(page)).toBeFocused();
   await expect(bar(page)).toHaveText(['Waiting for QC (done)', 'Posted (now)']);
   await expect(page.getByRole('link', { name: 'Create bill' })).toBeVisible();
   return path;
