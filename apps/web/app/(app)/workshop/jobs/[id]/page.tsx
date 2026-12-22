@@ -5,7 +5,7 @@
 import { formatDate, formatMoment } from '@radcore/lib-common';
 import { getJob, printJobReceipt } from '@radcore/lib-service/contract';
 import { useParams } from 'next/navigation';
-import { useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
@@ -73,12 +73,18 @@ const TABS: readonly { key: string; label: MessageKey; perm: string; render: (jo
 
 const STEPS = ['at_counter', 'diagnosis', 'quote', 'approval', 'repair', 'ready', 'handed_back'] as const;
 
+/** The step's button leaves with the status, taking the keyboard: the page's heading takes it (as the payment dialog does). */
+const toHeading = () => setTimeout(() => {
+  const h = document.querySelector<HTMLElement>('#main h1');
+  if (h === null) return;
+  h.tabIndex = -1;
+  h.focus();
+}, 0);
+
 export default function JobCardPage() {
   const { id } = useParams<{ id: string }>();
   const { permissions } = useMe();
   const may = permissions.includes('jobs:read');
-  // A step leaves the page without the button that was pressed, so focus goes to the page, not the body.
-  const heading = useRef<HTMLDivElement>(null);
   // The time left is the server's, so an open card asks again each minute.
   const q = useApiQuery(getJob, { id }, { enabled: may, refetchInterval: 60_000 });
   useCrumb(q.data?.number ?? null);
@@ -91,12 +97,12 @@ export default function JobCardPage() {
   if (q.data === undefined) return <p role="status">{t('loading')}</p>;
   const job = q.data;
   return (
-    <div ref={heading} tabIndex={-1}>
+    <>
       <FormView
         actions={(
           <>
-            <JobSteps id={job.id} status={job.status} toHeading={() => setTimeout(() => heading.current?.focus(), 0)} />
-            <HandBack id={job.id} status={job.status} warranty={job.warranty === 'warranty'} />
+            <JobSteps id={job.id} status={job.status} toHeading={toHeading} />
+            <HandBack id={job.id} status={job.status} warranty={job.warranty === 'warranty'} toHeading={toHeading} />
             <PrintButtons contract={printJobReceipt} id={job.id} papers={['a4']} label={t('jobs.card.receipt')} />
           </>
         )}
@@ -104,6 +110,6 @@ export default function JobCardPage() {
         linked={<TrackingLink id={job.id} />}
         title={t('jobs.card.title', { number: job.number ?? '' })} fields={<Overview job={job} />} tabsLabel={t('jobs.card.tabs')}
         tabs={TABS.filter((x) => permissions.includes(x.perm)).map((x) => ({ key: x.key, label: t(x.label), content: x.render(job) }))} />
-    </div>
+    </>
   );
 }

@@ -170,11 +170,11 @@ async function priceList(browser: Browser, baseURL: string, customer: string, jo
   await send('put', `/sales/party-price-lists/${party.id}`, { partyId: party.id, priceListId: list.id, reason: 'E2E: price list' });
 }
 
-test('AC-05: a part is added, the job is closed and billed in cash', async ({ page, browser, baseURL }) => {
-  const customer = `Meera ${R}`;
-  const job = await newJob(page, customer, 'Does not start', false);
+/** A paid job taken in, diagnosed with one part, estimated, approved, the part fitted and Repair done: the Create invoice button is next. */
+async function readyToBill(page: Page, browser: Browser, baseURL: string, customer: string, issue: string) {
+  const job = await newJob(page, customer, issue, false);
   // The customer's own price list, so the bill has rates to check the estimate against.
-  await priceList(browser, baseURL!, customer, job.url);
+  await priceList(browser, baseURL, customer, job.url);
   await openFromBoard(page, job, customer);
 
   // The part is picked at diagnosis; the estimate starts from it at the list rate, and the service charge is added.
@@ -191,6 +191,12 @@ test('AC-05: a part is added, the job is closed and billed in cash', async ({ pa
   await expect(page.getByText('Fitted and issued from stock.').first()).toBeVisible();
   await page.getByRole('button', { name: 'Repair done' }).click();
   await expect(page.getByText('Repair done: ready for pickup.').first()).toBeVisible();
+  return job;
+}
+
+test('AC-05: a part is added, the job is closed and billed in cash', async ({ page, browser, baseURL }) => {
+  const customer = `Meera ${R}`;
+  const job = await readyToBill(page, browser, baseURL!, customer, 'Does not start');
 
   // Create invoice: the dialog shows the GST total and prefills it; paid in cash in full. (200 + 300) + 18% = 590.00.
   await page.getByRole('button', { name: 'Create invoice' }).click();
@@ -227,4 +233,23 @@ test('a job under warranty is closed from the form with nothing to pay', async (
   await expect(page.getByText(/Job closed under warranty: invoice .* at nothing to pay/).first()).toBeVisible();
   await expect(page.getByRole('link', { name: /^Invoice / })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Close under warranty' })).toBeHidden();
+});
+
+test('a bill the checks refuse says what to do, keeps what was typed, and paying in full goes through', async ({ page, browser, baseURL }) => {
+  const customer = `Nikhil ${R}`;
+  await readyToBill(page, browser, baseURL!, customer, 'Dead on arrival');
+  await page.getByRole('button', { name: 'Create invoice' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create invoice' });
+  // A customer with no credit limit can't take it all on credit: no hold is offered, the way on is named, and the date stays.
+  await dialog.getByLabel('Payment now').selectOption('later');
+  await dialog.getByRole('button', { name: 'Create invoice' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('ask someone who manages credit limits');
+  await expect(dialog.getByRole('alert')).not.toContainText(/hold/i);
+  await expect(dialog.getByLabel('Payment now')).toHaveValue('later');
+  // Paying in full now goes through.
+  await dialog.getByLabel('Payment now').selectOption('cash');
+  await dialog.getByLabel('Amount').fill('590.00');
+  await dialog.getByRole('button', { name: 'Create invoice' }).click();
+  await expect(page.getByText(/Invoice .* made and the job handed back/).first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 });

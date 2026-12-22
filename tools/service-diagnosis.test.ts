@@ -286,9 +286,27 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     // The estimate asks the same, for the desk's dialog: null before the job is ready, and where an HSN has no rate today.
     expect((await as((ctx) => jobEstimate(ctx, { id }))).amountDue).toBe('354.00');
     const hsn = ((await sys('select hsn from radcore.items where id = $1', [fitting])).rows as { hsn: string }[])[0]?.hsn ?? '';
-    await sys("update radcore.items set hsn = '99990000' from p where id = $1", [fitting]);
-    expect((await as((ctx) => jobEstimate(ctx, { id }))).amountDue).toBeNull();
-    await sys('update radcore.items set hsn = $2 from p where id = $1', [fitting, hsn]);
+    const amountDue = async () => (await as((ctx) => jobEstimate(ctx, { id }))).amountDue;
+    try {
+      await sys("update radcore.items set hsn = '99990000' from p where id = $1", [fitting]);
+      expect(await amountDue()).toBeNull();
+    } finally {
+      await sys('update radcore.items set hsn = $2 from p where id = $1', [fitting, hsn]);
+    }
+    // Nor for a declined estimate, nor a job that was not repaired.
+    try {
+      await sys("update radcore.estimates set status = 'declined' from p where job_id = $1", [id]);
+      expect(await amountDue()).toBeNull();
+    } finally {
+      await sys("update radcore.estimates set status = 'approved' from p where job_id = $1", [id]);
+    }
+    try {
+      await sys("update radcore.jobs set outcome = 'not_repaired' from p where id = $1", [id]);
+      expect(await amountDue()).toBeNull();
+    } finally {
+      await sys("update radcore.jobs set outcome = 'repaired' from p where id = $1", [id]);
+    }
+    expect(await amountDue()).toBe('354.00');
     // No staff name, note or cost beyond the estimate's own figures.
     expect(JSON.stringify(await view())).not.toMatch(/technician|userId|note|cost/i);
     // A revoked link and an expired one are dead.
