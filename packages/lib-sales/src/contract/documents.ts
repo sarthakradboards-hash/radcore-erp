@@ -154,7 +154,7 @@ export const updateOrder = sessionContract('PUT', '/sales/orders/:id', 'sales:wr
 });
 /** A draft order, thrown away. */
 export const deleteOrder = sessionContract('DELETE', '/sales/orders/:id', 'sales:write', {
-  input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
+  input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status', 'use_job'],
 });
 /** Confirms a draft after the credit and price checks (M3-07): its number is drawn, last (§3). With an issue it needs an
  * approved override (needs_override, naming each issue). */

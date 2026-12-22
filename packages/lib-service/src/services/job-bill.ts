@@ -3,7 +3,7 @@
 import { estimateLines, estimates, jobParts, jobs, serviceTx } from '@radcore/db/service';
 import { dec, type In, type Out, percentString, quantityString, type Quantity, unitPriceString } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
-import { jobBill } from '@radcore/lib-sales';
+import { holdJobBill, jobBill } from '@radcore/lib-sales';
 import { fittedPicks, itemLabels } from '@radcore/lib-stock';
 import { and, asc, desc, eq, isNotNull } from 'drizzle-orm';
 import type { handBackRepaired } from '../contract.ts';
@@ -26,12 +26,13 @@ function takeFrom(pool: Pool, count: number): Pool {
   return { batches, serials };
 }
 
+type Payments = In<typeof handBackRepaired>['payments'];
+
 /**
- * Bills the job's approved estimate through the quick bill, from the bay, and records the bill on the job. With `partsOnly` (a job handed
+ * Makes the quick bill's input for the job's approved estimate through the quick bill, from the bay, and records the bill on the job. With `partsOnly` (a job handed
  * back unrepaired) only the fitted parts are billed, and none fitted means no bill (null). The caller holds the job's lock.
  */
-export async function billJob(ctx: Ctx, job: typeof jobs.$inferSelect, input: { businessDate: string; payments: In<typeof handBackRepaired>['payments'] }, partsOnly: boolean):
-  Promise<Out<typeof handBackRepaired> | null> {
+async function billOf(ctx: Ctx, job: typeof jobs.$inferSelect, input: { businessDate: string; payments: Payments }, partsOnly: boolean) {
   const tx = serviceTx(ctx);
   const [approved] = await tx.select().from(estimates).where(and(eq(estimates.jobId, job.id), eq(estimates.status, 'approved'))).orderBy(desc(estimates.version)).limit(1);
   const all = approved === undefined ? [] : await tx.select().from(estimateLines).where(eq(estimateLines.estimateId, approved.id)).orderBy(asc(estimateLines.lineNo));
@@ -54,10 +55,27 @@ export async function billJob(ctx: Ctx, job: typeof jobs.$inferSelect, input: { 
   }
   const pools = new Map<string, Pool>();
   for (const [itemId, transferId] of fitted) pools.set(itemId, await fittedPicks(ctx, transferId, itemId));
-  const bill = await jobBill(ctx, { partyId: job.partyId, businessDate: input.businessDate, locationId: bay, notes: `Job ${job.number ?? ''}`.trim(),
+  return { bill: { partyId: job.partyId, businessDate: input.businessDate, locationId: bay, notes: `Job ${job.number ?? ''}`.trim(),
     lines: lines.map((l) => ({ itemId: l.itemId, qty: quantityString().parse(String(l.quantity)), rate: unitPriceString().parse(l.warranty ? '0' : l.rate),
       discountPercent: percentString().parse('0'), ...(l.kind === 'part' ? takeFrom(pools.get(l.itemId) ?? { batches: [], serials: [] }, l.quantity) : { batches: [], serials: [] }) })),
-    payments: input.payments }, { warranty: lines.map((l) => l.warranty) });
-  await tx.update(jobs).set({ orderId: bill.order.id, deliveryId: bill.delivery.id }).where(eq(jobs.id, job.id));
+    payments: input.payments }, job: { warranty: lines.map((l) => l.warranty) } };
+}
+
+/** Bills it through the quick bill and records the order and delivery on the job. Null when an unrepaired job has no fitted part to bill. */
+export async function billJob(ctx: Ctx, job: typeof jobs.$inferSelect, input: { businessDate: string; payments: Payments }, partsOnly: boolean):
+  Promise<Out<typeof handBackRepaired> | null> {
+  const made = await billOf(ctx, job, input, partsOnly);
+  if (made === null) return null;
+  const bill = await jobBill(ctx, made.bill, made.job);
+  await serviceTx(ctx).update(jobs).set({ orderId: bill.order.id, deliveryId: bill.delivery.id }).where(eq(jobs.id, job.id));
   return bill;
+}
+
+/** Holds the same bill for its approval (RAD-231) and records its order on the job; the delivery comes at completion. */
+export async function holdJobBillFor(ctx: Ctx, job: typeof jobs.$inferSelect, input: { businessDate: string; payments: Payments }, partsOnly: boolean) {
+  const made = await billOf(ctx, job, input, partsOnly);
+  if (made === null) throw new AppError('no_override_needed', 'This job has no parts to bill');
+  const held = await holdJobBill(ctx, made.bill, made.job);
+  await serviceTx(ctx).update(jobs).set({ orderId: held.orderId }).where(eq(jobs.id, job.id));
+  return held;
 }

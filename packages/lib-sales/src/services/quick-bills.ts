@@ -184,7 +184,7 @@ async function billOf(ctx: Ctx, input: In<typeof createQuickBill>, job?: JobBill
   const confirmed = await confirmOrderNow(ctx, order).catch((e: unknown) => {
     // The order check's refusal in the counter's words: a quick bill is held for its approval, never an order confirmed
     // later (e2e-playwright on #325).
-    if (e instanceof AppError && e.code === 'needs_override') throw new AppError('needs_override', 'This bill needs someone else’s approval for an override; hold it to ask for one', e.issues);
+    if (e instanceof AppError && e.code === 'needs_override') throw new AppError('needs_override', `This bill needs someone else’s approval for an override; ${job === undefined ? 'hold it' : 'send it for approval'} to ask for one`, e.issues);
     throw e;
   });
   const b = await deliverAndBill(ctx, { orderId: order.id, partyId, businessDate, locationId: input.locationId, lines: input.lines, job: job !== undefined });
@@ -198,7 +198,12 @@ async function billOf(ctx: Ctx, input: In<typeof createQuickBill>, job?: JobBill
  * the picks and the payments planned (method and amount: no card is charged yet), and its override is asked for,
  * judged as completing it will be, with the planned payments taken first (`paidNow`).
  */
-export async function holdBillNow(ctx: Ctx, input: In<typeof holdQuickBill>): Promise<Out<typeof holdQuickBill>> {
+export const holdBillNow = (ctx: Ctx, input: In<typeof holdQuickBill>): Promise<Out<typeof holdQuickBill>> => holdBillFor(ctx, input);
+
+/** A job's bill held for approval (ADR-011 §6), called by lib-service and by no route: the same hold, its order `source = 'job'`. */
+export const holdJobBill = (ctx: Ctx, input: In<typeof holdQuickBill>, job: JobBill): Promise<Out<typeof holdQuickBill>> => holdBillFor(ctx, input, job);
+
+async function holdBillFor(ctx: Ctx, input: In<typeof holdQuickBill>, job?: JobBill): Promise<Out<typeof holdQuickBill>> {
   needKeys(ctx);
   // The plan is checked before anything is written (auditor-2 on #318): it's kept for good once held, in the hold's row
   // and its audit trail, so a card number can't be stored in a reference, and an account that can't take money isn't
@@ -223,7 +228,7 @@ export async function holdBillNow(ctx: Ctx, input: In<typeof holdQuickBill>): Pr
   const planned: PlannedPayment[] = input.payments.map((p) => p.method === 'bank'
     ? { method: 'bank', amount: p.amount, accountId: p.accountId, ...(p.reference === undefined ? {} : { reference: p.reference }) }
     : { method: p.method, amount: p.amount });
-  const order = await addCounterOrder(ctx, { partyId, businessDate: input.businessDate, notes: input.notes, lines: orderLinesOf(input.lines) });
+  const order = await addCounterOrder(ctx, { partyId, businessDate: input.businessDate, notes: input.notes, lines: orderLinesOf(input.lines) }, job);
   await walkInPaysInFull(ctx, partyId, order.id, planned);
   if (input.buyer !== undefined) await buyerDetailsFor(ctx, input.buyer, order.id);
   await salesTx(ctx).insert(quickBillHolds).values({ orderId: order.id, locationId: input.locationId, payments: planned,
@@ -281,18 +286,25 @@ async function buyerDetailsFor(ctx: Ctx, b: NonNullable<In<typeof holdQuickBill>
  * code now), then the order confirmed on its approval, its whole delivery and its invoice through that approval (the
  * architect on RAD-115). The hold is gone after, so a second complete is `not_held`.
  */
-export async function completeBillNow(ctx: Ctx, input: In<typeof completeQuickBill>): Promise<Out<typeof completeQuickBill>> {
+export const completeBillNow = (ctx: Ctx, input: In<typeof completeQuickBill>): Promise<Out<typeof completeQuickBill>> => completeBillFor(ctx, input, false);
+
+/** A job's held bill completed (ADR-011 §6), called by lib-service and by no route: its delivery from the bay and its job invoice. */
+export const completeJobBill = (ctx: Ctx, input: In<typeof completeQuickBill>): Promise<Out<typeof completeQuickBill>> => completeBillFor(ctx, input, true);
+
+async function completeBillFor(ctx: Ctx, input: In<typeof completeQuickBill>, job: boolean): Promise<Out<typeof completeQuickBill>> {
   needKeys(ctx);
   const { businessDate } = input;
   // ADR-006 §1: the period first, then the order, locked, in the documents step; its hold with it.
   await holdPeriod(ctx, businessDate);
   const order = await found(salesTx(ctx).select({ partyId: salesOrders.partyId, businessDate: salesOrders.businessDate, status: salesOrders.status,
-    createdBy: salesOrders.createdBy, approved: salesOrders.overrideVersion, approvedAfter: salesOrders.overrideAfter }).from(salesOrders)
+    createdBy: salesOrders.createdBy, source: salesOrders.source, approved: salesOrders.overrideVersion, approvedAfter: salesOrders.overrideAfter }).from(salesOrders)
     .where(eq(salesOrders.id, input.orderId))
     .for('update'), 'There is no such order');
   ctx.see('invoices:write', { owner: order.createdBy });
   const hold = await holdOf(ctx, input.orderId, true);
   if (hold === null || order.status !== 'draft') throw new AppError('not_held', 'This order isn’t a quick bill held for approval');
+  if (!job && order.source === 'job') throw new AppError('use_job', 'This is a job’s held bill: complete or drop it on its job');
+  if (job && order.source !== 'job') throw new AppError('not_held', 'This order isn’t a job’s held bill');
   if (order.approved === null) throw new AppError('needs_override', 'This held bill’s override isn’t approved yet');
   // After the order and its hold, the rest of §1's locks for the whole bill, before its balance is judged.
   const picked = new Map(hold.picks.map((p) => [p.lineNo, p.serials]));
@@ -329,7 +341,7 @@ export async function completeBillNow(ctx: Ctx, input: In<typeof completeQuickBi
   const picks = new Map(hold.picks.map((p) => [p.lineNo, p]));
   const lines = (await getOrderById(ctx, { id: input.orderId })).lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate,
     discountPercent: l.discountPercent, batches: picks.get(l.lineNo)?.batches ?? [], serials: picks.get(l.lineNo)?.serials ?? [] })) as Lines;
-  const b = await deliverAndBill(ctx, { orderId: input.orderId, partyId: order.partyId, businessDate, locationId: hold.locationId, lines }, through);
+  const b = await deliverAndBill(ctx, { orderId: input.orderId, partyId: order.partyId, businessDate, locationId: hold.locationId, lines, job }, through);
   return { order: { id: input.orderId, number: confirmed.number }, delivery: b.delivery, invoice: b.invoice, total: b.total,
     ...await settle(ctx, receipts, { partyId: order.partyId, invoiceId: b.invoice.id, total: b.total, businessDate }) };
 }

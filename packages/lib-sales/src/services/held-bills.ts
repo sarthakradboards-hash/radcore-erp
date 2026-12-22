@@ -2,10 +2,10 @@
 // comes back to, or another at the till picks up. At the order's scope, as completing one is, so it never offers a bill
 // the reader can't finish. A rejected or abandoned hold is thrown away by deleting its draft order (DELETE
 // /sales/orders/:id), which takes its hold with it.
-import { after, quickBillHolds, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
+import { after, deliveries, quickBillHolds, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { type In, type Out, roundMoney } from '@radcore/lib-common';
 import { awaitingApproval, type Ctx, cursorOf, isoMoment, listScope, MOMENT_PAGE_KEY, pageRows, principalsOf } from '@radcore/lib-platform';
-import { and, asc, count, inArray, eq } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 import type { listHeldQuickBills } from '../contract.ts';
 import { orderOverride } from './order-checks.ts';
 import { partyNames } from './party-names.ts';
@@ -17,7 +17,7 @@ export async function heldBillsPage(ctx: Ctx, input: In<typeof listHeldQuickBill
   const rows = await salesTx(ctx).select({ orderId: quickBillHolds.orderId, payments: quickBillHolds.payments, at: quickBillHolds.createdAt,
     by: quickBillHolds.createdBy, partyId: salesOrders.partyId, approved: salesOrders.overrideVersion })
     .from(quickBillHolds).innerJoin(salesOrders, eq(salesOrders.id, quickBillHolds.orderId)).where(and(
-      listScope(ctx, 'invoices:write', salesOrders.createdBy),
+      listScope(ctx, 'invoices:write', salesOrders.createdBy), or(isNull(salesOrders.source), ne(salesOrders.source, 'job')),
       after([quickBillHolds.createdAt, quickBillHolds.orderId], key && [key.at, key.id], 'asc'),
     )).orderBy(asc(quickBillHolds.createdAt), asc(quickBillHolds.orderId)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (r) => ({ at: r.at, id: r.orderId }));
@@ -37,4 +37,23 @@ export async function heldBillsPage(ctx: Ctx, input: In<typeof listHeldQuickBill
       heldBy: who(r.by), heldAt: isoMoment(r.at) })),
     next,
   };
+}
+
+/**
+ * A job's held bill, judged by the hold itself (ADR-011 §6), called by lib-service: null when the order has no hold; else where its approval
+ * stands (waiting, approved or turned down, as the list reads it) and whether the reader may complete or drop it (at the order's scope).
+ */
+export async function jobBillHold(ctx: Ctx, orderId: string): Promise<{ state: 'waiting' | 'approved' | 'rejected'; actable: boolean } | null> {
+  const [row] = await salesTx(ctx).select({ approved: salesOrders.overrideVersion, createdBy: salesOrders.createdBy }).from(quickBillHolds)
+    .innerJoin(salesOrders, eq(salesOrders.id, quickBillHolds.orderId)).where(eq(quickBillHolds.orderId, orderId));
+  if (row === undefined) return null;
+  const waiting = (await awaitingApproval(ctx, orderOverride, [orderId])).has(orderId);
+  return { state: waiting ? 'waiting' : row.approved !== null ? 'approved' : 'rejected', actable: ctx.can('invoices:write', { owner: row.createdBy }) };
+}
+
+/** The order a delivery was made for (a job's drop puts its earlier bill's order back), or null. */
+export async function orderOfDelivery(ctx: Ctx, deliveryId: string): Promise<string | null> {
+  const [row] = await salesTx(ctx).select({ orderId: deliveries.orderId, createdBy: deliveries.createdBy }).from(deliveries).where(eq(deliveries.id, deliveryId));
+  if (row !== undefined) ctx.see('deliveries:write', { owner: row.createdBy });
+  return row?.orderId ?? null;
 }
