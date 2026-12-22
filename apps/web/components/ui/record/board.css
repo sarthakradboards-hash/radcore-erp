@@ -9,4 +9,4 @@
 .view-switch a { display: inline-flex; align-items: center; text-decoration: none; }
 .view-switch a[aria-current] { background: var(--surface-selected); font-weight: 700; }
 .board-list { list-style: none; padding: 0; margin: 0 0 var(--space-4); }
-.board-list > li { border-bottom: 1px solid var(--border-subtle); }
+.board-list > li { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; background: none; }

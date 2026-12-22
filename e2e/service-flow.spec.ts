@@ -245,6 +245,7 @@ test('a bill the checks refuse says what to do, keeps what was typed, and paying
   await dialog.getByRole('button', { name: 'Create invoice' }).click();
   await expect(dialog.getByRole('alert')).toContainText('ask someone who manages credit limits');
   await expect(dialog.getByRole('alert')).not.toContainText(/hold/i);
+  await expect(page.getByText('ask someone who manages credit limits')).toHaveCount(1);
   await expect(dialog.getByLabel('Payment now')).toHaveValue('later');
   // Paying in full now goes through.
   await dialog.getByLabel('Payment now').selectOption('cash');
@@ -252,4 +253,16 @@ test('a bill the checks refuse says what to do, keeps what was typed, and paying
   await dialog.getByRole('button', { name: 'Create invoice' }).click();
   await expect(page.getByText(/Invoice .* made and the job handed back/).first()).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+});
+
+test('once billed, a failed refresh brings back no button, and the invoice link stays', async ({ page, browser, baseURL, pageProblems }) => {
+  await readyToBill(page, browser, baseURL!, `Omar ${R}`, 'Hums');
+  await page.getByRole('button', { name: 'Create invoice' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create invoice' });
+  // Every read of the job fails from here: the bill itself goes through, the page keeps reading Ready.
+  await page.route(/\/api\/jobs\/[0-9a-f-]+(\/|\?|$)/, (route) => (route.request().method() === 'GET' ? route.abort() : route.fallback()));
+  await dialog.getByRole('button', { name: 'Create invoice' }).click();
+  await expect(page.getByRole('link', { name: /^Invoice / })).toBeVisible();
+  for (const name of ['Create invoice', 'Not ready: back to repair', 'Cancel job']) await expect(page.getByRole('button', { name })).toHaveCount(0);
+  expect(pageProblems.splice(0).filter((p) => !p.includes('net::ERR_FAILED'))).toEqual([]);
 });

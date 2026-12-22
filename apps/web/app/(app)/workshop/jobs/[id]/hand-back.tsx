@@ -57,19 +57,22 @@ const schema = z.object({
   if (v.method === 'card' && v.approvalCode === '') ctx.addIssue({ code: 'custom', path: ['approvalCode'], message: t('jobs.bill.code.err') });
 });
 
-export function HandBack({ id, status, warranty, toHeading }: { id: string; status: string; warranty: boolean; toHeading: () => void }) {
+export type Billed = { id: string; number: string } | null;
+
+export function HandBack({ id, status, warranty, toHeading, billed, onBilled }: { id: string; status: string; warranty: boolean; toHeading: () => void; billed: Billed; onBilled: (b: Billed) => void }) {
   const may = useMe().permissions.includes('jobs:hand_back');
   const ready = may && status === 'ready';
   const work = useApiQuery(getJobWork, { id }, { enabled: ready });
-  const estimate = useApiQuery(getEstimate, { id }, { enabled: ready });
+  // Without estimates:read the total can't be read, and the bill is still made: the amount is left empty.
+  const mayRead = useMe().permissions.includes('estimates:read');
+  const estimate = useApiQuery(getEstimate, { id }, { enabled: ready && mayRead });
   const bill = useApiMutation(handBackRepaired, { invalidates: [getJob, getJobWork] });
   const [open, setOpen] = useState(false);
-  const [billed, setBilled] = useState<{ id: string; number: string } | null>(null);
   const due = estimate.data?.amountDue ?? null;
   // The amount is prefilled when the dialog opens, so it opens once the estimate has answered.
-  const reading = estimate.data === undefined && estimate.error === null;
+  const reading = mayRead && estimate.data === undefined && estimate.error === null;
   const total = estimate.data !== undefined ? (due === null ? t('jobs.bill.noTotal') : t('jobs.bill.body', { total: formatMoney(due) }))
-    : estimate.error !== null ? t('jobs.bill.totalUnread') : undefined;
+    : estimate.error !== null || !mayRead ? t('jobs.bill.totalUnread') : undefined;
   return (
     <>
       {billed === null ? null : <Link className="kit-button" href={`/sales/invoices/${billed.id}`}>{t('jobs.bill.open', { number: billed.number })}</Link>}
@@ -84,7 +87,7 @@ export function HandBack({ id, status, warranty, toHeading }: { id: string; stat
             const payments = v.method === 'later' ? [] : [v.method === 'cash' ? { method: 'cash' as const, amount: v.amount }
               : { method: 'card' as const, amount: v.amount, approvalCode: v.approvalCode }];
             const done = await bill.submit({ id, businessDate: v.businessDate, payments: warranty ? [] : payments }).catch((e: unknown) => { throw refusal(e); });
-            setBilled(done.invoice);
+            onBilled(done.invoice);
             setOpen(false);
             toHeading();
             later(t(warranty ? 'jobs.bill.warranty.done' : 'jobs.bill.done', { number: done.invoice.number }));
