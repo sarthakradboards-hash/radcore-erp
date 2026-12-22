@@ -106,6 +106,8 @@ export const deleteGoodsReceipt = sessionContract('DELETE', '/purchasing/receipt
 export const postGoodsReceipt = sessionContract('POST', '/purchasing/receipts/:id/post', 'inward:qc', {
   input: z.object({ id: idString(), lines: lines(qcLineIn) }),
   output: z.object({ number: z.string() }), errors: [...POST_ERRORS],
+  // A chassis number is unique across every unit; two receipts racing for one meet the index, not the service's own check.
+  dbErrors: { '23505:ux_units_chassis': { code: 'chassis_taken', message: 'That chassis number belongs to another unit' } },
 });
 /** Cancels a posted receipt by its mirror, at the same values, dated the cancellation's day: only while nothing on it
  * has been billed, returned or moved on (`receipt_in_use`). Its PO lines' received quantities fall back with it. */

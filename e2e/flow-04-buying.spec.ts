@@ -109,8 +109,8 @@ test.describe('stores, ordering', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Draft purchase order' })).toBeVisible();
     await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (now)', 'Placed', 'Closed']);
     await expect(fact(page, 'Supplier')).toHaveText(SUPPLIER.name);
-    await btn(page, 'Place it').click();
-    await dialog(page).getByRole('button', { name: 'Place it' }).click();
+    await btn(page, 'Confirm order').click();
+    await dialog(page).getByRole('button', { name: 'Confirm order' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Above your limit, so it’s waiting for approval').first()).toBeAttached();
     await expect(page.getByText('This purchase order is above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
@@ -184,15 +184,15 @@ test.describe('stores, receiving', () => {
       (await api<{ position: string }>(request, `/stock/on-hand?input=${enc({ itemId, locationId, limit: 5 })}`)).position;
     expect(Number(await onHand(ITEMS[0]!.id, PLACES.store.id)), 'nothing in stock before QC').toBe(0);
     await page.goto(run.receiptUrl);
-    await page.getByRole('link', { name: 'Do QC and post' }).click();
+    await page.getByRole('link', { name: 'Validate' }).click();
     await expect(page).toHaveURL(/\/qc$/);
     const l1 = page.getByRole('group', { name: /^Line 1: / });
     await l1.getByLabel('Accepted', { exact: true }).fill('8');
     await l1.getByLabel('Rejected', { exact: true }).fill('2');
     await l1.getByLabel('Why anything was rejected').fill('Cracked cases');
     await accessible(page);
-    await btn(page, 'Post the receipt').click();
-    await expect(page).toHaveURL(new RegExp(`${run.receiptUrl}$`));
+    await btn(page, 'Validate').click();
+    await expect(page).toHaveURL(new RegExp(`${run.receiptUrl}(\\?validated=.*)?$`));
     await expect(page.getByRole('heading', { level: 1, name: /^Goods receipt \S+/ })).toBeVisible();
     run.receiptNumber = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Goods receipt ', '').trim();
     await expect(bar(page).getByRole('listitem')).toHaveText(['Waiting for QC (done)', 'Posted (now)']);
@@ -299,8 +299,8 @@ test.describe('accounts, billing', () => {
     await expect(match).toContainText('Within tolerance');
     await expect(page.getByText('₹4,720.00').first()).toBeVisible(); // the supplier's total, and the one worked out
     await accessible(page);
-    await btn(page, 'Post it').click();
-    await dialog(page).getByRole('button', { name: 'Post it' }).click();
+    await btn(page, 'Confirm').click();
+    await dialog(page).getByRole('button', { name: 'Confirm' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 1, name: /^Purchase bill \S+/ })).toBeVisible();
     bills.firstNumber = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Purchase bill ', '').trim();
@@ -317,12 +317,12 @@ test.describe('accounts, billing', () => {
     await expect(match).toContainText(ITEMS[1]!.name);
     await expect(match).toContainText('Past tolerance');
     await expect(match).toContainText('50%');
-    await btn(page, 'Post it').click();
-    await dialog(page).getByRole('button', { name: 'Post it' }).click();
+    await btn(page, 'Confirm').click();
+    await dialog(page).getByRole('button', { name: 'Confirm' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Past the tolerance, so it’s waiting for someone else’s approval').first()).toBeAttached();
     await expect(page.getByText('This bill is waiting for someone else’s approval')).toBeVisible();
-    await expect(btn(page, 'Post it')).toHaveCount(0);
+    await expect(btn(page, 'Confirm')).toHaveCount(0);
     await accessible(page);
   });
 });
@@ -364,8 +364,8 @@ test.describe('accounts, after billing', () => {
     await page.goto(bills.third);
     await expect(page.getByRole('heading', { level: 1, name: `Draft bill for invoice INV-${u}-3` })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Goods against their purchase orders and receipts' }).getByRole('row').nth(1)).toContainText('Within tolerance');
-    await btn(page, 'Post it').click();
-    await dialog(page).getByRole('button', { name: 'Post it' }).click();
+    await btn(page, 'Confirm').click();
+    await dialog(page).getByRole('button', { name: 'Confirm' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 1, name: /^Purchase bill \S+/ })).toBeVisible();
     bills.thirdNumber = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Purchase bill ', '').trim();

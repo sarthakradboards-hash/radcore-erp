@@ -9,10 +9,10 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addOrder, cancelOrder, changeOrder, closeOrder, dropOrder, getOrderById, listOrderLimits, listOrdersPage, orderApproval, placeOrder, purchasingCounts,
-  setOrderLimit,
+  addOrder, addReceipt, cancelOrder, changeOrder, closeOrder, dropOrder, getOrderById, getReceiptById, listOrderLimits, listOrdersPage, orderApproval, placeOrder,
+  postReceipt, purchasingCounts, setOrderLimit,
 } from '@radcore/lib-purchasing';
-import { addCategory, addItem } from '@radcore/lib-stock';
+import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -123,6 +123,50 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     const o = await run((ctx) => getOrderById(ctx, { id }), maker);
     expect([o.status, o.approvedTotal, o.awaitingApproval]).toEqual(['placed', '105000.00', false]);
     expect(o.number).toMatch(/^PO\//);
+  });
+
+  // e2e-3 on #723: a refused order read as a plain draft, with no sign why. The read carries the latest request's refusal, only while it is the latest.
+  it('tells the buyer a draft’s latest request was turned down, with the reason and when, until a new request is made', async () => {
+    const at = await setup();
+    const maker = await placer('100000');
+    const checker = await approver();
+    const { id } = await draft(at, maker);
+    const none = await run((ctx) => getOrderById(ctx, { id }), maker);
+    const asked = await run((ctx) => placeOrder(ctx, { id }), maker);
+    expect([none.rejection, (await run((ctx) => getOrderById(ctx, { id }), maker)).rejection]).toEqual([null, null]);
+    await run((ctx) => decideApproval(ctx, orderApproval, asked.approvalId ?? '', { decision: 'reject', reason: 'Price is past the quote' }), checker);
+    const refused = await run((ctx) => getOrderById(ctx, { id }), maker);
+    expect([refused.status, refused.awaitingApproval, refused.rejection?.reason, typeof refused.rejection?.at]).toEqual(['draft', false, 'Price is past the quote', 'string']);
+    expect((await run((ctx) => placeOrder(ctx, { id }), maker)).status).toBe('pending_approval');
+    expect((await run((ctx) => getOrderById(ctx, { id }), maker)).rejection).toBeNull();
+  });
+
+  // auditor-4 on #723: a reader whose purchasing:read covers only their own sees only their own receipts' lines in toBill.
+  it('lists in toBill only the receipts the reader may see: their own under own scope, both for someone who reads all', async () => {
+    const at = await setup();
+    const roleKey = await role('500000');
+    const perms = [...KEYS, 'inward:write', 'inward:qc'];
+    const mine: Principal = { ...(await newUser(perms, roleKey) as Extract<Principal, { kind: 'user' }>), ownScope: ['purchasing:read'] };
+    const theirs = await newUser(perms, roleKey);
+    const { id } = await draft(at, mine, '4');
+    await run((ctx) => placeOrder(ctx, { id }), mine);
+    const places = await run(async (ctx) => ({ stores: (await addPlace(ctx, { code: `S${tag()}`, name: `Stores ${tag()}`, kind: 'stores' })).id,
+      rejects: (await addPlace(ctx, { code: `R${tag()}`, name: `Rejected ${tag()}`, kind: 'rejected' })).id }));
+    const orderLineId = (await run((ctx) => getOrderById(ctx, { id }), mine)).lines[0]?.id ?? '';
+    // Each person receives, and posts, 2 of the 4.
+    const arrive = async (as: Principal) => {
+      const { id: receiptId } = await run((ctx) => addReceipt(ctx, { orderId: id, businessDate: DATE, locationId: places.stores, rejectsLocationId: places.rejects,
+        supplierRef: null, notes: null, lines: [{ orderLineId, received: quantityString().parse('2') }] }), as);
+      const lineId = (await run((ctx) => getReceiptById(ctx, { id: receiptId }), as)).lines[0]?.id ?? '';
+      await run((ctx) => postReceipt(ctx, { id: receiptId, lines: [{ lineId, batches: [{ batchNo: null, accepted: quantityString().parse('2'),
+        rejected: quantityString().parse('0') }], rejectReason: null, serials: [] }] }), as);
+      return receiptId;
+    };
+    const own = await arrive(mine);
+    const other = await arrive(theirs);
+    const left = async (as: Principal) => (await run((ctx) => getOrderById(ctx, { id }), as)).lines[0]?.toBill.map((b) => b.receiptId).toSorted();
+    expect(await left(mine)).toEqual([own]);
+    expect(await left(staff)).toEqual([own, other].toSorted());
   });
 
   it('sends every PO for approval when its placer’s role has no limit (the default 0)', async () => {

@@ -52,6 +52,12 @@ export async function returnedOf(ctx: Ctx, receiptLineIds: readonly string[], o:
   return back;
 }
 
+/** What of a receipt line's accepted goods can still be billed before any bill takes its share: the accepted quantity less what
+ * went back on returns beyond the rejects (a return takes the rejects first, ADR-008 §8). One sum for posting a bill (`over_received`)
+ * and for what an order offers to bill (`toBill`), so they can't disagree. */
+export const acceptedLeft = (accepted: Decimal, rejected: Decimal, returned: Decimal): Decimal =>
+  accepted.minus(returned.gt(rejected) ? returned.minus(rejected) : dec('0'));
+
 /** Which of these PO lines a bill not cancelled, draft or posted, names (RAD-138): such a line can't be removed or given
  * another item (`po_billed`), since the bill line names it by a restrict foreign key. */
 export async function linesBilled(ctx: Ctx, orderLineIds: readonly string[]): Promise<Set<string>> {

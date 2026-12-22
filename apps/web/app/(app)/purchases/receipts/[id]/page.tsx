@@ -6,17 +6,19 @@
 import { dateString, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { cancelGoodsReceipt, deleteGoodsReceipt, getGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
-import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { FormView } from '../../../../../components/ui/record/form-view.tsx';
+import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
+import { Stale, toHeading } from '../../shared.tsx';
 import { RECEIPT_MESSAGES, ReceiptLines, receiptNumber, receiptSteps } from '../shared.tsx';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelGoodsReceipt.input.shape.reason });
@@ -25,6 +27,8 @@ type Dialogs = 'cancel' | 'delete' | null;
 export default function ReceiptPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  // QC was just saved (the number it got is in the address): until a read shows the receipt posted, the page says so and no step comes back.
+  const validated = useSearchParams().get('validated');
   const { permissions } = useMe();
   const mayWrite = permissions.includes('inward:write');
   const mayQc = permissions.includes('inward:qc');
@@ -33,42 +37,64 @@ export default function ReceiptPage() {
   // A deleted record is gone: refetching it would be a 404, so only the list is refreshed.
   const remove = useApiMutation(deleteGoodsReceipt, { invalidates: [listGoodsReceipts] });
   const [dialog, setDialog] = useState<Dialogs>(null);
-  const receipt = q.data;
+  // Cancelled here: until a read shows it, the page says so, and a failed refresh brings no step back.
+  const [cancelledFrom, setCancelledFrom] = useState<string | null>(null);
+  const read = q.data;
+  const loaded = read !== undefined;
+  // Validate arrives from another address: once the receipt is here, the heading takes focus, as after every other step.
+  useEffect(() => { if (validated !== null && loaded) toHeading(); }, [validated, loaded]);
 
-  if (q.error !== null) return <Missing back={<p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>} text={t('inward.missing')} retry={q.refetch} />;
-  if (receipt === undefined) return <p>{t('loading')}</p>;
+  if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>} text={t('inward.missing')} retry={q.refetch} />;
+  if (read === undefined) return <p>{t('loading')}</p>;
+  // The address is only believed while the refresh has failed: otherwise the read is the truth, whatever the address says.
+  const heldPosted = validated !== null && read.status === 'draft' && q.error !== null;
+  const heldCancelled = cancelledFrom === read.status && q.error !== null;
+  const held = heldPosted || heldCancelled;
+  const receipt = heldCancelled ? { ...read, status: 'cancelled' as const }
+    : heldPosted ? { ...read, status: 'posted' as const, number: validated === '' ? read.number : validated } : read;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
 
   return (
     <>
       <p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>
-      <h1>{receipt.number === null ? t('inward.title.draft') : t('inward.title.number', { number: receipt.number })}</h1>
-      <StatusBar label={t('inward.status.step')} steps={receiptSteps(receipt.status)} current={receipt.status} />
-      <RelatedRecords label={t('inward.rec.related')} links={[{ label: `${t('inward.rec.order')}: ${receipt.orderNumber ?? ''}`, href: `/purchases/orders/${receipt.orderId}` }]} />
-      <CountCards label={t('inward.rec.counts')} cards={[{ label: t('inward.rec.count.lines'), value: String(receipt.lines.length) }]} />
-      <dl className="admin-facts" aria-label={t('inward.rec.facts')}>
-        <dt>{t('inward.rec.supplier')}</dt><dd>{receipt.supplierName}</dd>
-        <dt>{t('inward.rec.date')}</dt><dd>{formatDate(receipt.businessDate)}</dd>
-        <dt>{t('inward.rec.place')}</dt><dd>{receipt.locationName}</dd>
-        <dt>{t('inward.rec.rejects')}</dt><dd>{receipt.rejectsLocationName}</dd>
-        <dt>{t('inward.rec.supplierRef')}</dt><dd>{receipt.supplierRef ?? t('inward.rec.none')}</dd>
-        <dt>{t('inward.rec.notes')}</dt><dd>{receipt.notes ?? t('inward.rec.none')}</dd>
-        {receipt.value === null ? null : <><dt>{t('inward.rec.value')}</dt><dd>{formatMoney(receipt.value)}</dd></>}
-      </dl>
-      <ReceiptLines caption={receipt.number === null ? t('inward.lines') : t('inward.lines.of', { number: receipt.number })} lines={receipt.lines} />
-      <div className="kit-actions">
-        {mayQc && receipt.status === 'draft' ? (
-          <Link className="kit-button kit-button-primary" href={`/purchases/receipts/${id}/qc`}>{t('inward.qc')}</Link>
-        ) : null}
-        {mayWrite && receipt.status === 'draft' ? (
+      <FormView
+        actions={(
           <>
-            <Link className="kit-button" href={`/purchases/receipts/${id}/edit`}>{t('inward.edit')}</Link>
-            <button type="button" className="kit-button" onClick={open('delete')}>{t('inward.delete')}</button>
+            {mayQc && receipt.status === 'draft' ? (
+              <Link className="kit-button kit-button-primary" href={`/purchases/receipts/${id}/qc`}>{t('inward.qc')}</Link>
+            ) : null}
+            {held ? <Stale refetch={q.refetch} /> : null}
+            {!held && receipt.status === 'posted' && permissions.includes('bills:write') ? (
+              <Link className="kit-button kit-button-primary" href={`/purchases/bills/new?orderId=${receipt.orderId}&receiptId=${id}`}>{t('purchases.order.createBill')}</Link>
+            ) : null}
+            {mayWrite && receipt.status === 'draft' ? (
+              <>
+                <Link className="kit-button" href={`/purchases/receipts/${id}/edit`}>{t('inward.edit')}</Link>
+                <button type="button" className="kit-button" onClick={open('delete')}>{t('inward.delete')}</button>
+              </>
+            ) : null}
+            {!held && mayQc && receipt.status === 'posted' ? <button type="button" className="kit-button" onClick={open('cancel')}>{t('inward.cancel')}</button> : null}
           </>
-        ) : null}
-        {mayQc && receipt.status === 'posted' ? <button type="button" className="kit-button" onClick={open('cancel')}>{t('inward.cancel')}</button> : null}
-      </div>
+        )}
+        status={<StatusBar label={t('inward.status.step')} steps={receiptSteps(receipt.status)} current={receipt.status} />}
+        linked={<RelatedRecords label={t('inward.rec.related')} links={[{ label: `${t('inward.rec.order')}: ${receipt.orderNumber ?? ''}`, href: `/purchases/orders/${receipt.orderId}` }]} />}
+        title={receipt.number === null ? t('inward.title.draft') : t('inward.title.number', { number: receipt.number })}
+        fields={(
+          <dl className="admin-facts" aria-label={t('inward.rec.facts')}>
+            <dt>{t('inward.rec.supplier')}</dt><dd>{receipt.supplierName}</dd>
+            <dt>{t('inward.rec.date')}</dt><dd>{formatDate(receipt.businessDate)}</dd>
+            <dt>{t('inward.rec.place')}</dt><dd>{receipt.locationName}</dd>
+            <dt>{t('inward.rec.rejects')}</dt><dd>{receipt.rejectsLocationName}</dd>
+            <dt>{t('inward.rec.supplierRef')}</dt><dd>{receipt.supplierRef ?? t('inward.rec.none')}</dd>
+            <dt>{t('inward.rec.notes')}</dt><dd>{receipt.notes ?? t('inward.rec.none')}</dd>
+            {receipt.value === null ? null : <><dt>{t('inward.rec.value')}</dt><dd>{formatMoney(receipt.value)}</dd></>}
+          </dl>
+        )}
+        tabsLabel={t('inward.lines')}
+        tabs={[{ key: 'lines', label: t('inward.lines'), content: (
+          <ReceiptLines caption={receipt.number === null ? t('inward.lines') : t('inward.lines.of', { number: receipt.number })} lines={receipt.lines} />
+        ) }]} />
 
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={RECEIPT_MESSAGES} title={t('inward.delete.title')}
         body={t('inward.delete.body')} action={t('inward.delete')} done={t('inward.deleted')}
@@ -77,7 +103,7 @@ export default function ReceiptPage() {
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('inward.cancel.title', { number: receiptNumber(receipt.number) })}
         description={t('inward.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
         messages={RECEIPT_MESSAGES} cancel={t('inward.cancel.keep')} action={t('inward.cancel')}
-        onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('inward.cancelled')); }}>
+        onSubmit={async (v) => { await cancel.submit({ id, ...v }); setCancelledFrom(read.status); toHeading(); setDialog(null); later(t('inward.cancelled')); }}>
         <TextField name="businessDate" label={t('inward.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('inward.cancel.reason')} />
       </FormDialog>

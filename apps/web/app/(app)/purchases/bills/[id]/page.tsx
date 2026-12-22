@@ -3,7 +3,7 @@
 // against the POs and receipts, and the amounts the server worked out. A draft is posted (at once within the tolerance, else it
 // waits for someone else's approval under bills:approve) or deleted; a posted one is cancelled by its mirror, dated, with a
 // reason. bills:write does all of it; the server says whether it still may.
-import { dec, formatDate, formatMoney, indiaDate, reason as reasonString, dateString, stateName } from '@radcore/lib-common';
+import { dec, formatDate, formatMoney, indiaDate, type PURCHASE_BILL_STATUSES, reason as reasonString, dateString, stateName } from '@radcore/lib-common';
 import { cancelPurchaseBill, deletePurchaseBill, getPurchaseBill, listPurchaseBills, postPurchaseBill, purchaseBillApproval } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -13,12 +13,13 @@ import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
-import { CountCards, Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { FormView } from '../../../../../components/ui/record/form-view.tsx';
+import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { AmountsSummary } from '../../../sales/shared.tsx';
-import { PURCHASE_MESSAGES } from '../../shared.tsx';
+import { PURCHASE_MESSAGES, Stale, toHeading } from '../../shared.tsx';
 import { billNumberText, billSteps, MatchView } from '../bill-shared.tsx';
 import { useBillPayment } from '../../../sales/invoices/register-payment.tsx';
 import { JournalButton, PaymentBadge } from '../../../payment-status.tsx';
@@ -36,57 +37,72 @@ export default function PurchaseBillPage() {
   const cancel = useApiMutation(cancelPurchaseBill, { invalidates: again });
   const remove = useApiMutation(deletePurchaseBill, { invalidates: [listPurchaseBills, purchaseBillApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
-  const b = q.data;
-  const payment = useBillPayment(b, q);
+  // The status a step was taken at: while the page still reads it and its last refresh failed, its steps stay away.
+  // What a step answered (status and number): until a read shows it, the page says it, and a failed refresh brings no step back.
+  const [took, setTook] = useState<{ from: string; status: (typeof PURCHASE_BILL_STATUSES)[number]; number: string | null; awaiting: boolean } | null>(null);
+  const read = q.data;
+  const payment = useBillPayment(read, q);
   // A failed background refresh keeps what's loaded, so an open dialog keeps what's typed.
-  if (b === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>} text={t('purchases.bill.missing')} retry={q.refetch} />;
-  if (b === undefined) return <p>{t('loading')}</p>;
+  if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>} text={t('purchases.bill.missing')} retry={q.refetch} />;
+  if (read === undefined) return <p>{t('loading')}</p>;
+  const held = took?.from === read.status && q.error !== null;
+  const b = held ? { ...read, status: took.status, number: took.number ?? read.number, awaitingApproval: took.awaiting } : read;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = b.status === 'draft';
+  const after = <T,>(r: T, status: (typeof PURCHASE_BILL_STATUSES)[number], number: string | null = null, awaiting = false): T => { setTook({ from: read.status, status, number, awaiting }); toHeading(); return r; };
   return (
     <>
       <p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>
-      <h1>{b.number === null ? t('purchases.bill.title.draft', { invoice: b.supplierInvoiceNumber }) : t('purchases.bill.title', { number: b.number })}</h1>
-      <StatusBar label={t('purchases.status.step')} steps={billSteps(b.status)} current={b.status} />
-      {b.paymentStatus === null ? null : <p><PaymentBadge status={b.paymentStatus} /></p>}
-      {payment.button === null ? null : <div className="kit-actions">{payment.button}</div>}
       {payment.dialog}
-      {draft ? null : <JournalButton table="purchase_bills" id={id} />}
-      {b.awaitingApproval ? <p className="admin-notice">{t('purchases.bill.awaiting')}</p> : null}
-      {draft && b.fileId === null ? <p className="admin-notice">{t('purchases.bill.noFile')}</p> : null}
-      <CountCards label={t('purchases.bill.counts')} cards={[
-        { label: t('purchases.bill.statedTotal'), value: formatMoney(b.statedTotal) },
-        ...(b.amounts.total === null ? [] : [{ label: t('purchases.bill.workedTotal'), value: formatMoney(b.amounts.total) }]),
-        ...(b.amounts.total === null || !dec(b.tds).gt(0) ? [] : [{ label: t('purchases.bill.tdsHeld'), value: formatMoney(b.tds) }]),
-        ...(payment.due === null ? [] : [{ label: t('sales.invoice.due'), value: formatMoney(payment.due) }]),
-      ]} />
-      <dl className="admin-facts" aria-label={t('purchases.bill.facts')}>
-        <dt>{t('purchases.order.supplier')}</dt><dd>{b.supplierName}</dd>
-        <dt>{t('purchases.bill.supplierGstin')}</dt><dd>{b.supplierGstin ?? t('purchases.bill.unregistered')}</dd>
-        <dt>{t('purchases.bill.supplierInvoice')}</dt><dd>{b.supplierInvoiceNumber}, {formatDate(b.supplierInvoiceDate)}</dd>
-        <dt>{t('purchases.bill.date')}</dt><dd>{formatDate(b.businessDate)}</dd>
-        {b.amounts.placeOfSupply === null ? null
-          : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(b.amounts.placeOfSupply) ?? b.amounts.placeOfSupply}</dd></>}
-        <dt>{t('purchases.bill.file')}</dt><dd>{b.fileId === null ? t('purchases.bill.file.none') : t('purchases.bill.file.attached')}</dd>
-        <dt>{t('purchases.order.notes')}</dt><dd>{b.notes ?? t('purchases.order.noNotes')}</dd>
-        {b.cancelReason === null ? null : <><dt>{t('purchases.bill.cancelReason')}</dt><dd>{b.cancelReason}</dd></>}
-      </dl>
-      <MatchView bill={b} />
-      <AmountsSummary number={billNumberText(b.number)} amounts={b.amounts} />
-      {mayWrite ? (
-        <div className="kit-actions">
-          {draft && !b.awaitingApproval
-            ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('post')}>{t('purchases.bill.post')}</button> : null}
-          {draft ? <Link className="kit-button" href={`/purchases/bills/${id}/edit`}>{t('purchases.edit')}</Link> : null}
-          {draft ? <button type="button" className="kit-button" onClick={() => setDialog('delete')}>{t('purchases.delete')}</button> : null}
-          {b.status === 'posted' ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('purchases.bill.cancel')}</button> : null}
-        </div>
-      ) : null}
+      <FormView
+        actions={(
+          <>
+            {mayWrite && !held && draft && !b.awaitingApproval
+              ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('post')}>{t('purchases.bill.post')}</button> : null}
+            {held ? <Stale refetch={q.refetch} /> : payment.button}
+            {mayWrite && !held && draft ? <Link className="kit-button" href={`/purchases/bills/${id}/edit`}>{t('purchases.edit')}</Link> : null}
+            {mayWrite && !held && draft ? <button type="button" className="kit-button" onClick={() => setDialog('delete')}>{t('purchases.delete')}</button> : null}
+            {mayWrite && !held && b.status === 'posted' ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('purchases.bill.cancel')}</button> : null}
+            {draft ? null : <JournalButton table="purchase_bills" id={id} />}
+          </>
+        )}
+        status={<StatusBar label={t('purchases.status.step')} steps={billSteps(b.status)} current={b.status} />}
+        title={b.number === null ? t('purchases.bill.title.draft', { invoice: b.supplierInvoiceNumber }) : t('purchases.bill.title', { number: b.number })}
+        fields={(
+          <>
+            {b.paymentStatus === null ? null : <p><PaymentBadge status={b.paymentStatus} /></p>}
+            {b.awaitingApproval ? <p className="admin-notice">{t('purchases.bill.awaiting')}</p> : null}
+            {draft && b.fileId === null ? <p className="admin-notice">{t('purchases.bill.noFile')}</p> : null}
+            <dl className="admin-facts" aria-label={t('purchases.bill.facts')}>
+              <dt>{t('purchases.order.supplier')}</dt><dd>{b.supplierName}</dd>
+              <dt>{t('purchases.bill.supplierGstin')}</dt><dd>{b.supplierGstin ?? t('purchases.bill.unregistered')}</dd>
+              <dt>{t('purchases.bill.supplierInvoice')}</dt><dd>{b.supplierInvoiceNumber}, {formatDate(b.supplierInvoiceDate)}</dd>
+              <dt>{t('purchases.bill.date')}</dt><dd>{formatDate(b.businessDate)}</dd>
+              <dt>{t('purchases.bill.statedTotal')}</dt><dd>{formatMoney(b.statedTotal)}</dd>
+              {b.amounts.total === null ? null : <><dt>{t('purchases.bill.workedTotal')}</dt><dd>{formatMoney(b.amounts.total)}</dd></>}
+              {b.amounts.total === null || !dec(b.tds).gt(0) ? null : <><dt>{t('purchases.bill.tdsHeld')}</dt><dd>{formatMoney(b.tds)}</dd></>}
+              {payment.due === null ? null : <><dt>{t('sales.invoice.due')}</dt><dd>{formatMoney(payment.due)}</dd></>}
+              {b.amounts.placeOfSupply === null ? null
+                : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(b.amounts.placeOfSupply) ?? b.amounts.placeOfSupply}</dd></>}
+              <dt>{t('purchases.bill.file')}</dt><dd>{b.fileId === null ? t('purchases.bill.file.none') : t('purchases.bill.file.attached')}</dd>
+              <dt>{t('purchases.order.notes')}</dt><dd>{b.notes ?? t('purchases.order.noNotes')}</dd>
+              {b.cancelReason === null ? null : <><dt>{t('purchases.bill.cancelReason')}</dt><dd>{b.cancelReason}</dd></>}
+            </dl>
+          </>
+        )}
+        tabsLabel={t('purchases.bill.match')}
+        tabs={[{ key: 'match', label: t('purchases.bill.match'), content: (
+          <>
+            <MatchView bill={b} />
+            <AmountsSummary number={billNumberText(b.number)} amounts={b.amounts} />
+          </>
+        ) }]} />
 
       <ConfirmDialog open={dialog === 'post'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.bill.post.title')}
         body={t('purchases.bill.post.body')} action={t('purchases.bill.post')} done={t('purchases.bill.sentForApproval')}
         onConfirm={async () => {
           const r = await post.submit({ id });
+          after(r, r.status === 'posted' ? 'posted' : 'draft', r.number, r.status !== 'posted');
           return r.status === 'posted' && r.number !== null ? t('purchases.bill.posted', { number: r.number }) : t('purchases.bill.sentForApproval');
         }} />
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.bill.delete.title')}
@@ -95,7 +111,7 @@ export default function PurchaseBillPage() {
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('purchases.bill.cancel.title')}
         description={t('purchases.bill.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
         messages={PURCHASE_MESSAGES} cancel={t('admin.cancel')} action={t('purchases.bill.cancel')}
-        onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('purchases.bill.cancelled')); }}>
+        onSubmit={async (v) => { after(await cancel.submit({ id, ...v }), 'cancelled'); setDialog(null); later(t('purchases.bill.cancelled')); }}>
         <TextField name="businessDate" label={t('purchases.bill.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('admin.reason')} />
       </FormDialog>

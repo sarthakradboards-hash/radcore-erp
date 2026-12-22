@@ -4,6 +4,7 @@
 import { formatDate, formatMoney } from '@radcore/lib-common';
 import { listGoodsReceipts } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
@@ -24,7 +25,8 @@ const columns: Column<ReceiptRow>[] = [
 
 export default function ReceiptsPage() {
   const [show, setShow] = useState<Show>('all');
-  const list = useApiList(listGoodsReceipts, { filter: show === 'all' ? {} : { status: show } });
+  const orderId = useSearchParams().get('orderId') ?? undefined;
+  const list = useApiList(listGoodsReceipts, { filter: { ...(orderId === undefined ? {} : { orderId }), ...(show === 'all' ? {} : { status: show }) } });
   return (
     <DocList title={t('inward.title')} intro={t('inward.intro')} label={t('inward.col.status')}
       show={show} onShow={setShow} all={t('sales.all')} statuses={RECEIPT_STATUSES} name={(s) => t(`inward.status.${s}`)}

@@ -39,12 +39,6 @@ export const NEW_ARRIVAL: ArrivalInput = {
   orderId: '', businessDate: indiaDate(new Date()), locationId: '', rejectsLocationId: '', supplierRef: '', notes: '', lines: [],
 };
 
-/** What is left to come on a PO line (ordered less received), as the quantity to start from: empty when nothing is. Only a suggestion. */
-export const leftToCome = (ordered: string, received: string): string => {
-  const left = dec(ordered).minus(received);
-  return left.gt(0) ? asWritten(left.toString()) : '';
-};
-
 /** The hint under a line's quantity: what its order line asked for and has had so far. Empty when the order couldn't be read. */
 export const orderLineInfo = (order: { lines: readonly { id: string; qty: string; received: string }[] } | undefined, orderLineId: string): string => {
   const l = order?.lines.find((x) => x.id === orderLineId);

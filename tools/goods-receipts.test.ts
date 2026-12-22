@@ -12,7 +12,7 @@ import {
   RECEIPT_SERIES,
 } from '@radcore/lib-purchasing';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
-import { getGoodsReceipt } from '@radcore/lib-purchasing/contract';
+import { getGoodsReceipt, postGoodsReceipt } from '@radcore/lib-purchasing/contract';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, describe, expect, it, vi } from 'vitest';
@@ -63,7 +63,7 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
   };
   const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal) => runInTransaction(db, WRITE, as, randomUUID(), fn);
 
-  type Setup = { serialised?: boolean; rate: string; ordered: string; stock?: { qty: string; rate: string; serials?: string[] } };
+  type Setup = { serialised?: boolean; chassis?: boolean; rate: string; ordered: string; stock?: { qty: string; rate: string; serials?: string[] } };
   /** A supplier, an item at 5% GST, a Stores and a Rejected place, any opening stock at Stores, and a placed PO of
    * `ordered` at `rate`. */
   async function setup(o: Setup) {
@@ -78,7 +78,7 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
       const hsn = `8711${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
       await putGstRate(ctx, { hsn, effectiveFrom: DATE, rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
       const { id: itemId } = await addItem(ctx, { sku: `G-${tag()}`, name: 'Scooter', categoryId, hsn, unit: 'NOS', barcode: null,
-        serialised: o.serialised === true, hasChassis: false, purchasePrice: unitPriceString().parse(o.rate) });
+        serialised: o.serialised === true, hasChassis: o.chassis === true, purchasePrice: unitPriceString().parse(o.rate) });
       const stores = (await addPlace(ctx, { code: `S${tag()}`, name: `Stores ${tag()}`, kind: 'stores' })).id;
       const rejects = (await addPlace(ctx, { code: `R${tag()}`, name: `Rejected ${tag()}`, kind: 'rejected' })).id;
       if (o.stock !== undefined) {
@@ -196,6 +196,30 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
       expect([draft.status, draft.body.lines?.[0]?.batches]).toEqual([200, []]);
       expect([posted.status, posted.body.lines?.[0]?.batches]).toEqual([200, [
         { batchId: idOf('L1'), batchNo: 'L1', accepted: '2.000', rejected: '0.000' }, { batchId: idOf('L2'), batchNo: 'L2', accepted: '0.000', rejected: '1.000' }]]);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  // e2e-3 on #723: a chassis number already on another unit is the unique index's refusal; through the route it reads chassis_taken,
+  // not "someone else changed this at the same time" (the service call meets the raw database error, the route maps it).
+  it('answers a chassis number already on another unit with chassis_taken through the route', async () => {
+    const at = await setup({ serialised: true, chassis: true, rate: '200', ordered: '2' });
+    const serial = (n: string, chassisNo: string) => ({ serialNo: `S${n}-${tag()}`, chassisNo, batchNo: null, rejected: false });
+    const chassisNo = `CH${tag()}`;
+    const first = await arrive(at, '1');
+    await inspect(at, first.id, { batches: [{ batchNo: null, accepted: q('1'), rejected: q('0') }], rejectReason: null, serials: [serial('1', chassisNo)] });
+    const second = await arrive(at, '1');
+    const lineId = (await run((ctx) => getReceiptById(ctx, { id: second.id }), at.staff)).lines[0]?.id ?? '';
+    const cfg = loadConfig(testSettings(), 'api');
+    const server = await listen(createApp(cfg, { info: vi.fn(), error: vi.fn() }, { db, authenticate: async () => at.staff, routes: purchasingRoutes }),
+      0, '127.0.0.1');
+    try {
+      const sent = requestFor(postGoodsReceipt, { id: second.id, lines: [{ lineId, batches: [{ batchNo: null, accepted: q('1'), rejected: q('0') }],
+        rejectReason: null, serials: [serial('2', chassisNo)] }] });
+      const res = await fetch(`http://127.0.0.1:${server.port}${sent.path}`, { method: sent.method, body: sent.body ?? '',
+        headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', 'idempotency-key': randomUUID() } });
+      expect([res.status, ((await res.json()) as { code: string }).code]).toEqual([422, 'chassis_taken']);
     } finally {
       await server.stop();
     }

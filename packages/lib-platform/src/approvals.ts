@@ -8,7 +8,7 @@
 //           ─► the module's approved() or rejected() ─► record the decision (only while still pending), same transaction
 import { createHash } from 'node:crypto';
 import { approvals, auditLog, platformTx, users } from '@radcore/db/platform';
-import { and, asc, eq, gt, inArray, isNull, like, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, like, or, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { approvalContracts } from './approval-contracts.ts';
 import { principalId, type Ctx } from './ctx.ts';
@@ -123,6 +123,14 @@ async function recordsWhere(ctx: Ctx, kind: string, which: SQL, recordIds: reado
 /** Which of these records have a request still waiting for a decision. */
 export const awaitingApproval = <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordIds: readonly string[]) =>
   recordsWhere(ctx, spec.kind, isNull(approvals.decidedAt), recordIds);
+
+/** Why a record's latest request of this kind was turned down, and when: null where there is none, or the latest is waiting,
+ * approved or superseded (a new request replaces the refusal). */
+export async function rejectionOf<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string) {
+  const [latest] = await platformTx(ctx).select({ status: approvals.status, reason: approvals.reason, decidedAt: approvals.decidedAt }).from(approvals)
+    .where(and(eq(approvals.kind, spec.kind), eq(approvals.recordId, recordId))).orderBy(desc(approvals.createdAt)).limit(1);
+  return latest?.status === 'rejected' && latest.decidedAt !== null ? { reason: latest.reason, at: latest.decidedAt.toISOString() } : null;
+}
 
 /** Which of these records a request of this kind was ever approved for (RAD-141). Sound only for a spec whose approved()
  * makes its record final; one that can be asked about again needs the latest request's status (backend on #367). */

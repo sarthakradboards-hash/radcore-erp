@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { arrivalSchema, leftToCome, orderLineInfo } from './arrival-values.ts';
+import { arrivalSchema, orderLineInfo } from './arrival-values.ts';
 import { qcSchema, qcStart } from './qc-values.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -23,12 +23,6 @@ it('asks for an order, both places and a quantity more than nothing on each line
   expect(paths(arrivalSchema.safeParse({ ...arrival, lines: [{ ...arrival.lines[0]!, received: '0' }] }))).toEqual(['lines.0.received']);
   expect(paths(arrivalSchema.safeParse({ ...arrival, lines: [{ ...arrival.lines[0]!, received: '' }] }))).toEqual(['lines.0.received']);
   expect(paths(arrivalSchema.safeParse({ ...arrival, lines: [] }))).toEqual(['lines']);
-});
-
-it('starts the quantity at what is left on the order line, and at nothing when none is', () => {
-  expect(leftToCome('10.000', '4.000')).toBe('6');
-  expect(leftToCome('10', '10')).toBe('');
-  expect(leftToCome('10', '12')).toBe('');
 });
 
 it('words what an order line asked for and has had, and says nothing when the order could not be read', () => {

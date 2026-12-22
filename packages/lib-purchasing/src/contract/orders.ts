@@ -27,7 +27,12 @@ const amounts = z.object({ placeOfSupply: z.string().nullable(), taxable: moneyS
   roundOff: z.string().nullable(), total: money(), note: z.string().nullable() });
 /** A line as answered, with its item's SKU, name and unit, and how much of it has come in (M4-02; 0 until then). */
 const lineOut = lineIn.extend({ id: idString(), lineNo: z.number().int().positive(), sku: z.string(), name: z.string(), unit: z.string(),
-  received: quantityString(), amounts: lineAmounts });
+  received: quantityString(), amounts: lineAmounts,
+  /** How many can still be received: ordered, less every receipt posted or in draft (the sum `over_ordered` checks), 0 if none. */
+  toReceive: quantityString(),
+  /** The goods a bill can still bill, one entry per posted receipt line the reader may see with accepted goods left: accepted, less
+   * what returns took, less what posted bills billed (the sum posting checks, `over_received`). Rejected goods aren't here. */
+  toBill: z.array(z.object({ receiptId: idString(), receiptLineId: idString(), receiptNumber: z.string().nullable(), qty: quantityString() })) });
 const lines = () => z.array(lineIn).min(1, 'Add at least one line').max(200, 'At most 200 lines');
 const header = z.object({
   id: idString(), number: z.string().nullable(), supplierId: idString(), supplierName: z.string(), businessDate: dateString(),
@@ -41,6 +46,8 @@ const order = header.extend({
   approvedTotal: money(),
   /** Why a person closed it with lines still to come. */
   closedReason: z.string().nullable(),
+  /** Why the approver turned its latest request down, and when: only while it is a draft whose latest request was rejected. */
+  rejection: z.object({ reason: z.string().nullable(), at: z.string() }).nullable(),
 });
 const orderShape = z.object({ supplierId: idString(), businessDate: dateString(), expectedBy: dateString().nullable(),
   notes: z.string().trim().max(500).nullable(), lines: lines() });
