@@ -3,7 +3,7 @@
 // against the POs and receipts, and the amounts the server worked out. A draft is posted (at once within the tolerance, else it
 // waits for someone else's approval under bills:approve) or deleted; a posted one is cancelled by its mirror, dated, with a
 // reason. bills:write does all of it; the server says whether it still may.
-import { formatDate, formatMoney, indiaDate, reason as reasonString, dateString, stateName } from '@radcore/lib-common';
+import { dec, formatDate, formatMoney, indiaDate, reason as reasonString, dateString, stateName } from '@radcore/lib-common';
 import { cancelPurchaseBill, deletePurchaseBill, getPurchaseBill, listPurchaseBills, postPurchaseBill, purchaseBillApproval } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -20,8 +20,8 @@ import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { AmountsSummary } from '../../../sales/shared.tsx';
 import { PURCHASE_MESSAGES } from '../../shared.tsx';
 import { billNumberText, billSteps, MatchView } from '../bill-shared.tsx';
-import { PaymentBadge, useBillPayment } from '../../../sales/invoices/register-payment.tsx';
-import '../../../../../components/ui/table/table.css';
+import { useBillPayment } from '../../../sales/invoices/register-payment.tsx';
+import { JournalButton, PaymentBadge } from '../../../payment-status.tsx';
 
 type Dialogs = 'post' | 'delete' | 'cancel' | null;
 const cancelSchema = z.object({ businessDate: dateString(), reason: reasonString() });
@@ -37,7 +37,7 @@ export default function PurchaseBillPage() {
   const remove = useApiMutation(deletePurchaseBill, { invalidates: [listPurchaseBills, purchaseBillApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const b = q.data;
-  const payment = useBillPayment(b);
+  const payment = useBillPayment(b, q);
   // A failed background refresh keeps what's loaded, so an open dialog keeps what's typed.
   if (b === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>} text={t('purchases.bill.missing')} retry={q.refetch} />;
   if (b === undefined) return <p>{t('loading')}</p>;
@@ -51,11 +51,13 @@ export default function PurchaseBillPage() {
       {b.paymentStatus === null ? null : <p><PaymentBadge status={b.paymentStatus} /></p>}
       {payment.button === null ? null : <div className="kit-actions">{payment.button}</div>}
       {payment.dialog}
+      {draft ? null : <JournalButton table="purchase_bills" id={id} />}
       {b.awaitingApproval ? <p className="admin-notice">{t('purchases.bill.awaiting')}</p> : null}
       {draft && b.fileId === null ? <p className="admin-notice">{t('purchases.bill.noFile')}</p> : null}
       <CountCards label={t('purchases.bill.counts')} cards={[
         { label: t('purchases.bill.statedTotal'), value: formatMoney(b.statedTotal) },
         ...(b.amounts.total === null ? [] : [{ label: t('purchases.bill.workedTotal'), value: formatMoney(b.amounts.total) }]),
+        ...(b.amounts.total === null || !dec(b.tds).gt(0) ? [] : [{ label: t('purchases.bill.tdsHeld'), value: formatMoney(b.tds) }]),
         ...(payment.due === null ? [] : [{ label: t('sales.invoice.due'), value: formatMoney(payment.due) }]),
       ]} />
       <dl className="admin-facts" aria-label={t('purchases.bill.facts')}>

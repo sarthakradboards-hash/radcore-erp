@@ -69,8 +69,9 @@ export async function getPaymentById(ctx: Ctx, { id }: In<typeof getPaymentContr
   const reversed = new Set(applied.flatMap((a) => (a.reversesId === null ? [] : [a.reversesId])));
   const live = applied.filter((a) => a.direction === 'apply' && !reversed.has(a.id));
   const used = await paymentUsed(ctx, id);
+  const waiting = await awaitingApproval(ctx, cashLimitSpec, row.status === 'draft' ? [id] : []);
   return {
-    ...shown(row), narration: row.narration, cancelReason: row.cancelReason,
+    ...shown(row), awaitingApproval: waiting.has(id), narration: row.narration, cancelReason: row.cancelReason,
     allocations: live.map((a) => ({ id: a.id, documentTable: a.documentTable, documentId: a.documentId, amount: roundMoney(a.amount),
       businessDate: a.businessDate })),
     allocated: roundMoney(used.allocated), refunded: roundMoney(used.refunded),

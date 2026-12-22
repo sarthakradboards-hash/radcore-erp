@@ -14,6 +14,7 @@ import { type ListFilterValue } from '../../../../components/ui/table/list-filte
 import { DocList } from '../../doc-list.tsx';
 import { numberText } from '../shared.tsx';
 import { INVOICE_STATUSES, type InvoiceRow } from './shared.ts';
+import { PaymentBadge, PaymentFilter, type PaymentShow } from '../../payment-status.tsx';
 
 type Show = (typeof INVOICE_STATUSES)[number] | 'all';
 
@@ -23,18 +24,22 @@ const columns: Column<InvoiceRow>[] = [
   { id: 'date', header: t('sales.date'), cell: (i) => formatDate(i.businessDate) },
   { id: 'total', header: t('sales.invoice.col.total'), numeric: true, total: (i) => i.total, cell: (i) => formatMoney(i.total) },
   { id: 'status', header: t('sales.status'), cell: (i) => t(`sales.invoice.status.${i.status}`) },
+  { id: 'payment', header: t('books.pay.paid.label'), cell: (i) => (i.paymentStatus === null ? '' : <PaymentBadge status={i.paymentStatus} />) },
 ];
 
 export default function InvoicesPage() {
   const [show, setShow] = useState<Show>(useShowFromUrl(INVOICE_STATUSES));
   const [filter, setFilter] = useState<ListFilterValue>({});
+  const [paid, setPaid] = useState<PaymentShow>('all');
   // From an order's Invoices button.
   const orderId = useSearchParams().get('orderId') ?? undefined;
-  const list = useApiList(listInvoices, { filter: { ...(orderId === undefined ? {} : { orderId }), ...(show === 'all' ? {} : { status: show }), ...filter } });
+  const list = useApiList(listInvoices, { filter: { ...(orderId === undefined ? {} : { orderId }), ...(show === 'all' ? {} : { status: show }),
+    ...(paid === 'all' ? {} : { paymentStatus: paid }), ...filter } });
   return (
     <DocList title={t('sales.invoices.title')} intro={t(orderId === undefined ? 'sales.invoices.intro' : 'sales.invoices.intro.order')} label={t('sales.status')}
       show={show} onShow={setShow} all={t('sales.all')} statuses={INVOICE_STATUSES} name={(s) => t(`sales.invoice.status.${s}`)}
       add={{ may: 'invoices:write', href: '/sales/invoices/new', label: t('sales.invoices.new') }}
-      onFilter={setFilter} list={list} columns={columns} empty={t('sales.invoices.empty')} />
+      tools={<PaymentFilter value={paid} onChange={setPaid} />} onFilter={setFilter} list={list} columns={columns}
+      empty={paid === 'all' ? t('sales.invoices.empty') : t('kit.filter.none')} />
   );
 }

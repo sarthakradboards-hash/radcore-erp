@@ -12,6 +12,7 @@ import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { DocList } from '../../doc-list.tsx';
 import { billStatusName, billNumberText } from './bill-shared.tsx';
+import { PaymentBadge, PaymentFilter, type PaymentShow } from '../../payment-status.tsx';
 
 type Row = z.output<typeof listPurchaseBills.output>['items'][number];
 type Show = Row['status'] | 'all';
@@ -21,16 +22,19 @@ const columns: Column<Row>[] = [
   { id: 'invoice', header: t('purchases.bill.supplierInvoice'), cell: (r) => `${r.supplierInvoiceNumber}, ${formatDate(r.supplierInvoiceDate)}` },
   { id: 'date', header: t('purchases.bill.date'), cell: (r) => formatDate(r.businessDate) },
   { id: 'status', header: t('purchases.col.status'), cell: (r) => (r.awaitingApproval ? t('purchases.bill.awaitingShort') : billStatusName(r.status)) },
+  { id: 'payment', header: t('books.pay.paid.label'), cell: (r) => (r.paymentStatus === null ? '' : <PaymentBadge status={r.paymentStatus} />) },
   { id: 'total', header: t('purchases.col.total'), numeric: true, total: (r) => r.total, cell: (r) => (r.total === null ? t('purchases.bill.totalPending') : formatMoney(r.total)) },
 ];
 
 export default function PurchaseBillsPage() {
   const [show, setShow] = useState<Show>(useShowFromUrl(PURCHASE_BILL_STATUSES));
-  const list = useApiList(listPurchaseBills, { filter: show === 'all' ? {} : { status: show } });
+  const [paid, setPaid] = useState<PaymentShow>('all');
+  const list = useApiList(listPurchaseBills, { filter: { ...(show === 'all' ? {} : { status: show }), ...(paid === 'all' ? {} : { paymentStatus: paid }) } });
   return (
     <DocList title={t('purchases.bills.title')} intro={t('purchases.bills.intro')} label={t('purchases.col.status')}
       show={show} onShow={setShow} all={t('purchases.bill.all')} statuses={['draft', 'posted', 'cancelled'] as const} name={billStatusName}
       add={{ may: 'bills:write', href: '/purchases/bills/new', label: t('purchases.bill.new') }}
-      list={list} columns={columns} empty={t('purchases.bills.empty')} />
+      tools={<PaymentFilter value={paid} onChange={setPaid} />} list={list} columns={columns}
+      empty={paid === 'all' ? t('purchases.bills.empty') : t('kit.filter.none')} />
   );
 }
