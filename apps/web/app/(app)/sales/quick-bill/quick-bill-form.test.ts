@@ -19,18 +19,19 @@ it('sends each line with its batches, and refuses a line with none on its quanti
   expect(paths(quickBillSchema.safeParse({ ...base, lines: [line({ pick: {} })] }))).toEqual(['lines.0.qty']);
 });
 
-it('sends cash, UPI as a bank payment with its account and reference, and a card by its approval code alone', () => {
+it('sends cash, UPI and a bank transfer as bank payments with their account and reference, and a card by its approval code alone', () => {
   const out = quickBillSchema.parse({ ...base, payments: [
-    pay({ amount: '300' }), pay({ method: 'upi', amount: '500', accountId: id(4), reference: 'UTR123' }), pay({ method: 'card', amount: '200', approvalCode: 'A1B2C3' }),
+    pay({ amount: '300' }), pay({ method: 'upi', amount: '500', accountId: id(4), reference: 'UTR123' }), pay({ method: 'card', amount: '200', approvalCode: 'A1B2C3' }), pay({ method: 'bank', amount: '50', accountId: id(4) }),
   ] });
   expect(out.bill.payments).toEqual([
-    { method: 'cash', amount: '300' }, { method: 'bank', amount: '500', accountId: id(4), reference: 'UTR123' }, { method: 'card', amount: '200', approvalCode: 'A1B2C3' },
+    { method: 'cash', amount: '300' }, { method: 'bank', amount: '500', accountId: id(4), reference: 'UTR123' }, { method: 'card', amount: '200', approvalCode: 'A1B2C3' }, { method: 'bank', amount: '50', accountId: id(4) },
   ]);
 });
 
 it('asks for what each payment needs, and refuses anything that reads as card digits', () => {
   expect(paths(quickBillSchema.safeParse({ ...base, payments: [pay({})] }))).toEqual(['payments.0.amount']);
   expect(paths(quickBillSchema.safeParse({ ...base, payments: [pay({ method: 'upi', amount: '5' })] }))).toEqual(['payments.0.accountId']);
+  expect(paths(quickBillSchema.safeParse({ ...base, payments: [pay({ method: 'bank', amount: '5' })] }))).toEqual(['payments.0.accountId']);
   expect(paths(quickBillSchema.safeParse({ ...base, payments: [pay({ method: 'card', amount: '5' })] }))).toEqual(['payments.0.approvalCode']);
   expect(paths(quickBillSchema.safeParse({ ...base, payments: [pay({ method: 'card', amount: '5', approvalCode: '4111 1111 1111 1111' })] }))).toEqual(['payments.0.approvalCode']);
   expect(paths(quickBillSchema.safeParse({ ...base, payments: [pay({ method: 'upi', amount: '5', accountId: id(4), reference: '4111111111111111' })] }))).toEqual(['payments.0.reference']);

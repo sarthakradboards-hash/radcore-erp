@@ -7,7 +7,7 @@
 // saved or completed the page shows what the server worked out.
 import { holdQuickBill, createQuickBill, listHeldQuickBills, listInvoices, previewQuickBill } from '@radcore/lib-sales/contract';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { ApiError, callContract } from '../../../../lib/api-client.ts';
@@ -34,6 +34,10 @@ export default function QuickBillPage() {
   const [figures, setFigures] = useState<Figures | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
   const [heldNote, setHeldNote] = useState(false);
+  // Focus goes to the page heading after an action that ends a bill (saved, held, completed, or the next one begun), not on the first draw.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const acted = useRef(false);
+  useEffect(() => { if (acted.current) heading.current?.focus(); acted.current = true; }, [done, round, heldNote]);
   const onFigures = useCallback((f: Figures | null) => setFigures(f), []);
   const next = () => { setDone(null); setRefused(null); setFigures(null); setMoved(null); setHeldNote(false); setRound((n) => n + 1); };
   const missing = NEEDS.filter((k) => !permissions.includes(k));
@@ -43,7 +47,7 @@ export default function QuickBillPage() {
   const completed = (sold: Sold) => { setDone(sold); later(t('sales.quick.saved', { number: sold.invoice.number })); };
   return (
     <>
-      <h1 id="quick-bill">{t('sales.quick.title')}</h1>
+      <h1 id="quick-bill" ref={heading} tabIndex={-1}>{t('sales.quick.title')}</h1>
       <p>{t('sales.quick.intro')}</p>
       {done === null ? (
         <>

@@ -26,7 +26,9 @@ const line = z.object({
   return { itemId: l.itemId, qty: l.qty, rate: l.rate, discountPercent: l.discountPercent, batches, serials: l.serials };
 });
 
-export const PAYMENT_METHODS = ['cash', 'upi', 'card'] as const;
+export const PAYMENT_METHODS = ['cash', 'upi', 'card', 'bank'] as const;
+/** UPI and a bank transfer are both the contract's `bank` method (an account and a reference: the UPI UTR, the transfer's number). */
+const intoAccount = (m: string) => m === 'upi' || m === 'bank';
 const payment = z.object({
   method: z.enum(PAYMENT_METHODS), amount: z.string().trim(), accountId: z.string(), reference: z.string().trim(), approvalCode: z.string().trim(),
 });
@@ -38,8 +40,8 @@ function mapPayment(p: PaymentBox, i: number, hold: boolean, ctx: z.RefinementCt
   const at = (field: string, message: string) => ctx.addIssue({ code: 'custom', message, path: ['payments', i, field] });
   const amount = moneyString().safeParse(p.amount);
   if (!amount.success) at('amount', t('sales.quick.err.amount'));
-  if (p.method === 'upi' && p.accountId === '') at('accountId', t('sales.quick.err.account'));
-  if (p.method === 'upi' && p.reference !== '' && looksLikeCardNumber(p.reference)) at('reference', t('sales.quick.err.card.digits'));
+  if (intoAccount(p.method) && p.accountId === '') at('accountId', t('sales.quick.err.account'));
+  if (intoAccount(p.method) && p.reference !== '' && looksLikeCardNumber(p.reference)) at('reference', t('sales.quick.err.card.digits'));
   if (p.method === 'card' && !hold && p.approvalCode === '') at('approvalCode', t('sales.quick.err.approval'));
   if (p.method === 'card' && !hold && p.approvalCode !== '' && looksLikeCardNumber(p.approvalCode)) at('approvalCode', t('sales.quick.err.card.digits'));
   if (!amount.success) return z.NEVER;
@@ -89,10 +91,10 @@ export type QuickBillValues = z.output<typeof quickBillSchema>;
 export const blankLine = { itemId: '', qty: '1', rate: '', discountPercent: '0', pick: {}, serials: [] as string[] };
 export const blankPayment = (method: (typeof PAYMENT_METHODS)[number]) => ({ method, amount: '', accountId: '', reference: '', approvalCode: '' });
 
-/** What a new bill starts from: today, the Counter customer, one empty line, no payment. */
+/** What a new bill starts from: today, the Counter customer, no line (the tiles add them), no payment. */
 export const NEW_QUICK_BILL: QuickBillInput = {
   mode: 'save', businessDate: indiaDate(new Date()), locationId: '', customer: 'counter', partyId: '',
-  buyer: { name: '', phone: '', addressLine1: '', city: '', pincode: '' }, notes: '', lines: [blankLine], payments: [],
+  buyer: { name: '', phone: '', addressLine1: '', city: '', pincode: '' }, notes: '', lines: [], payments: [],
 };
 
 /** The rate box after the list rate changes (the item, the customer or the day): the rate this box filled in itself, or an empty box,
