@@ -74,6 +74,8 @@ export const purchases = {
   'purchases.order.approvedTotal': 'Approved for',
   'purchases.order.closedReason': 'Closed short because',
   'purchases.order.fixedOnce': 'Once placed, the supplier and date stay as they are. Only the lines change, and a line can’t go below what has come in.',
+  'purchases.order.rejected': 'The approver turned this order down on {when}: {reason}. Change it or send it again.',
+  'purchases.order.rejected.noReason': 'The approver turned this order down on {when}. Change it or send it again.',
   'purchases.order.awaiting': 'This purchase order is above its placer’s limit and waits for someone else’s approval. Approving it places it.',
   'purchases.order.rate.note': 'Rates are per unit, before GST. RadCore works out the GST from the supplier’s state.',
 

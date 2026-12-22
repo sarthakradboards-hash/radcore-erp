@@ -8,7 +8,7 @@ import { getCompanyProfile, getPartyById, holdPeriod, lockPeriod } from '@radcor
 import { dec, type In, type Money, type Out } from '@radcore/lib-common';
 import { gstRateFor, lineTax, placeOfSupply, totalsOf, type LineTax, type Totals } from '@radcore/lib-gst';
 import {
-  AppError, awaitingApproval, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, pageRows, requestApproval, rowOf, today,
+  AppError, awaitingApproval, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, pageRows, rejectionOf, requestApproval, rowOf, today,
   withdrawPending, wrongStatus, type ApprovalSpec, type Ctx,
 } from '@radcore/lib-platform';
 import { checkQuantity, itemLabels } from '@radcore/lib-stock';
@@ -208,7 +208,7 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getPurchaseOrder>
   return {
     id: o.id, number: o.number, supplierId: o.partyId, supplierName: supplier.name, businessDate: o.businessDate, expectedBy: o.expectedBy,
     status: o.status as Status, total: o.total as Money | null, awaitingApproval: waiting.has(id), notes: o.notes, amounts: header,
-    approvedTotal: o.approvedTotal as Money | null, closedReason: o.closeReason,
+    approvedTotal: o.approvedTotal as Money | null, closedReason: o.closeReason, rejection: o.status === 'draft' ? await rejectionOf(ctx, orderApproval, id) : null,
     // What has come in against each line: its posted receipts' received quantities, accepted and rejected (M4-02).
     lines: lines.map((l, i) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, qty: l.qty, rate: l.rate, ...labelOf(labels.get(l.itemId)),
       received: (got.get(l.id) ?? dec('0')).toFixed(3),

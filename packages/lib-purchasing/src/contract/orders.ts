@@ -46,6 +46,8 @@ const order = header.extend({
   approvedTotal: money(),
   /** Why a person closed it with lines still to come. */
   closedReason: z.string().nullable(),
+  /** Why the approver turned its latest request down, and when: only while it is a draft whose latest request was rejected. */
+  rejection: z.object({ reason: z.string().nullable(), at: z.string() }).nullable(),
 });
 const orderShape = z.object({ supplierId: idString(), businessDate: dateString(), expectedBy: dateString().nullable(),
   notes: z.string().trim().max(500).nullable(), lines: lines() });

@@ -22,6 +22,8 @@ const REJECTS = `Flow rejects ${u}`;
 const CHASSIS = [1, 2, 3].map((n) => `MA2${u}${n}`);
 const today = () => indiaDate(new Date());
 const run = { po: '', receipt: '', receipt2: '', bill: '', second: '' };
+/** What the API-made cases need: a plain item, the two places, a supplier. */
+const made = { plain: '', store: '', rejects: '', supplier: '' };
 
 async function api<T>(request: APIRequestContext, path: string, data: unknown): Promise<T> {
   const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
@@ -41,9 +43,13 @@ test.beforeAll(async ({ browser, baseURL }) => {
       headers: { 'idempotency-key': randomUUID(), origin } });
     expect(rate.status(), await rate.text()).toBe(200);
     const { id: categoryId } = await api<{ id: string }>(r, '/item-categories', { name: `Flow parts ${u}` });
+    const plain = await api<{ id: string }>(r, '/items', { sku: `FP-${u}`, name: `Flow plain ${u}`, categoryId, hsn, unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: null });
+    made.plain = plain.id;
     await api(r, '/items', { sku: `FM-${u}`, name: ITEM, categoryId, hsn, unit: 'NOS', barcode: null, serialised: true, hasChassis: true, purchasePrice: null });
-    await api(r, '/stock/locations', { code: `FS${u}`, name: STORE, kind: 'store' });
-    await api(r, '/stock/locations', { code: `FR${u}`, name: REJECTS, kind: 'rejected' });
+    made.store = (await api<{ id: string }>(r, '/stock/locations', { code: `FS${u}`, name: STORE, kind: 'store' })).id;
+    made.rejects = (await api<{ id: string }>(r, '/stock/locations', { code: `FR${u}`, name: REJECTS, kind: 'rejected' })).id;
+    made.supplier = (await api<{ id: string }>(r, '/parties', { name: `Flow plain supplier ${u}`, kinds: ['supplier'], gstin: null, pan: null, composition: false,
+      stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).id;
   } finally { await admin.close(); }
 });
 
@@ -129,6 +135,10 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
   await dialog(page).getByRole('button', { name: 'Confirm order' }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(btn(page, 'Confirm order')).toHaveCount(0);
+  // Nothing a draft that has gone for approval no longer allows comes back, and the page says where it is.
+  await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
+  for (const gone of ['Delete', 'Cancel order']) await expect(btn(page, gone)).toHaveCount(0);
+  await expect(page.getByText('This purchase order is above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
   await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
   await expect(heading1(page)).toBeFocused();
   await restore();
@@ -201,9 +211,14 @@ async function receive(page: Page, o: { fills: string; units: string[]; first: b
   // The refresh after QC fails: the receipt is posted, but the page can't say so, and Validate doesn't come back.
   const restore = pageProblems === undefined ? undefined : await dropReads(page, path, 'receipts');
   await btn(page, 'Validate').click();
-  await expect(page).toHaveURL(new RegExp(`${path}\\?validated=1$`));
+  await expect(page).toHaveURL(new RegExp(`${path}\\?validated=.+$`));
   if (restore !== undefined) {
-    await expect(page.getByRole('link', { name: 'Validate…' })).toHaveCount(0);
+    // The page says what the step did (posted, with its number) and offers nothing a posted receipt no longer allows.
+    await expect(heading(page)).toHaveText(/^Goods receipt \S+/);
+    await expect(bar(page)).toHaveText(['Waiting for QC (done)', 'Posted (now)']);
+    for (const gone of ['Validate…', 'Edit', 'Create bill']) await expect(page.getByRole('link', { name: gone, exact: true })).toHaveCount(0);
+    await expect(btn(page, 'Delete')).toHaveCount(0);
+    await expect(btn(page, 'Cancel')).toHaveCount(0);
     await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
     await restore();
     await btn(page, 'Try again').click();
@@ -230,7 +245,7 @@ test('receive products in two parts, each form filled in with only what is left,
 });
 
 /** Fills the part of the bill form the order doesn't know: the supplier's own number, date and total, and their paper. */
-async function theirBill(page: Page, n: number, total: string) {
+async function theirBill(page: Page, n: number | string, total: string) {
   await answerAttach(page);
   await page.getByLabel('Supplier’s invoice number').fill(`INV-${u}-${n}`);
   await page.getByLabel('Supplier’s invoice date').fill(today());
@@ -268,6 +283,11 @@ test('create bill from the first receipt: only its goods, confirmed, then the pa
   await dialog(page).getByRole('button', { name: 'Confirm' }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(btn(page, 'Confirm')).toHaveCount(0);
+  // The page says it is posted, with its number, and offers no Edit, Delete or Cancel.
+  await expect(heading(page)).toHaveText(/^Purchase bill \S+/);
+  await expect(bar(page)).toHaveText(['Draft (done)', 'Posted (now)']);
+  await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
+  for (const gone of ['Delete', 'Cancel']) await expect(btn(page, gone)).toHaveCount(0);
   await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
   await expect(heading1(page)).toBeFocused();
   await restore();
@@ -337,4 +357,75 @@ test('the second bill starts with only what is left; a quantity typed too high i
   await linked(page).getByRole('link', { name: 'Bills 2', exact: true }).click();
   await expect(page).toHaveURL(/\/purchases\/bills\?orderId=/);
   await expect(page.getByRole('row').filter({ hasText: SUPPLIER })).toHaveCount(2);
+});
+
+
+/** An order of `qty` of the plain item, made and placed through the API (the owner approves what the admin's limit sends up). */
+async function placedOrder(page: Page, browser: import('@playwright/test').Browser, baseURL: string, qty: string): Promise<{ path: string; id: string; lineId: string }> {
+  const { id } = await api<{ id: string }>(page.request, '/purchasing/orders', { supplierId: made.supplier, businessDate: today(), expectedBy: null, notes: null,
+    lines: [{ itemId: made.plain, qty, rate: '10000.00' }] });
+  const asked = await api<{ approvalId: string; versionHash: string }>(page.request, `/purchasing/orders/${id}/place`, {});
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL });
+  try {
+    await api(owner.request, `/approvals/purchase-order/${asked.approvalId}/decision`, { decision: 'approve', versionHash: asked.versionHash });
+  } finally { await owner.close(); }
+  const order = await (await page.request.get(`/api/purchasing/orders/${id}`)).json() as { lines: { id: string }[] };
+  return { path: `/purchases/orders/${id}`, id, lineId: order.lines[0]!.id };
+}
+/** An arrival of `received` against the order's one line, inspected with `rejected` of them turned down: posted. */
+async function arrived(page: Page, order: { id: string; lineId: string }, received: number, rejected: number): Promise<void> {
+  const { id } = await api<{ id: string }>(page.request, '/purchasing/receipts', { orderId: order.id, businessDate: today(), locationId: made.store,
+    rejectsLocationId: made.rejects, supplierRef: null, notes: null, lines: [{ orderLineId: order.lineId, received: `${received}.000` }] });
+  const lineId = ((await (await page.request.get(`/api/purchasing/receipts/${id}`)).json()) as { lines: { id: string }[] }).lines[0]!.id;
+  await api(page.request, `/purchasing/receipts/${id}/post`, { lines: [{ lineId, batches: [{ batchNo: null, accepted: `${received - rejected}.000`, rejected: `${rejected}.000` }],
+    rejectReason: rejected === 0 ? null : 'E2E: cracked', serials: [] }] });
+}
+
+test('bills start from what is left: 2 of 4 received and billed, then the other 2; 3 received with 1 rejected', async ({ page, browser, baseURL }) => {
+  const four = await placedOrder(page, browser, baseURL!, '4.000');
+  await arrived(page, four, 2, 0);
+  await page.goto(four.path);
+  await page.getByRole('link', { name: 'Create bill' }).click();
+  await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
+  await theirBill(page, 'F1', '23600.00');
+  await btn(page, 'Save the draft').click();
+  await expect(page).toHaveURL(/\/purchases\/bills\/[0-9a-f-]{36}$/);
+  await btn(page, 'Confirm').click();
+  await dialog(page).getByRole('button', { name: 'Confirm' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(bar(page)).toHaveText(['Draft (done)', 'Posted (now)']);
+  // The first 2 are billed, and the 2 that have not come are not offered: nothing is left to bill until they do.
+  await page.goto(four.path);
+  await expect(page.getByRole('link', { name: 'Create bill' })).toHaveCount(0);
+  await arrived(page, four, 2, 0);
+  await page.goto(four.path);
+  await page.getByRole('link', { name: 'Create bill' }).click();
+  await expect(page.getByRole('group', { name: /^Line \d+: / })).toHaveCount(1);
+  await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
+
+  // 3 come, 1 turned down at QC: the bill starts at the 2 that were accepted.
+  const three = await placedOrder(page, browser, baseURL!, '3.000');
+  await arrived(page, three, 3, 1);
+  await page.goto(three.path);
+  await page.getByRole('link', { name: 'Create bill' }).click();
+  await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
+});
+
+test('an order the approver turned down says so, with the reason, until it is sent again', async ({ page, browser, baseURL }) => {
+  const { id } = await api<{ id: string }>(page.request, '/purchasing/orders', { supplierId: made.supplier, businessDate: today(), expectedBy: null, notes: null,
+    lines: [{ itemId: made.plain, qty: '1.000', rate: '10000.00' }] });
+  const asked = await api<{ approvalId: string }>(page.request, `/purchasing/orders/${id}/place`, {});
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+  try {
+    await api(owner.request, `/approvals/purchase-order/${asked.approvalId}/decision`, { decision: 'reject', reason: 'E2E: the price is past the quote' });
+  } finally { await owner.close(); }
+  await page.goto(`/purchases/orders/${id}`);
+  await expect(heading(page)).toHaveText('Draft purchase order');
+  await expect(page.getByText(/The approver turned this order down on .*: E2E: the price is past the quote/)).toBeVisible();
+  await expectAccessible(page);
+  await btn(page, 'Confirm order').click();
+  await dialog(page).getByRole('button', { name: 'Confirm order' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByText('This purchase order is above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
+  await expect(page.getByText(/The approver turned this order down/)).toHaveCount(0);
 });

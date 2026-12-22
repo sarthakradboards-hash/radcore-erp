@@ -192,7 +192,7 @@ test.describe('stores, receiving', () => {
     await l1.getByLabel('Why anything was rejected').fill('Cracked cases');
     await accessible(page);
     await btn(page, 'Validate').click();
-    await expect(page).toHaveURL(new RegExp(`${run.receiptUrl}(\\?validated=1)?$`));
+    await expect(page).toHaveURL(new RegExp(`${run.receiptUrl}(\\?validated=.*)?$`));
     await expect(page.getByRole('heading', { level: 1, name: /^Goods receipt \S+/ })).toBeVisible();
     run.receiptNumber = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Goods receipt ', '').trim();
     await expect(bar(page).getByRole('listitem')).toHaveText(['Waiting for QC (done)', 'Posted (now)']);

@@ -125,6 +125,22 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect(o.number).toMatch(/^PO\//);
   });
 
+  // e2e-3 on #723: a refused order read as a plain draft, with no sign why. The read carries the latest request's refusal, only while it is the latest.
+  it('tells the buyer a draft’s latest request was turned down, with the reason and when, until a new request is made', async () => {
+    const at = await setup();
+    const maker = await placer('100000');
+    const checker = await approver();
+    const { id } = await draft(at, maker);
+    const none = await run((ctx) => getOrderById(ctx, { id }), maker);
+    const asked = await run((ctx) => placeOrder(ctx, { id }), maker);
+    expect([none.rejection, (await run((ctx) => getOrderById(ctx, { id }), maker)).rejection]).toEqual([null, null]);
+    await run((ctx) => decideApproval(ctx, orderApproval, asked.approvalId ?? '', { decision: 'reject', reason: 'Price is past the quote' }), checker);
+    const refused = await run((ctx) => getOrderById(ctx, { id }), maker);
+    expect([refused.status, refused.awaitingApproval, refused.rejection?.reason, typeof refused.rejection?.at]).toEqual(['draft', false, 'Price is past the quote', 'string']);
+    expect((await run((ctx) => placeOrder(ctx, { id }), maker)).status).toBe('pending_approval');
+    expect((await run((ctx) => getOrderById(ctx, { id }), maker)).rejection).toBeNull();
+  });
+
   it('sends every PO for approval when its placer’s role has no limit (the default 0)', async () => {
     const at = await setup();
     const maker = await placer();

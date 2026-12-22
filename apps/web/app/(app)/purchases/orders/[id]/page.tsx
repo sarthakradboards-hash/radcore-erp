@@ -4,7 +4,7 @@
 // places it at once, above it asks for someone else's approval (the draft then waits, awaitingApproval). A placed PO's
 // lines change, it's printed, closed short with a reason, or cancelled with one while nothing has come in.
 // purchasing:write does all of it; the server says whether it still may.
-import { dec, formatDate, formatMoney, stateName } from '@radcore/lib-common';
+import { dec, formatDate, formatMoment, formatMoney, type PURCHASE_ORDER_STATUSES, stateName } from '@radcore/lib-common';
 import {
   cancelPurchaseOrder, closePurchaseOrder, deletePurchaseOrder, getPurchaseOrder, listGoodsReceipts, listPurchaseBills, listPurchaseOrders, placePurchaseOrder,
   printPurchaseOrder, purchaseOrderApproval,
@@ -39,13 +39,16 @@ export default function PurchaseOrderPage() {
   const remove = useApiMutation(deletePurchaseOrder, { invalidates: [listPurchaseOrders, purchaseOrderApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   // The status a step was taken at: while the page still reads it and its last refresh failed, its steps stay away.
-  const [took, setTook] = useState<string | null>(null);
-  const po = q.data;
+  // What a step answered (status and number): until a read shows it, the page says it, and a failed refresh brings no step back.
+  const [took, setTook] = useState<{ from: string; status: (typeof PURCHASE_ORDER_STATUSES)[number]; number: string | null; awaiting: boolean } | null>(null);
+  const read = q.data;
   const receipts = useApiList(listGoodsReceipts, { filter: { orderId: id } });
   const bills = useApiList(listPurchaseBills, { filter: { orderId: id } });
 
-  if (po === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/orders">{t('purchases.back')}</Link></p>} text={t('purchases.missing')} retry={q.refetch} />;
-  if (po === undefined) return <p>{t('loading')}</p>;
+  if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/orders">{t('purchases.back')}</Link></p>} text={t('purchases.missing')} retry={q.refetch} />;
+  if (read === undefined) return <p>{t('loading')}</p>;
+  const held = took?.from === read.status && q.error !== null;
+  const po = held ? { ...read, status: took.status, number: took.number ?? read.number, awaitingApproval: took.awaiting } : read;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const editable = po.status === 'draft' || po.status === 'placed';
@@ -54,19 +57,18 @@ export default function PurchaseOrderPage() {
     ...(receipts.items.length === 0 ? [] : [{ label: t('purchases.order.receipts', { count: count(receipts.items.length, receipts.hasNextPage) }), href: `/purchases/receipts?orderId=${id}` }]),
     ...(bills.items.length === 0 ? [] : [{ label: t('purchases.order.bills', { count: count(bills.items.length, bills.hasNextPage) }), href: `/purchases/bills?orderId=${id}` }]),
   ];
-  const held = took === po.status && q.error !== null;
   const toReceive = po.lines.some((l) => dec(l.toReceive).gt(0));
   const toBill = po.lines.some((l) => l.toBill.length > 0);
-  const after = <T,>(r: T): T => { setTook(po.status); toHeading(); return r; };
+  const after = <T,>(r: T, status: (typeof PURCHASE_ORDER_STATUSES)[number], number: string | null = null, awaiting = false): T => { setTook({ from: read.status, status, number, awaiting }); toHeading(); return r; };
   return (
     <>
       <p><Link href="/purchases/orders">{t('purchases.back')}</Link></p>
       <FormView
         actions={(
           <>
-            {po.status === 'placed' && toReceive && permissions.includes('inward:write')
+            {!held && po.status === 'placed' && toReceive && permissions.includes('inward:write')
               ? <Link className="kit-button kit-button-primary" href={`/purchases/receipts/new?orderId=${id}`}>{t('purchases.order.receive')}</Link> : null}
-            {(po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && toBill
+            {!held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && toBill
               ? <Link className="kit-button" href={`/purchases/bills/new?orderId=${id}`}>{t('purchases.order.createBill')}</Link> : null}
             {mayWrite && editable && !held ? (
               <>
@@ -93,6 +95,9 @@ export default function PurchaseOrderPage() {
         fields={(
           <>
             {po.awaitingApproval ? <p className="admin-notice">{t('purchases.order.awaiting')}</p> : null}
+            {po.rejection === null || held ? null
+              : <p className="admin-notice">{po.rejection.reason === null ? t('purchases.order.rejected.noReason', { when: formatMoment(po.rejection.at) })
+                : t('purchases.order.rejected', { when: formatMoment(po.rejection.at), reason: po.rejection.reason })}</p>}
             <dl className="admin-facts" aria-label={t('purchases.order.facts')}>
               <dt>{t('purchases.order.supplier')}</dt><dd>{po.supplierName}</dd>
               <dt>{t('purchases.order.date')}</dt><dd>{formatDate(po.businessDate)}</dd>
@@ -116,16 +121,17 @@ export default function PurchaseOrderPage() {
       <ConfirmDialog open={dialog === 'place'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.place.title')}
         body={t('purchases.place.body')} action={t('purchases.place')} done={t('purchases.sentForApproval')}
         onConfirm={async () => {
-          const r = after(await place.submit({ id }));
+          const r = await place.submit({ id });
+          after(r, r.status === 'placed' ? 'placed' : 'draft', r.number, r.status !== 'placed');
           return r.status === 'placed' && r.number !== null ? t('purchases.placed', { number: r.number }) : t('purchases.sentForApproval');
         }} />
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.delete.title')}
         body={t('purchases.delete.body')} action={t('purchases.delete')} done={t('purchases.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/purchases/orders'); }} />
       <ReasonDialog open={dialog === 'close'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.close.title')}
-        action={t('purchases.close')} done={t('purchases.closed')} onConfirm={async (reason) => after(await close.submit({ id, reason }))} />
+        action={t('purchases.close')} done={t('purchases.closed')} onConfirm={async (reason) => after(await close.submit({ id, reason }), 'closed')} />
       <ReasonDialog open={dialog === 'cancel'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.cancel.title')}
-        action={t('purchases.cancelOrder')} done={t('purchases.cancelled')} onConfirm={async (reason) => after(await cancel.submit({ id, reason }))} />
+        action={t('purchases.cancelOrder')} done={t('purchases.cancelled')} onConfirm={async (reason) => after(await cancel.submit({ id, reason }), 'cancelled')} />
     </>
   );
 }

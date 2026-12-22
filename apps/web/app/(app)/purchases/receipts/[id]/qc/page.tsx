@@ -31,7 +31,7 @@ export default function QcPage() {
         onSubmit={async (v) => {
           const { number } = await post.submit({ id, lines: v.lines });
           later(t('inward.qc.posted', { number }));
-          router.push(`/purchases/receipts/${id}?validated=1`);
+          router.push(`/purchases/receipts/${id}?validated=${encodeURIComponent(number ?? '')}`);
         }} />
     </>
   );

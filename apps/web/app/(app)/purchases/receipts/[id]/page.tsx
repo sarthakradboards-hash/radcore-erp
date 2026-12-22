@@ -27,8 +27,8 @@ type Dialogs = 'cancel' | 'delete' | null;
 export default function ReceiptPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  // QC was just saved: until a read shows the receipt posted, a failed refresh must not bring its Validate link back.
-  const validated = useSearchParams().get('validated') !== null;
+  // QC was just saved (the number it got is in the address): until a read shows the receipt posted, the page says so and no step comes back.
+  const validated = useSearchParams().get('validated');
   const { permissions } = useMe();
   const mayWrite = permissions.includes('inward:write');
   const mayQc = permissions.includes('inward:qc');
@@ -37,10 +37,12 @@ export default function ReceiptPage() {
   // A deleted record is gone: refetching it would be a 404, so only the list is refreshed.
   const remove = useApiMutation(deleteGoodsReceipt, { invalidates: [listGoodsReceipts] });
   const [dialog, setDialog] = useState<Dialogs>(null);
-  const receipt = q.data;
+  const read = q.data;
 
-  if (receipt === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>} text={t('inward.missing')} retry={q.refetch} />;
-  if (receipt === undefined) return <p>{t('loading')}</p>;
+  if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>} text={t('inward.missing')} retry={q.refetch} />;
+  if (read === undefined) return <p>{t('loading')}</p>;
+  const held = validated !== null && read.status === 'draft';
+  const receipt = held ? { ...read, status: 'posted' as const, number: validated === '' ? read.number : validated } : read;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
 
@@ -50,20 +52,20 @@ export default function ReceiptPage() {
       <FormView
         actions={(
           <>
-            {mayQc && receipt.status === 'draft' && !validated ? (
+            {mayQc && receipt.status === 'draft' ? (
               <Link className="kit-button kit-button-primary" href={`/purchases/receipts/${id}/qc`}>{t('inward.qc')}</Link>
             ) : null}
-            {validated && receipt.status === 'draft' ? <Stale refetch={q.refetch} /> : null}
-            {receipt.status === 'posted' && permissions.includes('bills:write') ? (
+            {held ? <Stale refetch={q.refetch} /> : null}
+            {!held && receipt.status === 'posted' && permissions.includes('bills:write') ? (
               <Link className="kit-button kit-button-primary" href={`/purchases/bills/new?orderId=${receipt.orderId}&receiptId=${id}`}>{t('purchases.order.createBill')}</Link>
             ) : null}
-            {mayWrite && receipt.status === 'draft' && !validated ? (
+            {mayWrite && receipt.status === 'draft' ? (
               <>
                 <Link className="kit-button" href={`/purchases/receipts/${id}/edit`}>{t('inward.edit')}</Link>
                 <button type="button" className="kit-button" onClick={open('delete')}>{t('inward.delete')}</button>
               </>
             ) : null}
-            {mayQc && receipt.status === 'posted' ? <button type="button" className="kit-button" onClick={open('cancel')}>{t('inward.cancel')}</button> : null}
+            {!held && mayQc && receipt.status === 'posted' ? <button type="button" className="kit-button" onClick={open('cancel')}>{t('inward.cancel')}</button> : null}
           </>
         )}
         status={<StatusBar label={t('inward.status.step')} steps={receiptSteps(receipt.status)} current={receipt.status} />}

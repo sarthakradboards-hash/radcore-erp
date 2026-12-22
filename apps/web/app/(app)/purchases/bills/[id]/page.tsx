@@ -3,7 +3,7 @@
 // against the POs and receipts, and the amounts the server worked out. A draft is posted (at once within the tolerance, else it
 // waits for someone else's approval under bills:approve) or deleted; a posted one is cancelled by its mirror, dated, with a
 // reason. bills:write does all of it; the server says whether it still may.
-import { dec, formatDate, formatMoney, indiaDate, reason as reasonString, dateString, stateName } from '@radcore/lib-common';
+import { dec, formatDate, formatMoney, indiaDate, type PURCHASE_BILL_STATUSES, reason as reasonString, dateString, stateName } from '@radcore/lib-common';
 import { cancelPurchaseBill, deletePurchaseBill, getPurchaseBill, listPurchaseBills, postPurchaseBill, purchaseBillApproval } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -38,16 +38,18 @@ export default function PurchaseBillPage() {
   const remove = useApiMutation(deletePurchaseBill, { invalidates: [listPurchaseBills, purchaseBillApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   // The status a step was taken at: while the page still reads it and its last refresh failed, its steps stay away.
-  const [took, setTook] = useState<string | null>(null);
-  const b = q.data;
-  const payment = useBillPayment(b, q);
+  // What a step answered (status and number): until a read shows it, the page says it, and a failed refresh brings no step back.
+  const [took, setTook] = useState<{ from: string; status: (typeof PURCHASE_BILL_STATUSES)[number]; number: string | null; awaiting: boolean } | null>(null);
+  const read = q.data;
+  const payment = useBillPayment(read, q);
   // A failed background refresh keeps what's loaded, so an open dialog keeps what's typed.
-  if (b === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>} text={t('purchases.bill.missing')} retry={q.refetch} />;
-  if (b === undefined) return <p>{t('loading')}</p>;
+  if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>} text={t('purchases.bill.missing')} retry={q.refetch} />;
+  if (read === undefined) return <p>{t('loading')}</p>;
+  const held = took?.from === read.status && q.error !== null;
+  const b = held ? { ...read, status: took.status, number: took.number ?? read.number, awaitingApproval: took.awaiting } : read;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = b.status === 'draft';
-  const held = took === b.status && q.error !== null;
-  const after = <T,>(r: T): T => { setTook(b.status); toHeading(); return r; };
+  const after = <T,>(r: T, status: (typeof PURCHASE_BILL_STATUSES)[number], number: string | null = null, awaiting = false): T => { setTook({ from: read.status, status, number, awaiting }); toHeading(); return r; };
   return (
     <>
       <p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>
@@ -99,7 +101,8 @@ export default function PurchaseBillPage() {
       <ConfirmDialog open={dialog === 'post'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.bill.post.title')}
         body={t('purchases.bill.post.body')} action={t('purchases.bill.post')} done={t('purchases.bill.sentForApproval')}
         onConfirm={async () => {
-          const r = after(await post.submit({ id }));
+          const r = await post.submit({ id });
+          after(r, r.status === 'posted' ? 'posted' : 'draft', r.number, r.status !== 'posted');
           return r.status === 'posted' && r.number !== null ? t('purchases.bill.posted', { number: r.number }) : t('purchases.bill.sentForApproval');
         }} />
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.bill.delete.title')}
@@ -108,7 +111,7 @@ export default function PurchaseBillPage() {
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('purchases.bill.cancel.title')}
         description={t('purchases.bill.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
         messages={PURCHASE_MESSAGES} cancel={t('admin.cancel')} action={t('purchases.bill.cancel')}
-        onSubmit={async (v) => { after(await cancel.submit({ id, ...v })); setDialog(null); later(t('purchases.bill.cancelled')); }}>
+        onSubmit={async (v) => { after(await cancel.submit({ id, ...v }), 'cancelled'); setDialog(null); later(t('purchases.bill.cancelled')); }}>
         <TextField name="businessDate" label={t('purchases.bill.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('admin.reason')} />
       </FormDialog>
