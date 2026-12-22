@@ -23,7 +23,7 @@ export async function toBillOf(ctx: Ctx, orderLineIds: readonly string[]): Promi
     .from(goodsReceiptLines).innerJoin(goodsReceipts, eq(goodsReceipts.id, goodsReceiptLines.receiptId))
     .where(and(inArray(goodsReceiptLines.orderLineId, [...orderLineIds]), eq(goodsReceipts.status, 'posted'),
       listScope(ctx, 'purchasing:read', goodsReceipts.createdBy)))
-    .orderBy(asc(goodsReceipts.businessDate), asc(goodsReceipts.id), asc(goodsReceiptLines.lineNo));
+    .orderBy(asc(goodsReceipts.businessDate), asc(goodsReceipts.number), asc(goodsReceipts.id), asc(goodsReceiptLines.lineNo));
   const ids = rows.map((r) => r.id);
   const used = await billedQty(ctx, ids);
   const back = await returnedOf(ctx, ids, { drafts: false });
