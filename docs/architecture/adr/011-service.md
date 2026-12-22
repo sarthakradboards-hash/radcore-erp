@@ -216,7 +216,9 @@ a conditional update on its status, so two moves can't both win.
     none for a named party: the credit check judges the rest.
   - **Holding the bill** (RAD-231): a bill that needs an approval is held as the quick bill's is, on the job
     (`POST /jobs/:id/bill/hold`, then `…/complete` or `…/drop`). The job stays `ready` and refuses every other move
-    while held (`bill_held`); the counter's routes refuse a job's held order (`use_job`). Dropping it clears `order_id`.
+    while held (`bill_held`); the counter's routes refuse a job's held order (`use_job`). A bill is held when the job's `order_id`
+    names an order with a hold row: a reopened job keeps its first bill's `delivery_id`, so a missing delivery proves nothing.
+    Dropping it puts `order_id` back to the order of the job's delivery, or null; completing sets both to the new bill.
   - **A repaired hand-back** refuses an approved part not yet fitted, or fitted in a smaller quantity than the
     estimate's lines for that item add up to (`parts_not_fitted`, naming it): the bill is what the customer approved,
     never silently less. An unrepaired one bills only what was fitted (below).

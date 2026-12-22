@@ -20,8 +20,8 @@ export const getJobWork = sessionContract('GET', '/jobs/:id/work', 'jobs:read', 
     parts: z.array(z.object({ itemId: idString(), sku: z.string(), name: z.string(), count: z.number().int() })),
     diagnosis: z.object({ note: z.string(), at: momentString(), by: principalOut }).nullable(),
     outcome: z.enum(['repaired', 'not_repaired']).nullable(),
-    /** The job's held bill (RAD-231) and where its approval stands; null when none is held, or the reader may not hand the job back (jobs:hand_back and invoices:write). */
-    bill: z.object({ orderId: idString(), state: z.enum(['waiting', 'approved', 'rejected']) }).nullable(),
+    /** The job's held bill (RAD-231) and where its approval stands; null when none is held; `orderId` is null when the reader may not complete or drop it (invoices:write at its owner's scope). */
+    bill: z.object({ orderId: idString().nullable(), state: z.enum(['waiting', 'approved', 'rejected']) }).nullable(),
   }),
 });
 

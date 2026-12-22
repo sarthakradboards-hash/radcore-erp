@@ -7,9 +7,9 @@ import { openFinancialYear } from '@radcore/lib-accounts';
 import { completeBillNow, dropOrder, heldBillsPage, orderOverride } from '@radcore/lib-sales';
 import { AppError, decideApproval, Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { diagnose, fitPart, jobWork, orderPart, sendEstimateNow, answerEstimateNow, setEstimate, setJobParts, takeIn } from '@radcore/lib-service';
+import { diagnose, fitPart, jobWork, reopen, orderPart, sendEstimateNow, answerEstimateNow, setEstimate, setJobParts, takeIn } from '@radcore/lib-service';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
-import { cancelJob, completeJobBill, dropBill, handBackRepaired, holdBill, sendBackToRepair } from '@radcore/lib-service/contract';
+import { cancelJob, completeJobBill, dropBill, handBackRepaired, handBackUnrepaired, holdBill, sendBackToRepair } from '@radcore/lib-service/contract';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import serviceRoutes from '../apps/api/src/routes/service.ts';
@@ -216,5 +216,56 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     const done = await complete(h);
     expect(done.invoice.id).toBeTruthy();
     expect(await h.ids()).toMatchObject({ order_id: h.asked.orderId, status: 'returned' });
+  });
+
+  it('holds the bill of a job reopened after it was billed, keeping the first bill when dropped', async () => {
+    const made = await readyToBill();
+    const { id, counter, settings, bay, fitting } = made;
+    const approver = await boss();
+    // Billed unrepaired, paid in full, returned; then reopened, repaired and ready again, with its parts back in the bay.
+    await sys("update radcore.jobs set status = 'ready', outcome = 'not_repaired' from p where id = $1", [id]);
+    await run((ctx) => viaRoute(handBackUnrepaired, ctx, { id, businessDate: ON(), payments: cash('354') }), counter, settings);
+    const first = (await sys('select order_id, delivery_id from radcore.jobs, p where id = $1', [id])).rows[0] as { order_id: string; delivery_id: string };
+    await run((ctx) => reopen(ctx, { id, reason: 'Came back' }), person(['jobs:cancel', 'jobs:read']));
+    await sys("update radcore.jobs set status = 'ready', outcome = 'repaired' from p where id = $1", [id]);
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: '2026-11-15', ins: [{ itemId: fitting, locationId: bay,
+      qty: quantityString().parse('2'), rate: unitPriceString().parse('100'), batches: [{ batchNo: 'B1', qty: quantityString().parse('2') }] }] }));
+    const asked = await run((ctx) => viaRoute(holdBill, ctx, { id, businessDate: ON(), payments: [] }), counter, settings);
+    const now = async () => (await sys('select order_id, delivery_id, status from radcore.jobs, p where id = $1', [id])).rows[0] as { order_id: string; delivery_id: string; status: string };
+    expect(await now()).toEqual({ order_id: asked.orderId, delivery_id: first.delivery_id, status: 'ready' });
+    // Held though it has a delivery: every other move is refused.
+    expect(await code(run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: cash('354') }), counter, settings))).toBe('bill_held');
+    expect(await code(run((ctx) => viaRoute(sendBackToRepair, ctx, { id, reason: 'Failed' }), made.tech))).toBe('bill_held');
+    expect(await code(run((ctx) => viaRoute(cancelJob, ctx, { id, reason: 'Left' }), person(['jobs:cancel', 'jobs:read'])))).toBe('bill_held');
+    expect(await code(run((ctx) => viaRoute(holdBill, ctx, { id, businessDate: ON(), payments: [] }), counter, settings))).toBe('bill_held');
+    expect((await run((ctx) => jobWork(ctx, { id }), counter, settings)).bill).toEqual({ orderId: asked.orderId, state: 'waiting' });
+    // Dropped: the first bill's order is back on the job.
+    await run((ctx) => viaRoute(dropBill, ctx, { id }), counter, settings);
+    expect(await now()).toEqual({ order_id: first.order_id, delivery_id: first.delivery_id, status: 'ready' });
+    expect((await run((ctx) => jobWork(ctx, { id }), counter, settings)).bill).toBeNull();
+    // Held again and approved, it completes: the job names the new bill.
+    const again = await run((ctx) => viaRoute(holdBill, ctx, { id, businessDate: ON(), payments: [] }), counter, settings);
+    await run((ctx) => decideApproval(ctx, orderOverride, again.approvalId, { decision: 'approve', versionHash: again.versionHash }), approver, settings);
+    const done = await complete({ id, counter, settings });
+    expect(done.order.id).toBe(again.orderId);
+    expect(await now()).toEqual({ order_id: again.orderId, delivery_id: done.delivery.id, status: 'handed_back' });
+    expect(done.delivery.id).not.toBe(first.delivery_id);
+  });
+
+  it('withdraws a waiting request when the bill is dropped, and lets nobody approve their own', async () => {
+    const h = await held();
+    const asker = { ...h.counter, permissions: [...h.counter.permissions, 'sales:override'] } as Principal;
+    expect(await code(run((ctx) => decideApproval(ctx, orderOverride, h.asked.approvalId, { decision: 'approve', versionHash: h.asked.versionHash }), asker, h.settings))).toBe('own_request');
+    await run((ctx) => viaRoute(dropBill, ctx, { id: h.id }), h.counter, h.settings);
+    expect((await sys('select decided_at from radcore.approvals, p where id = $1', [h.asked.approvalId])).rows[0].decided_at).not.toBeNull();
+    expect(await code(h.decide('approve'))).not.toBe('ok');
+    expect((await h.ids()).order_id).toBeNull();
+  });
+
+  it('opens the job for someone who may see only their own bills, with no order to act on', async () => {
+    const h = await held();
+    const reader = { ...person(['jobs:read', 'jobs:hand_back', 'invoices:write'], ['invoices:write']) };
+    expect((await run((ctx) => jobWork(ctx, { id: h.id }), reader, h.settings)).bill).toEqual({ orderId: null, state: 'waiting' });
+    expect((await h.bill())?.orderId).toBe(h.asked.orderId);
   });
 });

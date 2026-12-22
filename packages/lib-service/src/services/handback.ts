@@ -5,9 +5,10 @@ import { type In, moneyString, type Out } from '@radcore/lib-common';
 import { holdPeriod } from '@radcore/lib-accounts';
 import { AppError, type Ctx, today } from '@radcore/lib-platform';
 import { and, eq, isNotNull } from 'drizzle-orm';
-import { completeJobBill, dropJobBill, invoiceJobDelivery, jobBillApproval } from '@radcore/lib-sales';
+import { completeJobBill, dropJobBill, invoiceJobDelivery, jobBillHold, orderOfDelivery } from '@radcore/lib-sales';
 import type { getJobWork, billJobAgain, cancelJob, completeJobBill as completeBillRoute, dropBill, holdBill, handBackRepaired, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair } from '../contract.ts';
 import { billJob, holdJobBillFor } from './job-bill.ts';
+import { jobFor } from './jobs.ts';
 import { jobWork as workOf, moveJob } from './work.ts';
 
 /** The job, locked, if the person holds `key` for it (else not_found, as if there were none) and it is in one of `from`. A job whose bill is
@@ -18,7 +19,8 @@ async function lock(ctx: Ctx, id: string, key: 'jobs:work' | 'jobs:hand_back' | 
   if (!from.includes(job.status)) {
     throw new AppError('wrong_status', `This job is ${job.status.replaceAll('_', ' ')}: this applies only in ${from.join(' or ').replaceAll('_', ' ')}`);
   }
-  const isHeld = job.orderId !== null && job.deliveryId === null;
+  // Held is the hold's own row: a reopened job keeps its first bill's delivery, so a missing delivery proves nothing.
+  const isHeld = job.orderId !== null && await jobBillHold(ctx, job.orderId) !== null;
   if (isHeld && !held) throw new AppError('bill_held', 'This job’s bill is waiting for approval: complete it or drop it first');
   if (held && !isHeld) throw new AppError('not_held', 'This job has no held bill');
   return job;
@@ -108,15 +110,16 @@ export async function completeBillOn(ctx: Ctx, { id, businessDate, approvalCodes
 /** POST /jobs/:id/bill/drop: the held bill thrown away (its request withdrawn), so the job can be billed again another way. */
 export async function dropBillOn(ctx: Ctx, { id }: In<typeof dropBill>): Promise<Out<typeof dropBill>> {
   const job = await lock(ctx, id, 'jobs:hand_back', ['ready'], true);
-  await serviceTx(ctx).update(jobs).set({ orderId: null }).where(eq(jobs.id, id));
+  // Back to the job's earlier bill's order, if it has one: its link isn't lost.
+  await serviceTx(ctx).update(jobs).set({ orderId: job.deliveryId === null ? null : await orderOfDelivery(ctx, job.deliveryId) }).where(eq(jobs.id, id));
   await dropJobBill(ctx, job.orderId ?? '');
   return {};
 }
 
-/** GET /jobs/:id/work: the job's work, with its held bill (RAD-231) and where its approval stands, for one who may hand the job back and bill. */
+/** GET /jobs/:id/work: the job's work, with its held bill (RAD-231) and where its approval stands, for anyone who reads the job; `orderId` is null unless the reader may complete or drop it. */
 export async function jobWork(ctx: Ctx, input: In<typeof getJobWork>): Promise<Out<typeof getJobWork>> {
   const work = await workOf(ctx, input);
-  const [job] = await serviceTx(ctx).select({ orderId: jobs.orderId, deliveryId: jobs.deliveryId }).from(jobs).where(eq(jobs.id, input.id));
-  const held = job?.orderId != null && job.deliveryId === null && ctx.can('jobs:hand_back') && ctx.can('invoices:write');
-  return { ...work, bill: held ? { orderId: job.orderId ?? '', state: await jobBillApproval(ctx, job.orderId ?? '') } : null };
+  const job = await jobFor(ctx, input.id);
+  const hold = job.orderId === null ? null : await jobBillHold(ctx, job.orderId);
+  return { ...work, bill: job.orderId === null || hold === null ? null : { orderId: hold.actable ? job.orderId : null, state: hold.state } };
 }

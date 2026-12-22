@@ -58,7 +58,7 @@ export { listTestRidesPage, recordRide, scheduleRide } from './services/test-rid
 export { jobBillTotal } from './services/document-amounts.ts';
 export { invoiceJobDelivery, jobReceipts } from './services/job-invoice.ts';
 export { CARD_ACCOUNT, completeBillNow, completeJobBill, holdBillNow, holdJobBill, jobBill, previewBill, quickBill } from './services/quick-bills.ts';
-export { heldBillsPage, jobBillApproval } from './services/held-bills.ts';
+export { heldBillsPage, jobBillHold, orderOfDelivery } from './services/held-bills.ts';
 
 // This library's settings and number series, for apps/api's catalogue (RAD-132, ADR-001 §8c).
 import type { Series, SettingDef } from '@radcore/lib-platform';
