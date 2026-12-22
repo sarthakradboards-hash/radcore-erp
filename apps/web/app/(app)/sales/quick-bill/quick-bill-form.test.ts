@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
+import { indianMobile } from './quick-bill-whatsapp.tsx';
 import { approvalIssues, holdChoiceState, quickBillSchema, rateAfterPrice, rateFor } from './quick-bill-values.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const line = (over: object = {}) => ({ itemId: id(1), qty: '2', rate: '500.00', discountPercent: '0', pick: { [id(2)]: '2' }, serials: [] as string[], ...over });
 const noBuyer = { name: '', phone: '', addressLine1: '', city: '', pincode: '' };
-const base = { mode: 'save', buyer: noBuyer, businessDate: '2026-11-22', locationId: id(3), customer: 'counter', partyId: '', notes: '', lines: [line()], payments: [] as object[] };
+const base = { mode: 'save', buyer: noBuyer, businessDate: '2026-11-22', locationId: id(3), customer: 'counter', partyId: '', contactPhone: '', notes: '', lines: [line()], payments: [] as object[] };
 const pay = (over: object) => ({ method: 'cash', amount: '', accountId: '', reference: '', approvalCode: '', ...over });
 const paths = (r: ReturnType<typeof quickBillSchema.safeParse>) => (r.success ? [] : r.error.issues.map((i) => i.path.join('.')));
 
@@ -92,4 +93,9 @@ it('draws the hold choice for a check, an override refusal, or a balance left by
 it('leaves the Counter customer’s balance out of the checks that need an approval', () => {
   expect(approvalIssues(['over_limit', 'walk_in_pays_in_full', 'below_cost'])).toEqual(['over_limit', 'below_cost']);
   expect(approvalIssues(['walk_in_pays_in_full'])).toEqual([]);
+});
+
+it('takes a ten-digit Indian mobile with or without +91, and nothing else', () => {
+  expect(['9876543210', '+91 98765 43210', '91-9876543210'].map(indianMobile)).toEqual(['9876543210', '9876543210', '9876543210']);
+  expect(['1234567890', '98765', '+1 9876543210', ''].map(indianMobile)).toEqual([null, null, null, null]);
 });

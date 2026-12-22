@@ -52,9 +52,9 @@ function Balance({ partyId }: { partyId: string }) {
 function CustomerBox() {
   const { control, setValue } = useFormContext<QuickBillInput>();
   const partyId = useWatch({ control, name: 'partyId' });
+  const phone = useWatch({ control, name: 'contactPhone' });
   const chosen = usePartyName(partyId);
   const mayContact = useMe().permissions.includes('parties:contact');
-  const [phone, setPhone] = useState('');
   useEffect(() => { setValue('customer', partyId === '' ? 'counter' : 'named'); }, [partyId, setValue]);
   return (
     <fieldset>
@@ -66,7 +66,7 @@ function CustomerBox() {
         <>
           <label>
             {t('sales.quick.customer.phone')}
-            <input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="off"
+            <input type="tel" inputMode="tel" value={phone} onChange={(e) => setValue('contactPhone', e.target.value)} autoComplete="off"
               onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
           </label>
           <PhoneMatch phone={phone.trim()} />

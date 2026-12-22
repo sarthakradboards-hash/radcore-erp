@@ -62,6 +62,8 @@ export const quickBillSchema = z.object({
   locationId: z.string().min(1, t('sales.quick.err.place')).pipe(shape.locationId),
   customer: z.enum(['counter', 'named']),
   partyId: z.string(),
+  /** The customer's mobile as typed to find them: not sent to the server, only offered when the bill is done. */
+  contactPhone: z.string().trim(),
   buyer: buyerBox,
   notes: z.string().trim().transform((s) => (s === '' ? null : s)).pipe(shape.notes),
   lines: z.array(line).min(1, t('sales.quick.line.none')).max(200, t('sales.lines.max')),
@@ -83,7 +85,7 @@ export const quickBillSchema = z.object({
     name: b.name, phone: b.phone, ...(b.addressLine1 === '' ? {} : { addressLine1: b.addressLine1 }), ...(b.city === '' ? {} : { city: b.city }),
     ...(b.pincode === '' ? {} : { pincode: b.pincode }),
   } : undefined;
-  return { mode: v.mode, bill, ...(buyer === undefined ? {} : { buyer }) };
+  return { mode: v.mode, bill, phone: v.contactPhone, ...(buyer === undefined ? {} : { buyer }) };
 });
 export type QuickBillInput = z.input<typeof quickBillSchema>;
 export type QuickBillValues = z.output<typeof quickBillSchema>;
@@ -93,7 +95,7 @@ export const blankPayment = (method: (typeof PAYMENT_METHODS)[number]) => ({ met
 
 /** What a new bill starts from: today, the Counter customer, no line (the tiles add them), no payment. */
 export const NEW_QUICK_BILL: QuickBillInput = {
-  mode: 'save', businessDate: indiaDate(new Date()), locationId: '', customer: 'counter', partyId: '',
+  mode: 'save', businessDate: indiaDate(new Date()), locationId: '', customer: 'counter', partyId: '', contactPhone: '',
   buyer: { name: '', phone: '', addressLine1: '', city: '', pincode: '' }, notes: '', lines: [], payments: [],
 };
 

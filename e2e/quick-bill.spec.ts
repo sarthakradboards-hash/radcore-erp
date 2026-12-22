@@ -2,10 +2,10 @@
 // under a minute; a scanned code adds the item, a tracked unit is picked by its chassis number, a payment is split, and a lost answer
 // on Validate never makes a second bill. Every figure to the paisa; the books check ends each test (RAD-95).
 import { randomUUID } from 'node:crypto';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { stateFor } from './people.ts';
+import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.use({ storageState: stateFor('admin') });
@@ -87,7 +87,7 @@ async function startBill(page: Page, rate: string, qty = '2') {
   await line.getByLabel('Rate before GST').fill(rate);
 }
 
-test('AC-01: a walk-in not yet in the system is billed and pays by UPI in under a minute', async ({ page }) => {
+test('AC-01: a walk-in not yet in the system is billed and pays by UPI in under a minute', async ({ page, browser }) => {
   const started = Date.now();
   const name = `Walk-in ${u}`;
   await startBill(page, '100.00');
@@ -110,6 +110,26 @@ test('AC-01: a walk-in not yet in the system is billed and pays by UPI in under 
   await expect(fact(page, 'Total')).toHaveText('₹210.00');
   await expect(fact(page, 'Left unpaid')).toHaveText('₹0.00');
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  // Click to send: the number typed with +91, a fresh link, and WhatsApp's own address with the message typed in (never opened here).
+  const number = (await page.getByRole('heading', { name: /^Bill / }).innerText()).replace('Bill ', '');
+  const wa = page.getByRole('region', { name: 'Send the invoice by WhatsApp' });
+  await wa.getByLabel('Customer’s mobile number').fill('+91 98765 43210');
+  await btn(page, 'Make the WhatsApp link').click();
+  const href = (await wa.getByRole('link', { name: /^Open WhatsApp/ }).getAttribute('href'))!;
+  expect(href).toMatch(/^https:\/\/wa\.me\/919876543210\?text=/);
+  const text = decodeURIComponent(href.split('?text=')[1]!);
+  expect(text).toContain(number);
+  expect(text).toContain('₹210.00');
+  expect(page.url()).not.toContain('token');
+  // The link opens the invoice for someone who isn't signed in.
+  const guest = await browser.newContext();
+  try {
+    const view = await guest.newPage();
+    await view.goto(text.match(/https?:\/\/\S+/)![0]);
+    await expect(view.getByText(number).first()).toBeVisible();
+  } finally {
+    await guest.close();
+  }
   await narrow(page);
 });
 
@@ -170,4 +190,41 @@ test('a lost answer on Validate never makes two bills, and a failed refresh keep
   await expect(btn(page, 'Validate')).toHaveCount(0);
   await page.unroute('**/api/sales/quick-bills/held**');
   expect(pageProblems.splice(0).filter((p) => !p.includes('net::ERR_FAILED'))).toEqual([]);
+});
+
+test('a whole bill by keyboard alone', async ({ page }) => {
+  // Every control is reached by focus and pressed with Enter: no mouse.
+  const press = async (control: Locator) => { await control.focus(); await page.keyboard.press('Enter'); };
+  await page.goto('/sales/quick-bill');
+  await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+  await search(page).focus();
+  await page.keyboard.type(BARCODE);
+  await page.keyboard.press('Enter');
+  const line = page.getByRole('group', { name: PLAIN });
+  await expect(line.getByLabel('Rate before GST')).toHaveValue('100.00');
+  await expect(fact(page, 'Total')).toHaveText('₹105.00');
+  await press(btn(page, 'Go to payment'));
+  await expect(page.getByRole('heading', { name: 'Payment', exact: true, level: 2 })).toBeFocused();
+  await press(btn(page, 'Add cash'));
+  await expect(page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount')).toHaveValue('105.00');
+  await press(btn(page, 'Validate'));
+  await expect(page.getByRole('heading', { name: /^Bill / })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+});
+
+test('someone who may not write deliveries is told what is missing', async ({ browser, baseURL }) => {
+  const role = 'quick_no_delivery';
+  await seedRole(role, 'E2E quick bill without deliveries', ['session:read', 'sales:write', 'invoices:write']);
+  const api = await apiSignIn(baseURL!, (await seedPerson(role)).email);
+  const context = await browser.newContext({ storageState: await api.storageState(), baseURL: baseURL! });
+  await api.dispose();
+  try {
+    const page = await context.newPage();
+    await page.goto('/sales/quick-bill');
+    await expect(page.getByRole('alert').filter({ hasText: 'deliveries:write' })).toBeVisible();
+    await expect(btn(page, 'Go to payment')).toHaveCount(0);
+    await expectAccessible(page);
+  } finally {
+    await context.close();
+  }
 });

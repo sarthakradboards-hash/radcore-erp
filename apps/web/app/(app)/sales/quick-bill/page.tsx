@@ -28,6 +28,8 @@ export default function QuickBillPage() {
   const save = useApiMutation(createQuickBill, { invalidates: [listInvoices] });
   const hold = useApiMutation(holdQuickBill, { invalidates: [listHeldQuickBills] });
   const [done, setDone] = useState<Sold | null>(null);
+  // The mobile number the finished bill had, to offer for WhatsApp (a held bill completed later has none).
+  const [phone, setPhone] = useState('');
   // Starting another bill remounts the form, so nothing of the last one stays in it.
   const [round, setRound] = useState(0);
   const [refused, setRefused] = useState<Refusal>(null);
@@ -39,12 +41,12 @@ export default function QuickBillPage() {
   const acted = useRef(false);
   useEffect(() => { if (acted.current) heading.current?.focus(); acted.current = true; }, [done, round, heldNote]);
   const onFigures = useCallback((f: Figures | null) => setFigures(f), []);
-  const next = () => { setDone(null); setRefused(null); setFigures(null); setMoved(null); setHeldNote(false); setRound((n) => n + 1); };
+  const next = () => { setDone(null); setPhone(''); setRefused(null); setFigures(null); setMoved(null); setHeldNote(false); setRound((n) => n + 1); };
   const missing = NEEDS.filter((k) => !permissions.includes(k));
   if (missing.length > 0) {
     return <><h1>{t('sales.quick.title')}</h1><p role="alert" className="kit-form-alert">{t('sales.quick.err.forbidden', { keys: missing.join(', ') })}</p></>;
   }
-  const completed = (sold: Sold) => { setDone(sold); later(t('sales.quick.saved', { number: sold.invoice.number })); };
+  const completed = (sold: Sold, mobile = '') => { setPhone(mobile); setDone(sold); later(t('sales.quick.saved', { number: sold.invoice.number })); };
   return (
     <>
       <h1 id="quick-bill" ref={heading} tabIndex={-1}>{t('sales.quick.title')}</h1>
@@ -73,7 +75,7 @@ export default function QuickBillPage() {
                 return;
               }
               try {
-                completed(await save.submit(v.bill));
+                completed(await save.submit(v.bill), v.phone);
               } catch (e) {
                 if (e instanceof ApiError && e.code === 'needs_override') setRefused('override');
                 if (e instanceof ApiError && e.code === 'walk_in_pays_in_full') setRefused('walk_in');
@@ -81,8 +83,8 @@ export default function QuickBillPage() {
               }
             }} />
         </>
-      ) : <QuickBillDone sold={done} onNext={next} />}
-      <HeldBills onCompleted={completed} />
+      ) : <QuickBillDone sold={done} phone={phone} onNext={next} />}
+      <HeldBills onCompleted={(sold) => completed(sold)} />
     </>
   );
 }
