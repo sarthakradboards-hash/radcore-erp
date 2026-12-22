@@ -280,8 +280,15 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     await sign(holder);
     await asLink((ctx) => approveByLink(ctx, { token: token as never, version: 1, name: 'A. Customer', agreed: true }));
     expect(await view()).toMatchObject({ status: 'repair', estimate: null, quotation: { status: 'approved' }, amountDue: null });
+    expect((await as((ctx) => jobEstimate(ctx, { id }))).amountDue).toBeNull();
     await sys("update radcore.jobs set status = 'ready', outcome = 'repaired' from p where id = $1", [id]);
     expect(await view()).toMatchObject({ status: 'ready', amountDue: '354.00' });
+    // The estimate asks the same, for the desk's dialog: null before the job is ready, and where an HSN has no rate today.
+    expect((await as((ctx) => jobEstimate(ctx, { id }))).amountDue).toBe('354.00');
+    const hsn = ((await sys('select hsn from radcore.items where id = $1', [fitting])).rows as { hsn: string }[])[0]?.hsn ?? '';
+    await sys("update radcore.items set hsn = '99990000' from p where id = $1", [fitting]);
+    expect((await as((ctx) => jobEstimate(ctx, { id }))).amountDue).toBeNull();
+    await sys('update radcore.items set hsn = $2 from p where id = $1', [fitting, hsn]);
     // No staff name, note or cost beyond the estimate's own figures.
     expect(JSON.stringify(await view())).not.toMatch(/technician|userId|note|cost/i);
     // A revoked link and an expired one are dead.
