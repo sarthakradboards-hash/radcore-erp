@@ -86,7 +86,11 @@ test.describe('as the admin', () => {
     await expect(page.getByText(`${KNOWN} is already a customer.`)).toBeVisible();
     await expectAccessible(page);
     await narrow(page);
-    await page.getByRole('link', { name: 'Buying now', exact: true }).click();
+    // Their name is filled in and not editable; the outcomes are the same as anyone's.
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(KNOWN);
+    await expect(page.getByLabel('Name', { exact: true })).not.toBeEditable();
+    await page.getByLabel('Buying now: open the quick bill').check();
+    await page.getByRole('button', { name: 'Open the quick bill' }).click();
     await expect(page).toHaveURL(/\/sales\/quick-bill\?party=[0-9a-f-]{36}$/);
     await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
     await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
@@ -96,6 +100,29 @@ test.describe('as the admin', () => {
     await expect(page.getByRole('combobox', { name: 'Named customer' })).toHaveValue(KNOWN);
     await expect(page.getByLabel('Find by mobile number')).toHaveValue(new RegExp(`${KNOWN_PHONE}$`));
     expect(seen.filter((a) => a.includes(KNOWN_PHONE))).toEqual([]);
+  });
+
+  test('a known customer who does not buy has the visit recorded, and no second customer is made', async ({ page }) => {
+    await page.goto('/crm/walk-in');
+    await number(page).fill(KNOWN_PHONE);
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(KNOWN);
+    await page.getByLabel('What are they interested in?').fill(NOTE);
+    await page.getByLabel('Just looking').check();
+    await page.getByRole('button', { name: 'Save the visit' }).click();
+    await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
+    expect(await leadOf(page)).toMatchObject({ name: KNOWN, stage: 'new', notes: NOTE });
+    // From the page itself: a phone lookup is answered only to the app's own requests.
+    const found = await page.evaluate(async (input) => (await (await fetch(`/api/parties?input=${encodeURIComponent(input)}`)).json()) as { items: unknown[] },
+      JSON.stringify({ filter: { phone: KNOWN_PHONE }, limit: 50 }));
+    expect(found.items).toHaveLength(1);
+  });
+
+  test('the phone hint tells the rule: a foreign number with its country code is fine, a short one is refused', async ({ page }) => {
+    await page.goto('/crm/walk-in');
+    await expect(page.getByText(/read as an Indian number of 10 digits; \+91 or another country code is fine/)).toBeVisible();
+    await number(page).fill('12345');
+    await page.getByRole('button', { name: 'Save the visit' }).click();
+    await expect(page.getByText('Enter a valid phone number')).toBeVisible();
   });
 
   test('Buying now for a new number carries the phone in memory, not in the address, saves no lead, and a reload opens blank', async ({ page }) => {
@@ -245,13 +272,14 @@ test.describe('someone who cannot open the enquiry', () => {
 
   test('is told what was not kept, keeps what they typed, and is not offered Buying now', async ({ page, browser, baseURL }) => {
     const mine = phone();
-    const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+    // The lead's owner is another person, who is told of the join: the admin's bell must not fill up for later specs' accessibility checks.
+    const owner = await browser.newContext({ storageState: stateFor('sales'), baseURL: baseURL! });
     try {
-      const made = await admin.request.post('/api/leads', { headers: { 'idempotency-key': randomUUID(), origin: `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}` },
+      const made = await owner.request.post('/api/leads', { headers: { 'idempotency-key': randomUUID(), origin: `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}` },
         data: { phone: mine, source: 'manual' } });
       expect(made.status(), await made.text()).toBe(200);
     } finally {
-      await admin.close();
+      await owner.close();
     }
     await fillVisit(page, mine, 'Interested: follow up later');
     await expect(page.getByLabel('Buying now: open the quick bill')).toBeDisabled();

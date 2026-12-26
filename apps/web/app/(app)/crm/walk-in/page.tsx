@@ -6,7 +6,6 @@
 import { listParties } from '@radcore/lib-accounts/contract';
 import { captureLead, getLeadLists, listLeads, moveLead, updateLead } from '@radcore/lib-crm/contract';
 import { dateString } from '@radcore/lib-common';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
@@ -25,7 +24,7 @@ const shape = captureLead.input.shape;
 const OUTCOMES = ['buying', 'follow_up', 'looking', 'lost'] as const;
 const schema = z.object({
   phone: shape.phone, name: emptyIsLeftOut(shape.name), interest: emptyIsLeftOut(updateLead.input.shape.notes.unwrap().unwrap().optional()),
-  outcome: z.enum(OUTCOMES), followUpOn: emptyIsLeftOut(dateString().optional()), lostReasonId: z.string(),
+  outcome: z.enum(OUTCOMES), partyId: z.string(), followUpOn: emptyIsLeftOut(dateString().optional()), lostReasonId: z.string(),
 }).refine((v) => v.outcome !== 'lost' || v.lostReasonId !== '', { path: ['lostReasonId'], error: t('crm.move.needsReason') });
 
 // Quick bill is opened with a customer's id only: a phone number never goes in the address (history, logs, shared links), so a number that
@@ -33,7 +32,7 @@ const schema = z.object({
 
 /** Who the typed number is, as far as this person may see: only parties:contact can look a customer up by phone. */
 function Visit() {
-  const { control, setFocus } = useFormContext<z.input<typeof schema>>();
+  const { control, setFocus, setValue, getValues } = useFormContext<z.input<typeof schema>>();
   const phone = useWatch({ control, name: 'phone' }).trim();
   const outcome = useWatch({ control, name: 'outcome' });
   const { permissions } = useMe();
@@ -45,23 +44,24 @@ function Visit() {
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; setFocus('phone'); } }, [setFocus]);
   const party = found.items[0];
+  // A customer we know: their name is theirs, not typed, and the visit can still be recorded or turned into a bill.
+  const partyId = party?.id ?? '';
+  useEffect(() => {
+    if (party !== undefined) { setValue('name', party.name); setValue('partyId', party.id); }
+    else if (getValues('partyId') !== '') { setValue('name', ''); setValue('partyId', ''); }
+  }, [party, setValue, getValues]);
   return (
     <>
-      <TextField name="phone" label={t('crm.walkin.phone')} hint={t('crm.capture.phone.hint')} type="tel" inputMode="tel" autoComplete="off" />
+      <TextField name="phone" label={t('crm.walkin.phone')} hint={t('crm.walkin.phone.hint')} type="tel" inputMode="tel" autoComplete="off" />
       {!may ? <p className="kit-field-hint">{t('crm.walkin.nolookup')}</p> : null}
       {may && enough && found.isPending && found.error === null ? <p aria-busy="true">{t('crm.walkin.checking')}</p> : null}
       {/* A failed look is said so: it must never read as "no such customer". */}
       {found.error !== null && party === undefined ? <p role="alert" className="kit-form-alert">{t('crm.walkin.lookup.err')}</p> : null}
-      {party !== undefined ? (
-        <div className="admin-notice" role="status">
-          <p>{t('crm.walkin.known', { name: party.name })}</p>
-          {unbillable === '' ? <Link className="kit-button kit-button-primary" href={`/sales/quick-bill?party=${party.id}`}>{t('crm.walkin.buying')}</Link>
-            : <p>{t('crm.walkin.cannotBill', { keys: unbillable })}</p>}
-        </div>
-      ) : (
-        <>
-          {may && enough && !found.isPending && found.error === null ? <p className="kit-field-hint">{t('crm.walkin.new')}</p> : null}
-          <TextField name="name" label={t('crm.capture.name')} autoComplete="off" />
+      {party !== undefined ? <p className="admin-notice" role="status">{t('crm.walkin.known', { name: party.name })}</p> : null}
+      {may && enough && !found.isPending && found.error === null && party === undefined ? <p className="kit-field-hint">{t('crm.walkin.new')}</p> : null}
+      <TextField name="name" label={t('crm.capture.name')} autoComplete="off" readOnly={partyId !== ''} />
+      {/* The same outcomes for a customer we know and for anyone else. */}
+      <>
           <TextAreaField name="interest" label={t('crm.walkin.interest')} hint={t('crm.walkin.interest.hint')} />
           <RadioField name="outcome" label={t('crm.walkin.outcome')} options={[
             { value: 'buying', label: t('crm.walkin.outcome.buying'), disabled: unbillable !== '', ...(unbillable === '' ? {} : { detail: t('crm.walkin.cannotBill', { keys: unbillable }) }) }, { value: 'follow_up', label: t('crm.walkin.outcome.follow_up') },
@@ -72,8 +72,7 @@ function Visit() {
             <SelectField name="lostReasonId" label={t('crm.move.reason')} placeholder={t('crm.move.reason.pick')} options={reasons.map((r) => ({ value: r.id, label: r.label }))} />
           ) : null}
           <SubmitButton>{t(outcome === 'buying' ? 'crm.walkin.save.buying' : 'crm.walkin.save')}</SubmitButton>
-        </>
-      )}
+      </>
     </>
   );
 }
@@ -96,9 +95,11 @@ export default function WalkInPage() {
       {mayWrite ? null : <p className="admin-notice">{t('crm.capture.cannot')}</p>}
       {notKept ? <p role="status" className="admin-notice">{t('crm.walkin.notKept')}</p> : null}
       <Form aria-labelledby="walk-in" schema={schema} saved={false} messages={CRM_MESSAGES}
-        defaultValues={{ phone: '', name: '', interest: '', outcome: 'follow_up', followUpOn: '', lostReasonId: '' }}
+        defaultValues={{ phone: '', name: '', partyId: '', interest: '', outcome: 'follow_up', followUpOn: '', lostReasonId: '' }}
         onSubmit={async (v) => {
-          if (v.outcome === 'buying') { handOver(v.phone, v.name ?? ''); router.push('/sales/quick-bill'); return; }
+          if (v.outcome === 'buying') { if (v.partyId !== '') router.push(`/sales/quick-bill?party=${v.partyId}`);
+            else { handOver(v.phone, v.name ?? ''); router.push('/sales/quick-bill'); }
+            return; }
           const got = captured.current?.phone === v.phone ? captured.current
             : { phone: v.phone, ...(await capture.submit({ phone: v.phone, source: 'walk_in', ...(v.name === undefined ? {} : { name: v.name }) })) };
           captured.current = got;
