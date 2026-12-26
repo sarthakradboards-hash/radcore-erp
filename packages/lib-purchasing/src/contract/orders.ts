@@ -126,9 +126,9 @@ export const cancelPurchaseOrder = sessionContract('POST', '/purchasing/orders/:
  * fields print as the screen shows them; a draft has no number yet. */
 export const printPurchaseOrder = printContract('/purchasing/orders/:id/pdf', 'purchasing:read', 'purchase_orders', ['wrong_status', 'cost_read_needed']);
 
-/** The PO limits (ADR-008 §5): each role's own, and the default a role without one takes (purchasing.order_limit_default,
+/** The PO limits (ADR-008 §5; purchasing:approve, since with an order's waiting-for-approval it gives away its size, RAD-232): each role's own, and the default a role without one takes (purchasing.order_limit_default,
  * 0 until set, so every PO is approved: Sarthak, 22 Nov). */
-export const listPurchaseOrderLimits = sessionContract('GET', '/purchasing/order-limits', 'purchasing:read', {
+export const listPurchaseOrderLimits = sessionContract('GET', '/purchasing/order-limits', 'purchasing:approve', {
   input: z.object({}),
   output: z.object({ defaultMaxTotal: moneyString(), roles: z.array(z.object({ role: z.string(), maxTotal: moneyString() })) }),
 });

@@ -10,7 +10,7 @@ import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime'
 import {
   addOrder, addReceipt, changeOrder, getOrderById, getReceiptById, orderApproval, placeOrder, postReceipt, purchaseOrderPrint, supplierReturnPrint,
 } from '@radcore/lib-purchasing';
-import { getGoodsReceipt, getPurchaseOrder, listPurchaseOrders } from '@radcore/lib-purchasing/contract';
+import { getGoodsReceipt, getPurchaseOrder, listPurchaseOrderLimits, listPurchaseOrders } from '@radcore/lib-purchasing/contract';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
@@ -177,6 +177,16 @@ describe.skipIf(!url || !superUrl)('purchase prices are costs', { timeout: 30_00
     expect(blind).toContain(MASK);
     expect(blind).not.toContain('50000');
     expect(sighted).toContain('50000');
+  });
+
+  it('keeps the PO limits to purchasing:approve, so a reader can’t size an order from its waiting-for-approval', async () => {
+    const at = await setup();
+    const approver = await person(['purchasing:read', 'purchasing:approve']);
+    const status = async (as: Principal) => {
+      const s = await serve(as);
+      try { return (await s.get(requestFor(listPurchaseOrderLimits, {}).path)).status; } finally { await s.stop(); }
+    };
+    expect([await status(at.keeper), await status(at.buyer), await status(approver)]).toEqual([403, 403, 200]);
   });
 
   it('keeps cost:read on every built-in role that holds a purchasing key', async () => {

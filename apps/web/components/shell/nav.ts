@@ -38,7 +38,7 @@ export const MASTERS_PAGES = [
   { href: '/admin/price-lists', label: 'admin.nav.prices', perm: 'prices:read' },
   { href: '/admin/price-approvals', label: 'admin.nav.priceApprovals', perm: 'prices:approve', menu: 'menu.config' },
   { href: '/admin/discount-limits', label: 'admin.nav.discounts', perm: 'prices:read', menu: 'menu.config' },
-  { href: '/admin/po-limits', label: 'purchases.nav.limits', perm: 'purchasing:read', menu: 'menu.config' },
+  { href: '/admin/po-limits', label: 'purchases.nav.limits', perm: 'purchasing:approve', menu: 'menu.config' },
   { href: '/admin/gst-rates', label: 'admin.nav.gst', perm: 'gst:read', menu: 'menu.config' },
   { href: '/admin/rcm-rules', label: 'gst.nav.rcm', perm: 'gst:read', menu: 'menu.config' },
   { href: '/admin/workshop', label: 'workshop.nav.setup', perm: 'jobs:setup', also: 'items:read', menu: 'menu.config' },

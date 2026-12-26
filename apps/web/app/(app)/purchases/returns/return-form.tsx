@@ -11,6 +11,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
@@ -131,6 +132,7 @@ export function ReturnForm({ labelledBy, initial, supplier, onSubmit }: {
   labelledBy: string; initial: ReturnInput; supplier?: { id: string; name: string };
   onSubmit: (v: import('zod').output<typeof returnSchema>) => Promise<void>;
 }) {
+  const { permissions } = useMe();
   return (
     <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={PURCHASE_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
       {supplier === undefined
@@ -140,6 +142,7 @@ export function ReturnForm({ labelledBy, initial, supplier, onSubmit }: {
       <RejectsPlace />
       <TextAreaField name="reason" label={t('purchases.return.reason')} hint={t('purchases.return.reason.hint')} />
       <TextAreaField name="notes" label={t('purchases.order.notes')} />
+      {permissions.includes('cost:read') ? null : <p role="note" className="admin-notice">{t('purchases.return.billedNeedsCost')}</p>}
       <Lines />
       <SubmitButton>{t('purchases.return.save')}</SubmitButton>
     </Form>

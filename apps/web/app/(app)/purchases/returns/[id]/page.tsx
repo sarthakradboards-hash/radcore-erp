@@ -36,6 +36,7 @@ export default function SupplierReturnPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const mayWrite = useMe().permissions.includes('supplier_returns:write');
+  const sees = useMe().permissions.includes('cost:read');
   const q = useApiQuery(getSupplierReturn, { id });
   const again = [getSupplierReturn, listSupplierReturns];
   const post = useApiMutation(postSupplierReturn, { invalidates: again });
@@ -109,7 +110,7 @@ export default function SupplierReturnPage() {
           </ul>
         </>
       )}
-      {r.status === 'draft' ? null : <div className="kit-actions"><PrintButtons contract={printSupplierReturn} id={id} papers={['a4']} /></div>}
+      {r.status === 'draft' || !sees ? null : <div className="kit-actions"><PrintButtons contract={printSupplierReturn} id={id} papers={['a4']} /></div>}
       {mayWrite ? (
         <div className="kit-actions">
           {draft ? <Link className="kit-button" href={`/purchases/returns/${id}/edit`}>{t('purchases.edit')}</Link> : null}

@@ -65,7 +65,7 @@ export default function ReceiptPage() {
               <Link className="kit-button kit-button-primary" href={`/purchases/receipts/${id}/qc`}>{t('inward.qc')}</Link>
             ) : null}
             {held ? <Stale refetch={q.refetch} /> : null}
-            {!held && receipt.status === 'posted' && permissions.includes('bills:write') ? (
+            {!held && receipt.status === 'posted' && permissions.includes('bills:write') && permissions.includes('cost:read') ? (
               <Link className="kit-button kit-button-primary" href={`/purchases/bills/new?orderId=${receipt.orderId}&receiptId=${id}`}>{t('purchases.order.createBill')}</Link>
             ) : null}
             {mayWrite && receipt.status === 'draft' ? (

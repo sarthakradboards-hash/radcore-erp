@@ -42,7 +42,7 @@ it('lists the masters apart from Admin, with the key each screen reads (RAD-176)
   expect(MASTERS_PAGES.map((p) => [p.href, p.perm])).toEqual([
     ['/admin/parties', 'parties:read'], ['/admin/items', 'items:read'], ['/admin/locations', 'locations:read'],
     ['/admin/price-lists', 'prices:read'], ['/admin/price-approvals', 'prices:approve'],
-    ['/admin/discount-limits', 'prices:read'], ['/admin/po-limits', 'purchasing:read'],
+    ['/admin/discount-limits', 'prices:read'], ['/admin/po-limits', 'purchasing:approve'],
     ['/admin/gst-rates', 'gst:read'], ['/admin/rcm-rules', 'gst:read'],
     ['/admin/workshop', 'jobs:setup'], ['/admin/workshop/parts', 'jobs:setup'],
   ]);

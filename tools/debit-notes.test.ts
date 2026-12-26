@@ -140,6 +140,20 @@ describe.skipIf(!url || !superUrl)('debit notes', { timeout: 60_000 }, () => {
     coalesce(sum(case direction when 'out' then -value else value end), 0)::numeric(18, 2)::text as value
     from radcore.stock_movements where item_id = $1 and location_id = $2`, [itemId, locationId])).rows[0];
 
+  // RAD-232: a debit note is the bill's price, so a return of billed goods is refused at the draft for someone without cost:read;
+  // unbilled goods go back by quantity alone.
+  it('refuses a draft return of billed goods without cost:read, and lets unbilled goods go back', async () => {
+    const billed = await setup('2', '1');
+    await bill(billed, '3', '62000');
+    const unbilled = await setup('2', '1');
+    const blind = (at: At): Principal => ({ ...at.staff, permissions: KEYS.filter((k) => k !== 'cost:read') });
+    const draft = (at: At) => run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.rejects, reason: 'Dented',
+      notes: null, lines: [{ receiptLineId: at.receiptLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] }), blind(at));
+    expect(await draft(billed).then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code : String(e)))).toBe('cost_read_needed');
+    const { id } = await draft(unbilled);
+    expect((await run((ctx) => postReturn(ctx, { id }), blind(unbilled))).debitNoteNumber).toBeNull();
+  });
+
   // F4's billed variant: the reject billed at 62,000.00 plus 5%; its return is a debit note, Dr Creditors 65,100.00, Cr
   // Stock in Hand 62,000.00, Cr Input CGST and SGST 1,550.00 each, applied to the bill.
   it('debits a billed reject against its bill at the bill’s rates (F4’s billed variant), applied to that bill', async () => {

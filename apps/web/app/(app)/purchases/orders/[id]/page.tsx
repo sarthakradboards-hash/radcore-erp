@@ -70,7 +70,7 @@ export default function PurchaseOrderPage() {
           <>
             {!held && po.status === 'placed' && toReceive && permissions.includes('inward:write')
               ? <Link className="kit-button kit-button-primary" href={`/purchases/receipts/new?orderId=${id}`}>{t('purchases.order.receive')}</Link> : null}
-            {!held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && toBill
+            {!held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && sees && toBill
               ? <Link className="kit-button" href={`/purchases/bills/new?orderId=${id}`}>{t('purchases.order.createBill')}</Link> : null}
             {mayWrite && editable && !held ? (
               <>
@@ -88,7 +88,7 @@ export default function PurchaseOrderPage() {
               </>
             ) : null}
             {held ? <Stale refetch={q.refetch} /> : null}
-            {po.status === 'draft' ? null : <PrintButtons contract={printPurchaseOrder} id={id} />}
+            {po.status === 'draft' || !sees ? null : <PrintButtons contract={printPurchaseOrder} id={id} />}
           </>
         )}
         status={<StatusBar label={t('purchases.status.step')} steps={orderSteps(po.status)} current={po.status} />}

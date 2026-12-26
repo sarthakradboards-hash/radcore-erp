@@ -38,7 +38,7 @@ async function expectNoPrice(page: Page, path: string): Promise<void> {
 }
 
 test.beforeAll(async ({ browser, baseURL }) => {
-  await seedRole(ROLE, 'E2E stores, no cost', ['session:read', 'purchasing:read', 'inward:write', 'inward:qc']);
+  await seedRole(ROLE, 'E2E stores, no cost', ['session:read', 'purchasing:read', 'inward:write', 'inward:qc', 'bills:write']);
   keeper = await seedPerson(ROLE, { name: `E2E Keeper ${u}` });
   keeperApi = await apiSignIn(baseURL!, keeper.email);
   const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
@@ -86,12 +86,20 @@ test('the storekeeper posts the receipt by quantity alone and sees no price on a
   await page.goto(`/purchases/orders/${ids.order}`);
   await expect(page.locator('main')).toContainText(/cost/i);
   await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
+  // Nothing is offered that leads to a refusal: no bill from the order or the receipt (the role may write bills), no print.
+  for (const path of [`/purchases/orders/${ids.order}`, `/purchases/receipts/${ids.receipt}`]) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Create bill' })).toHaveCount(0);
+    await expect(page.getByText(/^Print/)).toHaveCount(0);
+  }
 });
 
 test('the admin sees every price on the same pages', async ({ page, baseURL }) => {
   const admin = await seedPerson('admin', { name: `E2E Admin ${u}` });
   await signedIn(page, baseURL!, admin);
   await page.goto(`/purchases/orders/${ids.order}`);
+  await expect(page.getByText('Print (A4)')).toBeVisible();
   await expect(page.locator('main')).toContainText(/12345\.00/);
   await expect(page.locator('main')).toContainText(/29,134\.00/);
   await page.goto(`/purchases/receipts/${ids.receipt}`);
