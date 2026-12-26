@@ -61,7 +61,7 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     return { kind: 'user', userId: rows[0]?.id ?? '', permissions, role: roleKey };
   };
   const placer = async (limit?: string) => newUser(KEYS, await role(limit));
-  const approver = async () => newUser(['purchasing:read', 'purchasing:approve'], await role());
+  const approver = async () => newUser(['purchasing:read', 'purchasing:approve', 'cost:read'], await role());
 
   // A supplier (or, with `kinds`, another party) and an item with a GST rate of its own from the test's day.
   async function setup(kinds: string[] = ['supplier']) {

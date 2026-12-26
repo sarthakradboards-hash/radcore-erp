@@ -27,7 +27,7 @@ import {
 } from './debit-notes.ts';
 import { lockOrdersFor, receiptSources, receivedOf, returnedOf, settleOrders } from './received.ts';
 import { receiptLinesFor } from './receipt-lines.ts';
-import { at, labelOf, pageKey, signed, sumOf } from './shared.ts';
+import { at, labelOf, needCost, pageKey, signed, sumOf } from './shared.ts';
 import { buyingFrom, supplierNames } from './suppliers.ts';
 
 type Row = typeof supplierReturns.$inferSelect;
@@ -119,12 +119,22 @@ const writeLines = async (ctx: Ctx, returnId: string, d: Draft, receipt: Map<str
 };
 const header = (d: Draft) => ({ businessDate: d.businessDate, locationId: d.locationId, reason: d.reason, notes: d.notes });
 
+/** A return of goods already billed ends in a debit note, the bill's price: refused at the draft for someone who can't see it, not at Post (RAD-232). */
+async function needCostIfBilled(ctx: Ctx, id: string): Promise<void> {
+  if (ctx.can('cost:read')) return;
+  const lines = await linesOf(ctx, id);
+  const receipt = new Map((await receiptLinesFor(ctx, lines.map((l) => l.receiptLineId), { forUpdate: false })).map((x) => [x.id, x]));
+  const { splits } = await draftSplit(ctx, lines, receipt);
+  if (splits !== null && debitTotals(splits) !== null) needCost(ctx, 'return goods that are already billed');
+}
+
 /** POST /purchasing/returns (supplier_returns:write): a new draft. */
 export async function addReturn(ctx: Ctx, input: In<typeof createSupplierReturn>): Promise<Out<typeof createSupplierReturn>> {
   const receipt = await checkDraft(ctx, input, { posting: false });
   const row = await insertOne(purchasingTx(ctx).insert(supplierReturns).values({ partyId: input.supplierId, ...header(input) })
     .returning({ id: supplierReturns.id }));
   await writeLines(ctx, row.id, input, receipt);
+  await needCostIfBilled(ctx, row.id);
   return { id: row.id };
 }
 
@@ -138,6 +148,7 @@ export async function changeReturn(ctx: Ctx, { id, ...input }: In<typeof updateS
   await tx.update(supplierReturns).set(header(d)).where(eq(supplierReturns.id, id));
   await tx.delete(supplierReturnLines).where(eq(supplierReturnLines.returnId, id));
   await writeLines(ctx, id, d, receipt);
+  await needCostIfBilled(ctx, id);
   return {};
 }
 
@@ -181,6 +192,8 @@ export async function postReturn(ctx: Ctx, { id }: In<typeof postSupplierReturn>
     }
   }
   const dn = debitTotals(splits);
+  // A debit note is the bill's price, so raising one needs seeing it; a return of unbilled goods goes by quantity.
+  if (dn !== null) needCost(ctx, 'raise a debit note');
   const picks = (l: Line) => l.picks as Picks;
   await holdStock(ctx, lines.map((l) => ({ itemId: l.itemId, locationId: r.locationId, serials: picks(l).serials })));
   await holdSeries(ctx, dn === null ? [JOURNAL_SERIES, RETURN_SERIES] : [JOURNAL_SERIES, RETURN_SERIES, DEBIT_NOTE_SERIES]);

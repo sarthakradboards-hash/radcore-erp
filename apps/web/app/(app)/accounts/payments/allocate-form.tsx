@@ -77,14 +77,15 @@ function CustomerBills({ paymentId, partyId, amount, onDone }: Props) {
 const SUPPLIER_BILLS = 100;
 
 function SupplierBills({ paymentId, partyId, amount, onDone }: Props) {
-  const may = useMe().permissions.includes('purchasing:read');
+  const { permissions } = useMe();
+  const may = permissions.includes('purchasing:read') && permissions.includes('cost:read');
   const list = useApiList(listPurchaseBills, { filter: { supplierId: partyId, open: true } }, { limit: SUPPLIER_BILLS, enabled: may });
   if (!may) return <p>{t('books.pay.allocate.hidden.pay')}</p>;
   if (list.error !== null) return <p role="alert" className="kit-form-alert">{t('books.pay.allocate.err.read.pay')}</p>;
   if (list.isPending) return <p>{t('loading')}</p>;
-  const bills = list.items.filter((b) => b.open !== null && dec(b.open).gt(0)).map((b) => ({
+  const bills = list.items.filter((b) => typeof b.open === 'string' && dec(b.open).gt(0)).map((b) => ({
     table: 'purchase_bills', id: b.id,
-    label: `${b.number ?? ''} (${t('books.pay.allocate.theirs', { number: b.supplierInvoiceNumber, date: formatDate(b.supplierInvoiceDate) })}, ${t('books.pay.allocate.open')} ${formatMoney(b.open ?? '0')})`,
+    label: `${b.number ?? ''} (${t('books.pay.allocate.theirs', { number: b.supplierInvoiceNumber, date: formatDate(b.supplierInvoiceDate) })}, ${t('books.pay.allocate.open')} ${formatMoney(typeof b.open === 'string' ? b.open : '0')})`,
   }));
   return (
     <>

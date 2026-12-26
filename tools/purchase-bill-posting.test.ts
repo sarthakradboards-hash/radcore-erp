@@ -417,14 +417,14 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     try {
       const list = async (filter: object) => {
         const res = await fetch(`http://127.0.0.1:${server.port}/purchasing/bills?input=${encodeURIComponent(JSON.stringify({ filter, limit: 50 }))}`,
-          { headers: { origin: config.publicOrigin } });
+          { headers: { origin: config.publicOrigin, 'sec-fetch-site': 'same-origin' } });
         expect(res.status).toBe(200);
         return ((await res.json()) as { items: { id: string; status: string; open: string | null }[] }).items;
       };
       const all = await list({ supplierId: at.supplierId });
       expect(all.map((b) => [b.status, b.open]).sort()).toEqual([['draft', null], ['posted', '31250.00']]);
       expect((await list({ supplierId: at.supplierId, open: true })).map((b) => [b.id, b.open])).toEqual([[id, '31250.00']]);
-      const page = await fetch(`http://127.0.0.1:${server.port}/purchasing/bills/${id}`, { headers: { origin: config.publicOrigin } });
+      const page = await fetch(`http://127.0.0.1:${server.port}/purchasing/bills/${id}`, { headers: { origin: config.publicOrigin, 'sec-fetch-site': 'same-origin' } });
       expect(await page.json()).toMatchObject({ open: '31250.00', paymentStatus: 'partially_paid' });
       await pay('31250');
       expect(await list({ supplierId: at.supplierId, open: true })).toEqual([]);
@@ -435,7 +435,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
 
   it('waits for bills:approve on a line 2.01% over its PO rate, posts one 2.00% over, and someone else’s approval posts it', async () => {
     const at = await setup();
-    const approver = await person(['purchasing:read', 'bills:approve']);
+    const approver = await person(['purchasing:read', 'bills:approve', 'cost:read']);
     const { id: within } = await draft(at, { lines: [goods(at, '1', '63240')], total: '66402' });
     expect((await post(at, within)).status).toBe('posted');
     const { id: over } = await draft(at, { lines: [goods(at, '1', '63246.20')], total: '66409' });

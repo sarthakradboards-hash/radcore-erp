@@ -4,7 +4,7 @@
 // applying are two saves; if the second is refused the money stands recorded, so the screen names it and links to it, and
 // nothing is recorded twice. It warns of the party's money already waiting for approval or not yet applied.
 import { allocatePaymentContract, getPartyStatement, listPaymentsContract, recordPaymentContract } from '@radcore/lib-accounts/contract';
-import { dec, formatMoney, indiaDate, looksLikeCardNumber, moneyString } from '@radcore/lib-common';
+import { dec, formatMoney, indiaDate, isMasked, looksLikeCardNumber, moneyString } from '@radcore/lib-common';
 import { getPurchaseBill, listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import { getInvoice, listInvoices } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
@@ -208,9 +208,10 @@ export function useInvoicePayment(invoice: Invoice | undefined, page: Read) {
 export function useBillPayment(bill: Bill | undefined, page: Read) {
   const posted = bill?.status === 'posted';
   const list = useApiList(listPurchaseBills, { filter: { supplierId: bill?.supplierId ?? '', open: true } }, { limit: 50, enabled: posted });
-  const due = posted ? bill.open : null;
+  // Without cost:read the amount owed is masked, so there is nothing to pay from here (RAD-232).
+  const due = posted && !isMasked(bill.open) ? bill.open : null;
   // shortcut: the first 50 open bills are offered for the split; the rest are applied from the payment's page.
-  const others = list.items.flatMap((b) => (b.id === bill?.id || b.open === null || !dec(b.open).gt(0) ? []
+  const others = list.items.flatMap((b) => (b.id === bill?.id || b.open === null || isMasked(b.open) || !dec(b.open).gt(0) ? []
     : [{ table: 'purchase_bills', id: b.id, label: `${b.number ?? ''} (${b.supplierInvoiceNumber})`, open: b.open, date: b.businessDate }]));
   const target: Target | null = posted ? { side: 'payment', table: 'purchase_bills', id: bill.id, partyId: bill.supplierId, date: bill.businessDate, due, others } : null;
   return { due, ...usePayment(target, !list.isPending, [page, list]) };

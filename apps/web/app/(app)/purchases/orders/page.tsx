@@ -1,7 +1,7 @@
 'use client';
 // Purchase orders (RAD-143 on RAD-136's contracts): newest first, a page at a time, filtered by status. purchasing:write
 // starts a new one; its page places, changes, closes or cancels it.
-import { formatDate, formatMoney, PURCHASE_ORDER_STATUSES } from '@radcore/lib-common';
+import { formatDate, PURCHASE_ORDER_STATUSES } from '@radcore/lib-common';
 import { listPurchaseOrders } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -11,7 +11,7 @@ import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { DocList } from '../../doc-list.tsx';
-import { numberText, statusName } from '../shared.tsx';
+import { numberText, showCost, statusName } from '../shared.tsx';
 
 type Row = z.output<typeof listPurchaseOrders.output>['items'][number];
 type Show = (typeof PURCHASE_ORDER_STATUSES)[number] | 'all';
@@ -21,7 +21,7 @@ const columns: Column<Row>[] = [
   { id: 'supplier', header: t('purchases.col.supplier'), cell: (o) => o.supplierName },
   { id: 'date', header: t('purchases.col.date'), cell: (o) => formatDate(o.businessDate) },
   { id: 'expectedBy', header: t('purchases.col.expectedBy'), cell: (o) => (o.expectedBy === null ? '' : formatDate(o.expectedBy)) },
-  { id: 'total', header: t('purchases.col.total'), numeric: true, total: (o) => o.total, cell: (o) => (o.total === null ? t('purchases.col.total.draft') : formatMoney(o.total)) },
+  { id: 'total', header: t('purchases.col.total'), numeric: true, total: (o) => o.total, cell: (o) => (o.total === null ? t('purchases.col.total.draft') : showCost(o.total)) },
   { id: 'status', header: t('purchases.col.status'),
     cell: (o) => (o.awaitingApproval ? t('purchases.status.awaiting') : statusName(o.status)) },
 ];

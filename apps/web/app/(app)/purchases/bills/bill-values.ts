@@ -10,7 +10,8 @@ import { createPurchaseBill, type getPurchaseBill } from '@radcore/lib-purchasin
 import { indiaDate } from '@radcore/lib-common';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asPrice, asWritten } from '../../admin/decimal.ts';
+import { asWritten } from '../../admin/decimal.ts';
+import { plainCost, priceText } from '../cost-text.ts';
 
 const CHARGES = ['freight', 'packing', 'insurance', 'other'] as const;
 
@@ -89,15 +90,15 @@ export const blankCharge = (): BillLineInput => ({ kind: 'charge', charge: 'frei
 export function billToForm(b: z.output<typeof getPurchaseBill.output>): BillInput {
   return {
     supplierId: b.supplierId, businessDate: b.businessDate, supplierInvoiceNumber: b.supplierInvoiceNumber,
-    supplierInvoiceDate: b.supplierInvoiceDate, supplierGstin: b.supplierGstin ?? '', statedTotal: b.statedTotal,
+    supplierInvoiceDate: b.supplierInvoiceDate, supplierGstin: b.supplierGstin ?? '', statedTotal: plainCost(b.statedTotal),
     fileId: b.fileId ?? '', notes: b.notes ?? '',
     lines: b.lines.map((l): BillLineInput => (l.kind === 'goods'
       ? { kind: 'goods', label: `${l.name} (${l.sku}), ${l.poNumber}`, poLineId: l.poLineId, receiptId: '', receiptLineId: l.receiptLineId ?? '',
-        qty: asWritten(l.qty), rate: asPrice(l.rate) }
-      : l.kind === 'charge' ? { kind: 'charge', charge: l.charge, description: l.description, hsn: l.hsn, amount: l.amount,
+        qty: asWritten(l.qty), rate: priceText(l.rate) }
+      : l.kind === 'charge' ? { kind: 'charge', charge: l.charge, description: l.description, hsn: l.hsn, amount: plainCost(l.amount),
         expenseCategoryId: l.expenseCategoryId ?? '', expenseAccountId: l.expenseAccountId ?? '' }
         : { kind: 'job_work', label: `${l.name} (${l.sku})${l.receiptNumber === null ? '' : `, ${l.receiptNumber}`}`,
-          jobWorkReceiptLineId: l.jobWorkReceiptLineId, qty: asWritten(l.qty), rate: asPrice(l.rate), hsn: l.hsn })),
+          jobWorkReceiptLineId: l.jobWorkReceiptLineId, qty: asWritten(l.qty), rate: priceText(l.rate), hsn: l.hsn })),
   };
 }
 

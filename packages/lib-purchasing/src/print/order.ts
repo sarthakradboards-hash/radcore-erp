@@ -5,6 +5,7 @@ import { getCompanyProfile, getPartyById } from '@radcore/lib-accounts';
 import { amountInWords, dec, formatDate, formatMoney } from '@radcore/lib-common';
 import { AppError, type Ctx, type PrintBlock, type PrintDef } from '@radcore/lib-platform';
 import { getOrderById } from '../services/orders.ts';
+import { needCost, plainOf } from '../services/shared.ts';
 
 export type Detail = string | { masked: string } | null;
 type Company = Awaited<ReturnType<typeof getCompanyProfile>>['company'];
@@ -22,7 +23,9 @@ export const signedFor = (c: Company): PrintBlock[] => (c === null ? [] : [{ kin
   { kind: 'text', text: `For ${c.legalName}`, align: 'right', bold: true }, { kind: 'text', text: 'Authorised signatory', align: 'right', small: true }]);
 
 async function orderOf(ctx: Ctx, id: string) {
-  const o = await getOrderById(ctx, { id });
+  // A printout is the supplier's document, with every price on it: whole or not at all (RAD-232).
+  needCost(ctx, 'print a purchase order');
+  const o = plainOf(await getOrderById(ctx, { id }));
   if (o.status === 'draft') throw new AppError('wrong_status', 'A draft purchase order has no number yet: place it to print it');
   const { company } = await getCompanyProfile(ctx);
   const p = await getPartyById(ctx, { id: o.supplierId });

@@ -61,7 +61,7 @@ export const payments = {
   'books.pay.allocate.date': 'Applied on',
   'books.pay.allocate.save': 'Apply it',
   'books.pay.allocate.intro.pay': 'Say how much of this payment pays each open purchase bill, within what is left on each and on the payment. You can leave it unapplied and apply it later.',
-  'books.pay.allocate.hidden.pay': 'To apply it to bills you need permission to see purchase bills (purchasing:read). It can be applied later.',
+  'books.pay.allocate.hidden.pay': 'To apply it to bills you need permission to see purchase bills (purchasing:read) and their prices (cost:read). It can be applied later.',
   'books.pay.allocate.err.read.pay': 'The supplier’s open bills couldn’t be read. Try again in a moment, or apply the payment later.',
   'books.pay.allocate.more.pay': 'More than {n} bills are open. The first {n} are shown: apply to these, then open this again for the rest.',
   'books.pay.allocate.theirs': 'supplier’s bill {number}, {date}',

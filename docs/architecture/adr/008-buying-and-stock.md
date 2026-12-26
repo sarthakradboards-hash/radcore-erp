@@ -422,10 +422,7 @@ The duplicate-bill check is held by its unique index, not by a lock, so two save
   operations, for picking what job work sends out (RAD-142), so they can read transfers, counts, adjustments and job
   work too. That's intended: where stock went is useful to them. The documents' values are `cost()`, masked without
   `cost:read`. An admin who wants counts kept to stores narrows `stock:read` on the roles screen.
-- **A purchasing document's own figures are content, not `cost()`** (RAD-136). A PO's, receipt's, bill's and
-  return's rates, amounts and tax are what the document says: shown to whoever holds `purchasing:read`, and printed
-  on it. `cost()` stays on what's worked out from them: an item's moving average, stock values and margins (ADR-001's
-  cost fields, RC-164). So `purchasing:read` is the key that keeps what we pay suppliers from a role.
+- **Purchase prices are costs** (RAD-232, ADR-001 §7a): every rate, value, tax and total on purchase orders, goods receipts, supplier bills, returns and debit notes is `cost()`, and so are their audit columns. Setting or approving one needs `cost:read` (`cost_read_needed`); receiving, inspecting and posting a receipt is by quantity alone and doesn't. The PO and return prints need `cost:read`. Job-work charges and the books' own figures stay as they are. This replaces RAD-136's reading that a document's figures are content.
 - **None needs the second factor:** none moves money (D-19). A bill creates a payable, and paying it is M3-12's.
 - **None is `allOnly`,** so the role-scope CHECK doesn't change.
 - **The owner** reads and approves, and makes no day-to-day documents, as the role says.

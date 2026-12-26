@@ -10,7 +10,9 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { asPrice, asWritten } from '../../../admin/decimal.ts';
+import { asWritten } from '../../../admin/decimal.ts';
+import { priceText } from '../../cost-text.ts';
+import { NeedsCost } from '../../shared.tsx';
 import { BillForm } from '../bill-form.tsx';
 import { blankBill, type BillInput } from '../bill-values.ts';
 
@@ -28,19 +30,19 @@ export default function NewPurchaseBillPage() {
   const lines: BillInput['lines'] = po === undefined ? [] : po.lines.flatMap((l) => l.toBill
     .filter((b) => receiptId === null || b.receiptId === receiptId)
     .map((b) => ({ kind: 'goods' as const, label: `${l.name} (${l.sku}), ${po.number ?? ''}`, poLineId: l.id, receiptId: b.receiptId,
-      receiptLineId: b.receiptLineId, qty: asWritten(b.qty), rate: asPrice(l.rate) })));
+      receiptLineId: b.receiptLineId, qty: asWritten(b.qty), rate: priceText(l.rate) })));
   if (po !== undefined && lines.length === 0) return <>{back}<p className="admin-notice">{t('purchases.bill.fromOrder.none')}</p></>;
   return (
     <>
       {back}
       <h1 id="new-bill">{t('purchases.bill.new.title')}</h1>
-      <BillForm labelledBy="new-bill" initial={{ ...blankBill(), ...(po === undefined ? {} : { supplierId: po.supplierId }), lines }}
+      <NeedsCost><BillForm labelledBy="new-bill" initial={{ ...blankBill(), ...(po === undefined ? {} : { supplierId: po.supplierId }), lines }}
         {...(po === undefined ? {} : { supplier: { id: po.supplierId, name: po.supplierName } })} submit={t('purchases.bill.saveDraft')}
         onSubmit={async (v) => {
           const r = await create.submit(v);
           later(t('purchases.bill.saved'));
           router.push(`/purchases/bills/${r.id}`);
-        }} />
+        }} /></NeedsCost>
     </>
   );
 }
