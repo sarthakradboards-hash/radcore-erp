@@ -40,6 +40,7 @@ ALTER TABLE "radcore"."tasks" ADD COLUMN "maintenance_id" uuid;--> statement-bre
 ALTER TABLE "radcore"."tasks" ADD COLUMN "done_note" text;--> statement-breakpoint
 ALTER TABLE "radcore"."maintenance_plans" ADD CONSTRAINT "maintenance_plans_asset_id_assets_id_fk" FOREIGN KEY ("asset_id") REFERENCES "radcore"."assets"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "radcore"."tasks" ADD CONSTRAINT "tasks_maintenance_id_maintenance_plans_id_fk" FOREIGN KEY ("maintenance_id") REFERENCES "radcore"."maintenance_plans"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "ix_plans_asset" ON "radcore"."maintenance_plans" USING btree ("asset_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_tasks_maintenance_open" ON "radcore"."tasks" USING btree ("maintenance_id") WHERE "radcore"."tasks"."status" <> 'done';--> statement-breakpoint
 ALTER TABLE "radcore"."tasks" ADD CONSTRAINT "ck_tasks_done_note" CHECK (char_length("radcore"."tasks"."done_note") <= 500);
 --> statement-breakpoint

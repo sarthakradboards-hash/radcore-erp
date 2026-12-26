@@ -15445,7 +15445,23 @@
           "default": true
         }
       },
-      "indexes": {},
+      "indexes": {
+        "ix_plans_asset": {
+          "name": "ix_plans_asset",
+          "columns": [
+            {
+              "expression": "asset_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "maintenance_plans_asset_id_assets_id_fk": {
           "name": "maintenance_plans_asset_id_assets_id_fk",
