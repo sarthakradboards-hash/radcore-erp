@@ -30,12 +30,13 @@ export function PlaceName({ id }: { id: string }) {
 }
 
 /** The places goods can be delivered from: active places of a kind that sells. A person who can't read the kinds (or the
- * places) is offered what they can, and the server refuses a place that isn't one. */
-export function usePlaces(current: string) {
+ * places) is offered what they can, and the server refuses a place that isn't one. `anyKind`: every active place, for a screen
+ * that looks at units wherever they are (a test ride's demo units sit in a demo place, which never sells). */
+export function usePlaces(current: string, anyKind = false) {
   const kinds = useApiQuery(listLocationKinds, {});
   const places = useApiList(listLocations, { filter: { status: 'active' } }, { limit: 200 });
   const sells = new Set(kinds.data?.kinds.filter((k) => k.sellable).map((k) => k.kind));
-  const options = places.items.filter((l) => kinds.data === undefined || sells.has(l.kind)).map((l) => ({ value: l.id, label: l.name }));
+  const options = places.items.filter((l) => anyKind || kinds.data === undefined || sells.has(l.kind)).map((l) => ({ value: l.id, label: l.name }));
   // A draft's place is offered even if it can't be listed now (switched off, or hidden from this person), so it isn't lost.
   if (current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: t('sales.delivery.place.unknown') });
   return { options, ready: !places.isPending && !kinds.isPending };

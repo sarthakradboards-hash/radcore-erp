@@ -39,7 +39,7 @@ function LeadField() {
 function Units() {
   const { control, setValue } = useFormContext<RideInput>();
   const itemId = useWatch({ control, name: 'itemId' });
-  const places = usePlaces('');
+  const places = usePlaces('', true);
   const [place, setPlace] = useState('');
   // A serial number belongs to one model: another model leaves nothing of the old unit (auditor-3 on #309). Not on the first render.
   const itemSeen = useRef(itemId);
