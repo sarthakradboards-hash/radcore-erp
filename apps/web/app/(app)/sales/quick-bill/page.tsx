@@ -7,7 +7,8 @@
 // saved or completed the page shows what the server worked out.
 import { holdQuickBill, createQuickBill, listHeldQuickBills, listInvoices, previewQuickBill } from '@radcore/lib-sales/contract';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { ApiError, callContract } from '../../../../lib/api-client.ts';
@@ -22,7 +23,15 @@ import { NEW_QUICK_BILL, type Refusal } from './quick-bill-values.ts';
 const NEEDS = ['sales:write', 'deliveries:write', 'invoices:write'] as const;
 type Figures = { total: string; left: string; issues: readonly string[] };
 
+// The walk-in form (RAD-123) opens this with the buyer's phone and, for a customer already in Masters, their id: they start in the first bill only.
 export default function QuickBillPage() {
+  return <Suspense fallback={<p aria-busy="true">{t('loading')}</p>}><QuickBill /></Suspense>;
+}
+
+function QuickBill() {
+  const asked = useSearchParams();
+  const party = asked.get('party') ?? '';
+  const prefilled = { ...NEW_QUICK_BILL, contactPhone: asked.get('phone') ?? '', partyId: party, customer: party === '' ? 'counter' as const : 'named' as const };
   const { permissions } = useMe();
   const client = useQueryClient();
   const save = useApiMutation(createQuickBill, { invalidates: [listInvoices] });
@@ -55,7 +64,7 @@ export default function QuickBillPage() {
         <>
           {heldNote ? <p role="status" className="admin-notice">{t('sales.quick.held')}</p> : null}
           {moved === null ? null : <p role="alert" className="kit-form-alert">{t('sales.quick.preview.moved', { total: formatMoney(moved) })}</p>}
-          <QuickBillForm key={round} labelledBy="quick-bill" initial={NEW_QUICK_BILL} refused={refused} figures={figures} onFigures={onFigures}
+          <QuickBillForm key={round} labelledBy="quick-bill" initial={round === 0 ? prefilled : NEW_QUICK_BILL} refused={refused} figures={figures} onFigures={onFigures}
             onSubmit={async (v) => {
               setMoved(null);
               if (v.mode === 'hold') {

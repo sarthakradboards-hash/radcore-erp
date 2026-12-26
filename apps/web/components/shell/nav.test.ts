@@ -94,6 +94,10 @@ it('shows Accounts on journal:read, opening the journal, and marks it current on
     .toEqual([true, true, false]);
 });
 
+it('offers the walk-in form to whoever may write leads (RAD-123)', () => {
+  expect(NAV.find((e) => e.label === 'nav.crm')?.pages.find((p) => p.href === '/crm/walk-in')?.perm).toBe('leads:write');
+});
+
 it('shows Sales on sales:read, opening quotes, and marks it current on its pages only (RAD-125)', () => {
   expect(SALES_PAGES.map((p) => [p.href, p.perm])).toEqual([['/sales/quotes', 'sales:read'], ['/sales/orders', 'sales:read'], ['/sales/deliveries', 'sales:read'],
     ['/sales/delivery-returns', 'sales:read'], ['/sales/invoices', 'sales:read'], ['/sales/credit-notes', 'sales:read'],

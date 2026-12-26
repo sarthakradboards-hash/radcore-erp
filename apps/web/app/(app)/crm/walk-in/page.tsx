@@ -1,0 +1,105 @@
+'use client';
+// The counter's walk-in form (RAD-123 on RAD-106's captureLead and RAD-115's quick bill): the phone first, then who they are if the
+// number is a customer already, else a name, what they want and how the visit ended. Nothing new on the server: a customer is found
+// by phone as Quick bill finds one (parties:contact), and an open enquiry is found by capture itself, which joins a number's lead
+// instead of making a second (RC-142). "Buying now" opens Quick bill with the phone and the customer filled in.
+import { listParties } from '@radcore/lib-accounts/contract';
+import { captureLead, getLeadLists, listLeads, moveLead, updateLead } from '@radcore/lib-crm/contract';
+import { dateString } from '@radcore/lib-common';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef } from 'react';
+import { useFormContext, useWatch } from 'react-hook-form';
+import { z } from 'zod';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { RadioField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
+import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
+import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
+import { t } from '../../../../lib/i18n/index.ts';
+import { CRM_MESSAGES, emptyIsLeftOut } from '../shared.ts';
+
+const shape = captureLead.input.shape;
+const OUTCOMES = ['buying', 'follow_up', 'looking', 'lost'] as const;
+const schema = z.object({
+  phone: shape.phone, name: emptyIsLeftOut(shape.name), interest: emptyIsLeftOut(updateLead.input.shape.notes.unwrap().unwrap().optional()),
+  outcome: z.enum(OUTCOMES), followUpOn: emptyIsLeftOut(dateString().optional()), lostReasonId: z.string(),
+}).refine((v) => v.outcome !== 'lost' || v.lostReasonId !== '', { path: ['lostReasonId'], error: t('crm.move.needsReason') });
+
+/** Where Quick bill is opened to: the number, and the customer when there is one. */
+const billUrl = (phone: string, party?: string) => `/sales/quick-bill?${new URLSearchParams({ phone, ...(party === undefined ? {} : { party }) })}`;
+
+/** Who the typed number is, as far as this person may see: only parties:contact can look a customer up by phone. */
+function Visit() {
+  const { control, setFocus } = useFormContext<z.input<typeof schema>>();
+  const phone = useWatch({ control, name: 'phone' }).trim();
+  const outcome = useWatch({ control, name: 'outcome' });
+  const may = useMe().permissions.includes('parties:contact');
+  const enough = phone.replaceAll(/\D/g, '').length >= 10;
+  const found = useApiList(listParties, { filter: { phone } }, { enabled: may && enough });
+  const reasons = useApiQuery(getLeadLists, {}, { enabled: outcome === 'lost' }).data?.lostReasons.filter((r) => r.active) ?? [];
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; setFocus('phone'); } }, [setFocus]);
+  const party = found.items[0];
+  return (
+    <>
+      <TextField name="phone" label={t('crm.walkin.phone')} hint={t('crm.capture.phone.hint')} type="tel" inputMode="tel" autoComplete="off" />
+      {!may ? <p className="kit-field-hint">{t('crm.walkin.nolookup')}</p> : null}
+      {may && enough && found.isPending && found.error === null ? <p aria-busy="true">{t('crm.walkin.checking')}</p> : null}
+      {/* A failed look is said so: it must never read as "no such customer". */}
+      {found.error !== null && party === undefined ? <p role="alert" className="kit-form-alert">{t('crm.walkin.lookup.err')}</p> : null}
+      {party !== undefined ? (
+        <div className="admin-notice" role="status">
+          <p>{t('crm.walkin.known', { name: party.name })}</p>
+          <Link className="kit-button kit-button-primary" href={billUrl(phone, party.id)}>{t('crm.walkin.buying')}</Link>
+        </div>
+      ) : (
+        <>
+          {may && enough && !found.isPending && found.error === null ? <p className="kit-field-hint">{t('crm.walkin.new')}</p> : null}
+          <TextField name="name" label={t('crm.capture.name')} autoComplete="off" />
+          <TextAreaField name="interest" label={t('crm.walkin.interest')} hint={t('crm.walkin.interest.hint')} />
+          <RadioField name="outcome" label={t('crm.walkin.outcome')} options={[
+            { value: 'buying', label: t('crm.walkin.outcome.buying') }, { value: 'follow_up', label: t('crm.walkin.outcome.follow_up') },
+            { value: 'looking', label: t('crm.walkin.outcome.looking') }, { value: 'lost', label: t('crm.walkin.outcome.lost') },
+          ]} />
+          {outcome === 'follow_up' ? <TextField name="followUpOn" label={t('crm.walkin.followUpOn')} hint={t('crm.walkin.followUpOn.hint')} type="date" /> : null}
+          {outcome === 'lost' ? (
+            <SelectField name="lostReasonId" label={t('crm.move.reason')} placeholder={t('crm.move.reason.pick')} options={reasons.map((r) => ({ value: r.id, label: r.label }))} />
+          ) : null}
+          <SubmitButton>{t(outcome === 'buying' ? 'crm.walkin.save.buying' : 'crm.walkin.save')}</SubmitButton>
+        </>
+      )}
+    </>
+  );
+}
+
+export default function WalkInPage() {
+  const router = useRouter();
+  const mayWrite = useMe().permissions.includes('leads:write');
+  const capture = useApiMutation(captureLead, { invalidates: [listLeads] });
+  const update = useApiMutation(updateLead, { invalidates: [listLeads] });
+  const move = useApiMutation(moveLead, { invalidates: [listLeads] });
+  return (
+    <>
+      <h1 id="walk-in">{t('crm.walkin.title')}</h1>
+      <p>{t('crm.walkin.intro')}</p>
+      {mayWrite ? null : <p className="admin-notice">{t('crm.capture.cannot')}</p>}
+      <Form aria-labelledby="walk-in" schema={schema} saved={false} messages={CRM_MESSAGES}
+        defaultValues={{ phone: '', name: '', interest: '', outcome: 'follow_up', followUpOn: '', lostReasonId: '' }}
+        onSubmit={async (v) => {
+          if (v.outcome === 'buying') { router.push(billUrl(v.phone)); return; }
+          const { id, repeat } = await capture.submit({ phone: v.phone, source: 'walk_in', ...(v.name === undefined ? {} : { name: v.name }) });
+          if (id !== undefined) {
+            if (v.interest !== undefined || v.followUpOn !== undefined) {
+              await update.submit({ id, ...(v.interest === undefined ? {} : { notes: v.interest }), ...(v.followUpOn === undefined ? {} : { followUpOn: v.followUpOn }) });
+            }
+            if (v.outcome === 'lost') await move.submit({ id, stage: 'lost', lostReasonId: v.lostReasonId });
+          }
+          later(t(!repeat ? 'crm.capture.added' : id === undefined ? 'crm.capture.joinedHidden' : 'crm.capture.joined'));
+          router.push(id === undefined ? '/crm/leads' : `/crm/leads/${id}`);
+        }}>
+        <Visit />
+      </Form>
+    </>
+  );
+}
