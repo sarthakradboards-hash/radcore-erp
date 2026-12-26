@@ -229,6 +229,12 @@ A dependency is added in the PR that first needs it. **That PR also adds its row
   fast-xml-parser 5.11.2 (GHSA-474x-hrwr-fgx4, GHSA-7cfw-w2rf-f3jc, moderate), which C5 refuses. Both fixes are older than 15 days, so C9 passes them.
   - They drop when mailauth is upgraded to a release that depends on them.
 
+- **`domutils` 4.1.2** is pinned by `overrides` (RAD-205). mailparser 3.12.2 → html-to-text 10.0.1 → htmlparser2 10.1.0 resolves domutils 3.2.2
+  (GHSA-67qx-9g9r-35qr and GHSA-42h4-gpjh-8xhf, high, production: `packages/lib-integrations/src/statement-mail.ts`), which C5 refuses. 4.1.2 was
+  published on 4 Dec 2026, so C9 passes it, and so do its own dependencies (dom-serializer 3.2.0, domelementtype 3.0.0, domhandler 6.0.1 and
+  entities 9.0.0, nested under it). A HTML-only mail parsed on Node 26.13.0 gives the same text as with 3.2.2.
+  - It drops when mailparser is upgraded to a release whose html-to-text depends on domutils 4.1.0 or later.
+
 - **`semver` 7.8.6 under `dependency-cruiser`** is pinned by `overrides`. dependency-cruiser 18.7.0 depends on semver 7.8.5 exactly
   (GHSA-rfgr-cjwv-66j6, moderate, production). 7.8.6 was published on 2 Nov 2026, so C9 passes it.
   - It drops when dependency-cruiser is upgraded to a release whose own semver is 7.8.6 or later.
