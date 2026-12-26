@@ -103,3 +103,58 @@ test('ticking it done with a note makes the next visit, a month on from today', 
   await expect(page.getByRole('row', { name: new RegExp(PLAN) })).toHaveCount(1);
   await expect(page.getByRole('row', { name: new RegExp(PLAN) })).toContainText('Open');
 });
+
+const NOTE_TASK = `Wipe the filters ${u}`;
+const REFRESH_TASK = `Drain the tank ${u}`;
+const addTask = (title: string) => rows('insert into radcore.tasks (title, owner, due_on) values ($1, $2, $3)', [title, `user:${worker.id}`, '2020-01-01']);
+
+test.describe('when the server fails', () => {
+test.use({ expectedStatuses: [500] });
+test('a failed tick keeps the dialog open and the note, and a retry saves it', async ({ page, baseURL }) => {
+  await addTask(NOTE_TASK);
+  await signIn(page, baseURL!, worker);
+  await page.goto('/tasks/my-work');
+  await page.route('**/api/tasks/*/done', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
+  await page.getByRole('button', { name: `Mark “${NOTE_TASK}” done` }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Note (optional)').fill('Filters were clogged');
+  await dialog.getByRole('button', { name: 'Mark done', exact: true }).click();
+  await expect(dialog.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
+  await expect(dialog.getByLabel('Note (optional)')).toHaveValue('Filters were clogged');
+  await page.unroute('**/api/tasks/*/done');
+  await dialog.getByRole('button', { name: 'Mark done', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('row', { name: new RegExp(NOTE_TASK) })).toHaveCount(0);
+  expect(await rows<{ done_note: string }>('select done_note from radcore.tasks where title = $1', [NOTE_TASK])).toEqual([{ done_note: 'Filters were clogged' }]);
+});
+
+test('a ticked task stays off the list when the refresh after it fails', async ({ page, baseURL }) => {
+  await addTask(REFRESH_TASK);
+  await signIn(page, baseURL!, worker);
+  await page.goto('/tasks/my-work');
+  await expect(page.getByRole('row', { name: new RegExp(REFRESH_TASK) })).toHaveCount(1);
+  await page.route('**/api/my-work', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
+  await page.getByRole('button', { name: `Mark “${REFRESH_TASK}” done` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Mark done', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('row', { name: new RegExp(REFRESH_TASK) })).toHaveCount(0);
+  expect(await rows<{ status: string }>('select status from radcore.tasks where title = $1', [REFRESH_TASK])).toEqual([{ status: 'done' }]);
+});
+});
+
+test('adding a plan clears the form, so another press adds no second plan', async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, setup);
+  await page.goto('/tasks/assets');
+  await page.getByRole('row', { name: new RegExp(ASSET) }).getByRole('button', { name: `Actions for ${ASSET}` }).click();
+  await page.getByRole('menuitem', { name: 'Maintenance' }).click();
+  const plans = page.getByRole('dialog');
+  const second = `Check the belts ${u}`;
+  await plans.getByLabel('What is to be done').fill(second);
+  await plans.getByLabel('Who does it').selectOption({ label: worker.name });
+  await plans.getByRole('button', { name: 'Add plan' }).click();
+  await expect(plans.getByRole('row', { name: new RegExp(second) })).toBeVisible();
+  await expect(plans.getByLabel('What is to be done')).toHaveValue('');
+  await plans.getByRole('button', { name: 'Add plan' }).click(); // empty now: refused, nothing added
+  await expect(plans.getByText('Enter what is to be done')).toBeVisible();
+  expect(await rows<{ n: string }>('select count(*) n from radcore.maintenance_plans where title = $1', [second])).toEqual([{ n: '1' }]);
+});

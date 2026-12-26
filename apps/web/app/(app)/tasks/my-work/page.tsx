@@ -11,7 +11,6 @@ import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
-import { ApiError } from '../../../../lib/api-client.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ClockCard } from '../../hr/clock.tsx';
 import { LeaveCard } from '../../hr/leave.tsx';
@@ -26,15 +25,9 @@ export default function MyWorkPage() {
   const q = useApiQuery(myWork, {});
   const mayTick = useMe().permissions.includes('tasks:write');
   const tickIt = useApiMutation(tickTask, { invalidates: [myWork] });
-  const [problem, setProblem] = useState('');
   const [ticking, setTicking] = useState<Task | null>(null);
-  const tick = (task: Task, note: string) => {
-    setProblem('');
-    setTicking(null);
-    // not_found is the task having left this person's sight; any other refusal says what the server said.
-    tickIt.submit({ id: task.id, ...(note === '' ? {} : { note }) }).then(() => { announce(t('ops.ticked', { title: task.title })); document.getElementById('my-work-title')?.focus(); },
-      (e: unknown) => setProblem(!(e instanceof ApiError) ? t('error.title') : e.code === 'not_found' ? t('ops.err.not_found') : e.message));
-  };
+  // Ticked here, so they stay off the list whatever the next read does (a failed refresh must not bring one back).
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const columns: Column<Task>[] = [
     { id: 'title', header: t('ops.col.task'), cell: (r) => r.title },
     { id: 'due', header: t('ops.col.due'), cell: (r) => (r.dueOn === null ? t('ops.noDate') : formatDate(r.dueOn)) },
@@ -51,11 +44,18 @@ export default function MyWorkPage() {
       <ClockCard />
       <LeaveCard />
       <PayslipsCard />
-      {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
-      <DataTable caption={t('ops.myWork.title')} columns={columns} rowKey={(r) => r.id} empty={t('ops.myWork.empty')} list={wholeList(q, (d) => d.items)} />
+      <DataTable caption={t('ops.myWork.title')} columns={columns} rowKey={(r) => r.id} empty={t('ops.myWork.empty')} list={wholeList(q, (d) => d.items.filter((x) => !ticked.has(x.id)))} />
       <Dialog open={ticking !== null} onOpenChange={(o) => { if (!o) setTicking(null); }} title={t('ops.doneTitle', { title: ticking?.title ?? '' })}>
         {ticking === null ? null : (
-          <Form schema={NOTE} saved={false} defaultValues={{ note: '' }} onSubmit={(v) => { tick(ticking, v.note); return Promise.resolve(); }}>
+          // Closes only once the save has answered, so a failed tick keeps the note for another try.
+          <Form schema={NOTE} saved={false} defaultValues={{ note: '' }} messages={{ not_found: t('ops.err.not_found') }}
+            onSubmit={async (v) => {
+              await tickIt.submit({ id: ticking.id, ...(v.note === '' ? {} : { note: v.note }) });
+              setTicked((s) => new Set(s).add(ticking.id));
+              setTicking(null);
+              announce(t('ops.ticked', { title: ticking.title }));
+              document.getElementById('my-work-title')?.focus();
+            }}>
             <TextField name="note" label={t('ops.doneNote')} autoComplete="off" />
             <div className="kit-actions"><CloseButton>{t('ops.routines.cancel')}</CloseButton><SubmitButton>{t('ops.doneConfirm')}</SubmitButton></div>
           </Form>

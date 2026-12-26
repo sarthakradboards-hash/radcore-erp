@@ -44,6 +44,8 @@ function Plans({ asset, people }: { asset: Asset; people: { id: string; displayN
   const create = useApiMutation(addPlan, refresh);
   const toggle = useApiMutation(setPlanActive, refresh);
   const [problem, setProblem] = useState('');
+  // A new key remounts the add form empty after a plan is saved, so a second press can't add the same plan again.
+  const [fresh, setFresh] = useState(0);
   const columns: Column<Plan>[] = [
     { id: 'title', header: t('ops.col.task'), cell: (r) => r.title },
     { id: 'every', header: t('ops.plans.col.every'), cell: (r) => every(r) },
@@ -52,7 +54,11 @@ function Plans({ asset, people }: { asset: Asset; people: { id: string; displayN
     { id: 'status', header: t('ops.col.status'), cell: (r) => (!r.active ? t('ops.routines.paused') : r.overdue ? <strong>{t('ops.overdue')}</strong> : t('ops.onTime')) },
     { id: 'actions', header: t('ops.col.actions'), cell: (r) => (
       <button type="button" className="kit-button" aria-label={t(r.active ? 'ops.plans.pauseFor' : 'ops.plans.resumeFor', { title: r.title })}
-        onClick={() => { setProblem(''); toggle.submit({ id: r.id, active: !r.active }).catch((e: unknown) => setProblem(e instanceof ApiError ? e.message : t('error.title'))); }}>
+        onClick={() => {
+          setProblem('');
+          toggle.submit({ id: r.id, active: !r.active }).then(() => later(t(r.active ? 'ops.plans.paused' : 'ops.plans.resumed', { title: r.title })),
+            (e: unknown) => setProblem(!(e instanceof ApiError) ? t('error.title') : e.code === 'asset_off' ? t('ops.err.asset_off') : e.message));
+        }}>
         {t(r.active ? 'ops.routines.pause' : 'ops.routines.resume')}</button>
     ) },
   ];
@@ -61,9 +67,9 @@ function Plans({ asset, people }: { asset: Asset; people: { id: string; displayN
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       <DataTable caption={t('ops.plans.caption', { name: asset.name })} columns={columns} rowKey={(r) => r.id} empty={t('ops.plans.empty')} list={wholeList(q, (d) => d.items)} />
       {asset.active ? (
-        <Form schema={planForm} saved={t('ops.plans.added')} messages={{ unknown_person: t('ops.err.unknown_person'), asset_off: t('ops.err.asset_off') }}
+        <Form key={fresh} schema={planForm} saved={t('ops.plans.added')} messages={{ unknown_person: t('ops.err.unknown_person'), asset_off: t('ops.err.asset_off') }}
           defaultValues={{ title: '', every: '1', unit: 'months', assignee: '', startsOn: indiaDate(new Date()) }}
-          onSubmit={async (v) => { await create.submit({ id: asset.id, title: v.title, every: Number(v.every), unit: v.unit, assignee: v.assignee, startsOn: v.startsOn }); }}>
+          onSubmit={async (v) => { await create.submit({ id: asset.id, title: v.title, every: Number(v.every), unit: v.unit, assignee: v.assignee, startsOn: v.startsOn }); setFresh((n) => n + 1); }}>
           <h3>{t('ops.plans.add')}</h3>
           <TextField name="title" label={t('ops.plans.title.label')} autoComplete="off" />
           <TextField name="every" label={t('ops.plans.every')} inputMode="numeric" />

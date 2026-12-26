@@ -55,7 +55,7 @@ export const ops = {
   'ops.nav.assets': 'Assets',
   'ops.assets.title': 'Assets and maintenance',
   'ops.assets.intro': 'What the company owns, who holds it and where it is. A maintenance plan makes its first task now; ticking a task done in My work makes the next one, counted from that day. Opening a screen never makes one.',
-  'ops.assets.cannot': 'You can’t keep the asset register.',
+  'ops.assets.cannot': 'Keeping the asset register needs assets:setup.',
   'ops.assets.add': 'Add an asset',
   'ops.assets.edit': 'Change',
   'ops.assets.empty': 'No assets yet.',
@@ -109,5 +109,6 @@ export const ops = {
   'ops.doneNote': 'Note (optional)',
   'ops.doneTitle': 'Mark “{title}” done',
   'ops.doneConfirm': 'Mark done',
-  'ops.err.next_task_made': 'This visit is done and the next one is made.',
+  'ops.plans.paused': '“{title}” is paused',
+  'ops.plans.resumed': '“{title}” is running again',
 } as const;
