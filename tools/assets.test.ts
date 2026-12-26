@@ -115,6 +115,46 @@ describe.skipIf(!url || !superUrl)('assets and maintenance', { timeout: 30_000 }
     expect((await visits(p)).filter((v) => v.status === 'done')).toHaveLength(1);
   });
 
+  /** A switch-on in the middle of its work, on a real second connection: it holds the plan, and waits for `act` (a tick or a move
+   * of the plan's open visit) to be blocked on it, read from pg_blocking_pids, never a sleep. Then it does what planActive's insert
+   * does, which waits on the visit's row if `act` already took that. In the wrong lock order (task, then plan) the two deadlock (40P01);
+   * in the right one `act` waits for the plan, the insert finds the visit untouched, and both finish. */
+  async function overlap(p: string, act: () => Promise<unknown>) {
+    const c = await su.connect();
+    try {
+      await c.query('begin');
+      await c.query("set local app.principal = 'system:test'");
+      const { rows: [me] } = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
+      await c.query('select id from radcore.maintenance_plans where id = $1 for update', [p]);
+      const acting = act();
+      acting.catch(() => undefined);
+      await expect.poll(async () => (await c.query('select 1 from pg_stat_activity where $1 = any(pg_blocking_pids(pid))', [me?.pid])).rowCount,
+        { timeout: 10_000 }).toBe(1);
+      await c.query("insert into radcore.tasks (title, maintenance_id, due_on) values ('Again', $1, '2026-02-01') on conflict do nothing", [p]);
+      await c.query('commit');
+      await acting;
+    } finally {
+      await c.query('rollback').catch(() => undefined);
+      c.release();
+    }
+  }
+
+  it('a tick and a plan switch-on overlapping take their locks in one order, so neither deadlocks', async () => {
+    const me = await person();
+    const p = await plan(await asset(), me, 1, 'months', '2026-01-20');
+    const [first] = await open(p);
+    await overlap(p, () => as(own(me), (ctx) => tick(ctx, { id: first?.id ?? '' })));
+    expect((await visits(p)).map((v) => v.status)).toEqual(['done', 'todo']);
+  });
+
+  it('a board move to done and a plan switch-on overlapping take their locks in one order, so neither deadlocks', async () => {
+    const me = await person();
+    const p = await plan(await asset(), me, 1, 'months', '2026-01-20');
+    const [first] = await open(p);
+    await overlap(p, () => as(own(me), (ctx) => moveOnBoard(ctx, { id: first?.id ?? '', status: 'done' })));
+    expect((await visits(p)).map((v) => v.status)).toEqual(['done', 'todo']);
+  });
+
   it('keeps one open visit per plan in the database too', async () => {
     const me = await person();
     const p = await plan(await asset(), me, 1, 'days', TODAY);

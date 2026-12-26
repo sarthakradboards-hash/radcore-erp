@@ -2,7 +2,8 @@
 // - A plan has one open task at a time (ux_tasks_maintenance_open). Adding a plan makes its first; ticking a visit done makes
 //   the next in the same save, due the day it was done plus the interval, so no job is needed and a late visit moves every
 //   later one. Reading a screen makes nothing (RC-177).
-// - A plan's row is taken before its task is made, so a tick and a switch-on take turns and never meet the index as an error.
+// - Locks are taken asset, then plan, then task, everywhere (ADR-012 §5): a tick or board move of a visit takes its plan first
+//   (`holdPlanOf`), then the task, so it can't deadlock with a switch-on, which holds the plan and waits on the task's index.
 import { assets, maintenancePlans, opsTx, tasks } from '@radcore/db/ops';
 import type { In, Out } from '@radcore/lib-common';
 import { AppError, type Ctx, found, insertOne, isActiveUser, listScope, peopleHolding, principalsOf, today } from '@radcore/lib-platform';
@@ -87,6 +88,15 @@ async function lockedPlan(ctx: Ctx, id: string) {
     unit: maintenancePlans.unit, active: maintenancePlans.active, assetName: assets.name, assetActive: assets.active })
     .from(maintenancePlans).innerJoin(assets, eq(assets.id, maintenancePlans.assetId)).where(eq(maintenancePlans.id, id));
   return plan;
+}
+
+/** Takes the plan of a task's visit, if it is one, before the caller locks the task. The task's plan never changes, so it can be
+ * read without a lock; the caller then reads the task again under its own lock. */
+export async function holdPlanOf(ctx: Ctx, taskId: string): Promise<void> {
+  // Only the plan's id is read, and only for a person who may move tasks at all; the caller judges the task itself under its lock.
+  if (!ctx.can('tasks:write') && !ctx.can('tasks:allocate')) return;
+  const [task] = await opsTx(ctx).select({ plan: tasks.maintenanceId }).from(tasks).where(eq(tasks.id, taskId));
+  if (task?.plan != null) await opsTx(ctx).select({ id: maintenancePlans.id }).from(maintenancePlans).where(eq(maintenancePlans.id, task.plan)).for('update');
 }
 
 /** PATCH /ops/plans/:id (assets:setup). Off: the open visit stays, and none follows it. On: a visit due today if none is open. */

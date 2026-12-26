@@ -81,6 +81,8 @@ One table, `tasks`, for every kind of task: a routine's, a project's, a maintena
 - **A maintenance task's `done` is final:** moving it out of `done` is refused (`next_task_made`), since its next
   task already exists. A visit marked done by mistake is put right on that next task (its date or its owner). So the
   one-open-task index is never met as a raw error, and no second "next" is made. O3 tests both refusals.
+- **Lock order is asset, then plan, then task**, everywhere: a tick or board move of a visit takes its plan before its task, since a
+  switch-on holds the plan and then waits on the open-visit index for the task.
 - A plan switched off makes no next task; its open task stays until it's done or deleted.
 
 ### 6. Keys and their default roles

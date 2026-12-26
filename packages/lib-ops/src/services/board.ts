@@ -9,7 +9,7 @@ import {
   AppError, type Ctx, cursorOf, found, listScope, MOMENT_PAGE_KEY, pageRows, peopleHolding, principalId, principalsOf, today,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq, isNull, or, type SQL } from 'drizzle-orm';
-import { nextVisit } from './assets.ts';
+import { holdPlanOf, nextVisit } from './assets.ts';
 import type { addProject, closeProject, setProjectOwner, addTask, allocateTask, listProjects, listTaskPeople, listTasks, moveTask, TASK_STATUSES } from '../contract.ts';
 
 type Status = (typeof TASK_STATUSES)[number];
@@ -94,6 +94,7 @@ export async function newTask(ctx: Ctx, input: In<typeof addTask>): Promise<Out<
 /** POST /tasks/:id/move (tasks:write): to done stamps when and by whom; out of done clears both. */
 export async function moveOnBoard(ctx: Ctx, { id, status }: In<typeof moveTask>): Promise<Out<typeof moveTask>> {
   const tx = opsTx(ctx);
+  await holdPlanOf(ctx, id); // plan before task (ADR-012 §5)
   const task = await found(tx.select({ owner: tasks.owner, status: tasks.status, maintenanceId: tasks.maintenanceId }).from(tasks).where(eq(tasks.id, id)).for('update'), 'There is no such task');
   // An unallocated task is moved by whoever may write all tasks, or holds the pool (tasks:allocate).
   if (!(ctx.can('tasks:write', { owner: task.owner ?? '' }) || (task.owner === null && ctx.can('tasks:allocate')))) {
@@ -101,7 +102,7 @@ export async function moveOnBoard(ctx: Ctx, { id, status }: In<typeof moveTask>)
   }
   if (task.status === status) return {}; // done to done keeps who finished it and when
   // A visit's next one exists once it's done (ADR-012 §5): put a mistake right on that one instead.
-  if (task.maintenanceId !== null && task.status === 'done') throw new AppError('next_task_made', 'This visit is done and the next one is made; change the next one instead');
+  if (task.maintenanceId !== null && task.status === 'done') throw new AppError('next_task_made', 'This visit is done, so it can’t be reopened; if a next one was made, change that one instead');
   const done = status === 'done' ? { doneAt: new Date().toISOString(), doneBy: principalId(ctx.principal) } : { doneAt: null, doneBy: null };
   await tx.update(tasks).set({ status, ...done }).where(eq(tasks.id, id));
   if (task.maintenanceId !== null && status === 'done') await nextVisit(ctx, task.maintenanceId, today());
