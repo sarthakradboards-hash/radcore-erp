@@ -21,8 +21,8 @@ import { clearHandOver, peekHandOver } from './walk-in-handoff.ts';
 import { QuickBillDone, type Sold } from './quick-bill-done.tsx';
 import { QuickBillForm } from './quick-bill-form.tsx';
 import { NEW_QUICK_BILL, type Refusal } from './quick-bill-values.ts';
+import { QUICK_BILL_NEEDS } from './shared.ts';
 
-const NEEDS = ['sales:write', 'deliveries:write', 'invoices:write'] as const;
 type Figures = { total: string; left: string; issues: readonly string[] };
 
 // The walk-in form (RAD-123) opens this for a customer already in Masters with only their id in the address (`?party=`); their phone is
@@ -64,7 +64,7 @@ function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUIC
   useEffect(() => { if (acted.current) heading.current?.focus(); acted.current = true; }, [done, round, heldNote]);
   const onFigures = useCallback((f: Figures | null) => setFigures(f), []);
   const next = () => { setDone(null); setPhone(''); setRefused(null); setFigures(null); setMoved(null); setHeldNote(false); setRound((n) => n + 1); };
-  const missing = NEEDS.filter((k) => !permissions.includes(k));
+  const missing = QUICK_BILL_NEEDS.filter((k) => !permissions.includes(k));
   if (missing.length > 0) {
     return <><h1>{t('sales.quick.title')}</h1><p role="alert" className="kit-form-alert">{t('sales.quick.err.forbidden', { keys: missing.join(', ') })}</p></>;
   }

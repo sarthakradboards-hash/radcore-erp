@@ -8,7 +8,7 @@ import { captureLead, getLeadLists, listLeads, moveLead, updateLead } from '@rad
 import { dateString } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -17,6 +17,7 @@ import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { QUICK_BILL_NEEDS } from '../../sales/quick-bill/shared.ts';
 import { handOver } from '../../sales/quick-bill/walk-in-handoff.ts';
 import { CRM_MESSAGES, emptyIsLeftOut } from '../shared.ts';
 
@@ -35,7 +36,9 @@ function Visit() {
   const { control, setFocus } = useFormContext<z.input<typeof schema>>();
   const phone = useWatch({ control, name: 'phone' }).trim();
   const outcome = useWatch({ control, name: 'outcome' });
-  const may = useMe().permissions.includes('parties:contact');
+  const { permissions } = useMe();
+  const may = permissions.includes('parties:contact');
+  const unbillable = QUICK_BILL_NEEDS.filter((k) => !permissions.includes(k)).join(', ');
   const enough = phone.replaceAll(/\D/g, '').length >= 10;
   const found = useApiList(listParties, { filter: { phone } }, { enabled: may && enough });
   const reasons = useApiQuery(getLeadLists, {}, { enabled: outcome === 'lost' }).data?.lostReasons.filter((r) => r.active) ?? [];
@@ -52,7 +55,8 @@ function Visit() {
       {party !== undefined ? (
         <div className="admin-notice" role="status">
           <p>{t('crm.walkin.known', { name: party.name })}</p>
-          <Link className="kit-button kit-button-primary" href={`/sales/quick-bill?party=${party.id}`}>{t('crm.walkin.buying')}</Link>
+          {unbillable === '' ? <Link className="kit-button kit-button-primary" href={`/sales/quick-bill?party=${party.id}`}>{t('crm.walkin.buying')}</Link>
+            : <p>{t('crm.walkin.cannotBill', { keys: unbillable })}</p>}
         </div>
       ) : (
         <>
@@ -60,7 +64,7 @@ function Visit() {
           <TextField name="name" label={t('crm.capture.name')} autoComplete="off" />
           <TextAreaField name="interest" label={t('crm.walkin.interest')} hint={t('crm.walkin.interest.hint')} />
           <RadioField name="outcome" label={t('crm.walkin.outcome')} options={[
-            { value: 'buying', label: t('crm.walkin.outcome.buying') }, { value: 'follow_up', label: t('crm.walkin.outcome.follow_up') },
+            { value: 'buying', label: t('crm.walkin.outcome.buying'), disabled: unbillable !== '', ...(unbillable === '' ? {} : { detail: t('crm.walkin.cannotBill', { keys: unbillable }) }) }, { value: 'follow_up', label: t('crm.walkin.outcome.follow_up') },
             { value: 'looking', label: t('crm.walkin.outcome.looking') }, { value: 'lost', label: t('crm.walkin.outcome.lost') },
           ]} />
           {outcome === 'follow_up' ? <TextField name="followUpOn" label={t('crm.walkin.followUpOn')} hint={t('crm.walkin.followUpOn.hint')} type="date" /> : null}
@@ -80,22 +84,39 @@ export default function WalkInPage() {
   const capture = useApiMutation(captureLead, { invalidates: [listLeads] });
   const update = useApiMutation(updateLead, { invalidates: [listLeads] });
   const move = useApiMutation(moveLead, { invalidates: [listLeads] });
+  // The number is captured once: a second step that failed is retried without capturing (and telling the owner) again.
+  const captured = useRef<{ phone: string; id?: string | undefined; repeat: boolean } | null>(null);
+  // Set when the visit joined an enquiry this person can't open: what they typed could not be kept on it, and stays in the boxes.
+  const [notKept, setNotKept] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
   return (
     <>
-      <h1 id="walk-in">{t('crm.walkin.title')}</h1>
+      <h1 id="walk-in" ref={heading} tabIndex={-1}>{t('crm.walkin.title')}</h1>
       <p>{t('crm.walkin.intro')}</p>
       {mayWrite ? null : <p className="admin-notice">{t('crm.capture.cannot')}</p>}
+      {notKept ? <p role="status" className="admin-notice">{t('crm.walkin.notKept')}</p> : null}
       <Form aria-labelledby="walk-in" schema={schema} saved={false} messages={CRM_MESSAGES}
         defaultValues={{ phone: '', name: '', interest: '', outcome: 'follow_up', followUpOn: '', lostReasonId: '' }}
         onSubmit={async (v) => {
           if (v.outcome === 'buying') { handOver(v.phone, v.name ?? ''); router.push('/sales/quick-bill'); return; }
-          const { id, repeat } = await capture.submit({ phone: v.phone, source: 'walk_in', ...(v.name === undefined ? {} : { name: v.name }) });
+          const got = captured.current?.phone === v.phone ? captured.current
+            : { phone: v.phone, ...(await capture.submit({ phone: v.phone, source: 'walk_in', ...(v.name === undefined ? {} : { name: v.name }) })) };
+          captured.current = got;
+          const { id, repeat } = got;
+          const extras = v.interest !== undefined || v.followUpOn !== undefined || v.outcome === 'lost';
+          if (id === undefined && extras) {
+            // The server keeps nothing of a visit on an enquiry its person can't open, so say what wasn't saved and stay put.
+            setNotKept(true);
+            heading.current?.focus();
+            return;
+          }
           if (id !== undefined) {
             if (v.interest !== undefined || v.followUpOn !== undefined) {
               await update.submit({ id, ...(v.interest === undefined ? {} : { notes: v.interest }), ...(v.followUpOn === undefined ? {} : { followUpOn: v.followUpOn }) });
             }
             if (v.outcome === 'lost') await move.submit({ id, stage: 'lost', lostReasonId: v.lostReasonId });
           }
+          captured.current = null;
           later(t(!repeat ? 'crm.capture.added' : id === undefined ? 'crm.capture.joinedHidden' : 'crm.capture.joined'));
           router.push(id === undefined ? '/crm/leads' : `/crm/leads/${id}`);
         }}>

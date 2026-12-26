@@ -1,18 +1,21 @@
 // The walk-in form (RAD-123): a known phone shows the customer and opens the quick bill filled in; a new number is saved once and the
 // same number joins its lead; a failed customer check says so rather than "no such customer"; and it holds at 320 px.
 import { randomInt, randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { stateFor } from './people.ts';
+import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
-
-test.use({ storageState: stateFor('admin') });
 
 const u = randomUUID().slice(0, 6).toUpperCase();
 const KNOWN = `Walk-in known ${u}`;
 const phone = () => `9${String(randomInt(100_000_000, 999_999_999))}`;
 const KNOWN_PHONE = phone();
+const BLIND = 'walkin_blind';
+const REASON = `Walk-in too dear ${u}`;
+let reasonId = '';
+const NOTE = 'A scooter for the commute';
 const PLACE = `Walk-in store ${u}`;
 const BARCODE = `WI${u}0001`;
 
@@ -26,6 +29,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     };
     await post('/parties', { name: KNOWN, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: KNOWN_PHONE, email: null,
       addressLine1: null, addressLine2: null, city: null, pincode: null });
+    reasonId = (await post<{ id: string }>('/lead-lists/lost-reasons', { label: REASON })).id;
     // One item in stock, so the quick bill can get as far as the customer box.
     const today = indiaDate(new Date());
     await openYearFor(today);
@@ -56,91 +60,208 @@ async function narrow(page: Page) {
   await page.setViewportSize(wide);
 }
 
-test('a known phone shows the customer, and Buying now opens the quick bill with them and the number filled in', async ({ page }) => {
-  const seen = addresses(page);
+/** The lead as the server holds it, by the id in the page's address. */
+async function leadOf(page: Page) {
+  const id = page.url().split('/').pop()!;
+  const res = await page.request.get(`/api/leads/${id}?input=${encodeURIComponent(JSON.stringify({ id }))}`);
+  expect(res.status(), await res.text()).toBe(200);
+  return (await res.json()) as { stage: string; followUpOn: string | null; notes: string | null; lostReasonId: string | null; name: string | null };
+}
+async function fillVisit(page: Page, phoneNo: string, outcome: string) {
   await page.goto('/crm/walk-in');
-  await expect(number(page)).toBeFocused();
-  await number(page).fill(KNOWN_PHONE);
-  await expect(page.getByText(`${KNOWN} is already a customer.`)).toBeVisible();
-  await expectAccessible(page);
-  await narrow(page);
-  await page.getByRole('link', { name: 'Buying now', exact: true }).click();
-  await expect(page).toHaveURL(/\/sales\/quick-bill\?party=[0-9a-f-]{36}$/);
-  await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
-  await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
-  await page.getByRole('searchbox', { name: 'Search or scan' }).press('Enter');
-  await page.getByLabel('Rate before GST').fill('100.00');
-  await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: 'Named customer' })).toHaveValue(KNOWN);
-  await expect(page.getByLabel('Find by mobile number')).toHaveValue(new RegExp(`${KNOWN_PHONE}$`));
-  expect(seen.filter((a) => a.includes(KNOWN_PHONE))).toEqual([]);
-});
+  await number(page).fill(phoneNo);
+  await page.getByLabel('Name', { exact: true }).fill(`Walk-in ${outcome} ${u}`);
+  await page.getByLabel('What are they interested in?').fill(NOTE);
+  await page.getByLabel(outcome).check();
+}
 
-test('Buying now for a new number carries the phone in memory, not in the address, saves no lead, and a reload opens blank', async ({ page }) => {
-  const mine = phone();
-  const seen = addresses(page);
-  await page.goto('/crm/walk-in');
-  await number(page).fill(mine);
-  await page.getByLabel('Name', { exact: true }).fill(`Walk-in buyer ${u}`);
-  await page.getByLabel('Buying now: open the quick bill').check();
-  await page.getByRole('button', { name: 'Open the quick bill' }).click();
-  await expect(page).toHaveURL(/\/sales\/quick-bill$/);
-  await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
-  await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
-  await page.getByRole('searchbox', { name: 'Search or scan' }).press('Enter');
-  await page.getByLabel('Rate before GST').fill('100.00');
-  await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
-  await expect(page.getByLabel('Find by mobile number')).toHaveValue(mine);
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'Quick bill', level: 1 })).toBeVisible();
-  await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
-  await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
-  await page.getByRole('searchbox', { name: 'Search or scan' }).press('Enter');
-  await page.getByLabel('Rate before GST').fill('100.00');
-  await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
-  await expect(page.getByLabel('Find by mobile number')).toHaveValue('');
-  expect(seen.filter((a) => a.includes(mine))).toEqual([]);
-  // No lead was made by pressing it: the same number saved now is a new lead, not a joined one.
-  await page.goto('/crm/walk-in');
-  await number(page).fill(mine);
-  await page.getByRole('button', { name: 'Save the visit' }).click();
-  await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
-  await expect(page.getByText('That number already has a lead')).toHaveCount(0);
-});
 
-test.describe('an id that cannot be read', () => {
-  test.use({ expectedStatuses: [403, 404] });
-  test('a customer id this person cannot open starts a blank bill and says so', async ({ page }) => {
-    await page.goto(`/sales/quick-bill?party=${randomUUID()}`);
-    await expect(page.getByText('That customer couldn’t be opened, so this bill starts blank.')).toBeVisible();
+test.describe('as the admin', () => {
+  test.use({ storageState: stateFor('admin') });
+  test('a known phone shows the customer, and Buying now opens the quick bill with them and the number filled in', async ({ page }) => {
+    const seen = addresses(page);
+    await page.goto('/crm/walk-in');
+    await expect(number(page)).toBeFocused();
+    await number(page).fill(KNOWN_PHONE);
+    await expect(page.getByText(`${KNOWN} is already a customer.`)).toBeVisible();
+    await expectAccessible(page);
+    await narrow(page);
+    await page.getByRole('link', { name: 'Buying now', exact: true }).click();
+    await expect(page).toHaveURL(/\/sales\/quick-bill\?party=[0-9a-f-]{36}$/);
+    await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+    await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
+    await page.getByRole('searchbox', { name: 'Search or scan' }).press('Enter');
+    await page.getByLabel('Rate before GST').fill('100.00');
+    await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: 'Named customer' })).toHaveValue(KNOWN);
+    await expect(page.getByLabel('Find by mobile number')).toHaveValue(new RegExp(`${KNOWN_PHONE}$`));
+    expect(seen.filter((a) => a.includes(KNOWN_PHONE))).toEqual([]);
   });
 
-  test('a new number is saved once, and the same number joins that lead instead of making another', async ({ page }) => {
+  test('Buying now for a new number carries the phone in memory, not in the address, saves no lead, and a reload opens blank', async ({ page }) => {
     const mine = phone();
+    const seen = addresses(page);
     await page.goto('/crm/walk-in');
     await number(page).fill(mine);
-    await expect(page.getByText('No customer has this number.')).toBeVisible();
-    await page.getByLabel('Name', { exact: true }).fill(`Walk-in new ${u}`);
-    await page.getByLabel('What are they interested in?').fill('A scooter for the commute');
+    await page.getByLabel('Name', { exact: true }).fill(`Walk-in buyer ${u}`);
+    await page.getByLabel('Buying now: open the quick bill').check();
+    await page.getByRole('button', { name: 'Open the quick bill' }).click();
+    await expect(page).toHaveURL(/\/sales\/quick-bill$/);
+    await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+    await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
+    await page.getByRole('searchbox', { name: 'Search or scan' }).press('Enter');
+    await page.getByLabel('Rate before GST').fill('100.00');
+    await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
+    await expect(page.getByLabel('Find by mobile number')).toHaveValue(mine);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Quick bill', level: 1 })).toBeVisible();
+    await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+    await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
+    await page.getByRole('searchbox', { name: 'Search or scan' }).press('Enter');
+    await page.getByLabel('Rate before GST').fill('100.00');
+    await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
+    await expect(page.getByLabel('Find by mobile number')).toHaveValue('');
+    expect(seen.filter((a) => a.includes(mine))).toEqual([]);
+    // No lead was made by pressing it: the same number saved now is a new lead, not a joined one.
+    await page.goto('/crm/walk-in');
+    await number(page).fill(mine);
     await page.getByRole('button', { name: 'Save the visit' }).click();
     await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
-    const lead = page.url();
-    await expect(page.getByText('A scooter for the commute')).toBeVisible();
-    await page.goto('/crm/walk-in');
-    await number(page).fill(mine);
-    await page.getByRole('button', { name: 'Save the visit' }).click();
-    await expect(page).toHaveURL(lead);
+    await expect(page.getByText('That number already has a lead')).toHaveCount(0);
   });
 
-  test.describe('the customer check fails', () => {
-    test.use({ expectedStatuses: [500] });
-    test('a failed customer check says so, and never reads as "no such customer"', async ({ page }) => {
-      await page.route('**/api/parties?**', (route) => route.fulfill({ status: 500, contentType: 'application/json',
-        body: JSON.stringify({ code: 'internal', message: 'Something went wrong.', issues: [] }) }));
-      await page.goto('/crm/walk-in');
-      await number(page).fill(phone());
-      await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t check whether this number is a customer' })).toBeVisible();
-      await expect(page.getByText('No customer has this number.')).toHaveCount(0);
+  test.describe('an id that cannot be read', () => {
+    test.use({ expectedStatuses: [403, 404] });
+    test('a customer id this person cannot open starts a blank bill and says so', async ({ page }) => {
+      await page.goto(`/sales/quick-bill?party=${randomUUID()}`);
+      await expect(page.getByText('That customer couldn’t be opened, so this bill starts blank.')).toBeVisible();
     });
+
+    test('a new number is saved once, and the same number joins that lead instead of making another', async ({ page }) => {
+      const mine = phone();
+      await page.goto('/crm/walk-in');
+      await number(page).fill(mine);
+      await expect(page.getByText('No customer has this number.')).toBeVisible();
+      await page.getByLabel('Name', { exact: true }).fill(`Walk-in new ${u}`);
+      await page.getByLabel('What are they interested in?').fill('A scooter for the commute');
+      await page.getByRole('button', { name: 'Save the visit' }).click();
+      await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
+      const lead = page.url();
+      await expect(page.getByText('A scooter for the commute')).toBeVisible();
+      await page.goto('/crm/walk-in');
+      await number(page).fill(mine);
+      await page.getByRole('button', { name: 'Save the visit' }).click();
+      await expect(page).toHaveURL(lead);
+    });
+
+    test.describe('the customer check fails', () => {
+      test.use({ expectedStatuses: [500] });
+      test('a failed customer check says so, and never reads as "no such customer"', async ({ page }) => {
+        await page.route('**/api/parties?**', (route) => route.fulfill({ status: 500, contentType: 'application/json',
+          body: JSON.stringify({ code: 'internal', message: 'Something went wrong.', issues: [] }) }));
+        await page.goto('/crm/walk-in');
+        await number(page).fill(phone());
+        await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t check whether this number is a customer' })).toBeVisible();
+        await expect(page.getByText('No customer has this number.')).toHaveCount(0);
+      });
+    });
+  });
+
+  // The save path (auditor-3 on #735): each outcome, a joined enquiry that opens and one that doesn't, and a second step that fails.
+  test.describe('each outcome is saved on the lead', () => {
+    test('interested: the note and the follow-up date', async ({ page }) => {
+      await fillVisit(page, phone(), 'Interested: follow up later');
+      await page.getByLabel('Follow up on').fill('2031-03-05');
+      await page.getByRole('button', { name: 'Save the visit' }).click();
+      await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
+      expect(await leadOf(page)).toMatchObject({ stage: 'new', followUpOn: '2031-03-05', notes: NOTE });
+    });
+
+    test('just looking: the note, still a new lead', async ({ page }) => {
+      await fillVisit(page, phone(), 'Just looking');
+      await page.getByRole('button', { name: 'Save the visit' }).click();
+      await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
+      expect(await leadOf(page)).toMatchObject({ stage: 'new', notes: NOTE });
+    });
+
+    test('not buying: lost, with the reason chosen', async ({ page }) => {
+      await fillVisit(page, phone(), 'Not buying');
+      await page.getByRole('button', { name: 'Save the visit' }).click();
+      // The reason is asked for first.
+      await expect(page.getByText('Choose why it was lost')).toBeVisible();
+      await page.getByLabel('Why it was lost').selectOption(reasonId);
+      await page.getByRole('button', { name: 'Save the visit' }).click();
+      await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
+      expect(await leadOf(page)).toMatchObject({ stage: 'lost', lostReasonId: reasonId, notes: NOTE });
+    });
+  });
+
+  test('an enquiry you can open: the visit joins it and its page opens', async ({ page }) => {
+    const mine = phone();
+    await fillVisit(page, mine, 'Just looking');
+    await page.getByRole('button', { name: 'Save the visit' }).click();
+    await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
+    const first = page.url();
+    await fillVisit(page, mine, 'Interested: follow up later');
+    await page.getByRole('button', { name: 'Save the visit' }).click();
+    await expect(page).toHaveURL(first);
+  });
+
+  test.describe('a failed second step', () => {
+    test.use({ expectedStatuses: [500] });
+    test('a second step that fails is retried without capturing the number again', async ({ page }) => {
+      let posts = 0;
+      let patches = 0;
+      await page.route('**/api/leads', (route) => { if (route.request().method() === 'POST') posts += 1; return route.fallback(); });
+      await page.route('**/api/leads/*', (route) => {
+        if (route.request().method() !== 'PATCH') return route.fallback();
+        patches += 1;
+        return patches === 1 ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'internal', message: 'Something went wrong.', issues: [] }) }) : route.fallback();
+      });
+      await fillVisit(page, phone(), 'Just looking');
+      await page.getByRole('button', { name: 'Save the visit' }).click();
+      await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
+      await expect(page).toHaveURL(/\/crm\/walk-in$/);
+      await page.getByRole('button', { name: 'Save the visit' }).click();
+      await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
+      expect(posts).toBe(1);
+      expect(await leadOf(page)).toMatchObject({ notes: NOTE });
+    });
+  });
+
+});
+
+test.describe('someone who cannot open the enquiry', () => {
+  test.use({ storageState: stateFor(BLIND) });
+
+  // Seeded here, not above: a sign-in made in a hook carries the session state of the group it runs for, and the admin's would end.
+  test.beforeAll(async ({ baseURL }) => {
+    await seedRole(BLIND, 'E2E walk-in without leads:read', ['session:read', 'leads:write']);
+    writeFileSync(stateFor(BLIND), JSON.stringify({ cookies: [], origins: [] }));
+    const person = await apiSignIn(baseURL!, (await seedPerson(BLIND)).email);
+    await person.storageState({ path: stateFor(BLIND) });
+    await person.dispose();
+  });
+
+  test('is told what was not kept, keeps what they typed, and is not offered Buying now', async ({ page, browser, baseURL }) => {
+    const mine = phone();
+    const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+    try {
+      const made = await admin.request.post('/api/leads', { headers: { 'idempotency-key': randomUUID(), origin: `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}` },
+        data: { phone: mine, source: 'manual' } });
+      expect(made.status(), await made.text()).toBe(200);
+    } finally {
+      await admin.close();
+    }
+    await fillVisit(page, mine, 'Interested: follow up later');
+    await expect(page.getByLabel('Buying now: open the quick bill')).toBeDisabled();
+    await expect(page.getByText(/Billing needs permission for sales:write/).first()).toBeVisible();
+    await page.getByLabel('Follow up on').fill('2031-03-05');
+    await page.getByRole('button', { name: 'Save the visit' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'isn’t yours to open' })).toBeVisible();
+    await expect(page).toHaveURL(/\/crm\/walk-in$/);
+    await expect(page.getByLabel('What are they interested in?')).toHaveValue(NOTE);
+    await expect(page.getByLabel('Follow up on')).toHaveValue('2031-03-05');
+    await expect(page.getByRole('heading', { name: 'Walk-in', level: 1 })).toBeFocused();
   });
 });
