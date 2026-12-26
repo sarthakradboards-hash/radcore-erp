@@ -9,7 +9,7 @@ import { Pii } from '../../../../components/ui/masked.tsx';
 import { useApiQueries, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ChartCard, Donut, type Tone } from '../charts.tsx';
-import { Card, Failed, Note, Tabs } from '../parts.tsx';
+import { Card, Failed, Gate, Note, Tabs } from '../parts.tsx';
 import '../dashboard.css';
 
 const TONES: readonly Tone[] = [1, 2, 3, 4];
@@ -34,12 +34,14 @@ function StockChart() {
   const byPlace = useApiQueries(stockValuationContract, items.map((p) => ({ limit: 1, filter: { locationId: p.id } })), { enabled: items.length > 0 });
   const slices = items.map((p, i) => ({ name: p.name, value: byPlace[i]?.data?.totals.value, tone: TONES[i % TONES.length]! }))
     .filter((s): s is { name: string; value: string; tone: Tone } => typeof s.value === 'string' && !dec(s.value).isZero());
+  // Places past the first 20, and any the list leaves out, are the difference from the total.
+  const rest = dec(typeof total.data?.totals.value === 'string' ? total.data.totals.value : '0').minus(slices.reduce((a, s) => a.plus(dec(s.value)), dec('0')));
   return (
     <ChartCard title={t('dash.stockByPlace')}>
       {total.error !== null || places.error !== null || byPlace.some((q) => q.error !== null) ? <Failed />
         : places.data === undefined || byPlace.some((q) => q.data === undefined) || typeof total.data?.totals.value !== 'string' ? null : (
           <Donut caption={t('dash.stockByPlace')} nameHead={t('dash.place')} valueHead={t('dash.value')} shareHead={t('dash.share')}
-            centre={formatMoney(total.data.totals.value)} slices={slices} />
+            centre={formatMoney(total.data.totals.value)} slices={rest.isPositive() && !rest.isZero() ? [...slices, { name: t('dash.otherPlaces'), value: rest.toFixed(2), tone: TONES[slices.length % TONES.length]! }] : slices} />
         )}
     </ChartCard>
   );
@@ -66,6 +68,10 @@ function Positions() {
 }
 
 export default function StoresDashboardPage() {
+  return <Gate perm="stock:read"><StoresDashboard /></Gate>;
+}
+
+function StoresDashboard() {
   const { permissions } = useMe();
   const has = (key: string) => permissions.includes(key);
   const today = indiaDate(new Date());

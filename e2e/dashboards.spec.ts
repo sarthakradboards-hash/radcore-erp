@@ -105,6 +105,9 @@ test('the sales dashboard is the invoice list’s own sums, and a seller sees on
   await expect(page.getByRole('link', { name: 'Accounts' })).toHaveCount(0);
   await page.goto('/dashboard');
   await expect(page.locator('.dash-kpi')).toHaveCount(0);
+  await expect(page.getByText('Your role reads none of the figures the dashboard shows.')).toBeVisible();
+  await page.goto('/dashboard/stores');
+  await expect(page.getByText('Your role cannot see this page.')).toBeVisible();
   for (const label of ['Income', 'Stock value', 'Collections']) await expect(page.getByText(label, { exact: true })).toHaveCount(0);
 });
 

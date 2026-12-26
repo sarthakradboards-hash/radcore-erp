@@ -7,13 +7,17 @@ import { formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ChartCard, StackedBars } from '../charts.tsx';
-import { Card, Failed, lastMonths, monthName, Note, Tabs } from '../parts.tsx';
+import { Card, Failed, Gate, lastMonths, monthName, Note, Tabs } from '../parts.tsx';
 import '../dashboard.css';
 
 const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
 const monthOf = (ym: string) => MONTH.format(new Date(`${ym}-01T00:00:00Z`));
 
 export default function SalesDashboardPage() {
+  return <Gate perm="sales:read"><SalesDashboard /></Gate>;
+}
+
+function SalesDashboard() {
   const today = indiaDate(new Date());
   const months = lastMonths(today);
   const first = months[0]!;

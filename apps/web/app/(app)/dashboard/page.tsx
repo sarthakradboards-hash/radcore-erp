@@ -93,19 +93,21 @@ export default function OwnerDashboardPage() {
   const today = indiaDate(new Date());
   const [which, setWhich] = useState<Which>('month');
   const r = rangeOf(which, today);
+  // GST-only or sales-only people land here from an old link: say so, and the tabs lead on.
+  const none = !['reports:read', 'payments:read', 'jobs:read', 'jobs:reports'].some((k) => permissions.includes(k));
   return (
     <div className="dash">
       <div>
         <h1>{t('dash.title')}</h1>
         <p className="dash-lede">{t('dash.ownerLede', { date: formatDate(today) })}</p>
         <Tabs />
-        <label className="dash-period">{t('dash.period')}
+        {none ? null : <label className="dash-period">{t('dash.period')}
           <select value={which} onChange={(e) => setWhich(e.currentTarget.value as Which)}>
             {PERIODS.map((p) => <option key={p} value={p}>{t(`dash.p.${p}`)}</option>)}
           </select>
-        </label>
+        </label>}
       </div>
-      <section aria-label={t('dash.figures')} className="dash-kpis"><Tiles r={r} /></section>
+      {none ? <p>{t('dash.nothing')}</p> : <section aria-label={t('dash.figures')} className="dash-kpis"><Tiles r={r} /></section>}
       {permissions.includes('payments:read') ? <section aria-label={t('dash.charts')} className="dash-charts"><Collections r={r} /></section> : null}
     </div>
   );

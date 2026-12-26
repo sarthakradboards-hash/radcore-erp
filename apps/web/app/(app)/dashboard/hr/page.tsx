@@ -9,7 +9,8 @@ import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { Bars, ChartCard } from '../charts.tsx';
-import { Card, Failed, Note, Tabs } from '../parts.tsx';
+import { Card, Failed, Gate, Note, Tabs } from '../parts.tsx';
+import { latestPaid } from '../payroll-months.ts';
 import '../dashboard.css';
 
 const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
@@ -27,12 +28,15 @@ function Headcount() {
 }
 
 export default function HrDashboardPage() {
+  return <Gate perm="employees:read"><HrDashboard /></Gate>;
+}
+
+function HrDashboard() {
   const { permissions } = useMe();
   const today = indiaDate(new Date());
   const openings = useApiQuery(listOpenings, {});
   const pay = useApiQuery(listPayrollMonths, {}, { enabled: permissions.includes('pay:read') });
-  // The months with a total, oldest first; a month the viewer's key hides has none.
-  const paid = (pay.data?.items ?? []).filter((m) => m.kind === 'regular' && typeof m.total === 'string').slice(0, 6).reverse();
+    const paid = latestPaid(pay.data?.items ?? []);
   const last = paid.at(-1);
   return (
     <div className="dash">

@@ -31,6 +31,12 @@ export function monthsIn(from: string, to: string): string[] {
   return out;
 }
 
+/** A module page's content for a role holding `perm`; a typed link without it says so, rather than failing on every tile. */
+export function Gate({ perm, children }: { perm: string; children: ReactNode }) {
+  const { permissions } = useMe();
+  return permissions.includes(perm) ? <>{children}</> : <div className="dash"><h1>{t('dash.title')}</h1><Tabs /><p>{t('dash.noAccess')}</p></div>;
+}
+
 /** A tile: its label, the figure and a note saying which day or period it is for. */
 export function Card({ tint, label, children }: { tint: 0 | Tone; label: string; children: ReactNode }) {
   return (
