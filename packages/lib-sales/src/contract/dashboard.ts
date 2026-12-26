@@ -1,0 +1,17 @@
+// The sales dashboard's one read (RAD-211): posted invoices by month and by payment status, for the sales screen's tiles and charts.
+import { dateRange, moneyString, sessionContract } from '@radcore/lib-common';
+import { z } from 'zod';
+
+const byStatus = z.object({ not_paid: moneyString(), partially_paid: moneyString(), paid: moneyString(), reversed: moneyString() });
+const figures = { count: z.number().int().nonnegative(), total: moneyString(), byStatus };
+
+/**
+ * GET /sales/dashboard (sales:read, at the person's record scope as /sales/invoices is): the posted invoices whose business
+ * date is in `dates` (all time if none), by calendar month, oldest first, and all together. `total` is what the invoices
+ * ask, GST included, so it equals the sum of the invoice list's posted rows for the same dates. `byStatus` splits it by
+ * the payment status the list shows; an invoice with none is in `total` only.
+ */
+export const getSalesDashboard = sessionContract('GET', '/sales/dashboard', 'sales:read', {
+  input: z.object({ dates: dateRange().optional() }),
+  output: z.object({ months: z.array(z.object({ month: z.string(), ...figures })), ...figures }),
+});
