@@ -20,6 +20,7 @@ const DEMO = `Journey demo bay ${u}`;
 const CHASSIS = [1, 2, 3].map((n) => `MA2${u}${n}`);
 const SOLD = `S${CHASSIS[0]}`; // the unit the customer books; the third is the demo unit
 const DEMO_UNIT = `S${CHASSIS[2]}`;
+const FILLER = `filler ride ${u}`;
 const REPLY = `Journey reply ${u}`;
 const PHONE = `9${String(randomInt(100_000_000, 999_999_999))}`;
 // 84,999.90 + 5% GST (2,125.00 + 2,125.00) = 89,249.90, rounded to the rupee: 89,250.00 and round-off 0.10.
@@ -92,6 +93,9 @@ test.describe('sales: the enquiry, the ride, the quote and order, the booking', 
   test.use({ storageState: stateFor('sales') });
 
   test('an enquiry, a quick reply and a test ride on the demo unit', async ({ page }) => {
+    test.setTimeout(120_000); // twenty rides to seed, and every answer slowed
+    // Slow answers, 0 to 600 ms, as a busy server gives them.
+    await page.route('**/api/**', async (route) => { await new Promise((r) => setTimeout(r, randomInt(0, 600))); await route.continue(); });
     await page.goto('/crm/leads/new');
     await page.getByRole('textbox', { name: 'Phone' }).fill(PHONE);
     await page.getByRole('textbox', { name: 'Name' }).fill(BUYER);
@@ -108,6 +112,13 @@ test.describe('sales: the enquiry, the ride, the quote and order, the booking', 
     await expect(dialog(page).getByRole('region', { name: 'The text' })).toContainText(`Hello ${BUYER.split(' ')[0]}, thank you`);
     await dialog(page).getByRole('button', { name: 'Close' }).first().click();
 
+    // A shop that has run for a while has many rides, and the list is oldest first: 20 old ones push the new ride far down the page.
+    const leadId = run.leadPath.split('/').pop()!;
+    for (let n = 1; n <= 20; n++) {
+      await api(page.request, 'post', '/sales/test-rides', { leadId, itemId: run.itemId, serialNo: DEMO_UNIT, note: FILLER,
+        scheduledAt: new Date(Date.now() - (30 + n) * 86_400_000).toISOString() });
+    }
+
     await page.goto('/sales/test-rides/new');
     await page.getByLabel('Lead', { exact: true }).selectOption((await page.locator('option', { hasText: BUYER }).getAttribute('value'))!);
     await page.getByRole('combobox', { name: 'Vehicle model' }).fill(ITEM);
@@ -119,12 +130,20 @@ test.describe('sales: the enquiry, the ride, the quote and order, the booking', 
     await page.getByLabel('When', { exact: true }).fill(ago);
     await btn(page, 'Schedule the ride').click();
     await expect(page).toHaveURL(/\/sales\/test-rides$/);
-    const row = page.getByRole('row').filter({ hasText: DEMO_UNIT });
+    const row = page.getByRole('row').filter({ hasText: DEMO_UNIT }).filter({ hasNotText: FILLER });
+    // 50 to a page, oldest first: with many rides the new one is on a later page.
+    const more = page.getByRole('button', { name: 'Show more' });
+    await expect(async () => {
+      if ((await row.count()) === 0 && (await more.count()) > 0) await more.click();
+      await expect(row).toHaveCount(1, { timeout: 2000 });
+    }).toPass();
     await expect(row).toContainText(BUYER);
     await row.getByRole('button', { name: `Record how it went: ride on ${DEMO_UNIT}` }).click();
     await dialog(page).getByLabel('Outcome').selectOption({ label: 'Liked it' });
     await dialog(page).getByRole('button', { name: 'Record it' }).click();
     await expect(row).toContainText('Liked it');
+    // The page was scrolled to the new ride, so its sticky header lies over the toolbar: look at the page from the top, as a person coming back to it would.
+    await page.evaluate(() => { window.scrollTo(0, 0); document.querySelector('#main')?.scrollTo(0, 0); });
     await expectAccessible(page);
   });
 });
