@@ -108,6 +108,16 @@ const NOTE_TASK = `Wipe the filters ${u}`;
 const REFRESH_TASK = `Drain the tank ${u}`;
 const addTask = (title: string) => rows('insert into radcore.tasks (title, owner, due_on) values ($1, $2, $3)', [title, `user:${worker.id}`, '2020-01-01']);
 
+test('a double click on Done opens one note dialog with focus inside it', async ({ page, baseURL }) => {
+  const title = `Oil the chain ${u}`;
+  await addTask(title);
+  await signIn(page, baseURL!, worker);
+  await page.goto('/tasks/my-work');
+  await page.getByRole('button', { name: `Mark “${title}” done` }).dblclick();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.getByRole('dialog').getByLabel('Note (optional)')).toBeFocused();
+});
+
 test.describe('when the server fails', () => {
 test.use({ expectedStatuses: [500] });
 test('a failed tick keeps the dialog open and the note, and a retry saves it', async ({ page, baseURL }) => {

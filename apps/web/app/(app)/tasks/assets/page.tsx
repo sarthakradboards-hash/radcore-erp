@@ -51,13 +51,13 @@ function Plans({ asset, people }: { asset: Asset; people: { id: string; displayN
     { id: 'every', header: t('ops.plans.col.every'), cell: (r) => every(r) },
     { id: 'who', header: t('ops.routines.col.person'), cell: (r) => r.assigneeName ?? t('ops.routines.nobody') },
     { id: 'next', header: t('ops.plans.col.next'), cell: (r) => (r.nextDue === null ? t('ops.noDate') : formatDate(r.nextDue)) },
-    { id: 'status', header: t('ops.col.status'), cell: (r) => (!r.active ? t('ops.routines.paused') : r.overdue ? <strong>{t('ops.overdue')}</strong> : t('ops.onTime')) },
-    { id: 'actions', header: t('ops.col.actions'), cell: (r) => (
+    { id: 'status', header: t('ops.col.status'), cell: (r) => (!asset.active ? t('ops.assets.retiredStatus') : !r.active ? t('ops.routines.paused') : r.overdue ? <strong>{t('ops.overdue')}</strong> : t('ops.onTime')) },
+    { id: 'actions', header: t('ops.col.actions'), cell: (r) => asset.active && (
       <button type="button" className="kit-button" aria-label={t(r.active ? 'ops.plans.pauseFor' : 'ops.plans.resumeFor', { title: r.title })}
         onClick={() => {
           setProblem('');
           toggle.submit({ id: r.id, active: !r.active }).then(() => later(t(r.active ? 'ops.plans.paused' : 'ops.plans.resumed', { title: r.title })),
-            (e: unknown) => setProblem(!(e instanceof ApiError) ? t('error.title') : e.code === 'asset_off' ? t('ops.err.asset_off') : e.message));
+            (e: unknown) => setProblem(!(e instanceof ApiError) ? t('error.offline') : e.code === 'asset_off' ? t('ops.err.asset_off') : e.message));
         }}>
         {t(r.active ? 'ops.routines.pause' : 'ops.routines.resume')}</button>
     ) },
@@ -100,7 +100,7 @@ export default function AssetsPage() {
     setProblem('');
     change.submit({ id: a.id, name: a.name, serial: a.serial, place: a.place, boughtOn: a.boughtOn, value: a.value, holder: a.holder, active: !a.active })
       .then(() => later(t(a.active ? 'ops.assets.retired' : 'ops.assets.restored', { name: a.name })),
-        (e: unknown) => setProblem(e instanceof ApiError ? e.message : t('error.title')));
+        (e: unknown) => setProblem(e instanceof ApiError ? e.message : t('error.offline')));
   };
   const columns: Column<Asset>[] = [
     { id: 'name', header: t('ops.assets.col.name'), cell: (r) => r.name },
