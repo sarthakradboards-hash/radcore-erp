@@ -87,7 +87,7 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/stock/on-hand', '/stock/online-items',
   '/stock/transfers', '/stock/transfers/[id]', '/stock/transfers/new',
   '/stock/units',
-  '/stock/units/[id]', '/tasks', '/tasks/my-work', '/tasks/routines',
+  '/stock/units/[id]', '/tasks', '/tasks/my-work', '/tasks/routines', '/tasks/assets',
   '/workshop/claims', '/workshop/counter', '/workshop/counter/poster', '/workshop/intake', '/workshop/jobs', '/workshop/jobs/board', '/workshop/jobs/new', '/workshop/jobs/[id]', '/workshop/dashboard', '/workshop/register'] as const;
 
 /** The error classes an alert may name; any other is counted as `Error`. */
