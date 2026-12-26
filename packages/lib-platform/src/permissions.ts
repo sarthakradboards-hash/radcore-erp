@@ -238,6 +238,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'tasks:write', module: 'Tasks', label: 'Add tasks and move them on the board', records: ['@radcore/db/ops#tasks'] },
   { key: 'tasks:allocate', module: 'Tasks', label: 'Allocate any task, see unallocated tasks and keep projects', allOnly: true },
   { key: 'routines:setup', module: 'Tasks', label: 'Set up routines: the tasks that repeat daily, weekly or monthly' },
+  { key: 'assets:setup', module: 'Tasks', label: 'Keep the asset register and set maintenance plans on it' },
 ].map((p) => Object.freeze(p)));
 
 /**

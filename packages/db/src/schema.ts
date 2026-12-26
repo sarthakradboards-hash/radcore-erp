@@ -61,6 +61,7 @@ export * from './payroll/tables-pay.ts';
 export * from './payroll/tables-runs.ts';
 export * from './payroll/tables-statutory.ts';
 export * from './ops/tables-tasks.ts';
+export * from './ops/tables-assets.ts';
 export * from './platform/tables.ts';
 export * from './platform/tables-messages.ts';
 export * from './platform/tables-sign-in.ts';

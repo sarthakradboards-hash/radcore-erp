@@ -13,7 +13,7 @@ import { addAccount, addExpense, addExpenseCategory, addParty, openFinancialYear
 import { moneyString, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
 import { hire, newApplicant, newOpening } from '@radcore/lib-hr';
 import { newBank, newSalary } from '@radcore/lib-payroll';
-import { newProject } from '@radcore/lib-ops';
+import { assetAdd, newProject, planAdd } from '@radcore/lib-ops';
 import { addAdSpend, addCampaign, captureEnquiry, createEnquiryForm, leadSourcesList } from '@radcore/lib-crm';
 import { createCounterForm } from '@radcore/lib-service';
 import { putGstRate } from '@radcore/lib-gst';
@@ -372,6 +372,17 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     // Ops: a project, for the board's list.
     await step('ops', async () => {
       add(['project'], (await run((ctx) => newProject(ctx, { name: `Sweep ${tag()}` }))).id);
+    });
+
+    // An asset with a maintenance plan (RAD-210), for its plans' list.
+    await step('asset', async () => {
+      if (who.kind !== 'user') throw new Error('the seed person is not a user');
+      // The person must hold tasks:read for a plan to be given to them.
+      await su.query(`with p as (select set_config('app.principal', 'system:test', true))
+        insert into radcore.role_grants (role, permission, scope) select $1, 'tasks:read', 'all' from p`, [who.role]);
+      const asset = await run((ctx) => assetAdd(ctx, { name: `Sweep ${tag()}`, serial: null, place: null, boughtOn: null, value: null, holder: null }));
+      await run((ctx) => planAdd(ctx, { id: asset.id, title: 'Sweep', every: 1, unit: 'months', assignee: who.userId, startsOn: DATE }));
+      add(['GET /ops/assets/:id/plans'], asset.id);
     });
 
     // CRM: a lead, a campaign and its spend.
