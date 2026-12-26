@@ -1,7 +1,7 @@
 // Receipts, payments and refunds as they're read (M3-12, RAD-116; for ui-2's RAD-126), re-exported by ./contract: a
 // page of them and one with what it's applied to. Under payments:read, all-only, as receipts:print (payments isn't a
 // scoped table). Like every contract file it imports only zod and lib-common (D5).
-import { dateString, idString, listInput, listOf, momentString, moneyString, sessionContract } from '@radcore/lib-common';
+import { dateRange, dateString, idString, listInput, listOf, momentString, moneyString, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 const kind = z.enum(['receipt', 'payment', 'refund']);
@@ -36,4 +36,14 @@ export const getPaymentContract = sessionContract('GET', '/payments/:id', 'payme
     allocations: z.array(z.object({ id: idString(), documentTable: z.string(), documentId: idString(), amount: moneyString(), businessDate: dateString() })),
     allocated: moneyString(), refunded: moneyString(), left: moneyString({ signed: true }),
   }),
+});
+
+/** GET /payments/receipt-totals (payments:read, all-only as the list): what customers paid in. The posted receipts (advances and
+ * held receipts too, cancelled and draft ones out) whose business date is in `dates` (all time if none), by calendar month,
+ * oldest first, and all together: the sum of the list's `kind=receipt`, `status=posted` rows' `amount` for the same dates. Before
+ * refunds (those are their own rows) and before TDS, which is withheld, not received. */
+export const getReceiptTotals = sessionContract('GET', '/payments/receipt-totals', 'payments:read', {
+  input: z.object({ dates: dateRange().optional() }),
+  output: z.object({ months: z.array(z.object({ month: z.string(), count: z.number().int().nonnegative(), total: moneyString() })),
+    count: z.number().int().nonnegative(), total: moneyString() }),
 });

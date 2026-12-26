@@ -2,7 +2,7 @@
 // one by one, under payments:read. The list is newest first, a page at a time, filtered by party, kind and status; one
 // payment answers what it's applied to (its live allocations) and what's left of it. Each test uses a party of its own.
 import { randomUUID } from 'node:crypto';
-import { cashLimitSpec, getPaymentById, listPaymentsPage, openFinancialYear, recordPayment } from '@radcore/lib-accounts';
+import { cancelPayment, cashLimitSpec, getPaymentById, listPaymentsPage, openFinancialYear, receiptTotals, recordPayment } from '@radcore/lib-accounts';
 import { getPaymentContract, listPaymentsContract } from '@radcore/lib-accounts/contract';
 import { testSettings } from '@radcore/test-helpers';
 import { moneyString, requestFor } from '@radcore/lib-common';
@@ -73,6 +73,36 @@ describe.skipIf(!url || !superUrl)('reading receipts, payments and refunds', { t
     // What's left to apply (RAD-229): a posted receipt's and payment's, and none for a refund.
     expect([r?.left, (await page({ kind: 'payment' })).items[0]?.left, (await page({ kind: 'refund' })).items[0]?.left]).toEqual(['4700.00', '700.00', null]);
     expect((await read((ctx) => listPaymentsPage(ctx, { filter: { partyId: p, status: 'draft' }, limit: 10 }))).items).toEqual([]);
+  });
+
+  // RAD-211: the dashboard's receipts are the list's posted receipts for the same dates: a cancelled one, a refund and a
+  // payment out, and a receipt dated outside, don't count; the 30th and the 1st fall in their own months.
+  it('totals the posted receipts by month as the list shows them', async () => {
+    const [p, account] = [await party(), await bank()];
+    const day = (businessDate: string, kind: 'receipt' | 'payment', amount: string) => write((ctx) => recordPayment(ctx, { kind, partyId: p, businessDate, amount: m(amount), accountId: account }));
+    const first = await day('2026-11-30', 'receipt', '1000.00');
+    await day('2026-12-01', 'receipt', '250.50');
+    await day('2026-12-01', 'payment', '99.00');
+    await write((ctx) => recordPayment(ctx, { kind: 'refund', partyId: p, businessDate: '2026-12-01', amount: m('10.00'), accountId: account, refundOf: first.id }));
+    const bounced = await day('2026-12-01', 'receipt', '700.00');
+    await write((ctx) => cancelPayment(ctx, { id: bounced.id, businessDate: '2026-12-01', reason: 'Cheque bounced' }));
+    await day('2026-10-31', 'receipt', '5.00');
+    const dates = { from: '2026-11-30', to: '2026-12-31' };
+    const listed = new Map<string, { count: number; cents: number }>();
+    for (let next: string | undefined; ;) {
+      const page = await read((ctx) => listPaymentsPage(ctx, { filter: { kind: 'receipt', status: 'posted' }, limit: 100, ...(next === undefined ? {} : { after: next }) }));
+      for (const r of page.items.filter((i) => i.businessDate >= dates.from && i.businessDate <= dates.to)) {
+        const at = listed.get(r.businessDate.slice(0, 7)) ?? { count: 0, cents: 0 };
+        listed.set(r.businessDate.slice(0, 7), { count: at.count + 1, cents: at.cents + Math.round(Number(r.amount) * 100) });
+      }
+      if (page.next === null) break;
+      next = page.next;
+    }
+    const got = await read((ctx) => receiptTotals(ctx, { dates }));
+    expect(got.months.map((x) => [x.month, x.count, Math.round(Number(x.total) * 100)])).toEqual([...listed].toSorted(([x], [y]) => x.localeCompare(y)).map(([k, v]) => [k, v.count, v.cents]));
+    expect(got.months.map((x) => x.month)).toEqual(['2026-11', '2026-12']);
+    expect(Number(got.months[1]?.total) - 250.5).toBeGreaterThanOrEqual(0);
+    expect([got.count, got.total]).toEqual([got.months.reduce((n, x) => n + x.count, 0), got.months.reduce((n, x) => n + Number(x.total), 0).toFixed(2)]);
   });
 
   it('answers one payment with its live allocations, its refunds and what’s left of it; another id is not_found', async () => {

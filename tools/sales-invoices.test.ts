@@ -14,7 +14,7 @@ import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addDelivery, addDeliveryReturn, addInvoice, addOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listToInvoicePage, listInvoicesPage,
-  cancelInvoiceNow, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow, setPartyList,
+  cancelInvoiceNow, salesDashboard, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow, setPartyList,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -29,7 +29,8 @@ const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 // A fixed past day, so no test reads the run date (RC-156); the services bound dates by the real one.
-const DATE = '2026-11-15';
+const DEFAULT_DATE = '2026-11-15';
+const DATE = DEFAULT_DATE;
 const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'invoices:cancel', 'parties:write', 'parties:manage', 'items:write',
   'locations:write', 'cost:read', 'gst:write', 'journal:read', 'company:write', 'payments:write', 'prices:approve'];
 const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
@@ -67,10 +68,11 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
 
   type Setup = { kind?: 'customer' | 'dealer'; state?: string; gstin?: string | null; address?: boolean; gst?: string; stock: string;
     stockRate: string; ordered: string;
-    rate: string; delivered: string; maker?: Principal };
+    rate: string; delivered: string; maker?: Principal; on?: string };
   /** A customer with credit (in `state`, with or without a GSTIN and an address), an item rated `gst`%, a store holding
    * `stock` at `stockRate`, a confirmed order for `ordered` at `rate`, and a posted delivery of `delivered` of it. */
   async function setup(o: Setup) {
+    const DATE = o.on ?? DEFAULT_DATE;
     const made = await run(async (ctx) => {
       await openFinancialYear(ctx, DATE);
       const { id: partyId } = await addParty(ctx, { name: `Party ${tag()}`, kinds: [o.kind ?? 'customer'], gstin: o.gstin ?? null, pan: null,
@@ -304,6 +306,55 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
       before: [['draft', null], ['inParts', 'partially_paid'], ['undone', 'paid'], ['unpaid', 'not_paid']],
       all: [['draft', null], ['inParts', 'paid'], ['undone', 'not_paid'], ['unpaid', 'not_paid']],
       notPaid: [['undone', 'not_paid'], ['unpaid', 'not_paid']], partly: [], paid: [['inParts', 'paid']] });
+  });
+
+  // RAD-211: the dashboard's sums are the invoice list's posted rows, for the same viewer and dates: a month's last and first
+  // days, a cancelled invoice out, a partly paid one split by status, and an own-scope viewer's own invoices only.
+  it('sums the posted invoices by month and payment status as the list shows them, for the same viewer and dates', async () => {
+    const seller: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
+    // The seller's own scope: the invoices of the order they made (owner), not any other user's.
+    const counter: Principal = { ...seller, ownScope: ['sales:read'] };
+    // An invoice is dated on its delivery's day, so each month's edge day has a delivery of its own.
+    const at = await setup({ stock: '6', stockRate: '100', ordered: '4', rate: '1000', delivered: '4', maker: seller, on: '2026-11-30' });
+    const next = await setup({ stock: '2', stockRate: '100', ordered: '1', rate: '1000', delivered: '1', maker: seller, on: '2026-12-01' });
+    const out = await inBooks(async (ctx) => {
+      const a = await post(ctx, at, '1', { businessDate: '2026-11-30' });
+      await post(ctx, at, '1', { businessDate: '2026-11-30' });
+      await post(ctx, next, '1', { businessDate: '2026-12-01' });
+      const gone = await post(ctx, at, '1', { businessDate: '2026-11-30' });
+      await cancelInvoiceNow(ctx, { id: gone.id, businessDate: '2026-12-01', reason: 'Billed in error' });
+      const bank = (await su.query<{ id: string }>("select id from radcore.accounts where system_key = 'bank'")).rows[0]?.id ?? '';
+      const receipt = await recordPayment(ctx, { kind: 'receipt', partyId: at.partyId, businessDate: '2026-11-30', amount: m('500'), accountId: bank });
+      await allocatePayment(ctx, { id: receipt.id, businessDate: '2026-11-30', lines: [{ documentTable: 'invoices', documentId: a.id, amount: m('500') }] });
+      // What the list says, summed here: posted rows only, by month and by the status the list gives each.
+      const listed = async (dates?: { from: string; to: string }) => {
+        const rows: { businessDate: string; total: string; paymentStatus: string | null }[] = [];
+        for (let next: string | undefined; ;) {
+          const page = await listInvoicesPage(ctx, { limit: 100, filter: { status: 'posted', ...(dates === undefined ? {} : { dates }) }, ...(next === undefined ? {} : { after: next }) });
+          rows.push(...page.items);
+          if (page.next === null) break;
+          next = page.next;
+        }
+        const months = [...new Set(rows.map((r) => r.businessDate.slice(0, 7)))].toSorted();
+        return months.map((month) => {
+          const own = rows.filter((r) => r.businessDate.startsWith(month));
+          const by = (s: string) => own.filter((r) => r.paymentStatus === s).reduce((n, r) => n + Number(r.total), 0).toFixed(2);
+          return { month, count: own.length, total: own.reduce((n, r) => n + Number(r.total), 0).toFixed(2),
+            byStatus: { not_paid: by('not_paid'), partially_paid: by('partially_paid'), paid: by('paid'), reversed: by('reversed') } };
+        });
+      };
+      // Every test's invoices are rolled back, so these are the only posted ones the viewer can see.
+      const mine = (r: Awaited<ReturnType<typeof salesDashboard>>) => r.months.map(({ month, count, total, byStatus }) => ({ month, count, total, byStatus }));
+      const whole = { from: '2026-11-01', to: '2026-12-31' };
+      const edge = { from: '2026-11-30', to: '2026-11-30' };
+      return { all: [mine(await salesDashboard(ctx, { dates: whole })), await listed(whole)], edge: [mine(await salesDashboard(ctx, { dates: edge })), await listed(edge)] };
+    }, counter);
+    expect(out.all[0]).toEqual(out.all[1]);
+    expect(out.edge[0]).toEqual(out.edge[1]);
+    expect(out.all[0]?.map((x) => x.month)).toEqual(['2026-11', '2026-12']);
+    // The cancelled invoice is out; the 30th is in the edge range, the 1st is not.
+    expect([out.all[0]?.[0]?.count, out.all[0]?.[1]?.count, out.edge[0]?.length]).toEqual([2, 1, 1]);
+    expect(out.all[0]?.[0]?.byStatus).toMatchObject({ partially_paid: '1050.00', not_paid: '1050.00' });
   });
 
   // F10 (RAD-114, ADR-007 §6): cancelled on a later day, its entry mirrored on that day, so the cost is back in GDNI and
