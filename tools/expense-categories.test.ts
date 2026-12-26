@@ -21,7 +21,7 @@ const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: ['accounts:write', 'journal:read', 'expenses:read', 'bills:write', 'parties:write',
-  'purchasing:read'] };
+  'purchasing:read', 'cost:read'] };
 const named = (what: string) => `${what} ${randomUUID().slice(0, 8)}`;
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
