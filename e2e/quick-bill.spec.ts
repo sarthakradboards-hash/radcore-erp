@@ -1,7 +1,7 @@
 // The counter quick bill as Odoo-style tiles (RAD-227; BRD AC-01): a walk-in who isn't in the system yet is billed and pays by UPI in
 // under a minute; a scanned code adds the item, a tracked unit is picked by its chassis number, a payment is split, and a lost answer
 // on Validate never makes a second bill. Every figure to the paisa; the books check ends each test (RAD-95).
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
@@ -34,7 +34,9 @@ async function api<T>(request: APIRequestContext, method: 'post' | 'put', path: 
 
 test.beforeAll(async ({ browser, baseURL }) => {
   await seedRole(COUNTER, 'E2E quick bill counter', ['session:read', 'items:read', 'stock:read', 'prices:read', 'parties:read', 'parties:write', 'company:read',
-    'money_accounts:read', 'locations:read', 'sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'invoices:share', 'receipts:print']);
+    'money_accounts:read', 'locations:read', 'sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'invoices:share', 'receipts:print',
+    // The walk-in journey (RAD-129) starts on the walk-in form, which looks a number up.
+    'leads:write', 'parties:contact']);
   // The file the tests' contexts read must exist before the first request context is made, even empty.
   writeFileSync(stateFor(COUNTER), JSON.stringify({ cookies: [], origins: [] }));
   const person = await apiSignIn(baseURL!, (await seedPerson(COUNTER)).email);
@@ -150,6 +152,48 @@ test('AC-01: a walk-in not yet in the system is billed and pays by UPI in under 
     await guest.close();
   }
   await narrow(page);
+});
+
+// Flow 1, RAD-129: from the phone number on the walk-in form to the printed invoice, timed against the 2-minute goal. It lives here, not in a
+// file of its own, so it shares this file's worker and its price list: both set `sales.default_price_list`, and two files could run together.
+const GOAL_SECONDS = 120;
+test('flow 1: a walk-in buys at the counter, from the phone number to the printed invoice in under 2 minutes', async ({ page }) => {
+  const seen: string[] = [];
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) seen.push(f.url()); });
+  let steps = 0;
+  const step = () => { steps += 1; };
+  await page.goto('/crm/walk-in');
+  const phone = `9${String(randomInt(100_000_000, 999_999_999))}`;
+  const started = Date.now();
+  await page.getByLabel('Phone number').fill(phone); step();
+  await page.getByLabel('Buying now: open the quick bill').check(); step();
+  await page.getByRole('button', { name: 'Open the quick bill' }).click(); step();
+  await expect(page).toHaveURL(/\/sales\/quick-bill$/);
+  await page.getByLabel('Goods leave from').selectOption({ label: PLACE }); step();
+  await search(page).fill(BARCODE);
+  await search(page).press('Enter'); step();
+  const line = page.getByRole('group', { name: PLAIN });
+  // The rate comes from the price list and the total from the server's preview, which payment starts from: nothing to type.
+  await expect(line.getByLabel('Rate before GST')).toHaveValue('100.00');
+  await expect(fact(page, 'Total')).toHaveText('₹105.00');
+  await btn(page, 'Go to payment').click(); step();
+  await expect(page.getByLabel('Find by mobile number')).toHaveValue(phone);
+  await btn(page, 'Add cash').click(); step();
+  await expect(page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount')).toHaveValue('105.00');
+  await btn(page, 'Validate').click(); step();
+  await expect(page.getByRole('heading', { name: /^Bill / })).toBeVisible();
+  // The printout: the server's PDF for the invoice, opened in its own tab.
+  const pdf = page.waitForResponse((r) => /\/sales\/invoices\/[^/]+\/pdf/.test(r.url()));
+  await btn(page, 'Print the invoice (80 mm roll)').click(); step();
+  const printed = await pdf;
+  expect(printed.status()).toBe(200);
+  expect(printed.headers()['content-type']).toContain('application/pdf');
+  const seconds = Math.round((Date.now() - started) / 1000);
+  test.info().annotations.push({ type: 'steps', description: String(steps) }, { type: 'seconds', description: String(seconds) });
+  console.log(`RAD-129: ${steps} steps, ${seconds} s from the phone number to the printed invoice (goal ${GOAL_SECONDS} s)`);
+  expect(seconds).toBeLessThan(GOAL_SECONDS);
+  expect(seen.filter((a) => a.includes(phone))).toEqual([]);
+  // The books check (RAD-95) ends the test, as it ends every journey.
 });
 
 test('scan a tracked unit by its chassis number and split the payment between cash and UPI', async ({ page }) => {
