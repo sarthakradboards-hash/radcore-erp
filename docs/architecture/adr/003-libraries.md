@@ -230,7 +230,8 @@ A dependency is added in the PR that first needs it. **That PR also adds its row
   - They drop when mailauth is upgraded to a release that depends on them.
 
 - **`domutils` 4.1.2** is pinned by `overrides` (RAD-205). mailparser 3.12.2 → html-to-text 10.0.1 → htmlparser2 10.1.0 resolves domutils 3.2.2
-  (GHSA-67qx-9g9r-35qr and GHSA-42h4-gpjh-8xhf, high, production: `packages/lib-integrations/src/statement-mail.ts`), which C5 refuses. 4.1.2 was
+  (GHSA-67qx-9g9r-35qr and GHSA-42h4-gpjh-8xhf, high), which C5 refuses. It is in production dependencies only because mailparser needs it; `packages/lib-integrations/src/statement-mail.ts`
+  passes `skipHtmlToText`, so our code never reaches it. 4.1.2 was
   published on 4 Dec 2026, so C9 passes it, and so do its own dependencies (dom-serializer 3.2.0, domelementtype 3.0.0, domhandler 6.0.1 and
   entities 9.0.0, nested under it). A HTML-only mail parsed on Node 26.13.0 gives the same text as with 3.2.2.
   - It drops when mailparser is upgraded to a release whose html-to-text depends on domutils 4.1.0 or later.
