@@ -15,6 +15,8 @@ const DEALER = `Flow dealer ${u}`;
 const ITEM = `Flow scooter ${u}`;
 const CHASSIS = [1, 2, 3].map((n) => `MA1${u}${n}`);
 const PLACE = `Flow showroom ${u}`;
+const SECTION = `Showroom <b>stock</b> ${u}`;
+const NOTE = `Delivery in two weeks & colour as chosen ${u}`;
 let dealerId = '';
 
 async function api<T>(request: APIRequestContext, method: 'post' | 'put' | 'patch', path: string, data: unknown): Promise<T> {
@@ -98,6 +100,15 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await page.getByRole('option', { name: ITEM }).first().click();
   await line.getByLabel('Quantity').fill('3');
   await line.getByLabel('Rate').fill('45678.95');
+  // A section and a note among the lines (RAD-228), by keyboard: the note is moved up past the section; they carry no amount.
+  const press = async (name: string) => { await btn(page, name).focus(); await page.keyboard.press('Enter'); };
+  await press('Add a section');
+  await page.getByRole('textbox', { name: 'Section heading' }).fill(SECTION);
+  await press('Add a note');
+  await page.getByRole('textbox', { name: 'Note', exact: true }).fill(NOTE);
+  await press('Move note 1 up');
+  await expectAccessible(page);
+  await narrow(page);
   await btn(page, 'Save the quote').click();
   await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
   await expect(bar(page)).toHaveText(['Quotation (now)', 'Sent', 'Sales Order']);
@@ -108,6 +119,12 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(fact(page, 'Total')).toHaveText('₹1,43,889.00');
   await expectAccessible(page);
   await narrow(page);
+  // The texts print as text, in their places, and the amounts are the lines' alone; also in the dark theme.
+  await expect(page.getByRole('table', { name: /^Lines/ }).getByRole('row').nth(2)).toContainText(NOTE);
+  await expect(page.getByRole('table', { name: /^Lines/ }).getByRole('row').nth(3)).toContainText(SECTION);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page);
+  await page.emulateMedia({ colorScheme: 'light' });
 
   // By email: no address is said in words; with one it is queued; a second send so soon is refused.
   const byEmail = async () => {
@@ -137,6 +154,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   const orderPath = new URL(page.url()).pathname;
   await expect(bar(page)).toHaveText(['Quotation (done)', 'Sent (done)', 'Sales Order (now)']);
   await expect(fact(page, 'Invoice status')).toHaveText('Nothing to invoice');
+  await expect(page.getByRole('table', { name: /^Lines/ }).getByRole('row').nth(3)).toContainText(SECTION);
 
   await linked(page).getByRole('link', { name: 'Delivery', exact: true }).click();
   await page.getByLabel('Deliver from').selectOption({ label: PLACE });

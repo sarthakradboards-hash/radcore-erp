@@ -106,7 +106,7 @@ export default function QuotePage() {
           </dl>
         )}
         tabsLabel={t('sales.lines')}
-        tabs={[{ key: 'lines', label: t('sales.lines'), content: <><LinesTable number={quote.number} lines={quote.lines} /><AmountsSummary number={quote.number} amounts={quote.amounts} /></> }]} />
+        tabs={[{ key: 'lines', label: t('sales.lines'), content: <><LinesTable number={quote.number} lines={quote.lines} texts={quote.texts} /><AmountsSummary number={quote.number} amounts={quote.amounts} /></> }]} />
 
       <ConfirmDialog open={dialog === 'send'} onOpenChange={shut} messages={SALES_MESSAGES} title={t('sales.quote.send.title')}
         body={t('sales.quote.send.body')} action={t('sales.quote.send')} done=""

@@ -7,7 +7,7 @@ import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../../admin/decimal.ts';
-import { DocumentForm } from '../../../document-form.tsx';
+import { DocumentForm, rowsOf } from '../../../document-form.tsx';
 import { useCrumb } from '../../../../../../components/shell/crumb.ts';
 
 export default function EditQuotePage() {
@@ -27,7 +27,7 @@ export default function EditQuotePage() {
       <h1 id="edit-quote">{t('sales.quote.edit.title')}</h1>
       <DocumentForm labelledBy="edit-quote" quote submit={t('sales.quote.save')} party={{ id: quote.partyId, name: quote.partyName }}
         initial={{ partyId: quote.partyId, businessDate: quote.businessDate, validUntil: quote.validUntil ?? '', notes: quote.notes ?? '',
-          lines: quote.lines.map((l) => ({ itemId: l.itemId, qty: asWritten(l.qty), rate: asPrice(l.rate), discountPercent: asWritten(l.discountPercent) })) }}
+          lines: rowsOf(quote.lines.map((l) => ({ itemId: l.itemId, qty: asWritten(l.qty), rate: asPrice(l.rate), discountPercent: asWritten(l.discountPercent) })), quote.texts) }}
         onSubmit={async (v) => {
           await update.submit({ id, ...v });
           later(t('sales.quote.saved'));

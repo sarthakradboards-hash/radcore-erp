@@ -124,7 +124,7 @@ export default function OrderPage() {
         tabsLabel={t('sales.lines')}
         tabs={[{ key: 'lines', label: t('sales.lines'), content: (
           <>
-            <LinesTable number={order.number} lines={order.lines} status={order.status} />
+            <LinesTable number={order.number} lines={order.lines} texts={order.texts} status={order.status} />
             <AmountsSummary number={order.number} amounts={order.amounts} />
             {order.status === 'draft' && order.override !== 'none' ? (
               <p className="admin-notice">{t(order.override === 'pending' ? 'sales.order.override.pending' : 'sales.order.override.approved')}</p>
