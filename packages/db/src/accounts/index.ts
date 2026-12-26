@@ -16,7 +16,7 @@ export * from './tables-transfers.ts';
 export * from './tables-bank.ts';
 export * from './tables-close.ts';
 export * from './tables-filings.ts';
-export { after, searchWords } from '../lists.ts';
+export { after, onDates, searchWords } from '../lists.ts';
 export { setFiledLock, setPeriodLock } from '../locks.ts';
 
 /** accounts's module transaction: `accountsTx(ctx)` reads, and writes only, accounts's own tables (ADR-002 §4). */
