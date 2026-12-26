@@ -1,7 +1,7 @@
 // The month's sales for the accounts journey (RAD-171). Selling is flows 1 and 2, so flow 9 starts from invoices already
 // posted: one to a registered buyer and one to an unregistered one, made by the real sales services as the app's own login,
 // dated in the journey's month. Goods are received through the real stock engine (e2e/seed-stock.ts).
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { addParty, setCreditTerms } from '@radcore/lib-accounts';
 import { gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
@@ -67,7 +67,8 @@ export async function seedMonthSales(date: string, taxable: readonly [string, st
       });
       return { number: invoice.number, total: invoice.total, partyId, buyer, gstin };
     };
-    const first14 = '27AAACM1234F1Z';
+    // Digits differ on every call: two specs seed a month, and a GSTIN is held by one party.
+    const first14 = `27AAACM${randomInt(1000, 10000)}F1Z`;
     return [await sell(`Month Motors ${tag}`, first14 + gstinCheckChar(first14), taxable[0]), await sell(`Month Walk-in ${tag}`, null, taxable[1])];
   } finally {
     await pool.end();
