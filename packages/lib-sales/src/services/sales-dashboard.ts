@@ -14,11 +14,14 @@ const split = (of: (s: (typeof STATUSES)[number]) => string): Split => ({ not_pa
 
 export async function salesDashboard(ctx: Ctx, { dates }: In<typeof getSalesDashboard>): Promise<Out<typeof getSalesDashboard>> {
   const is = paymentStatusWhere(invoices.total);
-  const rows = await salesTx(ctx).select({ day: invoices.businessDate, not_paid: is.not_paid, partially_paid: is.partially_paid, paid: is.paid,
-    reversed: is.reversed, n: count(), total: sumOf(invoices.total) })
-    .from(invoices).leftJoin(vDocumentPaid, and(eq(vDocumentPaid.documentTable, 'invoices'), eq(vDocumentPaid.documentId, invoices.id)))
-    .where(and(eq(invoices.status, 'posted'), listScope(ctx, 'sales:read', invoices.owner), dates === undefined ? undefined : onDates(invoices.businessDate, dates)))
-    .groupBy(invoices.businessDate, is.not_paid, is.partially_paid, is.paid, is.reversed).orderBy(invoices.businessDate);
+  // The list's rows with their status flags, as a subquery: the flags are then columns to group by.
+  const posted = salesTx(ctx).select({ day: invoices.businessDate, not_paid: is.not_paid.as('not_paid'), partially_paid: is.partially_paid.as('partially_paid'),
+    paid: is.paid.as('paid'), reversed: is.reversed.as('reversed'), total: invoices.total }).from(invoices)
+    .leftJoin(vDocumentPaid, and(eq(vDocumentPaid.documentTable, 'invoices'), eq(vDocumentPaid.documentId, invoices.id)))
+    .where(and(eq(invoices.status, 'posted'), listScope(ctx, 'sales:read', invoices.owner), dates === undefined ? undefined : onDates(invoices.businessDate, dates))).as('posted');
+  const rows = await salesTx(ctx).select({ day: posted.day, not_paid: posted.not_paid, partially_paid: posted.partially_paid, paid: posted.paid,
+    reversed: posted.reversed, n: count(), total: sumOf(posted.total) }).from(posted)
+    .groupBy(posted.day, posted.not_paid, posted.partially_paid, posted.paid, posted.reversed).orderBy(posted.day);
   const months = [...new Set(rows.map((r) => r.day.slice(0, 7)))].map((month) => {
     const own = rows.filter((r) => r.day.startsWith(month));
     // A day's group is in one status at most: the status is its true flag, none for an invoice with no status.
