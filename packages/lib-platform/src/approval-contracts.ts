@@ -7,11 +7,11 @@ import { z } from 'zod';
  * One kind of approval's four routes (RAD-38, RC-037) under one permission: a module declares
  * `approvalContracts('purchase-order', 'purchasing:approve')` and its route file spreads `...defineApproval(contracts, spec)`.
  * countPending counts what listPending lists, for Home's waiting counts (RAD-194). getApproval's `changed` says the record no longer hashes to the requested `versionHash`: then it can only be rejected.
- * decide approves the version the screen showed, or rejects with a reason. `approvedErrors` names what the module's
+ * decide approves the version the screen showed, or rejects with a reason. `viewErrors` names what looking at one may refuse (`cost_read_needed`, RAD-232); `approvedErrors` names what the module's
  * `approved()` may refuse (`period_locked`, say), so it's a 422, never a 500; `dbErrors` maps the database's refusals.
  */
 export const approvalContracts = <K extends string>(kind: K, perm: `${string}:${string}`, approvedErrors: readonly string[] = [],
-  dbErrors: Readonly<Record<string, Readonly<{ code: string; message: string }>>> = {}) => {
+  dbErrors: Readonly<Record<string, Readonly<{ code: string; message: string }>>> = {}, viewErrors: readonly string[] = []) => {
   const request = z.object({
     id: idString(), recordId: idString(), status: z.enum(['pending', 'approved', 'rejected', 'superseded']),
     requestedBy: principalOut, requestedAt: momentString(),
@@ -25,7 +25,7 @@ export const approvalContracts = <K extends string>(kind: K, perm: `${string}:${
     countPending: sessionContract('GET', `/approval-counts/${kind}`, perm, { input: z.object({}),
       output: z.object({ pending: z.number().int().nonnegative() }),
     }),
-    getApproval: sessionContract('GET', `/approvals/${kind}/:id`, perm, { input: z.object({ id: idString() }),
+    getApproval: sessionContract('GET', `/approvals/${kind}/:id`, perm, { input: z.object({ id: idString() }), errors: viewErrors,
       output: request.extend({ version: z.json(), versionHash: hash(), currentHash: hash(), changed: z.boolean() }),
     }),
     decide: sessionContract('POST', `/approvals/${kind}/:id/decision`, perm, {

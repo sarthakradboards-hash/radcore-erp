@@ -45,6 +45,8 @@ export type ApprovalSpec<V extends ApprovalVersion = ApprovalVersion> = {
    * re-run. Given a row's changed columns; parts are never excused.
    */
   notAChange?(changed: Record<string, unknown>): boolean;
+  /** Refuses a viewer or decider who can't see what's approved (RAD-232: a PO's amounts need `cost:read`); runs before the view and the decision. */
+  guard?(ctx: Ctx): void;
   /** The record takes effect, in the approval's transaction. */
   approved(ctx: Ctx, recordId: string): Promise<void>;
   /** The record goes back to its maker, in the rejection's transaction. Left out, a rejection changes nothing on the record. */
@@ -139,6 +141,7 @@ export const approvedFor = <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalS
 
 /** A request with the record as it is now: `changed` when it no longer hashes to the version requested. */
 export async function showApproval<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, id: string) {
+  spec.guard?.(ctx);
   const [request] = await platformTx(ctx).select({ id: approvals.id, recordId: approvals.recordId, status: approvals.status,
     versionHash: approvals.versionDigest, requestedBy: approvals.requestedBy, requestedAt: approvals.createdAt,
     decidedBy: approvals.decidedBy, decidedAt: approvals.decidedAt, reason: approvals.reason })
@@ -166,6 +169,7 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
 ): Promise<{ status: 'approved' | 'rejected' }> {
   // Only a person decides: a job, a webhook or a link never approves anything.
   if (ctx.principal.kind !== 'user') throw new AppError('forbidden', 'Only a person can decide an approval');
+  spec.guard?.(ctx);
   const me = principalId(ctx.principal);
   const tx = platformTx(ctx);
   const [found] = await tx.select({ recordId: approvals.recordId, decidedAt: approvals.decidedAt }).from(approvals)

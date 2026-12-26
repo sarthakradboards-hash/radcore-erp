@@ -26,7 +26,7 @@ import { billedQty } from './billed.ts';
 import { receiptLinesFor } from './receipt-lines.ts';
 import { acceptedLeft, billDebited, returnedOf } from './received.ts';
 import { billTds } from './bill-tds.ts';
-import { minOf, signed, zero } from './shared.ts';
+import { minOf, needCost, signed, zero } from './shared.ts';
 import { buyingFrom } from './suppliers.ts';
 
 type Line = typeof purchaseBillLines.$inferSelect;
@@ -255,6 +255,7 @@ type Version = { supplierId: string; businessDate: string; supplierInvoiceNumber
 /** The bills' approval (ADR-008 §7): kind purchase-bill, under bills:approve. Approving posts the bill, so its locks come
  * first (§12): the period, then the bill's POs and receipts, before the engine locks the bill. */
 export const billApproval: ApprovalSpec<Version> = {
+  guard: (ctx) => needCost(ctx, 'approve a supplier bill'),
   kind: 'purchase-bill',
   table: 'purchase_bills',
   parts: ['purchase_bill_lines'],
@@ -291,6 +292,7 @@ export const billApproval: ApprovalSpec<Version> = {
 
 /** POST /purchasing/bills/:id/post (bills:write): posted at once within the tolerance, else by asking for approval. */
 export async function postBillNow(ctx: Ctx, { id }: In<typeof postPurchaseBill>): Promise<Out<typeof postPurchaseBill>> {
+  needCost(ctx, 'post a supplier bill');
   // §12: the period first, so the draft is read unlocked to learn its date and sources, then they and it are locked.
   const seen = await billOf(ctx, id, 'bills:write');
   if (seen.status !== 'draft') throw wrongStatus('bill', seen.status, 'posted');

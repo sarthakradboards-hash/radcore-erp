@@ -1,7 +1,7 @@
 'use client';
 // Purchase bills (RAD-143 on RAD-138's contracts): newest first, a page at a time, filtered by status. A bill is the supplier's own
 // invoice as entered here: its number and date are the supplier's, ours comes when it posts.
-import { formatDate, formatMoney, PURCHASE_BILL_STATUSES } from '@radcore/lib-common';
+import { formatDate, PURCHASE_BILL_STATUSES } from '@radcore/lib-common';
 import { listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -12,6 +12,7 @@ import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { DocList } from '../../doc-list.tsx';
+import { showCost } from '../shared.tsx';
 import { billStatusName, billNumberText } from './bill-shared.tsx';
 import { PaymentBadge, PaymentFilter, type PaymentShow } from '../../payment-status.tsx';
 
@@ -24,7 +25,7 @@ const columns: Column<Row>[] = [
   { id: 'date', header: t('purchases.bill.date'), cell: (r) => formatDate(r.businessDate) },
   { id: 'status', header: t('purchases.col.status'), cell: (r) => (r.awaitingApproval ? t('purchases.bill.awaitingShort') : billStatusName(r.status)) },
   { id: 'payment', header: t('books.pay.paid.label'), cell: (r) => (r.paymentStatus === null ? '' : <PaymentBadge status={r.paymentStatus} />) },
-  { id: 'total', header: t('purchases.col.total'), numeric: true, total: (r) => r.total, cell: (r) => (r.total === null ? t('purchases.bill.totalPending') : formatMoney(r.total)) },
+  { id: 'total', header: t('purchases.col.total'), numeric: true, total: (r) => r.total, cell: (r) => (r.total === null ? t('purchases.bill.totalPending') : showCost(r.total)) },
 ];
 
 export default function PurchaseBillsPage() {

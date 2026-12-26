@@ -3,12 +3,13 @@
 // The match view is three-way: each goods line's PO and receipt, its rate against the PO's, and whether that's past
 // purchasing.bill_tolerance_pct, all as the server reports them (overPoRate, overTolerance). Nothing is worked out here.
 // A reverse-charge charge (RAD-169 on RAD-153, ADR-010 §4) shows the GST we pay ourselves, by head, as the server reports it.
-import { dec, formatMoney } from '@radcore/lib-common';
-import type { getPurchaseBill } from '@radcore/lib-purchasing/contract';
+import { dec, isMasked, type Masked } from '@radcore/lib-common';
+import { FREE_ITEM, type getPurchaseBill } from '@radcore/lib-purchasing/contract';
 import type { z } from 'zod';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../admin/decimal.ts';
+import { showCost, showCosts } from '../shared.tsx';
 
 export type Bill = z.output<typeof getPurchaseBill.output>;
 type Status = Bill['status'];
@@ -20,13 +21,14 @@ export const billNumberText = (number: string | null) => number ?? t('purchases.
 export const billSteps = (s: Status) => (s === 'cancelled' ? ['draft', 'posted', 'cancelled'] as const : ['draft', 'posted'] as const)
   .map((key) => ({ key, label: billStatusName(key) }));
 
-const money = (x: string | null) => (x === null ? '' : formatMoney(x));
-const tax = (a: Bill['lines'][number]['amounts']) => [a.cgst, a.sgst, a.igst].filter((x) => x !== null).map((x) => formatMoney(x)).join(' + ');
+const money = (x: string | Masked | null) => showCost(x);
+const tax = (a: Bill['lines'][number]['amounts']) => showCosts([a.cgst, a.sgst, a.igst]);
+const percent = (x: string | Masked | null) => showCost(x, (v) => `${asWritten(v)}%`);
 /** The reverse-charge heads that carry tax (IGST, or CGST + SGST), or nothing on a line that isn't under reverse charge. */
 const rcmTax = ({ reverseCharge: r }: Bill['lines'][number]['amounts']) => {
   if (r === null) return '';
-  const heads = [r.cgst, r.sgst, r.igst].filter((x) => !dec(x).isZero());
-  return (heads.length === 0 ? [r.igst] : heads).map((x) => formatMoney(x)).join(' + ');
+  const heads = [r.cgst, r.sgst, r.igst].filter((x) => isMasked(x) || !dec(x).isZero());
+  return showCosts(heads.length === 0 ? [r.igst] : heads);
 };
 
 /** The match view: each goods line against its PO line and receipt line, then the charges. */
@@ -42,9 +44,9 @@ export function MatchView({ bill }: { bill: Bill }) {
         { header: t('purchases.bill.col.po'), cell: (l) => l.poNumber },
         { header: t('purchases.bill.col.received'), cell: (l) => l.receiptLineId === null ? t('purchases.bill.notReceived') : t('purchases.bill.received') },
         { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
-        { header: t('purchases.bill.col.poRate'), numeric: true, cell: (l) => asPrice(l.poRate) },
-        { header: t('purchases.bill.col.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
-        { header: t('purchases.bill.col.over'), numeric: true, cell: (l) => l.overPoRate === null ? t('purchases.bill.freeItem') : `${asWritten(l.overPoRate)}%` },
+        { header: t('purchases.bill.col.poRate'), numeric: true, cell: (l) => showCost(l.poRate, asPrice) },
+        { header: t('purchases.bill.col.rate'), numeric: true, cell: (l) => showCost(l.rate, asPrice) },
+        { header: t('purchases.bill.col.over'), numeric: true, cell: (l) => l.overPoRate === FREE_ITEM ? t('purchases.bill.freeItem') : percent(l.overPoRate) },
         { header: t('purchases.bill.col.verdict'), cell: (l) => l.overTolerance ? <strong>{t('purchases.bill.pastTolerance')}</strong> : t('purchases.bill.withinTolerance') },
         { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },
         { header: t('purchases.bill.col.gst'), numeric: true, cell: (l) => tax(l.amounts) },
@@ -69,8 +71,8 @@ export function MatchView({ bill }: { bill: Bill }) {
           { header: t('purchases.bill.jobWork.receipt'), cell: (l) => l.receiptNumber ?? '' },
           { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
           { header: t('purchases.bill.jobWork.chargeRate'), numeric: true, cell: (l) => l.chargeRate === null ? '' : asPrice(l.chargeRate) },
-          { header: t('purchases.bill.col.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
-          { header: t('purchases.bill.jobWork.over'), numeric: true, cell: (l) => l.overChargeRate === null ? '' : `${asWritten(l.overChargeRate)}%` },
+          { header: t('purchases.bill.col.rate'), numeric: true, cell: (l) => showCost(l.rate, asPrice) },
+          { header: t('purchases.bill.jobWork.over'), numeric: true, cell: (l) => l.overChargeRate === FREE_ITEM ? t('purchases.bill.freeItem') : percent(l.overChargeRate) },
           { header: t('purchases.bill.col.verdict'), cell: (l) => l.overTolerance === null ? '' : l.overTolerance ? <strong>{t('purchases.bill.pastTolerance')}</strong> : t('purchases.bill.withinTolerance') },
           { header: t('purchases.bill.col.hsn'), cell: (l) => l.hsn },
           { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },

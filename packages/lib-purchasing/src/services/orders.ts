@@ -20,7 +20,7 @@ import type {
 import { orderLimitOf } from './order-limits.ts';
 import { toBillOf } from './to-bill.ts';
 import { linesBilled, linesReceived, receivedOf } from './received.ts';
-import { at, labelOf, pageKey, sumOf, taxOrNote } from './shared.ts';
+import { at, labelOf, needCost, pageKey, sumOf, taxOrNote } from './shared.ts';
 import { buyingFrom, supplierNames } from './suppliers.ts';
 
 type Status = 'draft' | 'placed' | 'closed' | 'cancelled';
@@ -106,6 +106,7 @@ type Version = { supplierId: string; businessDate: string; lines: { itemId: stri
  * checks its date against the year and the period lock, so it declares lockFirst (the architect on RAD-136). */
 export const orderApproval: ApprovalSpec<Version> = {
   kind: 'purchase-order',
+  guard: (ctx) => needCost(ctx, 'approve a purchase order'),
   table: 'purchase_orders',
   parts: ['purchase_order_lines'],
   async version(ctx, id, { forUpdate }) {
@@ -219,6 +220,7 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getPurchaseOrder>
 
 /** POST /purchasing/orders (purchasing:write): a new draft. */
 export async function addOrder(ctx: Ctx, input: In<typeof createPurchaseOrder>): Promise<Out<typeof createPurchaseOrder>> {
+  needCost(ctx, 'set purchase prices');
   checkDraftDate(input.businessDate);
   await buyingFrom(ctx, input.supplierId, { goods: true });
   await checkLines(ctx, input.lines);
@@ -230,6 +232,7 @@ export async function addOrder(ctx: Ctx, input: In<typeof createPurchaseOrder>):
 
 /** PUT /purchasing/orders/:id (purchasing:write): a draft rewritten whole, or a placed PO's lines changed (ADR-008 §5). */
 export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updatePurchaseOrder>): Promise<Out<typeof updatePurchaseOrder>> {
+  needCost(ctx, 'change purchase prices');
   const o = await orderOf(ctx, id, 'purchasing:write', true);
   if (o.status !== 'draft' && o.status !== 'placed') throw wrongStatus('purchase order', o.status, 'changed');
   checkDraftDate(input.businessDate);
@@ -316,6 +319,7 @@ export async function dropOrder(ctx: Ctx, { id }: In<typeof deletePurchaseOrder>
 
 /** POST /purchasing/orders/:id/place (purchasing:write): at once within the placer's limit, else by asking for approval. */
 export async function placeOrder(ctx: Ctx, { id }: In<typeof placePurchaseOrder>): Promise<Out<typeof placePurchaseOrder>> {
+  needCost(ctx, 'place a purchase order');
   // ADR-006 §1: the period first, so read the draft's date unlocked, hold the period, then lock the PO and look again.
   const seen = await orderOf(ctx, id, 'purchasing:write');
   if (seen.status !== 'draft') throw wrongStatus('purchase order', seen.status, 'placed');

@@ -65,7 +65,7 @@ export default function ReceiptPage() {
               <Link className="kit-button kit-button-primary" href={`/purchases/receipts/${id}/qc`}>{t('inward.qc')}</Link>
             ) : null}
             {held ? <Stale refetch={q.refetch} /> : null}
-            {!held && receipt.status === 'posted' && permissions.includes('bills:write') ? (
+            {!held && receipt.status === 'posted' && permissions.includes('bills:write') && permissions.includes('cost:read') ? (
               <Link className="kit-button kit-button-primary" href={`/purchases/bills/new?orderId=${receipt.orderId}&receiptId=${id}`}>{t('purchases.order.createBill')}</Link>
             ) : null}
             {mayWrite && receipt.status === 'draft' ? (
@@ -88,7 +88,7 @@ export default function ReceiptPage() {
             <dt>{t('inward.rec.rejects')}</dt><dd>{receipt.rejectsLocationName}</dd>
             <dt>{t('inward.rec.supplierRef')}</dt><dd>{receipt.supplierRef ?? t('inward.rec.none')}</dd>
             <dt>{t('inward.rec.notes')}</dt><dd>{receipt.notes ?? t('inward.rec.none')}</dd>
-            {receipt.value === null ? null : <><dt>{t('inward.rec.value')}</dt><dd>{formatMoney(receipt.value)}</dd></>}
+            {typeof receipt.value !== 'string' ? null : <><dt>{t('inward.rec.value')}</dt><dd>{formatMoney(receipt.value)}</dd></>}
           </dl>
         )}
         tabsLabel={t('inward.lines')}

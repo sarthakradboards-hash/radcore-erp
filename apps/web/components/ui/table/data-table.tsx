@@ -2,7 +2,7 @@
 // The one list table (M1-44, laid out as RAD-220): rows can be ticked, grouped into folding rows and totalled at the foot; pages come from the server over the `{ items, next }` envelope, and so does the order.
 // Pass it `useApiList(...)` as `list`. There is no total and no last page to jump to (RC-176); "Show more" works until
 // the server says there is no next page, so no list stops at a fixed size (RC-086).
-import { formatMoney, sum } from '@radcore/lib-common';
+import { formatMoney, isMasked, sum, type Masked } from '@radcore/lib-common';
 import { rowSortingFeature, tableFeatures, useTable, type ColumnDef, type RowData, type SortingState } from '@tanstack/react-table';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
@@ -35,7 +35,7 @@ type ColumnBase<T> = {
   /** Right-aligned, for amounts and counts. */
   numeric?: boolean;
   /** The row's amount in this column: the foot and each group add them up. */
-  total?: (row: T) => string | null;
+  total?: (row: T) => string | null | Masked;
 };
 /** A column. Only one of the list contract's sortable columns (K, from its sortInput) may be marked sortable. */
 export type Column<T, K extends string = string> =
@@ -130,7 +130,11 @@ export function DataTable<T extends RowData, K extends string = string>(
   const shown = list.items.filter((r) => !hidden.has(rowKey(r)));
   const ticked = shown.filter((r) => picked.has(rowKey(r)));
   const totals = columns.filter((c) => c.total !== undefined);
-  const totalOf = (c: Column<T, K>, rows: readonly T[]) => formatMoney(sum(rows.map((r) => c.total!(r)).filter((v) => v !== null)));
+  // A masked amount (a cost without cost:read) makes the total masked: never 0.00 or NaN.
+  const totalOf = (c: Column<T, K>, rows: readonly T[]) => {
+    const amounts = rows.map((r) => c.total!(r)).filter((v) => v !== null);
+    return amounts.some(isMasked) ? t('kit.masked') : formatMoney(sum(amounts.filter((v): v is string => !isMasked(v))));
+  };
   // "Select all rows" leaves folded groups alone: it never ticks what can't be seen.
   const open = groupBy === undefined ? shown : shown.filter((r) => !folded.has(String(groupBy.cell(r))));
   const allTicked = open.length > 0 && open.every((r) => picked.has(rowKey(r)));

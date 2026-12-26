@@ -2,7 +2,7 @@
 // What the goods receipt screens share (RAD-143 on RAD-137's contracts): the row types read off lib-purchasing's contracts, the
 // places a receipt can name, the refusals in the screen's words, the status bar's steps and the lines of a receipt as a table.
 // What posting wrote (the accepted and rejected quantities, their values, the batches and the units) is empty on a draft.
-import { formatMoney } from '@radcore/lib-common';
+import { formatMoney, type Masked } from '@radcore/lib-common';
 import type { getGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/contract';
 import { listLocationKinds, listLocations } from '@radcore/lib-stock/contract';
 import type { z } from 'zod';
@@ -51,7 +51,8 @@ const batchText = (b: ReceiptLine['batches'][number]) => (b.batchNo === '' ? t('
 /** The lines: item, ordered, received, and what QC wrote (accepted and rejected with their values, batches, units, why). */
 export function ReceiptLines({ caption, lines }: { caption: string; lines: readonly ReceiptLine[] }) {
   // What QC wrote: the quantity, and beside it the value the stock and the ledger carry (empty on a draft).
-  const done = (qty: string | null, value: string | null) => (qty === null ? '' : value === null ? asWritten(qty) : `${asWritten(qty)} (${formatMoney(value)})`);
+  // A masked value (no cost:read) leaves the quantity alone.
+  const done = (qty: string | null, value: string | Masked | null) => (qty === null ? '' : typeof value !== 'string' ? asWritten(qty) : `${asWritten(qty)} (${formatMoney(value)})`);
   return (
     <Table caption={caption} rows={lines} rowKey={(l) => l.id} columns={[
       { header: t('inward.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },

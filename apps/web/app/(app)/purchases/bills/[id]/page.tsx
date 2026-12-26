@@ -3,7 +3,7 @@
 // against the POs and receipts, and the amounts the server worked out. A draft is posted (at once within the tolerance, else it
 // waits for someone else's approval under bills:approve) or deleted; a posted one is cancelled by its mirror, dated, with a
 // reason. bills:write does all of it; the server says whether it still may.
-import { dec, formatDate, formatMoney, indiaDate, type PURCHASE_BILL_STATUSES, reason as reasonString, dateString, stateName } from '@radcore/lib-common';
+import { dec, formatDate, indiaDate, isMasked, type PURCHASE_BILL_STATUSES, reason as reasonString, dateString, stateName } from '@radcore/lib-common';
 import { cancelPurchaseBill, deletePurchaseBill, getPurchaseBill, listPurchaseBills, postPurchaseBill, purchaseBillApproval } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -19,7 +19,7 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { AmountsSummary } from '../../../sales/shared.tsx';
-import { PURCHASE_MESSAGES, Stale, toHeading } from '../../shared.tsx';
+import { PURCHASE_MESSAGES, showCost, Stale, toHeading } from '../../shared.tsx';
 import { billNumberText, billSteps, MatchView } from '../bill-shared.tsx';
 import { useBillPayment } from '../../../sales/invoices/register-payment.tsx';
 import { JournalButton, PaymentBadge } from '../../../payment-status.tsx';
@@ -30,7 +30,10 @@ const cancelSchema = z.object({ businessDate: dateString(), reason: reasonString
 export default function PurchaseBillPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const mayWrite = useMe().permissions.includes('bills:write');
+  const { permissions } = useMe();
+  const mayWrite = permissions.includes('bills:write');
+  // Entering and posting a bill set its prices, so they need cost:read (RAD-232).
+  const sees = permissions.includes('cost:read');
   const q = useApiQuery(getPurchaseBill, { id });
   const again = [getPurchaseBill, listPurchaseBills, purchaseBillApproval.listPending];
   const post = useApiMutation(postPurchaseBill, { invalidates: again });
@@ -57,10 +60,10 @@ export default function PurchaseBillPage() {
       <FormView
         actions={(
           <>
-            {mayWrite && !held && draft && !b.awaitingApproval
+            {mayWrite && sees && !held && draft && !b.awaitingApproval
               ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('post')}>{t('purchases.bill.post')}</button> : null}
             {held ? <Stale refetch={q.refetch} /> : payment.button}
-            {mayWrite && !held && draft ? <Link className="kit-button" href={`/purchases/bills/${id}/edit`}>{t('purchases.edit')}</Link> : null}
+            {mayWrite && sees && !held && draft ? <Link className="kit-button" href={`/purchases/bills/${id}/edit`}>{t('purchases.edit')}</Link> : null}
             {mayWrite && !held && draft ? <button type="button" className="kit-button" onClick={() => setDialog('delete')}>{t('purchases.delete')}</button> : null}
             {mayWrite && !held && b.status === 'posted' ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('purchases.bill.cancel')}</button> : null}
             {draft ? null : <JournalButton table="purchase_bills" id={id} />}
@@ -70,6 +73,7 @@ export default function PurchaseBillPage() {
         title={b.number === null ? t('purchases.bill.title.draft', { invoice: b.supplierInvoiceNumber }) : t('purchases.bill.title', { number: b.number })}
         fields={(
           <>
+            {sees ? null : <p className="admin-notice">{t('purchases.costHidden')}</p>}
             {b.paymentStatus === null ? null : <p><PaymentBadge status={b.paymentStatus} /></p>}
             {b.awaitingApproval ? <p className="admin-notice">{t('purchases.bill.awaiting')}</p> : null}
             {draft && b.fileId === null ? <p className="admin-notice">{t('purchases.bill.noFile')}</p> : null}
@@ -78,10 +82,10 @@ export default function PurchaseBillPage() {
               <dt>{t('purchases.bill.supplierGstin')}</dt><dd>{b.supplierGstin ?? t('purchases.bill.unregistered')}</dd>
               <dt>{t('purchases.bill.supplierInvoice')}</dt><dd>{b.supplierInvoiceNumber}, {formatDate(b.supplierInvoiceDate)}</dd>
               <dt>{t('purchases.bill.date')}</dt><dd>{formatDate(b.businessDate)}</dd>
-              <dt>{t('purchases.bill.statedTotal')}</dt><dd>{formatMoney(b.statedTotal)}</dd>
-              {b.amounts.total === null ? null : <><dt>{t('purchases.bill.workedTotal')}</dt><dd>{formatMoney(b.amounts.total)}</dd></>}
-              {b.amounts.total === null || !dec(b.tds).gt(0) ? null : <><dt>{t('purchases.bill.tdsHeld')}</dt><dd>{formatMoney(b.tds)}</dd></>}
-              {payment.due === null ? null : <><dt>{t('sales.invoice.due')}</dt><dd>{formatMoney(payment.due)}</dd></>}
+              <dt>{t('purchases.bill.statedTotal')}</dt><dd>{showCost(b.statedTotal)}</dd>
+              {b.amounts.total === null ? null : <><dt>{t('purchases.bill.workedTotal')}</dt><dd>{showCost(b.amounts.total)}</dd></>}
+              {b.amounts.total === null || (!isMasked(b.tds) && !dec(b.tds).gt(0)) ? null : <><dt>{t('purchases.bill.tdsHeld')}</dt><dd>{showCost(b.tds)}</dd></>}
+              {payment.due === null ? null : <><dt>{t('sales.invoice.due')}</dt><dd>{showCost(payment.due)}</dd></>}
               {b.amounts.placeOfSupply === null ? null
                 : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(b.amounts.placeOfSupply) ?? b.amounts.placeOfSupply}</dd></>}
               <dt>{t('purchases.bill.file')}</dt><dd>{b.fileId === null ? t('purchases.bill.file.none') : t('purchases.bill.file.attached')}</dd>

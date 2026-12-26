@@ -694,7 +694,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /approvals/purchase-order/:id/decision': 'purchasing:approve',
   'POST /purchasing/orders/:id/close': 'purchasing:write',
   'POST /purchasing/orders/:id/cancel': 'purchasing:write',
-  'GET /purchasing/order-limits': 'purchasing:read',
+  'GET /purchasing/order-limits': 'purchasing:approve',
   'PUT /purchasing/order-limits': 'purchasing:approve',
   'GET /purchasing/bills': 'purchasing:read',
   'GET /purchasing/bills/:id': 'purchasing:read',

@@ -42,6 +42,18 @@ export const COST_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.
   // charge isn't a cost: it's the document's own figure, which operations sees (RC-164).
   job_work_challan_lines: Object.freeze(['value']),
   job_work_receipt_lines: Object.freeze(['used_value', 'lost_value']),
+  // What the supplier is paid for: every rate, value, tax and total on a PO, a receipt, a bill and a return with its debit
+  // note (RAD-232, ADR-001 §7a). A supplier's credit note and the PO limits stay as they were.
+  purchase_orders: Object.freeze(['approved_total', 'taxable', 'cgst', 'sgst', 'igst', 'round_off', 'total']),
+  purchase_order_lines: Object.freeze(['rate', 'taxable', 'cgst', 'sgst', 'igst', 'line_total']),
+  goods_receipts: Object.freeze(['value']),
+  goods_receipt_lines: Object.freeze(['rate', 'accepted_value', 'rejected_value']),
+  purchase_bills: Object.freeze(['stated_total', 'taxable', 'cgst', 'sgst', 'igst', 'round_off', 'total', 'tds', 'owed']),
+  purchase_bill_lines: Object.freeze(['grni_value', 'jwcb_value', 'rate', 'amount', 'taxable', 'cgst', 'sgst', 'igst', 'line_total', 'credit_cgst',
+    'credit_sgst', 'credit_igst', 'rcm_cgst', 'rcm_sgst', 'rcm_igst']),
+  supplier_returns: Object.freeze(['unbilled_value', 'taxable', 'cgst', 'sgst', 'igst', 'round_off', 'total']),
+  supplier_return_debits: Object.freeze(['rate', 'taxable', 'cgst', 'sgst', 'igst']),
+  supplier_return_lines: Object.freeze(['rate', 'unbilled_value']),
 });
 
 /** listAuditTrail (audit:read): newest first. */

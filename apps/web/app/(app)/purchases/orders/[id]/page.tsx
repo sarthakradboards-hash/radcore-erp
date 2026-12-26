@@ -4,7 +4,7 @@
 // places it at once, above it asks for someone else's approval (the draft then waits, awaitingApproval). A placed PO's
 // lines change, it's printed, closed short with a reason, or cancelled with one while nothing has come in.
 // purchasing:write does all of it; the server says whether it still may.
-import { dec, formatDate, formatMoment, formatMoney, type PURCHASE_ORDER_STATUSES, stateName } from '@radcore/lib-common';
+import { dec, formatDate, formatMoment, type PURCHASE_ORDER_STATUSES, stateName } from '@radcore/lib-common';
 import {
   cancelPurchaseOrder, closePurchaseOrder, deletePurchaseOrder, getPurchaseOrder, listGoodsReceipts, listPurchaseBills, listPurchaseOrders, placePurchaseOrder,
   printPurchaseOrder, purchaseOrderApproval,
@@ -21,7 +21,7 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { AmountsSummary } from '../../../sales/shared.tsx';
-import { numberText, OrderLines, orderSteps, PURCHASE_MESSAGES, Stale, toHeading } from '../../shared.tsx';
+import { numberText, OrderLines, orderSteps, PURCHASE_MESSAGES, showCost, Stale, toHeading } from '../../shared.tsx';
 
 type Dialogs = 'place' | 'delete' | 'close' | 'cancel' | null;
 
@@ -30,6 +30,8 @@ export default function PurchaseOrderPage() {
   const router = useRouter();
   const { permissions } = useMe();
   const mayWrite = permissions.includes('purchasing:write');
+  // Setting, changing and placing prices need cost:read too; closing, cancelling and deleting don't (RAD-232).
+  const sees = permissions.includes('cost:read');
   const q = useApiQuery(getPurchaseOrder, { id });
   const again = [getPurchaseOrder, listPurchaseOrders, purchaseOrderApproval.listPending];
   const place = useApiMutation(placePurchaseOrder, { invalidates: again });
@@ -68,14 +70,14 @@ export default function PurchaseOrderPage() {
           <>
             {!held && po.status === 'placed' && toReceive && permissions.includes('inward:write')
               ? <Link className="kit-button kit-button-primary" href={`/purchases/receipts/new?orderId=${id}`}>{t('purchases.order.receive')}</Link> : null}
-            {!held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && toBill
+            {!held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && sees && toBill
               ? <Link className="kit-button" href={`/purchases/bills/new?orderId=${id}`}>{t('purchases.order.createBill')}</Link> : null}
             {mayWrite && editable && !held ? (
               <>
-                <Link className="kit-button" href={`/purchases/orders/${id}/edit`}>{t(po.status === 'draft' ? 'purchases.edit' : 'purchases.editLines')}</Link>
+                {sees ? <Link className="kit-button" href={`/purchases/orders/${id}/edit`}>{t(po.status === 'draft' ? 'purchases.edit' : 'purchases.editLines')}</Link> : null}
                 {po.status === 'draft' ? (
                   <>
-                    {po.awaitingApproval ? null
+                    {po.awaitingApproval || !sees ? null
                       : <button type="button" className="kit-button kit-button-primary" onClick={open('place')}>{t('purchases.place')}</button>}
                     <button type="button" className="kit-button" onClick={open('delete')}>{t('purchases.delete')}</button>
                   </>
@@ -86,7 +88,7 @@ export default function PurchaseOrderPage() {
               </>
             ) : null}
             {held ? <Stale refetch={q.refetch} /> : null}
-            {po.status === 'draft' ? null : <PrintButtons contract={printPurchaseOrder} id={id} />}
+            {po.status === 'draft' || !sees ? null : <PrintButtons contract={printPurchaseOrder} id={id} />}
           </>
         )}
         status={<StatusBar label={t('purchases.status.step')} steps={orderSteps(po.status)} current={po.status} />}
@@ -94,6 +96,7 @@ export default function PurchaseOrderPage() {
         title={po.number === null ? t('purchases.order.title.draft') : t('purchases.order.title', { number: po.number })}
         fields={(
           <>
+            {sees ? null : <p className="admin-notice">{t('purchases.costHidden')}</p>}
             {po.awaitingApproval ? <p className="admin-notice">{t('purchases.order.awaiting')}</p> : null}
             {po.rejection === null || held ? null
               : <p className="admin-notice">{po.rejection.reason === null ? t('purchases.order.rejected.noReason', { when: formatMoment(po.rejection.at) })
@@ -104,7 +107,7 @@ export default function PurchaseOrderPage() {
               <dt>{t('purchases.order.expectedBy')}</dt><dd>{po.expectedBy === null ? t('purchases.none') : formatDate(po.expectedBy)}</dd>
               {po.amounts.placeOfSupply === null ? null
                 : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(po.amounts.placeOfSupply) ?? po.amounts.placeOfSupply}</dd></>}
-              {po.approvedTotal === null ? null : <><dt>{t('purchases.order.approvedTotal')}</dt><dd>{formatMoney(po.approvedTotal)}</dd></>}
+              {po.approvedTotal === null ? null : <><dt>{t('purchases.order.approvedTotal')}</dt><dd>{showCost(po.approvedTotal)}</dd></>}
               <dt>{t('purchases.order.notes')}</dt><dd>{po.notes ?? t('purchases.order.noNotes')}</dd>
               {po.closedReason === null ? null : <><dt>{t('purchases.order.closedReason')}</dt><dd>{po.closedReason}</dd></>}
             </dl>

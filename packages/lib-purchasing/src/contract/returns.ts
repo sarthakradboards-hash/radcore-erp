@@ -8,12 +8,13 @@
 // the replacement comes in on the same PO (Sarthak, 23 Nov, "Yes, same order"); a PO closed short stays closed. A
 // return is undone by cancelling it. Like every contract file it imports only zod, lib-common and other libraries'
 // contract entries (D5).
-import { dateString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract, unitPriceString } from '@radcore/lib-common';
+import { cost, dateString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract, unitPriceString } from '@radcore/lib-common';
 import { printContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
 const status = z.enum(['draft', 'posted', 'cancelled']);
-const money = () => moneyString();
+// A return's rates, values and amounts are the receipt's and the bill's prices: costs (RAD-232, ADR-001 §7a).
+const money = () => cost(moneyString());
 
 /** A line: the receipt line its goods came in on, how many go back, in the batches they're picked from, and for a
  * serialised item each unit's serial. */
@@ -35,7 +36,7 @@ const returnIn = z.object({
 
 /** A line's billed part against one bill: its quantity, and the debit at that bill's line rate and GST rates. */
 const billedOut = z.object({
-  billId: idString(), billNumber: z.string(), billLineId: idString(), qty: quantityString(), rate: unitPriceString(),
+  billId: idString(), billNumber: z.string(), billLineId: idString(), qty: quantityString(), rate: cost(unitPriceString()),
   gstRate: z.string().nullable(), taxable: money(), cgst: money().nullable(), sgst: money().nullable(), igst: money().nullable(),
 });
 /**
@@ -49,13 +50,13 @@ const lineOut = z.object({
   itemId: idString(), sku: z.string(), name: z.string(), unit: z.string(), qty: quantityString(),
   batches: z.array(z.object({ batchId: idString(), batchNo: z.string(), qty: quantityString() })), serials: z.array(z.string()),
   /** The receipt line's rate, and its unbilled part's quantity and value: what Goods Received Not Billed gets back. */
-  rate: unitPriceString(), unbilledQty: quantityString(), unbilledValue: money(),
+  rate: cost(unitPriceString()), unbilledQty: quantityString(), unbilledValue: money(),
   billed: z.array(billedOut),
 });
 /** The debit note: the billed part's totals, to the rupee as the bills it debits are. Null when nothing is billed. */
 const debitNote = z.object({
   number: z.string().nullable(), placeOfSupply: z.string().nullable(), taxable: money(), cgst: money().nullable(),
-  sgst: money().nullable(), igst: money().nullable(), roundOff: z.string(), total: money(),
+  sgst: money().nullable(), igst: money().nullable(), roundOff: cost(z.string()), total: money(),
 });
 const header = z.object({
   id: idString(), number: z.string().nullable(), supplierId: idString(), supplierName: z.string(), businessDate: dateString(), status,
@@ -76,7 +77,7 @@ const supplierReturn = header.extend({
 });
 
 // What a draft's save can refuse: its supplier, its rejects place, its lines' receipt lines, their quantities and serials.
-const DRAFT_ERRORS = ['date_in_future', 'unknown_party', 'not_a_supplier', 'unknown_location', 'location_inactive', 'not_a_rejects_place',
+const DRAFT_ERRORS = ['cost_read_needed', 'date_in_future', 'unknown_party', 'not_a_supplier', 'unknown_location', 'location_inactive', 'not_a_rejects_place',
   'unknown_receipt_line', 'receipt_not_posted', 'other_supplier', 'quantity_too_precise', 'qty_not_positive', 'over_received',
   'unknown_batch', 'batches_mismatch', 'serials_mismatch', 'serial_twice', 'not_serialised', 'wrong_status', 'use_job'] as const;
 // What posting adds: the dates (§4: not before its receipts, nor the bills it debits), the stock engine's and the
@@ -132,4 +133,4 @@ export const cancelSupplierReturn = sessionContract('POST', '/purchasing/returns
 /** A posted return's A4 printout: the debit note for its billed part, and the goods that went back. It's sent to the
  * supplier, so it prints their name, address, state and GSTIN in full (§8, RAD-120's statutory rule); a draft has no
  * number yet. */
-export const printSupplierReturn = printContract('/purchasing/returns/:id/pdf', 'purchasing:read', 'supplier_returns', ['wrong_status']);
+export const printSupplierReturn = printContract('/purchasing/returns/:id/pdf', 'purchasing:read', 'supplier_returns', ['wrong_status', 'cost_read_needed']);
