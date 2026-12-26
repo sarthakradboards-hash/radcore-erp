@@ -11,6 +11,7 @@ import { Card, Failed, Gate, lastMonths, monthName, Note, Tabs } from '../parts.
 import '../dashboard.css';
 
 const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+const inv = (n: number) => t(n === 1 ? 'dash.invoiceCount.one' : 'dash.invoiceCount.other', { count: String(n) });
 const monthOf = (ym: string) => MONTH.format(new Date(`${ym}-01T00:00:00Z`));
 
 export default function SalesDashboardPage() {
@@ -35,15 +36,15 @@ function SalesDashboard() {
       <section aria-label={t('dash.figures')} className="dash-kpis">
         <Card tint={0} label={t('dash.invoicedMonth', { month: monthName(now) })}>
           {q.error !== null ? <Failed /> : q.data === undefined ? null : <p className="dash-kpi-value">{formatMoney(current?.total ?? '0')}</p>}
-          <Note>{q.data === undefined ? '' : `${t('dash.invoiceCount', { count: String(current?.count ?? 0) })} · `}{t('dash.withGst')}</Note>
+          <Note>{q.data === undefined ? '' : `${inv(current?.count ?? 0)} · `}{t('dash.withGst')}</Note>
         </Card>
         <Card tint={1} label={t('dash.invoiced6')}>
           {q.error !== null ? <Failed /> : q.data === undefined ? null : <p className="dash-kpi-value">{formatMoney(q.data.total)}</p>}
-          <Note>{q.data === undefined ? '' : `${t('dash.invoiceCount', { count: String(q.data.count) })} · `}{t('dash.withGst')} · {formatDate(first.start)} – {formatDate(today)}</Note>
+          <Note>{q.data === undefined ? '' : `${inv(q.data.count)} · `}{t('dash.withGst')} · {formatDate(first.start)} – {formatDate(today)}</Note>
         </Card>
         <Card tint={2} label={t('dash.draftInvoices')}>
           {drafts.error !== null ? <Failed /> : drafts.data === undefined ? null : <p className="dash-kpi-value">{drafts.data.invoices}</p>}
-          <Note>{drafts.data === undefined ? '' : t('dash.draftDeliveries', { count: String(drafts.data.deliveries) })}</Note>
+          <Note>{drafts.data === undefined ? '' : t(drafts.data.deliveries === 1 ? 'dash.draftDeliveries.one' : 'dash.draftDeliveries.other', { count: String(drafts.data.deliveries) })}</Note>
         </Card>
       </section>
       <section aria-label={t('dash.charts')} className="dash-charts">

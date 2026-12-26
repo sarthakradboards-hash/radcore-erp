@@ -22,7 +22,7 @@ function Headcount() {
   return (
     <Card tint={0} label={t('dash.headcount')}>
       {list.error !== null ? <Failed /> : list.isPending || list.hasNextPage ? null : <p className="dash-kpi-value">{list.items.length}</p>}
-      <Note>{t('dash.activeEmployees')}</Note>
+      <Note>{t(list.items.length === 1 ? 'dash.activeEmployees.one' : 'dash.activeEmployees.other')}</Note>
     </Card>
   );
 }

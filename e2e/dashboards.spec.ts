@@ -166,3 +166,18 @@ test('HR shows headcount as the employee list has it, and pay totals only with p
   await expect(page.getByText('Latest payroll')).toHaveCount(0);
   await expect(page.getByText('Payroll by month')).toHaveCount(0);
 });
+
+test('no dashboard scrolls sideways at 320 px, with the longest period chosen', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const wide = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  for (const [who, paths] of [[owner, ['/dashboard', '/dashboard/sales', '/dashboard/accounts', '/dashboard/stores']], [hr, ['/dashboard/hr']]] as const) {
+    await signedIn(page, baseURL!, who);
+    for (const path of paths) {
+      await page.goto(path);
+      if (path === '/dashboard') await page.getByLabel('Period').selectOption({ index: 2 });
+      await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      expect(await wide(), path).toBeLessThanOrEqual(0);
+    }
+  }
+});
