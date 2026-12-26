@@ -29,6 +29,14 @@ const lineChecks = (table: string, t: Line) => [
     and ${t.cgst} = ${t.sgst} and (${t.igst} = 0 or ${t.cgst} = 0)`),
 ];
 
+/** A section heading or a note between a document's item lines (RAD-228): no item, quantity or amount, so no total, tax,
+ * stock or book reads it. It sits after item line `afterLine` (0: before the first), `seq` ordering those at one place. */
+const textColumns = () => ({ id: id(), afterLine: smallint().notNull(), seq: smallint().notNull(), kind: text().notNull(), text: text().notNull() });
+const textChecks = (table: string, t: { afterLine: AnyPgColumn; seq: AnyPgColumn; kind: AnyPgColumn; text: AnyPgColumn }) => [
+  check(`ck_${table}_kind`, sql`${t.kind} in ('section', 'note') and char_length(${t.text}) between 1 and case ${t.kind} when 'section' then 100 else 500 end`),
+  check(`ck_${table}_place`, sql`${t.afterLine} >= 0 and ${t.seq} >= 0`),
+];
+
 /** A quote (ADR-007 §1, M3-08); it posts nothing. Draft → sent (numbered, QT) → accepted (making a draft order),
  * declined or expired. A draft has no number, so thrown-away drafts leave no gaps (§3). */
 export const salesQuotes = radcoreTable('sales_quotes', {
@@ -77,6 +85,12 @@ export const salesQuoteLines = radcoreTable('sales_quote_lines', {
   index('ix_sales_quote_lines_item').on(t.itemId),
 ]);
 
+/** A quote's sections and notes (RAD-228): written with its lines, copied to the order it becomes. */
+export const salesQuoteTexts = radcoreTable('sales_quote_texts', {
+  ...textColumns(),
+  quoteId: uuid().notNull().references(() => salesQuotes.id, { onDelete: 'cascade' }),
+}, (t) => [...textChecks('sales_quote_texts', t), uniqueIndex('ux_sales_quote_texts_place').on(t.quoteId, t.afterLine, t.seq)]);
+
 /** An order (ADR-007 §1, M3-08); it posts nothing. Draft → confirmed (numbered, SO, after M3-07's checks) → closed,
  * when every line is delivered or closed short with a reason (RC-125), or cancelled. A quote makes at most one order. */
 export const salesOrders = radcoreTable('sales_orders', {
@@ -113,6 +127,12 @@ export const salesOrders = radcoreTable('sales_orders', {
   check('ck_sales_orders_reason', sql`${t.closeReason} is null or ${t.status} in ('closed', 'cancelled')`),
   check('ck_sales_orders_cancel_reason', sql`${t.status} <> 'cancelled' or ${t.closeReason} is not null`),
 ]);
+
+/** An order's sections and notes (RAD-228), as a quote's. */
+export const salesOrderTexts = radcoreTable('sales_order_texts', {
+  ...textColumns(),
+  orderId: uuid().notNull().references(() => salesOrders.id, { onDelete: 'cascade' }),
+}, (t) => [...textChecks('sales_order_texts', t), uniqueIndex('ux_sales_order_texts_place').on(t.orderId, t.afterLine, t.seq)]);
 
 /** An order's line, as a quote's. */
 export const salesOrderLines = radcoreTable('sales_order_lines', {

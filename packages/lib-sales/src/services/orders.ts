@@ -2,7 +2,7 @@
 // its lines. It's edited as a draft, confirmed (its number drawn, last, after the credit and price checks of M3-07),
 // then closed (every line delivered, or short with a reason, RC-125) or cancelled (nothing delivered, with a reason).
 // A confirmed order's lines still change, only through here, and the checks run again (§1).
-import { after, salesOrderLines, salesOrders, salesQuotes, salesTx } from '@radcore/db/sales';
+import { after, salesOrderLines, salesOrders, salesOrderTexts, salesQuotes, salesTx } from '@radcore/db/sales';
 import { holdParty, holdPeriod } from '@radcore/lib-accounts';
 import type { In, Out, SalesOrderStatus } from '@radcore/lib-common';
 import {
@@ -16,7 +16,7 @@ import type {
   cancelOrder, closeOrder, confirmOrder, createOrder, deleteOrder, getOrder, listOrders, requestOrderOverride, updateOrder,
 } from '../contract.ts';
 import { checkDate, mayEdit, mayMove } from './document-rules.ts';
-import { checkedLines, refuseCounterCustomer, sellingTo } from './document-lines.ts';
+import { checkedLines, checkedTexts, refuseCounterCustomer, sellingTo } from './document-lines.ts';
 import { amountsForRead, frozenHeader, frozenLine, type Amounts } from './document-amounts.ts';
 import { hasDeliveries, invoicedOf, netDelivered, orderDelivered } from './delivered.ts';
 import { checkOrder, orderOverride } from './order-checks.ts';
@@ -91,6 +91,13 @@ export async function lockOrder(ctx: Ctx, id: string): Promise<void> {
   await orderOf(ctx, id, 'sales:read', true);
 }
 
+/** An order's sections and notes, in their places (RAD-228). */
+async function orderTexts(ctx: Ctx, orderId: string): Promise<{ afterLine: number; kind: 'section' | 'note'; text: string }[]> {
+  const rows = await salesTx(ctx).select({ afterLine: salesOrderTexts.afterLine, kind: salesOrderTexts.kind, text: salesOrderTexts.text })
+    .from(salesOrderTexts).where(eq(salesOrderTexts.orderId, orderId)).orderBy(asc(salesOrderTexts.afterLine), asc(salesOrderTexts.seq));
+  return rows.map((r) => ({ ...r, kind: r.kind === 'section' ? 'section' : 'note' }));
+}
+
 export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promise<Out<typeof getOrder>> {
   const row = await orderOf(ctx, id, 'sales:read');
   const lines = await salesTx(ctx).select().from(salesOrderLines).where(eq(salesOrderLines.orderId, id)).orderBy(asc(salesOrderLines.lineNo));
@@ -103,7 +110,7 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
   const pending = (await awaitingApproval(ctx, orderOverride, [id])).has(id);
   const override = pending ? 'pending' as const : row.overrideVersion !== null ? 'approved' as const : 'none' as const;
   const { source, ...rest } = row;
-  return { ...rest, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override,
+  return { ...rest, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override, texts: await orderTexts(ctx, id),
     lines: (await labelled(ctx, worked.lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku, name: l.name, qty: l.qty,
       rate: l.rate, discountPercent: l.discountPercent, amounts: l.amounts, delivered: delivered.get(l.id) ?? '0',
       invoiced: invoiced.get(l.id) ?? '0' })) };
@@ -136,10 +143,12 @@ async function addOrderFor(ctx: Ctx, input: In<typeof createOrder>, counter: boo
   if (!counter) await refuseCounterCustomer(ctx, input.partyId);
   await sellingTo(ctx, input.partyId);
   const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines));
+  const texts = checkedTexts(input.texts, lines.length);
   const tx = salesTx(ctx);
   const row = await insertOne(tx.insert(salesOrders).values({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes,
     priceListId, ...(job === undefined ? {} : { source: 'job' }) }).returning({ id: salesOrders.id }));
   await tx.insert(salesOrderLines).values(lines.map((l, i) => ({ ...l, orderId: row.id, warranty: job?.warranty[i] === true })));
+  if (texts.length > 0) await tx.insert(salesOrderTexts).values(texts.map((t) => ({ ...t, orderId: row.id })));
   return row;
 }
 
@@ -170,11 +179,14 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updateOr
   if (input.partyId !== now.partyId) await refuseCounterCustomer(ctx, input.partyId);
   await sellingTo(ctx, input.partyId);
   const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines));
+  const texts = checkedTexts(input.texts, lines.length);
   const tx = salesTx(ctx);
   await tx.update(salesOrders).set({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, priceListId })
     .where(eq(salesOrders.id, id));
   await tx.delete(salesOrderLines).where(eq(salesOrderLines.orderId, id));
   await tx.insert(salesOrderLines).values(lines.map((l) => ({ ...l, orderId: id })));
+  await tx.delete(salesOrderTexts).where(eq(salesOrderTexts.orderId, id));
+  if (texts.length > 0) await tx.insert(salesOrderTexts).values(texts.map((t) => ({ ...t, orderId: id })));
   // A draft's lines changing makes any override approved for the old ones stale; it's asked for again.
   await tx.update(salesOrders).set({ overrideVersion: null, overrideAfter: null }).where(eq(salesOrders.id, id));
   if (now.status === 'confirmed') {

@@ -10,7 +10,7 @@ import { AppError, decideApproval, Settings, type Ctx, type Principal } from '@r
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   acceptQuoteNow, addOrder, addQuote, askOrderOverride, orderOverride, cancelOrderNow, dropOrder, changeOrder, changeQuote, closeOrderNow, confirmOrderNow, getOrderById, getQuoteById,
-  listOrdersPage, listQuotesPage, orderCounts, quoteCounts, salePrice, sendQuoteNow,
+  listOrdersPage, listQuotesPage, orderCounts, quotePrint, quoteCounts, salePrice, sendQuoteNow,
 } from '@radcore/lib-sales';
 import { putGstRate } from '@radcore/lib-gst';
 import { addCategory, addItem } from '@radcore/lib-stock';
@@ -83,6 +83,32 @@ describe.skipIf(!url || !superUrl)('quotes and orders', () => {
     expect(await code(run((ctx) => acceptQuoteNow(ctx, { id, businessDate: DATE })))).toBe('wrong_status');
     // Priced from the party's list like any order (auditor-2 on #254): it confirms with no override needed.
     expect((await run((ctx) => confirmOrderNow(ctx, { id: orderId }))).number).toMatch(/^SO\//);
+  });
+
+  it('keeps a quote’s sections and notes in their places into its order, and they change no amount (RAD-228)', async () => {
+    const at = await setup();
+    const texts = [{ afterLine: 0, kind: 'section' as const, text: 'Showroom <b>stock</b> & more' }, { afterLine: 1, kind: 'note' as const, text: 'Delivery in two weeks' },
+      { afterLine: 1, kind: 'note' as const, text: 'Colour as chosen' }];
+    const quote = (withTexts: boolean) => run((ctx) => addQuote(ctx, { partyId: at.partyId, businessDate: DATE, validUntil: null, notes: null,
+      lines: [line(at.itemId), line(at.itemId, '1')], ...(withTexts ? { texts } : {}) }));
+    const [{ id }, { id: plain }] = [await quote(true), await quote(false)];
+    expect((await run((ctx) => getQuoteById(ctx, { id }))).texts).toEqual(texts);
+    // A rewrite replaces them; one past the last line, or a section over 100 characters, is refused.
+    await run((ctx) => changeQuote(ctx, { id, partyId: at.partyId, businessDate: DATE, validUntil: null, notes: null, lines: [line(at.itemId), line(at.itemId, '1')], texts }));
+    const body = { id, partyId: at.partyId, businessDate: DATE, validUntil: null, notes: null, lines: [line(at.itemId)] };
+    expect(await code(run((ctx) => changeQuote(ctx, { ...body, texts: [{ afterLine: 2, kind: 'note', text: 'x' }] })))).toBe('invalid_input');
+    expect(await code(run((ctx) => changeQuote(ctx, { ...body, texts: [{ afterLine: 0, kind: 'section', text: 'x'.repeat(101) }] })))).toBe('invalid_input');
+    await run((ctx) => changeQuote(ctx, { ...body, lines: [line(at.itemId), line(at.itemId, '1')], texts }));
+    await run((ctx) => sendQuoteNow(ctx, { id }));
+    await run((ctx) => sendQuoteNow(ctx, { id: plain }));
+    // The same lines come to the same amounts, with or without them.
+    expect((await run((ctx) => getQuoteById(ctx, { id }))).amounts).toEqual((await run((ctx) => getQuoteById(ctx, { id: plain }))).amounts);
+    const { orderId } = await run((ctx) => acceptQuoteNow(ctx, { id, businessDate: DATE }));
+    const order = await run((ctx) => getOrderById(ctx, { id: orderId }));
+    expect(order.texts).toEqual(texts);
+    expect((await run((ctx) => confirmOrderNow(ctx, { id: orderId }))).number).toMatch(/^SO\//);
+    const print = quotePrint.layout(await run((ctx) => quotePrint.read(ctx, id)), 'a4').find((b) => b.kind === 'table');
+    expect(print?.kind === 'table' ? print.rows.map((r) => ('span' in r ? r.span : r[0])) : []).toEqual(['Showroom <b>stock</b> & more', '1', 'Delivery in two weeks', 'Colour as chosen', '2']);
   });
 
   it('counts quotes and orders by status in the list’s scope, lists a quote’s orders, and names each line’s item (RAD-125)', async () => {

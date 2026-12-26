@@ -2,7 +2,7 @@
 // draft prints marked as one, with no number. The issuer is today's company profile.
 import { getCompanyProfile } from '@radcore/lib-accounts';
 import { amountInWords, formatDate } from '@radcore/lib-common';
-import type { PrintDef } from '@radcore/lib-platform';
+import { type PrintDef, rowsWithTexts } from '@radcore/lib-platform';
 import { getQuoteById } from '../services/quotes.ts';
 import { issuerBlocks, partyBlocks, partyLook, partyOf, percent, quantity, rupees, signature, taxTotals } from './shared.ts';
 
@@ -27,7 +27,7 @@ export const quotePrint: PrintDef<Awaited<ReturnType<typeof quoteModel>>> = {
     { kind: 'table', columns: [{ label: '#', share: 0.6, onThermal: false }, { label: 'Item', share: 4 }, { label: 'Qty', share: 1.2, align: 'right' },
       { label: 'Rate', share: 1.8, align: 'right' }, { label: 'Disc.', share: 1, align: 'right', onThermal: false },
       { label: 'GST', share: 1, align: 'right', onThermal: false }, { label: 'Amount', share: 2, align: 'right' }],
-    rows: m.lines.map((l) => [String(l.lineNo), `${l.name} (${l.sku})`, quantity(l.qty), rupees(l.rate), percent(l.discountPercent),
+    rows: rowsWithTexts(m.lines, m.texts, (l) => [String(l.lineNo), `${l.name} (${l.sku})`, quantity(l.qty), rupees(l.rate), percent(l.discountPercent),
       percent(l.amounts.gstRate), rupees(l.amounts.lineTotal)]) },
     { kind: 'totals', rows: taxTotals(m.amounts) },
     // While a draft's tax can't be worked out, its note says why, in place of the total in words.

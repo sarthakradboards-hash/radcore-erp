@@ -6,6 +6,24 @@ import { AppError, type Ctx } from '@radcore/lib-platform';
 import { batchNumbers, checkQuantity, itemLabels, serialKey } from '@radcore/lib-stock';
 import { pickedBatchKey, type Picks, type Returned } from './delivered.ts';
 
+export type TextIn = { afterLine: number; kind: 'section' | 'note'; text: string };
+
+/** A document's sections and notes (RAD-228), each after an item line that exists (0: before the first) and a section
+ * of up to 100 characters (a note's 500 is the contract's); numbered in the order sent among those at one place. */
+export function checkedTexts(texts: readonly TextIn[] | undefined, lineCount: number): (TextIn & { seq: number })[] {
+  const next = new Map<number, number>();
+  return (texts ?? []).map((t, n) => {
+    const bad = t.afterLine > lineCount ? 'afterLine' : t.kind === 'section' && t.text.length > 100 ? 'text' : null;
+    if (bad !== null) {
+      const message = bad === 'text' ? 'A section is at most 100 characters' : 'Put it after a line that exists';
+      throw new AppError('invalid_input', message, [{ path: ['texts', n, bad], code: 'invalid', message }]);
+    }
+    const seq = next.get(t.afterLine) ?? 0;
+    next.set(t.afterLine, seq + 1);
+    return { ...t, seq };
+  });
+}
+
 export type LineIn = { itemId: string; qty: string; rate: string; discountPercent: string };
 
 /** The Counter customer buys only through the quick bill, which bills at the counter what it delivers there (the

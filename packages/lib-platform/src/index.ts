@@ -43,7 +43,7 @@ export {
 } from './messages.ts';
 export { defineRoute, type BeforeDeps, type Route } from './route.ts';
 // Printouts (RAD-120): a document's template lays out blocks, and the print pool renders them off the event loop.
-export { PAPERS, PRINT_LIMITS, type PrintBlock, type PrintDef } from './print/blocks.ts';
+export { PAPERS, PRINT_LIMITS, type PrintBlock, type PrintDef, type PrintRow, rowsWithTexts } from './print/blocks.ts';
 export { createPrintPool, type PrintPool } from './print/pool.ts';
 export { definePrintRoute } from './print/route.ts';
 export { renderPdf } from './print/pool.ts';
