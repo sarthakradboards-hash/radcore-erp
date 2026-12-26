@@ -107,6 +107,11 @@ export async function seedRole(key: string, name: string, grants: readonly strin
   });
 }
 
+/** One key of a seeded role at the person's own record scope instead of all (RAD-211: a seller who sees only their own invoices). */
+export const seedOwnScope = (role: string, permission: string): Promise<void> => withDb(async (db) => {
+  await db.query("update radcore.role_grants set scope = 'own' where role = $1 and permission = $2", [role, permission]);
+});
+
 /**
  * An active person with `role` and this run's password, and no authenticator yet. An existing address is reset to
  * that state, so a rerun starts clean. Without `email`, a new address unique to this call.

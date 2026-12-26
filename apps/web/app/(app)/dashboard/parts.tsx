@@ -1,0 +1,70 @@
+'use client';
+// What the dashboards share (RAD-211, from RAD-176's page): the card, the failed-card note, the month list and the tabs
+// between the dashboards, each offered only to a role that may open it.
+import { addDays, period, type Span } from '@radcore/lib-common';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import type { ReactNode } from 'react';
+import { useMe } from '../../../components/shell/session-provider.tsx';
+import { t } from '../../../lib/i18n/index.ts';
+import type { Tone } from './charts.tsx';
+
+const MONTHS = 6;
+const MONTH_NAME = new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' });
+export const monthName = (span: Span) => MONTH_NAME.format(new Date(`${span.start}T00:00:00Z`));
+
+/** The last MONTHS months, oldest first, the current one to today. */
+export function lastMonths(today: string): Span[] {
+  const out: Span[] = [];
+  let m = period(today);
+  for (let i = 0; i < MONTHS; i++) {
+    out.unshift(i === 0 ? { ...m, end: today } : m);
+    m = period(addDays(m.start, -1));
+  }
+  return out;
+}
+
+/** Every calendar month (YYYY-MM) from `from` to `to`: the reads leave out a month with nothing in it, and a chart shows it as zero. */
+export function monthsIn(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let y = +from.slice(0, 4), m = +from.slice(5, 7); y * 12 + m <= +to.slice(0, 4) * 12 + +to.slice(5, 7); m === 12 ? (y++, m = 1) : m++) out.push(`${y}-${String(m).padStart(2, '0')}`);
+  return out;
+}
+
+/** A tile: its label, the figure and a note saying which day or period it is for. */
+export function Card({ tint, label, children }: { tint: 0 | Tone; label: string; children: ReactNode }) {
+  return (
+    <div className="dash-card dash-kpi" data-tint={tint}>
+      <p className="dash-kpi-label">{label}</p>
+      {children}
+    </div>
+  );
+}
+
+export function Failed() {
+  return <p role="alert" className="kit-form-alert">{t('dash.failed')}</p>;
+}
+
+/** A figure's note: "for the period" or "as at a day", so no tile leaves it to guess. */
+export const Note = ({ children }: { children: ReactNode }) => <p className="dash-kpi-note">{children}</p>;
+
+// Each dashboard and the key that opens it; the owner summary is always there, its tiles checking their own keys.
+const TABS = [
+  { href: '/dashboard', label: 'dash.tab.owner', perm: null },
+  { href: '/dashboard/sales', label: 'dash.tab.sales', perm: 'sales:read' },
+  { href: '/dashboard/accounts', label: 'dash.tab.accounts', perm: ['reports:read', 'gst:returns'] },
+  { href: '/dashboard/stores', label: 'dash.tab.stores', perm: 'stock:read' },
+  { href: '/dashboard/hr', label: 'dash.tab.hr', perm: 'employees:read' },
+] as const;
+
+export function Tabs() {
+  const { permissions } = useMe();
+  const path = usePathname();
+  return (
+    <nav aria-label={t('dash.tabs')} className="dash-tabs">
+      {TABS.filter((x) => x.perm === null || [x.perm].flat().some((k) => permissions.includes(k))).map((x) => (
+        <Link key={x.href} href={x.href} aria-current={path === x.href ? 'page' : undefined}>{t(x.label)}</Link>
+      ))}
+    </nav>
+  );
+}

@@ -58,7 +58,7 @@ it('lists the GST returns and payments as part of Accounts (RAD-220)', () => {
     ['/accounts/gst/gstr1', 'gst:returns'], ['/accounts/gst/gstr3b', 'gst:returns'], ['/accounts/gst/filings', 'gst:returns'],
     ['/accounts/gst/filings/approvals', 'books:unlock'], ['/accounts/gst/payments', 'payments:read'],
   ]);
-  expect(menuFor(NAV, ['gst:returns']).map((e) => [e.label, e.href])).toEqual([['nav.home', '/'], ['nav.accounts', '/accounts/gst/gstr1'], ['nav.dashboard', '/dashboard']]);
+  expect(menuFor(NAV, ['gst:returns']).map((e) => [e.label, e.href])).toEqual([['nav.home', '/'], ['nav.accounts', '/accounts/gst/gstr1'], ['nav.dashboard', '/dashboard/accounts']]);
 });
 
 it('puts each screen in the area with the closest page: Masters wins inside /admin, and GST is Accounts', () => {
@@ -143,18 +143,20 @@ it('offers the bank page only with both of its keys (e2e-2 on #439)', () => {
   expect(bank !== undefined && allowed(bank, ['bank:read', 'money_accounts:read'])).toBe(true);
 });
 
-it('offers the dashboard on reports:read or gst:returns, and on neither not at all (RAD-176)', () => {
+it('offers the dashboard on reports:read, gst:returns or the key of a module dashboard (RAD-176, RAD-211)', () => {
   const dash = (permissions: string[]) => menuFor(NAV, permissions).find((e) => e.label === 'nav.dashboard')?.href;
   expect(dash(['reports:read'])).toBe('/dashboard');
-  expect(dash(['gst:returns'])).toBe('/dashboard');
-  expect(dash(['sales:read', 'cost:read'])).toBeUndefined();
+  expect(dash(['gst:returns'])).toBe('/dashboard/accounts');
+  expect(dash(['sales:read', 'cost:read'])).toBe('/dashboard/sales');
+  expect(dash(['employees:read'])).toBe('/dashboard/hr');
+  expect(dash(['cost:read'])).toBeUndefined();
 });
 
 it("lists an area's pages the person may open, a page offered on either of two keys once (RAD-176 sidebar)", () => {
   const dashboard = NAV.find((i) => i.label === 'nav.dashboard')!;
-  expect(pagesFor(dashboard, ['reports:read', 'gst:returns']).map((p) => p.href)).toEqual(['/dashboard']);
-  expect(pagesFor(dashboard, ['gst:returns']).map((p) => p.href)).toEqual(['/dashboard']);
-  expect(pagesFor(dashboard, ['sales:read'])).toEqual([]);
+  expect(pagesFor(dashboard, ['reports:read', 'gst:returns']).map((p) => p.href)).toEqual(['/dashboard', '/dashboard/accounts']);
+  expect(pagesFor(dashboard, ['gst:returns']).map((p) => p.href)).toEqual(['/dashboard/accounts']);
+  expect(pagesFor(dashboard, ['cost:read'])).toEqual([]);
   const gst = NAV.find((i) => i.label === 'nav.accounts')!;
   expect(pagesFor(gst, ['gst:returns', 'payments:read']).filter((p) => p.menu === 'nav.gst').map((p) => p.href)).toEqual(['/accounts/gst/gstr1', '/accounts/gst/gstr3b', '/accounts/gst/filings', '/accounts/gst/payments']);
 });

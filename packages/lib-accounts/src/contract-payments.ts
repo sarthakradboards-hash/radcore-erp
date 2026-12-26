@@ -41,7 +41,7 @@ export const getPaymentContract = sessionContract('GET', '/payments/:id', 'payme
 /** GET /payments/receipt-totals (payments:read, all-only as the list): what customers paid in. The posted receipts (advances and
  * held receipts too, cancelled and draft ones out) whose business date is in `dates` (all time if none), by calendar month,
  * oldest first, and all together: the sum of the list's `kind=receipt`, `status=posted` rows' `amount` for the same dates. Before
- * refunds (those are their own rows) and before TDS, which is withheld, not received. */
+ * refunds (those are their own rows) and before TDS, which is withheld, not received. A month with no receipt is left out, so a chart fills it with zero. */
 export const getReceiptTotals = sessionContract('GET', '/payments/receipt-totals', 'payments:read', {
   input: z.object({ dates: dateRange().optional() }),
   output: z.object({ months: z.array(z.object({ month: z.string(), count: z.number().int().nonnegative(), total: moneyString() })),
