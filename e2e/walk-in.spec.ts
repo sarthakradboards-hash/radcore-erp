@@ -40,6 +40,12 @@ test.beforeAll(async ({ browser, baseURL }) => {
   }
 });
 
+/** Every address the page shows is kept, so a phone number in one of them fails the test (it would reach history and logs). */
+const addresses = (page: Page) => {
+  const seen: string[] = [];
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) seen.push(f.url()); });
+  return seen;
+};
 const number = (page: Page) => page.getByLabel('Phone number');
 /** The page at 320 px: nothing sideways, and axe clean. */
 async function narrow(page: Page) {
@@ -51,6 +57,7 @@ async function narrow(page: Page) {
 }
 
 test('a known phone shows the customer, and Buying now opens the quick bill with them and the number filled in', async ({ page }) => {
+  const seen = addresses(page);
   await page.goto('/crm/walk-in');
   await expect(number(page)).toBeFocused();
   await number(page).fill(KNOWN_PHONE);
@@ -58,41 +65,82 @@ test('a known phone shows the customer, and Buying now opens the quick bill with
   await expectAccessible(page);
   await narrow(page);
   await page.getByRole('link', { name: 'Buying now', exact: true }).click();
-  await expect(page).toHaveURL(/\/sales\/quick-bill\?phone=\d+&party=[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/sales\/quick-bill\?party=[0-9a-f-]{36}$/);
   await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
   await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
   await page.getByRole('searchbox', { name: 'Search or scan' }).press('Enter');
   await page.getByLabel('Rate before GST').fill('100.00');
   await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Named customer' })).toHaveValue(KNOWN);
-  await expect(page.getByLabel('Find by mobile number')).toHaveValue(KNOWN_PHONE);
+  await expect(page.getByLabel('Find by mobile number')).toHaveValue(new RegExp(`${KNOWN_PHONE}$`));
+  expect(seen.filter((a) => a.includes(KNOWN_PHONE))).toEqual([]);
 });
 
-test('a new number is saved once, and the same number joins that lead instead of making another', async ({ page }) => {
+test('Buying now for a new number carries the phone in memory, not in the address, saves no lead, and a reload opens blank', async ({ page }) => {
   const mine = phone();
+  const seen = addresses(page);
   await page.goto('/crm/walk-in');
   await number(page).fill(mine);
-  await expect(page.getByText('No customer has this number.')).toBeVisible();
-  await page.getByLabel('Name', { exact: true }).fill(`Walk-in new ${u}`);
-  await page.getByLabel('What are they interested in?').fill('A scooter for the commute');
+  await page.getByLabel('Name', { exact: true }).fill(`Walk-in buyer ${u}`);
+  await page.getByLabel('Buying now: open the quick bill').check();
+  await page.getByRole('button', { name: 'Open the quick bill' }).click();
+  await expect(page).toHaveURL(/\/sales\/quick-bill$/);
+  await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+  await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
+  await page.getByRole('searchbox', { name: 'Search or scan' }).press('Enter');
+  await page.getByLabel('Rate before GST').fill('100.00');
+  await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
+  await expect(page.getByLabel('Find by mobile number')).toHaveValue(mine);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Quick bill', level: 1 })).toBeVisible();
+  await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+  await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
+  await page.getByRole('searchbox', { name: 'Search or scan' }).press('Enter');
+  await page.getByLabel('Rate before GST').fill('100.00');
+  await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
+  await expect(page.getByLabel('Find by mobile number')).toHaveValue('');
+  expect(seen.filter((a) => a.includes(mine))).toEqual([]);
+  // No lead was made by pressing it: the same number saved now is a new lead, not a joined one.
+  await page.goto('/crm/walk-in');
+  await number(page).fill(mine);
   await page.getByRole('button', { name: 'Save the visit' }).click();
   await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
-  const lead = page.url();
-  await expect(page.getByText('A scooter for the commute')).toBeVisible();
-  await page.goto('/crm/walk-in');
-  await number(page).fill(mine);
-  await page.getByRole('button', { name: 'Save the visit' }).click();
-  await expect(page).toHaveURL(lead);
+  await expect(page.getByText('That number already has a lead')).toHaveCount(0);
 });
 
-test.describe('the customer check fails', () => {
-  test.use({ expectedStatuses: [500] });
-  test('a failed customer check says so, and never reads as "no such customer"', async ({ page }) => {
-    await page.route('**/api/parties?**', (route) => route.fulfill({ status: 500, contentType: 'application/json',
-      body: JSON.stringify({ code: 'internal', message: 'Something went wrong.', issues: [] }) }));
+test.describe('an id that cannot be read', () => {
+  test.use({ expectedStatuses: [403, 404] });
+  test('a customer id this person cannot open starts a blank bill and says so', async ({ page }) => {
+    await page.goto(`/sales/quick-bill?party=${randomUUID()}`);
+    await expect(page.getByText('That customer couldn’t be opened, so this bill starts blank.')).toBeVisible();
+  });
+
+  test('a new number is saved once, and the same number joins that lead instead of making another', async ({ page }) => {
+    const mine = phone();
     await page.goto('/crm/walk-in');
-    await number(page).fill(phone());
-    await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t check whether this number is a customer' })).toBeVisible();
-    await expect(page.getByText('No customer has this number.')).toHaveCount(0);
+    await number(page).fill(mine);
+    await expect(page.getByText('No customer has this number.')).toBeVisible();
+    await page.getByLabel('Name', { exact: true }).fill(`Walk-in new ${u}`);
+    await page.getByLabel('What are they interested in?').fill('A scooter for the commute');
+    await page.getByRole('button', { name: 'Save the visit' }).click();
+    await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
+    const lead = page.url();
+    await expect(page.getByText('A scooter for the commute')).toBeVisible();
+    await page.goto('/crm/walk-in');
+    await number(page).fill(mine);
+    await page.getByRole('button', { name: 'Save the visit' }).click();
+    await expect(page).toHaveURL(lead);
+  });
+
+  test.describe('the customer check fails', () => {
+    test.use({ expectedStatuses: [500] });
+    test('a failed customer check says so, and never reads as "no such customer"', async ({ page }) => {
+      await page.route('**/api/parties?**', (route) => route.fulfill({ status: 500, contentType: 'application/json',
+        body: JSON.stringify({ code: 'internal', message: 'Something went wrong.', issues: [] }) }));
+      await page.goto('/crm/walk-in');
+      await number(page).fill(phone());
+      await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t check whether this number is a customer' })).toBeVisible();
+      await expect(page.getByText('No customer has this number.')).toHaveCount(0);
+    });
   });
 });

@@ -17,6 +17,7 @@ import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { handOver } from '../../sales/quick-bill/walk-in-handoff.ts';
 import { CRM_MESSAGES, emptyIsLeftOut } from '../shared.ts';
 
 const shape = captureLead.input.shape;
@@ -26,8 +27,8 @@ const schema = z.object({
   outcome: z.enum(OUTCOMES), followUpOn: emptyIsLeftOut(dateString().optional()), lostReasonId: z.string(),
 }).refine((v) => v.outcome !== 'lost' || v.lostReasonId !== '', { path: ['lostReasonId'], error: t('crm.move.needsReason') });
 
-/** Where Quick bill is opened to: the number, and the customer when there is one. */
-const billUrl = (phone: string, party?: string) => `/sales/quick-bill?${new URLSearchParams({ phone, ...(party === undefined ? {} : { party }) })}`;
+// Quick bill is opened with a customer's id only: a phone number never goes in the address (history, logs, shared links), so a number that
+// is not a customer yet is handed over in memory (walk-in-handoff.ts). Buying now saves no lead, so pressing it twice makes none.
 
 /** Who the typed number is, as far as this person may see: only parties:contact can look a customer up by phone. */
 function Visit() {
@@ -51,7 +52,7 @@ function Visit() {
       {party !== undefined ? (
         <div className="admin-notice" role="status">
           <p>{t('crm.walkin.known', { name: party.name })}</p>
-          <Link className="kit-button kit-button-primary" href={billUrl(phone, party.id)}>{t('crm.walkin.buying')}</Link>
+          <Link className="kit-button kit-button-primary" href={`/sales/quick-bill?party=${party.id}`}>{t('crm.walkin.buying')}</Link>
         </div>
       ) : (
         <>
@@ -87,7 +88,7 @@ export default function WalkInPage() {
       <Form aria-labelledby="walk-in" schema={schema} saved={false} messages={CRM_MESSAGES}
         defaultValues={{ phone: '', name: '', interest: '', outcome: 'follow_up', followUpOn: '', lostReasonId: '' }}
         onSubmit={async (v) => {
-          if (v.outcome === 'buying') { router.push(billUrl(v.phone)); return; }
+          if (v.outcome === 'buying') { handOver(v.phone, v.name ?? ''); router.push('/sales/quick-bill'); return; }
           const { id, repeat } = await capture.submit({ phone: v.phone, source: 'walk_in', ...(v.name === undefined ? {} : { name: v.name }) });
           if (id !== undefined) {
             if (v.interest !== undefined || v.followUpOn !== undefined) {

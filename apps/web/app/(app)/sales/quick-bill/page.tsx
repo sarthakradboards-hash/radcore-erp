@@ -7,15 +7,17 @@
 // saved or completed the page shows what the server worked out.
 import { holdQuickBill, createQuickBill, listHeldQuickBills, listInvoices, previewQuickBill } from '@radcore/lib-sales/contract';
 import { useQueryClient } from '@tanstack/react-query';
+import { getParty } from '@radcore/lib-accounts/contract';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { ApiError, callContract } from '../../../../lib/api-client.ts';
-import { keyOf, useApiMutation } from '../../../../lib/api/query.ts';
+import { keyOf, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { dec, formatMoney } from '@radcore/lib-common';
 import { t } from '../../../../lib/i18n/index.ts';
 import { HeldBills } from './held-bills.tsx';
+import { clearHandOver, peekHandOver } from './walk-in-handoff.ts';
 import { QuickBillDone, type Sold } from './quick-bill-done.tsx';
 import { QuickBillForm } from './quick-bill-form.tsx';
 import { NEW_QUICK_BILL, type Refusal } from './quick-bill-values.ts';
@@ -23,15 +25,26 @@ import { NEW_QUICK_BILL, type Refusal } from './quick-bill-values.ts';
 const NEEDS = ['sales:write', 'deliveries:write', 'invoices:write'] as const;
 type Figures = { total: string; left: string; issues: readonly string[] };
 
-// The walk-in form (RAD-123) opens this with the buyer's phone and, for a customer already in Masters, their id: they start in the first bill only.
+// The walk-in form (RAD-123) opens this for a customer already in Masters with only their id in the address (`?party=`); their phone is
+// read from the party, for someone who may see it. A number that is not a customer yet comes in memory (walk-in-handoff.ts), name too,
+// never in the address. Either goes into the first bill only. An id this person can't read opens a blank bill and says so.
 export default function QuickBillPage() {
   return <Suspense fallback={<p aria-busy="true">{t('loading')}</p>}><QuickBill /></Suspense>;
 }
 
 function QuickBill() {
-  const asked = useSearchParams();
-  const party = asked.get('party') ?? '';
-  const prefilled = { ...NEW_QUICK_BILL, contactPhone: asked.get('phone') ?? '', partyId: party, customer: party === '' ? 'counter' as const : 'named' as const };
+  const party = useSearchParams().get('party') ?? '';
+  const known = useApiQuery(getParty, { id: party }, { enabled: party !== '' });
+  const [handed] = useState(peekHandOver);
+  useEffect(() => clearHandOver(), []);
+  if (party !== '' && known.data === undefined && known.error === null) return <p aria-busy="true">{t('loading')}</p>;
+  const phone = known.data === undefined ? handed?.phone ?? '' : typeof known.data.phone === 'string' ? known.data.phone : '';
+  const prefilled = { ...NEW_QUICK_BILL, contactPhone: phone, buyer: { ...NEW_QUICK_BILL.buyer, name: handed?.name ?? '', phone: handed?.phone ?? '' },
+    ...(known.data === undefined ? {} : { partyId: party, customer: 'named' as const }) };
+  return <QuickBillScreen prefilled={prefilled} unreadable={party !== '' && known.data === undefined} />;
+}
+
+function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUICK_BILL; unreadable: boolean }) {
   const { permissions } = useMe();
   const client = useQueryClient();
   const save = useApiMutation(createQuickBill, { invalidates: [listInvoices] });
@@ -60,6 +73,7 @@ function QuickBill() {
     <>
       <h1 id="quick-bill" ref={heading} tabIndex={-1}>{t('sales.quick.title')}</h1>
       <p>{t('sales.quick.intro')}</p>
+      {unreadable ? <p role="status" className="admin-notice">{t('sales.quick.party.unreadable')}</p> : null}
       {done === null ? (
         <>
           {heldNote ? <p role="status" className="admin-notice">{t('sales.quick.held')}</p> : null}
