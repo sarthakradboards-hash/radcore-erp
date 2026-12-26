@@ -1,6 +1,6 @@
 // lib-accounts' routes (ADR-001 §6).
 import {
-  addParty, allocatePayment, applyCredit, cancelPayment, getPaymentById, listPaymentsPage, reverseAllocation, reverseCreditApplication, cashLimitSpec, changeAccount, changeParty, chartOfAccounts, recordPayment, getCompanyProfile, getPartyById, journalEntryById, journalPage, listPartiesPage, postManual,
+  addParty, allocatePayment, applyCredit, cancelPayment, getPaymentById, listPaymentsPage, receiptTotals, reverseAllocation, reverseCreditApplication, cashLimitSpec, changeAccount, changeParty, chartOfAccounts, recordPayment, getCompanyProfile, getPartyById, journalEntryById, journalPage, listPartiesPage, postManual,
   addExpense, cancelExpenseNow, changeExpense, dropExpenseDraft, expenseCashSpec, getExpenseById, listExpensesPage, postExpenseNow,
   askToUndoFiling, depositTds, cancelGstPaymentNow, gstPaymentsPage, payGst, addAdjustment, gstAdjustmentsOf, removeAdjustment, filingsPage, filingUndoSpec, markFiling, putTdsRate, setTdsTerms, tdsDeductionsPage, tdsTermsOf, tdsRatesPage, tdsSectionsList,
   addAccount, addExpenseCategory, changeExpenseCategory, expenseCategoriesList, partyStatement, remindersPage, reverseJournalEntry, setCompanyProfile, setCreditTerms, toCollectPage, listMoneyAccountsNow,
@@ -8,7 +8,7 @@ import {
   vyaparParties, closeOpening, reportExports, importStatement, bookCharge, bookLinesPage, matchCandidates, matchLines, reconciliation, unmatch, statementFormatOf, statementImportById, statementImportsPage, statementLinesPage, undoStatementImport,
 } from '@radcore/lib-accounts';
 import {
-  allocatePaymentContract, applyCreditContract, cancelPaymentContract, cashLimitApproval, getPaymentContract, listPaymentsContract, reverseAllocationContract,
+  allocatePaymentContract, applyCreditContract, cancelPaymentContract, cashLimitApproval, getPaymentContract, getReceiptTotals, listPaymentsContract, reverseAllocationContract,
   reverseCreditApplicationContract, createParty, getCompany, recordPaymentContract, getJournal, getParty, listAccounts, listMoneyAccounts, listJournal, listParties, postJournal, reverseJournal, setAccount,
   cancelExpense, createExpense, dropExpense, expenseCashApproval, getExpense, listExpenses, postExpense, replaceExpense,
   askFilingUndo, filingUndoApproval, listGstFilings, cancelGstPayment, listGstPayments, recordGstPayment, addGstAdjustment, listGstAdjustments, removeGstAdjustment, listTdsDeductions, listTdsRates, markGstFiling, listTdsSections, recordTdsDeposit, getPartyTds, setPartyTds, setTdsRate,
@@ -39,6 +39,7 @@ export default [
   defineRoute(listAccounts, chartOfAccounts),
   defineRoute(listMoneyAccounts, listMoneyAccountsNow),
   defineRoute(listPaymentsContract, listPaymentsPage),
+  defineRoute(getReceiptTotals, receiptTotals),
   defineRoute(getPaymentContract, getPaymentById),
   defineRoute(recordPaymentContract, recordPayment),
   defineRoute(cancelPaymentContract, cancelPayment),

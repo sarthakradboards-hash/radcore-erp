@@ -1,11 +1,11 @@
 // Receipts, payments and refunds as they're read (M3-12, RAD-116; for ui-2's RAD-126): a page of them, newest first,
 // and one with what it's applied to. Under payments:read, an all-only key, as receipts:print: payments isn't a scoped
 // table, so a role sees every one or none.
-import { accounts, accountsTx, after, parties, paymentAllocations, payments } from '@radcore/db/accounts';
+import { accounts, accountsTx, after, onDates, parties, paymentAllocations, payments } from '@radcore/db/accounts';
 import { dec, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
 import { awaitingApproval, cursorOf, DATED_PAGE_KEY, found, isoMoment, pageRows, type Ctx } from '@radcore/lib-platform';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import type { getPaymentContract, listPaymentsContract } from '../contract.ts';
+import { and, asc, count, desc, eq, inArray, sum as sumOf } from 'drizzle-orm';
+import type { getPaymentContract, getReceiptTotals, listPaymentsContract } from '../contract.ts';
 import { paymentUsed } from './allocations.ts';
 import { cashLimitSpec } from './payments.ts';
 
@@ -77,4 +77,16 @@ export async function getPaymentById(ctx: Ctx, { id }: In<typeof getPaymentContr
     allocated: roundMoney(used.allocated), refunded: roundMoney(used.refunded),
     left: roundMoney(dec(row.amount).minus(sum([used.allocated, used.refunded]))),
   };
+}
+
+/** GET /payments/receipt-totals (payments:read): the posted receipts' amounts by month, as the list's rows would sum. */
+export async function receiptTotals(ctx: Ctx, { dates }: In<typeof getReceiptTotals>): Promise<Out<typeof getReceiptTotals>> {
+  const rows = await accountsTx(ctx).select({ day: payments.businessDate, n: count(), total: sumOf(payments.amount) }).from(payments)
+    .where(and(eq(payments.kind, 'receipt'), eq(payments.status, 'posted'), dates === undefined ? undefined : onDates(payments.businessDate, dates)))
+    .groupBy(payments.businessDate).orderBy(payments.businessDate);
+  const months = [...new Set(rows.map((r) => r.day.slice(0, 7)))].map((month) => {
+    const own = rows.filter((r) => r.day.startsWith(month));
+    return { month, count: own.reduce((n, r) => n + r.n, 0), total: roundMoney(sum(own.map((r) => r.total ?? '0'))) };
+  });
+  return { months, count: months.reduce((n, m) => n + m.count, 0), total: roundMoney(sum(months.map((m) => m.total))) };
 }

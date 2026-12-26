@@ -4,7 +4,7 @@
 // purchasing.bill_tolerance_pct, all as the server reports them (overPoRate, overTolerance). Nothing is worked out here.
 // A reverse-charge charge (RAD-169 on RAD-153, ADR-010 §4) shows the GST we pay ourselves, by head, as the server reports it.
 import { dec, isMasked, type Masked } from '@radcore/lib-common';
-import type { getPurchaseBill } from '@radcore/lib-purchasing/contract';
+import { FREE_ITEM, type getPurchaseBill } from '@radcore/lib-purchasing/contract';
 import type { z } from 'zod';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -46,7 +46,7 @@ export function MatchView({ bill }: { bill: Bill }) {
         { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
         { header: t('purchases.bill.col.poRate'), numeric: true, cell: (l) => showCost(l.poRate, asPrice) },
         { header: t('purchases.bill.col.rate'), numeric: true, cell: (l) => showCost(l.rate, asPrice) },
-        { header: t('purchases.bill.col.over'), numeric: true, cell: (l) => l.overPoRate === null ? t('purchases.bill.freeItem') : percent(l.overPoRate) },
+        { header: t('purchases.bill.col.over'), numeric: true, cell: (l) => l.overPoRate === FREE_ITEM ? t('purchases.bill.freeItem') : percent(l.overPoRate) },
         { header: t('purchases.bill.col.verdict'), cell: (l) => l.overTolerance ? <strong>{t('purchases.bill.pastTolerance')}</strong> : t('purchases.bill.withinTolerance') },
         { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },
         { header: t('purchases.bill.col.gst'), numeric: true, cell: (l) => tax(l.amounts) },
@@ -72,7 +72,7 @@ export function MatchView({ bill }: { bill: Bill }) {
           { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
           { header: t('purchases.bill.jobWork.chargeRate'), numeric: true, cell: (l) => l.chargeRate === null ? '' : asPrice(l.chargeRate) },
           { header: t('purchases.bill.col.rate'), numeric: true, cell: (l) => showCost(l.rate, asPrice) },
-          { header: t('purchases.bill.jobWork.over'), numeric: true, cell: (l) => percent(l.overChargeRate) },
+          { header: t('purchases.bill.jobWork.over'), numeric: true, cell: (l) => l.overChargeRate === FREE_ITEM ? t('purchases.bill.freeItem') : percent(l.overChargeRate) },
           { header: t('purchases.bill.col.verdict'), cell: (l) => l.overTolerance === null ? '' : l.overTolerance ? <strong>{t('purchases.bill.pastTolerance')}</strong> : t('purchases.bill.withinTolerance') },
           { header: t('purchases.bill.col.hsn'), cell: (l) => l.hsn },
           { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },

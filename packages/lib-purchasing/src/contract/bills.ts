@@ -11,6 +11,9 @@ import {
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
+/** A billed rate over a PO rate of 0 (a free item) has no percentage: this stands for it, so a masked line says no more. */
+export const FREE_ITEM = 'free';
+
 const status = z.enum(['draft', 'posted', 'cancelled']);
 // A bill states the supplier's price: every rate, amount and difference on it is a cost (RAD-232, ADR-001 §7a).
 const money = () => cost(moneyString().nullable());
@@ -50,7 +53,7 @@ const lineOut = z.discriminatedUnion('kind', [
     unit: z.string(), poRate: cost(unitPriceString()), poNumber: z.string(),
     /** How far its rate is above its PO line's, in percent (0 at or below it), and whether that's past the tolerance.
      * Null for a free item's line (a PO rate of 0) billed at a price: there's no percentage, and it's past the tolerance. */
-    overPoRate: cost(z.string().nullable()), overTolerance: z.boolean(), amounts: lineAmounts }),
+    overPoRate: cost(z.string()), overTolerance: z.boolean(), amounts: lineAmounts }),
   chargeIn.extend({ amount: cost(moneyString()), id: idString(), lineNo: z.number().int().positive(), amounts: lineAmounts }),
   /** Its made item, the receipt's number and charge rate, and how far its rate is above that, as a goods line's is above
    * its PO's. Those four are null for a reader who can't see the job-work receipt (stock:read, by its maker). */

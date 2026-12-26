@@ -4,7 +4,7 @@
 // lines past the tolerance, read from the bill itself) and approves exactly the version shown, which posts it, or rejects it with
 // a reason. Approve shows only once those figures are on screen (auditor-3 on #337). The server re-checks everything approving
 // depends on; the screen only words its refusals.
-import { getPurchaseBill, listPurchaseBills, purchaseBillApproval } from '@radcore/lib-purchasing/contract';
+import { FREE_ITEM, getPurchaseBill, listPurchaseBills, purchaseBillApproval } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
@@ -35,7 +35,7 @@ function Figures({ id }: { id: string }) {
       {past.length === 0 && pastJobWork.length === 0 ? null : (
         <ul aria-label={t('purchases.bill.approvals.why')}>
           {past.map((l) => (
-            <li key={l.id}>{t(l.overPoRate === null ? 'purchases.bill.approvals.freeLine' : 'purchases.bill.approvals.line',
+            <li key={l.id}>{t(l.overPoRate === FREE_ITEM ? 'purchases.bill.approvals.freeLine' : 'purchases.bill.approvals.line',
               { name: l.name, over: writtenCost(l.overPoRate), po: l.poNumber })}</li>
           ))}
           {pastJobWork.map((l) => (

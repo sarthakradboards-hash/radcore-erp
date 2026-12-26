@@ -12,6 +12,7 @@ import {
 } from '@radcore/lib-platform';
 import { itemLabels, jobWorkLinesFor } from '@radcore/lib-stock';
 import { and, desc, eq, exists, gt, isNull, or } from 'drizzle-orm';
+import { FREE_ITEM } from '../contract/bills.ts';
 import type { createPurchaseBill, deletePurchaseBill, getPurchaseBill, listPurchaseBills, updatePurchaseBill } from '../contract.ts';
 import {
   amountsOf, BILL_TOLERANCE, billOf, chargesPast, checkDraft, holdJobWork, holdOrders, jobWorkLineIdsOf, linesOf, overPoRate, pastTolerance,
@@ -191,12 +192,12 @@ export async function getBillById(ctx: Ctx, { id }: In<typeof getPurchaseBill>):
         const over = r === undefined ? null : overPoRate(l.rate ?? '0', r.chargeRate ?? '0');
         return { kind: 'job_work' as const, id: l.id, lineNo: l.lineNo, jobWorkReceiptLineId: l.jobWorkReceiptLineId ?? '', itemId: l.itemId ?? '',
           ...labelOf(item), qty: l.qty ?? '0', rate: l.rate ?? '0', hsn: l.hsn ?? '', chargeRate: r?.chargeRate ?? null,
-          receiptNumber: r?.receiptNumber ?? null, overChargeRate: over, overTolerance: r === undefined ? null : pastTolerance(over, tolerance), amounts: a };
+          receiptNumber: r?.receiptNumber ?? null, overChargeRate: over === null && r !== undefined ? FREE_ITEM : over, overTolerance: r === undefined ? null : pastTolerance(over, tolerance), amounts: a };
       }
       const p = po.get(l.poLineId ?? '');
       const over = overPoRate(l.rate ?? '0', p?.rate ?? '0');
       return { kind: 'goods' as const, id: l.id, lineNo: l.lineNo, poLineId: l.poLineId ?? '', receiptLineId: l.receiptLineId, itemId: l.itemId ?? '',
-        ...labelOf(item), qty: l.qty ?? '0', rate: l.rate ?? '0', poRate: p?.rate ?? '0', poNumber: p?.orderNumber ?? '', overPoRate: over,
+        ...labelOf(item), qty: l.qty ?? '0', rate: l.rate ?? '0', poRate: p?.rate ?? '0', poNumber: p?.orderNumber ?? '', overPoRate: over ?? FREE_ITEM,
         overTolerance: pastTolerance(over, tolerance), amounts: a };
     }),
   };
