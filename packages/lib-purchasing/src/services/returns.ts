@@ -27,7 +27,7 @@ import {
 } from './debit-notes.ts';
 import { lockOrdersFor, receiptSources, receivedOf, returnedOf, settleOrders } from './received.ts';
 import { receiptLinesFor } from './receipt-lines.ts';
-import { at, labelOf, pageKey, signed, sumOf } from './shared.ts';
+import { at, labelOf, needCost, pageKey, signed, sumOf } from './shared.ts';
 import { buyingFrom, supplierNames } from './suppliers.ts';
 
 type Row = typeof supplierReturns.$inferSelect;
@@ -181,6 +181,8 @@ export async function postReturn(ctx: Ctx, { id }: In<typeof postSupplierReturn>
     }
   }
   const dn = debitTotals(splits);
+  // A debit note is the bill's price, so raising one needs seeing it; a return of unbilled goods goes by quantity.
+  if (dn !== null) needCost(ctx, 'raise a debit note');
   const picks = (l: Line) => l.picks as Picks;
   await holdStock(ctx, lines.map((l) => ({ itemId: l.itemId, locationId: r.locationId, serials: picks(l).serials })));
   await holdSeries(ctx, dn === null ? [JOURNAL_SERIES, RETURN_SERIES] : [JOURNAL_SERIES, RETURN_SERIES, DEBIT_NOTE_SERIES]);

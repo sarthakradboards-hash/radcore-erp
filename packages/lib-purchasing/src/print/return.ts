@@ -6,6 +6,7 @@ import { getCompanyProfile, getPartyById } from '@radcore/lib-accounts';
 import { amountInWords, dec, formatDate, formatMoney } from '@radcore/lib-common';
 import { AppError, type Ctx, type PrintBlock, type PrintDef } from '@radcore/lib-platform';
 import { getReturnById } from '../services/returns.ts';
+import { needCost, plainOf } from '../services/shared.ts';
 import { fromUs, oneLine, signedFor, toSupplier, type Detail } from './order.ts';
 
 // Statutory: the stored details in full. The service answers them unmasked (masking is the route's, on the way out).
@@ -15,7 +16,8 @@ const plain = (v: Detail): string => {
 };
 
 async function returnOf(ctx: Ctx, id: string) {
-  const r = await getReturnById(ctx, { id });
+  needCost(ctx, 'print a supplier return');
+  const r = plainOf(await getReturnById(ctx, { id }));
   if (r.status === 'draft') throw new AppError('wrong_status', 'A draft return has no number yet: post it to print it');
   const { company } = await getCompanyProfile(ctx);
   const p = await getPartyById(ctx, { id: r.supplierId });

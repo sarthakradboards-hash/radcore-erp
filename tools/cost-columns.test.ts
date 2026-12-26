@@ -34,27 +34,12 @@ const NOT_COSTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   leads: { value: 'a lead’s expected deal value, what it might sell for (leads:read)', score: 'a lead’s score, 0 to 100' },
   price_list_rates: { rate: 'a selling price (prices:read)' },
   stock_movements: { qty: 'a quantity' },
-  // A purchase order's (RAD-136): the rates agreed with the supplier and their tax. A purchasing document's own rates are
-  // its content under purchasing:read, not cost(), which stays on derived figures: averages, stock values and margins
-  // (the architect on RAD-136).
-  purchase_orders: { approved_total: 'the total a PO was approved for (purchasing:read)', taxable: 'a PO’s value (purchasing:read)',
-    cgst: 'tax on a PO (purchasing:read)', sgst: 'tax on a PO (purchasing:read)', igst: 'tax on a PO (purchasing:read)',
-    round_off: 'a PO’s round-off (purchasing:read)', total: 'a PO’s total (purchasing:read)' },
-  purchase_order_lines: { qty: 'a quantity', rate: 'a rate agreed with the supplier (purchasing:read)', gst_rate: 'a tax rate',
-    taxable: 'a line’s value (purchasing:read)', cgst: 'tax on a line (purchasing:read)', sgst: 'tax on a line (purchasing:read)',
-    igst: 'tax on a line (purchasing:read)', line_total: 'a line’s total (purchasing:read)' },
+  // A purchase order's (RAD-136): its quantities and tax rates. Its rates, values, tax and totals are costs since RAD-232
+  // (COST_COLUMNS).
+  purchase_order_lines: { qty: 'a quantity', gst_rate: 'a tax rate' },
   purchase_order_limits: { max_total: 'a role’s PO limit (purchasing:read)' },
-  // A goods receipt's (RAD-137): quantities, and the PO rates its goods came in at, a purchasing document's content.
-  goods_receipts: { value: 'a receipt’s value at the PO’s rates (purchasing:read)' },
-  goods_receipt_lines: { received: 'a quantity', accepted: 'a quantity', rejected: 'a quantity',
-    rate: 'the PO line’s rate (purchasing:read)', accepted_value: 'accepted goods at the PO rate (purchasing:read)',
-    rejected_value: 'rejected goods at the PO rate (purchasing:read)' },
-  // A purchase bill's (RAD-138): what the supplier billed and its tax, the bill's own content under purchasing:read, as a
-  // PO's (the architect on RAD-136). cost() stays on what's derived from it: the stock's average and the price difference.
-  purchase_bills: { stated_total: 'the total the supplier’s bill states (purchasing:read)', taxable: 'a bill’s value (purchasing:read)',
-    cgst: 'tax on a bill (purchasing:read)', sgst: 'tax on a bill (purchasing:read)', igst: 'tax on a bill (purchasing:read)',
-    round_off: 'a bill’s round-off (purchasing:read)', total: 'a bill’s total (purchasing:read)',
-    tds: 'the TDS a bill held back (purchasing:read)', owed: 'what a bill owes, its total less TDS (purchasing:read)' },
+  // A goods receipt's (RAD-137): quantities; the PO rates its goods came in at and their values are costs (COST_COLUMNS).
+  goods_receipt_lines: { received: 'a quantity', accepted: 'a quantity', rejected: 'a quantity' },
   // TDS rates by section and date (RAD-158): the law's figures, under tds:read.
   tds_deposits: { amount: 'TDS paid by a challan (payments:write)' },
   gst_payments: { igst: 'GST paid into the portal (payments:write)', cgst: 'GST paid into the portal (payments:write)',
@@ -71,31 +56,16 @@ const NOT_COSTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     credit_sgst: 'input credit a line claimed (expenses:read)', credit_igst: 'input credit a line claimed (expenses:read)',
     rcm_cgst: 'reverse-charge tax on a line (RAD-153, expenses:read)', rcm_sgst: 'reverse-charge tax on a line (RAD-153, expenses:read)',
     rcm_igst: 'reverse-charge tax on a line (RAD-153, expenses:read)' },
-  purchase_bill_lines: { qty: 'a quantity', revalued_qty: 'a quantity',
-    grni_value: 'what the line cleared of Goods Received Not Billed, as its receipt accrued it (purchasing:read)',
-    jwcb_value: 'what the line cleared of Job Work Charges to be Billed, as its job-work receipt accrued it (purchasing:read)', rate: 'a rate the supplier billed (purchasing:read)', amount: 'a charge on the goods (purchasing:read)',
-    gst_rate: 'a tax rate', taxable: 'a line’s value (purchasing:read)', cgst: 'tax on a line (purchasing:read)', sgst: 'tax on a line (purchasing:read)',
-    igst: 'tax on a line (purchasing:read)', line_total: 'a line’s total (purchasing:read)',
-    credit_cgst: 'input credit a line claimed (RAD-139, purchasing:read)', credit_sgst: 'input credit a line claimed (RAD-139, purchasing:read)',
-    credit_igst: 'input credit a line claimed (RAD-139, purchasing:read)',
-    rcm_cgst: 'reverse-charge tax on a line (RAD-153, purchasing:read)', rcm_sgst: 'reverse-charge tax on a line (RAD-153, purchasing:read)',
-    rcm_igst: 'reverse-charge tax on a line (RAD-153, purchasing:read)' },
-  // A supplier return's (RAD-140): the rejects sent back at the value Goods Received Not Billed accrued for them, the
-  // return's own content under purchasing:read, as a receipt's rejected_value is.
-  supplier_returns: { unbilled_value: 'what went back against Goods Received Not Billed (purchasing:read)',
-    taxable: 'a debit note’s value at its bills’ rates (purchasing:read)', cgst: 'tax on a debit note (purchasing:read)',
-    sgst: 'tax on a debit note (purchasing:read)', igst: 'tax on a debit note (purchasing:read)', round_off: 'a debit note’s round-off (purchasing:read)',
-    total: 'a debit note’s total (purchasing:read)' },
-  supplier_return_debits: { qty: 'a quantity', rate: 'the bill line’s rate (purchasing:read)', gst_rate: 'a tax rate',
-    taxable: 'a billed part’s value at its bill’s rate (purchasing:read)', cgst: 'tax on it (purchasing:read)', sgst: 'tax on it (purchasing:read)',
-    igst: 'tax on it (purchasing:read)' },
+  // A bill's lines: quantities and tax rates; what the supplier billed, its tax and what it cleared are costs (COST_COLUMNS, RAD-232).
+  purchase_bill_lines: { qty: 'a quantity', revalued_qty: 'a quantity', gst_rate: 'a tax rate' },
+  // A supplier return's (RAD-140): quantities and tax rates; its values and its debit note's amounts are costs (COST_COLUMNS, RAD-232).
+  supplier_return_debits: { qty: 'a quantity', gst_rate: 'a tax rate' },
   // A supplier's credit note (RAD-191): its value at its own rates and the tax it reverses, under purchasing:read as a debit note's are.
   supplier_credits: { taxable: 'a credit note’s value (purchasing:read)', cgst: 'tax on a credit note (purchasing:read)', sgst: 'tax on a credit note (purchasing:read)',
     igst: 'tax on a credit note (purchasing:read)', round_off: 'a credit note’s round-off (purchasing:read)', total: 'a credit note’s total (purchasing:read)' },
   supplier_credit_lines: { qty: 'a quantity', rate: 'the note’s rate (purchasing:read)', gst_rate: 'a tax rate', taxable: 'a line’s value (purchasing:read)',
     cgst: 'tax on a line (purchasing:read)', sgst: 'tax on a line (purchasing:read)', igst: 'tax on a line (purchasing:read)', line_total: 'a line’s total (purchasing:read)' },
-  supplier_return_lines: { qty: 'a quantity', rate: 'the receipt line’s rate (purchasing:read)', unbilled_qty: 'a quantity',
-    unbilled_value: 'the unbilled part’s value, as its receipt accrued it (purchasing:read)' },
+  supplier_return_lines: { qty: 'a quantity', unbilled_qty: 'a quantity' },
   // A quote's and an order's amounts, frozen when sent or confirmed (RAD-112): what was offered, its tax and round-off;
   // a line's, what was offered or ordered, at its selling rate and tax (sales:read).
   sales_quotes: { taxable: 'a selling value (sales:read)', cgst: 'tax quoted (sales:read)', sgst: 'tax quoted (sales:read)',

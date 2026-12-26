@@ -5,7 +5,7 @@
 // GRN/YY-YY/NNNNN, with Dr Stock in Hand, Cr Goods Received Not Billed. Rejects never enter the selling average
 // (RC-205). A posted receipt is cancelled by its mirror, only while nothing on it has been billed, returned or moved on.
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
-import { dateString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract, unitPriceString } from '@radcore/lib-common';
+import { cost, dateString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract, unitPriceString } from '@radcore/lib-common';
 import { z } from 'zod';
 
 const status = z.enum(['draft', 'posted', 'cancelled']);
@@ -46,7 +46,7 @@ const header = z.object({
   supplierName: z.string(), businessDate: dateString(), status, locationId: idString(), locationName: z.string(),
   rejectsLocationId: idString(), rejectsLocationName: z.string(), supplierRef: z.string().nullable(),
   /** Accepted plus rejected, at the PO lines' rates: what Goods Received Not Billed accrued. Null while a draft. */
-  value: moneyString().nullable(),
+  value: cost(moneyString().nullable()),
 });
 /**
  * A receipt line as answered. Until posting, only `received` is set. From posting on, `accepted` and `rejected` and
@@ -56,9 +56,9 @@ const header = z.object({
  */
 const lineOut = z.object({
   id: idString(), lineNo: z.number().int().positive(), orderLineId: idString(), itemId: idString(), sku: z.string(), name: z.string(),
-  unit: z.string(), rate: unitPriceString(), ordered: quantityString(), received: quantityString(),
+  unit: z.string(), rate: cost(unitPriceString()), ordered: quantityString(), received: quantityString(),
   accepted: quantityString().nullable(), rejected: quantityString().nullable(),
-  acceptedValue: moneyString().nullable(), rejectedValue: moneyString().nullable(), rejectReason: z.string().nullable(),
+  acceptedValue: cost(moneyString().nullable()), rejectedValue: cost(moneyString().nullable()), rejectReason: z.string().nullable(),
   batches: z.array(z.object({ batchId: idString(), batchNo: z.string(), accepted: quantityString(), rejected: quantityString() })),
   serials: z.array(z.object({ serialNo: z.string(), chassisNo: z.string().nullable(), batchNo: z.string(), rejected: z.boolean() })),
 });

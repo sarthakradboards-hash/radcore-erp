@@ -10,7 +10,7 @@ import { checkQuantity, itemLabels, jobWorkLinesFor } from '@radcore/lib-stock';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { createPurchaseBill, getPurchaseBill } from '../contract.ts';
 import { receiptLinesFor } from './receipt-lines.ts';
-import { at } from './shared.ts';
+import { at, type Unmasked } from './shared.ts';
 import { buyingFrom, servicesOnly } from './suppliers.ts';
 
 export type Status = 'draft' | 'posted' | 'cancelled';
@@ -18,7 +18,7 @@ export type BillIn = In<typeof createPurchaseBill>;
 export type LineIn = BillIn['lines'][number];
 export type Row = typeof purchaseBills.$inferSelect;
 export type BillOut = Out<typeof getPurchaseBill>;
-export type LineAmounts = BillOut['lines'][number]['amounts'];
+export type LineAmounts = Unmasked<BillOut['lines'][number]['amounts']>;
 
 /** Bills' numbers (ADR-008 §3): PB/YY-YY/NNNNN, drawn as the last step of posting. */
 export const BILL_SERIES = defineSeries('purchasing.bill', 'PB', { digits: 5, label: 'Purchase bills' });

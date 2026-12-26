@@ -8,7 +8,9 @@ import { useParams, useRouter } from 'next/navigation';
 import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
-import { asPrice, asWritten } from '../../../../admin/decimal.ts';
+import { asWritten } from '../../../../admin/decimal.ts';
+import { priceText } from '../../../cost-text.ts';
+import { NeedsCost } from '../../../shared.tsx';
 import { PoForm } from '../../po-form.tsx';
 
 export default function EditPurchaseOrderPage() {
@@ -26,15 +28,15 @@ export default function EditPurchaseOrderPage() {
     <>
       {back}
       <h1 id="edit-po">{t(placed ? 'purchases.order.editLines.title' : 'purchases.order.edit.title')}</h1>
-      <PoForm labelledBy="edit-po" placed={placed} submit={t(placed ? 'purchases.order.saveLines' : 'purchases.order.save')}
+      <NeedsCost><PoForm labelledBy="edit-po" placed={placed} submit={t(placed ? 'purchases.order.saveLines' : 'purchases.order.save')}
         supplier={{ id: po.supplierId, name: po.supplierName }}
         initial={{ supplierId: po.supplierId, businessDate: po.businessDate, expectedBy: po.expectedBy ?? '', notes: po.notes ?? '',
-          lines: po.lines.map((l) => ({ itemId: l.itemId, qty: asWritten(l.qty), rate: asPrice(l.rate) })) }}
+          lines: po.lines.map((l) => ({ itemId: l.itemId, qty: asWritten(l.qty), rate: priceText(l.rate) })) }}
         onSubmit={async (v) => {
           await update.submit({ id, ...v });
           later(t('purchases.order.saved'));
           router.push(`/purchases/orders/${id}`);
-        }} />
+        }} /></NeedsCost>
     </>
   );
 }

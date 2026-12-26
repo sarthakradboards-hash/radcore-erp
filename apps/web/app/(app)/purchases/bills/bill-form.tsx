@@ -19,6 +19,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../admin/decimal.ts';
 import { supplierMasters } from '../../masters-create.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
+import { priceText } from '../cost-text.ts';
 import { PURCHASE_MESSAGES } from '../shared.tsx';
 import { billSchema, blankCharge, categoryChoices, type BillInput, type BillLineInput } from './bill-values.ts';
 
@@ -89,7 +90,7 @@ function AddFromPo({ onAdd }: { onAdd: (lines: BillLineInput[]) => void }) {
       </select>
       <button type="button" className="kit-button" disabled={po === undefined}
         onClick={() => { if (po !== undefined) { onAdd(po.lines.map((l) => ({ kind: 'goods', label: `${l.name} (${l.sku}), ${po.number ?? ''}`,
-          poLineId: l.id, receiptId: '', receiptLineId: '', qty: '', rate: asPrice(l.rate) }))); setPoId(''); } }}>
+          poLineId: l.id, receiptId: '', receiptLineId: '', qty: '', rate: priceText(l.rate) }))); setPoId(''); } }}>
         {t('purchases.bill.addPoLines')}
       </button>
     </div>
@@ -157,7 +158,7 @@ function ReceiptPick({ index }: { index: number }) {
           ...receipts.items.map((r) => ({ value: r.id, label: `${r.number ?? ''}, ${r.orderNumber ?? ''}` }))]} />
       {receipt !== undefined && found === undefined ? <p role="alert" className="kit-form-alert">{t('purchases.bill.receipt.noLine')}</p> : null}
       {found === undefined || found.accepted === null ? null
-        : <p className="kit-hint">{t('purchases.bill.receipt.accepted', { qty: asWritten(found.accepted), rate: asPrice(found.rate) })}</p>}
+        : <p className="kit-hint">{t('purchases.bill.receipt.accepted', { qty: asWritten(found.accepted), rate: priceText(found.rate) })}</p>}
     </>
   );
 }

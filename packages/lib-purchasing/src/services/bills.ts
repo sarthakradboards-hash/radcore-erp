@@ -18,7 +18,7 @@ import {
   poLineIdsOf, poLinesOf, type BillIn, type BillOut, type LineAmounts, type LineIn, type Status,
 } from './bill-checks.ts';
 import { billApproval } from './bill-post.ts';
-import { labelOf, pageKey, sumOf, taxOrNote } from './shared.ts';
+import { labelOf, needCost, pageKey, sumOf, taxOrNote } from './shared.ts';
 import { supplierNames } from './suppliers.ts';
 
 /** Writes a draft's lines afresh, numbered from 1 in the order sent; a goods line takes its PO line's item, a job
@@ -46,6 +46,7 @@ const header = (b: BillIn) => ({ partyId: b.supplierId, businessDate: b.business
 
 /** POST /purchasing/bills (bills:write): a new draft. */
 export async function addBill(ctx: Ctx, input: In<typeof createPurchaseBill>): Promise<Out<typeof createPurchaseBill>> {
+  needCost(ctx, 'enter a supplier bill');
   await holdOrders(ctx, poLineIdsOf(input.lines));
   await holdJobWork(ctx, jobWorkLineIdsOf(input.lines));
   const checked = await checkDraft(ctx, input);
@@ -56,6 +57,7 @@ export async function addBill(ctx: Ctx, input: In<typeof createPurchaseBill>): P
 
 /** PUT /purchasing/bills/:id (bills:write): a draft rewritten whole. */
 export async function changeBill(ctx: Ctx, { id, ...input }: In<typeof updatePurchaseBill>): Promise<Out<typeof updatePurchaseBill>> {
+  needCost(ctx, 'change a supplier bill');
   // §12: the draft read unlocked to learn the POs it names now, then those and the new ones locked, then the bill.
   const seen = await billOf(ctx, id, 'bills:write');
   if (seen.status !== 'draft') throw wrongStatus('bill', seen.status, 'changed');

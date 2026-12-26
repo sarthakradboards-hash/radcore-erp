@@ -177,7 +177,7 @@ describe.skipIf(!url || !superUrl)('debit notes', { timeout: 60_000 }, () => {
     const later = await bill(at, '1', '63000');
     const { id } = await giveBack(at, '1');
     const r = await run((ctx) => getReturnById(ctx, { id }), at.staff);
-    expect(r.lines[0]?.billed.map((b) => [b.billId, b.rate.startsWith('63000'), b.taxable])).toEqual([[later, true, '63000.00']]);
+    expect(r.lines[0]?.billed.map((b) => [b.billId, String(b.rate).startsWith('63000'), b.taxable])).toEqual([[later, true, '63000.00']]);
     expect([r.debitNote?.total, await paid(at, later), await paid(at, first)]).toEqual(['66150.00', '66150.00', '0.00']);
     // B revalued the reject to what it billed, so it leaves at 63,000.00 and nothing goes to Cost of Goods Sold.
     expect(await entryOf(at, id)).toEqual(['Creditors 66150.00 0.00', 'Input CGST 0.00 1575.00', 'Input SGST 0.00 1575.00',

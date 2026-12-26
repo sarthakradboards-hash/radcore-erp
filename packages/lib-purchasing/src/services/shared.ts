@@ -1,8 +1,18 @@
 // Small helpers lib-purchasing's services share (RAD-177).
 import type { JournalLine } from '@radcore/lib-accounts';
-import { dec, roundMoney, type Decimal } from '@radcore/lib-common';
-import { AppError } from '@radcore/lib-platform';
+import { dec, roundMoney, type Decimal, type Masked } from '@radcore/lib-common';
+import { AppError, type Ctx } from '@radcore/lib-platform';
 
+/** Setting, placing, approving or entering a price needs seeing it (RAD-232, ADR-001 §7a: nobody sets what they can't see).
+ * Receiving, inspecting and posting a receipt go by quantity and never ask. */
+export const needCost = (ctx: Ctx, doing: string): void => {
+  if (!ctx.can('cost:read')) throw new AppError('cost_read_needed', `You need cost-reading rights to ${doing}`);
+};
+/** A contract's answer without the `{ masked }` its cost() fields allow on the wire. */
+export type Unmasked<T> = T extends Masked ? never : T extends object ? { [K in keyof T]: Unmasked<T[K]> } : T;
+/** A service answers the figure, never the mask (the handler masks, on the way out): so a print or another service reads
+ * it as plain, with the type to match. */
+export const plainOf = <T>(answer: T): Unmasked<T> => answer as Unmasked<T>;
 export const zero = () => dec('0');
 export const minOf = (a: Decimal, b: Decimal) => (a.lt(b) ? a : b);
 export const sumOf = (xs: readonly string[]) => xs.reduce((s, x) => s.plus(dec(x)), dec('0'));

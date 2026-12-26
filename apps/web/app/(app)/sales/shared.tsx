@@ -2,11 +2,12 @@
 // What the sales screens share (RAD-125): the row types read off lib-sales' contracts, the refusals in the screen's
 // words, and a document's lines as a table. The server holds every rule (credit, price, status, dates); the screens only
 // draw what it sends and word what it refuses.
-import { formatMoney } from '@radcore/lib-common';
+import { formatMoney, isMasked, type Masked } from '@radcore/lib-common';
 import type { getQuote, listOrders, listQuotes } from '@radcore/lib-sales/contract';
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { t } from '../../../lib/i18n/index.ts';
+import { Pii } from '../../../components/ui/masked.tsx';
 import { Table } from '../../../components/ui/table/table.tsx';
 import { asPrice, asWritten } from '../admin/decimal.ts';
 import { orderProgress } from './status.ts';
@@ -33,7 +34,8 @@ export const numberText = (number: string | null) => number ?? t('sales.draft');
 
 /** A line as the table reads it: its amounts, and for an order's line how much has been delivered and invoiced. */
 type TableLine = Line & { delivered?: string; invoiced?: string };
-const money = (x: string | null) => (x === null ? '' : formatMoney(x));
+// An amount, or its mask where a purchase's are costs without cost:read (RAD-232).
+const money = (x: string | Masked | null): ReactNode => (x === null ? '' : isMasked(x) ? <Pii value={x} /> : formatMoney(x));
 
 /** The lines: item, quantity (and for an order, delivered and invoiced), rate before GST, discount, and the amounts. While a
  * draft's tax can't be worked out the tax columns are empty; the document's note says why. */
@@ -57,12 +59,13 @@ export function LinesTable({ number, lines, status }: { number: string | null; l
   );
 }
 
-type Amounts = Quote['amounts'];
+type Amount = string | Masked;
+type Amounts = { placeOfSupply?: string | null; taxable: Amount; cgst: Amount | null; sgst: Amount | null; igst: Amount | null; roundOff: Amount | null; total: Amount | null; note: string | null };
 
 /** The document's totals as the server worked them out (a draft's on read, a sent quote's or confirmed order's as stored), and
  * its note when the tax can't be worked out yet. The screen adds nothing up and holds no GST rule. */
 export function AmountsSummary({ number, amounts }: { number: string | null; amounts: Amounts }) {
-  const rows: [string, string | null][] = [
+  const rows: [string, ReactNode | null][] = [
     [t('sales.amounts.taxable'), money(amounts.taxable)], [t('sales.amounts.cgst'), amounts.cgst === null ? null : money(amounts.cgst)],
     [t('sales.amounts.sgst'), amounts.sgst === null ? null : money(amounts.sgst)], [t('sales.amounts.igst'), amounts.igst === null ? null : money(amounts.igst)],
     [t('sales.amounts.roundOff'), amounts.roundOff === null ? null : money(amounts.roundOff)],

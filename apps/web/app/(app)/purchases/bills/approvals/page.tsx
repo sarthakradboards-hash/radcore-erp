@@ -4,15 +4,13 @@
 // lines past the tolerance, read from the bill itself) and approves exactly the version shown, which posts it, or rejects it with
 // a reason. Approve shows only once those figures are on screen (auditor-3 on #337). The server re-checks everything approving
 // depends on; the screen only words its refusals.
-import { formatMoney } from '@radcore/lib-common';
 import { getPurchaseBill, listPurchaseBills, purchaseBillApproval } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { asWritten } from '../../../admin/decimal.ts';
 import { ApprovalQueue, ApprovalReview } from '../../../approval-review.tsx';
-import { PURCHASE_MESSAGES } from '../../shared.tsx';
+import { PURCHASE_MESSAGES, showCost, writtenCost } from '../../shared.tsx';
 
 type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
 const who = (p: Pending['requestedBy']) => p.displayName ?? t('purchases.approvals.someone');
@@ -31,17 +29,17 @@ function Figures({ id }: { id: string }) {
       <dl className="admin-facts" aria-label={t('purchases.approvals.figures')}>
         <dt>{t('purchases.approvals.supplier')}</dt><dd>{b.supplierName}</dd>
         <dt>{t('purchases.bill.supplierInvoice')}</dt><dd>{b.supplierInvoiceNumber}</dd>
-        <dt>{t('purchases.bill.statedTotal')}</dt><dd>{formatMoney(b.statedTotal)}</dd>
-        <dt>{t('purchases.bill.workedTotal')}</dt><dd>{b.amounts.total === null ? t('purchases.none') : formatMoney(b.amounts.total)}</dd>
+        <dt>{t('purchases.bill.statedTotal')}</dt><dd>{showCost(b.statedTotal)}</dd>
+        <dt>{t('purchases.bill.workedTotal')}</dt><dd>{b.amounts.total === null ? t('purchases.none') : showCost(b.amounts.total)}</dd>
       </dl>
       {past.length === 0 && pastJobWork.length === 0 ? null : (
         <ul aria-label={t('purchases.bill.approvals.why')}>
           {past.map((l) => (
             <li key={l.id}>{t(l.overPoRate === null ? 'purchases.bill.approvals.freeLine' : 'purchases.bill.approvals.line',
-              { name: l.name, over: l.overPoRate === null ? '' : asWritten(l.overPoRate), po: l.poNumber })}</li>
+              { name: l.name, over: writtenCost(l.overPoRate), po: l.poNumber })}</li>
           ))}
           {pastJobWork.map((l) => (
-            <li key={l.id}>{t('purchases.bill.approvals.jobWorkLine', { name: l.name, over: l.overChargeRate === null ? '' : asWritten(l.overChargeRate),
+            <li key={l.id}>{t('purchases.bill.approvals.jobWorkLine', { name: l.name, over: writtenCost(l.overChargeRate),
               receipt: l.receiptNumber ?? '' })}</li>
           ))}
         </ul>
@@ -65,12 +63,13 @@ function Review({ request }: { request: Pending }) {
 }
 
 export default function PurchaseBillApprovalsPage() {
-  const mayDecide = useMe().permissions.includes('bills:approve');
+  const { permissions } = useMe();
+  const mayDecide = permissions.includes('bills:approve') && permissions.includes('cost:read');
   return (
     <>
       <h1>{t('purchases.bill.approvals.title')}</h1>
       <p>{t('purchases.bill.approvals.intro')}</p>
-      {!mayDecide ? <p>{t('purchases.bill.approvals.none')}</p> : (
+      {!mayDecide ? <p>{t(permissions.includes('bills:approve') ? 'purchases.costHidden' : 'purchases.bill.approvals.none')}</p> : (
         <ApprovalQueue approval={purchaseBillApproval} p="purchases.approvals" caption={t('purchases.bill.approvals.title')}
           empty={t('purchases.bill.approvals.empty')} who={who} label={(r) => t('purchases.bill.approvals.review.for', { who: who(r.requestedBy) })}
           doc={{ id: 'bill', header: t('purchases.bill.approvals.col.bill'), cell: (r) => <Link href={href(r.recordId)}>{t('purchases.bill.approvals.open')}</Link> }}>

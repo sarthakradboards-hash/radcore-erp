@@ -6,13 +6,14 @@
 // or charges above it as a share of the goods, waits for someone else's approval under bills:approve, which posts it.
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
 import {
-  dateString, gstinString, idString, listInput, listOf, moneyString, paymentStatus, quantityString, reason, sessionContract, unitPriceString,
+  cost, dateString, gstinString, idString, listInput, listOf, moneyString, paymentStatus, quantityString, reason, sessionContract, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
 const status = z.enum(['draft', 'posted', 'cancelled']);
-const money = () => moneyString().nullable();
+// A bill states the supplier's price: every rate, amount and difference on it is a cost (RAD-232, ADR-001 §7a).
+const money = () => cost(moneyString().nullable());
 const hsn = () => z.string().regex(/^[0-9]{4}([0-9]{2}){0,2}$/, 'Enter the 4, 6 or 8-digit HSN or SAC code');
 /** The supplier's own invoice number, as printed: compared in upper case and trimmed, "/" and "-" kept (ADR-008 §7).
  * Up to 40 characters, as payments.reference: Rule 46's 16 binds a registered supplier's tax invoice, not an
@@ -39,31 +40,31 @@ const jobWorkIn = z.object({ kind: z.literal('job_work'), jobWorkReceiptLineId: 
 const lineIn = z.discriminatedUnion('kind', [goodsIn, chargeIn, jobWorkIn]);
 /** A line's tax, worked out by lib-gst from the bill's own lines at the rates in force on the supplier's invoice date,
  * never at the PO's (RC-056): on read while a draft, stored when posted. */
-const lineAmounts = z.object({ gstRate: z.string().nullable(), gstRateSource: z.string().nullable(), taxable: moneyString(), cgst: money(), sgst: money(), igst: money(),
+const lineAmounts = z.object({ gstRate: z.string().nullable(), gstRateSource: z.string().nullable(), taxable: cost(moneyString()), cgst: money(), sgst: money(), igst: money(),
   lineTotal: money(),
   /** A reverse-charge charge's tax by head (ADR-010 §4, RAD-153): ours to pay, not on the supplier's bill, whose own heads
    * are then 0. Null on any other line, and while a draft's tax can't be worked out. */
-  reverseCharge: z.object({ cgst: moneyString(), sgst: moneyString(), igst: moneyString() }).nullable() });
+  reverseCharge: z.object({ cgst: cost(moneyString()), sgst: cost(moneyString()), igst: cost(moneyString()) }).nullable() });
 const lineOut = z.discriminatedUnion('kind', [
-  goodsIn.extend({ id: idString(), lineNo: z.number().int().positive(), itemId: idString(), sku: z.string(), name: z.string(),
-    unit: z.string(), poRate: unitPriceString(), poNumber: z.string(),
+  goodsIn.extend({ rate: cost(unitPriceString()), id: idString(), lineNo: z.number().int().positive(), itemId: idString(), sku: z.string(), name: z.string(),
+    unit: z.string(), poRate: cost(unitPriceString()), poNumber: z.string(),
     /** How far its rate is above its PO line's, in percent (0 at or below it), and whether that's past the tolerance.
      * Null for a free item's line (a PO rate of 0) billed at a price: there's no percentage, and it's past the tolerance. */
-    overPoRate: z.string().nullable(), overTolerance: z.boolean(), amounts: lineAmounts }),
-  chargeIn.extend({ id: idString(), lineNo: z.number().int().positive(), amounts: lineAmounts }),
+    overPoRate: cost(z.string().nullable()), overTolerance: z.boolean(), amounts: lineAmounts }),
+  chargeIn.extend({ amount: cost(moneyString()), id: idString(), lineNo: z.number().int().positive(), amounts: lineAmounts }),
   /** Its made item, the receipt's number and charge rate, and how far its rate is above that, as a goods line's is above
    * its PO's. Those four are null for a reader who can't see the job-work receipt (stock:read, by its maker). */
-  jobWorkIn.extend({ id: idString(), lineNo: z.number().int().positive(), itemId: idString(), sku: z.string(), name: z.string(),
-    unit: z.string(), chargeRate: unitPriceString().nullable(), receiptNumber: z.string().nullable(), overChargeRate: z.string().nullable(),
+  jobWorkIn.extend({ rate: cost(unitPriceString()), id: idString(), lineNo: z.number().int().positive(), itemId: idString(), sku: z.string(), name: z.string(),
+    unit: z.string(), chargeRate: unitPriceString().nullable(), receiptNumber: z.string().nullable(), overChargeRate: cost(z.string().nullable()),
     overTolerance: z.boolean().nullable(), amounts: lineAmounts }),
 ]);
 const lines = () => z.array(lineIn).min(1, 'Add at least one line').max(200, 'At most 200 lines');
 /** The bill's totals, to the rupee, with `note` saying what's missing while a draft's tax can't be worked out. */
-const amounts = z.object({ placeOfSupply: z.string().nullable(), taxable: moneyString(), cgst: money(), sgst: money(), igst: money(),
-  roundOff: z.string().nullable(), total: money(), note: z.string().nullable(),
+const amounts = z.object({ placeOfSupply: z.string().nullable(), taxable: cost(moneyString()), cgst: money(), sgst: money(), igst: money(),
+  roundOff: cost(z.string().nullable()), total: money(), note: z.string().nullable(),
   /** What the bill owes under reverse charge, by head (ADR-010 §4): the charges' reverseCharge summed, null when none.
    * Not in `total`, the supplier's: ours to pay at the month's settlement. */
-  reverseCharge: z.object({ cgst: moneyString(), sgst: moneyString(), igst: moneyString() }).nullable() });
+  reverseCharge: z.object({ cgst: cost(moneyString()), sgst: cost(moneyString()), igst: cost(moneyString()) }).nullable() });
 const header = z.object({
   id: idString(), number: z.string().nullable(), supplierId: idString(), supplierName: z.string(), businessDate: dateString(), status,
   supplierInvoiceNumber: z.string(), supplierInvoiceDate: dateString(), total: money(),
@@ -81,12 +82,12 @@ const bill = header.extend({
   /** The GSTIN as printed on the supplier's bill: the party's own, or none for an unregistered supplier. */
   supplierGstin: gstinString().nullable(),
   /** The total the supplier's bill states, which posting holds the worked-out total to within the round-off. */
-  statedTotal: moneyString(),
+  statedTotal: cost(moneyString()),
   /** The supplier's bill itself (file kind purchase_bill); a bill posts only with it (RC-172). */
   fileId: idString().nullable(),
   notes: z.string().nullable(), amounts, lines: z.array(lineOut),
   /** The TDS held back at posting (0 for a draft); the bill owes its total less it (RAD-158). */
-  tds: moneyString(),
+  tds: cost(moneyString()),
   /** Whether the charges, as a share of the goods' value, are past the tolerance. */
   chargesOverTolerance: z.boolean(),
   cancelReason: z.string().nullable(),
@@ -100,7 +101,7 @@ const supplierDated = <T extends z.ZodType<{ businessDate: string; supplierInvoi
 
 // What a draft's save can refuse: its dates, its supplier and GSTIN, its lines' PO and receipt lines, its file (lib-platform's
 // readyFile: another kind, still being checked, or refused), and its status.
-const DRAFT_ERRORS = ['date_in_future', 'supplier_date_after_bill', 'unknown_party', 'not_a_supplier', 'overseas_services_only', 'gstin_mismatch',
+const DRAFT_ERRORS = ['cost_read_needed', 'date_in_future', 'supplier_date_after_bill', 'unknown_party', 'not_a_supplier', 'overseas_services_only', 'gstin_mismatch',
   'unknown_po_line', 'po_not_placed', 'other_supplier', 'unknown_receipt_line', 'receipt_not_posted', 'not_this_po_line',
   'quantity_too_precise', 'wrong_file_kind', 'not_ready', 'upload_refused', 'duplicate_bill', 'wrong_status', 'not_in_category', 'category_inactive', 'unknown_section'] as const;
 // What posting adds: the dates (ADR-008 §4), the file, the duplicate, the three-way match, the tax and stated total, the
@@ -149,10 +150,10 @@ export const postPurchaseBill = sessionContract('POST', '/purchasing/bills/:id/p
  * and the period lock, the supplier still one we buy from with the same GSTIN, the receipt lines still unbilled, the
  * tax, the duplicate, and the series. */
 export const purchaseBillApproval = approvalContracts('purchase-bill', 'bills:approve',
-  ['wrong_status', 'year_not_open', 'period_locked', 'month_filed', 'date_before_source', 'not_a_supplier', 'gstin_mismatch', 'over_received',
+  ['cost_read_needed', 'wrong_status', 'year_not_open', 'period_locked', 'month_filed', 'date_before_source', 'not_a_supplier', 'gstin_mismatch', 'over_received',
     'receipt_not_posted', 'duplicate_bill', 'goods_not_received', 'bill_file_required', 'not_this_po_line', 'unknown_receipt_line',
     'nothing_to_revalue', 'account_inactive', 'not_in_category', 'category_inactive', 'tds_overseas', 'no_tds_rate', 'tds_payee_mismatch', 'unknown_section', 'overseas_services_only',
-    'no_gst_rate', 'company_profile_incomplete', 'total_mismatch', 'rcm_bill_has_tax', 'series_full'], BILL_DB_ERRORS);
+    'no_gst_rate', 'company_profile_incomplete', 'total_mismatch', 'rcm_bill_has_tax', 'series_full'], BILL_DB_ERRORS, ['cost_read_needed']);
 /** Cancels a posted bill by a mirror entry dated `businessDate`, with the reason: only while nothing is applied to it
  * and no supplier return has debited it. */
 export const cancelPurchaseBill = sessionContract('POST', '/purchasing/bills/:id/cancel', 'bills:write', {

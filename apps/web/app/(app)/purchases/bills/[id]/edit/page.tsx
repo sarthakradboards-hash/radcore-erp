@@ -7,6 +7,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
+import { NeedsCost } from '../../../shared.tsx';
 import { BillForm } from '../../bill-form.tsx';
 import { billToForm } from '../../bill-values.ts';
 
@@ -24,12 +25,12 @@ export default function EditPurchaseBillPage() {
     <>
       {back}
       <h1 id="edit-bill">{t('purchases.bill.edit.title', { invoice: b.supplierInvoiceNumber })}</h1>
-      <BillForm labelledBy="edit-bill" initial={billToForm(b)} supplier={{ id: b.supplierId, name: b.supplierName }} submit={t('purchases.bill.saveDraft')}
+      <NeedsCost><BillForm labelledBy="edit-bill" initial={billToForm(b)} supplier={{ id: b.supplierId, name: b.supplierName }} submit={t('purchases.bill.saveDraft')}
         onSubmit={async (v) => {
           await update.submit({ id, ...v });
           later(t('purchases.bill.saved'));
           router.push(`/purchases/bills/${id}`);
-        }} />
+        }} /></NeedsCost>
     </>
   );
 }

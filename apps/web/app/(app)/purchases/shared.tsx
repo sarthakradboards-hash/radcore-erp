@@ -2,16 +2,19 @@
 // What the purchasing screens share (RAD-143): the refusals in the screen's words, where a PO is on its way, and its
 // lines as a table. The server holds every rule (limits, approval, tax, what's been received); the screens draw what it
 // sends and word what it refuses. No amount is worked out here (ADR-001, RC-176).
-import { formatMoney } from '@radcore/lib-common';
+import { formatMoney, isMasked, type Masked } from '@radcore/lib-common';
 import type { getPurchaseOrder } from '@radcore/lib-purchasing/contract';
 import type { z } from 'zod';
+import type { ReactNode } from 'react';
+import { useMe } from '../../../components/shell/session-provider.tsx';
+import { Pii } from '../../../components/ui/masked.tsx';
 import { Table } from '../../../components/ui/table/table.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../admin/decimal.ts';
 
 type Order = z.output<typeof getPurchaseOrder.output>;
 
-const CODES = ['date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'unknown_party', 'not_a_supplier', 'overseas_services_only', 'rcm_bill_has_tax', 'unknown_item', 'item_inactive',
+const CODES = ['cost_read_needed', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'unknown_party', 'not_a_supplier', 'overseas_services_only', 'rcm_bill_has_tax', 'unknown_item', 'item_inactive',
   'quantity_too_precise', 'wrong_status', 'no_gst_rate', 'company_profile_incomplete', 'version_changed', 'series_full',
   'over_approved', 'fixed_once_placed', 'po_received', 'own_request', 'approver_too_new', 'not_pending',
   'supplier_date_after_bill', 'gstin_mismatch', 'unknown_po_line', 'po_not_placed', 'other_supplier', 'unknown_receipt_line', 'receipt_not_posted', 'not_this_po_line', 'wrong_file_kind', 'not_ready', 'upload_refused', 'duplicate_bill', 'date_before_source', 'bill_file_required', 'goods_not_received', 'over_received', 'total_mismatch', 'nothing_to_revalue', 'account_inactive', 'charge_needs_category', 'not_in_category', 'category_inactive', 'still_applied', 'bill_returned',
@@ -45,7 +48,24 @@ export const orderSteps = (status: Order['status']) =>
   (status === 'cancelled' ? ['draft', 'placed', 'cancelled'] as const : ['draft', 'placed', 'closed'] as const)
     .map((key) => ({ key, label: statusName(key) }));
 
-const money = (x: string | null) => (x === null ? '' : formatMoney(x));
+/** A purchase price, value or tax as the server sent it: blank for none, the mask (read as "Hidden") without cost:read
+ * (RAD-232), else formatted by `how`. Never worked on: a mask isn't a number. */
+export const showCost = (x: string | null | Masked, how: (v: string) => ReactNode = formatMoney): ReactNode =>
+  (x === null ? '' : isMasked(x) ? <Pii value={x} /> : how(x));
+const money = (x: string | null | Masked) => showCost(x);
+/** A cost inside a sentence: formatted by `how`, or "Hidden" while it's masked. */
+export const costWords = (x: string | Masked, how: (v: string) => string = formatMoney): string => (typeof x === 'string' ? how(x) : t('kit.masked'));
+/** A cost's digits as plain words for a sentence, or nothing while it's masked. */
+export const writtenCost = (x: string | null | Masked): string => (typeof x === 'string' ? asWritten(x) : '');
+/** A purchase form's page: only for someone holding cost:read, who can see the prices they'd set (RAD-232); else what's missing. */
+export function NeedsCost({ children }: { children: ReactNode }) {
+  return useMe().permissions.includes('cost:read') ? children : <p role="alert" className="admin-notice">{t('purchases.costHidden')}</p>;
+}
+/** Several amounts of one line (its tax heads) joined, or their mask if any is masked. */
+export const showCosts = (xs: readonly (string | null | Masked)[], how: (v: string) => string = formatMoney): ReactNode => {
+  const masked = xs.find(isMasked);
+  return masked === undefined ? xs.filter((x): x is string => x !== null && !isMasked(x)).map(how).join(' + ') : showCost(masked);
+};
 
 /** The lines: item, quantity, how much has come in, rate before GST, and the amounts the server worked out. While a draft's
  * tax can't be worked out the tax columns are empty; the PO's note says why. */
@@ -55,7 +75,7 @@ export function OrderLines({ number, lines }: { number: string | null; lines: Or
       { header: t('purchases.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
       { header: t('purchases.line.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
       { header: t('purchases.line.received'), numeric: true, cell: (l) => asWritten(l.received) },
-      { header: t('purchases.line.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
+      { header: t('purchases.line.rate'), numeric: true, cell: (l) => showCost(l.rate, asPrice) },
       { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },
       { header: t('sales.amounts.cgst'), numeric: true, cell: (l) => money(l.amounts.cgst) },
       { header: t('sales.amounts.sgst'), numeric: true, cell: (l) => money(l.amounts.sgst) },

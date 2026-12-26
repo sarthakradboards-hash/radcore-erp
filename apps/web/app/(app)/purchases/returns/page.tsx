@@ -1,7 +1,7 @@
 'use client';
 // Supplier returns (RAD-143 on RAD-140's contracts): rejects sent back to their suppliers, newest first, with the debit note each
 // one raised against what was billed.
-import { formatDate, formatMoney } from '@radcore/lib-common';
+import { formatDate } from '@radcore/lib-common';
 import { listSupplierReturns } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -10,6 +10,7 @@ import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { DocList } from '../../doc-list.tsx';
+import { showCost } from '../shared.tsx';
 
 type Row = z.output<typeof listSupplierReturns.output>['items'][number];
 type Show = Row['status'] | 'all';
@@ -21,7 +22,7 @@ const columns: Column<Row>[] = [
   { id: 'date', header: t('purchases.col.date'), cell: (r) => formatDate(r.businessDate) },
   { id: 'status', header: t('purchases.col.status'), cell: (r) => statusName(r.status) },
   { id: 'debit', header: t('purchases.return.debitNote'), cell: (r) => (r.debitNoteNumber === null ? '' : r.debitNoteNumber) },
-  { id: 'total', header: t('purchases.return.debitTotal'), numeric: true, total: (r) => r.debitTotal, cell: (r) => (r.debitTotal === null ? '' : formatMoney(r.debitTotal)) },
+  { id: 'total', header: t('purchases.return.debitTotal'), numeric: true, total: (r) => r.debitTotal, cell: (r) => showCost(r.debitTotal) },
 ];
 
 export default function SupplierReturnsPage() {

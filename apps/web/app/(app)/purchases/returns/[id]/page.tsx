@@ -3,7 +3,7 @@
 // (ADR-008 §8): its unbilled part, back against Goods Received Not Billed at the receipt's rate, then its billed part, debited
 // against each bill that billed it at that bill's rate and GST. The debit note totals the billed parts and is applied to those
 // bills as it posts. A draft is edited, posted or deleted; a posted one is printed (the statutory debit note) or cancelled.
-import { formatDate, formatMoney, indiaDate, reason as reasonString, dateString, stateName } from '@radcore/lib-common';
+import { formatDate, formatMoney, indiaDate, type Masked, reason as reasonString, dateString, stateName } from '@radcore/lib-common';
 import {
   cancelSupplierReturn, deleteSupplierReturn, getSupplierReturn, listSupplierReturns, postSupplierReturn, printSupplierReturn,
 } from '@radcore/lib-purchasing/contract';
@@ -22,15 +22,15 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
-import { PURCHASE_MESSAGES } from '../../shared.tsx';
+import { costWords, PURCHASE_MESSAGES, showCost } from '../../shared.tsx';
 
 type Dialogs = 'post' | 'delete' | 'cancel' | null;
 type Status = 'draft' | 'posted' | 'cancelled';
 const cancelSchema = z.object({ businessDate: dateString(), reason: reasonString() });
 const steps = (s: Status) => (s === 'cancelled' ? ['draft', 'posted', 'cancelled'] as const : ['draft', 'posted'] as const)
   .map((key) => ({ key, label: t(`purchases.bill.status.${key}`) }));
-const gst = (x: { cgst: string | null; sgst: string | null; igst: string | null }) =>
-  [x.cgst, x.sgst, x.igst].filter((v) => v !== null).map((v) => formatMoney(v)).join(' + ');
+const gst = (x: { cgst: string | Masked | null; sgst: string | Masked | null; igst: string | Masked | null }) =>
+  [x.cgst, x.sgst, x.igst].filter((v): v is string => typeof v === 'string').map((v) => formatMoney(v)).join(' + ');
 
 export default function SupplierReturnPage() {
   const { id } = useParams<{ id: string }>();
@@ -61,7 +61,7 @@ export default function SupplierReturnPage() {
         <dt>{t('purchases.order.date')}</dt><dd>{formatDate(r.businessDate)}</dd>
         <dt>{t('purchases.return.reason')}</dt><dd>{r.reason}</dd>
         <dt>{t('purchases.order.notes')}</dt><dd>{r.notes ?? t('purchases.order.noNotes')}</dd>
-        <dt>{t('purchases.return.unbilledValue')}</dt><dd>{formatMoney(r.unbilledValue)}</dd>
+        <dt>{t('purchases.return.unbilledValue')}</dt><dd>{showCost(r.unbilledValue)}</dd>
         {r.cancelReason === null ? null : <><dt>{t('purchases.bill.cancelReason')}</dt><dd>{r.cancelReason}</dd></>}
       </dl>
       <Table caption={t('purchases.return.lines')} rows={r.lines} rowKey={(l) => l.id} columns={[
@@ -69,14 +69,14 @@ export default function SupplierReturnPage() {
         { header: t('purchases.return.receipt'), cell: (l) => l.receiptId === null ? '' : <Link href={`/purchases/receipts/${l.receiptId}`}>{l.receiptNumber}</Link> },
         { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
         { header: t('purchases.return.batchesAndUnits'), cell: (l) => [...l.batches.map((b) => `${b.batchNo} (${asWritten(b.qty)})`), ...l.serials].join(', ') },
-        { header: t('purchases.return.unbilled'), cell: (l) => t('purchases.return.unbilledPart', { qty: asWritten(l.unbilledQty), rate: asPrice(l.rate), value: formatMoney(l.unbilledValue) }) },
+        { header: t('purchases.return.unbilled'), cell: (l) => t('purchases.return.unbilledPart', { qty: asWritten(l.unbilledQty), rate: costWords(l.rate, asPrice), value: costWords(l.unbilledValue) }) },
         { header: t('purchases.return.billed'), cell: (l) => (
           l.billed.length === 0 ? t('purchases.none') : (
             <ul>
               {l.billed.map((b) => (
                 <li key={b.billLineId}>
                   <Link href={`/purchases/bills/${b.billId}`}>{b.billNumber}</Link>: {t('purchases.return.billedPart',
-                    { qty: asWritten(b.qty), rate: asPrice(b.rate), taxable: formatMoney(b.taxable), gst: gst(b) })}
+                    { qty: asWritten(b.qty), rate: costWords(b.rate, asPrice), taxable: costWords(b.taxable), gst: typeof b.taxable === 'string' ? gst(b) : t('kit.masked') })}
                 </li>
               ))}
             </ul>
@@ -88,12 +88,12 @@ export default function SupplierReturnPage() {
         <dl className="admin-facts" aria-label={t('purchases.return.debitNote')}>
           <dt>{t('purchases.col.number')}</dt><dd>{dn.number ?? t('purchases.return.debitOnPost')}</dd>
           {dn.placeOfSupply === null ? null : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(dn.placeOfSupply) ?? dn.placeOfSupply}</dd></>}
-          <dt>{t('sales.amounts.taxable')}</dt><dd>{formatMoney(dn.taxable)}</dd>
-          {dn.cgst === null ? null : <><dt>{t('sales.amounts.cgst')}</dt><dd>{formatMoney(dn.cgst)}</dd></>}
-          {dn.sgst === null ? null : <><dt>{t('sales.amounts.sgst')}</dt><dd>{formatMoney(dn.sgst)}</dd></>}
-          {dn.igst === null ? null : <><dt>{t('sales.amounts.igst')}</dt><dd>{formatMoney(dn.igst)}</dd></>}
-          <dt>{t('sales.amounts.roundOff')}</dt><dd>{formatMoney(dn.roundOff)}</dd>
-          <dt>{t('sales.amounts.total')}</dt><dd>{formatMoney(dn.total)}</dd>
+          <dt>{t('sales.amounts.taxable')}</dt><dd>{showCost(dn.taxable)}</dd>
+          {dn.cgst === null ? null : <><dt>{t('sales.amounts.cgst')}</dt><dd>{showCost(dn.cgst)}</dd></>}
+          {dn.sgst === null ? null : <><dt>{t('sales.amounts.sgst')}</dt><dd>{showCost(dn.sgst)}</dd></>}
+          {dn.igst === null ? null : <><dt>{t('sales.amounts.igst')}</dt><dd>{showCost(dn.igst)}</dd></>}
+          <dt>{t('sales.amounts.roundOff')}</dt><dd>{showCost(dn.roundOff)}</dd>
+          <dt>{t('sales.amounts.total')}</dt><dd>{showCost(dn.total)}</dd>
         </dl>
       )}
       {r.applications.length === 0 ? null : (
@@ -102,7 +102,7 @@ export default function SupplierReturnPage() {
           <ul>
             {r.applications.map((a) => (
               <li key={a.id}>
-                {t('purchases.return.appliedTo', { number: a.documentNumber ?? t('purchases.bill.status.draft'), amount: formatMoney(a.amount), date: formatDate(a.businessDate) })}
+                {t('purchases.return.appliedTo', { number: a.documentNumber ?? t('purchases.bill.status.draft'), amount: costWords(a.amount), date: formatDate(a.businessDate) })}
                 {a.reversed ? `, ${t('purchases.return.reversed')}` : ''}
               </li>
             ))}
