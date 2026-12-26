@@ -69,8 +69,11 @@ One table, `tasks`, for every kind of task: a routine's, a project's, a maintena
 
 ### 5. Assets and maintenance (O3)
 
-- `assets`: name, a tag, where it is (text), active. Under `assets:setup`.
-- `maintenance_plans`: an asset, a title, an interval (a number of days or months), an assignee, active.
+- `assets`: name, serial (the tag), where it is (text: lib-ops reads no other module's master), bought on, value, who holds it
+  (`user:<id>`), active. Under `assets:setup`. The value is what the register says, so it is not `cost()` (nothing here is
+  stock cost) and not masked: only `assets:setup` reads it.
+- `maintenance_plans`: an asset, a title, an interval (a number of days, weeks or months), an assignee, active.
+- **A tick may carry a note** (up to 500 characters), kept on the task as `done_note`.
 - **Maintenance rolls forward from when it was done,** not from a fixed calendar. A plan has one open task at a time
   (a unique index on `tasks.maintenance_id` where status isn't `done`). Marking it done makes the next one in the same
   save, due the done date plus the interval. Starting a plan makes its first task, due its first date. So no job is
@@ -106,7 +109,7 @@ The home's "waiting at each step" (D1) and the owner summary (D2) are read-only:
 |---|---|---|
 | O1 | RAD-192 | `tasks` (all but `project_id` and `maintenance_id`), `routines`, the job, `tasks:read`, `tasks:write`, `routines:setup`; /ops/routines and /my-work |
 | O2 | RAD-193 | `projects`, `tasks.project_id`, allocation, the board; `tasks:allocate` |
-| O3 | not yet opened | `assets`, `maintenance_plans`, `tasks.maintenance_id`; `assets:setup` |
+| O3 | RAD-210 | `assets`, `maintenance_plans`, `tasks.maintenance_id` and `done_note`; `assets:setup` |
 
 The shared registries only gain each slice's rows (ADR-008 §14). Migration numbers are taken at merge.
 

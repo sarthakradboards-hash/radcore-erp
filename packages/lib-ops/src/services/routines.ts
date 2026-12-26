@@ -10,6 +10,7 @@ import { and, asc, desc, eq, isNotNull, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { addRoutine, listRoutineHolders, listRoutines, myWork, setRoutineActive, tickTask } from '../contract.ts';
 import { isDue } from '../schedule.ts';
+import { nextVisit } from './assets.ts';
 
 /** GET /ops/routines (routines:setup). */
 export async function routineList(ctx: Ctx): Promise<Out<typeof listRoutines>> {
@@ -56,14 +57,15 @@ export async function myOpenTasks(ctx: Ctx): Promise<Out<typeof myWork>> {
 }
 
 /** POST /tasks/:id/done (tasks:write): the task's row is locked first, so two ticks take turns. */
-export async function tick(ctx: Ctx, { id }: In<typeof tickTask>): Promise<Out<typeof tickTask>> {
+export async function tick(ctx: Ctx, { id, note }: In<typeof tickTask>): Promise<Out<typeof tickTask>> {
   const tx = opsTx(ctx);
-  const [task] = await tx.select({ owner: tasks.owner, status: tasks.status }).from(tasks).where(eq(tasks.id, id)).for('update');
+  const [task] = await tx.select({ owner: tasks.owner, status: tasks.status, maintenanceId: tasks.maintenanceId }).from(tasks).where(eq(tasks.id, id)).for('update');
   // A task out of the person's scope answers as no such task (RAD-7). One no one owns is for tasks:allocate to hand out.
   if (task === undefined || task.owner === null) throw new AppError('not_found', 'There is no such task');
   ctx.see('tasks:write', { owner: task.owner });
   if (task.status !== 'done') {
-    await tx.update(tasks).set({ status: 'done', doneAt: new Date().toISOString(), doneBy: principalId(ctx.principal) }).where(eq(tasks.id, id));
+    await tx.update(tasks).set({ status: 'done', doneAt: new Date().toISOString(), doneBy: principalId(ctx.principal), doneNote: note === undefined || note === '' ? null : note }).where(eq(tasks.id, id));
+    if (task.maintenanceId !== null) await nextVisit(ctx, task.maintenanceId, today());
   }
   return {};
 }
