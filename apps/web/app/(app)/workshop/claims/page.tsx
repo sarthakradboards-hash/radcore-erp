@@ -1,7 +1,7 @@
 'use client';
 // Supplier warranty claims (W12 RAD-191, ADR-011 §10): a fitted part of a warranty job claimed back from its supplier, the claims with
 // their status, and the supplier's credit note booked against an open claim (its number, date and file, a rate for each part).
-import { listParties } from '@radcore/lib-accounts/contract';
+import { findParties } from '@radcore/lib-accounts/contract';
 import { formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { supplierCreditFiles } from '@radcore/lib-platform/contract';
 import { bookClaimCredit, cancelWarrantyClaim, createWarrantyClaim, listClaimableParts, listWarrantyClaims } from '@radcore/lib-service/contract';
@@ -18,7 +18,7 @@ import { BillFile } from '../../purchases/bills/bill-form.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
 
 type Claim = z.output<typeof listWarrantyClaims.output>['claims'][number];
-const useSuppliers = (query: string) => useApiSearch(listParties, query, { params: { filter: { buysFrom: true, active: true } } });
+const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
 const refresh = [listWarrantyClaims, listClaimableParts] as const;
 const MESSAGES: Partial<Record<string, string>> = Object.fromEntries(['over_fitted', 'not_fitted', 'not_warranty', 'part_twice', 'not_a_supplier', 'overseas_services_only', 'unknown_party', 'unknown_item', 'account_inactive', 'not_pending', 'wrong_status',
   'rates_mismatch', 'date_before_source', 'wrong_file_kind', 'not_ready', 'upload_refused', 'no_gst_rate', 'company_profile_incomplete', 'duplicate_credit_note', 'year_not_open', 'period_locked', 'month_filed',

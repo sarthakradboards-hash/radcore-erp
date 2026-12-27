@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { piiPlan } from '@radcore/lib-common';
 import {
-  createParty, getCompany, getJournal, getParty, listAccounts, listJournal, listParties, postJournal, reverseJournal, setAccount,
+  createParty, getCompany, getJournal, getParty, findParties, listAccounts, listJournal, listParties, postJournal, reverseJournal, setAccount,
   setCompany, setPartyCredit, updateParty,
 } from './contract.ts';
 
@@ -37,6 +37,16 @@ describe('the company profile contracts', () => {
 
 // RAD-90's contracts: parties read and changed with their own keys, credit terms only with parties:manage, the tax
 // fields checked together, and the personal fields masked (RAD-40).
+describe('the party reads (RAD-236)', () => {
+  it('keep a phone and a search out of the address: only the POST takes them', () => {
+    const asked = { filter: { phone: '9876543210' }, limit: 10 };
+    expect([listParties.input.safeParse(asked).success, listParties.input.safeParse({ filter: { search: 'a' }, limit: 10 }).success,
+      findParties.input.safeParse(asked).success, findParties.input.safeParse({ filter: { search: '27AAPFU0939F1ZV' }, limit: 10 }).success])
+      .toEqual([false, false, true, true]);
+    expect([findParties.method, findParties.path, findParties.perm, findParties.tx.readOnly]).toEqual(['POST', '/parties/find', 'parties:read', true]);
+  });
+});
+
 describe('the party contracts', () => {
   const party = {
     name: 'Shree Motors', kinds: ['dealer'], gstin: '27AAPFU0939F1ZV', pan: 'AAPFU0939F', composition: false, stateCode: '27',

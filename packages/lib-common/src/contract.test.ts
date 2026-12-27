@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   checkInput, dateRange, defineContract, errorEnvelope, gstinString, idString, listInput, listOf, MAX_CURSOR_LENGTH, MAX_LIMIT,
-  READ_TX, readInput, sessionContract, sortInput, WRITE_TX,
+  READ_TX, readByPost, readInput, sessionContract, sortInput, WRITE_TX,
   newPassword, newPasswordFields, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordLength, passwordString, requestFor,
   searchText,
 } from './index.ts';
@@ -268,6 +268,25 @@ describe('a contract’s dbErrors', () => {
       .toThrow(/which its errors don't list/);
     expect(() => defineContract({ ...base, dbErrors: { 'RA6:x': { code: 'exceeds_document', message: 'm' } } })).toThrow(/SQLSTATE/);
     expect(() => defineContract({ ...base, dbErrors: { 'RA006:x': { code: 'exceeds_document', message: ' ' } } })).toThrow(/message/);
+  });
+});
+
+describe('readByPost (RAD-236)', () => {
+  const get = sessionContract('GET', '/things', 'things:read', { input: listInput(z.strictObject({ kind: z.string().optional() })),
+    output: listOf(z.object({ id: idString() })), errors: ['gone'] });
+  const find = readByPost(get, '/things/find', { phone: z.string().optional() });
+  it('is the same read as a POST: same permission and answer, a read-only transaction, no idempotency', () => {
+    expect([find.method, find.path, find.perm, find.tx, find.output, find.errors, find.idempotency])
+      .toEqual(['POST', '/things/find', 'things:read', READ_TX, get.output, ['gone'], undefined]);
+  });
+  it('takes the extra filter fields in its body, which the GET refuses, so no address can hold them', () => {
+    const sent = requestFor(find, { filter: { phone: '9876543210' }, limit: 5 });
+    expect(sent).toMatchObject({ method: 'POST', path: '/things/find' });
+    expect(sent.path).not.toContain('9876543210');
+    expect(readInput(find, { params: {}, body: JSON.parse(sent.body!) })).toMatchObject({ ok: true });
+    expect(readInput(find, { params: {}, query: sent.body! })).toMatchObject({ ok: false, error: { issues: [{ code: 'input_in_url' }] } });
+    expect(checkInput(get, { filter: { phone: '9876543210' }, limit: 5 }).ok).toBe(false);
+    expect(checkInput(find, { filter: { kind: 'a' }, limit: 5 }).ok).toBe(true);
   });
 });
 

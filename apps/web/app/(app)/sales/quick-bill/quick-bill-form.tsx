@@ -5,7 +5,7 @@
 // by its approval code alone. What the bill totals, the tax, whether it needs an approval, the day's cash limit and what is left unpaid
 // are the server's to work out and refuse; this form only fills the contract in and words what comes back.
 import { dec, formatMoney, indiaDate, moneyString, quantityString, sum } from '@radcore/lib-common';
-import { getPartyStatement, listMoneyAccounts, listParties } from '@radcore/lib-accounts/contract';
+import { getPartyStatement, listMoneyAccounts, findParties } from '@radcore/lib-accounts/contract';
 import { getSalePrice } from '@radcore/lib-sales/contract';
 import { getItem, getOnHand } from '@radcore/lib-stock/contract';
 import { useEffect, useRef, useState } from 'react';
@@ -28,7 +28,7 @@ import { BuyerBox, HoldChoice, PhoneMatch, Preview, usePartyName } from './quick
 import { Tiles, type Tile } from './quick-bill-tiles.tsx';
 import { QUICK_BILL_MESSAGES } from './shared.ts';
 
-const useParties = (query: string) => useApiSearch(listParties, query, { params: { filter: { sellsTo: true, active: true } } });
+const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
 
 /** What the named customer owes today, from To collect's statement (receivables:read); a person without that key sees nothing of it.
  * What a customer may owe is the server's to judge when the bill is saved. */

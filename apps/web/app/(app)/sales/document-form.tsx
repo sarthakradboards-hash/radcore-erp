@@ -2,7 +2,7 @@
 // The form a quote or an order is written in (RAD-125): a customer, a date, notes and its lines, one item each with a
 // quantity, a rate before GST and a discount. A quote also takes the date it's valid until. The form is checked with the
 // contract's own schema, so it refuses what the server would; credit, price and status are the server's to judge.
-import { listParties } from '@radcore/lib-accounts/contract';
+import { findParties } from '@radcore/lib-accounts/contract';
 import { GST_STATES, indiaDate } from '@radcore/lib-common';
 import { createQuote, quoteLead } from '@radcore/lib-sales/contract';
 import { getItem, listItems } from '@radcore/lib-stock/contract';
@@ -78,7 +78,7 @@ const blankLine = { kind: 'item' as const, itemId: '', qty: '1', rate: '', disco
 /** What a new document starts from: today, one empty line. */
 export const NEW_DOCUMENT: DocumentInput = { partyId: '', businessDate: indiaDate(new Date()), validUntil: '', notes: '', lines: [blankLine] };
 
-const useParties = (query: string) => useApiSearch(listParties, query, { params: { filter: { sellsTo: true, active: true } } });
+const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
 const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
 
 /** One line's item box. It names the item the line's own value holds, so it stays right when a line before it is removed. */

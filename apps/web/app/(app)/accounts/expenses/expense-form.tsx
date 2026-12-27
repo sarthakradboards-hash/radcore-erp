@@ -2,7 +2,7 @@
 // The expense draft form (RAD-168 on RAD-152's createExpense / replaceExpense, ADR-009 §3): the supplier's bill as printed
 // (no supplier for a one-off paid at once), how it's paid, its file, and its lines, each posting to one of its category's
 // accounts with its tax as the bill shows it. The server checks all of it; posting is on the expense's page.
-import { listExpenseCategories, listParties, listTdsSections } from '@radcore/lib-accounts/contract';
+import { listExpenseCategories, findParties, listTdsSections } from '@radcore/lib-accounts/contract';
 import { expenseBillFiles } from '@radcore/lib-platform/contract';
 import { useEffect, useRef, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
@@ -21,7 +21,7 @@ import { sectionLabel } from '../payments/payment-values.ts';
 import { FORM_MESSAGES } from './expense-values.ts';
 import { blankLine, expenseSchema, keeping, NO_TDS, type ExpenseInput, type ExpenseValues } from './form-values.ts';
 
-const useSuppliers = (query: string) => useApiSearch(listParties, query, { params: { filter: { buysFrom: true, active: true } } });
+const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
 
 /** The supplier, or none: a one-off expense paid at once may name none, and then claims no credit. */
 function Supplier({ saved }: { saved: { id: string; name: string } | null }) {

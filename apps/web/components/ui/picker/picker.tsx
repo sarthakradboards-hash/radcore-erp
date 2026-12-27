@@ -4,7 +4,7 @@
 // highlight, and a choice is made only by Enter or a click (RC-148).
 //
 //   const [query, setQuery] = useState('');
-//   const found = useApiSearch(listParties, query);
+//   const found = useApiSearch(findParties, query);
 //   <Picker label="Party" query={query} onQueryChange={setQuery} options={found.items} loading={found.isFetching}
 //     error={found.error} value={party} onChange={setParty} optionKey={(p) => p.id} optionLabel={(p) => p.name} />
 import { Command } from 'cmdk';

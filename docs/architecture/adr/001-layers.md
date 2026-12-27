@@ -392,6 +392,9 @@ the error and list envelopes. The platform contracts live in lib-platform's `./c
 - Contract schemas describe the wire exactly: no `.transform()` in a contract. One schema therefore validates the
   same JSON on both sides, and the client's types are plain JSON types. Services turn strings into decimals and
   dates.
+- **Contact details stay out of addresses** (RAD-236). A read whose input can hold a phone number, an email, a GSTIN or
+  a free-text search of parties or people is a `POST` made with `readByPost` (`<resource>/find`); its GET doesn't accept
+  those fields, and no page address carries them.
 - **The client keeps them as strings.** `apps/web` never turns a money, quantity, rate or date string into a
   JavaScript number or `Date`.
   - It shows them with lib-common's formatters (lakh and crore grouping, `DD-MM-YYYY`, India time for moments).

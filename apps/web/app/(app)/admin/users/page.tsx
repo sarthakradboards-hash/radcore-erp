@@ -3,7 +3,7 @@
 // The server says what may be done (`self`, a role's `grantable`) and refuses the rest with a named code. The screen
 // offers only what the person may do (RC-151, e2e on RAD-57): writes need users:write, and role names, the role
 // column and the role pickers need roles:read, so a reader without it never calls listRoles for a 403.
-import { deactivateUser, endUserSessions, inviteUser, listRoles, listSessions, listUsers, reactivateUser, resendInvite, setUserRole } from '@radcore/lib-platform/contract';
+import { deactivateUser, endUserSessions, inviteUser, listRoles, listSessions, findUsers, reactivateUser, resendInvite, setUserRole } from '@radcore/lib-platform/contract';
 import { useState } from 'react';
 import { z } from 'zod';
 import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
@@ -33,7 +33,7 @@ const roleOptions = (roles: readonly Role[]) =>
 export default function UsersPage() {
   const [search, setSearch] = useState('');
   const [show, setShow] = useState<Show>('all');
-  const list = useApiList(listUsers, {
+  const list = useApiList(findUsers, {
     filter: { ...(search === '' ? {} : { search }), ...(show === 'all' ? {} : { status: show }) },
   });
   const { permissions } = useMe();
@@ -48,7 +48,7 @@ export default function UsersPage() {
   const [inviting, setInviting] = useState(false);
   const [acting, setActing] = useState<Acting | null>(null);
   const close = (open: boolean) => { if (!open) setActing(null); };
-  const refresh = { invalidates: [listUsers, listRoles, listSessions] };
+  const refresh = { invalidates: [findUsers, listRoles, listSessions] };
   const invite = useApiMutation(inviteUser, refresh);
   const changeRole = useApiMutation(setUserRole, refresh);
   const deactivate = useApiMutation(deactivateUser, refresh);

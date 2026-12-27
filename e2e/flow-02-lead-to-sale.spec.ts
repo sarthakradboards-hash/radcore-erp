@@ -359,7 +359,7 @@ test.describe('admin, the figures behind it', () => {
   test.use({ storageState: stateFor('admin') });
 
   test('one customer, one unit moved once, the stock and the serial', async ({ request }) => {
-    const parties = await api<{ items: { id: string; name: string }[] }>(request, 'get', `/parties?input=${q({ filter: { search: BUYER }, limit: 50 })}`);
+    const parties = await api<{ items: { id: string; name: string }[] }>(request, 'post', '/parties/find', { filter: { search: BUYER }, limit: 50 });
     expect(parties.items.filter((p) => p.name === BUYER), 'the customer was made once, by the quote').toHaveLength(1);
     const at = (locationId: string) => api<{ position: string; units?: { items: { serialNo: string; condition: string }[] } }>(
       request, 'get', `/stock/on-hand?input=${q({ itemId: run.itemId, locationId, limit: 200 })}`);

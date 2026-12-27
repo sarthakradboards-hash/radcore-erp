@@ -3,7 +3,7 @@
 // notes and its lines, one item each with a quantity and a rate before GST. It's checked with the contract's own
 // schema, so it refuses what the server would; limits, tax and what's been received are the server's to judge. A placed
 // PO keeps its supplier and date (fixed_once_placed): they show as text, and are sent as they were.
-import { listParties } from '@radcore/lib-accounts/contract';
+import { findParties } from '@radcore/lib-accounts/contract';
 import { formatDate, indiaDate } from '@radcore/lib-common';
 import { createPurchaseOrder } from '@radcore/lib-purchasing/contract';
 import { getItem, listItems } from '@radcore/lib-stock/contract';
@@ -41,7 +41,7 @@ const blankLine = { itemId: '', qty: '1', rate: '' };
 export const NEW_PO: PoInput = { supplierId: '', businessDate: indiaDate(new Date()), expectedBy: '', notes: '', lines: [blankLine] };
 
 // The parties a purchase may name (BUYS_FROM_KINDS), switched on.
-const useSuppliers = (query: string) => useApiSearch(listParties, query, { params: { filter: { buysFrom: true, active: true } } });
+const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
 const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
 
 /** One line's item box. It names the item the line's own value holds, so it stays right when a line before it is removed. */

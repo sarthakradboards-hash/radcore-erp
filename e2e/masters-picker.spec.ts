@@ -106,7 +106,7 @@ test.describe('when the server refuses', () => {
     // The same text again wouldn't open the list.
     await box.fill(`Ravi again ${R}`);
     await expect(page.getByRole('option', { name: 'Search more…' })).toBeVisible();
-    await page.route('**/api/parties?**', (route) => route.fulfill(refuse(500, 'internal', 'Something went wrong.')));
+    await page.route('**/api/parties/find', (route) => route.fulfill(refuse(500, 'internal', 'Something went wrong.')));
     await page.getByRole('option', { name: 'Search more…' }).click();
     await expect(page.getByRole('dialog').getByRole('alert')).toContainText('The search could not be run');
   });

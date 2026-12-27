@@ -76,6 +76,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /admin/users/:id/second-factor/remove': 'users:write',
   'PUT /admin/users/:id/role': 'users:write',
   'GET /admin/users': 'users:read',
+  'POST /admin/users/find': 'users:read',
   'POST /admin/users': 'users:write',
   'POST /admin/users/:id/invite': 'users:write',
   'POST /admin/users/:id/deactivate': 'users:write',
@@ -154,6 +155,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /gst/returns/gstr3b/unpaid': 'gst:returns',
   // Parties (RAD-90): credit terms only with parties:manage.
   'GET /parties': 'parties:read',
+  'POST /parties/find': 'parties:read',
   'GET /parties/:id': 'parties:read',
   // What parties owe (RAD-119): behind receivables:read, never parties:read (RC-042).
   'GET /parties/:id/statement': 'receivables:read',
@@ -827,6 +829,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /exports/:id': PLATFORM,
   'POST /exports/:id/download': PLATFORM,
   'GET /admin/users': PLATFORM,
+  'POST /admin/users/find': PLATFORM,
   'GET /admin/sessions': PLATFORM,
   'DELETE /admin/sessions/:id': PLATFORM,
   'POST /admin/users/:id/sessions/end': PLATFORM,
@@ -901,6 +904,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /gst/returns/gstr3b': ['lib-gst', 'lib-platform'],
   'GET /gst/returns/gstr3b/unpaid': ['lib-gst', 'lib-platform'],
   'GET /parties': ['lib-accounts', 'lib-platform'],
+  'POST /parties/find': ['lib-accounts', 'lib-platform'],
   'GET /parties/:id': ['lib-accounts', 'lib-platform'],
   'GET /parties/:id/statement': ['lib-accounts', 'lib-platform'],
   'GET /to-collect': ['lib-accounts', 'lib-platform'],

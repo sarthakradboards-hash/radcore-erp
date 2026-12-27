@@ -3,7 +3,7 @@
 // bill says it, its file, and its lines. Goods lines are added a PO at a time: each of the PO's lines becomes one, at its PO rate
 // until the bill says otherwise; once the goods are in, the receipt that brought them names its line. Charges (freight, packing,
 // insurance) are their own lines with an HSN or SAC. The server works out the tax and the match; posting is on the bill's page.
-import { listExpenseCategories, listParties } from '@radcore/lib-accounts/contract';
+import { listExpenseCategories, findParties } from '@radcore/lib-accounts/contract';
 import { getGoodsReceipt, getPurchaseOrder, listGoodsReceipts, listPurchaseOrders } from '@radcore/lib-purchasing/contract';
 import { purchaseBillFiles } from '@radcore/lib-platform/contract';
 import { getJobWorkReceipt, listJobWorkReceipts } from '@radcore/lib-stock/contract';
@@ -23,7 +23,7 @@ import { priceText } from '../cost-text.ts';
 import { PURCHASE_MESSAGES } from '../shared.tsx';
 import { billSchema, blankCharge, categoryChoices, type BillInput, type BillLineInput } from './bill-values.ts';
 
-const useSuppliers = (query: string) => useApiSearch(listParties, query, { params: { filter: { buysFrom: true, active: true } } });
+const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
 const CHARGE_KINDS = ['freight', 'packing', 'insurance', 'other'] as const;
 
 /** The supplier's bill itself: chosen, sent straight to the bucket, then checked by the server; the draft keeps its id. An
