@@ -8,10 +8,14 @@ import type { Ctx } from '../ctx.ts';
 /** A table row: its cells, or one text across the whole width (a document's section or note, RAD-228). */
 export type PrintRow = readonly string[] | { span: string; bold?: boolean };
 
+/** A run of 30 characters with no space is broken there: the PDF library doesn't break inside a word, so a 500-character one
+ * ran off the page (e2e-2 on #736). */
+const unbroken = (text: string) => text.replace(/\S{30}(?=\S)/gu, '$&\n');
+
 /** Item rows with a document's sections and notes among them: each text after item line `afterLine` (0: first), in order. */
 export function rowsWithTexts<L>(lines: readonly L[], texts: readonly { afterLine: number; kind: string; text: string }[],
   row: (l: L) => readonly string[]): PrintRow[] {
-  const at = (n: number): PrintRow[] => texts.filter((t) => t.afterLine === n).map((t) => ({ span: t.text, bold: t.kind === 'section' }));
+  const at = (n: number): PrintRow[] => texts.filter((t) => t.afterLine === n).map((t) => ({ span: unbroken(t.text), bold: t.kind === 'section' }));
   return [...at(0), ...lines.flatMap((l, i) => [row(l), ...at(i + 1)])];
 }
 

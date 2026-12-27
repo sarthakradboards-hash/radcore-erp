@@ -6,7 +6,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { AppError, decideApproval, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, rowsWithTexts, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   acceptQuoteNow, addOrder, addQuote, askOrderOverride, orderOverride, cancelOrderNow, dropOrder, changeOrder, changeQuote, closeOrderNow, confirmOrderNow, getOrderById, getQuoteById,
@@ -118,6 +118,9 @@ describe.skipIf(!url || !superUrl)('quotes and orders', () => {
     expect(await code(run((ctx) => changeOrder(ctx, { id: orderId, partyId: at.partyId, businessDate: DATE, notes: null,
       lines: [line(at.itemId), line(at.itemId, '1')], texts: other })))).toBe('wrong_status');
     expect((await run((ctx) => getOrderById(ctx, { id: orderId }))).texts).toEqual(texts);
+    const long = 'x'.repeat(500);
+    const wrapped = rowsWithTexts([], [{ afterLine: 0, kind: 'note', text: long }], () => []);
+    expect(wrapped[0] !== undefined && 'span' in wrapped[0] ? wrapped[0].span.split('\n').map((s) => s.length) : []).toEqual([...Array(16).fill(30), 20]);
     const print = quotePrint.layout(await run((ctx) => quotePrint.read(ctx, id)), 'a4').find((b) => b.kind === 'table');
     expect(print?.kind === 'table' ? print.rows.map((r) => ('span' in r ? r.span : r[0])) : []).toEqual(['Showroom <b>stock</b> & more', '1', 'Delivery in two weeks', 'Colour as chosen', '2']);
   });

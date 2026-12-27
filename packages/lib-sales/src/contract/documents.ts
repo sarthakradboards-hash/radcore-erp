@@ -41,6 +41,8 @@ function textString() {
 /** A section heading (up to 100 characters) or a note (up to 500) after item line `afterLine` (0: before the first)
  * (RAD-228). It carries no amount; the services refuse an `afterLine` past the last line and a longer section. */
 export const textIn = z.object({ afterLine: z.number().int().min(0).max(200), kind: z.enum(['section', 'note']), text: textString() });
+// Texts follow the same rule as the lines beside them: a confirmed order with no delivery still takes a change, and a sent quote, a cancelled order or a delivered one does not (the architect on RAD-228).
+// Left out, they are kept as they are; an empty list removes them.
 const texts = () => z.array(textIn).max(50, 'At most 50 sections and notes').optional();
 
 // The refusals a quote's or order's writes share: the date's bounds (§4), its party and items, and its status.
