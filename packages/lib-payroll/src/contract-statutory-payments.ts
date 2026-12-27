@@ -1,7 +1,7 @@
 // lib-payroll's payments over of PF, ESIC, PT, LWF and salary TDS (ADR-014 §7, RAD-237). A payment is for one scheme and one
 // payroll month, from a bank account, with its challan number; it posts Dr the payable, Cr the bank. Like every contract
 // file it imports only zod and lib-common (D5).
-import { dateString, defineContract, idString, listInput, listOf, moneyString } from '@radcore/lib-common';
+import { dateString, dec, defineContract, idString, listInput, listOf, moneyString } from '@radcore/lib-common';
 import { z } from 'zod';
 
 const read = { readOnly: true, isolation: 'read committed' } as const;
@@ -19,7 +19,7 @@ export const listStatutoryDues = defineContract({
     owed: moneyString(), paid: moneyString(), left: moneyString() })) }),
 });
 
-const payment = z.object({ id: idString(), number: z.string(), scheme, month: monthString(), businessDate: dateString(), accountId: idString(),
+const payment = z.object({ id: idString(), number: z.string(), scheme, month: monthString(), businessDate: dateString(), accountId: idString(), accountName: z.string(),
   challanNumber: z.string(), amount: moneyString(), cancelled: z.boolean() });
 
 /** GET /payroll/statutory-payments: newest first. */
@@ -31,7 +31,8 @@ export const listStatutoryPayments = defineContract({
 export const payStatutory = defineContract({
   method: 'POST', path: '/payroll/statutory-payments', auth: 'session', perm: 'payroll:pay', tx: write,
   input: z.object({ scheme, month: monthString(), accountId: idString(), businessDate: dateString(),
-    challanNumber: z.string().trim().min(1, 'Enter the challan number').max(40), amount: moneyString() }),
+    challanNumber: z.string().trim().min(1, 'Enter the challan number').max(40),
+    amount: moneyString().refine((a) => dec(a).gt(0), 'Enter an amount above 0') }),
   output: z.object({ id: idString(), number: z.string() }),
   errors: ['date_in_future', 'not_bank_account', 'nothing_owed', 'over_owed', 'unknown_account', 'not_money_account', 'series_full',
     'challan_used', ...POSTING],

@@ -41,7 +41,7 @@ export { reportExports } from './services/report-exports.ts';
 export { ageing } from './services/ageing.ts';
 export { profitByBill, profitByCustomer } from './services/profit.ts';
 export { partyReceivable } from './services/receivables.ts';
-export { listMoneyAccountsNow } from './services/money-accounts.ts';
+export { accountNamesOf, listMoneyAccountsNow } from './services/money-accounts.ts';
 // A receipt for its printout (RAD-120): lib-sales' template prints it.
 export { receiptForPrint } from './services/receipts.ts';
 export { partyStatement, toCollectPage } from './services/collect.ts';

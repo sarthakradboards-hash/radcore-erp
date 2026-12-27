@@ -4,7 +4,8 @@
 // a cancel is the payment's own document and mirrors its entry, refused while its bank line is matched; a month with a live
 // payment doesn't reopen (also when the reopen and a payment overlap); recording is under payroll:pay with no small-batch rule.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { openFinancialYear, tdsPayableFigures } from '@radcore/lib-accounts';
+import { cancelGstPaymentNow, openFinancialYear, payGst, tdsPayableFigures } from '@radcore/lib-accounts';
+import { cancelGstPayment, recordGstPayment } from '@radcore/lib-accounts/contract';
 import { dec } from '@radcore/lib-common';
 import type { Money } from '@radcore/lib-common';
 import { payOver } from '@radcore/lib-payroll';
@@ -110,6 +111,50 @@ describe.skipIf(!adminUrl)('paying over PF, ESIC, PT, LWF and salary TDS', { tim
 
   const w = {} as { maker: Principal; owner: Principal; payer: Principal; accounts: Principal; bank: string; april: string; ash: string };
 
+  // A bank line matched to a statement line in one transaction, as a match does: the entry's turn first, the match checked at commit.
+  // `hold` runs after the insert, before the commit, so a test can keep the turn the way a match in flight does.
+  async function matchLine(lineId: string, hold: () => Promise<void> = async () => undefined): Promise<void> {
+    const c = await su().connect();
+    try {
+      await c.query('begin');
+      await c.query("select set_config('app.principal', 'system:test', true)");
+      await c.query(`select pg_advisory_xact_lock(hashtextextended('bank-match.entry.' || (select entry_id::text from radcore.journal_lines where id = $1), 0))`, [lineId]);
+      await c.query(`with f as (insert into radcore.files (kind, store_key, filename, content_type, size, status)
+          values ('statement', $3, 'bank.csv', 'text/csv', 10, 'ready') returning id),
+        si as (insert into radcore.statement_imports (account_id, file_id, status, new_lines, present_lines) select $2::uuid, f.id, 'imported', 1, 0 from f returning id),
+        sl as (insert into radcore.bank_statement_lines (account_id, import_id, row_no, value_date, narration, reference, direction, amount, balance)
+          select $2::uuid, si.id, 1, '2026-04-10', 'Challan', $4, 'out', 10, 10 from si returning id),
+        m as (insert into radcore.bank_matches (account_id, kind) values ($2, 'manual') returning id),
+        x as (insert into radcore.bank_match_statement_lines (match_id, statement_line_id) select m.id, sl.id from m, sl),
+        y as (insert into radcore.bank_match_journal_lines (match_id, journal_line_id) select m.id, $1::uuid from m)
+        select m.id from m`, [lineId, w.bank, `statement/${randomUUID()}`, tag()]);
+      await hold();
+      await c.query('commit');
+    } finally {
+      await c.query('rollback').catch(() => undefined);
+      c.release();
+    }
+  }
+  // A cancel racing a match (auditor-4 on #754): the match in flight holds the entry's turn, so the cancel must wait on it (read from
+  // pg_locks, not a try-lock), and once the match commits it is refused. Without the turn the cancel finishes first and the line stays matched.
+  async function cancelAgainstMatch(entryId: string, cancel: () => Promise<string>): Promise<string> {
+    const [line] = (await su().query<{ id: string }>(`select id from radcore.journal_lines where entry_id = $1 and account_id = $2`, [entryId, w.bank])).rows;
+    const waiting = async () => ((await su().query<{ n: number }>(`select count(*)::int n from pg_locks l where l.locktype = 'advisory' and not l.granted
+      and l.classid::bigint = (hashtextextended('bank-match.entry.' || $1::text, 0) >> 32) & 4294967295
+      and l.objid::bigint = hashtextextended('bank-match.entry.' || $1::text, 0) & 4294967295`, [entryId])).rows[0]?.n ?? 0);
+    let inside = (): void => undefined;
+    const matched = new Promise<void>((r) => { inside = r; });
+    let release = (): void => undefined;
+    const held = new Promise<void>((r) => { release = r; });
+    const matching = matchLine(line?.id ?? '', async () => { inside(); await held; });
+    await matched;
+    const cancelling = cancel();
+    await vi.waitFor(async () => expect(await waiting()).toBe(1), { timeout: 15_000, interval: 50 });
+    release();
+    await matching;
+    return cancelling;
+  }
+
   beforeAll(async () => {
     const fresh = await freshDatabase(adminUrl ?? '');
     own.pool = new pg.Pool({ connectionString: fresh.appUrl, max: 8 });
@@ -145,6 +190,7 @@ describe.skipIf(!adminUrl)('paying over PF, ESIC, PT, LWF and salary TDS', { tim
     expect(await net('pf_payable', '2026-03')).toBe('3600.00');
     expect(await dueOf(w.payer, 'pf', '2026-03')).toEqual({ scheme: 'pf', month: '2026-03', people: 1, owed: '3600.00', paid: '0.00', left: '3600.00' });
     expect((await payOn(w.payer, payBody('pf', '2026-03', '3600.01'))).body['code']).toBe('over_owed');
+    expect((await payOn(w.payer, payBody('pf', '2026-03', '0.00'))).body['code']).toBe('invalid_input');
     expect((await payOn(w.payer, payBody('pf', '2026-03', '3600.00', { accountId: await account('cash') }))).body['code']).toBe('not_bank_account');
     expect((await payOn(w.payer, payBody('pf', '2026-03', '10.00', { businessDate: '2999-01-01' }))).body['code']).toBe('date_in_future');
     expect((await payOn(w.payer, payBody('esic', '2026-03', '10.00'))).body['code']).toBe('nothing_owed');
@@ -225,6 +271,18 @@ describe.skipIf(!adminUrl)('paying over PF, ESIC, PT, LWF and salary TDS', { tim
     expect(await leftOf('pt', '2026-04')).toBe(dec(left).minus(amount).toFixed(2));
   });
 
+  it('a cancel waits for a match in flight and is refused once it commits; the same for a GST payment', async () => {
+    const paid = (await payOn(w.payer, payBody('pt', '2026-04', '10.00'))).body['id'] as string;
+    const entry = ((await su().query<{ e: string }>(`select posted_entry_id e from radcore.statutory_payments where id = $1`, [paid])).rows[0] as { e: string }).e;
+    expect(await cancelAgainstMatch(entry, async () => String((await cancelOn(w.payer, paid)).body['code']))).toBe('bank_matched');
+    const d = String(randomBytes(8).readBigUInt64BE() % 10n ** 14n).padStart(14, '0');
+    const gst = await run(w.payer, (ctx) => payGst(ctx, recordGstPayment.input.parse({ businessDate: '2026-04-10', cpin: d, cin: `${d}SBIN`, accountId: w.bank,
+      igst: '0', cgst: '10', sgst: '0', cess: '0' })));
+    const gstEntry = ((await su().query<{ e: string }>(`select posted_entry_id e from radcore.gst_payments where id = $1`, [gst.id])).rows[0] as { e: string }).e;
+    expect(await cancelAgainstMatch(gstEntry, () => run(w.payer, (ctx) => cancelGstPaymentNow(ctx, cancelGstPayment.input.parse({ id: gst.id, businessDate: '2026-04-12',
+      reason: 'Entered twice' }))).then(() => 'ok', (e: unknown) => (e as { code?: string }).code ?? String(e)))).toBe('bank_matched');
+  });
+
   it('cancels by its own document and gives the owed figure back; refused while its bank line is matched', async () => {
     const before = await leftOf('pt', '2026-04');
     const paid = (await payOn(w.payer, payBody('pt', '2026-04', '10.00'))).body['id'] as string;
@@ -234,20 +292,7 @@ describe.skipIf(!adminUrl)('paying over PF, ESIC, PT, LWF and salary TDS', { tim
     // Its bank line, matched to the bank's own statement line in one go (a match is checked at commit).
     const [line] = (await su().query<{ id: string }>(`select l.id from radcore.journal_lines l join radcore.statutory_payments s on s.posted_entry_id = l.entry_id
       where s.id = $1 and l.account_id = $2`, [paid, w.bank])).rows;
-    const c = await su().connect();
-    await c.query('begin');
-    await c.query("select set_config('app.principal', 'system:test', true)");
-    await c.query(`with f as (insert into radcore.files (kind, store_key, filename, content_type, size, status)
-        values ('statement', $3, 'bank.csv', 'text/csv', 10, 'ready') returning id),
-      si as (insert into radcore.statement_imports (account_id, file_id, status, new_lines, present_lines) select $2::uuid, f.id, 'imported', 1, 0 from f returning id),
-      sl as (insert into radcore.bank_statement_lines (account_id, import_id, row_no, value_date, narration, reference, direction, amount, balance)
-        select $2::uuid, si.id, 1, '2026-04-10', 'Challan', $4, 'out', 10, 10 from si returning id),
-      m as (insert into radcore.bank_matches (account_id, kind) values ($2, 'manual') returning id),
-      x as (insert into radcore.bank_match_statement_lines (match_id, statement_line_id) select m.id, sl.id from m, sl),
-      y as (insert into radcore.bank_match_journal_lines (match_id, journal_line_id) select m.id, $1::uuid from m)
-      select m.id from m`, [line?.id, w.bank, `statement/${randomUUID()}`, tag()]);
-    await c.query('commit');
-    c.release();
+    await matchLine(line?.id ?? '');
     expect((await cancelOn(w.payer, paid)).body['code']).toBe('bank_matched');
     expect(await leftOf('pt', '2026-04')).toBe(dec(before).minus('10.00').toFixed(2));
     // An unmatched one cancels: its entry is mirrored, the payment marked, and a second cancel is refused.

@@ -81,7 +81,7 @@ test('an approved month’s PF is paid over from the bank, and the journal reads
   // Nothing is left for PF, and its payment is listed.
   await expect(dues.getByRole('row', { name: new RegExp(`Select PF ${MONTH}`) }).getByRole('cell').nth(6)).toHaveText(/^₹0\.00$/);
   await expect(dues.getByRole('row', { name: new RegExp(`Select PF ${MONTH}`) }).getByRole('button')).toHaveCount(0);
-  const payments = page.getByRole('table', { name: 'Payments over' });
+  const payments = page.getByRole('table', { name: 'Payments made' });
   await expect(payments.getByRole('row', { name: new RegExp(`SP/.*PF, ${MONTH}.*TRRN${R}.*Recorded`) })).toBeVisible();
   await noSideways(page);
 
@@ -97,7 +97,7 @@ test('an approved month’s PF is paid over from the bank, and the journal reads
 test('a payment is cancelled on its own screen, and the figure is owed again', async ({ page, baseURL }) => {
   await signedIn(page, baseURL!, payer);
   await page.goto('/hr/payroll-payments');
-  const payments = page.getByRole('table', { name: 'Payments over' });
+  const payments = page.getByRole('table', { name: 'Payments made' });
   const row = payments.getByRole('row', { name: new RegExp(`PF, ${MONTH}.*TRRN${R}`) });
   await expect(row).toBeVisible();
   await row.getByRole('button', { name: /^Cancel payment SP\// }).click();

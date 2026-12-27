@@ -10,6 +10,7 @@ import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
@@ -50,13 +51,12 @@ export function StatutoryDues() {
     { id: 'act', header: '', cell: (d) => (dec(d.left).gt(0) ? (
       <button type="button" className="kit-button" aria-label={t('hr.sp.payBtn', { scheme: scheme(d.scheme), month: d.month })} onClick={() => setPaying(d)}>{t('hr.sp.pay')}</button>) : null) },
   ];
-  const accountName = (id: string) => money.data?.items.find((a) => a.id === id)?.name ?? '';
   const paymentColumns: Column<Payment>[] = [
     { id: 'number', header: t('hr.sp.col.number'), cell: (p) => p.number },
     { id: 'date', header: t('hr.sp.col.date'), cell: (p) => formatDate(p.businessDate) },
     { id: 'scheme', header: t('hr.sp.col.scheme'), cell: (p) => `${scheme(p.scheme)}, ${p.month}` },
     { id: 'challan', header: t('hr.sp.challan'), cell: (p) => p.challanNumber },
-    { id: 'account', header: t('hr.sp.account'), cell: (p) => accountName(p.accountId) },
+    { id: 'account', header: t('hr.sp.account'), cell: (p) => p.accountName },
     { id: 'amount', header: t('hr.sp.col.amount'), numeric: true, cell: (p) => formatMoney(p.amount) },
     { id: 'status', header: t('hr.sp.col.status'), cell: (p) => t(p.cancelled ? 'hr.sp.cancelled' : 'hr.sp.recorded') },
     { id: 'cancel', header: '', cell: (p) => (p.cancelled ? null : (
@@ -75,7 +75,11 @@ export function StatutoryDues() {
         messages={MESSAGES} cancel={t('admin.cancel')} action={t('hr.sp.pay')}
         onSubmit={async (v) => {
           if (paying === null) return;
-          const { number } = await pay.submit({ ...v, scheme: paying.scheme, month: paying.month });
+          // Someone else may have paid meanwhile: after either refusal the figures are fetched again, so what is left is right.
+          const { number } = await pay.submit({ ...v, scheme: paying.scheme, month: paying.month }).catch((e: unknown) => {
+            if (e instanceof ApiError && (e.code === 'nothing_owed' || e.code === 'over_owed')) void dues.refetch();
+            throw e;
+          });
           setPaying(null);
           done(t('hr.sp.paid', { number }));
         }}>

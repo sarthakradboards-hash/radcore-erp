@@ -154,7 +154,7 @@ Dr the scheme's payable, Cr Bank, under `payroll:pay` (admin and accounts), numb
   (`bank_matched`). The owed figure comes back.
 - **A month with a live payment does not reopen** (`statutory_paid`): cancel the payments first.
 - **Locks:** the period `FOR SHARE` → the month's `payroll_months` rows `FOR UPDATE` (so two payments of one month, and a
-  reopen, take turns and the second sees the first) → the series → the entry. A cancel takes the period, then its payment row.
+  reopen, take turns and the second sees the first) → the series → the entry. A cancel takes the period, then its payment row, then the entry's bank-match turn (a match of the entry takes the same turn, so a cancel and a match never both commit), then the series.
 - **Not built:** interest, late fees and return filing.
 
 ### 8. Statutory tables (P2, D-13)

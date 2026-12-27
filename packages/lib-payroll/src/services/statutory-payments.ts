@@ -4,7 +4,7 @@
 //   locks (ADR-014 §6): the period FOR SHARE → the month's payroll_months rows FOR UPDATE (so a reopen and a second payment of the
 //   same month take turns) → the series → the entry.
 import { after, payrollMonths, payrollTx, payslips, statutoryPayments } from '@radcore/db/payroll';
-import { holdPeriod, JOURNAL_SERIES, moneyAccount, postEntry, refuseIfMatched, reverseEntry } from '@radcore/lib-accounts';
+import { accountNamesOf, holdPeriod, JOURNAL_SERIES, moneyAccount, postEntry, refuseIfAnyMatched, reverseEntry } from '@radcore/lib-accounts';
 import { dec, roundMoney, sum, type Decimal } from '@radcore/lib-common';
 import { AppError, cursorOf, DATED_PAGE_KEY, defineSeries, found, holdSeries, nextNumber, pageRows, today, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
@@ -94,7 +94,7 @@ export async function cancelOver(ctx: Ctx, c: In<typeof cancelStatutoryPayment>)
   const p = await found(tx.select().from(statutoryPayments).where(eq(statutoryPayments.id, c.id)).limit(1).for('update'), 'There’s no such statutory payment');
   if (p.cancelledAt !== null || p.postedEntryId === null) throw new AppError('not_posted', 'Only a posted payment is cancelled');
   if (c.businessDate < p.businessDate) throw refuseAt('date_before_source', 'A cancellation is dated on or after what it cancels', ['businessDate']);
-  await refuseIfMatched(ctx, p.postedEntryId);
+  await refuseIfAnyMatched(ctx, [p.postedEntryId]);
   await holdSeries(ctx, [JOURNAL_SERIES]);
   const mirror = await reverseEntry(ctx, { entryId: p.postedEntryId, businessDate: c.businessDate, reason: c.reason });
   await tx.update(statutoryPayments).set({ cancelledAt: new Date(), cancelReason: c.reason, cancelEntryId: mirror.id }).where(eq(statutoryPayments.id, p.id));
@@ -108,6 +108,7 @@ export async function paymentsPage(ctx: Ctx, input: In<typeof listStatutoryPayme
     .where(after([statutoryPayments.businessDate, statutoryPayments.createdAt, statutoryPayments.id], key && [key.date, key.at, key.id], 'desc'))
     .orderBy(desc(statutoryPayments.businessDate), desc(statutoryPayments.createdAt), desc(statutoryPayments.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.businessDate, at: r.createdAt, id: r.id }));
+  const names = await accountNamesOf(ctx, [...new Set(page.map((r) => r.accountId))]);
   return { items: page.map((r) => ({ id: r.id, number: r.number, scheme: r.scheme as Scheme, month: r.month, businessDate: r.businessDate, accountId: r.accountId,
-    challanNumber: r.challanNumber, amount: roundMoney(r.amount), cancelled: r.cancelledAt !== null })), next };
+    accountName: names.get(r.accountId) ?? '', challanNumber: r.challanNumber, amount: roundMoney(r.amount), cancelled: r.cancelledAt !== null })), next };
 }
