@@ -17,8 +17,9 @@ import { z } from 'zod';
 import type { deleteInvoice, postInvoice, requestInvoiceOverride } from '../contract.ts';
 import { checkSale, coveredBy, overridden, overrideApproval, type ApprovedThrough, type SaleCheck } from './checks.ts';
 import { notInvoicedLeft, rupeesOf } from './delivered.ts';
-import { checkDate, listRateBeforeTax, netRate, shareOf } from './document-rules.ts';
+import { checkDate, listRateBeforeTax, netRate, priceNotWorse, shareOf } from './document-rules.ts';
 import { sellingTo } from './document-lines.ts';
+import { approvalOf, lockOrdersOf, sayOutgrown } from './order-checks.ts';
 import { applyOnlinePayments } from './shopify-payments.ts';
 import { checkInvoiceDate, lineTax, needsBuyerDetails, placeOfSupply, totalsOf, type LineTax } from './invoice-rules.ts';
 import { type CheckedLine, checkedLines, invoiceOf, ownerOf } from './invoices.ts';
@@ -203,11 +204,18 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
     throw new AppError('buyer_details_required', said, [{ path: ['partyId'], code: 'buyer_details_required', message: said }]);
   }
   // ADR-006 §1's step 3: the party, after the documents, so two sales to it take turns at the credit check (ADR-007 §9).
+  // The orders of the deliveries it bills, locked before the party (documents first, ADR-006 §1): their approval is read at the check.
+  const orders = await lockOrdersOf(ctx, [...new Set(w.lines.map((l) => l.delivery.id))]);
   await holdParty(ctx, inv.partyId);
   const result = await checkSale(ctx, saleOf(inv, w.figures, w.totals.total, await notInvoicedLeft(ctx, inv.partyId)));
   // Completing a held quick bill, its order's approval covers these issues for exactly that bill's delivery (RAD-115).
   const covered = through !== undefined && coveredBy(through, result) && await wholeDelivery(ctx, w.lines, through.deliveryId);
-  if (!covered) overridden(inv, figuresOf(inv, w.lines), result, 'invoice', 'posted');
+  // A plain invoice of one order's deliveries, whole or part, goes through on that order's approval too (RAD-234).
+  const approval = through === undefined && result.issues.length > 0 && !covered && orders?.length === 1 ? await approvalOf(ctx, orders[0] ?? '') : null;
+  // Only at prices no worse than the order's the owner saw: a lower rate or a deeper discount asks again.
+  const byOrder = approval !== null && coveredBy(approval, result) && w.lines.every((l) => priceNotWorse(l, l.ordered));
+  if (byOrder) await tx.update(invoices).set({ overrideVersion: approval.version, overrideAfter: String(approval.after) }).where(eq(invoices.id, id));
+  if (!covered && !byOrder) sayOutgrown(approval, result, () => overridden(inv, figuresOf(inv, w.lines), result, 'invoice', 'posted'));
   // The lines' figures first: once the invoice is posted, its lines are fixed (guard_document_line). Each carries its
   // units' condition when they aren't all new, read now (the architect on RAD-112).
   const conditions = await soldCondition(ctx, w.figures.map((f) => f.deliveryLineId));

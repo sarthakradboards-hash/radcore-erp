@@ -73,7 +73,7 @@ const linked = (page: Page) => page.getByRole('navigation', { name: 'Related rec
 const bar = (page: Page) => page.getByRole('list', { name: 'Stage' }).getByRole('listitem');
 
 /** The owner decides the override waiting on the document at `href`, on the sales approvals screen. */
-async function ownerApproves(browser: Browser, baseURL: string, href: string, doc: 'order' | 'delivery' | 'invoice') {
+async function ownerApproves(browser: Browser, baseURL: string, href: string, doc: 'order') {
   const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL });
   try {
     const page = await owner.newPage();
@@ -215,7 +215,7 @@ test.describe('sales, then stores, then sales again', () => {
 test.describe('stores', () => {
   test.use({ storageState: stateFor('stores') });
 
-  test('delivers the booked unit by its chassis number; the credit stop asks for an override', async ({ page, pageProblems }) => {
+  test('delivers the booked unit by its chassis number, on the order\'s approval', async ({ page }) => {
     await page.goto(run.orderPath);
     await linked(page).getByRole('link', { name: 'Delivery', exact: true }).click();
     await page.getByLabel('Deliver from').selectOption({ label: STORE });
@@ -225,18 +225,8 @@ test.describe('stores', () => {
     await btn(page, 'Save the delivery').click();
     await expect(page).toHaveURL(/\/sales\/deliveries\/[0-9a-f-]{36}$/);
     run.deliveryPath = new URL(page.url()).pathname;
-    // The advance is not credit: the customer has none, so the goods leaving before the invoice is paid stop for an override too.
-    await btn(page, 'Validate').click();
-    await dialog(page).getByRole('button', { name: 'Validate' }).click();
-    await expect(dialog(page).getByRole('alert').first()).toContainText('needs someone else to approve an override');
-    await dialog(page).getByRole('button', { name: 'Ask for an override' }).click();
-    await expect(dialog(page)).toHaveCount(0);
-    expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/post$/)]);
-  });
-
-  test('the override is approved and the delivery posts', async ({ page, browser, baseURL }) => {
-    await ownerApproves(browser, baseURL!, run.deliveryPath, 'delivery');
-    await page.goto(run.deliveryPath);
+    // The customer has no credit, so the goods leaving before the invoice is paid are over the limit; the owner's approval
+    // of the order (RAD-234) already covers that, so the delivery posts without another one.
     await btn(page, 'Validate').click();
     await dialog(page).getByRole('button', { name: 'Validate' }).click();
     await expect(heading(page)).toHaveText(/^Delivery \S+/);
@@ -274,21 +264,13 @@ test.describe('sales, the checklist', () => {
 test.describe('accounts', () => {
   test.use({ storageState: stateFor('accounts') });
 
-  test('invoices what was delivered, sets the advance off against it and takes the rest', async ({ page, pageProblems, browser, baseURL }) => {
+  test('invoices what was delivered, sets the advance off against it and takes the rest', async ({ page }) => {
     // The customer the quote made already has its address, asked for on the quote (RAD-235): nothing to add by hand before invoicing.
     await page.goto(run.orderPath);
     await btn(page, 'Create invoice').click();
     await expect(page).toHaveURL(/\/sales\/invoices\/[0-9a-f-]{36}$/);
     run.invoicePath = new URL(page.url()).pathname;
-    // The same credit stop a third time (the customer has no credit, and the invoice is not yet paid): the owner lets it through.
-    await btn(page, 'Confirm').click();
-    await dialog(page).getByRole('button', { name: 'Confirm' }).click();
-    await expect(dialog(page).getByRole('alert').first()).toContainText('needs someone else to approve an override');
-    await dialog(page).getByRole('button', { name: 'Ask for an override' }).click();
-    await expect(dialog(page)).toHaveCount(0);
-    expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/post$/)]);
-    await ownerApproves(browser, baseURL!, run.invoicePath, 'invoice');
-    await page.goto(run.invoicePath);
+    // The same credit stop a third time, and the same approval of the order covers it: one decision for the whole sale.
     await btn(page, 'Confirm').click();
     await dialog(page).getByRole('button', { name: 'Confirm' }).click();
     await expect(heading(page)).toHaveText(/^Invoice \S+/);

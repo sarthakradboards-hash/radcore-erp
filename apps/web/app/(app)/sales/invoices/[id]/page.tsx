@@ -92,6 +92,7 @@ function Facts({ i }: { i: Invoice }) {
     <dl className="admin-facts" aria-label={t('sales.facts')}>
       <dt>{t('sales.party')}</dt><dd>{i.partyName}</dd>
       <dt>{t('sales.date')}</dt><dd>{formatDate(i.businessDate)}</dd>
+      {i.approvedBy === null ? null : <><dt>{t('sales.approvedBy')}</dt><dd><Link href={`/sales/orders/${i.approvedBy.id}`}>{i.approvedBy.number}</Link></dd></>}
       {i.placeOfSupply === null ? null : <><dt>{t('sales.invoice.placeOfSupply')}</dt><dd>{stateName(i.placeOfSupply) ?? i.placeOfSupply}</dd></>}
       {buyer === null ? null : (
         <>
