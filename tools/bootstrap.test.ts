@@ -15,6 +15,7 @@ import { createPasswords } from '../packages/lib-platform/src/auth/passwords.ts'
 import type { Database } from '../packages/db/src/schema.ts';
 import type { Mail } from '../packages/lib-platform/src/mail.ts';
 import { ensureLogins } from './db-logins.ts';
+import { dropDatabase } from './test-database.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 const ORIGIN = loadConfig(testSettings(), 'api').publicOrigin;
@@ -58,10 +59,7 @@ async function withDatabase(fn: (d: Fresh) => Promise<void>) {
     await fn({ url: at('radcore_app'), db: createDatabase(pool), sql, appSql });
   } finally {
     await pool.end();
-    const c = new pg.Client({ connectionString: adminUrl });
-    await c.connect();
-    await c.query(`drop database if exists ${name} with (force)`);
-    await c.end();
+    await dropDatabase(adminUrl ?? '', name);
   }
 }
 
