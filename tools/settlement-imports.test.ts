@@ -179,21 +179,22 @@ describe.skipIf(!url || !superUrl)('settlement reports', { timeout: 60_000 }, ()
     // Closed over the import's day: the books refuse a posting then, not a reversal dated today. The lock is the company's one,
     // so it is set in the undo's own transaction, which is rolled back (RAD-76): no other file ever sees it. ADR-006 §1's order, as
     // holdPeriod takes it: the company row, then the period lock.
-    let seen: { date: string | undefined; status: string | undefined } | undefined;
+    let seen: { date: string | undefined; today: string | undefined; status: string | undefined } | undefined;
     await runInTransaction(createDatabase(su), WRITE, STAFF, randomUUID(), async (ctx) => {
       await rawOf(ctx.tx).execute(dsql`select id from radcore.company for share`);
       await rawOf(ctx.tx).execute(dsql`update radcore.period_lock set locked_through = '2026-11-30' where id = 1`);
       await undoSettlementImportNow({ ...ctx, settings: new Settings([]) }, { id: imp.id, reason: 'wrong kind' });
       const { rows } = await rawOf(ctx.tx).execute(dsql`select
         (select business_date::text from radcore.journal_entries where reverses_entry_id = ${p?.entry_id}) as date,
-        (select status from radcore.settlement_imports where id = ${imp.id}) as status`) as unknown as { rows: { date: string; status: string }[] };
+        (now() at time zone 'Asia/Kolkata')::date::text as today,
+        (select status from radcore.settlement_imports where id = ${imp.id}) as status`) as unknown as { rows: { date: string; today: string; status: string }[] };
       seen = rows[0];
       throw new RolledBack();
     }).catch((e: unknown) => {
       if (!(e instanceof RolledBack)) throw e;
     });
     expect(seen?.date).toMatch(/^\d{4}-\d\d-\d\d$/);
-    expect(seen?.date).not.toBe('2026-11-20');
+    expect(seen?.date).toBe(seen?.today);
     expect(seen?.status).toBe('undone');
   });
 
