@@ -2,6 +2,7 @@
 // A paid month's payslip emails (RAD-238, ADR-014 §9): pay:read's, since it names people paid (D-20). Each person is sent, waiting
 // or without an address (HR adds one, then it is sent again). A second click while one is queued is refused by the server.
 import { payslipEmailCounts, payslipEmails, resendPayslip } from '@radcore/lib-payroll/contract';
+import Link from 'next/link';
 import type { z } from 'zod';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { announce } from '../../../../components/ui/live-region.tsx';
@@ -46,7 +47,10 @@ function Names({ id, month }: { id: string; month: string }) {
     { id: 'who', header: t('hr.mail.col.who'), cell: (r) => `${r.name} (${r.code})` },
     { id: 'state', header: t('hr.mail.col.state'), cell: (r) => t(`hr.mail.${r.state}` as MessageKey) },
     { id: 'act', header: '', cell: (r) => (
-      <button type="button" className="kit-button" aria-disabled={resend.isPending} aria-label={t('hr.mail.sendFor', { name: r.name })} onClick={() => { if (!resend.isPending) void send(r); }}>{t('hr.mail.send')}</button>
+      <>
+        {r.state === 'no_address' ? <><Link href={`/hr/employees/${r.employeeId}`} aria-label={t('hr.mail.addEmail', { name: r.name })}>{t('hr.mail.addEmailShort')}</Link>{' '}</> : null}
+        <button type="button" className="kit-button" aria-disabled={resend.isPending} aria-label={t('hr.mail.sendFor', { name: r.name })} onClick={() => { if (!resend.isPending) void send(r); }}>{t('hr.mail.send')}</button>
+      </>
     ) },
   ];
   const without = q.data?.items.filter((r) => r.state === 'no_address') ?? [];

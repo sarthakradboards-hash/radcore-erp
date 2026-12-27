@@ -10,6 +10,7 @@ import { testPassword, testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
+import hr from '../apps/api/src/routes/hr.ts';
 import payroll from '../apps/api/src/routes/payroll.ts';
 import { principalFor } from '../packages/lib-platform/src/auth/principal.ts';
 
@@ -34,7 +35,7 @@ describe.skipIf(!url || !superUrl)('payslip emails', { timeout: 60_000 }, () => 
 
   async function serve<T>(principal: Principal, fn: (call: Call) => Promise<T>): Promise<T> {
     const log = { info: (...a: unknown[]) => void logged.push(JSON.stringify(a)), error: (...a: unknown[]) => void logged.push(JSON.stringify(a)) };
-    const app = createApp(config(), log as never, { db, authenticate: async () => principal, routes: payroll, secrets: createSecrets(config().secrets) });
+    const app = createApp(config(), log as never, { db, authenticate: async () => principal, routes: [...payroll, ...hr], secrets: createSecrets(config().secrets) });
     const server = await listen(app, 0, '127.0.0.1');
     try {
       return await fn(async (method, path, body) => {
@@ -200,7 +201,9 @@ describe.skipIf(!url || !superUrl)('payslip emails', { timeout: 60_000 }, () => 
     const [a, b] = m.slips as [string, string];
     await serve(who, async (call) => {
       expect((await call('POST', `/payroll/payslips/${b}/email`, {})).body['code']).toBe('no_email');
-      await asSystem(`update radcore.employees set email = 'b@example.in' from p where id = (select employee_id from radcore.payslips where id = $1)`, [b]);
+      // HR adds the address on the employee's own page (PATCH), then the payslip goes.
+      const emp = ((await asSystem(`select employee_id from radcore.payslips p2, p where p2.id = $1`, [b])).rows[0] as { employee_id: string }).employee_id;
+      expect((await call('PATCH', `/hr/employees/${emp}`, { id: emp, email: 'b@example.in' })).status).toBe(200);
       expect((await call('POST', `/payroll/payslips/${b}/email`, {})).status).toBe(200);
       expect((await call('POST', `/payroll/payslips/${b}/email`, {})).body['code']).toBe('emailed_recently');
       expect((await call('POST', `/payroll/payslips/${randomUUID()}/email`, {})).status).toBe(404);

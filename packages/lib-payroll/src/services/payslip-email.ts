@@ -125,7 +125,7 @@ export async function payslipEmailStatus(ctx: Ctx, { id }: In<typeof statusRoute
   const items = slips.map((s) => {
     const row = rows.get(s.id);
     const state = stateOf(row);
-    return { id: s.id, code: who.get(s.employeeId)?.code ?? '', name: who.get(s.employeeId)?.name ?? '', state, sentAt: state === 'sent' ? row?.sentAt?.toISOString() ?? null : null };
+    return { id: s.id, employeeId: s.employeeId, code: who.get(s.employeeId)?.code ?? '', name: who.get(s.employeeId)?.name ?? '', state, sentAt: state === 'sent' ? row?.sentAt?.toISOString() ?? null : null };
   });
   return { items: items.toSorted((a, b) => a.code.localeCompare(b.code)) };
 }
@@ -138,7 +138,7 @@ export async function resendPayslipEmail(ctx: Ctx, { id }: In<typeof resendPaysl
   if (slip === undefined) throw gone();
   const [m] = await tx.select({ status: payrollMonths.status }).from(payrollMonths).where(eq(payrollMonths.id, slip.monthId)).for('update');
   if (m?.status !== 'paid') throw wrongStatus('payroll month', m?.status ?? 'missing', 'emailed: its payslips go out once it is paid');
-  if (!(await emailsOf(ctx, [slip.employeeId])).has(slip.employeeId)) throw new AppError('no_email', 'This person has no email address: add one in their HR record');
+  if (!(await emailsOf(ctx, [slip.employeeId])).has(slip.employeeId)) throw new AppError('no_email', 'This person has no email address: add one on their employee page');
   const [row] = await tx.select().from(payslipEmails).where(eq(payslipEmails.payslipId, id));
   if (row?.failure == null && row?.queuedAt != null && Date.now() - row.queuedAt.getTime() < REPEAT_MS) throw new AppError('emailed_recently', 'This payslip was emailed a few minutes ago');
   const set = { queuedAt: new Date(), failure: null };
