@@ -1,6 +1,6 @@
 // Blocks to a PDF (RAD-120): the one file that imports @react-pdf/renderer, run only in the print pool's threads.
 // Fonts and images are bytes, so the library never fetches (ADR-003 §7). Noto Sans `latin-ext` has ₹, which the
-// PDF standard fonts lack; every text falls back from `latin` to it.
+// PDF standard fonts lack; Hind's `devanagari` carries Hindi (Noto Sans Devanagari splits ई and ऐ in two glyphs and react-pdf drops one: RAD-233). Every text falls back from `latin` to `latin-ext` to it.
 import { readFileSync } from 'node:fs';
 import { Document, Font, Image, Page, renderToBuffer, Text, View } from '@react-pdf/renderer';
 import QRCode from 'qrcode';
@@ -8,14 +8,15 @@ import { createElement as h, type ReactElement } from 'react';
 import type { Paper } from '../contract/print.ts';
 import { PAPERS, PRINT_LIMITS, type PrintBlock, type PrintRow } from './blocks.ts';
 
-const fontFile = (name: string) =>
-  `data:font/woff;base64,${readFileSync(new URL(import.meta.resolve(`@fontsource/noto-sans/files/noto-sans-${name}.woff`))).toString('base64')}`;
-for (const [family, subset] of [['NotoSans', 'latin'], ['NotoSansExt', 'latin-ext']] as const) {
-  Font.register({ family, fonts: [{ src: fontFile(`${subset}-400-normal`) }, { src: fontFile(`${subset}-700-normal`), fontWeight: 700 }] });
+const fontFile = (pkg: string, name: string) =>
+  `data:font/woff;base64,${readFileSync(new URL(import.meta.resolve(`@fontsource/${pkg}/files/${name}.woff`))).toString('base64')}`;
+for (const [family, pkg, name] of [['NotoSans', 'noto-sans', 'noto-sans-latin'], ['NotoSansExt', 'noto-sans', 'noto-sans-latin-ext'],
+  ['HindDeva', 'hind', 'hind-devanagari']] as const) {
+  Font.register({ family, fonts: [{ src: fontFile(pkg, `${name}-400-normal`) }, { src: fontFile(pkg, `${name}-700-normal`), fontWeight: 700 }] });
 }
 // A word is never split with a hyphen: a GSTIN or an invoice number must read whole.
 Font.registerHyphenationCallback((word) => [word]);
-const FONTS = ['NotoSans', 'NotoSansExt'];
+const FONTS = ['NotoSans', 'NotoSansExt', 'HindDeva'];
 
 /** The document was past PRINT_LIMITS.pages: the pool answers it `too_large`. */
 export class TooLarge extends Error {

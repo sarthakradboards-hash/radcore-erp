@@ -4,7 +4,7 @@
 // maps, which name ₹ (U+20B9) only if it was drawn with the bundled font, since the standard fonts lack it.
 import { rmSync, writeFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { AppError, createPrintPool, PAPERS, type PrintBlock, type PrintPool } from '@radcore/lib-platform';
+import { AppError, createPrintPool, PAPERS, rowsWithTexts, type PrintBlock, type PrintPool } from '@radcore/lib-platform';
 import { afterAll, describe, expect, it } from 'vitest';
 import { crashMarker } from './print-crash-thread.ts';
 
@@ -54,6 +54,39 @@ describe('the print engine', () => {
     // No creation date: a reprint is the same file.
     expect(Buffer.from(await p.render(invoice, 'a4', 'INV/2026-27/0001')).equals(Buffer.from(a4))).toBe(true);
   }, 60_000);
+
+  it('draws Hindi: every assigned Devanagari character has a glyph, regular and bold, on A4 and the roll (RAD-233)', async () => {
+    // Modern Hindi's letters and signs, and that the digits ०-९ get a glyph (Hind draws them as 0-9, so this proves a glyph, not the shape): U+0900..0976, less the unassigned (ऩ ऱ ऴ, the Sindhi, Kashmiri and southern letters and Vedic marks are left out: ADR-003 §2).
+    const all = [...Array(0x77).keys()].map((i) => String.fromCodePoint(0x900 + i)).filter((c) => /\p{Script=Devanagari}/u.test(c) && !'ऩऱऴऀऄऎऒऺऻॆॊॎॏॕॖॗॱॳॴॵॶ'.includes(c)).join(' '); // spaced: one unbreakable line would run off the page
+    const words = 'ईश्वर ऐसा कोई भाई मुंबई नई दिल्ली क्षत्रिय हिन्दी श्री कृष्णा क़ ख़ ग़ ज़ ड़ ढ़ फ़';
+    const hindi: PrintBlock[] = [
+      { kind: 'heading', text: 'कर चालान श्री कृष्णा Traders' },
+      { kind: 'pairs', rows: [['ग्राहक', 'क्षत्रिय हिन्दी स्टोर'], ['पता', '12 गांधी मार्ग, पुणे']] },
+      { kind: 'table', columns: [{ label: 'वस्तु', share: 4 }, { label: 'रकम', share: 2, align: 'right' }], rows: [['स्कूटर', '₹ 80,000.00'], { span: 'टिप्पणी: बाकी ₹1,250.50', bold: true }] },
+      { kind: 'text', text: all },
+      { kind: 'text', text: all, bold: true },
+      { kind: 'text', text: words },
+      { kind: 'text', text: words, bold: true },
+    ];
+    for (const paper of ['a4', 'thermal80'] as const) {
+      const pdf = await pool().render(hindi, paper, 'हिन्दी');
+      // Hind has the nukta letters as base + ़, so compare decomposed. Each ToUnicode entry (a glyph's code points, shaped clusters included); a glyph the font lacks is never mapped.
+      const mapped = new Set(streams(pdf).flatMap((s) => [...s.matchAll(/<([0-9a-f ]+)>/gi)].flatMap((m) => (m[1] ?? '').split(' ').map((x) => Number.parseInt(x, 16)))));
+      expect([paper, [...`${all}${words}`.normalize('NFD')].filter((c) => !mapped.has(c.codePointAt(0) ?? 0))]).toEqual([paper, []]);
+      expect(pages(pdf).length).toBe(1);
+    }
+  }, 60_000);
+
+  it('breaks a long unspaced note between whole letters, never inside a Hindi conjunct or vowel sign', () => {
+    const lines = (text: string) => {
+      const [row] = rowsWithTexts([], [{ afterLine: 0, kind: 'note', text }], () => []);
+      return row !== undefined && 'span' in row ? row.span.split('\n') : [];
+    };
+    expect(lines('x'.repeat(500)).map((s) => s.length)).toEqual([...Array(16).fill(30), 20]);
+    const hindi = 'कृष्णाक्षत्रिय'.repeat(40);
+    const out = lines(hindi);
+    expect([out.join(''), out.length > 1, out.some((l) => /^\p{M}/u.test(l)), out.every((l) => [...new Intl.Segmenter().segment(l)].length <= 30)]).toEqual([hindi, true, false, true]);
+  });
 
   // e2e-2 on #736: a note of 250 short lines is taller than a page, so its row breaks across pages and none of it is lost.
   it('breaks a text row taller than a page across pages, losing no line', async () => {
