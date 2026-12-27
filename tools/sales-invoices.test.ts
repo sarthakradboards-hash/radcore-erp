@@ -14,7 +14,7 @@ import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addDelivery, addDeliveryReturn, addInvoice, addOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listToInvoicePage, listInvoicesPage,
-  cancelInvoiceNow, salesDashboard, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow, setPartyList,
+  cancelInvoiceNow, invoicePrint, salesDashboard, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow, setPartyList,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -164,6 +164,39 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     expect(i.lines.map((l) => [l.hsn, l.gstRate, l.gstRateSource, l.taxable, l.cgst, l.lineTotal, l.cost])).toEqual([[at.hsn, '5.000000',
       'Notification 1/2017-CT(R)', '80000.00', '2000.00', '84000.00', '61250.00']]);
     expect(out.waiting).toBe(0);
+  });
+
+  it('keeps an invoice’s sections and notes, and changes no amount, entry or GSTR-1 line (RAD-228)', async () => {
+    const [a, b] = [await setup({ stock: '4', stockRate: '61250', ordered: '1', rate: '80000', delivered: '1' }),
+      await setup({ stock: '4', stockRate: '61250', ordered: '1', rate: '80000', delivered: '1' })];
+    const texts = [{ afterLine: 0, kind: 'section' as const, text: 'Order <b>1</b> & more' }, { afterLine: 1, kind: 'note' as const, text: 'Thank you' }];
+    const out = await inBooks(async (ctx) => {
+      await rawOf(ctx.tx).execute(sql`select id from radcore.company for update`);
+      const withTexts = await addInvoice(ctx, { partyId: a.partyId, businessDate: DATE, notes: null, shipTo: null, texts,
+        lines: [{ deliveryLineId: a.deliveryLineId, qty: q('1') }] });
+      const plain = await post(ctx, b, '1');
+      const draft = (await getInvoiceById(ctx, { id: withTexts.id })).texts;
+      const posted = { id: withTexts.id, ...(await postInvoiceNow(ctx, { id: withTexts.id })) };
+      const same = async (id: string) => {
+        const i = await getInvoiceById(ctx, { id });
+        const { rows } = await rawOf(ctx.tx).execute(sql`select qty, gst_rate, supply_kind, taxable, cgst, sgst, igst, cess, invoice_value
+          from radcore.gst_outward_lines where invoice_id = ${id}`) as unknown as { rows: unknown[] };
+        return { amounts: [i.total, i.taxable, i.cgst, i.sgst, i.igst, i.roundOff, i.lines.length], entry: await entryOf(ctx, id), gstr1: rows };
+      };
+      const model = invoicePrint.layout(await invoicePrint.read(ctx, posted.id), 'a4').find((x) => x.kind === 'table');
+      const kept = (await getInvoiceById(ctx, { id: posted.id })).texts;
+      const [sameA, sameB] = [await same(posted.id), await same(plain.id)];
+      // Posted, its texts are as fixed as its lines: the database refuses a write (last, as it ends the transaction).
+      const refused = await rawOf(ctx.tx).execute(sql`update radcore.invoice_texts set text = 'x' where invoice_id = ${posted.id}`)
+        .then(() => 'written', (e: unknown) => String((e as { cause?: { message?: string } }).cause?.message ?? e));
+      return { draft, kept, a: sameA, b: sameB, model, refused };
+    });
+    expect(out.draft).toEqual(texts);
+    expect(out.kept).toEqual(texts);
+    expect(out.a).toEqual(out.b);
+    expect(out.a.amounts).toEqual(['84000.00', '80000.00', '2000.00', '2000.00', '0.00', '0.00', 1]);
+    expect(out.model?.kind === 'table' ? out.model.rows.map((r) => ('span' in r ? r.span : r[0])) : []).toEqual(['Order <b>1</b> & more', '1', 'Thank you']);
+    expect(out.refused).not.toBe('written');
   });
 
   it('lists the invoices that bill an order’s deliveries, and no other order’s', async () => {

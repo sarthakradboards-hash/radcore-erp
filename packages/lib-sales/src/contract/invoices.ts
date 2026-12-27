@@ -9,7 +9,7 @@ import {
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
-import { listFilter } from './documents.ts';
+import { listFilter, textIn } from './documents.ts';
 
 const status = z.enum(['draft', 'posted', 'cancelled']);
 const stateCode = () => z.string().regex(/^[0-9]{2}$/, 'A two-digit state code');
@@ -21,7 +21,9 @@ const shipTo = z.object({ name: text(200), address: text(400), stateCode: stateC
 const lineIn = z.object({ deliveryLineId: idString(), qty: quantityString(), rate: unitPriceString().optional(),
   discountPercent: percentString({ max: '100' }).optional() });
 const invoiceIn = z.object({ partyId: idString(), businessDate: dateString(), notes: z.string().trim().max(500).nullable(), shipTo,
-  lines: z.array(lineIn).min(1, 'Add at least one line').max(200, 'At most 200 lines') });
+  lines: z.array(lineIn).min(1, 'Add at least one line').max(200, 'At most 200 lines'),
+  /** Sections and notes among the lines (RAD-228); none of them is billed. */
+  texts: z.array(textIn).max(50, 'At most 50 sections and notes').optional() });
 
 const money = () => moneyString();
 const posted = {
@@ -50,6 +52,7 @@ const listRow = header.extend({ paymentStatus: paymentStatus().nullable() });
 const invoice = piiRecord('invoices', header.extend({
   /** As a list row's (RAD-223): null for a draft or cancelled invoice. */
   paymentStatus: paymentStatus().nullable(),
+  texts: z.array(textIn),
   shipTo: z.object({ name: z.string(), address: pii(z.string()), stateCode: z.string() }).nullable(),
   issuer: z.object({ legalName: z.string(), gstin: z.string(), addressLine1: z.string(), addressLine2: z.string().nullable(),
     city: z.string(), pincode: z.string(), stateCode: z.string() }).nullable(),

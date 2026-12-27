@@ -10,6 +10,7 @@ import { createInvoice, listToInvoice } from '@radcore/lib-sales/contract';
 import { useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
+import { AddTextButtons } from '../../../../components/ui/record/inline-lines.tsx';
 import { TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiList, useApiSearch } from '../../../../lib/api/query.ts';
@@ -17,6 +18,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
 import { customerMasters } from '../../masters-create.tsx';
 import { PickedField } from '../picked-field.tsx';
+import { focusSoon, noteRow, rowsAmong, type SavedText, sectionRow, TextRowFieldset } from '../text-rows.tsx';
 import { INVOICE_MESSAGES } from './shared.ts';
 
 const shape = createInvoice.input.shape;
@@ -27,15 +29,25 @@ const emptyIsMissing = <T extends z.ZodType<unknown, string | undefined>>(inner:
   z.string().trim().transform((s) => (s === '' ? undefined : s)).pipe(inner);
 
 const line = z.object({
-  deliveryLineId: lineShape.deliveryLineId, itemId: z.string(), label: z.string(), qty: lineShape.qty,
+  kind: z.literal('line'), deliveryLineId: lineShape.deliveryLineId, itemId: z.string(), label: z.string(), qty: lineShape.qty,
   rate: emptyIsMissing(lineShape.rate), discountPercent: emptyIsMissing(lineShape.discountPercent),
 });
+// The rows: lines billed, with the sections and notes written among them (RAD-228).
+const rows = z.array(z.discriminatedUnion('kind', [line, sectionRow, noteRow])).max(250, t('sales.lines.max'))
+  .refine((r) => r.some((x) => x.kind === 'line'), t('sales.invoice.lines.none'))
+  .refine((r) => r.filter((x) => x.kind === 'line').length <= 200, t('sales.lines.max'))
+  .refine((r) => r.filter((x) => x.kind !== 'line').length <= 50, t('sales.texts.max'));
 const invoiceSchema = z.object({
   partyId: z.string().min(1, t('sales.party.pick')).pipe(shape.partyId),
   businessDate: shape.businessDate,
   notes: emptyIsNull(shape.notes),
-  lines: z.array(line).min(1, t('sales.invoice.lines.none')).max(200, t('sales.lines.max')),
+  lines: rows,
 });
+type Row = z.input<typeof rows>[number];
+type LineRow = Extract<Row, { kind: 'line' }>;
+/** A saved invoice's lines and texts as the form's rows, each text in its place. */
+export const invoiceRows = (lines: readonly Omit<LineRow, 'kind'>[], texts: readonly SavedText[]): Row[] =>
+  rowsAmong(lines, texts, (l): Row => ({ kind: 'line', ...l }));
 type InvoiceInput = z.input<typeof invoiceSchema>;
 type InvoiceValues = z.output<typeof invoiceSchema>;
 
@@ -70,7 +82,7 @@ function AddDelivery({ append }: { append: (lines: InvoiceInput['lines']) => voi
         onClick={() => {
           if (delivery === undefined) return;
           append(delivery.lines.map((l) => ({
-            deliveryLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: asWritten(l.qtyToInvoice), rate: '', discountPercent: '',
+            kind: 'line' as const, deliveryLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: asWritten(l.qtyToInvoice), rate: '', discountPercent: '',
           })));
           setDeliveryId('');
         }}>{t('sales.invoice.delivery.add')}</button>
@@ -81,21 +93,30 @@ function AddDelivery({ append }: { append: (lines: InvoiceInput['lines']) => voi
 // One useFieldArray for the lines, shared with the delivery chooser: a second one on the same name wouldn't see the first's.
 function Lines() {
   const { control } = useFormContext<InvoiceInput>();
-  const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
+  const { fields, append, remove, move } = useFieldArray({ control, name: 'lines' });
+  const rows = useWatch({ control, name: 'lines' });
+  const removeAt = (i: number) => { remove(i); focusSoon(`[data-row="${Math.min(i, fields.length - 2)}"]`); };
+  // A row's number counts those of its own kind before it.
+  const numberOf = (i: number) => String(rows.slice(0, i + 1).filter((r) => r.kind === rows[i]?.kind).length);
   return (
     <>
       <AddDelivery append={append} />
-      {fields.map((f, i) => (
-        <fieldset key={f.id}>
-          <legend>{t('sales.line', { n: String(i + 1) })}: {f.label}</legend>
+      {fields.map((f, i) => (f.kind !== 'line'
+        ? <TextRowFieldset key={f.id} name="lines" i={i} kind={f.kind} n={numberOf(i)} count={fields.length} move={move} removeAt={removeAt} />
+        : (
+        <fieldset key={f.id} data-row={i} tabIndex={-1}>
+          <legend>{t('sales.line', { n: numberOf(i) })}: {f.label}</legend>
           <TextField name={`lines.${i}.qty`} label={t('sales.invoice.line.qty')} inputMode="decimal" autoComplete="off" />
           <TextField name={`lines.${i}.rate`} label={t('sales.invoice.line.rate')} hint={t('sales.invoice.line.rate.hint')}
             inputMode="decimal" autoComplete="off" />
           <TextField name={`lines.${i}.discountPercent`} label={t('sales.invoice.line.discount')}
             hint={t('sales.invoice.line.discount.hint')} inputMode="decimal" autoComplete="off" />
-          <button type="button" className="kit-button" onClick={() => remove(i)}>{t('sales.line.remove', { n: String(i + 1) })}</button>
+          <button type="button" className="kit-button" onClick={() => removeAt(i)}>{t('sales.line.remove', { n: numberOf(i) })}</button>
         </fieldset>
-      ))}
+        )))}
+      <div className="kit-actions">
+        <AddTextButtons onSection={() => append({ kind: 'section', text: '' })} onNote={() => append({ kind: 'note', text: '' })} />
+      </div>
       {fields.length === 0 ? <p>{t('sales.invoice.lines.none')}</p> : <p>{t('sales.invoice.lines.rate.note')}</p>}
     </>
   );
@@ -105,18 +126,22 @@ function Lines() {
 export function InvoiceForm({ labelledBy, initial, party, submit, onSubmit }: {
   labelledBy: string; initial: InvoiceInput; party?: { id: string; name: string }; submit: string;
   onSubmit: (values: { partyId: string; businessDate: string; notes: string | null;
-    lines: { deliveryLineId: string; qty: string; rate?: string; discountPercent?: string }[] }) => Promise<unknown>;
+    lines: { deliveryLineId: string; qty: string; rate?: string; discountPercent?: string }[]; texts: SavedText[] }) => Promise<unknown>;
 }) {
   return (
     <Form aria-labelledby={labelledBy} schema={invoiceSchema} saved={false} messages={INVOICE_MESSAGES} defaultValues={initial}
-      onSubmit={(v: InvoiceValues) => onSubmit({
-        partyId: v.partyId, businessDate: v.businessDate, notes: v.notes,
-        // Only what the contract takes: the form also holds each line's item, to name it.
-        lines: v.lines.map((l) => ({
-          deliveryLineId: l.deliveryLineId, qty: l.qty,
-          ...(l.rate === undefined ? {} : { rate: l.rate }), ...(l.discountPercent === undefined ? {} : { discountPercent: l.discountPercent }),
-        })),
-      })}>
+      onSubmit={(v: InvoiceValues) => {
+        const lines: { deliveryLineId: string; qty: string; rate?: string; discountPercent?: string }[] = [];
+        const texts: SavedText[] = [];
+        for (const r of v.lines) {
+          // Only what the contract takes: the form also holds each line's item, to name it.
+          if (r.kind === 'line') {
+            lines.push({ deliveryLineId: r.deliveryLineId, qty: r.qty, ...(r.rate === undefined ? {} : { rate: r.rate }),
+              ...(r.discountPercent === undefined ? {} : { discountPercent: r.discountPercent }) });
+          } else texts.push({ afterLine: lines.length, kind: r.kind, text: r.text });
+        }
+        return onSubmit({ partyId: v.partyId, businessDate: v.businessDate, notes: v.notes, lines, texts });
+      }}>
       <PickedField name="partyId" label={t('sales.party')} hint={t('sales.party.hint')} initial={party ?? null}
         useSearch={useParties} optionLabel={(p) => p.name} masters={customerMasters} />
       <TextField name="businessDate" label={t('sales.date')} type="date" />

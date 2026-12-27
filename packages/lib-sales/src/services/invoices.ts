@@ -2,7 +2,7 @@
 // their lines. A draft is changed and thrown away freely; posting is invoice-post.ts's. A line bills no more of a
 // delivery line than is still out (not taken back, not already invoiced), at its order line's rate and discount unless
 // the person sets another.
-import { after, deliveries, deliveryLines, invoiceAmendments, invoiceLines, invoices, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
+import { after, deliveries, deliveryLines, invoiceAmendments, invoiceLines, invoices, invoiceTexts, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { vDocumentPaid } from '@radcore/db/views';
 import { paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
 import { dec, type In, type Money, type Out } from '@radcore/lib-common';
@@ -18,7 +18,7 @@ import { picksOf, returnedOf, type Returned } from './delivered.ts';
 import { checkDate } from './document-rules.ts';
 import { invoiceOwner } from './invoice-rules.ts';
 import { listRatesOf, priceListOf } from './party-price-lists.ts';
-import { atPath, labelled, numberedBatches, sellingTo } from './document-lines.ts';
+import { atPath, checkedTexts, labelled, numberedBatches, sellingTo } from './document-lines.ts';
 
 export type LineIn = In<typeof createInvoice>['lines'][number];
 type Status = 'draft' | 'posted' | 'cancelled';
@@ -159,6 +159,13 @@ export const issuedParts = (r: typeof invoices.$inferSelect) => ({
     city: r.buyerCity, pincode: r.buyerPincode, stateCode: r.buyerStateCode ?? '' },
 });
 
+/** An invoice's sections and notes, in their places (RAD-228). */
+export async function invoiceTextsOf(ctx: Ctx, invoiceId: string): Promise<{ afterLine: number; kind: 'section' | 'note'; text: string }[]> {
+  const rows = await salesTx(ctx).select({ afterLine: invoiceTexts.afterLine, kind: invoiceTexts.kind, text: invoiceTexts.text })
+    .from(invoiceTexts).where(eq(invoiceTexts.invoiceId, invoiceId)).orderBy(asc(invoiceTexts.afterLine), asc(invoiceTexts.seq));
+  return rows.map((r) => ({ ...r, kind: r.kind === 'section' ? 'section' : 'note' }));
+}
+
 /** GET /sales/invoices/:id (sales:read): with its frozen issuer and buyer, once posted. */
 export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): Promise<Out<typeof getInvoice>> {
   const r = await invoiceOf(ctx, id, 'sales:read');
@@ -189,7 +196,7 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
     placeOfSupply: r.placeOfSupply,
     eInvoice: r.irn === null ? null : { irn: r.irn, ackNumber: r.irnAckNumber ?? '', ackDate: r.irnAckDate ?? '', qr: r.irnQr ?? '',
       cancelledAt: r.irnCancelledAt?.toISOString() ?? null }, taxable: r.taxable as Money, cgst: r.cgst as Money, sgst: r.sgst as Money, igst: r.igst as Money,
-    cess: r.cess as Money, roundOff: r.roundOff, lines: shown,
+    cess: r.cess as Money, roundOff: r.roundOff, lines: shown, texts: await invoiceTextsOf(ctx, id),
   };
 }
 
@@ -201,16 +208,19 @@ async function drafted(ctx: Ctx, id: string | null, input: In<typeof createInvoi
   const priceListId = await priceListOf(ctx, input.partyId);
   if (!viaJob) await refuseJobDeliveries(ctx, input.lines.map((l) => l.deliveryLineId));
   const lines = await checkedLines(ctx, input.partyId, input.lines, { priceListId, on: input.businessDate });
+  const texts = checkedTexts(input.texts, lines.length);
   const tx = salesTx(ctx);
   const head = { partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, owner: ownerOf(ctx, lines), priceListId,
     shipToName: input.shipTo?.name ?? null, shipToAddress: input.shipTo?.address ?? null, shipToStateCode: input.shipTo?.stateCode ?? null };
   if (id !== null) {
     await tx.update(invoices).set({ ...head, overrideVersion: null, overrideAfter: null }).where(eq(invoices.id, id));
     await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, id));
+    await tx.delete(invoiceTexts).where(eq(invoiceTexts.invoiceId, id));
   }
   const invoiceId = id ?? (await insertOne(tx.insert(invoices).values(head).returning({ id: invoices.id }))).id;
   await tx.insert(invoiceLines).values(lines.map((l) => ({ lineNo: l.lineNo, deliveryLineId: l.deliveryLineId, itemId: l.itemId, qty: l.qty,
     rate: l.rate, discountPercent: l.discountPercent, listRate: l.listRate, listVersionId: l.listVersionId, invoiceId })));
+  if (texts.length > 0) await tx.insert(invoiceTexts).values(texts.map((t) => ({ ...t, invoiceId })));
   return invoiceId;
 }
 

@@ -8,7 +8,7 @@ import { dateString, formatDate, formatMoney, indiaDate, isMasked, stateName, ty
 import { cancelInvoice, deleteInvoice, getInvoice, listInvoices, postInvoice, printInvoice, requestInvoiceOverride } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { Fragment, useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
@@ -54,19 +54,25 @@ function Totals({ i }: { i: Invoice }) {
 function Lines({ i }: { i: Invoice }) {
   // The condition shows only when some unit billed isn't new: it prints on the invoice and the buyer's copy (RAD-112).
   const condition = i.lines.some((l) => l.unitCondition !== null);
+  // A section or a note sits among the lines after the item line it follows, in the item column only (RAD-228).
+  type Row = { id: string; line?: Invoice['lines'][number]; text?: Invoice['texts'][number] };
+  const at = (n: number): Row[] => i.texts.flatMap((x, k) => (x.afterLine === n ? [{ id: `text-${k}`, text: x }] : []));
+  const rows: Row[] = [...at(0), ...i.lines.flatMap((l, k): Row[] => [{ id: l.id, line: l }, ...at(k + 1)])];
+  const num = (f: (l: Invoice['lines'][number]) => ReactNode) => (r: Row): ReactNode => (r.line === undefined ? '' : f(r.line));
   return (
-    <Table caption={i.number === null ? t('sales.lines') : t('sales.lines.of', { number: i.number })} rows={i.lines} rowKey={(l) => l.id} columns={[
-      { header: t('sales.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
-      condition && { header: t('sales.invoice.col.condition'), cell: (l) => l.unitCondition === null ? '' : t(`sales.invoice.condition.${l.unitCondition}`) },
-      { header: t('sales.invoice.hsn'), cell: (l) => l.hsn ?? '' },
-      { header: t('sales.line.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
-      { header: t('sales.line.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
-      { header: t('sales.line.discount'), numeric: true, cell: (l) => asWritten(l.discountPercent) },
-      { header: t('sales.invoice.taxable'), numeric: true, cell: (l) => money(l.taxable) },
-      { header: t('sales.invoice.cgst'), numeric: true, cell: (l) => money(l.cgst) },
-      { header: t('sales.invoice.sgst'), numeric: true, cell: (l) => money(l.sgst) },
-      { header: t('sales.invoice.igst'), numeric: true, cell: (l) => money(l.igst) },
-      { header: t('sales.invoice.lineTotal'), numeric: true, cell: (l) => money(l.lineTotal) },
+    <Table caption={i.number === null ? t('sales.lines') : t('sales.lines.of', { number: i.number })} rows={rows} rowKey={(r) => r.id} columns={[
+      { header: t('sales.line.item'), cell: (r) => (r.line !== undefined ? <>{r.line.name} ({r.line.sku})</>
+        : r.text?.kind === 'section' ? <strong>{r.text.text}</strong> : <span style={{ whiteSpace: 'pre-wrap' }}>{r.text?.text}</span>) },
+      condition && { header: t('sales.invoice.col.condition'), cell: num((l) => l.unitCondition === null ? '' : t(`sales.invoice.condition.${l.unitCondition}`)) },
+      { header: t('sales.invoice.hsn'), cell: num((l) => l.hsn ?? '') },
+      { header: t('sales.line.qty'), numeric: true, cell: num((l) => asWritten(l.qty)) },
+      { header: t('sales.line.rate'), numeric: true, cell: num((l) => asPrice(l.rate)) },
+      { header: t('sales.line.discount'), numeric: true, cell: num((l) => asWritten(l.discountPercent)) },
+      { header: t('sales.invoice.taxable'), numeric: true, cell: num((l) => money(l.taxable)) },
+      { header: t('sales.invoice.cgst'), numeric: true, cell: num((l) => money(l.cgst)) },
+      { header: t('sales.invoice.sgst'), numeric: true, cell: num((l) => money(l.sgst)) },
+      { header: t('sales.invoice.igst'), numeric: true, cell: num((l) => money(l.igst)) },
+      { header: t('sales.invoice.lineTotal'), numeric: true, cell: num((l) => money(l.lineTotal)) },
     ]} />
   );
 }
