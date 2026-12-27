@@ -10,9 +10,9 @@ import type { Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { freshDatabase } from './test-database.ts';
 
-const url = process.env['TEST_DATABASE_URL'];
-const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
+const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 const write = { readOnly: false, isolation: 'read committed' } as const;
 const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: [] };
 const letters = () => [...randomBytes(8)].map((b) => String.fromCharCode(97 + (b % 26))).join('');
@@ -21,21 +21,27 @@ const DAY = '2026-11-14';
 const dr = (system: string, amount: string, more: Partial<JournalLine> = {}): JournalLine => ({ account: { system }, debit: m(amount), ...more });
 const cr = (system: string, amount: string, more: Partial<JournalLine> = {}): JournalLine => ({ account: { system }, credit: m(amount), ...more });
 
-it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
-  expect.fail('TEST_DATABASE_URL is not set: in CI the journal tests must run, not skip');
+it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
+  expect.fail('TEST_DATABASE_ADMIN_URL is not set: in CI the journal tests must run, not skip');
 });
 
-describe.skipIf(!url || !superUrl)('the journal', { timeout: 30_000 }, () => {
-  const pool = new pg.Pool({ connectionString: url, max: 4 });
-  const admin = new pg.Pool({ connectionString: superUrl, max: 1 });
-  const db = createDatabase(pool);
-  const run = <T>(work: Parameters<typeof runInTransaction<T>>[4]) => runInTransaction(db, write, staff, randomUUID(), work);
+describe.skipIf(!adminUrl)('the journal', { timeout: 30_000 }, () => {
+  // The file's own database: the period lock is one row, and the lock test commits a move of it (to 30 June 2025) that every
+  // other file's postings before then would meet (RAD-76).
+  const own: { pool?: pg.Pool; admin?: pg.Pool; db?: ReturnType<typeof createDatabase>; drop?: () => Promise<void> } = {};
+  const made = <T>(x: T | undefined): T => {
+    if (x === undefined) throw new Error('The database is made in beforeAll');
+    return x;
+  };
+  const pool = () => made(own.pool);
+  const admin = () => made(own.admin);
+  const run = <T>(work: Parameters<typeof runInTransaction<T>>[4]) => runInTransaction(made(own.db), write, staff, randomUUID(), work);
   // An AppError's code, or the SQLSTATE under Drizzle's wrapper; 'ok' when it succeeds.
   const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) =>
     (e as { code?: string }).code ?? (e as { cause?: { code?: string } }).cause?.code ?? String(e));
   // Raw statements as the app login, in one transaction that commits, so a deferred check runs: its SQLSTATE, or 'ok'.
   async function asApp(statements: (ids: { entry: string }) => [string, unknown[]][]): Promise<string> {
-    const c = await pool.connect();
+    const c = await pool().connect();
     try {
       await c.query('begin');
       await c.query("set local app.principal = 'system:test'");
@@ -52,7 +58,7 @@ describe.skipIf(!url || !superUrl)('the journal', { timeout: 30_000 }, () => {
     }
   }
   async function asAdmin<T extends pg.QueryResultRow>(text: string, values: unknown[] = []): Promise<T[]> {
-    const c = await admin.connect();
+    const c = await admin().connect();
     try {
       await c.query('begin');
       await c.query("set local app.principal = 'system:test'");
@@ -67,7 +73,7 @@ describe.skipIf(!url || !superUrl)('the journal', { timeout: 30_000 }, () => {
     }
   }
   const accountId = async (system: string) =>
-    (await pool.query<{ id: string }>('select id from radcore.accounts where system_key = $1', [system])).rows[0]?.id ?? '';
+    (await pool().query<{ id: string }>('select id from radcore.accounts where system_key = $1', [system])).rows[0]?.id ?? '';
   const source = () => ({ table: 'files', id: randomUUID() });
   // A raw entry and its lines, as a service skipping the engine would write them.
   const rawEntry = (id: string, kind = 'opening', more: { reverses?: string } = {}): [string, unknown[]] =>
@@ -79,26 +85,32 @@ describe.skipIf(!url || !superUrl)('the journal', { timeout: 30_000 }, () => {
       values ($1, $2, $3, $4, $5, $6, $7, $8)`, [entry, n, kind, DAY, account, control, side.debit ?? '0', side.credit ?? '0']];
 
   beforeAll(async () => {
+    const fresh = await freshDatabase(adminUrl ?? '');
+    own.pool = new pg.Pool({ connectionString: fresh.appUrl, max: 4 });
+    own.admin = new pg.Pool({ connectionString: fresh.superUrl, max: 1 });
+    own.db = createDatabase(own.pool);
+    own.drop = fresh.drop;
     await run(async (ctx) => {
       await openFinancialYear(ctx, '2025-06-01');
       await openFinancialYear(ctx, DAY);
     });
-  });
+  }, 120_000);
   afterAll(async () => {
-    await pool.end();
-    await admin.end();
-  });
+    await own.pool?.end();
+    await own.admin?.end();
+    await own.drop?.();
+  }, 60_000);
 
   it('holds the same posting rules, system accounts and entry kinds as lib-common', async () => {
-    const rules = (await pool.query<{ control_kind: string; entry_kind: string }>('select control_kind, entry_kind from radcore.posting_rules')).rows;
+    const rules = (await pool().query<{ control_kind: string; entry_kind: string }>('select control_kind, entry_kind from radcore.posting_rules')).rows;
     expect(rules.map((r) => `${r.control_kind}:${r.entry_kind}`).toSorted())
       .toEqual(Object.entries(POSTING_RULES).flatMap(([c, kinds]) => kinds.map((k) => `${c}:${k}`)).toSorted());
-    const chart = (await pool.query<{ system_key: string; name: string; type: string; control_kind: string }>(
+    const chart = (await pool().query<{ system_key: string; name: string; type: string; control_kind: string }>(
       'select system_key, name, type, control_kind from radcore.accounts where system_key is not null')).rows;
     expect(chart.map((a) => ({ key: a.system_key, name: a.name, type: a.type, control: a.control_kind }))
       .toSorted((a, b) => a.key.localeCompare(b.key)))
       .toEqual([...SYSTEM_ACCOUNTS].toSorted((a, b) => a.key.localeCompare(b.key)));
-    const [kinds] = (await pool.query<{ def: string }>(`select pg_get_constraintdef(oid) as def from pg_constraint
+    const [kinds] = (await pool().query<{ def: string }>(`select pg_get_constraintdef(oid) as def from pg_constraint
       where conname = 'ck_journal_entries_kind'`)).rows;
     expect([...(kinds?.def ?? '').matchAll(/'([a-z_]+)'/g)].map((x) => x[1]).toSorted()).toEqual([...ENTRY_KINDS].toSorted());
   });
@@ -108,7 +120,7 @@ describe.skipIf(!url || !superUrl)('the journal', { timeout: 30_000 }, () => {
       lines: [dr('cash', '1000.00'), cr('opening_equity', '1000.00')] }));
     // Seven digits: nearly every document posts an entry (the architect on #171).
     expect(posted.number).toMatch(/^JV\/26-27\/\d{7}$/);
-    const lines = (await pool.query<{ line_no: number; debit: string; credit: string; business_date: string; posted_at: Date | null }>(
+    const lines = (await pool().query<{ line_no: number; debit: string; credit: string; business_date: string; posted_at: Date | null }>(
       `select line_no, debit, credit, to_char(business_date, 'YYYY-MM-DD') as business_date, posted_at
        from radcore.journal_lines where entry_id = $1 order by line_no`, [posted.id])).rows;
     expect(lines.map((l) => [l.line_no, l.debit, l.credit, l.business_date, l.posted_at !== null]))
@@ -203,7 +215,7 @@ describe.skipIf(!url || !superUrl)('the journal', { timeout: 30_000 }, () => {
 
   it('lets a manual journal touch ordinary accounts only, and says why it was made (RC-093)', async () => {
     // An account people add: ordinary, under no control.
-    const c = await pool.connect();
+    const c = await pool().connect();
     const rent = await (async () => {
       try {
         await c.query('begin');
@@ -259,7 +271,7 @@ describe.skipIf(!url || !superUrl)('the journal', { timeout: 30_000 }, () => {
     const original = await run((ctx) => postEntry(ctx, { kind: 'opening', businessDate: DAY, source: source(),
       lines: [dr('debtors', '700.00', { partyId: party }), cr('opening_equity', '700.00')] }));
     const reversal = await run((ctx) => reverseEntry(ctx, { entryId: original.id, businessDate: '2026-11-20' }));
-    const lines = (await pool.query<{ line_no: number; debit: string; credit: string; party_id: string | null; d: string }>(
+    const lines = (await pool().query<{ line_no: number; debit: string; credit: string; party_id: string | null; d: string }>(
       `select line_no, debit, credit, party_id, to_char(business_date, 'YYYY-MM-DD') as d from radcore.journal_lines
        where entry_id = $1 order by line_no`, [reversal.id])).rows;
     expect(lines).toEqual([{ line_no: 1, debit: '0.00', credit: '700.00', party_id: party, d: '2026-11-20' },
@@ -296,7 +308,7 @@ describe.skipIf(!url || !superUrl)('the journal', { timeout: 30_000 }, () => {
   it('never puts an account group inside itself, however deep (the auditor on #203)', async () => {
     const made: string[] = [];
     const add = async (parent: string | null) => {
-      const c = await pool.connect();
+      const c = await pool().connect();
       try {
         await c.query('begin');
         await c.query("set local app.principal = 'system:test'");
@@ -329,7 +341,7 @@ describe.skipIf(!url || !superUrl)('the journal', { timeout: 30_000 }, () => {
     expect(await asApp(() => [['update radcore.accounts set control_kind = $2 where id = $1', [cash, 'gst']]])).toBe('42501');
     // The owner still seeds system and control accounts, as M5-03 and M5-07's migrations will (the auditor on #429): as
     // radcore_owner itself, not a superuser, and rolled back, so the seeded list stays lib-common's.
-    const c = await admin.connect();
+    const c = await admin().connect();
     try {
       await c.query('begin');
       await c.query("set local app.principal = 'system:test'");
