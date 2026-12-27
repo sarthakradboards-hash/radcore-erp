@@ -3,6 +3,7 @@
 // or without an address (HR adds one, then it is sent again). A second click while one is queued is refused by the server.
 import { payslipEmailCounts, payslipEmails, resendPayslip } from '@radcore/lib-payroll/contract';
 import type { z } from 'zod';
+import { ApiError } from '../../../../lib/api-client.ts';
 import { announce } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
@@ -13,6 +14,9 @@ import { useState } from 'react';
 import { failure } from '../shared.ts';
 
 type Row = z.output<typeof payslipEmails.output>['items'][number];
+// Each refusal in words that say what to do (the shared HR messages don't know these).
+const REFUSALS: Partial<Record<string, string>> = { no_email: t('hr.mail.err.no_email'), emailed_recently: t('hr.mail.err.emailed_recently'), wrong_status: t('hr.mail.err.wrong_status') };
+const refusal = (e: unknown) => (e instanceof ApiError ? REFUSALS[e.code] : undefined) ?? failure(e);
 
 /** Names and the resend are pay:read's; payroll:pay alone sees the counts (D-20). */
 export function PayslipEmails({ id, month }: { id: string; month: string }) {
@@ -25,7 +29,7 @@ function Counts({ id, month }: { id: string; month: string }) {
     <section aria-labelledby="mail-title">
       <h2 id="mail-title">{t('hr.mail.title', { month })}</h2>
       {q.error === null ? null : <p role="alert" className="kit-form-alert">{failure(q.error)}</p>}
-      {q.data === undefined ? null : <p role="status">{t('hr.mail.counts', { sent: String(q.data.sent), waiting: String(q.data.waiting), none: String(q.data.noAddress) })}</p>}
+      {q.data === undefined ? null : <p role="status">{t('hr.mail.counts', { sent: String(q.data.sent), waiting: String(q.data.waiting), none: String(q.data.noAddress), failed: String(q.data.notSent) })}</p>}
     </section>
   );
 }
@@ -36,21 +40,23 @@ function Names({ id, month }: { id: string; month: string }) {
   const [problem, setProblem] = useState('');
   const send = (r: Row) => {
     setProblem('');
-    return resend.submit({ id: r.id }).then(() => announce(t('hr.mail.sentTo', { name: r.name })), (e: unknown) => setProblem(failure(e)));
+    return resend.submit({ id: r.id }).then(() => announce(t('hr.mail.sentTo', { name: r.name })), (e: unknown) => setProblem(refusal(e)));
   };
   const columns: Column<Row>[] = [
     { id: 'who', header: t('hr.mail.col.who'), cell: (r) => `${r.name} (${r.code})` },
     { id: 'state', header: t('hr.mail.col.state'), cell: (r) => t(`hr.mail.${r.state}` as MessageKey) },
     { id: 'act', header: '', cell: (r) => (
-      <button type="button" className="kit-button" disabled={resend.isPending} aria-label={t('hr.mail.sendFor', { name: r.name })} onClick={() => void send(r)}>{t('hr.mail.send')}</button>
+      <button type="button" className="kit-button" aria-disabled={resend.isPending} aria-label={t('hr.mail.sendFor', { name: r.name })} onClick={() => { if (!resend.isPending) void send(r); }}>{t('hr.mail.send')}</button>
     ) },
   ];
   const without = q.data?.items.filter((r) => r.state === 'no_address') ?? [];
+  const noAccount = q.data?.items.some((r) => r.state === 'no_mail_account') === true;
   return (
     <section aria-labelledby="mail-title">
       <h2 id="mail-title">{t('hr.mail.title', { month })}</h2>
       {q.error === null ? null : <p role="alert" className="kit-form-alert">{failure(q.error)}</p>}
       {without.length === 0 ? null : <p role="status">{t('hr.mail.noAddress', { who: without.map((r) => `${r.name} (${r.code})`).join(', ') })}</p>}
+      {noAccount ? <p role="status">{t('hr.mail.noAccount')}</p> : null}
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       <DataTable caption={t('hr.mail.title', { month })} columns={columns} rowKey={(r) => r.id} empty={t('hr.mail.none')} list={wholeList(q, (x) => x.items)} />
     </section>

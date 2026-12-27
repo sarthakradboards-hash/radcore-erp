@@ -1,5 +1,5 @@
 {
-  "id": "998b1b47-b034-422d-8684-57b7af3e01a3",
+  "id": "6edd432c-4490-422d-abf0-a7eb1fa93092",
   "prevId": "0a8657af-eb4c-4587-b13a-2ab6ff2e2f69",
   "version": "7",
   "dialect": "postgresql",
@@ -35968,6 +35968,12 @@
         "link_id": {
           "name": "link_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failure": {
+          "name": "failure",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         }

@@ -106,5 +106,7 @@ export const payslipEmails = radcoreTable('payslip_emails', {
   queuedAt: timestamp({ withTimezone: true }),
   sentAt: timestamp({ withTimezone: true }),
   linkId: uuid(),
+  // Why the last try didn't go: `no_mail_account` (nothing is set up to send) or `send_failed` (the job gave up). A new try clears it.
+  failure: text(),
 }, (t) => [uniqueIndex('ux_payslip_emails_payslip').on(t.payslipId)]);
 

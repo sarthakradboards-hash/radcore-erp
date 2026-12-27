@@ -174,6 +174,9 @@ payables, and F17 stays the hand-worked figure.
     is in the mail's text and nowhere else: not the payload, an answer, a log or the audit trail. A person with no email
     address is skipped (a row with no `queued_at`). A month that isn't `paid` when the job runs mails nothing (a month
     reopens only before it is paid, and a payment can't be cancelled).
+  - **Sent means a real mailer took it.** With no mail account the mailer is the unsent one (`live: false`): the job makes no link, records
+    `failure = no_mail_account` and nothing as sent, and the screen says so; once one is set up, Send again works at once. A job that
+    gives up records `send_failed`, shown as failed with Send again.
   - **The payroll screen** (`GET /payroll/months/:id/payslip-emails`, `POST /payroll/payslips/:id/email`) lists a paid month's
     people as sent, waiting or without an address, and sends one again with a new link. Both are `pay:read`'s, since they name
     people paid (D-20); `payroll:pay` alone sees only counts (`GET /payroll/months/:id/payslip-email-counts`). A second click within 5 minutes of the last

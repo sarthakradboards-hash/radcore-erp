@@ -133,6 +133,31 @@ describe.skipIf(!url || !superUrl)('payslip emails', { timeout: 60_000 }, () => 
     expect(mail.send).toHaveBeenCalledTimes(3);
   });
 
+  it('records nothing as sent without a mail account, and sends once one is set up; a job that gives up shows as failed', async () => {
+    const who = await admin();
+    const m = await month('paid', ['a@example.in', 'c@example.in']);
+    const none = { ...fake(), live: false };
+    await payslipEmailJob({ mailer: { send: none.send, live: false }, publicOrigin: 'https://erp.example.test' })
+      .handle({ input: { monthId: m.id }, by: 'system:payslip-email' }, randomUUID(), { open: (as, _job, work) => runInTransaction(db, WRITE, as, randomUUID(), work), load: async () => null, alert: async () => undefined });
+    expect(none.send).not.toHaveBeenCalled();
+    const states = (path: string) => serve(who, async (call) => (await call('GET', path)).body.items?.map((i) => i['state']));
+    expect(await states(`/payroll/months/${m.id}/payslip-emails`)).toEqual(['no_mail_account', 'no_mail_account']);
+    expect(await row(m.slips[0] ?? '')).toMatchObject({ sent: false, link: null });
+    // Set up later, the resend is not held back by the five minutes, and the month's job sends to both.
+    await serve(who, async (call) => expect((await call('POST', `/payroll/payslips/${m.slips[0]}/email`, {})).status).toBe(200));
+    const mail = fake();
+    await runJob({ monthId: m.id }, mail);
+    expect(mail.send).toHaveBeenCalledTimes(2);
+    // A job that gave up leaves what was still to go as failed.
+    const g = await month('paid', ['a@example.in']);
+    const down = fake();
+    down.send.mockRejectedValue(new Error('mail down'));
+    await expect(runJob({ monthId: g.id }, down)).rejects.toThrow('mail down');
+    await payslipEmailJob({ mailer: down, publicOrigin: 'https://erp.example.test' }).handleDead?.({ input: { monthId: g.id }, by: 'system:payslip-email' }, randomUUID(),
+      { open: (as: Principal, _job: string, work: Parameters<typeof runInTransaction>[4]) => runInTransaction(db, WRITE, as, randomUUID(), work) } as never);
+    expect(await states(`/payroll/months/${g.id}/payslip-emails`)).toEqual(['failed']);
+  });
+
   it('mails nothing for a month that is not paid (reopened, or a payment that did not stand)', async () => {
     const m = await month('approved', ['a@example.in']);
     const mail = fake();
@@ -170,7 +195,7 @@ describe.skipIf(!url || !superUrl)('payslip emails', { timeout: 60_000 }, () => 
     await serve(accounts, async (call) => {
       expect((await call('GET', `/payroll/months/${m.id}/payslip-emails`)).status).toBe(403);
       expect((await call('POST', `/payroll/payslips/${a}/email`, {})).status).toBe(403);
-      expect((await call('GET', `/payroll/months/${m.id}/payslip-email-counts`)).body).toEqual({ sent: 2, waiting: 0, noAddress: 0 });
+      expect((await call('GET', `/payroll/months/${m.id}/payslip-email-counts`)).body).toEqual({ sent: 2, waiting: 0, noAddress: 0, notSent: 0 });
     });
   });
 
