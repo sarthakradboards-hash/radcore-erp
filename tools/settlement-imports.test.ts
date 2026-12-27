@@ -1,12 +1,14 @@
 // RAD-201 (M7-03; ADR-013 §8) on a real PostgreSQL: an uploaded settlement report. Each row is a payout booked into the bank, the fee as an
 // expense, out of the card or Shopify settlements account, once by its reference; a file with a bad row books nothing.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { openFinancialYear } from '@radcore/lib-accounts';
+import { matchLines, openFinancialYear, refuseIfAnyMatched } from '@radcore/lib-accounts';
 import { Settings, type Ctx, type Principal, type Table } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { settlementImportsPage, storeSettlements, undoSettlementImportNow } from '@radcore/lib-sales';
+import { sql as dsql } from 'drizzle-orm';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { rawOf } from '../packages/db/src/tx.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -218,11 +220,81 @@ describe.skipIf(!url || !superUrl)('settlement reports', { timeout: 60_000 }, ()
     expect(await reversals([p?.entry_id ?? null])).toBe('0');
   });
 
-  it('books a file once when it is imported as both kinds at the same moment', async () => {
+  /** A queued import, to be stored inside a transaction the test holds open. */
+  const queued = async (source: string) => {
+    const [file] = await sql<{ id: string }>(`insert into radcore.files (kind, store_key, filename, content_type, size, status)
+      values ('statement', $1, 'report.csv', 'text/csv', 10, 'ready') returning id`, [`statement/${randomUUID()}`]);
+    return (await sql<{ id: string }>('insert into radcore.settlement_imports (source, file_id) values ($1, $2) returning id', [source, file?.id]))[0]?.id ?? '';
+  };
+  const store = (ctx: Ctx, importId: string, before: Read) => storeSettlements(ctx, { importId, key: 'k', contentType: 'text/csv' }, { before } as Parameters<typeof storeSettlements>[2]);
+  const pidOf = async (ctx: Ctx) => ((await rawOf(ctx.tx).execute(dsql`select pg_backend_pid() as pid`)) as unknown as { rows: { pid: number }[] }).rows[0]?.pid ?? 0;
+  const waiting = async (pid: number) => (await sql<{ w: boolean }>("select wait_event_type = 'Lock' as w from pg_stat_activity where pid = $1", [pid]))[0]?.w === true;
+  const gate = () => { let open!: () => void; const wait = new Promise<void>((r) => { open = r; }); return { open, wait }; };
+
+  it('books a file once when two open transactions import it as both kinds: the second waits for the first, then sees the clash', async () => {
     const a = ref();
     const rows = csv([a, '20-11-2026', '60', '2']);
-    const both = await Promise.all([run('card', rows), run('shopify', rows)]);
-    expect(both.map((r) => r.status).toSorted()).toEqual(['imported', 'refused']);
+    const [first, second] = [await queued('card'), await queued('shopify')];
+    const [held, started] = [gate(), gate()];
+    let pid = 0;
+    const one = as(STAFF, async (ctx) => { await store(ctx, first, rows); started.open(); await held.wait; });
+    await started.wait;
+    // Overlapping: the first has booked and not committed, so the second can't see its payout, only wait for its turn.
+    const two = as(STAFF, async (ctx) => { pid = await pidOf(ctx); await store(ctx, second, rows); });
+    await vi.waitFor(async () => expect(pid !== 0 && await waiting(pid)).toBe(true), { timeout: 10_000 });
+    held.open();
+    await Promise.all([one, two]);
+    const states = await sql<{ status: string }>('select status from radcore.settlement_imports where id = any($1) order by status', [[first, second]]);
+    expect(states.map((r) => r.status)).toEqual(['imported', 'refused']);
     expect(await payouts(a)).toHaveLength(1);
+  });
+
+  it('a bank match of an import’s entry waits for an undo that holds it, and goes ahead after', async () => {
+    const a = ref();
+    const imp = await run('card', csv([a, '20-11-2026', '90', '3']));
+    const [p] = await payouts(a);
+    const [line] = await sql<{ id: string; account_id: string }>(`select l.id, l.account_id from radcore.journal_lines l join radcore.accounts x on x.id = l.account_id
+      where l.entry_id = $1 and x.system_key = 'bank'`, [p?.entry_id]);
+    const [sl] = await sql<{ id: string }>(`with f as (insert into radcore.files (kind, store_key, filename, content_type, size, status)
+        values ('statement', $2, 'bank.csv', 'text/csv', 10, 'ready') returning id),
+      si as (insert into radcore.statement_imports (account_id, file_id, status, new_lines, present_lines) select $1::uuid, f.id, 'imported', 1, 0 from f returning id)
+      insert into radcore.bank_statement_lines (account_id, import_id, row_no, value_date, narration, reference, direction, amount, balance)
+        select $1::uuid, si.id, 1, '2026-11-20', 'E2E settlement', $3, 'in', 90, 90 from si returning id`, [line?.account_id, `statement/${randomUUID()}`, ref()]);
+    const [held, checked] = [gate(), gate()];
+    let pid = 0;
+    // The undo's check, held open (as the undo is between its check and its reversals).
+    const check = as(STAFF, async (ctx) => { await refuseIfAnyMatched(ctx, [p?.entry_id ?? '']); checked.open(); await held.wait; });
+    await checked.wait;
+    const match = as(STAFF, async (ctx) => { pid = await pidOf(ctx); return matchLines(ctx, { statementLineIds: [sl?.id ?? ''], journalLineIds: [line?.id ?? ''] }); });
+    await vi.waitFor(async () => expect(pid !== 0 && await waiting(pid)).toBe(true), { timeout: 10_000 });
+    held.open();
+    await check;
+    await match;
+    expect(await refusal(undo(imp.id))).toBe('bank_matched'); // the match made after the check is seen by the next undo
+  });
+
+  it('leaves a payout closed by hand as it is: it keeps its reference, is counted, and the right file does not book it again', async () => {
+    const [a, b] = [ref(), ref()];
+    const imp = await run('card', csv([a, '20-11-2026', '100', '1'], [b, '20-11-2026', '0', '0']));
+    await sql("update radcore.channel_payouts set status = 'closed', decision_reason = 'booked by hand' where external_id = $1", [b]);
+    // As the other kind, the closed row refuses the file, saying it was booked by hand.
+    const wrong = await run('shopify', csv([ref(), '20-11-2026', '5', '0'], [b, '20-11-2026', '0', '0']));
+    expect(wrong.refusals).toEqual([expect.objectContaining({ row: 3, message: 'Row 3 was booked by hand as a card machine settlement: take it out of the file.' })]);
+    expect(await as(STAFF, (ctx) => undoSettlementImportNow(ctx, { id: imp.id, reason: 'wrong kind' }))).toEqual({ leftBookedByHand: 1 });
+    expect((await payouts(a, b)).map((r) => [r.external_id === a ? 'a' : 'b', r.status])).toEqual(expect.arrayContaining([['a', 'undone'], ['b', 'closed']]));
+    // The right file, with the by-hand row taken out as the message says, books a; b keeps its reference under the first kind.
+    expect(await run('shopify', csv([a, '20-11-2026', '100', '1']))).toMatchObject({ status: 'imported', booked: 1, held: 0, present: 0 });
+  });
+
+  it('undoes an import that was all repeats, and refuses one whose booked count does not match its payouts', async () => {
+    const a = ref();
+    await run('card', csv([a, '20-11-2026', '30', '1']));
+    const repeat = await run('card', csv([a, '20-11-2026', '30', '1']));
+    expect(repeat).toMatchObject({ booked: 0, held: 0, present: 1 });
+    expect(await as(STAFF, (ctx) => undoSettlementImportNow(ctx, { id: repeat.id, reason: 'oops' }))).toEqual({ leftBookedByHand: 0 });
+    const b = ref();
+    const imp = await run('card', csv([b, '20-11-2026', '31', '1']));
+    await sql('update radcore.settlement_imports set booked = 2 where id = $1', [imp.id]);
+    expect(await refusal(undo(imp.id))).toBe('undo_unavailable');
   });
 });

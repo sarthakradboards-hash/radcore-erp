@@ -47,7 +47,7 @@ export const listHeldPayouts = sessionContract('GET', '/bank/held-payouts', 'ban
  * the right kind. Nothing is deleted: the entries, their reversals and the payouts stay as the history. Refused when a booked payout's
  * bank line is matched on a statement (unmatch it first) and when the import is not `imported` (undone already, or refused). */
 export const undoSettlementImport = sessionContract('POST', '/sales/settlement-imports/:id/undo', 'bank:reconcile', {
-  input: z.object({ id: idString(), reason: reason() }), output: z.object({}),
+  input: z.object({ id: idString(), reason: reason() }), output: z.object({ leftBookedByHand: z.number().int() }),
   errors: ['wrong_status', 'bank_matched', 'undo_unavailable', 'period_locked', 'year_not_open', 'month_filed'],
 });
 
