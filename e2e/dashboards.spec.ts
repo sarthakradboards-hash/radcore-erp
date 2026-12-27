@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, seedOwnScope, seedPerson, seedRole, type Person } from './people.ts';
+import { apiSession, seedOwnScope, seedPerson, seedRole, type Person } from './people.ts';
 import { seedMonthSales } from './seed-month.ts';
 
 // Serial, and slow: each test ends with the books check, which reads the invoices this file posts.
@@ -22,7 +22,7 @@ let hr: Person;
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
   await page.context().clearCookies();
-  const a = await apiSignIn(baseURL, who.email);
+  const a = await apiSession(baseURL, who.email);
   await page.context().addCookies((await a.storageState()).cookies);
   await a.dispose();
 }
@@ -46,7 +46,7 @@ test.beforeAll(async ({ baseURL }) => {
   [owner, seller, stores] = [await seedPerson('dash_owner', { name: `E2E Dash Owner ${R}` }), await seedPerson('dash_seller', { name: `E2E Dash Seller ${R}` }),
     await seedPerson('dash_stores', { name: `E2E Dash Stores ${R}` })];
   const [sale] = await seedMonthSales(today, ['20000', '10000'], R);
-  const api = await apiSignIn(baseURL!, owner.email);
+  const api = await apiSession(baseURL!, owner.email);
   try {
     const { items } = await get<{ items: { id: string }[] }>(api, '/money-accounts', {});
     const res = await api.post('/api/payments', { data: { kind: 'receipt', partyId: sale.partyId, businessDate: today, amount: '1000.00', accountId: items[0]!.id },
@@ -59,7 +59,7 @@ test.beforeAll(async ({ baseURL }) => {
 
 test('the owner sees every tile, and each is the report’s own figure', async ({ page, baseURL }) => {
   await signedIn(page, baseURL!, owner);
-  const api = await apiSignIn(baseURL!, owner.email);
+  const api = await apiSession(baseURL!, owner.email);
   try {
     await page.goto('/dashboard');
     for (const label of ['Income', 'Collections', 'To collect', 'To pay', 'Stock value', 'Cash and bank', 'Open service jobs', 'Service revenue']) {
@@ -87,7 +87,7 @@ test('the owner sees every tile, and each is the report’s own figure', async (
 
 test('the sales dashboard is the invoice list’s own sums, and a seller sees only their own', async ({ page, baseURL }) => {
   await signedIn(page, baseURL!, owner);
-  const api = await apiSignIn(baseURL!, owner.email);
+  const api = await apiSession(baseURL!, owner.email);
   const seen = await get<{ total: string; count: number }>(api, '/sales/dashboard', { dates: { from: monthStart, to: today } });
   await api.dispose();
   expect(seen.count).toBeGreaterThanOrEqual(2);
@@ -122,7 +122,7 @@ test('a stores role without cost:read sees quantities and no stock value', async
 
 test('the accounts and stores dashboards open for the owner, each with a figure equal to its report', async ({ page, baseURL }) => {
   await signedIn(page, baseURL!, owner);
-  const api = await apiSignIn(baseURL!, owner.email);
+  const api = await apiSession(baseURL!, owner.email);
   try {
     const month = new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' }).format(new Date(`${monthStart}T00:00:00Z`));
     const pl = await get<{ totals: { income: string } }>(api, '/reports/profit-and-loss', { from: monthStart, to: today });
@@ -142,7 +142,7 @@ test('the accounts and stores dashboards open for the owner, each with a figure 
 });
 
 test('HR shows headcount as the employee list has it, and pay totals only with pay:read', async ({ page, baseURL }) => {
-  const api = await apiSignIn(baseURL!, hr.email);
+  const api = await apiSession(baseURL!, hr.email);
   let active = 0;
   try {
     for (let after: string | undefined; ;) {

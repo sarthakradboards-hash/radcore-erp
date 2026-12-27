@@ -151,5 +151,7 @@ export async function seriousA11yIssues(page: Page): Promise<string[]> {
 
 /** Fails on any serious or critical WCAG 2.2 A/AA violation on the page as it is now. */
 export async function expectAccessible(page: Page): Promise<void> {
+  // A page still loading has no title yet, and axe would flag it; a page that never gets one still fails here.
+  await expect(page).toHaveTitle(/./);
   expect(await seriousA11yIssues(page), 'serious accessibility issues').toEqual([]);
 }

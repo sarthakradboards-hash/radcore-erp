@@ -3,7 +3,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, type Person } from './people.ts';
+import { apiSession, seedPerson, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -15,7 +15,7 @@ let profile = '';
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
   await page.context().clearCookies();
-  const a = await apiSignIn(baseURL, who.email);
+  const a = await apiSession(baseURL, who.email);
   await page.context().addCookies((await a.storageState()).cookies);
   await a.dispose();
 }
@@ -33,12 +33,12 @@ test.beforeAll(async ({ baseURL }) => {
   owner = await seedPerson('owner', { name: `E2E Pay Owner ${R}` });
   hr = await seedPerson('hr', { name: `E2E Pay HR ${R}` });
   // An employee whose April salary is already approved: the admin proposes it, the owner approves it.
-  const maker = await apiSignIn(baseURL!, admin.email);
+  const maker = await apiSession(baseURL!, admin.email);
   const employeeId = (await post(maker, '/api/hr/employees', { code: `PAY-${R}`, name: `Asha ${R}` }))['id'] as string;
   const april = (await post(maker, '/api/payroll/salaries', { employeeId, fromDate: '2026-04-01', basic: '20000.00', hra: '8000.00',
     otherAllowances: '2000.00', pfOnFullBasic: false }))['id'] as string;
   await maker.dispose();
-  const checker = await apiSignIn(baseURL!, owner.email);
+  const checker = await apiSession(baseURL!, owner.email);
   const pending = (await (await checker.get(`/api/approvals/salary-change?input=${encodeURIComponent(JSON.stringify({ filter: {}, limit: 200 }))}`)).json()) as { items: { id: string; recordId: string }[] };
   const id = pending.items.find((p) => p.recordId === april)?.id ?? '';
   const shown = (await (await checker.get(`/api/approvals/salary-change/${id}?input=${encodeURIComponent(JSON.stringify({ id }))}`)).json()) as { versionHash: string };

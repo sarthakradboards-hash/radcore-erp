@@ -186,6 +186,24 @@ export async function apiSignIn(baseURL: string, email: string): Promise<APIRequ
   return api;
 }
 
+type Session = Awaited<ReturnType<APIRequestContext['storageState']>>;
+const sessions = new Map<string, Session>();
+/**
+ * Like apiSignIn, but a person signs in once per run of the process and later calls reuse that session. The api takes each
+ * authenticator code once, so a second sign-in by the same person within 30 seconds waits for the next step (up to 30 s).
+ * Not for a spec that signs out, changes a password or revokes sessions.
+ */
+export async function apiSession(baseURL: string, email: string): Promise<APIRequestContext> {
+  let state = sessions.get(email);
+  if (state === undefined) {
+    const first = await apiSignIn(baseURL, email);
+    state = await first.storageState();
+    await first.dispose();
+    sessions.set(email, state);
+  }
+  return request.newContext({ baseURL, extraHTTPHeaders: { origin: new URL(baseURL).origin }, storageState: state });
+}
+
 /** Where global-setup.ts saved the signed-in browser state of the seeded person with `role`. */
 export const stateFor = (role: string): string => file(`state-${role}.json`);
 /** The address of the seeded person with `role`. */
