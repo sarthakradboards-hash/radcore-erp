@@ -111,7 +111,7 @@ test('AC-04: a lead added on the board becomes a customer with a quotation', asy
 
 /** The rate field of the quotation's first line, and the address boxes that belong to a new customer. */
 const rate = (page: Page) => page.getByRole('group', { name: /^Line 1\b/ }).getByLabel('Rate');
-const hint = (page: Page) => page.getByRole('status').filter({ hasText: /^(Optional|Needed)/ });
+const hint = (page: Page) => page.getByRole('status').filter({ hasText: /^Needed/ });
 
 test('RAD-235: a new customer’s address is needed at the limit, not below it, and follows the total', async ({ page, pageProblems }) => {
   await quickAdd(page, phone(), `${BUYER} big`);
@@ -120,24 +120,27 @@ test('RAD-235: a new customer’s address is needed at the limit, not below it, 
   await line.getByRole('combobox', { name: 'Item' }).fill(ITEM);
   await page.getByRole('option', { name: ITEM }).first().click();
 
-  // Below the limit the boxes are optional; at it they are needed; back below, optional again, whatever was typed.
+  // Below the limit the page says when they are needed; at it they are needed; back below, that again, whatever was typed.
   await rate(page).fill('40000');
-  await expect(hint(page)).toContainText('Optional');
+  await expect(hint(page)).toContainText('Needed when the total with GST');
   await rate(page).fill('50000');
-  await expect(hint(page)).toContainText('Needed');
+  await expect(hint(page)).toContainText('Needed: this quote');
   await expect(page.getByLabel('Address (needed)')).toBeVisible();
   await page.getByLabel('City (needed)').fill('Pune');
   await rate(page).fill('49999');
-  await expect(hint(page)).toContainText('Optional');
-  await expect(page.getByLabel('City (optional)')).toHaveValue('Pune');
+  await expect(hint(page)).toContainText('Needed when the total with GST');
+  await expect(page.getByLabel('City', { exact: true })).toHaveValue('Pune');
 
   // 49,999 is below the limit before GST but over it with GST: the server asks, and names the boxes still empty.
   await btn(page, 'Save the quote').click();
   await expect(page.getByRole('alert').filter({ hasText: 'address, city and PIN code' })).toBeVisible();
   expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/quote$/)]);
   await narrow(page);
-  await page.getByLabel('Address (optional)').fill('4 Test Road');
-  await page.getByLabel('PIN code (optional)').fill('411019');
+  // The refusal lands on the boxes, and what was typed stays.
+  await expect(page.getByLabel('Address', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByLabel('City', { exact: true })).toHaveValue('Pune');
+  await page.getByLabel('Address', { exact: true }).fill('4 Test Road');
+  await page.getByLabel('PIN code', { exact: true }).fill('411019');
   await btn(page, 'Save the quote').click();
   await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
 });

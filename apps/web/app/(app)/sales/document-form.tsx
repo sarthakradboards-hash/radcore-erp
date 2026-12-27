@@ -162,14 +162,15 @@ const NUMBER = /^\d+(\.\d+)?$/;
 const beforeGst = (rows: readonly Row[]) => rows.reduce((sum, r) => (r.kind === 'item' && [r.qty, r.rate, r.discountPercent].every((x) => NUMBER.test(x))
   ? sum.plus(dec(r.qty).times(r.rate).times(dec('100').minus(r.discountPercent)).div(100)) : sum), dec('0'));
 
-/** A new customer's address, city and PIN code (Rule 46): needed once the quote reaches sales.b2c_details_limit, optional below it.
- * The limit is read, not written here. It says which it is as the lines change; a typed address is kept if the total falls back. */
+/** A new customer's address, city and PIN code (Rule 46): needed once the total with GST reaches sales.b2c_details_limit. The page has
+ * the total before GST only and doesn't guess the tax: at the limit by that measure it says needed, and below it says when they are
+ * needed, so the server's refusal (buyer_details_required) lands on these boxes with everything typed kept. */
 function NewCustomerAddress() {
   const { control } = useFormContext<LeadQuoteInput>();
   const [lines, partyId, gstin] = useWatch({ control, name: ['lines', 'partyId', 'gstin'] });
   const limit = useApiQuery(getB2cLimit, {}).data?.limit;
   const needed = limit !== undefined && partyId.trim() === '' && gstin.trim() === '' && beforeGst(lines).gte(limit);
-  const asked = needed ? 'needed' : 'optional';
+  const asked = needed ? 'needed' : 'maybe';
   return (
     <fieldset>
       <legend>{t('sales.lead.address')}</legend>

@@ -24,8 +24,9 @@ export function OverrideConfirm({ open, onOpenChange, title, body, action, overr
   onAskOverride: () => Promise<string>;
   /** The screen's words for the refusals; the sales ones unless the document words a code differently. */
   messages?: Partial<Record<string, string>>;
-  /** Where the customer is edited: offered when the refusal is their missing address (Rule 46), which the server names. */
-  customerHref?: string;
+  /** Where the customer is edited, offered when the refusal is their missing address (Rule 46), which the server names; null for
+   * someone who can't edit customers, who is told to ask instead. */
+  customerHref?: string | null;
 }) {
   const [needsOverride, setNeedsOverride] = useState(false);
   const [noAddress, setNoAddress] = useState(false);
@@ -60,7 +61,8 @@ export function OverrideConfirm({ open, onOpenChange, title, body, action, overr
         }}>
         <FormActions cancel={t('sales.cancel')} submit={action} />
       </Form>
-      {noAddress && customerHref !== undefined ? <p><Link href={customerHref}>{t('sales.invoice.err.customerLink')}</Link></p> : null}
+      {!noAddress || customerHref === undefined ? null : customerHref === null ? <p>{t('sales.invoice.err.customerAsk')}</p>
+        : <p><Link href={customerHref}>{t('sales.invoice.err.customerLink')}</Link></p>}
       {needsOverride ? (
         <div>
           <p>{overrideBody}</p>
