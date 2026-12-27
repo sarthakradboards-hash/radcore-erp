@@ -127,11 +127,11 @@ test('RAD-235: a new customer’s address is needed at the limit, not below it, 
   await expect(hint(page)).toContainText('Needed: this quote');
   await expect(page.getByLabel('Address (needed)')).toBeVisible();
   await page.getByLabel('City (needed)').fill('Pune');
-  await rate(page).fill('49999');
+  await rate(page).fill('47619.05');
   await expect(hint(page)).toContainText('Needed when the total with GST');
   await expect(page.getByLabel('City', { exact: true })).toHaveValue('Pune');
 
-  // 49,999 is below the limit before GST but over it with GST: the server asks, and names the boxes still empty.
+  // 47,619.05 is exactly 50,000.00 with 5% GST, below the limit before GST: the page says when it is needed, the server asks, and names the boxes still empty.
   await btn(page, 'Save the quote').click();
   await expect(page.getByRole('alert').filter({ hasText: 'address, city and PIN code' })).toBeVisible();
   expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/quote$/)]);
