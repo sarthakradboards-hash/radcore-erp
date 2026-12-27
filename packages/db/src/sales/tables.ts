@@ -314,6 +314,12 @@ export const invoices = radcoreTable('invoices', {
   index('ix_invoices_price_list').on(t.priceListId),
 ]);
 
+/** An invoice's sections and notes (RAD-228): fixed once it posts, as its lines are (guard_document_line). */
+export const invoiceTexts = radcoreTable('invoice_texts', {
+  ...textColumns(),
+  invoiceId: uuid().notNull().references(() => invoices.id, { onDelete: 'cascade' }),
+}, (t) => [...textChecks('invoice_texts', t), uniqueIndex('ux_invoice_texts_place').on(t.invoiceId, t.afterLine, t.seq)]);
+
 /** An invoice's line, at the order line's rate unless changed (then the price check runs, ADR-007 §9). Posting copies
  * the HSN and GST rate, and writes the goods' cost from GDNI to COGS (`cost`) and its share of the delivery line's
  * taxable and GST (`deliveryTaxable`, `deliveryGst`); the last of a delivery line's returns and invoices clears what's

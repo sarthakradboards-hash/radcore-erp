@@ -85,7 +85,7 @@ export default function OrderPage() {
         actions={(
           <>
             {sold && permissions.includes('invoices:write') ? (
-              <CreateInvoice partyId={order.partyId} deliveryIds={live.filter((d) => d.status === 'posted').map((d) => d.id)} />
+              <CreateInvoice partyId={order.partyId} texts={order.texts} deliveryIds={live.filter((d) => d.status === 'posted').map((d) => d.id)} />
             ) : null}
             {mayWrite && (order.status === 'confirmed' || (order.status === 'draft' && !order.fromJob)) ? (
               <Link className="kit-button" href={`/sales/orders/${id}/edit`}>{t('sales.edit')}</Link>

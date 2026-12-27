@@ -9,8 +9,10 @@ import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { INVOICE_MESSAGES } from '../invoices/shared.ts';
+import type { SavedText } from '../text-rows.tsx';
+import { carryTexts } from './invoice-texts.ts';
 
-export function CreateInvoice({ partyId, deliveryIds }: { partyId: string; deliveryIds: readonly string[] }) {
+export function CreateInvoice({ partyId, deliveryIds, texts }: { partyId: string; deliveryIds: readonly string[]; texts: readonly SavedText[] }) {
   const router = useRouter();
   const create = useApiMutation(createInvoice, { invalidates: [listInvoices] });
   const [problem, setProblem] = useState('');
@@ -27,8 +29,8 @@ export function CreateInvoice({ partyId, deliveryIds }: { partyId: string; deliv
     setBusy(true);
     setProblem('');
     try {
-      const { id } = await create.submit({ partyId, businessDate: indiaDate(new Date()), notes: null, shipTo: null,
-        lines: due.flatMap((d) => d.lines.map((l) => ({ deliveryLineId: l.id, qty: l.qtyToInvoice }))) });
+      const carried = carryTexts(due.flatMap((d) => d.lines.map((l) => ({ deliveryLineId: l.id, qty: l.qtyToInvoice, orderLineNo: l.orderLineNo }))), texts);
+      const { id } = await create.submit({ partyId, businessDate: indiaDate(new Date()), notes: null, shipTo: null, ...carried });
       router.push(`/sales/invoices/${id}`);
     } catch (e) {
       setBusy(false);

@@ -87,7 +87,7 @@ function blockOf(b: Drawn, paper: Paper, key: number): ReactElement {
         borderBottomWidth: head ? 0.75 : 0.25, borderColor: '#000', paddingVertical: 1 } }, cols.map((c) =>
         h(Text, { key: c.i, style: { width: `${(c.share / all) * 100}%`, paddingRight: 2, fontWeight: head ? 700 : 400,
           ...align(c.align) } }, cells[c.i] ?? '')));
-      const spanned = (text: string, bold: boolean, k: number) => h(View, { key: k, wrap: false, style: { borderBottomWidth: 0.25, borderColor: '#000',
+      const spanned = (text: string, bold: boolean, k: number) => h(View, { key: k, style: { borderBottomWidth: 0.25, borderColor: '#000',
         paddingVertical: 1 } }, h(Text, { style: { fontWeight: bold ? 700 : 400 } }, text));
       return h(View, { key, style: { marginBottom: GAP } }, [row(b.columns.map((c) => c.label), true, -1),
         ...b.rows.map((r, i) => ('span' in r ? spanned(r.span, r.bold === true, i) : row(r, false, i)))]);

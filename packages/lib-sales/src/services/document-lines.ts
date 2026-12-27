@@ -25,7 +25,8 @@ export function checkedTexts(texts: readonly TextIn[] | undefined, lineCount: nu
 }
 
 /** The texts a save leaves in place: those sent, or, when none were sent (`undefined`, a caller that knows nothing of texts,
- * as a Shopify edit), the ones the document has, each keeping the item line it follows (`afterLine`) or, when the lines
+ * as a Shopify edit), the ones the document has, each keeping its position, not its item: the line number it follows (`afterLine`, so a Shopify edit that reorders items
+ * leaves it after the same number) or, when the lines
  * were cut below it, the new last line. An empty list removes them. */
 export async function resolvedTexts(sent: readonly TextIn[] | undefined, existing: () => Promise<readonly TextIn[]>, lineCount: number) {
   if (sent !== undefined) return checkedTexts(sent, lineCount);

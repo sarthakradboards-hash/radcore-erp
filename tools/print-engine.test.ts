@@ -56,7 +56,7 @@ describe('the print engine', () => {
   }, 60_000);
 
   it('draws Hindi: every assigned Devanagari character has a glyph, regular and bold, on A4 and the roll (RAD-233)', async () => {
-    // Modern Hindi's letters, signs and digits: U+0900..0976, less the unassigned (ऩ ऱ ऴ, the Sindhi, Kashmiri and southern letters and Vedic marks are left out: ADR-003 §2).
+    // Modern Hindi's letters and signs, and that the digits ०-९ get a glyph (Hind draws them as 0-9, so this proves a glyph, not the shape): U+0900..0976, less the unassigned (ऩ ऱ ऴ, the Sindhi, Kashmiri and southern letters and Vedic marks are left out: ADR-003 §2).
     const all = [...Array(0x77).keys()].map((i) => String.fromCodePoint(0x900 + i)).filter((c) => /\p{Script=Devanagari}/u.test(c) && !'ऩऱऴऀऄऎऒऺऻॆॊॎॏॕॖॗॱॳॴॵॶ'.includes(c)).join(' '); // spaced: one unbreakable line would run off the page
     const words = 'ईश्वर ऐसा कोई भाई मुंबई नई दिल्ली क्षत्रिय हिन्दी श्री कृष्णा क़ ख़ ग़ ज़ ड़ ढ़ फ़';
     const hindi: PrintBlock[] = [
@@ -87,6 +87,15 @@ describe('the print engine', () => {
     const out = lines(hindi);
     expect([out.join(''), out.length > 1, out.some((l) => /^\p{M}/u.test(l)), out.every((l) => [...new Intl.Segmenter().segment(l)].length <= 30)]).toEqual([hindi, true, false, true]);
   });
+
+  // e2e-2 on #736: a note of 250 short lines is taller than a page, so its row breaks across pages and none of it is lost.
+  it('breaks a text row taller than a page across pages, losing no line', async () => {
+    const note = Array.from({ length: 250 }, (_, i) => String.fromCharCode(97 + (i % 26))).join('\n');
+    const doc: PrintBlock[] = [{ kind: 'table', columns: [{ label: 'Item', share: 4 }], rows: [['Scooter'], { span: note }] }];
+    const pdf = await pool().render(doc, 'a4', 'Note');
+    expect(pages(pdf).length, "250 lines of ~12 pt need 4 pages, not one clipped page").toBeGreaterThanOrEqual(4);
+    expect(streams(pdf).join('\n').match(/\bT[jJ]\b/g)?.length).toBeGreaterThanOrEqual(250);
+  }, 60_000);
 
   it('refuses a document past 50 pages as too_large', async () => {
     const rows = Array.from({ length: 4000 }, (_, i) => [`Line ${i + 1}`, '87116020', '1', '₹ 1.00']);
