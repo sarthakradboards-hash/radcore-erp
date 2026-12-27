@@ -29,7 +29,7 @@ export {
 } from './approvals.ts';
 export { cursorOf, DATED_PAGE_KEY, decodeCursor, encodeCursor, isoMoment, listScope, MOMENT_PAGE_KEY, momentKey, pageRows, sortedCursor, type SortKey } from './lists.ts';
 export { originAllowed } from './origin.ts';
-export { isActiveUser, peopleHolding, principalsOf, roleOf } from './principals.ts';
+export { isActiveUser, peopleHolding, principalsOf, roleOf, userEmailsOf } from './principals.ts';
 export {
   defineNotification, markNotificationsRead, myNotificationsPage, notify, unreadNotifications, type NotificationKind,
 } from './notifications.ts';

@@ -164,6 +164,12 @@ payables, and F17 stays the hand-worked figure.
   - **Sent by the worker** when the month is paid: an email to the employee only. Nobody else sees a token.
   - **Self-service:** a person makes a fresh link to their own payslip in My work (`/me/payslips`).
   - **The message text carries no figures** (RC-049).
+  - It goes to the employee's sign-in address if they have one (linked only under `users:write`), else to their email only while it
+    equals the copy last confirmed by someone with `pay:read` (`payslip_email`); an address changed since, by HR, a hire or an import,
+    sends nothing until it's confirmed again (D-20, RAD-238). Confirming (`POST /payroll/employees/:id/payslip-email/confirm`) carries
+    the address that was on screen and is refused if it changed since (`address_changed`); the person confirming sees it whole, logged
+    as a look. The job and a resend compare at the moment of sending. Such a person shows as "Address not confirmed" and counts with
+    those who have no address.
   - Which employees were emailed or skipped for having no address, and resending one, are `pay:read`'s (D-20); `payroll:pay`
     sees only the counts. A month paid again after a reopen sends again (RAD-238).
   - **As built (RAD-238):** when `pay` makes the month `paid`, it queues `payroll.payslip-email` through the outbox with the

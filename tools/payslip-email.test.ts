@@ -48,9 +48,9 @@ describe.skipIf(!url || !superUrl)('payslip emails', { timeout: 60_000 }, () => 
     }
   }
   const asSystem = (sql: string, args: unknown[] = []) => su.query(`with p as (select set_config('app.principal', 'system:test', true)) ${sql}`, args);
-  async function admin(): Promise<Principal> {
+  async function admin(role = 'admin'): Promise<Principal> {
     const { rows } = await asSystem(`insert into radcore.users (email, display_name, status, password_hash, password_set_at, role)
-      select $1, 'Slip admin', 'active', '$argon2id$v=19$m=19456,t=2,p=1$x$y', now(), 'admin' from p returning id`, [`admin.${tag().toLowerCase()}@example.in`]);
+      select $1, 'Slip admin', 'active', '$argon2id$v=19$m=19456,t=2,p=1$x$y', now(), $2 from p returning id`, [`${role}.${tag().toLowerCase()}@example.in`, role]);
     return (await runInTransaction(db, WRITE, SYSTEM, randomUUID(), (ctx) => principalFor(ctx, (rows[0] as { id: string }).id))) ?? SYSTEM;
   }
   const monthSeq = { n: 0 };
@@ -60,7 +60,7 @@ describe.skipIf(!url || !superUrl)('payslip emails', { timeout: 60_000 }, () => 
     const m = (await asSystem(`insert into radcore.payroll_months (month, status, rules, prepared_by) select $1, $2, '{}'::json, 'x' from p returning id`, [label, status])).rows[0] as { id: string };
     const slips: string[] = [];
     for (const email of addresses) {
-      const e = (await asSystem(`insert into radcore.employees (code, name, email) select $1, $2, $3 from p returning id`, [`PE-${tag()}`, `Person ${tag()}`, email])).rows[0] as { id: string };
+      const e = (await asSystem(`insert into radcore.employees (code, name, email, payslip_email) select $1, $2, $3, $3 from p returning id`, [`PE-${tag()}`, `Person ${tag()}`, email])).rows[0] as { id: string };
       slips.push(((await asSystem(`insert into radcore.payslips (month_id, employee_id, paid_halves, basic, hra, other_allowances, net)
         select $1, $2, 60, 1000, 0, 0, 1000 from p returning id`, [m.id, e.id])).rows[0] as { id: string }).id);
     }
@@ -204,6 +204,12 @@ describe.skipIf(!url || !superUrl)('payslip emails', { timeout: 60_000 }, () => 
       // HR adds the address on the employee's own page (PATCH), then the payslip goes.
       const emp = ((await asSystem(`select employee_id from radcore.payslips p2, p where p2.id = $1`, [b])).rows[0] as { employee_id: string }).employee_id;
       expect((await call('PATCH', `/hr/employees/${emp}`, { id: emp, email: 'b@example.in' })).status).toBe(200);
+      // An address HR set is not trusted until pay:read confirms what was on screen.
+      expect((await call('POST', `/payroll/payslips/${b}/email`, {})).body['code']).toBe('address_not_confirmed');
+      expect((await call('POST', `/payroll/employees/${emp}/payslip-email/confirm`, { id: emp, address: 'other@example.in' })).body['code']).toBe('address_changed');
+      const seen = await call('GET', `/payroll/employees/${emp}/payslip-address`);
+      expect(seen.body['address']).toBe('b@example.in');
+      expect((await call('POST', `/payroll/employees/${emp}/payslip-email/confirm`, { id: emp, address: String(seen.body['address']) })).status).toBe(200);
       expect((await call('POST', `/payroll/payslips/${b}/email`, {})).status).toBe(200);
       expect((await call('POST', `/payroll/payslips/${b}/email`, {})).body['code']).toBe('emailed_recently');
       expect((await call('POST', `/payroll/payslips/${randomUUID()}/email`, {})).status).toBe(404);
@@ -226,6 +232,30 @@ describe.skipIf(!url || !superUrl)('payslip emails', { timeout: 60_000 }, () => 
       expect((await call('POST', `/payroll/payslips/${a}/email`, {})).status).toBe(403);
       expect((await call('GET', `/payroll/months/${m.id}/payslip-email-counts`)).body).toEqual({ sent: 2, waiting: 0, noAddress: 0, notSent: 0 });
     });
+  });
+
+  it('mails an address HR changed only after pay:read confirms it, never lets HR confirm, and mails a sign-in employee at the sign-in address', async () => {
+    const m = await month('paid', ['a@example.in', 'b@example.in']);
+    const [a, b] = m.slips as [string, string];
+    const empOf = async (slip: string) => ((await asSystem(`select employee_id from radcore.payslips p2, p where p2.id = $1`, [slip])).rows[0] as { employee_id: string }).employee_id;
+    // HR changes a confirmed address: nothing is sent to it.
+    await asSystem(`update radcore.employees set email = 'changed@example.in' from p where id = $1`, [await empOf(a)]);
+    // A sign-in employee is mailed at the sign-in's address whatever employees.email says.
+    const signIn = (await asSystem(`insert into radcore.users (email, display_name, status, password_hash, password_set_at, role)
+      select $1, 'Signed in', 'active', '$argon2id$v=19$m=19456,t=2,p=1$x$y', now(), 'accounts' from p returning id`, [`signin.${tag().toLowerCase()}@example.in`])).rows[0] as { id: string };
+    await asSystem(`update radcore.employees set user_id = $2, email = 'ignored@example.in', payslip_email = null from p where id = $1`, [await empOf(b), signIn.id]);
+    const mail = fake();
+    await runJob({ monthId: m.id }, mail);
+    expect(mail.send.mock.calls.map(([x]) => x.to)).toEqual([expect.stringMatching(/^signin\./)]);
+    const who = await admin();
+    const hr = await admin('hr');
+    const e = await empOf(a);
+    await serve(hr, async (call) => expect((await call('POST', `/payroll/employees/${e}/payslip-email/confirm`, { id: e, address: 'changed@example.in' })).status).toBe(403));
+    expect(await serve(who, async (call) => (await call('GET', `/payroll/months/${m.id}/payslip-emails`)).body.items?.map((i) => i['state']))).toEqual(expect.arrayContaining(['unconfirmed', 'sent']));
+    expect(await serve(who, async (call) => (await call('GET', `/payroll/months/${m.id}/payslip-email-counts`)).body)).toEqual({ sent: 1, waiting: 0, noAddress: 1, notSent: 0 });
+    await serve(who, async (call) => expect((await call('POST', `/payroll/employees/${e}/payslip-email/confirm`, { id: e, address: 'changed@example.in' })).status).toBe(200));
+    await runJob({ monthId: m.id }, mail);
+    expect(mail.send.mock.calls.map(([x]) => x.to)).toEqual([expect.stringMatching(/^signin\./), 'changed@example.in']);
   });
 
   it('keeps every token out of the logs, the audit trail, the access log and the job queue', async () => {

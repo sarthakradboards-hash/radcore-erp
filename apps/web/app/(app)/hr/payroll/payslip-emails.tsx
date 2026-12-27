@@ -1,7 +1,7 @@
 'use client';
 // A paid month's payslip emails (RAD-238, ADR-014 §9): pay:read's, since it names people paid (D-20). Each person is sent, waiting
 // or without an address (HR adds one, then it is sent again). A second click while one is queued is refused by the server.
-import { payslipEmailCounts, payslipEmails, resendPayslip } from '@radcore/lib-payroll/contract';
+import { confirmPayslip, payslipAddress, payslipEmailCounts, payslipEmails, resendPayslip } from '@radcore/lib-payroll/contract';
 import Link from 'next/link';
 import type { z } from 'zod';
 import { ApiError } from '../../../../lib/api-client.ts';
@@ -16,7 +16,7 @@ import { failure } from '../shared.ts';
 
 type Row = z.output<typeof payslipEmails.output>['items'][number];
 // Each refusal in words that say what to do (the shared HR messages don't know these).
-const REFUSALS: Partial<Record<string, string>> = { no_email: t('hr.mail.err.no_email'), emailed_recently: t('hr.mail.err.emailed_recently'), wrong_status: t('hr.mail.err.wrong_status') };
+const REFUSALS: Partial<Record<string, string>> = { address_changed: t('hr.mail.err.address_changed'), address_not_confirmed: t('hr.mail.err.address_not_confirmed'), no_email: t('hr.mail.err.no_email'), emailed_recently: t('hr.mail.err.emailed_recently'), wrong_status: t('hr.mail.err.wrong_status') };
 const refusal = (e: unknown) => (e instanceof ApiError ? REFUSALS[e.code] : undefined) ?? failure(e);
 
 /** Names and the resend are pay:read's; payroll:pay alone sees the counts (D-20). */
@@ -40,6 +40,7 @@ function Names({ id, month }: { id: string; month: string }) {
   const q = useApiQuery(payslipEmails, { id });
   const resend = useApiMutation(resendPayslip, { invalidates: [payslipEmails] });
   const [problem, setProblem] = useState('');
+  const [reviewing, setReviewing] = useState<Row | null>(null);
   const send = (r: Row) => {
     setProblem('');
     return resend.submit({ id: r.id }).then(() => announce(t('hr.mail.sentTo', { name: r.name })), (e: unknown) => setProblem(refusal(e)));
@@ -51,7 +52,7 @@ function Names({ id, month }: { id: string; month: string }) {
       <>
         {r.state === 'no_address' && !mayEdit ? <>{t('hr.mail.askHr')}{' '}</> : null}
         {r.state === 'no_address' && mayEdit ? <><Link href={`/hr/employees/${r.employeeId}`} aria-label={t('hr.mail.addEmail', { name: r.name })}>{t('hr.mail.addEmailShort')}</Link>{' '}</> : null}
-        <button type="button" className="kit-button" aria-disabled={resend.isPending} aria-label={t('hr.mail.sendFor', { name: r.name })} onClick={() => { if (!resend.isPending) void send(r); }}>{t('hr.mail.send')}</button>
+        {r.state === 'unconfirmed' ? <button type="button" className="kit-button" aria-label={t('hr.mail.reviewFor', { name: r.name })} onClick={() => setReviewing(r)}>{t('hr.mail.review')}</button> : <button type="button" className="kit-button" aria-disabled={resend.isPending} aria-label={t('hr.mail.sendFor', { name: r.name })} onClick={() => { if (!resend.isPending) void send(r); }}>{t('hr.mail.send')}</button>}
       </>
     ) },
   ];
@@ -65,6 +66,29 @@ function Names({ id, month }: { id: string; month: string }) {
       {noAccount ? <p role="status">{t('hr.mail.noAccount')}</p> : null}
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       <DataTable caption={t('hr.mail.title', { month })} columns={columns} rowKey={(r) => r.id} empty={t('hr.mail.none')} list={wholeList(q, (x) => x.items)} />
+      {reviewing === null ? null : <Confirm key={reviewing.employeeId} row={reviewing} onDone={() => setReviewing(null)} />}
+    </section>
+  );
+}
+
+/** The address on file, whole (pay:read sees it; the server logs the look), and one button that confirms exactly that address. */
+function Confirm({ row, onDone }: { row: Row; onDone: () => void }) {
+  const q = useApiQuery(payslipAddress, { id: row.employeeId });
+  const confirm = useApiMutation(confirmPayslip, { invalidates: [payslipEmails, payslipAddress] });
+  const [problem, setProblem] = useState('');
+  const address = typeof q.data?.address === 'string' ? q.data.address : null;
+  return (
+    <section aria-labelledby="confirm-title">
+      <h3 id="confirm-title">{t('hr.mail.confirmTitle', { name: row.name })}</h3>
+      {q.error === null ? null : <p role="alert" className="kit-form-alert">{failure(q.error)}</p>}
+      {address === null ? null : <p>{t('hr.mail.onFile', { address })}</p>}
+      {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
+      {address === null ? null : <button type="button" className="kit-button" aria-disabled={confirm.isPending} onClick={() => {
+        if (confirm.isPending) return;
+        setProblem('');
+        void confirm.submit({ id: row.employeeId, address }).then(() => { announce(t('hr.mail.confirmed', { name: row.name })); onDone(); }, (e: unknown) => setProblem(refusal(e)));
+      }}>{t('hr.mail.confirmBtn')}</button>}{' '}
+      <button type="button" className="kit-button" onClick={onDone}>{t('hr.mail.close')}</button>
     </section>
   );
 }

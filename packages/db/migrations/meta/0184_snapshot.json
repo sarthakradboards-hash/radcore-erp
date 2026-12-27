@@ -1,5 +1,5 @@
 {
-  "id": "6edd432c-4490-422d-abf0-a7eb1fa93092",
+  "id": "0a87d2f0-cee6-45e8-8086-6d53465c7d0f",
   "prevId": "0a8657af-eb4c-4587-b13a-2ab6ff2e2f69",
   "version": "7",
   "dialect": "postgresql",
@@ -4973,6 +4973,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "payslip_email": {
+          "name": "payslip_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "designation": {
           "name": "designation",
           "type": "text",
@@ -5173,6 +5179,10 @@
         "ck_employees_email": {
           "name": "ck_employees_email",
           "value": "char_length(\"radcore\".\"employees\".\"email\") <= 254"
+        },
+        "ck_employees_payslip_email": {
+          "name": "ck_employees_payslip_email",
+          "value": "char_length(\"radcore\".\"employees\".\"payslip_email\") <= 254"
         },
         "ck_employees_designation": {
           "name": "ck_employees_designation",

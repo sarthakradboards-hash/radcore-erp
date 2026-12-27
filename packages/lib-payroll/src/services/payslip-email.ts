@@ -5,11 +5,11 @@
 // (`sentAt` at or after `queuedAt`) is left alone, and a link made for a try that never went out is revoked and replaced.
 import { payrollMonths, payrollTx, payslipEmails, payslips } from '@radcore/db/payroll';
 import { idString, type In, type Out } from '@radcore/lib-common';
-import { emailsOf, namesOf } from '@radcore/lib-hr';
+import { confirmPayslipAddress, namesOf, payslipAddresses, payslipAddressView } from '@radcore/lib-hr';
 import { AppError, createLink, defineJob, linkMaxDays, linkUrl, revokeLink, wrongStatus, type Ctx, type JobContract, type JobDefinition, type Mailer } from '@radcore/lib-platform';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import type { payslipEmailCounts as countsRoute, payslipEmails as statusRoute, resendPayslip } from '../contract-payslips.ts';
+import type { confirmPayslip, payslipAddress, payslipEmailCounts as countsRoute, payslipEmails as statusRoute, resendPayslip } from '../contract-payslips.ts';
 import { PAYSLIP_LINK_DAYS } from '../settings.ts';
 import { PATH, VIEW } from './payslips.ts';
 
@@ -26,8 +26,17 @@ const REPEAT_MS = 5 * 60_000;
 type Row = { queuedAt: Date | null; sentAt: Date | null; failure: string | null };
 const wentOut = (r: Row) => r.sentAt !== null && (r.queuedAt === null || r.sentAt >= r.queuedAt);
 const gone = () => new AppError('not_found', 'Not found');
-type State = 'sent' | 'waiting' | 'no_address' | 'no_mail_account' | 'failed';
+type State = 'sent' | 'waiting' | 'no_address' | 'unconfirmed' | 'no_mail_account' | 'failed';
 const stateOf = (r: Row | undefined): State => (r === undefined ? 'waiting' : wentOut(r) ? 'sent' : r.failure === 'no_mail_account' ? 'no_mail_account' : r.failure !== null ? 'failed' : r.queuedAt === null ? 'no_address' : 'waiting');
+
+/** Each payslip's state now: what went, with a person who has no address told apart from one whose address isn't confirmed. */
+async function statesOf(ctx: Ctx, slips: { id: string; employeeId: string }[], rows: Map<string, Row>): Promise<Map<string, State>> {
+  const base = new Map(slips.map((s) => [s.id, stateOf(rows.get(s.id))]));
+  const open = slips.filter((s) => base.get(s.id) === 'no_address');
+  const address = await payslipAddresses(ctx, open.map((s) => s.employeeId));
+  for (const s of open) if (address.get(s.employeeId)?.unconfirmed === true) base.set(s.id, 'unconfirmed');
+  return base;
+}
 
 type ToMail = { slipId: string; to: string; token: string; month: string };
 
@@ -41,14 +50,14 @@ async function makeLinks(ctx: Ctx, { monthId, payslipId }: z.output<typeof input
   const slips = await tx.select({ id: payslips.id, employeeId: payslips.employeeId }).from(payslips)
     .where(and(eq(payslips.monthId, monthId), payslipId === undefined ? undefined : eq(payslips.id, payslipId)));
   const rows = new Map((await tx.select().from(payslipEmails).where(inArray(payslipEmails.payslipId, slips.map((s) => s.id)))).map((r) => [r.payslipId, r]));
-  const address = await emailsOf(ctx, slips.map((s) => s.employeeId));
+  const address = await payslipAddresses(ctx, slips.map((s) => s.employeeId));
   const days = Math.min(ctx.settings.get(PAYSLIP_LINK_DAYS), ctx.settings.get(linkMaxDays));
   const out: ToMail[] = [];
   for (const s of slips) {
     const row = rows.get(s.id);
     if (row !== undefined && wentOut(row)) continue;
-    const to = address.get(s.employeeId);
-    if (to === undefined) {
+    const to = address.get(s.employeeId)?.to;
+    if (to === undefined || to === null) {
       if (row === undefined) await tx.insert(payslipEmails).values({ payslipId: s.id });
       continue;
     }
@@ -102,13 +111,14 @@ export function payslipEmailJob({ mailer, publicOrigin }: { mailer: Mailer; publ
 export async function payslipEmailCountsOf(ctx: Ctx, { id }: In<typeof countsRoute>): Promise<Out<typeof countsRoute>> {
   if (!ctx.can('payroll:pay')) throw new AppError('forbidden', 'Not allowed');
   const tx = payrollTx(ctx);
-  const slips = await tx.select({ id: payslips.id }).from(payslips).where(eq(payslips.monthId, id));
+  const slips = await tx.select({ id: payslips.id, employeeId: payslips.employeeId }).from(payslips).where(eq(payslips.monthId, id));
   const rows = new Map((await tx.select().from(payslipEmails).where(inArray(payslipEmails.payslipId, slips.map((s) => s.id)))).map((r) => [r.payslipId, r]));
   const out = { sent: 0, waiting: 0, noAddress: 0, notSent: 0 };
+  const states = await statesOf(ctx, slips.map((s) => ({ id: s.id, employeeId: s.employeeId })), rows);
   for (const s of slips) {
-    const state = stateOf(rows.get(s.id));
+    const state = states.get(s.id);
     if (state === 'sent') out.sent++;
-    else if (state === 'no_address') out.noAddress++;
+    else if (state === 'no_address' || state === 'unconfirmed') out.noAddress++;
     else if (state === 'waiting') out.waiting++;
     else out.notSent++;
   }
@@ -122,9 +132,10 @@ export async function payslipEmailStatus(ctx: Ctx, { id }: In<typeof statusRoute
   const slips = await tx.select({ id: payslips.id, employeeId: payslips.employeeId }).from(payslips).where(eq(payslips.monthId, id));
   const rows = new Map((await tx.select().from(payslipEmails).where(inArray(payslipEmails.payslipId, slips.map((s) => s.id)))).map((r) => [r.payslipId, r]));
   const who = await namesOf(ctx, slips.map((s) => s.employeeId));
+  const states = await statesOf(ctx, slips, rows);
   const items = slips.map((s) => {
     const row = rows.get(s.id);
-    const state = stateOf(row);
+    const state = states.get(s.id) ?? 'waiting';
     return { id: s.id, employeeId: s.employeeId, code: who.get(s.employeeId)?.code ?? '', name: who.get(s.employeeId)?.name ?? '', state, sentAt: state === 'sent' ? row?.sentAt?.toISOString() ?? null : null };
   });
   return { items: items.toSorted((a, b) => a.code.localeCompare(b.code)) };
@@ -138,11 +149,26 @@ export async function resendPayslipEmail(ctx: Ctx, { id }: In<typeof resendPaysl
   if (slip === undefined) throw gone();
   const [m] = await tx.select({ status: payrollMonths.status }).from(payrollMonths).where(eq(payrollMonths.id, slip.monthId)).for('update');
   if (m?.status !== 'paid') throw wrongStatus('payroll month', m?.status ?? 'missing', 'emailed: its payslips go out once it is paid');
-  if (!(await emailsOf(ctx, [slip.employeeId])).has(slip.employeeId)) throw new AppError('no_email', 'This person has no email address: add one on their employee page');
+  const address = (await payslipAddresses(ctx, [slip.employeeId])).get(slip.employeeId);
+  if (address?.unconfirmed === true) throw new AppError('address_not_confirmed', 'This person’s address isn’t confirmed: confirm it first');
+  if (address?.to == null) throw new AppError('no_email', 'This person has no email address: add one on their employee page');
   const [row] = await tx.select().from(payslipEmails).where(eq(payslipEmails.payslipId, id));
   if (row?.failure == null && row?.queuedAt != null && Date.now() - row.queuedAt.getTime() < REPEAT_MS) throw new AppError('emailed_recently', 'This payslip was emailed a few minutes ago');
   const set = { queuedAt: new Date(), failure: null };
   await tx.insert(payslipEmails).values({ payslipId: id, ...set }).onConflictDoUpdate({ target: payslipEmails.payslipId, set });
   await ctx.jobs.send(PAYSLIP_EMAIL, { monthId: slip.monthId, payslipId: id });
+  return {};
+}
+
+/** GET /payroll/employees/:id/payslip-address (pay:read): the address on file, whole, for whoever confirms it. */
+export async function payslipAddressOf(ctx: Ctx, { id }: In<typeof payslipAddress>): Promise<Out<typeof payslipAddress>> {
+  if (!ctx.can('pay:read')) throw new AppError('forbidden', 'Not allowed');
+  return payslipAddressView(ctx, id);
+}
+
+/** POST /payroll/employees/:id/payslip-email/confirm (pay:read): trusts the address that was seen, if it is still the one on file. */
+export async function confirmPayslipEmail(ctx: Ctx, { id, address }: In<typeof confirmPayslip>): Promise<Out<typeof confirmPayslip>> {
+  if (!ctx.can('pay:read')) throw new AppError('forbidden', 'Not allowed');
+  await confirmPayslipAddress(ctx, id, address);
   return {};
 }
