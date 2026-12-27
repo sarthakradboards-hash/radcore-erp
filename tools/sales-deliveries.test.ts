@@ -9,7 +9,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
-import { AppError, decideApproval, saveSetting, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addDelivery, addDeliveryReturn, addOrder, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
@@ -379,9 +379,12 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     const { id } = await run((ctx) => addDelivery(ctx, { orderId: at.orderId, locationId: at.placeId, businessDate: DATE, notes: null,
       lines: [{ orderLineId: at.orderLineId, qty: q('2'), batches: [{ batchId: at.batchId, qty: q('1') }, { batchId: null, qty: q('1') }],
         serials: [] }] }));
-    await run((ctx) => saveSetting(ctx, NEGATIVE_STOCK, true));
+    // Saved in the delivery's own transaction (the row lock holds other files' toggles off until it commits), then off again.
     try {
-      await run((ctx) => postDeliveryNow(ctx, { id }));
+      await run(async (ctx) => {
+        await saveSetting(ctx, NEGATIVE_STOCK, true);
+        return postDeliveryNow({ ...ctx, settings: new Settings([{ key: 'stock.negative_stock', value: true }]) }, { id });
+      });
     } finally {
       await run((ctx) => saveSetting(ctx, NEGATIVE_STOCK, null));
     }

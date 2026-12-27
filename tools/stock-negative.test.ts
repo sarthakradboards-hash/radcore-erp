@@ -5,7 +5,7 @@
 // A back-dated issue can't make a later day negative. The setting is the company's one, so each test sets it first.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { quantityString, unitPriceString } from '@radcore/lib-common';
-import { AppError, saveSetting, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { NEGATIVE_STOCK, addCategory, addItem, addPlace, type StockPosting } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -32,9 +32,16 @@ describe.skipIf(!url || !superUrl)('negative stock and the commit checks', () =>
     await su.end();
   });
   const run = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, staff, randomUUID(), fn);
-  const negative = (on: boolean) => run((ctx) => saveSetting(ctx, NEGATIVE_STOCK, on));
+  // The setting is the company's one and other files turn it on and off, so a posting saves it in its own transaction (the
+  // row lock holds theirs off until it commits) and reads it there; saved in a transaction before, it could be flipped between.
+  let mode = false;
+  const negative = (on: boolean) => { mode = on; };
   const post = (p: Omit<StockPosting, 'sourceTable' | 'sourceId' | 'businessDate'>, businessDate = '2026-11-18') =>
-    run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate, ...p }));
+    run(async (ctx) => {
+      await saveSetting(ctx, NEGATIVE_STOCK, mode);
+      return postDocument({ ...ctx, settings: new Settings([{ key: 'stock.negative_stock', value: mode }]) },
+        { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate, ...p });
+    });
   const failure = (p: Parameters<typeof post>[0], date?: string) => post(p, date).then(() => 'ok', (e: unknown) => {
     if (e instanceof AppError) return e.code;
     const err = e as { code?: string; cause?: { code?: string } };
@@ -77,7 +84,7 @@ describe.skipIf(!url || !superUrl)('negative stock and the commit checks', () =>
     post({ ins: [{ ...at, qty: q(qty), rate: r('240'), batches: [{ batchNo: 'P2', qty: q(qty) }] }] });
 
   it('sells beyond what is on hand at the estimate, then revalues on receipt so the units end at what they cost (F15)', async () => {
-    await negative(true);
+    negative(true);
     const at = await oversold();
     const moved = await receive(at, '5');
     expect(moved.map((m) => [m.direction, m.value])).toEqual([['in', '1200.00'], ['revalue', '-120.00']]);
@@ -94,7 +101,7 @@ describe.skipIf(!url || !superUrl)('negative stock and the commit checks', () =>
   });
 
   it('leaves zero value at zero units, and keeps the estimate on units still missing (F15 variants)', async () => {
-    await negative(true);
+    negative(true);
     const exact = await oversold();
     expect((await receive(exact, '3')).map((m) => m.value)).toEqual(['720.00', '-120.00']);
     expect(await onHand(exact.itemId, exact.locationId)).toEqual(['0', '0.00']);
@@ -105,27 +112,27 @@ describe.skipIf(!url || !superUrl)('negative stock and the commit checks', () =>
 
   // ADR-006 §4, the architect on RAD-144: with no receipt at the location, the item's purchase price is the estimate.
   it('estimates a delivery below zero at the item’s purchase price where the location has had no receipt', async () => {
-    await negative(true);
+    negative(true);
     const { itemId, locationId } = await place('120');
     const moved = await post({ outs: [{ itemId, locationId, qty: q('2'), delivery: true, batches: [{ batchId: null, qty: q('2') }] }] });
     expect([moved.map((m) => m.value), await onHand(itemId, locationId)]).toEqual([['240.00'], ['-2', '-240.00']]);
   });
 
   it('lets only a delivery go below zero, and only with negative stock allowed and a rate to estimate from', async () => {
-    await negative(true);
+    negative(true);
     const { itemId, locationId } = await place();
     expect(await failure({ outs: [{ itemId, locationId, qty: q('1'), delivery: true, batches: [{ batchId: null, qty: q('1') }] }] }))
       .toBe('no_estimate');
     await post({ ins: [{ itemId, locationId, qty: q('2'), rate: r('50'), batches: [{ batchNo: 'A', qty: q('2') }] }] });
     expect(await failure({ outs: [{ itemId, locationId, qty: q('3'), batches: [{ batchId: null, qty: q('3') }] }] })).toBe('not_enough_stock');
-    await negative(false);
+    negative(false);
     expect(await failure({ outs: [{ itemId, locationId, qty: q('3'), delivery: true, batches: [{ batchId: null, qty: q('3') }] }] }))
       .toBe('not_enough_stock');
   });
 
   // F21's variants: the database refuses what the location's total would allow.
   it('refuses at commit a pick beyond its batch, and an in to "batch unknown" at zero (RA007)', async () => {
-    await negative(false);
+    negative(false);
     const { itemId, locationId } = await place();
     await post({ ins: [{ itemId, locationId, qty: q('10'), rate: r('200'), batches: [{ batchNo: 'L1', qty: q('6') }, { batchNo: 'L2', qty: q('4') }] }] });
     const l1 = await lotId(itemId, 'L1');
@@ -136,7 +143,7 @@ describe.skipIf(!url || !superUrl)('negative stock and the commit checks', () =>
   });
 
   it('shows the batch still to arrive as "batch unknown", below zero, after an over-delivery (F21)', async () => {
-    await negative(true);
+    negative(true);
     const { itemId, locationId } = await place();
     await post({ ins: [{ itemId, locationId, qty: q('10'), rate: r('200'), batches: [{ batchNo: 'L1', qty: q('6') }, { batchNo: 'L2', qty: q('4') }] }] });
     await post({ outs: [{ itemId, locationId, qty: q('12'), delivery: true, batches: [{ batchId: await lotId(itemId, 'L1'), qty: q('6') },
@@ -146,7 +153,7 @@ describe.skipIf(!url || !superUrl)('negative stock and the commit checks', () =>
 
   // §4: an issue dated D needs the lowest running quantity from D onward to cover it.
   it('refuses a back-dated issue that would make a later day negative', async () => {
-    await negative(false);
+    negative(false);
     const { itemId, locationId } = await place();
     await post({ ins: [{ itemId, locationId, qty: q('5'), rate: r('100'), batches: [{ batchNo: 'B', qty: q('5') }] }] }, '2026-11-10');
     const b = await lotId(itemId, 'B');
@@ -157,7 +164,7 @@ describe.skipIf(!url || !superUrl)('negative stock and the commit checks', () =>
   });
 
   it('lets a back-dated delivery go below zero in negative-stock mode, where a later day needs no cover', async () => {
-    await negative(true);
+    negative(true);
     const { itemId, locationId } = await place();
     await post({ ins: [{ itemId, locationId, qty: q('5'), rate: r('100'), batches: [{ batchNo: 'B', qty: q('5') }] }] }, '2026-11-10');
     const b = await lotId(itemId, 'B');
@@ -168,7 +175,7 @@ describe.skipIf(!url || !superUrl)('negative stock and the commit checks', () =>
 
   // The estimate is the last `in`'s cost, and a transfer in has a value but no rate.
   it('estimates from a transfer in when a location was stocked only by transfers', async () => {
-    await negative(true);
+    negative(true);
     const { itemId, locationId: store } = await place();
     const { id: shop } = await run((ctx) => addPlace(ctx, { code: `L${tag()}`, name: `Shop ${tag()}`, kind: 'store' }));
     await post({ ins: [{ itemId, locationId: store, qty: q('2'), rate: r('50'), batches: [{ batchNo: 'T', qty: q('2') }] }] });
@@ -181,7 +188,7 @@ describe.skipIf(!url || !superUrl)('negative stock and the commit checks', () =>
 
   // The database holds the back-dated rule too, whatever path writes: here a raw insert the engine would refuse.
   it('refuses at commit a back-dated out that leaves a later day below zero, though the total stays above (RA007)', async () => {
-    await negative(false);
+    negative(false);
     const { itemId, locationId } = await place();
     await post({ ins: [{ itemId, locationId, qty: q('5'), rate: r('100'), batches: [{ batchNo: 'B', qty: q('5') }] }] }, '2026-11-10');
     const b = await lotId(itemId, 'B');
@@ -191,6 +198,8 @@ describe.skipIf(!url || !superUrl)('negative stock and the commit checks', () =>
     try {
       await c.query('begin');
       await c.query("set local app.principal = 'system:test'");
+      // Off in this transaction, so another file's turning it on can't wait the refusal away.
+      await c.query(`insert into radcore.settings (key, value) values ('stock.negative_stock', 'false') on conflict (key) do update set value = excluded.value`);
       const { rows: [moved] } = await c.query<{ id: string }>(`insert into radcore.stock_movements
         (item_id, location_id, source_table, source_id, direction, qty, value, business_date)
         values ($1, $2, 'files', $3, 'out', 2, 200, '2026-11-11') returning id`, [itemId, locationId, randomUUID()]);
