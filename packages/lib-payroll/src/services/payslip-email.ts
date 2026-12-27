@@ -61,13 +61,14 @@ async function makeLinks(ctx: Ctx, { monthId, payslipId }: z.output<typeof input
       if (row === undefined) await tx.insert(payslipEmails).values({ payslipId: s.id });
       continue;
     }
-    if (row?.linkId != null) await revokeLink(ctx, row.linkId);
-    // No mail account: nothing goes, so nothing is recorded as sent and no link is made; sending again works once one is set up.
+    // No mail account: nothing goes, so nothing is recorded as sent, no link is made and the link already mailed is left as it is (and
+    // its id kept, so a later resend revokes it); sending again works once one is set up.
     if (!live) {
-      const set = { failure: 'no_mail_account', linkId: null };
+      const set = { failure: 'no_mail_account' };
       await tx.insert(payslipEmails).values({ payslipId: s.id, ...set }).onConflictDoUpdate({ target: payslipEmails.payslipId, set });
       continue;
     }
+    if (row?.linkId != null) await revokeLink(ctx, row.linkId);
     const link = await createLink(ctx, { action: VIEW, recordTable: 'payslips', recordId: s.id, expiresAt: new Date(Date.now() + days * 86_400_000) });
     const set = { queuedAt: new Date(), linkId: link.id, failure: null as string | null };
     await tx.insert(payslipEmails).values({ payslipId: s.id, ...set }).onConflictDoUpdate({ target: payslipEmails.payslipId, set });

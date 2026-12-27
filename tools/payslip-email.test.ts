@@ -159,6 +159,20 @@ describe.skipIf(!url || !superUrl)('payslip emails', { timeout: 60_000 }, () => 
     expect(await states(`/payroll/months/${g.id}/payslip-emails`)).toEqual(['failed']);
   });
 
+  it('a send with no mail account leaves the link already mailed open', async () => {
+    const m = await month('paid', ['a@example.in']);
+    const mail = fake();
+    await runJob({ monthId: m.id }, mail);
+    const open = (token: string) => serve(SYSTEM, async (call) => (await call('POST', '/l/payslip', { token })).status);
+    await asSystem(`update radcore.payslip_emails set queued_at = queued_at - interval '6 minutes', sent_at = sent_at - interval '6 minutes' from p where payslip_id = $1`, [m.slips[0]]);
+    await serve(await admin(), async (call) => expect((await call('POST', `/payroll/payslips/${m.slips[0]}/email`, {})).status).toBe(200));
+    await payslipEmailJob({ mailer: { send: mail.send, live: false }, publicOrigin: 'https://erp.example.test' })
+      .handle({ input: { monthId: m.id }, by: 'system:payslip-email' }, randomUUID(), { open: (as, _job, work) => runInTransaction(db, WRITE, as, randomUUID(), work), load: async () => null, alert: async () => undefined });
+    expect(mail.send).toHaveBeenCalledTimes(1);
+    expect(await open(mail.tokens()[0] ?? '')).toBe(200);
+    expect(await row(m.slips[0] ?? '')).toMatchObject({ link: expect.any(String) });
+  });
+
   it('one failing address does not stop the others, and a retry mails only that one', async () => {
     const m = await month('paid', ['a@example.in', 'bad@example.in', 'c@example.in']);
     const mail = fake();
