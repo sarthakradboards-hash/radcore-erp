@@ -26,7 +26,7 @@ const REPEAT_MS = 5 * 60_000;
 type Row = { queuedAt: Date | null; sentAt: Date | null; failure: string | null };
 const wentOut = (r: Row) => r.sentAt !== null && (r.queuedAt === null || r.sentAt >= r.queuedAt);
 const gone = () => new AppError('not_found', 'Not found');
-type State = 'sent' | 'waiting' | 'no_address' | 'unconfirmed' | 'no_mail_account' | 'failed';
+type State = 'sent' | 'waiting' | 'no_address' | 'unconfirmed' | 'not_sent' | 'no_mail_account' | 'failed';
 const stateOf = (r: Row | undefined): State => (r === undefined ? 'waiting' : wentOut(r) ? 'sent' : r.failure === 'no_mail_account' ? 'no_mail_account' : r.failure !== null ? 'failed' : r.queuedAt === null ? 'no_address' : 'waiting');
 
 /** Each payslip's state now: what went, with a person who has no address told apart from one whose address isn't confirmed. */
@@ -34,7 +34,8 @@ async function statesOf(ctx: Ctx, slips: { id: string; employeeId: string }[], r
   const base = new Map(slips.map((s) => [s.id, stateOf(rows.get(s.id))]));
   const open = slips.filter((s) => base.get(s.id) === 'no_address');
   const address = await payslipAddresses(ctx, open.map((s) => s.employeeId));
-  for (const s of open) if (address.get(s.employeeId)?.unconfirmed === true) base.set(s.id, 'unconfirmed');
+  // Nothing queued: no usable address, one waiting for confirmation, or one now good that nobody has sent to yet.
+  for (const s of open) { const a = address.get(s.employeeId); if (a?.unconfirmed === true) base.set(s.id, 'unconfirmed'); else if (a?.to != null) base.set(s.id, 'not_sent'); }
   return base;
 }
 
@@ -121,7 +122,7 @@ export async function payslipEmailCountsOf(ctx: Ctx, { id }: In<typeof countsRou
     if (state === 'sent') out.sent++;
     else if (state === 'no_address' || state === 'unconfirmed') out.noAddress++;
     else if (state === 'waiting') out.waiting++;
-    else out.notSent++;
+    else out.notSent++; // not_sent, failed, no_mail_account
   }
   return out;
 }

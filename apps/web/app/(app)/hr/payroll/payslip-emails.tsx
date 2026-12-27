@@ -54,7 +54,7 @@ function Names({ id, month }: { id: string; month: string }) {
       <>
         {r.state === 'no_address' && !mayEdit ? <>{t('hr.mail.askHr')}{' '}</> : null}
         {r.state === 'no_address' && mayEdit ? <><Link href={`/hr/employees/${r.employeeId}`} aria-label={t('hr.mail.addEmail', { name: r.name })}>{t('hr.mail.addEmailShort')}</Link>{' '}</> : null}
-        {r.state === 'unconfirmed' ? <button type="button" className="kit-button" aria-label={t('hr.mail.reviewFor', { name: r.name })} onClick={(e) => { opener.current = e.currentTarget; setReviewing(r); }}>{t('hr.mail.review')}</button> : <button type="button" className="kit-button" aria-disabled={resend.isPending} aria-label={t('hr.mail.sendFor', { name: r.name })} onClick={() => { if (!resend.isPending) void send(r); }}>{t('hr.mail.send')}</button>}
+        {r.state === 'unconfirmed' ? <button type="button" className="kit-button" aria-label={t('hr.mail.reviewFor', { name: r.name })} onClick={(e) => { opener.current = e.currentTarget; setReviewing(r); }}>{t('hr.mail.review')}</button> : <button type="button" className="kit-button" aria-disabled={resend.isPending} aria-label={t(r.state === 'not_sent' ? 'hr.mail.sendFirstFor' : 'hr.mail.sendFor', { name: r.name })} onClick={() => { if (!resend.isPending) void send(r); }}>{t(r.state === 'not_sent' ? 'hr.mail.sendFirst' : 'hr.mail.send')}</button>}
       </>
     ) },
   ];

@@ -268,6 +268,10 @@ describe.skipIf(!url || !superUrl)('payslip emails', { timeout: 60_000 }, () => 
     expect(await serve(who, async (call) => (await call('GET', `/payroll/months/${m.id}/payslip-emails`)).body.items?.map((i) => i['state']))).toEqual(expect.arrayContaining(['unconfirmed', 'sent']));
     expect(await serve(who, async (call) => (await call('GET', `/payroll/months/${m.id}/payslip-email-counts`)).body)).toEqual({ sent: 1, waiting: 0, noAddress: 1, notSent: 0 });
     await serve(who, async (call) => expect((await call('POST', `/payroll/employees/${e}/payslip-email/confirm`, { id: e, address: 'changed@example.in' })).status).toBe(200));
+    // Confirming sends nothing: the row says so, and the counts agree with it.
+    expect(mail.send).toHaveBeenCalledTimes(1);
+    expect(await serve(who, async (call) => (await call('GET', `/payroll/months/${m.id}/payslip-emails`)).body.items?.map((i) => i['state']))).toEqual(expect.arrayContaining(['not_sent', 'sent']));
+    expect(await serve(who, async (call) => (await call('GET', `/payroll/months/${m.id}/payslip-email-counts`)).body)).toEqual({ sent: 1, waiting: 0, noAddress: 0, notSent: 1 });
     await runJob({ monthId: m.id }, mail);
     expect(mail.send.mock.calls.map(([x]) => x.to)).toEqual([expect.stringMatching(/^signin\./), 'changed@example.in']);
   });

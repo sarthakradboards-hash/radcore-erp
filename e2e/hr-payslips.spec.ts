@@ -117,7 +117,9 @@ test.describe('confirming an address', () => {
     await expect(page.getByRole('heading', { name: `Confirm the address for ${name}` })).toHaveCount(0);
     await expect(page.getByRole('button', { name: `Review address: ${name}` })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Payslip emails for 2031-04' })).toBeFocused(); // the opener is gone, so the status heading
-    await expect(page.getByRole('button', { name: `Send again: ${name}` })).toBeVisible();
+    await expect(page.getByText('Address confirmed, not sent yet')).toBeVisible();
+    await expect(page.getByText('No email address', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `Send: ${name}`, exact: true })).toBeVisible();
     await noSideways(page);
   });
 });
