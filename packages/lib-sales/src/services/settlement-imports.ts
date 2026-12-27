@@ -3,11 +3,11 @@
 // or refuses the whole file with every row that is wrong, booking nothing.
 //   POST /sales/settlement-imports -> queued -> job: read file (before) -> storeSettlements -> imported | refused
 import { after, channelPayouts, salesTx, settlementImports } from '@radcore/db/sales';
-import { lockPeriod, refuseIfMatched, reverseEntry } from '@radcore/lib-accounts';
+import { lockPeriod, refuseIfAnyMatched, reverseEntry } from '@radcore/lib-accounts';
 import { dec, fitsUnit, idString, type In, type Out } from '@radcore/lib-common';
-import { AppError, checkRows, amountCell, dateCell, found, ImportFileError, insertOne, isoMoment, MOMENT_PAGE_KEY, pageRows, principalsOf, cursorOf, readTable, readyFile, today, type BeforeJob, type Ctx,
+import { AppError, checkRows, amountCell, dateCell, found, holdTurn, ImportFileError, insertOne, isoMoment, MOMENT_PAGE_KEY, pageRows, principalsOf, cursorOf, readTable, readyFile, today, type BeforeJob, type Ctx,
   type JobContract, type JobMeta, type Table, wrongStatus } from '@radcore/lib-platform';
-import { and, asc, desc, eq, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { closeHeldPayout, getSettlementImport, importSettlements, listHeldPayouts, listSettlementImports, undoSettlementImport } from '../contract/settlement-imports.ts';
 import { bookPayout } from './shopify-payouts.ts';
@@ -66,6 +66,8 @@ const ROW = z.object({
  * job finds its import no longer queued and changes nothing. A reference already taken is left as it is and counted. */
 export async function storeSettlements(ctx: Ctx, { importId }: JobIn, { before }: JobMeta & { before: FileRead }): Promise<void> {
   await lockPeriod(ctx); // the period first, then the import (ADR-006 §1)
+  // The period lock is shared, so two workers could each see no clash and both book one file taken as both kinds: one turn for all imports.
+  await holdTurn(ctx, 'sales.settlement-imports');
   const tx = salesTx(ctx);
   const [imp] = await tx.select({ source: settlementImports.source }).from(settlementImports)
     .where(and(eq(settlementImports.id, importId), eq(settlementImports.status, 'queued'))).limit(1).for('update');
@@ -86,9 +88,11 @@ export async function storeSettlements(ctx: Ctx, { importId }: JobIn, { before }
   const source = imp.source === 'card' ? 'card' : 'shopify';
   const other = source === 'card' ? 'shopify' : 'card';
   for (const { row, value } of read.rows) {
-    const [clash] = await tx.select({ id: channelPayouts.id }).from(channelPayouts).where(and(eq(channelPayouts.channel, other), eq(channelPayouts.externalId, value.reference),
+    const [clash] = await tx.select({ status: channelPayouts.status }).from(channelPayouts).where(and(eq(channelPayouts.channel, other), eq(channelPayouts.externalId, value.reference),
       eq(channelPayouts.paidOn, value.date), eq(channelPayouts.net, value.net), ne(channelPayouts.status, 'undone'))).limit(1);
-    if (clash !== undefined) errors.push({ row, column: 'reference', message: `${value.reference} on ${value.date} is already taken as ${other === 'card' ? 'a card machine settlement' : 'a Shopify payout'}: undo that import first, or choose the other kind` });
+    const kind = other === 'card' ? 'a card machine settlement' : 'a Shopify payout';
+    if (clash?.status === 'closed') errors.push({ row, column: 'reference', message: `Row ${row} was booked by hand as ${kind}: take it out of the file.` });
+    else if (clash !== undefined) errors.push({ row, column: 'reference', message: `${value.reference} on ${value.date} is already taken as ${kind}: undo that import first, or choose the other kind` });
   }
   if (errors.length === 0 && read.rows.length === 0) errors.push(...refuseWhole('The file has no rows'));
   if (errors.length > 0) return void await refused(errors);
@@ -136,7 +140,8 @@ export async function closeHeldPayoutNow(ctx: Ctx, { id, reason }: In<typeof clo
 }
 
 /** POST /sales/settlement-imports/:id/undo: the import undone as a whole, or nothing changed. The period first, then the import, then its
- * payouts by id (ADR-006 §1); a bank match takes the period lock too, so none slips in between the check and the reversals. */
+ * payouts by id, then their entries' turns (ADR-006 §1): a bank match takes each entry's turn, so none slips in between the check and the
+ * reversals. A payout closed by hand stays as it is, with its reference. */
 export async function undoSettlementImportNow(ctx: Ctx, { id, reason }: In<typeof undoSettlementImport>): Promise<Out<typeof undoSettlementImport>> {
   await lockPeriod(ctx);
   const tx = salesTx(ctx);
@@ -146,13 +151,13 @@ export async function undoSettlementImportNow(ctx: Ctx, { id, reason }: In<typeo
   const payouts = await tx.select({ id: channelPayouts.id, status: channelPayouts.status, entryId: channelPayouts.entryId }).from(channelPayouts)
     .where(eq(channelPayouts.importId, id)).orderBy(asc(channelPayouts.id)).for('update');
   // An import made before payouts carried their import can't say what it booked: never "undone" with nothing reversed.
-  if (payouts.length !== (imp.booked ?? 0) + (imp.held ?? 0)) {
-    throw new AppError('undo_unavailable', 'This import was made before imports could be undone, so its entries must be reversed in the journal by hand');
+  if (payouts.length !== (imp.booked ?? 0) + (imp.held ?? 0) || payouts.filter((p) => p.status === 'booked').length !== (imp.booked ?? 0)) {
+    throw new AppError('undo_unavailable', 'This import was made before imports could be undone, so a manual journal entry has to put it right');
   }
   const entries = payouts.flatMap((p) => (p.status === 'booked' && p.entryId !== null ? [p.entryId] : []));
-  for (const entryId of entries) await refuseIfMatched(ctx, entryId); // nothing is reversed unless every entry is free
+  await refuseIfAnyMatched(ctx, entries); // nothing is reversed unless every entry is free
   for (const entryId of entries) await reverseEntry(ctx, { entryId, businessDate: today(), reason: `Settlement import undone: ${reason}` });
-  await tx.update(channelPayouts).set({ status: 'undone', decisionReason: reason }).where(eq(channelPayouts.importId, id));
+  await tx.update(channelPayouts).set({ status: 'undone', decisionReason: reason }).where(and(eq(channelPayouts.importId, id), inArray(channelPayouts.status, ['booked', 'held'])));
   await tx.update(settlementImports).set({ status: 'undone', undoReason: reason }).where(eq(settlementImports.id, id));
-  return {};
+  return { leftBookedByHand: payouts.filter((p) => p.status === 'closed').length };
 }

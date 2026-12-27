@@ -30,7 +30,7 @@ export {
   importStatement, markStatementUnreadable, readStatementFile, statementFileReader, statementFormatOf, statementImportById, statementImportJob, statementImportsPage, statementLinesPage, storeStatement, undoStatementImport,
 } from './services/bank-statements.ts';
 export type { StatementLayout } from './services/statement-layouts.ts';
-export { AUTO_MATCH_BATCH, autoMatch, autoMatchBatch, bankAutoMatchJob, bookCharge, bookLinesPage, matchCandidates, matchLines, refuseIfMatched, unmatch } from './services/bank-matching.ts';
+export { AUTO_MATCH_BATCH, autoMatch, autoMatchBatch, bankAutoMatchJob, bookCharge, bookLinesPage, matchCandidates, matchLines, refuseIfAnyMatched, refuseIfMatched, unmatch } from './services/bank-matching.ts';
 export { reconciliation } from './services/bank-reconciliation.ts';
 export {
   askToUnlock, closeYear, moveLockForward, periodState, periodUnlockSpec, type BooksCheck,

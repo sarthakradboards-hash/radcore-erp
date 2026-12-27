@@ -2,14 +2,14 @@
 // or more statement lines and one or more journal lines on one bank account whose signed totals agree; the database
 // checks that at commit (`match_unbalanced`). Amount and date alone never make one: a line's candidates are ranked by
 // reference, then the party's name in the narration, then the nearest date, and the person picks.
-//   match: lockPeriod -> the posting documents FOR SHARE, by table then id -> the statement lines FOR UPDATE, by id
+//   match: lockPeriod -> the posting documents FOR SHARE, by table then id -> a manual entry's turn, by id -> the statement lines FOR UPDATE, by id
 // A cancel takes its document FOR UPDATE, so a match and a cancel of one document take turns (`bank_matched`).
 import {
   accounts, accountsTx, after, bankMatches, bankMatchJournalLines, bankMatchStatementLines, bankStatementLines, expenses, journalEntries, journalLines, parties,
   payments, transfers,
 } from '@radcore/db/accounts';
 import { addDays, dec, idString, roundMoney, type In, type Out } from '@radcore/lib-common';
-import { AppError, cursorOf, defineSetting, describeError, found, insertOne, pageRows, today, type Ctx, type JobContract } from '@radcore/lib-platform';
+import { AppError, cursorOf, defineSetting, describeError, found, holdTurn, insertOne, pageRows, today, type Ctx, type JobContract } from '@radcore/lib-platform';
 import { and, asc, between, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, not, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { bookChargeContract, listBookLinesContract, listMatchCandidatesContract, matchLinesContract, unmatchContract } from '../contract-bank.ts';
@@ -40,8 +40,19 @@ export async function refuseIfMatched(ctx: Ctx, entryId: string): Promise<void> 
   if (hit !== undefined) refuse('bank_matched', 'This is matched to the bank statement: unmatch it first');
 }
 
+/** A manual journal's entry has no row the app can lock (journal rows never change), so a match of it and an undo of it take turns on
+ * the entry itself: an advisory turn per entry, in id order, held to the end of the transaction. */
+const holdEntries = async (ctx: Ctx, ids: readonly string[]) => { for (const id of [...new Set(ids)].toSorted()) await holdTurn(ctx, `bank-match.entry.${id}`); };
+
+/** An undo's check of several entries: each entry's turn first (a match of it takes the same turn), then refused with `bank_matched`
+ * when any is matched, so no match commits between this check and the reversals. */
+export async function refuseIfAnyMatched(ctx: Ctx, entryIds: readonly string[]): Promise<void> {
+  await holdEntries(ctx, entryIds);
+  for (const id of entryIds) await refuseIfMatched(ctx, id);
+}
+
 // The documents that post to a bank account, by table: each locked FOR SHARE before a match (ADR-009 §12). A manual
-// journal's entry is its own document and never changes, so it needs no lock.
+// journal's entry is its own document with no row to lock, so a match takes the entry's turn (holdEntries), as an undo of it does.
 const SOURCES = { payments, transfers, expenses } as const;
 const isSource = (t: string): t is keyof typeof SOURCES => t in SOURCES;
 
@@ -195,6 +206,7 @@ async function matchAs(kind: 'manual' | 'auto', ctx: Ctx, m: In<typeof matchLine
     await tx.select({ id: t.id }).from(t).where(inArray(t.id, books.filter((b) => b.sourceTable === table).map((b) => b.sourceId)))
       .orderBy(asc(t.id)).for('share');
   }
+  await holdEntries(ctx, books.filter((b) => !isSource(b.sourceTable)).map((b) => b.entryId));
   const dead = await deadEntries(ctx, books.map((b) => ({ id: b.entryId, reversesEntryId: b.reversesEntryId })));
   if (books.some((b) => dead.has(b.entryId))) refuse('entry_reversed', 'A book line here belongs to a cancelled or reversing entry');
   const bank = await tx.select().from(bankStatementLines).where(inArray(bankStatementLines.id, [...new Set(m.statementLineIds)]))
