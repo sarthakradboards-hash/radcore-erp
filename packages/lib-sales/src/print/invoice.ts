@@ -4,14 +4,14 @@
 // so it isn't a tax invoice yet. Its e-invoice, once entered, prints too (ADR-010 §12, Rule 48(4)): the IRN and
 // acknowledgement, and while the IRN is live its signed QR as a QR code, drawn in the print thread.
 import { amountInWords, formatDate } from '@radcore/lib-common';
-import { AppError, type PrintDef } from '@radcore/lib-platform';
+import { AppError, type PrintDef, rowsWithTexts } from '@radcore/lib-platform';
 import { issuedInvoice } from '../services/invoice-links.ts';
-import { amendedGstinOf, invoiceOf } from '../services/invoices.ts';
+import { amendedGstinOf, invoiceOf, invoiceTextsOf } from '../services/invoices.ts';
 import { issuerBlocks, partyBlocks, percent, quantity, rupees, signature, taxTotals } from './shared.ts';
 
 type EInvoice = { irn: string; ackNumber: string; ackDate: string; qr: string; live: boolean };
 type Issued = Awaited<ReturnType<typeof issuedInvoice>> & { cancelled: boolean; partyId: string; amendedGstin: string | null;
-  eInvoice: EInvoice | null };
+  eInvoice: EInvoice | null; texts: Awaited<ReturnType<typeof invoiceTextsOf>> };
 
 export const invoicePrint: PrintDef<Issued> = {
   async read(ctx, id) {
@@ -20,7 +20,7 @@ export const invoicePrint: PrintDef<Issued> = {
     const eInvoice = r.irn === null ? null : { irn: r.irn, ackNumber: r.irnAckNumber ?? '', ackDate: r.irnAckDate ?? '', qr: r.irnQr ?? '',
       live: r.irnCancelledAt === null };
     return { ...(await issuedInvoice(ctx, { ...r, number: r.number })), cancelled: r.status === 'cancelled', partyId: r.partyId,
-      amendedGstin: await amendedGstinOf(ctx, id), eInvoice };
+      amendedGstin: await amendedGstinOf(ctx, id), eInvoice, texts: await invoiceTextsOf(ctx, id) };
   },
   title: (m) => `Tax invoice ${m.number}`,
   // Its frozen buyer's address is on every copy (Rule 46): a look at the party, so the audit shows who printed it.
@@ -42,7 +42,7 @@ export const invoicePrint: PrintDef<Issued> = {
       { label: 'Qty', share: 1.2, align: 'right' }, { label: 'Rate', share: 1.8, align: 'right', onThermal: false },
       { label: 'Taxable', share: 2, align: 'right', onThermal: false }, { label: 'GST', share: 1, align: 'right', onThermal: false },
       { label: 'Amount', share: 2, align: 'right' }],
-    rows: m.lines.map((l) => [String(l.lineNo), `${l.name}${l.unitCondition === null ? '' : ` (${l.unitCondition})`}`, l.hsn ?? '',
+    rows: rowsWithTexts(m.lines, m.texts, (l) => [String(l.lineNo), `${l.name}${l.unitCondition === null ? '' : ` (${l.unitCondition})`}`, l.hsn ?? '',
       quantity(l.qty, l.unit), rupees(l.rate), rupees(l.taxable), percent(l.gstRate), rupees(l.lineTotal)]) },
     { kind: 'totals', rows: taxTotals({ ...m, roundOff: m.roundOff }) },
     { kind: 'text', text: amountInWords(m.total), small: true },

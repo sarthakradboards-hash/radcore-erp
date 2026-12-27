@@ -10,6 +10,7 @@ import { t } from '../../../lib/i18n/index.ts';
 import { Pii } from '../../../components/ui/masked.tsx';
 import { Table } from '../../../components/ui/table/table.tsx';
 import { asPrice, asWritten } from '../admin/decimal.ts';
+import '../../../components/ui/record/record.css';
 import { orderProgress } from './status.ts';
 
 type Quote = z.output<typeof getQuote.output>;
