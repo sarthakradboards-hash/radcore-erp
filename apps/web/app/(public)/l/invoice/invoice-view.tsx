@@ -10,6 +10,7 @@ import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../(app)/admin/decimal.ts';
+import { onLine, textCell, withTexts } from '../../../(app)/sales/text-rows.tsx';
 import './invoice.css';
 
 type View = NonNullable<ReturnType<typeof useApiQuery<typeof viewInvoiceLink>>['data']>;
@@ -19,23 +20,23 @@ const address = (parts: readonly (string | null)[]) => parts.filter((p): p is st
 
 function Lines({ v }: { v: View }) {
   return (
-    <Table caption={t('sales.public.lines')} rows={v.lines} rowKey={(l) => String(l.lineNo)} columns={[
-      { header: t('sales.public.col.item'), cell: (l) => (
+    <Table caption={t('sales.public.lines')} rows={withTexts(v.lines.map((l) => ({ ...l, id: String(l.lineNo) })), v.texts)} rowKey={(e) => e.id} columns={[
+      { header: t('sales.public.col.item'), cell: (e) => (e.line === undefined ? textCell(e.text) : (
         <>
-          {l.name} ({l.sku})
-          {l.unitCondition === null ? null : <><br /><small>{t(`sales.public.condition.${l.unitCondition}`)}</small></>}
+          {e.line.name} ({e.line.sku})
+          {e.line.unitCondition === null ? null : <><br /><small>{t(`sales.public.condition.${e.line.unitCondition}`)}</small></>}
         </>
-      ) },
-      { header: t('sales.public.col.hsn'), cell: (l) => l.hsn ?? '' },
-      { header: t('sales.public.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
-      { header: t('sales.public.col.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
-      { header: t('sales.public.col.discount'), numeric: true, cell: (l) => asWritten(l.discountPercent) },
-      { header: t('sales.public.col.taxable'), numeric: true, cell: (l) => money(l.taxable) },
-      { header: t('sales.public.col.gst'), numeric: true, cell: (l) => l.gstRate === null ? '' : asWritten(l.gstRate) },
-      { header: t('sales.public.col.cgst'), numeric: true, cell: (l) => money(l.cgst) },
-      { header: t('sales.public.col.sgst'), numeric: true, cell: (l) => money(l.sgst) },
-      { header: t('sales.public.col.igst'), numeric: true, cell: (l) => money(l.igst) },
-      { header: t('sales.public.col.total'), numeric: true, cell: (l) => money(l.lineTotal) },
+      )) },
+      { header: t('sales.public.col.hsn'), cell: onLine((l) => l.hsn ?? '') },
+      { header: t('sales.public.col.qty'), numeric: true, cell: onLine((l) => <>{asWritten(l.qty)} {l.unit}</>) },
+      { header: t('sales.public.col.rate'), numeric: true, cell: onLine((l) => asPrice(l.rate)) },
+      { header: t('sales.public.col.discount'), numeric: true, cell: onLine((l) => asWritten(l.discountPercent)) },
+      { header: t('sales.public.col.taxable'), numeric: true, cell: onLine((l) => money(l.taxable)) },
+      { header: t('sales.public.col.gst'), numeric: true, cell: onLine((l) => (l.gstRate === null ? '' : asWritten(l.gstRate))) },
+      { header: t('sales.public.col.cgst'), numeric: true, cell: onLine((l) => money(l.cgst)) },
+      { header: t('sales.public.col.sgst'), numeric: true, cell: onLine((l) => money(l.sgst)) },
+      { header: t('sales.public.col.igst'), numeric: true, cell: onLine((l) => money(l.igst)) },
+      { header: t('sales.public.col.total'), numeric: true, cell: onLine((l) => money(l.lineTotal)) },
     ]} />
   );
 }

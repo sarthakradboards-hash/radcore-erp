@@ -120,7 +120,12 @@ export async function renderBlocks(blocks: readonly PrintBlock[], paper: Paper, 
     : { kind: 'image', width: b.width, png: await QRCode.toBuffer(b.text, { type: 'png', errorCorrectionLevel: 'M' }) })));
   const doc = h(Document, { title, author: '', creator: 'RadCore', producer: 'RadCore', creationDate: new Date(0), modificationDate: new Date(0) },
     h(Page, { size: { width: p.width, height: p.height ?? thermalHeight(blocks) }, style: { padding: p.margin, fontFamily: FONTS,
-      fontSize: p.fontSize, lineHeight: LINE } }, drawn.map((b, i) => blockOf(b, paper, i))));
+      fontSize: p.fontSize, lineHeight: LINE, ...(p.height === null ? {} : { paddingBottom: p.margin + 2 * p.fontSize }) } },
+    drawn.map((b, i) => blockOf(b, paper, i)),
+    // Every page of a paged document says whose it is and which page (RAD-239): the title carries the number. The roll is one page.
+    p.height === null ? null : h(Text, { fixed: true, style: { position: 'absolute', bottom: p.margin / 2, left: p.margin, right: p.margin,
+      fontSize: p.fontSize - 1, textAlign: 'right' }, render: ({ pageNumber, totalPages }: { pageNumber: number; totalPages: number }) =>
+      `${title}  ·  Page ${pageNumber} of ${totalPages}` })));
   const pdf = await renderToBuffer(doc);
   if (pagesOf(pdf) > PRINT_LIMITS.pages) throw new TooLarge(`more than ${PRINT_LIMITS.pages} pages`);
   return pdf;

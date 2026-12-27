@@ -5,6 +5,7 @@
 import { getPurchaseOrder, listPurchaseOrders, updatePurchaseOrder } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
+import { NotEditable } from '../../../../sales/not-editable.tsx';
 import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
@@ -22,7 +23,7 @@ export default function EditPurchaseOrderPage() {
   const back = <p><Link href={`/purchases/orders/${id}`}>{t('purchases.back')}</Link></p>;
   if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('purchases.missing')}</p></>;
   if (po === undefined) return <p>{t('loading')}</p>;
-  if (po.status !== 'draft' && po.status !== 'placed') return <>{back}<p role="alert" className="kit-form-alert">{t('purchases.err.wrong_status')}</p></>;
+  if (po.status !== 'draft' && po.status !== 'placed') return <>{back}<NotEditable href={`/purchases/orders/${id}`} status={po.status} /></>;
   const placed = po.status === 'placed';
   return (
     <>

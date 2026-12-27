@@ -97,6 +97,19 @@ describe('the print engine', () => {
     expect(streams(pdf).join('\n').match(/\bT[jJ]\b/g)?.length).toBeGreaterThanOrEqual(250);
   }, 60_000);
 
+  // RAD-239: each page of a long document carries its number and the page number, in Hindi too.
+  it('puts the document’s title and the page number on every A4 page, and none on the roll', async () => {
+    const note = Array.from({ length: 250 }, (_, i) => String.fromCharCode(97 + (i % 26))).join('\n');
+    const doc: PrintBlock[] = [{ kind: 'table', columns: [{ label: 'Item', share: 4 }], rows: [['scooter'], { span: note }] }];
+    const mapped = (pdf: Uint8Array) => new Set(streams(pdf).flatMap((s) => [...s.matchAll(/<([0-9a-f ]+)>/gi)].flatMap((m) => (m[1] ?? '').split(' ').map((x) => Number.parseInt(x, 16)))));
+    // Uppercase Q and the vowel sign ऐ (U+0910) appear nowhere in the body, so only the footer can have drawn them.
+    const a4 = await pool().render(doc, 'a4', 'Q ऐ');
+    expect(pages(a4).length).toBeGreaterThanOrEqual(4);
+    expect([mapped(a4).has(0x51), mapped(a4).has(0x910), text(a4).match(/\/Type\s*\/Page\b(?!s)/g)?.length]).toEqual([true, true, pages(a4).length]);
+    const roll = await pool().render([{ kind: 'table', columns: [{ label: 'Item', share: 4 }], rows: [['scooter']] }], 'thermal80', 'Q ऐ');
+    expect([mapped(roll).has(0x51), mapped(roll).has(0x910)]).toEqual([false, false]);
+  }, 60_000);
+
   it('refuses a document past 50 pages as too_large', async () => {
     const rows = Array.from({ length: 4000 }, (_, i) => [`Line ${i + 1}`, '87116020', '1', '₹ 1.00']);
     const long: PrintBlock[] = [{ kind: 'table', columns: [{ label: 'Item', share: 4 }, { label: 'HSN', share: 2 }, { label: 'Qty', share: 1 },

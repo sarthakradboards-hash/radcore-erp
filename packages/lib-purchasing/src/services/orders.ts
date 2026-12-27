@@ -10,6 +10,7 @@ import { gstRateFor, lineTax, placeOfSupply, totalsOf, type LineTax, type Totals
 import {
   AppError, awaitingApproval, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, pageRows, rejectionOf, requestApproval, rowOf, today,
   withdrawPending, wrongStatus, type ApprovalSpec, type Ctx,
+  resolvedTexts,
 } from '@radcore/lib-platform';
 import { checkQuantity, itemLabels } from '@radcore/lib-stock';
 import { and, asc, desc, eq } from 'drizzle-orm';
@@ -20,7 +21,7 @@ import type {
 import { orderLimitOf } from './order-limits.ts';
 import { toBillOf } from './to-bill.ts';
 import { linesBilled, linesReceived, receivedOf } from './received.ts';
-import { at, labelOf, needCost, pageKey, resolvedTexts, sumOf, taxOrNote } from './shared.ts';
+import { at, labelOf, needCost, pageKey, sumOf, taxOrNote } from './shared.ts';
 import { buyingFrom, supplierNames } from './suppliers.ts';
 
 type Status = 'draft' | 'placed' | 'closed' | 'cancelled';

@@ -225,6 +225,12 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(fact(page, 'SGST')).toHaveText('₹2,283.95');
   await expect(fact(page, 'Round-off')).toHaveText('₹0.20');
   await expect(fact(page, 'Total').last()).toHaveText('₹95,926.00');
+  // A posted invoice's edit page says it is posted and links to it, not "someone changed this" (RAD-239).
+  const posted = page.url();
+  await page.goto(`${posted}/edit`);
+  await expect(page.getByRole('alert').filter({ hasText: 'This is posted now' })).toBeVisible();
+  await page.getByRole('link', { name: 'Open it' }).click();
+  await expect(page).toHaveURL(posted);
   // AC-02: the dealer's outstanding shows it.
   await expect(fact(page, 'Amount due')).toHaveText('₹95,926.00');
 

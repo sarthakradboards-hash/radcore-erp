@@ -3,6 +3,7 @@
 import { getQuote, listQuotes, updateQuote } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
+import { NotEditable } from '../../../not-editable.tsx';
 import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
@@ -20,7 +21,7 @@ export default function EditQuotePage() {
   const back = <p><Link href={`/sales/quotes/${id}`}>{t('sales.back')}</Link></p>;
   if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('sales.missing')}</p></>;
   if (quote === undefined) return <p>{t('loading')}</p>;
-  if (quote.status !== 'draft') return <>{back}<p role="alert" className="kit-form-alert">{t('sales.err.wrong_status')}</p></>;
+  if (quote.status !== 'draft') return <>{back}<NotEditable href={`/sales/quotes/${id}`} status={quote.status} /></>;
   return (
     <>
       {back}

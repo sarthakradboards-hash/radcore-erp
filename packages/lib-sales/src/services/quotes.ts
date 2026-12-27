@@ -4,7 +4,7 @@
 import { after, salesOrderLines, salesOrders, salesOrderTexts, salesQuoteLines, salesQuotes, salesQuoteTexts, salesTx } from '@radcore/db/sales';
 import { holdPeriod } from '@radcore/lib-accounts';
 import type { In, Out, SalesQuoteStatus } from '@radcore/lib-common';
-import { type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, principalsOf, rowOf, today } from '@radcore/lib-platform';
+import { type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, principalsOf, resolvedTexts, rowOf, today } from '@radcore/lib-platform';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { priced } from './orders.ts';
 import { listFilterOf } from './list-filter.ts';
@@ -14,7 +14,7 @@ import type {
 } from '../contract.ts';
 import { amountsForRead, amountsOf, frozenHeader, frozenLine } from './document-amounts.ts';
 import { checkDate, mayEdit, mayMove } from './document-rules.ts';
-import { checkedLines, labelled, resolvedTexts, refuseCounterCustomer, sellingTo } from './document-lines.ts';
+import { checkedLines, labelled, refuseCounterCustomer, sellingTo } from './document-lines.ts';
 
 /** Quotes' numbers (§3): QT/26-27/00001, drawn when a quote is sent. */
 export const QUOTE_SERIES = defineSeries('sales.quote', 'QT', { digits: 5, label: 'Quotations' });
