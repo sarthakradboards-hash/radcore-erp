@@ -15,6 +15,7 @@ export const deliveries = {
   'sales.delivery.returns': 'Returns of this delivery',
   'sales.delivery.returns.count': 'Returns',
   'sales.delivery.place': 'Delivered from',
+  'sales.approvedBy': 'Allowed by the approval of order',
   'sales.delivery.place.unknown': 'A place',
   'sales.delivery.col.batches': 'Batches',
   'sales.delivery.col.serials': 'Serials',
