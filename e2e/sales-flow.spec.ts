@@ -200,10 +200,11 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/sales/invoices') drafts += 1; });
   await btn(page, 'Create invoice').dblclick();
   await expect(page).toHaveURL(/\/sales\/invoices\/[0-9a-f-]{36}$/);
-  // The order's note and section came with it (RAD-228), in their place, and the draft's edit form holds them.
+  // The order's note came with it (RAD-228), in its place, and the draft's edit form holds it; the section, with no line
+  // under it, was left out, so the invoice has no empty heading.
   const invoiceRows = page.getByRole('table', { name: /^Lines/ }).getByRole('row');
   await expect(invoiceRows.nth(2)).toContainText(NOTE);
-  await expect(invoiceRows.nth(3)).toContainText(SECTION);
+  await expect(invoiceRows.filter({ hasText: SECTION })).toHaveCount(0);
   await page.getByRole('link', { name: 'Edit', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue(NOTE);
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -215,7 +216,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(heading(page)).toHaveText(/^Invoice \S+/);
   expect(drafts).toBe(1);
   await expect(invoiceRows.nth(2)).toContainText(NOTE);
-  await expect(invoiceRows.nth(3)).toContainText(SECTION);
+  await expect(invoiceRows.filter({ hasText: SECTION })).toHaveCount(0);
   // Two of three: 2 × 45,678.95 = 91,357.90, plus 2.5% twice, rounded to the rupee.
   await expect(fact(page, 'Taxable value')).toHaveText('₹91,357.90');
   await expect(fact(page, 'CGST')).toHaveText('₹2,283.95');
