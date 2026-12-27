@@ -1,14 +1,15 @@
 'use client';
 // The settlement imports made so far, newest first (RAD-201, ADR-013 §8): which kind, which file, when, by whom and how it went,
 // with Undo on one that was imported: every payout it booked is reversed and the held ones closed, so the file can be imported
-// again as the right kind. Under bank:reconcile, like the import itself.
+// again as the right kind. The list is bank:read's; Undo is bank:reconcile's.
 import { formatMoment } from '@radcore/lib-common';
 import { listHeldPayouts, listSettlementImports, undoSettlementImport } from '@radcore/lib-sales/contract';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import type { z } from 'zod';
 import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
-import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';
+import { keyOf, useApiList, useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import '../../../../components/ui/table/table.css';
 
@@ -18,7 +19,8 @@ const MESSAGES = {
   period_locked: t('books.settle.undo.err.period_locked'), year_not_open: t('books.settle.undo.err.year_not_open'), month_filed: t('books.settle.undo.err.month_filed'),
 };
 
-export function SettlementList() {
+export function SettlementList({ mayUndo }: { mayUndo: boolean }) {
+  const client = useQueryClient();
   const list = useApiList(listSettlementImports, { filter: {} });
   const undo = useApiMutation(undoSettlementImport, { invalidates: [listSettlementImports, listHeldPayouts] });
   const [undoing, setUndoing] = useState<Row | null>(null);
@@ -32,9 +34,9 @@ export function SettlementList() {
     { id: 'by', header: t('books.settle.list.col.by'), cell: (r) => r.createdBy.displayName ?? '' },
     { id: 'status', header: t('books.settle.list.col.status'), cell: (r) => t(`books.settle.list.status.${r.status}`) },
     { id: 'counts', header: t('books.settle.list.col.counts'), cell: (r) => (r.status === 'queued' || r.status === 'refused' ? '' : t('books.settle.counts', { booked: String(r.booked ?? 0), held: String(r.held ?? 0), present: String(r.present ?? 0) })) },
-    { id: 'actions', header: t('books.settle.list.col.actions'), cell: (r) => (r.status !== 'imported' ? null : (
+    ...(mayUndo ? [{ id: 'actions', header: t('books.settle.list.col.actions'), cell: (r: Row) => (r.status !== 'imported' ? null : (
       <button type="button" className="kit-button" aria-label={t('books.settle.undo.for', { name: name(r) })} onClick={() => setUndoing(r)}>{t('books.settle.undo')}</button>
-    )) },
+    )) }] : []),
   ];
   return (
     <section aria-labelledby="settle-list-h">
@@ -44,6 +46,8 @@ export function SettlementList() {
       {undoing === null ? null : (
         <ReasonDialog open onOpenChange={(open) => { if (!open) {
           setUndoing(null);
+          // Refused or done, the list as it now is (a refusal may mean it changed under the person).
+          void client.invalidateQueries({ queryKey: keyOf(listSettlementImports) });
           // However the box closed, after it gives its focus back, or its trap keeps it.
           setTimeout(() => statusLine.current?.focus(), 0);
         } }} title={t('books.settle.undo.for', { name: name(undoing) })}

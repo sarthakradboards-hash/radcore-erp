@@ -23,6 +23,7 @@ import '../../../../components/ui/table/table.css';
 import { ChoiceButtons } from '../../admin/shared.tsx';
 import { HeldPayouts } from './held-payouts.tsx';
 import { SettlementImport } from './settlement-import.tsx';
+import { SettlementList } from './settlement-list.tsx';
 import { StatementFile } from './statement-file.tsx';
 import { refreshLines } from './lines-refresh.ts';
 import { StatementLines } from './statement-lines.tsx';
@@ -192,6 +193,7 @@ export default function BankPage() {
       <p>{t('books.bank.intro')}</p>
       {body}
       {permissions.includes('bank:reconcile') && permissions.includes('statement_files:write') ? <SettlementImport /> : null}
+      {permissions.includes('bank:read') ? <SettlementList mayUndo={permissions.includes('bank:reconcile')} /> : null}
       {permissions.includes('bank:reconcile') ? <HeldPayouts /> : null}
     </>
   );

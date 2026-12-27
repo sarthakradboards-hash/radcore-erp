@@ -21,19 +21,22 @@ export function StatementFile({ label = t('books.bank.file'), onFile }: { label?
   const confirm = useApiMutation(statementFiles.confirmUpload);
   const [state, setState] = useState<{ busy: boolean; problem: string }>({ busy: false, problem: '' });
   const add = async (file: File) => {
+    // The old file is gone the moment another is picked: until this one is confirmed no id or name stands for any file, so a
+    // screen can never show one file and send another.
+    setValue('fileId', '');
+    onFile?.(null);
     const kind = uploadType(file);
     if ('problem' in kind) {
-      onFile?.(null);
       setState({ busy: false, problem: t(`books.bank.file.err.${kind.problem}`) });
       return;
     }
-    onFile?.(file);
     setState({ busy: true, problem: '' });
     try {
       const { id, url, fields } = await start.submit({ filename: file.name, contentType: kind.contentType });
       await postToBucket(url, fields, file);
       await confirm.submit({ id });
       setValue('fileId', id, { shouldDirty: true, shouldValidate: true });
+      onFile?.(file);
       setState({ busy: false, problem: '' });
     } catch (e) {
       setState({ busy: false, problem: e instanceof BucketRefused ? t('books.bank.file.err.bucket')

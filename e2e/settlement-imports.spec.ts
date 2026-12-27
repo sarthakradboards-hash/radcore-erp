@@ -9,7 +9,7 @@ import { stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 180_000 });
-test.use({ storageState: stateFor('accounts'), expectedStatuses: [409, 422] });
+test.use({ storageState: stateFor('accounts'), expectedStatuses: [403, 409, 422] });
 
 const today = indiaDate(new Date());
 const R = randomUUID().slice(0, 6).toUpperCase();
@@ -152,6 +152,35 @@ test('a file imported as the wrong kind is undone from the list, then imported a
   await importReport(page, 'shopify', csv);
   await said(page, '1 booked; 0 held, see below; 0 already here.');
   expect(await booked(`Shopify payout ${r}`)).toEqual(['Bank Dr 700.00', 'Shopify settlements Cr 700.00']);
+});
+
+test('picking another file drops the first: while the second uploads, or when its upload fails, the check step can’t be reached', async ({ page }) => {
+  const csv = (r: string) => Buffer.from(['reference,date,net,fee', `${r},${today},10.00,0.00`].join('\n'));
+  const S3 = new RegExp(`:${process.env['E2E_S3_PORT'] ?? 8333}/`);
+  await page.goto('/accounts/bank');
+  await page.getByRole('radio', { name: /Card machine settlements/ }).check();
+  const input = page.getByLabel('The report (CSV or Excel)');
+  await input.setInputFiles({ name: 'a.csv', mimeType: 'text/csv', buffer: csv(ref('A1')) });
+  await expect(page.getByText('Uploaded, and being checked.', { exact: false })).toBeVisible({ timeout: 45_000 });
+  // A slow second upload: the first file's id is already gone, so Check says to choose a file and shows nothing of either.
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route(S3, async (route) => { await held; await route.continue(); });
+  await input.setInputFiles({ name: 'b.csv', mimeType: 'text/csv', buffer: csv(ref('B1')) });
+  await page.getByRole('button', { name: 'Check the file' }).click();
+  await expect(page.getByText('Choose the report file first').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Check before booking' })).toHaveCount(0);
+  release();
+  await expect(page.getByText('Uploaded, and being checked.', { exact: false })).toBeVisible({ timeout: 45_000 });
+  await page.unroute(S3);
+  // A second upload that fails: nothing stands for the first file, the problem is said, and Check still can't go on.
+  await page.route(S3, (route) => route.fulfill({ status: 403, headers: { 'access-control-allow-origin': '*' }, body: 'denied' }));
+  await input.setInputFiles({ name: 'c.csv', mimeType: 'text/csv', buffer: csv(ref('C1')) });
+  await expect(page.getByRole('alert').filter({ hasText: /file store refused|couldn’t be uploaded|Check the connection/ })).toBeVisible({ timeout: 45_000 });
+  await page.getByRole('button', { name: 'Check the file' }).click();
+  await expect(page.getByRole('heading', { name: 'Check before booking' })).toHaveCount(0);
+  await page.unroute(S3);
+  expect(await booked(`Card machine payout ${ref('A1')}`)).toBeNull();
 });
 
 test('the screen is usable by keyboard, at 320 px and in the dark, and axe finds nothing serious', async ({ page }) => {

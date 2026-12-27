@@ -13,7 +13,6 @@ import { ApiError } from '../../../../lib/api-client.ts';
 import { keyOf, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { previewCsv, type Preview } from './settlement-preview.ts';
-import { SettlementList } from './settlement-list.tsx';
 import { StatementFile } from './statement-file.tsx';
 import { BANK_MESSAGES, importWhenChecked } from './statement-values.ts';
 
@@ -131,7 +130,6 @@ export function SettlementImport() {
         </Form>
       )}
       {latest === undefined ? null : <Result key={latest} id={latest} />}
-      <SettlementList />
     </section>
   );
 }
