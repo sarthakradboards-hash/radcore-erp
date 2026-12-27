@@ -96,6 +96,7 @@ test('the salesperson ticks the task done and it leaves their list', async ({ pa
   await signIn(page, baseURL!, worker);
   await page.goto('/tasks/my-work');
   await page.getByRole('button', { name: `Mark “${TITLE}” done` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Mark done', exact: true }).click();
   await expect(page.getByRole('row', { name: new RegExp(TITLE) })).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: `“${TITLE}” is done` })).toBeVisible();
   expect(await taskRows(TITLE)).toEqual([{ status: 'done', owner: `user:${worker.id}` }]);

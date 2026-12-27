@@ -37,7 +37,8 @@ export function Dialog({ open, onOpenChange, title, description, dismissible = t
   return (
     <Radix.Root open={open} onOpenChange={onOpenChange}>
       <Radix.Portal>
-        <Radix.Overlay className="kit-overlay" />
+        {/* A click on the overlay (a double click on the opener lands there) must not take focus off the dialog. */}
+        <Radix.Overlay className="kit-overlay" onMouseDown={(e) => e.preventDefault()} />
         <Radix.Content className="kit-dialog" onEscapeKeyDown={stay} onInteractOutside={stay}
           onOpenAutoFocus={remember} onCloseAutoFocus={giveBack}
           {...(description === undefined && { 'aria-describedby': undefined })}>
