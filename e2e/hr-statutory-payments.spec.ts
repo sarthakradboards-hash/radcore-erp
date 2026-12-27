@@ -67,9 +67,12 @@ test('an approved month’s PF is paid over from the bank, and the journal reads
 
   await row.getByRole('button', { name: `Pay over PF for ${MONTH}` }).click();
   const dialog = page.getByRole('dialog', { name: `Pay over PF for ${MONTH}` });
-  // Over what is left is refused in words, and nothing is posted.
+  // Nothing, and then more than is left, are refused in words on the amount, and nothing is posted.
   await dialog.getByLabel('Pay from').selectOption({ label: 'Bank' });
   await dialog.getByLabel('Challan number').fill(`TRRN${R}`);
+  await dialog.getByLabel('Amount').fill('0.00');
+  await dialog.getByRole('button', { name: 'Pay over' }).click();
+  await expect(dialog.getByText('Enter an amount above 0')).toBeVisible();
   await dialog.getByLabel('Amount').fill(String(Number(owed) + 1));
   await dialog.getByRole('button', { name: 'Pay over' }).click();
   await expect(dialog.getByText('That is more than is left to pay. Enter the amount left or less.')).toBeVisible();
@@ -111,4 +114,11 @@ test('a payment is cancelled on its own screen, and the figure is owed again', a
   await expect(payments.getByRole('row', { name: new RegExp(`PF, ${MONTH}.*Cancelled`) })).toBeVisible();
   await expect(page.getByRole('table', { name: 'Owed by scheme and month' }).getByRole('row', { name: new RegExp(`Select PF ${MONTH}`) })
     .getByRole('button', { name: `Pay over PF for ${MONTH}` })).toBeVisible();
+});
+
+test('someone without payroll:pay is told what the section needs, not that the list could not be loaded', async ({ page, baseURL }) => {
+  await signedIn(page, baseURL!, await seedPerson('stores'));
+  await page.goto('/hr/payroll-payments');
+  await expect(page.getByText('that needs the payroll:pay permission')).toBeVisible();
+  await expect(page.getByText('could not be loaded')).toHaveCount(0);
 });
