@@ -1,0 +1,41 @@
+'use client';
+// A paid month's payslip emails (RAD-238, ADR-014 §9): pay:read's, since it names people paid (D-20). Each person is sent, waiting
+// or without an address (HR adds one, then it is sent again). A second click while one is queued is refused by the server.
+import { payslipEmails, resendPayslip } from '@radcore/lib-payroll/contract';
+import type { z } from 'zod';
+import { announce } from '../../../../components/ui/live-region.tsx';
+import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
+import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
+import { wholeList } from '../../admin/workshop/shared.ts';
+import { useState } from 'react';
+import { failure } from '../shared.ts';
+
+type Row = z.output<typeof payslipEmails.output>['items'][number];
+
+export function PayslipEmails({ id, month }: { id: string; month: string }) {
+  const q = useApiQuery(payslipEmails, { id });
+  const resend = useApiMutation(resendPayslip, { invalidates: [payslipEmails] });
+  const [problem, setProblem] = useState('');
+  const send = (r: Row) => {
+    setProblem('');
+    return resend.submit({ id: r.id }).then(() => announce(t('hr.mail.sentTo', { name: r.name })), (e: unknown) => setProblem(failure(e)));
+  };
+  const columns: Column<Row>[] = [
+    { id: 'who', header: t('hr.mail.col.who'), cell: (r) => `${r.name} (${r.code})` },
+    { id: 'state', header: t('hr.mail.col.state'), cell: (r) => t(`hr.mail.${r.state}` as MessageKey) },
+    { id: 'act', header: '', cell: (r) => (
+      <button type="button" className="kit-button" disabled={resend.isPending} aria-label={t('hr.mail.sendFor', { name: r.name })} onClick={() => void send(r)}>{t('hr.mail.send')}</button>
+    ) },
+  ];
+  const without = q.data?.items.filter((r) => r.state === 'no_address') ?? [];
+  return (
+    <section aria-labelledby="mail-title">
+      <h2 id="mail-title">{t('hr.mail.title', { month })}</h2>
+      {q.error === null ? null : <p role="alert" className="kit-form-alert">{failure(q.error)}</p>}
+      {without.length === 0 ? null : <p role="status">{t('hr.mail.noAddress', { who: without.map((r) => `${r.name} (${r.code})`).join(', ') })}</p>}
+      {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
+      <DataTable caption={t('hr.mail.title', { month })} columns={columns} rowKey={(r) => r.id} empty={t('hr.mail.none')} list={wholeList(q, (x) => x.items)} />
+    </section>
+  );
+}

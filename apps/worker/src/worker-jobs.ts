@@ -4,6 +4,7 @@ import { reportExports, vyaparParties } from '@radcore/lib-accounts';
 import {
   metaCatchUpJob, metaCheckJob, metaFetchJob, NO_META, whatsappSendJob, whatsappTemplatesSyncJob, type MetaDeps, type WhatsappDeps,
 } from '@radcore/lib-crm';
+import { payslipEmailJob } from '@radcore/lib-payroll';
 import { gstReportExports } from '@radcore/lib-gst';
 import { defineExportJob, defineImportJob, type JobDefinition, type PushDeps } from '@radcore/lib-platform';
 import { inviteEmailJob, passwordResetEmailJob, pushNotificationJob } from '@radcore/lib-platform/runtime';
@@ -22,7 +23,7 @@ import { masters } from './masters.ts';
 export const workerJobs = (start: Parameters<typeof passwordResetEmailJob>[0], push: PushDeps, whatsapp: WhatsappDeps,
   store: Pick<ShopifyPushDeps, 'origin' | 'outbound'> = NO_STORE, meta: MetaDeps = NO_META): readonly JobDefinition[] =>
   [...platform, ...accounts, ...crm, ...hr, ...ops, ...sales, ...service, defineExportJob([masters, ...reportExports, ...stockReportExports, ...gstReportExports, ...serviceExports]),
-    defineImportJob([vyaparParties, vyaparItems, vyaparOpeningStock, vyaparOpeningBalances]), passwordResetEmailJob(start), inviteEmailJob(start), quoteEmailJob(start),
+    defineImportJob([vyaparParties, vyaparItems, vyaparOpeningStock, vyaparOpeningBalances]), passwordResetEmailJob(start), inviteEmailJob(start), quoteEmailJob(start), payslipEmailJob(start),
     pushNotificationJob(push), whatsappSendJob(whatsapp), whatsappTemplatesSyncJob(whatsapp), shopifyPushJob({ secrets: push.secrets, ...store }),
     metaFetchJob(meta), metaCatchUpJob(meta), metaCheckJob(meta)];
 

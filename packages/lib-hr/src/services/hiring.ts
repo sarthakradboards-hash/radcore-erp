@@ -117,3 +117,10 @@ export async function namesOf(ctx: Ctx, ids: readonly string[]): Promise<Map<str
     .from(employees).where(inArray(employees.id, [...ids]));
   return new Map(rows.map((r) => [r.id, { code: r.code, name: r.name, workState: r.workState, joinedOn: r.joinedOn, epsMember: r.epsMember, ptExempt: r.ptExempt }]));
 }
+
+/** Employees' email addresses by id, for a message to the person only (the payslip email, RAD-238): left out when they have none. */
+export async function emailsOf(ctx: Ctx, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await hrTx(ctx).select({ id: employees.id, email: employees.email }).from(employees).where(inArray(employees.id, [...ids]));
+  return new Map(rows.flatMap((r) => (r.email === null || r.email.trim() === '' ? [] : [[r.id, r.email] as const])));
+}

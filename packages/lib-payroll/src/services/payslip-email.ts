@@ -1,0 +1,106 @@
+// The payslip email (ADR-014 §9, RAD-238): when a month's last payment makes it `paid`, the worker emails each person the link to
+// their own payslip, and nobody else. The payload is the month's id, never an address or a token: the job makes each link in its
+// transaction, mails it after that commits and records that it went. The text carries no figures (RC-049). A person with no
+// address is skipped and named on the payroll screen. A retry or a second batch mails no one twice: a payslip whose mail went
+// (`sentAt` at or after `queuedAt`) is left alone, and a link made for a try that never went out is revoked and replaced.
+import { payrollMonths, payrollTx, payslipEmails, payslips } from '@radcore/db/payroll';
+import { idString, type In, type Out } from '@radcore/lib-common';
+import { emailsOf, namesOf } from '@radcore/lib-hr';
+import { AppError, createLink, defineJob, linkMaxDays, linkUrl, revokeLink, wrongStatus, type Ctx, type JobContract, type JobDefinition, type Mailer } from '@radcore/lib-platform';
+import { and, eq, inArray } from 'drizzle-orm';
+import { z } from 'zod';
+import type { payslipEmails as statusRoute, resendPayslip } from '../contract-payslips.ts';
+import { PAYSLIP_LINK_DAYS } from '../settings.ts';
+import { PATH, VIEW } from './payslips.ts';
+
+const input = z.strictObject({ monthId: idString(), payslipId: idString().optional() });
+/** `payslipId` set: that one payslip again (a resend); else the whole month. */
+export const PAYSLIP_EMAIL: JobContract<z.output<typeof input>> = {
+  name: 'payroll.payslip-email',
+  principal: { kind: 'system', name: 'payslip-email', permissions: ['payroll:pay'] },
+  input,
+};
+
+/** A second email of one payslip this soon is a second click. */
+const REPEAT_MS = 5 * 60_000;
+type Row = { queuedAt: Date | null; sentAt: Date | null };
+const wentOut = (r: Row) => r.sentAt !== null && (r.queuedAt === null || r.sentAt >= r.queuedAt);
+const gone = () => new AppError('not_found', 'Not found');
+
+type ToMail = { slipId: string; to: string; token: string; month: string };
+
+/** The job's transaction: for each payslip still to go, a fresh link. */
+async function makeLinks(ctx: Ctx, { monthId, payslipId }: z.output<typeof input>): Promise<ToMail[]> {
+  if (!ctx.can('payroll:pay')) throw new AppError('forbidden', 'Not allowed');
+  const tx = payrollTx(ctx);
+  const [m] = await tx.select({ month: payrollMonths.month, status: payrollMonths.status }).from(payrollMonths).where(eq(payrollMonths.id, monthId)).for('update');
+  // A month that isn't paid has no payslip a link can open.
+  if (m?.status !== 'paid') return [];
+  const slips = await tx.select({ id: payslips.id, employeeId: payslips.employeeId }).from(payslips)
+    .where(and(eq(payslips.monthId, monthId), payslipId === undefined ? undefined : eq(payslips.id, payslipId)));
+  const rows = new Map((await tx.select().from(payslipEmails).where(inArray(payslipEmails.payslipId, slips.map((s) => s.id)))).map((r) => [r.payslipId, r]));
+  const address = await emailsOf(ctx, slips.map((s) => s.employeeId));
+  const days = Math.min(ctx.settings.get(PAYSLIP_LINK_DAYS), ctx.settings.get(linkMaxDays));
+  const out: ToMail[] = [];
+  for (const s of slips) {
+    const row = rows.get(s.id);
+    if (row !== undefined && wentOut(row)) continue;
+    const to = address.get(s.employeeId);
+    if (to === undefined) {
+      if (row === undefined) await tx.insert(payslipEmails).values({ payslipId: s.id });
+      continue;
+    }
+    if (row?.linkId != null) await revokeLink(ctx, row.linkId);
+    const link = await createLink(ctx, { action: VIEW, recordTable: 'payslips', recordId: s.id, expiresAt: new Date(Date.now() + days * 86_400_000) });
+    const set = { queuedAt: new Date(), linkId: link.id };
+    await tx.insert(payslipEmails).values({ payslipId: s.id, ...set }).onConflictDoUpdate({ target: payslipEmails.payslipId, set });
+    out.push({ slipId: s.id, to, token: link.token, month: m.month });
+  }
+  return out;
+}
+
+/** The worker's job, built at start with the mailer and PUBLIC_ORIGIN. A failed send is retried; the token is in the mail and nowhere else.
+ * shortcut: a crash between a send and its record mails that person twice. */
+export function payslipEmailJob({ mailer, publicOrigin }: { mailer: Mailer; publicOrigin: string }): JobDefinition {
+  return defineJob(PAYSLIP_EMAIL, makeLinks, { afterCommit: async (mails, again) => {
+    for (const { slipId, to, token, month } of mails) {
+      await mailer.send({ to, subject: `Your payslip for ${month}`, text: [`Your payslip for ${month} is ready. Open it with this link, which is only for you:`,
+        '', linkUrl(publicOrigin, PATH, token), '', 'You can also open it from My work.', ''].join('\n') });
+      await again(async (ctx) => {
+        await payrollTx(ctx).update(payslipEmails).set({ sentAt: new Date(), linkId: null }).where(eq(payslipEmails.payslipId, slipId));
+      });
+    }
+  } });
+}
+
+/** GET /payroll/months/:id/payslip-emails (pay:read). */
+export async function payslipEmailStatus(ctx: Ctx, { id }: In<typeof statusRoute>): Promise<Out<typeof statusRoute>> {
+  if (!ctx.can('pay:read')) throw new AppError('forbidden', 'Not allowed');
+  const tx = payrollTx(ctx);
+  const slips = await tx.select({ id: payslips.id, employeeId: payslips.employeeId }).from(payslips).where(eq(payslips.monthId, id));
+  const rows = new Map((await tx.select().from(payslipEmails).where(inArray(payslipEmails.payslipId, slips.map((s) => s.id)))).map((r) => [r.payslipId, r]));
+  const who = await namesOf(ctx, slips.map((s) => s.employeeId));
+  const items = slips.map((s) => {
+    const row = rows.get(s.id);
+    const state = row === undefined ? 'waiting' : wentOut(row) ? 'sent' : row.queuedAt === null ? 'no_address' : 'waiting';
+    return { id: s.id, code: who.get(s.employeeId)?.code ?? '', name: who.get(s.employeeId)?.name ?? '', state: state as 'sent', sentAt: state === 'sent' ? row?.sentAt?.toISOString() ?? null : null };
+  });
+  return { items: items.toSorted((a, b) => a.code.localeCompare(b.code)) };
+}
+
+/** POST /payroll/payslips/:id/email (pay:read). The month's lock makes two clicks take turns; the second finds the first's `queuedAt`. */
+export async function resendPayslipEmail(ctx: Ctx, { id }: In<typeof resendPayslip>): Promise<Out<typeof resendPayslip>> {
+  if (!ctx.can('pay:read')) throw new AppError('forbidden', 'Not allowed');
+  const tx = payrollTx(ctx);
+  const [slip] = await tx.select({ monthId: payslips.monthId, employeeId: payslips.employeeId }).from(payslips).where(eq(payslips.id, id));
+  if (slip === undefined) throw gone();
+  const [m] = await tx.select({ status: payrollMonths.status }).from(payrollMonths).where(eq(payrollMonths.id, slip.monthId)).for('update');
+  if (m?.status !== 'paid') throw wrongStatus('payroll month', m?.status ?? 'missing', 'emailed: its payslips go out once it is paid');
+  if (!(await emailsOf(ctx, [slip.employeeId])).has(slip.employeeId)) throw new AppError('no_email', 'This person has no email address: add one in their HR record');
+  const [row] = await tx.select().from(payslipEmails).where(eq(payslipEmails.payslipId, id));
+  if (row?.queuedAt != null && Date.now() - row.queuedAt.getTime() < REPEAT_MS) throw new AppError('emailed_recently', 'This payslip was emailed a few minutes ago');
+  const set = { queuedAt: new Date() };
+  await tx.insert(payslipEmails).values({ payslipId: id, ...set }).onConflictDoUpdate({ target: payslipEmails.payslipId, set });
+  await ctx.jobs.send(PAYSLIP_EMAIL, { monthId: slip.monthId, payslipId: id });
+  return {};
+}

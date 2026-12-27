@@ -1,7 +1,7 @@
 // lib-payroll's months, payslips, advances and payment batches (ADR-014 §6, RAD-216). SQL zone (ADR-002 §3): `sql` only as a
 // CHECK's argument. Kept, never deleted (D-12). Every figure is a pay figure (D-20): seen only with pay:read.
 import { isNotNull, isNull, sql } from 'drizzle-orm';
-import { check, date, index, integer, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, date, index, integer, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, id, json, money, radcoreTable } from '../columns.ts';
 import { employees } from '../hr/tables.ts';
 
@@ -97,3 +97,14 @@ export const payslips = radcoreTable('payslips', {
   check('ck_payslips_sum', sql`${t.net} = ${t.basic} + ${t.hra} + ${t.otherAllowances} + ${t.adjustment} + ${t.encashment} - ${t.tds} - ${t.advanceRecovered}
     - ${t.pfEmployee} - ${t.esicEmployee} - ${t.pt} - ${t.lwfEmployee}`),
 ]);
+
+/** Where a paid payslip's email stands (ADR-014 §9, RAD-238). `queuedAt` is when a link was made for it (null: no address, so none);
+ * it is sent once `sentAt` reaches it, and a resend makes `queuedAt` newer. `linkId` is the unsent link, never its token. */
+export const payslipEmails = radcoreTable('payslip_emails', {
+  id: id(),
+  payslipId: uuid().notNull().references(() => payslips.id, { onDelete: 'restrict' }),
+  queuedAt: timestamp({ withTimezone: true }),
+  sentAt: timestamp({ withTimezone: true }),
+  linkId: uuid(),
+}, (t) => [uniqueIndex('ux_payslip_emails_payslip').on(t.payslipId)]);
+

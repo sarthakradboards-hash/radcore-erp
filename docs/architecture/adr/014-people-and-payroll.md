@@ -164,6 +164,19 @@ payables, and F17 stays the hand-worked figure.
   - **Sent by the worker** when the month is paid: an email to the employee only. Nobody else sees a token.
   - **Self-service:** a person makes a fresh link to their own payslip in My work (`/me/payslips`).
   - **The message text carries no figures** (RC-049).
+  - **As built (RAD-238):** when `pay` makes the month `paid`, it queues `payroll.payslip-email` through the outbox with the
+    month's id only. The job (system principal, `payroll:pay`) makes one link per payslip in its transaction, mails each
+    after that commits (as the quotation email does, ADR-001 §8) and records it in `payslip_emails` (`queued_at`, `sent_at`,
+    and the unsent link's id, never a token). A retry or a second run mails no one twice: a payslip whose `sent_at` is at or
+    after its `queued_at` is left alone, and a link made for a try that never went out is revoked and replaced. The token
+    is in the mail's text and nowhere else: not the payload, an answer, a log or the audit trail. A person with no email
+    address is skipped (a row with no `queued_at`). A month that isn't `paid` when the job runs mails nothing (a month
+    reopens only before it is paid, and a payment can't be cancelled).
+  - **The payroll screen** (`GET /payroll/months/:id/payslip-emails`, `POST /payroll/payslips/:id/email`) lists a paid month's
+    people as sent, waiting or without an address, and sends one again with a new link. Both are `pay:read`'s, since they name
+    people paid (D-20); `payroll:pay` alone sees only the month's count and total. A second click within 5 minutes of the last
+    queueing is refused (`emailed_recently`), and a person with no address now is refused (`no_email`). The person can
+    still open their payslip in My work.
 - **The bank list** is the bank's transfer file for the payslips being paid by bank: a download under `pay:read`
   (admin or owner), logged. It leaves out anyone without an account number and IFSC, naming them instead (RC-166).
   Accounts records the payment from its count and total (§6).

@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { getPayrollMonth, giveAdvance, listPayrollMonths, payMonth, prepareFinal, prepareMonth, reopenMonth } from '../contract-runs.ts';
 import { ENCASH_DIVISOR, MIN_BATCH, settings as payrollSettings } from '../settings.ts';
+import { PAYSLIP_EMAIL } from './payslip-email.ts';
 import { loadRates, NO_STATUTORY, type Statutory, statutoryFor } from './statutory.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
@@ -335,7 +336,7 @@ export async function pay(ctx: Ctx, { id, accountId, payslipIds }: In<typeof pay
     lines: [{ account: { system: 'salaries_payable' }, debit: total }, { account: { id: accountId }, credit: total }] });
   await tx.insert(payrollBatches).values({ id: batchId, monthId: id, accountId, count: chosen.length, total, entryId: posted.id });
   await tx.update(payslips).set({ batchId }).where(inArray(payslips.id, chosen.map((p) => p.id)));
-  if (chosen.length === unpaid.length) await tx.update(payrollMonths).set({ status: 'paid' }).where(eq(payrollMonths.id, id));
+  if (chosen.length === unpaid.length) { await tx.update(payrollMonths).set({ status: 'paid' }).where(eq(payrollMonths.id, id)); await ctx.jobs.send(PAYSLIP_EMAIL, { monthId: id }); } // payslips go out once the month is paid (ADR-014 §9)
   return { id: batchId, count: chosen.length, total };
 }
 

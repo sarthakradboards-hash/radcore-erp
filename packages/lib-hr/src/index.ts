@@ -1,7 +1,7 @@
 // The hr module's library (ADR-001 §5): its services, which apps/api's routes/hr.ts mounts.
 export { applyDueExits, exit, exitOf, exitsJob, leaverUsers, withdraw } from './services/exits.ts';
 export { addPerson, listPeople, updatePerson } from './services/employees.ts';
-export { applicantList, employeeProfile, hire, moveStage, namesOf, newApplicant, newOpening, openingList, openOrClose, signInFor, signInOf } from './services/hiring.ts';
+export { applicantList, emailsOf, employeeProfile, hire, moveStage, namesOf, newApplicant, newOpening, openingList, openOrClose, signInFor, signInOf } from './services/hiring.ts';
 export { hrSheets } from './sheets.ts';
 export { clockIt, clockNow, mine, correct, dayList, holidayList, monthTotals, newHoliday } from './services/attendance.ts';
 export { settings, LATES_PER_HALF_DAY, RULES_CONFIRMED, WEEKLY_OFF, WEEKLY_OFF_NEEDS_PRESENCE } from './settings.ts';
