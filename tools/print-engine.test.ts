@@ -55,6 +55,15 @@ describe('the print engine', () => {
     expect(Buffer.from(await p.render(invoice, 'a4', 'INV/2026-27/0001')).equals(Buffer.from(a4))).toBe(true);
   }, 60_000);
 
+  // e2e-2 on #736: a note of 250 short lines is taller than a page, so its row breaks across pages and none of it is lost.
+  it('breaks a text row taller than a page across pages, losing no line', async () => {
+    const note = Array.from({ length: 250 }, (_, i) => String.fromCharCode(97 + (i % 26))).join('\n');
+    const doc: PrintBlock[] = [{ kind: 'table', columns: [{ label: 'Item', share: 4 }], rows: [['Scooter'], { span: note }] }];
+    const pdf = await pool().render(doc, 'a4', 'Note');
+    expect(pages(pdf).length, "250 lines of ~12 pt need 4 pages, not one clipped page").toBeGreaterThanOrEqual(4);
+    expect(streams(pdf).join('\n').match(/\bT[jJ]\b/g)?.length).toBeGreaterThanOrEqual(250);
+  }, 60_000);
+
   it('refuses a document past 50 pages as too_large', async () => {
     const rows = Array.from({ length: 4000 }, (_, i) => [`Line ${i + 1}`, '87116020', '1', '₹ 1.00']);
     const long: PrintBlock[] = [{ kind: 'table', columns: [{ label: 'Item', share: 4 }, { label: 'HSN', share: 2 }, { label: 'Qty', share: 1 },

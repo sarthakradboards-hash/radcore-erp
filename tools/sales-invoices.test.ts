@@ -8,9 +8,9 @@ import {
   addParty, allocatePayment, journalEntryById, journalPage, openFinancialYear, paidOf, recordPayment, reverseAllocation, setCompanyProfile, setCreditTerms,
 } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { putGstRate } from '@radcore/lib-gst';
+import { gstr1Of, putGstRate } from '@radcore/lib-gst';
 import { listInvoices } from '@radcore/lib-sales/contract';
-import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addDelivery, addDeliveryReturn, addInvoice, changeInvoice, addOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listToInvoicePage, listInvoicesPage,
@@ -184,19 +184,28 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
         const i = await getInvoiceById(ctx, { id });
         const { rows } = await rawOf(ctx.tx).execute(sql`select qty, gst_rate, supply_kind, taxable, cgst, sgst, igst, cess, invoice_value
           from radcore.gst_outward_lines where invoice_id = ${id}`) as unknown as { rows: unknown[] };
-        return { amounts: [i.total, i.taxable, i.cgst, i.sgst, i.igst, i.roundOff, i.lines.length], entry: await entryOf(ctx, id), gstr1: rows };
+        // GSTR-1's Table 12 for this invoice's own HSN, through the return itself.
+        const g = await gstr1Of({ ...ctx, settings: new Settings([{ key: 'gst.hsn_digits', value: '8' }]) }, { month: DATE.slice(0, 7) });
+        const hsn = g.table12.filter((r) => r.hsn === i.lines[0]?.hsn).map((r) => [r.part, r.qty, r.taxable, r.cgst, r.sgst, r.igst]);
+        return { amounts: [i.total, i.taxable, i.cgst, i.sgst, i.igst, i.roundOff, i.lines.length], entry: await entryOf(ctx, id), gstr1: rows, hsn };
       };
-      const model = invoicePrint.layout(await invoicePrint.read(ctx, posted.id), 'a4').find((x) => x.kind === 'table');
+      const read = await invoicePrint.read(ctx, posted.id);
+      const model = invoicePrint.layout(read, 'a4').find((x) => x.kind === 'table');
+      // The tax invoice shows everything Rule 46 asks, texts or not: its blocks differ from the same invoice's without texts only by the text rows.
+      const without = invoicePrint.layout({ ...read, texts: [] }, 'a4');
+      const bare = (bs: typeof without) => bs.map((x) => (x.kind === 'table' ? { ...x, rows: x.rows.filter((r) => !('span' in r)) } : x));
       const kept = (await getInvoiceById(ctx, { id: posted.id })).texts;
       const [sameA, sameB] = [await same(posted.id), await same(plain.id)];
       // Posted, its texts are as fixed as its lines: the database refuses a write (last, as it ends the transaction).
       const refused = await rawOf(ctx.tx).execute(sql`update radcore.invoice_texts set text = 'x' where invoice_id = ${posted.id}`)
         .then(() => 'written', (e: unknown) => String((e as { cause?: { message?: string } }).cause?.message ?? e));
-      return { draft, kept, a: sameA, b: sameB, model, refused };
+      return { draft, kept, a: sameA, b: sameB, model, refused, printed: bare(invoicePrint.layout(read, 'a4')), plain: bare(without) };
     });
     expect(out.draft).toEqual(texts);
     expect(out.kept).toEqual(texts);
     expect(out.a).toEqual(out.b);
+    expect(out.printed).toEqual(out.plain);
+    expect(out.a.hsn).toEqual([['b2c', '1', '80000.00', '2000.00', '2000.00', '0.00']]);
     expect(out.a.amounts).toEqual(['84000.00', '80000.00', '2000.00', '2000.00', '0.00', '0.00', 1]);
     expect(out.model?.kind === 'table' ? out.model.rows.map((r) => ('span' in r ? r.span : r[0])) : []).toEqual(['Order <b>1</b> & more', '1', 'Thank you']);
     expect(out.refused).not.toBe('written');
