@@ -93,15 +93,15 @@ export default function WalkInPage() {
   const captured = useRef<{ phone: string; id?: string | undefined; repeat: boolean } | null>(null);
   // Set when the visit joined an enquiry this person can't open: what they typed could not be kept on it, and stays in the boxes.
   const [notKept, setNotKept] = useState(false);
-  // The earlier number whose second step failed, when the person then typed another one: said before anything else is saved, so it is read.
-  const [leftBehind, setLeftBehind] = useState<{ phone: string; mine: boolean } | null>(null);
+  // The earlier numbers whose second step failed, when the person then typed another one: said before anything else is saved, so it is read.
+  const [leftBehind, setLeftBehind] = useState<{ phone: string; mine: boolean }[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   return (
     <>
       <h1 id="walk-in" ref={heading} tabIndex={-1}>{t('crm.walkin.title')}</h1>
       <p>{t('crm.walkin.intro')}</p>
       {mayWrite ? null : <p className="admin-notice">{t('crm.capture.cannot')}</p>}
-      {leftBehind === null ? null : <p role="status" className="admin-notice">{t(leftBehind.mine ? 'crm.walkin.leftBehind' : 'crm.walkin.leftBehindHidden', { phone: leftBehind.phone })}</p>}
+      {leftBehind.map((b) => <p key={b.phone} role="status" className="admin-notice">{t(b.mine ? 'crm.walkin.leftBehind' : 'crm.walkin.leftBehindHidden', { phone: b.phone })}</p>)}
       {notKept ? <p role="status" className="admin-notice">{t('crm.walkin.notKept')}</p> : null}
       <Form aria-labelledby="walk-in" schema={schema} saved={false} messages={CRM_MESSAGES}
         defaultValues={{ phone: '', name: '', partyId: '', interest: '', outcome: 'follow_up', followUpOn: '', lostReasonId: '' }}
@@ -110,7 +110,8 @@ export default function WalkInPage() {
             else { handOver(v.phone, v.name ?? ''); router.push('/sales/quick-bill'); }
             return; }
           if (captured.current !== null && captured.current.phone !== v.phone) {
-            setLeftBehind({ phone: captured.current.phone, mine: captured.current.id !== undefined });
+            const left = { phone: captured.current.phone, mine: captured.current.id !== undefined };
+            setLeftBehind((all) => [...all, left]);
             setNotKept(false);
             captured.current = null;
             heading.current?.focus();

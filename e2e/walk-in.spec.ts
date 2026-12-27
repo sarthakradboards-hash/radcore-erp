@@ -260,7 +260,7 @@ test.describe('as the admin', () => {
       await page.route('**/api/leads/*', (route) => {
         if (route.request().method() !== 'PATCH') return route.fallback();
         patches += 1;
-        return patches <= 2 ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'internal', message: 'Something went wrong.', issues: [] }) }) : route.fallback();
+        return patches <= 3 ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'internal', message: 'Something went wrong.', issues: [] }) }) : route.fallback();
       });
       const first = phone();
       await fillVisit(page, first, 'Just looking');
@@ -273,6 +273,12 @@ test.describe('as the admin', () => {
       await expect(page).toHaveURL(/\/crm\/walk-in$/);
       await page.getByRole('button', { name: 'Save the visit' }).click();
       await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
+      // A third number after a second failure: both earlier numbers are named.
+      const second = await number(page).inputValue();
+      await number(page).fill(phone());
+      await page.getByRole('button', { name: 'Save the visit' }).click();
+      await expect(page.getByRole('status').filter({ hasText: `The visit for ${first}` })).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: `The visit for ${second}` })).toBeVisible();
     });
   });
 
