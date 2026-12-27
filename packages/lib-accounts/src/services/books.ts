@@ -7,7 +7,7 @@ import { and, asc, desc, eq, gte, inArray, lte, sum } from 'drizzle-orm';
 import { z } from 'zod';
 import type { createAccount, getJournal, listAccounts, listJournal, postJournal, reverseJournal, setAccount } from '../contract.ts';
 import { periodLockRow, postManualJournal, reverseEntry, type Posted } from './journal.ts';
-import { refuseIfMatched } from './bank-matching.ts';
+import { refuseIfAnyMatched } from './bank-matching.ts';
 
 /** GET /accounts: every account, by code where it has one, then by name. */
 export async function chartOfAccounts(ctx: Ctx): Promise<Out<typeof listAccounts>> {
@@ -174,6 +174,6 @@ export async function reverseJournalEntry(ctx: Ctx, r: In<typeof reverseJournal>
     throw new AppError('reverse_through_document', 'This entry belongs to a document: cancel the document to reverse it');
   }
   // A manual journal on a bank account may be matched (ADR-009 §12): unmatch first.
-  await refuseIfMatched(ctx, r.id);
+  await refuseIfAnyMatched(ctx, [r.id]); // takes the entry's turn first, as a bank match does
   return reverseEntry(ctx, { entryId: r.id, businessDate: r.businessDate, reason: r.reason });
 }

@@ -1,7 +1,7 @@
 // RAD-201 (M7-03; ADR-013 §8) on a real PostgreSQL: an uploaded settlement report. Each row is a payout booked into the bank, the fee as an
 // expense, out of the card or Shopify settlements account, once by its reference; a file with a bad row books nothing.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { matchLines, openFinancialYear, refuseIfAnyMatched } from '@radcore/lib-accounts';
+import { matchLines, openFinancialYear, refuseIfAnyMatched, reverseJournalEntry } from '@radcore/lib-accounts';
 import { Settings, type Ctx, type Principal, type Table } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { settlementImportsPage, storeSettlements, undoSettlementImportNow } from '@radcore/lib-sales';
@@ -296,5 +296,21 @@ describe.skipIf(!url || !superUrl)('settlement reports', { timeout: 60_000 }, ()
     const imp = await run('card', csv([b, '20-11-2026', '31', '1']));
     await sql('update radcore.settlement_imports set booked = 2 where id = $1', [imp.id]);
     expect(await refusal(undo(imp.id))).toBe('undo_unavailable');
+  });
+
+  it('a manual journal’s reversal takes the entry’s turn: it waits for an undo’s check that holds it, and goes ahead after', async () => {
+    const a = ref();
+    await run('card', csv([a, '20-11-2026', '45', '1']));
+    const [p] = await payouts(a);
+    const [held, checked] = [gate(), gate()];
+    let pid = 0;
+    const check = as(STAFF, async (ctx) => { await refuseIfAnyMatched(ctx, [p?.entry_id ?? '']); checked.open(); await held.wait; });
+    await checked.wait;
+    const reverse = as(STAFF, async (ctx) => { pid = await pidOf(ctx); return reverseJournalEntry(ctx, { id: p?.entry_id ?? '', businessDate: '2026-11-20', reason: 'E2E: by hand' }); });
+    await vi.waitFor(async () => expect(pid !== 0 && await waiting(pid)).toBe(true), { timeout: 10_000 });
+    held.open();
+    await check;
+    await reverse;
+    expect(await reversals([p?.entry_id ?? null])).toBe('1');
   });
 });
