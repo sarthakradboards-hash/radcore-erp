@@ -106,6 +106,7 @@ export const SALES_PAGES = [
 const CRM_PAGES = [
   { href: '/crm/leads', label: 'crm.nav.leads', perm: 'leads:read' },
   { href: '/crm/board', label: 'crm.nav.board', perm: 'leads:read' },
+  { href: '/crm/walk-in', label: 'crm.nav.walkIn', perm: 'leads:write' },
   { href: '/crm/lists', label: 'crm.nav.lists', perm: 'leads:setup', menu: 'menu.config' },
   { href: '/crm/sources', label: 'crm.nav.sources', perm: 'leads:setup', menu: 'menu.config' },
   { href: '/crm/set-aside', label: 'crm.nav.setAside', perm: 'leads:setup', menu: 'menu.config' },
@@ -183,7 +184,8 @@ export const NAV: readonly NavItem[] = [
     { href: '/dashboard/sales', label: 'nav.dashboard', perm: 'sales:read' }, { href: '/dashboard/stores', label: 'nav.dashboard', perm: 'stock:read' },
     { href: '/dashboard/hr', label: 'nav.dashboard', perm: 'employees:read' }] },
   { label: 'nav.tasks', section: '/tasks', pages: [{ href: '/tasks', label: 'tasks.nav.board', perm: 'tasks:read' },
-    { href: '/tasks/my-work', label: 'ops.nav.myWork', perm: 'tasks:read' }, { href: '/tasks/routines', label: 'ops.nav.routines', perm: 'routines:setup' }] },
+    { href: '/tasks/my-work', label: 'ops.nav.myWork', perm: 'tasks:read' }, { href: '/tasks/routines', label: 'ops.nav.routines', perm: 'routines:setup' },
+    { href: '/tasks/assets', label: 'ops.nav.assets', perm: 'assets:setup' }] },
   // The owner holds audit:read alone (RAD-35), so Admin opens on the audit trail for them.
   { label: 'nav.admin', pages: ADMIN_PAGES, section: '/admin' },
 ];
