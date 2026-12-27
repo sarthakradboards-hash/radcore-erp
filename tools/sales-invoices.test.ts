@@ -13,7 +13,7 @@ import { listInvoices } from '@radcore/lib-sales/contract';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addDeliveryReturn, addInvoice, addOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listToInvoicePage, listInvoicesPage,
+  addDelivery, addDeliveryReturn, addInvoice, changeInvoice, addOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listToInvoicePage, listInvoicesPage,
   cancelInvoiceNow, invoicePrint, salesDashboard, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow, setPartyList,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
@@ -176,6 +176,9 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
         lines: [{ deliveryLineId: a.deliveryLineId, qty: q('1') }] });
       const plain = await post(ctx, b, '1');
       const draft = (await getInvoiceById(ctx, { id: withTexts.id })).texts;
+      // A save that sends no texts leaves them as they were (RAD-228).
+      await changeInvoice(ctx, { id: withTexts.id, partyId: a.partyId, businessDate: DATE, notes: null, shipTo: null, lines: [{ deliveryLineId: a.deliveryLineId, qty: q('1') }] });
+      expect((await getInvoiceById(ctx, { id: withTexts.id })).texts).toEqual(draft);
       const posted = { id: withTexts.id, ...(await postInvoiceNow(ctx, { id: withTexts.id })) };
       const same = async (id: string) => {
         const i = await getInvoiceById(ctx, { id });

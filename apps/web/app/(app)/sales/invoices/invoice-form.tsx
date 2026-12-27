@@ -18,7 +18,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
 import { customerMasters } from '../../masters-create.tsx';
 import { PickedField } from '../picked-field.tsx';
-import { focusSoon, noteRow, rowsAmong, type SavedText, sectionRow, TextRowFieldset } from '../text-rows.tsx';
+import { focusSoon, noteRow, rowIssues, rowsAmong, type SavedText, sectionRow, TextRowFieldset } from '../text-rows.tsx';
 import { INVOICE_MESSAGES } from './shared.ts';
 
 const shape = createInvoice.input.shape;
@@ -130,6 +130,7 @@ export function InvoiceForm({ labelledBy, initial, party, submit, onSubmit }: {
 }) {
   return (
     <Form aria-labelledby={labelledBy} schema={invoiceSchema} saved={false} messages={INVOICE_MESSAGES} defaultValues={initial}
+      mapIssues={(issues, v) => rowIssues(issues, v.lines)}
       onSubmit={(v: InvoiceValues) => {
         const lines: { deliveryLineId: string; qty: string; rate?: string; discountPercent?: string }[] = [];
         const texts: SavedText[] = [];

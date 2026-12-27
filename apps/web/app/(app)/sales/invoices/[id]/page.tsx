@@ -62,7 +62,7 @@ function Lines({ i }: { i: Invoice }) {
   return (
     <Table caption={i.number === null ? t('sales.lines') : t('sales.lines.of', { number: i.number })} rows={rows} rowKey={(r) => r.id} columns={[
       { header: t('sales.line.item'), cell: (r) => (r.line !== undefined ? <>{r.line.name} ({r.line.sku})</>
-        : r.text?.kind === 'section' ? <strong>{r.text.text}</strong> : <span style={{ whiteSpace: 'pre-wrap' }}>{r.text?.text}</span>) },
+        : r.text?.kind === 'section' ? <strong>{r.text.text}</strong> : <span className="record-note">{r.text?.text}</span>) },
       condition && { header: t('sales.invoice.col.condition'), cell: num((l) => l.unitCondition === null ? '' : t(`sales.invoice.condition.${l.unitCondition}`)) },
       { header: t('sales.invoice.hsn'), cell: num((l) => l.hsn ?? '') },
       { header: t('sales.line.qty'), numeric: true, cell: num((l) => asWritten(l.qty)) },

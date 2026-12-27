@@ -18,7 +18,7 @@ import { picksOf, returnedOf, type Returned } from './delivered.ts';
 import { checkDate } from './document-rules.ts';
 import { invoiceOwner } from './invoice-rules.ts';
 import { listRatesOf, priceListOf } from './party-price-lists.ts';
-import { atPath, checkedTexts, labelled, numberedBatches, sellingTo } from './document-lines.ts';
+import { atPath, labelled, numberedBatches, resolvedTexts, sellingTo } from './document-lines.ts';
 
 export type LineIn = In<typeof createInvoice>['lines'][number];
 type Status = 'draft' | 'posted' | 'cancelled';
@@ -208,7 +208,7 @@ async function drafted(ctx: Ctx, id: string | null, input: In<typeof createInvoi
   const priceListId = await priceListOf(ctx, input.partyId);
   if (!viaJob) await refuseJobDeliveries(ctx, input.lines.map((l) => l.deliveryLineId));
   const lines = await checkedLines(ctx, input.partyId, input.lines, { priceListId, on: input.businessDate });
-  const texts = checkedTexts(input.texts, lines.length);
+  const texts = await resolvedTexts(input.texts, () => (id === null ? Promise.resolve([]) : invoiceTextsOf(ctx, id)), lines.length);
   const tx = salesTx(ctx);
   const head = { partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, owner: ownerOf(ctx, lines), priceListId,
     shipToName: input.shipTo?.name ?? null, shipToAddress: input.shipTo?.address ?? null, shipToStateCode: input.shipTo?.stateCode ?? null };
