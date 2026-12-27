@@ -483,3 +483,14 @@ test('a receipt trusts its address only when the refresh failed; a cancel whose 
   dropped(pageProblems);
   await expect(bar(page)).toHaveText(['Waiting for QC (done)', 'Posted (done)', 'Cancelled (now)']);
 });
+
+test('a supplier with no purchase order to bill says so, and the bill form still fits 320 px', async ({ page }) => {
+  const name = `Flow idle supplier ${u}`;
+  await api(page.request, '/parties', { name, kinds: ['supplier'], gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null,
+    addressLine1: null, addressLine2: null, city: null, pincode: null });
+  await page.goto('/purchases/bills/new');
+  await page.getByRole('combobox', { name: 'Supplier' }).fill(name);
+  await page.getByRole('option', { name, exact: true }).click();
+  await expect(page.getByRole('combobox', { name: /purchase order/i })).toContainText('no purchase order to bill');
+  await narrow(page);
+});
