@@ -54,7 +54,7 @@ describe.skipIf(!url || !superUrl)('settlement reports', { timeout: 60_000 }, ()
     return { ...(r as NonNullable<typeof r>), id: imp?.id ?? '' };
   };
   const payouts = (...ids: string[]) => sql<{ external_id: string; channel: string; status: string; entry_id: string | null }>(
-    'select external_id, channel, status, entry_id from radcore.channel_payouts where external_id = any($1) order by external_id', [ids]);
+    'select external_id, channel, status, entry_id from radcore.channel_payouts where external_id = any($1) order by external_id, channel', [ids]);
 
   beforeAll(async () => { await as(STAFF, (ctx) => openFinancialYear(ctx, DAY)); });
   afterAll(async () => {
