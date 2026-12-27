@@ -6,7 +6,7 @@ import { Document, Font, Image, Page, renderToBuffer, Text, View } from '@react-
 import QRCode from 'qrcode';
 import { createElement as h, type ReactElement } from 'react';
 import type { Paper } from '../contract/print.ts';
-import { PAPERS, PRINT_LIMITS, type PrintBlock } from './blocks.ts';
+import { PAPERS, PRINT_LIMITS, type PrintBlock, type PrintRow } from './blocks.ts';
 
 const fontFile = (name: string) =>
   `data:font/woff;base64,${readFileSync(new URL(import.meta.resolve(`@fontsource/noto-sans/files/noto-sans-${name}.woff`))).toString('base64')}`;
@@ -34,7 +34,8 @@ function contentHeight(blocks: readonly PrintBlock[], paper: Paper): number {
   const p = PAPERS[paper];
   const width = p.width - 2 * p.margin;
   const perLine = (size: number, share = 1) => Math.max(1, Math.floor((width * share) / (size * 0.55)));
-  const lines = (text: string, size: number, share = 1) => Math.max(1, Math.ceil(text.length / perLine(size, share)));
+  // Each line break starts a line of its own, so a note of many short lines is counted by its breaks, not its length.
+  const lines = (text: string, size: number, share = 1) => text.split('\n').reduce((n, part) => n + Math.max(1, Math.ceil(part.length / perLine(size, share))), 0);
   const body = (n: number, size = p.fontSize) => n * size * LINE;
   return blocks.reduce((sum, b) => sum + GAP + (() => {
     switch (b.kind) {
@@ -45,7 +46,8 @@ function contentHeight(blocks: readonly PrintBlock[], paper: Paper): number {
         const shown = (cells: readonly string[]) => b.columns.flatMap((c, i) => (paper === 'thermal80' && c.onThermal === false ? [] : [{ c, text: cells[i] ?? '' }]));
         const all = shown(b.columns.map((c) => c.label)).reduce((n, x) => n + x.c.share, 0);
         const row = (cells: readonly string[]) => Math.max(...shown(cells).map((x) => lines(x.text, p.fontSize, x.c.share / all)));
-        return body(row(b.columns.map((c) => c.label)) + b.rows.reduce((n, r) => n + row(r), 0)) + 2 * (b.rows.length + 1);
+        const rowLines = (r: PrintRow) => ('span' in r ? lines(r.span, p.fontSize) : row(r));
+        return body(row(b.columns.map((c) => c.label)) + b.rows.reduce((n, r) => n + rowLines(r), 0)) + 2 * (b.rows.length + 1);
       }
       case 'totals': return body(b.rows.length);
       case 'image': case 'qr': return b.width;
@@ -84,8 +86,10 @@ function blockOf(b: Drawn, paper: Paper, key: number): ReactElement {
         borderBottomWidth: head ? 0.75 : 0.25, borderColor: '#000', paddingVertical: 1 } }, cols.map((c) =>
         h(Text, { key: c.i, style: { width: `${(c.share / all) * 100}%`, paddingRight: 2, fontWeight: head ? 700 : 400,
           ...align(c.align) } }, cells[c.i] ?? '')));
+      const spanned = (text: string, bold: boolean, k: number) => h(View, { key: k, wrap: false, style: { borderBottomWidth: 0.25, borderColor: '#000',
+        paddingVertical: 1 } }, h(Text, { style: { fontWeight: bold ? 700 : 400 } }, text));
       return h(View, { key, style: { marginBottom: GAP } }, [row(b.columns.map((c) => c.label), true, -1),
-        ...b.rows.map((r, i) => row(r, false, i))]);
+        ...b.rows.map((r, i) => ('span' in r ? spanned(r.span, r.bold === true, i) : row(r, false, i)))]);
     }
     case 'totals':
       return h(View, { key, style: { marginBottom: GAP, alignItems: 'flex-end' } }, b.rows.map((r, i) =>

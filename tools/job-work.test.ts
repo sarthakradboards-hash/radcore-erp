@@ -259,7 +259,7 @@ describe.skipIf(!url || !superUrl)('job work', () => {
     }
     const m = await run((ctx) => jobWorkChallanPrint.read(ctx, sent.id), operations);
     const table = jobWorkChallanPrint.layout(m, 'a4').find((b) => b.kind === 'table');
-    expect([m.jobWorker.address, table?.kind === 'table' ? table.rows[0]?.[5] : undefined]).toEqual(['1 Works Road, Pune 411019', formatMoney('4000.00')]);
+    expect([m.jobWorker.address, table?.kind === 'table' ? (table.rows[0] as string[] | undefined)?.[5] : undefined]).toEqual(['1 Works Road, Pune 411019', formatMoney('4000.00')]);
   }, 60_000);
 
   // RC-164: operations sees the documents' quantities and the job worker's charges, but not stock values.

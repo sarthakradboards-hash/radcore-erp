@@ -5,6 +5,20 @@ import type { Look } from '@radcore/lib-common';
 import type { Paper } from '../contract/print.ts';
 import type { Ctx } from '../ctx.ts';
 
+/** A table row: its cells, or one text across the whole width (a document's section or note, RAD-228). */
+export type PrintRow = readonly string[] | { span: string; bold?: boolean };
+
+/** A run of 30 characters with no space is broken there: the PDF library doesn't break inside a word, so a 500-character one
+ * ran off the page (e2e-2 on #736). */
+const unbroken = (text: string) => text.replace(/\S{30}(?=\S)/gu, '$&\n');
+
+/** Item rows with a document's sections and notes among them: each text after item line `afterLine` (0: first), in order. */
+export function rowsWithTexts<L>(lines: readonly L[], texts: readonly { afterLine: number; kind: string; text: string }[],
+  row: (l: L) => readonly string[]): PrintRow[] {
+  const at = (n: number): PrintRow[] => texts.filter((t) => t.afterLine === n).map((t) => ({ span: unbroken(t.text), bold: t.kind === 'section' }));
+  return [...at(0), ...lines.flatMap((l, i) => [row(l), ...at(i + 1)])];
+}
+
 export type PrintBlock =
   | { kind: 'heading'; text: string }
   | { kind: 'text'; text: string; align?: 'left' | 'center' | 'right'; bold?: boolean; small?: boolean }
@@ -12,7 +26,7 @@ export type PrintBlock =
   | { kind: 'pairs'; rows: readonly (readonly [label: string, value: string])[] }
   /** `share` is each column's part of the width. A column with `onThermal: false` is left off the 80 mm roll. */
   | { kind: 'table'; columns: readonly { label: string; share: number; align?: 'right'; onThermal?: boolean }[];
-    rows: readonly (readonly string[])[] }
+    rows: readonly PrintRow[] }
   | { kind: 'totals'; rows: readonly { label: string; value: string; strong?: boolean }[] }
   /** A PNG's bytes, `width` points wide and as tall: a logo. */
   | { kind: 'image'; png: Uint8Array; width: number }

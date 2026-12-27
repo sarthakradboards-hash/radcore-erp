@@ -9,7 +9,7 @@ import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../../admin/decimal.ts';
-import { DocumentForm } from '../../../document-form.tsx';
+import { DocumentForm, rowsOf } from '../../../document-form.tsx';
 import { useCrumb } from '../../../../../../components/shell/crumb.ts';
 
 export default function EditOrderPage() {
@@ -31,9 +31,9 @@ export default function EditOrderPage() {
       <h1 id="edit-order">{t('sales.order.edit.title')}</h1>
       <DocumentForm labelledBy="edit-order" quote={false} submit={t('sales.order.save')} party={{ id: order.partyId, name: order.partyName }}
         initial={{ partyId: order.partyId, businessDate: order.businessDate, validUntil: '', notes: order.notes ?? '',
-          lines: order.lines.map((l) => ({ itemId: l.itemId, qty: asWritten(l.qty), rate: asPrice(l.rate), discountPercent: asWritten(l.discountPercent) })) }}
-        onSubmit={async ({ partyId, businessDate, notes, lines }) => {
-          await update.submit({ id, partyId, businessDate, notes, lines });
+          lines: rowsOf(order.lines.map((l) => ({ itemId: l.itemId, qty: asWritten(l.qty), rate: asPrice(l.rate), discountPercent: asWritten(l.discountPercent) })), order.texts) }}
+        onSubmit={async ({ partyId, businessDate, notes, lines, texts }) => {
+          await update.submit({ id, partyId, businessDate, notes, lines, texts });
           later(t('sales.order.saved'));
           router.push(`/sales/orders/${id}`);
         }} />

@@ -17,10 +17,22 @@ export function untaxed(lines: readonly { qty: string; rate: string; discountPer
   })).toFixed(2);
 }
 
-export function InlineLines({ lines, children }: { lines: Parameters<typeof untaxed>[0]; children: ReactNode }) {
+/** The two buttons that put a heading or free text among the lines (RAD-228): they carry no item, quantity or amount. */
+export function AddTextButtons({ onSection, onNote }: { onSection: () => void; onNote: () => void }) {
+  return (
+    <>
+      <button type="button" className="kit-button" onClick={onSection}>{t('kit.record.addSection')}</button>
+      <button type="button" className="kit-button" onClick={onNote}>{t('kit.record.addNote')}</button>
+    </>
+  );
+}
+
+/** `lines` are the item lines only. `actions` are the add buttons, laid in a row that wraps at 320 px. */
+export function InlineLines({ lines, children, actions }: { lines: Parameters<typeof untaxed>[0]; children: ReactNode; actions?: ReactNode }) {
   return (
     <div className="record-lines">
       {children}
+      {actions === undefined ? null : <div className="record-add">{actions}</div>}
       <p className="record-total">{t('kit.record.untaxed')} <strong>{formatMoney(untaxed(lines))}</strong></p>
     </div>
   );

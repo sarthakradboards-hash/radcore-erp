@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { FormProvider, useForm, useFormContext, type DefaultValues, type FieldErrors, type FieldValues } from 'react-hook-form';
 import type { z } from 'zod';
+import type { Issue } from '@radcore/lib-common';
 import { ApiError } from '../../../lib/api-client.ts';
 import { announce } from '../live-region.tsx';
 import { formAlert, omitFields, placeIssues, unshownErrors } from './issues.ts';
@@ -46,11 +47,14 @@ type FormProps<I extends FieldValues, O extends FieldValues> = {
   messages?: Partial<Record<string, string>>;
   /** The form's accessible name, usually the id of its heading. */
   'aria-labelledby'?: string;
+  /** Puts a refusal's issue paths where this form's fields are named, when the two differ (a form that mixes two kinds of rows
+   * in one array, whose server counts them apart): called with the issues and the form's values as typed. */
+  mapIssues?: (issues: readonly Issue[], values: I) => readonly Issue[];
   children: ReactNode;
 };
 
 export function Form<I extends FieldValues, O extends FieldValues>(
-  { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, children, ...aria }: FormProps<I, O>,
+  { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, mapIssues, children, ...aria }: FormProps<I, O>,
 ) {
   const [names] = useState<Names>(() => ({ mounted: new Set(), masked: new Set() }));
   const check = zodResolver(schema);
@@ -77,7 +81,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
         form.setError('root.server', { type: 'offline', message: OFFLINE });
         return;
       }
-      const { fields, rest } = placeIssues(e.envelope.issues, names.mounted);
+      const { fields, rest } = placeIssues(mapIssues === undefined ? e.envelope.issues : mapIssues(e.envelope.issues, form.getValues()), names.mounted);
       fields.forEach(({ name, message }, i) =>
         form.setError(name as never, { type: 'server', message }, { shouldFocus: i === 0 }));
       const message = formAlert(e.code, messages?.[e.code], SAID[e.code] ?? e.envelope.message, rest);

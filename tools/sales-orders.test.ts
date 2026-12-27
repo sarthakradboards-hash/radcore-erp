@@ -6,12 +6,13 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { AppError, decideApproval, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, rowsWithTexts, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   acceptQuoteNow, addOrder, addQuote, askOrderOverride, orderOverride, cancelOrderNow, dropOrder, changeOrder, changeQuote, closeOrderNow, confirmOrderNow, getOrderById, getQuoteById,
-  listOrdersPage, listQuotesPage, orderCounts, quoteCounts, salePrice, sendQuoteNow,
+  listOrdersPage, listQuotesPage, orderCounts, quotePrint, quoteCounts, salePrice, sendQuoteNow,
 } from '@radcore/lib-sales';
+import { createQuote } from '@radcore/lib-sales/contract';
 import { putGstRate } from '@radcore/lib-gst';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -83,6 +84,70 @@ describe.skipIf(!url || !superUrl)('quotes and orders', () => {
     expect(await code(run((ctx) => acceptQuoteNow(ctx, { id, businessDate: DATE })))).toBe('wrong_status');
     // Priced from the party's list like any order (auditor-2 on #254): it confirms with no override needed.
     expect((await run((ctx) => confirmOrderNow(ctx, { id: orderId }))).number).toMatch(/^SO\//);
+  });
+
+  it('keeps a quote’s sections and notes in their places into its order, and they change no amount (RAD-228)', async () => {
+    const at = await setup();
+    const texts = [{ afterLine: 0, kind: 'section' as const, text: 'Showroom <b>stock</b> & more' }, { afterLine: 1, kind: 'note' as const, text: 'Delivery in two weeks' },
+      { afterLine: 1, kind: 'note' as const, text: 'Colour as chosen' }];
+    const quote = (withTexts: boolean) => run((ctx) => addQuote(ctx, { partyId: at.partyId, businessDate: DATE, validUntil: null, notes: null,
+      lines: [line(at.itemId), line(at.itemId, '1')], ...(withTexts ? { texts } : {}) }));
+    const [{ id }, { id: plain }] = [await quote(true), await quote(false)];
+    expect((await run((ctx) => getQuoteById(ctx, { id }))).texts).toEqual(texts);
+    // A rewrite replaces them; one past the last line, or a section over 100 characters, is refused.
+    await run((ctx) => changeQuote(ctx, { id, partyId: at.partyId, businessDate: DATE, validUntil: null, notes: null, lines: [line(at.itemId), line(at.itemId, '1')], texts }));
+    const body = { id, partyId: at.partyId, businessDate: DATE, validUntil: null, notes: null, lines: [line(at.itemId)] };
+    expect(await code(run((ctx) => changeQuote(ctx, { ...body, texts: [{ afterLine: 2, kind: 'note', text: 'x' }] })))).toBe('invalid_input');
+    expect(await code(run((ctx) => changeQuote(ctx, { ...body, texts: [{ afterLine: 0, kind: 'section', text: 'x'.repeat(101) }] })))).toBe('invalid_input');
+    await run((ctx) => changeQuote(ctx, { ...body, lines: [line(at.itemId), line(at.itemId, '1')], texts }));
+    await run((ctx) => sendQuoteNow(ctx, { id }));
+    await run((ctx) => sendQuoteNow(ctx, { id: plain }));
+    // The same lines come to the same amounts, with or without them.
+    expect((await run((ctx) => getQuoteById(ctx, { id }))).amounts).toEqual((await run((ctx) => getQuoteById(ctx, { id: plain }))).amounts);
+    // Sent, a quote's texts are as fixed as its lines: no route rewrites them.
+    const other = [{ afterLine: 0, kind: 'note' as const, text: 'Changed' }];
+    expect(await code(run((ctx) => changeQuote(ctx, { id, partyId: at.partyId, businessDate: DATE, validUntil: null, notes: null,
+      lines: [line(at.itemId), line(at.itemId, '1')], texts: other })))).toBe('wrong_status');
+    expect((await run((ctx) => getQuoteById(ctx, { id }))).texts).toEqual(texts);
+    const { orderId } = await run((ctx) => acceptQuoteNow(ctx, { id, businessDate: DATE }));
+    const order = await run((ctx) => getOrderById(ctx, { id: orderId }));
+    expect(order.texts).toEqual(texts);
+    expect((await run((ctx) => confirmOrderNow(ctx, { id: orderId }))).number).toMatch(/^SO\//);
+    // A cancelled order's are fixed too.
+    await run((ctx) => cancelOrderNow(ctx, { id: orderId, reason: 'Test' }));
+    expect(await code(run((ctx) => changeOrder(ctx, { id: orderId, partyId: at.partyId, businessDate: DATE, notes: null,
+      lines: [line(at.itemId), line(at.itemId, '1')], texts: other })))).toBe('wrong_status');
+    expect((await run((ctx) => getOrderById(ctx, { id: orderId }))).texts).toEqual(texts);
+    const long = 'x'.repeat(500);
+    const wrapped = rowsWithTexts([], [{ afterLine: 0, kind: 'note', text: long }], () => []);
+    expect(wrapped[0] !== undefined && 'span' in wrapped[0] ? wrapped[0].span.split('\n').map((s) => s.length) : []).toEqual([...Array(16).fill(30), 20]);
+    const print = quotePrint.layout(await run((ctx) => quotePrint.read(ctx, id)), 'a4').find((b) => b.kind === 'table');
+    expect(print?.kind === 'table' ? print.rows.map((r) => ('span' in r ? r.span : r[0])) : []).toEqual(['Showroom <b>stock</b> & more', '1', 'Delivery in two weeks', 'Colour as chosen', '2']);
+  });
+
+  it('leaves a draft’s texts as they are when a save sends none, moves one past the last line to it, and counts characters as the database does (RAD-228)', async () => {
+    const at = await setup();
+    const body = { partyId: at.partyId, businessDate: DATE, validUntil: null, notes: null };
+    const { id } = await run((ctx) => addQuote(ctx, { ...body, lines: [line(at.itemId), line(at.itemId, '1'), line(at.itemId, '3')],
+      texts: [{ afterLine: 0, kind: 'section', text: 'Top' }, { afterLine: 2, kind: 'note', text: 'After two' }, { afterLine: 3, kind: 'note', text: 'At the end' }] }));
+    const texts = async () => (await run((ctx) => getQuoteById(ctx, { id }))).texts.map((t) => [t.afterLine, t.text]);
+    // No texts sent: all kept. Cut to one line, those past it go to its end, in their order.
+    await run((ctx) => changeQuote(ctx, { id, ...body, lines: [line(at.itemId), line(at.itemId, '1'), line(at.itemId, '3')] }));
+    expect(await texts()).toEqual([[0, 'Top'], [2, 'After two'], [3, 'At the end']]);
+    await run((ctx) => changeQuote(ctx, { id, ...body, lines: [line(at.itemId)] }));
+    expect(await texts()).toEqual([[0, 'Top'], [1, 'After two'], [1, 'At the end']]);
+    // An empty list removes them.
+    await run((ctx) => changeQuote(ctx, { id, ...body, lines: [line(at.itemId)], texts: [] }));
+    expect(await texts()).toEqual([]);
+    // 100 emoji are 100 characters, so the section is taken (the database counts them so); 101 are refused, and a NUL or half a pair never gets in.
+    const section = (text: string) => ({ afterLine: 0, kind: 'section' as const, text });
+    await run((ctx) => changeQuote(ctx, { id, ...body, lines: [line(at.itemId)], texts: [section('😀'.repeat(100))] }));
+    expect((await texts())[0]?.[1]).toBe('😀'.repeat(100));
+    expect(await code(run((ctx) => changeQuote(ctx, { id, ...body, lines: [line(at.itemId)], texts: [section('😀'.repeat(101))] })))).toBe('invalid_input');
+    expect(createQuote.input.safeParse({ ...body, lines: [line(at.itemId)], texts: [{ afterLine: 0, kind: 'note', text: '😀'.repeat(500) }] }).success).toBe(true);
+    for (const bad of ['😀'.repeat(501), 'a\0b', 'a\ud800b']) {
+      expect(createQuote.input.safeParse({ ...body, lines: [line(at.itemId)], texts: [{ afterLine: 0, kind: 'note', text: bad }] }).success).toBe(false);
+    }
   });
 
   it('counts quotes and orders by status in the list’s scope, lists a quote’s orders, and names each line’s item (RAD-125)', async () => {
