@@ -3,13 +3,13 @@
 // or refuses the whole file with every row that is wrong, booking nothing.
 //   POST /sales/settlement-imports -> queued -> job: read file (before) -> storeSettlements -> imported | refused
 import { channelPayouts, salesTx, settlementImports } from '@radcore/db/sales';
-import { lockPeriod } from '@radcore/lib-accounts';
+import { lockPeriod, refuseIfMatched, reverseEntry } from '@radcore/lib-accounts';
 import { dec, idString, type In, type Out } from '@radcore/lib-common';
-import { AppError, checkRows, amountCell, dateCell, found, ImportFileError, insertOne, isoMoment, readTable, readyFile, type BeforeJob, type Ctx,
+import { AppError, checkRows, amountCell, dateCell, found, ImportFileError, insertOne, isoMoment, readTable, readyFile, today, type BeforeJob, type Ctx,
   type JobContract, type JobMeta, type Table, wrongStatus } from '@radcore/lib-platform';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
-import type { closeHeldPayout, getSettlementImport, importSettlements, listHeldPayouts } from '../contract/settlement-imports.ts';
+import type { closeHeldPayout, getSettlementImport, importSettlements, listHeldPayouts, undoSettlementImport } from '../contract/settlement-imports.ts';
 import { bookPayout } from './shopify-payouts.ts';
 
 type JobIn = { importId: string; key: string; contentType: string };
@@ -79,11 +79,19 @@ export async function storeSettlements(ctx: Ctx, { importId }: JobIn, { before }
     seen.add(value.reference);
     if (dec(value.net).lt(0) || dec(value.fee).lt(0)) errors.push({ row, column: dec(value.net).lt(0) ? 'net' : 'fee', message: 'An amount can’t be negative' });
   }
+  // The same payout (reference, day and net) already taken under the other kind: a wrong pick, which would book the bank twice. The
+  // whole file is refused; the first one is undone (undoSettlementImport), then this file is imported as the right kind.
+  const source = imp.source === 'card' ? 'card' : 'shopify';
+  const other = source === 'card' ? 'shopify' : 'card';
+  for (const { row, value } of read.rows) {
+    const [clash] = await tx.select({ id: channelPayouts.id }).from(channelPayouts).where(and(eq(channelPayouts.channel, other), eq(channelPayouts.externalId, value.reference),
+      eq(channelPayouts.paidOn, value.date), eq(channelPayouts.net, value.net), ne(channelPayouts.status, 'undone'))).limit(1);
+    if (clash !== undefined) errors.push({ row, column: 'reference', message: `${value.reference} on ${value.date} is already taken as ${other === 'card' ? 'a card machine settlement' : 'a Shopify payout'}: undo that import first, or choose the other kind` });
+  }
   if (errors.length === 0 && read.rows.length === 0) errors.push(...refuseWhole('The file has no rows'));
   if (errors.length > 0) return void await refused(errors);
-  const source = imp.source === 'card' ? 'card' : 'shopify';
   const count = { booked: 0, held: 0, present: 0 };
-  for (const { value } of read.rows) count[await bookPayout(ctx, { channel: source, externalId: value.reference, date: value.date, currency: 'INR', net: value.net, fee: value.fee })] += 1;
+  for (const { value } of read.rows) count[await bookPayout(ctx, { channel: source, externalId: value.reference, date: value.date, currency: 'INR', net: value.net, fee: value.fee, importId })] += 1;
   await tx.update(settlementImports).set({ status: 'imported', ...count, refusals: [] }).where(eq(settlementImports.id, importId));
 }
 
@@ -92,7 +100,7 @@ const refusalsOf = z.array(z.object({ row: z.number(), column: z.string(), messa
 /** GET /sales/settlement-imports/:id. */
 export async function settlementImportById(ctx: Ctx, { id }: In<typeof getSettlementImport>): Promise<Out<typeof getSettlementImport>> {
   const r = await found(salesTx(ctx).select().from(settlementImports).where(eq(settlementImports.id, id)).limit(1), 'There’s no such import');
-  return { id: r.id, source: r.source === 'card' ? 'card' : 'shopify', status: z.enum(['queued', 'imported', 'refused']).parse(r.status),
+  return { id: r.id, source: r.source === 'card' ? 'card' : 'shopify', status: z.enum(['queued', 'imported', 'refused', 'undone']).parse(r.status),
     booked: r.booked, held: r.held, present: r.present, refusals: refusalsOf.parse(r.refusals ?? []), createdAt: isoMoment(r.createdAt) };
 }
 
@@ -110,5 +118,22 @@ export async function closeHeldPayoutNow(ctx: Ctx, { id, reason }: In<typeof clo
   if (p === undefined) throw new AppError('not_found', 'There is no such payout');
   if (p.status !== 'held') throw wrongStatus('payout', p.status, 'closed');
   await salesTx(ctx).update(channelPayouts).set({ status: 'closed', decisionReason: reason }).where(eq(channelPayouts.id, id));
+  return {};
+}
+
+/** POST /sales/settlement-imports/:id/undo: the import undone as a whole, or nothing changed. The period first, then the import, then its
+ * payouts by id (ADR-006 §1); a bank match takes the period lock too, so none slips in between the check and the reversals. */
+export async function undoSettlementImportNow(ctx: Ctx, { id, reason }: In<typeof undoSettlementImport>): Promise<Out<typeof undoSettlementImport>> {
+  await lockPeriod(ctx);
+  const tx = salesTx(ctx);
+  const imp = await found(tx.select({ status: settlementImports.status }).from(settlementImports).where(eq(settlementImports.id, id)).limit(1).for('update'), 'There’s no such import');
+  if (imp.status !== 'imported') throw wrongStatus('import', imp.status, 'undone');
+  const payouts = await tx.select({ id: channelPayouts.id, status: channelPayouts.status, entryId: channelPayouts.entryId }).from(channelPayouts)
+    .where(eq(channelPayouts.importId, id)).orderBy(asc(channelPayouts.id)).for('update');
+  const entries = payouts.flatMap((p) => (p.status === 'booked' && p.entryId !== null ? [p.entryId] : []));
+  for (const entryId of entries) await refuseIfMatched(ctx, entryId); // nothing is reversed unless every entry is free
+  for (const entryId of entries) await reverseEntry(ctx, { entryId, businessDate: today(), reason: `Settlement import undone: ${reason}` });
+  await tx.update(channelPayouts).set({ status: 'undone', decisionReason: reason }).where(eq(channelPayouts.importId, id));
+  await tx.update(settlementImports).set({ status: 'undone', undoReason: reason }).where(eq(settlementImports.id, id));
   return {};
 }

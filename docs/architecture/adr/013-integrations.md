@@ -207,6 +207,14 @@ path) or rejects it with a reason. RC-212 still applies: the lead-sources "ignor
   - A payout that can't be booked as it stands is held. The held list, and acting on it, are under `bank:reconcile`
     on the bank screens, never on the online-orders list. `online_orders:review` is for sales and stores, and a payout
     is accounts' work.
+  - **The two kinds share their columns, so the kind is a pick that can be wrong.** A report whose payout (reference, day and net)
+    is already taken under the other kind is refused whole (`ux_channel_payouts_external` is per channel, so the books would
+    otherwise take the bank twice). An imported report can be undone as a whole under `bank:reconcile`, with a reason
+    (`POST /sales/settlement-imports/:id/undo`): each entry it booked is reversed through `reverseEntry` (dated the day of the
+    undo, so a closed period of the report's own day doesn't stop it), its held payouts are closed, its payouts are marked
+    `undone` and the import too. Nothing is deleted. It is refused while a booked payout's bank line is matched on a statement
+    (`bank_matched`) and once the import is no longer `imported` (`wrong_status`, so a second undo changes nothing). Undone payouts
+    leave the unique index (it is partial, `status <> 'undone'`), so the same file can be imported again as the right kind.
   - **A payout that arrives by Shopify's webhook** is booked by a job whose system principal (ADR-001 §6a) holds
     `bank:reconcile` only, never the order webhooks' `sales:write`. Each webhook's principal holds only the key its own
     work needs.

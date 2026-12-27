@@ -13,10 +13,10 @@ import {
   cancelDeliveryNow, cancelDeliveryReturnNow,
   deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts,
   addAdvance, addBooking, cancelBookingNow, getBookingById, listBookingsPage, refundBookingNow,
-  closeOnlineOrderRefundNow, closeHeldPayoutNow, listHeldPayoutsNow, importSettlementsNow, settlementImportById, listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, listTestRidesPage, recordRide, saveChecklist, scheduleRide, quickBill, holdBillNow, completeBillNow, previewBill, heldBillsPage,
+  closeOnlineOrderRefundNow, closeHeldPayoutNow, listHeldPayoutsNow, importSettlementsNow, settlementImportById, undoSettlementImportNow, listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, listTestRidesPage, recordRide, saveChecklist, scheduleRide, quickBill, holdBillNow, completeBillNow, previewBill, heldBillsPage,
 } from '@radcore/lib-sales';
 import {
-  closeOnlineOrderRefund, closeHeldPayout, listHeldPayouts, getSettlementImport, importSettlements, listOnlineOrders, rejectOnlineOrder, releaseOnlineOrder, createPriceList, getPrice, getPriceList, getPriceListChanges, getPriceListVersion, listDiscountLimits, listPriceListRates, listPriceLists, priceListApproval as
+  closeOnlineOrderRefund, closeHeldPayout, listHeldPayouts, getSettlementImport, importSettlements, undoSettlementImport, listOnlineOrders, rejectOnlineOrder, releaseOnlineOrder, createPriceList, getPrice, getPriceList, getPriceListChanges, getPriceListVersion, listDiscountLimits, listPriceListRates, listPriceLists, priceListApproval as
   priceListApprovalContracts, putPriceListRates, requestPriceListApproval, setDiscountLimit, setPriceListTax, startPriceListDraft,
   updatePriceList, acceptQuote, cancelOrder, closeOrder, closeQuote, confirmOrder, createOrder, createQuote, deleteOrder, deleteQuote,
   emailQuote, getB2cLimit, getOrder, getQuote, listOrders, listQuotes, quoteLead, sendQuote, updateOrder, updateQuote, orderOverrideApproval, requestOrderOverride,
@@ -144,6 +144,7 @@ export default [
   defineRoute(listHeldPayouts, listHeldPayoutsNow),
   defineRoute(importSettlements, importSettlementsNow),
   defineRoute(getSettlementImport, settlementImportById),
+  defineRoute(undoSettlementImport, undoSettlementImportNow),
   // Moving from Vyapar (RAD-162): step 2, the items, after the parties.
   ...defineImport(vyaparItems),
 ];

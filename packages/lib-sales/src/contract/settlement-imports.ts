@@ -18,7 +18,7 @@ export const importSettlements = sessionContract('POST', '/sales/settlement-impo
 /** GET /sales/settlement-imports/:id (bank:read): where an import stands, and every row that refused it. */
 export const getSettlementImport = sessionContract('GET', '/sales/settlement-imports/:id', 'bank:read', {
   input: z.object({ id: idString() }),
-  output: z.object({ id: idString(), source: z.enum(SETTLEMENT_SOURCES), status: z.enum(['queued', 'imported', 'refused']),
+  output: z.object({ id: idString(), source: z.enum(SETTLEMENT_SOURCES), status: z.enum(['queued', 'imported', 'refused', 'undone']),
     booked: z.number().int().nullable(), held: z.number().int().nullable(), present: z.number().int().nullable(),
     refusals: z.array(z.object({ row: z.number().int().min(0), column: z.string(), message: z.string() })), createdAt: momentString() }),
 });
@@ -34,6 +34,15 @@ export const listHeldPayouts = sessionContract('GET', '/bank/held-payouts', 'ban
 });
 
 /** POST /bank/held-payouts/:id/close (bank:reconcile): a held payout booked by hand, closed with the reason; nothing is booked by it. */
+/** POST /sales/settlement-imports/:id/undo (bank:reconcile): an imported report undone as a whole, with the reason. Every entry it booked is
+ * reversed (dated today), its held payouts are closed and its payouts marked undone, so the same references can be imported again, as
+ * the right kind. Nothing is deleted: the entries, their reversals and the payouts stay as the history. Refused when a booked payout's
+ * bank line is matched on a statement (unmatch it first) and when the import is not `imported` (undone already, or refused). */
+export const undoSettlementImport = sessionContract('POST', '/sales/settlement-imports/:id/undo', 'bank:reconcile', {
+  input: z.object({ id: idString(), reason: reason() }), output: z.object({}),
+  errors: ['wrong_status', 'bank_matched', 'period_locked', 'year_not_open', 'month_filed'],
+});
+
 export const closeHeldPayout = sessionContract('POST', '/bank/held-payouts/:id/close', 'bank:reconcile', {
   input: z.object({ id: idString(), reason: reason() }), output: z.object({}), errors: ['wrong_status'],
 });

@@ -1,7 +1,7 @@
 // An online store's orders (M7-02, RAD-197; ADR-013 §3, §5): one row per outside order, keyed by (channel, external id), so
 // whichever event arrives first makes it. A cancel that comes before its create makes the row `cancelled`; an order
 // RadCore can't take as it stands is `held` for a person (online_orders:review) with its reasons, never guessed.
-import { sql } from 'drizzle-orm';
+import { ne, sql } from 'drizzle-orm';
 import { check, date, index, integer, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, createdMoment, id, json, money, radcoreTable } from '../columns.ts';
 import { files } from '../platform/tables.ts';
@@ -78,13 +78,17 @@ export const channelPayouts = radcoreTable('channel_payouts', {
   status: text().notNull(),
   entryId: uuid().unique(),
   holdReasons: json().notNull().default([]),
-  /** Why a person closed a held payout: booked by hand. */
+  /** Why a person closed a held payout (booked by hand), or undid the import that made it. */
   decisionReason: boundedText({ max: 500 }),
+  /** The uploaded report that made it; null for a webhook's payout. */
+  importId: uuid().references(() => settlementImports.id, { onDelete: 'restrict' }),
 }, (t) => [
-  uniqueIndex('ux_channel_payouts_external').on(t.channel, t.externalId),
+  // An undone payout keeps its row and its entry (the history) but frees its reference to be imported again, as the right kind.
+  uniqueIndex('ux_channel_payouts_external').on(t.channel, t.externalId).where(ne(t.status, 'undone')),
+  index('ix_channel_payouts_import').on(t.importId),
   check('ck_channel_payouts_channel', sql`${t.channel} in ('shopify', 'card')`),
-  check('ck_channel_payouts_status', sql`${t.status} in ('booked', 'held', 'closed')`),
-  check('ck_channel_payouts_booked', sql`(${t.status} = 'booked') = (${t.entryId} is not null)`),
+  check('ck_channel_payouts_status', sql`${t.status} in ('booked', 'held', 'closed', 'undone')`),
+  check('ck_channel_payouts_booked', sql`${t.status} = 'undone' or (${t.status} = 'booked') = (${t.entryId} is not null)`),
 ]);
 
 /** A refund the store made on an order (M7-03, RAD-201; ADR-013 §8), one row per Shopify refund. It becomes a credit-note draft for
@@ -120,9 +124,11 @@ export const settlementImports = radcoreTable('settlement_imports', {
   present: integer(),
   // [{ row, column, message }], at most 200, or one for the whole file on row 0.
   refusals: json(),
+  /** Why a person undid the whole import. */
+  undoReason: boundedText({ max: 500 }),
 }, (t) => [
   check('ck_settlement_imports_source', sql`${t.source} in ('shopify', 'card')`),
-  check('ck_settlement_imports_status', sql`${t.status} in ('queued', 'imported', 'refused')`),
-  check('ck_settlement_imports_counts', sql`(${t.status} = 'imported') = (${t.booked} is not null and ${t.held} is not null and ${t.present} is not null)`),
+  check('ck_settlement_imports_status', sql`${t.status} in ('queued', 'imported', 'refused', 'undone')`),
+  check('ck_settlement_imports_counts', sql`(${t.status} in ('imported', 'undone')) = (${t.booked} is not null and ${t.held} is not null and ${t.present} is not null)`),
   index('ix_settlement_imports_file').on(t.fileId),
 ]);
