@@ -12,7 +12,11 @@ import { build, type BuildOptions, type Plugin } from 'esbuild';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const PLATFORM = '../../../packages/lib-platform/src/';
-const FONTS = ['latin-400-normal', 'latin-700-normal', 'latin-ext-400-normal', 'latin-ext-700-normal'];
+// The fonts are the ones render.ts registers, in its `for (… of [['Family', 'package', 'file'], …] as const)`, so a new one
+// is embedded by being added there; a missing file fails in fontPath, and a loop this can't find fails here.
+const registered = /of \[(\[.*?\])\] as const/s.exec(readFileSync(here(`${PLATFORM}print/render.ts`), 'utf8'))?.[1];
+if (registered === undefined) throw new Error("render.ts's font list is not in the form scripts/bundle.ts reads");
+const FONTS = [...registered.matchAll(/\['\w+', '([\w-]+)', '([\w-]+)'\]/g)].flatMap(([, pkg, file]) => ['400', '700'].map((w) => `${pkg}/${file}-${w}-normal`));
 const inPdfkit = (path: string) => /[\\/]node_modules[\\/]pdfkit[\\/]/.test(path);
 
 const npmExternal: Plugin = {
@@ -26,17 +30,17 @@ const npmExternal: Plugin = {
   },
 };
 
-const fontPath = (font: string) => fileURLToPath(import.meta.resolve(`@fontsource/noto-sans/files/noto-sans-${font}.woff`));
+const fontPath = (font: string) => fileURLToPath(import.meta.resolve(`@fontsource/${font.split('/')[0]}/files/${font.split('/')[1]}.woff`));
 const importAs = (name: string, path: string) => `import ${name} from ${JSON.stringify(path)};`;
 
 // Bundle-only source edits: a file, an exact text and its replacement, and lines put first.
 const MOVES: { file: RegExp; from: string; to: string; head?: string }[] = [
   { file: /[\\/]print[\\/]pool\.ts$/, from: "new URL('./render-thread.ts', import.meta.url)", to: "new URL('./render-thread.mjs', import.meta.url)" },
   { file: /[\\/]print[\\/]render\.ts$/,
-    from: "readFileSync(new URL(import.meta.resolve(`@fontsource/noto-sans/files/noto-sans-${name}.woff`))).toString('base64')",
+    from: "readFileSync(new URL(import.meta.resolve(`@fontsource/${pkg}/files/${name}.woff`))).toString('base64')",
     to: '__notoSans[name]',
     head: `${FONTS.map((f, i) => importAs(`__notoSans${i}`, fontPath(f))).join('\n')}
-const __notoSans: Record<string, string> = { ${FONTS.map((f, i) => `'${f}': __notoSans${i}`).join(', ')} };` },
+const __notoSans: Record<string, string> = { ${FONTS.map((f, i) => `'${f.split('/')[1]}': __notoSans${i}`).join(', ')} };` },
   { file: /[\\/]auth[\\/]common-passwords\.ts$/, from: 'return read(COMMON_PASSWORDS_FIXTURE);', to: 'return parse(__commonPasswords);',
     head: importAs('__commonPasswords', here(`${PLATFORM}auth/fixtures/common-passwords.txt`)) },
 ];
