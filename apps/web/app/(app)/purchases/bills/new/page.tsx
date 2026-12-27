@@ -15,6 +15,7 @@ import { priceText } from '../../cost-text.ts';
 import { NeedsCost } from '../../shared.tsx';
 import { BillForm } from '../bill-form.tsx';
 import { blankBill, type BillInput } from '../bill-values.ts';
+import { placeTexts } from '../../../sales/text-rows.tsx';
 
 export default function NewPurchaseBillPage() {
   const router = useRouter();
@@ -31,9 +32,9 @@ export default function NewPurchaseBillPage() {
     .filter((b) => receiptId === null || b.receiptId === receiptId)
     .map((b) => ({ lineNo: l.lineNo, row: { kind: 'goods' as const, label: `${l.name} (${l.sku}), ${po.number ?? ''}`, poLineId: l.id, receiptId: b.receiptId,
       receiptLineId: b.receiptLineId, qty: asWritten(b.qty), rate: priceText(l.rate) } })));
-  // The PO's sections and notes go in front of the first of these lines that follows them on the PO (RAD-228); the person keeps, edits or drops them.
-  const at = (k: number): BillInput['lines'] => (po?.texts ?? []).filter((x) => goods.filter((g) => g.lineNo <= x.afterLine).length === k)
-    .map((x) => ({ kind: x.kind, text: x.text }));
+  // The PO's sections and notes go in front of the first of these lines that follows them on the PO, a section with none of its lines here left out (RAD-228); the person keeps, edits or drops them.
+  const carried = placeTexts(goods.map((g) => g.lineNo), po?.texts ?? []);
+  const at = (k: number): BillInput['lines'] => carried.filter((x) => x.afterLine === k).map((x) => ({ kind: x.kind, text: x.text }));
   const lines: BillInput['lines'] = [...at(0), ...goods.flatMap((g, k) => [g.row, ...at(k + 1)])];
   if (po !== undefined && goods.length === 0) return <>{back}<p className="admin-notice">{t('purchases.bill.fromOrder.none')}</p></>;
   return (

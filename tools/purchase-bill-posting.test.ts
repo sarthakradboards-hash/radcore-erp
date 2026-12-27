@@ -143,12 +143,12 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     receiptLineId, qty: q(qty), rate: unitPriceString().parse(rate) });
   const freight = (amount: string) => ({ kind: 'charge' as const, charge: 'freight' as const, description: 'Freight', hsn: '9965',
     amount: moneyString().parse(amount) });
-  const draft = async (at: At, o: { lines: (ReturnType<typeof goods> | (ReturnType<typeof freight> & { expenseCategoryId?: string; expenseAccountId?: string; tdsSectionId?: string }))[]; total: string; file?: boolean; number?: string; invoiceDate?: string },
+  const draft = async (at: At, o: { lines: (ReturnType<typeof goods> | (ReturnType<typeof freight> & { expenseCategoryId?: string; expenseAccountId?: string; tdsSectionId?: string }))[]; total: string; file?: boolean; number?: string; invoiceDate?: string; texts?: { afterLine: number; kind: 'section' | 'note'; text: string }[] },
     as: Principal = at.staff) => {
     const fileId = o.file === false ? null : await file();
     return run((ctx) => addBill(ctx, { supplierId: at.supplierId, businessDate: DATE, supplierInvoiceNumber: o.number ?? `INV/${tag()}`,
       supplierInvoiceDate: o.invoiceDate ?? DATE, supplierGstin: at.supplierGstin, statedTotal: moneyString().parse(o.total), fileId, notes: null,
-      lines: o.lines }), as);
+      lines: o.lines, ...(o.texts === undefined ? {} : { texts: o.texts }) }), as);
   };
   const post = (at: At, id: string, as: Principal = at.staff, settings?: Settings) => run((ctx) => postBillNow(ctx, { id }), as, settings);
   const position = async (itemId: string, locationId: string) => (await pool.query<{ qty: string; value: string }>(`select
@@ -179,6 +179,31 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     expect(await grni(at)).toBe('62000.00');
     const b = await run((ctx) => getBillById(ctx, { id }), at.staff);
     expect([b.status, b.total, b.amounts.cgst]).toEqual(['posted', '131250.00', '3125.00']);
+  });
+
+  // RAD-228: sections and notes on a bill change nothing the bill counts, posts or waits for.
+  it('posts the same entry, input GST and GRNB, and waits for the same approval, with sections and notes on the bill as without (RAD-228)', async () => {
+    const [a, b] = [await setup(), await setup()];
+    const approver = await person(['purchasing:read', 'bills:approve', 'cost:read']);
+    const texts = [{ afterLine: 0, kind: 'section' as const, text: 'Goods <b>&</b>' }, { afterLine: 1, kind: 'note' as const, text: 'Supplier’s remark' }];
+    const sameFor = async (at: At, withTexts: boolean) => {
+      const t = withTexts ? { texts } : {};
+      const { id } = await draft(at, { lines: [goods(at, '2', '62500')], total: '131250', ...t });
+      const posted = await post(at, id);
+      const credit = (await pool.query(`select credit_cgst, credit_sgst, credit_igst, credit_reason from radcore.purchase_bill_lines where bill_id = $1`, [id])).rows;
+      const bill = await run((ctx) => getBillById(ctx, { id }), at.staff);
+      const left = (await run((ctx) => getOrderById(ctx, { id: at.orderId }), at.staff)).lines[0]?.toBill;
+      // The over-rate bill (2.01% over the PO's rate) waits for bills:approve, and an approval posts it.
+      const { id: over } = await draft(at, { lines: [goods(at, '1', '63246.20')], total: '66409', ...t });
+      const asked = await post(at, over);
+      await run((ctx) => decideApproval(ctx, billApproval, asked.approvalId ?? '', { decision: 'approve', versionHash: asked.versionHash ?? '' }), approver);
+      return { status: posted.status, entry: await entryOf(at, id), credit, amounts: [bill.total, bill.amounts.taxable, bill.amounts.cgst, bill.amounts.sgst],
+        grni: await grni(at), left, over: [asked.status, (await run((ctx) => getBillById(ctx, { id: over }), at.staff)).status] };
+    };
+    const [x, y] = [await sameFor(a, true), await sameFor(b, false)];
+    expect(x).toEqual(y);
+    expect(x.over).toEqual(['pending_approval', 'posted']);
+    expect(x.amounts).toEqual(['131250.00', '125000.00', '3125.00', '3125.00']);
   });
 
   it('posts F3’s variants: 1 held of the 2 billed splits 500.00 to stock and 500.00 to COGS; Stores 1 and Store 3 take 250.00 and 750.00', async () => {

@@ -203,7 +203,7 @@ function Lines() {
   const isText = (i: number) => rows[i]?.kind === 'section' || rows[i]?.kind === 'note';
   // A line's number counts the lines before it, not the texts; a text's counts those of its own kind.
   const numberOf = (i: number) => String(rows.slice(0, i + 1).filter((r) => (isText(i) ? r.kind === rows[i]?.kind : r.kind !== 'section' && r.kind !== 'note')).length);
-  const removeAt = (i: number) => { remove(i); focusSoon(`[data-row="${Math.min(i, fields.length - 2)}"]`); };
+  const removeAt = (i: number) => { remove(i); focusSoon(fields.length < 2 ? '[data-add]' : `[data-row="${Math.min(i, fields.length - 2)}"]`); };
   // Another supplier's POs can't be on this bill, so changing the supplier drops its goods lines; charges stay. Not on the first
   // render, so a saved draft keeps its own (auditor-3 on #404).
   const supplierId = useWatch({ control, name: 'supplierId' });

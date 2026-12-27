@@ -176,6 +176,23 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect((await run((ctx) => placeOrder(ctx, { id }), maker)).status).toBe('pending_approval');
   });
 
+  it('judges a PO against its placer’s limit, and has it approved, the same with sections and notes as without (RAD-228)', async () => {
+    const at = await setup();
+    const maker = await placer('100000');
+    const checker = await approver();
+    const texts = [{ afterLine: 0, kind: 'section' as const, text: 'Batch 1' }, { afterLine: 1, kind: 'note' as const, text: 'Deliver to gate 2' }];
+    const asked = await Promise.all([true, false].map(async (withTexts) => {
+      const { id } = await run((ctx) => addOrder(ctx, { supplierId: at.supplierId, businessDate: DATE, expectedBy: null, notes: null,
+        lines: [line(at.itemId, '2')], ...(withTexts ? { texts } : {}) }), maker);
+      const request = await run((ctx) => placeOrder(ctx, { id }), maker);
+      await approve(request, checker);
+      const o = await run((ctx) => getOrderById(ctx, { id }), maker);
+      return [request.status, o.status, o.approvedTotal, o.total, o.awaitingApproval];
+    }));
+    expect(asked[0]).toEqual(asked[1]);
+    expect(asked[0]).toEqual(['pending_approval', 'placed', '105000.00', '105000.00', false]);
+  });
+
   it('keeps a PO’s sections and notes in their places, through placing and a change, and they change no amount (RAD-228)', async () => {
     const at = await setup();
     const maker = await placer('500000');

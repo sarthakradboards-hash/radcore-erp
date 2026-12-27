@@ -275,9 +275,11 @@ test('create bill from the first receipt: only its goods, confirmed, then the pa
   await expect(page.getByRole('group', { name: /^Line \d+: / })).toHaveCount(1);
   await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
   await expect(line(page).getByLabel(/^Billed rate/)).toHaveValue('10000.00');
-  // The order's section and note come with it, after the line they followed, to keep, edit or drop (RAD-228).
-  await expect(page.getByRole('textbox', { name: 'Section heading' })).toHaveValue(SECTION);
-  await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue(NOTE);
+  // The order's section and note follow its only line, with nothing under them, so this bill leaves them out; a note is added here (RAD-228).
+  await expect(page.getByRole('textbox', { name: 'Section heading' })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toHaveCount(0);
+  await btn(page, 'Add a note').click();
+  await page.getByRole('textbox', { name: 'Note', exact: true }).fill(NOTE);
   // 2 x 10,000.00 = 20,000.00, GST 18%: 23,600.00
   await theirBill(page, 1, '23600.00');
   await expectAccessible(page);
@@ -290,8 +292,8 @@ test('create bill from the first receipt: only its goods, confirmed, then the pa
   await expect(match).toContainText('Received');
   await expect(match).toContainText('Within tolerance');
   const texts = page.getByRole('table', { name: 'Sections and notes' });
-  await expect(texts).toContainText(SECTION);
   await expect(texts).toContainText(NOTE);
+  await expect(texts).not.toContainText(SECTION);
   await expect(btn(page, 'Register payment')).toHaveCount(0);
   await narrow(page);
 

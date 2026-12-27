@@ -149,6 +149,17 @@ describe.skipIf(!url || !superUrl)('purchase prices are costs', { timeout: 30_00
     expect(await code(run((ctx) => purchaseOrderPrint.read(ctx, at.id), at.buyer))).toBe('ok');
   });
 
+  // RAD-228: sections and notes are not prices, so they read without cost:read; changing them is a draft save, which still needs it.
+  it('shows a PO’s sections and notes to a storekeeper, who still can’t change them', async () => {
+    const at = await setup();
+    const texts = [{ afterLine: 0, kind: 'section' as const, text: 'Batch 1' }, { afterLine: 1, kind: 'note' as const, text: 'Deliver to gate 2' }];
+    const { id } = await run((ctx) => addOrder(ctx, { ...at.head, lines: at.lines, texts }), at.buyer);
+    expect((await run((ctx) => getOrderById(ctx, { id }), at.keeper)).texts).toEqual(texts);
+    const writer = await person([...STORES, 'purchasing:write'], '100000000');
+    expect(await code(run((ctx) => changeOrder(ctx, { id, ...at.head, lines: at.lines, texts: [] }), writer))).toBe('cost_read_needed');
+    expect((await run((ctx) => getOrderById(ctx, { id }), at.buyer)).texts).toEqual(texts);
+  });
+
   it('lets only a cost reader view or decide a purchase approval', async () => {
     const at = await setup();
     const maker = await person(BUYER, '100');

@@ -22,6 +22,20 @@ export function rowsAmong<L, R>(lines: readonly L[], texts: readonly SavedText[]
   return [...at(0), ...lines.flatMap((l, i): (R | TextRow)[] => [row(l), ...at(i + 1)])];
 }
 
+/** A document's sections and notes carried to one made from some of its lines (`lineNos`, the numbers of those lines on it): a
+ * text goes in front of the first of them that follows it, as `afterLine` among them. A section none of whose lines are among
+ * them is left out with the notes under it (notes before the first section stay), so a part invoice or bill has no empty
+ * heading; the lines taken later bring it along then. */
+export function placeTexts(lineNos: readonly number[], texts: readonly SavedText[]): SavedText[] {
+  const billed = (from: number, to: number) => lineNos.some((n) => n > from && n <= to);
+  let under = true; // whether the section the next note sits under stays
+  return texts.filter((x, i) => {
+    if (x.kind === 'note') return under;
+    const next = texts.slice(i + 1).find((y) => y.kind === 'section');
+    return (under = billed(x.afterLine, next?.afterLine ?? Infinity));
+  }).map((x) => ({ ...x, afterLine: lineNos.filter((n) => n <= x.afterLine).length }));
+}
+
 /** Puts focus on `selector` once React has redrawn the rows: moving or removing a row would otherwise drop it on the page. */
 export const focusSoon = (selector: string) => setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(), 0);
 
