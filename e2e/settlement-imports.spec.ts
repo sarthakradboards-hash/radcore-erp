@@ -1,10 +1,10 @@
 // RAD-201 (ADR-013 §8): a card machine's and the store's settlement files, in a real browser's session, the real API and worker.
-// The import has no screen of its own yet: the files go the way the app sends any statement (bucket, confirm, import) and the
-// held list is the screen. Synthetic references and amounts only. What is booked is read back from the journal, not the screen.
+// Through the bank page: the kind chosen, the file picked, imported, the held ones closed. Synthetic references and amounts only.
+// What is booked is read back from the journal, not the screen.
 import { randomUUID } from 'node:crypto';
 import { formatDate, indiaDate } from '@radcore/lib-common';
-import { type APIRequestContext } from '@playwright/test';
-import { expect, test } from './fixtures.ts';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { expect, expectAccessible, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
@@ -18,8 +18,6 @@ const enc = (o: unknown) => encodeURIComponent(JSON.stringify(o));
 const ref = (s: string) => `E2E-${s}-${R}`;
 let api: APIRequestContext;
 
-type Imp = { status: string; booked: number | null; held: number | null; present: number | null; refusals: { row: number; column: string; message: string }[] };
-
 async function post<T>(path: string, data: unknown): Promise<{ status: number; body: T }> {
   const res = await api.post(`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin: ORIGIN } });
   return { status: res.status(), body: (await res.json()) as T };
@@ -30,25 +28,14 @@ async function get<T>(path: string, input: unknown): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** The report as the app takes any statement: presigned post to the bucket, confirm, then the import once the worker has checked the file. */
-async function importReport(source: 'card' | 'shopify', csv: string): Promise<Imp> {
-  const start = await post<{ id: string; url: string; fields: Record<string, string> }>('/files/statement', { filename: `${source}.csv`, contentType: 'text/csv' });
-  expect(start.status).toBe(200);
-  const form = new FormData();
-  for (const [k, v] of Object.entries(start.body.fields)) form.append(k, v);
-  form.append('file', new Blob([csv], { type: 'text/csv' }));
-  expect((await fetch(start.body.url, { method: 'POST', body: form })).ok).toBe(true);
-  expect((await post(`/files/statement/${start.body.id}/confirm`, {})).status).toBe(200);
-  let id = '';
-  await expect.poll(async () => {
-    const r = await post<{ id: string }>('/sales/settlement-imports', { fileId: start.body.id, source });
-    if (r.status === 200) id = r.body.id;
-    return r.status;
-  }, { timeout: 60_000 }).toBe(200); // 409 until the worker has checked the file
-  let done!: Imp;
-  await expect.poll(async () => { done = await get<Imp>(`/sales/settlement-imports/${id}`, { id }); return done.status; }, { timeout: 60_000 }).not.toBe('queued');
-  return done;
+/** The report through the screen: the kind chosen, the file picked (uploaded and checked), imported; what the screen says once it's read. */
+async function importReport(page: Page, source: 'card' | 'shopify', csv: string): Promise<void> {
+  await page.getByRole('radio', { name: source === 'card' ? /Card machine settlements/ : /Shopify payouts/ }).check();
+  await page.getByLabel('The report (CSV or Excel)').setInputFiles({ name: `${source}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await expect(page.getByText('Uploaded, and being checked.', { exact: false })).toBeVisible({ timeout: 45_000 });
+  await page.getByRole('button', { name: 'Import the settlements' }).click();
 }
+const said = (page: Page, text: string) => expect(page.locator('section[aria-labelledby]').filter({ hasText: /Settlement import of/ }).last()).toContainText(text, { timeout: 60_000 });
 
 /** The entry a payout was booked as, found by the reason it carries (`<kind> payout <reference>`), or null. */
 async function booked(reason: string) {
@@ -70,12 +57,17 @@ test.afterAll(async () => { await api?.dispose(); });
 test('a card machine file and a store payout file: what is booked, what is held, and held ones closed on the bank page', async ({ page }) => {
   const header = 'reference,date,net,fee';
   const card = [header, `${ref('C1')},${today},1000.00,20.00`, `${ref('C2')},${today},0.00,0.00`].join('\n');
-  const first = await importReport('card', card);
-  expect(first).toMatchObject({ status: 'imported', booked: 1, held: 1, present: 0 });
+  await page.goto('/accounts/bank');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // What the file must look like is said beside each kind.
+  await expect(page.getByText('Columns: reference, date, net, fee.', { exact: false })).toHaveCount(2);
+  await importReport(page, 'card', card);
+  await said(page, '1 booked; 1 held, see below; 0 already here.');
   // The same file again changes nothing: both are already taken.
-  expect(await importReport('card', card)).toMatchObject({ status: 'imported', booked: 0, held: 0, present: 2 });
-  const shop = await importReport('shopify', [header, `${ref('S1')},${today},500.00,10.00`, `${ref('S2')},${today},0.00,0.00`].join('\n'));
-  expect(shop).toMatchObject({ status: 'imported', booked: 1, held: 1, present: 0 });
+  await importReport(page, 'card', card);
+  await said(page, '0 booked; 0 held, see below; 2 already here.');
+  await importReport(page, 'shopify', [header, `${ref('S1')},${today},500.00,10.00`, `${ref('S2')},${today},0.00,0.00`].join('\n'));
+  await said(page, '1 booked; 1 held, see below; 0 already here.');
 
   // The money: the bank debited by the net, the fee an expense, the settlements account credited by both. The held ones booked nothing.
   expect(await booked(`Card machine payout ${ref('C1')}`)).toEqual(['Bank Dr 1000.00', 'Card Machine Fees Dr 20.00', 'Card settlements Cr 1020.00']);
@@ -84,7 +76,6 @@ test('a card machine file and a store payout file: what is booked, what is held,
   expect(await booked(`Shopify payout ${ref('S2')}`)).toBeNull();
 
   // The held list shows both held ones, with the day they were paid and why.
-  await page.goto('/accounts/bank');
   const table = page.getByRole('table', { name: 'Held payouts' });
   const row = (r: string) => table.getByRole('row').filter({ hasText: r });
   await expect(row(ref('C2'))).toContainText(formatDate(today));
@@ -115,10 +106,37 @@ test('a card machine file and a store payout file: what is booked, what is held,
   await expect(row(ref('S2'))).toHaveCount(0);
 });
 
-test('a report with a wrong amount is refused whole: the row is named and nothing is booked', async () => {
+test('a report with a wrong amount is refused whole: the row is named and nothing is booked', async ({ page }) => {
   const good = ref('R1');
-  const res = await importReport('card', ['reference,date,net,fee', `${good},${today},300.00,5.00`, `${ref('R2')},${today},12x,0.00`].join('\n'));
-  expect(res.status).toBe('refused');
-  expect(res.refusals).toEqual([expect.objectContaining({ row: 3, column: 'net' })]);
+  await page.goto('/accounts/bank');
+  await importReport(page, 'card', ['reference,date,net,fee', `${good},${today},300.00,5.00`, `${ref('R2')},${today},12x,0.00`].join('\n'));
+  await said(page, 'Refused: nothing was booked.');
+  await expect(page.getByRole('table', { name: 'Rows that refused the file' }).getByRole('row', { name: /3\s+net/ })).toBeVisible();
   expect(await booked(`Card machine payout ${good}`)).toBeNull(); // the good row waits with the bad one
+  // Choosing nothing says what to choose, in words.
+  await page.getByRole('button', { name: 'Import the settlements' }).click();
+  await expect(page.getByText('Choose what kind of file it is')).toBeVisible();
+});
+
+test('the screen is usable by keyboard, at 320 px and in the dark, and axe finds nothing serious', async ({ page }) => {
+  await page.goto('/accounts/bank');
+  const radios = page.getByRole('radio');
+  await expect(page.getByRole('heading', { name: 'Import a settlement file' })).toBeVisible();
+  // The second kind is chosen without a mouse (retried: the first keys may come before the page is live).
+  await expect(async () => {
+    await radios.first().focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowDown');
+    await expect(radios.nth(1)).toBeChecked({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await page.getByLabel('The report (CSV or Excel)').focus();
+  await page.keyboard.press('Tab'); // on to the button
+  await expect(page.getByRole('button', { name: 'Import the settlements' })).toBeFocused();
+  await expectAccessible(page);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expectAccessible(page);
 });

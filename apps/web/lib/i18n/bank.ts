@@ -1,6 +1,22 @@
 // The bank statement screens' text (RAD-168 on RAD-159's #434): merged into the English catalogue in index.ts. Under "books."
 // like the other accounts screens, in a file of its own so each stays small.
 export const bank = {
+  'books.settle.title': 'Import a settlement file',
+  'books.settle.intro': 'Book a card machine’s or the store’s payouts into the bank from the report. A payout already booked is never booked twice, so importing the same file again is safe, and so is leaving this page while it is read. A payout that can’t be booked as it stands is held below.',
+  'books.settle.source': 'What kind of file is it?',
+  'books.settle.source.card': 'Card machine settlements',
+  'books.settle.source.shopify': 'Shopify payouts',
+  'books.settle.columns.card': 'Columns: reference, date, net, fee. One settlement a row; the fee may be left empty.',
+  'books.settle.columns.shopify': 'Columns: reference, date, net, fee. One payout a row; the fee may be left empty.',
+  'books.settle.file': 'The report (CSV or Excel)',
+  'books.settle.submit': 'Import the settlements',
+  'books.settle.err.source': 'Choose what kind of file it is',
+  'books.settle.err.file': 'Choose the report file first',
+  'books.settle.heading': 'Settlement import of {when}',
+  'books.settle.status.queued': 'Reading the file…',
+  'books.settle.status.imported': 'Imported.',
+  'books.settle.status.refused': 'Refused: nothing was booked. Put the rows below right in the file, then import it again.',
+  'books.settle.counts': '{booked} booked; {held} held, see below; {present} already here.',
   'books.bank.held': 'Held payouts',
   'books.bank.held.intro': 'A card machine’s or the store’s payout the books could not take as it stood is kept here with why, and nothing is booked for it. Book it by hand, then close it here.',
   'books.bank.held.empty': 'No payout is held.',

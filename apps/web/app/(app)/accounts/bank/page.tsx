@@ -9,68 +9,26 @@ import {
   getStatementFormatContract, getStatementImportContract, importStatementContract, listMoneyAccounts, listStatementImportsContract,
   listStatementLinesContract, undoStatementImportContract,
 } from '@radcore/lib-accounts/contract';
-import { statementFiles } from '@radcore/lib-platform/contract';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
-import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx';
 import { CheckboxField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
-import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
-import { BucketRefused, postToBucket } from '../../../../lib/files/post-to-bucket.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import '../../../../components/ui/table/table.css';
 import { ChoiceButtons } from '../../admin/shared.tsx';
 import { HeldPayouts } from './held-payouts.tsx';
+import { SettlementImport } from './settlement-import.tsx';
+import { StatementFile } from './statement-file.tsx';
 import { refreshLines } from './lines-refresh.ts';
 import { StatementLines } from './statement-lines.tsx';
-import { BANK_MESSAGES, importSchema, importValues, importWhenChecked, lineCounts, UPLOADABLE, uploadType, type ImportInput } from './statement-values.ts';
+import { BANK_MESSAGES, importSchema, importValues, importWhenChecked, lineCounts } from './statement-values.ts';
 
 type PastImport = z.output<typeof listStatementImportsContract.output>['items'][number];
-
-/** The bank's file: chosen, sent straight to the bucket, then checked by the server; the form keeps its id. */
-function StatementFile() {
-  const inputId = useId();
-  const { control, setValue, formState: { errors } } = useFormContext<ImportInput>();
-  const fileId = useWatch({ control, name: 'fileId' });
-  const start = useApiMutation(statementFiles.startUpload);
-  const confirm = useApiMutation(statementFiles.confirmUpload);
-  const [state, setState] = useState<{ busy: boolean; problem: string }>({ busy: false, problem: '' });
-  const add = async (file: File) => {
-    const kind = uploadType(file);
-    if ('problem' in kind) {
-      setState({ busy: false, problem: t(kind.problem === 'size' ? 'books.bank.file.err.size' : 'books.bank.file.err.type') });
-      return;
-    }
-    setState({ busy: true, problem: '' });
-    try {
-      const { id, url, fields } = await start.submit({ filename: file.name, contentType: kind.contentType });
-      await postToBucket(url, fields, file);
-      await confirm.submit({ id });
-      setValue('fileId', id, { shouldDirty: true, shouldValidate: true });
-      setState({ busy: false, problem: '' });
-    } catch (e) {
-      setState({ busy: false, problem: e instanceof BucketRefused ? t('books.bank.file.err.bucket')
-        : e instanceof ApiError ? (BANK_MESSAGES[e.code] ?? e.envelope.issues[0]?.message ?? e.envelope.message) : t('books.bank.file.err.offline') });
-    }
-  };
-  const missing = errors.fileId?.message;
-  return (
-    <div className="kit-field">
-      <label htmlFor={inputId}>{t('books.bank.file')}</label>
-      <p className="kit-hint">{fileId === '' ? t('books.bank.file.hint') : t('books.bank.file.checking')}</p>
-      <input id={inputId} type="file" accept={['.csv', '.xlsx', ...UPLOADABLE].join(',')} disabled={state.busy}
-        onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f !== undefined) void add(f); }} />
-      {state.busy ? <p role="status">{t('books.bank.file.uploading')}</p> : null}
-      {state.problem === '' ? null : <p role="alert" className="kit-form-alert">{state.problem}</p>}
-      {missing === undefined || state.problem !== '' ? null : <p className="kit-field-error">{missing}</p>}
-    </div>
-  );
-}
 
 /** Where an import stands, polled while the worker reads it, with every refused row and, under bank:reconcile, the undo
  * (offered only while the server says it can be undone, when it's known: a matched line keeps it). */
@@ -233,6 +191,7 @@ export default function BankPage() {
       <h1>{t('books.bank.title')}</h1>
       <p>{t('books.bank.intro')}</p>
       {body}
+      {permissions.includes('bank:reconcile') && permissions.includes('statement_files:write') ? <SettlementImport /> : null}
       {permissions.includes('bank:reconcile') ? <HeldPayouts /> : null}
     </>
   );
