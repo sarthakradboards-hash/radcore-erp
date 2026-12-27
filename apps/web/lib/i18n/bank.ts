@@ -6,6 +6,7 @@ export const bank = {
   'books.bank.held.empty': 'No payout is held.',
   'books.bank.held.col.when': 'Received',
   'books.bank.held.col.ref': 'Payout',
+  'books.bank.held.col.paidOn': 'Paid on',
   'books.bank.held.col.net': 'Net',
   'books.bank.held.col.fee': 'Fee',
   'books.bank.held.col.why': 'Why',
