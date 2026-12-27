@@ -59,7 +59,13 @@ function Visit() {
       {found.error !== null && party === undefined ? <p role="alert" className="kit-form-alert">{t('crm.walkin.lookup.err')}</p> : null}
       {party !== undefined ? <p className="admin-notice" role="status">{t('crm.walkin.known', { name: party.name })}</p> : null}
       {may && enough && !found.isPending && found.error === null && party === undefined ? <p className="kit-field-hint">{t('crm.walkin.new')}</p> : null}
-      <TextField name="name" label={t('crm.capture.name')} autoComplete="off" readOnly={partyId !== ''} />
+      {partyId === '' ? <TextField name="name" label={t('crm.capture.name')} autoComplete="off" /> : (
+        // A customer's name is theirs: shown as the kit shows a value that isn't an input, and sent as the form's own value.
+        <div className="kit-field" role="group" aria-labelledby="walk-in-name">
+          <span id="walk-in-name" className="kit-field-label">{t('crm.capture.name')}</span>
+          <p className="kit-field-value">{party?.name}</p>
+        </div>
+      )}
       {/* The same outcomes for a customer we know and for anyone else. */}
       <>
           <TextAreaField name="interest" label={t('crm.walkin.interest')} hint={t('crm.walkin.interest.hint')} />
@@ -87,12 +93,15 @@ export default function WalkInPage() {
   const captured = useRef<{ phone: string; id?: string | undefined; repeat: boolean } | null>(null);
   // Set when the visit joined an enquiry this person can't open: what they typed could not be kept on it, and stays in the boxes.
   const [notKept, setNotKept] = useState(false);
+  // The number whose enquiry was saved but whose second step failed, when the person then typed another number.
+  const [leftBehind, setLeftBehind] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   return (
     <>
       <h1 id="walk-in" ref={heading} tabIndex={-1}>{t('crm.walkin.title')}</h1>
       <p>{t('crm.walkin.intro')}</p>
       {mayWrite ? null : <p className="admin-notice">{t('crm.capture.cannot')}</p>}
+      {leftBehind === null ? null : <p role="status" className="admin-notice">{t('crm.walkin.leftBehind', { phone: leftBehind })}</p>}
       {notKept ? <p role="status" className="admin-notice">{t('crm.walkin.notKept')}</p> : null}
       <Form aria-labelledby="walk-in" schema={schema} saved={false} messages={CRM_MESSAGES}
         defaultValues={{ phone: '', name: '', partyId: '', interest: '', outcome: 'follow_up', followUpOn: '', lostReasonId: '' }}
@@ -100,6 +109,7 @@ export default function WalkInPage() {
           if (v.outcome === 'buying') { if (v.partyId !== '') router.push(`/sales/quick-bill?party=${v.partyId}`);
             else { handOver(v.phone, v.name ?? ''); router.push('/sales/quick-bill'); }
             return; }
+          setLeftBehind(captured.current !== null && captured.current.phone !== v.phone ? captured.current.phone : null);
           const got = captured.current?.phone === v.phone ? captured.current
             : { phone: v.phone, ...(await capture.submit({ phone: v.phone, source: 'walk_in', ...(v.name === undefined ? {} : { name: v.name }) })) };
           captured.current = got;
