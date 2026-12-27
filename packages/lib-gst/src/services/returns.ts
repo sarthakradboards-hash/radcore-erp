@@ -42,7 +42,9 @@ const monthAfter = (month: string): string => {
 };
 /** A date column within `month`. */
 const inMonth = (column: AnyColumn, month: string) => and(gte(column, `${month}-01`), lt(column, monthAfter(month)));
-const outwardOf = (ctx: Ctx, month: string) => gstTx(ctx).select().from(vGstOutwardLines).where(inMonth(vGstOutwardLines.documentDate, month));
+// In document order, so a table's rows come in the same order every time, on the screen and in the file.
+const outwardOrder = [asc(vGstOutwardLines.documentDate), asc(vGstOutwardLines.documentTable), asc(vGstOutwardLines.documentNumber), asc(vGstOutwardLines.lineId)];
+const outwardOf = (ctx: Ctx, month: string) => gstTx(ctx).select().from(vGstOutwardLines).where(inMonth(vGstOutwardLines.documentDate, month)).orderBy(...outwardOrder);
 const inwardOf = (ctx: Ctx, month: string) => gstTx(ctx).select().from(vGstInwardLines).where(inMonth(vGstInwardLines.documentDate, month));
 
 /** GET /gst/returns/gstr1: the month's lines, by each document's own business date, into ADR-010 §3's tables. */
@@ -51,10 +53,11 @@ export async function gstr1Of(ctx: Ctx, { month }: z.output<(typeof getGstr1)['i
   const issued = await gstTx(ctx).select({ documentType: vGstDocumentsIssued.documentType, documentNumber: vGstDocumentsIssued.documentNumber,
     status: vGstDocumentsIssued.status }).from(vGstDocumentsIssued)
     .where(inMonth(vGstDocumentsIssued.documentDate, month));
-  const amendments = await gstTx(ctx).select().from(vGstInvoiceAmendments).where(inMonth(vGstInvoiceAmendments.businessDate, month));
+  const amendments = await gstTx(ctx).select().from(vGstInvoiceAmendments).where(inMonth(vGstInvoiceAmendments.businessDate, month))
+    .orderBy(asc(vGstInvoiceAmendments.amendmentNo), asc(vGstInvoiceAmendments.invoiceId));
   const amended = [...new Set(amendments.map((a) => a.invoiceId ?? ''))];
   const amendedLines = amended.length === 0 ? [] : await gstTx(ctx).select().from(vGstOutwardLines)
-    .where(and(eq(vGstOutwardLines.documentTable, 'invoices'), inArray(vGstOutwardLines.documentId, amended)));
+    .where(and(eq(vGstOutwardLines.documentTable, 'invoices'), inArray(vGstOutwardLines.documentId, amended))).orderBy(...outwardOrder);
   const built = buildGstr1(rows as OutwardLine[], { b2clLimit: ctx.settings.get(B2CL_LIMIT), hsnDigits: Number.parseInt(ctx.settings.get(HSN_DIGITS), 10),
     issued: issued as IssuedDocument[], amendments: amendments as InvoiceAmendment[], amendedLines: amendedLines as OutwardLine[] });
   return { month, ...built };

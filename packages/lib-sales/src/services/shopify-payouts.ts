@@ -25,7 +25,7 @@ export const SHOPIFY_BANK_ACCOUNT = defineSetting('sales.shopify_bank_account', 
 export const shopifyPayoutJob: JobContract<{ id: string }> = { name: 'sales.shopify-payout', principal: { kind: 'system', name: 'shopify-payouts',
   permissions: ['bank:reconcile'] }, input: webhookDelivery };
 
-export type Payout = { channel: 'shopify' | 'card'; externalId: string; date: string; currency: string; net: string; fee: string };
+export type Payout = { channel: 'shopify' | 'card'; externalId: string; date: string; currency: string; net: string; fee: string; importId?: string };
 
 /** One payout booked into the bank once by its id, or kept held with its reasons and nothing booked: 'present' when it was already
  * taken. The period is locked first by the caller (ADR-006 §1). */
@@ -35,7 +35,7 @@ export async function bookPayout(ctx: Ctx, p: Payout): Promise<'booked' | 'held'
   const tx = salesTx(ctx);
   const fee = roundMoney(p.fee);
   const net = roundMoney(p.net);
-  const [fresh] = await tx.insert(channelPayouts).values({ channel: p.channel, externalId: p.externalId, paidOn: p.date, net, fee, status: 'held' })
+  const [fresh] = await tx.insert(channelPayouts).values({ channel: p.channel, externalId: p.externalId, paidOn: p.date, net, fee, status: 'held', importId: p.importId ?? null })
     .onConflictDoNothing().returning({ id: channelPayouts.id });
   if (fresh === undefined) return 'present'; // a repeat of a payout already taken
   const reasons: Reason[] = [];

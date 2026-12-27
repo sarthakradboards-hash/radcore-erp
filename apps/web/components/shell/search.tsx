@@ -1,6 +1,6 @@
 'use client';
 // Search across the app (RAD-208): a button in the top bar and Ctrl+K open one box that finds a party, invoice, quote, job or
-// item by name or number and jumps to it. The server answers only what the person may read (GET /search).
+// item by name or number and jumps to it. The server answers only what the person may read (POST /search/find, a read).
 import { search } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';

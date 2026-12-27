@@ -4,7 +4,7 @@ import {
   addList, askApproval, changeList, getChanges, getList, getVersion, listLimits, listListsPage, listRatesPage, priceListApproval,
   priceOf, putRates, vyaparItems, setLimit, setTax, startDraft, getPartyList, salePrice, setPartyList, acceptQuoteNow, addOrder, addQuote, cancelOrderNow, changeOrder, changeQuote,
   closeOrderNow, closeQuoteNow, confirmOrderNow, dropOrder, dropQuote, getOrderById, getQuoteById, listOrdersPage, listQuotesPage,
-  sendQuoteNow, emailQuoteNow, quoteFromLead, askOrderOverride, orderOverride, addDelivery, askDeliveryOverride, changeDelivery, deliveryOverride, dropDelivery,
+  sendQuoteNow, emailQuoteNow, b2cLimit, quoteFromLead, askOrderOverride, orderOverride, addDelivery, askDeliveryOverride, changeDelivery, deliveryOverride, dropDelivery,
   getDeliveryById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, addDeliveryReturn, changeDeliveryReturn, dropDeliveryReturn,
   getDeliveryReturnById, listDeliveryReturnsPage, postDeliveryReturnNow, addInvoice, askInvoiceOverride, changeInvoice, dropInvoice,
   getInvoiceById, invoiceOverride, listInvoicesPage, postInvoiceNow, salesDashboard,
@@ -13,13 +13,13 @@ import {
   cancelDeliveryNow, cancelDeliveryReturnNow,
   deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts,
   addAdvance, addBooking, cancelBookingNow, getBookingById, listBookingsPage, refundBookingNow,
-  closeOnlineOrderRefundNow, closeHeldPayoutNow, listHeldPayoutsNow, importSettlementsNow, settlementImportById, listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, listTestRidesPage, recordRide, saveChecklist, scheduleRide, quickBill, holdBillNow, completeBillNow, previewBill, heldBillsPage,
+  closeOnlineOrderRefundNow, closeHeldPayoutNow, listHeldPayoutsNow, importSettlementsNow, settlementImportById, settlementImportsPage, undoSettlementImportNow, listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, listTestRidesPage, recordRide, saveChecklist, scheduleRide, quickBill, holdBillNow, completeBillNow, previewBill, heldBillsPage,
 } from '@radcore/lib-sales';
 import {
-  closeOnlineOrderRefund, closeHeldPayout, listHeldPayouts, getSettlementImport, importSettlements, listOnlineOrders, rejectOnlineOrder, releaseOnlineOrder, createPriceList, getPrice, getPriceList, getPriceListChanges, getPriceListVersion, listDiscountLimits, listPriceListRates, listPriceLists, priceListApproval as
+  closeOnlineOrderRefund, closeHeldPayout, listHeldPayouts, getSettlementImport, importSettlements, listSettlementImports, undoSettlementImport, listOnlineOrders, rejectOnlineOrder, releaseOnlineOrder, createPriceList, getPrice, getPriceList, getPriceListChanges, getPriceListVersion, listDiscountLimits, listPriceListRates, listPriceLists, priceListApproval as
   priceListApprovalContracts, putPriceListRates, requestPriceListApproval, setDiscountLimit, setPriceListTax, startPriceListDraft,
   updatePriceList, acceptQuote, cancelOrder, closeOrder, closeQuote, confirmOrder, createOrder, createQuote, deleteOrder, deleteQuote,
-  emailQuote, getOrder, getQuote, listOrders, listQuotes, quoteLead, sendQuote, updateOrder, updateQuote, orderOverrideApproval, requestOrderOverride,
+  emailQuote, getB2cLimit, getOrder, getQuote, listOrders, listQuotes, quoteLead, sendQuote, updateOrder, updateQuote, orderOverrideApproval, requestOrderOverride,
   createDelivery, createDeliveryReturn, deleteDelivery, deleteDeliveryReturn, deliveryOverrideApproval, getDelivery, getDeliveryReturn,
   listDeliveries, listDeliveryReturns, listToInvoice, postDelivery, postDeliveryReturn, requestDeliveryOverride, updateDelivery,
   getSalesDashboard, updateDeliveryReturn, createInvoice, deleteInvoice, getInvoice, invoiceOverrideApproval, listInvoices, postInvoice,
@@ -57,6 +57,7 @@ export default [
   defineRoute(getQuote, getQuoteById),
   defineRoute(createQuote, addQuote),
   defineRoute(quoteLead, quoteFromLead),
+  defineRoute(getB2cLimit, b2cLimit),
   defineRoute(updateQuote, changeQuote),
   defineRoute(deleteQuote, dropQuote),
   defineRoute(sendQuote, sendQuoteNow),
@@ -143,6 +144,8 @@ export default [
   defineRoute(listHeldPayouts, listHeldPayoutsNow),
   defineRoute(importSettlements, importSettlementsNow),
   defineRoute(getSettlementImport, settlementImportById),
+  defineRoute(listSettlementImports, settlementImportsPage),
+  defineRoute(undoSettlementImport, undoSettlementImportNow),
   // Moving from Vyapar (RAD-162): step 2, the items, after the parties.
   ...defineImport(vyaparItems),
 ];

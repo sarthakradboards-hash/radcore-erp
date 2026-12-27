@@ -191,7 +191,7 @@ export default function InvoicePage() {
       {payment.dialog}
 
       <OverrideConfirm open={dialog === 'post'} onOpenChange={shut} title={t('sales.invoice.post.title')} body={t('sales.invoice.post.body')}
-        action={t('sales.invoice.post')} messages={INVOICE_MESSAGES} overrideBody={t('sales.invoice.override.body')} overrideAction={t('sales.invoice.override')}
+        action={t('sales.invoice.post')} messages={INVOICE_MESSAGES} customerHref={permissions.includes('parties:write') ? `/admin/parties/${invoice.partyId}` : null} overrideBody={t('sales.invoice.override.body')} overrideAction={t('sales.invoice.override')}
         onConfirm={async () => {
           const done = await post.submit({ id });
           return t('sales.invoice.posted', { number: done.number, total: formatMoney(done.total) });

@@ -6,14 +6,14 @@
 import { after, platformTx, roleGrants, roles, searchWords, secondFactors, userSignIns, users } from '@radcore/db/platform';
 import { and, asc, desc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { z } from 'zod';
-import type { listUsers } from '../contract.ts';
+import type { findUsers } from '../contract.ts';
 import type { Ctx } from '../ctx.ts';
 import { AppError } from '../errors.ts';
 import { decodeCursor, momentKey, pageRows, sortedCursor } from '../lists.ts';
 import { SECOND_FACTOR_KEYS } from '../permissions.ts';
 
-type In = z.output<typeof listUsers.input>;
-type Out = z.input<typeof listUsers.output>;
+type In = z.output<typeof findUsers.input>;
+type Out = z.input<typeof findUsers.output>;
 
 // Each sortable column, and its page key's own schema. Name first, by default.
 const SORTS = {
@@ -22,7 +22,7 @@ const SORTS = {
   lastSignInAt: { column: userSignIns.sortKey, value: momentKey() },
 } as const;
 
-/** GET /admin/users (users:read). */
+/** GET /admin/users and POST /admin/users/find (users:read). */
 export async function listPeople(ctx: Ctx, input: In): Promise<Out> {
   const self = ctx.principal.kind === 'user' ? ctx.principal.userId : '';
   const sort = input.sort ?? { column: 'displayName', desc: false };

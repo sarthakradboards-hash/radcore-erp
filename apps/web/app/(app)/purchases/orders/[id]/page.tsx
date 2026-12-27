@@ -116,7 +116,7 @@ export default function PurchaseOrderPage() {
         tabsLabel={t('purchases.lines')}
         tabs={[{ key: 'lines', label: t('purchases.lines'), content: (
           <>
-            <OrderLines number={po.number} lines={po.lines} />
+            <OrderLines number={po.number} lines={po.lines} texts={po.texts} />
             <AmountsSummary number={numberText(po.number)} amounts={po.amounts} />
           </>
         ) }]} />

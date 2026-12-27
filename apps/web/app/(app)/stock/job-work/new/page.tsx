@@ -4,7 +4,7 @@
 // at once with its number. The job worker is any party; one without a job work place is refused in words (`no_job_work_place`),
 // as is a job worker's own place or rejects as the source (`use_job_work`, `needs_qc`).
 import { indiaDate } from '@radcore/lib-common';
-import { listParties } from '@radcore/lib-accounts/contract';
+import { findParties } from '@radcore/lib-accounts/contract';
 import { createJobWorkChallan, getItem, listItems, listJobWorkChallans } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -41,7 +41,7 @@ type ChallanInput = z.input<typeof challanSchema>;
 const blankLine = (itemId = ''): ChallanInput['lines'][number] => ({ itemId, qty: '', pick: {}, serials: [] });
 
 const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
-const useParties = (query: string) => useApiSearch(listParties, query, { params: { filter: { active: true } } });
+const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { active: true } } });
 
 function LineFields({ index, onSplit }: { index: number; onSplit: () => void }) {
   const { control, setValue } = useFormContext<ChallanInput>();

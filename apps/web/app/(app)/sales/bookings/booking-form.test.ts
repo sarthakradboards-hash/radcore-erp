@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { bookingSchema } from './booking-values.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const base = { orderLineId: id(1), serialNo: ' MD2-001 ', amount: '5000', accountId: id(2), businessDate: '2026-11-22' };
+const base = { orderLineId: id(1), leadId: '', serialNo: ' MD2-001 ', amount: '5000', accountId: id(2), businessDate: '2026-11-22' };
 
 it('sends the advance nested, with the serial number trimmed', () => {
   expect(bookingSchema.parse(base)).toEqual({
@@ -13,4 +13,9 @@ it('sends the advance nested, with the serial number trimmed', () => {
 it('asks for a line, a serial number, an amount and an account before it can be sent', () => {
   const bad = bookingSchema.safeParse({ ...base, orderLineId: '', serialNo: '', amount: '', accountId: '' });
   expect(bad.success ? [] : bad.error.issues.map((i) => i.path[0]).sort()).toEqual(['accountId', 'amount', 'orderLineId', 'serialNo']);
+});
+
+it('sends the enquiry only when one is chosen', () => {
+  expect(bookingSchema.parse({ ...base, leadId: '' })).not.toHaveProperty('leadId');
+  expect(bookingSchema.parse({ ...base, leadId: id(3) })).toMatchObject({ leadId: id(3) });
 });

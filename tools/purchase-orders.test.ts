@@ -176,6 +176,53 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect((await run((ctx) => placeOrder(ctx, { id }), maker)).status).toBe('pending_approval');
   });
 
+  it('judges a PO against its placer’s limit, and has it approved, the same with sections and notes as without (RAD-228)', async () => {
+    const at = await setup();
+    const maker = await placer('100000');
+    const checker = await approver();
+    const texts = [{ afterLine: 0, kind: 'section' as const, text: 'Batch 1' }, { afterLine: 1, kind: 'note' as const, text: 'Deliver to gate 2' }];
+    const asked = await Promise.all([true, false].map(async (withTexts) => {
+      const { id } = await run((ctx) => addOrder(ctx, { supplierId: at.supplierId, businessDate: DATE, expectedBy: null, notes: null,
+        lines: [line(at.itemId, '2')], ...(withTexts ? { texts } : {}) }), maker);
+      const request = await run((ctx) => placeOrder(ctx, { id }), maker);
+      await approve(request, checker);
+      const o = await run((ctx) => getOrderById(ctx, { id }), maker);
+      return [request.status, o.status, o.approvedTotal, o.total, o.awaitingApproval];
+    }));
+    expect(asked[0]).toEqual(asked[1]);
+    expect(asked[0]).toEqual(['pending_approval', 'placed', '105000.00', '105000.00', false]);
+  });
+
+  it('keeps a PO’s sections and notes in their places, through placing and a change, and they change no amount (RAD-228)', async () => {
+    const at = await setup();
+    const maker = await placer('500000');
+    const texts = [{ afterLine: 0, kind: 'section' as const, text: 'Batch <b>1</b> & more' }, { afterLine: 1, kind: 'note' as const, text: 'Deliver to gate 2' }];
+    const make = (withTexts: boolean) => run((ctx) => addOrder(ctx, { supplierId: at.supplierId, businessDate: DATE, expectedBy: null, notes: null,
+      lines: [line(at.itemId, '2')], ...(withTexts ? { texts } : {}) }), maker);
+    const [a, b] = [await make(true), await make(false)];
+    await run((ctx) => placeOrder(ctx, { id: a.id }), maker);
+    await run((ctx) => placeOrder(ctx, { id: b.id }), maker);
+    const [x, y] = [await run((ctx) => getOrderById(ctx, { id: a.id }), maker), await run((ctx) => getOrderById(ctx, { id: b.id }), maker)];
+    expect(x.texts).toEqual(texts);
+    expect(y.texts).toEqual([]);
+    expect([x.total, x.amounts.taxable, x.lines.map((l) => l.amounts.lineTotal)]).toEqual([y.total, y.amounts.taxable, y.lines.map((l) => l.amounts.lineTotal)]);
+    // A placed PO's change rewrites them with its lines; one past the last line, or a long section, is refused.
+    const changeTexts = (t: typeof texts) => run((ctx) => changeOrder(ctx, { id: a.id, supplierId: at.supplierId, businessDate: DATE, expectedBy: null,
+      notes: null, lines: [line(at.itemId, '2')], texts: t }), maker);
+    await changeTexts([{ afterLine: 1, kind: 'note', text: 'Only this' }]);
+    expect((await run((ctx) => getOrderById(ctx, { id: a.id }), maker)).texts).toEqual([{ afterLine: 1, kind: 'note', text: 'Only this' }]);
+    // A change that sends none leaves them; an empty list removes them.
+    await run((ctx) => changeOrder(ctx, { id: a.id, supplierId: at.supplierId, businessDate: DATE, expectedBy: null, notes: null, lines: [line(at.itemId, '2')] }), maker);
+    expect((await run((ctx) => getOrderById(ctx, { id: a.id }), maker)).texts).toHaveLength(1);
+    expect(await code(changeTexts([{ afterLine: 2, kind: 'note', text: 'Nowhere' }]))).toBe('invalid_input');
+    expect(await code(changeTexts([{ afterLine: 0, kind: 'section', text: 'x'.repeat(101) }]))).toBe('invalid_input');
+    expect((await run((ctx) => getOrderById(ctx, { id: a.id }), maker)).texts).toHaveLength(1);
+    // A closed PO is not changed, texts included.
+    await run((ctx) => closeOrder(ctx, { id: a.id, reason: 'Done' }), maker);
+    expect(await code(changeTexts([]))).toBe('wrong_status');
+    expect((await run((ctx) => getOrderById(ctx, { id: a.id }), maker)).texts).toHaveLength(1);
+  });
+
   it('refuses raising an approved PO past its approved total, keeping its lines, and saves a lowered one', async () => {
     const at = await setup();
     const maker = await placer('100000');

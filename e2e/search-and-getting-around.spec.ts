@@ -1,4 +1,4 @@
-// RAD-208: the search box (Ctrl+K, GET /search), in a real browser. Synthetic data only.
+// RAD-208: the search box (Ctrl+K, POST /search/find), in a real browser. Synthetic data only.
 import { randomUUID } from 'node:crypto';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { stateFor } from './people.ts';

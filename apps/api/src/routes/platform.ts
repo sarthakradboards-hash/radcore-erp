@@ -33,6 +33,7 @@ export default [
   defineRoute(contract.setRolePermissions, setRoleGrants),
   defineRoute(contract.setUserRole, changeUserRole),
   defineRoute(contract.listUsers, listPeople),
+  defineRoute(contract.findUsers, listPeople),
   defineRoute(contract.inviteUser, invitePerson),
   defineRoute(contract.resendInvite, resendPersonInvite),
   defineRoute(contract.deactivateUser, deactivatePerson),

@@ -60,6 +60,11 @@ export const gstinString = () => z.string().refine(isGstin, 'Enter a valid 15-ch
 export const panString = () => z.string().refine(isPan, 'Enter a valid 10-character PAN, in capitals');
 export const stateCodeString = () => z.string().refine((s) => stateName(s) !== undefined, 'Choose a state');
 export const phoneString = () => z.string().max(30).refine((s) => normalisePhone(s) !== undefined, 'Enter a valid phone number');
+// A party's address, one rule for the party's contract, a quote's new customer and a quick bill's buyer (RAD-235): the DB's
+// ck_parties_pincode holds the same PIN pattern.
+export const addressLineString = () => z.string().trim().max(200);
+export const cityString = () => z.string().trim().max(100);
+export const pincodeString = () => z.string().trim().regex(/^[1-9][0-9]{5}$/, 'Enter the 6-digit PIN code');
 export const emailString = () => z.email({ error: 'Enter a valid email address' }).max(254);
 export const skuString = () => z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/, 'Use letters, digits and - _ . / only');
 export const idString = () => z.uuid({ error: 'Not a record id' });

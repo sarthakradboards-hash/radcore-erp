@@ -15,6 +15,14 @@ const status = z.enum(PURCHASE_ORDER_STATUSES);
 const money = () => cost(moneyString().nullable());
 const roleKey = () => z.string().regex(/^[a-z][a-z_]{1,31}$/, 'Not a role');
 
+/** A section heading (up to 100 characters) or a note (up to 500) after item line `afterLine` (0: before the first)
+ * (RAD-228). It carries no amount or cost, so it is read without cost:read; the services refuse an `afterLine` past
+ * the last line and a longer section. */
+export const textIn = z.object({ afterLine: z.number().int().min(0).max(200), kind: z.enum(['section', 'note']),
+  // Counted in characters, as the database's CHECK counts them, and without what PostgreSQL can't store (a NUL, half a surrogate pair).
+  text: z.string().trim().min(1).refine((s) => [...s].length <= 500, 'At most 500 characters').refine((s) => !s.includes('\0') && s.isWellFormed(), 'Not text') });
+const texts = () => z.array(textIn).max(50, 'At most 50 sections and notes').optional();
+
 /** A line as sent: an item, how many, and its rate per unit before tax (ADR-008 §5). */
 const lineIn = z.object({ itemId: idString(), qty: quantityString(), rate: unitPriceString() });
 /** A line's tax, worked out by lib-gst as a sale's is, from the supplier's state against ours: on read while a draft,
@@ -42,7 +50,7 @@ const header = z.object({
   awaitingApproval: z.boolean(),
 });
 const order = header.extend({
-  notes: z.string().nullable(), amounts, lines: z.array(lineOut),
+  notes: z.string().nullable(), amounts, lines: z.array(lineOut), texts: z.array(textIn),
   /** The total its approval was for, where one was needed: a change above it is refused (over_approved). */
   approvedTotal: money(),
   /** Why a person closed it with lines still to come. */
@@ -51,7 +59,7 @@ const order = header.extend({
   rejection: z.object({ reason: z.string().nullable(), at: z.string() }).nullable(),
 });
 const orderShape = z.object({ supplierId: idString(), businessDate: dateString(), expectedBy: dateString().nullable(),
-  notes: z.string().trim().max(500).nullable(), lines: lines() });
+  notes: z.string().trim().max(500).nullable(), lines: lines(), texts: texts() });
 /** Its expected-by date, when given, isn't before its own (the auditor on #333). Applied to each input: a refined
  * object can't be extended. */
 const expectedAfter = <T extends z.ZodType<{ businessDate: string; expectedBy: string | null }>>(s: T) =>

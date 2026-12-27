@@ -3,14 +3,11 @@
 // settlements, waiting for someone to approve it. Synthetic fixtures and a secret made for the run: no real shop.
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { parseEnv } from 'node:util';
 import { request as playwrightRequest, type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
-import { createSecrets, storeSecret } from '@radcore/lib-platform';
-import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import pg from 'pg';
 import { expect, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
+import { storeTestSecret } from './outside.ts';
 import { SHOPIFY_SECRET } from './shopify-secret.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
@@ -21,7 +18,6 @@ const R = randomUUID().slice(0, 6).toUpperCase();
 const SECRET = SHOPIFY_SECRET;
 const API = `http://127.0.0.1:${process.env['E2E_API_PORT'] ?? 3101}`;
 const ORIGIN = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
-const SEED_URL = process.env['E2E_SEED_DATABASE_URL'] ?? 'postgres://radcore@127.0.0.1:5432/radcore_e2e';
 const PHONE = `+919${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`;
 const today = indiaDate(new Date());
 const enc = (o: unknown) => encodeURIComponent(JSON.stringify(o));
@@ -79,15 +75,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
   adminContext = admin;
   seeded = admin.request;
   // The shop's secret, stored as `npm run secret:set` does (the owner login, the app's own keys from .env).
-  const env = parseEnv(readFileSync(new URL('../.env', import.meta.url), 'utf8'));
-  const pool = new pg.Pool({ connectionString: SEED_URL, max: 1 });
-  try {
-    const db = createDatabase(pool);
-    await storeSecret((work) => runInTransaction(db, { readOnly: false, isolation: 'read committed' }, { kind: 'system', name: 'set-secret', permissions: [] }, randomUUID(), work),
-      createSecrets({ kmsKeyId: env['SECRETS_KMS_KEY_ID'] ?? null, localKey: env['SECRETS_LOCAL_KEY'] ?? null }), 'sales.shopify_webhook_secret', SECRET);
-  } finally {
-    await pool.end();
-  }
+  await storeTestSecret('sales.shopify_webhook_secret', SECRET);
   await openYearFor(indiaDate(new Date()));
   const hsn = `6506${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
   await send('put', '/gst/rates', { hsn, effectiveFrom: '2020-01-01', rate: '18', source: 'E2E notification', note: null, reason: 'E2E: GST rate' });

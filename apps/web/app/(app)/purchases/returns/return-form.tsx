@@ -4,7 +4,7 @@
 // supplier's: each of its lines that had rejects, ready to send back all its rejected goods (boxes and units can be lowered).
 // The server splits each line into its unbilled and billed parts and words the debit note; the screen adds up only quantities.
 import { dec } from '@radcore/lib-common';
-import { listParties } from '@radcore/lib-accounts/contract';
+import { findParties } from '@radcore/lib-accounts/contract';
 import { getGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/contract';
 import { listLocations } from '@radcore/lib-stock/contract';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -19,7 +19,7 @@ import { PickedField } from '../../sales/picked-field.tsx';
 import { PURCHASE_MESSAGES } from '../shared.tsx';
 import { returnSchema, type ReturnInput, type ReturnLineInput } from './return-values.ts';
 
-const useSuppliers = (query: string) => useApiSearch(listParties, query, { params: { filter: { buysFrom: true, active: true } } });
+const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
 
 function RejectsPlace() {
   const { control } = useFormContext<ReturnInput>();

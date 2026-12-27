@@ -2,7 +2,7 @@
 // Parties (RAD-99 on RAD-90's contracts): everyone RadCore sells to or buys from, a page at a time, searched by name
 // or GSTIN and filtered by kind and by in use or switched off. Contact details show masked to a person without
 // parties:contact (RAD-40's <Pii>). parties:write adds a party (then opens it); its page edits it and sets credit.
-import { createParty, listParties, PARTY_KINDS } from '@radcore/lib-accounts/contract';
+import { createParty, findParties, PARTY_KINDS } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -36,11 +36,11 @@ export default function PartiesPage() {
   const [search, setSearch] = useState('');
   const [kind, setKind] = useState<Kind | 'all'>('all');
   const [show, setShow] = useState<Show>('active');
-  const list = useApiList(listParties, { filter: {
+  const list = useApiList(findParties, { filter: {
     ...(search === '' ? {} : { search }), ...(kind === 'all' ? {} : { kind }), ...(show === 'all' ? {} : { active: show === 'active' }),
   } });
   const [adding, setAdding] = useState(false);
-  const add = useApiMutation(createParty, { invalidates: [listParties] });
+  const add = useApiMutation(createParty, { invalidates: [findParties] });
   const router = useRouter();
 
   return (

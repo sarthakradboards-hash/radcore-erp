@@ -3,7 +3,7 @@
 // check is the database's unique index, over every bill not cancelled. A draft's tax is worked out on read, from its own
 // lines at the rates in force on the supplier's invoice date (RC-056), and how each line stands against its PO rate.
 // Posting, the three-way match against receipts and the approval join with M4-02's goods receipts (RAD-138 PR 3).
-import { after, purchaseBillLines, purchaseBills, purchaseOrderLines, purchasingTx } from '@radcore/db/purchasing';
+import { after, purchaseBillLines, purchaseBillTexts, purchaseBills, purchaseOrderLines, purchasingTx } from '@radcore/db/purchasing';
 import { vDocumentPaid } from '@radcore/db/views';
 import { getPartyById, paidOf, paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
 import { dec, roundMoney, type In, type Money, type Out } from '@radcore/lib-common';
@@ -11,7 +11,7 @@ import {
   awaitingApproval, cursorOf, DATED_PAGE_KEY, insertOne, listScope, pageRows, withdrawPending, wrongStatus, type Ctx,
 } from '@radcore/lib-platform';
 import { itemLabels, jobWorkLinesFor } from '@radcore/lib-stock';
-import { and, desc, eq, exists, gt, isNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gt, isNull, or } from 'drizzle-orm';
 import { FREE_ITEM } from '../contract/bills.ts';
 import type { createPurchaseBill, deletePurchaseBill, getPurchaseBill, listPurchaseBills, updatePurchaseBill } from '../contract.ts';
 import {
@@ -19,7 +19,7 @@ import {
   poLineIdsOf, poLinesOf, type BillIn, type BillOut, type LineAmounts, type LineIn, type Status,
 } from './bill-checks.ts';
 import { billApproval } from './bill-post.ts';
-import { labelOf, needCost, pageKey, sumOf, taxOrNote } from './shared.ts';
+import { labelOf, needCost, pageKey, resolvedTexts, sumOf, taxOrNote } from './shared.ts';
 import { supplierNames } from './suppliers.ts';
 
 /** Writes a draft's lines afresh, numbered from 1 in the order sent; a goods line takes its PO line's item, a job
@@ -42,6 +42,19 @@ async function writeLines(ctx: Ctx, billId: string, lines: readonly LineIn[], { 
 }
 type Checked = Awaited<ReturnType<typeof checkDraft>>;
 
+/** A bill's sections and notes in their places (RAD-228), read plain: they hold no cost. */
+const billTexts = async (ctx: Ctx, billId: string) => (await purchasingTx(ctx).select({ afterLine: purchaseBillTexts.afterLine,
+  kind: purchaseBillTexts.kind, text: purchaseBillTexts.text }).from(purchaseBillTexts).where(eq(purchaseBillTexts.billId, billId))
+  .orderBy(asc(purchaseBillTexts.afterLine), asc(purchaseBillTexts.seq))).map((t) => ({ ...t, kind: t.kind as 'section' | 'note' }));
+
+/** Writes a draft's sections and notes afresh; the database lets only a draft's change (guard_document_line). */
+async function writeTexts(ctx: Ctx, billId: string, texts: BillIn['texts'], lineCount: number): Promise<void> {
+  const tx = purchasingTx(ctx);
+  const rows = await resolvedTexts(texts, () => billTexts(ctx, billId), lineCount);
+  await tx.delete(purchaseBillTexts).where(eq(purchaseBillTexts.billId, billId));
+  if (rows.length > 0) await tx.insert(purchaseBillTexts).values(rows.map((r) => ({ billId, ...r })));
+}
+
 const header = (b: BillIn) => ({ partyId: b.supplierId, businessDate: b.businessDate, supplierInvoiceNumber: b.supplierInvoiceNumber,
   supplierInvoiceDate: b.supplierInvoiceDate, supplierGstin: b.supplierGstin, statedTotal: b.statedTotal, fileId: b.fileId, notes: b.notes });
 
@@ -53,6 +66,7 @@ export async function addBill(ctx: Ctx, input: In<typeof createPurchaseBill>): P
   const checked = await checkDraft(ctx, input);
   const row = await insertOne(purchasingTx(ctx).insert(purchaseBills).values(header(input)).returning({ id: purchaseBills.id }));
   await writeLines(ctx, row.id, input.lines, checked);
+  await writeTexts(ctx, row.id, input.texts, input.lines.length);
   return { id: row.id };
 }
 
@@ -71,6 +85,7 @@ export async function changeBill(ctx: Ctx, { id, ...input }: In<typeof updatePur
   const checked = await checkDraft(ctx, input);
   await purchasingTx(ctx).update(purchaseBills).set(header(input)).where(eq(purchaseBills.id, id));
   await writeLines(ctx, id, input.lines, checked);
+  await writeTexts(ctx, id, input.texts, input.lines.length);
   return {};
 }
 
@@ -178,7 +193,7 @@ export async function getBillById(ctx: Ctx, { id }: In<typeof getPurchaseBill>):
     supplierInvoiceNumber: b.supplierInvoiceNumber, supplierInvoiceDate: b.supplierInvoiceDate, total: b.total as Money | null,
     awaitingApproval: (await awaitingApproval(ctx, billApproval, [id])).has(id),
     open: openOf(b.status, b.owed, (await paidOf(ctx, 'purchase_bills', [id])).get(id)?.paid ?? null), supplierGstin: b.supplierGstin, statedTotal: b.statedTotal as Money, fileId: b.fileId, notes: b.notes, amounts,
-    chargesOverTolerance, cancelReason: b.cancelReason, tds: b.tds as Money,
+    chargesOverTolerance, cancelReason: b.cancelReason, tds: b.tds as Money, texts: await billTexts(ctx, id),
     lines: lines.map((l, i) => {
       const a = lineAmounts[i] ?? empty;
       if (l.kind === 'charge') {

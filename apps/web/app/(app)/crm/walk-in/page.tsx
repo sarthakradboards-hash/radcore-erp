@@ -3,7 +3,7 @@
 // number is a customer already, else a name, what they want and how the visit ended. Nothing new on the server: a customer is found
 // by phone as Quick bill finds one (parties:contact), and an open enquiry is found by capture itself, which joins a number's lead
 // instead of making a second (RC-142). "Buying now" opens Quick bill with the phone and the customer filled in.
-import { listParties } from '@radcore/lib-accounts/contract';
+import { findParties } from '@radcore/lib-accounts/contract';
 import { captureLead, getLeadLists, listLeads, moveLead, updateLead } from '@radcore/lib-crm/contract';
 import { dateString } from '@radcore/lib-common';
 import { useRouter } from 'next/navigation';
@@ -39,7 +39,7 @@ function Visit() {
   const may = permissions.includes('parties:contact');
   const unbillable = QUICK_BILL_NEEDS.filter((k) => !permissions.includes(k)).join(', ');
   const enough = phone.replaceAll(/\D/g, '').length >= 10;
-  const found = useApiList(listParties, { filter: { phone } }, { enabled: may && enough });
+  const found = useApiList(findParties, { filter: { phone } }, { enabled: may && enough });
   const reasons = useApiQuery(getLeadLists, {}, { enabled: outcome === 'lost' }).data?.lostReasons.filter((r) => r.active) ?? [];
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; setFocus('phone'); } }, [setFocus]);

@@ -1,7 +1,7 @@
 'use client';
 // Sessions (RAD-57, M1-16): every live session, or one person's, and ending one. Your own current session is ended
 // by signing out, so it has no End button (the server refuses it as current_session anyway).
-import { endSession, listSessions, listUsers } from '@radcore/lib-platform/contract';
+import { endSession, listSessions, findUsers } from '@radcore/lib-platform/contract';
 import { formatMoment, isMasked } from '@radcore/lib-common';
 import { useState } from 'react';
 import { Picker } from '../../../../components/ui/picker/picker.tsx';
@@ -17,7 +17,7 @@ const endsBy = (s: AdminSession) => (Date.parse(s.idleExpiresAt) < Date.parse(s.
 export default function SessionsPage() {
   const [query, setQuery] = useState('');
   const [person, setPerson] = useState<AdminUser | null>(null);
-  const found = useApiSearch(listUsers, query);
+  const found = useApiSearch(findUsers, query);
   const list = useApiList(listSessions, { filter: person === null ? {} : { userId: person.id } });
   const end = useApiMutation(endSession, { invalidates: [listSessions] });
   const [ending, setEnding] = useState<AdminSession | null>(null);
