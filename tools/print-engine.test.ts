@@ -111,6 +111,14 @@ describe('the print engine', () => {
     expect(roll.join('')).not.toContain('Page');
   }, 90_000);
 
+  // e2e-2 on #752: the footer's wrapper doubled the line pitch (14.4 to 28.8 pt), so a 100-row table ran to 6 pages, not 3.
+  it('keeps the line pitch: 100 table rows and a note take three A4 pages', async () => {
+    const doc: PrintBlock[] = [{ kind: 'heading', text: 'Tax invoice' }, { kind: 'pairs', rows: [['A', 'b'], ['C', 'd']] },
+      { kind: 'table', columns: [{ label: 'Item', share: 4 }, { label: 'Amount', share: 2, align: 'right' }], rows: Array.from({ length: 100 }, (_, i) => [`Scooter ${i}`, '1']) },
+      { kind: 'text', text: 'one\ntwo\nthree' }];
+    expect((await readPdf(await pool().render(doc, 'a4', 'T'))).length).toBe(3);
+  }, 60_000);
+
   it('refuses a document past 50 pages as too_large', async () => {
     const rows = Array.from({ length: 4000 }, (_, i) => [`Line ${i + 1}`, '87116020', '1', '₹ 1.00']);
     const long: PrintBlock[] = [{ kind: 'table', columns: [{ label: 'Item', share: 4 }, { label: 'HSN', share: 2 }, { label: 'Qty', share: 1 },

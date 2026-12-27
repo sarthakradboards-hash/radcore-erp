@@ -122,7 +122,7 @@ export async function renderBlocks(blocks: readonly PrintBlock[], paper: Paper, 
     h(Page, { size: { width: p.width, height: p.height ?? thermalHeight(blocks) }, style: { padding: p.margin, fontFamily: FONTS,
       fontSize: p.fontSize, ...(p.height === null ? { lineHeight: LINE } : { paddingBottom: p.margin + 2 * p.fontSize }) } },
     // On a paged sheet the line height sits on a wrapper: set on the Page itself, react-pdf draws no fixed footer.
-    p.height === null ? drawn.map((b, i) => blockOf(b, paper, i)) : h(View, { style: { lineHeight: LINE } }, drawn.map((b, i) => blockOf(b, paper, i))),
+    p.height === null ? drawn.map((b, i) => blockOf(b, paper, i)) : h(View, { style: { fontSize: p.fontSize, lineHeight: LINE } }, drawn.map((b, i) => blockOf(b, paper, i))),
     // Every page of a paged document says whose it is and which page (RAD-239): the title carries the number. The roll is one page.
     p.height === null ? null : h(View, { fixed: true, style: { position: 'absolute', bottom: p.margin / 2, left: p.margin, right: p.margin } },
       h(Text, { style: { fontSize: p.fontSize - 1, textAlign: 'right' }, render: ({ pageNumber, totalPages }: { pageNumber: number; totalPages: number }) =>
