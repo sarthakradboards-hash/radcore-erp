@@ -80,7 +80,7 @@ export const payMonth = defineContract({
 export const giveAdvance = defineContract({
   method: 'POST', path: '/payroll/advances', auth: 'session', perm: 'payroll:pay', tx: write,
   input: z.object({ employeeId: idString(), amount: moneyString(), perMonth: moneyString(), accountId: idString() })
-    .refine((a) => dec(a.perMonth).gt(0) && dec(a.perMonth).lte(a.amount), { path: ['perMonth'], error: 'Enter a monthly amount above 0 and no more than the advance' }),
+    .refine((a) => !moneyString().safeParse(a.perMonth).success || !moneyString().safeParse(a.amount).success || (dec(a.perMonth).gt(0) && dec(a.perMonth).lte(a.amount)), { path: ['perMonth'], error: 'Enter a monthly amount above 0 and no more than the advance' }),
   output: z.object({ id: idString() }),
   errors: ['own_advance', 'exit_recorded', 'not_money_account', ...POSTING],
 });

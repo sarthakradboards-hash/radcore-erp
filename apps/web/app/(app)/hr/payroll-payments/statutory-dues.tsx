@@ -10,7 +10,6 @@ import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
@@ -26,16 +25,15 @@ const schema = z.object({
   accountId: z.string().min(1, t('hr.sp.err.account')).pipe(shape.accountId),
   businessDate: z.string().min(1, t('hr.sp.err.date')).pipe(shape.businessDate),
   challanNumber: shape.challanNumber,
-  amount: z.string().trim().pipe(shape.amount),
+  amount: z.string().trim().min(1, t('hr.sp.err.amount')).pipe(shape.amount),
 });
 const cancelSchema = z.object({ businessDate: dateString(), reason: z.string().trim().min(1, t('hr.sp.err.reason')).max(500) });
 const scheme = (s: string) => t(`hr.sp.scheme.${s}` as MessageKey);
 
 export function StatutoryDues() {
-  const may = useMe().permissions.includes('payroll:pay');
-  const dues = useApiQuery(listStatutoryDues, {}, { enabled: may });
-  const money = useApiQuery(listMoneyAccounts, {}, { enabled: may });
-  const list = useApiList(listStatutoryPayments, { filter: {} }, { enabled: may });
+  const dues = useApiQuery(listStatutoryDues, {});
+  const money = useApiQuery(listMoneyAccounts, {});
+  const list = useApiList(listStatutoryPayments, { filter: {} });
   const pay = useApiMutation(payStatutory, { invalidates: [listStatutoryDues, listStatutoryPayments] });
   const cancel = useApiMutation(cancelStatutoryPayment, { invalidates: [listStatutoryDues, listStatutoryPayments] });
   const [paying, setPaying] = useState<Due | null>(null);
@@ -66,7 +64,6 @@ export function StatutoryDues() {
     { id: 'cancel', header: '', cell: (p) => (p.cancelled ? null : (
       <button type="button" className="kit-button" aria-label={t('hr.sp.cancelBtn', { number: p.number })} onClick={() => setCancelling(p)}>{t('hr.sp.cancel')}</button>)) },
   ];
-  if (!may) return <section aria-labelledby="sp-heading"><h2 id="sp-heading">{t('hr.sp.title')}</h2><p className="admin-notice">{t('hr.sp.cannot')}</p></section>;
   return (
     <section aria-labelledby="sp-heading">
       <h2 id="sp-heading" ref={heading} tabIndex={-1}>{t('hr.sp.title')}</h2>

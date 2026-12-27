@@ -70,6 +70,9 @@ test('an approved month’s PF is paid over from the bank, and the journal reads
   // Nothing, and then more than is left, are refused in words on the amount, and nothing is posted.
   await dialog.getByLabel('Pay from').selectOption({ label: 'Bank' });
   await dialog.getByLabel('Challan number').fill(`TRRN${R}`);
+  await dialog.getByLabel('Amount').fill('');
+  await dialog.getByRole('button', { name: 'Pay over' }).click();
+  await expect(dialog.getByText('Enter the amount')).toBeVisible();
   await dialog.getByLabel('Amount').fill('0.00');
   await dialog.getByRole('button', { name: 'Pay over' }).click();
   await expect(dialog.getByText('Enter an amount above 0')).toBeVisible();

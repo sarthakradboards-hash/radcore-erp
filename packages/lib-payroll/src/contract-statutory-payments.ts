@@ -32,7 +32,7 @@ export const payStatutory = defineContract({
   method: 'POST', path: '/payroll/statutory-payments', auth: 'session', perm: 'payroll:pay', tx: write,
   input: z.object({ scheme, month: monthString(), accountId: idString(), businessDate: dateString(),
     challanNumber: z.string().trim().min(1, 'Enter the challan number').max(40),
-    amount: moneyString().refine((a) => dec(a).gt(0), 'Enter an amount above 0') }),
+    amount: moneyString().refine((a) => !moneyString().safeParse(a).success || dec(a).gt(0), 'Enter an amount above 0') }),
   output: z.object({ id: idString(), number: z.string() }),
   errors: ['date_in_future', 'not_bank_account', 'nothing_owed', 'over_owed', 'unknown_account', 'not_money_account', 'series_full',
     'challan_used', ...POSTING],

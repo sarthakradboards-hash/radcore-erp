@@ -190,7 +190,10 @@ describe.skipIf(!adminUrl)('paying over PF, ESIC, PT, LWF and salary TDS', { tim
     expect(await net('pf_payable', '2026-03')).toBe('3600.00');
     expect(await dueOf(w.payer, 'pf', '2026-03')).toEqual({ scheme: 'pf', month: '2026-03', people: 1, owed: '3600.00', paid: '0.00', left: '3600.00' });
     expect((await payOn(w.payer, payBody('pf', '2026-03', '3600.01'))).body['code']).toBe('over_owed');
-    expect((await payOn(w.payer, payBody('pf', '2026-03', '0.00'))).body['code']).toBe('invalid_input');
+    for (const amount of ['', ' ', 'abc', '0', '0.00', '-1']) {
+      const bad = await payOn(w.payer, payBody('pf', '2026-03', amount));
+      expect([amount, bad.status, bad.body['code']]).toEqual([amount, 400, 'invalid_input']);
+    }
     expect((await payOn(w.payer, payBody('pf', '2026-03', '3600.00', { accountId: await account('cash') }))).body['code']).toBe('not_bank_account');
     expect((await payOn(w.payer, payBody('pf', '2026-03', '10.00', { businessDate: '2999-01-01' }))).body['code']).toBe('date_in_future');
     expect((await payOn(w.payer, payBody('esic', '2026-03', '10.00'))).body['code']).toBe('nothing_owed');

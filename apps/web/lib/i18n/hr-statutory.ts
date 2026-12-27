@@ -22,6 +22,7 @@ export const hrStatutory = {
   'hr.sp.cancelBody': 'For a payment recorded wrongly. Its entry in the books is reversed on the date you choose, and what it paid is owed again. Nothing is sent to the bank.',
   'hr.sp.cancelDate': 'Cancellation date', 'hr.sp.reason': 'Why it is cancelled', 'hr.sp.keep': 'Keep the payment', 'hr.sp.cancelSubmit': 'Cancel the payment',
   'hr.sp.cancelled.done': 'Payment {number} cancelled.',
+  'hr.sp.err.amount': 'Enter the amount',
   'hr.sp.err.account': 'Choose the bank account', 'hr.sp.err.date': 'Enter a date', 'hr.sp.err.reason': 'Say why',
   'hr.sp.err.date_in_future': 'The date is after today. Enter the day it was paid.',
   'hr.sp.err.not_bank_account': 'These are paid from a bank account, not cash. Choose a bank account.',
