@@ -4,6 +4,7 @@
 import { statementFiles } from '@radcore/lib-platform/contract';
 import { useId, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
+import { useFieldName } from '../../../../components/ui/form/form.tsx';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiMutation } from '../../../../lib/api/query.ts';
 import { BucketRefused, postToBucket } from '../../../../lib/files/post-to-bucket.ts';
@@ -13,9 +14,9 @@ import { BANK_MESSAGES, UPLOADABLE, uploadType } from './statement-values.ts';
 /** The bank's file: chosen, sent straight to the bucket, then checked by the server; the form keeps its id. */
 export function StatementFile({ label = t('books.bank.file'), onFile }: { label?: string; onFile?: (file: File | null) => void }) {
   const inputId = useId();
-  const { control, setValue, register, formState: { errors } } = useFormContext<{ fileId: string }>();
-  // Registered so the form counts the field as shown: with no file chosen, its own message is the one shown, not "report it".
-  register('fileId');
+  const { control, setValue, formState: { errors } } = useFormContext<{ fileId: string }>();
+  // Shown to the form, so with no file chosen its own message is the one shown, not "report it".
+  useFieldName('fileId');
   const fileId = useWatch({ control, name: 'fileId' });
   const start = useApiMutation(statementFiles.startUpload);
   const confirm = useApiMutation(statementFiles.confirmUpload);

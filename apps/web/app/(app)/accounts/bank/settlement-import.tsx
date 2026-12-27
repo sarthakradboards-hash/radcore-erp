@@ -112,12 +112,13 @@ export function SettlementImport() {
   const [round, setRound] = useState(0);
   const [step, setStep] = useState<Step | null>(null);
   const file = useRef<File | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const latest = imports.at(-1);
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId}>{t('books.settle.title')}</h2>
+      <h2 id={headingId} ref={title} tabIndex={-1}>{t('books.settle.title')}</h2>
       <p>{t('books.settle.intro')}</p>
-      {step !== null ? <Check step={step} onBooked={(id) => { setImports((was) => [...was, id]); setStep(null); setRound((n) => n + 1); }} onAgain={() => { setStep(null); setRound((n) => n + 1); }} /> : (
+      {step !== null ? <Check step={step} onBooked={(id) => { setImports((was) => [...was, id]); setStep(null); setRound((n) => n + 1); }} onAgain={() => { setStep(null); setRound((n) => n + 1); setTimeout(() => title.current?.focus(), 0); }} /> : (
         /* Keyed by the rounds made, so each starts again with no file. */
         <Form key={round} aria-labelledby={headingId} schema={schema} defaultValues={{ source: '' as 'card', fileId: '' }} saved={false} messages={BANK_MESSAGES}
           onSubmit={async (values) => {

@@ -66,7 +66,7 @@ test('a card machine file and a store payout file: what is booked, what is held,
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   // What the file must look like is said beside each kind.
   await expect(page.getByText('Columns: reference, date, net, fee.', { exact: false })).toHaveCount(2);
-  await importReport(page, 'card', card, /2 rows: .*1,000\.00 into the bank, .*20\.00 in fees\./);
+  await importReport(page, 'card', card, /2 rows add up to .*1,000\.00 for the bank and .*20\.00 in fees/);
   await said(page, '1 booked; 1 held, see below; 0 already here.');
   expect(await booked(`Card machine payout ${ref('C1')}`)).not.toBeNull();
   // The same file again changes nothing: both are already taken.
@@ -181,6 +181,38 @@ test('picking another file drops the first: while the second uploads, or when it
   await expect(page.getByRole('heading', { name: 'Check before booking' })).toHaveCount(0);
   await page.unroute(S3);
   expect(await booked(`Card machine payout ${ref('A1')}`)).toBeNull();
+});
+
+test('no file, an empty file, or a file still uploading: both import forms say what to do, never "report it"', async ({ page }) => {
+  const S3 = new RegExp(`:${process.env['E2E_S3_PORT'] ?? 8333}/`);
+  await page.goto('/accounts/bank');
+  await expect(page.getByRole('heading', { name: 'Import a statement' })).toBeVisible();
+  await page.getByRole('radio', { name: /Card machine settlements/ }).check();
+  const forms = [
+    { file: page.getByLabel('The report (CSV or Excel)'), submit: page.getByRole('button', { name: 'Check the file' }) },
+    { file: page.getByLabel('The bank’s file (CSV or Excel)'), submit: page.getByRole('button', { name: 'Import the statement' }) },
+  ];
+  const unshown = page.getByText('This screen cannot save');
+  for (const { file, submit } of forms) {
+    await submit.click(); // no file
+    await expect(page.getByText('Choose the report file first').or(page.getByText('Choose the bank’s file first')).first()).toBeVisible();
+    await expect(unshown).toHaveCount(0);
+    await file.setInputFiles({ name: 'empty.csv', mimeType: 'text/csv', buffer: Buffer.alloc(0) }); // an empty file
+    await expect(page.getByText('The file is empty. Choose the file with its rows.').first()).toBeVisible();
+    await submit.click();
+    await expect(unshown).toHaveCount(0);
+    let release!: () => void; // a file still uploading
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route(S3, async (route) => { await held; await route.continue(); });
+    await file.setInputFiles({ name: 'slow.csv', mimeType: 'text/csv', buffer: Buffer.from(`reference,date,net,fee\n${ref('X1')},${today},1.00,0.00`) });
+    await submit.click();
+    await expect(unshown).toHaveCount(0);
+    release();
+    await expect(page.getByText('Uploaded, and being checked.', { exact: false }).first()).toBeVisible({ timeout: 45_000 });
+    await page.unroute(S3);
+    await page.reload(); // each form starts clean
+    await page.getByRole('radio', { name: /Card machine settlements/ }).check();
+  }
 });
 
 test('the screen is usable by keyboard, at 320 px and in the dark, and axe finds nothing serious', async ({ page }) => {
