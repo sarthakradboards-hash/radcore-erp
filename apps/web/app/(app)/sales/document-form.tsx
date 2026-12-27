@@ -165,16 +165,30 @@ const beforeGst = (rows: readonly Row[]) => rows.reduce((sum, r) => (r.kind === 
 /** A new customer's address, city and PIN code (Rule 46): needed once the total with GST reaches sales.b2c_details_limit. The page has
  * the total before GST only and doesn't guess the tax: at the limit by that measure it says needed, and below it says when they are
  * needed, so the server's refusal (buyer_details_required) lands on these boxes with everything typed kept. */
+export type AddressAsk = 'needed' | 'maybe' | 'below';
+/** What the page tells a new customer's address: needed once the lines reach the limit before GST (a floor under either basis);
+ * under it, with the limit on the invoice value the server may still ask, GST included ('maybe'); with it on the taxable value
+ * the lines before GST are that value, so it is never needed below the limit ('below'). */
+export function addressAsk(basis: 'invoice_value' | 'taxable_value', limit: string, before: ReturnType<typeof dec>): AddressAsk {
+  if (before.gte(limit)) return 'needed';
+  return basis === 'taxable_value' ? 'below' : 'maybe';
+}
+
 function NewCustomerAddress() {
   const { control } = useFormContext<LeadQuoteInput>();
   const [lines, partyId, gstin] = useWatch({ control, name: ['lines', 'partyId', 'gstin'] });
-  const limit = useApiQuery(getB2cLimit, {}).data?.limit;
-  const needed = limit !== undefined && partyId.trim() === '' && gstin.trim() === '' && beforeGst(lines).gte(limit);
+  const read = useApiQuery(getB2cLimit, {}).data;
+  const limit = read?.limit;
+  const ask = read === undefined || partyId.trim() !== '' || gstin.trim() !== '' ? 'maybe' : addressAsk(read.basis, read.limit, beforeGst(lines));
+  const needed = read !== undefined && ask === 'needed';
   const asked = needed ? 'needed' : 'maybe';
+  const taxable = read?.basis === 'taxable_value';
+  const hint = ask === 'needed' ? (taxable ? 'sales.lead.address.needed.taxable' : 'sales.lead.address.needed')
+    : ask === 'below' ? 'sales.lead.address.below.taxable' : 'sales.lead.address.maybe';
   return (
     <fieldset>
       <legend>{t('sales.lead.address')}</legend>
-      <p role="status">{limit === undefined ? t('sales.lead.address.unknown') : t(`sales.lead.address.${asked}`, { limit: formatMoney(limit) })}</p>
+      <p role="status">{limit === undefined ? t('sales.lead.address.unknown') : t(hint, { limit: formatMoney(limit) })}</p>
       <TextField name="addressLine1" label={t(`sales.lead.address.line.${asked}`)} autoComplete="off" aria-required={needed} />
       <TextField name="city" label={t(`sales.lead.address.city.${asked}`)} autoComplete="off" aria-required={needed} />
       <TextField name="pincode" label={t(`sales.lead.address.pincode.${asked}`)} inputMode="numeric" autoComplete="off" aria-required={needed} />

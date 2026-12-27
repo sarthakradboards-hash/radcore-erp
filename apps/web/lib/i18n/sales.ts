@@ -178,6 +178,8 @@ export const sales = {
   'sales.lead.address': 'Address, if new',
   'sales.lead.address.unknown': 'A large quote needs the new customer’s address, city and PIN code. Leave them empty only if a customer is chosen or found.',
   'sales.lead.address.maybe': 'Needed when the total with GST reaches {limit}; a new customer on a smaller quote needs none. Fill them in now if this quote may get there.',
+  'sales.lead.address.below.taxable': 'Optional. They are needed once the quote reaches {limit} before GST.',
+  'sales.lead.address.needed.taxable': 'Needed: this quote is {limit} or more before GST, so a new customer must have an address, city and PIN code.',
   'sales.lead.address.needed': 'Needed: this quote is {limit} or more, so a new customer must have an address, city and PIN code.',
   'sales.lead.address.line.maybe': 'Address',
   'sales.lead.address.line.needed': 'Address (needed)',
