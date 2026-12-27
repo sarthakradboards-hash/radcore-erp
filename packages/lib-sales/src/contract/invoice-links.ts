@@ -4,7 +4,7 @@
 // are under invoices:share, at the invoice's scope. Like every contract file it imports only zod, lib-common and other
 // libraries' contract entries (D5).
 import {
-  dateString, defineContract, idString, momentString, moneyString, quantityString, READ_TX as read, sessionContract, unitPriceString,
+  dateString, defineContract, idString, momentString, moneyString, quantityString, READ_TX as read, sessionContract, textIn, unitPriceString,
 } from '@radcore/lib-common';
 import { linkToken } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -51,5 +51,7 @@ export const viewInvoiceLink = defineContract({
     shipTo: z.object({ name: z.string(), address: z.string(), stateCode: z.string() }).nullable(),
     placeOfSupply: z.string().nullable(), taxable: money(), cgst: money(), sgst: money(), igst: money(), cess: money(), roundOff: z.string(),
     lines: z.array(viewLine),
+    // The sections and notes the printout shows, in their places, and nothing else of the invoice's texts (RAD-239).
+    texts: z.array(textIn),
   }),
 });

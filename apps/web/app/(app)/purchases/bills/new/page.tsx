@@ -42,7 +42,7 @@ export default function NewPurchaseBillPage() {
     <>
       {back}
       <h1 id="new-bill">{t('purchases.bill.new.title')}</h1>
-      {left === 0 ? null : <p className="admin-notice">{t('sales.texts.leftOut', { n: t(left === 1 ? 'sales.texts.leftOut.one' : 'sales.texts.leftOut.many', { n: String(left) }) })}</p>}
+      {left === 0 ? null : <p className="admin-notice">{t(left === 1 ? 'sales.texts.leftOut.one' : 'sales.texts.leftOut.many', { n: String(left) })}</p>}
       <NeedsCost><BillForm labelledBy="new-bill" initial={{ ...blankBill(), ...(po === undefined ? {} : { supplierId: po.supplierId }), lines }}
         {...(po === undefined ? {} : { supplier: { id: po.supplierId, name: po.supplierName } })} submit={t('purchases.bill.saveDraft')}
         onSubmit={async (v) => {

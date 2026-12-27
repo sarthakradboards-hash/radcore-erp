@@ -83,11 +83,13 @@ function AddFromPo({ onAdd }: { onAdd: (lines: BillLineInput[]) => void }) {
   const seen = useRef(supplierId);
   useEffect(() => { if (seen.current !== supplierId) { seen.current = supplierId; setPoId(''); } }, [supplierId]);
   if (supplierId === '') return <p>{t('purchases.bill.pickSupplierFirst')}</p>;
+  // As a line of text: at 320 px a select option would cut it off.
+  if (pos.length === 0) return <p>{t('purchases.bill.noPos')}</p>;
   return (
     <div className="admin-toolbar">
       <label htmlFor={selectId}>{t('purchases.bill.fromPo')}</label>
       <select id={selectId} className="kit-select" value={poId} onChange={(e) => setPoId(e.currentTarget.value)}>
-        <option value="">{pos.length === 0 ? t('purchases.bill.noPos') : t('purchases.bill.pickPo')}</option>
+        <option value="">{t('purchases.bill.pickPo')}</option>
         {pos.map((p) => <option key={p.id} value={p.id}>{p.status === 'closed' ? t('purchases.bill.poClosed', { number: p.number ?? '' }) : p.number}</option>)}
       </select>
       <button type="button" className="kit-button" disabled={po === undefined}

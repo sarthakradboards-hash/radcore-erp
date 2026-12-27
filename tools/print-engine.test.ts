@@ -4,7 +4,7 @@
 // maps, which name ₹ (U+20B9) only if it was drawn with the bundled font, since the standard fonts lack it.
 import { rmSync, writeFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { AppError, createPrintPool, PAPERS, rowsWithTexts, type PrintBlock, type PrintPool } from '@radcore/lib-platform';
+import { AppError, createPrintPool, PAPERS, readPdf, rowsWithTexts, type PrintBlock, type PrintPool } from '@radcore/lib-platform';
 import { afterAll, describe, expect, it } from 'vitest';
 import { crashMarker } from './print-crash-thread.ts';
 
@@ -95,6 +95,28 @@ describe('the print engine', () => {
     const pdf = await pool().render(doc, 'a4', 'Note');
     expect(pages(pdf).length, "250 lines of ~12 pt need 4 pages, not one clipped page").toBeGreaterThanOrEqual(4);
     expect(streams(pdf).join('\n').match(/\bT[jJ]\b/g)?.length).toBeGreaterThanOrEqual(250);
+  }, 60_000);
+
+  // RAD-239: each page of a long document carries its title (with the number) and "Page i of N", read from the pages' own text, in Hindi too.
+  it('puts the document’s title and “Page i of N” on every A4 page, and none on the roll', async () => {
+    const note = Array.from({ length: 250 }, (_, i) => String.fromCharCode(97 + (i % 26))).join('\n');
+    const doc: PrintBlock[] = [{ kind: 'table', columns: [{ label: 'Item', share: 4 }], rows: [['scooter'], { span: note }] }];
+    const pagesText = async (pdf: Uint8Array) => (await readPdf(pdf)).map((lines) => lines.map((l) => l.map((x) => x.text).join(' ')).join(' ').replace(/\s+/g, ' '));
+    for (const title of ['INV/26-27/00003', 'INV/26-27/00003 ऐसा']) {
+      const a4 = await pagesText(await pool().render(doc, 'a4', title));
+      expect(a4.length, 'four pages or more').toBeGreaterThanOrEqual(4);
+      a4.forEach((page, i) => expect(page, `page ${i + 1}`).toContain(`${title} · Page ${i + 1} of ${a4.length}`));
+    }
+    const roll = await pagesText(await pool().render([{ kind: 'table', columns: [{ label: 'Item', share: 4 }], rows: [['scooter']] }], 'thermal80', 'INV/1'));
+    expect(roll.join('')).not.toContain('Page');
+  }, 90_000);
+
+  // e2e-2 on #752: the footer's wrapper doubled the line pitch (14.4 to 28.8 pt), so a 100-row table ran to 6 pages, not 3.
+  it('keeps the line pitch: 100 table rows and a note take three A4 pages', async () => {
+    const doc: PrintBlock[] = [{ kind: 'heading', text: 'Tax invoice' }, { kind: 'pairs', rows: [['A', 'b'], ['C', 'd']] },
+      { kind: 'table', columns: [{ label: 'Item', share: 4 }, { label: 'Amount', share: 2, align: 'right' }], rows: Array.from({ length: 100 }, (_, i) => [`Scooter ${i}`, '1']) },
+      { kind: 'text', text: 'one\ntwo\nthree' }];
+    expect((await readPdf(await pool().render(doc, 'a4', 'T'))).length).toBe(3);
   }, 60_000);
 
   it('refuses a document past 50 pages as too_large', async () => {

@@ -8,6 +8,7 @@ import type { UseFieldArrayMove } from 'react-hook-form';
 import { z } from 'zod';
 import { TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
 import { t } from '../../../lib/i18n/index.ts';
+import '../../../components/ui/record/record.css';
 
 // Counted in characters (code points), as the database counts them, so what the form takes it never refuses.
 export const sectionRow = z.object({ kind: z.literal('section'),
