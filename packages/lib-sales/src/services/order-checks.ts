@@ -4,9 +4,10 @@
 // records the version it approved on the order; confirming takes it while the order and its issues still hash to it,
 // so a changed line, a payment or a new cost in between makes it stale.
 import { deliveries, priceListVersions, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
-import { versionHash, type Ctx } from '@radcore/lib-platform';
-import { asc, eq, inArray } from 'drizzle-orm';
-import { checkSale, overridden, overrideApproval, type ApprovedThrough, type SaleCheck } from './checks.ts';
+import { dec } from '@radcore/lib-common';
+import { AppError, versionHash, type Ctx } from '@radcore/lib-platform';
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import { checkSale, overridden, overrideApproval, type ApprovedThrough, type SaleCheck, type SaleCheckResult } from './checks.ts';
 import { deliveredNotInvoiced } from './delivered.ts';
 import { amountsOf, type Amounts } from './document-amounts.ts';
 import { listRateBeforeTax, netRate } from './document-rules.ts';
@@ -105,6 +106,27 @@ export async function approvalOf(ctx: Ctx, orderId: string): Promise<(ApprovedTh
   const now = await orderCheckNow(ctx, orderId, o);
   const same = versionHash({ figures: figuresOf(o, await linesOf(ctx, orderId)), issues: now.issues }) === o.version;
   return same ? { orderId, kinds: now.issues.map((i) => i.code), after: o.after, version: o.version } : null;
+}
+
+/** Runs a stage's own check; when it asks for an override because the order's approval (still the order's) was outgrown, it
+ * says so (RAD-234): the issues are of approved kinds, and the customer now owes more than was approved. */
+export function sayOutgrown(approval: ApprovedThrough | null, r: SaleCheckResult, check: () => void): void {
+  try {
+    check();
+  } catch (e) {
+    if (!(e instanceof AppError) || e.code !== 'needs_override' || approval === null || !r.issues.every((i) => approval.kinds.includes(i.code))
+      || !dec(r.credit.after).gt(dec(approval.after))) throw e;
+    throw new AppError(e.code, `${e.message}: the order’s approval no longer covers it, as the customer now owes more than was approved`, e.issues);
+  }
+}
+
+/** The order, among these, whose approved override a posted delivery or invoice carries (its version on its row, RAD-234): the
+ * approval that let it through. Null when it went through its own, or the order isn't the principal's to see. */
+export async function approvedBy(ctx: Ctx, version: string | null, orderIds: readonly string[]): Promise<{ id: string; number: string } | null> {
+  if (version === null || orderIds.length === 0) return null;
+  const [o] = await salesTx(ctx).select({ id: salesOrders.id, number: salesOrders.number, owner: salesOrders.createdBy }).from(salesOrders)
+    .where(and(inArray(salesOrders.id, [...orderIds]), eq(salesOrders.overrideVersion, version)));
+  return o?.number != null && ctx.can('sales:read', { owner: o.owner }) ? { id: o.id, number: o.number } : null;
 }
 
 /** Takes the share lock of the orders of these deliveries, by id, before the party is held (ADR-006 §1), so what an invoice

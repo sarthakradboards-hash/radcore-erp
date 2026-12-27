@@ -131,8 +131,10 @@ describe.skipIf(!url || !superUrl)('an order approval covers its delivery and in
     expect([await postDelivery(a, first), await postDelivery(a, second)]).toEqual(['ok', 'ok']);
     const invoiceId = await draftInvoice(a, first, '2');
     expect(await postInvoice(a, invoiceId)).toBe('ok');
-    // Read back, a posted document shows as before.
-    await run((ctx) => getInvoiceById(ctx, { id: invoiceId }), a.maker);
+    // Read back, each names the order whose approval let it through.
+    const number = (await run((ctx) => getOrderById(ctx, { id: orderId }), a.maker)).number;
+    expect(await Promise.all([run((ctx) => getInvoiceById(ctx, { id: invoiceId }), a.maker), run((ctx) => getDeliveryById(ctx, { id: first }), a.maker)]
+      .map(async (p) => (await p).approvedBy?.number))).toEqual([number, number]);
     const approval = await stored('sales_orders', orderId);
     expect(approval?.a).toBe('210.00');
     for (const [table, id] of [['deliveries', first], ['deliveries', second], ['invoices', invoiceId]] as const) {
@@ -146,6 +148,8 @@ describe.skipIf(!url || !superUrl)('an order approval covers its delivery and in
     const deliveryId = await draftDelivery(a, orderId, '1');
     await grow(a);
     expect(await postDelivery(a, deliveryId)).toBe('needs_override');
+    // The stop says the approval was outgrown.
+    expect(await run((ctx) => postDeliveryNow(ctx, { id: deliveryId }), a.maker).catch((e: unknown) => String(e))).toContain('approval no longer covers it');
     // An invoice of a delivery posted earlier, the balance grown since.
     const b = await setup(LOW);
     const bOrder = await approvedOrder(b);

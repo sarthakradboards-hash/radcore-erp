@@ -53,6 +53,7 @@ const invoice = piiRecord('invoices', header.extend({
   /** As a list row's (RAD-223): null for a draft or cancelled invoice. */
   paymentStatus: paymentStatus().nullable(),
   texts: z.array(textIn),
+  approvedBy: z.object({ id: idString(), number: z.string() }).nullable(),
   shipTo: z.object({ name: z.string(), address: pii(z.string()), stateCode: z.string() }).nullable(),
   issuer: z.object({ legalName: z.string(), gstin: z.string(), addressLine1: z.string(), addressLine2: z.string().nullable(),
     city: z.string(), pincode: z.string(), stateCode: z.string() }).nullable(),

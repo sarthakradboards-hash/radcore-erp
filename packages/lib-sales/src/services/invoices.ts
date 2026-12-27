@@ -16,6 +16,7 @@ import { datedPage, partyName } from './party-names.ts';
 import type { createInvoice, getInvoice, listInvoices, updateInvoice } from '../contract.ts';
 import { picksOf, returnedOf, type Returned } from './delivered.ts';
 import { checkDate } from './document-rules.ts';
+import { approvedBy } from './order-checks.ts';
 import { invoiceOwner } from './invoice-rules.ts';
 import { listRatesOf, priceListOf } from './party-price-lists.ts';
 import { atPath, labelled, numberedBatches, resolvedTexts, sellingTo } from './document-lines.ts';
@@ -193,6 +194,8 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
     id: r.id, number: r.number, partyId: r.partyId, partyName: await partyName(ctx, r.partyId), businessDate: r.businessDate,
     status: r.status as Status, notes: r.notes, total: r.total as Money, ...issuedParts(r),
     paymentStatus: paymentStatusOf(r.status, settled?.is ?? {} as never),
+    approvedBy: await approvedBy(ctx, r.overrideVersion, (await salesTx(ctx).select({ id: deliveries.orderId }).from(deliveryLines)
+      .innerJoin(deliveries, eq(deliveries.id, deliveryLines.deliveryId)).where(inArray(deliveryLines.id, lines.map((l) => l.deliveryLineId)))).map((o) => o.id)),
     // A draft has no issuer or buyer yet: they're frozen onto it as it posts.
     ...(frozen ? {} : { issuer: null, buyer: null }),
     amendedGstin: frozen ? await amendedGstinOf(ctx, r.id) : null,

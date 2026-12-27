@@ -13,7 +13,7 @@ import { checkSale, coveredBy, overridden, overrideApproval, type ApprovedThroug
 import { deliveredNotInvoiced } from './delivered.ts';
 import { lineValues } from './document-rules.ts';
 import { toRupee } from './invoice-rules.ts';
-import { approvalOf } from './order-checks.ts';
+import { approvalOf, sayOutgrown } from './order-checks.ts';
 
 type Delivery = { orderId: string; partyId: string; locationId: string; businessDate: string; createdBy: string };
 type Line = { id: string; orderLineId: string; itemId: string; qty: string };
@@ -97,5 +97,5 @@ export async function checkDelivery(ctx: Ctx, d: Delivery & { id: string; overri
     await salesTx(ctx).update(deliveries).set({ overrideVersion: approval.version, overrideAfter: String(approval.after) }).where(eq(deliveries.id, d.id));
     return;
   }
-  overridden(d, figuresOf(d, lines), result, 'delivery', 'posted');
+  sayOutgrown(approval, result, () => overridden(d, figuresOf(d, lines), result, 'delivery', 'posted'));
 }
