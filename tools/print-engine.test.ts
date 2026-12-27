@@ -4,8 +4,7 @@
 // maps, which name ₹ (U+20B9) only if it was drawn with the bundled font, since the standard fonts lack it.
 import { rmSync, writeFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { AppError, createPrintPool, PAPERS, rowsWithTexts, type PrintBlock, type PrintPool } from '@radcore/lib-platform';
-import { extractText, getDocumentProxy } from 'unpdf';
+import { AppError, createPrintPool, PAPERS, readPdf, rowsWithTexts, type PrintBlock, type PrintPool } from '@radcore/lib-platform';
 import { afterAll, describe, expect, it } from 'vitest';
 import { crashMarker } from './print-crash-thread.ts';
 
@@ -102,7 +101,7 @@ describe('the print engine', () => {
   it('puts the document’s title and “Page i of N” on every A4 page, and none on the roll', async () => {
     const note = Array.from({ length: 250 }, (_, i) => String.fromCharCode(97 + (i % 26))).join('\n');
     const doc: PrintBlock[] = [{ kind: 'table', columns: [{ label: 'Item', share: 4 }], rows: [['scooter'], { span: note }] }];
-    const pagesText = async (pdf: Uint8Array) => (await extractText(await getDocumentProxy(new Uint8Array(pdf)))).text.map((x) => x.replace(/\s+/g, " "));
+    const pagesText = async (pdf: Uint8Array) => (await readPdf(pdf)).map((lines) => lines.map((l) => l.map((x) => x.text).join(' ')).join(' ').replace(/\s+/g, ' '));
     for (const title of ['INV/26-27/00003', 'INV/26-27/00003 ऐसा']) {
       const a4 = await pagesText(await pool().render(doc, 'a4', title));
       expect(a4.length, 'four pages or more').toBeGreaterThanOrEqual(4);
