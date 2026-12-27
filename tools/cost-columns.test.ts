@@ -43,6 +43,7 @@ const NOT_COSTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   goods_receipt_lines: { received: 'a quantity', accepted: 'a quantity', rejected: 'a quantity' },
   // TDS rates by section and date (RAD-158): the law's figures, under tds:read.
   tds_deposits: { amount: 'TDS paid by a challan (payments:write)' },
+  statutory_payments: { amount: 'PF, ESIC, PT, LWF or salary TDS paid over (payroll:pay)' },
   gst_payments: { igst: 'GST paid into the portal (payments:write)', cgst: 'GST paid into the portal (payments:write)',
     sgst: 'GST paid into the portal (payments:write)', cess: 'GST paid into the portal (payments:write)', amount: 'GST paid into the portal (payments:write)' },
   gst_adjustments: { igst: '3B credit reversed or reclaimed (gst:file)', cgst: '3B credit reversed or reclaimed (gst:file)',

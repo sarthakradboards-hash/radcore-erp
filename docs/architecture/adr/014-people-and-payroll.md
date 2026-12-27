@@ -137,6 +137,26 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
 These are the kinds and payroll controls ADR-006 §2 and §3 already have. P2 adds `lwf_payable` to its payroll
 payables, and F17 stays the hand-worked figure.
 
+**Paying over (RAD-237).** `statutory_payments` holds one row per payment: scheme (`pf`, `esic`, `pt`, `lwf` or `tds`), the
+payroll month it is for, bank account (never cash), date, challan number and amount. It posts one `statutory_payment` entry,
+Dr the scheme's payable, Cr Bank, under `payroll:pay` (admin and accounts), numbered `SP/YY-YY/NNNN`.
+- **What is owed** for a scheme and month is the sum of that scheme's figure on the month's `approved` and `paid` payslips
+  (regular and final), less its live payments. A payment is never more than that (`over_owed`; `nothing_owed` when none is).
+  A challan number is used once per scheme (`challan_used`), until its payment is cancelled.
+- **Salary TDS** is paid here too. A TDS deposit (ADR-009 §4) pays named `tds_deductions` rows, which payroll's TDS has
+  not got, so it cannot pay it. The books check's TDS Payable figure leaves out `payroll` and `statutory_payment` lines as it
+  has the `payroll` ones, and `('tds', 'statutory_payment')` joins the posting rules.
+- **Cancel is the payment's own document** (`POST …/:id/cancel`, dated on or after it), which posts the mirror entry; the
+  journal entry is never reversed by itself. It is refused while a line of the entry is matched to the bank statement
+  (`bank_matched`). The owed figure comes back.
+- **A month with a live payment does not reopen** (`statutory_paid`): cancel the payments first.
+- **Locks:** the period `FOR SHARE` → the month's `payroll_months` rows `FOR UPDATE` (so two payments of one month, and a
+  reopen, take turns and the second sees the first) → the series → the entry. A cancel takes the period, then its payment row.
+- **D-20:** a scheme's total for a month where fewer than `payroll.min_batch` people are covered can show one person's pay.
+  Without `pay:read`, that month's figures are hidden (`hidden`, no amounts) and a payment for it is refused
+  (`batch_too_small`); a holder of `pay:read` (admin, owner) sees and records it.
+- **Not built:** interest, late fees and return filing.
+
 ### 8. Statutory tables (P2, D-13)
 
 - **Dated rows that an admin edits** under `payroll:setup`, as GST's are (D-08). They're seeded with current values,

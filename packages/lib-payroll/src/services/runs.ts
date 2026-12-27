@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { getPayrollMonth, giveAdvance, listPayrollMonths, payMonth, prepareFinal, prepareMonth, reopenMonth } from '../contract-runs.ts';
 import { ENCASH_DIVISOR, MIN_BATCH, settings as payrollSettings } from '../settings.ts';
-import { loadRates, NO_STATUTORY, type Statutory, statutoryFor } from './statutory.ts';
+import { loadRates, NO_STATUTORY, refuseIfPaidOver, type Statutory, statutoryFor } from './statutory.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -298,6 +298,7 @@ export async function reopen(ctx: Ctx, { id, reason }: In<typeof reopenMonth>): 
   // Once any batch is paid the money is out: the month counts as paid for this rule.
   const [paidOut] = await tx.select({ id: payslips.id }).from(payslips).where(and(eq(payslips.monthId, id), isNotNull(payslips.batchId))).limit(1);
   if (paidOut !== undefined) throw new AppError('month_part_paid', 'Some of this month is already paid, so it can’t be reopened');
+  await refuseIfPaidOver(ctx, m.month);
   if (m.entryId !== null) {
     await holdSeries(ctx, [JOURNAL_SERIES]);
     await reverseEntry(ctx, { entryId: m.entryId, businessDate: end, reason });

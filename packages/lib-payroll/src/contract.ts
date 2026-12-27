@@ -56,4 +56,5 @@ export const salaryApproval = approvalContracts('salary-change', 'pay:write', ['
 export * from './contract-runs.ts';
 export * from './contract-payslips.ts';
 export * from './contract-statutory.ts';
+export * from './contract-statutory-payments.ts';
 export const bankApproval = approvalContracts('bank-change', 'pay:write');

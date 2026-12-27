@@ -5,7 +5,7 @@
 import { accounts, accountsTx, after, journalLines, parties, tdsDeductions, tdsDepositLines, tdsDeposits } from '@radcore/db/accounts';
 import { dec, roundMoney, type In, type Out } from '@radcore/lib-common';
 import { AppError, cursorOf, defineSeries, holdSeries, nextNumber, pageRows, today, type Ctx } from '@radcore/lib-platform';
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, not, sum } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, not, sum } from 'drizzle-orm';
 import { z } from 'zod';
 import type { listTdsDeductions, recordTdsDeposit } from '../contract-tds.ts';
 import { holdPeriod, JOURNAL_SERIES, postEntry } from './journal.ts';
@@ -75,14 +75,14 @@ export async function tdsDeductionsPage(ctx: Ctx, input: In<typeof listTdsDeduct
     sectionId: d.sectionId, businessDate: d.businessDate, base: d.base, rate: d.rate, amount: roundMoney(d.amount), deposited: deposited !== null })), next };
 }
 
-/** For the books check (ADR-009 §4), as at a date: TDS Payable, credits less debits, less the lines of `payroll` entries
- * (salary TDS is M6-08's own line); and the deductions, net of reversals, less those deposited. They agree when every
+/** For the books check (ADR-009 §4), as at a date: TDS Payable, credits less debits, less the lines of `payroll` and `statutory_payment`
+ * entries (salary TDS and its payment are payroll's own, RAD-237); and the deductions, net of reversals, less those deposited. They agree when every
  * credit to TDS Payable has its row. */
 export async function tdsPayableFigures(ctx: Ctx, asAt?: string): Promise<{ books: string; open: string }> {
   const tx = accountsTx(ctx);
   const [books] = await tx.select({ credit: sum(journalLines.credit), debit: sum(journalLines.debit) }).from(journalLines)
     .innerJoin(accounts, eq(accounts.id, journalLines.accountId))
-    .where(and(eq(accounts.systemKey, 'tds_payable'), ne(journalLines.entryKind, 'payroll'), asAt === undefined ? undefined : lte(journalLines.businessDate, asAt)));
+    .where(and(eq(accounts.systemKey, 'tds_payable'), not(inArray(journalLines.entryKind, ['payroll', 'statutory_payment'])), asAt === undefined ? undefined : lte(journalLines.businessDate, asAt)));
   const [deducted] = await tx.select({ v: sum(tdsDeductions.amount) }).from(tdsDeductions)
     .where(asAt === undefined ? undefined : lte(tdsDeductions.businessDate, asAt));
   const [deposited] = await tx.select({ v: sum(tdsDeductions.amount) }).from(tdsDepositLines)

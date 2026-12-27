@@ -65,7 +65,7 @@ export const monthApproval = approvalContracts('payroll-month', 'payroll:approve
 export const reopenMonth = defineContract({
   method: 'POST', path: '/payroll/months/:id/reopen', auth: 'session', perm: 'payroll:approve', tx: write,
   input: z.object({ id: idString(), reason: z.string().trim().min(1, 'Say why').max(500) }),
-  output: z.object({}), errors: ['month_not_approved', 'month_part_paid', ...POSTING],
+  output: z.object({}), errors: ['month_not_approved', 'month_part_paid', 'statutory_paid', ...POSTING],
 });
 
 /** Records a payment of some of an approved month's payslips (all that are left when none are named). */

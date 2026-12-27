@@ -2,10 +2,10 @@
 // figures from them. All Decimal. The rounding is each due's own rule: PF to the nearest rupee, half up (EPFO's
 // contribution rounding, each of the employee's, EPS and EPF shares, the EPF share being the employer's whole 12% rounded
 // less EPS rounded), ESIC up to the next rupee (the ESIC Act's rule for both shares), PT and LWF are whole rupee amounts.
-import { esicRates, lwfRates, payrollTx, pfRates, ptSlabs } from '@radcore/db/payroll';
+import { esicRates, lwfRates, payrollTx, pfRates, ptSlabs, statutoryPayments } from '@radcore/db/payroll';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { dec, Decimal, roundMoney } from '@radcore/lib-common';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { addEsicRate, addLwfRate, addPfRate, addPtSlab, confirmStatutory, listStatutory } from '../contract-statutory.ts';
 
@@ -137,4 +137,11 @@ export async function confirm(ctx: Ctx, { table, id }: In<typeof confirmStatutor
   const done = await tx.update(t).set({ confirmed: true }).where(eq(t.id, id)).returning({ id: t.id });
   if (done.length === 0) throw new AppError('not_found', 'There is no such row');
   return {};
+}
+
+/** A month with a live payment over (RAD-237) doesn't reopen: the figure the payment is for would go with it. */
+export async function refuseIfPaidOver(ctx: Ctx, month: string): Promise<void> {
+  const [over] = await payrollTx(ctx).select({ id: statutoryPayments.id }).from(statutoryPayments)
+    .where(and(eq(statutoryPayments.month, month), isNull(statutoryPayments.cancelledAt))).limit(1);
+  if (over !== undefined) throw new AppError('statutory_paid', 'PF, ESIC, PT, LWF or TDS is already paid over for this month: cancel those payments first');
 }
