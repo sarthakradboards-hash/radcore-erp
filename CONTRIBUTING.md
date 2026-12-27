@@ -90,7 +90,7 @@ CI (`.github/workflows/ci.yml`) runs, on every PR and every push to `dev` and `m
   re-run a C9 (package age) failure to clear it: age is measured when the job runs, so a re-run days later passes
   without anything having been checked. Pin an older version, or name the exception in ADR-003 §5;
 - **typecheck and lint;**
-- **tests on PostgreSQL 16:** every test, with coverage uploaded. The suite gets one fresh database for the whole
+- **tests on PostgreSQL 16 (1/2, 2/2):** every test, split over two parallel shards, with each shard's coverage uploaded. The suite gets one fresh database for the whole
   run, never one per test file (`tools/test-database.ts`, RC-005);
 - **dev compose:** PostgreSQL and SeaweedFS on 127.0.0.1, plus the S3 smoke test.
 
