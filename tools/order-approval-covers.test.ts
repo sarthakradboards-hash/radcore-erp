@@ -77,8 +77,8 @@ describe.skipIf(!url || !superUrl)('an order approval covers its delivery and in
   }
   type At = Awaited<ReturnType<typeof setup>>;
   const limit = (at: At, value: string) => run((ctx) => setCreditTerms(ctx, { id: at.partyId, creditDays: 30, creditLimit: m(value), reason: 'Test' }));
-  const order = (at: At, qty: string) => run(async (ctx) => (await addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
-    lines: [{ itemId: at.itemId, qty: q(qty), rate: unitPriceString().parse('50'), discountPercent: percentString({ max: '100' }).parse('0') }] })).id, at.maker);
+  const order = (at: At, qty: string, discount = '0') => run(async (ctx) => (await addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+    lines: [{ itemId: at.itemId, qty: q(qty), rate: unitPriceString().parse('50'), discountPercent: percentString({ max: '100' }).parse(discount) }] })).id, at.maker);
   const draftDelivery = (at: At, orderId: string, qty: string) => run(async (ctx) => {
     const orderLineId = (await getOrderById(ctx, { id: orderId })).lines[0]?.id ?? '';
     return (await addDelivery(ctx, { orderId, locationId: at.placeId, businessDate: DATE, notes: null,
@@ -99,14 +99,15 @@ describe.skipIf(!url || !superUrl)('an order approval covers its delivery and in
   const postDelivery = (at: At, id: string) => failure(run((ctx) => postDeliveryNow(ctx, { id }), at.maker));
   const postInvoice = (at: At, id: string) => failure(run((ctx) => postInvoiceNow(ctx, { id }), at.maker));
 
-  const draftInvoice = (at: At, deliveryId: string, qty: string) => run(async (ctx) => {
+  const draftInvoice = (at: At, deliveryId: string, qty: string, price: { rate?: string; discountPercent?: string } = {}) => run(async (ctx) => {
     const deliveryLineId = (await getDeliveryById(ctx, { id: deliveryId })).lines[0]?.id ?? '';
     return (await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
-      lines: [{ deliveryLineId, qty: q(qty), rate: unitPriceString().parse('50') }] })).id;
+      lines: [{ deliveryLineId, qty: q(qty), rate: unitPriceString().parse(price.rate ?? '50'),
+        ...(price.discountPercent === undefined ? {} : { discountPercent: percentString({ max: '100' }).parse(price.discountPercent) }) }] })).id;
   }, at.maker);
   /** A confirmed order of `qty` on its owner's approval (105.00 owed then), under a limit of 100.00. */
-  const approvedOrder = async (at: At, qty = '2') => {
-    const orderId = await order(at, qty);
+  const approvedOrder = async (at: At, qty = '2', discount = '0') => {
+    const orderId = await order(at, qty, discount);
     await request(at, orderId);
     await run((ctx) => confirmOrderNow(ctx, { id: orderId }), at.maker);
     return orderId;
@@ -182,6 +183,20 @@ describe.skipIf(!url || !superUrl)('an order approval covers its delivery and in
       lines: [{ itemId: d.itemId, qty: q('2'), rate: unitPriceString().parse('50'), discountPercent: percentString({ max: '100' }).parse('0') }] }), d.maker);
     await limit(d, LOW);
     expect(await postDelivery(d, await draftDelivery(d, dOrder, '2'))).toBe('needs_override');
+  });
+
+  it('refuses an invoice at a lower rate or a deeper discount than the order the owner approved', async () => {
+    // An order at 60% off is over the discount limit, so its approval covers that kind: a still lower price has the same kinds.
+    const invoiceAt = async (price: { rate?: string; discountPercent?: string }) => {
+      const a = await setup(LOW);
+      const orderId = await approvedOrder(a, '2', '60');
+      const deliveryId = await draftDelivery(a, orderId, '2');
+      expect(await postDelivery(a, deliveryId)).toBe('ok');
+      return postInvoice(a, await draftInvoice(a, deliveryId, '2', price));
+    };
+    expect(await invoiceAt({})).toBe('ok');
+    expect(await invoiceAt({ rate: '40' })).toBe('needs_override');
+    expect(await invoiceAt({ discountPercent: '70' })).toBe('needs_override');
   });
 
   it('refuses an invoice of deliveries of two orders', async () => {

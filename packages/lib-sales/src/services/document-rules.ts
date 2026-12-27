@@ -45,6 +45,12 @@ export function checkDate(date: string, today: string, source?: { date: string; 
 export const netRate = (rate: DecimalInput, discountPercent: DecimalInput): Rate =>
   roundRate(dec(rate).times(dec('100').minus(dec(discountPercent))).div('100'));
 
+/** Whether a billed line's price per unit after its discount is no worse for us than its order line's: what the customer
+ * really pays, so a lower rate or a deeper discount is worse, and a higher or equal price is not (RAD-234). */
+export const priceNotWorse = (billed: { rate: DecimalInput; discountPercent: DecimalInput },
+  ordered: { rate: DecimalInput; discountPercent: DecimalInput }): boolean =>
+  dec(netRate(billed.rate, billed.discountPercent)).gte(dec(netRate(ordered.rate, ordered.discountPercent)));
+
 /** One line's taxable value, round(qty × rate less discount, 2), and its GST, round(taxable × rate / 100, 2): what an
  * order totals, and what a delivery line sells for. */
 export function lineValues(l: { qty: DecimalInput; rate: DecimalInput; discountPercent: DecimalInput; gstPercent: DecimalInput }):

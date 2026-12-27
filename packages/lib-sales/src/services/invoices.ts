@@ -50,6 +50,8 @@ export const ownerOf = (ctx: Ctx, lines: readonly CheckedLine[]): string =>
 /** A billed line as checked: what it bills, at what price, and the delivery line it bills with what's gone from it. */
 export type CheckedLine = {
   lineNo: number; deliveryLineId: string; itemId: string; qty: string; rate: string; discountPercent: string; priceChanged: boolean;
+  /** Its order line's own rate and discount. */
+  ordered: { rate: string; discountPercent: string };
   /** What its discount is measured from (the architect on RAD-113): its order line's list rate when its price is
    * unchanged, else the invoice's list's rate on the invoice's date; null when the list has none. */
   listRate: string | null; listVersionId: string | null; listTaxInclusive: boolean;
@@ -109,6 +111,7 @@ export async function checkedLines(ctx: Ctx, partyId: string, lines: readonly Li
     const discountPercent = l.discountPercent ?? line.discountPercent;
     rows.push({ lineNo: n + 1, deliveryLineId: line.id, itemId: line.itemId, qty: l.qty, rate, discountPercent,
       priceChanged: !dec(rate).eq(dec(line.rate)) || !dec(discountPercent).eq(dec(line.discountPercent)),
+      ordered: { rate: line.rate, discountPercent: line.discountPercent },
       listRate: line.listRate, listVersionId: line.listVersionId, listTaxInclusive: false,
       delivery: { id: delivery.id, businessDate: delivery.businessDate, locationId: delivery.locationId, owner: delivery.owner },
       sent: { qty: line.qty, value: line.value, taxable: line.taxable, gst: line.gst }, gone: was });

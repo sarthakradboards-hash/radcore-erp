@@ -3,7 +3,7 @@
 import { AppError } from '@radcore/lib-platform';
 import { describe, expect, it } from 'vitest';
 import { overDiscount } from './checks-rules.ts';
-import { checkDate, lineValues, listRateBeforeTax, mayEdit, mayMove, netRate, ORDER_MOVES, QUOTE_MOVES, shareOf } from './document-rules.ts';
+import { checkDate, lineValues, listRateBeforeTax, mayEdit, mayMove, netRate, ORDER_MOVES, priceNotWorse, QUOTE_MOVES, shareOf } from './document-rules.ts';
 
 const outcome = (fn: () => unknown): string => {
   try {
@@ -53,6 +53,18 @@ describe('checkDate', () => {
     expect(outcome(() => checkDate('2026-11-10', '2026-11-19', quote))).toBe('ok');
     expect(outcome(() => checkDate('2026-11-09', '2026-11-19', quote)))
       .toBe('date_before_source: It can’t be dated before its quote / businessDate before_source Its quote is dated 2026-11-10');
+  });
+});
+
+describe('priceNotWorse', () => {
+  const ordered = { rate: '50', discountPercent: '10' };
+  it('is worse for a lower rate or a deeper discount, and not for a higher or equal price', () => {
+    expect([
+      priceNotWorse(ordered, ordered), priceNotWorse({ rate: '60', discountPercent: '10' }, ordered), priceNotWorse({ rate: '50', discountPercent: '5' }, ordered),
+      // The same price reached another way is equal.
+      priceNotWorse({ rate: '45', discountPercent: '0' }, ordered),
+    ]).toEqual([true, true, true, true]);
+    expect([priceNotWorse({ rate: '49.99', discountPercent: '10' }, ordered), priceNotWorse({ rate: '50', discountPercent: '10.01' }, ordered)]).toEqual([false, false]);
   });
 });
 

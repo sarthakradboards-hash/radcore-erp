@@ -17,7 +17,7 @@ import { z } from 'zod';
 import type { deleteInvoice, postInvoice, requestInvoiceOverride } from '../contract.ts';
 import { checkSale, coveredBy, overridden, overrideApproval, type ApprovedThrough, type SaleCheck } from './checks.ts';
 import { notInvoicedLeft, rupeesOf } from './delivered.ts';
-import { checkDate, listRateBeforeTax, netRate, shareOf } from './document-rules.ts';
+import { checkDate, listRateBeforeTax, netRate, priceNotWorse, shareOf } from './document-rules.ts';
 import { sellingTo } from './document-lines.ts';
 import { approvalOf, lockOrdersOf } from './order-checks.ts';
 import { applyOnlinePayments } from './shopify-payments.ts';
@@ -211,7 +211,8 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   const covered = through !== undefined && coveredBy(through, result) && await wholeDelivery(ctx, w.lines, through.deliveryId);
   // A plain invoice of one order's deliveries, whole or part, goes through on that order's approval too (RAD-234).
   const approval = through === undefined && result.issues.length > 0 && !covered && orders?.length === 1 ? await approvalOf(ctx, orders[0] ?? '') : null;
-  const byOrder = approval !== null && coveredBy(approval, result);
+  // Only at prices no worse than the order's the owner saw: a lower rate or a deeper discount asks again.
+  const byOrder = approval !== null && coveredBy(approval, result) && w.lines.every((l) => priceNotWorse(l, l.ordered));
   if (byOrder) await tx.update(invoices).set({ overrideVersion: approval.version, overrideAfter: String(approval.after) }).where(eq(invoices.id, id));
   if (!covered && !byOrder) overridden(inv, figuresOf(inv, w.lines), result, 'invoice', 'posted');
   // The lines' figures first: once the invoice is posted, its lines are fixed (guard_document_line). Each carries its
