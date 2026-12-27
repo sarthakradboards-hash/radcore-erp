@@ -3,10 +3,10 @@
 // needs someone else to approve an override first (sales:override, through defineApproval, RAD-38). The approval
 // records the version it approved on the order; confirming takes it while the order and its issues still hash to it,
 // so a changed line, a payment or a new cost in between makes it stale.
-import { priceListVersions, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
-import type { Ctx } from '@radcore/lib-platform';
-import { asc, eq } from 'drizzle-orm';
-import { checkSale, overridden, overrideApproval, type SaleCheck } from './checks.ts';
+import { deliveries, priceListVersions, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
+import { versionHash, type Ctx } from '@radcore/lib-platform';
+import { asc, eq, inArray } from 'drizzle-orm';
+import { checkSale, overridden, overrideApproval, type ApprovedThrough, type SaleCheck } from './checks.ts';
 import { deliveredNotInvoiced } from './delivered.ts';
 import { amountsOf, type Amounts } from './document-amounts.ts';
 import { listRateBeforeTax, netRate } from './document-rules.ts';
@@ -90,6 +90,34 @@ export async function orderCheckNow(ctx: Ctx, orderId: string, o: Order) {
   const lines = await linesOf(ctx, orderId);
   const online = await onlineOf(ctx, orderId);
   return checkSale(ctx, await saleOf(ctx, o, lines, await amountsOf(ctx, o.partyId, o.businessDate, lines, online.state), online.paid));
+}
+
+/**
+ * What a confirmed order's approved override lets its plain delivery and invoice through on (RAD-234): its approved issue
+ * kinds and figure, with the version that names the approval. Null, so the stage asks for its own, unless the order is
+ * confirmed or closed, has a recorded figure, and judged again now still hashes to the version approved (so its lines are as
+ * approved and its issues are of exactly the kinds approved). The caller holds the order's lock. Reads only.
+ */
+export async function approvalOf(ctx: Ctx, orderId: string): Promise<(ApprovedThrough & { version: string }) | null> {
+  const [o] = await salesTx(ctx).select({ partyId: salesOrders.partyId, businessDate: salesOrders.businessDate, createdBy: salesOrders.createdBy,
+    status: salesOrders.status, version: salesOrders.overrideVersion, after: salesOrders.overrideAfter }).from(salesOrders).where(eq(salesOrders.id, orderId));
+  if (o === undefined || !ctx.can('sales:read', { owner: o.createdBy }) || !['confirmed', 'closed'].includes(o.status) || o.version === null || o.after === null) return null;
+  const now = await orderCheckNow(ctx, orderId, o);
+  const same = versionHash({ figures: figuresOf(o, await linesOf(ctx, orderId)), issues: now.issues }) === o.version;
+  return same ? { orderId, kinds: now.issues.map((i) => i.code), after: o.after, version: o.version } : null;
+}
+
+/** Takes the share lock of the orders of these deliveries, by id, before the party is held (ADR-006 §1), so what an invoice
+ * reads of their approval can't change under it. Answers their ids, or null when any isn't the principal's to see, which
+ * leaves its approval out of the check. */
+export async function lockOrdersOf(ctx: Ctx, deliveryIds: readonly string[]): Promise<string[] | null> {
+  if (deliveryIds.length === 0) return [];
+  const tx = salesTx(ctx);
+  const ids = [...new Set((await tx.select({ orderId: deliveries.orderId }).from(deliveries).where(inArray(deliveries.id, [...deliveryIds]))).map((r) => r.orderId))];
+  const rows = await tx.select({ id: salesOrders.id, owner: salesOrders.createdBy }).from(salesOrders).where(inArray(salesOrders.id, ids))
+    .orderBy(asc(salesOrders.id)).for('share');
+  const seen = new Map(rows.map((r) => [r.id, ctx.can('sales:read', { owner: r.owner })]));
+  return [...seen.values()].every(Boolean) ? [...seen.keys()] : null;
 }
 
 /** For a quick bill's preview (RAD-115, the architect): the issue codes confirming these lines would raise, as the
