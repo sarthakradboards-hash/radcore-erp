@@ -5,17 +5,14 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { apiSession, seedBooksOpen, seedPaidEmployee, seedPayrollReset, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
+import { apiSession, lastMonth, seedBooksOpen, seedPaidEmployee, seedPayrollReset, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 90_000 });
 // The overpayment the first journey tries is refused with a 422, which is what it checks.
 test.use({ expectedStatuses: [422] });
 
-// Two months back: hr-payroll's journey runs last month, and a month's payroll is one row.
-const MONTH = ((): string => {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 2, 1)).toISOString().slice(0, 7);
-})();
+// Last month, like hr-payroll and hr-exit, which reset it first: flow-09 locks the books through the month before.
+const MONTH = lastMonth();
 const R = randomBytes(3).toString('hex').toUpperCase();
 let maker: Person;
 let owner: Person;
