@@ -78,7 +78,7 @@ export function Bell() {
         <svg className="shell-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7 M10 20a2 2 0 0 0 4 0" /></svg>
         <span className="bell-word">{t('bell.label')}</span>
         {/* The name is the content, so it holds the visible words and count (WCAG 2.5.3): "Notifications 3 unread". */}
-        {unread === 0 ? null : <>{' '}<span className="bell-count">{unread > 99 ? '99+' : unread}<span className="visually-hidden"> {t('bell.unread')}</span></span></>}
+        {unread === 0 ? null : <>{' '}<span className="bell-count">{unread > 99 ? '99+' : unread}</span><span className="visually-hidden"> {t('bell.unread')}</span></>}
       </button>
       <Dialog open={open} onOpenChange={setOpen} title={t('bell.title')}>
         {/* Asked for only while open: the count is what refreshes every minute. */}
