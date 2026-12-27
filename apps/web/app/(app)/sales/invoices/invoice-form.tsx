@@ -95,7 +95,7 @@ function Lines() {
   const { control } = useFormContext<InvoiceInput>();
   const { fields, append, remove, move } = useFieldArray({ control, name: 'lines' });
   const rows = useWatch({ control, name: 'lines' });
-  const removeAt = (i: number) => { remove(i); focusSoon(`[data-row="${Math.min(i, fields.length - 2)}"]`); };
+  const removeAt = (i: number) => { remove(i); focusSoon(fields.length < 2 ? '[data-add]' : `[data-row="${Math.min(i, fields.length - 2)}"]`); };
   // A row's number counts those of its own kind before it.
   const numberOf = (i: number) => String(rows.slice(0, i + 1).filter((r) => r.kind === rows[i]?.kind).length);
   return (

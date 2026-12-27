@@ -30,6 +30,7 @@ import { PrintButtons } from '../../print-buttons.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useInvoicePayment } from '../register-payment.tsx';
 import { JournalButton, PaymentBadge } from '../../../payment-status.tsx';
+import { rowsAmong } from '../../text-rows.tsx';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelInvoice.input.shape.reason });
 type Dialogs = 'post' | 'cancel' | 'delete' | null;
@@ -55,14 +56,13 @@ function Lines({ i }: { i: Invoice }) {
   // The condition shows only when some unit billed isn't new: it prints on the invoice and the buyer's copy (RAD-112).
   const condition = i.lines.some((l) => l.unitCondition !== null);
   // A section or a note sits among the lines after the item line it follows, in the item column only (RAD-228).
-  type Row = { id: string; line?: Invoice['lines'][number]; text?: Invoice['texts'][number] };
-  const at = (n: number): Row[] => i.texts.flatMap((x, k) => (x.afterLine === n ? [{ id: `text-${k}`, text: x }] : []));
-  const rows: Row[] = [...at(0), ...i.lines.flatMap((l, k): Row[] => [{ id: l.id, line: l }, ...at(k + 1)])];
-  const num = (f: (l: Invoice['lines'][number]) => ReactNode) => (r: Row): ReactNode => (r.line === undefined ? '' : f(r.line));
+  type Row = { line: Invoice['lines'][number] } | { kind: 'section' | 'note'; text: string };
+  const rows: Row[] = rowsAmong(i.lines, i.texts, (line) => ({ line }));
+  const num = (f: (l: Invoice['lines'][number]) => ReactNode) => (r: Row): ReactNode => ('line' in r ? f(r.line) : '');
   return (
-    <Table caption={i.number === null ? t('sales.lines') : t('sales.lines.of', { number: i.number })} rows={rows} rowKey={(r) => r.id} columns={[
-      { header: t('sales.line.item'), cell: (r) => (r.line !== undefined ? <>{r.line.name} ({r.line.sku})</>
-        : r.text?.kind === 'section' ? <strong>{r.text.text}</strong> : <span className="record-note">{r.text?.text}</span>) },
+    <Table caption={i.number === null ? t('sales.lines') : t('sales.lines.of', { number: i.number })} rows={rows} rowKey={(r) => ('line' in r ? r.line.id : `${r.kind}-${rows.indexOf(r)}`)} columns={[
+      { header: t('sales.line.item'), cell: (r) => ('line' in r ? <>{r.line.name} ({r.line.sku})</>
+        : r.kind === 'section' ? <strong>{r.text}</strong> : <span className="record-note">{r.text}</span>) },
       condition && { header: t('sales.invoice.col.condition'), cell: num((l) => l.unitCondition === null ? '' : t(`sales.invoice.condition.${l.unitCondition}`)) },
       { header: t('sales.invoice.hsn'), cell: num((l) => l.hsn ?? '') },
       { header: t('sales.line.qty'), numeric: true, cell: num((l) => asWritten(l.qty)) },
