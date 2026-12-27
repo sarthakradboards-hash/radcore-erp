@@ -116,9 +116,13 @@ test('a payment is cancelled on its own screen, and the figure is owed again', a
     .getByRole('button', { name: `Pay over PF for ${MONTH}` })).toBeVisible();
 });
 
+// The page's other lists refuse that role too (403), as they should; this section says why instead of a connection error.
+test.describe('without payroll:pay', () => {
+  test.use({ expectedStatuses: [403] });
 test('someone without payroll:pay is told what the section needs, not that the list could not be loaded', async ({ page, baseURL }) => {
   await signedIn(page, baseURL!, await seedPerson('stores'));
   await page.goto('/hr/payroll-payments');
   await expect(page.getByText('that needs the payroll:pay permission')).toBeVisible();
   await expect(page.getByText('could not be loaded')).toHaveCount(0);
+});
 });
