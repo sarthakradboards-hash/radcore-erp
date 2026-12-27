@@ -9,7 +9,7 @@ import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { INVOICE_MESSAGES } from '../invoices/shared.ts';
-import type { SavedText } from '../text-rows.tsx';
+import { sectionsLeftOut, type SavedText } from '../text-rows.tsx';
 import { carryTexts } from './invoice-texts.ts';
 
 export function CreateInvoice({ partyId, deliveryIds, texts }: { partyId: string; deliveryIds: readonly string[]; texts: readonly SavedText[] }) {
@@ -24,12 +24,14 @@ export function CreateInvoice({ partyId, deliveryIds, texts }: { partyId: string
   useEffect(() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage(); });
   const due = waiting.items.filter((d) => deliveryIds.includes(d.id));
   if (due.length === 0 || hasNextPage) return null;
+  const picked = due.flatMap((d) => d.lines.map((l) => ({ deliveryLineId: l.id, qty: l.qtyToInvoice, orderLineNo: l.orderLineNo })));
+  const left = sectionsLeftOut(texts, carryTexts(picked, texts).texts);
   const start = async () => {
     if (busy) return;
     setBusy(true);
     setProblem('');
     try {
-      const carried = carryTexts(due.flatMap((d) => d.lines.map((l) => ({ deliveryLineId: l.id, qty: l.qtyToInvoice, orderLineNo: l.orderLineNo }))), texts);
+      const carried = carryTexts(picked, texts);
       const { id } = await create.submit({ partyId, businessDate: indiaDate(new Date()), notes: null, shipTo: null, ...carried });
       router.push(`/sales/invoices/${id}`);
     } catch (e) {
@@ -40,6 +42,7 @@ export function CreateInvoice({ partyId, deliveryIds, texts }: { partyId: string
   return (
     <>
       <button type="button" className="kit-button kit-button-primary" aria-disabled={busy} onClick={() => void start()}>{t('sales.order.createInvoice')}</button>
+      {left === 0 ? null : <p className="admin-notice">{t('sales.texts.leftOut', { n: t(left === 1 ? 'sales.texts.leftOut.one' : 'sales.texts.leftOut.many', { n: String(left) }) })}</p>}
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
     </>
   );

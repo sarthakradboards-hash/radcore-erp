@@ -76,7 +76,7 @@ const fact = (page: Page, term: string) => page.locator('dt', { hasText: new Reg
 const main = (page: Page) => page.locator('#main');
 const account = async (page: Page, name: RegExp) => {
   const select = pay(page).getByLabel('Money account');
-  await select.selectOption({ label: (await select.locator('option').allTextContents()).find((o) => name.test(o))! });
+  await select.selectOption({ label: (await select.locator('option', { hasText: name }).first().textContent())! });
 };
 
 test('one receipt against two invoices, with warnings for money that has not reached a bill', async ({ page }) => {

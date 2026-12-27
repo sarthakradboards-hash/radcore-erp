@@ -11,6 +11,7 @@ import { indiaDate } from '@radcore/lib-common';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
+import { noteRow, rowsAmong, type SavedText, sectionRow } from '../../sales/text-rows.tsx';
 import { plainCost, priceText } from '../cost-text.ts';
 
 const CHARGES = ['freight', 'packing', 'insurance', 'other'] as const;
@@ -44,7 +45,8 @@ const jobWorkLine = z.object({
   rate: z.string().trim().min(1, t('purchases.bill.err.rate')),
   hsn: z.string().trim().min(1, t('purchases.bill.err.sac')),
 });
-const formLine = z.discriminatedUnion('kind', [goodsLine, chargeLine, jobWorkLine]);
+// Sections and notes (RAD-228) sit among the lines, in the place they will show.
+const formLine = z.discriminatedUnion('kind', [goodsLine, chargeLine, jobWorkLine, sectionRow, noteRow]);
 export type BillLineInput = z.input<typeof formLine>;
 
 const orNull = (s: string) => (s === '' ? null : s);
@@ -57,7 +59,8 @@ export const billSchema = z.object({
   statedTotal: z.string().trim().min(1, t('purchases.bill.err.statedTotal')),
   fileId: z.string(),
   notes: z.string().trim(),
-  lines: z.array(formLine).min(1, t('purchases.bill.err.lines')),
+  lines: z.array(formLine).max(250).refine((r) => r.some((x) => x.kind !== 'section' && x.kind !== 'note'), t('purchases.bill.err.lines'))
+    .refine((r) => r.filter((x) => x.kind === 'section' || x.kind === 'note').length <= 50, t('sales.texts.max')),
 }).superRefine((v, ctx) => {
   // A chosen category goes with one of its accounts (#436). A bill of charges only needs the category at posting, not at
   // saving (charge_needs_category), so a draft saves without it: someone without expenses:read sees no picker
@@ -67,16 +70,23 @@ export const billSchema = z.object({
       ctx.addIssue({ code: 'custom', path: ['lines', i, 'expenseAccountId'], message: t('purchases.bill.err.expenseAccount') });
     }
   });
-}).transform((v): z.input<typeof createPurchaseBill.input> => ({
+}).transform((v): z.input<typeof createPurchaseBill.input> => {
+  const texts: SavedText[] = [];
+  const lines: z.input<typeof createPurchaseBill.input>['lines'] = [];
+  for (const l of v.lines) {
+    if (l.kind === 'section' || l.kind === 'note') texts.push({ afterLine: lines.length, kind: l.kind, text: l.text });
+    else lines.push(l.kind === 'goods'
+      ? { kind: 'goods' as const, poLineId: l.poLineId, receiptLineId: orNull(l.receiptLineId), qty: l.qty, rate: l.rate }
+      : l.kind === 'charge' ? { kind: 'charge' as const, charge: l.charge, description: l.description, hsn: l.hsn, amount: l.amount,
+        expenseCategoryId: orNull(l.expenseCategoryId), expenseAccountId: l.expenseCategoryId === '' ? null : orNull(l.expenseAccountId) }
+        : { kind: 'job_work' as const, jobWorkReceiptLineId: l.jobWorkReceiptLineId, qty: l.qty, rate: l.rate, hsn: l.hsn });
+  }
+  return {
   supplierId: v.supplierId, businessDate: v.businessDate, supplierInvoiceNumber: v.supplierInvoiceNumber,
   supplierInvoiceDate: v.supplierInvoiceDate, supplierGstin: orNull(v.supplierGstin), statedTotal: v.statedTotal,
-  fileId: orNull(v.fileId), notes: orNull(v.notes),
-  lines: v.lines.map((l) => (l.kind === 'goods'
-    ? { kind: 'goods' as const, poLineId: l.poLineId, receiptLineId: orNull(l.receiptLineId), qty: l.qty, rate: l.rate }
-    : l.kind === 'charge' ? { kind: 'charge' as const, charge: l.charge, description: l.description, hsn: l.hsn, amount: l.amount,
-      expenseCategoryId: orNull(l.expenseCategoryId), expenseAccountId: l.expenseCategoryId === '' ? null : orNull(l.expenseAccountId) }
-      : { kind: 'job_work' as const, jobWorkReceiptLineId: l.jobWorkReceiptLineId, qty: l.qty, rate: l.rate, hsn: l.hsn })),
-})).pipe(createPurchaseBill.input);
+  fileId: orNull(v.fileId), notes: orNull(v.notes), lines, texts,
+  };
+}).pipe(createPurchaseBill.input);
 export type BillInput = z.input<typeof billSchema>;
 
 export const blankBill = (): BillInput => ({
@@ -92,7 +102,7 @@ export function billToForm(b: z.output<typeof getPurchaseBill.output>): BillInpu
     supplierId: b.supplierId, businessDate: b.businessDate, supplierInvoiceNumber: b.supplierInvoiceNumber,
     supplierInvoiceDate: b.supplierInvoiceDate, supplierGstin: b.supplierGstin ?? '', statedTotal: plainCost(b.statedTotal),
     fileId: b.fileId ?? '', notes: b.notes ?? '',
-    lines: b.lines.map((l): BillLineInput => (l.kind === 'goods'
+    lines: rowsAmong(b.lines, b.texts, (l): BillLineInput => (l.kind === 'goods'
       ? { kind: 'goods', label: `${l.name} (${l.sku}), ${l.poNumber}`, poLineId: l.poLineId, receiptId: '', receiptLineId: l.receiptLineId ?? '',
         qty: asWritten(l.qty), rate: priceText(l.rate) }
       : l.kind === 'charge' ? { kind: 'charge', charge: l.charge, description: l.description, hsn: l.hsn, amount: plainCost(l.amount),

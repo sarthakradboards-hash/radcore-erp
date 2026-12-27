@@ -11,6 +11,7 @@ import { Pii } from '../../../components/ui/masked.tsx';
 import { Table } from '../../../components/ui/table/table.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../admin/decimal.ts';
+import { onLine, textCell, withTexts } from '../sales/text-rows.tsx';
 
 type Order = z.output<typeof getPurchaseOrder.output>;
 
@@ -69,18 +70,19 @@ export const showCosts = (xs: readonly (string | null | Masked)[], how: (v: stri
 
 /** The lines: item, quantity, how much has come in, rate before GST, and the amounts the server worked out. While a draft's
  * tax can't be worked out the tax columns are empty; the PO's note says why. */
-export function OrderLines({ number, lines }: { number: string | null; lines: Order['lines'] }) {
+export function OrderLines({ number, lines, texts }: { number: string | null; lines: Order['lines']; texts: Order['texts'] }) {
+  type L = Order['lines'][number];
   return (
-    <Table caption={number === null ? t('purchases.lines') : t('purchases.lines.of', { number })} rows={lines} rowKey={(l) => l.id} columns={[
-      { header: t('purchases.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
-      { header: t('purchases.line.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
-      { header: t('purchases.line.received'), numeric: true, cell: (l) => asWritten(l.received) },
-      { header: t('purchases.line.rate'), numeric: true, cell: (l) => showCost(l.rate, asPrice) },
-      { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },
-      { header: t('sales.amounts.cgst'), numeric: true, cell: (l) => money(l.amounts.cgst) },
-      { header: t('sales.amounts.sgst'), numeric: true, cell: (l) => money(l.amounts.sgst) },
-      { header: t('sales.amounts.igst'), numeric: true, cell: (l) => money(l.amounts.igst) },
-      { header: t('sales.amounts.lineTotal'), numeric: true, cell: (l) => money(l.amounts.lineTotal) },
+    <Table caption={number === null ? t('purchases.lines') : t('purchases.lines.of', { number })} rows={withTexts(lines, texts)} rowKey={(e) => e.id} columns={[
+      { header: t('purchases.line.item'), cell: (e) => (e.line === undefined ? textCell(e.text) : <>{e.line.name} ({e.line.sku})</>) },
+      { header: t('purchases.line.qty'), numeric: true, cell: onLine<L>((l) => <>{asWritten(l.qty)} {l.unit}</>) },
+      { header: t('purchases.line.received'), numeric: true, cell: onLine<L>((l) => asWritten(l.received)) },
+      { header: t('purchases.line.rate'), numeric: true, cell: onLine<L>((l) => showCost(l.rate, asPrice)) },
+      { header: t('sales.amounts.taxable'), numeric: true, cell: onLine<L>((l) => money(l.amounts.taxable)) },
+      { header: t('sales.amounts.cgst'), numeric: true, cell: onLine<L>((l) => money(l.amounts.cgst)) },
+      { header: t('sales.amounts.sgst'), numeric: true, cell: onLine<L>((l) => money(l.amounts.sgst)) },
+      { header: t('sales.amounts.igst'), numeric: true, cell: onLine<L>((l) => money(l.amounts.igst)) },
+      { header: t('sales.amounts.lineTotal'), numeric: true, cell: onLine<L>((l) => money(l.amounts.lineTotal)) },
     ]} />
   );
 }

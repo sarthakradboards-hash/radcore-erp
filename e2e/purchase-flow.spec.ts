@@ -20,6 +20,8 @@ const ITEM = `Flow motor ${u}`;
 const STORE = `Flow store ${u}`;
 const REJECTS = `Flow rejects ${u}`;
 const CHASSIS = [1, 2, 3].map((n) => `MA2${u}${n}`);
+const SECTION = `Batch <b>1</b> ${u}`;
+const NOTE = `Pack in foam & ship by road ${u}`;
 const today = () => indiaDate(new Date());
 const run = { po: '', receipt: '', receipt2: '', bill: '', second: '' };
 /** What the API-made cases need: a plain item, the two places, a supplier. */
@@ -122,9 +124,17 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
   await page.getByRole('option', { name: ITEM }).first().click();
   await line(page).getByLabel('Quantity').fill('3');
   await line(page).getByLabel('Rate').fill('10000.00');
+  // A section and a note after the line (RAD-228): they carry no amount, and the order's totals are the same with them.
+  await btn(page, 'Add a section').click();
+  await page.getByRole('textbox', { name: 'Section heading' }).fill(SECTION);
+  await btn(page, 'Add a note').click();
+  await page.getByRole('textbox', { name: 'Note', exact: true }).fill(NOTE);
   await btn(page, 'Save the draft').click();
   await expect(page).toHaveURL(/\/purchases\/orders\/[0-9a-f-]{36}$/);
   run.po = new URL(page.url()).pathname;
+  const poRows = page.getByRole('table', { name: /^Lines/ }).getByRole('row');
+  await expect(poRows.nth(2)).toContainText(SECTION);
+  await expect(poRows.nth(3)).toContainText(NOTE);
   await expect(heading(page)).toHaveText('Draft purchase order');
   await expect(bar(page)).toHaveText(['Draft (now)', 'Placed', 'Closed']);
   await expect(page.getByRole('link', { name: 'Receive products' })).toHaveCount(0);
@@ -265,9 +275,16 @@ test('create bill from the first receipt: only its goods, confirmed, then the pa
   await expect(page.getByRole('group', { name: /^Line \d+: / })).toHaveCount(1);
   await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
   await expect(line(page).getByLabel(/^Billed rate/)).toHaveValue('10000.00');
+  // The order's section and note follow its only line, with nothing under them, so this bill leaves them out; a note is added here (RAD-228).
+  await expect(page.getByText('Left out: 1 section with nothing billed under it')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Section heading' })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toHaveCount(0);
+  await btn(page, 'Add a note').click();
+  await page.getByRole('textbox', { name: 'Note', exact: true }).fill(NOTE);
   // 2 x 10,000.00 = 20,000.00, GST 18%: 23,600.00
   await theirBill(page, 1, '23600.00');
   await expectAccessible(page);
+  await narrow(page); // the form with its supplier picked fits 320 px
   await btn(page, 'Save the draft').click();
   await expect(page).toHaveURL(/\/purchases\/bills\/[0-9a-f-]{36}$/);
   run.bill = new URL(page.url()).pathname;
@@ -276,6 +293,9 @@ test('create bill from the first receipt: only its goods, confirmed, then the pa
   await expect(match).toContainText(ITEM);
   await expect(match).toContainText('Received');
   await expect(match).toContainText('Within tolerance');
+  const texts = page.getByRole('table', { name: 'Sections and notes' });
+  await expect(texts).toContainText(NOTE);
+  await expect(texts).not.toContainText(SECTION);
   await expect(btn(page, 'Register payment')).toHaveCount(0);
   await narrow(page);
 
@@ -304,7 +324,7 @@ test('create bill from the first receipt: only its goods, confirmed, then the pa
   await btn(page, 'Register payment').click();
   await expect(pay.getByLabel('Amount')).toHaveValue('23600.00');
   const account = pay.getByLabel('Money account');
-  const bank = (await account.locator('option').allTextContents()).find((o) => /bank/i.test(o))!;
+  const bank = (await account.locator('option', { hasText: /bank/i }).first().textContent())!;
   await account.selectOption({ label: bank });
   await expectAccessible(page);
   await pay.getByRole('button', { name: 'Register payment' }).click();
@@ -462,4 +482,15 @@ test('a receipt trusts its address only when the refresh failed; a cancel whose 
   await btn(page, 'Try again').click();
   dropped(pageProblems);
   await expect(bar(page)).toHaveText(['Waiting for QC (done)', 'Posted (done)', 'Cancelled (now)']);
+});
+
+test('a supplier with no purchase order to bill says so, and the bill form still fits 320 px', async ({ page }) => {
+  const name = `Flow idle supplier ${u}`;
+  await api(page.request, '/parties', { name, kinds: ['supplier'], gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null,
+    addressLine1: null, addressLine2: null, city: null, pincode: null });
+  await page.goto('/purchases/bills/new');
+  await page.getByRole('combobox', { name: 'Supplier' }).fill(name);
+  await page.getByRole('option', { name, exact: true }).click();
+  await expect(page.getByRole('combobox', { name: /purchase order/i })).toContainText('no purchase order to bill');
+  await narrow(page);
 });

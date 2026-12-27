@@ -26,6 +26,9 @@
   padding: var(--space-2);
   border-radius: var(--radius-sm);
 }
+/* A select sizes itself to its longest option; in a toolbar that runs past a 320 px screen (e2e-3 on #745). */
+.kit-select { max-inline-size: 100%; min-inline-size: 0; }
+.kit-form > *, .kit-form-controls > * { min-inline-size: 0; }
 .kit-field input[readonly] { background-color: var(--surface); }
 .kit-field [aria-invalid="true"] { border-color: var(--danger); border-width: 2px; }
 .kit-field-hint, .kit-field-error { margin: 0; font-size: var(--text-sm); }

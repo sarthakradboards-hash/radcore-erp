@@ -3,7 +3,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, lastMonth, seedBooksOpen, seedPaidEmployee, seedPayrollReset, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
+import { apiSession, lastMonth, seedBooksOpen, seedPaidEmployee, seedPayrollReset, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 90_000 });
 
@@ -15,7 +15,7 @@ let payer: Person;
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
   await page.context().clearCookies();
-  const a = await apiSignIn(baseURL, who.email);
+  const a = await apiSession(baseURL, who.email);
   await page.context().addCookies((await a.storageState()).cookies);
   await a.dispose();
 }
@@ -51,7 +51,7 @@ test('a month is run, approved by someone else, and paid by a third person', asy
   await noSideways(page);
 
   // The person who ran it is refused as approver.
-  const api = await apiSignIn(baseURL!, maker.email);
+  const api = await apiSession(baseURL!, maker.email);
   const pending = (await (await api.get(`/api/approvals/payroll-month?input=${encodeURIComponent('{"filter":{},"limit":200}')}`)).json()) as { items: { id: string }[] };
   const id = pending.items[0]?.id ?? '';
   const shown = (await (await api.get(`/api/approvals/payroll-month/${id}?input=${encodeURIComponent(JSON.stringify({ id }))}`)).json()) as { versionHash: string };

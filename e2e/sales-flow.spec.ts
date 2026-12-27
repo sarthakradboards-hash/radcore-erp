@@ -195,6 +195,8 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expectAccessible(page);
   await narrow(page);
 
+  // The section with no billed line under it is said to be left out, quietly, before the draft is made.
+  await expect(page.getByText('Left out: 1 section with nothing billed under it')).toBeVisible();
   // A double click makes one draft, not two.
   let drafts = 0;
   page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/sales/invoices') drafts += 1; });
@@ -232,7 +234,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
     await btn(page, 'Register payment').click();
     await expect(pay).toContainText('stays on the customer’s account');
     await expect(pay.getByLabel('Amount')).toHaveValue('95926.00');
-    const bank = (await account.locator('option').allTextContents()).find((o) => /bank/i.test(o))!;
+    const bank = (await account.locator('option', { hasText: /bank/i }).first().textContent())!;
     await account.selectOption({ label: bank });
   };
   // A receipt that saves but isn't applied is not offered again: a second press would record the money twice.
