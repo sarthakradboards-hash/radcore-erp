@@ -10,6 +10,7 @@ import pg from 'pg';
 import { getConstructionPlans } from 'pg-boss';
 import { describe, expect, it, vi } from 'vitest';
 import { MIGRATION_LOCK_KEY, MIGRATIONS_FOLDER, migrate } from '../packages/db/src/migrate.ts';
+import { dropDatabase } from './test-database.ts';
 
 // The server's admin login: each test makes a database of its own.
 const url = process.env['TEST_DATABASE_ADMIN_URL'];
@@ -51,7 +52,7 @@ async function withDatabase(fn: (dbUrl: string) => Promise<void>) {
   try {
     await fn(dbUrl.toString());
   } finally {
-    await query(url ?? '', `drop database if exists ${name} with (force)`);
+    await dropDatabase(url ?? '', name);
   }
 }
 

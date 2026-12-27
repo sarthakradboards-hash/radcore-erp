@@ -8,7 +8,7 @@ import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../../admin/decimal.ts';
-import { InvoiceForm } from '../../invoice-form.tsx';
+import { InvoiceForm, invoiceRows } from '../../invoice-form.tsx';
 import { useCrumb } from '../../../../../../components/shell/crumb.ts';
 
 export default function EditInvoicePage() {
@@ -32,8 +32,8 @@ export default function EditInvoicePage() {
       <h1 id="edit-invoice">{t('sales.invoice.edit.title')}</h1>
       <InvoiceForm labelledBy="edit-invoice" submit={t('sales.invoice.save')} party={{ id: invoice.partyId, name: invoice.partyName }}
         initial={{ partyId: invoice.partyId, businessDate: invoice.businessDate, notes: invoice.notes ?? '',
-          lines: invoice.lines.map((l) => ({ deliveryLineId: l.deliveryLineId, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: asWritten(l.qty),
-            rate: asPrice(l.rate), discountPercent: asWritten(l.discountPercent) })) }}
+          lines: invoiceRows(invoice.lines.map((l) => ({ deliveryLineId: l.deliveryLineId, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: asWritten(l.qty),
+            rate: asPrice(l.rate), discountPercent: asWritten(l.discountPercent) })), invoice.texts) }}
         onSubmit={async (v) => {
           await update.submit({ id, ...v, shipTo: shipTo === null ? null : { ...shipTo, address: String(shipTo.address) } });
           later(t('sales.invoice.saved'));

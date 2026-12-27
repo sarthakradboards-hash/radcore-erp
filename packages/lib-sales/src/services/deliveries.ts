@@ -256,7 +256,8 @@ export async function listToInvoicePage(ctx: Ctx, input: In<typeof listToInvoice
   const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.businessDate, id: r.id }));
   const lines = page.length === 0 ? [] : await salesTx(ctx).select({ id: deliveryLines.id, deliveryId: deliveryLines.deliveryId,
     lineNo: deliveryLines.lineNo, itemId: deliveryLines.itemId, qty: deliveryLines.qty, taxable: deliveryLines.taxable,
-    gst: deliveryLines.gst, picks: deliveryLines.picks }).from(deliveryLines)
+    gst: deliveryLines.gst, picks: deliveryLines.picks, orderLineNo: salesOrderLines.lineNo }).from(deliveryLines)
+    .innerJoin(salesOrderLines, eq(salesOrderLines.id, deliveryLines.orderLineId))
     .where(inArray(deliveryLines.deliveryId, page.map((p) => p.id))).orderBy(asc(deliveryLines.lineNo));
   const back = await returnedOf(ctx, lines);
   const left = new Map<string, ReturnType<typeof dec>>();
@@ -272,7 +273,7 @@ export async function listToInvoicePage(ctx: Ctx, input: In<typeof listToInvoice
   return {
     items: page.filter((r) => (left.get(r.id) ?? dec('0')).gt(0))
       .map((r) => ({ ...r, number: r.number ?? '', partyName: names.get(r.partyId) ?? '', toInvoice: roundMoney(left.get(r.id) ?? dec('0')),
-        lines: open.filter((l) => l.deliveryId === r.id).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku, name: l.name,
+        lines: open.filter((l) => l.deliveryId === r.id).map((l) => ({ id: l.id, lineNo: l.lineNo, orderLineNo: l.orderLineNo, itemId: l.itemId, sku: l.sku, name: l.name,
           qtyToInvoice: qtyLeft.get(l.id) ?? '0' })) })),
     next,
   };

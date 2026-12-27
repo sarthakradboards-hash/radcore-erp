@@ -79,8 +79,8 @@ export const listToInvoice = sessionContract('GET', '/sales/deliveries/to-invoic
   input: listInput(z.object({ partyId: idString().optional() })),
   output: listOf(z.object({ id: idString(), number: z.string(), partyId: idString(), partyName: z.string(), businessDate: dateString(),
     toInvoice: moneyString(),
-    // Its lines still to invoice, each with how many and its item (auditor-3 on #285).
-    lines: z.array(z.object({ id: idString(), lineNo: z.number().int().positive(), itemId: idString(), sku: z.string(), name: z.string(),
+    // Its lines still to invoice, each with how many and its item (auditor-3 on #285), and the order line it came from (RAD-228).
+    lines: z.array(z.object({ id: idString(), lineNo: z.number().int().positive(), orderLineNo: z.number().int().positive(), itemId: idString(), sku: z.string(), name: z.string(),
       qtyToInvoice: quantityString() })) })),
 });
 
