@@ -3,7 +3,7 @@
 // What is booked is read back from the journal, not the screen.
 import { randomUUID } from 'node:crypto';
 import { formatDate, indiaDate } from '@radcore/lib-common';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, BrowserContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
@@ -52,12 +52,15 @@ async function booked(reason: string) {
   return null;
 }
 
+// The context a spec makes in beforeAll is closed here, or the next spec in the same worker fails in its own beforeAll
+// with "apiRequestContext._wrapApiCall: Target page, context or browser has been closed".
+let ctx: BrowserContext | undefined;
 test.beforeAll(async ({ browser, baseURL }) => {
-  const ctx = await browser.newContext({ storageState: stateFor('accounts'), baseURL: baseURL! });
+  ctx = await browser.newContext({ storageState: stateFor('accounts'), baseURL: baseURL! });
   api = ctx.request;
   await openYearFor(today);
 });
-test.afterAll(async () => { await api?.dispose(); });
+test.afterAll(async () => { await ctx?.close(); });
 
 test('a card machine file and a store payout file: what is booked, what is held, and held ones closed on the bank page', async ({ page }) => {
   const header = 'reference,date,net,fee';
