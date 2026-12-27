@@ -55,6 +55,25 @@ describe('the print engine', () => {
     expect(Buffer.from(await p.render(invoice, 'a4', 'INV/2026-27/0001')).equals(Buffer.from(a4))).toBe(true);
   }, 60_000);
 
+  it('draws Hindi: every assigned Devanagari character has a glyph, regular and bold, on A4 and the roll (RAD-233)', async () => {
+    // U+0900..097F less the unassigned; ZWJ and ZWNJ are joiners, not drawn.
+    const all = [...Array(0x80).keys()].map((i) => String.fromCodePoint(0x900 + i)).filter((c) => /\p{Script=Devanagari}/u.test(c)).join('');
+    const hindi: PrintBlock[] = [
+      { kind: 'heading', text: 'कर चालान श्री कृष्णा Traders' },
+      { kind: 'pairs', rows: [['ग्राहक', 'क्षत्रिय हिन्दी स्टोर'], ['पता', '12 गांधी मार्ग, पुणे']] },
+      { kind: 'table', columns: [{ label: 'वस्तु', share: 4 }, { label: 'रकम', share: 2, align: 'right' }], rows: [['स्कूटर', '₹ 80,000.00'], { span: 'टिप्पणी: बाकी ₹1,250.50', bold: true }] },
+      { kind: 'text', text: all },
+      { kind: 'text', text: all, bold: true },
+    ];
+    for (const paper of ['a4', 'thermal80'] as const) {
+      const pdf = await pool().render(hindi, paper, 'हिन्दी');
+      // Each ToUnicode entry (a glyph's code points, shaped clusters included); a glyph the font lacks is never mapped.
+      const mapped = new Set(streams(pdf).flatMap((s) => [...s.matchAll(/<([0-9a-f ]+)>/gi)].flatMap((m) => (m[1] ?? '').split(' ').map((x) => Number.parseInt(x, 16)))));
+      expect([paper, [...all].filter((c) => !mapped.has(c.codePointAt(0) ?? 0))]).toEqual([paper, []]);
+      expect(pages(pdf).length).toBe(paper === 'a4' ? 2 : 1);
+    }
+  }, 60_000);
+
   it('refuses a document past 50 pages as too_large', async () => {
     const rows = Array.from({ length: 4000 }, (_, i) => [`Line ${i + 1}`, '87116020', '1', '₹ 1.00']);
     const long: PrintBlock[] = [{ kind: 'table', columns: [{ label: 'Item', share: 4 }, { label: 'HSN', share: 2 }, { label: 'Qty', share: 1 },
