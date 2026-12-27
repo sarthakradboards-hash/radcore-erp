@@ -9,12 +9,12 @@ import {
 } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { gstr1Of, putGstRate } from '@radcore/lib-gst';
-import { listInvoices } from '@radcore/lib-sales/contract';
+import { listInvoices, recordEInvoice } from '@radcore/lib-sales/contract';
 import { AppError, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addDelivery, addDeliveryReturn, addInvoice, changeInvoice, addOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listToInvoicePage, listInvoicesPage,
-  cancelInvoiceNow, invoicePrint, salesDashboard, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow, setPartyList,
+  cancelInvoiceNow, invoicePrint, recordEInvoiceNow, salesDashboard, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow, setPartyList,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -68,18 +68,21 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
 
   type Setup = { kind?: 'customer' | 'dealer'; state?: string; gstin?: string | null; address?: boolean; gst?: string; stock: string;
     stockRate: string; ordered: string;
-    rate: string; delivered: string; maker?: Principal; on?: string };
+    rate: string; delivered: string; maker?: Principal; on?: string; partyId?: string };
   /** A customer with credit (in `state`, with or without a GSTIN and an address), an item rated `gst`%, a store holding
    * `stock` at `stockRate`, a confirmed order for `ordered` at `rate`, and a posted delivery of `delivered` of it. */
   async function setup(o: Setup) {
     const DATE = o.on ?? DEFAULT_DATE;
     const made = await run(async (ctx) => {
       await openFinancialYear(ctx, DATE);
-      const { id: partyId } = await addParty(ctx, { name: `Party ${tag()}`, kinds: [o.kind ?? 'customer'], gstin: o.gstin ?? null, pan: null,
-        composition: false,
-        stateCode: o.state ?? '27', phone: null, email: null, addressLine1: o.address === false ? null : '12 MG Road', addressLine2: null,
-        city: o.address === false ? null : 'Pune', pincode: o.address === false ? null : '411001' });
-      await setCreditTerms(ctx, { id: partyId, creditDays: 30, creditLimit: m('100000000'), reason: 'Test' });
+      const partyId = o.partyId ?? await (async () => {
+        const { id } = await addParty(ctx, { name: `Party ${tag()}`, kinds: [o.kind ?? 'customer'], gstin: o.gstin ?? null, pan: null,
+          composition: false,
+          stateCode: o.state ?? '27', phone: null, email: null, addressLine1: o.address === false ? null : '12 MG Road', addressLine2: null,
+          city: o.address === false ? null : 'Pune', pincode: o.address === false ? null : '411001' });
+        await setCreditTerms(ctx, { id, creditDays: 30, creditLimit: m('100000000'), reason: 'Test' });
+        return id;
+      })();
       const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
       // An HSN of its own, rated from the test's day, so no other file's rate is the one in force for it (RC-115).
       const hsn = `8716${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
@@ -93,6 +96,15 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
       return { partyId, itemId, placeId, hsn };
     }, o.maker);
     // The party's list prices the item at the order's rate: a priced line with no list rate needs approval (#256).
+    // A party sold from a list is moved to a new one for this item (the earlier orders are already placed).
+    if (o.partyId !== undefined) {
+      const c = await su.connect();
+      try {
+        await c.query("begin; select set_config('app.principal', 'system:test', true)");
+        await c.query('delete from radcore.party_price_lists where party_id = $1', [o.partyId]);
+        await c.query('commit');
+      } finally { c.release(); }
+    }
     await priceListFrom(su, DATE, { [made.itemId]: o.rate }, { partyId: made.partyId });
     const at = await run(async (ctx) => {
       const { partyId, itemId, placeId, hsn } = made;
@@ -167,17 +179,22 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
   });
 
   it('keeps an invoice’s sections and notes, and changes no amount, entry or GSTR-1 line (RAD-228)', async () => {
-    const [a, b] = [await setup({ stock: '4', stockRate: '61250', ordered: '1', rate: '80000', delivered: '1' }),
-      await setup({ stock: '4', stockRate: '61250', ordered: '1', rate: '80000', delivered: '1' })];
+    // Two invoices of two lines each, one at 5% and one at 12%; the first has texts.
+    const one = (gst: string, partyId?: string) => setup({ gst, stock: '4', stockRate: '61250', ordered: '1', rate: '80000', delivered: '1', ...(partyId === undefined ? {} : { partyId }) });
+    const a1 = await one('5');
+    const b1 = await one('5');
+    const [a2, b2] = [await one('12', a1.partyId), await one('12', b1.partyId)];
+    const [a, b] = [a1, b1];
     const texts = [{ afterLine: 0, kind: 'section' as const, text: 'Order <b>1</b> & more' }, { afterLine: 1, kind: 'note' as const, text: 'Thank you' }];
     const out = await inBooks(async (ctx) => {
       await rawOf(ctx.tx).execute(sql`select id from radcore.company for update`);
-      const withTexts = await addInvoice(ctx, { partyId: a.partyId, businessDate: DATE, notes: null, shipTo: null, texts,
-        lines: [{ deliveryLineId: a.deliveryLineId, qty: q('1') }] });
-      const plain = await post(ctx, b, '1');
+      const twoLines = (x: At, y: At) => [{ deliveryLineId: x.deliveryLineId, qty: q('1') }, { deliveryLineId: y.deliveryLineId, qty: q('1') }];
+      const withTexts = await addInvoice(ctx, { partyId: a.partyId, businessDate: DATE, notes: null, shipTo: null, texts, lines: twoLines(a1, a2) });
+      const plainDraft = await addInvoice(ctx, { partyId: b.partyId, businessDate: DATE, notes: null, shipTo: null, lines: twoLines(b1, b2) });
+      const plain = { id: plainDraft.id, ...(await postInvoiceNow(ctx, { id: plainDraft.id })) };
       const draft = (await getInvoiceById(ctx, { id: withTexts.id })).texts;
       // A save that sends no texts leaves them as they were (RAD-228).
-      await changeInvoice(ctx, { id: withTexts.id, partyId: a.partyId, businessDate: DATE, notes: null, shipTo: null, lines: [{ deliveryLineId: a.deliveryLineId, qty: q('1') }] });
+      await changeInvoice(ctx, { id: withTexts.id, partyId: a.partyId, businessDate: DATE, notes: null, shipTo: null, lines: twoLines(a1, a2) });
       expect((await getInvoiceById(ctx, { id: withTexts.id })).texts).toEqual(draft);
       const posted = { id: withTexts.id, ...(await postInvoiceNow(ctx, { id: withTexts.id })) };
       const same = async (id: string) => {
@@ -186,9 +203,13 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
           from radcore.gst_outward_lines where invoice_id = ${id}`) as unknown as { rows: unknown[] };
         // GSTR-1's Table 12 for this invoice's own HSN, through the return itself.
         const g = await gstr1Of({ ...ctx, settings: new Settings([{ key: 'gst.hsn_digits', value: '8' }]) }, { month: DATE.slice(0, 7) });
-        const hsn = g.table12.filter((r) => r.hsn === i.lines[0]?.hsn).map((r) => [r.part, r.qty, r.taxable, r.cgst, r.sgst, r.igst]);
+        const hsn = g.table12.filter((r) => i.lines.some((l) => l.hsn === r.hsn)).toSorted((x, y) => x.rate.localeCompare(y.rate)).map((r) => [r.part, r.rate, r.qty, r.taxable, r.cgst, r.sgst, r.igst]);
         return { amounts: [i.total, i.taxable, i.cgst, i.sgst, i.igst, i.roundOff, i.lines.length], entry: await entryOf(ctx, id), gstr1: rows, hsn };
       };
+      // What we record for the e-invoice (the IRN apart, which is unique) reads back the same, and prints the same.
+      const einv = (n: string) => recordEInvoice.input.parse({ id: n, irn: (n.replace(/-/g, '') + 'a'.repeat(64)).slice(0, 64), ackNumber: '112410012345678', ackDate: DATE, qr: 'eyJhbGciOiJSUzI1NiJ9.signed.qr' });
+      for (const id of [posted.id, plain.id]) await recordEInvoiceNow(ctx, einv(id));
+      const recorded = async (id: string) => ({ ...(await getInvoiceById(ctx, { id })).eInvoice, irn: '' });
       const read = await invoicePrint.read(ctx, posted.id);
       const model = invoicePrint.layout(read, 'a4').find((x) => x.kind === 'table');
       // The tax invoice shows everything Rule 46 asks, texts or not: its blocks differ from the same invoice's without texts only by the text rows.
@@ -196,18 +217,21 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
       const bare = (bs: typeof without) => bs.map((x) => (x.kind === 'table' ? { ...x, rows: x.rows.filter((r) => !('span' in r)) } : x));
       const kept = (await getInvoiceById(ctx, { id: posted.id })).texts;
       const [sameA, sameB] = [await same(posted.id), await same(plain.id)];
+      const einvoice = [await recorded(posted.id), await recorded(plain.id)];
       // Posted, its texts are as fixed as its lines: the database refuses a write (last, as it ends the transaction).
       const refused = await rawOf(ctx.tx).execute(sql`update radcore.invoice_texts set text = 'x' where invoice_id = ${posted.id}`)
         .then(() => 'written', (e: unknown) => String((e as { cause?: { message?: string } }).cause?.message ?? e));
-      return { draft, kept, a: sameA, b: sameB, model, refused, printed: bare(invoicePrint.layout(read, 'a4')), plain: bare(without) };
+      return { draft, kept, einvoice, a: sameA, b: sameB, model, refused, printed: bare(invoicePrint.layout(read, 'a4')), plain: bare(without) };
     });
     expect(out.draft).toEqual(texts);
     expect(out.kept).toEqual(texts);
     expect(out.a).toEqual(out.b);
+    expect(out.einvoice[0]).toEqual(out.einvoice[1]);
+    expect(out.einvoice[0]?.ackNumber).toBe('112410012345678');
     expect(out.printed).toEqual(out.plain);
-    expect(out.a.hsn).toEqual([['b2c', '1', '80000.00', '2000.00', '2000.00', '0.00']]);
-    expect(out.a.amounts).toEqual(['84000.00', '80000.00', '2000.00', '2000.00', '0.00', '0.00', 1]);
-    expect(out.model?.kind === 'table' ? out.model.rows.map((r) => ('span' in r ? r.span : r[0])) : []).toEqual(['Order <b>1</b> & more', '1', 'Thank you']);
+    expect(out.a.hsn).toEqual([['b2c', '12.000000', '1', '80000.00', '4800.00', '4800.00', '0.00'], ['b2c', '5.000000', '1', '80000.00', '2000.00', '2000.00', '0.00']]);
+    expect(out.a.amounts).toEqual(['173600.00', '160000.00', '6800.00', '6800.00', '0.00', '0.00', 2]);
+    expect(out.model?.kind === 'table' ? out.model.rows.map((r) => ('span' in r ? r.span : r[0])) : []).toEqual(['Order <b>1</b> & more', '1', 'Thank you', '2']);
     expect(out.refused).not.toBe('written');
   });
 
