@@ -140,10 +140,15 @@ export async function closeHeldPayoutNow(ctx: Ctx, { id, reason }: In<typeof clo
 export async function undoSettlementImportNow(ctx: Ctx, { id, reason }: In<typeof undoSettlementImport>): Promise<Out<typeof undoSettlementImport>> {
   await lockPeriod(ctx);
   const tx = salesTx(ctx);
-  const imp = await found(tx.select({ status: settlementImports.status }).from(settlementImports).where(eq(settlementImports.id, id)).limit(1).for('update'), 'There’s no such import');
+  const imp = await found(tx.select({ status: settlementImports.status, booked: settlementImports.booked, held: settlementImports.held }).from(settlementImports)
+    .where(eq(settlementImports.id, id)).limit(1).for('update'), 'There’s no such import');
   if (imp.status !== 'imported') throw wrongStatus('import', imp.status, 'undone');
   const payouts = await tx.select({ id: channelPayouts.id, status: channelPayouts.status, entryId: channelPayouts.entryId }).from(channelPayouts)
     .where(eq(channelPayouts.importId, id)).orderBy(asc(channelPayouts.id)).for('update');
+  // An import made before payouts carried their import can't say what it booked: never "undone" with nothing reversed.
+  if (payouts.length !== (imp.booked ?? 0) + (imp.held ?? 0)) {
+    throw new AppError('undo_unavailable', 'This import was made before imports could be undone, so its entries must be reversed in the journal by hand');
+  }
   const entries = payouts.flatMap((p) => (p.status === 'booked' && p.entryId !== null ? [p.entryId] : []));
   for (const entryId of entries) await refuseIfMatched(ctx, entryId); // nothing is reversed unless every entry is free
   for (const entryId of entries) await reverseEntry(ctx, { entryId, businessDate: today(), reason: `Settlement import undone: ${reason}` });

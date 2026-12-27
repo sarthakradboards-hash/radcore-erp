@@ -207,4 +207,22 @@ describe.skipIf(!url || !superUrl)('settlement reports', { timeout: 60_000 }, ()
     const more = await as(STAFF, (ctx) => settlementImportsPage(ctx, { filter: {}, limit: 1, after: page.next ?? undefined }));
     expect(more.items.map((i) => i.id)).toEqual([first.id]);
   });
+
+  it('never reports an undo that reversed nothing: an import made before payouts carried their import is refused', async () => {
+    const a = ref();
+    const imp = await run('card', csv([a, '20-11-2026', '40', '1']));
+    await sql('update radcore.channel_payouts set import_id = null where external_id = $1', [a]); // as every payout was before 0184
+    const [p] = await payouts(a);
+    expect(await refusal(undo(imp.id))).toBe('undo_unavailable');
+    expect(await state(imp.id)).toMatchObject({ status: 'imported' });
+    expect(await reversals([p?.entry_id ?? null])).toBe('0');
+  });
+
+  it('books a file once when it is imported as both kinds at the same moment', async () => {
+    const a = ref();
+    const rows = csv([a, '20-11-2026', '60', '2']);
+    const both = await Promise.all([run('card', rows), run('shopify', rows)]);
+    expect(both.map((r) => r.status).toSorted()).toEqual(['imported', 'refused']);
+    expect(await payouts(a)).toHaveLength(1);
+  });
 });

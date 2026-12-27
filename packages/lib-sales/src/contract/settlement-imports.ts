@@ -48,7 +48,7 @@ export const listHeldPayouts = sessionContract('GET', '/bank/held-payouts', 'ban
  * bank line is matched on a statement (unmatch it first) and when the import is not `imported` (undone already, or refused). */
 export const undoSettlementImport = sessionContract('POST', '/sales/settlement-imports/:id/undo', 'bank:reconcile', {
   input: z.object({ id: idString(), reason: reason() }), output: z.object({}),
-  errors: ['wrong_status', 'bank_matched', 'period_locked', 'year_not_open', 'month_filed'],
+  errors: ['wrong_status', 'bank_matched', 'undo_unavailable', 'period_locked', 'year_not_open', 'month_filed'],
 });
 
 export const closeHeldPayout = sessionContract('POST', '/bank/held-payouts/:id/close', 'bank:reconcile', {
