@@ -208,7 +208,7 @@ export const hr = {
   'hr.pr.preparedWithout': 'The month is prepared. {n} people have no salary and were left out.',
   'hr.pr.without': 'No salary yet, so left out: {who}',
   'hr.pr.months': 'Payroll months',
-  'hr.pr.none': 'No month has been prepared.',
+  'hr.pr.none': 'No month has been prepared.', 'hr.pr.noAccess': 'Your role can’t see the payroll months. Ask an admin if you need to.',
   'hr.pr.col.month': 'Month',
   'hr.pr.col.status': 'State',
   'hr.pr.col.people': 'People',

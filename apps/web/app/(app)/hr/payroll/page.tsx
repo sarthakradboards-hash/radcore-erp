@@ -91,7 +91,9 @@ export default function PayrollPage() {
         <button type="submit" className="kit-button" disabled={month === '' || prepare.isPending}>{t('hr.pr.prepare')}</button>
       </form>
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
-      <DataTable caption={t('hr.pr.months')} columns={columns} rowKey={(m) => m.id} empty={t('hr.pr.none')} list={wholeList(months, (d) => d.items)} />
+      {months.error instanceof ApiError && months.error.status === 403
+        ? <p role="status">{t('hr.pr.noAccess')}</p>
+        : <DataTable caption={t('hr.pr.months')} columns={columns} rowKey={(m) => m.id} empty={t('hr.pr.none')} list={wholeList(months, (d) => d.items)} />}
       {open !== null && detail.error !== null ? <p role="alert" className="kit-form-alert">{detail.error instanceof ApiError && detail.error.code === 'pay_read_needed' ? t('hr.pr.needRead') : failure(detail.error)}</p> : null}
       {open === null || detail.error !== null ? null : (
         <section aria-labelledby="pr-detail">
