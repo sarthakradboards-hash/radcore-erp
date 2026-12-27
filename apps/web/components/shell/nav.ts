@@ -106,6 +106,7 @@ export const SALES_PAGES = [
 const CRM_PAGES = [
   { href: '/crm/leads', label: 'crm.nav.leads', perm: 'leads:read' },
   { href: '/crm/board', label: 'crm.nav.board', perm: 'leads:read' },
+  { href: '/crm/walk-in', label: 'crm.nav.walkIn', perm: 'leads:write' },
   { href: '/crm/lists', label: 'crm.nav.lists', perm: 'leads:setup', menu: 'menu.config' },
   { href: '/crm/sources', label: 'crm.nav.sources', perm: 'leads:setup', menu: 'menu.config' },
   { href: '/crm/set-aside', label: 'crm.nav.setAside', perm: 'leads:setup', menu: 'menu.config' },
