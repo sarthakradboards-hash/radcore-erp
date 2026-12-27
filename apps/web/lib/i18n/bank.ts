@@ -2,7 +2,7 @@
 // like the other accounts screens, in a file of its own so each stays small.
 export const bank = {
   'books.settle.title': 'Import a settlement file',
-  'books.settle.intro': 'Book a card machine’s or the store’s payouts into the bank from the report. Choose the kind with care: it decides which accounts the money is booked to, and a payout booked under the wrong kind has to be put right by hand in the journal. You see what the file holds before anything is booked. A payout already booked is never booked twice. A payout that can’t be booked as it stands is held below.',
+  'books.settle.intro': 'Book a card machine’s or the store’s payouts into the bank from the report. Choose the kind with care: it decides which accounts the money is booked to, and a payout booked under the wrong kind can’t be undone here yet. You see what the file holds before anything is booked. Importing the same file again as the same kind books nothing twice. A payout that can’t be booked as it stands is held below.',
   'books.settle.source': 'What kind of file is it?',
   'books.settle.source.card': 'Card machine settlements',
   'books.settle.source.shopify': 'Shopify payouts',
