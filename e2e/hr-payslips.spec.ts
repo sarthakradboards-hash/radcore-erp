@@ -4,7 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, seedEmployee, seedPaidMonth, seedPayrollReset, seedPerson, type Person } from './people.ts';
+import { apiSignIn, seedEmailChange, seedEmployee, seedNoAddressRow, seedPaidMonth, seedPayrollReset, seedPerson, seedUnconfirmedEmployee, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -38,7 +38,7 @@ test.beforeAll(async () => {
   ]);
   aliceSlip = slips[0]!;
 });
-test.afterAll(() => seedPayrollReset(MONTH));
+test.afterAll(async () => { await seedPayrollReset(MONTH); await seedPayrollReset('2031-04'); });
 
 test('an employee sees only their own payslip, shares it as a link anyone can open, and prints it', async ({ page, baseURL, browser }) => {
   await page.setViewportSize({ width: 320, height: 800 });
@@ -87,4 +87,37 @@ test('accounts’ bank list totals the net pay, leaves out nil pay and names who
   await expect(page.getByRole('row', { name: new RegExp(`E2E Slip Dave ${R}`) })).toHaveCount(0);
   await expect(page.getByRole('row', { name: /123456789012/ })).toHaveCount(2);
   await noSideways(page);
+});
+
+test.describe('confirming an address', () => {
+  test.use({ expectedStatuses: [422] }); // the changed address is refused, which is the point
+  test('payroll confirms an address before a payslip goes to it: a changed address is shown again, and focus follows', async ({ page, baseURL }) => {
+    test.setTimeout(90_000); // a slow laptop: the panel opens, closes, is refused and confirmed in one go
+    const name = `E2E Slip Erin ${R}`;
+    const erin = await seedUnconfirmedEmployee(name, `old-${R.toLowerCase()}@example.in`);
+    await seedNoAddressRow((await seedPaidMonth('2031-04', [{ employeeId: erin, net: '10000.00', account: false }]))[0]!);
+    await page.setViewportSize({ width: 320, height: 800 });
+    await signedIn(page, baseURL!, admin);
+    await page.goto('/hr/payroll');
+    await page.getByRole('button', { name: 'Payslip emails for 2031-04' }).click();
+    const review = page.getByRole('button', { name: `Review address: ${name}` });
+    await expect(review).toBeVisible();
+    await review.click();
+    await expect(page.getByText(`old-${R.toLowerCase()}@example.in`, { exact: false })).toBeVisible();
+    await expect(page.getByRole('heading', { name: `Confirm the address for ${name}` })).toBeFocused();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(review).toBeFocused(); // closed without confirming: back where it opened
+    await review.click();
+    // HR changes it while the panel is open: confirming is refused, and the new address is the one shown.
+    await seedEmailChange(erin, `new-${R.toLowerCase()}@example.in`);
+    await page.getByRole('button', { name: `Confirm this address: ${name}` }).click();
+    await expect(page.getByText('This address changed since you opened it', { exact: false })).toBeVisible();
+    await expect(page.getByText(`new-${R.toLowerCase()}@example.in`, { exact: false })).toBeVisible();
+    await page.getByRole('button', { name: `Confirm this address: ${name}` }).click();
+    await expect(page.getByRole('heading', { name: `Confirm the address for ${name}` })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `Review address: ${name}` })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Payslip emails for 2031-04' })).toBeFocused(); // the opener is gone, so the status heading
+    await expect(page.getByRole('button', { name: `Send again: ${name}` })).toBeVisible();
+    await noSideways(page);
+  });
 });

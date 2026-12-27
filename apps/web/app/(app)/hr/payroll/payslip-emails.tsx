@@ -68,17 +68,17 @@ function Names({ id, month }: { id: string; month: string }) {
       {noAccount ? <p role="status">{t('hr.mail.noAccount')}</p> : null}
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       <DataTable caption={t('hr.mail.title', { month })} columns={columns} rowKey={(r) => r.id} empty={t('hr.mail.none')} list={wholeList(q, (x) => x.items)} />
-      {reviewing === null ? null : <Confirm key={reviewing.employeeId} row={reviewing} onDone={() => {
+      {reviewing === null ? null : <Confirm key={reviewing.employeeId} row={reviewing} onDone={(confirmed) => {
         setReviewing(null);
-        // Back to the button that opened it, or to the status heading when that button is gone (the row has moved on).
-        setTimeout(() => (opener.current?.isConnected === true ? opener.current : heading.current)?.focus(), 0);
+        // Closed: back to the button that opened it. Confirmed: that row moves on and the button goes, so to the status heading.
+        setTimeout(() => (!confirmed && opener.current?.isConnected === true ? opener.current : heading.current)?.focus(), 0);
       }} />}
     </section>
   );
 }
 
 /** The address on file, whole (pay:read sees it; the server logs the look), and one button that confirms exactly that address. */
-function Confirm({ row, onDone }: { row: Row; onDone: () => void }) {
+function Confirm({ row, onDone }: { row: Row; onDone: (confirmed: boolean) => void }) {
   const q = useApiQuery(payslipAddress, { id: row.employeeId });
   const confirm = useApiMutation(confirmPayslip, { invalidates: [payslipEmails, payslipAddress] });
   const [problem, setProblem] = useState('');
@@ -94,13 +94,13 @@ function Confirm({ row, onDone }: { row: Row; onDone: () => void }) {
       {address === null ? null : <button type="button" className="kit-button" aria-disabled={confirm.isPending} aria-label={t('hr.mail.confirmFor', { name: row.name })} onClick={() => {
         if (confirm.isPending) return;
         setProblem('');
-        void confirm.submit({ id: row.employeeId, address }).then(() => { announce(t('hr.mail.confirmed', { name: row.name })); onDone(); }, (e: unknown) => {
+        void confirm.submit({ id: row.employeeId, address }).then(() => { announce(t('hr.mail.confirmed', { name: row.name })); onDone(true); }, (e: unknown) => {
           // Changed since it was shown: fetch it again, so the new address is the one on screen, and say it needs checking.
           if (e instanceof ApiError && e.code === 'address_changed') void q.refetch();
           setProblem(refusal(e));
         });
       }}>{t('hr.mail.confirmBtn')}</button>}{' '}
-      <button type="button" className="kit-button" onClick={onDone}>{t('hr.mail.close')}</button>
+      <button type="button" className="kit-button" onClick={() => onDone(false)}>{t('hr.mail.close')}</button>
     </section>
   );
 }
