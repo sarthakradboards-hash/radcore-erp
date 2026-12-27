@@ -6,13 +6,18 @@ import { check, date, foreignKey, index, numeric, smallint, text, uniqueIndex, u
 import { expenseCategoryAccounts } from '../accounts/tables-expenses.ts';
 import { tdsSections } from '../accounts/tables-tds.ts';
 import { journalEntries, parties } from '../accounts/tables.ts';
-import { boundedText, createdMoment, frozenLine, frozenTotals, id, money, postingColumns, qty, radcoreTable, textChecks, textColumns, unitPrice } from '../columns.ts';
+import { boundedText, createdMoment, frozenLine, frozenTotals, id, money, postingColumns, qty, radcoreTable, textColumns, unitPrice } from '../columns.ts';
 import { files } from '../platform/tables.ts';
 import { jobWorkReceiptLines } from '../stock/tables-job-work.ts';
 import { items } from '../stock/tables.ts';
 import { purchaseOrderLines } from './tables-orders.ts';
 import { goodsReceiptLines } from './tables-receipts.ts';
 
+/** The CHECKs a text row holds: its kind, its length by kind (a section's 100, a note's 500) and its place (RAD-228). */
+const textChecks = (table: string, t: { afterLine: AnyPgColumn; seq: AnyPgColumn; kind: AnyPgColumn; text: AnyPgColumn }) => [
+  check(`ck_${table}_kind`, sql`${t.kind} in ('section', 'note') and char_length(${t.text}) between 1 and case ${t.kind} when 'section' then 100 else 500 end`),
+  check(`ck_${table}_place`, sql`${t.afterLine} >= 0 and ${t.seq} >= 0`),
+];
 /** A purchase bill (ADR-008 §7). The supplier's invoice number is unique per supplier and financial year (Rule 46),
  * upper-cased and trimmed, over every bill not cancelled, drafts too. Its owner is its maker (`created_by`). */
 export const purchaseBills = radcoreTable('purchase_bills', {

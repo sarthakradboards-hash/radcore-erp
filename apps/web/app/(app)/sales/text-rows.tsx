@@ -3,6 +3,7 @@
 // form holds, the contract's shape they split into, and the fieldset a section or a note is written in.
 import type { Issue } from '@radcore/lib-common';
 import { textIn } from '@radcore/lib-sales/contract';
+import type { ReactNode } from 'react';
 import type { UseFieldArrayMove } from 'react-hook-form';
 import { z } from 'zod';
 import { TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
@@ -59,3 +60,14 @@ export function rowIssues(issues: readonly Issue[], rows: readonly { kind: strin
     return at === undefined ? is : { ...is, path: head === 'lines' ? ['lines', at, ...rest] : ['lines', at, 'text'] };
   });
 }
+
+/** A table's rows for a document's lines with its texts among them (RAD-228): a text row has no `line`, and shows in the
+ * item column only (`textCell`), a section bold and a note as written. */
+export type Entry<L> = { id: string; line?: L; text?: SavedText };
+export function withTexts<L extends { id: string }>(lines: readonly L[], texts: readonly SavedText[]): Entry<L>[] {
+  const at = (n: number): Entry<L>[] => texts.flatMap((x, k) => (x.afterLine === n ? [{ id: `text-${k}`, text: x }] : []));
+  return [...at(0), ...lines.flatMap((l, k): Entry<L>[] => [{ id: l.id, line: l }, ...at(k + 1)])];
+}
+export const textCell = (x: SavedText | undefined) => (x?.kind === 'section' ? <strong>{x.text}</strong> : <span className="record-note">{x?.text}</span>);
+/** A column's cell that is blank on a text row. */
+export const onLine = <L,>(f: (l: L) => ReactNode) => (e: Entry<L>): ReactNode => (e.line === undefined ? '' : f(e.line));

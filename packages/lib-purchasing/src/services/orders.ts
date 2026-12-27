@@ -100,7 +100,7 @@ async function writeLines(ctx: Ctx, orderId: string, lines: readonly LineIn[], p
 }
 
 /** A PO's sections and notes in their places (RAD-228), read plain: they hold no cost. */
-export const orderTexts = async (ctx: Ctx, orderId: string) => (await purchasingTx(ctx).select({ afterLine: purchaseOrderTexts.afterLine,
+const orderTexts = async (ctx: Ctx, orderId: string) => (await purchasingTx(ctx).select({ afterLine: purchaseOrderTexts.afterLine,
   kind: purchaseOrderTexts.kind, text: purchaseOrderTexts.text }).from(purchaseOrderTexts).where(eq(purchaseOrderTexts.orderId, orderId))
   .orderBy(asc(purchaseOrderTexts.afterLine), asc(purchaseOrderTexts.seq))).map((t) => ({ ...t, kind: t.kind as 'section' | 'note' }));
 

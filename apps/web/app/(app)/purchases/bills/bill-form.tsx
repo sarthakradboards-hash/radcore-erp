@@ -12,6 +12,7 @@ import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { AddTextButtons } from '../../../../components/ui/record/inline-lines.tsx';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { BucketRefused, postToBucket } from '../../../../lib/files/post-to-bucket.ts';
@@ -19,6 +20,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../admin/decimal.ts';
 import { supplierMasters } from '../../masters-create.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
+import { focusSoon, rowsAmong, TextRowFieldset } from '../../sales/text-rows.tsx';
 import { priceText } from '../cost-text.ts';
 import { PURCHASE_MESSAGES } from '../shared.tsx';
 import { billSchema, blankCharge, categoryChoices, type BillInput, type BillLineInput } from './bill-values.ts';
@@ -89,7 +91,7 @@ function AddFromPo({ onAdd }: { onAdd: (lines: BillLineInput[]) => void }) {
         {pos.map((p) => <option key={p.id} value={p.id}>{p.status === 'closed' ? t('purchases.bill.poClosed', { number: p.number ?? '' }) : p.number}</option>)}
       </select>
       <button type="button" className="kit-button" disabled={po === undefined}
-        onClick={() => { if (po !== undefined) { onAdd(po.lines.map((l) => ({ kind: 'goods', label: `${l.name} (${l.sku}), ${po.number ?? ''}`,
+        onClick={() => { if (po !== undefined) { onAdd(rowsAmong(po.lines, po.texts, (l): BillLineInput => ({ kind: 'goods', label: `${l.name} (${l.sku}), ${po.number ?? ''}`,
           poLineId: l.id, receiptId: '', receiptLineId: '', qty: '', rate: priceText(l.rate) }))); setPoId(''); } }}>
         {t('purchases.bill.addPoLines')}
       </button>
@@ -196,7 +198,12 @@ function ChargeCategory({ index }: { index: number }) {
 
 function Lines() {
   const { control, getValues } = useFormContext<BillInput>();
-  const { fields, append, remove, replace } = useFieldArray({ control, name: 'lines' });
+  const { fields, append, remove, replace, move } = useFieldArray({ control, name: 'lines' });
+  const rows = useWatch({ control, name: 'lines' });
+  const isText = (i: number) => rows[i]?.kind === 'section' || rows[i]?.kind === 'note';
+  // A line's number counts the lines before it, not the texts; a text's counts those of its own kind.
+  const numberOf = (i: number) => String(rows.slice(0, i + 1).filter((r) => (isText(i) ? r.kind === rows[i]?.kind : r.kind !== 'section' && r.kind !== 'note')).length);
+  const removeAt = (i: number) => { remove(i); focusSoon(`[data-row="${Math.min(i, fields.length - 2)}"]`); };
   // Another supplier's POs can't be on this bill, so changing the supplier drops its goods lines; charges stay. Not on the first
   // render, so a saved draft keeps its own (auditor-3 on #404).
   const supplierId = useWatch({ control, name: 'supplierId' });
@@ -204,32 +211,34 @@ function Lines() {
   useEffect(() => {
     if (seen.current === supplierId) return;
     seen.current = supplierId;
-    replace(getValues('lines').filter((l) => l.kind === 'charge'));
+    replace(getValues('lines').filter((l) => l.kind === 'charge' || l.kind === 'section' || l.kind === 'note'));
   }, [supplierId, replace, getValues]);
   const kinds = CHARGE_KINDS.map((k) => ({ value: k, label: t(`purchases.bill.charge.${k}`) }));
   return (
     <>
       <AddFromPo onAdd={(ls) => append(ls)} />
       <AddFromJobWork onAdd={(ls) => append(ls)} />
-      {fields.map((f, i) => (
-        <fieldset key={f.id}>
+      {fields.map((f, i) => (f.kind === 'section' || f.kind === 'note' ? (
+        <TextRowFieldset key={f.id} name="lines" i={i} kind={f.kind} n={numberOf(i)} count={fields.length} move={move} removeAt={removeAt} />
+      ) : (
+        <fieldset key={f.id} data-row={i} tabIndex={-1}>
           {f.kind === 'goods' ? (
             <>
-              <legend>{t('purchases.bill.goodsLine', { n: String(i + 1), label: f.label })}</legend>
+              <legend>{t('purchases.bill.goodsLine', { n: numberOf(i), label: f.label })}</legend>
               <ReceiptPick index={i} />
               <TextField name={`lines.${i}.qty`} label={t('purchases.bill.col.qty')} inputMode="decimal" autoComplete="off" />
               <TextField name={`lines.${i}.rate`} label={t('purchases.bill.col.rate')} hint={t('purchases.bill.rate.hint')} inputMode="decimal" autoComplete="off" />
             </>
           ) : f.kind === 'job_work' ? (
             <>
-              <legend>{t('purchases.bill.jobWorkLine', { n: String(i + 1), label: f.label })}</legend>
+              <legend>{t('purchases.bill.jobWorkLine', { n: numberOf(i), label: f.label })}</legend>
               <TextField name={`lines.${i}.qty`} label={t('purchases.bill.col.qty')} inputMode="decimal" autoComplete="off" />
               <TextField name={`lines.${i}.rate`} label={t('purchases.bill.col.rate')} hint={t('purchases.bill.jobWorkRate.hint')} inputMode="decimal" autoComplete="off" />
               <TextField name={`lines.${i}.hsn`} label={t('purchases.bill.sac')} inputMode="numeric" autoComplete="off" />
             </>
           ) : (
             <>
-              <legend>{t('purchases.bill.chargeLine', { n: String(i + 1) })}</legend>
+              <legend>{t('purchases.bill.chargeLine', { n: numberOf(i) })}</legend>
               <SelectField name={`lines.${i}.charge`} label={t('purchases.bill.col.charge')} options={kinds} />
               <TextField name={`lines.${i}.description`} label={t('purchases.bill.chargeDescription')} autoComplete="off" />
               <TextField name={`lines.${i}.hsn`} label={t('purchases.bill.col.hsn')} inputMode="numeric" autoComplete="off" />
@@ -237,10 +246,13 @@ function Lines() {
               <ChargeCategory index={i} />
             </>
           )}
-          <button type="button" className="kit-button" onClick={() => remove(i)}>{t('purchases.bill.removeLine', { n: String(i + 1) })}</button>
+          <button type="button" className="kit-button" onClick={() => removeAt(i)}>{t('purchases.bill.removeLine', { n: numberOf(i) })}</button>
         </fieldset>
-      ))}
-      {fields.length < 200 ? <button type="button" className="kit-button" onClick={() => append(blankCharge())}>{t('purchases.bill.addCharge')}</button> : null}
+      )))}
+      <div className="record-add">
+        {fields.length < 250 ? <button type="button" className="kit-button" onClick={() => append(blankCharge())}>{t('purchases.bill.addCharge')}</button> : null}
+        <AddTextButtons onSection={() => append({ kind: 'section', text: '' })} onNote={() => append({ kind: 'note', text: '' })} />
+      </div>
     </>
   );
 }

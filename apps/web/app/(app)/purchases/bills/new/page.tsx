@@ -27,11 +27,15 @@ export default function NewPurchaseBillPage() {
   if (orderId !== '' && po === undefined && order.error !== null) return <Missing back={back} text={t('purchases.bill.fromOrder.failed')} retry={order.refetch} />;
   // The form reads its start once, so it waits for the order.
   if (orderId !== '' && po === undefined) return <>{back}<p>{t('loading')}</p></>;
-  const lines: BillInput['lines'] = po === undefined ? [] : po.lines.flatMap((l) => l.toBill
+  const goods = po === undefined ? [] : po.lines.flatMap((l) => l.toBill
     .filter((b) => receiptId === null || b.receiptId === receiptId)
-    .map((b) => ({ kind: 'goods' as const, label: `${l.name} (${l.sku}), ${po.number ?? ''}`, poLineId: l.id, receiptId: b.receiptId,
-      receiptLineId: b.receiptLineId, qty: asWritten(b.qty), rate: priceText(l.rate) })));
-  if (po !== undefined && lines.length === 0) return <>{back}<p className="admin-notice">{t('purchases.bill.fromOrder.none')}</p></>;
+    .map((b) => ({ lineNo: l.lineNo, row: { kind: 'goods' as const, label: `${l.name} (${l.sku}), ${po.number ?? ''}`, poLineId: l.id, receiptId: b.receiptId,
+      receiptLineId: b.receiptLineId, qty: asWritten(b.qty), rate: priceText(l.rate) } })));
+  // The PO's sections and notes go in front of the first of these lines that follows them on the PO (RAD-228); the person keeps, edits or drops them.
+  const at = (k: number): BillInput['lines'] => (po?.texts ?? []).filter((x) => goods.filter((g) => g.lineNo <= x.afterLine).length === k)
+    .map((x) => ({ kind: x.kind, text: x.text }));
+  const lines: BillInput['lines'] = [...at(0), ...goods.flatMap((g, k) => [g.row, ...at(k + 1)])];
+  if (po !== undefined && goods.length === 0) return <>{back}<p className="admin-notice">{t('purchases.bill.fromOrder.none')}</p></>;
   return (
     <>
       {back}

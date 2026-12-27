@@ -166,7 +166,3 @@ export const trigramIndex = (name: string, column: ExtraConfigColumn) =>
 /** A section heading or a note between a document's item lines (RAD-228): no item, quantity or amount, so no total, tax,
  * stock or book reads it. It sits after item line `afterLine` (0: before the first), `seq` ordering those at one place. */
 export const textColumns = () => ({ id: id(), afterLine: smallint().notNull(), seq: smallint().notNull(), kind: text().notNull(), text: text().notNull() });
-export const textChecks = (table: string, t: { afterLine: AnyPgColumn; seq: AnyPgColumn; kind: AnyPgColumn; text: AnyPgColumn }) => [
-  check(`ck_${table}_kind`, sql`${t.kind} in ('section', 'note') and char_length(${t.text}) between 1 and case ${t.kind} when 'section' then 100 else 500 end`),
-  check(`ck_${table}_place`, sql`${t.afterLine} >= 0 and ${t.seq} >= 0`),
-];

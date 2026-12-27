@@ -10,12 +10,13 @@ import { getItem, listItems } from '@radcore/lib-stock/contract';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { InlineLines } from '../../../../components/ui/record/inline-lines.tsx';
+import { AddTextButtons, InlineLines } from '../../../../components/ui/record/inline-lines.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { itemMasters, supplierMasters } from '../../masters-create.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
+import { focusSoon, noteRow, rowsAmong, type SavedText, sectionRow, TextRowFieldset } from '../../sales/text-rows.tsx';
 import { PURCHASE_MESSAGES } from '../shared.tsx';
 
 const shape = createPurchaseOrder.input.shape;
@@ -23,20 +24,40 @@ const lineShape = shape.lines.element.shape;
 /** An empty box means none: the contract takes null, not an empty string. */
 const emptyIsNull = <T extends z.ZodType<unknown, string | null>>(inner: T) => z.string().trim().transform((s) => (s === '' ? null : s)).pipe(inner);
 
-const line = z.object({ itemId: z.string().min(1, t('purchases.line.pick')).pipe(lineShape.itemId), qty: lineShape.qty, rate: lineShape.rate });
+const item = z.object({ kind: z.literal('item'), itemId: z.string().min(1, t('purchases.line.pick')).pipe(lineShape.itemId), qty: lineShape.qty, rate: lineShape.rate });
+// The rows: item lines, with the sections and notes written among them (RAD-228).
+const rows = z.array(z.discriminatedUnion('kind', [item, sectionRow, noteRow])).max(250, t('purchases.lines.max'))
+  .refine((r) => r.some((x) => x.kind === 'item'), t('purchases.lines.min'))
+  .refine((r) => r.filter((x) => x.kind === 'item').length <= 200, t('purchases.lines.max'))
+  .refine((r) => r.filter((x) => x.kind !== 'item').length <= 50, t('sales.texts.max'));
+type Row = z.input<typeof rows>[number];
+/** The rows as the contract takes them: the item lines, and each section or note after the item line it follows. */
+function split<T extends { lines: z.output<typeof rows> }>({ lines: all, ...rest }: T) {
+  const lines: { itemId: string; qty: string; rate: string }[] = [];
+  const texts: SavedText[] = [];
+  for (const r of all) {
+    if (r.kind === 'item') lines.push({ itemId: r.itemId, qty: r.qty, rate: r.rate });
+    else texts.push({ afterLine: lines.length, kind: r.kind, text: r.text });
+  }
+  return { ...rest, lines, texts };
+}
+/** A saved PO's lines and texts as the form's rows, each text in its place. */
+export const poRows = (lines: readonly { itemId: string; qty: string; rate: string }[], texts: readonly SavedText[]): Row[] =>
+  rowsAmong(lines, texts, (l): Row => ({ kind: 'item', ...l }));
+
 const poSchema = z.object({
   supplierId: z.string().min(1, t('purchases.order.supplier.pick')).pipe(shape.supplierId),
   businessDate: shape.businessDate,
   expectedBy: emptyIsNull(shape.expectedBy),
   notes: emptyIsNull(shape.notes),
-  lines: z.array(line).min(1, t('purchases.lines.min')).max(200, t('purchases.lines.max')),
+  lines: rows,
 }).refine((o) => o.expectedBy === null || o.expectedBy >= o.businessDate, {
   path: ['expectedBy'], error: t('purchases.order.expectedBy.bad'),
-});
+}).transform(split);
 export type PoValues = z.output<typeof poSchema>;
 export type PoInput = z.input<typeof poSchema>;
 
-const blankLine = { itemId: '', qty: '1', rate: '' };
+const blankLine = { kind: 'item' as const, itemId: '', qty: '1', rate: '' };
 /** What a new PO starts from: today, one empty line. */
 export const NEW_PO: PoInput = { supplierId: '', businessDate: indiaDate(new Date()), expectedBy: '', notes: '', lines: [blankLine] };
 
@@ -57,22 +78,33 @@ function ItemBox({ index }: { index: number }) {
 
 function Lines() {
   const { control } = useFormContext<PoInput>();
-  const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
-  const lines = useWatch({ control, name: 'lines' });
+  const { fields, append, remove, move } = useFieldArray({ control, name: 'lines' });
+  const rows = useWatch({ control, name: 'lines' });
+  const items = rows.filter((r) => r.kind === 'item');
+  // A row's number counts those of its own kind before it. After a removal focus goes to the row that took its place.
+  const removeAt = (i: number) => { remove(i); focusSoon(`.record-lines [data-row="${Math.min(i, fields.length - 2)}"]`); };
+  const numberOf = (i: number) => String(rows.slice(0, i + 1).filter((r) => r.kind === rows[i]?.kind).length);
   return (
-    <InlineLines lines={lines}>
-      {fields.map((f, i) => (
-        <fieldset key={f.id}>
-          <legend>{t('purchases.line', { n: String(i + 1) })}</legend>
+    <InlineLines lines={items} actions={(
+      <>
+        {fields.length < 250 ? <button type="button" className="kit-button" onClick={() => append(blankLine)}>{t('purchases.line.add')}</button> : null}
+        <AddTextButtons onSection={() => append({ kind: 'section', text: '' })} onNote={() => append({ kind: 'note', text: '' })} />
+      </>
+    )}>
+      {fields.map((f, i) => (rows[i]?.kind ?? 'item') !== 'item' ? (
+        <TextRowFieldset key={f.id} name="lines" i={i} kind={rows[i]?.kind === 'section' ? 'section' : 'note'} n={numberOf(i)} count={fields.length}
+          move={move} removeAt={removeAt} />
+      ) : (
+        <fieldset key={f.id} data-row={i} tabIndex={-1}>
+          <legend>{t('purchases.line', { n: numberOf(i) })}</legend>
           <ItemBox index={i} />
           <TextField name={`lines.${i}.qty`} label={t('purchases.line.qty')} inputMode="decimal" autoComplete="off" />
           <TextField name={`lines.${i}.rate`} label={t('purchases.line.rate')} inputMode="decimal" autoComplete="off" />
-          {fields.length > 1 ? (
-            <button type="button" className="kit-button" onClick={() => remove(i)}>{t('purchases.line.remove', { n: String(i + 1) })}</button>
+          {items.length > 1 ? (
+            <button type="button" className="kit-button" onClick={() => removeAt(i)}>{t('purchases.line.remove', { n: numberOf(i) })}</button>
           ) : null}
         </fieldset>
       ))}
-      {fields.length < 200 ? <button type="button" className="kit-button" onClick={() => append(blankLine)}>{t('purchases.line.add')}</button> : null}
     </InlineLines>
   );
 }

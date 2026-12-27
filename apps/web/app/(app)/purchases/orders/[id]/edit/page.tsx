@@ -11,7 +11,7 @@ import { t } from '../../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../../admin/decimal.ts';
 import { priceText } from '../../../cost-text.ts';
 import { NeedsCost } from '../../../shared.tsx';
-import { PoForm } from '../../po-form.tsx';
+import { PoForm, poRows } from '../../po-form.tsx';
 
 export default function EditPurchaseOrderPage() {
   const { id } = useParams<{ id: string }>();
@@ -31,7 +31,7 @@ export default function EditPurchaseOrderPage() {
       <NeedsCost><PoForm labelledBy="edit-po" placed={placed} submit={t(placed ? 'purchases.order.saveLines' : 'purchases.order.save')}
         supplier={{ id: po.supplierId, name: po.supplierName }}
         initial={{ supplierId: po.supplierId, businessDate: po.businessDate, expectedBy: po.expectedBy ?? '', notes: po.notes ?? '',
-          lines: po.lines.map((l) => ({ itemId: l.itemId, qty: asWritten(l.qty), rate: priceText(l.rate) })) }}
+          lines: poRows(po.lines.map((l) => ({ itemId: l.itemId, qty: asWritten(l.qty), rate: priceText(l.rate) })), po.texts) }}
         onSubmit={async (v) => {
           await update.submit({ id, ...v });
           later(t('purchases.order.saved'));

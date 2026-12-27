@@ -5,7 +5,7 @@ import { boolean, check, date, index, smallint, text, timestamp, uniqueIndex, uu
 import { journalEntries, parties } from '../accounts/tables.ts';
 import { leads } from '../crm/tables.ts';
 import { boundedText, createdMoment, frozenLine, frozenTotals, id, json, money, percent, postingColumns, qty, radcoreTable,
-  textChecks, textColumns, unitPrice } from '../columns.ts';
+  textColumns, unitPrice } from '../columns.ts';
 import { items, locations } from '../stock/tables.ts';
 import { priceLists, priceListVersions } from './tables-prices.ts';
 
@@ -29,6 +29,11 @@ const lineChecks = (table: string, t: Line) => [
     and ${t.cgst} = ${t.sgst} and (${t.igst} = 0 or ${t.cgst} = 0)`),
 ];
 
+/** The CHECKs a text row holds: its kind, its length by kind (a section's 100, a note's 500) and its place (RAD-228). */
+const textChecks = (table: string, t: { afterLine: AnyPgColumn; seq: AnyPgColumn; kind: AnyPgColumn; text: AnyPgColumn }) => [
+  check(`ck_${table}_kind`, sql`${t.kind} in ('section', 'note') and char_length(${t.text}) between 1 and case ${t.kind} when 'section' then 100 else 500 end`),
+  check(`ck_${table}_place`, sql`${t.afterLine} >= 0 and ${t.seq} >= 0`),
+];
 /** A quote (ADR-007 §1, M3-08); it posts nothing. Draft → sent (numbered, QT) → accepted (making a draft order),
  * declined or expired. A draft has no number, so thrown-away drafts leave no gaps (§3). */
 export const salesQuotes = radcoreTable('sales_quotes', {
