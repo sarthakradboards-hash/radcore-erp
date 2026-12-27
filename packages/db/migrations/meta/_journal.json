@@ -1268,6 +1268,13 @@
       "when": 1798327588199,
       "tag": "0181_quote_order_texts",
       "breakpoints": true
+    },
+    {
+      "idx": 181,
+      "version": "7",
+      "when": 1798330480153,
+      "tag": "0182_invoice_texts",
+      "breakpoints": true
     }
   ]
 }

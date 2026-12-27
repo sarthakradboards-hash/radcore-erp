@@ -21,7 +21,7 @@ export function untaxed(lines: readonly { qty: string; rate: string; discountPer
 export function AddTextButtons({ onSection, onNote }: { onSection: () => void; onNote: () => void }) {
   return (
     <>
-      <button type="button" className="kit-button" onClick={onSection}>{t('kit.record.addSection')}</button>
+      <button type="button" className="kit-button" data-add onClick={onSection}>{t('kit.record.addSection')}</button>
       <button type="button" className="kit-button" onClick={onNote}>{t('kit.record.addNote')}</button>
     </>
   );
