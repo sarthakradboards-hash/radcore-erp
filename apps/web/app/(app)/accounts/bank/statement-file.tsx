@@ -14,7 +14,7 @@ import { BANK_MESSAGES, UPLOADABLE, uploadType } from './statement-values.ts';
 /** The bank's file: chosen, sent straight to the bucket, then checked by the server; the form keeps its id. */
 export function StatementFile({ label = t('books.bank.file'), onFile }: { label?: string; onFile?: (file: File | null) => void }) {
   const inputId = useId();
-  const { control, setValue, formState: { errors } } = useFormContext<{ fileId: string }>();
+  const { control, setValue, clearErrors, formState: { errors } } = useFormContext<{ fileId: string }>();
   // Shown to the form, so with no file chosen its own message is the one shown, not "report it".
   useFieldName('fileId');
   const fileId = useWatch({ control, name: 'fileId' });
@@ -25,6 +25,8 @@ export function StatementFile({ label = t('books.bank.file'), onFile }: { label?
     // The old file is gone the moment another is picked: until this one is confirmed no id or name stands for any file, so a
     // screen can never show one file and send another.
     setValue('fileId', '');
+    // The last save's refusal ("refused when it was checked") was about that file, not this one (RAD-239).
+    clearErrors('root.server');
     onFile?.(null);
     const kind = uploadType(file);
     if ('problem' in kind) {
