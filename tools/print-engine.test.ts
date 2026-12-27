@@ -4,7 +4,7 @@
 // maps, which name ₹ (U+20B9) only if it was drawn with the bundled font, since the standard fonts lack it.
 import { rmSync, writeFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { AppError, createPrintPool, PAPERS, type PrintBlock, type PrintPool } from '@radcore/lib-platform';
+import { AppError, createPrintPool, PAPERS, rowsWithTexts, type PrintBlock, type PrintPool } from '@radcore/lib-platform';
 import { afterAll, describe, expect, it } from 'vitest';
 import { crashMarker } from './print-crash-thread.ts';
 
@@ -76,6 +76,17 @@ describe('the print engine', () => {
       expect(pages(pdf).length).toBe(1);
     }
   }, 60_000);
+
+  it('breaks a long unspaced note between whole letters, never inside a Hindi conjunct or vowel sign', () => {
+    const lines = (text: string) => {
+      const [row] = rowsWithTexts([], [{ afterLine: 0, kind: 'note', text }], () => []);
+      return row !== undefined && 'span' in row ? row.span.split('\n') : [];
+    };
+    expect(lines('x'.repeat(500)).map((s) => s.length)).toEqual([...Array(16).fill(30), 20]);
+    const hindi = 'कृष्णाक्षत्रिय'.repeat(40);
+    const out = lines(hindi);
+    expect([out.join(''), out.length > 1, out.some((l) => /^\p{M}/u.test(l)), out.every((l) => [...new Intl.Segmenter().segment(l)].length <= 30)]).toEqual([hindi, true, false, true]);
+  });
 
   it('refuses a document past 50 pages as too_large', async () => {
     const rows = Array.from({ length: 4000 }, (_, i) => [`Line ${i + 1}`, '87116020', '1', '₹ 1.00']);

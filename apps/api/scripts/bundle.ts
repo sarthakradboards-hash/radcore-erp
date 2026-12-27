@@ -12,7 +12,11 @@ import { build, type BuildOptions, type Plugin } from 'esbuild';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const PLATFORM = '../../../packages/lib-platform/src/';
-const FONTS = ['noto-sans/noto-sans-latin', 'noto-sans/noto-sans-latin-ext', 'hind/hind-devanagari'].flatMap((f) => ['400', '700'].map((w) => `${f}-${w}-normal`));
+// The fonts are the ones render.ts registers, in its `for (… of [['Family', 'package', 'file'], …] as const)`, so a new one
+// is embedded by being added there; a missing file fails in fontPath, and a loop this can't find fails here.
+const registered = /of \[(\[.*?\])\] as const/s.exec(readFileSync(here(`${PLATFORM}print/render.ts`), 'utf8'))?.[1];
+if (registered === undefined) throw new Error("render.ts's font list is not in the form scripts/bundle.ts reads");
+const FONTS = [...registered.matchAll(/\['\w+', '([\w-]+)', '([\w-]+)'\]/g)].flatMap(([, pkg, file]) => ['400', '700'].map((w) => `${pkg}/${file}-${w}-normal`));
 const inPdfkit = (path: string) => /[\\/]node_modules[\\/]pdfkit[\\/]/.test(path);
 
 const npmExternal: Plugin = {
