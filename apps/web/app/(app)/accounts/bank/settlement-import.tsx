@@ -96,7 +96,7 @@ function Check({ step, onBooked, onAgain }: { step: Step; onBooked: (id: string)
       <h3 id={headingId} ref={heading} tabIndex={-1}>{t('books.settle.check')}</h3>
       <p>{t(`books.settle.check.${source}`, { name: step.name })}</p>
       <p>{step.preview === null ? t('books.settle.check.noRows')
-        : t('books.settle.check.rows', { n: String(step.preview.rows), net: formatMoney(step.preview.net), fee: formatMoney(step.preview.fee) })}</p>
+        : t(step.preview.rows === 1 ? 'books.settle.check.rows.one' : 'books.settle.check.rows.many', { n: String(step.preview.rows), net: formatMoney(step.preview.net), fee: formatMoney(step.preview.fee) })}</p>
       {state.problem === '' ? null : <p role="alert" className="kit-form-alert">{state.problem}</p>}
       <div className="kit-actions">
         <button type="button" className="kit-button kit-button-primary" disabled={state.busy} onClick={() => void book()}>{t('books.settle.book')}</button>
