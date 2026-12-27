@@ -139,19 +139,21 @@ export const test = base.extend<Options & Fixtures>({
   ],
 });
 
+/** axe's violations of `tags` on the page as it is now. A page still loading has no title yet and axe would flag it, so this waits
+ * for one first; a page that never gets one still fails. Every axe scan in e2e/ goes through here. */
+export async function axeViolations(page: Page, tags: string[]) {
+  await expect(page).toHaveTitle(/./);
+  return (await new AxeBuilder({ page }).withTags(tags).analyze()).violations;
+}
+
 /** The serious or critical WCAG 2.2 A/AA violations on the page as it is now, as `rule-id: help (n element(s))`. */
 export async function seriousA11yIssues(page: Page): Promise<string[]> {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  return violations
+  return (await axeViolations(page, ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']))
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
     .map((v) => `${v.id}: ${v.help} (${v.nodes.length} element(s))`);
 }
 
 /** Fails on any serious or critical WCAG 2.2 A/AA violation on the page as it is now. */
 export async function expectAccessible(page: Page): Promise<void> {
-  // A page still loading has no title yet, and axe would flag it; a page that never gets one still fails here.
-  await expect(page).toHaveTitle(/./);
   expect(await seriousA11yIssues(page), 'serious accessibility issues').toEqual([]);
 }
