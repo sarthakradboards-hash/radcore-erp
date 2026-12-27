@@ -1,5 +1,5 @@
 // Flow 3 of the application plan, a dealer order (RAD-131, M3-32), in a real browser: sales quotes a dealer at the dealer price list,
-// confirming the order stops at the dealer's credit limit and is let through by an override, stores delivers in parts, and each delivery
+// confirming the order stops at the dealer's credit limit and is let through by an override (which also covers its deliveries and invoices, RAD-234), stores delivers in parts, and each delivery
 // is invoiced with IGST (the dealer is in another state). One person per step, each signed in as their built-in role, and every test
 // ends with the books check (RAD-95).
 // The dealer then pays through the Record a payment screen (RAD-126) and the receipts are applied over both invoices; the books check ends every test.
@@ -30,7 +30,7 @@ const ITEMS = [
 const CREDIT_LIMIT = '50000.00';
 
 // Handed from one step to the next (the steps run in order, in one worker).
-const run = { dealerId: '', placeName: '', quoteNumber: '', quoteUrl: '', orderUrl: '', orderNumber: '', deliveries: [] as string[], secondDelivery: '', invoices: [] as string[], invoiceNumbers: [] as string[] };
+const run = { dealerId: '', placeName: '', quoteNumber: '', quoteUrl: '', orderUrl: '', orderNumber: '', deliveries: [] as string[], invoices: [] as string[], invoiceNumbers: [] as string[] };
 
 /** The repo's axe scan, from the top of the page: the sticky header overlaps what is scrolled under it, which axe's target-size reads as overlapping targets. */
 const accessible = async (page: Page) => { await page.evaluate(() => window.scrollTo(0, 0)); await expectAccessible(page); };
@@ -234,36 +234,9 @@ test.describe('stores', () => {
     await expect(cells(page, 2).nth(2)).toHaveText('4');
   });
 
-  test('the second delivery, the rest of the chargers, takes the dealer past the credit limit again: it stops, and an override is asked for', async ({ page }) => {
-    run.secondDelivery = await draftDelivery(page, [4, 0]);
-    await btn(page, 'Validate').click();
-    await dialog(page).getByRole('button', { name: 'Validate' }).click();
-    await expect(dialog(page).getByRole('alert').first()).toContainText('needs someone else to approve an override');
-    await expect(dialog(page)).toContainText(/credit limit/i);
-    await dialog(page).getByRole('button', { name: 'Ask for an override' }).click();
-    await expect(dialog(page)).toHaveCount(0);
-    await expect(status(page, 'An override was asked for')).not.toHaveCount(0);
-  });
-});
-
-test.describe('accounts, deciding', () => {
-  test.use({ storageState: stateFor('accounts') });
-
-  test('decides the delivery’s override request: approved', async ({ request }) => {
-    await decide(request, 'sales-delivery-override', run.secondDelivery.split('/').pop()!);
-  });
-});
-
-test.describe('stores, again', () => {
-  test.use({ storageState: stateFor('stores') });
-
-  test('the second delivery now posts', async ({ page }) => {
-    await page.goto(run.secondDelivery);
-    await btn(page, 'Validate').click();
-    await dialog(page).getByRole('button', { name: 'Validate' }).click();
-    await expect(dialog(page)).toHaveCount(0);
-    await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (done)', 'Posted (now)']);
-    run.deliveries.push((await page.getByRole('heading', { level: 1 }).innerText()).replace('Delivery ', '').trim());
+  test('the second delivery, the rest of the chargers, goes through on the order\'s approval, with no new override', async ({ page }) => {
+    await draftDelivery(page, [4, 0]);
+    await postIt(page);
     expect(run.deliveries).toHaveLength(2);
     await page.goto(run.orderUrl);
     await expect(page.getByRole('table', { name: 'Lines' })).toBeVisible();
@@ -274,7 +247,7 @@ test.describe('stores, again', () => {
 test.describe('accounts, invoicing', () => {
   test.use({ storageState: stateFor('accounts') });
 
-  test('writes an invoice for each delivery; the credit check stops both, and an override is asked for each', async ({ page }) => {
+  test('writes an invoice for each delivery', async ({ page }) => {
     for (const number of run.deliveries) {
       await page.goto('/sales/invoices/new');
       await pick(page, /^Customer/, DEALER.name);
@@ -284,28 +257,14 @@ test.describe('accounts, invoicing', () => {
       await btn(page, 'Save the invoice').click();
       await expect(page).toHaveURL(/\/sales\/invoices\/[0-9a-f-]{36}$/);
       run.invoices.push(new URL(page.url()).pathname);
-      await btn(page, 'Confirm').click();
-      await dialog(page).getByRole('button', { name: 'Confirm' }).click();
-      await expect(dialog(page).getByRole('alert').first()).toContainText('needs someone else to approve an override');
-      await dialog(page).getByRole('button', { name: 'Ask for an override' }).click();
-      await expect(dialog(page)).toHaveCount(0);
-      await expect(status(page, 'An override was asked for')).not.toHaveCount(0);
     }
-  });
-});
-
-test.describe('owner', () => {
-  test.use({ storageState: stateFor('owner') });
-
-  test('decides both invoices’ override requests: approved', async ({ request }) => {
-    for (const url of run.invoices) await decide(request, 'sales-invoice-override', url.split('/').pop()!);
   });
 });
 
 test.describe('accounts, posting', () => {
   test.use({ storageState: stateFor('accounts') });
 
-  test('posts both invoices: each draws a number and carries IGST, never CGST and SGST', async ({ page }) => {
+  test('posts both invoices on the order\'s approval: each draws a number and carries IGST, never CGST and SGST', async ({ page }) => {
     const expected = [
       { taxable: '₹34,000.00', igst: '₹9,520.00', total: '₹43,520.00', lines: [['6', '₹24,000.00', '₹6,720.00', '₹30,720.00'], ['4', '₹10,000.00', '₹2,800.00', '₹12,800.00']] },
       { taxable: '₹16,000.00', igst: '₹4,480.00', total: '₹20,480.00', lines: [['4', '₹16,000.00', '₹4,480.00', '₹20,480.00']] },

@@ -17,6 +17,7 @@
     "@aws-sdk/client-sesv2": "3.1156.0",
     "@aws-sdk/s3-presigned-post": "3.1156.0",
     "@aws-sdk/s3-request-presigner": "3.1156.0",
+    "@fontsource/hind": "5.3.0",
     "@fontsource/noto-sans": "5.3.0",
     "@node-rs/argon2": "2.2.2",
     "@radcore/db": "*",

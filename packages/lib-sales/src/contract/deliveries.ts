@@ -48,7 +48,8 @@ export const listDeliveries = sessionContract('GET', '/sales/deliveries', 'sales
 });
 /** One delivery with its lines. */
 export const getDelivery = sessionContract('GET', '/sales/deliveries/:id', 'sales:read', {
-  input: z.object({ id: idString() }), output: delivery,
+  // approvedBy: the order whose approval let it through, when one did (RAD-234).
+  input: z.object({ id: idString() }), output: delivery.extend({ approvedBy: z.object({ id: idString(), number: z.string() }).nullable() }),
 });
 /** A new draft delivery against a confirmed order's lines. */
 export const createDelivery = sessionContract('POST', '/sales/deliveries', 'deliveries:write', {

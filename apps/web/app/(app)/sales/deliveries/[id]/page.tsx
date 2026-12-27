@@ -73,6 +73,7 @@ export default function DeliveryPage() {
         <dt>{t('sales.date')}</dt><dd>{formatDate(delivery.businessDate)}</dd>
         <dt>{t('sales.delivery.place')}</dt><dd><PlaceName id={delivery.locationId} /></dd>
         <dt>{t('sales.notes')}</dt><dd>{delivery.notes ?? t('sales.noNotes')}</dd>
+        {delivery.approvedBy === null ? null : <><dt>{t('sales.approvedBy')}</dt><dd><Link href={`/sales/orders/${delivery.approvedBy.id}`}>{delivery.approvedBy.number}</Link></dd></>}
       </dl>
       <DocumentLines caption={delivery.number === null ? t('sales.lines') : t('sales.lines.of', { number: delivery.number })} lines={delivery.lines} />
       <div className="kit-actions">

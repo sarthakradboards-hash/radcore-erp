@@ -282,6 +282,18 @@ locking its own documents and before the check, so two sales to one party can't 
 - **One version for everyone.** An override approves the document's figures and the issues found. Nothing in them
   depends on who reads them, so the maker, the approver and whoever confirms or posts see the same issues. An
   edit, or a limit changed while a request waits, makes the request stale, and the maker asks again.
+- **One approval for one sale** (RAD-234). A delivery or invoice of a single confirmed order is let through by that
+  order's approved override when the order, judged again under the stage's locks, still has the approved version,
+  every issue the stage finds is of a kind approved, and its exposure is no more than the order's approved figure.
+  Parts are each judged against that figure. A changed or unapproved order, one with no figure, or an invoice of more
+  than one order's deliveries asks for its own override. A stage let through this way records the order's version and
+  figure on its own row when it posts, so a posted delivery or invoice whose `override_version` matches its order's was
+  let through by the order's approval. The quick bill keeps its whole-order and whole-delivery rule.
+  - The order's own deliveries are counted again when it's judged again, which can only make the check stricter.
+  - An invoice line is covered only when its price per unit after discount is no lower than its order line's, so a lower
+    rate or a deeper discount than the owner saw asks again; a delivery's lines always carry their order lines' prices.
+  - Each part is judged to the rupee, so parts that each round up can sum a rupee past the figure: that asks again,
+    with no tolerance.
 
 ### 10. Invoice links and payment reminders (M3-14, M3-15)
 

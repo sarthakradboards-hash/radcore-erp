@@ -20,6 +20,7 @@ import type {
 import { netDelivered, orderDelivered, picksOf, returnedOf } from './delivered.ts';
 import { bookingsDelivered, linesDone, lockLiveBookings } from './booking-holds.ts';
 import type { ApprovedThrough } from './checks.ts';
+import { approvedBy } from './order-checks.ts';
 import { checkDelivery, deliveryLinesOf, deliveryOverride, pricedLines } from './delivery-checks.ts';
 import { checkDate } from './document-rules.ts';
 import { atPath, labelled, numberedBatches } from './document-lines.ts';
@@ -110,7 +111,7 @@ export async function getDeliveryById(ctx: Ctx, { id }: In<typeof getDelivery>):
     itemId: deliveryLines.itemId, qty: deliveryLines.qty, picks: deliveryLines.picks, value: deliveryLines.value, taxable: deliveryLines.taxable,
     gst: deliveryLines.gst }).from(deliveryLines).where(eq(deliveryLines.deliveryId, id)).orderBy(asc(deliveryLines.lineNo));
   const left = await leftToInvoice(ctx, lines, d.status === 'posted');
-  return { ...d, status: d.status as Status, partyName: await partyName(ctx, d.partyId),
+  return { ...d, status: d.status as Status, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
     lines: await numberedBatches(ctx, (await labelled(ctx, lines)).map(({ picks, ...l }) => ({ ...l, ...picksOf(picks),
       qtyToInvoice: left.get(l.id) ?? '0' }))) };
 }
