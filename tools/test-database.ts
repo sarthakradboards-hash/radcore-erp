@@ -14,6 +14,25 @@ import { ensureLogins } from './db-logins.ts';
 
 const admin = (url: string) => new pg.Client({ connectionString: url });
 
+/**
+ * Drops a test database. `pool.end()` resolves when the client side is closed, while the server's backends may still be
+ * going; `drop … with (force)` then terminates one mid-close and its client, with no error listener left, raises an unhandled
+ * 57P01 (RAD-49). So wait briefly until none is connected, then force as before, so a leaked connection still can't hang a run.
+ */
+export async function dropDatabase(adminUrl: string, name: string, waitMs = 5000): Promise<void> {
+  const c = admin(adminUrl);
+  await c.connect();
+  try {
+    for (let t = Date.now(); Date.now() - t < waitMs; await new Promise((r) => setTimeout(r, 20))) {
+      const { rows } = await c.query<{ n: number }>('select count(*)::int as n from pg_stat_activity where datname = $1 and pid <> pg_backend_pid()', [name]);
+      if (rows[0]?.n === 0) break;
+    }
+    await c.query(`drop database if exists ${name} with (force)`);
+  } finally {
+    await c.end();
+  }
+}
+
 /** A fresh database, its logins and its migrations, and how to drop it: the run's own, or one for a test whose
  * processes must not share the run's (a real worker's outbox relay takes every due row in its database, RAD-79). */
 export async function freshDatabase(adminUrl: string): Promise<{ appUrl: string; ownerUrl: string; superUrl: string; drop(): Promise<void> }> {
@@ -39,12 +58,7 @@ export async function freshDatabase(adminUrl: string): Promise<{ appUrl: string;
   }
   return {
     appUrl: as('radcore_app'), ownerUrl: as('radcore_owner'), superUrl: url.toString(),
-    drop: async () => {
-      const c = admin(adminUrl);
-      await c.connect();
-      await c.query(`drop database if exists ${name} with (force)`);
-      await c.end();
-    },
+    drop: () => dropDatabase(adminUrl, name),
   };
 }
 
