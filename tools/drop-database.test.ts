@@ -24,13 +24,13 @@ describe.skipIf(!adminUrl)('dropDatabase', { timeout: 120_000 }, () => {
         const url = new URL(adminUrl ?? '');
         url.pathname = `/${name}`;
         const pool = new pg.Pool({ connectionString: url.toString(), max: 6 });
-        pool.on('connect', (c) => { const end = c.end.bind(c) as (cb?: () => void) => void; c.end = ((cb?: () => void) => { setTimeout(() => end(cb), 300); }) as typeof c.end; });
+        pool.on('connect', (c) => { const end = c.end.bind(c) as (cb?: () => void) => void; c.end = ((cb?: () => void) => { void admin.query('select pg_sleep(0.3)').then(() => end(cb)); }) as typeof c.end; });
         await Promise.all(Array.from({ length: 6 }, () => pool.query('select 1')));
         await pool.end();
         await dropDatabase(adminUrl ?? '', name, Number(process.env['DROP_WAIT_MS'] ?? 5000));
       }
+      await admin.query('select pg_sleep(0.2)'); // a database sleep, so the killed clients' errors have arrived
       await admin.end();
-      await new Promise((r) => setTimeout(r, 200));
     } finally {
       process.off('uncaughtException', note);
     }
