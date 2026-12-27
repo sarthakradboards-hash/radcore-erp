@@ -368,7 +368,7 @@ test.describe('accounts, collecting', () => {
     await page.goto('/accounts/payments/new');
     await pick(page, /^Customer/, DEALER.name);
     await page.getByLabel('Amount', { exact: true }).fill(amount);
-    const bank = (await page.getByLabel('Money account').locator('option').allTextContents()).find((o) => /bank/i.test(o))!;
+    const bank = (await page.getByLabel('Money account').locator('option', { hasText: /bank/i }).first().textContent())!;
     await page.getByLabel('Money account').selectOption({ label: bank });
     await page.getByLabel('Reference (optional)').fill(reference);
     await accessible(page);

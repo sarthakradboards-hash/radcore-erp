@@ -323,7 +323,7 @@ test('create bill from the first receipt: only its goods, confirmed, then the pa
   await btn(page, 'Register payment').click();
   await expect(pay.getByLabel('Amount')).toHaveValue('23600.00');
   const account = pay.getByLabel('Money account');
-  const bank = (await account.locator('option').allTextContents()).find((o) => /bank/i.test(o))!;
+  const bank = (await account.locator('option', { hasText: /bank/i }).first().textContent())!;
   await account.selectOption({ label: bank });
   await expectAccessible(page);
   await pay.getByRole('button', { name: 'Register payment' }).click();

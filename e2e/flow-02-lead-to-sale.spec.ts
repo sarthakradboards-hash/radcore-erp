@@ -192,7 +192,7 @@ test.describe('sales, then stores, then sales again', () => {
     await page.getByRole('button', { name: `Use ${SOLD}` }).click();
     await page.getByLabel('Amount', { exact: true }).fill(ADVANCE);
     const account = page.getByLabel('Paid into');
-    await account.selectOption({ label: (await account.locator('option').allTextContents()).find((o) => /bank/i.test(o))! });
+    await account.selectOption({ label: (await account.locator('option', { hasText: /bank/i }).first().textContent())! });
     await btn(page, 'Save the booking').click();
     await expect(page).toHaveURL(/\/sales\/bookings\/[0-9a-f-]{36}$/);
     run.bookingPath = new URL(page.url()).pathname;
@@ -328,7 +328,7 @@ test.describe('accounts', () => {
     await expect(pay).not.toContainText('money not yet applied');
     await expect(pay.getByLabel('Amount')).toHaveValue('74249.50');
     const account = pay.getByLabel('Money account');
-    await account.selectOption({ label: (await account.locator('option').allTextContents()).find((o) => /bank/i.test(o))! });
+    await account.selectOption({ label: (await account.locator('option', { hasText: /bank/i }).first().textContent())! });
     await pay.getByRole('button', { name: 'Register payment' }).click();
     await expect(pay).toHaveCount(0);
     await expect(fact(page, 'Amount due')).toHaveText('₹0.00');

@@ -234,7 +234,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
     await btn(page, 'Register payment').click();
     await expect(pay).toContainText('stays on the customer’s account');
     await expect(pay.getByLabel('Amount')).toHaveValue('95926.00');
-    const bank = (await account.locator('option').allTextContents()).find((o) => /bank/i.test(o))!;
+    const bank = (await account.locator('option', { hasText: /bank/i }).first().textContent())!;
     await account.selectOption({ label: bank });
   };
   // A receipt that saves but isn't applied is not offered again: a second press would record the money twice.

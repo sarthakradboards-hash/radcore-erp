@@ -458,7 +458,7 @@ test.describe('accounts, paying the supplier', () => {
     await page.getByLabel('A payment: money paid to a supplier').check();
     await pick(page, /^Supplier/, SUPPLIER.name);
     await page.getByLabel('Amount', { exact: true }).fill('11800');
-    const bank = (await page.getByLabel('Money account').locator('option').allTextContents()).find((o) => /bank/i.test(o))!;
+    const bank = (await page.getByLabel('Money account').locator('option', { hasText: /bank/i }).first().textContent())!;
     await page.getByLabel('Money account').selectOption({ label: bank });
     await page.getByLabel(/^Reference/).fill(`UTR-${u}-PAY`);
     await accessible(page);
@@ -547,7 +547,7 @@ test.describe('accounts, paying a bill from its page', () => {
     await btn(page, 'Register payment').click();
     await expect(dialog(page).getByLabel('Amount', { exact: true })).toHaveValue('1180.00');
     const account = dialog(page).getByLabel('Money account');
-    await account.selectOption({ label: (await account.locator('option').allTextContents()).find((o) => /bank/i.test(o))! });
+    await account.selectOption({ label: (await account.locator('option', { hasText: /bank/i }).first().textContent())! });
     await accessible(page);
     await dialog(page).getByRole('button', { name: 'Register payment' }).click();
     await expect(dialog(page)).toHaveCount(0);
