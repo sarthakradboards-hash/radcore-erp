@@ -126,6 +126,8 @@ export const settlementImports = radcoreTable('settlement_imports', {
   refusals: json(),
   /** Why a person undid the whole import. */
   undoReason: boundedText({ max: 500 }),
+  /** The file's name as uploaded, for the list of imports; null on one made before it was kept. */
+  filename: boundedText({ max: 255 }),
 }, (t) => [
   check('ck_settlement_imports_source', sql`${t.source} in ('shopify', 'card')`),
   check('ck_settlement_imports_status', sql`${t.status} in ('queued', 'imported', 'refused', 'undone')`),

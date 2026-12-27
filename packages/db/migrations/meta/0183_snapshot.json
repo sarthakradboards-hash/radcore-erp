@@ -1,5 +1,5 @@
 {
-  "id": "3c803c1d-d81c-4b7a-ad34-47a1b4166170",
+  "id": "0a8657af-eb4c-4587-b13a-2ab6ff2e2f69",
   "prevId": "142feb48-cb5a-43e3-a51b-5e6f33719868",
   "version": "7",
   "dialect": "postgresql",
@@ -19000,6 +19000,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "filename": {
+          "name": "filename",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -19042,6 +19048,10 @@
         "ck_settlement_imports_undo_reason": {
           "name": "ck_settlement_imports_undo_reason",
           "value": "char_length(\"radcore\".\"settlement_imports\".\"undo_reason\") <= 500"
+        },
+        "ck_settlement_imports_filename": {
+          "name": "ck_settlement_imports_filename",
+          "value": "char_length(\"radcore\".\"settlement_imports\".\"filename\") <= 255"
         },
         "ck_settlement_imports_source": {
           "name": "ck_settlement_imports_source",

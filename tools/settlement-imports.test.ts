@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { openFinancialYear } from '@radcore/lib-accounts';
 import { Settings, type Ctx, type Principal, type Table } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { storeSettlements, undoSettlementImportNow } from '@radcore/lib-sales';
+import { settlementImportsPage, storeSettlements, undoSettlementImportNow } from '@radcore/lib-sales';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -188,5 +188,23 @@ describe.skipIf(!url || !superUrl)('settlement reports', { timeout: 60_000 }, ()
     const bad = await run('card', csv([ref(), 'not a date', '1', '0']));
     expect(bad?.status).toBe('refused');
     expect(await refusal(undo(bad.id))).toBe('wrong_status');
+  });
+
+  it('refuses an amount with more than two decimals by row and column, never rounded', async () => {
+    const [ok, odd, fee] = [ref(), ref(), ref()];
+    const res = await run('card', csv([ok, '20-11-2026', '100.000', '0'], [odd, '20-11-2026', '100.005', '0'], [fee, '20-11-2026', '100', '1.234']));
+    expect(res?.status).toBe('refused');
+    expect(res?.refusals.map((r) => [r.row, r.column])).toEqual([[3, 'net'], [4, 'fee']]);
+    expect(await payouts(ok, odd, fee)).toHaveLength(0);
+  });
+
+  it('lists the imports newest first, with the file name and counts, a page at a time', async () => {
+    const first = await run('card', csv([ref(), '20-11-2026', '10', '0']));
+    const second = await run('shopify', csv([ref(), '20-11-2026', '11', '0']));
+    const page = await as(STAFF, (ctx) => settlementImportsPage(ctx, { filter: {}, limit: 1 }));
+    expect(page.items.map((i) => i.id)).toEqual([second.id]);
+    expect(page.items[0]).toMatchObject({ source: 'shopify', status: 'imported', booked: 1, held: 0, present: 0, filename: null });
+    const more = await as(STAFF, (ctx) => settlementImportsPage(ctx, { filter: {}, limit: 1, after: page.next ?? undefined }));
+    expect(more.items.map((i) => i.id)).toEqual([first.id]);
   });
 });

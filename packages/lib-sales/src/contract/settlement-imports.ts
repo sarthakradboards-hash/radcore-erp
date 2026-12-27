@@ -1,7 +1,7 @@
 // A settlement report upload (RAD-201, ADR-013 §8), re-exported by ../contract.ts: a CSV of a card machine's settlements or the
 // store's payouts, uploaded as a `statement` file and booked by the worker, all or nothing. Like every contract file it imports
 // only zod and lib-common (D5).
-import { idString, momentString, moneyString, reason, sessionContract } from '@radcore/lib-common';
+import { idString, listInput, listOf, momentString, moneyString, principalOut, reason, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 export const SETTLEMENT_SOURCES = ['card', 'shopify'] as const;
@@ -13,6 +13,14 @@ export const importSettlements = sessionContract('POST', '/sales/settlement-impo
   input: z.object({ fileId: idString(), source: z.enum(SETTLEMENT_SOURCES) }),
   output: z.object({ id: idString() }),
   errors: ['upload_refused', 'not_ready', 'wrong_file_kind'],
+});
+
+/** GET /sales/settlement-imports (bank:read): the imports newest first, a page at a time, to find an older one to look at or undo. */
+export const listSettlementImports = sessionContract('GET', '/sales/settlement-imports', 'bank:read', {
+  input: listInput(z.object({})),
+  output: listOf(z.object({ id: idString(), source: z.enum(SETTLEMENT_SOURCES), filename: z.string().nullable(),
+    status: z.enum(['queued', 'imported', 'refused', 'undone']), booked: z.number().int().nullable(), held: z.number().int().nullable(),
+    present: z.number().int().nullable(), createdAt: momentString(), createdBy: principalOut })),
 });
 
 /** GET /sales/settlement-imports/:id (bank:read): where an import stands, and every row that refused it. */

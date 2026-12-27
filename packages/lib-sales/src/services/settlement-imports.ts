@@ -2,14 +2,14 @@
 // asks for it to be booked; the worker reads it outside any transaction, then, in one transaction, books one payout a row (bookPayout)
 // or refuses the whole file with every row that is wrong, booking nothing.
 //   POST /sales/settlement-imports -> queued -> job: read file (before) -> storeSettlements -> imported | refused
-import { channelPayouts, salesTx, settlementImports } from '@radcore/db/sales';
+import { after, channelPayouts, salesTx, settlementImports } from '@radcore/db/sales';
 import { lockPeriod, refuseIfMatched, reverseEntry } from '@radcore/lib-accounts';
-import { dec, idString, type In, type Out } from '@radcore/lib-common';
-import { AppError, checkRows, amountCell, dateCell, found, ImportFileError, insertOne, isoMoment, readTable, readyFile, today, type BeforeJob, type Ctx,
+import { dec, fitsUnit, idString, type In, type Out } from '@radcore/lib-common';
+import { AppError, checkRows, amountCell, dateCell, found, ImportFileError, insertOne, isoMoment, MOMENT_PAGE_KEY, pageRows, principalsOf, cursorOf, readTable, readyFile, today, type BeforeJob, type Ctx,
   type JobContract, type JobMeta, type Table, wrongStatus } from '@radcore/lib-platform';
 import { and, asc, desc, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
-import type { closeHeldPayout, getSettlementImport, importSettlements, listHeldPayouts, undoSettlementImport } from '../contract/settlement-imports.ts';
+import type { closeHeldPayout, getSettlementImport, importSettlements, listHeldPayouts, listSettlementImports, undoSettlementImport } from '../contract/settlement-imports.ts';
 import { bookPayout } from './shopify-payouts.ts';
 
 type JobIn = { importId: string; key: string; contentType: string };
@@ -34,7 +34,7 @@ export async function markSettlementUnreadable(ctx: Ctx, { importId }: JobIn): P
 /** POST /sales/settlement-imports: the import queued for the worker. */
 export async function importSettlementsNow(ctx: Ctx, r: In<typeof importSettlements>): Promise<Out<typeof importSettlements>> {
   const file = await readyFile(ctx, 'statement', r.fileId, { wrongKind: ['fileId'] });
-  const row = await insertOne(salesTx(ctx).insert(settlementImports).values({ source: r.source, fileId: r.fileId }).returning({ id: settlementImports.id }));
+  const row = await insertOne(salesTx(ctx).insert(settlementImports).values({ source: r.source, fileId: r.fileId, filename: file.filename }).returning({ id: settlementImports.id }));
   await ctx.jobs.send(settlementImportJob, { importId: row.id, key: file.key, contentType: file.contentType });
   return { id: row.id };
 }
@@ -53,11 +53,13 @@ export const readSettlementFile: BeforeJob<JobIn, FileRead> = async ({ key, cont
   }
 };
 
+// To the paise, never rounded: 100.005 would otherwise be booked as 100.01.
+const PAISE = 'Write the amount to the paise, such as 1250.50';
 const ROW = z.object({
   reference: z.string().trim().min(1, 'Needs a reference').max(40, 'A reference is at most 40 characters'),
   date: dateCell(),
-  net: amountCell(),
-  fee: z.string().transform((x) => (x.trim() === '' ? '0' : x)).pipe(amountCell()),
+  net: amountCell().refine((v) => fitsUnit(v, 2), PAISE),
+  fee: z.string().transform((x) => (x.trim() === '' ? '0' : x)).pipe(amountCell()).refine((v) => fitsUnit(v, 2), PAISE),
 });
 
 /** In the job's transaction: every row checked, then every row booked, or the import refused with every row that refused it. A repeated
@@ -95,12 +97,24 @@ export async function storeSettlements(ctx: Ctx, { importId }: JobIn, { before }
   await tx.update(settlementImports).set({ status: 'imported', ...count, refusals: [] }).where(eq(settlementImports.id, importId));
 }
 
+/** GET /sales/settlement-imports: newest first. */
+export async function settlementImportsPage(ctx: Ctx, input: In<typeof listSettlementImports>): Promise<Out<typeof listSettlementImports>> {
+  const key = cursorOf(MOMENT_PAGE_KEY, input.after);
+  const rows = await salesTx(ctx).select().from(settlementImports).where(after([settlementImports.createdAt, settlementImports.id], key && [key.at, key.id], 'desc'))
+    .orderBy(desc(settlementImports.createdAt), desc(settlementImports.id)).limit(input.limit + 1);
+  const { page, next } = pageRows(rows, input.limit, (last) => ({ at: last.createdAt, id: last.id }));
+  const who = await principalsOf(ctx, page.map((r) => r.createdBy));
+  return { items: page.map((r) => ({ id: r.id, source: r.source === 'card' ? 'card' : 'shopify', filename: r.filename, status: STATUS.parse(r.status),
+    booked: r.booked, held: r.held, present: r.present, createdAt: isoMoment(r.createdAt), createdBy: who(r.createdBy) })), next };
+}
+
+const STATUS = z.enum(['queued', 'imported', 'refused', 'undone']);
 const refusalsOf = z.array(z.object({ row: z.number(), column: z.string(), message: z.string() }));
 
 /** GET /sales/settlement-imports/:id. */
 export async function settlementImportById(ctx: Ctx, { id }: In<typeof getSettlementImport>): Promise<Out<typeof getSettlementImport>> {
   const r = await found(salesTx(ctx).select().from(settlementImports).where(eq(settlementImports.id, id)).limit(1), 'There’s no such import');
-  return { id: r.id, source: r.source === 'card' ? 'card' : 'shopify', status: z.enum(['queued', 'imported', 'refused', 'undone']).parse(r.status),
+  return { id: r.id, source: r.source === 'card' ? 'card' : 'shopify', status: STATUS.parse(r.status),
     booked: r.booked, held: r.held, present: r.present, refusals: refusalsOf.parse(r.refusals ?? []), createdAt: isoMoment(r.createdAt) };
 }
 
