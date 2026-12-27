@@ -3,7 +3,7 @@
 // not after today, and an order not before its quote. Like every contract file it imports only zod, lib-common and
 // other libraries' contract entries (D5).
 import {
-  dateRange, dateString, gstinString, idString, listInput, listOf, moneyString, momentString, percentString, principalOut, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
+  addressLineString, cityString, dateRange, dateString, gstinString, idString, listInput, listOf, moneyString, momentString, percentString, pincodeString, principalOut, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
   searchText, sessionContract, stateCodeString, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
@@ -90,10 +90,8 @@ export const createQuote = sessionContract('POST', '/sales/quotes', 'sales:write
 export const quoteLead = sessionContract('POST', '/sales/leads/:id/quote', 'sales:write', {
   input: quoteIn.omit({ partyId: true }).extend({ id: idString(), partyId: idString().optional(), gstin: gstinString().optional(),
     stateCode: stateCodeString().optional(), name: z.string().trim().min(1).max(200).optional(),
-    // A new customer's address (Rule 46), as the party's own fields take it (lib-accounts' contract; not imported, so no route
-    // reaches lib-accounts through this file, D5); an existing party's is never touched.
-    addressLine1: z.string().trim().min(1).max(200).optional(), city: z.string().trim().min(1).max(100).optional(),
-    pincode: z.string().regex(/^[1-9][0-9]{5}$/, 'Enter the 6-digit PIN code').optional() }),
+    // A new customer's address (Rule 46), by the party's own rules (lib-common); an existing party's is never touched.
+    addressLine1: addressLineString().min(1).optional(), city: cityString().min(1).optional(), pincode: pincodeString().optional() }),
   output: z.object({ quoteId: idString(), partyId: idString(), partyCreated: z.boolean(), existing: z.boolean() }),
   errors: [...DOCUMENT_ERRORS, 'counter_customer_only', 'choose_party', 'gstin_taken', 'lead_taken', 'company_profile_incomplete',
     'buyer_details_required'],

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  emailString, GST_STATES, gstinCheckChar, gstinParts, gstinString, idString, isGstin, isPan, normaliseEmail,
-  normalisePhone, panString, phoneString, skuString, stateCodeString, stateName,
+  addressLineString, cityString, emailString, GST_STATES, gstinCheckChar, gstinParts, gstinString, idString, isGstin, isPan, normaliseEmail,
+  normalisePhone, panString, phoneString, pincodeString, skuString, stateCodeString, stateName,
 } from './index.ts';
 
 // 27AAPFU0939F1ZV is the worked example in GSTN's GSTIN format guide; the other two are published GSTINs whose
@@ -91,4 +91,12 @@ describe('phone, email, SKU and ids', () => {
     expect(idString().safeParse('3f2b8c9e-1d4a-4f6b-9c2e-7a1b5d3e9f01').success).toBe(true);
     expect(idString().safeParse('42').success).toBe(false);
   });
+});
+
+it('holds one address rule for the party, a quote’s new customer and a quick bill’s buyer', () => {
+  expect(pincodeString().parse(' 411019 ')).toBe('411019');
+  for (const bad of ['011019', '41101', '4110190', 'abcdef']) expect(pincodeString().safeParse(bad).success).toBe(false);
+  expect(addressLineString().safeParse('x'.repeat(201)).success).toBe(false);
+  expect(cityString().safeParse('x'.repeat(101)).success).toBe(false);
+  expect(addressLineString().min(1).safeParse('  ').success).toBe(false);
 });

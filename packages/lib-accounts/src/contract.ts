@@ -1,8 +1,8 @@
 // lib-accounts' route contracts (ADR-001 §6, §7a): declared once, shared by the API and the web app. Like every
 // contract file it imports only zod and lib-common (D5), so the browser can load it.
 import {
-  ACCOUNT_TYPES, CONTROL_KINDS, dateRange, dateString, dec, emailString, ENTRY_KINDS, gstinString, idString, listInput, listOf, momentString,
-  moneyString, panString, phoneString, pii, piiRecord, principalOut, reason, searchText, sessionContract, stateCodeString,
+  ACCOUNT_TYPES, addressLineString, cityString, CONTROL_KINDS, dateRange, dateString, dec, emailString, ENTRY_KINDS, gstinString, idString, listInput, listOf, momentString,
+  moneyString, panString, phoneString, pincodeString, pii, piiRecord, principalOut, reason, searchText, sessionContract, stateCodeString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { BANK_MATCHED_DB_ERROR, datedReason } from './contract-bank.ts';
@@ -53,10 +53,10 @@ const partyFields = {
   stateCode: stateCodeString().or(z.literal('96')),
   phone: phoneString().nullable(),
   email: emailString().nullable(),
-  addressLine1: z.string().trim().max(200).nullable(),
-  addressLine2: z.string().trim().max(200).nullable(),
-  city: z.string().trim().max(100).nullable(),
-  pincode: z.string().regex(/^[1-9][0-9]{5}$/, 'Enter the 6-digit PIN code').nullable(),
+  addressLine1: addressLineString().nullable(),
+  addressLine2: addressLineString().nullable(),
+  city: cityString().nullable(),
+  pincode: pincodeString().nullable(),
 };
 
 /** The rules between a party's tax fields, for a whole party: the PAN is the GSTIN's own, the state is the GSTIN's,
