@@ -107,6 +107,11 @@ export async function seedRole(key: string, name: string, grants: readonly strin
   });
 }
 
+/** One key of a seeded role at the person's own record scope instead of all (RAD-211: a seller who sees only their own invoices). */
+export const seedOwnScope = (role: string, permission: string): Promise<void> => withDb(async (db) => {
+  await db.query("update radcore.role_grants set scope = 'own' where role = $1 and permission = $2", [role, permission]);
+});
+
 /**
  * An active person with `role` and this run's password, and no authenticator yet. An existing address is reset to
  * that state, so a rerun starts clean. Without `email`, a new address unique to this call.
@@ -179,6 +184,24 @@ export async function apiSignIn(baseURL: string, email: string): Promise<APIRequ
     await post('/sign-in/second-factor', { kind: 'totp', code: await codeFor(email) });
   }
   return api;
+}
+
+type Session = Awaited<ReturnType<APIRequestContext['storageState']>>;
+const sessions = new Map<string, Session>();
+/**
+ * Like apiSignIn, but a person signs in once per run of the process and later calls reuse that session. The api takes each
+ * authenticator code once, so a second sign-in by the same person within 30 seconds waits for the next step (up to 30 s).
+ * Not for a spec that signs out, changes a password or revokes sessions.
+ */
+export async function apiSession(baseURL: string, email: string): Promise<APIRequestContext> {
+  let state = sessions.get(email);
+  if (state === undefined) {
+    const first = await apiSignIn(baseURL, email);
+    state = await first.storageState();
+    await first.dispose();
+    sessions.set(email, state);
+  }
+  return request.newContext({ baseURL, extraHTTPHeaders: { origin: new URL(baseURL).origin }, storageState: state });
 }
 
 /** Where global-setup.ts saved the signed-in browser state of the seeded person with `role`. */

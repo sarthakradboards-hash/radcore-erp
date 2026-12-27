@@ -180,7 +180,9 @@ export const NAV: readonly NavItem[] = [
   { label: 'nav.masters', pages: MASTERS_PAGES },
   { label: 'nav.hr', pages: HR_PAGES, section: '/hr' },
   // The dashboard (RAD-176): offered to whoever reads any of its figures; each card checks its own key.
-  { label: 'nav.dashboard', pages: [{ href: '/dashboard', label: 'nav.dashboard', perm: 'reports:read' }, { href: '/dashboard', label: 'nav.dashboard', perm: 'gst:returns' }] },
+  { label: 'nav.dashboard', pages: [{ href: '/dashboard', label: 'nav.dashboard', perm: 'reports:read' }, { href: '/dashboard/accounts', label: 'nav.dashboard', perm: 'gst:returns' },
+    { href: '/dashboard/sales', label: 'nav.dashboard', perm: 'sales:read' }, { href: '/dashboard/stores', label: 'nav.dashboard', perm: 'stock:read' },
+    { href: '/dashboard/hr', label: 'nav.dashboard', perm: 'employees:read' }] },
   { label: 'nav.tasks', section: '/tasks', pages: [{ href: '/tasks', label: 'tasks.nav.board', perm: 'tasks:read' },
     { href: '/tasks/my-work', label: 'ops.nav.myWork', perm: 'tasks:read' }, { href: '/tasks/routines', label: 'ops.nav.routines', perm: 'routines:setup' },
     { href: '/tasks/assets', label: 'ops.nav.assets', perm: 'assets:setup' }] },

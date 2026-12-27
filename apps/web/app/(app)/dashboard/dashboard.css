@@ -64,3 +64,12 @@
   .dash-tone-1, .dash-tone-2, .dash-tone-3, .dash-tone-4 { fill: CanvasText; forced-color-adjust: none; }
   .dash-stroke-1, .dash-stroke-2, .dash-stroke-3, .dash-stroke-4 { stroke: CanvasText; }
 }
+.dash-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.dash-tabs a { padding: var(--space-1) var(--space-3); border: 1px solid var(--border-subtle); border-radius: 999px; text-decoration: none; color: inherit; }
+.dash-tabs a[aria-current='page'] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.dash-period { margin-top: var(--space-2); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dash-period select { min-width: 0; max-width: 100%; }
+.dash-scroll { overflow-x: auto; }
+.dash-table { width: 100%; border-collapse: collapse; text-align: left; }
+.dash-table th, .dash-table td { padding: var(--space-1) var(--space-2); vertical-align: top; }
+.dash-table tbody th { font-weight: 400; }
