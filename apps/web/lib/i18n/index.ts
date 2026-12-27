@@ -111,7 +111,7 @@ export const core = {
   'home.waiting.priceList': 'Price changes to approve',
   'home.waiting.overdue': 'Overdue jobs',
   'bell.label': 'Notifications',
-  'bell.labelUnread': 'Notifications, {n} unread',
+  'bell.unread': 'unread',
   'bell.title': 'Your notifications',
   'bell.empty': 'Nothing yet. Alerts about your work will show here.',
   'bell.new': 'New',

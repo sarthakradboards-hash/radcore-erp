@@ -99,6 +99,8 @@ export const crm = {
   'crm.walkin.interest': 'What are they interested in?',
   'crm.walkin.interest.hint': 'Kept as a note on the enquiry when you save the visit. Buying now saves no enquiry.',
   'crm.walkin.cannotBill': 'Billing needs permission for {keys}. Ask someone who can bill at the counter.',
+  'crm.walkin.leftBehind': 'The visit for {phone} was saved as an enquiry, but its note, date and outcome weren’t. Open it under Leads to finish it. Save again to go on with this number.',
+  'crm.walkin.leftBehindHidden': 'The visit for {phone} joined an enquiry that isn’t yours to open, so its note, date and outcome weren’t kept. Tell its owner. Save again to go on with this number.',
   'crm.walkin.notKept': 'That number already has an enquiry that isn’t yours to open. Your visit joined it and its owner has been told, but your note, follow-up date and outcome could not be kept on it. They are still in the boxes below: tell its owner, and don’t save again.',
   'crm.walkin.outcome': 'How did the visit end?',
   'crm.walkin.outcome.buying': 'Buying now: open the quick bill',

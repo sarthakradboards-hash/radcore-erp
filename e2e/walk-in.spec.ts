@@ -87,8 +87,8 @@ test.describe('as the admin', () => {
     await expectAccessible(page);
     await narrow(page);
     // Their name is filled in and not editable; the outcomes are the same as anyone's.
-    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(KNOWN);
-    await expect(page.getByLabel('Name', { exact: true })).not.toBeEditable();
+    await expect(page.getByRole('group', { name: 'Name' })).toContainText(KNOWN);
+    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveCount(0);
     await page.getByLabel('Buying now: open the quick bill').check();
     await page.getByRole('button', { name: 'Open the quick bill' }).click();
     await expect(page).toHaveURL(/\/sales\/quick-bill\?party=[0-9a-f-]{36}$/);
@@ -105,7 +105,7 @@ test.describe('as the admin', () => {
   test('a known customer who does not buy has the visit recorded, and no second customer is made', async ({ page }) => {
     await page.goto('/crm/walk-in');
     await number(page).fill(KNOWN_PHONE);
-    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(KNOWN);
+    await expect(page.getByRole('group', { name: 'Name' })).toContainText(KNOWN);
     await page.getByLabel('What are they interested in?').fill(NOTE);
     await page.getByLabel('Just looking').check();
     await page.getByRole('button', { name: 'Save the visit' }).click();
@@ -253,6 +253,32 @@ test.describe('as the admin', () => {
       await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
       expect(posts).toBe(1);
       expect(await leadOf(page)).toMatchObject({ notes: NOTE });
+    });
+
+    test('after a failed second step, another number says the first one was kept', async ({ page }) => {
+      let patches = 0;
+      await page.route('**/api/leads/*', (route) => {
+        if (route.request().method() !== 'PATCH') return route.fallback();
+        patches += 1;
+        return patches <= 3 ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'internal', message: 'Something went wrong.', issues: [] }) }) : route.fallback();
+      });
+      const first = phone();
+      await fillVisit(page, first, 'Just looking');
+      await page.getByRole('button', { name: 'Save the visit' }).click();
+      await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
+      await number(page).fill(phone());
+      await page.getByRole('button', { name: 'Save the visit' }).click();
+      // Nothing is saved for the new number yet: the first number's enquiry is said to be kept, and a second save goes on.
+      await expect(page.getByRole('status').filter({ hasText: `The visit for ${first}` })).toBeVisible();
+      await expect(page).toHaveURL(/\/crm\/walk-in$/);
+      await page.getByRole('button', { name: 'Save the visit' }).click();
+      await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
+      // A third number after a second failure: both earlier numbers are named.
+      const second = await number(page).inputValue();
+      await number(page).fill(phone());
+      await page.getByRole('button', { name: 'Save the visit' }).click();
+      await expect(page.getByRole('status').filter({ hasText: `The visit for ${first}` })).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: `The visit for ${second}` })).toBeVisible();
     });
   });
 
