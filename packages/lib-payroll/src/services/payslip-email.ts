@@ -9,7 +9,7 @@ import { emailsOf, namesOf } from '@radcore/lib-hr';
 import { AppError, createLink, defineJob, linkMaxDays, linkUrl, revokeLink, wrongStatus, type Ctx, type JobContract, type JobDefinition, type Mailer } from '@radcore/lib-platform';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import type { payslipEmails as statusRoute, resendPayslip } from '../contract-payslips.ts';
+import type { payslipEmailCounts as countsRoute, payslipEmails as statusRoute, resendPayslip } from '../contract-payslips.ts';
 import { PAYSLIP_LINK_DAYS } from '../settings.ts';
 import { PATH, VIEW } from './payslips.ts';
 
@@ -71,6 +71,22 @@ export function payslipEmailJob({ mailer, publicOrigin }: { mailer: Mailer; publ
       });
     }
   } });
+}
+
+/** GET /payroll/months/:id/payslip-email-counts (payroll:pay): counts only, naming no one. */
+export async function payslipEmailCountsOf(ctx: Ctx, { id }: In<typeof countsRoute>): Promise<Out<typeof countsRoute>> {
+  if (!ctx.can('payroll:pay')) throw new AppError('forbidden', 'Not allowed');
+  const tx = payrollTx(ctx);
+  const slips = await tx.select({ id: payslips.id }).from(payslips).where(eq(payslips.monthId, id));
+  const rows = new Map((await tx.select().from(payslipEmails).where(inArray(payslipEmails.payslipId, slips.map((s) => s.id)))).map((r) => [r.payslipId, r]));
+  const out = { sent: 0, waiting: 0, noAddress: 0 };
+  for (const s of slips) {
+    const row = rows.get(s.id);
+    if (row !== undefined && wentOut(row)) out.sent++;
+    else if (row !== undefined && row.queuedAt === null) out.noAddress++;
+    else out.waiting++;
+  }
+  return out;
 }
 
 /** GET /payroll/months/:id/payslip-emails (pay:read). */

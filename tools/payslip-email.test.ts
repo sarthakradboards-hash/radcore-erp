@@ -170,6 +170,7 @@ describe.skipIf(!url || !superUrl)('payslip emails', { timeout: 60_000 }, () => 
     await serve(accounts, async (call) => {
       expect((await call('GET', `/payroll/months/${m.id}/payslip-emails`)).status).toBe(403);
       expect((await call('POST', `/payroll/payslips/${a}/email`, {})).status).toBe(403);
+      expect((await call('GET', `/payroll/months/${m.id}/payslip-email-counts`)).body).toEqual({ sent: 2, waiting: 0, noAddress: 0 });
     });
   });
 

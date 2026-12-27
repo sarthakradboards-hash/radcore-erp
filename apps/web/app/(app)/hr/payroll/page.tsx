@@ -61,7 +61,7 @@ export default function PayrollPage() {
       <>
         <button type="button" className="kit-button" aria-label={t('hr.pr.openFor', { month: m.month })} onClick={() => setOpen(m.id)}>{t('hr.pr.open')}</button>{' '}
         {m.status !== 'open' && may.includes('pay:read') ? <><button type="button" className="kit-button" aria-label={t('hr.bank.openFor', { month: m.month })} onClick={() => setBank(m.id)}>{t('hr.bank.open')}</button>{' '}</> : null}
-        {m.status === 'paid' && may.includes('pay:read') ? <><button type="button" className="kit-button" aria-label={t('hr.mail.openFor', { month: m.month })} onClick={() => setMail(m)}>{t('hr.mail.open')}</button>{' '}</> : null}
+        {m.status === 'paid' && (may.includes('pay:read') || may.includes('payroll:pay')) ? <><button type="button" className="kit-button" aria-label={t('hr.mail.openFor', { month: m.month })} onClick={() => setMail(m)}>{t('hr.mail.open')}</button>{' '}</> : null}
         {m.status === 'approved' && may.includes('payroll:approve') ? <button type="button" className="kit-button" aria-label={t('hr.pr.reopenFor', { month: m.month })} onClick={() => setReopening(m.id)}>{t('hr.pr.reopen')}</button> : null}
       </>
     ) },

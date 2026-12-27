@@ -1,19 +1,36 @@
 'use client';
 // A paid month's payslip emails (RAD-238, ADR-014 §9): pay:read's, since it names people paid (D-20). Each person is sent, waiting
 // or without an address (HR adds one, then it is sent again). A second click while one is queued is refused by the server.
-import { payslipEmails, resendPayslip } from '@radcore/lib-payroll/contract';
+import { payslipEmailCounts, payslipEmails, resendPayslip } from '@radcore/lib-payroll/contract';
 import type { z } from 'zod';
 import { announce } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useState } from 'react';
 import { failure } from '../shared.ts';
 
 type Row = z.output<typeof payslipEmails.output>['items'][number];
 
+/** Names and the resend are pay:read's; payroll:pay alone sees the counts (D-20). */
 export function PayslipEmails({ id, month }: { id: string; month: string }) {
+  return useMe().permissions.includes('pay:read') ? <Names id={id} month={month} /> : <Counts id={id} month={month} />;
+}
+
+function Counts({ id, month }: { id: string; month: string }) {
+  const q = useApiQuery(payslipEmailCounts, { id });
+  return (
+    <section aria-labelledby="mail-title">
+      <h2 id="mail-title">{t('hr.mail.title', { month })}</h2>
+      {q.error === null ? null : <p role="alert" className="kit-form-alert">{failure(q.error)}</p>}
+      {q.data === undefined ? null : <p role="status">{t('hr.mail.counts', { sent: String(q.data.sent), waiting: String(q.data.waiting), none: String(q.data.noAddress) })}</p>}
+    </section>
+  );
+}
+
+function Names({ id, month }: { id: string; month: string }) {
   const q = useApiQuery(payslipEmails, { id });
   const resend = useApiMutation(resendPayslip, { invalidates: [payslipEmails] });
   const [problem, setProblem] = useState('');

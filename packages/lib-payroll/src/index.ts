@@ -3,5 +3,5 @@ export { accountNumberOf, bankSpec, newBank, newSalary, payOf, salarySpec } from
 export { advance, monthOf, months, monthSpec, pay, prepare, prepareLeaver, reopen } from './services/runs.ts';
 export { bankListOf, myPayslipList, payslipByLink, payslipPrint, payslipLinks, revokePayslipLinkNow, sharePayslipLink } from './services/payslips.ts';
 export { addEsic, addLwf, addPf, addPt, confirm as confirmStatutory, statutory } from './services/statutory.ts';
-export { PAYSLIP_EMAIL, payslipEmailJob, payslipEmailStatus, resendPayslipEmail } from './services/payslip-email.ts';
+export { PAYSLIP_EMAIL, payslipEmailCountsOf, payslipEmailJob, payslipEmailStatus, resendPayslipEmail } from './services/payslip-email.ts';
 export { settings } from './settings.ts';

@@ -60,6 +60,10 @@ export const payslipEmails = sessionContract('GET', '/payroll/months/:id/payslip
   input: z.object({ id: idString() }),
   output: z.object({ items: z.array(z.object({ id: idString(), code: z.string(), name: z.string(), state: z.enum(['sent', 'waiting', 'no_address']), sentAt: momentString().nullable() })) }),
 });
+/** The same without names, for `payroll:pay` (D-20): how many were sent, are waiting, or have no address. */
+export const payslipEmailCounts = sessionContract('GET', '/payroll/months/:id/payslip-email-counts', 'payroll:pay', {
+  input: z.object({ id: idString() }), output: z.object({ sent: z.number().int(), waiting: z.number().int(), noAddress: z.number().int() }),
+});
 /** Sends one paid payslip's email again, with a new link. `emailed_recently`: one was queued a few minutes ago (a second click). */
 export const resendPayslip = sessionContract('POST', '/payroll/payslips/:id/email', 'pay:read', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status', 'no_email', 'emailed_recently'],

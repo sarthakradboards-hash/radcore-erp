@@ -164,6 +164,8 @@ payables, and F17 stays the hand-worked figure.
   - **Sent by the worker** when the month is paid: an email to the employee only. Nobody else sees a token.
   - **Self-service:** a person makes a fresh link to their own payslip in My work (`/me/payslips`).
   - **The message text carries no figures** (RC-049).
+  - Which employees were emailed or skipped for having no address, and resending one, are `pay:read`'s (D-20); `payroll:pay`
+    sees only the counts. A month paid again after a reopen sends again (RAD-238).
   - **As built (RAD-238):** when `pay` makes the month `paid`, it queues `payroll.payslip-email` through the outbox with the
     month's id only. The job (system principal, `payroll:pay`) makes one link per payslip in its transaction, mails each
     after that commits (as the quotation email does, ADR-001 §8) and records it in `payslip_emails` (`queued_at`, `sent_at`,
@@ -174,7 +176,7 @@ payables, and F17 stays the hand-worked figure.
     reopens only before it is paid, and a payment can't be cancelled).
   - **The payroll screen** (`GET /payroll/months/:id/payslip-emails`, `POST /payroll/payslips/:id/email`) lists a paid month's
     people as sent, waiting or without an address, and sends one again with a new link. Both are `pay:read`'s, since they name
-    people paid (D-20); `payroll:pay` alone sees only the month's count and total. A second click within 5 minutes of the last
+    people paid (D-20); `payroll:pay` alone sees only counts (`GET /payroll/months/:id/payslip-email-counts`). A second click within 5 minutes of the last
     queueing is refused (`emailed_recently`), and a person with no address now is refused (`no_email`). The person can
     still open their payslip in My work.
 - **The bank list** is the bank's transfer file for the payslips being paid by bank: a download under `pay:read`
