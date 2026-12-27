@@ -5,6 +5,7 @@
 import { getOrder, listOrders, updateOrder } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
+import { NotEditable } from '../../../not-editable.tsx';
 import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
@@ -23,7 +24,7 @@ export default function EditOrderPage() {
   if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('sales.missing')}</p></>;
   if (order === undefined) return <p>{t('loading')}</p>;
   if (order.status !== 'draft' && order.status !== 'confirmed') {
-    return <>{back}<p role="alert" className="kit-form-alert">{t('sales.err.wrong_status')}</p></>;
+    return <>{back}<NotEditable href={`/sales/orders/${id}`} status={order.status} /></>;
   }
   return (
     <>

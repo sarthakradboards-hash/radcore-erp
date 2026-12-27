@@ -75,7 +75,7 @@ describe.skipIf(!url || !superUrl)('invoice links', () => {
   const delivered = (condition?: UnitCondition) => postedDelivery(run, su, DATE, condition);
   type At = Awaited<ReturnType<typeof delivered>>;
   const draft = (ctx: Ctx, at: At) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
-    lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] });
+    lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }], texts: [{ afterLine: 0, kind: 'section', text: 'Scooters' }, { afterLine: 1, kind: 'note', text: 'Thank you' }] });
   const posted = async (ctx: Ctx, at: At) => {
     const { id } = await draft(ctx, at);
     return { id, ...(await postInvoiceNow(ctx, { id })) };
@@ -115,6 +115,8 @@ describe.skipIf(!url || !superUrl)('invoice links', () => {
         pincode: '411001', stateCode: '27' }]);
     expect(out.view.lines.map((l) => [l.name, l.unit, l.qty, l.rate, l.taxable, l.lineTotal])).toEqual([['Scooter', 'NOS', '1.000', '80000.000000',
       '80000.00', '84000.00']]);
+    // Its sections and notes, in their places, as the printout shows them (RAD-239).
+    expect(out.view.texts).toEqual([{ afterLine: 0, kind: 'section', text: 'Scooters' }, { afterLine: 1, kind: 'note', text: 'Thank you' }]);
     expect(JSON.stringify(out.view)).not.toMatch(/cost|phone|email|notes|createdBy|owner/i);
   });
 

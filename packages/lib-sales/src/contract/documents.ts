@@ -4,7 +4,7 @@
 // other libraries' contract entries (D5).
 import {
   addressLineString, cityString, dateRange, dateString, gstinString, idString, listInput, listOf, moneyString, momentString, percentString, pincodeString, principalOut, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
-  searchText, sessionContract, stateCodeString, unitPriceString,
+  searchText, sessionContract, stateCodeString, textIn, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -33,14 +33,7 @@ const lineOut = lineIn.extend({ id: idString(), lineNo: z.number().int().positiv
   amounts: lineAmounts });
 const lines = () => z.array(lineIn).min(1, 'Add at least one line').max(200, 'At most 200 lines');
 const notes = () => z.string().trim().max(500).nullable();
-/** A text as the database holds it: counted in characters (code points), as its CHECK counts them, so what this accepts it
- * never refuses; and without what PostgreSQL can't store (a NUL, or half of a surrogate pair). */
-function textString() {
-  return z.string().trim().min(1).refine((s) => [...s].length <= 500, 'At most 500 characters').refine((s) => !s.includes('\0') && s.isWellFormed(), 'Not text');
-}
-/** A section heading (up to 100 characters) or a note (up to 500) after item line `afterLine` (0: before the first)
- * (RAD-228). It carries no amount; the services refuse an `afterLine` past the last line and a longer section. */
-export const textIn = z.object({ afterLine: z.number().int().min(0).max(200), kind: z.enum(['section', 'note']), text: textString() });
+export { textIn };
 // Texts follow the same rule as the lines beside them: a confirmed order with no delivery still takes a change, and a sent quote, a cancelled order or a delivered one does not (the architect on RAD-228).
 // Left out, they are kept as they are; an empty list removes them.
 const texts = () => z.array(textIn).max(50, 'At most 50 sections and notes').optional();

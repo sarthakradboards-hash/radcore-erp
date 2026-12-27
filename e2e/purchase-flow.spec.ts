@@ -491,6 +491,13 @@ test('a supplier with no purchase order to bill says so, and the bill form still
   await page.goto('/purchases/bills/new');
   await page.getByRole('combobox', { name: 'Supplier' }).fill(name);
   await page.getByRole('option', { name, exact: true }).click();
-  await expect(page.getByRole('combobox', { name: /purchase order/i })).toContainText('no purchase order to bill');
+  // A line of text, in full at 320 px (RAD-239), not a select's option cut off at its width.
+  const none = page.getByText('This supplier has no purchase order to bill', { exact: true });
+  await expect(none).toBeVisible();
+  await expect(page.getByRole('combobox', { name: /purchase order/i })).toHaveCount(0);
   await narrow(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const box = (await none.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  expect(await none.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });

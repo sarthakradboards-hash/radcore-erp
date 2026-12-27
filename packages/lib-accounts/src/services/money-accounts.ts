@@ -4,7 +4,7 @@
 import { accounts, accountsTx } from '@radcore/db/accounts';
 import type { Out } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
-import { asc } from 'drizzle-orm';
+import { asc, inArray } from 'drizzle-orm';
 import type { listMoneyAccounts } from '../contract.ts';
 
 /** Whether an account takes or pays money: Cash or Bank itself, or one under Bank. Its parent's system key is the caller's. */
@@ -19,4 +19,10 @@ export async function listMoneyAccountsNow(ctx: Ctx): Promise<Out<typeof listMon
   const keyOf = new Map(rows.map((r) => [r.id, r.key]));
   return { items: rows.filter((r) => r.active && takesMoney({ key: r.key, parentKey: r.parentId === null ? null : keyOf.get(r.parentId) ?? null }))
     .map((r) => ({ id: r.id, code: r.code, name: r.name, cash: r.key === 'cash' })) };
+}
+
+/** Each account's name, switched on or off: for a list that names the account a document used. */
+export async function accountNamesOf(ctx: Ctx, ids: readonly string[]): Promise<Map<string, string>> {
+  const rows = ids.length === 0 ? [] : await accountsTx(ctx).select({ id: accounts.id, name: accounts.name }).from(accounts).where(inArray(accounts.id, [...ids]));
+  return new Map(rows.map((r) => [r.id, r.name]));
 }

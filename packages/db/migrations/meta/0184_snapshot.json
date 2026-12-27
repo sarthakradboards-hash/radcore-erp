@@ -1,5 +1,5 @@
 {
-  "id": "0a87d2f0-cee6-45e8-8086-6d53465c7d0f",
+  "id": "80c8b2b9-90df-44db-b80c-add4976bfdf2",
   "prevId": "0a8657af-eb4c-4587-b13a-2ab6ff2e2f69",
   "version": "7",
   "dialect": "postgresql",
@@ -4973,12 +4973,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "payslip_email": {
-          "name": "payslip_email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "designation": {
           "name": "designation",
           "type": "text",
@@ -5179,10 +5173,6 @@
         "ck_employees_email": {
           "name": "ck_employees_email",
           "value": "char_length(\"radcore\".\"employees\".\"email\") <= 254"
-        },
-        "ck_employees_payslip_email": {
-          "name": "ck_employees_payslip_email",
-          "value": "char_length(\"radcore\".\"employees\".\"payslip_email\") <= 254"
         },
         "ck_employees_designation": {
           "name": "ck_employees_designation",
@@ -35918,115 +35908,6 @@
       },
       "isRLSEnabled": false
     },
-    "radcore.payslip_emails": {
-      "name": "payslip_emails",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "payslip_id": {
-          "name": "payslip_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "queued_at": {
-          "name": "queued_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "link_id": {
-          "name": "link_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "failure": {
-          "name": "failure",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ux_payslip_emails_payslip": {
-          "name": "ux_payslip_emails_payslip",
-          "columns": [
-            {
-              "expression": "payslip_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "payslip_emails_payslip_id_payslips_id_fk": {
-          "name": "payslip_emails_payslip_id_payslips_id_fk",
-          "tableFrom": "payslip_emails",
-          "tableTo": "payslips",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "payslip_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "radcore.payslips": {
       "name": "payslips",
       "schema": "radcore",
@@ -37035,6 +36916,235 @@
         "ck_pt_slabs_range": {
           "name": "ck_pt_slabs_range",
           "value": "\"radcore\".\"pt_slabs\".\"gross_to\" is null or \"radcore\".\"pt_slabs\".\"gross_to\" >= \"radcore\".\"pt_slabs\".\"gross_from\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.statutory_payments": {
+      "name": "statutory_payments",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "number": {
+          "name": "number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scheme": {
+          "name": "scheme",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "month": {
+          "name": "month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "business_date": {
+          "name": "business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "challan_number": {
+          "name": "challan_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "posted_entry_id": {
+          "name": "posted_entry_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled_at": {
+          "name": "cancelled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancel_reason": {
+          "name": "cancel_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancel_entry_id": {
+          "name": "cancel_entry_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ux_statutory_payments_number": {
+          "name": "ux_statutory_payments_number",
+          "columns": [
+            {
+              "expression": "number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ux_statutory_payments_challan": {
+          "name": "ux_statutory_payments_challan",
+          "columns": [
+            {
+              "expression": "scheme",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "challan_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"radcore\".\"statutory_payments\".\"cancelled_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_statutory_payments_month": {
+          "name": "ix_statutory_payments_month",
+          "columns": [
+            {
+              "expression": "month",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "scheme",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ix_statutory_payments_page": {
+          "name": "ix_statutory_payments_page",
+          "columns": [
+            {
+              "expression": "business_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_statutory_payments_challan_number": {
+          "name": "ck_statutory_payments_challan_number",
+          "value": "char_length(\"radcore\".\"statutory_payments\".\"challan_number\") <= 40"
+        },
+        "ck_statutory_payments_amount": {
+          "name": "ck_statutory_payments_amount",
+          "value": "\"radcore\".\"statutory_payments\".\"amount\" >= 0 and \"radcore\".\"statutory_payments\".\"amount\" <> 'NaN'"
+        },
+        "ck_statutory_payments_cancel_reason": {
+          "name": "ck_statutory_payments_cancel_reason",
+          "value": "char_length(\"radcore\".\"statutory_payments\".\"cancel_reason\") <= 500"
+        },
+        "ck_statutory_payments_scheme": {
+          "name": "ck_statutory_payments_scheme",
+          "value": "\"radcore\".\"statutory_payments\".\"scheme\" in ('pf', 'esic', 'pt', 'lwf', 'tds')"
+        },
+        "ck_statutory_payments_month": {
+          "name": "ck_statutory_payments_month",
+          "value": "\"radcore\".\"statutory_payments\".\"month\" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'"
+        },
+        "ck_statutory_payments_positive": {
+          "name": "ck_statutory_payments_positive",
+          "value": "\"radcore\".\"statutory_payments\".\"amount\" > 0"
+        },
+        "ck_statutory_payments_cancelled": {
+          "name": "ck_statutory_payments_cancelled",
+          "value": "(\"radcore\".\"statutory_payments\".\"cancelled_at\" is null) = (\"radcore\".\"statutory_payments\".\"cancel_entry_id\" is null) and (\"radcore\".\"statutory_payments\".\"cancelled_at\" is null) = (\"radcore\".\"statutory_payments\".\"cancel_reason\" is null)"
         }
       },
       "isRLSEnabled": false

@@ -10,7 +10,7 @@ import { itemLabels } from '@radcore/lib-stock';
 import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { listInvoiceLinks, revokeInvoiceLink, shareInvoice, viewInvoiceLink } from '../contract.ts';
-import { invoiceOf, issuedParts } from './invoices.ts';
+import { invoiceOf, invoiceTextsOf, issuedParts } from './invoices.ts';
 
 const VIEW = 'sales.invoice_view';
 const PATH = '/l/invoice';
@@ -80,5 +80,6 @@ export async function issuedInvoice(ctx: Ctx, r: typeof invoices.$inferSelect & 
         cessAdValorem: l.cessAdValorem, cessPerUnitAmount: l.cessPerUnitAmount, lineTotal: l.lineTotal,
         unitCondition: l.unitCondition as 'demo' | 'used' | 'damaged' | null };
     }),
+    texts: await invoiceTextsOf(ctx, r.id),
   };
 }
