@@ -284,6 +284,7 @@ test('create bill from the first receipt: only its goods, confirmed, then the pa
   // 2 x 10,000.00 = 20,000.00, GST 18%: 23,600.00
   await theirBill(page, 1, '23600.00');
   await expectAccessible(page);
+  await narrow(page); // the form with its supplier picked fits 320 px
   await btn(page, 'Save the draft').click();
   await expect(page).toHaveURL(/\/purchases\/bills\/[0-9a-f-]{36}$/);
   run.bill = new URL(page.url()).pathname;
