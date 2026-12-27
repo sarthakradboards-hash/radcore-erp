@@ -29,11 +29,16 @@ async function get<T>(path: string, input: unknown): Promise<T> {
 }
 
 /** The report through the screen: the kind chosen, the file picked (uploaded and checked), imported; what the screen says once it's read. */
-async function importReport(page: Page, source: 'card' | 'shopify', csv: string): Promise<void> {
+async function importReport(page: Page, source: 'card' | 'shopify', csv: string, shows?: RegExp): Promise<void> {
   await page.getByRole('radio', { name: source === 'card' ? /Card machine settlements/ : /Shopify payouts/ }).check();
   await page.getByLabel('The report (CSV or Excel)').setInputFiles({ name: `${source}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await expect(page.getByText('Uploaded, and being checked.', { exact: false })).toBeVisible({ timeout: 45_000 });
-  await page.getByRole('button', { name: 'Import the settlements' }).click();
+  await page.getByRole('button', { name: 'Check the file' }).click();
+  // Nothing is booked yet: the kind, the rows and what they add up to are shown first.
+  await expect(page.getByRole('heading', { name: 'Check before booking' })).toBeFocused();
+  await expect(page.getByText(source === 'card' ? 'booked as card machine settlements' : 'booked as Shopify payouts', { exact: false })).toBeVisible();
+  if (shows !== undefined) await expect(page.getByText(shows)).toBeVisible();
+  await page.getByRole('button', { name: 'Book these payouts' }).click();
 }
 const said = (page: Page, text: string) => expect(page.locator('section[aria-labelledby]').filter({ hasText: /Settlement import of/ }).last()).toContainText(text, { timeout: 60_000 });
 
@@ -61,8 +66,9 @@ test('a card machine file and a store payout file: what is booked, what is held,
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   // What the file must look like is said beside each kind.
   await expect(page.getByText('Columns: reference, date, net, fee.', { exact: false })).toHaveCount(2);
-  await importReport(page, 'card', card);
+  await importReport(page, 'card', card, /2 rows: .*1,000\.00 into the bank, .*20\.00 in fees\./);
   await said(page, '1 booked; 1 held, see below; 0 already here.');
+  expect(await booked(`Card machine payout ${ref('C1')}`)).not.toBeNull();
   // The same file again changes nothing: both are already taken.
   await importReport(page, 'card', card);
   await said(page, '0 booked; 0 held, see below; 2 already here.');
@@ -114,7 +120,7 @@ test('a report with a wrong amount is refused whole: the row is named and nothin
   await expect(page.getByRole('table', { name: 'Rows that refused the file' }).getByRole('row', { name: /3\s+net/ })).toBeVisible();
   expect(await booked(`Card machine payout ${good}`)).toBeNull(); // the good row waits with the bad one
   // Choosing nothing says what to choose, in words.
-  await page.getByRole('button', { name: 'Import the settlements' }).click();
+  await page.getByRole('button', { name: 'Check the file' }).click();
   await expect(page.getByText('Choose what kind of file it is')).toBeVisible();
 });
 
@@ -131,7 +137,7 @@ test('the screen is usable by keyboard, at 320 px and in the dark, and axe finds
   }).toPass({ timeout: 15_000 });
   await page.getByLabel('The report (CSV or Excel)').focus();
   await page.keyboard.press('Tab'); // on to the button
-  await expect(page.getByRole('button', { name: 'Import the settlements' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Check the file' })).toBeFocused();
   await expectAccessible(page);
   await page.emulateMedia({ colorScheme: 'dark' });
   await expectAccessible(page);

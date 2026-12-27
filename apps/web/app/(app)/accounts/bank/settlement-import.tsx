@@ -2,15 +2,17 @@
 // A settlement report upload (RAD-201, ADR-013 §8): a card machine's or the store's payouts as a CSV or Excel file, booked by the worker,
 // all or nothing. The file goes up as a statement does (StatementFile); the result is polled, and what could not be booked is held
 // in the list below. Under bank:reconcile and statement_files:write, which the page checks.
-import { formatMoment } from '@radcore/lib-common';
+import { formatMoney, formatMoment } from '@radcore/lib-common';
 import { getSettlementImport, importSettlements, listHeldPayouts, SETTLEMENT_SOURCES } from '@radcore/lib-sales/contract';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { z } from 'zod';
 import { RadioField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { ApiError } from '../../../../lib/api-client.ts';
 import { keyOf, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { previewCsv, type Preview } from './settlement-preview.ts';
 import { StatementFile } from './statement-file.tsx';
 import { BANK_MESSAGES, importWhenChecked } from './statement-values.ts';
 
@@ -27,7 +29,14 @@ function Result({ id }: { id: string }) {
   if (!settled && i !== undefined && i.status !== 'queued') setSettled(true);
   // Held payouts are in only now, well after the POST answered.
   useEffect(() => { if (settled) { void client.invalidateQueries({ queryKey: keyOf(listHeldPayouts) }); heading.current?.focus(); } }, [settled, client]);
-  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (i === undefined && q.error !== null) {
+    return (
+      <div role="alert" className="kit-form-alert">
+        <p>{t('books.settle.err.status')}</p>
+        <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('books.settle.err.retry')}</button>
+      </div>
+    );
+  }
   if (i === undefined) return <p>{t('loading')}</p>;
   return (
     <section aria-labelledby={headingId}>
@@ -59,25 +68,62 @@ function Result({ id }: { id: string }) {
   );
 }
 
+type Step = { values: { source: 'card' | 'shopify'; fileId: string }; preview: Preview };
+
+/** The file read before anything is booked: which kind, how many rows and what they add up to, then booking it or choosing again. */
+function Check({ step, onBooked, onAgain }: { step: Step; onBooked: (id: string) => void; onAgain: () => void }) {
+  const start = useApiMutation(importSettlements);
+  const headingId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [state, setState] = useState<{ busy: boolean; problem: string }>({ busy: false, problem: '' });
+  useEffect(() => { heading.current?.focus(); }, []);
+  const { source } = step.values;
+  const book = async () => {
+    setState({ busy: true, problem: '' });
+    try {
+      onBooked((await importWhenChecked(() => start.submit(step.values))).id);
+    } catch (e) {
+      setState({ busy: false, problem: e instanceof ApiError ? (BANK_MESSAGES[e.code] ?? e.envelope.issues[0]?.message ?? e.envelope.message) : t('books.bank.file.err.offline') });
+    }
+  };
+  return (
+    <section aria-labelledby={headingId}>
+      <h3 id={headingId} ref={heading} tabIndex={-1}>{t('books.settle.check')}</h3>
+      <p>{t(`books.settle.check.${source}`)}</p>
+      <p>{step.preview === null ? t('books.settle.check.noRows')
+        : t('books.settle.check.rows', { n: String(step.preview.rows), net: formatMoney(step.preview.net), fee: formatMoney(step.preview.fee) })}</p>
+      {state.problem === '' ? null : <p role="alert" className="kit-form-alert">{state.problem}</p>}
+      <div className="kit-actions">
+        <button type="button" className="kit-button kit-button-primary" disabled={state.busy} onClick={() => void book()}>{t('books.settle.book')}</button>
+        <button type="button" className="kit-button" disabled={state.busy} onClick={onAgain}>{t('books.settle.again')}</button>
+      </div>
+    </section>
+  );
+}
+
 export function SettlementImport() {
   const headingId = useId();
-  const start = useApiMutation(importSettlements);
   const [imports, setImports] = useState<string[]>([]);
+  const [round, setRound] = useState(0);
+  const [step, setStep] = useState<Step | null>(null);
+  const file = useRef<File | null>(null);
   const latest = imports.at(-1);
   return (
     <section aria-labelledby={headingId}>
       <h2 id={headingId}>{t('books.settle.title')}</h2>
       <p>{t('books.settle.intro')}</p>
-      {/* Keyed by the imports made, so each starts again with no file. */}
-      <Form key={imports.length} aria-labelledby={headingId} schema={schema} defaultValues={{ source: '' as 'card', fileId: '' }} saved={false} messages={BANK_MESSAGES}
-        onSubmit={async (v) => {
-          const { id } = await importWhenChecked(() => start.submit(v));
-          setImports((was) => [...was, id]);
-        }}>
-        <RadioField name="source" label={t('books.settle.source')} options={SETTLEMENT_SOURCES.map((s) => ({ value: s, label: t(`books.settle.source.${s}`), detail: t(`books.settle.columns.${s}`) }))} />
-        <StatementFile label={t('books.settle.file')} />
-        <SubmitButton>{t('books.settle.submit')}</SubmitButton>
-      </Form>
+      {step !== null ? <Check step={step} onBooked={(id) => { setImports((was) => [...was, id]); setStep(null); setRound((n) => n + 1); }} onAgain={() => { setStep(null); setRound((n) => n + 1); }} /> : (
+        /* Keyed by the rounds made, so each starts again with no file. */
+        <Form key={round} aria-labelledby={headingId} schema={schema} defaultValues={{ source: '' as 'card', fileId: '' }} saved={false} messages={BANK_MESSAGES}
+          onSubmit={async (values) => {
+            const f = file.current;
+            setStep({ values, preview: f !== null && /\.csv$/i.test(f.name) ? previewCsv(await f.text()) : null });
+          }}>
+          <RadioField name="source" label={t('books.settle.source')} options={SETTLEMENT_SOURCES.map((s) => ({ value: s, label: t(`books.settle.source.${s}`), detail: t(`books.settle.columns.${s}`) }))} />
+          <StatementFile label={t('books.settle.file')} onFile={(f) => { file.current = f; }} />
+          <SubmitButton>{t('books.settle.submit')}</SubmitButton>
+        </Form>
+      )}
       {latest === undefined ? null : <Result key={latest} id={latest} />}
     </section>
   );

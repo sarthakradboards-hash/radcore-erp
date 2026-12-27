@@ -11,7 +11,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { BANK_MESSAGES, UPLOADABLE, uploadType } from './statement-values.ts';
 
 /** The bank's file: chosen, sent straight to the bucket, then checked by the server; the form keeps its id. */
-export function StatementFile({ label = t('books.bank.file') }: { label?: string }) {
+export function StatementFile({ label = t('books.bank.file'), onFile }: { label?: string; onFile?: (file: File | null) => void }) {
   const inputId = useId();
   const { control, setValue, formState: { errors } } = useFormContext<{ fileId: string }>();
   const fileId = useWatch({ control, name: 'fileId' });
@@ -21,9 +21,11 @@ export function StatementFile({ label = t('books.bank.file') }: { label?: string
   const add = async (file: File) => {
     const kind = uploadType(file);
     if ('problem' in kind) {
+      onFile?.(null);
       setState({ busy: false, problem: t(kind.problem === 'size' ? 'books.bank.file.err.size' : 'books.bank.file.err.type') });
       return;
     }
+    onFile?.(file);
     setState({ busy: true, problem: '' });
     try {
       const { id, url, fields } = await start.submit({ filename: file.name, contentType: kind.contentType });
