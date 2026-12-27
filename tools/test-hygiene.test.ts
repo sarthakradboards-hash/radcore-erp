@@ -198,7 +198,9 @@ it('moves the period lock only in a database of its own or a transaction that is
   const files = readdirSync('tools').filter((f) => f.endsWith('.test.ts') && f !== 'test-hygiene.test.ts');
   const moves = files.filter((f) => {
     const text = readFileSync(join('tools', f), 'utf8');
-    return /update\s+radcore\.period_lock/i.test(text) && !/freshDatabase|RolledBack/.test(text) && !ROLLS_BACK_BY_HAND.has(f);
+    // The raw update, the SQL function, Drizzle's update and the service all move it; only a call of freshDatabase or a thrown RolledBack excuses a file.
+    const moves = /update\s+radcore\.period_lock|moveLockForward\(|update\(periodLock\)/i.test(text);
+    return moves && !/freshDatabase\(|throw new RolledBack\(/.test(text) && !ROLLS_BACK_BY_HAND.has(f);
   });
   expect(moves).toEqual([]);
 });
