@@ -7,7 +7,7 @@ import { deliveries, priceListVersions, salesOrderLines, salesOrders, salesTx } 
 import { versionHash, type Ctx } from '@radcore/lib-platform';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { checkSale, overridden, overrideApproval, type ApprovedThrough, type SaleCheck } from './checks.ts';
-import { deliveredNotInvoiced } from './delivered.ts';
+import { deliveredNotInvoiced, notInvoicedLeft, rupeesOf } from './delivered.ts';
 import { amountsOf, type Amounts } from './document-amounts.ts';
 import { listRateBeforeTax, netRate } from './document-rules.ts';
 import { heldPaid } from './quick-bill-holds.ts';
@@ -86,10 +86,11 @@ export async function heldExposure(ctx: Ctx, orderId: string): Promise<string | 
 
 /** The order's check now, as confirming it will run it: what completing a held quick bill lets its delivery and invoice
  * through on (the issue kinds, and what's owed then). Reads only. */
-export async function orderCheckNow(ctx: Ctx, orderId: string, o: Order) {
+export async function orderCheckNow(ctx: Ctx, orderId: string, o: Order, notInvoiced?: string) {
   const lines = await linesOf(ctx, orderId);
   const online = await onlineOf(ctx, orderId);
-  return checkSale(ctx, await saleOf(ctx, o, lines, await amountsOf(ctx, o.partyId, o.businessDate, lines, online.state), online.paid));
+  const sale = await saleOf(ctx, o, lines, await amountsOf(ctx, o.partyId, o.businessDate, lines, online.state), online.paid);
+  return checkSale(ctx, notInvoiced === undefined ? sale : { ...sale, notInvoiced });
 }
 
 /**
@@ -102,7 +103,11 @@ export async function approvalOf(ctx: Ctx, orderId: string): Promise<(ApprovedTh
   const [o] = await salesTx(ctx).select({ partyId: salesOrders.partyId, businessDate: salesOrders.businessDate, createdBy: salesOrders.createdBy,
     status: salesOrders.status, version: salesOrders.overrideVersion, after: salesOrders.overrideAfter }).from(salesOrders).where(eq(salesOrders.id, orderId));
   if (o === undefined || !ctx.can('sales:read', { owner: o.createdBy }) || !['confirmed', 'closed'].includes(o.status) || o.version === null || o.after === null) return null;
-  const now = await orderCheckNow(ctx, orderId, o);
+  // Judged as it was confirmed: its own deliveries are left out of what's delivered and not invoiced, since its total is
+  // counted already, so a part delivery doesn't turn a price-only approval into over_limit. Other orders' still count.
+  const left = await notInvoicedLeft(ctx, o.partyId);
+  for (const d of await salesTx(ctx).select({ id: deliveries.id }).from(deliveries).where(eq(deliveries.orderId, orderId))) left.delete(d.id);
+  const now = await orderCheckNow(ctx, orderId, o, rupeesOf(left.values()));
   const same = versionHash({ figures: figuresOf(o, await linesOf(ctx, orderId)), issues: now.issues }) === o.version;
   return same ? { orderId, kinds: now.issues.map((i) => i.code), after: o.after, version: o.version } : null;
 }

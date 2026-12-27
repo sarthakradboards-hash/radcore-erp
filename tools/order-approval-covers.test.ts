@@ -199,6 +199,14 @@ describe.skipIf(!url || !superUrl)('an order approval covers its delivery and in
     expect(await invoiceAt({ discountPercent: '70' })).toBe('needs_override');
   });
 
+  it('keeps a price-only approval through two part deliveries and their invoice', async () => {
+    // 42.00 owed against a limit of 50.00: the order's own delivered-not-invoiced parts must not count twice (21.00 + 42.00).
+    const a = await setup('50');
+    const orderId = await approvedOrder(a, '2', '60');
+    const [first, second] = [await draftDelivery(a, orderId, '1'), await draftDelivery(a, orderId, '1')];
+    expect([await postDelivery(a, first), await postDelivery(a, second), await postInvoice(a, await draftInvoice(a, first, '1'))]).toEqual(['ok', 'ok', 'ok']);
+  });
+
   it('refuses an invoice of deliveries of two orders', async () => {
     const a = await setup(LOW);
     const [one, two] = [await approvedOrder(a), await approvedOrder(a)];

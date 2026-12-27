@@ -289,6 +289,8 @@ locking its own documents and before the check, so two sales to one party can't 
   than one order's deliveries asks for its own override. A stage let through this way records the order's version and
   figure on its own row when it posts, so a posted delivery or invoice whose `override_version` matches its order's was
   let through by the order's approval. The quick bill keeps its whole-order and whole-delivery rule.
+  - The order is judged again without its own deliveries in what's delivered and not invoiced (its total counts them
+    already); other orders' deliveries still count.
   - An invoice line is covered only when its price per unit after discount is no lower than its order line's, so a lower
     rate or a deeper discount than the owner saw asks again; a delivery's lines always carry their order lines' prices.
   - Each part is judged to the rupee, so parts that each round up can sum a rupee past the figure: that asks again,
