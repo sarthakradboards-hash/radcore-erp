@@ -20,7 +20,7 @@ export function EmailAddress({ id }: { id: string }) {
       <p>{t('hr.email.intro')}</p>
       <Form schema={schema} defaultValues={{ email: '', clear: false }} saved={false} messages={HR_MESSAGES}
         onSubmit={async (v) => {
-          if (!v.clear && v.email === '') return;
+          if (!v.clear && v.email === '') return void later(t('hr.email.nothing'));
           await save.submit({ id, email: v.clear ? null : v.email });
           later(t('hr.email.saved'));
         }}>

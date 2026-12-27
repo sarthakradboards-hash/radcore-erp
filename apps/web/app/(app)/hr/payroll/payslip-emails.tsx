@@ -36,6 +36,7 @@ function Counts({ id, month }: { id: string; month: string }) {
 }
 
 function Names({ id, month }: { id: string; month: string }) {
+  const mayEdit = useMe().permissions.includes('employees:write');
   const q = useApiQuery(payslipEmails, { id });
   const resend = useApiMutation(resendPayslip, { invalidates: [payslipEmails] });
   const [problem, setProblem] = useState('');
@@ -48,7 +49,8 @@ function Names({ id, month }: { id: string; month: string }) {
     { id: 'state', header: t('hr.mail.col.state'), cell: (r) => t(`hr.mail.${r.state}` as MessageKey) },
     { id: 'act', header: '', cell: (r) => (
       <>
-        {r.state === 'no_address' ? <><Link href={`/hr/employees/${r.employeeId}`} aria-label={t('hr.mail.addEmail', { name: r.name })}>{t('hr.mail.addEmailShort')}</Link>{' '}</> : null}
+        {r.state === 'no_address' && !mayEdit ? <>{t('hr.mail.askHr')}{' '}</> : null}
+        {r.state === 'no_address' && mayEdit ? <><Link href={`/hr/employees/${r.employeeId}`} aria-label={t('hr.mail.addEmail', { name: r.name })}>{t('hr.mail.addEmailShort')}</Link>{' '}</> : null}
         <button type="button" className="kit-button" aria-disabled={resend.isPending} aria-label={t('hr.mail.sendFor', { name: r.name })} onClick={() => { if (!resend.isPending) void send(r); }}>{t('hr.mail.send')}</button>
       </>
     ) },
