@@ -225,6 +225,28 @@ describe.skipIf(!url || !superUrl)('purchase bills as drafts', () => {
     expect(await change([line(at.itemId, '1')])).toBe('ok');
   });
 
+  it('keeps a draft’s sections and notes in their places, changing no amount, and guards them like its lines (RAD-228)', async () => {
+    const at = await setup();
+    const texts = [{ afterLine: 0, kind: 'section' as const, text: 'Freight <b>&</b> goods' }, { afterLine: 2, kind: 'note' as const, text: 'Supplier’s remark' }];
+    const lines = [goods(at.poLineId), freight('1000')];
+    const withTexts = await run((ctx) => addBill(ctx, { ...bill(at, { lines }), texts }));
+    const without = await run((ctx) => addBill(ctx, bill(at, { lines })));
+    const [x, y] = [await run((ctx) => getBillById(ctx, withTexts)), await run((ctx) => getBillById(ctx, without))];
+    expect([x.texts, y.texts]).toEqual([texts, []]);
+    expect([x.amounts.taxable, x.amounts.total, x.lines.map((l) => l.amounts.lineTotal)]).toEqual([y.amounts.taxable, y.amounts.total, y.lines.map((l) => l.amounts.lineTotal)]);
+    // A rewrite replaces them; one past the last line is refused and the old ones stay.
+    await run((ctx) => changeBill(ctx, { id: withTexts.id, ...bill(at, { lines }), texts: [{ afterLine: 1, kind: 'note', text: 'Only this' }] }));
+    expect((await run((ctx) => getBillById(ctx, withTexts))).texts).toEqual([{ afterLine: 1, kind: 'note', text: 'Only this' }]);
+    await run((ctx) => changeBill(ctx, { id: withTexts.id, ...bill(at, { lines }) }));
+    expect((await run((ctx) => getBillById(ctx, withTexts))).texts).toHaveLength(1);
+    expect(await code(run((ctx) => changeBill(ctx, { id: withTexts.id, ...bill(at, { lines }), texts: [{ afterLine: 3, kind: 'note', text: 'Nowhere' }] })))).toBe('invalid_input');
+    expect((await run((ctx) => getBillById(ctx, withTexts))).texts).toHaveLength(1);
+    // A posted bill's texts are fixed by the database, as its lines are (the same guard trigger).
+    const { rows } = await su.query<{ t: string; args: string }>(`select c.relname t, pg_get_triggerdef(g.oid) args from pg_trigger g
+      join pg_class c on c.oid = g.tgrelid where g.tgname = 'guard_document_line' and c.relname in ('purchase_bill_lines', 'purchase_bill_texts') order by 1`);
+    expect(rows.map((r) => r.args.slice(r.args.indexOf('guard_document_line(')))).toEqual(Array(2).fill("guard_document_line('purchase_bills', 'bill_id', 'draft')"));
+  });
+
   it('rewrites a draft whole and throws one away; lists only a person’s own where that’s their scope', async () => {
     const at = await setup();
     const mine: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope: ['purchasing:read', 'bills:write'] };

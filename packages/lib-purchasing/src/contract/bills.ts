@@ -10,6 +10,7 @@ import {
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
+import { textIn } from './orders.ts';
 
 /** A billed rate over a PO rate of 0 (a free item) has no percentage: this stands for it, so a masked line says no more. */
 export const FREE_ITEM = 'free';
@@ -88,7 +89,7 @@ const bill = header.extend({
   statedTotal: cost(moneyString()),
   /** The supplier's bill itself (file kind purchase_bill); a bill posts only with it (RC-172). */
   fileId: idString().nullable(),
-  notes: z.string().nullable(), amounts, lines: z.array(lineOut),
+  notes: z.string().nullable(), amounts, lines: z.array(lineOut), texts: z.array(textIn),
   /** The TDS held back at posting (0 for a draft); the bill owes its total less it (RAD-158). */
   tds: cost(moneyString()),
   /** Whether the charges, as a share of the goods' value, are past the tolerance. */
@@ -97,7 +98,7 @@ const bill = header.extend({
 });
 const billShape = z.object({ supplierId: idString(), businessDate: dateString(), supplierInvoiceNumber: supplierNumber(),
   supplierInvoiceDate: dateString(), supplierGstin: gstinString().nullable(), statedTotal: moneyString(), fileId: idString().nullable(),
-  notes: z.string().trim().max(500).nullable(), lines: lines() });
+  notes: z.string().trim().max(500).nullable(), lines: lines(), texts: z.array(textIn).max(50, 'At most 50 sections and notes').optional() });
 /** The supplier's invoice date is theirs: before the bill's own date or on it, never after (ADR-008 §4). */
 const supplierDated = <T extends z.ZodType<{ businessDate: string; supplierInvoiceDate: string }>>(s: T) =>
   s.refine((b) => b.supplierInvoiceDate <= b.businessDate, { path: ['supplierInvoiceDate'], message: 'On or before the bill’s own date' });

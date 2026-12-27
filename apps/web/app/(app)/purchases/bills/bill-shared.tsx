@@ -10,6 +10,7 @@ import { Table } from '../../../../components/ui/table/table.tsx';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../admin/decimal.ts';
 import { showCost, showCosts } from '../shared.tsx';
+import { textCell } from '../../sales/text-rows.tsx';
 
 export type Bill = z.output<typeof getPurchaseBill.output>;
 type Status = Bill['status'];
@@ -30,6 +31,9 @@ const rcmTax = ({ reverseCharge: r }: Bill['lines'][number]['amounts']) => {
   const heads = [r.cgst, r.sgst, r.igst].filter((x) => isMasked(x) || !dec(x).isZero());
   return showCosts(heads.length === 0 ? [r.igst] : heads);
 };
+
+/** A bill line's name, to tell which line a text follows. */
+const lineName = (l: Bill['lines'][number] | undefined) => (l === undefined ? '' : l.kind === 'charge' ? l.description : l.name);
 
 /** The match view: each goods line against its PO line and receipt line, then the charges. */
 export function MatchView({ bill }: { bill: Bill }) {
@@ -78,6 +82,13 @@ export function MatchView({ bill }: { bill: Bill }) {
           { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },
           { header: t('purchases.bill.col.gst'), numeric: true, cell: (l) => tax(l.amounts) },
           { header: t('purchases.bill.col.lineTotal'), numeric: true, cell: (l) => money(l.amounts.lineTotal) },
+        ]} />
+      )}
+      {bill.texts.length === 0 ? null : (
+        // The bill's lines show in three tables by kind, so a text is told by the line it follows (RAD-228).
+        <Table caption={t('purchases.bill.texts')} rows={bill.texts.map((x, k) => ({ id: String(k), ...x }))} rowKey={(x) => x.id} columns={[
+          { header: t('purchases.bill.texts.after'), numeric: true, cell: (x) => (x.afterLine === 0 ? t('purchases.bill.texts.first') : t('purchases.bill.texts.line', { n: String(x.afterLine), name: lineName(bill.lines[x.afterLine - 1]) })) },
+          { header: t('purchases.bill.texts.text'), cell: (x) => textCell(x) },
         ]} />
       )}
       {bill.chargesOverTolerance ? <p className="admin-notice">{t('purchases.bill.chargesPast')}</p> : null}
