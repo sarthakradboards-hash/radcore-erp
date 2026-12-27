@@ -68,7 +68,7 @@ function Result({ id }: { id: string }) {
   );
 }
 
-type Step = { values: { source: 'card' | 'shopify'; fileId: string }; preview: Preview };
+type Step = { values: { source: 'card' | 'shopify'; fileId: string }; name: string; preview: Preview };
 
 /** The file read before anything is booked: which kind, how many rows and what they add up to, then booking it or choosing again. */
 function Check({ step, onBooked, onAgain }: { step: Step; onBooked: (id: string) => void; onAgain: () => void }) {
@@ -89,7 +89,7 @@ function Check({ step, onBooked, onAgain }: { step: Step; onBooked: (id: string)
   return (
     <section aria-labelledby={headingId}>
       <h3 id={headingId} ref={heading} tabIndex={-1}>{t('books.settle.check')}</h3>
-      <p>{t(`books.settle.check.${source}`)}</p>
+      <p>{t(`books.settle.check.${source}`, { name: step.name })}</p>
       <p>{step.preview === null ? t('books.settle.check.noRows')
         : t('books.settle.check.rows', { n: String(step.preview.rows), net: formatMoney(step.preview.net), fee: formatMoney(step.preview.fee) })}</p>
       {state.problem === '' ? null : <p role="alert" className="kit-form-alert">{state.problem}</p>}
@@ -117,7 +117,7 @@ export function SettlementImport() {
         <Form key={round} aria-labelledby={headingId} schema={schema} defaultValues={{ source: '' as 'card', fileId: '' }} saved={false} messages={BANK_MESSAGES}
           onSubmit={async (values) => {
             const f = file.current;
-            setStep({ values, preview: f !== null && /\.csv$/i.test(f.name) ? previewCsv(await f.text()) : null });
+            setStep({ values, name: f?.name ?? '', preview: f !== null && /\.csv$/i.test(f.name) ? previewCsv(await f.text()) : null });
           }}>
           <RadioField name="source" label={t('books.settle.source')} options={SETTLEMENT_SOURCES.map((s) => ({ value: s, label: t(`books.settle.source.${s}`), detail: t(`books.settle.columns.${s}`) }))} />
           <StatementFile label={t('books.settle.file')} onFile={(f) => { file.current = f; }} />
