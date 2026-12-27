@@ -8,9 +8,11 @@ import type { Ctx } from '../ctx.ts';
 /** A table row: its cells, or one text across the whole width (a document's section or note, RAD-228). */
 export type PrintRow = readonly string[] | { span: string; bold?: boolean };
 
-/** A run of 30 characters with no space is broken there: the PDF library doesn't break inside a word, so a 500-character one
- * ran off the page (e2e-2 on #736). */
-const unbroken = (text: string) => text.replace(/\S{30}(?=\S)/gu, '$&\n');
+/** A run of 30 letters with no space is broken there, between whole letters (a Hindi conjunct and its vowel signs stay
+ * together): the PDF library doesn't break inside a word, so a 500-character one ran off the page (e2e-2 on #736). */
+const letters = new Intl.Segmenter();
+const unbroken = (text: string) => text.replace(/\S{30,}/gu, (word) => [...letters.segment(word)].reduce((out, { segment }, i) =>
+  `${out}${i > 0 && i % 30 === 0 ? '\n' : ''}${segment}`, ''));
 
 /** Item rows with a document's sections and notes among them: each text after item line `afterLine` (0: first), in order. */
 export function rowsWithTexts<L>(lines: readonly L[], texts: readonly { afterLine: number; kind: string; text: string }[],

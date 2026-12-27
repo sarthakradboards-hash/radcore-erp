@@ -101,7 +101,7 @@ function Lines() {
   const items = rows.filter((r): r is Extract<Row, { kind: 'item' }> => r.kind === 'item');
   // A row's number counts those of its own kind before it: "Line 2" is the second item line, whatever sits between.
   // After a removal focus goes to the row that took its place, or the one before when it was the last.
-  const removeAt = (i: number) => { remove(i); focusSoon(`[data-row="${Math.min(i, fields.length - 2)}"]`); };
+  const removeAt = (i: number) => { remove(i); focusSoon(fields.length < 2 ? '[data-add]' : `[data-row="${Math.min(i, fields.length - 2)}"]`); };
   const numberOf = (i: number) => String(rows.slice(0, i + 1).filter((r) => r.kind === rows[i]?.kind).length);
   return (
     <InlineLines lines={items} actions={(
