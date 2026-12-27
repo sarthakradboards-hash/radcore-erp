@@ -9,7 +9,7 @@ import {
 } from '@radcore/lib-accounts';
 import {
   allocatePaymentContract, applyCreditContract, cancelPaymentContract, cashLimitApproval, getPaymentContract, getReceiptTotals, listPaymentsContract, reverseAllocationContract,
-  reverseCreditApplicationContract, createParty, getCompany, recordPaymentContract, getJournal, getParty, listAccounts, listMoneyAccounts, listJournal, listParties, postJournal, reverseJournal, setAccount,
+  reverseCreditApplicationContract, createParty, getCompany, recordPaymentContract, getJournal, getParty, listAccounts, listMoneyAccounts, listJournal, listParties, findParties, postJournal, reverseJournal, setAccount,
   cancelExpense, createExpense, dropExpense, expenseCashApproval, getExpense, listExpenses, postExpense, replaceExpense,
   askFilingUndo, filingUndoApproval, listGstFilings, cancelGstPayment, listGstPayments, recordGstPayment, addGstAdjustment, listGstAdjustments, removeGstAdjustment, listTdsDeductions, listTdsRates, markGstFiling, listTdsSections, recordTdsDeposit, getPartyTds, setPartyTds, setTdsRate,
   createAccount, createExpenseCategory, listExpenseCategories, setExpenseCategory, getPartyStatement, listReminders, listToCollect, recordReminder, setCompany, setPartyCredit, updateParty,
@@ -27,6 +27,7 @@ export default [
   defineRoute(getCompany, getCompanyProfile),
   defineRoute(setCompany, setCompanyProfile),
   defineRoute(listParties, listPartiesPage),
+  defineRoute(findParties, listPartiesPage),
   defineRoute(getParty, getPartyById),
   defineRoute(getPartyStatement, partyStatement),
   defineRoute(listToCollect, toCollectPage),

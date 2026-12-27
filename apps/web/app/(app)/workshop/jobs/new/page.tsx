@@ -3,7 +3,7 @@
 // Create "…" and Create and edit… (RAD-221), so a party or a model missing on the day is made here. What the desk records
 // beyond that is the intake's own: the issue, the warranty (worked out from the serial as it is typed), photos and both
 // signatures. The server holds every rule; saving numbers the job and opens it.
-import { listParties } from '@radcore/lib-accounts/contract';
+import { findParties } from '@radcore/lib-accounts/contract';
 import { listItems } from '@radcore/lib-stock/contract';
 import { ITEMS_LEFT, WARRANTIES, findJobDevice, listJobModels, takeInJob } from '@radcore/lib-service/contract';
 import { useRouter } from 'next/navigation';
@@ -34,7 +34,7 @@ const BLANK: z.input<typeof schema> = { partyId: '', itemId: '', productTypeId: 
   warrantyReason: '', photoIds: [], customerSignatureId: '', receiverSignatureId: '' };
 const orNull = (s: string) => (s === '' ? null : s);
 
-const useParties = (query: string) => useApiSearch(listParties, query, { params: { filter: { sellsTo: true, active: true } } });
+const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
 const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
 
 /** The unit's details: its product type when its model has none, and the warranty its serial and model give, set as they are typed. */

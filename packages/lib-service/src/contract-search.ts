@@ -1,14 +1,16 @@
 // Search across the app and Home's numbers (RAD-208). Like every contract file it imports only zod and lib-common (D5).
 // Both need only a sign-in: each part answers within the permissions the person holds for it, so a role sees only what it may read.
-import { idString, sessionContract } from '@radcore/lib-common';
+import { idString, READ_TX, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 /** What a search finds, and how many of each kind it shows at most. */
 export const SEARCH_KINDS = ['party', 'invoice', 'quote', 'job', 'item'] as const;
 export const SEARCH_PER_KIND = 5;
 
-/** GET /search?q=: the parties, invoices, quotes, jobs and items the person may read that match by name or number, at most 5 of each kind. */
-export const search = sessionContract('GET', '/search', 'session:read', {
+/** POST /search/find, a read: the parties, invoices, quotes, jobs and items the person may read that match by name or number, at most
+ * 5 of each kind. What people type here can be a phone, an email or a GSTIN, so `q` travels in the body, never an address (RAD-236). */
+export const search = sessionContract('POST', '/search/find', 'session:read', {
+  tx: READ_TX,
   input: z.object({ q: z.string().trim().min(1).max(100) }),
   output: z.object({ hits: z.array(z.object({ kind: z.enum(SEARCH_KINDS), id: idString(), title: z.string(), detail: z.string().nullable() })) }),
 });

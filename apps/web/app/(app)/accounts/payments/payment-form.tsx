@@ -3,7 +3,7 @@
 // date, amount, its TDS (a payment's from the section picked, under tds:read), the money account (from /money-accounts, money_accounts:read), and the reference, which is never card
 // digits. Whether the date, the period and the account are allowed, whether cash is past the day's limit (it then waits for an owner)
 // and the second factor are the server's to judge; the screen words what comes back. Nothing is computed here.
-import { listParties, listTdsSections } from '@radcore/lib-accounts/contract';
+import { findParties, listTdsSections } from '@radcore/lib-accounts/contract';
 import { useEffect, useRef } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -28,8 +28,8 @@ export const PAYMENT_MESSAGES: Partial<Record<string, string>> = {
 };
 
 // A receipt is from a customer (or a dealer or franchisee we sell to), a payment to a supplier.
-const useCustomers = (query: string) => useApiSearch(listParties, query, { params: { filter: { sellsTo: true, active: true } } });
-const useSuppliers = (query: string) => useApiSearch(listParties, query, { params: { filter: { buysFrom: true, active: true } } });
+const useCustomers = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
+const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
 
 /** The party's box: customers for a receipt, suppliers for a payment. Changing what it is empties the party, who may not fit. */
 function PartyBox() {

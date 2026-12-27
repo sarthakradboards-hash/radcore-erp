@@ -147,7 +147,7 @@ async function approve(page: Page, rate: string | null) {
 /** A price list of the customer's own with a rate for the part and the service charge, approved by the owner (as the sales flow does). */
 async function priceList(browser: Browser, baseURL: string, customer: string, jobUrl: string) {
   const q = (v: unknown) => encodeURIComponent(JSON.stringify(v));
-  const party = ((await (await api.get(`/api/parties?input=${q({ filter: { search: customer }, limit: 10 })}`)).json()) as { items: { id: string }[] }).items[0]!;
+  const party = ((await (await api.post('/api/parties/find', { data: { filter: { search: customer }, limit: 10 }, headers: { origin: new URL(baseURL).origin } })).json()) as { items: { id: string }[] }).items[0]!;
   const jobId = jobUrl.split('/').pop()!;
   const charge = ((await (await api.get(`/api/jobs/${jobId}/estimate?input=${q({ id: jobId })}`)).json()) as { charges: { itemId: string }[] }).charges[0]!;
   const list = await send<{ id: string; draftId: string }>('post', '/price-lists', { name: `E2E service list ${randomUUID().slice(0, 6)}`, taxInclusive: false });

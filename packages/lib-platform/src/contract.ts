@@ -1,7 +1,7 @@
 // lib-platform's route contracts (ADR-001 §6, §7a): declared once, shared by the API and the web app. Like every
 // contract file it imports only zod and lib-common (D5), so the browser can load it.
 import {
-  dateString, emailString, idString, listInput, listOf, momentString, pii, piiRecord, principalOut, reason,
+  dateString, emailString, idString, listInput, listOf, momentString, pii, piiRecord, principalOut, readByPost, reason,
   searchText, sessionContract, sortInput,
 } from '@radcore/lib-common';
 import { z } from 'zod';
@@ -52,7 +52,7 @@ const userStatus = z.enum(['invited', 'active', 'disabled']); // the users table
  * without pii:read, and each one shown is logged as a look at the person (RAD-103); without it, search matches names
  * only and the address sort is refused (`needs_pii_read`). */
 export const listUsers = sessionContract('GET', '/admin/users', 'users:read', {
-  input: listInput(z.object({ search: searchText().optional(), status: userStatus.optional(), role: roleKey().optional() }),
+  input: listInput(z.strictObject({ status: userStatus.optional(), role: roleKey().optional() }),
     sortInput(['displayName', 'email', 'lastSignInAt'])),
   output: listOf(piiRecord('users', z.object({
     id: idString(), displayName: z.string(), email: pii(), status: userStatus, role: roleKey(),
@@ -60,6 +60,9 @@ export const listUsers = sessionContract('GET', '/admin/users', 'users:read', {
     self: z.boolean(),
   }))),
 });
+
+/** POST /admin/users/find (users:read), a read: listUsers with a search by name or email, in the body, not the address (RAD-236). */
+export const findUsers = readByPost(listUsers, '/admin/users/find', { search: searchText().optional() });
 
 /** Sends an invite link (the worker emails it); the person sets their own password (M1-14). The answer holds no
  * token or link. role_not_grantable: only admin grants admin (M1-18). */

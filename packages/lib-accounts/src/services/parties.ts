@@ -7,7 +7,7 @@ import { normaliseEmail, normalisePhone, type In, type Out } from '@radcore/lib-
 import { AppError, cursorOf, found, insertOne, pageRows, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
-import { BUYS_FROM_KINDS, PARTY_KINDS, partyTaxIssues, SELLS_TO_KINDS, type createParty, type getParty, type listParties, type setPartyCredit, type updateParty } from '../contract.ts';
+import { BUYS_FROM_KINDS, PARTY_KINDS, partyTaxIssues, SELLS_TO_KINDS, type createParty, type getParty, type findParties, type setPartyCredit, type updateParty } from '../contract.ts';
 import { companyForInvoice } from './company.ts';
 import { setPartyManager } from './party-managers.ts';
 
@@ -46,8 +46,8 @@ const gstinOnce = <T>(write: Promise<T>): Promise<T> => write.catch((e: unknown)
     ? new AppError('gstin_taken', 'Another party already has this GSTIN', [{ path: ['gstin'], code: 'taken', message: 'Check the GSTIN' }]) : e;
 });
 
-/** GET /parties: by name, then id, so a page key is unique and paging never skips or repeats. */
-export async function listPartiesPage(ctx: Ctx, input: In<typeof listParties>): Promise<Out<typeof listParties>> {
+/** GET /parties and POST /parties/find: by name, then id, so a page key is unique and paging never skips or repeats. */
+export async function listPartiesPage(ctx: Ctx, input: In<typeof findParties>): Promise<Out<typeof findParties>> {
   const key = cursorOf(z.object({ name: z.string().max(200), id: z.uuid() }), input.after);
   const { search, kind, active, sellsTo, buysFrom, phone } = input.filter;
   // A phone is pii(): someone who sees it masked can't find people by it (RAD-103).

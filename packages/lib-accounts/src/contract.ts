@@ -2,7 +2,7 @@
 // contract file it imports only zod and lib-common (D5), so the browser can load it.
 import {
   ACCOUNT_TYPES, addressLineString, cityString, CONTROL_KINDS, dateRange, dateString, dec, emailString, ENTRY_KINDS, gstinString, idString, listInput, listOf, momentString,
-  moneyString, panString, phoneString, pincodeString, pii, piiRecord, principalOut, reason, searchText, sessionContract, stateCodeString,
+  moneyString, panString, phoneString, pincodeString, pii, piiRecord, principalOut, readByPost, reason, searchText, sessionContract, stateCodeString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { BANK_MATCHED_DB_ERROR, datedReason } from './contract-bank.ts';
@@ -99,18 +99,22 @@ const party = piiRecord('parties', z.object({
   creditDays: z.number().int().nullable(), creditLimit: moneyString().nullable(), active: z.boolean(),
 }), { seenWith: 'parties:contact' });
 
-/** GET /parties (parties:read): by name, a page at a time, searched by name or GSTIN, filtered by kind and active. */
+/** GET /parties (parties:read): by name, a page at a time, filtered by kind and active. No search and no phone: those only
+ * travel in a body (findParties, RAD-236), and this filter is strict, so a GET carrying them is refused. */
 export const listParties = sessionContract('GET', '/parties', 'parties:read', {
-  input: listInput(z.object({ search: searchText().optional(), kind: z.enum(PARTY_KINDS).optional(), active: z.boolean().optional(),
+  input: listInput(z.strictObject({ kind: z.enum(PARTY_KINDS).optional(), active: z.boolean().optional(),
     // The parties a sale may name (SELLS_TO_KINDS): for the sales screens' pickers, a dealer or franchisee too (RAD-131).
     sellsTo: z.literal(true).optional(),
     // The parties a purchase may name (BUYS_FROM_KINDS): for the purchasing screens' supplier picker (RAD-136).
-    buysFrom: z.literal(true).optional(),
-    // The parties with this phone, matched exactly once normalised: only for someone who sees phones (parties:contact,
-    // RAD-103's rule), so the counter can pick the customer a quick bill's buyer already is (the architect on #318).
-    phone: z.string().trim().min(1).max(20).optional() })),
+    buysFrom: z.literal(true).optional() })),
   output: listOf(party),
 });
+
+/** POST /parties/find (parties:read), a read: listParties, with a search by name or GSTIN, and the parties with this
+ * phone, matched exactly once normalised: only for someone who sees phones (parties:contact, RAD-103's rule), so the
+ * counter can pick the customer a quick bill's buyer already is (the architect on #318). In the body, not the address. */
+export const findParties = readByPost(listParties, '/parties/find', {
+  search: searchText().optional(), phone: z.string().trim().min(1).max(20).optional() });
 
 /** GET /parties/:id (parties:read). */
 export const getParty = sessionContract('GET', '/parties/:id', 'parties:read', {

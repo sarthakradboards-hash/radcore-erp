@@ -5,7 +5,7 @@
 // write that sends a mask back; and refuses to mount a pii() field outside a piiRecord. Here in tools/ because server
 // code may not call fetch (ADR-002 L8).
 import { randomUUID } from 'node:crypto';
-import { defineContract, idString, listOf, pii, piiRecord } from '@radcore/lib-common';
+import { defineContract, idString, listInput, listOf, pii, piiRecord, readByPost, sessionContract } from '@radcore/lib-common';
 import { defineRoute, loadConfig, type Principal } from '@radcore/lib-platform';
 import { createDatabase } from '@radcore/lib-platform/runtime';
 import { testPassword, testSettings } from '@radcore/test-helpers';
@@ -37,6 +37,10 @@ const savePerson = defineContract({ method: 'POST', path: '/t/people/save', auth
 // What the service is told it may show: the same answer the handler masks with (the auditor on #166).
 const sight = defineContract({ method: 'POST', path: '/t/people/sight', auth: 'session', perm: 'people:read', tx: read,
   input: z.object({}), output: z.object({ whole: z.boolean(), pay: z.boolean() }) });
+
+// RAD-236: a lookup by phone is a read made with readByPost, so the number is in the body only.
+const listThings = sessionContract('GET', '/t/things', 'people:read', { input: listInput(z.strictObject({})), output: listOf(person) });
+const findThings = readByPost(listThings, '/t/things/find', { phone: z.string() });
 
 const someone = (id: string): Person => ({ id, name: 'Asha', phone: '+919876543210', salary: '125000.00', manager: null });
 const as = (permissions: string[]): Principal => ({ kind: 'user', userId: randomUUID(), permissions: ['people:read', ...permissions] });
@@ -77,6 +81,29 @@ describe.skipIf(!url || !superUrl)('pii() routes', () => {
   }
   const looksAt = async (ids: string[]) => (await admin.query<{ record_table: string; record_id: string; created_by: string }>(
     'select record_table, record_id, created_by from radcore.access_log where record_id = any($1) order by record_id', [ids])).rows;
+
+  it('answers a phone lookup sent in the body as a read: no key, one look logged, and the number is in no log (RAD-236)', async () => {
+    const [id, number] = [randomUUID(), '+919123456780'];
+    const log = logger();
+    const app = createApp(config(), log, { db, authenticate: async () => as(['pii:read']), routes: [
+      defineRoute(findThings, async (_ctx, { filter }) => ({ items: [{ ...someone(id), phone: filter.phone }], next: null }))] });
+    const server = await listen(app, 0, '127.0.0.1');
+    try {
+      const sent = { method: 'POST', body: JSON.stringify({ filter: { phone: number }, limit: 5 }),
+        headers: { 'content-type': 'application/json', origin: ORIGIN, 'sec-fetch-site': 'same-origin' } };
+      const res = await fetch(`http://127.0.0.1:${server.port}/t/things/find`, sent);
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as { items: Person[] }).items[0]?.phone).toBe(number);
+      // The same lookup in the address is refused, so no client can fall back to it.
+      const inUrl = await fetch(`http://127.0.0.1:${server.port}/t/things/find?input=${encodeURIComponent(sent.body)}`, sent);
+      expect(inUrl.status).toBe(400);
+    } finally {
+      await server.stop();
+    }
+    expect((await looksAt([id])).length).toBe(1);
+    expect(JSON.stringify([log.info.mock.calls, log.error.mock.calls])).not.toContain('9123456780');
+    expect(JSON.stringify((await admin.query('select * from radcore.access_log where record_id = $1', [id])).rows)).not.toContain('9123456780');
+  });
 
   it('masks personal data without pii:read and pay without pay:read, a related record included, and logs no look', async () => {
     const [id, manager] = [randomUUID(), randomUUID()];
