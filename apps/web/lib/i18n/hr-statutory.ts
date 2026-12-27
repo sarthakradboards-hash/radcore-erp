@@ -4,7 +4,7 @@ export const hrStatutory = {
   // Paying over what payroll holds back (RAD-237).
   'hr.sp.title': 'Owed to the authorities',
   'hr.sp.intro': 'PF, ESIC, professional tax, LWF and salary TDS that approved months hold back, what has been paid over, and what is left. A payment is for one scheme and month, from a bank account, with its challan number.',
-  'hr.sp.cannot': 'You can’t see what is owed to the authorities: that needs the payroll:pay permission.',
+  'hr.sp.cannot': 'You can’t see what is owed to the authorities: your role isn’t allowed to pay over PF, ESIC, professional tax, LWF or salary TDS.',
   'hr.sp.dues': 'Owed by scheme and month',
   'hr.sp.payments': 'Payments made',
   'hr.sp.none': 'Nothing is owed yet: an approved month holds these back.',
@@ -14,6 +14,7 @@ export const hrStatutory = {
   'hr.sp.col.number': 'Number', 'hr.sp.col.date': 'Date', 'hr.sp.col.amount': 'Amount', 'hr.sp.col.status': 'Status',
   'hr.sp.pay': 'Pay over', 'hr.sp.payBtn': 'Pay over {scheme} for {month}', 'hr.sp.payFor': 'Pay over {scheme} for {month}',
   'hr.sp.confirm': '{left} is left to pay for this scheme and month. Pay what the challan says, no more than is left.',
+  'hr.sp.nothingLeft': 'Nothing is left to pay for this scheme and month: it has just been paid over. Close this and check the payments list.',
   'hr.sp.account': 'Pay from', 'hr.sp.date': 'Date paid', 'hr.sp.challan': 'Challan number', 'hr.sp.amount': 'Amount',
   'hr.sp.paid': 'Recorded as {number}.',
   'hr.sp.recorded': 'Recorded', 'hr.sp.cancelled': 'Cancelled',

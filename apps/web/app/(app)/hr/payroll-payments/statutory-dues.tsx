@@ -39,6 +39,8 @@ export function StatutoryDues() {
   const pay = useApiMutation(payStatutory, { invalidates: [listStatutoryDues, listStatutoryPayments] });
   const cancel = useApiMutation(cancelStatutoryPayment, { invalidates: [listStatutoryDues, listStatutoryPayments] });
   const [paying, setPaying] = useState<Due | null>(null);
+  // The open dialog reads its row from the latest figures, so a payment made meanwhile shows at once.
+  const current = paying === null ? null : dues.data?.items.find((d) => d.scheme === paying.scheme && d.month === paying.month) ?? paying;
   const [cancelling, setCancelling] = useState<Payment | null>(null);
   // A pressed button goes with its row or dialog, so focus goes to the heading.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -73,7 +75,7 @@ export function StatutoryDues() {
       <DataTable caption={t('hr.sp.payments')} columns={paymentColumns} rowKey={(p) => p.id} empty={t('hr.sp.noPayments')} list={list} />
       <FormDialog key={paying === null ? '' : `${paying.scheme}-${paying.month}`} open={paying !== null} onOpenChange={(o) => { if (!o) setPaying(null); }}
         title={t('hr.sp.payFor', { scheme: scheme(paying?.scheme ?? 'pf'), month: paying?.month ?? '' })}
-        description={t('hr.sp.confirm', { left: formatMoney(paying?.left ?? '0') })}
+        description={current !== null && !dec(current.left).gt(0) ? t('hr.sp.nothingLeft') : t('hr.sp.confirm', { left: formatMoney(current?.left ?? '0') })}
         schema={schema} defaultValues={{ accountId: '', businessDate: indiaDate(new Date()), challanNumber: '', amount: paying?.left ?? '' }}
         messages={MESSAGES} cancel={t('admin.cancel')} action={t('hr.sp.pay')}
         onSubmit={async (v) => {

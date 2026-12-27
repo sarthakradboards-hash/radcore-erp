@@ -116,13 +116,40 @@ test('a payment is cancelled on its own screen, and the figure is owed again', a
     .getByRole('button', { name: `Pay over PF for ${MONTH}` })).toBeVisible();
 });
 
+test('a payment made in another tab shows in the open dialog: nothing is left', async ({ page, baseURL }) => {
+  await signedIn(page, baseURL!, payer);
+  await page.goto('/hr/payroll-payments');
+  const open = async (p: Page) => {
+    const row = p.getByRole('table', { name: 'Owed by scheme and month' }).getByRole('row', { name: new RegExp(`Select PF ${MONTH}`) });
+    await expect(row).toBeVisible();
+    await row.getByRole('button', { name: `Pay over PF for ${MONTH}` }).click();
+    const dialog = p.getByRole('dialog', { name: `Pay over PF for ${MONTH}` });
+    await dialog.getByLabel('Pay from').selectOption({ label: 'Bank' });
+    return dialog;
+  };
+  const mine = await open(page);
+  await expect(mine.getByText(/is left to pay for this scheme and month/)).toBeVisible();
+  // The same month's PF is paid over in another tab.
+  const other = await page.context().newPage();
+  await other.goto('/hr/payroll-payments');
+  const theirs = await open(other);
+  await theirs.getByLabel('Challan number').fill(`TRRN${R}B`);
+  await theirs.getByRole('button', { name: 'Pay over' }).click();
+  await expect(theirs).toBeHidden();
+  // This tab's dialog is refused, then shows that nothing is left.
+  await mine.getByLabel('Challan number').fill(`TRRN${R}C`);
+  await mine.getByRole('button', { name: 'Pay over' }).click();
+  await expect(mine.getByText('Nothing is left to pay for this scheme and month')).toBeVisible();
+  await other.close();
+});
+
 // The page's other lists refuse that role too (403), as they should; this section says why instead of a connection error.
 test.describe('without payroll:pay', () => {
   test.use({ expectedStatuses: [403] });
 test('someone without payroll:pay is told what the section needs, not that the list could not be loaded', async ({ page, baseURL }) => {
   await signedIn(page, baseURL!, await seedPerson('stores'));
   await page.goto('/hr/payroll-payments');
-  await expect(page.getByText('that needs the payroll:pay permission')).toBeVisible();
-  await expect(page.getByText('could not be loaded')).toHaveCount(0);
+  await expect(page.getByText('your role isn’t allowed to pay over')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Owed to the authorities' }).getByText('could not be loaded')).toHaveCount(0);
 });
 });
