@@ -9,7 +9,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import readXlsxFile from 'read-excel-file/node';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedRole, stateFor, type Person } from './people.ts';
+import { apiSignIn, roleEmail, seedPerson, seedRole, type Person } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
@@ -51,8 +51,9 @@ async function post<T>(request: APIRequestContext, path: string, data: unknown):
   expect(r.status, `post ${path}: ${r.text}`).toBe(200);
   return JSON.parse(r.text) as T;
 }
-async function read(request: APIRequestContext, path: string): Promise<string> {
-  const res = await request.get(`/api${path}`);
+/** A read as a page makes it: costs show only to a request that says it comes from a page (sec-fetch-site), as a browser's do. */
+async function read(request: APIRequestContext, path: string, fromPage = true): Promise<string> {
+  const res = await request.get(`/api${path}`, fromPage ? { headers: { 'sec-fetch-site': 'same-origin' } } : {});
   expect(res.status(), `get ${path}: ${await res.text()}`).toBe(200);
   return res.text();
 }
@@ -92,13 +93,9 @@ test('an admin creates an item, a party and a price list, and sends the list for
   await item.getByLabel('Unit').selectOption('NOS');
   await item.getByLabel('Purchase price (₹)').fill(COST);
   await item.getByRole('button', { name: 'New item' }).click();
-  await expect(item).toBeHidden();
-  const find = page.getByRole('searchbox', { name: /^Search/ });
-  await find.fill(SKU);
-  await find.press('Enter');
-  const link = page.getByRole('link', { name: SKU });
-  await expect(link).toBeVisible();
-  ids.item = (await link.getAttribute('href'))!.split('/').pop()!;
+  await page.waitForURL(/\/admin\/items\/[^/]+$/); // a new item opens on its own page
+  ids.item = page.url().split('/').pop()!;
+  await expect(page.getByRole('heading', { name: ITEM })).toBeVisible();
 
   await page.goto('/admin/parties');
   await page.getByRole('button', { name: 'New party' }).click();
@@ -107,10 +104,8 @@ test('an admin creates an item, a party and a price list, and sends the list for
   await party.getByRole('checkbox', { name: 'Customer' }).check();
   await party.getByLabel('State').selectOption('29');
   await party.getByRole('button', { name: 'New party' }).click();
-  await expect(party).toBeHidden();
-  await page.getByRole('searchbox', { name: 'Search by name or GSTIN' }).fill(u);
-  await page.getByRole('searchbox', { name: 'Search by name or GSTIN' }).press('Enter');
-  await expect(page.getByRole('link', { name: PARTY })).toBeVisible();
+  await page.waitForURL(/\/admin\/parties\/[^/]+$/); // a new party opens on its own page
+  await expect(page.getByRole('heading', { name: PARTY })).toBeVisible();
 
   await page.goto('/admin/price-lists');
   await page.getByRole('button', { name: 'New price list' }).click();
@@ -124,8 +119,8 @@ test('an admin creates an item, a party and a price list, and sends the list for
   await page.getByRole('combobox', { name: 'Item' }).fill(SKU);
   await page.getByRole('option', { name: new RegExp(SKU) }).click();
   await page.getByLabel(`Rate for ${ITEM}`).fill(RATE);
-  await page.getByRole('button', { name: 'Set rate' }).click();
-  await expect(page.getByRole('row', { name: new RegExp(SKU) })).toBeVisible();
+  await page.getByRole('button', { name: 'Set the rate' }).click();
+  await expect(page.getByRole('row', { name: new RegExp(SKU) }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Send for approval' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Send for approval' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -136,7 +131,8 @@ test('the maker cannot approve their own list; another person does, and the pric
   const mine = await apiSignIn(baseURL!, maker.email);
   try {
     const pending = JSON.parse(await read(mine, `/approvals/price-list?input=${q({ filter: {}, limit: 100 })}`)) as { items: { id: string; recordId: string }[] };
-    const own = pending.items.find((p) => p.recordId !== '' && p.id !== '')!;
+    const { draftId } = JSON.parse(await read(mine, `/price-lists/${ids.list}`)) as { draftId: string };
+    const own = pending.items.find((p) => p.recordId === draftId)!;
     const { versionHash } = JSON.parse(await read(mine, `/approvals/price-list/${own.id}?input=${q({ id: own.id })}`)) as { versionHash: string };
     const refused = await send(mine, `/approvals/price-list/${own.id}/decision`, { id: own.id, decision: 'approve', versionHash });
     expect(refused.status, refused.text).toBeGreaterThanOrEqual(400);
@@ -151,8 +147,8 @@ test('the maker cannot approve their own list; another person does, and the pric
   await expect(row).toContainText('None approved yet');
   await expect(row).toContainText('Waiting');
 
-  // Someone else approves it, through the screen.
-  await signedIn(page, baseURL!, await seedPerson('owner', { name: `E2E Approver ${u}` }));
+  // Someone else approves it, through the screen: the seeded owner, whose account is old enough to approve prices.
+  await signedIn(page, baseURL!, { email: roleEmail('owner') } as Person);
   await page.goto('/admin/price-approvals');
   await page.getByRole('button', { name: new RegExp(`^Review ${LIST}`) }).click();
   await expect(page.getByRole('main')).toContainText(RATES);
@@ -189,15 +185,16 @@ for (const [who, mayCost] of [['with cost:read', true], ['without cost:read', fa
       const api = await apiSignIn(baseURL!, person().email);
       try {
         const all = await answers(api);
-        for (const name of ['item', 'positions', 'valuation', 'audit'] as const) {
+        for (const name of ['item', 'items', 'positions', 'valuation', 'audit'] as const) {
           if (mayCost) expect(all[name], name).toMatch(COSTS);
           else expect(all[name], name).not.toMatch(COSTS);
         }
-        // The item list has no cost in it; searching by the cost finds nothing either way.
-        expect(all['items']).not.toMatch(COSTS);
         if (!mayCost) expect(all['item']).toContain('"masked"');
+        // A request that doesn't come from a page is shown no cost, whatever the role holds.
+        expect(await read(api, `/items/${ids.item}`, false)).not.toMatch(COSTS);
         // The selling rate is no cost.
-        expect(await read(api, `/price-lists/${ids.list}`)).toMatch(RATES);
+        const { inForce } = JSON.parse(await read(api, `/price-lists/${ids.list}`)) as { inForce: { versionId: string } };
+        expect(await read(api, `/price-lists/versions/${inForce.versionId}/rates?input=${q({ filter: {}, limit: 50 })}`)).toMatch(RATES);
       } finally {
         await api.dispose();
       }
@@ -205,7 +202,6 @@ for (const [who, mayCost] of [['with cost:read', true], ['without cost:read', fa
 
     test('the pages show the cost, or "Hidden"', async ({ page, baseURL }) => {
       await signedIn(page, baseURL!, person());
-      const day = indiaDate(new Date());
       const pages: [string, string][] = [
         [`/admin/items/${ids.item}`, 'the item page'],
         ['/stock/on-hand', 'stock on hand'],
@@ -214,11 +210,12 @@ for (const [who, mayCost] of [['with cost:read', true], ['without cost:read', fa
       for (const [path, name] of pages) {
         await page.goto(path);
         if (path !== `/admin/items/${ids.item}`) {
-          await page.getByRole('searchbox').fill(SKU);
-          await page.getByRole('searchbox').press('Enter');
+          const box = page.getByRole('searchbox', { name: /SKU or name/ });
+          await box.fill(SKU);
+          await box.press('Enter');
         }
         const main = page.getByRole('main');
-        await expect(main, name).toContainText(SKU.length > 0 ? /Journey|MJ-/ : /./);
+        await expect(main, name).toContainText(SKU);
         if (mayCost) await expect(main, name).toContainText(COSTS);
         else {
           await expect(main, name).not.toContainText(COSTS);
@@ -236,7 +233,7 @@ for (const [who, mayCost] of [['with cost:read', true], ['without cost:read', fa
       await page.getByLabel('Table').fill('items');
       await page.getByLabel('Record id').fill(ids.item);
       await page.getByRole('button', { name: 'Show', exact: true }).first().click();
-      await expect(page.getByRole('main')).toContainText(day.slice(0, 4).length > 0 ? /items/ : /./);
+      await expect(page.getByRole('main')).toContainText(ids.item);
       if (mayCost) await expect(page.getByRole('main')).toContainText(COSTS);
       else await expect(page.getByRole('main')).not.toContainText(COSTS);
     });
@@ -249,9 +246,7 @@ for (const [who, mayCost] of [['with cost:read', true], ['without cost:read', fa
         if (mayCost) expect(csv).toMatch(COSTS);
         else expect(csv).not.toMatch(COSTS);
         const book = await exported(api, 'platform/masters', {});
-        const sheets = await readXlsxFile(book, { getSheets: true } as never) as unknown as { name: string }[];
-        const cells: string[] = [];
-        for (const s of sheets) for (const row of await readXlsxFile(book, { sheet: s.name } as never) as unknown[][]) cells.push(...row.map(String));
+        const cells = (await readXlsxFile<unknown>(book)).flatMap((sheet) => sheet.data.flat().map(String));
         expect(cells.join('|')).toContain(SKU);
         if (mayCost) expect(cells.join('|')).toMatch(/64321/);
         else expect(cells.join('|')).not.toMatch(COSTS);
@@ -261,5 +256,3 @@ for (const [who, mayCost] of [['with cost:read', true], ['without cost:read', fa
     });
   });
 }
-
-void stateFor;
