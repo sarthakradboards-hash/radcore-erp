@@ -168,9 +168,22 @@ describe.skipIf(!adminUrl)('paying over PF, ESIC, PT, LWF and salary TDS', { tim
   });
 
   it('pays the salary TDS over, which a TDS deposit can’t, and the TDS check still agrees', async () => {
+    // TDS Payable holds vendor TDS (paid by deposits, the figures' `open`) and salary TDS (paid here): the account's balance is the
+    // two, each side owing only its own, so neither pays the other's (ADR-009 §4, ADR-014 §7).
+    const balance = async () => ((await su().query<{ n: string }>(`select coalesce(sum(l.credit - l.debit), 0)::text n from radcore.journal_lines l
+      join radcore.accounts a on a.id = l.account_id where a.system_key = 'tds_payable'`)).rows[0] as { n: string }).n;
+    const agree = async () => {
+      const salary = (await dueOf(payer, 'tds', '2026-03'))?.left ?? '0.00';
+      const { open } = await run(payer, (ctx) => tdsPayableFigures(ctx));
+      expect(await balance()).toBe(dec(open).plus(salary).toFixed(2));
+    };
     expect(await net('tds_payable', '2026-03')).toBe('500.00');
-    const done = await payOn(payer, payBody('tds', '2026-03', '500.00'));
+    await agree();
+    expect((await payOn(payer, payBody('tds', '2026-03', '200.00'))).status).toBe(200);
+    await agree();
+    const done = await payOn(payer, payBody('tds', '2026-03', '300.00'));
     expect(done.status, JSON.stringify(done.body)).toBe(200);
+    await agree();
     expect(await net('tds_payable', '2026-03')).toBe('0.00');
     const figures = await run(payer, (ctx) => tdsPayableFigures(ctx));
     expect(figures.books).toBe(figures.open);
