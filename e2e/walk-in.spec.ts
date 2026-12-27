@@ -268,8 +268,11 @@ test.describe('as the admin', () => {
       await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
       await number(page).fill(phone());
       await page.getByRole('button', { name: 'Save the visit' }).click();
-      // Its own second step fails too, so the form is still here to say the first number's enquiry was kept.
+      // Nothing is saved for the new number yet: the first number's enquiry is said to be kept, and a second save goes on.
       await expect(page.getByRole('status').filter({ hasText: `The visit for ${first}` })).toBeVisible();
+      await expect(page).toHaveURL(/\/crm\/walk-in$/);
+      await page.getByRole('button', { name: 'Save the visit' }).click();
+      await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
     });
   });
 

@@ -93,15 +93,15 @@ export default function WalkInPage() {
   const captured = useRef<{ phone: string; id?: string | undefined; repeat: boolean } | null>(null);
   // Set when the visit joined an enquiry this person can't open: what they typed could not be kept on it, and stays in the boxes.
   const [notKept, setNotKept] = useState(false);
-  // The number whose enquiry was saved but whose second step failed, when the person then typed another number.
-  const [leftBehind, setLeftBehind] = useState<string | null>(null);
+  // The earlier number whose second step failed, when the person then typed another one: said before anything else is saved, so it is read.
+  const [leftBehind, setLeftBehind] = useState<{ phone: string; mine: boolean } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   return (
     <>
       <h1 id="walk-in" ref={heading} tabIndex={-1}>{t('crm.walkin.title')}</h1>
       <p>{t('crm.walkin.intro')}</p>
       {mayWrite ? null : <p className="admin-notice">{t('crm.capture.cannot')}</p>}
-      {leftBehind === null ? null : <p role="status" className="admin-notice">{t('crm.walkin.leftBehind', { phone: leftBehind })}</p>}
+      {leftBehind === null ? null : <p role="status" className="admin-notice">{t(leftBehind.mine ? 'crm.walkin.leftBehind' : 'crm.walkin.leftBehindHidden', { phone: leftBehind.phone })}</p>}
       {notKept ? <p role="status" className="admin-notice">{t('crm.walkin.notKept')}</p> : null}
       <Form aria-labelledby="walk-in" schema={schema} saved={false} messages={CRM_MESSAGES}
         defaultValues={{ phone: '', name: '', partyId: '', interest: '', outcome: 'follow_up', followUpOn: '', lostReasonId: '' }}
@@ -109,7 +109,13 @@ export default function WalkInPage() {
           if (v.outcome === 'buying') { if (v.partyId !== '') router.push(`/sales/quick-bill?party=${v.partyId}`);
             else { handOver(v.phone, v.name ?? ''); router.push('/sales/quick-bill'); }
             return; }
-          setLeftBehind(captured.current !== null && captured.current.phone !== v.phone ? captured.current.phone : null);
+          if (captured.current !== null && captured.current.phone !== v.phone) {
+            setLeftBehind({ phone: captured.current.phone, mine: captured.current.id !== undefined });
+            setNotKept(false);
+            captured.current = null;
+            heading.current?.focus();
+            return; // save again to go on with this number
+          }
           const got = captured.current?.phone === v.phone ? captured.current
             : { phone: v.phone, ...(await capture.submit({ phone: v.phone, source: 'walk_in', ...(v.name === undefined ? {} : { name: v.name }) })) };
           captured.current = got;
