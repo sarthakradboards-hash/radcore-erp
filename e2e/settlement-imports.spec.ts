@@ -218,6 +218,23 @@ test('no file, an empty file, or a file still uploading: both import forms say w
   }
 });
 
+test('a refusal of the last file goes when another is picked (RAD-239)', async ({ page }) => {
+  await page.goto('/accounts/bank');
+  const file = page.getByLabel('The bank’s file (CSV or Excel)');
+  const csv = (r: string) => Buffer.from(`reference,date,net,fee\n${r},${today},1.00,0.00`);
+  await file.setInputFiles({ name: 'one.csv', mimeType: 'text/csv', buffer: csv(ref('V1')) });
+  await expect(page.getByText('Uploaded, and being checked.', { exact: false }).first()).toBeVisible({ timeout: 45_000 });
+  for (const c of ['Date', 'Narration', 'Withdrawal', 'Deposit', 'Balance']) await page.getByRole('textbox', { name: `${c} column`, exact: true }).fill(c);
+  await page.route('**/api/bank/statement-imports', (route) => route.fulfill({ status: 422, contentType: 'application/json',
+    body: JSON.stringify({ code: 'upload_refused', message: 'refused', issues: [], requestId: 'e2e' }) }));
+  await page.getByRole('button', { name: 'Import the statement' }).click();
+  const refused = page.getByRole('alert').filter({ hasText: 'refused when it was checked' });
+  await expect(refused).toBeVisible();
+  await file.setInputFiles({ name: 'two.csv', mimeType: 'text/csv', buffer: csv(ref('V2')) });
+  await expect(refused).toHaveCount(0);
+  await page.unroute('**/api/bank/statement-imports');
+});
+
 test('the screen is usable by keyboard, at 320 px and in the dark, and axe finds nothing serious', async ({ page }) => {
   await page.goto('/accounts/bank');
   const radios = page.getByRole('radio');
