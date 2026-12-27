@@ -109,6 +109,18 @@ describe.skipIf(!url || !superUrl)('emailing a quote', { timeout: 60_000 }, () =
     }
   };
 
+  it('records nothing as emailed without a mail account', async () => {
+    const id = await run((ctx) => draft(ctx, 'asha.rao@example.in'));
+    await markSent(id);
+    const send = vi.fn<Mailer['send']>(async () => undefined);
+    const alert = vi.fn(async () => undefined);
+    await quoteEmailJob({ mailer: { send, live: false } }).handle({ input: { quoteId: id }, by: `user:${staff.userId}` }, randomUUID(), {
+      open: (as, _job, work) => runInTransaction(db, WRITE, as, randomUUID(), work), load: async () => staff, alert });
+    expect(send).not.toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledOnce();
+    expect(await row(id)).toMatchObject({ emailed: false });
+  });
+
   it('refuses someone who only reads another’s quote, queuing nothing', async () => {
     const id = await run((ctx) => draft(ctx, 'asha.rao@example.in'));
     await markSent(id);

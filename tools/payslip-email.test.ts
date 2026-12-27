@@ -122,8 +122,8 @@ describe.skipIf(!url || !superUrl)('payslip emails', { timeout: 60_000 }, () => 
     const m = await month('paid', ['a@example.in', 'c@example.in']);
     const mail = fake();
     mail.send.mockRejectedValueOnce(new Error('mail down'));
-    await expect(runJob({ monthId: m.id }, mail)).rejects.toThrow('mail down');
-    const unsent = (await row(m.slips[0] ?? ''))?.link;
+    await expect(runJob({ monthId: m.id }, mail)).rejects.toThrow('were not sent');
+    const unsent = (await su.query<{ link_id: string }>(`select link_id from radcore.payslip_emails where payslip_id = any($1) and failure is not null`, [m.slips])).rows[0]?.link_id;
     expect(unsent).toEqual(expect.any(String));
     await runJob({ monthId: m.id }, mail);
     expect(mail.send).toHaveBeenCalledTimes(3); // the failed try, then one each
@@ -152,10 +152,36 @@ describe.skipIf(!url || !superUrl)('payslip emails', { timeout: 60_000 }, () => 
     const g = await month('paid', ['a@example.in']);
     const down = fake();
     down.send.mockRejectedValue(new Error('mail down'));
-    await expect(runJob({ monthId: g.id }, down)).rejects.toThrow('mail down');
+    await expect(runJob({ monthId: g.id }, down)).rejects.toThrow('were not sent');
     await payslipEmailJob({ mailer: down, publicOrigin: 'https://erp.example.test' }).handleDead?.({ input: { monthId: g.id }, by: 'system:payslip-email' }, randomUUID(),
       { open: (as: Principal, _job: string, work: Parameters<typeof runInTransaction>[4]) => runInTransaction(db, WRITE, as, randomUUID(), work) } as never);
     expect(await states(`/payroll/months/${g.id}/payslip-emails`)).toEqual(['failed']);
+  });
+
+  it('one failing address does not stop the others, and a retry mails only that one', async () => {
+    const m = await month('paid', ['a@example.in', 'bad@example.in', 'c@example.in']);
+    const mail = fake();
+    mail.send.mockImplementation(async ({ to }) => { if (to === 'bad@example.in') throw new Error('mailbox refused'); });
+    await expect(runJob({ monthId: m.id }, mail)).rejects.toThrow('were not sent');
+    expect(mail.send).toHaveBeenCalledTimes(3);
+    expect(JSON.stringify((await su.query('select failure from radcore.payslip_emails where payslip_id = any($1)', [m.slips])).rows)).not.toContain('refused');
+    mail.send.mockImplementation(async () => undefined);
+    await runJob({ monthId: m.id }, mail);
+    expect(mail.send.mock.calls.map(([x]) => x.to).toSorted()).toEqual(['a@example.in', 'bad@example.in', 'bad@example.in', 'c@example.in']);
+  });
+
+  it('a resend revokes the link already mailed', async () => {
+    const m = await month('paid', ['a@example.in']);
+    const mail = fake();
+    await runJob({ monthId: m.id }, mail);
+    const [old] = mail.tokens();
+    const open = (token: string) => serve(SYSTEM, async (call) => (await call('POST', '/l/payslip', { token })).status);
+    expect(await open(old ?? '')).toBe(200);
+    await asSystem(`update radcore.payslip_emails set queued_at = queued_at - interval '6 minutes', sent_at = sent_at - interval '6 minutes' from p where payslip_id = $1`, [m.slips[0]]);
+    await serve(await admin(), async (call) => expect((await call('POST', `/payroll/payslips/${m.slips[0]}/email`, {})).status).toBe(200));
+    await runJob({ monthId: m.id, payslipId: m.slips[0] as string }, mail);
+    expect(await open(old ?? '')).toBe(404);
+    expect(await open(mail.tokens()[1] ?? '')).toBe(200);
   });
 
   it('mails nothing for a month that is not paid (reopened, or a payment that did not stand)', async () => {

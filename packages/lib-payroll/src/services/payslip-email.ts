@@ -60,7 +60,7 @@ async function makeLinks(ctx: Ctx, { monthId, payslipId }: z.output<typeof input
       continue;
     }
     const link = await createLink(ctx, { action: VIEW, recordTable: 'payslips', recordId: s.id, expiresAt: new Date(Date.now() + days * 86_400_000) });
-    const set = { queuedAt: new Date(), linkId: link.id, failure: null };
+    const set = { queuedAt: new Date(), linkId: link.id, failure: null as string | null };
     await tx.insert(payslipEmails).values({ payslipId: s.id, ...set }).onConflictDoUpdate({ target: payslipEmails.payslipId, set });
     out.push({ slipId: s.id, to, token: link.token, month: m.month });
   }
@@ -71,13 +71,24 @@ async function makeLinks(ctx: Ctx, { monthId, payslipId }: z.output<typeof input
  * shortcut: a crash between a send and its record mails that person twice. */
 export function payslipEmailJob({ mailer, publicOrigin }: { mailer: Mailer; publicOrigin: string }): JobDefinition {
   return defineJob(PAYSLIP_EMAIL, (ctx, i) => makeLinks(ctx, i, mailer.live !== false), { afterCommit: async (mails, again) => {
+    // One failing send never stops the rest: it is recorded as failed (never the error's text, which can repeat the token), and the job
+    // fails at the end so it retries only those not sent. The link's id is kept, so a resend revokes the link already mailed.
+    let failedCount = 0;
     for (const { slipId, to, token, month } of mails) {
-      await mailer.send({ to, subject: `Your payslip for ${month}`, text: [`Your payslip for ${month} is ready. Open it with this link, which is only for you:`,
-        '', linkUrl(publicOrigin, PATH, token), '', 'You can also open it from My work.', ''].join('\n') });
-      await again(async (ctx) => {
-        await payrollTx(ctx).update(payslipEmails).set({ sentAt: new Date(), linkId: null, failure: null }).where(eq(payslipEmails.payslipId, slipId));
+      const note = async (set: { sentAt: Date } | { failure: string }) => again(async (ctx) => {
+        await payrollTx(ctx).update(payslipEmails).set(set).where(eq(payslipEmails.payslipId, slipId));
       });
+      try {
+        await mailer.send({ to, subject: `Your payslip for ${month}`, text: [`Your payslip for ${month} is ready. Open it with this link, which is only for you:`,
+          '', linkUrl(publicOrigin, PATH, token), '', 'You can also open it from My work.', ''].join('\n') });
+      } catch {
+        failedCount++;
+        await note({ failure: 'send_failed' });
+        continue;
+      }
+      await note({ sentAt: new Date() });
     }
+    if (failedCount > 0) throw new Error(`${failedCount} payslip emails were not sent`);
   }, failed: async (ctx, { monthId, payslipId }) => {
     // Every try failed: what is still to go shows as failed, with Send again.
     const tx = payrollTx(ctx);

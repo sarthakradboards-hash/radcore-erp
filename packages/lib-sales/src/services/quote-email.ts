@@ -49,6 +49,11 @@ export async function emailQuoteNow(ctx: Ctx, { id }: In<typeof emailQuote>): Pr
  * shortcut: a crash between the send and its record mails it twice. */
 export function quoteEmailJob({ mailer }: { mailer: Mailer }): JobDefinition {
   return defineJob(QUOTE_EMAIL, async (ctx, { quoteId }, { alert }) => {
+    // No mail account: nothing goes, so nothing is recorded as emailed.
+    if (mailer.live === false) {
+      await alert(`quote ${quoteId} not emailed: no mail account is set up`);
+      return null;
+    }
     const quote = await quoteOf(ctx, quoteId, 'sales:write');
     // Declined or expired while it waited: not sent.
     if (!goesOut(quote.status)) return null;
