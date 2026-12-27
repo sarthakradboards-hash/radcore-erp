@@ -207,6 +207,22 @@ path) or rejects it with a reason. RC-212 still applies: the lead-sources "ignor
   - A payout that can't be booked as it stands is held. The held list, and acting on it, are under `bank:reconcile`
     on the bank screens, never on the online-orders list. `online_orders:review` is for sales and stores, and a payout
     is accounts' work.
+  - A settlement file's kind is what the person picks until each provider's own headers are known. So a row whose
+    reference, date and net were already taken under the other channel refuses the whole file (`other_channel`), the
+    screen confirms the kind and the accounts before booking, and an import is undone whole
+    (`/sales/settlement-imports/:id/undo`, `bank:reconcile`): the entries it booked are reversed and its booked and held
+    rows may be taken again. A payout booked by hand stays as it is and keeps its reference, and the undo says how many
+    it left (`leftBookedByHand`). A bank line already matched is unmatched first.
+    - The undo reverses each entry through `reverseEntry`, dated the day of the undo (so a closed period over the report's
+      own day doesn't stop it), marks its booked and held payouts and the import `undone` (a payout closed by hand is left
+      `closed`, and a row of another file that matches one refuses it: "Row N was booked by hand"). Nothing is
+      deleted. A matched bank line refuses it (`bank_matched`); an import that isn't `imported` refuses it (`wrong_status`),
+      so a second undo changes nothing. The undo and a bank match of one of its entries take that entry's advisory turn
+      (a journal entry has no row the app can lock), and imports take one turn between them, so the other-channel check
+      and the booking can't overlap. An import made before payouts carried their import (0184) is refused (`undo_unavailable`). `ux_channel_payouts_external` is partial (`status <> 'undone'`), and the repeat check
+      and the cross-channel check count only payouts that aren't undone.
+    - An amount is to the paise: 100.005 refuses its row, never rounded.
+    - `GET /sales/settlement-imports` (`bank:read`) lists the imports, newest first, to reach an older one.
   - **A payout that arrives by Shopify's webhook** is booked by a job whose system principal (ADR-001 §6a) holds
     `bank:reconcile` only, never the order webhooks' `sales:write`. Each webhook's principal holds only the key its own
     work needs.

@@ -125,8 +125,8 @@ export async function rekeyFiles(ctx: Ctx, ids: readonly string[]): Promise<{ fr
  * not_found, or with `wrongKind`, `wrong_file_kind` naming `path` (a checklist's files, RAD-117, RC-208); a file still
  * checking is not_ready, and one the check refused is upload_refused, as a download says. */
 export async function readyFile(ctx: Ctx, kind: FileKind, id: string, o: { wrongKind?: readonly (string | number)[] } = {}):
-  Promise<{ id: string; key: string; contentType: string }> {
-  const [row] = await platformTx(ctx).select({ status: files.status, kind: files.kind, key: files.storeKey, contentType: files.contentType })
+  Promise<{ id: string; key: string; contentType: string; filename: string }> {
+  const [row] = await platformTx(ctx).select({ status: files.status, kind: files.kind, key: files.storeKey, contentType: files.contentType, filename: files.filename })
     .from(files).where(eq(files.id, id));
   if (row !== undefined && row.kind !== kind && o.wrongKind !== undefined) {
     throw new AppError('wrong_file_kind', 'This file was uploaded as something else', [{ path: [...o.wrongKind], code: 'wrong_file_kind',
@@ -135,7 +135,7 @@ export async function readyFile(ctx: Ctx, kind: FileKind, id: string, o: { wrong
   if (row === undefined || row.kind !== kind) throw new AppError('not_found', 'Not found');
   mustBeReady(row.status);
   // Its stored key and checked type too, for a worker job that reads it (a bank statement, RAD-159).
-  return { id, key: row.key, contentType: row.contentType };
+  return { id, key: row.key, contentType: row.contentType, filename: row.filename };
 }
 
 /** View links for a view kind's ready files (item pictures, RAD-89; ADR-004 §2): inline, with no download event, since

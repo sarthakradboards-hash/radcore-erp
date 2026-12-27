@@ -19,7 +19,7 @@ export {
 } from './services/shopify-orders.ts';
 export { takeShopifyUpdate } from './services/shopify-edits.ts';
 export { shopifyPayoutJob, takeShopifyPayout } from './services/shopify-payouts.ts';
-export { closeHeldPayoutNow, importSettlementsNow, listHeldPayoutsNow, markSettlementUnreadable, readSettlementFile, settlementImportById, settlementImportJob, storeSettlements } from './services/settlement-imports.ts';
+export { closeHeldPayoutNow, importSettlementsNow, listHeldPayoutsNow, markSettlementUnreadable, readSettlementFile, settlementImportById, settlementImportJob, settlementImportsPage, undoSettlementImportNow, storeSettlements } from './services/settlement-imports.ts';
 export { shopifyRefundJob, takeShopifyRefund } from './services/shopify-refunds.ts';
 export { findSalesDocuments } from './services/find.ts';
 export { deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts } from './services/document-counts.ts';
