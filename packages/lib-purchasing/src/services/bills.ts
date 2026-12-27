@@ -19,7 +19,7 @@ import {
   poLineIdsOf, poLinesOf, type BillIn, type BillOut, type LineAmounts, type LineIn, type Status,
 } from './bill-checks.ts';
 import { billApproval } from './bill-post.ts';
-import { checkedTexts, labelOf, needCost, pageKey, sumOf, taxOrNote } from './shared.ts';
+import { labelOf, needCost, pageKey, resolvedTexts, sumOf, taxOrNote } from './shared.ts';
 import { supplierNames } from './suppliers.ts';
 
 /** Writes a draft's lines afresh, numbered from 1 in the order sent; a goods line takes its PO line's item, a job
@@ -50,7 +50,7 @@ const billTexts = async (ctx: Ctx, billId: string) => (await purchasingTx(ctx).s
 /** Writes a draft's sections and notes afresh; the database lets only a draft's change (guard_document_line). */
 async function writeTexts(ctx: Ctx, billId: string, texts: BillIn['texts'], lineCount: number): Promise<void> {
   const tx = purchasingTx(ctx);
-  const rows = checkedTexts(texts, lineCount);
+  const rows = await resolvedTexts(texts, () => billTexts(ctx, billId), lineCount);
   await tx.delete(purchaseBillTexts).where(eq(purchaseBillTexts.billId, billId));
   if (rows.length > 0) await tx.insert(purchaseBillTexts).values(rows.map((r) => ({ billId, ...r })));
 }

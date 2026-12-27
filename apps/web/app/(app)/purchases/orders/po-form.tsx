@@ -16,7 +16,7 @@ import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { itemMasters, supplierMasters } from '../../masters-create.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
-import { focusSoon, noteRow, rowsAmong, type SavedText, sectionRow, TextRowFieldset } from '../../sales/text-rows.tsx';
+import { focusSoon, noteRow, rowIssues, rowsAmong, type SavedText, sectionRow, TextRowFieldset } from '../../sales/text-rows.tsx';
 import { PURCHASE_MESSAGES } from '../shared.tsx';
 
 const shape = createPurchaseOrder.input.shape;
@@ -115,7 +115,7 @@ export function PoForm({ labelledBy, initial, supplier, placed = false, submit, 
   submit: string; onSubmit: (values: PoValues) => Promise<unknown>;
 }) {
   return (
-    <Form aria-labelledby={labelledBy} schema={poSchema} saved={false} messages={PURCHASE_MESSAGES} defaultValues={initial}
+    <Form aria-labelledby={labelledBy} schema={poSchema} saved={false} messages={PURCHASE_MESSAGES} defaultValues={initial} mapIssues={(issues, v) => rowIssues(issues, v.lines)}
       onSubmit={onSubmit}>
       {placed ? (
         <>

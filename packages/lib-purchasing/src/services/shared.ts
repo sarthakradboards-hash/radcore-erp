@@ -13,7 +13,7 @@ export const needCost = (ctx: Ctx, doing: string): void => {
 export function checkedTexts(texts: readonly { afterLine: number; kind: 'section' | 'note'; text: string }[] | undefined, lineCount: number) {
   const next = new Map<number, number>();
   return (texts ?? []).map((t, n) => {
-    const bad = t.afterLine > lineCount ? 'afterLine' : t.kind === 'section' && t.text.length > 100 ? 'text' : null;
+    const bad = t.afterLine > lineCount ? 'afterLine' : t.kind === 'section' && [...t.text].length > 100 ? 'text' : null;
     if (bad !== null) {
       const message = bad === 'text' ? 'A section is at most 100 characters' : 'Put it after a line that exists';
       throw new AppError('invalid_input', message, [{ path: ['texts', n, bad], code: 'invalid', message }]);
@@ -22,6 +22,12 @@ export function checkedTexts(texts: readonly { afterLine: number; kind: 'section
     next.set(t.afterLine, seq + 1);
     return { ...t, seq };
   });
+}
+/** The texts a save leaves in place when it sends none (`sent` undefined): the document's own, each after the item line it
+ * followed or, when the lines were cut below it, the new last line. An empty list removes them (RAD-228). */
+export async function resolvedTexts(sent: Parameters<typeof checkedTexts>[0], existing: () => Promise<NonNullable<Parameters<typeof checkedTexts>[0]>>, lineCount: number) {
+  if (sent !== undefined) return checkedTexts(sent, lineCount);
+  return checkedTexts((await existing()).map((t) => ({ ...t, afterLine: Math.min(t.afterLine, lineCount) })), lineCount);
 }
 /** A contract's answer without the `{ masked }` its cost() fields allow on the wire. */
 export type Unmasked<T> = T extends Masked ? never : T extends object ? { [K in keyof T]: Unmasked<T[K]> } : T;

@@ -20,7 +20,7 @@ import type {
 import { orderLimitOf } from './order-limits.ts';
 import { toBillOf } from './to-bill.ts';
 import { linesBilled, linesReceived, receivedOf } from './received.ts';
-import { at, checkedTexts, labelOf, needCost, pageKey, sumOf, taxOrNote } from './shared.ts';
+import { at, labelOf, needCost, pageKey, resolvedTexts, sumOf, taxOrNote } from './shared.ts';
 import { buyingFrom, supplierNames } from './suppliers.ts';
 
 type Status = 'draft' | 'placed' | 'closed' | 'cancelled';
@@ -107,7 +107,7 @@ const orderTexts = async (ctx: Ctx, orderId: string) => (await purchasingTx(ctx)
 /** Writes a PO's sections and notes afresh, after its lines: they never touch the amounts, the approval's version or a receipt. */
 async function writeTexts(ctx: Ctx, orderId: string, texts: In<typeof createPurchaseOrder>['texts'], lineCount: number): Promise<void> {
   const tx = purchasingTx(ctx);
-  const rows = checkedTexts(texts, lineCount);
+  const rows = await resolvedTexts(texts, () => orderTexts(ctx, orderId), lineCount);
   await tx.delete(purchaseOrderTexts).where(eq(purchaseOrderTexts.orderId, orderId));
   if (rows.length > 0) await tx.insert(purchaseOrderTexts).values(rows.map((r) => ({ orderId, ...r })));
 }

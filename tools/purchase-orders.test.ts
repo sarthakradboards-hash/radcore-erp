@@ -194,6 +194,9 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
       notes: null, lines: [line(at.itemId, '2')], texts: t }), maker);
     await changeTexts([{ afterLine: 1, kind: 'note', text: 'Only this' }]);
     expect((await run((ctx) => getOrderById(ctx, { id: a.id }), maker)).texts).toEqual([{ afterLine: 1, kind: 'note', text: 'Only this' }]);
+    // A change that sends none leaves them; an empty list removes them.
+    await run((ctx) => changeOrder(ctx, { id: a.id, supplierId: at.supplierId, businessDate: DATE, expectedBy: null, notes: null, lines: [line(at.itemId, '2')] }), maker);
+    expect((await run((ctx) => getOrderById(ctx, { id: a.id }), maker)).texts).toHaveLength(1);
     expect(await code(changeTexts([{ afterLine: 2, kind: 'note', text: 'Nowhere' }]))).toBe('invalid_input');
     expect(await code(changeTexts([{ afterLine: 0, kind: 'section', text: 'x'.repeat(101) }]))).toBe('invalid_input');
     expect((await run((ctx) => getOrderById(ctx, { id: a.id }), maker)).texts).toHaveLength(1);

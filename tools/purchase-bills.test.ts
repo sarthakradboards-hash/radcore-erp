@@ -237,6 +237,8 @@ describe.skipIf(!url || !superUrl)('purchase bills as drafts', () => {
     // A rewrite replaces them; one past the last line is refused and the old ones stay.
     await run((ctx) => changeBill(ctx, { id: withTexts.id, ...bill(at, { lines }), texts: [{ afterLine: 1, kind: 'note', text: 'Only this' }] }));
     expect((await run((ctx) => getBillById(ctx, withTexts))).texts).toEqual([{ afterLine: 1, kind: 'note', text: 'Only this' }]);
+    await run((ctx) => changeBill(ctx, { id: withTexts.id, ...bill(at, { lines }) }));
+    expect((await run((ctx) => getBillById(ctx, withTexts))).texts).toHaveLength(1);
     expect(await code(run((ctx) => changeBill(ctx, { id: withTexts.id, ...bill(at, { lines }), texts: [{ afterLine: 3, kind: 'note', text: 'Nowhere' }] })))).toBe('invalid_input');
     expect((await run((ctx) => getBillById(ctx, withTexts))).texts).toHaveLength(1);
     // A posted bill's texts are fixed by the database, as its lines are (the same guard trigger).

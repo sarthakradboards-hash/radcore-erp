@@ -20,7 +20,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../admin/decimal.ts';
 import { supplierMasters } from '../../masters-create.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
-import { focusSoon, rowsAmong, TextRowFieldset } from '../../sales/text-rows.tsx';
+import { focusSoon, rowIssues, rowsAmong, TextRowFieldset } from '../../sales/text-rows.tsx';
 import { priceText } from '../cost-text.ts';
 import { PURCHASE_MESSAGES } from '../shared.tsx';
 import { billSchema, blankCharge, categoryChoices, type BillInput, type BillLineInput } from './bill-values.ts';
@@ -262,7 +262,8 @@ export function BillForm({ labelledBy, initial, supplier, submit, onSubmit }: {
   onSubmit: (v: import('zod').output<typeof billSchema>) => Promise<void>;
 }) {
   return (
-    <Form aria-labelledby={labelledBy} schema={billSchema} saved={false} messages={PURCHASE_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
+    <Form aria-labelledby={labelledBy} schema={billSchema} saved={false} messages={PURCHASE_MESSAGES} defaultValues={initial} onSubmit={onSubmit}
+      mapIssues={(issues, v) => rowIssues(issues, v.lines)}>
       <PickedField name="supplierId" label={t('purchases.order.supplier')} initial={supplier ?? null} useSearch={useSuppliers} optionLabel={(p) => p.name} masters={supplierMasters} />
       <TextField name="supplierInvoiceNumber" label={t('purchases.bill.invoiceNumber')} hint={t('purchases.bill.invoiceNumber.hint')} autoComplete="off" />
       <TextField name="supplierInvoiceDate" label={t('purchases.bill.invoiceDate')} type="date" />
