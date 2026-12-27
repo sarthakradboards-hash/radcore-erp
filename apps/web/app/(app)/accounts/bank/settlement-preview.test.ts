@@ -13,6 +13,6 @@ describe('previewCsv', () => {
     expect(previewCsv('reference,date\nA,2026-12-01')).toBeNull();
     expect(previewCsv('reference,net,fee\nA,12x,0')).toBeNull();
     expect(previewCsv('')).toBeNull();
-    for (const odd of ['₹5.00', '(5.00)', '-5.00', '', '"1,2,3"']) expect(previewCsv(`reference,net,fee\nA,${odd},0`)).toBeNull();
+    for (const odd of ['₹5.00', '(5.00)', '-5.00', '', '"1,2,3"', '100.005']) expect(previewCsv(`reference,net,fee\nA,${odd},0`)).toBeNull();
   });
 });

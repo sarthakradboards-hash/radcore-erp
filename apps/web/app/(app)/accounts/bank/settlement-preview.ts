@@ -15,11 +15,11 @@ export function previewCsv(text: string): Preview {
   const [net, fee] = [head.indexOf('net'), head.indexOf('fee')];
   if (net === -1 || lines.slice(1).length === 0) return null;
   const rows = lines.slice(1).map(cells);
-  // Only plain or grouped (1,23,456.00) positive amounts: anything the server might read otherwise (₹, brackets, minus, an empty net) shows no totals.
+  // Only plain or grouped (1,23,456.00) positive amounts of at most two decimals: anything the server might read otherwise (₹, brackets, minus, an empty net) shows no totals.
   const amount = (cell: string | undefined, empty: string | null): string | null => {
     const c = (cell ?? '').trim();
     if (c === '') return empty;
-    return /^\d+(\.\d+)?$/.test(c) || /^\d{1,3}(,\d{2,3})+(\.\d+)?$/.test(c) ? c.replaceAll(',', '') : null;
+    return /^\d+(\.\d{1,2})?$/.test(c) || /^\d{1,3}(,\d{2,3})+(\.\d{1,2})?$/.test(c) ? c.replaceAll(',', '') : null;
   };
   const nets = rows.map((r) => amount(r[net], null));
   const fees = rows.map((r) => amount(fee === -1 ? '' : r[fee], '0'));

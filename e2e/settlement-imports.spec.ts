@@ -124,6 +124,35 @@ test('a report with a wrong amount is refused whole: the row is named and nothin
   await expect(page.getByText('Choose what kind of file it is')).toBeVisible();
 });
 
+test('a file imported as the wrong kind is undone from the list, then imported as the right one', async ({ page }) => {
+  const r = ref('U1');
+  const csv = ['reference,date,net,fee', `${r},${today},700.00,0.00`].join('\n');
+  await page.goto('/accounts/bank');
+  await importReport(page, 'card', csv);
+  await said(page, '1 booked; 0 held, see below; 0 already here.');
+  // Taken again as the other kind, the file is refused, with the row named and what to do.
+  await importReport(page, 'shopify', csv);
+  await said(page, 'Refused: nothing was booked.');
+  await expect(page.getByRole('table', { name: 'Rows that refused the file' })).toContainText('undo that import first');
+  expect(await booked(`Shopify payout ${r}`)).toBeNull();
+  // Undo: the box says what it reverses and asks why; the list then shows it undone and focus goes to the status line.
+  const list = page.getByRole('table', { name: 'Settlement imports made' });
+  const mine = list.getByRole('row').filter({ hasText: 'card.csv' }).filter({ hasText: 'Imported' }).first();
+  await mine.getByRole('button', { name: /^Undo the import/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('reverses every payout');
+  await dialog.getByLabel('Reason').fill('E2E: chose the wrong kind');
+  await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
+  const line = page.locator('section[aria-labelledby="settle-list-h"] [role="status"][tabindex="-1"]');
+  await expect(line).toHaveText('Undone. The payouts were reversed.');
+  await expect(line).toBeFocused();
+  await expect(mine).toHaveCount(0); // it reads Undone now, not Imported
+  // Now the right kind books it.
+  await importReport(page, 'shopify', csv);
+  await said(page, '1 booked; 0 held, see below; 0 already here.');
+  expect(await booked(`Shopify payout ${r}`)).toEqual(['Bank Dr 700.00', 'Shopify settlements Cr 700.00']);
+});
+
 test('the screen is usable by keyboard, at 320 px and in the dark, and axe finds nothing serious', async ({ page }) => {
   await page.goto('/accounts/bank');
   const radios = page.getByRole('radio');
