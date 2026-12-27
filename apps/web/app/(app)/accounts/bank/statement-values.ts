@@ -34,7 +34,8 @@ const MAX_BYTES = 15 * 1024 * 1024;
  * `application/vnd.ms-excel`, or give no type at all, so a .csv named so is sent as text/csv (auditor-3 on #439).
  */
 export function uploadType(file: { name: string; type: string; size: number }, maxBytes = MAX_BYTES):
-  { contentType: Uploadable } | { problem: 'type' | 'size' } {
+  { contentType: Uploadable } | { problem: 'type' | 'size' | 'empty' } {
+  if (file.size === 0) return { problem: 'empty' };
   if (file.size > maxBytes) return { problem: 'size' };
   const known = UPLOADABLE.find((c) => c === file.type);
   if (known !== undefined) return { contentType: known };

@@ -27,6 +27,7 @@ export const vyapar = {
   'books.vyapar.file.hint': 'A CSV or Excel (.xlsx) file, up to 25 MB.',
   'books.vyapar.file.uploaded': '{name} is uploaded.',
   'books.vyapar.file.uploading': 'Uploading the file…',
+  'books.vyapar.file.err.empty': 'The file is empty. Choose the file with its rows.',
   'books.vyapar.file.err.size': 'The file is over 25 MB. Split it and import each part.',
   'books.vyapar.file.err.type': 'Choose a CSV or Excel (.xlsx) file.',
   'books.vyapar.file.err.bucket': 'The upload was refused. Check the file and choose it again.',
