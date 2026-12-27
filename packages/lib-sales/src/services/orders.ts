@@ -8,6 +8,7 @@ import type { In, Out, SalesOrderStatus } from '@radcore/lib-common';
 import {
   AppError, awaitingApproval, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
   today, withdrawPending,
+  checkedTexts, resolvedTexts,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { listFilterOf } from './list-filter.ts';
@@ -16,7 +17,7 @@ import type {
   cancelOrder, closeOrder, confirmOrder, createOrder, deleteOrder, getOrder, listOrders, requestOrderOverride, updateOrder,
 } from '../contract.ts';
 import { checkDate, mayEdit, mayMove } from './document-rules.ts';
-import { checkedLines, checkedTexts, refuseCounterCustomer, resolvedTexts, sellingTo } from './document-lines.ts';
+import { checkedLines, refuseCounterCustomer, sellingTo } from './document-lines.ts';
 import { amountsForRead, frozenHeader, frozenLine, type Amounts } from './document-amounts.ts';
 import { hasDeliveries, invoicedOf, netDelivered, orderDelivered } from './delivered.ts';
 import { checkOrder, orderOverride } from './order-checks.ts';

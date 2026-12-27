@@ -15,6 +15,7 @@ const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const STAFF: Principal = { kind: 'user', userId: randomUUID(), role: 'accounts', permissions: ['company:write', 'bank:reconcile'] };
 const DAY = '2026-11-20';
+class RolledBack extends Error {}
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
   expect.fail('TEST_DATABASE_URL is not set: in CI the settlement import tests must run, not skip');
@@ -54,7 +55,7 @@ describe.skipIf(!url || !superUrl)('settlement reports', { timeout: 60_000 }, ()
     return { ...(r as NonNullable<typeof r>), id: imp?.id ?? '' };
   };
   const payouts = (...ids: string[]) => sql<{ external_id: string; channel: string; status: string; entry_id: string | null }>(
-    'select external_id, channel, status, entry_id from radcore.channel_payouts where external_id = any($1) order by external_id', [ids]);
+    'select external_id, channel, status, entry_id from radcore.channel_payouts where external_id = any($1) order by external_id, channel', [ids]);
 
   beforeAll(async () => { await as(STAFF, (ctx) => openFinancialYear(ctx, DAY)); });
   afterAll(async () => {
@@ -130,7 +131,8 @@ describe.skipIf(!url || !superUrl)('settlement reports', { timeout: 60_000 }, ()
     expect((await net(entries)).every((r) => Number(r.n) === 0)).toBe(true);
     // The same file, as the right kind, now books the bank once.
     expect(await run('shopify', csv([a, '20-11-2026', '1000', '20'], [b, '20-11-2026', '300', ''], [held, '20-11-2026', '0', '0']))).toMatchObject({ status: 'imported', booked: 2, held: 1, present: 0 });
-    expect((await payouts(a))[1]?.channel).toBe('shopify');
+    // Both rows of the reference, the undone card one and the shopify one: `payouts` orders by reference only, so not by position.
+    expect((await payouts(a)).map((p) => p.channel).sort()).toEqual(['card', 'shopify']);
   });
 
   it('undoes once: a second undo, and two at the same moment, reverse nothing twice', async () => {
@@ -174,16 +176,25 @@ describe.skipIf(!url || !superUrl)('settlement reports', { timeout: 60_000 }, ()
     const a = ref();
     const imp = await run('card', csv([a, '20-11-2026', '90', '3']));
     const [p] = await payouts(a);
-    // Closed over the import's day (when no other test holds the lock): the books refuse a posting then, not a reversal dated today.
-    const locked = await sql<{ id: number }>("update radcore.period_lock set locked_through = '2026-11-30' where id = 1 and locked_through is null returning id");
-    try {
-      await undo(imp.id);
-    } finally {
-      if (locked.length > 0) await sql("update radcore.period_lock set locked_through = null where id = 1 and locked_through = '2026-11-30'");
-    }
-    const [rev] = await sql<{ business_date: string }>('select business_date::text from radcore.journal_entries where reverses_entry_id = $1', [p?.entry_id]);
-    expect(rev?.business_date).not.toBe('2026-11-20');
-    expect(await state(imp.id)).toMatchObject({ status: 'undone' });
+    // Closed over the import's day: the books refuse a posting then, not a reversal dated today. The lock is the company's one,
+    // so it is set in the undo's own transaction, which is rolled back (RAD-76): no other file ever sees it. ADR-006 §1's order, as
+    // holdPeriod takes it: the company row, then the period lock.
+    let seen: { date: string | undefined; status: string | undefined } | undefined;
+    await runInTransaction(createDatabase(su), WRITE, STAFF, randomUUID(), async (ctx) => {
+      await rawOf(ctx.tx).execute(dsql`select id from radcore.company for share`);
+      await rawOf(ctx.tx).execute(dsql`update radcore.period_lock set locked_through = '2026-11-30' where id = 1`);
+      await undoSettlementImportNow({ ...ctx, settings: new Settings([]) }, { id: imp.id, reason: 'wrong kind' });
+      const { rows } = await rawOf(ctx.tx).execute(dsql`select
+        (select business_date::text from radcore.journal_entries where reverses_entry_id = ${p?.entry_id}) as date,
+        (select status from radcore.settlement_imports where id = ${imp.id}) as status`) as unknown as { rows: { date: string; status: string }[] };
+      seen = rows[0];
+      throw new RolledBack();
+    }).catch((e: unknown) => {
+      if (!(e instanceof RolledBack)) throw e;
+    });
+    expect(seen?.date).toMatch(/^\d{4}-\d\d-\d\d$/);
+    expect(seen?.date).not.toBe('2026-11-20');
+    expect(seen?.status).toBe('undone');
   });
 
   it('refuses to undo an import that was refused or is still queued', async () => {
