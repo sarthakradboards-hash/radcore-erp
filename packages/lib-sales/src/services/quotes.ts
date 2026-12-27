@@ -48,7 +48,7 @@ export async function listQuotesPage(ctx: Ctx, input: In<typeof listQuotes>): Pr
 }
 
 /** A quote's sections and notes, in their places (RAD-228). */
-export async function quoteTexts(ctx: Ctx, quoteId: string): Promise<{ afterLine: number; kind: 'section' | 'note'; text: string }[]> {
+async function quoteTexts(ctx: Ctx, quoteId: string): Promise<{ afterLine: number; kind: 'section' | 'note'; text: string }[]> {
   const rows = await salesTx(ctx).select({ afterLine: salesQuoteTexts.afterLine, kind: salesQuoteTexts.kind, text: salesQuoteTexts.text })
     .from(salesQuoteTexts).where(eq(salesQuoteTexts.quoteId, quoteId)).orderBy(asc(salesQuoteTexts.afterLine), asc(salesQuoteTexts.seq));
   return rows.map((r) => ({ ...r, kind: r.kind === 'section' ? 'section' : 'note' }));

@@ -96,12 +96,17 @@ function ItemBox({ index }: { index: number }) {
   );
 }
 
+/** Puts focus on `selector` once React has redrawn the rows: moving or removing a row would otherwise drop it on the page. */
+const focusSoon = (selector: string) => setTimeout(() => document.querySelector<HTMLElement>(`.record-lines ${selector}`)?.focus(), 0);
+
 function Lines() {
   const { control } = useFormContext<DocumentInput>();
   const { fields, append, remove, move } = useFieldArray({ control, name: 'lines' });
   const rows = useWatch({ control, name: 'lines' });
   const items = rows.filter((r): r is Extract<Row, { kind: 'item' }> => r.kind === 'item');
   // A row's number counts those of its own kind before it: "Line 2" is the second item line, whatever sits between.
+  // After a removal focus goes to the row that took its place, or the one before when it was the last.
+  const removeAt = (i: number) => { remove(i); focusSoon(`[data-row="${Math.min(i, fields.length - 2)}"]`); };
   const numberOf = (i: number) => String(rows.slice(0, i + 1).filter((r) => r.kind === rows[i]?.kind).length);
   return (
     <InlineLines lines={items} actions={(
@@ -115,28 +120,31 @@ function Lines() {
         const n = numberOf(i);
         if (kind !== 'item') {
           return (
-            <fieldset key={f.id}>
+            <fieldset key={f.id} data-row={i} tabIndex={-1}>
               <legend>{t(`sales.${kind}`, { n })}</legend>
               {kind === 'section'
                 ? <TextField name={`lines.${i}.text`} label={t('sales.section.label')} autoComplete="off" maxLength={100} />
                 : <TextAreaField name={`lines.${i}.text`} label={t('sales.note.label')} maxLength={500} />}
               <div className="record-add">
-                {i > 0 ? <button type="button" className="kit-button" onClick={() => move(i, i - 1)}>{t(`sales.${kind}.up`, { n })}</button> : null}
-                {i < fields.length - 1 ? <button type="button" className="kit-button" onClick={() => move(i, i + 1)}>{t(`sales.${kind}.down`, { n })}</button> : null}
-                <button type="button" className="kit-button" onClick={() => remove(i)}>{t(`sales.${kind}.remove`, { n })}</button>
+                {/* At an end the button stays, marked unavailable, so focus never falls off it. */}
+                <button type="button" className="kit-button" aria-disabled={i === 0} data-move="up"
+                  onClick={() => { if (i > 0) { move(i, i - 1); focusSoon(`[data-row="${i - 1}"] [data-move="up"]`); } }}>{t(`sales.${kind}.up`, { n })}</button>
+                <button type="button" className="kit-button" aria-disabled={i === fields.length - 1} data-move="down"
+                  onClick={() => { if (i < fields.length - 1) { move(i, i + 1); focusSoon(`[data-row="${i + 1}"] [data-move="down"]`); } }}>{t(`sales.${kind}.down`, { n })}</button>
+                <button type="button" className="kit-button" onClick={() => removeAt(i)}>{t(`sales.${kind}.remove`, { n })}</button>
               </div>
             </fieldset>
           );
         }
         return (
-          <fieldset key={f.id}>
+          <fieldset key={f.id} data-row={i} tabIndex={-1}>
             <legend>{t('sales.line', { n })}</legend>
             <ItemBox index={i} />
             <TextField name={`lines.${i}.qty`} label={t('sales.line.qty')} inputMode="decimal" autoComplete="off" />
             <TextField name={`lines.${i}.rate`} label={t('sales.line.rate')} inputMode="decimal" autoComplete="off" />
             <TextField name={`lines.${i}.discountPercent`} label={t('sales.line.discount')} inputMode="decimal" autoComplete="off" />
             {items.length > 1 ? (
-              <button type="button" className="kit-button" onClick={() => remove(i)}>{t('sales.line.remove', { n })}</button>
+              <button type="button" className="kit-button" onClick={() => removeAt(i)}>{t('sales.line.remove', { n })}</button>
             ) : null}
           </fieldset>
         );

@@ -32,3 +32,7 @@ ALTER TABLE "radcore"."sales_order_texts" ADD CONSTRAINT "sales_order_texts_orde
 ALTER TABLE "radcore"."sales_quote_texts" ADD CONSTRAINT "sales_quote_texts_quote_id_sales_quotes_id_fk" FOREIGN KEY ("quote_id") REFERENCES "radcore"."sales_quotes"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_sales_order_texts_place" ON "radcore"."sales_order_texts" USING btree ("order_id","after_line","seq");--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_sales_quote_texts_place" ON "radcore"."sales_quote_texts" USING btree ("quote_id","after_line","seq");
+--> statement-breakpoint
+SELECT radcore.audit_attach('sales_quote_texts', keep => array['quote_id', 'after_line', 'seq', 'kind', 'text'], owner => 'quote_id', owner_table => 'sales_quotes');
+--> statement-breakpoint
+SELECT radcore.audit_attach('sales_order_texts', keep => array['order_id', 'after_line', 'seq', 'kind', 'text'], owner => 'order_id', owner_table => 'sales_orders');

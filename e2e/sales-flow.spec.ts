@@ -107,6 +107,13 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await press('Add a note');
   await page.getByRole('textbox', { name: 'Note', exact: true }).fill(NOTE);
   await press('Move note 1 up');
+  // Focus stays on the button it was pressed on, and after a removal lands on the row that took the place.
+  await expect(btn(page, 'Move note 1 up')).toBeFocused();
+  await press('Add a note');
+  await press('Remove note 2');
+  await expect(page.getByRole('group', { name: /^Section 1\b/ })).toBeFocused();
+  // From the top: the sticky header would otherwise cover the first boxes, which the target-size rule counts.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectAccessible(page);
   await narrow(page);
   await btn(page, 'Save the quote').click();

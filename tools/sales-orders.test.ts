@@ -103,10 +103,20 @@ describe.skipIf(!url || !superUrl)('quotes and orders', () => {
     await run((ctx) => sendQuoteNow(ctx, { id: plain }));
     // The same lines come to the same amounts, with or without them.
     expect((await run((ctx) => getQuoteById(ctx, { id }))).amounts).toEqual((await run((ctx) => getQuoteById(ctx, { id: plain }))).amounts);
+    // Sent, a quote's texts are as fixed as its lines: no route rewrites them.
+    const other = [{ afterLine: 0, kind: 'note' as const, text: 'Changed' }];
+    expect(await code(run((ctx) => changeQuote(ctx, { id, partyId: at.partyId, businessDate: DATE, validUntil: null, notes: null,
+      lines: [line(at.itemId), line(at.itemId, '1')], texts: other })))).toBe('wrong_status');
+    expect((await run((ctx) => getQuoteById(ctx, { id }))).texts).toEqual(texts);
     const { orderId } = await run((ctx) => acceptQuoteNow(ctx, { id, businessDate: DATE }));
     const order = await run((ctx) => getOrderById(ctx, { id: orderId }));
     expect(order.texts).toEqual(texts);
     expect((await run((ctx) => confirmOrderNow(ctx, { id: orderId }))).number).toMatch(/^SO\//);
+    // A cancelled order's are fixed too.
+    await run((ctx) => cancelOrderNow(ctx, { id: orderId, reason: 'Test' }));
+    expect(await code(run((ctx) => changeOrder(ctx, { id: orderId, partyId: at.partyId, businessDate: DATE, notes: null,
+      lines: [line(at.itemId), line(at.itemId, '1')], texts: other })))).toBe('wrong_status');
+    expect((await run((ctx) => getOrderById(ctx, { id: orderId }))).texts).toEqual(texts);
     const print = quotePrint.layout(await run((ctx) => quotePrint.read(ctx, id)), 'a4').find((b) => b.kind === 'table');
     expect(print?.kind === 'table' ? print.rows.map((r) => ('span' in r ? r.span : r[0])) : []).toEqual(['Showroom <b>stock</b> & more', '1', 'Delivery in two weeks', 'Colour as chosen', '2']);
   });
