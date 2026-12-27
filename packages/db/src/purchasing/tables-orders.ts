@@ -4,7 +4,7 @@
 import { sql } from 'drizzle-orm';
 import { check, date, index, smallint, text, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { parties } from '../accounts/tables.ts';
-import { boundedText, createdMoment, frozenLine, frozenTotals, id, money, qty, radcoreTable, unitPrice } from '../columns.ts';
+import { boundedText, createdMoment, frozenLine, frozenTotals, id, money, qty, radcoreTable, textChecks, textColumns, unitPrice } from '../columns.ts';
 import { roles } from '../platform/tables.ts';
 import { items } from '../stock/tables.ts';
 
@@ -37,6 +37,12 @@ export const purchaseOrders = radcoreTable('purchase_orders', {
   index('ix_purchase_orders_party').on(t.partyId),
   index('ix_purchase_orders_date').on(t.businessDate, t.createdAt, t.id),
 ]);
+
+/** A PO's sections and notes (RAD-228): like its lines, changed only through its service. */
+export const purchaseOrderTexts = radcoreTable('purchase_order_texts', {
+  ...textColumns(),
+  orderId: uuid().notNull().references((): AnyPgColumn => purchaseOrders.id, { onDelete: 'cascade' }),
+}, (t) => [...textChecks('purchase_order_texts', t), uniqueIndex('ux_purchase_order_texts_place').on(t.orderId, t.afterLine, t.seq)]);
 
 /** A PO's line: its rate is before tax (ADR-008 §5). */
 export const purchaseOrderLines = radcoreTable('purchase_order_lines', {

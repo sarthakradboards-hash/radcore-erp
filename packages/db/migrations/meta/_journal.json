@@ -1275,6 +1275,13 @@
       "when": 1798330480153,
       "tag": "0182_invoice_texts",
       "breakpoints": true
+    },
+    {
+      "idx": 182,
+      "version": "7",
+      "when": 1798331611114,
+      "tag": "0183_po_bill_texts",
+      "breakpoints": true
     }
   ]
 }

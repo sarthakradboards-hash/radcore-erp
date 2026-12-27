@@ -6,7 +6,7 @@ import { check, date, foreignKey, index, numeric, smallint, text, uniqueIndex, u
 import { expenseCategoryAccounts } from '../accounts/tables-expenses.ts';
 import { tdsSections } from '../accounts/tables-tds.ts';
 import { journalEntries, parties } from '../accounts/tables.ts';
-import { boundedText, createdMoment, frozenLine, frozenTotals, id, money, postingColumns, qty, radcoreTable, unitPrice } from '../columns.ts';
+import { boundedText, createdMoment, frozenLine, frozenTotals, id, money, postingColumns, qty, radcoreTable, textChecks, textColumns, unitPrice } from '../columns.ts';
 import { files } from '../platform/tables.ts';
 import { jobWorkReceiptLines } from '../stock/tables-job-work.ts';
 import { items } from '../stock/tables.ts';
@@ -57,6 +57,12 @@ export const purchaseBills = radcoreTable('purchase_bills', {
   index('ix_purchase_bills_date').on(t.businessDate, t.createdAt, t.id),
   index('ix_purchase_bills_file').on(t.fileId),
 ]);
+
+/** A bill's sections and notes (RAD-228): fixed once it posts, as its lines are (guard_document_line). */
+export const purchaseBillTexts = radcoreTable('purchase_bill_texts', {
+  ...textColumns(),
+  billId: uuid().notNull().references((): AnyPgColumn => purchaseBills.id, { onDelete: 'cascade' }),
+}, (t) => [...textChecks('purchase_bill_texts', t), uniqueIndex('ux_purchase_bill_texts_place').on(t.billId, t.afterLine, t.seq)]);
 
 /** A bill's line (ADR-008 §7): goods on a PO line, a charge spread over the goods (freight, packing, insurance), or a
  * job worker's charge on a job-work receipt line (RAD-142). */

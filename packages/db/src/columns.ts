@@ -2,7 +2,7 @@
 // `sql` appears only as a CHECK's, a default's or a generated column's argument.
 import { sql } from 'drizzle-orm';
 import type { BuildExtraConfigColumns } from 'drizzle-orm';
-import { boolean, check, customType, date, index, numeric, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, customType, date, index, numeric, pgSchema, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { AnyPgColumn, ExtraConfigColumn, PgColumnBuilderBase, PgTableExtraConfigValue } from 'drizzle-orm/pg-core';
 
 /** The one schema every table and view lives in (ADR-005 §7c); the trigger functions' search_path names it. */
@@ -162,3 +162,11 @@ export const lookupTable = <TName extends string, TColumns extends Record<string
 /** A trigram index for lists.ts's searchWords (ILIKE '%…%', RC-160); pg_trgm lives in radcore_ext (ADR-005 §7c). */
 export const trigramIndex = (name: string, column: ExtraConfigColumn) =>
   index(name).using('gin', column.op('radcore_ext.gin_trgm_ops'));
+
+/** A section heading or a note between a document's item lines (RAD-228): no item, quantity or amount, so no total, tax,
+ * stock or book reads it. It sits after item line `afterLine` (0: before the first), `seq` ordering those at one place. */
+export const textColumns = () => ({ id: id(), afterLine: smallint().notNull(), seq: smallint().notNull(), kind: text().notNull(), text: text().notNull() });
+export const textChecks = (table: string, t: { afterLine: AnyPgColumn; seq: AnyPgColumn; kind: AnyPgColumn; text: AnyPgColumn }) => [
+  check(`ck_${table}_kind`, sql`${t.kind} in ('section', 'note') and char_length(${t.text}) between 1 and case ${t.kind} when 'section' then 100 else 500 end`),
+  check(`ck_${table}_place`, sql`${t.afterLine} >= 0 and ${t.seq} >= 0`),
+];

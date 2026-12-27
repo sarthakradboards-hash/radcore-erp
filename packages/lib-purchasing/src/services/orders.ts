@@ -3,7 +3,7 @@
 // placed at once (numbered PO, last); above it, someone else holding purchasing:approve decides, and approving places
 // it. A placed PO's lines may change, but a raise past what was approved or the placer's limit is refused
 // (over_approved, the architect on RAD-136). It posts nothing to the books.
-import { after, purchaseOrderLines, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
+import { after, purchaseOrderLines, purchaseOrderTexts, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
 import { getCompanyProfile, getPartyById, holdPeriod, lockPeriod } from '@radcore/lib-accounts';
 import { dec, type In, type Money, type Out } from '@radcore/lib-common';
 import { gstRateFor, lineTax, placeOfSupply, totalsOf, type LineTax, type Totals } from '@radcore/lib-gst';
@@ -20,7 +20,7 @@ import type {
 import { orderLimitOf } from './order-limits.ts';
 import { toBillOf } from './to-bill.ts';
 import { linesBilled, linesReceived, receivedOf } from './received.ts';
-import { at, labelOf, needCost, pageKey, sumOf, taxOrNote } from './shared.ts';
+import { at, checkedTexts, labelOf, needCost, pageKey, sumOf, taxOrNote } from './shared.ts';
 import { buyingFrom, supplierNames } from './suppliers.ts';
 
 type Status = 'draft' | 'placed' | 'closed' | 'cancelled';
@@ -97,6 +97,19 @@ async function writeLines(ctx: Ctx, orderId: string, lines: readonly LineIn[], p
     const p = priced?.[i];
     return { orderId, lineNo: i + 1, itemId: l.itemId, qty: l.qty, rate: l.rate, ...(p === undefined ? {} : frozenLine(p)) };
   }));
+}
+
+/** A PO's sections and notes in their places (RAD-228), read plain: they hold no cost. */
+export const orderTexts = async (ctx: Ctx, orderId: string) => (await purchasingTx(ctx).select({ afterLine: purchaseOrderTexts.afterLine,
+  kind: purchaseOrderTexts.kind, text: purchaseOrderTexts.text }).from(purchaseOrderTexts).where(eq(purchaseOrderTexts.orderId, orderId))
+  .orderBy(asc(purchaseOrderTexts.afterLine), asc(purchaseOrderTexts.seq))).map((t) => ({ ...t, kind: t.kind as 'section' | 'note' }));
+
+/** Writes a PO's sections and notes afresh, after its lines: they never touch the amounts, the approval's version or a receipt. */
+async function writeTexts(ctx: Ctx, orderId: string, texts: In<typeof createPurchaseOrder>['texts'], lineCount: number): Promise<void> {
+  const tx = purchasingTx(ctx);
+  const rows = checkedTexts(texts, lineCount);
+  await tx.delete(purchaseOrderTexts).where(eq(purchaseOrderTexts.orderId, orderId));
+  if (rows.length > 0) await tx.insert(purchaseOrderTexts).values(rows.map((r) => ({ orderId, ...r })));
 }
 
 /** What the approver sees and approves (RAD-38): the supplier, the date and the lines, and their total with GST. */
@@ -209,6 +222,7 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getPurchaseOrder>
   return {
     id: o.id, number: o.number, supplierId: o.partyId, supplierName: supplier.name, businessDate: o.businessDate, expectedBy: o.expectedBy,
     status: o.status as Status, total: o.total as Money | null, awaitingApproval: waiting.has(id), notes: o.notes, amounts: header,
+    texts: await orderTexts(ctx, id),
     approvedTotal: o.approvedTotal as Money | null, closedReason: o.closeReason, rejection: o.status === 'draft' ? await rejectionOf(ctx, orderApproval, id) : null,
     // What has come in against each line: its posted receipts' received quantities, accepted and rejected (M4-02).
     lines: lines.map((l, i) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, qty: l.qty, rate: l.rate, ...labelOf(labels.get(l.itemId)),
@@ -227,6 +241,7 @@ export async function addOrder(ctx: Ctx, input: In<typeof createPurchaseOrder>):
   const row = await insertOne(purchasingTx(ctx).insert(purchaseOrders).values({ partyId: input.supplierId, businessDate: input.businessDate,
     expectedBy: input.expectedBy, notes: input.notes }).returning({ id: purchaseOrders.id }));
   await writeLines(ctx, row.id, input.lines, null);
+  await writeTexts(ctx, row.id, input.texts, input.lines.length);
   return { id: row.id };
 }
 
@@ -242,6 +257,7 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updatePu
     await purchasingTx(ctx).update(purchaseOrders).set({ partyId: input.supplierId, businessDate: input.businessDate, expectedBy: input.expectedBy,
       notes: input.notes }).where(eq(purchaseOrders.id, id));
     await writeLines(ctx, id, input.lines, null);
+    await writeTexts(ctx, id, input.texts, input.lines.length);
     return {};
   }
   // A placed PO keeps its supplier and date: its number and any approval were given for them (the auditor on #333).
@@ -267,6 +283,7 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updatePu
   await purchasingTx(ctx).update(purchaseOrders).set({ expectedBy: input.expectedBy, notes: input.notes, ...frozenHeader(amounts) })
     .where(eq(purchaseOrders.id, id));
   await placedLines(ctx, id, input.lines, amounts.lines);
+  await writeTexts(ctx, id, input.texts, input.lines.length);
   return {};
 }
 
