@@ -200,7 +200,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
       const same = async (id: string) => {
         const i = await getInvoiceById(ctx, { id });
         const { rows } = await rawOf(ctx.tx).execute(sql`select qty, gst_rate, supply_kind, taxable, cgst, sgst, igst, cess, invoice_value
-          from radcore.gst_outward_lines where invoice_id = ${id}`) as unknown as { rows: unknown[] };
+          from radcore.gst_outward_lines where invoice_id = ${id} order by gst_rate, supply_kind, taxable`) as unknown as { rows: unknown[] };
         // GSTR-1's Table 12 for this invoice's own HSN, through the return itself.
         const g = await gstr1Of({ ...ctx, settings: new Settings([{ key: 'gst.hsn_digits', value: '8' }]) }, { month: DATE.slice(0, 7) });
         const hsn = g.table12.filter((r) => i.lines.some((l) => l.hsn === r.hsn)).toSorted((x, y) => x.rate.localeCompare(y.rate)).map((r) => [r.part, r.rate, r.qty, r.taxable, r.cgst, r.sgst, r.igst]);

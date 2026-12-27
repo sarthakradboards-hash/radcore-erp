@@ -9,7 +9,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import readXlsxFile from 'read-excel-file/node';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, roleEmail, seedPerson, seedRole, type Person } from './people.ts';
+import { apiSession, roleEmail, seedPerson, seedRole, type Person } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
@@ -38,7 +38,7 @@ let withoutCost: Person;
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
   await page.context().clearCookies();
-  const a = await apiSignIn(baseURL, who.email);
+  const a = await apiSession(baseURL, who.email);
   await page.context().addCookies((await a.storageState()).cookies);
   await a.dispose();
 }
@@ -71,7 +71,7 @@ test.beforeAll(async ({ baseURL }) => {
   maker = await seedPerson('admin', { name: `E2E Maker ${u}` });
   withCost = await seedPerson(WITH, { name: `E2E Cost ${u}` });
   withoutCost = await seedPerson(WITHOUT, { name: `E2E NoCost ${u}` });
-  const admin = await apiSignIn(baseURL!, (await seedPerson('admin')).email);
+  const admin = await apiSession(baseURL!, (await seedPerson('admin')).email);
   try {
     await post(admin, '/item-categories', { name: CATEGORY });
     ids.place = (await post<{ id: string }>(admin, '/stock/locations', { code: `MJ${u}`, name: PLACE, kind: 'store' })).id;
@@ -128,7 +128,7 @@ test('an admin creates an item, a party and a price list, and sends the list for
 });
 
 test('the maker cannot approve their own list; another person does, and the prices come into force', async ({ page, baseURL }) => {
-  const mine = await apiSignIn(baseURL!, maker.email);
+  const mine = await apiSession(baseURL!, maker.email);
   try {
     const pending = JSON.parse(await read(mine, `/approvals/price-list?input=${q({ filter: {}, limit: 100 })}`)) as { items: { id: string; recordId: string }[] };
     const { draftId } = JSON.parse(await read(mine, `/price-lists/${ids.list}`)) as { draftId: string };
@@ -182,7 +182,7 @@ for (const [who, mayCost] of [['with cost:read', true], ['without cost:read', fa
     };
 
     test('the API answers show the cost, or only a mask', async ({ baseURL }) => {
-      const api = await apiSignIn(baseURL!, person().email);
+      const api = await apiSession(baseURL!, person().email);
       try {
         const all = await answers(api);
         for (const name of ['item', 'items', 'positions', 'valuation', 'audit'] as const) {
@@ -239,7 +239,7 @@ for (const [who, mayCost] of [['with cost:read', true], ['without cost:read', fa
     });
 
     test('the exports hold the cost, or a mask', async ({ baseURL }) => {
-      const api = await apiSignIn(baseURL!, person().email);
+      const api = await apiSession(baseURL!, person().email);
       try {
         const csv = (await exported(api, 'stock/stock-valuation', { search: SKU })).toString('utf8');
         expect(csv).toContain(SKU);

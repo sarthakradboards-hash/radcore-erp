@@ -4,7 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, lastMonth, seedBooksOpen, seedEmployee, seedFinalReset, seedOffPayroll, seedPaidEmployee, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
+import { apiSession, apiSignIn, lastMonth, seedBooksOpen, seedEmployee, seedFinalReset, seedOffPayroll, seedPaidEmployee, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 90_000 });
 
@@ -19,7 +19,7 @@ let stayerId = '';
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
   await page.context().clearCookies();
-  const a = await apiSignIn(baseURL, who.email);
+  const a = await apiSession(baseURL, who.email);
   await page.context().addCookies((await a.storageState()).cookies);
   await a.dispose();
 }
@@ -101,7 +101,7 @@ test('the final settlement is prepared by one person and approved by another', a
   await expect(page.getByRole('row', { name: new RegExp(`E2E Exit Leaver ${R}.*30,000\\.00.*28,200\\.00`) })).toBeVisible();
   await noSideways(page);
 
-  const api = await apiSignIn(baseURL!, maker.email);
+  const api = await apiSession(baseURL!, maker.email);
   const months = (await (await api.get(`/api/payroll/months?input=${encodeURIComponent('{}')}`)).json()) as { items: { id: string; who: string | null }[] };
   const month = months.items.find((m) => m.who === `E2E Exit Leaver ${R}`)?.id ?? '';
   const pending = (await (await api.get(`/api/approvals/payroll-month?input=${encodeURIComponent('{"filter":{},"limit":200}')}`)).json()) as { items: { id: string; recordId: string }[] };
@@ -113,7 +113,7 @@ test('the final settlement is prepared by one person and approved by another', a
   expect([own.status(), ((await own.json()) as { code: string }).code]).toEqual([422, 'own_request']);
   await api.dispose();
 
-  const second = await apiSignIn(baseURL!, owner.email);
+  const second = await apiSession(baseURL!, owner.email);
   const ok = await second.post(`/api/approvals/payroll-month/${id}/decision`, { headers: { 'idempotency-key': randomUUID() }, data: { id, decision: 'approve', versionHash: shown.versionHash } });
   expect(ok.status(), await ok.text()).toBe(200);
   await second.dispose();

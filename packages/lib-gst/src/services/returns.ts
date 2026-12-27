@@ -42,7 +42,9 @@ const monthAfter = (month: string): string => {
 };
 /** A date column within `month`. */
 const inMonth = (column: AnyColumn, month: string) => and(gte(column, `${month}-01`), lt(column, monthAfter(month)));
-const outwardOf = (ctx: Ctx, month: string) => gstTx(ctx).select().from(vGstOutwardLines).where(inMonth(vGstOutwardLines.documentDate, month));
+// In document order, so a table's rows come in the same order every time, on the screen and in the file.
+const outwardOf = (ctx: Ctx, month: string) => gstTx(ctx).select().from(vGstOutwardLines).where(inMonth(vGstOutwardLines.documentDate, month))
+  .orderBy(asc(vGstOutwardLines.documentDate), asc(vGstOutwardLines.documentTable), asc(vGstOutwardLines.documentNumber), asc(vGstOutwardLines.lineId));
 const inwardOf = (ctx: Ctx, month: string) => gstTx(ctx).select().from(vGstInwardLines).where(inMonth(vGstInwardLines.documentDate, month));
 
 /** GET /gst/returns/gstr1: the month's lines, by each document's own business date, into ADR-010 §3's tables. */
