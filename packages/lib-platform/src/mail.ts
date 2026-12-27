@@ -5,7 +5,8 @@ import type { Config } from './config.ts';
 import type { Logger } from './log.ts';
 
 export type Mail = { to: string; subject: string; text: string; pdf?: { name: string; content: Uint8Array } };
-export type Mailer = { send(mail: Mail): Promise<void> };
+/** `live: false` is a mailer that sends nothing (no mail account): a caller that records "sent" must check it. */
+export type Mailer = { send(mail: Mail): Promise<void>; readonly live?: boolean };
 
 /** `asha.rao@example.in` as `a…o@example.in`: enough to tell which address, not enough to read it. */
 export function maskEmail(address: string): string {
@@ -35,11 +36,18 @@ export function createSesMailer({ region, from, client }: { region: string; from
 /** Development, CI and tests: sends nothing, and says so with the subject and a masked address only. */
 export function createUnsentMailer(log: Logger): Mailer {
   return {
+    live: false,
     async send({ to, subject }) {
       log.info(`email not sent (development): "${subject}" to ${maskEmail(to)}`);
     },
   };
 }
+
+let accountSetUp = true;
+/** The API process says at start whether a mail account is set up (MAIL_FROM), so a request that would mail can refuse at once
+ * instead of failing in the job. A process that never says (a test) counts as set up. */
+export const setMailAccount = (on: boolean): void => { accountSetUp = on; };
+export const mailAccountSetUp = (): boolean => accountSetUp;
 
 /** The mailer for these settings: SES where MAIL_FROM is set (staging and production), otherwise one that sends nothing. */
 export function mailerFor(config: Config, log: Logger): Mailer {

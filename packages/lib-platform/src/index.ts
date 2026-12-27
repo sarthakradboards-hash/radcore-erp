@@ -29,7 +29,7 @@ export {
 } from './approvals.ts';
 export { cursorOf, DATED_PAGE_KEY, decodeCursor, encodeCursor, isoMoment, listScope, MOMENT_PAGE_KEY, momentKey, pageRows, sortedCursor, type SortKey } from './lists.ts';
 export { originAllowed } from './origin.ts';
-export { isActiveUser, peopleHolding, principalsOf, roleOf } from './principals.ts';
+export { isActiveUser, peopleHolding, principalsOf, roleOf, userEmailsOf } from './principals.ts';
 export {
   defineNotification, markNotificationsRead, myNotificationsPage, notify, unreadNotifications, type NotificationKind,
 } from './notifications.ts';
@@ -49,6 +49,7 @@ export { createPrintPool, type PrintPool } from './print/pool.ts';
 export { definePrintRoute } from './print/route.ts';
 export { renderPdf } from './print/pool.ts';
 export type { Mailer } from './mail.ts';
+export { mailAccountSetUp, setMailAccount } from './mail.ts';
 export { csvWriter } from './export/csv.ts';
 export { amountCell, checkRows, dateCell, parseAmountCell, parseDateCell, type ImportResult, type RowError } from './import/cells.ts';
 export { collectUpload, decodeText, IMPORT_LIMITS, ImportFileError, PDF_LIMITS, sniffDelimiter, type Table } from './import/read.ts';

@@ -152,7 +152,7 @@ test.describe('without payroll:pay', () => {
 test('someone without payroll:pay is told what the section needs, not that the list could not be loaded', async ({ page, baseURL }) => {
   await signedIn(page, baseURL!, await seedPerson('stores'));
   await page.goto('/hr/payroll-payments');
-  await expect(page.getByText('your role isn’t allowed to pay over')).toBeVisible();
+  await expect(page.getByText('Your role isn’t allowed to pay salaries or the PF', { exact: false })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Owed to the authorities' }).getByText('could not be loaded')).toHaveCount(0);
 });
 });

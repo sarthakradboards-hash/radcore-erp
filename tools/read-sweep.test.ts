@@ -70,6 +70,9 @@ const NOT_REACHED: Readonly<Record<string, string>> = {
   'GET /approvals/payroll-month/:id': 'a month must be prepared and asked for first, in a finished month; tools/payroll-run.test.ts reads it',
   'GET /me/payslips/:id/links': 'a payslip of a paid month must exist first; tools/payroll-payslips.test.ts reads it',
   'GET /payroll/months/:id/bank-list': 'its only key is pay:read, which this reader leaves out (RC-040); tools/payroll-payslips.test.ts reads it',
+  'GET /payroll/months/:id/payslip-emails': 'its only key is pay:read, which this reader leaves out (RC-040); tools/payslip-email.test.ts reads it',
+  'GET /payroll/employees/:id/payslip-address': 'its only key is pay:read, which this reader leaves out (RC-040); tools/payslip-email.test.ts reads it',
+  'GET /payroll/months/:id/payslip-email-counts': 'a paid month must exist first; tools/payslip-email.test.ts reads it',
   'GET /payroll/payslips/:id/pdf': 'a payslip of a paid month must exist first; tools/payroll-payslips.test.ts and e2e/hr-payslips.spec.ts read it',
   'GET /payroll/bank-accounts/:id': 'its only key is pay:read, which this reader leaves out (RC-040); tools/payroll-pay.test.ts reads it',
 };

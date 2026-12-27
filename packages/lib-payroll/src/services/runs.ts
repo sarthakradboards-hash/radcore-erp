@@ -6,14 +6,15 @@
 import { payrollBatches, payrollMonths, payrollTx, payslips, salaryAdvances, salaryHistory } from '@radcore/db/payroll';
 import { holdPeriod, JOURNAL_SERIES, moneyAccountRefusal, postEntry, reverseEntry } from '@radcore/lib-accounts';
 import { dec, period, roundMoney, sum } from '@radcore/lib-common';
-import { employeeProfile, encashableHalves, exitOf, namesOf, paidDaysOf, RULES_CONFIRMED, setMonthClosed, settings as hrSettings, signInOf,
+import { encashableHalves, exitOf, namesOf, paidDaysOf, RULES_CONFIRMED, setMonthClosed, settings as hrSettings,
   LATES_PER_HALF_DAY, WEEKLY_OFF, WEEKLY_OFF_NEEDS_PRESENCE } from '@radcore/lib-hr';
 import { AppError, holdSeries, principalId, requestApproval, today, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
-import type { getPayrollMonth, giveAdvance, listPayrollMonths, payMonth, prepareFinal, prepareMonth, reopenMonth } from '../contract-runs.ts';
+import type { getPayrollMonth, listPayrollMonths, payMonth, prepareFinal, prepareMonth, reopenMonth } from '../contract-runs.ts';
 import { ENCASH_DIVISOR, MIN_BATCH, settings as payrollSettings } from '../settings.ts';
+import { PAYSLIP_EMAIL } from './payslip-email.ts';
 import { loadRates, NO_STATUTORY, refuseIfPaidOver, type Statutory, statutoryFor } from './statutory.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
@@ -336,23 +337,8 @@ export async function pay(ctx: Ctx, { id, accountId, payslipIds }: In<typeof pay
     lines: [{ account: { system: 'salaries_payable' }, debit: total }, { account: { id: accountId }, credit: total }] });
   await tx.insert(payrollBatches).values({ id: batchId, monthId: id, accountId, count: chosen.length, total, entryId: posted.id });
   await tx.update(payslips).set({ batchId }).where(inArray(payslips.id, chosen.map((p) => p.id)));
-  if (chosen.length === unpaid.length) await tx.update(payrollMonths).set({ status: 'paid' }).where(eq(payrollMonths.id, id));
+  if (chosen.length === unpaid.length) { await tx.update(payrollMonths).set({ status: 'paid' }).where(eq(payrollMonths.id, id)); await ctx.jobs.send(PAYSLIP_EMAIL, { monthId: id }); } // payslips go out once the month is paid (ADR-014 §9)
   return { id: batchId, count: chosen.length, total };
-}
-
-/** POST /payroll/advances: an advance, recovered from later months' pay. */
-export async function advance(ctx: Ctx, { employeeId, amount, perMonth, accountId }: In<typeof giveAdvance>): Promise<Out<typeof giveAdvance>> {
-  const user = await signInOf(ctx, employeeId);
-  if (ctx.principal.kind === 'user' && ctx.principal.userId === user) throw new AppError('own_advance', 'You can’t give yourself an advance');
-  if ((await employeeProfile(ctx, { id: employeeId })).exit !== null) throw new AppError('exit_recorded', 'An exit is recorded for this person: no new advance');
-  await holdPeriod(ctx, today());
-  if ((await moneyAccountRefusal(ctx, accountId)) !== null) throw new AppError('not_money_account', 'Pay from Cash or a bank account');
-  const id = randomUUID();
-  await holdSeries(ctx, [JOURNAL_SERIES]);
-  const posted = await postEntry(ctx, { kind: 'salary_advance', businessDate: today(), source: { table: 'salary_advances', id },
-    lines: [{ account: { system: 'staff_advances' }, debit: amount }, { account: { id: accountId }, credit: amount }] });
-  await payrollTx(ctx).insert(salaryAdvances).values({ id, employeeId, givenOn: today(), amount, perMonth, entryId: posted.id });
-  return { id };
 }
 
 const guard = (ctx: Ctx) => {

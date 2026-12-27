@@ -14,8 +14,8 @@ import { PAYSLIP_LINK_DAYS } from '../settings.ts';
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
-const VIEW = 'payroll.payslip';
-const PATH = '/l/payslip';
+export const VIEW = 'payroll.payslip';
+export const PATH = '/l/payslip';
 const DAY = 86_400_000;
 const gone = () => new AppError('not_found', 'Not found');
 

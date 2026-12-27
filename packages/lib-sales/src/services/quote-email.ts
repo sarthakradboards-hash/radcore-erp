@@ -5,7 +5,7 @@
 import { getPartyById } from '@radcore/lib-accounts';
 import { idString, type In, type Out } from '@radcore/lib-common';
 import {
-  AppError, type Ctx, defineJob, type JobContract, type JobDefinition, type Mailer, principalId, recordLooks, renderPdf,
+  AppError, type Ctx, defineJob, type JobContract, type JobDefinition, type Mailer, mailAccountSetUp, principalId, recordLooks, renderPdf,
 } from '@radcore/lib-platform';
 import { salesQuotes, salesTx } from '@radcore/db/sales';
 import { eq } from 'drizzle-orm';
@@ -33,6 +33,7 @@ export async function emailQuoteNow(ctx: Ctx, { id }: In<typeof emailQuote>): Pr
   const quote = await quoteOf(ctx, id, 'sales:write', true);
   if (!goesOut(quote.status)) throw new AppError('wrong_status', 'Only a sent quotation is emailed');
   if (await addressOf(ctx, quote.partyId) === null) throw new AppError('no_email', 'This party has no email address: add one in Masters');
+  if (!mailAccountSetUp()) throw new AppError('no_mail_account', 'No mail account is set up, so send the PDF yourself');
   const tx = salesTx(ctx);
   const [last] = await tx.select({ at: salesQuotes.emailQueuedAt, owner: salesQuotes.createdBy }).from(salesQuotes)
     .where(eq(salesQuotes.id, id));
@@ -49,6 +50,11 @@ export async function emailQuoteNow(ctx: Ctx, { id }: In<typeof emailQuote>): Pr
  * shortcut: a crash between the send and its record mails it twice. */
 export function quoteEmailJob({ mailer }: { mailer: Mailer }): JobDefinition {
   return defineJob(QUOTE_EMAIL, async (ctx, { quoteId }, { alert }) => {
+    // No mail account: nothing goes, so nothing is recorded as emailed.
+    if (mailer.live === false) {
+      await alert(`quote ${quoteId} not emailed: no mail account is set up`);
+      return null;
+    }
     const quote = await quoteOf(ctx, quoteId, 'sales:write');
     // Declined or expired while it waited: not sent.
     if (!goesOut(quote.status)) return null;

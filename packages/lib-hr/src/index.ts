@@ -8,3 +8,4 @@ export { settings, LATES_PER_HALF_DAY, RULES_CONFIRMED, WEEKLY_OFF, WEEKLY_OFF_N
 export { setMonthClosed } from './services/month-locks.ts';
 export { paidDaysOf, type DayRules } from './services/months.ts';
 export { encashableHalves, accrueLeave, accrueMonth, ask, changeType, decide, leaveAccrualJob, leaveNow, newType, typeList, waiting } from './services/leave.ts';
+export { confirmPayslipAddress, payslipAddresses, payslipAddressView, type PayslipAddress } from './services/payslip-address.ts';

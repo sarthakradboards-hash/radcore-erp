@@ -53,3 +53,29 @@ export const bankList = sessionContract('GET', '/payroll/months/:id/bank-list', 
       accountNumber: pay(z.string()), ifsc: pay(z.string()), net: pay(moneyString()), paid: z.boolean() }))),
     skipped: z.array(z.object({ code: z.string(), name: z.string() })) }),
 });
+
+/** Where each of a month's payslip emails stands, by name: names of people paid are pay:read's (D-20, ADR-014 §9). `no_address`:
+ * HR can add one, then send it again. */
+export const payslipEmails = sessionContract('GET', '/payroll/months/:id/payslip-emails', 'pay:read', {
+  input: z.object({ id: idString() }),
+  output: z.object({ items: z.array(z.object({ id: idString(), employeeId: idString(), code: z.string(), name: z.string(), state: z.enum(['sent', 'waiting', 'no_address', 'unconfirmed', 'not_sent', 'no_mail_account', 'failed']), sentAt: momentString().nullable() })) }),
+});
+/** The same without names, for `payroll:pay` (D-20): how many were sent, are waiting, have no address, or could not be sent. */
+export const payslipEmailCounts = sessionContract('GET', '/payroll/months/:id/payslip-email-counts', 'payroll:pay', {
+  input: z.object({ id: idString() }), output: z.object({ sent: z.number().int(), waiting: z.number().int(), noAddress: z.number().int(), notSent: z.number().int() }),
+});
+/** Sends one paid payslip's email again, with a new link. `emailed_recently`: one was queued a few minutes ago (a second click). */
+export const resendPayslip = sessionContract('POST', '/payroll/payslips/:id/email', 'pay:read', {
+  input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status', 'no_email', 'address_not_confirmed', 'emailed_recently'],
+});
+
+/** The address a payslip would go to, whole, for the person confirming it (pay:read; shown, so logged as a look). `signIn`: it is their sign-in's
+ * address and needs no confirming. */
+export const payslipAddress = sessionContract('GET', '/payroll/employees/:id/payslip-address', 'pay:read', {
+  input: z.object({ id: idString() }),
+  output: piiRecord('employees', z.object({ id: idString(), code: z.string(), name: z.string(), address: pay(z.string().nullable()), signIn: z.boolean() })),
+});
+/** Confirms the address that was on screen (pay:read): refused if it has changed since (`address_changed`). Only a confirmed address is mailed a payslip. */
+export const confirmPayslip = sessionContract('POST', '/payroll/employees/:id/payslip-email/confirm', 'pay:read', {
+  input: z.object({ id: idString(), address: z.string().max(254) }), output: z.object({}), errors: ['address_changed', 'has_sign_in'],
+});

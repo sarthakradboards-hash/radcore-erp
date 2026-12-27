@@ -142,6 +142,7 @@ export const sales = {
   'sales.quote.email.err.wrong_status': 'Only a sent quotation can be emailed.',
   'sales.quote.email.err.no_email': 'This customer has no email address. Add one in Masters.',
   'sales.quote.email.err.emailed_recently': 'This quotation was emailed a few minutes ago. Wait a few minutes before sending it again.',
+  'sales.quote.email.err.no_mail_account': 'No mail account is set up, so send the PDF yourself.',
   'sales.quote.emailedOn': 'Emailed on',
   'sales.quote.emailedBy': '{when} by {who}',
   'sales.quote.emailedSomeone': 'someone',

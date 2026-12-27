@@ -50,3 +50,10 @@ export async function peopleHolding(ctx: Ctx, key: string): Promise<{ id: string
     .innerJoin(roleGrants, and(eq(roleGrants.role, users.role), eq(roleGrants.permission, key)))
     .where(eq(users.status, 'active')).orderBy(asc(users.displayName), asc(users.id));
 }
+
+/** The sign-in addresses of these users by id (payslips go to a sign-in's own address, ADR-014 §9); the caller has decided they may be used. */
+export async function userEmailsOf(ctx: Ctx, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await platformTx(ctx).select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, [...ids]));
+  return new Map(rows.map((r) => [r.id, r.email]));
+}

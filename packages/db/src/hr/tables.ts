@@ -12,6 +12,8 @@ export const employees = radcoreTable('employees', {
   name: boundedText({ max: 120 }).notNull(),
   phone: boundedText({ max: 16 }),
   email: boundedText({ max: 254 }),
+  // The email as someone with pay:read last confirmed it for payslips (ADR-014 §9, RAD-238): a payslip goes to `email` only while the two are equal.
+  payslipEmail: boundedText({ max: 254 }),
   designation: boundedText({ max: 80 }),
   joinedOn: date({ mode: 'string' }),
   active: boolean().notNull().default(true),

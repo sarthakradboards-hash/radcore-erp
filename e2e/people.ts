@@ -214,6 +214,14 @@ export const seedEmployee = (who: Person, managerId: string | null = null): Prom
   `insert into radcore.employees (code, name, user_id, manager_id) values ($1, $2, $3, $4) returning id`,
   [`E2E-${randomBytes(4).toString('hex').toUpperCase()}`, who.name, who.id, managerId])).rows[0]?.id ?? '');
 
+/** An employee with no sign-in and an email address nobody with pay:read has confirmed yet (a payslip is not sent to it). */
+export const seedUnconfirmedEmployee = (name: string, email: string): Promise<string> => withDb(async (db) => (await db.query<{ id: string }>(
+  `insert into radcore.employees (code, name, email) values ($1, $2, $3) returning id`, [`E2E-${randomBytes(4).toString('hex').toUpperCase()}`, name, email])).rows[0]?.id ?? '');
+/** What the pay job leaves for a payslip with no usable address: a row with nothing queued (the month here is made without the job). */
+export const seedNoAddressRow = (payslipId: string): Promise<void> => withDb(async (db) => { await db.query(`insert into radcore.payslip_emails (payslip_id) values ($1)`, [payslipId]); });
+/** HR changes an employee's email address behind the open screen. */
+export const seedEmailChange = (employeeId: string, email: string): Promise<void> => withDb(async (db) => { await db.query(`update radcore.employees set email = $2 where id = $1`, [employeeId, email]); });
+
 /** Sets an admin setting directly, as the settings screen would. */
 export const seedSetting = (key: string, value: unknown): Promise<void> => withDb(async (db) => {
   await db.query(`insert into radcore.settings (key, value) values ($1, $2::json) on conflict (key) do update set value = excluded.value`, [key, JSON.stringify(value)]);
@@ -263,6 +271,7 @@ export const seedBooksOpen = (month: string): Promise<void> => withDb(async (db)
 /** Forgets a payroll month an earlier run of the same spec left (its payslips, batches and lock), so the spec can run again on one database. */
 export const seedPayrollReset = (month: string): Promise<void> => withDb(async (db) => {
   // The regular month only: a leaver's final settlement of the month is another spec's (hr-exit).
+  await db.query(`delete from radcore.payslip_emails where payslip_id in (select id from radcore.payslips where month_id in (select id from radcore.payroll_months where month = $1 and employee_id is null))`, [month]);
   await db.query(`delete from radcore.payslips where month_id in (select id from radcore.payroll_months where month = $1 and employee_id is null)`, [month]);
   await db.query(`delete from radcore.payroll_batches where month_id in (select id from radcore.payroll_months where month = $1 and employee_id is null)`, [month]);
   // What was paid over for the month (RAD-237) goes with its payslips, so a rerun owes what the new run holds.
@@ -286,6 +295,7 @@ export const seedFinalReset = (employeeId: string, month: string): Promise<void>
 /** A paid month with one payslip per person (net pay as given, nothing else), and an approved bank account for those who have one:
  * the engine's own journeys are hr-payroll's; this is for the ones about who may see a payslip and the bank list. Returns the payslips' ids. */
 export const seedPaidMonth = (month: string, people: readonly { employeeId: string; net: string; account: boolean }[]): Promise<string[]> => withDb(async (db) => {
+  await db.query(`delete from radcore.payslip_emails where payslip_id in (select id from radcore.payslips where month_id in (select id from radcore.payroll_months where month = $1))`, [month]);
   await db.query(`delete from radcore.payslips where month_id in (select id from radcore.payroll_months where month = $1)`, [month]);
   await db.query(`delete from radcore.payroll_months where month = $1`, [month]);
   const m = (await db.query<{ id: string }>(`insert into radcore.payroll_months (month, status, rules, prepared_by) values ($1, 'paid', '{}'::json, 'e2e') returning id`, [month])).rows[0]!.id;
