@@ -17,6 +17,7 @@ import { LEAD_MESSAGES } from '../../../shared.ts';
 const MESSAGES: Partial<Record<string, string>> = {
   ...SALES_MESSAGES, ...Object.fromEntries((['choose_party', 'gstin_taken', 'counter_customer_only', 'forbidden'] as const)
     .map((c) => [c, t(`sales.lead.err.${c}`)])),
+  buyer_details_required: t('sales.lead.err.buyer_details_required'),
   lead_taken: LEAD_MESSAGES['lead_taken'], not_found: LEAD_MESSAGES['not_found'],
 };
 

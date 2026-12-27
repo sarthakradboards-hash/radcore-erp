@@ -56,6 +56,8 @@ async function narrow(page: Page) {
   const wide = page.viewportSize()!;
   await page.setViewportSize({ width: 320, height: 640 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  // The sticky header covers part of a field the page has scrolled to (axe target-size), so look from the top.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expectAccessible(page);
   await page.setViewportSize(wide);
 }
@@ -105,6 +107,39 @@ test('AC-04: a lead added on the board becomes a customer with a quotation', asy
   await expect(page.getByRole('link', { name: 'New quotation', exact: true })).toHaveCount(0);
   await expectAccessible(page);
   await narrow(page);
+});
+
+/** The rate field of the quotation's first line, and the address boxes that belong to a new customer. */
+const rate = (page: Page) => page.getByRole('group', { name: /^Line 1\b/ }).getByLabel('Rate');
+const hint = (page: Page) => page.getByRole('status').filter({ hasText: /^(Optional|Needed)/ });
+
+test('RAD-235: a new customer’s address is needed at the limit, not below it, and follows the total', async ({ page, pageProblems }) => {
+  await quickAdd(page, phone(), `${BUYER} big`);
+  await page.getByRole('link', { name: 'New quotation', exact: true }).click();
+  const line = page.getByRole('group', { name: /^Line 1\b/ });
+  await line.getByRole('combobox', { name: 'Item' }).fill(ITEM);
+  await page.getByRole('option', { name: ITEM }).first().click();
+
+  // Below the limit the boxes are optional; at it they are needed; back below, optional again, whatever was typed.
+  await rate(page).fill('40000');
+  await expect(hint(page)).toContainText('Optional');
+  await rate(page).fill('50000');
+  await expect(hint(page)).toContainText('Needed');
+  await expect(page.getByLabel('Address (needed)')).toBeVisible();
+  await page.getByLabel('City (needed)').fill('Pune');
+  await rate(page).fill('49999');
+  await expect(hint(page)).toContainText('Optional');
+  await expect(page.getByLabel('City (optional)')).toHaveValue('Pune');
+
+  // 49,999 is below the limit before GST but over it with GST: the server asks, and names the boxes still empty.
+  await btn(page, 'Save the quote').click();
+  await expect(page.getByRole('alert').filter({ hasText: 'address, city and PIN code' })).toBeVisible();
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/quote$/)]);
+  await narrow(page);
+  await page.getByLabel('Address (optional)').fill('4 Test Road');
+  await page.getByLabel('PIN code (optional)').fill('411019');
+  await btn(page, 'Save the quote').click();
+  await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
 });
 
 test('a phone two customers share asks which; a card moves by keyboard; lost takes a reason, then won', async ({ page, pageProblems }) => {

@@ -90,7 +90,7 @@ export const invoices = {
   'sales.err.account_inactive': 'An account this invoice posts to has been switched off. Ask an admin.',
   'sales.err.company_profile_incomplete': 'The company profile is incomplete, so the GST can’t be worked out. Ask an admin to finish it.',
   'sales.invoice.err.company_profile_incomplete': 'The company profile is incomplete, so an invoice can’t be issued. Ask an admin to finish it.',
-  'sales.err.buyer_details_required': 'The customer’s address or state is missing, so an invoice can’t be issued. Add it on the party page.',
+  'sales.invoice.err.customerLink': 'Open the customer, add what is missing, then post again',
   'sales.err.still_applied': 'Payments or credits are still applied to this invoice. Reverse them first.',
   'sales.err.credit_note_stands': 'A credit note stands against this invoice, so it can’t be cancelled.',
 

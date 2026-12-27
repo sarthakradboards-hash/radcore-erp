@@ -3,8 +3,8 @@
 // quantity, a rate before GST and a discount. A quote also takes the date it's valid until. The form is checked with the
 // contract's own schema, so it refuses what the server would; credit, price and status are the server's to judge.
 import { listParties } from '@radcore/lib-accounts/contract';
-import { GST_STATES, indiaDate } from '@radcore/lib-common';
-import { createQuote, quoteLead } from '@radcore/lib-sales/contract';
+import { dec, formatMoney, GST_STATES, indiaDate } from '@radcore/lib-common';
+import { createQuote, getB2cLimit, quoteLead } from '@radcore/lib-sales/contract';
 import { getItem, listItems } from '@radcore/lib-stock/contract';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
@@ -69,7 +69,9 @@ const leadQuoteSchema = z.object({
   ...base, partyId: leftOut(leadShape.partyId), name: leftOut(leadShape.name),
   gstin: z.string().trim().toUpperCase().transform((s) => (s === '' ? undefined : s)).pipe(leadShape.gstin),
   stateCode: leftOut(leadShape.stateCode),
+  addressLine1: leftOut(leadShape.addressLine1), city: leftOut(leadShape.city), pincode: leftOut(leadShape.pincode),
 }).transform(split);
+type LeadQuoteInput = z.input<typeof leadQuoteSchema>;
 export type LeadQuoteValues = z.output<typeof leadQuoteSchema>;
 const STATES = [{ value: '', label: t('sales.lead.state.ours') }, ...Object.entries(GST_STATES)
   .sort(([, a], [, b]) => a.localeCompare(b)).map(([value, label]) => ({ value, label }))];
@@ -154,18 +156,44 @@ export function DocumentForm({ labelledBy, initial, party, quote, submit, onSubm
   );
 }
 
+const NUMBER = /^\d+(\.\d+)?$/;
+/** What the lines come to before GST, discount taken: a floor under the quote's total, so a quote at or above the limit by this
+ * measure surely needs the buyer's address. Between this and the limit the server judges it, GST included (buyer_details_required). */
+const beforeGst = (rows: readonly Row[]) => rows.reduce((sum, r) => (r.kind === 'item' && [r.qty, r.rate, r.discountPercent].every((x) => NUMBER.test(x))
+  ? sum.plus(dec(r.qty).times(r.rate).times(dec('100').minus(r.discountPercent)).div(100)) : sum), dec('0'));
+
+/** A new customer's address, city and PIN code (Rule 46): needed once the quote reaches sales.b2c_details_limit, optional below it.
+ * The limit is read, not written here. It says which it is as the lines change; a typed address is kept if the total falls back. */
+function NewCustomerAddress() {
+  const { control } = useFormContext<LeadQuoteInput>();
+  const [lines, partyId, gstin] = useWatch({ control, name: ['lines', 'partyId', 'gstin'] });
+  const limit = useApiQuery(getB2cLimit, {}).data?.limit;
+  const needed = limit !== undefined && partyId.trim() === '' && gstin.trim() === '' && beforeGst(lines).gte(limit);
+  const asked = needed ? 'needed' : 'optional';
+  return (
+    <fieldset>
+      <legend>{t('sales.lead.address')}</legend>
+      <p role="status">{limit === undefined ? t('sales.lead.address.unknown') : t(`sales.lead.address.${asked}`, { limit: formatMoney(limit) })}</p>
+      <TextField name="addressLine1" label={t(`sales.lead.address.line.${asked}`)} autoComplete="off" aria-required={needed} />
+      <TextField name="city" label={t(`sales.lead.address.city.${asked}`)} autoComplete="off" aria-required={needed} />
+      <TextField name="pincode" label={t(`sales.lead.address.pincode.${asked}`)} inputMode="numeric" autoComplete="off" aria-required={needed} />
+    </fieldset>
+  );
+}
+
 /** The same form for a lead's quotation. */
 export function LeadQuoteForm({ labelledBy, leadName, messages, onSubmit }: {
   labelledBy: string; leadName: string; messages: Partial<Record<string, string>>; onSubmit: (values: LeadQuoteValues) => Promise<unknown>;
 }) {
   return (
     <Form aria-labelledby={labelledBy} schema={leadQuoteSchema} saved={false} messages={messages} mapIssues={(issues, v) => rowIssues(issues, v.lines)}
-      defaultValues={{ ...NEW_DOCUMENT, name: leadName, gstin: '', stateCode: '' }} onSubmit={onSubmit}>
+      defaultValues={{ ...NEW_DOCUMENT, name: leadName, gstin: '', stateCode: '', addressLine1: '', city: '', pincode: '' }} onSubmit={onSubmit}>
       <PickedField name="partyId" label={t('sales.lead.party')} hint={t('sales.lead.party.hint')} initial={null}
         useSearch={useParties} optionLabel={(p) => p.name} masters={customerMasters} />
       <TextField name="name" label={t('sales.lead.name')} autoComplete="off" />
       <TextField name="gstin" label={t('sales.lead.gstin')} autoComplete="off" />
       <SelectField name="stateCode" label={t('sales.lead.state')} options={STATES} />
+      <NewCustomerAddress />
       <TextField name="businessDate" label={t('sales.date')} type="date" />
       <TextField name="validUntil" label={t('sales.quote.validUntil')} type="date" />
       <TextAreaField name="notes" label={t('sales.notes')} />
