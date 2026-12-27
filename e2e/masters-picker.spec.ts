@@ -111,3 +111,15 @@ test.describe('when the server refuses', () => {
     await expect(page.getByRole('dialog').getByRole('alert')).toContainText('The search could not be run');
   });
 });
+
+// RAD-236: a saved page address from before searches moved to a POST body still opens the plain list, not an error.
+test('an old saved address with a search opens the admin parties and users lists, not an error', async ({ page, baseURL }) => {
+  await signIn(page, baseURL!, 'admin');
+  await page.goto('/admin/parties?search=9876543210&phone=9876543210&input=%7B%22filter%22%3A%7B%22search%22%3A%22a%22%7D%7D');
+  await expect(page.getByRole('heading', { name: 'Parties' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Search by name or GSTIN' })).toHaveValue('');
+  await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0);
+  await page.goto('/admin/users?search=asha%40example.test&status=nonsense');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0);
+});

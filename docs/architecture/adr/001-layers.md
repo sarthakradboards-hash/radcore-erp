@@ -394,7 +394,8 @@ the error and list envelopes. The platform contracts live in lib-platform's `./c
   dates.
 - **Contact details stay out of addresses** (RAD-236). A read whose input can hold a phone number, an email, a GSTIN or
   a free-text search of parties or people is a `POST` made with `readByPost` (`<resource>/find`); its GET doesn't accept
-  those fields, and no page address carries them.
+  those fields, and no page address carries them. The handler decides a route is a read by its `tx.readOnly`, never
+  by its method, so a POST read needs no exemption and "POST means write" is never a rule.
 - **The client keeps them as strings.** `apps/web` never turns a money, quantity, rate or date string into a
   JavaScript number or `Date`.
   - It shows them with lib-common's formatters (lakh and crore grouping, `DD-MM-YYYY`, India time for moments).
