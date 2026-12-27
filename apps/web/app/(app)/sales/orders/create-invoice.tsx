@@ -42,7 +42,7 @@ export function CreateInvoice({ partyId, deliveryIds, texts }: { partyId: string
   return (
     <>
       <button type="button" className="kit-button kit-button-primary" aria-disabled={busy} onClick={() => void start()}>{t('sales.order.createInvoice')}</button>
-      {left === 0 ? null : <p className="admin-notice">{t('sales.texts.leftOut', { n: t(left === 1 ? 'sales.texts.leftOut.one' : 'sales.texts.leftOut.many', { n: String(left) }) })}</p>}
+      {left === 0 ? null : <p className="admin-notice">{t(left === 1 ? 'sales.texts.leftOut.one' : 'sales.texts.leftOut.many', { n: String(left) })}</p>}
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
     </>
   );

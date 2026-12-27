@@ -9,6 +9,7 @@ import { getPartyById, paidOf, paymentStatusOf, paymentStatusWhere } from '@radc
 import { dec, roundMoney, type In, type Money, type Out } from '@radcore/lib-common';
 import {
   awaitingApproval, cursorOf, DATED_PAGE_KEY, insertOne, listScope, pageRows, withdrawPending, wrongStatus, type Ctx,
+  resolvedTexts,
 } from '@radcore/lib-platform';
 import { itemLabels, jobWorkLinesFor } from '@radcore/lib-stock';
 import { and, asc, desc, eq, exists, gt, isNull, or } from 'drizzle-orm';
@@ -19,7 +20,7 @@ import {
   poLineIdsOf, poLinesOf, type BillIn, type BillOut, type LineAmounts, type LineIn, type Status,
 } from './bill-checks.ts';
 import { billApproval } from './bill-post.ts';
-import { labelOf, needCost, pageKey, resolvedTexts, sumOf, taxOrNote } from './shared.ts';
+import { labelOf, needCost, pageKey, sumOf, taxOrNote } from './shared.ts';
 import { supplierNames } from './suppliers.ts';
 
 /** Writes a draft's lines afresh, numbered from 1 in the order sent; a goods line takes its PO line's item, a job

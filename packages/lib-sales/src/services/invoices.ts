@@ -8,6 +8,7 @@ import { paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
 import { dec, type In, type Money, type Out } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, rowOf, today, wrongStatus,
+  resolvedTexts,
 } from '@radcore/lib-platform';
 import { checkQuantity, soldCondition, soldUnits } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
@@ -19,7 +20,7 @@ import { checkDate } from './document-rules.ts';
 import { approvedBy } from './order-checks.ts';
 import { invoiceOwner } from './invoice-rules.ts';
 import { listRatesOf, priceListOf } from './party-price-lists.ts';
-import { atPath, labelled, numberedBatches, resolvedTexts, sellingTo } from './document-lines.ts';
+import { atPath, labelled, numberedBatches, sellingTo } from './document-lines.ts';
 
 export type LineIn = In<typeof createInvoice>['lines'][number];
 type Status = 'draft' | 'posted' | 'cancelled';

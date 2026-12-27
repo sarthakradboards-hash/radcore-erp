@@ -190,6 +190,19 @@ it('finds no test-mode branch in production code and no unsafe pattern in any te
   expect(problems(await eslint.lintFiles(['apps', 'packages', 'tools/*.test.ts']))).toEqual([]);
 }, 120_000);
 
+// The period lock is the company's one row: a committed move of it is met by every other file's postings before that date
+// (RAD-76), so a test that updates it works in its own database or in a transaction it rolls back.
+// These two take the lock inside a raw transaction they end with a rollback: read them before adding a third.
+const ROLLS_BACK_BY_HAND = new Set(['units.test.ts', 'stock-engine.test.ts']);
+it('moves the period lock only in a database of its own or a transaction that is rolled back (RAD-76)', () => {
+  const files = readdirSync('tools').filter((f) => f.endsWith('.test.ts') && f !== 'test-hygiene.test.ts');
+  const moves = files.filter((f) => {
+    const text = readFileSync(join('tools', f), 'utf8');
+    return /update\s+radcore\.period_lock/i.test(text) && !/freshDatabase|RolledBack/.test(text) && !ROLLS_BACK_BY_HAND.has(f);
+  });
+  expect(moves).toEqual([]);
+});
+
 // The root config's sequence.shuffle doesn't reach the packages/* folder projects, so every run carries the flag.
 it('runs files and tests in a shuffled order in npm test and in every CI vitest step (RC-222)', () => {
   const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };

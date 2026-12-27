@@ -4,6 +4,7 @@
 import { getInvoice, listInvoices, updateInvoice } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
+import { NotEditable } from '../../../not-editable.tsx';
 import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
@@ -21,7 +22,7 @@ export default function EditInvoicePage() {
   const back = <p><Link href={`/sales/invoices/${id}`}>{t('sales.back')}</Link></p>;
   if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('sales.missing')}</p></>;
   if (invoice === undefined) return <p>{t('loading')}</p>;
-  if (invoice.status !== 'draft') return <>{back}<p role="alert" className="kit-form-alert">{t('sales.err.wrong_status')}</p></>;
+  if (invoice.status !== 'draft') return <>{back}<NotEditable href={`/sales/invoices/${id}`} status={invoice.status} /></>;
   // A ship-to address is personal data. A person who can't see it can't send it back, and a save without it would replace
   // it with nothing, so this draft isn't edited by them.
   const shipTo = invoice.shipTo;

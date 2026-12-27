@@ -5,7 +5,7 @@
 // the approval places it. Like every contract file it imports only zod, lib-common and other libraries' contract
 // entries (D5).
 import {
-  cost, dateString, idString, listInput, listOf, moneyString, PURCHASE_ORDER_STATUSES, quantityString, reason, sessionContract, unitPriceString,
+  cost, dateString, idString, listInput, listOf, moneyString, PURCHASE_ORDER_STATUSES, quantityString, reason, sessionContract, textIn, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts, printContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -15,12 +15,7 @@ const status = z.enum(PURCHASE_ORDER_STATUSES);
 const money = () => cost(moneyString().nullable());
 const roleKey = () => z.string().regex(/^[a-z][a-z_]{1,31}$/, 'Not a role');
 
-/** A section heading (up to 100 characters) or a note (up to 500) after item line `afterLine` (0: before the first)
- * (RAD-228). It carries no amount or cost, so it is read without cost:read; the services refuse an `afterLine` past
- * the last line and a longer section. */
-export const textIn = z.object({ afterLine: z.number().int().min(0).max(200), kind: z.enum(['section', 'note']),
-  // Counted in characters, as the database's CHECK counts them, and without what PostgreSQL can't store (a NUL, half a surrogate pair).
-  text: z.string().trim().min(1).refine((s) => [...s].length <= 500, 'At most 500 characters').refine((s) => !s.includes('\0') && s.isWellFormed(), 'Not text') });
+export { textIn };
 const texts = () => z.array(textIn).max(50, 'At most 50 sections and notes').optional();
 
 /** A line as sent: an item, how many, and its rate per unit before tax (ADR-008 §5). */

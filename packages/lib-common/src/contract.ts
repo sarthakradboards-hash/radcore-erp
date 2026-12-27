@@ -269,3 +269,10 @@ export function readByPost<const E extends string, I extends z.ZodObject<{ filte
   return defineContract({ auth: 'session', perm: get.perm, method: 'POST', path, tx: READ_TX, errors: get.errors,
     input: z.object({ ...rest, filter: filter.extend(extra) }), output: get.output }) as never; // typed by the return type above
 }
+
+/** A section heading (up to 100 characters) or a note (up to 500) after item line `afterLine` (0: before the first) on a
+ * quote, order, invoice, purchase order or bill (RAD-228, RAD-239). It carries no amount; the services refuse an `afterLine`
+ * past the last line and a longer section (lib-platform's checkedTexts). Counted in characters, as the database's CHECK counts
+ * them, and without what PostgreSQL can't store (a NUL, half a surrogate pair). */
+export const textIn = z.object({ afterLine: z.number().int().min(0).max(200), kind: z.enum(['section', 'note']),
+  text: z.string().trim().min(1).refine((s) => [...s].length <= 500, 'At most 500 characters').refine((s) => !s.includes('\0') && s.isWellFormed(), 'Not text') });
