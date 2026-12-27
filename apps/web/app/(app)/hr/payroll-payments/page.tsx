@@ -7,6 +7,7 @@ import { listPayrollMonths, payMonth } from '@radcore/lib-payroll/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import { z } from 'zod';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField } from '../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
@@ -15,13 +16,15 @@ import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
 import { HR_MESSAGES } from '../shared.ts';
+import { StatutoryDues } from './statutory-dues.tsx';
 
 type Month = z.output<typeof listPayrollMonths.output>['items'][number];
 const schema = z.object({ accountId: payMonth.input.shape.accountId.min(1, t('hr.pp.err.account')) });
 
 export default function PayrollPaymentsPage() {
-  const months = useApiQuery(listPayrollMonths, {});
-  const money = useApiQuery(listMoneyAccounts, {});
+  const may = useMe().permissions.includes('payroll:pay');
+  const months = useApiQuery(listPayrollMonths, {}, { enabled: may });
+  const money = useApiQuery(listMoneyAccounts, {}, { enabled: may });
   const pay = useApiMutation(payMonth, { invalidates: [listPayrollMonths] });
   const [paying, setPaying] = useState<Month | null>(null);
   const columns: Column<Month>[] = [
@@ -32,6 +35,7 @@ export default function PayrollPaymentsPage() {
     { id: 'act', header: '', cell: (m) => (m.status === 'approved' && m.unpaidCount > 0 ? (
       <button type="button" className="kit-button" aria-label={t('hr.pp.payBtn', { month: m.month })} onClick={() => setPaying(m)}>{t('hr.pp.pay')}</button>) : null) },
   ];
+  if (!may) return <><h1>{t('hr.pp.title')}</h1><p className="admin-notice">{t('hr.sp.cannot')}</p></>;
   return (
     <>
       <h1>{t('hr.pp.title')}</h1>
@@ -39,6 +43,7 @@ export default function PayrollPaymentsPage() {
       <DataTable caption={t('hr.pr.months')} columns={columns} rowKey={(m) => m.id} empty={t('hr.pr.none')} list={wholeList(months, (d) => d.items)} />
       {money.error !== null ? <p role="alert" className="kit-form-alert">{t('hr.pp.accountsFailed')}</p>
         : money.data !== undefined && money.data.items.length === 0 ? <p>{t('hr.pp.noAccounts')} <Link href="/accounts/chart">{t('hr.pp.noAccountsLink')}</Link></p> : null}
+      <StatutoryDues />
       <FormDialog key={paying?.id ?? ''} open={paying !== null} onOpenChange={(o) => { if (!o) setPaying(null); }}
         title={t('hr.pp.payFor', { month: paying?.month ?? '' })} description={t('hr.pp.confirm', { n: String(paying?.unpaidCount ?? 0), total: paying?.unpaidTotal == null ? '—' : formatMoney(paying.unpaidTotal) })}
         schema={schema} defaultValues={{ accountId: '' }} messages={HR_MESSAGES} cancel={t('admin.cancel')} action={t('hr.pp.pay')}

@@ -265,6 +265,8 @@ export const seedPayrollReset = (month: string): Promise<void> => withDb(async (
   // The regular month only: a leaver's final settlement of the month is another spec's (hr-exit).
   await db.query(`delete from radcore.payslips where month_id in (select id from radcore.payroll_months where month = $1 and employee_id is null)`, [month]);
   await db.query(`delete from radcore.payroll_batches where month_id in (select id from radcore.payroll_months where month = $1 and employee_id is null)`, [month]);
+  // What was paid over for the month (RAD-237) goes with its payslips, so a rerun owes what the new run holds.
+  await db.query(`delete from radcore.statutory_payments where month = $1`, [month]);
   await db.query(`delete from radcore.payroll_months where month = $1 and employee_id is null`, [month]);
   await db.query(`delete from radcore.month_locks where month = $1 and not exists (select 1 from radcore.payroll_months where month = $1)`, [month]);
 });

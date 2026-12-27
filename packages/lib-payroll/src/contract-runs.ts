@@ -65,7 +65,7 @@ export const monthApproval = approvalContracts('payroll-month', 'payroll:approve
 export const reopenMonth = defineContract({
   method: 'POST', path: '/payroll/months/:id/reopen', auth: 'session', perm: 'payroll:approve', tx: write,
   input: z.object({ id: idString(), reason: z.string().trim().min(1, 'Say why').max(500) }),
-  output: z.object({}), errors: ['month_not_approved', 'month_part_paid', ...POSTING],
+  output: z.object({}), errors: ['month_not_approved', 'month_part_paid', 'statutory_paid', ...POSTING],
 });
 
 /** Records a payment of some of an approved month's payslips (all that are left when none are named). */
@@ -80,7 +80,7 @@ export const payMonth = defineContract({
 export const giveAdvance = defineContract({
   method: 'POST', path: '/payroll/advances', auth: 'session', perm: 'payroll:pay', tx: write,
   input: z.object({ employeeId: idString(), amount: moneyString(), perMonth: moneyString(), accountId: idString() })
-    .refine((a) => dec(a.perMonth).gt(0) && dec(a.perMonth).lte(a.amount), { path: ['perMonth'], error: 'Enter a monthly amount above 0 and no more than the advance' }),
+    .refine((a) => !moneyString().safeParse(a.perMonth).success || !moneyString().safeParse(a.amount).success || (dec(a.perMonth).gt(0) && dec(a.perMonth).lte(a.amount)), { path: ['perMonth'], error: 'Enter a monthly amount above 0 and no more than the advance' }),
   output: z.object({ id: idString() }),
   errors: ['own_advance', 'exit_recorded', 'not_money_account', ...POSTING],
 });

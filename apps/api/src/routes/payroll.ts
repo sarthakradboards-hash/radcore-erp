@@ -1,7 +1,7 @@
 // lib-payroll's routes (RAD-213): salary history and bank details, each with its approval routes (RAD-38).
 import { defineApproval, defineRoute } from '@radcore/lib-platform';
-import { accountNumberOf, bankListOf, myPayslipList, payslipByLink, payslipLinks, revokePayslipLinkNow, sharePayslipLink, addEsic, addLwf, addPf, addPt, advance, confirmStatutory, statutory, bankSpec, monthOf, months, monthSpec, newBank, newSalary, pay, payOf, prepare, prepareLeaver, reopen, salarySpec } from '@radcore/lib-payroll';
-import { addEsicRate, bankList, listPayslipLinks, myPayslips, revokePayslipLink, sharePayslip, viewPayslipLink, addLwfRate, addPfRate, addPtSlab, bankApproval, confirmStatutory as confirmRow, listStatutory, getPay, getPayrollMonth, giveAdvance, listPayrollMonths, monthApproval, payMonth, prepareFinal, prepareMonth, proposeBank, proposeSalary, reopenMonth, salaryApproval, showAccount } from '@radcore/lib-payroll/contract';
+import { cancelOver, dues, payOver, paymentsPage, accountNumberOf, bankListOf, myPayslipList, payslipByLink, payslipLinks, revokePayslipLinkNow, sharePayslipLink, addEsic, addLwf, addPf, addPt, advance, confirmStatutory, statutory, bankSpec, monthOf, months, monthSpec, newBank, newSalary, pay, payOf, prepare, prepareLeaver, reopen, salarySpec } from '@radcore/lib-payroll';
+import { cancelStatutoryPayment, listStatutoryDues, listStatutoryPayments, payStatutory, addEsicRate, bankList, listPayslipLinks, myPayslips, revokePayslipLink, sharePayslip, viewPayslipLink, addLwfRate, addPfRate, addPtSlab, bankApproval, confirmStatutory as confirmRow, listStatutory, getPay, getPayrollMonth, giveAdvance, listPayrollMonths, monthApproval, payMonth, prepareFinal, prepareMonth, proposeBank, proposeSalary, reopenMonth, salaryApproval, showAccount } from '@radcore/lib-payroll/contract';
 
 export default [
   defineRoute(getPay, payOf),
@@ -27,6 +27,10 @@ export default [
   defineRoute(addPtSlab, addPt),
   defineRoute(addLwfRate, addLwf),
   defineRoute(confirmRow, confirmStatutory),
+  defineRoute(listStatutoryDues, dues),
+  defineRoute(listStatutoryPayments, paymentsPage),
+  defineRoute(payStatutory, payOver),
+  defineRoute(cancelStatutoryPayment, cancelOver),
   ...defineApproval(monthApproval, monthSpec),
   ...defineApproval(salaryApproval, salarySpec),
   ...defineApproval(bankApproval, bankSpec),

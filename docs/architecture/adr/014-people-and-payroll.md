@@ -132,10 +132,30 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
 | Approval | `payroll`, dated the month's last day | Dr Salaries; Dr Employer PF and ESIC; Cr Salaries Payable (net); Cr PF, ESIC, PT and LWF Payable; Cr TDS Payable; Cr Staff Advances (recovered) |
 | Payment batch | `payroll_payment` | Dr Salaries Payable; Cr Bank or Cash |
 | Advance | `salary_advance` | Dr Staff Advances; Cr Bank or Cash |
-| PF, ESIC, PT or LWF paid over (with its challan number) | `statutory_payment` | Dr the payable; Cr Bank |
+| PF, ESIC, PT, LWF or salary TDS paid over (with its challan number) | `statutory_payment` | Dr the payable; Cr Bank |
 
 These are the kinds and payroll controls ADR-006 §2 and §3 already have. P2 adds `lwf_payable` to its payroll
 payables, and F17 stays the hand-worked figure.
+
+**Paying over (RAD-237).** `statutory_payments` holds one row per payment: scheme (`pf`, `esic`, `pt`, `lwf` or `tds`), the
+payroll month it is for, bank account (never cash), date, challan number and amount. It posts one `statutory_payment` entry,
+Dr the scheme's payable, Cr Bank, under `payroll:pay` (admin and accounts), numbered `SP/YY-YY/NNNN`.
+- **What is owed** for a scheme and month is the sum of that scheme's figure on the month's `approved` and `paid` payslips
+  (regular and final), less its live payments. A payment is never more than that (`over_owed`; `nothing_owed` when none is).
+  A challan number is used once per scheme (`challan_used`), until its payment is cancelled.
+- **Dues owed** (RAD-237, architect's ruling): a scheme's month owed and paid over are shown and paid under `payroll:pay` with no
+  small-batch rule, since the month's approval entry already carries each payable's total. Salary TDS is paid over here as
+  the scheme `tds` (section 192, its own challan), never through lib-accounts' deposits of `tds_deductions`.
+- **Salary TDS** is paid here too. A TDS deposit (ADR-009 §4) pays named `tds_deductions` rows, which payroll's TDS has
+  not got, so it cannot pay it. The books check's TDS Payable figure leaves out `payroll` and `statutory_payment` lines as it
+  has the `payroll` ones, and `('tds', 'statutory_payment')` joins the posting rules.
+- **Cancel is the payment's own document** (`POST …/:id/cancel`, dated on or after it), which posts the mirror entry; the
+  journal entry is never reversed by itself. It is refused while a line of the entry is matched to the bank statement
+  (`bank_matched`). The owed figure comes back.
+- **A month with a live payment does not reopen** (`statutory_paid`): cancel the payments first.
+- **Locks:** the period `FOR SHARE` → the month's `payroll_months` rows `FOR UPDATE` (so two payments of one month, and a
+  reopen, take turns and the second sees the first) → the series → the entry. A cancel takes the period, then its payment row, then the entry's bank-match turn (a match of the entry takes the same turn, so a cancel and a match never both commit), then the series.
+- **Not built:** interest, late fees and return filing.
 
 ### 8. Statutory tables (P2, D-13)
 

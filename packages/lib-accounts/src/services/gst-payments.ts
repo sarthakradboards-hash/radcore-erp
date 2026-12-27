@@ -8,7 +8,7 @@ import {
 } from '@radcore/lib-platform';
 import { desc, eq } from 'drizzle-orm';
 import type { cancelGstPayment, listGstPayments, recordGstPayment } from '../contract-gst-payments.ts';
-import { refuseIfMatched } from './bank-matching.ts';
+import { refuseIfAnyMatched } from './bank-matching.ts';
 import { cashLedger } from './gst-settlement.ts';
 import { holdPeriod, JOURNAL_SERIES, lockPeriod, postEntry, reverseEntry } from './journal.ts';
 import { moneyAccount } from './payments.ts';
@@ -52,7 +52,7 @@ export async function cancelGstPaymentNow(ctx: Ctx, c: In<typeof cancelGstPaymen
     throw new AppError('cash_ledger_short', `A filed 3B’s settlement has used this payment’s ${short.map((h) => h.toUpperCase()).join(', ')}: `
       + 'undo that filing first');
   }
-  await refuseIfMatched(ctx, p.postedEntryId);
+  await refuseIfAnyMatched(ctx, [p.postedEntryId]);
   await holdSeries(ctx, [JOURNAL_SERIES]);
   const mirror = await reverseEntry(ctx, { entryId: p.postedEntryId, businessDate: c.businessDate, reason: c.reason });
   await tx.update(gstPayments).set({ cancelledAt: new Date(), cancelReason: c.reason, cancelEntryId: mirror.id }).where(eq(gstPayments.id, p.id));

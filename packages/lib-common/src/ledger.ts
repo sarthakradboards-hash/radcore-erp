@@ -27,7 +27,7 @@ export const POSTING_RULES: Readonly<Record<Exclude<ControlKind, 'none'>, readon
   gdni: ['opening', 'delivery', 'delivery_return', 'invoice', 'credit_note'],
   grni: ['opening', 'goods_receipt', 'purchase_bill', 'supplier_return', 'job_work'],
   gst: ['opening', 'invoice', 'credit_note', 'purchase_bill', 'supplier_return', 'supplier_credit', 'expense', 'gst_payment', 'gst_settlement'],
-  tds: ['opening', 'invoice', 'purchase_bill', 'expense', 'payment_in', 'payment_out', 'payroll', 'tds_deposit'],
+  tds: ['opening', 'invoice', 'purchase_bill', 'expense', 'payment_in', 'payment_out', 'payroll', 'statutory_payment', 'tds_deposit'],
   payroll: ['opening', 'payroll', 'payroll_payment', 'salary_advance', 'statutory_payment'],
   opening: ['opening'],
   year_close: ['year_close'],
