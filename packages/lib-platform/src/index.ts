@@ -48,6 +48,7 @@ export { createPrintPool, type PrintPool } from './print/pool.ts';
 export { definePrintRoute } from './print/route.ts';
 export { renderPdf } from './print/pool.ts';
 export type { Mailer } from './mail.ts';
+export { mailAccountSetUp, setMailAccount } from './mail.ts';
 export { csvWriter } from './export/csv.ts';
 export { amountCell, checkRows, dateCell, parseAmountCell, parseDateCell, type ImportResult, type RowError } from './import/cells.ts';
 export { collectUpload, decodeText, IMPORT_LIMITS, ImportFileError, PDF_LIMITS, sniffDelimiter, type Table } from './import/read.ts';

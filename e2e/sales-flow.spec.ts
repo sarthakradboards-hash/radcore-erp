@@ -133,7 +133,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expectAccessible(page);
   await page.emulateMedia({ colorScheme: 'light' });
 
-  // By email: no address is said in words; with one it is queued; a second send so soon is refused.
+  // By email: no address, and no mail account, are each said in words (a refusal, never a quote that claims to be emailed).
   const byEmail = async () => {
     await btn(page, 'Send by email').click();
     await dialog(page).getByRole('button', { name: 'Send by email' }).click();
@@ -143,17 +143,13 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await dialog(page).getByRole('button', { name: 'Keep it' }).click();
   await api(page.request, 'patch', `/parties/${dealerId}`, { id: dealerId, email: `flow-${u.toLowerCase()}@example.test` });
   await byEmail();
-  await expect(page.getByText(/is on its way by email/).first()).toBeVisible();
-  await byEmail();
-  await expect(dialog(page)).toContainText('emailed a few minutes ago');
+  // CI has no mail account: the request is refused in words, and the quote never claims to have been emailed.
+  await expect(dialog(page)).toContainText('No mail account is set up');
   await dialog(page).getByRole('button', { name: 'Keep it' }).click();
   const refused = expect.stringMatching(/^HTTP \d{3}: POST .*\/email$/);
   expect(pageProblems.splice(0)).toEqual([refused, refused]);
-  // Once the worker has sent it, the quote says when and by whom.
-  await expect(async () => {
-    await page.reload();
-    await expect(fact(page, 'Emailed on')).toHaveText(/\d{4}.* by \S+/, { timeout: 3000 });
-  }).toPass({ timeout: 40_000 });
+  await page.reload();
+  await expect(page.getByText('Emailed on')).toHaveCount(0);
 
   await btn(page, 'Confirm').click();
   await dialog(page).getByRole('button', { name: 'Confirm' }).click();

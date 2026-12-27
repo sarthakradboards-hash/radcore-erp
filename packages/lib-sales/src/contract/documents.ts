@@ -118,7 +118,7 @@ export const sendQuote = sessionContract('POST', '/sales/quotes/:id/send', 'sale
  * `no_email`: the party has no email address. `emailed_recently`: it was asked for a few minutes ago. The quote must be
  * within `sales:write`'s scope. WhatsApp waits for RAD-108. */
 export const emailQuote = sessionContract('POST', '/sales/quotes/:id/email', 'sales:write', {
-  input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status', 'no_email', 'emailed_recently'],
+  input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status', 'no_email', 'no_mail_account', 'emailed_recently'],
 });
 /** The party accepted a sent quote: it makes a draft order with its lines, dated `businessDate` (not before the quote). */
 export const acceptQuote = sessionContract('POST', '/sales/quotes/:id/accept', 'sales:write', {

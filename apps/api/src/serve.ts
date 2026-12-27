@@ -2,7 +2,7 @@
 import { createEnquiryForm } from '@radcore/lib-crm';
 import { createCounterForm } from '@radcore/lib-service';
 import { TURNSTILE_ORIGIN, turnstilePasses, turnstileSecretFor } from '@radcore/lib-integrations';
-import { createClientErrors, createOutbound, createSecrets, recordingTransport, sessionCookieFor, type Config } from '@radcore/lib-platform';
+import { createClientErrors, createOutbound, createSecrets, recordingTransport, sessionCookieFor, setMailAccount, type Config } from '@radcore/lib-platform';
 import { authenticateSession, createAlerter, createAuth, createDatabase, newPasswordCheckFor, startFileStore, type Logger, type Pool,
   type Stoppable } from '@radcore/lib-platform/runtime';
 import { createApp } from './app.ts';
@@ -11,6 +11,7 @@ import webhooks from './routes/hooks.ts';
 
 /** The app, and what to stop after the server, which stops first so no request is left signing with stopped credentials. */
 export async function apiApp(config: Config, pool: Pool, log: Logger): Promise<{ app: ReturnType<typeof createApp>; stops: Stoppable[] }> {
+  setMailAccount(config.mailFrom !== null);
   const db = createDatabase(pool);
   const files = await startFileStore(config.s3, log);
   const auth = await createAuth(config, log);

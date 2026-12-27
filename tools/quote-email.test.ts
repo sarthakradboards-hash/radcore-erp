@@ -4,7 +4,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCompanyProfile } from '@radcore/lib-accounts';
 import { percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
-import { loadConfig, type Ctx, type Mailer, type Principal } from '@radcore/lib-platform';
+import { loadConfig, setMailAccount, type Ctx, type Mailer, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { addQuote, emailQuoteNow, getQuoteById, QUOTE_EMAIL, quoteEmailJob, sendQuoteNow } from '@radcore/lib-sales';
 import { getQuote } from '@radcore/lib-sales/contract';
@@ -119,6 +119,18 @@ describe.skipIf(!url || !superUrl)('emailing a quote', { timeout: 60_000 }, () =
     expect(send).not.toHaveBeenCalled();
     expect(alert).toHaveBeenCalledOnce();
     expect(await row(id)).toMatchObject({ emailed: false });
+  });
+
+  it('refuses at once, queuing nothing, when no mail account is set up', async () => {
+    const id = await run((ctx) => draft(ctx, 'asha.rao@example.in'));
+    await markSent(id);
+    setMailAccount(false);
+    try {
+      expect(await post(`/sales/quotes/${id}/email`)).toEqual([422, 'no_mail_account']);
+    } finally {
+      setMailAccount(true);
+    }
+    expect(await queued(id)).toBe('0');
   });
 
   it('refuses someone who only reads another’s quote, queuing nothing', async () => {

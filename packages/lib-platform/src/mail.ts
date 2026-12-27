@@ -43,6 +43,12 @@ export function createUnsentMailer(log: Logger): Mailer {
   };
 }
 
+let accountSetUp = true;
+/** The API process says at start whether a mail account is set up (MAIL_FROM), so a request that would mail can refuse at once
+ * instead of failing in the job. A process that never says (a test) counts as set up. */
+export const setMailAccount = (on: boolean): void => { accountSetUp = on; };
+export const mailAccountSetUp = (): boolean => accountSetUp;
+
 /** The mailer for these settings: SES where MAIL_FROM is set (staging and production), otherwise one that sends nothing. */
 export function mailerFor(config: Config, log: Logger): Mailer {
   return config.mailFrom === null ? createUnsentMailer(log) : createSesMailer({ region: config.s3.region, from: config.mailFrom });
