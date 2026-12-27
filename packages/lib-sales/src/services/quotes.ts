@@ -1,7 +1,7 @@
 // Quotes (M3-08, RAD-112; ADR-007 §1, §3, §4): what we offered a party, at what rates. A quote posts nothing. It's
 // edited as a draft, sent (its number drawn, last), then accepted (which makes a draft order from it), declined or
 // expired. A draft is thrown away freely: it never had a number.
-import { after, salesOrderLines, salesOrders, salesQuoteLines, salesQuotes, salesTx } from '@radcore/db/sales';
+import { after, salesOrderLines, salesOrders, salesOrderTexts, salesQuoteLines, salesQuotes, salesQuoteTexts, salesTx } from '@radcore/db/sales';
 import { holdPeriod } from '@radcore/lib-accounts';
 import type { In, Out, SalesQuoteStatus } from '@radcore/lib-common';
 import { type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, principalsOf, rowOf, today } from '@radcore/lib-platform';
@@ -14,7 +14,7 @@ import type {
 } from '../contract.ts';
 import { amountsForRead, amountsOf, frozenHeader, frozenLine } from './document-amounts.ts';
 import { checkDate, mayEdit, mayMove } from './document-rules.ts';
-import { checkedLines, labelled, refuseCounterCustomer, sellingTo } from './document-lines.ts';
+import { checkedLines, labelled, resolvedTexts, refuseCounterCustomer, sellingTo } from './document-lines.ts';
 
 /** Quotes' numbers (§3): QT/26-27/00001, drawn when a quote is sent. */
 export const QUOTE_SERIES = defineSeries('sales.quote', 'QT', { digits: 5, label: 'Quotations' });
@@ -47,6 +47,13 @@ export async function listQuotesPage(ctx: Ctx, input: In<typeof listQuotes>): Pr
   return { items: items.map((r) => ({ ...r, status: r.status as SalesQuoteStatus })), next };
 }
 
+/** A quote's sections and notes, in their places (RAD-228). */
+async function quoteTexts(ctx: Ctx, quoteId: string): Promise<{ afterLine: number; kind: 'section' | 'note'; text: string }[]> {
+  const rows = await salesTx(ctx).select({ afterLine: salesQuoteTexts.afterLine, kind: salesQuoteTexts.kind, text: salesQuoteTexts.text })
+    .from(salesQuoteTexts).where(eq(salesQuoteTexts.quoteId, quoteId)).orderBy(asc(salesQuoteTexts.afterLine), asc(salesQuoteTexts.seq));
+  return rows.map((r) => ({ ...r, kind: r.kind === 'section' ? 'section' : 'note' }));
+}
+
 /** GET /sales/quotes/:id (sales:read). The order it became, read through the order, in the list's scope (E7). */
 export async function getQuoteById(ctx: Ctx, { id }: In<typeof getQuote>): Promise<Out<typeof getQuote>> {
   const row = await quoteOf(ctx, id, 'sales:read');
@@ -57,7 +64,7 @@ export async function getQuoteById(ctx: Ctx, { id }: In<typeof getQuote>): Promi
   const who = await principalsOf(ctx, row.emailedBy === null ? [] : [row.emailedBy]);
   return { ...row, emailedAt: row.emailedAt?.toISOString() ?? null, emailedBy: row.emailedBy === null ? null : who(row.emailedBy),
     status: row.status as SalesQuoteStatus, partyName: await partyName(ctx, row.partyId), orderId: order?.id ?? null,
-    amounts: worked.amounts, lines: (await labelled(ctx, worked.lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku,
+    amounts: worked.amounts, texts: await quoteTexts(ctx, id), lines: (await labelled(ctx, worked.lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku,
       name: l.name, qty: l.qty, rate: l.rate, discountPercent: l.discountPercent, amounts: l.amounts })) };
 }
 
@@ -67,14 +74,17 @@ async function drafted(ctx: Ctx, id: string | null, input: In<typeof createQuote
   await refuseCounterCustomer(ctx, input.partyId);
   await sellingTo(ctx, input.partyId);
   const lines = await checkedLines(ctx, input.lines);
+  const texts = await resolvedTexts(input.texts, () => (id === null ? Promise.resolve([]) : quoteTexts(ctx, id)), lines.length);
   const tx = salesTx(ctx);
   const head = { partyId: input.partyId, businessDate: input.businessDate, validUntil: input.validUntil, notes: input.notes };
   if (id !== null) {
     await tx.update(salesQuotes).set(head).where(eq(salesQuotes.id, id));
     await tx.delete(salesQuoteLines).where(eq(salesQuoteLines.quoteId, id));
+    await tx.delete(salesQuoteTexts).where(eq(salesQuoteTexts.quoteId, id));
   }
   const quoteId = id ?? (await insertOne(tx.insert(salesQuotes).values(head).returning({ id: salesQuotes.id }))).id;
   await tx.insert(salesQuoteLines).values(lines.map((l) => ({ ...l, quoteId })));
+  if (texts.length > 0) await tx.insert(salesQuoteTexts).values(texts.map((t) => ({ ...t, quoteId })));
   return quoteId;
 }
 
@@ -135,6 +145,10 @@ export async function acceptQuoteNow(ctx: Ctx, { id, businessDate }: In<typeof a
   const order = await insertOne(tx.insert(salesOrders).values({ partyId: now.partyId, quoteId: id, businessDate, notes: now.notes, priceListId })
     .returning({ id: salesOrders.id }));
   await tx.insert(salesOrderLines).values(listed.map((l) => ({ ...l, orderId: order.id })));
+  // Its sections and notes go with it, in the same places: the order's lines are the quote's, in the same order.
+  const texts = await tx.select({ afterLine: salesQuoteTexts.afterLine, seq: salesQuoteTexts.seq, kind: salesQuoteTexts.kind, text: salesQuoteTexts.text })
+    .from(salesQuoteTexts).where(eq(salesQuoteTexts.quoteId, id));
+  if (texts.length > 0) await tx.insert(salesOrderTexts).values(texts.map((t) => ({ ...t, orderId: order.id })));
   return { orderId: order.id };
 }
 

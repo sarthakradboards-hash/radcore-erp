@@ -34,27 +34,35 @@ export const numberText = (number: string | null) => number ?? t('sales.draft');
 
 /** A line as the table reads it: its amounts, and for an order's line how much has been delivered and invoiced. */
 type TableLine = Line & { delivered?: string; invoiced?: string };
+type Row = { id: string; line?: TableLine; text?: Quote['texts'][number] };
 // An amount, or its mask where a purchase's are costs without cost:read (RAD-232).
 const money = (x: string | Masked | null): ReactNode => (x === null ? '' : isMasked(x) ? <Pii value={x} /> : formatMoney(x));
 
 /** The lines: item, quantity (and for an order, delivered and invoiced), rate before GST, discount, and the amounts. While a
  * draft's tax can't be worked out the tax columns are empty; the document's note says why. */
-export function LinesTable({ number, lines, status }: { number: string | null; lines: readonly TableLine[]; status?: string }) {
+export function LinesTable({ number, lines, texts = [], status }: { number: string | null; lines: readonly TableLine[];
+  texts?: Quote['texts']; status?: string }) {
   const progress = lines.some((l) => l.delivered !== undefined);
   // What is still to do, when the document is an order.
   const left = progress ? orderProgress(status ?? '', lines.map((l) => ({ qty: l.qty, delivered: l.delivered ?? '0', invoiced: l.invoiced ?? '0' }))).lines : [];
   const leftOf = (l: TableLine, k: 'toDeliver' | 'toInvoice') => asWritten(left[lines.indexOf(l)]?.[k] ?? '0');
+  // A section or a note sits among the lines after the item line it follows, in the item column and nowhere else (RAD-228).
+  const at = (n: number): Row[] => texts.flatMap((x, i) => (x.afterLine === n ? [{ text: x, id: `text-${i}` }] : []));
+  const rows: Row[] = [...at(0), ...lines.flatMap((l, i): Row[] => [{ line: l, id: l.id }, ...at(i + 1)])];
+  const item = (r: Row) => r.line;
+  const num = (f: (l: TableLine) => ReactNode) => (r: Row): ReactNode => (r.line === undefined ? '' : f(r.line));
   return (
-    <Table caption={number === null ? t('sales.lines') : t('sales.lines.of', { number })} rows={lines} rowKey={(l) => l.id} columns={[
-      { header: t('sales.line.item'), cell: (l) => `${l.name} (${l.sku})` },
-      { header: t('sales.line.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
-      progress && { header: t('sales.line.delivered'), numeric: true, cell: (l) => (l.delivered === undefined ? '' : asWritten(l.delivered)) },
-      progress && { header: t('sales.line.invoiced'), numeric: true, cell: (l) => (l.invoiced === undefined ? '' : asWritten(l.invoiced)) },
-      progress && { header: t('sales.line.toDeliver'), numeric: true, cell: (l) => leftOf(l, 'toDeliver') },
-      progress && { header: t('sales.line.toInvoice'), numeric: true, cell: (l) => leftOf(l, 'toInvoice') },
-      { header: t('sales.line.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
-      { header: t('sales.line.discount'), numeric: true, cell: (l) => asWritten(l.discountPercent) },
-      ...(['taxable', 'cgst', 'sgst', 'igst', 'lineTotal'] as const).map((k) => ({ header: t(`sales.amounts.${k}`), numeric: true, cell: (l: TableLine) => money(l.amounts[k]) })),
+    <Table caption={number === null ? t('sales.lines') : t('sales.lines.of', { number })} rows={rows} rowKey={(r) => r.id} columns={[
+      { header: t('sales.line.item'), cell: (r) => (r.text === undefined ? `${item(r)?.name ?? ''} (${item(r)?.sku ?? ''})`
+        : r.text.kind === 'section' ? <strong>{r.text.text}</strong> : <span className="record-note">{r.text.text}</span>) },
+      { header: t('sales.line.qty'), numeric: true, cell: num((l) => asWritten(l.qty)) },
+      progress && { header: t('sales.line.delivered'), numeric: true, cell: num((l) => (l.delivered === undefined ? '' : asWritten(l.delivered))) },
+      progress && { header: t('sales.line.invoiced'), numeric: true, cell: num((l) => (l.invoiced === undefined ? '' : asWritten(l.invoiced))) },
+      progress && { header: t('sales.line.toDeliver'), numeric: true, cell: num((l) => leftOf(l, 'toDeliver')) },
+      progress && { header: t('sales.line.toInvoice'), numeric: true, cell: num((l) => leftOf(l, 'toInvoice')) },
+      { header: t('sales.line.rate'), numeric: true, cell: num((l) => asPrice(l.rate)) },
+      { header: t('sales.line.discount'), numeric: true, cell: num((l) => asWritten(l.discountPercent)) },
+      ...(['taxable', 'cgst', 'sgst', 'igst', 'lineTotal'] as const).map((k) => ({ header: t(`sales.amounts.${k}`), numeric: true, cell: num((l) => money(l.amounts[k])) })),
     ]} />
   );
 }

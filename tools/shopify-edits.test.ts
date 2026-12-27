@@ -152,6 +152,15 @@ describe.skipIf(!url || !superUrl)('Shopify edits', { timeout: 60_000 }, () => {
     expect((await events(o.id)).map((e) => e.outcome)).toEqual(['held', 'applied', 'applied']);
   });
 
+  it('keeps a person’s sections and notes through an edit that sends none (RAD-228)', async () => {
+    const o = await taken();
+    await sql(`insert into radcore.sales_order_texts (order_id, after_line, seq, kind, text) values ($1, 0, 0, 'section', 'Gift order'), ($1, 1, 0, 'note', 'Pack with care')`, [o.orderId]);
+    await update(updated('orders-updated.quantity.json', o));
+    const after = await orderNow(o.orderId);
+    expect(after.lines[0]?.qty).toBe('3.000');
+    expect(after.texts).toEqual([{ afterLine: 0, kind: 'section', text: 'Gift order' }, { afterLine: 1, kind: 'note', text: 'Pack with care' }]);
+  });
+
   it('records an older edit and skips it, so a late arrival never undoes a newer one', async () => {
     const o = await taken();
     await update(updated('orders-updated.quantity.json', o));

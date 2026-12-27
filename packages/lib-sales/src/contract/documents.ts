@@ -33,6 +33,17 @@ const lineOut = lineIn.extend({ id: idString(), lineNo: z.number().int().positiv
   amounts: lineAmounts });
 const lines = () => z.array(lineIn).min(1, 'Add at least one line').max(200, 'At most 200 lines');
 const notes = () => z.string().trim().max(500).nullable();
+/** A text as the database holds it: counted in characters (code points), as its CHECK counts them, so what this accepts it
+ * never refuses; and without what PostgreSQL can't store (a NUL, or half of a surrogate pair). */
+function textString() {
+  return z.string().trim().min(1).refine((s) => [...s].length <= 500, 'At most 500 characters').refine((s) => !s.includes('\0') && s.isWellFormed(), 'Not text');
+}
+/** A section heading (up to 100 characters) or a note (up to 500) after item line `afterLine` (0: before the first)
+ * (RAD-228). It carries no amount; the services refuse an `afterLine` past the last line and a longer section. */
+export const textIn = z.object({ afterLine: z.number().int().min(0).max(200), kind: z.enum(['section', 'note']), text: textString() });
+// Texts follow the same rule as the lines beside them: a confirmed order with no delivery still takes a change, and a sent quote, a cancelled order or a delivered one does not (the architect on RAD-228).
+// Left out, they are kept as they are; an empty list removes them.
+const texts = () => z.array(textIn).max(50, 'At most 50 sections and notes').optional();
 
 // The refusals a quote's or order's writes share: the date's bounds (§4), its party and items, and its status.
 const DOCUMENT_ERRORS = ['date_in_future', 'date_before_source', 'unknown_party', 'not_a_customer', 'unknown_item',
@@ -41,13 +52,13 @@ const DOCUMENT_ERRORS = ['date_in_future', 'date_before_source', 'unknown_party'
 const quote = z.object({
   id: idString(), number: z.string().nullable(), partyId: idString(), partyName: z.string(), businessDate: dateString(),
   validUntil: dateString().nullable(), status: z.enum(SALES_QUOTE_STATUSES), notes: z.string().nullable(), amounts,
-  lines: z.array(lineOut),
+  lines: z.array(lineOut), texts: z.array(textIn),
   /** When it was last emailed to the party and by whom (RAD-229); null if it never was. */
   emailedAt: momentString().nullable(), emailedBy: principalOut.nullable(),
 });
-const quoteIn = z.object({ partyId: idString(), businessDate: dateString(), validUntil: dateString().nullable(), notes: notes(), lines: lines() });
+const quoteIn = z.object({ partyId: idString(), businessDate: dateString(), validUntil: dateString().nullable(), notes: notes(), lines: lines(), texts: texts() });
 // A list shows the total stored when a quote was sent or an order confirmed; a draft's isn't worked out for a list.
-const quoteRow = quote.omit({ lines: true, amounts: true, emailedAt: true, emailedBy: true }).extend({ total: moneyString().nullable() });
+const quoteRow = quote.omit({ lines: true, texts: true, amounts: true, emailedAt: true, emailedBy: true }).extend({ total: moneyString().nullable() });
 
 /** Quotes, newest first, a page at a time. */
 export const listQuotes = sessionContract('GET', '/sales/quotes', 'sales:read', {
@@ -121,10 +132,10 @@ const order = z.object({
   fromJob: z.boolean(),
   // Each line's progress (the architect on RAD-112): delivered, net of goods taken back, and invoiced on posted invoices,
   // worked out on read and never stored.
-  lines: z.array(lineOut.extend({ delivered: quantityString(), invoiced: quantityString() })),
+  lines: z.array(lineOut.extend({ delivered: quantityString(), invoiced: quantityString() })), texts: z.array(textIn),
 });
-const orderIn = z.object({ partyId: idString(), businessDate: dateString(), notes: notes(), lines: lines() });
-const orderRow = order.omit({ lines: true, amounts: true, override: true, fromJob: true }).extend({ total: moneyString().nullable() });
+const orderIn = z.object({ partyId: idString(), businessDate: dateString(), notes: notes(), lines: lines(), texts: texts() });
+const orderRow = order.omit({ lines: true, texts: true, amounts: true, override: true, fromJob: true }).extend({ total: moneyString().nullable() });
 
 /** Orders, newest first, a page at a time. `quoteId` is the orders a quote became (RAD-125's link from a quote). */
 export const listOrders = sessionContract('GET', '/sales/orders', 'sales:read', {

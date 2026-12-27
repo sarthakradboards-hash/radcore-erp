@@ -39,6 +39,8 @@ export const kit = {
   'kit.picker.searching': 'Searching…',
   'kit.picker.none': 'Nothing matches “{query}”',
   'kit.record.untaxed': 'Untaxed amount',
+  'kit.record.addSection': 'Add a section',
+  'kit.record.addNote': 'Add a note',
   'kit.picker.error': 'The search could not be run. Try again.',
   'kit.picker.create': 'Create “{name}”',
   'kit.picker.createEdit': 'Create and edit…',
