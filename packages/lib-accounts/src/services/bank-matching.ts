@@ -128,11 +128,18 @@ export async function autoMatchBatch(ctx: Ctx, importId: string, after: string |
     .where(and(eq(bankStatementLines.importId, importId), after === null ? undefined : gt(bankStatementLines.id, after)))
     .orderBy(asc(bankStatementLines.id)).limit(size);
   const taken = await matchesOfLines(ctx, lines.map((l) => l.id));
-  for (const line of lines.filter((l) => !taken.has(l.id))) {
+  const pickFor = async (line: (typeof lines)[number]) => {
     const candidates = await candidatesFor(ctx, line);
     const byReference = candidates.filter((c) => c.byReference);
-    const pick = byReference.length === 1 ? byReference[0]
+    return byReference.length === 1 ? byReference[0]
       : byReference.length === 0 && candidates.length === 1 && candidates[0]?.byParty === 'whole' ? candidates[0] : undefined;
+  };
+  const open = lines.filter((l) => !taken.has(l.id));
+  // The manual entries the batch may match, their turns taken now in id order: taken line by line they would meet an undo's
+  // (id order) the other way round and deadlock. One an earlier line then takes is skipped as raced, as before.
+  await holdEntries(ctx, (await Promise.all(open.map(pickFor))).flatMap((p) => (p === undefined || isSource(p.source.table) ? [] : [p.entryId])));
+  for (const line of open) {
+    const pick = await pickFor(line);
     if (pick === undefined) continue;
     // Each line in a savepoint: one a person matched, or whose document was cancelled, while the batch ran is left for
     // the person, and the batch's other matches stand (auditor-2 on #462).
