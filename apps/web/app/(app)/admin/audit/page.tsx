@@ -3,7 +3,7 @@
 // and second-factor changes, exports), each newest first, paged and filtered. Values arrive as the server sends them:
 // personal data this person may not see is already masked, and secrets read "[redacted]"; the screen never unmasks.
 // Filters apply on "Show", so typing doesn't fetch, and each tab keeps its own while the other is open.
-import { listAuditedTables, listAuditTrail, listSecurityEvents, listUsers } from '@radcore/lib-platform/contract';
+import { listAuditedTables, listAuditTrail, listSecurityEvents, findUsers } from '@radcore/lib-platform/contract';
 import { addDays, dateString, formatMoment, indiaDate, isMasked } from '@radcore/lib-common';
 import { Tabs } from 'radix-ui';
 import { useState, type ReactNode } from 'react';
@@ -91,7 +91,7 @@ const eventColumns: Column<SecurityEvent>[] = [
 /** The "changed by" filter: the kit's Picker over the people list, and a way back to everyone. */
 function PersonFilter({ person, onChange }: { person: AdminUser | null; onChange: (p: AdminUser | null) => void }) {
   const [query, setQuery] = useState('');
-  const found = useApiSearch(listUsers, query);
+  const found = useApiSearch(findUsers, query);
   return (
     <>
       <Picker label={t('admin.audit.who')} query={query} onQueryChange={setQuery} options={found.items}

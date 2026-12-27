@@ -12,7 +12,7 @@ import { and, count, desc, inArray } from 'drizzle-orm';
 import { SEARCH_PER_KIND, type getHomeNumbers, type search } from '../contract-search.ts';
 import { OPEN_JOB_STATUSES } from '../contract-jobs.ts';
 
-/** GET /search: the parties, invoices, quotes, jobs and items matching `q` that the person may read, at most SEARCH_PER_KIND of each kind. */
+/** POST /search/find: the parties, invoices, quotes, jobs and items matching `q` that the person may read, at most SEARCH_PER_KIND of each kind. */
 const limit = SEARCH_PER_KIND;
 export async function searchAll(ctx: Ctx, { q }: In<typeof search>): Promise<Out<typeof search>> {
   const words = searchWords([jobs.number, jobs.serialNo], q);

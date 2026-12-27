@@ -2,7 +2,7 @@
 // A party's ledger over two dates (RAD-169 on RAD-160's partyLedger; ADR-009 §13), under reports:read: its lines on
 // every account. The party is picked by name (parties:read) and, with the dates, is in the address.
 import { dateString, financialYear, idString, indiaDate } from '@radcore/lib-common';
-import { partyLedgerExport, getParty, listParties, partyLedgerContract } from '@radcore/lib-accounts/contract';
+import { partyLedgerExport, getParty, findParties, partyLedgerContract } from '@radcore/lib-accounts/contract';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { useApiList, useApiQuery, useApiSearch } from '../../../../../lib/api/query.ts';
@@ -15,7 +15,7 @@ import { DatesForm, ReportPage, useAskedDates } from '../report-frame.tsx';
 const asked = z.object({ partyId: z.string().min(1, t('reports.err.noParty')).pipe(idString()), from: dateString(), to: dateString() })
   .refine((r) => r.from <= r.to, { error: t('reports.err.range'), path: ['to'] });
 
-const useParties = (query: string) => useApiSearch(listParties, query);
+const useParties = (query: string) => useApiSearch(findParties, query);
 
 function PartyLedger() {
   const mayParties = useMe().permissions.includes('parties:read');

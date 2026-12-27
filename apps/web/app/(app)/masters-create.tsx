@@ -1,7 +1,7 @@
 'use client';
 // What a party or item box ends with (RAD-221): Create "…", Create and edit… and Search more…. What is created is saved
 // into Masters through Masters' own contracts and forms, and only someone holding the Masters write key is offered it.
-import { createParty, getCompany, listParties } from '@radcore/lib-accounts/contract';
+import { createParty, getCompany, findParties } from '@radcore/lib-accounts/contract';
 import { createItem, listItemCategories, listItems, listUnitsOfMeasure } from '@radcore/lib-stock/contract';
 import { useState, type ReactNode } from 'react';
 import { useMe } from '../../components/shell/session-provider.tsx';
@@ -69,7 +69,7 @@ function More({ title, search, onSearch, list, choose, close }: {
 
 function MoreParties({ kind, initial, ...rest }: { kind: PartyKind; initial: string; title: string; choose: Choose; close: () => void }) {
   const [search, setSearch] = useState(initial);
-  const list = useApiList(listParties, { filter: { ...partyFilter(kind), ...(search === '' ? {} : { search }) } });
+  const list = useApiList(findParties, { filter: { ...partyFilter(kind), ...(search === '' ? {} : { search }) } });
   return <More {...rest} search={search} onSearch={setSearch} list={list} />;
 }
 
@@ -91,7 +91,7 @@ function partyMasters(kind: PartyKind): Masters {
     const { permissions } = useMe();
     const may = permissions.includes('parties:write');
     const [open, setOpen] = useState<Open>(null);
-    const add = useApiMutation(createParty, { invalidates: [listParties] });
+    const add = useApiMutation(createParty, { invalidates: [findParties] });
     // A party needs a state. A customer named alone takes the company's own, as a walk-in's does. A supplier's decides
     // the GST on its bills, so it is asked for; so is a customer's from someone who can't read the company profile.
     const company = useApiQuery(getCompany, {}, { enabled: kind === 'customer' && may && permissions.includes('company:read') });

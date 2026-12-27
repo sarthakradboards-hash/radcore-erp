@@ -4,7 +4,7 @@
 // customer offers their deliveries still waiting for an invoice; adding one brings its lines in, each for the quantity
 // delivered, to cut down. What may be billed (quantity left, the customer's deliveries only, the date) is the server's to
 // say; the form is checked with the contract's own schema.
-import { listParties } from '@radcore/lib-accounts/contract';
+import { findParties } from '@radcore/lib-accounts/contract';
 import { formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { createInvoice, listToInvoice } from '@radcore/lib-sales/contract';
 import { useState } from 'react';
@@ -53,7 +53,7 @@ type InvoiceValues = z.output<typeof invoiceSchema>;
 
 export const NEW_INVOICE: InvoiceInput = { partyId: '', businessDate: indiaDate(new Date()), notes: '', lines: [] };
 
-const useParties = (query: string) => useApiSearch(listParties, query, { params: { filter: { sellsTo: true, active: true } } });
+const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
 
 /** Brings a delivery's lines in: a choice among the customer's deliveries still waiting, and the button that adds them. */
 function AddDelivery({ append }: { append: (lines: InvoiceInput['lines']) => void }) {

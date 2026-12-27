@@ -1,9 +1,9 @@
 // The admin screens' row types, read off lib-platform's contracts (RAD-57, #105).
 import type {
-  getPermissionMatrix, listAuditTrail, listRoles, listSecurityEvents, listSessions, listUsers,
+  getPermissionMatrix, listAuditTrail, listRoles, listSecurityEvents, listSessions, findUsers,
 } from '@radcore/lib-platform/contract';
 import type { listGstRates, listRcmRules } from '@radcore/lib-gst/contract';
-import type { listParties } from '@radcore/lib-accounts/contract';
+import type { findParties } from '@radcore/lib-accounts/contract';
 import type { listPriceListRates, listPriceLists, priceListApproval } from '@radcore/lib-sales/contract';
 import type {
   listItemCategories, listItems, listLocationKinds, listLocations, listUnitsOfMeasure,
@@ -12,7 +12,7 @@ import type { z } from 'zod';
 
 type Items<C extends { output: z.ZodType }> = z.output<C['output']> extends { items: (infer T)[] } ? T : never;
 
-export type AdminUser = Items<typeof listUsers>;
+export type AdminUser = Items<typeof findUsers>;
 export type UserStatus = AdminUser['status'];
 export type Role = z.output<typeof listRoles.output>['roles'][number];
 export type Matrix = z.output<typeof getPermissionMatrix.output>;
@@ -28,7 +28,7 @@ export type ItemCategory = z.output<typeof listItemCategories.output>['categorie
 export type ItemUnit = z.output<typeof listUnitsOfMeasure.output>['units'][number];
 export type GstRate = Items<typeof listGstRates>;
 export type RcmRule = Items<typeof listRcmRules>;
-export type Party = Items<typeof listParties>;
+export type Party = Items<typeof findParties>;
 export type PriceList = Items<typeof listPriceLists>;
 export type PriceRate = Items<typeof listPriceListRates>;
 export type PendingApproval = Items<typeof priceListApproval.listPending>;

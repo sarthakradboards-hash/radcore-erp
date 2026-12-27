@@ -3,7 +3,7 @@
 // its credit terms. parties:write edits its own fields and switches it off or back on (never deleted); a masked
 // contact field stays read-only and is never sent. Credit days and limit are set only with parties:manage, which needs
 // the second sign-in factor, and take a reason (setPartyCredit is the only way to set them).
-import { BUYS_FROM_KINDS, getParty, listParties, setPartyCredit, updateParty } from '@radcore/lib-accounts/contract';
+import { BUYS_FROM_KINDS, getParty, findParties, setPartyCredit, updateParty } from '@radcore/lib-accounts/contract';
 import { formatMoney } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -36,7 +36,7 @@ export default function PartyPage() {
   const mayWrite = permissions.includes('parties:write');
   const mayManage = permissions.includes('parties:manage');
   const q = useApiQuery(getParty, { id });
-  const refresh = { invalidates: [getParty, listParties] };
+  const refresh = { invalidates: [getParty, findParties] };
   const save = useApiMutation(updateParty, refresh);
   const setCredit = useApiMutation(setPartyCredit, refresh);
   const [toggling, setToggling] = useState(false);

@@ -146,12 +146,12 @@ describe('the admin contracts', () => {
   const at = '2026-11-10T06:00:00Z';
   const okFor = (c: { input: z.ZodType }, input: unknown) => c.input.safeParse(input).success;
 
-  it('are admin-only: a session, one of five admin keys, read-only GETs, and no saved-once exemption', () => {
-    expect(admin).toHaveLength(20);
+  it('are admin-only: a session, one of five admin keys, read-only GETs (and the POST /find reads), and no saved-once exemption', () => {
+    expect(admin).toHaveLength(21);
     for (const c of admin) {
       expect(c.auth).toBe('session');
       expect(['users:read', 'users:write', 'roles:read', 'roles:write', 'audit:read']).toContain(c.perm);
-      expect(c.tx.readOnly).toBe(c.method === 'GET');
+      expect(c.tx.readOnly).toBe(c.method === 'GET' || c.path.endsWith('/find'));
       expect(c.idempotency).toBeUndefined();
       expect(c.storesAnswer).toBeUndefined();
     }

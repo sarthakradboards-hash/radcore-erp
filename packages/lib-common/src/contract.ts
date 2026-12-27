@@ -253,3 +253,19 @@ export function readInput<I extends z.ZodType>(c: Pick<Contract, 'method' | 'par
   }
   return checkInput(c, raw ?? {});
 }
+
+type FilterOf<I> = I extends z.ZodObject<{ filter: z.ZodObject<infer F> }> ? F : never;
+/**
+ * A list's GET read as a POST (RAD-236, ADR-001 §7a): the same permission, input, output, errors and read-only transaction,
+ * so no idempotency key, no change audit, same paging, masking and rate limit, but the input travels in the body and never
+ * lands in an access log. `extra` is the filter fields that only the POST takes (a phone, an email, a free search): the
+ * GET's filter is strict, so a GET sent with them is refused. Name its path `<resource>/find`.
+ */
+export function readByPost<const E extends string, I extends z.ZodObject<{ filter: z.ZodObject }>, O extends z.ZodType,
+  X extends z.ZodRawShape>(get: Contract<'GET', I, O, E, undefined>, path: string, extra: X):
+  Contract<'POST', z.ZodObject<Omit<I['shape'], 'filter'> & { filter: z.ZodObject<FilterOf<I> & X> }>, O, E, undefined> {
+  if (get.auth !== 'session') throw new TypeError(`${get.path}: only a signed-in list is read by POST`);
+  const { filter, ...rest } = get.input.shape;
+  return defineContract({ auth: 'session', perm: get.perm, method: 'POST', path, tx: READ_TX, errors: get.errors,
+    input: z.object({ ...rest, filter: filter.extend(extra) }), output: get.output }) as never; // typed by the return type above
+}

@@ -5,7 +5,7 @@
 // out here: the total, the tax, the round-off, what the payments leave and which checks need an approval are the preview's; whether a
 // hold may be made, and a buyer's phone matching a customer already, are the server's refusals, worded.
 import { dec, formatMoney } from '@radcore/lib-common';
-import { listParties, getParty } from '@radcore/lib-accounts/contract';
+import { findParties, getParty } from '@radcore/lib-accounts/contract';
 import { previewQuickBill } from '@radcore/lib-sales/contract';
 import { useEffect, useMemo, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
@@ -95,7 +95,7 @@ export function HoldChoice({ issues, refused, left }: { issues: number; refused:
 export function PhoneMatch({ phone }: { phone: string }) {
   const { setValue } = useFormContext<QuickBillInput>();
   const may = useMe().permissions.includes('parties:contact');
-  const found = useApiList(listParties, { filter: { phone } }, { enabled: may && phone.replaceAll(/\D/g, '').length >= 10 });
+  const found = useApiList(findParties, { filter: { phone } }, { enabled: may && phone.replaceAll(/\D/g, '').length >= 10 });
   const party = found.items[0];
   if (!may || party === undefined) return null;
   return (

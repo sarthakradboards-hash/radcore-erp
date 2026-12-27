@@ -112,9 +112,36 @@ test.describe('as the admin', () => {
     await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
     expect(await leadOf(page)).toMatchObject({ name: KNOWN, stage: 'new', notes: NOTE });
     // From the page itself: a phone lookup is answered only to the app's own requests.
-    const found = await page.evaluate(async (input) => (await (await fetch(`/api/parties?input=${encodeURIComponent(input)}`)).json()) as { items: unknown[] },
+    const found = await page.evaluate(async (input) => (await (await fetch('/api/parties/find', { method: 'POST', headers: { 'content-type': 'application/json' }, body: input })).json()) as { items: unknown[] },
       JSON.stringify({ filter: { phone: KNOWN_PHONE }, limit: 50 }));
     expect(found.items).toHaveLength(1);
+  });
+
+  test('no request from the walk-in form or the quick bill has the phone number in its address (RAD-236)', async ({ page }) => {
+    const sent: { method: string; url: string; body: string }[] = [];
+    page.on('request', (r) => sent.push({ method: r.method(), url: decodeURIComponent(r.url()), body: r.postData() ?? '' }));
+    await page.goto('/crm/walk-in');
+    await number(page).fill(KNOWN_PHONE);
+    await expect(page.getByRole('group', { name: 'Name' })).toContainText(KNOWN);
+    await page.getByLabel('Buying now: open the quick bill').check();
+    await page.getByRole('button', { name: 'Open the quick bill' }).click();
+    await expect(page).toHaveURL(/\/sales\/quick-bill\?party=[0-9a-f-]{36}$/);
+    // The quick bill finds the same customer by the number typed into its own box, at the payment step.
+    await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+    await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
+    await page.getByRole('searchbox', { name: 'Search or scan' }).press('Enter');
+    await expect(page.getByRole('group', { name: `Walk-in part ${u}` })).toBeVisible();
+    await page.getByLabel('Rate before GST').fill('100');
+    await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
+    await page.getByLabel('Find by mobile number').fill(`+91 ${KNOWN_PHONE}`);
+    await expect(page.getByText(`A customer with this number exists: ${KNOWN}.`)).toBeVisible();
+    // The shell's search, where people type a phone too, asks in a body as well.
+    await page.keyboard.press('Control+k');
+    await page.getByRole('dialog', { name: 'Search' }).getByLabel('Find a party, invoice, quote, job or item').fill(KNOWN_PHONE);
+    await expect.poll(() => sent.some((r) => r.url.endsWith('/api/search/find') && r.method === 'POST' && r.body.includes(KNOWN_PHONE))).toBe(true);
+    const lookups = sent.filter((r) => r.url.includes('/api/parties'));
+    expect(lookups.filter((r) => r.method === 'POST' && r.url.endsWith('/api/parties/find') && r.body.includes(KNOWN_PHONE)).length, 'both lookups were made, in a body').toBeGreaterThanOrEqual(2);
+    expect(sent.filter((r) => r.url.includes(KNOWN_PHONE)).map((r) => r.url), 'no address holds the number').toEqual([]);
   });
 
   test('the phone hint tells the rule: a foreign number with its country code is fine, a short one is refused', async ({ page }) => {
@@ -184,7 +211,7 @@ test.describe('as the admin', () => {
     test.describe('the customer check fails', () => {
       test.use({ expectedStatuses: [500] });
       test('a failed customer check says so, and never reads as "no such customer"', async ({ page }) => {
-        await page.route('**/api/parties?**', (route) => route.fulfill({ status: 500, contentType: 'application/json',
+        await page.route('**/api/parties/find', (route) => route.fulfill({ status: 500, contentType: 'application/json',
           body: JSON.stringify({ code: 'internal', message: 'Something went wrong.', issues: [] }) }));
         await page.goto('/crm/walk-in');
         await number(page).fill(phone());
