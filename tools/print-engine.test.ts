@@ -5,6 +5,7 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { AppError, createPrintPool, PAPERS, rowsWithTexts, type PrintBlock, type PrintPool } from '@radcore/lib-platform';
+import { extractText, getDocumentProxy } from 'unpdf';
 import { afterAll, describe, expect, it } from 'vitest';
 import { crashMarker } from './print-crash-thread.ts';
 
@@ -97,18 +98,19 @@ describe('the print engine', () => {
     expect(streams(pdf).join('\n').match(/\bT[jJ]\b/g)?.length).toBeGreaterThanOrEqual(250);
   }, 60_000);
 
-  // RAD-239: each page of a long document carries its number and the page number, in Hindi too.
-  it('puts the document’s title and the page number on every A4 page, and none on the roll', async () => {
+  // RAD-239: each page of a long document carries its title (with the number) and "Page i of N", read from the pages' own text, in Hindi too.
+  it('puts the document’s title and “Page i of N” on every A4 page, and none on the roll', async () => {
     const note = Array.from({ length: 250 }, (_, i) => String.fromCharCode(97 + (i % 26))).join('\n');
     const doc: PrintBlock[] = [{ kind: 'table', columns: [{ label: 'Item', share: 4 }], rows: [['scooter'], { span: note }] }];
-    const mapped = (pdf: Uint8Array) => new Set(streams(pdf).flatMap((s) => [...s.matchAll(/<([0-9a-f ]+)>/gi)].flatMap((m) => (m[1] ?? '').split(' ').map((x) => Number.parseInt(x, 16)))));
-    // Uppercase Q and the vowel sign ऐ (U+0910) appear nowhere in the body, so only the footer can have drawn them.
-    const a4 = await pool().render(doc, 'a4', 'Q ऐ');
-    expect(pages(a4).length).toBeGreaterThanOrEqual(4);
-    expect([mapped(a4).has(0x51), mapped(a4).has(0x910), text(a4).match(/\/Type\s*\/Page\b(?!s)/g)?.length]).toEqual([true, true, pages(a4).length]);
-    const roll = await pool().render([{ kind: 'table', columns: [{ label: 'Item', share: 4 }], rows: [['scooter']] }], 'thermal80', 'Q ऐ');
-    expect([mapped(roll).has(0x51), mapped(roll).has(0x910)]).toEqual([false, false]);
-  }, 60_000);
+    const pagesText = async (pdf: Uint8Array) => (await extractText(await getDocumentProxy(new Uint8Array(pdf)))).text.map((x) => x.replace(/\s+/g, " "));
+    for (const title of ['INV/26-27/00003', 'INV/26-27/00003 ऐसा']) {
+      const a4 = await pagesText(await pool().render(doc, 'a4', title));
+      expect(a4.length, 'four pages or more').toBeGreaterThanOrEqual(4);
+      a4.forEach((page, i) => expect(page, `page ${i + 1}`).toContain(`${title} · Page ${i + 1} of ${a4.length}`));
+    }
+    const roll = await pagesText(await pool().render([{ kind: 'table', columns: [{ label: 'Item', share: 4 }], rows: [['scooter']] }], 'thermal80', 'INV/1'));
+    expect(roll.join('')).not.toContain('Page');
+  }, 90_000);
 
   it('refuses a document past 50 pages as too_large', async () => {
     const rows = Array.from({ length: 4000 }, (_, i) => [`Line ${i + 1}`, '87116020', '1', '₹ 1.00']);
