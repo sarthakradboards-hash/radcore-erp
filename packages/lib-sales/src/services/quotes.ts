@@ -14,7 +14,7 @@ import type {
 } from '../contract.ts';
 import { amountsForRead, amountsOf, frozenHeader, frozenLine } from './document-amounts.ts';
 import { checkDate, mayEdit, mayMove } from './document-rules.ts';
-import { checkedLines, checkedTexts, labelled, refuseCounterCustomer, sellingTo } from './document-lines.ts';
+import { checkedLines, labelled, resolvedTexts, refuseCounterCustomer, sellingTo } from './document-lines.ts';
 
 /** Quotes' numbers (§3): QT/26-27/00001, drawn when a quote is sent. */
 export const QUOTE_SERIES = defineSeries('sales.quote', 'QT', { digits: 5, label: 'Quotations' });
@@ -74,7 +74,7 @@ async function drafted(ctx: Ctx, id: string | null, input: In<typeof createQuote
   await refuseCounterCustomer(ctx, input.partyId);
   await sellingTo(ctx, input.partyId);
   const lines = await checkedLines(ctx, input.lines);
-  const texts = checkedTexts(input.texts, lines.length);
+  const texts = await resolvedTexts(input.texts, () => (id === null ? Promise.resolve([]) : quoteTexts(ctx, id)), lines.length);
   const tx = salesTx(ctx);
   const head = { partyId: input.partyId, businessDate: input.businessDate, validUntil: input.validUntil, notes: input.notes };
   if (id !== null) {

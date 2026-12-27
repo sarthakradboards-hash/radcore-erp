@@ -33,9 +33,14 @@ const lineOut = lineIn.extend({ id: idString(), lineNo: z.number().int().positiv
   amounts: lineAmounts });
 const lines = () => z.array(lineIn).min(1, 'Add at least one line').max(200, 'At most 200 lines');
 const notes = () => z.string().trim().max(500).nullable();
+/** A text as the database holds it: counted in characters (code points), as its CHECK counts them, so what this accepts it
+ * never refuses; and without what PostgreSQL can't store (a NUL, or half of a surrogate pair). */
+function textString() {
+  return z.string().trim().min(1).refine((s) => [...s].length <= 500, 'At most 500 characters').refine((s) => !s.includes('\0') && s.isWellFormed(), 'Not text');
+}
 /** A section heading (up to 100 characters) or a note (up to 500) after item line `afterLine` (0: before the first)
  * (RAD-228). It carries no amount; the services refuse an `afterLine` past the last line and a longer section. */
-export const textIn = z.object({ afterLine: z.number().int().min(0).max(200), kind: z.enum(['section', 'note']), text: z.string().trim().min(1).max(500) });
+export const textIn = z.object({ afterLine: z.number().int().min(0).max(200), kind: z.enum(['section', 'note']), text: textString() });
 const texts = () => z.array(textIn).max(50, 'At most 50 sections and notes').optional();
 
 // The refusals a quote's or order's writes share: the date's bounds (§4), its party and items, and its status.

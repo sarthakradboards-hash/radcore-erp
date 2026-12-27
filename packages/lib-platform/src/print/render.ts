@@ -34,7 +34,8 @@ function contentHeight(blocks: readonly PrintBlock[], paper: Paper): number {
   const p = PAPERS[paper];
   const width = p.width - 2 * p.margin;
   const perLine = (size: number, share = 1) => Math.max(1, Math.floor((width * share) / (size * 0.55)));
-  const lines = (text: string, size: number, share = 1) => Math.max(1, Math.ceil(text.length / perLine(size, share)));
+  // Each line break starts a line of its own, so a note of many short lines is counted by its breaks, not its length.
+  const lines = (text: string, size: number, share = 1) => text.split('\n').reduce((n, part) => n + Math.max(1, Math.ceil(part.length / perLine(size, share))), 0);
   const body = (n: number, size = p.fontSize) => n * size * LINE;
   return blocks.reduce((sum, b) => sum + GAP + (() => {
     switch (b.kind) {

@@ -12,6 +12,7 @@ import {
   acceptQuoteNow, addOrder, addQuote, askOrderOverride, orderOverride, cancelOrderNow, dropOrder, changeOrder, changeQuote, closeOrderNow, confirmOrderNow, getOrderById, getQuoteById,
   listOrdersPage, listQuotesPage, orderCounts, quotePrint, quoteCounts, salePrice, sendQuoteNow,
 } from '@radcore/lib-sales';
+import { createQuote } from '@radcore/lib-sales/contract';
 import { putGstRate } from '@radcore/lib-gst';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -119,6 +120,31 @@ describe.skipIf(!url || !superUrl)('quotes and orders', () => {
     expect((await run((ctx) => getOrderById(ctx, { id: orderId }))).texts).toEqual(texts);
     const print = quotePrint.layout(await run((ctx) => quotePrint.read(ctx, id)), 'a4').find((b) => b.kind === 'table');
     expect(print?.kind === 'table' ? print.rows.map((r) => ('span' in r ? r.span : r[0])) : []).toEqual(['Showroom <b>stock</b> & more', '1', 'Delivery in two weeks', 'Colour as chosen', '2']);
+  });
+
+  it('leaves a draft’s texts as they are when a save sends none, moves one past the last line to it, and counts characters as the database does (RAD-228)', async () => {
+    const at = await setup();
+    const body = { partyId: at.partyId, businessDate: DATE, validUntil: null, notes: null };
+    const { id } = await run((ctx) => addQuote(ctx, { ...body, lines: [line(at.itemId), line(at.itemId, '1'), line(at.itemId, '3')],
+      texts: [{ afterLine: 0, kind: 'section', text: 'Top' }, { afterLine: 2, kind: 'note', text: 'After two' }, { afterLine: 3, kind: 'note', text: 'At the end' }] }));
+    const texts = async () => (await run((ctx) => getQuoteById(ctx, { id }))).texts.map((t) => [t.afterLine, t.text]);
+    // No texts sent: all kept. Cut to one line, those past it go to its end, in their order.
+    await run((ctx) => changeQuote(ctx, { id, ...body, lines: [line(at.itemId), line(at.itemId, '1'), line(at.itemId, '3')] }));
+    expect(await texts()).toEqual([[0, 'Top'], [2, 'After two'], [3, 'At the end']]);
+    await run((ctx) => changeQuote(ctx, { id, ...body, lines: [line(at.itemId)] }));
+    expect(await texts()).toEqual([[0, 'Top'], [1, 'After two'], [1, 'At the end']]);
+    // An empty list removes them.
+    await run((ctx) => changeQuote(ctx, { id, ...body, lines: [line(at.itemId)], texts: [] }));
+    expect(await texts()).toEqual([]);
+    // 100 emoji are 100 characters, so the section is taken (the database counts them so); 101 are refused, and a NUL or half a pair never gets in.
+    const section = (text: string) => ({ afterLine: 0, kind: 'section' as const, text });
+    await run((ctx) => changeQuote(ctx, { id, ...body, lines: [line(at.itemId)], texts: [section('😀'.repeat(100))] }));
+    expect((await texts())[0]?.[1]).toBe('😀'.repeat(100));
+    expect(await code(run((ctx) => changeQuote(ctx, { id, ...body, lines: [line(at.itemId)], texts: [section('😀'.repeat(101))] })))).toBe('invalid_input');
+    expect(createQuote.input.safeParse({ ...body, lines: [line(at.itemId)], texts: [{ afterLine: 0, kind: 'note', text: '😀'.repeat(500) }] }).success).toBe(true);
+    for (const bad of ['😀'.repeat(501), 'a\0b', 'a\ud800b']) {
+      expect(createQuote.input.safeParse({ ...body, lines: [line(at.itemId)], texts: [{ afterLine: 0, kind: 'note', text: bad }] }).success).toBe(false);
+    }
   });
 
   it('counts quotes and orders by status in the list’s scope, lists a quote’s orders, and names each line’s item (RAD-125)', async () => {

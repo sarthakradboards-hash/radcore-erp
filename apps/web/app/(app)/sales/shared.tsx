@@ -54,7 +54,7 @@ export function LinesTable({ number, lines, texts = [], status }: { number: stri
   return (
     <Table caption={number === null ? t('sales.lines') : t('sales.lines.of', { number })} rows={rows} rowKey={(r) => r.id} columns={[
       { header: t('sales.line.item'), cell: (r) => (r.text === undefined ? `${item(r)?.name ?? ''} (${item(r)?.sku ?? ''})`
-        : r.text.kind === 'section' ? <strong>{r.text.text}</strong> : <span style={{ whiteSpace: 'pre-wrap' }}>{r.text.text}</span>) },
+        : r.text.kind === 'section' ? <strong>{r.text.text}</strong> : <span className="record-note">{r.text.text}</span>) },
       { header: t('sales.line.qty'), numeric: true, cell: num((l) => asWritten(l.qty)) },
       progress && { header: t('sales.line.delivered'), numeric: true, cell: num((l) => (l.delivered === undefined ? '' : asWritten(l.delivered))) },
       progress && { header: t('sales.line.invoiced'), numeric: true, cell: num((l) => (l.invoiced === undefined ? '' : asWritten(l.invoiced))) },

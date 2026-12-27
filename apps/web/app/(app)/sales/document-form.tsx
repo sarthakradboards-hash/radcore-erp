@@ -15,6 +15,7 @@ import { useApiQuery, useApiSearch } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
 import { customerMasters, itemMasters } from '../masters-create.tsx';
 import { PickedField } from './picked-field.tsx';
+import { focusSoon, noteRow, rowIssues, rowsAmong, type SavedText, sectionRow, TextRowFieldset } from './text-rows.tsx';
 import { SALES_MESSAGES } from './shared.tsx';
 
 const shape = createQuote.input.shape;
@@ -22,16 +23,12 @@ const lineShape = shape.lines.element.shape;
 /** An empty box means none: the contract takes null, not an empty string. */
 const emptyIsNull = <T extends z.ZodType<unknown, string | null>>(inner: T) => z.string().trim().transform((s) => (s === '' ? null : s)).pipe(inner);
 
-const textShape = shape.texts.unwrap().element.shape;
 const item = z.object({
   kind: z.literal('item'),
   itemId: z.string().min(1, t('sales.line.pick')).pipe(lineShape.itemId),
   qty: lineShape.qty, rate: lineShape.rate, discountPercent: lineShape.discountPercent,
 });
-// A section's heading or a note's text, written among the lines in the place it will print (RAD-228).
-const section = z.object({ kind: z.literal('section'), text: z.string().trim().min(1, t('sales.text.required')).max(100, t('sales.section.max')) });
-const note = z.object({ kind: z.literal('note'), text: z.string().trim().min(1, t('sales.text.required')).pipe(textShape.text) });
-const rows = z.array(z.discriminatedUnion('kind', [item, section, note])).max(250, t('sales.lines.max'))
+const rows = z.array(z.discriminatedUnion('kind', [item, sectionRow, noteRow])).max(250, t('sales.lines.max'))
   .refine((r) => r.some((x) => x.kind === 'item'), t('sales.lines.min'))
   .refine((r) => r.filter((x) => x.kind === 'item').length <= 200, t('sales.lines.max'))
   .refine((r) => r.filter((x) => x.kind !== 'item').length <= 50, t('sales.texts.max'));
@@ -40,7 +37,7 @@ type Row = z.input<typeof rows>[number];
 /** The rows as the contract takes them: the item lines, and each section or note after the item line it follows. */
 function split<T extends { lines: z.output<typeof rows> }>({ lines: all, ...rest }: T) {
   const lines: Omit<z.output<typeof item>, 'kind'>[] = [];
-  const texts: { afterLine: number; kind: 'section' | 'note'; text: string }[] = [];
+  const texts: SavedText[] = [];
   for (const r of all) {
     if (r.kind === 'item') lines.push({ itemId: r.itemId, qty: r.qty, rate: r.rate, discountPercent: r.discountPercent });
     else texts.push({ afterLine: lines.length, kind: r.kind, text: r.text });
@@ -49,9 +46,8 @@ function split<T extends { lines: z.output<typeof rows> }>({ lines: all, ...rest
 }
 /** A saved document's lines and texts as the form's rows, each text in its place. */
 export function rowsOf(lines: readonly { itemId: string; qty: string; rate: string; discountPercent: string }[],
-  texts: readonly { afterLine: number; kind: 'section' | 'note'; text: string }[]): Row[] {
-  const at = (n: number): Row[] => texts.filter((x) => x.afterLine === n).map((x) => ({ kind: x.kind, text: x.text }));
-  return [...at(0), ...lines.flatMap((l, i): Row[] => [{ kind: 'item', ...l }, ...at(i + 1)])];
+  texts: readonly SavedText[]): Row[] {
+  return rowsAmong(lines, texts, (l): Row => ({ kind: 'item', ...l }));
 }
 
 const base = {
@@ -96,9 +92,6 @@ function ItemBox({ index }: { index: number }) {
   );
 }
 
-/** Puts focus on `selector` once React has redrawn the rows: moving or removing a row would otherwise drop it on the page. */
-const focusSoon = (selector: string) => setTimeout(() => document.querySelector<HTMLElement>(`.record-lines ${selector}`)?.focus(), 0);
-
 function Lines() {
   const { control } = useFormContext<DocumentInput>();
   const { fields, append, remove, move } = useFieldArray({ control, name: 'lines' });
@@ -120,20 +113,7 @@ function Lines() {
         const n = numberOf(i);
         if (kind !== 'item') {
           return (
-            <fieldset key={f.id} data-row={i} tabIndex={-1}>
-              <legend>{t(`sales.${kind}`, { n })}</legend>
-              {kind === 'section'
-                ? <TextField name={`lines.${i}.text`} label={t('sales.section.label')} autoComplete="off" maxLength={100} />
-                : <TextAreaField name={`lines.${i}.text`} label={t('sales.note.label')} maxLength={500} />}
-              <div className="record-add">
-                {/* At an end the button stays, marked unavailable, so focus never falls off it. */}
-                <button type="button" className="kit-button" aria-disabled={i === 0} data-move="up"
-                  onClick={() => { if (i > 0) { move(i, i - 1); focusSoon(`[data-row="${i - 1}"] [data-move="up"]`); } }}>{t(`sales.${kind}.up`, { n })}</button>
-                <button type="button" className="kit-button" aria-disabled={i === fields.length - 1} data-move="down"
-                  onClick={() => { if (i < fields.length - 1) { move(i, i + 1); focusSoon(`[data-row="${i + 1}"] [data-move="down"]`); } }}>{t(`sales.${kind}.down`, { n })}</button>
-                <button type="button" className="kit-button" onClick={() => removeAt(i)}>{t(`sales.${kind}.remove`, { n })}</button>
-              </div>
-            </fieldset>
+            <TextRowFieldset key={f.id} name="lines" i={i} kind={kind} n={n} count={fields.length} move={move} removeAt={removeAt} />
           );
         }
         return (
@@ -161,7 +141,7 @@ export function DocumentForm({ labelledBy, initial, party, quote, submit, onSubm
 }) {
   return (
     <Form aria-labelledby={labelledBy} schema={documentSchema} saved={false} messages={SALES_MESSAGES} defaultValues={initial}
-      onSubmit={onSubmit}>
+      mapIssues={(issues, v) => rowIssues(issues, v.lines)} onSubmit={onSubmit}>
       <PickedField name="partyId" label={t('sales.party')} hint={t('sales.party.hint')} initial={party ?? null}
         useSearch={useParties} optionLabel={(p) => p.name} masters={customerMasters} />
       <TextField name="businessDate" label={t('sales.date')} type="date" />
@@ -179,7 +159,7 @@ export function LeadQuoteForm({ labelledBy, leadName, messages, onSubmit }: {
   labelledBy: string; leadName: string; messages: Partial<Record<string, string>>; onSubmit: (values: LeadQuoteValues) => Promise<unknown>;
 }) {
   return (
-    <Form aria-labelledby={labelledBy} schema={leadQuoteSchema} saved={false} messages={messages}
+    <Form aria-labelledby={labelledBy} schema={leadQuoteSchema} saved={false} messages={messages} mapIssues={(issues, v) => rowIssues(issues, v.lines)}
       defaultValues={{ ...NEW_DOCUMENT, name: leadName, gstin: '', stateCode: '' }} onSubmit={onSubmit}>
       <PickedField name="partyId" label={t('sales.lead.party')} hint={t('sales.lead.party.hint')} initial={null}
         useSearch={useParties} optionLabel={(p) => p.name} masters={customerMasters} />

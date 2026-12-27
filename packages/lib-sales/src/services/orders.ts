@@ -16,7 +16,7 @@ import type {
   cancelOrder, closeOrder, confirmOrder, createOrder, deleteOrder, getOrder, listOrders, requestOrderOverride, updateOrder,
 } from '../contract.ts';
 import { checkDate, mayEdit, mayMove } from './document-rules.ts';
-import { checkedLines, checkedTexts, refuseCounterCustomer, sellingTo } from './document-lines.ts';
+import { checkedLines, checkedTexts, refuseCounterCustomer, resolvedTexts, sellingTo } from './document-lines.ts';
 import { amountsForRead, frozenHeader, frozenLine, type Amounts } from './document-amounts.ts';
 import { hasDeliveries, invoicedOf, netDelivered, orderDelivered } from './delivered.ts';
 import { checkOrder, orderOverride } from './order-checks.ts';
@@ -179,7 +179,7 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updateOr
   if (input.partyId !== now.partyId) await refuseCounterCustomer(ctx, input.partyId);
   await sellingTo(ctx, input.partyId);
   const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines));
-  const texts = checkedTexts(input.texts, lines.length);
+  const texts = await resolvedTexts(input.texts, () => orderTexts(ctx, id), lines.length);
   const tx = salesTx(ctx);
   await tx.update(salesOrders).set({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, priceListId })
     .where(eq(salesOrders.id, id));
