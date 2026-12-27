@@ -32,6 +32,9 @@ const rcmTax = ({ reverseCharge: r }: Bill['lines'][number]['amounts']) => {
   return showCosts(heads.length === 0 ? [r.igst] : heads);
 };
 
+/** A bill line's name, to tell which line a text follows. */
+const lineName = (l: Bill['lines'][number] | undefined) => (l === undefined ? '' : l.kind === 'charge' ? l.description : l.name);
+
 /** The match view: each goods line against its PO line and receipt line, then the charges. */
 export function MatchView({ bill }: { bill: Bill }) {
   const goods = bill.lines.filter((l) => l.kind === 'goods');
@@ -84,7 +87,7 @@ export function MatchView({ bill }: { bill: Bill }) {
       {bill.texts.length === 0 ? null : (
         // The bill's lines show in three tables by kind, so a text is told by the line it follows (RAD-228).
         <Table caption={t('purchases.bill.texts')} rows={bill.texts.map((x, k) => ({ id: String(k), ...x }))} rowKey={(x) => x.id} columns={[
-          { header: t('purchases.bill.texts.after'), numeric: true, cell: (x) => (x.afterLine === 0 ? t('purchases.bill.texts.first') : String(x.afterLine)) },
+          { header: t('purchases.bill.texts.after'), numeric: true, cell: (x) => (x.afterLine === 0 ? t('purchases.bill.texts.first') : t('purchases.bill.texts.line', { n: String(x.afterLine), name: lineName(bill.lines[x.afterLine - 1]) })) },
           { header: t('purchases.bill.texts.text'), cell: (x) => textCell(x) },
         ]} />
       )}

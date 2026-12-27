@@ -36,6 +36,10 @@ export function placeTexts(lineNos: readonly number[], texts: readonly SavedText
   }).map((x) => ({ ...x, afterLine: lineNos.filter((n) => n <= x.afterLine).length }));
 }
 
+/** How many sections `placeTexts` left out of `texts`: the quiet line a part invoice or bill says it by. */
+export const sectionsLeftOut = (texts: readonly SavedText[], kept: readonly SavedText[]) =>
+  texts.filter((x) => x.kind === 'section').length - kept.filter((x) => x.kind === 'section').length;
+
 /** Puts focus on `selector` once React has redrawn the rows: moving or removing a row would otherwise drop it on the page. */
 export const focusSoon = (selector: string) => setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(), 0);
 

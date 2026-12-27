@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sectionsLeftOut } from '../text-rows.tsx';
 import { carryTexts } from './invoice-texts.ts';
 
 const pick = (id: string, orderLineNo: number) => ({ deliveryLineId: id, qty: '1', orderLineNo });
@@ -17,6 +18,7 @@ describe('an order’s sections and notes on its invoice', () => {
       { afterLine: 2, kind: 'section' as const, text: 'S2' }, { afterLine: 4, kind: 'note' as const, text: 'N2' }];
     const names = (picked: ReturnType<typeof pick>[]) => carryTexts(picked, texts).texts.map((x) => [x.text, x.afterLine]);
     expect(names([pick('a', 1), pick('b', 2)])).toEqual([['top', 0], ['S1', 0], ['N1', 2]]);
+    expect(sectionsLeftOut(texts, carryTexts([pick('a', 1), pick('b', 2)], texts).texts)).toBe(1);
     expect(names([pick('c', 3), pick('d', 4)])).toEqual([['top', 0], ['S2', 0], ['N2', 2]]);
   });
   it('leaves the lines as delivered when there are no texts', () => {

@@ -276,6 +276,7 @@ test('create bill from the first receipt: only its goods, confirmed, then the pa
   await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
   await expect(line(page).getByLabel(/^Billed rate/)).toHaveValue('10000.00');
   // The order's section and note follow its only line, with nothing under them, so this bill leaves them out; a note is added here (RAD-228).
+  await expect(page.getByText('Left out: 1 section with nothing billed under it')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Section heading' })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toHaveCount(0);
   await btn(page, 'Add a note').click();

@@ -54,6 +54,7 @@ export const purchaseBills = {
   'purchases.bill.texts': 'Sections and notes',
   'purchases.bill.texts.after': 'After line',
   'purchases.bill.texts.first': 'Before the first',
+  'purchases.bill.texts.line': 'After line {n}: {name}',
   'purchases.bill.texts.text': 'Text',
   'purchases.bill.charge.freight': 'Freight',
   'purchases.bill.charge.packing': 'Packing',

@@ -195,6 +195,8 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expectAccessible(page);
   await narrow(page);
 
+  // The section with no billed line under it is said to be left out, quietly, before the draft is made.
+  await expect(page.getByText('Left out: 1 section with nothing billed under it')).toBeVisible();
   // A double click makes one draft, not two.
   let drafts = 0;
   page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/sales/invoices') drafts += 1; });
