@@ -137,8 +137,9 @@ test('a file imported as the wrong kind is undone from the list, then imported a
   expect(await booked(`Shopify payout ${r}`)).toBeNull();
   // Undo: the box says what it reverses and asks why; the list then shows it undone and focus goes to the status line.
   const list = page.getByRole('table', { name: 'Settlement imports made' });
-  const mine = list.getByRole('row').filter({ hasText: 'card.csv' }).filter({ hasText: 'Imported' }).first();
-  await mine.getByRole('button', { name: /^Undo the import/ }).click();
+  const newestCard = list.getByRole('row').filter({ hasText: 'card.csv' }).first(); // newest first: this test's file
+  await expect(newestCard).toContainText('Imported');
+  await newestCard.getByRole('button', { name: /^Undo the import/ }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('reverses every payout');
   await dialog.getByLabel('Reason').fill('E2E: chose the wrong kind');
@@ -146,7 +147,7 @@ test('a file imported as the wrong kind is undone from the list, then imported a
   const line = page.locator('section[aria-labelledby="settle-list-h"] [role="status"][tabindex="-1"]');
   await expect(line).toHaveText('Undone. The payouts were reversed.');
   await expect(line).toBeFocused();
-  await expect(mine).toHaveCount(0); // it reads Undone now, not Imported
+  await expect(newestCard).toContainText('Undone');
   // Now the right kind books it.
   await importReport(page, 'shopify', csv);
   await said(page, '1 booked; 0 held, see below; 0 already here.');

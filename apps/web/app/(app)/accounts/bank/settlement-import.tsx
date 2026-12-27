@@ -3,7 +3,7 @@
 // all or nothing. The file goes up as a statement does (StatementFile); the result is polled, and what could not be booked is held
 // in the list below. Under bank:reconcile and statement_files:write, which the page checks.
 import { formatMoney, formatMoment } from '@radcore/lib-common';
-import { getSettlementImport, importSettlements, listHeldPayouts, SETTLEMENT_SOURCES } from '@radcore/lib-sales/contract';
+import { getSettlementImport, importSettlements, listHeldPayouts, listSettlementImports, SETTLEMENT_SOURCES } from '@radcore/lib-sales/contract';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { z } from 'zod';
@@ -28,8 +28,12 @@ function Result({ id }: { id: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const i = q.data;
   if (!settled && i !== undefined && i.status !== 'queued') setSettled(true);
-  // Held payouts are in only now, well after the POST answered.
-  useEffect(() => { if (settled) { void client.invalidateQueries({ queryKey: keyOf(listHeldPayouts) }); heading.current?.focus(); } }, [settled, client]);
+  // Held payouts and the list are in only now, well after the POST answered.
+  useEffect(() => {
+    if (!settled) return;
+    for (const c of [listHeldPayouts, listSettlementImports]) void client.invalidateQueries({ queryKey: keyOf(c) });
+    heading.current?.focus();
+  }, [settled, client]);
   if (i === undefined && q.error !== null) {
     return (
       <div role="alert" className="kit-form-alert">
@@ -46,6 +50,7 @@ function Result({ id }: { id: string }) {
       {i.status === 'imported' ? (
         <p>{t('books.settle.counts', { booked: String(i.booked ?? 0), held: String(i.held ?? 0), present: String(i.present ?? 0) })}</p>
       ) : null}
+      {i.status === 'imported' && (i.present ?? 0) > 0 ? <p className="kit-hint">{t('books.settle.present.note')}</p> : null}
       {i.refusals.length === 0 ? null : (
         <div className="kit-table">
           <div className="kit-table-scroll" role="region" aria-label={t('books.bank.refusals')} tabIndex={0}>

@@ -49,7 +49,10 @@ export function SettlementList() {
         } }} title={t('books.settle.undo.for', { name: name(undoing) })}
           description={t('books.settle.undo.body', { name: name(undoing), kind: t(`books.settle.source.${undoing.source}`), n: String(undoing.booked ?? 0), held: String(undoing.held ?? 0) })}
           action={t('books.settle.undo')} done={t('books.settle.undone')} messages={MESSAGES}
-          onConfirm={async (reason) => { await undo.submit({ id: undoing.id, reason }); setSaid(t('books.settle.undone')); }} />
+          onConfirm={async (reason) => {
+            const { leftBookedByHand: n } = await undo.submit({ id: undoing.id, reason });
+            setSaid(n === 0 ? t('books.settle.undone') : `${t('books.settle.undone')} ${t('books.settle.undone.byHand', { n: String(n) })}`);
+          }} />
       )}
     </section>
   );
