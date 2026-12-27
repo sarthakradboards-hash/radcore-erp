@@ -1,7 +1,6 @@
 'use client';
 // What payroll owes the authorities (RAD-237, ADR-014 §7): PF, ESIC, PT, LWF and salary TDS by month, what is paid and what is
-// left; paying over by challan from a bank account (payroll:pay), and cancelling one recorded wrongly. D-20: where fewer
-// than payroll.min_batch people are covered, the figures are the server's to hide, and the row says so.
+// left; paying over by challan from a bank account (payroll:pay), and cancelling one recorded wrongly.
 import { dateString, dec, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { listMoneyAccounts } from '@radcore/lib-accounts/contract';
 import { cancelStatutoryPayment, listStatutoryDues, listStatutoryPayments, payStatutory } from '@radcore/lib-payroll/contract';
@@ -17,7 +16,7 @@ import { wholeList } from '../../admin/workshop/shared.ts';
 
 type Due = z.output<typeof listStatutoryDues.output>['items'][number];
 type Payment = z.output<typeof listStatutoryPayments.output>['items'][number];
-const CODES = ['date_in_future', 'not_bank_account', 'nothing_owed', 'over_owed', 'batch_too_small', 'period_locked', 'year_not_open', 'month_filed',
+const CODES = ['date_in_future', 'not_bank_account', 'nothing_owed', 'over_owed', 'period_locked', 'year_not_open', 'month_filed',
   'account_inactive', 'unknown_account', 'not_money_account', 'series_full', 'challan_used', 'not_posted', 'date_before_source', 'already_reversed', 'bank_matched'] as const;
 const MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CODES.map((c) => [c, t(`hr.sp.err.${c}` as MessageKey)]));
 const shape = payStatutory.input.shape;
@@ -41,15 +40,14 @@ export function StatutoryDues() {
   // A pressed button goes with its row or dialog, so focus goes to the heading.
   const heading = useRef<HTMLHeadingElement>(null);
   const done = (message: string) => setTimeout(() => { heading.current?.focus(); later(message); }, 0);
-  const none = t('hr.sp.hidden');
   const duesColumns: Column<Due>[] = [
     { id: 'scheme', header: t('hr.sp.col.scheme'), cell: (d) => scheme(d.scheme) },
     { id: 'month', header: t('hr.pr.col.month'), cell: (d) => d.month },
     { id: 'people', header: t('hr.sp.col.people'), numeric: true, cell: (d) => d.people },
-    { id: 'owed', header: t('hr.sp.col.owed'), numeric: true, cell: (d) => (d.owed === null ? none : formatMoney(d.owed)) },
-    { id: 'paid', header: t('hr.sp.col.paid'), numeric: true, cell: (d) => (d.paid === null ? none : formatMoney(d.paid)) },
-    { id: 'left', header: t('hr.sp.col.left'), numeric: true, cell: (d) => (d.left === null ? none : formatMoney(d.left)) },
-    { id: 'act', header: '', cell: (d) => (d.left !== null && dec(d.left).gt(0) ? (
+    { id: 'owed', header: t('hr.sp.col.owed'), numeric: true, cell: (d) => formatMoney(d.owed) },
+    { id: 'paid', header: t('hr.sp.col.paid'), numeric: true, cell: (d) => formatMoney(d.paid) },
+    { id: 'left', header: t('hr.sp.col.left'), numeric: true, cell: (d) => formatMoney(d.left) },
+    { id: 'act', header: '', cell: (d) => (dec(d.left).gt(0) ? (
       <button type="button" className="kit-button" aria-label={t('hr.sp.payBtn', { scheme: scheme(d.scheme), month: d.month })} onClick={() => setPaying(d)}>{t('hr.sp.pay')}</button>) : null) },
   ];
   const accountName = (id: string) => money.data?.items.find((a) => a.id === id)?.name ?? '';
@@ -72,7 +70,7 @@ export function StatutoryDues() {
       <DataTable caption={t('hr.sp.payments')} columns={paymentColumns} rowKey={(p) => p.id} empty={t('hr.sp.noPayments')} list={list} />
       <FormDialog key={paying === null ? '' : `${paying.scheme}-${paying.month}`} open={paying !== null} onOpenChange={(o) => { if (!o) setPaying(null); }}
         title={t('hr.sp.payFor', { scheme: scheme(paying?.scheme ?? 'pf'), month: paying?.month ?? '' })}
-        description={t('hr.sp.confirm', { left: paying?.left == null ? '' : formatMoney(paying.left) })}
+        description={t('hr.sp.confirm', { left: formatMoney(paying?.left ?? '0') })}
         schema={schema} defaultValues={{ accountId: '', businessDate: indiaDate(new Date()), challanNumber: '', amount: paying?.left ?? '' }}
         messages={MESSAGES} cancel={t('admin.cancel')} action={t('hr.sp.pay')}
         onSubmit={async (v) => {

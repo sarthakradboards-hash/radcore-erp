@@ -10,7 +10,6 @@ import { AppError, cursorOf, DATED_PAGE_KEY, defineSeries, found, holdSeries, ne
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { cancelStatutoryPayment, listStatutoryDues, listStatutoryPayments, payStatutory } from '../contract-statutory-payments.ts';
-import { MIN_BATCH } from '../settings.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -50,7 +49,6 @@ export async function dues(ctx: Ctx): Promise<Out<typeof listStatutoryDues>> {
   const slips = await slipsOf(ctx, months);
   const paid = await tx.select({ month: statutoryPayments.month, scheme: statutoryPayments.scheme, amount: statutoryPayments.amount }).from(statutoryPayments)
     .where(and(inArray(statutoryPayments.month, months), isNull(statutoryPayments.cancelledAt)));
-  const min = ctx.settings.get(MIN_BATCH);
   const items: Out<typeof listStatutoryDues>['items'] = [];
   for (const month of months) {
     for (const scheme of SCHEMES) {
@@ -58,9 +56,7 @@ export async function dues(ctx: Ctx): Promise<Out<typeof listStatutoryDues>> {
       const owed = roundMoney(sum(covered.map((s) => FIGURE[scheme](s).toString())));
       const done = paidOf(paid.filter((p) => p.month === month && p.scheme === scheme));
       if (!dec(owed).gt(0) && !dec(done).gt(0)) continue;
-      const hidden = covered.length < min && !ctx.can('pay:read');
-      items.push({ scheme, month, people: covered.length, hidden, owed: hidden ? null : owed, paid: hidden ? null : done,
-        left: hidden ? null : roundMoney(dec(owed).minus(done)) });
+      items.push({ scheme, month, people: covered.length, owed, paid: done, left: roundMoney(dec(owed).minus(done)) });
     }
   }
   return { items };
@@ -76,9 +72,6 @@ export async function payOver(ctx: Ctx, p: In<typeof payStatutory>): Promise<Out
   const covered = ((await slipsOf(ctx, [p.month])).get(p.month) ?? []).filter((s) => FIGURE[p.scheme](s).gt(0));
   const owed = roundMoney(sum(covered.map((s) => FIGURE[p.scheme](s).toString())));
   if (!dec(owed).gt(0)) throw refuseAt('nothing_owed', `Nothing is owed for ${p.scheme.toUpperCase()} for ${p.month}`, ['month']);
-  // D-20: a total of a few people shows one person's pay, so recording it needs pay:read (as a small payroll batch, ADR-014 §6).
-  const min = ctx.settings.get(MIN_BATCH);
-  if (covered.length < min && !ctx.can('pay:read')) throw new AppError('batch_too_small', `Fewer than ${min} people are covered, so its total would show a person’s pay: someone with pay:read records it`);
   const left = roundMoney(dec(owed).minus(paidOf(await tx.select({ amount: statutoryPayments.amount }).from(statutoryPayments)
     .where(and(eq(statutoryPayments.month, p.month), eq(statutoryPayments.scheme, p.scheme), isNull(statutoryPayments.cancelledAt))))));
   if (dec(p.amount).gt(left)) throw refuseAt('over_owed', `Only ${left} is still owed for ${p.scheme.toUpperCase()} for ${p.month}`, ['amount']);

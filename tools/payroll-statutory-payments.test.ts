@@ -2,8 +2,7 @@
 // lock): F17's PF paid over leaves PF Payable at zero; salary TDS is paid the same way and leaves the TDS check agreeing;
 // never more than is owed; two payments at once (two connections held at the month's lock) take turns; a closed period refuses;
 // a cancel is the payment's own document and mirrors its entry, refused while its bank line is matched; a month with a live
-// payment doesn't reopen; and D-20: with fewer than payroll.min_batch people covered the figures are hidden, and recording
-// needs pay:read.
+// payment doesn't reopen (also when the reopen and a payment overlap); recording is under payroll:pay with no small-batch rule.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { openFinancialYear, tdsPayableFigures } from '@radcore/lib-accounts';
 import { dec } from '@radcore/lib-common';
@@ -29,7 +28,7 @@ const HR: Principal = { kind: 'user', userId: '00000000-0000-4000-8000-000000000
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (input: object) => `?input=${encodeURIComponent(JSON.stringify(input))}`;
 type Call = (method: string, path: string, body?: object) => Promise<{ status: number; body: Record<string, unknown> }>;
-type Due = { scheme: string; month: string; people: number; hidden: boolean; owed: string | null; paid: string | null; left: string | null };
+type Due = { scheme: string; month: string; people: number; owed: string; paid: string; left: string };
 
 it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
   expect.fail('TEST_DATABASE_ADMIN_URL is not set: in CI the statutory payment tests must run, not skip');
@@ -81,17 +80,17 @@ describe.skipIf(!adminUrl)('paying over PF, ESIC, PT, LWF and salary TDS', { tim
   }
   // A month prepared by one admin and approved by the owner.
   async function approved(month: string, inputs: object[]): Promise<string> {
-    const id = await serve(maker, async (call) => {
+    const id = await serve(w.maker, async (call) => {
       const made = await call('POST', '/payroll/months', { month, inputs });
       expect(made.status, JSON.stringify(made.body)).toBe(200);
       return made.body['id'] as string;
     });
-    await serve(owner, async (call) => expect((await approve(call, id)).status).toBe(200));
+    await serve(w.owner, async (call) => expect((await approve(call, id)).status).toBe(200));
     return id;
   }
   const dues = (p: Principal) => serve(p, async (call) => (await call('GET', `/payroll/statutory-dues${q({})}`)).body['items'] as Due[]);
   const dueOf = async (p: Principal, scheme: string, month: string) => (await dues(p)).find((d) => d.scheme === scheme && d.month === month);
-  const payBody = (scheme: string, month: string, amount: string, o: Record<string, unknown> = {}) => ({ scheme, month, accountId: bank, businessDate: '2026-04-10',
+  const payBody = (scheme: string, month: string, amount: string, o: Record<string, unknown> = {}) => ({ scheme, month, accountId: w.bank, businessDate: '2026-04-10',
     challanNumber: `CH${tag()}`, amount, ...o });
   const payOn = (p: Principal, body: object) => serve(p, (call) => call('POST', '/payroll/statutory-payments', body));
   const cancelOn = (p: Principal, id: string, businessDate = '2026-04-12') => serve(p, (call) => call('POST', `/payroll/statutory-payments/${id}/cancel`,
@@ -104,13 +103,12 @@ describe.skipIf(!adminUrl)('paying over PF, ESIC, PT, LWF and salary TDS', { tim
   [key, month])).rows[0] as { n: string }).n;
   const linesOf = async (id: string) => (await su().query<{ key: string; debit: string; credit: string }>(`select a.system_key as key, l.debit, l.credit from radcore.journal_lines l
     join radcore.accounts a on a.id = l.account_id join radcore.statutory_payments s on s.posted_entry_id = l.entry_id where s.id = $1 order by a.system_key`, [id])).rows;
-  const leftOf = async (scheme: string, month: string) => (await dueOf(payer, scheme, month))?.left ?? '0.00';
+  const leftOf = async (scheme: string, month: string) => (await dueOf(w.payer, scheme, month))?.left ?? '0.00';
   // Pays at the service itself, so a test can hold two at once.
-  const payNow = (body: { scheme: 'pf' | 'pt' | 'tds'; month: string; amount: string }) => run(payer, (ctx) => payOver(ctx, { accountId: bank, businessDate: '2026-04-10',
+  const payNow = (body: { scheme: 'pf' | 'pt' | 'tds'; month: string; amount: string }) => run(w.payer, (ctx) => payOver(ctx, { accountId: w.bank, businessDate: '2026-04-10',
     challanNumber: `CH${tag()}`, ...body, amount: body.amount as Money }));
 
-  let maker: Principal; let owner: Principal; let payer: Principal; let accounts: Principal; let bank: string;
-  let april = ''; let ash = '';
+  const w = {} as { maker: Principal; owner: Principal; payer: Principal; accounts: Principal; bank: string; april: string; ash: string };
 
   beforeAll(async () => {
     const fresh = await freshDatabase(adminUrl ?? '');
@@ -119,9 +117,9 @@ describe.skipIf(!adminUrl)('paying over PF, ESIC, PT, LWF and salary TDS', { tim
     for (const p of [own.pool, own.su]) p.on('error', (e: Error & { code?: string }) => { if (e.code !== '57P01') throw e; });
     own.db = createDatabase(own.pool);
     own.drop = fresh.drop;
-    [maker, owner, payer, accounts] = [await person('admin'), await person('owner'), await person('admin'), await person('accounts')];
+    Object.assign(w, { maker: await person('admin'), owner: await person('owner'), payer: await person('admin'), accounts: await person('accounts') });
     for (const d of ['2026-03-31', '2026-04-30']) await run(SYSTEM, (ctx) => openFinancialYear(ctx, d));
-    bank = await account('bank');
+    w.bank = await account('bank');
     // F17's rates: PF 12% on a basic of 15,000 and nothing for EDLI or admin, ESIC out of reach, Karnataka's PT slab of 200 on 30,000;
     // the seeded rows are the labour adviser's to check (D-14), so each is confirmed here.
     await asSystem(`insert into radcore.pf_rates (effective_from, employee_rate, employer_epf_rate, employer_eps_rate, edli_rate, admin_rate, wage_ceiling, confirmed)
@@ -129,12 +127,12 @@ describe.skipIf(!adminUrl)('paying over PF, ESIC, PT, LWF and salary TDS', { tim
     for (const t of ['pf_rates', 'esic_rates', 'pt_slabs', 'lwf_rates']) await asSystem(`update radcore.${t} set confirmed = true from p`);
     await asSystem(`insert into radcore.settings (key, value) select 'hr.rules_confirmed', 'true'::json from p`);
     // March: one person, F17's. April: three, each with the same pay.
-    ash = await employee('Asha Rao', '2026-01-01');
-    await present(ash, '2026-03-01', '2026-03-31');
-    await approved('2026-03', [{ employeeId: ash, tds: '500.00', adjustment: '0' }]);
+    w.ash = await employee('Asha Rao', '2026-01-01');
+    await present(w.ash, '2026-03-01', '2026-03-31');
+    await approved('2026-03', [{ employeeId: w.ash, tds: '500.00', adjustment: '0' }]);
     const [bela, chitra] = [await employee('Bela B', '2026-04-01'), await employee('Chitra C', '2026-04-01')];
-    for (const e of [ash, bela, chitra]) await present(e, '2026-04-01', '2026-04-30');
-    april = await approved('2026-04', [{ employeeId: ash, tds: '0', adjustment: '0' }]);
+    for (const e of [w.ash, bela, chitra]) await present(e, '2026-04-01', '2026-04-30');
+    w.april = await approved('2026-04', [{ employeeId: w.ash, tds: '0', adjustment: '0' }]);
  }, 120_000);
   afterAll(async () => {
     await own.pool?.end();
@@ -145,26 +143,22 @@ describe.skipIf(!adminUrl)('paying over PF, ESIC, PT, LWF and salary TDS', { tim
   it('pays F17’s PF over, 3,600.00, and leaves PF Payable at zero; never more than is owed', async () => {
     // F17 less its advance: Dr Salaries 30,000 and Employer PF 1,800; Cr Salaries Payable 27,500, PF 3,600, PT 200 and TDS 500.
     expect(await net('pf_payable', '2026-03')).toBe('3600.00');
-    // One person is covered, fewer than payroll.min_batch (3): without pay:read the figure is hidden and recording is refused (D-20).
-    expect(await dueOf(accounts, 'pf', '2026-03')).toMatchObject({ people: 1, hidden: true, owed: null, left: null });
-    const small = await payOn(accounts, payBody('pf', '2026-03', '3600.00'));
-    expect([small.status, small.body['code']]).toEqual([422, 'batch_too_small']);
-    expect(await dueOf(payer, 'pf', '2026-03')).toEqual({ scheme: 'pf', month: '2026-03', people: 1, hidden: false, owed: '3600.00', paid: '0.00', left: '3600.00' });
-    expect((await payOn(payer, payBody('pf', '2026-03', '3600.01'))).body['code']).toBe('over_owed');
-    expect((await payOn(payer, payBody('pf', '2026-03', '3600.00', { accountId: await account('cash') }))).body['code']).toBe('not_bank_account');
-    expect((await payOn(payer, payBody('pf', '2026-03', '10.00', { businessDate: '2999-01-01' }))).body['code']).toBe('date_in_future');
-    expect((await payOn(payer, payBody('esic', '2026-03', '10.00'))).body['code']).toBe('nothing_owed');
-    expect((await payOn(payer, payBody('pf', '2027-01', '10.00'))).body['code']).toBe('nothing_owed');
-    const done = await payOn(payer, payBody('pf', '2026-03', '3600.00', { challanNumber: 'TRRN-1' }));
+    expect(await dueOf(w.payer, 'pf', '2026-03')).toEqual({ scheme: 'pf', month: '2026-03', people: 1, owed: '3600.00', paid: '0.00', left: '3600.00' });
+    expect((await payOn(w.payer, payBody('pf', '2026-03', '3600.01'))).body['code']).toBe('over_owed');
+    expect((await payOn(w.payer, payBody('pf', '2026-03', '3600.00', { accountId: await account('cash') }))).body['code']).toBe('not_bank_account');
+    expect((await payOn(w.payer, payBody('pf', '2026-03', '10.00', { businessDate: '2999-01-01' }))).body['code']).toBe('date_in_future');
+    expect((await payOn(w.payer, payBody('esic', '2026-03', '10.00'))).body['code']).toBe('nothing_owed');
+    expect((await payOn(w.payer, payBody('pf', '2027-01', '10.00'))).body['code']).toBe('nothing_owed');
+    const done = await payOn(w.payer, payBody('pf', '2026-03', '3600.00', { challanNumber: 'TRRN-1' }));
     expect(done.status, JSON.stringify(done.body)).toBe(200);
     expect(done.body['number']).toMatch(/^SP\//);
     expect(await linesOf(done.body['id'] as string)).toEqual([{ key: 'bank', debit: '0.00', credit: '3600.00' }, { key: 'pf_payable', debit: '3600.00', credit: '0.00' }]);
     expect(await net('pf_payable', '2026-03')).toBe('0.00');
-    expect(await dueOf(payer, 'pf', '2026-03')).toMatchObject({ owed: '3600.00', paid: '3600.00', left: '0.00' });
-    expect((await payOn(payer, payBody('pf', '2026-03', '0.01'))).body['code']).toBe('over_owed');
+    expect(await dueOf(w.payer, 'pf', '2026-03')).toMatchObject({ owed: '3600.00', paid: '3600.00', left: '0.00' });
+    expect((await payOn(w.payer, payBody('pf', '2026-03', '0.01'))).body['code']).toBe('over_owed');
     // A challan number pays once.
-    expect((await payOn(payer, payBody('pt', '2026-03', '10.00', { challanNumber: 'TRRN-1' }))).status).toBe(200);
-    expect((await payOn(payer, payBody('pt', '2026-03', '10.00', { challanNumber: 'TRRN-1' }))).body['code']).toBe('challan_used');
+    expect((await payOn(w.payer, payBody('pt', '2026-03', '10.00', { challanNumber: 'TRRN-1' }))).status).toBe(200);
+    expect((await payOn(w.payer, payBody('pt', '2026-03', '10.00', { challanNumber: 'TRRN-1' }))).body['code']).toBe('challan_used');
   });
 
   it('pays the salary TDS over, which a TDS deposit can’t, and the TDS check still agrees', async () => {
@@ -173,41 +167,41 @@ describe.skipIf(!adminUrl)('paying over PF, ESIC, PT, LWF and salary TDS', { tim
     const balance = async () => ((await su().query<{ n: string }>(`select coalesce(sum(l.credit - l.debit), 0)::text n from radcore.journal_lines l
       join radcore.accounts a on a.id = l.account_id where a.system_key = 'tds_payable'`)).rows[0] as { n: string }).n;
     const agree = async () => {
-      const salary = (await dueOf(payer, 'tds', '2026-03'))?.left ?? '0.00';
-      const { open } = await run(payer, (ctx) => tdsPayableFigures(ctx));
+      const salary = (await dueOf(w.payer, 'tds', '2026-03'))?.left ?? '0.00';
+      const { open } = await run(w.payer, (ctx) => tdsPayableFigures(ctx));
       expect(await balance()).toBe(dec(open).plus(salary).toFixed(2));
     };
     expect(await net('tds_payable', '2026-03')).toBe('500.00');
     await agree();
-    expect((await payOn(payer, payBody('tds', '2026-03', '200.00'))).status).toBe(200);
+    expect((await payOn(w.payer, payBody('tds', '2026-03', '200.00'))).status).toBe(200);
     await agree();
-    const done = await payOn(payer, payBody('tds', '2026-03', '300.00'));
+    const done = await payOn(w.payer, payBody('tds', '2026-03', '300.00'));
     expect(done.status, JSON.stringify(done.body)).toBe(200);
     await agree();
     expect(await net('tds_payable', '2026-03')).toBe('0.00');
-    const figures = await run(payer, (ctx) => tdsPayableFigures(ctx));
+    const figures = await run(w.payer, (ctx) => tdsPayableFigures(ctx));
     expect(figures.books).toBe(figures.open);
   });
 
   it('shows three or more people’s figures to accounts, who may record them', async () => {
     // Three people hold PF of 3,600 each; accounts has payroll:pay and no pay:read.
-    expect(await dueOf(accounts, 'pf', '2026-04')).toMatchObject({ people: 3, hidden: false, owed: '10800.00' });
-    const done = await payOn(accounts, payBody('pt', '2026-04', '10.00'));
+    expect(await dueOf(w.accounts, 'pf', '2026-04')).toMatchObject({ people: 3, owed: '10800.00' });
+    const done = await payOn(w.accounts, payBody('pt', '2026-04', '10.00'));
     expect(done.status, JSON.stringify(done.body)).toBe(200);
-    expect((await cancelOn(payer, done.body['id'] as string)).status).toBe(200);
+    expect((await cancelOn(w.payer, done.body['id'] as string)).status).toBe(200);
   });
 
   it('refuses a payment, and a cancel, in a closed period', async () => {
-    const made = await payOn(payer, payBody('pt', '2026-04', '10.00'));
+    const made = await payOn(w.payer, payBody('pt', '2026-04', '10.00'));
     expect(made.status).toBe(200);
     await asSystem(`update radcore.period_lock set locked_through = '2026-06-30' from p where id = 1`);
     try {
-      expect((await payOn(payer, payBody('pt', '2026-04', '10.00', { businessDate: '2026-06-01' }))).body['code']).toBe('period_locked');
-      expect((await cancelOn(payer, made.body['id'] as string, '2026-06-02')).body['code']).toBe('period_locked');
+      expect((await payOn(w.payer, payBody('pt', '2026-04', '10.00', { businessDate: '2026-06-01' }))).body['code']).toBe('period_locked');
+      expect((await cancelOn(w.payer, made.body['id'] as string, '2026-06-02')).body['code']).toBe('period_locked');
     } finally {
       await asSystem(`update radcore.period_lock set locked_through = null from p where id = 1`);
     }
-    expect((await cancelOn(payer, made.body['id'] as string)).status).toBe(200);
+    expect((await cancelOn(w.payer, made.body['id'] as string)).status).toBe(200);
   });
 
   it('takes two payments at once in turns: both held at the month’s lock, one pays and one is over', async () => {
@@ -233,13 +227,13 @@ describe.skipIf(!adminUrl)('paying over PF, ESIC, PT, LWF and salary TDS', { tim
 
   it('cancels by its own document and gives the owed figure back; refused while its bank line is matched', async () => {
     const before = await leftOf('pt', '2026-04');
-    const paid = (await payOn(payer, payBody('pt', '2026-04', '10.00'))).body['id'] as string;
+    const paid = (await payOn(w.payer, payBody('pt', '2026-04', '10.00'))).body['id'] as string;
     expect(await leftOf('pt', '2026-04')).toBe(dec(before).minus('10.00').toFixed(2));
     // Mirrored on its own day or later, never before it.
-    expect((await cancelOn(payer, paid, '2026-04-09')).body['code']).toBe('date_before_source');
+    expect((await cancelOn(w.payer, paid, '2026-04-09')).body['code']).toBe('date_before_source');
     // Its bank line, matched to the bank's own statement line in one go (a match is checked at commit).
     const [line] = (await su().query<{ id: string }>(`select l.id from radcore.journal_lines l join radcore.statutory_payments s on s.posted_entry_id = l.entry_id
-      where s.id = $1 and l.account_id = $2`, [paid, bank])).rows;
+      where s.id = $1 and l.account_id = $2`, [paid, w.bank])).rows;
     const c = await su().connect();
     await c.query('begin');
     await c.query("select set_config('app.principal', 'system:test', true)");
@@ -251,24 +245,52 @@ describe.skipIf(!adminUrl)('paying over PF, ESIC, PT, LWF and salary TDS', { tim
       m as (insert into radcore.bank_matches (account_id, kind) values ($2, 'manual') returning id),
       x as (insert into radcore.bank_match_statement_lines (match_id, statement_line_id) select m.id, sl.id from m, sl),
       y as (insert into radcore.bank_match_journal_lines (match_id, journal_line_id) select m.id, $1::uuid from m)
-      select m.id from m`, [line?.id, bank, `statement/${randomUUID()}`, tag()]);
+      select m.id from m`, [line?.id, w.bank, `statement/${randomUUID()}`, tag()]);
     await c.query('commit');
     c.release();
-    expect((await cancelOn(payer, paid)).body['code']).toBe('bank_matched');
+    expect((await cancelOn(w.payer, paid)).body['code']).toBe('bank_matched');
     expect(await leftOf('pt', '2026-04')).toBe(dec(before).minus('10.00').toFixed(2));
     // An unmatched one cancels: its entry is mirrored, the payment marked, and a second cancel is refused.
-    const other = (await payOn(payer, payBody('pt', '2026-04', '20.00'))).body['id'] as string;
-    expect((await cancelOn(payer, other)).status).toBe(200);
-    expect((await cancelOn(payer, other)).body['code']).toBe('not_posted');
+    const other = (await payOn(w.payer, payBody('pt', '2026-04', '20.00'))).body['id'] as string;
+    expect((await cancelOn(w.payer, other)).status).toBe(200);
+    expect((await cancelOn(w.payer, other)).body['code']).toBe('not_posted');
     const row = (await su().query<{ cancelled_at: Date | null; cancel_entry_id: string | null }>(`select cancelled_at, cancel_entry_id from radcore.statutory_payments where id = $1`, [other])).rows[0];
     expect([row?.cancelled_at !== null, row?.cancel_entry_id !== null]).toEqual([true, true]);
     expect(await linesOf(other)).toHaveLength(2);
     expect(await leftOf('pt', '2026-04')).toBe(dec(before).minus('10.00').toFixed(2));
   });
 
+  it('a reopen and a payment at the same moment, either first: never a reopened month with a payment over it', async () => {
+    await present(w.ash, '2026-05-01', '2026-06-30');
+    const round = async (month: string, reopenFirst: boolean) => {
+      const id = await approved(month, [{ employeeId: w.ash, tds: '0', adjustment: '0' }]);
+      const holder = await su().connect();
+      try {
+        await holder.query('begin');
+        await holder.query(`select id from radcore.payroll_months where month = $1 for update`, [month]);
+        const pid = ((await holder.query('select pg_backend_pid() as pid')).rows[0] as { pid: number }).pid;
+        const blocked = async (n: number) => vi.waitFor(async () => expect(((await su().query(`select count(*)::int as n from pg_stat_activity where datname = current_database() and cardinality(pg_blocking_pids(pid)) > 0 and pid <> $1`, [pid])).rows[0] as { n: number }).n).toBe(n), { timeout: 15_000, interval: 50 });
+        const code = (e: unknown) => (e as { code?: string }).code ?? String(e);
+        const reopen = () => serve(w.owner, (call) => call('POST', `/payroll/months/${id}/reopen`, { id, reason: 'Wrong TDS' })).then((r) => String(r.body['code'] ?? 'ok'), code);
+        const pay = () => payNow({ scheme: 'pf', month, amount: '10.00' }).then(() => 'ok', code);
+        const first = (reopenFirst ? reopen : pay)();
+        await blocked(1);
+        const second = (reopenFirst ? pay : reopen)();
+        await blocked(2);
+        await holder.query('commit');
+        return { reopen: reopenFirst ? await first : await second, pay: reopenFirst ? await second : await first };
+      } finally {
+        await holder.query('rollback').catch(() => undefined);
+        holder.release();
+      }
+    };
+    expect(await round('2026-05', true)).toEqual({ reopen: 'ok', pay: 'nothing_owed' });
+    expect(await round('2026-06', false)).toEqual({ reopen: 'statutory_paid', pay: 'ok' });
+  });
+
   it('keeps a month with a live payment from reopening', async () => {
-    const made = await payOn(payer, payBody('pf', '2026-04', '10.00'));
+    const made = await payOn(w.payer, payBody('pf', '2026-04', '10.00'));
     expect(made.status).toBe(200);
-    await serve(owner, async (call) => expect((await call('POST', `/payroll/months/${april}/reopen`, { id: april, reason: 'Wrong TDS' })).body['code']).toBe('statutory_paid'));
+    await serve(w.owner, async (call) => expect((await call('POST', `/payroll/months/${w.april}/reopen`, { id: w.april, reason: 'Wrong TDS' })).body['code']).toBe('statutory_paid'));
   });
 });

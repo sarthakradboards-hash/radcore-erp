@@ -143,9 +143,9 @@ Dr the scheme's payable, Cr Bank, under `payroll:pay` (admin and accounts), numb
 - **What is owed** for a scheme and month is the sum of that scheme's figure on the month's `approved` and `paid` payslips
   (regular and final), less its live payments. A payment is never more than that (`over_owed`; `nothing_owed` when none is).
   A challan number is used once per scheme (`challan_used`), until its payment is cancelled.
-- **Dues owed** (RAD-237, architect's ruling): a scheme's month owed or paid over is shown and paid under `payroll:pay`, but a
-  month whose figure comes from fewer than `payroll.min_batch` payslips with an amount for that scheme is hidden, and paid
-  (whatever the amount), only with `pay:read`.
+- **Dues owed** (RAD-237, architect's ruling): a scheme's month owed and paid over are shown and paid under `payroll:pay` with no
+  small-batch rule, since the month's approval entry already carries each payable's total. Salary TDS is paid over here as
+  the scheme `tds` (section 192, its own challan), never through lib-accounts' deposits of `tds_deductions`.
 - **Salary TDS** is paid here too. A TDS deposit (ADR-009 §4) pays named `tds_deductions` rows, which payroll's TDS has
   not got, so it cannot pay it. The books check's TDS Payable figure leaves out `payroll` and `statutory_payment` lines as it
   has the `payroll` ones, and `('tds', 'statutory_payment')` joins the posting rules.
@@ -155,9 +155,6 @@ Dr the scheme's payable, Cr Bank, under `payroll:pay` (admin and accounts), numb
 - **A month with a live payment does not reopen** (`statutory_paid`): cancel the payments first.
 - **Locks:** the period `FOR SHARE` → the month's `payroll_months` rows `FOR UPDATE` (so two payments of one month, and a
   reopen, take turns and the second sees the first) → the series → the entry. A cancel takes the period, then its payment row.
-- **D-20:** a scheme's total for a month where fewer than `payroll.min_batch` people are covered can show one person's pay.
-  Without `pay:read`, that month's figures are hidden (`hidden`, no amounts) and a payment for it is refused
-  (`batch_too_small`); a holder of `pay:read` (admin, owner) sees and records it.
 - **Not built:** interest, late fees and return filing.
 
 ### 8. Statutory tables (P2, D-13)
