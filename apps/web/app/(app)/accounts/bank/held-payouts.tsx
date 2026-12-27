@@ -2,7 +2,7 @@
 // Held payouts (RAD-201, ADR-013 §8): a card machine's or the store's payout the books could not take as it stood (not in rupees,
 // nothing arrived, a closed period) is kept here with its reasons, never dropped. Under bank:reconcile, since a payout is accounts'
 // work: the person books it by hand, then closes it here with the reason; closing books nothing.
-import { formatMoment, formatMoney } from '@radcore/lib-common';
+import { formatDate, formatMoment, formatMoney } from '@radcore/lib-common';
 import { closeHeldPayout, listHeldPayouts } from '@radcore/lib-sales/contract';
 import { useRef, useState } from 'react';
 import type { z } from 'zod';
@@ -26,6 +26,7 @@ export function HeldPayouts() {
   const cols: Column<Row>[] = [
     { id: 'when', header: t('books.bank.held.col.when'), cell: (r) => formatMoment(r.createdAt) },
     { id: 'ref', header: t('books.bank.held.col.ref'), cell: (r) => `${t(`books.bank.held.channel.${r.channel}`)} ${r.reference}` },
+    { id: 'paidOn', header: t('books.bank.held.col.paidOn'), cell: (r) => formatDate(r.paidOn) },
     { id: 'net', header: t('books.bank.held.col.net'), numeric: true, total: (r) => r.net, cell: (r) => formatMoney(r.net) },
     { id: 'fee', header: t('books.bank.held.col.fee'), numeric: true, total: (r) => r.fee, cell: (r) => formatMoney(r.fee) },
     { id: 'why', header: t('books.bank.held.col.why'), cell: (r) => r.reasons.map((x) => x.message).join('; ') },
@@ -44,7 +45,12 @@ export function HeldPayouts() {
         isPending: q.isPending, error: q.error, refetch: () => void q.refetch(),
       }} />
       {closing === null ? null : (
-        <ReasonDialog open onOpenChange={(open) => { if (!open) { setClosing(null); void q.refetch(); } }} title={t('books.bank.held.closeFor', { name: closing.reference })}
+        <ReasonDialog open onOpenChange={(open) => { if (!open) {
+          setClosing(null);
+          void q.refetch();
+          // However the box closed (done, Escape, Close), after it gives its focus back, or its trap keeps it.
+          setTimeout(() => statusLine.current?.focus(), 0);
+        } }} title={t('books.bank.held.closeFor', { name: closing.reference })}
           description={t('books.bank.held.closeBody')} action={t('books.bank.held.close')} done={t('books.bank.held.closed')} messages={MESSAGES}
           onConfirm={async (reason) => {
             await close.submit({ id: closing.id, reason });

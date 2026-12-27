@@ -26,6 +26,7 @@ it('uploads a .csv Windows calls Excel as CSV, and refuses a PDF or a file over 
   expect(uploadType({ name: 'apr.pdf', type: 'application/pdf', size: 10 })).toEqual({ problem: 'type' });
   expect(uploadType({ name: 'apr.xls', type: 'application/vnd.ms-excel', size: 10 })).toEqual({ problem: 'type' });
   expect(uploadType({ name: 'apr.csv', type: 'text/csv', size: 16 * 1024 * 1024 })).toEqual({ problem: 'size' });
+  expect(uploadType({ name: 'apr.csv', type: 'text/csv', size: 0 })).toEqual({ problem: 'empty' });
 });
 
 it('counts lines in words, one or many', () => {
