@@ -196,10 +196,11 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   const w = await workedOut(ctx, inv, company, { forUpdate: true, permission: 'invoices:write' });
   // Rule 46: a registered buyer is named by their GSTIN; an unregistered one needs a name, address and state at the limit.
   const registered = w.party.gstin !== null;
-  if (!registered && needsBuyerDetails(w.totals, ctx.settings.get(B2C_DETAILS_LIMIT), ctx.settings.get(B2C_DETAILS_BASIS))
-    && (plain(w.party.addressLine1) === null || plain(w.party.city) === null || plain(w.party.pincode) === null)) {
-    throw new AppError('buyer_details_required', 'An invoice this size names its buyer: add the party’s address first',
-      [{ path: ['partyId'], code: 'buyer_details_required', message: 'Add the address, city and PIN code on the party' }]);
+  const missing = ([['address', w.party.addressLine1], ['city', w.party.city], ['PIN code', w.party.pincode]] as const).filter(([, v]) => plain(v) === null)
+    .map(([k]) => k);
+  if (!registered && needsBuyerDetails(w.totals, ctx.settings.get(B2C_DETAILS_LIMIT), ctx.settings.get(B2C_DETAILS_BASIS)) && missing.length > 0) {
+    const said = `An invoice this size names its buyer: add the customer’s ${missing.join(', ')}`;
+    throw new AppError('buyer_details_required', said, [{ path: ['partyId'], code: 'buyer_details_required', message: said }]);
   }
   // ADR-006 §1's step 3: the party, after the documents, so two sales to it take turns at the credit check (ADR-007 §9).
   await holdParty(ctx, inv.partyId);

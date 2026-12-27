@@ -64,7 +64,7 @@ export async function quoteFromLead(ctx: Ctx, { id, partyId, gstin, stateCode, n
       const missing = { addressLine1, city, pincode };
       throw new AppError('buyer_details_required', 'A quote this size names its buyer: add their address, city and PIN code',
         Object.entries(missing).filter(([, v]) => v === undefined)
-          .map(([path]) => ({ path: [path], code: 'buyer_details_required', message: 'Add this: a quote this size needs the buyer’s address' })));
+          .map(([path]) => ({ path: [path], code: 'buyer_details_required', message: 'Needed: a quote this size names its buyer’s address, city and PIN code' })));
     }
   }
   await tx.update(salesQuotes).set({ leadId: id }).where(eq(salesQuotes.id, quoteId));
