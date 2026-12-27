@@ -8,7 +8,7 @@ import { captureEnquiry } from '@radcore/lib-crm';
 import { putGstRate } from '@radcore/lib-gst';
 import { loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { acceptQuoteNow, listOrdersPage, sendQuoteNow } from '@radcore/lib-sales';
+import { acceptQuoteNow, b2cLimit, listOrdersPage, quoteFromLead, sendQuoteNow } from '@radcore/lib-sales';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
@@ -77,7 +77,7 @@ describe.skipIf(!url || !superUrl)('quoting a lead', { timeout: 60_000 }, () => 
   const party = (o: { phone?: string; gstin?: string }) => run((ctx) => addParty(ctx, { name: `Party ${tag()}`, kinds: ['customer'],
     gstin: o.gstin ?? null, pan: null, composition: false, stateCode: '27', phone: o.phone ?? null, email: null, addressLine1: null,
     addressLine2: null, city: null, pincode: null })).then((p) => p.id);
-  const quoteBody = async (extra: object = {}) => ({ businessDate: DATE, validUntil: null, notes: null, stateCode: '27', lines: [{ itemId: await item(),
+  const quoteBody = async (extra: object = {}) => ({ businessDate: DATE, validUntil: null, notes: null, stateCode: '27', addressLine1: '4 Test Road', city: 'Pune', pincode: '411019', lines: [{ itemId: await item(),
     qty: quantityString().parse('1'), rate: unitPriceString().parse('70000'), discountPercent: percentString({ max: '100' }).parse('0') }], ...extra });
   const quote = async (leadId: string, extra: object = {}, as?: Principal) =>
     http('POST', `/sales/leads/${leadId}/quote`, await quoteBody(extra), as);
@@ -194,6 +194,51 @@ describe.skipIf(!url || !superUrl)('quoting a lead', { timeout: 60_000 }, () => 
     expect(bad.body).toMatchObject({ code: 'unknown_item' });
     expect(await partiesOn(l.phone)).toBe('0');
     expect((await http('GET', `/leads/${l.id}`)).body).toMatchObject({ stage: 'new', partyId: null });
+  });
+
+  /** Rule 46 on a quote (RAD-235): the company, year and GST rate it needs are shared rows, so each check rolls back. */
+  const atLimit = async (rate: string, extra: object, as?: { gstin?: string; party?: boolean }) => {
+    const rolledBack = new Error('rolled back');
+    let result: unknown;
+    await expect(run(async (ctx) => {
+      await setCompanyProfile(ctx, { legalName: 'Radboards Pvt Ltd', gstin: '27AAPFU0939F1ZV', addressLine1: 'Plot 4, Bhosari MIDC',
+        addressLine2: null, city: 'Pune', pincode: '411019', reason: 'A test' });
+      await putGstRate(ctx, { hsn: HSN, effectiveFrom: DATE, rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
+      const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
+      const { id: itemId } = await addItem(ctx, { sku: `LQ-${tag()}`, name: 'Electric scooter', categoryId, hsn: HSN, unit: 'NOS', barcode: null,
+        serialised: false, hasChassis: false, purchasePrice: unitPriceString().parse('1000') });
+      const { id } = (await captureEnquiry(ctx, { phone: mobile(), source: 'manual', name: `Lead ${tag()}` })) as { id: string };
+      const partyId = as?.party === true ? (await addParty(ctx, { name: `Party ${tag()}`, kinds: ['customer'], gstin: null, pan: null, composition: false,
+        stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).id : undefined;
+      try {
+        result = await quoteFromLead(ctx, { id, businessDate: DATE, validUntil: null, notes: null, texts: [], lines: [{ itemId, qty: quantityString().parse('1'),
+          rate: unitPriceString().parse(rate), discountPercent: percentString({ max: '100' }).parse('0') }], ...(partyId === undefined ? {} : { partyId }), ...extra } as never);
+      } catch (e) {
+        result = e;
+      }
+      throw rolledBack;
+    }, person([...KEYS, 'company:manage', 'gst:write']))).rejects.toBe(rolledBack);
+    return result as { partyCreated?: boolean; code?: string; issues?: { path: string[] }[] };
+  };
+  const ADDRESS = { addressLine1: '4 Test Road', city: 'Pune', pincode: '411019' };
+
+  it('asks a new customer’s address at the limit, and not just below it', async () => {
+    expect(await atLimit('47619.05', {})).toMatchObject({ code: 'buyer_details_required' }); // 50,000.00 with 5% GST
+    expect(await atLimit('47618.10', {})).toMatchObject({ partyCreated: true });
+    expect(await atLimit('47000', {})).toMatchObject({ partyCreated: true });
+    const refused = await atLimit('70000', { city: 'Pune' });
+    expect(refused.issues?.map((i) => i.path[0]).sort()).toEqual(['addressLine1', 'pincode']);
+    expect(await atLimit('70000', ADDRESS)).toMatchObject({ partyCreated: true });
+  });
+
+  it('asks no address of a registered buyer or an existing customer', async () => {
+    expect(await atLimit('70000', { gstin: gstin() })).toMatchObject({ partyCreated: true });
+    expect(await atLimit('70000', {}, { party: true })).toMatchObject({ partyCreated: false });
+  });
+
+  it('answers the limit it judges by to anyone who can read sales', async () => {
+    const mine = await run((ctx) => b2cLimit(ctx), person(['sales:read']));
+    expect(mine).toEqual({ limit: '50000.00', basis: 'invoice_value' });
   });
 
   it('asks for a name when the lead has none', async () => {

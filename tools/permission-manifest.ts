@@ -295,6 +295,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   // Quotes and orders (RAD-112).
   'GET /sales/quotes': 'sales:read',
   'GET /sales/quote-counts': 'sales:read',
+  'GET /sales/b2c-limit': 'sales:read',
   'GET /sales/quotes/:id': 'sales:read',
   'POST /sales/quotes': 'sales:write',
   'PUT /sales/quotes/:id': 'sales:write',
@@ -1054,6 +1055,8 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   // price checks read its items' GST (lib-gst).
   'GET /sales/quotes': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /sales/quote-counts': ['lib-platform', 'lib-sales'],
+  // The limit's setting is declared beside the invoice's posting, so the file reaches what posting does.
+  'GET /sales/b2c-limit': ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /sales/quotes/:id': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'POST /sales/quotes': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'PUT /sales/quotes/:id': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],

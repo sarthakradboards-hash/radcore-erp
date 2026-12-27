@@ -3,7 +3,7 @@
 // not after today, and an order not before its quote. Like every contract file it imports only zod, lib-common and
 // other libraries' contract entries (D5).
 import {
-  dateRange, dateString, gstinString, idString, listInput, listOf, moneyString, momentString, percentString, principalOut, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
+  addressLineString, cityString, dateRange, dateString, gstinString, idString, listInput, listOf, moneyString, momentString, percentString, pincodeString, principalOut, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
   searchText, sessionContract, stateCodeString, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
@@ -89,9 +89,17 @@ export const createQuote = sessionContract('POST', '/sales/quotes', 'sales:write
  */
 export const quoteLead = sessionContract('POST', '/sales/leads/:id/quote', 'sales:write', {
   input: quoteIn.omit({ partyId: true }).extend({ id: idString(), partyId: idString().optional(), gstin: gstinString().optional(),
-    stateCode: stateCodeString().optional(), name: z.string().trim().min(1).max(200).optional() }),
+    stateCode: stateCodeString().optional(), name: z.string().trim().min(1).max(200).optional(),
+    // A new customer's address (Rule 46), by the party's own rules (lib-common); an existing party's is never touched.
+    addressLine1: addressLineString().min(1).optional(), city: cityString().min(1).optional(), pincode: pincodeString().optional() }),
   output: z.object({ quoteId: idString(), partyId: idString(), partyCreated: z.boolean(), existing: z.boolean() }),
-  errors: [...DOCUMENT_ERRORS, 'counter_customer_only', 'choose_party', 'gstin_taken', 'lead_taken', 'company_profile_incomplete'],
+  errors: [...DOCUMENT_ERRORS, 'counter_customer_only', 'choose_party', 'gstin_taken', 'lead_taken', 'company_profile_incomplete',
+    'buyer_details_required'],
+});
+/** GET /sales/b2c-limit (sales:read): the figure at which an unregistered buyer must be named (Rule 46), and what it is judged on,
+ * so a quote's form can ask for the address in time. Only these two settings, never the rest (those are settings:read's). */
+export const getB2cLimit = sessionContract('GET', '/sales/b2c-limit', 'sales:read', {
+  input: z.object({}), output: z.object({ limit: moneyString(), basis: z.enum(['invoice_value', 'taxable_value']) }),
 });
 /** A draft quote, rewritten whole. */
 export const updateQuote = sessionContract('PUT', '/sales/quotes/:id', 'sales:write', {

@@ -49,7 +49,7 @@ export { askInvoiceOverride, dropInvoice, INVOICE_SERIES, invoiceOverride, postI
 export {
   addDeliveryReturn, changeDeliveryReturn, dropDeliveryReturn, getDeliveryReturnById, listDeliveryReturnsPage, postDeliveryReturnNow,
 } from './services/delivery-returns.ts';
-export { quoteFromLead } from './services/lead-quote.ts';
+export { b2cLimit, quoteFromLead } from './services/lead-quote.ts';
 export { emailQuoteNow, QUOTE_EMAIL, quoteEmailJob } from './services/quote-email.ts';
 export { acceptQuoteNow, addQuote, changeQuote, closeQuoteNow, dropQuote, getQuoteById, listQuotesPage, sendQuoteNow } from './services/quotes.ts';
 export {

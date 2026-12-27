@@ -4,7 +4,7 @@
 // paid stays on the party's credit, which each stage's credit check judges (an advance already lowers what's owed).
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
 import {
-  dateString, idString, listInput, listOf, momentString, moneyString, principalOut, READ_TX as read, sessionContract,
+  addressLineString, cityString, dateString, idString, listInput, listOf, momentString, moneyString, pincodeString, principalOut, READ_TX as read, sessionContract,
 } from '@radcore/lib-common';
 import { z } from 'zod';
 import { createDelivery, picks, postDelivery } from './deliveries.ts';
@@ -68,8 +68,7 @@ export const createQuickBill = sessionContract('POST', '/sales/quick-bills', 'in
 /** A walk-in who leaves a balance, named (the architect on Sarthak's "Allow with approval"): a name, a mobile, and an
  * address at or above sales.b2c_details_limit (Rule 46). The phone is the party's contact only: no lead, no consent. */
 const buyer = z.object({ name: z.string().trim().min(1).max(200), phone: z.string().trim().min(1).max(20),
-  addressLine1: z.string().trim().min(1).max(200).optional(), city: z.string().trim().min(1).max(100).optional(),
-  pincode: z.string().trim().regex(/^[1-9][0-9]{5}$/, 'Six digits, not starting with 0').optional() });
+  addressLine1: addressLineString().min(1).optional(), city: cityString().min(1).optional(), pincode: pincodeString().optional() });
 
 export const holdQuickBill = sessionContract('POST', '/sales/quick-bills/hold', 'invoices:write', {
   input: billIn.extend({ buyer: buyer.optional() }), output: z.object({ status: z.literal('pending_override'), orderId: idString(), approvalId: idString(), versionHash: z.string() }),

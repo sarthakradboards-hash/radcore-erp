@@ -158,6 +158,11 @@ test.describe('sales, then stores, then sales again', () => {
     await line.getByRole('combobox', { name: 'Item' }).fill(ITEM);
     await page.getByRole('option', { name: ITEM }).first().click();
     await line.getByLabel('Rate').fill(RATE);
+    // The sale is over the B2C limit, so the new customer is asked for an address now, and the invoice later has it (RAD-235).
+    await expect(page.getByRole('status').filter({ hasText: /^Needed/ })).toBeVisible();
+    await page.getByLabel('Address (needed)').fill('12 Test Road, Bhosari');
+    await page.getByLabel('City (needed)').fill('Pune');
+    await page.getByLabel('PIN code (needed)').fill('411026');
     await btn(page, 'Save the quote').click();
     await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('definition').filter({ hasText: BUYER })).toBeVisible();
@@ -186,8 +191,10 @@ test.describe('sales, then stores, then sales again', () => {
 
   test('the booking holds the unit and takes the advance', async ({ page }) => {
     await page.goto('/sales/bookings/new');
-    await page.getByLabel('Order', { exact: true }).selectOption((await page.locator('option', { hasText: BUYER }).getAttribute('value'))!);
+    await page.getByLabel('Order', { exact: true }).selectOption((await page.getByLabel('Order', { exact: true }).locator('option', { hasText: BUYER }).getAttribute('value'))!);
     await page.getByLabel('Order line', { exact: true }).selectOption({ index: 1 });
+    // The order's quotation came from the enquiry, so the booking starts from it (RAD-235).
+    await expect(page.getByLabel('Enquiry (optional)').locator('option:checked')).toContainText(BUYER);
     await page.getByLabel('See the units at').selectOption({ label: STORE });
     await page.getByRole('button', { name: `Use ${SOLD}` }).click();
     await page.getByLabel('Amount', { exact: true }).fill(ADVANCE);
@@ -258,18 +265,7 @@ test.describe('accounts', () => {
   test.use({ storageState: stateFor('accounts') });
 
   test('invoices what was delivered, sets the advance off against it and takes the rest', async ({ page }) => {
-    // The customer the quote made has a name and a phone, and no address: an invoice can't be issued without one.
-    await page.goto('/admin/parties');
-    await page.getByRole('searchbox', { name: 'Search by name or GSTIN' }).fill(BUYER);
-    await page.getByRole('searchbox', { name: 'Search by name or GSTIN' }).press('Enter');
-    await page.getByRole('link', { name: BUYER, exact: true }).click();
-    await page.getByLabel('State', { exact: true }).selectOption('27');
-    await page.getByLabel('Address', { exact: true }).fill(`${u} Road`);
-    await page.getByLabel('City').fill('Pune');
-    await page.getByLabel('PIN code').fill('411001');
-    await btn(page, 'Save party').click();
-    await expect(page.getByText('The party is saved').first()).toBeVisible();
-
+    // The customer the quote made already has its address, asked for on the quote (RAD-235): nothing to add by hand before invoicing.
     await page.goto(run.orderPath);
     await btn(page, 'Create invoice').click();
     await expect(page).toHaveURL(/\/sales\/invoices\/[0-9a-f-]{36}$/);
