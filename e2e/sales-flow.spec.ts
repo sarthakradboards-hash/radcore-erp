@@ -79,7 +79,7 @@ async function narrow(page: Page) {
   await page.setViewportSize(wide);
 }
 
-test('quote, send, confirm, deliver part by chassis, invoice what was delivered, confirm, register the payment', async ({ page, pageProblems }) => {
+test('quote, send, confirm, deliver part by chassis, invoice what was delivered, confirm, register the payment', async ({ page, pageProblems, browser, baseURL }) => {
   test.setTimeout(180_000);
   await page.goto('/sales/quotes/new');
   const customer = page.getByRole('combobox', { name: 'Customer' });
@@ -231,6 +231,19 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(page.getByRole('alert').filter({ hasText: 'This is posted now' })).toBeVisible();
   await page.getByRole('link', { name: 'Open it' }).click();
   await expect(page).toHaveURL(posted);
+  // The customer's link shows the note as written, its CSS imported by the component that uses it (RAD-239): a computed style, since CI passed without it once.
+  const { path } = await api<{ path: string }>(page.request, 'post', `/sales/invoices/${posted.split('/').pop()}/links`, { id: posted.split('/').pop() });
+  const outside = await browser.newContext({ baseURL: baseURL! });
+  try {
+    const link = await outside.newPage();
+    await link.goto(path);
+    await expect(link.getByRole('heading', { level: 1 })).toContainText('Tax invoice');
+    const note = link.locator('.record-note', { hasText: NOTE });
+    await expect(note).toBeVisible();
+    expect(await note.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('pre-wrap');
+  } finally {
+    await outside.close();
+  }
   // AC-02: the dealer's outstanding shows it.
   await expect(fact(page, 'Amount due')).toHaveText('₹95,926.00');
 
