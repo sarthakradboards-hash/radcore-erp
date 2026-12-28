@@ -60,3 +60,8 @@ SELECT radcore.audit_attach('reconciliation_days', keep => array['business_date'
 SELECT radcore.audit_attach('reconciliation_runs', keep => array['business_date', 'figure', 'issue', 'vyapar', 'radcore', 'difference', 'needs_reason'], redact => array['name', 'detail', 'reason']);
 --> statement-breakpoint
 REVOKE DELETE, TRUNCATE ON radcore.reconciliation_days FROM radcore_app;
+--> statement-breakpoint
+-- RAD-24's rule for a view's migration: no writing through a view.
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON radcore.v_buying_document_refs FROM radcore_app;
+--> statement-breakpoint
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON radcore.v_stock_daily FROM radcore_app;

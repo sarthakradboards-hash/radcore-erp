@@ -4,9 +4,10 @@ import { accountsTx, after, reconciliationDays, reconciliationRuns } from '@radc
 import { idString, momentString, type In, type Out } from '@radcore/lib-common';
 import { AppError, cursorOf, found, ImportFileError, pageRows, readTable, readyFile, today, type Ctx, type FileStore,
   type Table } from '@radcore/lib-platform';
-import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, isNull, lte, ne } from 'drizzle-orm';
 import { z } from 'zod';
-import { DAY_STATUSES, DOCUMENT_ISSUES, RECONCILIATION_FILES, type compareDayContract, type getDayContract, type listDaysContract } from '../contract-reconciliation.ts';
+import { DAY_STATUSES, DOCUMENT_ISSUES, FIGURES, RECONCILIATION_FILES, type compareDayContract, type getDayContract, type listDaysContract,
+  type listFiguresContract } from '../contract-reconciliation.ts';
 import { compareDay, norm, type Row } from '../rules/reconcile.ts';
 import { radcoreDay } from './reconcile-radcore.ts';
 import { vyaparDay, type FileKind, type FileProblem } from './reconcile-files.ts';
@@ -97,19 +98,44 @@ const issue = z.enum(DOCUMENT_ISSUES).nullable();
 const PROBLEMS = z.array(z.object({ file: z.string(), row: z.number(), column: z.string(), message: z.string() }));
 // numeric(18,3) as the database writes it, without its trailing zeros.
 const plain = (v: string) => (v.includes('.') ? v.replace(/\.?0+$/, '') : v);
-const plainOrNull = (v: string | null) => (v === null ? null : plain(v));
+
+type Stored = typeof reconciliationRuns.$inferSelect;
+const COSTS = /^(document\.)?(purchases|purchase_returns|stock\.value)(\.|$)/;
+/** A row as answered: a cost's values and detail masked without cost:read. */
+function shown(ctx: Ctx, r: Stored) {
+  const hidden = COSTS.test(r.figure) && !ctx.shows('cost');
+  const value = (v: string) => (hidden ? { masked: '••••••' } : plain(v));
+  return { id: r.id, figure: z.enum(FIGURES).parse(r.figure), name: r.name, issue: issue.parse(r.issue), detail: hidden ? null : r.detail,
+    vyapar: r.vyapar === null ? null : value(r.vyapar), radcore: r.radcore === null ? null : value(r.radcore), difference: value(r.difference),
+    reason: r.reason, needsReason: r.needsReason };
+}
 
 /** GET /reconciliation/days/:date. */
 export async function dayByDate(ctx: Ctx, { date }: In<typeof getDayContract>): Promise<Out<typeof getDayContract>> {
   const tx = accountsTx(ctx);
   const day = await found(tx.select().from(reconciliationDays).where(eq(reconciliationDays.businessDate, date)), 'That day hasn’t been compared');
   const t = reconciliationRuns;
-  const rows = (await tx.select().from(t).where(eq(t.businessDate, date)).orderBy(asc(t.figure), asc(t.name), asc(t.id)))
-    .map((r) => ({ id: r.id, figure: r.figure, name: r.name, issue: issue.parse(r.issue), detail: r.detail, vyapar: plainOrNull(r.vyapar),
-      radcore: plainOrNull(r.radcore), difference: plain(r.difference), reason: r.reason, needsReason: r.needsReason }));
+  const needing = and(eq(t.businessDate, date), eq(t.needsReason, true));
+  const [differences] = await tx.select({ n: count() }).from(t).where(needing);
+  const [unexplained] = await tx.select({ n: count() }).from(t).where(and(needing, isNull(t.reason)));
+  const [stock] = await tx.select().from(t).where(and(eq(t.businessDate, date), eq(t.figure, 'stock.value')));
   return { date, status: status.parse(day.status), comparedAt: day.status === 'compared' ? momentString().parse(day.updatedAt.toISOString()) : null,
-    problems: PROBLEMS.parse(day.problems), figures: rows.filter((r) => r.figure !== 'stock.value'),
-    stockValue: rows.find((r) => r.figure === 'stock.value') ?? null };
+    problems: PROBLEMS.parse(day.problems), differences: differences?.n ?? 0, unexplained: unexplained?.n ?? 0,
+    stockValue: stock === undefined ? null : shown(ctx, stock) };
+}
+
+const FIGURE_CURSOR = z.object({ figure: z.string().max(40), name: z.string().max(300), id: idString() });
+
+/** GET /reconciliation/days/:date/figures: by figure, then name. */
+export async function figuresPage(ctx: Ctx, { date, filter, after: cursor, limit }: In<typeof listFiguresContract>): Promise<Out<typeof listFiguresContract>> {
+  const t = reconciliationRuns;
+  const key = cursorOf(FIGURE_CURSOR, cursor);
+  const rows = await accountsTx(ctx).select().from(t).where(and(eq(t.businessDate, date), ne(t.figure, 'stock.value'),
+    ...(filter.unexplained === true ? [eq(t.needsReason, true), isNull(t.reason)] : []),
+    after([t.figure, t.name, t.id], key && [key.figure, key.name, key.id], 'asc')))
+    .orderBy(asc(t.figure), asc(t.name), asc(t.id)).limit(limit + 1);
+  const { page, next } = pageRows(rows, limit, (r) => ({ figure: r.figure, name: r.name, id: r.id }));
+  return { items: page.map((r) => shown(ctx, r)), next };
 }
 
 const CURSOR = z.object({ date: z.iso.date() });

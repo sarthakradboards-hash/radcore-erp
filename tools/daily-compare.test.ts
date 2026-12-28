@@ -2,7 +2,7 @@
 // RadCore holds (the repo is public: no real export is ever a fixture). In a database of its own, since the day's
 // balances are the whole company's.
 import { randomUUID } from 'node:crypto';
-import { compareDayNow, dayByDate, daysPage, markDayRefused, readDayFiles, reconcileDay, reconcileDayContract, recordPayment } from '@radcore/lib-accounts';
+import { compareDayNow, dayByDate, daysPage, figuresPage, markDayRefused, readDayFiles, reconcileDay, reconcileDayContract, recordPayment } from '@radcore/lib-accounts';
 import { moneyString } from '@radcore/lib-common';
 import { defineJob, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -58,7 +58,8 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
       open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, w, store),
       load: async () => me(), alert: async () => undefined, files: store,
     });
-    return run((ctx) => dayByDate(ctx, { date: DATE }));
+    return run(async (ctx) => ({ ...await dayByDate(ctx, { date: DATE }),
+      figures: (await figuresPage(ctx, { date: DATE, filter: {}, limit: 100 })).items }));
   };
 
   // One invoice and one receipt in cash, and the exports Vyapar would give of the same day.
@@ -119,6 +120,13 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
     expect(day.stockValue).toMatchObject({ reason: 'stock valuation', needsReason: true });
     const list = await run((ctx) => daysPage(ctx, { filter: {}, limit: 50 }));
     expect(list.items).toMatchObject([{ date: DATE, status: 'compared', differences: day.figures.filter((f) => f.needsReason).length + 1 }]);
+    expect(day.differences).toBe(day.figures.filter((f) => f.needsReason).length + 1);
+    const open = await run((ctx) => figuresPage(ctx, { date: DATE, filter: { unexplained: true }, limit: 1 }));
+    expect([open.items.length, open.items[0]?.reason, open.next === null]).toEqual([1, null, false]);
+    // Without cost:read the stock value, a cost, is masked, and no other row is.
+    const blind = await runInTransaction(made(own.db), WRITE, { ...me(), permissions: ['reports:read'] }, randomUUID(),
+      (ctx) => dayByDate(ctx, { date: DATE }));
+    expect(blind.stockValue).toMatchObject({ vyapar: { masked: '••••••' }, radcore: { masked: '••••••' }, difference: { masked: '••••••' } });
   });
 
   it('refuses the day, listing the row, when an export holds another day’s', async () => {
