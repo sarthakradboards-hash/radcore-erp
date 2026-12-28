@@ -65,7 +65,7 @@ describe.skipIf(!url || !superUrl)('the job register', { timeout: 60_000 }, () =
     // The third was handed back: its history ends in handed_back and so does the job.
     await su.query(system(`insert into radcore.job_events (job_id, from_status, to_status) select $1, 'diagnosis', 'handed_back' from p`), [c.id]);
     await su.query(system(`update radcore.jobs set status = 'handed_back', outcome = 'repaired' where id = $1 and (select 1 from p) = 1`), [c.id]);
-    return { a, b, c, who, modelName };
+    return { a, b, c, who, modelName, party };
   }
   const list = (filter: object, extra: object = {}, as: Principal = desk) => run((ctx) => jobRegister(ctx,
     listJobRegister.input.parse({ filter, limit: 50, ...extra })), as);
@@ -93,8 +93,10 @@ describe.skipIf(!url || !superUrl)('the job register', { timeout: 60_000 }, () =
     expect(mine(await list({ band: 'red' }))).toHaveLength(0);
   });
 
-  it('finds a job by its customer’s name too', async () => {
-    const { a, b, c, who } = await jobsOfOne();
+  it('finds a job by its customer’s name too, and lists one customer’s jobs', async () => {
+    const { a, b, c, who, party } = await jobsOfOne();
+    expect((await list({ partyId: party })).items.map((j) => j.id).toSorted()).toEqual([a.id, b.id, c.id].toSorted());
+    expect((await list({ partyId: randomUUID() })).items).toEqual([]);
     expect((await list({ search: who })).items.map((j) => j.id).toSorted()).toEqual([a.id, b.id, c.id].toSorted());
     expect((await list({ search: `${who} nobody` })).items).toEqual([]);
   });

@@ -13,7 +13,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, principalId, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addCreditNote, addDelivery, addInvoice, addOrder, askCreditNoteApproval, cancelCreditNoteNow, listInvoicesPage, cancelInvoiceNow, confirmOrderNow, CREDIT_NOTE_SERIES,
+  addCreditNote, addDelivery, addInvoice, addOrder, askCreditNoteApproval, cancelCreditNoteNow, listCreditNotesPage, listInvoicesPage, cancelInvoiceNow, confirmOrderNow, CREDIT_NOTE_SERIES,
   creditNoteApprovalSpec, dropCreditNote, getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, postDeliveryNow, postInvoiceNow,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
@@ -202,6 +202,8 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       const two = await failure(goodsBack(ctx, at, inv, '2'));
       // A line that isn't the invoice's is refused by name (not a 500 from the service-line check).
       const stray = await failure(goodsBack(ctx, at, { ...inv, lineId: randomUUID() }, '1'));
+      const ofParty = async (partyId: string) => (await listCreditNotesPage(ctx, { limit: 10, filter: { partyId } })).items.length;
+      expect([await ofParty(at.partyId), await ofParty(randomUUID())]).toEqual([3, 0]);
       return { entry, over, rest: (await getCreditNoteById(ctx, { id: rest.id })).total, more, two, stray, stock: await onHand(ctx, at),
         stale: [staleShown.total, staleShown.lines[0]?.lineTotal, staleShown.amountsNote] };
     });
