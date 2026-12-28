@@ -275,6 +275,27 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(fact(page, 'Amount due')).toHaveText('₹0.00');
   await expect(btn(page, 'Register payment')).toHaveCount(0);
 
+  // RAD-246: from the invoice to its delivery and back; Return and Credit note open their forms already filled in.
+  await expect(linked(page).getByRole('link', { name: /^Order / })).toBeVisible();
+  await linked(page).getByRole('link', { name: /^Delivery / }).press('Enter');
+  await expect(linked(page).getByRole('link', { name: /^Invoice / })).toBeVisible();
+  await page.getByRole('link', { name: 'Return', exact: true }).press('Enter');
+  const back = page.getByRole('group', { name: /^Line 1\b/ });
+  await expect(back).toContainText(ITEM);
+  await narrow(page);
+  // All of it is invoiced, so the server refuses, and the words say what to do instead.
+  await page.getByLabel('Return to').selectOption({ label: PLACE });
+  await back.getByRole('checkbox', { name: new RegExp(CHASSIS[0]!) }).check();
+  await back.getByRole('textbox', { name: /^Into / }).first().fill('1');
+  await btn(page, 'Save the return').click();
+  await expect(page.getByRole('alert').filter({ hasText: 'come back through a credit note' })).toBeVisible();
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/sales\/delivery-returns$/)]);
+  await page.goto(posted);
+  await page.getByRole('link', { name: 'Credit note', exact: true }).press('Enter');
+  await expect(page.getByText(/^Against invoice /)).toBeVisible();
+  await expect(page.getByRole('group', { name: /^Line 1\b/ })).toContainText(ITEM);
+  await narrow(page);
+
   await page.goto(orderPath);
   await expect(cells(page).nth(3)).toHaveText('2');
   await expect(cells(page).nth(5)).toHaveText('0');

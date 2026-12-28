@@ -18,7 +18,7 @@ import { usePlaces } from '../deliveries/shared.tsx';
 import { useMoneyAccounts } from '../money-accounts.ts';
 import { CREDIT_MESSAGES } from './shared.tsx';
 import { asWritten } from '../../admin/decimal.ts';
-import { batchKey, creditSchema, type CreditInput, type CreditLineInput, type CreditValues } from './credit-values.ts';
+import { batchKey, creditLines, creditSchema, type CreditInput, type CreditLineInput, type CreditValues } from './credit-values.ts';
 
 /** Brings an invoice's lines in: a choice among the posted invoices, and the button that adds its lines. */
 function AddInvoice({ append, hasLines }: { append: (lines: CreditLineInput[]) => void; hasLines: boolean }) {
@@ -46,10 +46,7 @@ function AddInvoice({ append, hasLines }: { append: (lines: CreditLineInput[]) =
         onClick={() => {
           if (invoice === undefined) return;
           setValue('invoiceId', invoice.id);
-          append(invoice.lines.map((l) => ({
-            invoiceLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, invoiced: l.taxable === null ? '' : l.taxable, taxable: '',
-            qty: '', pick: {}, serials: [],
-          })));
+          append(creditLines(invoice));
           setInvoiceId('');
         }}>{t('sales.credit.form.invoice.add')}</button>
     </div>
