@@ -50,6 +50,9 @@ export const COST_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.
   purchase_order_lines: Object.freeze(['rate', 'taxable', 'cgst', 'sgst', 'igst', 'line_total']),
   goods_receipts: Object.freeze(['value']),
   goods_receipt_lines: Object.freeze(['rate', 'accepted_value', 'rejected_value']),
+  // A Vyapar bill still unpaid and its billed lines (RAD-166), costs as a purchase bill's are.
+  opening_bills: Object.freeze(['total']),
+  opening_bill_lines: Object.freeze(['taxable', 'tax']),
   purchase_bills: Object.freeze(['stated_total', 'taxable', 'cgst', 'sgst', 'igst', 'round_off', 'total', 'tds', 'owed']),
   purchase_bill_lines: Object.freeze(['grni_value', 'jwcb_value', 'rate', 'amount', 'taxable', 'cgst', 'sgst', 'igst', 'line_total', 'credit_cgst',
     'credit_sgst', 'credit_igst', 'rcm_cgst', 'rcm_sgst', 'rcm_igst']),

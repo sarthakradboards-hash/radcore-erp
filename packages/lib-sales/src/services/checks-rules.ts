@@ -2,7 +2,7 @@
 // party is over its credit limit or has bills overdue (RC-061), whether a line is sold below its cost (RC-131), and
 // how big its discount is. checks.ts reads the figures (the party's terms and balance, each item's cost, the role's
 // discount limit) and asks these; every sale stage asks the same ones.
-import { addDays, dec, type DecimalInput } from '@radcore/lib-common';
+import { dec, type DecimalInput } from '@radcore/lib-common';
 
 /** Why a sale needs someone else's approval. A line's issues name the line by its index. */
 export type CheckIssue =
@@ -23,10 +23,8 @@ export type CreditFigures = Readonly<{
   notInvoiced: DecimalInput;
   /** What this sale adds to what it owes: its unpaid part. */
   adds: DecimalInput;
-  /** Days a bill may stay unpaid: the party's own, else accounts.default_credit_days (checks.ts reads it). */
-  creditDays: number;
-  /** The business date of its oldest bill still unpaid, or null when it owes nothing. */
-  oldestUnpaid: string | null;
+  /** The earliest due date among its bills still unpaid, or null when it owes nothing. */
+  oldestDue: string | null;
   /** The sale's business date. */
   on: string;
 }>;
@@ -38,7 +36,7 @@ export function creditResult(f: CreditFigures): { after: string; overLimit: bool
   return {
     after: after.toFixed(2),
     overLimit: after.gt(dec(f.limit ?? '0')),
-    overdue: f.oldestUnpaid !== null && addDays(f.oldestUnpaid, f.creditDays) < f.on,
+    overdue: f.oldestDue !== null && f.oldestDue.localeCompare(f.on) < 0,
   };
 }
 

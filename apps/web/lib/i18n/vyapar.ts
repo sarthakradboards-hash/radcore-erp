@@ -97,6 +97,7 @@ export const vyapar = {
   'books.vyapar.close.done': 'The opening import is closed.',
   'books.vyapar.close.already': 'It’s closed already.',
   'books.vyapar.close.waiting': 'Opening balances are waiting for approval. Approve or reject them before closing.',
+  'books.vyapar.close.incomplete': 'Some opening steps haven’t been imported: opening stock, account balances and open documents must all be in before you close.',
   'books.vyapar.close.decide': 'See the waiting opening balances',
   'books.vyapar.close.needsReports': 'To close the opening import you also need permission to see reports.',
   'books.vyapar.close.early': 'It’s too early to close. Wait until the cut-over date, then close once the tie-out is signed.',
