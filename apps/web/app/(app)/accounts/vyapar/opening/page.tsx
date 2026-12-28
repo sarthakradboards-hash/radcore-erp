@@ -4,22 +4,27 @@
 import { formatDate, formatMoney, formatMoment } from '@radcore/lib-common';
 import { listOpeningBalances } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
+import { useRef, useState } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { Value } from '../../../stock/shared.tsx';
+import { CloseOpening } from './close-opening.tsx';
 import { openingKind, openingStatus } from './opening-values.ts';
 
 type Doc = z.output<typeof listOpeningBalances.output>['items'][number];
 
 export default function OpeningBalancesPage() {
-  const mayRead = useMe().permissions.includes('reports:read');
+  const { permissions } = useMe();
+  const mayRead = permissions.includes('reports:read');
   const list = useApiList(listOpeningBalances, { filter: {} }, { enabled: mayRead });
   const first = list.pages[0] as z.output<typeof listOpeningBalances.output> | undefined;
   const cutOver = first?.cutOverDate;
   const closedOn = first?.closedOn ?? null;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [toHeading] = useState(() => () => { setTimeout(() => heading.current?.focus(), 0); });
   // Numbered, since a rejected one and its re-import can share a kind, a date and a minute.
   const n = (d: Doc) => String(list.items.findIndex((x) => x.id === d.id) + 1);
   const columns: Column<Doc>[] = [
@@ -39,12 +44,14 @@ export default function OpeningBalancesPage() {
   ];
   return (
     <>
-      <h1>{t('books.opening.title')}</h1>
+      <h1 ref={heading} tabIndex={-1}>{t('books.opening.title')}</h1>
       <p>{t('books.opening.intro')}</p>
       {!mayRead ? <p>{t('books.opening.none')}</p> : (
         <>
           {cutOver === undefined ? null : <p>{cutOver === null ? t('books.opening.cutOver.unset') : t('books.opening.cutOver', { date: formatDate(cutOver) })}</p>}
           {closedOn === null ? null : <p>{t('books.vyapar.closed', { date: formatDate(closedOn) })}</p>}
+          {first !== undefined && permissions.includes('migration:approve')
+            ? <CloseOpening closed={closedOn !== null} onRefused={list.refetch} onGone={toHeading} /> : null}
           <DataTable caption={t('books.opening.title')} columns={columns} rowKey={(d) => d.id} list={list} empty={t('books.opening.empty')} />
         </>
       )}
