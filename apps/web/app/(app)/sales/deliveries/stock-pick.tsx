@@ -4,7 +4,7 @@
 // a stale list can only be refused, never trusted. A serialised line holds units of one condition only (the architect on
 // RAD-112), so once a unit is picked the units of another condition can't be: the screen says why, and offers a second line
 // for them. The server's own refusal (`mixed_condition`) is worded too, for a line written some other way.
-import { UNIT_CONDITIONS } from '@radcore/lib-common';
+import { UNIT_CONDITIONS, type Issue } from '@radcore/lib-common';
 import { getOnHand } from '@radcore/lib-stock/contract';
 import { useState } from 'react';
 import { useController, useFormContext, useWatch } from 'react-hook-form';
@@ -12,6 +12,7 @@ import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
+import { useBoxError } from '../../../../components/ui/form/form.tsx';
 import { countByBatch, pickAfter, unlistedKeys } from './delivery-values.ts';
 
 type Condition = (typeof UNIT_CONDITIONS)[number];
@@ -19,6 +20,10 @@ type Condition = (typeof UNIT_CONDITIONS)[number];
 /** What the picker reads and writes of its form: the place, and each line's quantity, batch boxes and serials. A delivery's form and
  * the counter's quick bill both hold these by these names. */
 type PickForm = { locationId: string; lines: { qty: string; pick: Record<string, string>; serials: string[] }[] };
+
+/** A posting's refusal names a line's `units` (the stock engine's word); the forms, and this picker, hold them as `serials`. */
+export const unitsAsSerials = (issues: readonly Issue[]): Issue[] =>
+  issues.map((i) => ({ ...i, path: i.path.map((p) => (p === 'units' ? 'serials' : p)) }));
 
 /** The key a batch's quantity box has in the form: the batch's id, or "unknown" for goods whose batch isn't known. */
 export const batchKey = (batchId: string | null) => batchId ?? 'unknown';
@@ -32,6 +37,7 @@ function Units({ index, units, complete }: {
   const { setValue, getValues } = useFormContext<PickForm>();
   const { field } = useController<PickForm, `lines.${number}.serials`>({ name: `lines.${index}.serials` });
   const picked: readonly string[] = field.value;
+  const { invalid, error } = useBoxError(`lines.${index}.serials`);
   // A picked unit's condition and batch, kept while the list is narrowed by a search and it scrolls out of view.
   const [known] = useState(() => new Map<string, { condition: Condition; batchId: string | null }>());
   for (const u of units) known.set(u.serialNo, { condition: u.condition, batchId: u.batchId });
@@ -56,7 +62,7 @@ function Units({ index, units, complete }: {
         {complete ? picked.filter((s) => !units.some((u) => u.serialNo === s)).map((serialNo) => (
           <li key={serialNo}>
             <label className="admin-grant">
-              <input type="checkbox" checked onChange={() => toggle(serialNo)} />
+              <input type="checkbox" {...invalid} checked onChange={() => toggle(serialNo)} />
               <span>{serialNo}, {t('sales.delivery.form.notOnHand')}</span>
             </label>
           </li>
@@ -69,13 +75,14 @@ function Units({ index, units, complete }: {
           return (
             <li key={u.serialNo}>
               <label className="admin-grant">
-                <input type="checkbox" checked={picked.includes(u.serialNo)} disabled={other} onChange={() => toggle(u.serialNo)} />
+                <input type="checkbox" {...(other ? {} : invalid)} checked={picked.includes(u.serialNo)} disabled={other} onChange={() => toggle(u.serialNo)} />
                 <span>{label}</span>
               </label>
             </li>
           );
         })}
       </ul>
+      {error}
     </>
   );
 }

@@ -37,6 +37,7 @@ export const workshop = {
   'workshop.models.empty': 'No models yet.',
   'workshop.models.item': 'Item',
   'workshop.models.item.hint': 'The item the model is sold as.',
+  'workshop.models.item.needed': 'Choose an item.',
   'workshop.models.type.none': 'Ask at intake',
   'workshop.models.warranty': 'Warranty months',
   'workshop.models.warranty.hint': 'From the sale date; 0 for none.',

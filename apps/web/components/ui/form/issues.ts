@@ -8,7 +8,9 @@ export function placeIssues(issues: readonly Issue[], mounted: ReadonlySet<strin
   const fields: { name: string; message: string }[] = [];
   const rest: string[] = [];
   for (const i of issues) {
-    const name = fieldName(i.path);
+    let name = fieldName(i.path);
+    // One entry of a list the form holds as one field (lines.0.serials.2) is that field's problem.
+    while (!mounted.has(name) && /\.\d+$/.test(name)) name = name.replace(/\.\d+$/, '');
     // A field shows its first problem; the next one appears once that is fixed.
     if (!mounted.has(name)) rest.push(i.message);
     else if (!fields.some((f) => f.name === name)) fields.push({ name, message: i.message });

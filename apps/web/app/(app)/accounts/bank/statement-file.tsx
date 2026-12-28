@@ -4,7 +4,7 @@
 import { statementFiles } from '@radcore/lib-platform/contract';
 import { useId, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
-import { useFieldName } from '../../../../components/ui/form/form.tsx';
+import { useBoxError } from '../../../../components/ui/form/form.tsx';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiMutation } from '../../../../lib/api/query.ts';
 import { BucketRefused, postToBucket } from '../../../../lib/files/post-to-bucket.ts';
@@ -14,9 +14,9 @@ import { BANK_MESSAGES, UPLOADABLE, uploadType } from './statement-values.ts';
 /** The bank's file: chosen, sent straight to the bucket, then checked by the server; the form keeps its id. */
 export function StatementFile({ label = t('books.bank.file'), onFile }: { label?: string; onFile?: (file: File | null) => void }) {
   const inputId = useId();
-  const { control, setValue, clearErrors, formState: { errors } } = useFormContext<{ fileId: string }>();
-  // Shown to the form, so with no file chosen its own message is the one shown, not "report it".
-  useFieldName('fileId');
+  const { control, setValue, clearErrors } = useFormContext<{ fileId: string }>();
+  // Also shows the form this box, so with no file chosen its own message is the one shown, not "report it".
+  const { invalid, error } = useBoxError('fileId');
   const fileId = useWatch({ control, name: 'fileId' });
   const start = useApiMutation(statementFiles.startUpload);
   const confirm = useApiMutation(statementFiles.confirmUpload);
@@ -46,16 +46,15 @@ export function StatementFile({ label = t('books.bank.file'), onFile }: { label?
         : e instanceof ApiError ? (BANK_MESSAGES[e.code] ?? e.envelope.issues[0]?.message ?? e.envelope.message) : t('books.bank.file.err.offline') });
     }
   };
-  const missing = errors.fileId?.message;
   return (
     <div className="kit-field">
       <label htmlFor={inputId}>{label}</label>
       <p className="kit-hint">{fileId === '' ? t('books.bank.file.hint') : t('books.bank.file.checking')}</p>
-      <input id={inputId} type="file" accept={['.csv', '.xlsx', ...UPLOADABLE].join(',')} disabled={state.busy}
+      <input id={inputId} type="file" accept={['.csv', '.xlsx', ...UPLOADABLE].join(',')} disabled={state.busy} {...invalid}
         onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f !== undefined) void add(f); }} />
       {state.busy ? <p role="status">{t('books.bank.file.uploading')}</p> : null}
       {state.problem === '' ? null : <p role="alert" className="kit-form-alert">{state.problem}</p>}
-      {missing === undefined || state.problem !== '' ? null : <p className="kit-field-error">{missing}</p>}
+      {error}
     </div>
   );
 }
