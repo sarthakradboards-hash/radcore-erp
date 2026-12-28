@@ -14,6 +14,7 @@ import { DataTable, type Column } from '../../../../../../components/ui/table/da
 import { useApiList, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import '../../../../admin/admin.css';
+import { PROBLEMS_KEPT } from '../../import-values.ts';
 import { amountText, fileName, figureText, issueText, statusText, type FileKind } from '../compare-values.ts';
 
 type Row = z.output<typeof listFiguresContract.output>['items'][number];
@@ -30,7 +31,8 @@ const columns: Column<Row>[] = [
   { id: 'vyapar', header: t('books.compare.col.vyapar'), numeric: true, cell: (r) => <Amount row={r} v={r.vyapar} /> },
   { id: 'radcore', header: t('books.compare.col.radcore'), numeric: true, cell: (r) => <Amount row={r} v={r.radcore} /> },
   { id: 'difference', header: t('books.compare.col.difference'), numeric: true, cell: (r) => <Amount row={r} v={r.difference} /> },
-  { id: 'issue', header: t('books.compare.col.issue'), cell: (r) => [issueText(r.issue), r.detail].filter(Boolean).join(': ') },
+  { id: 'issue', header: t('books.compare.col.issue'), // "Only in …" says it all; its detail only repeats it.
+    cell: (r) => (r.issue?.startsWith('only_') === true ? issueText(r.issue) : [issueText(r.issue), r.detail].filter(Boolean).join(': ')) },
   { id: 'reason', header: t('books.compare.col.reason'), cell: (r) => r.reason ?? (r.needsReason ? t('books.compare.reason.needed') : '') },
 ];
 
@@ -77,6 +79,7 @@ export default function CompareDayPage() {
           ))}
         </ul>
       )}
+      {d.problems.length < PROBLEMS_KEPT ? null : <p>{t('books.vyapar.problems.first', { n: String(PROBLEMS_KEPT) })}</p>}
       {d.status !== 'compared' ? null : (
         <>
           <dl className="admin-facts">
@@ -87,6 +90,8 @@ export default function CompareDayPage() {
               <>
                 <dt>{t('books.compare.stockVyapar')}</dt><dd><Amount row={d.stockValue} v={d.stockValue.vyapar} /></dd>
                 <dt>{t('books.compare.stockRadcore')}</dt><dd><Amount row={d.stockValue} v={d.stockValue.radcore} /></dd>
+                <dt>{t('books.compare.stockDifference')}</dt><dd><Amount row={d.stockValue} v={d.stockValue.difference} /></dd>
+                {d.stockValue.reason === null ? null : <><dt>{t('books.compare.stockReason')}</dt><dd>{d.stockValue.reason}</dd></>}
               </>
             )}
           </dl>

@@ -1,6 +1,6 @@
 // The daily compare's words (RAD-170 on RAD-167's #766; ADR-009 §14): the six files, each figure and each refusal.
 import { compareDayContract, DOCUMENT_ISSUES, FIGURES, RECONCILIATION_FILES, type DAY_STATUSES } from '@radcore/lib-accounts/contract';
-import { asWritten, formatMoney, type Masked } from '@radcore/lib-common';
+import { asWritten, formatMoney, formatNumber, indiaDate, type Masked } from '@radcore/lib-common';
 import { z } from 'zod';
 import { t } from '../../../../../lib/i18n/index.ts';
 
@@ -20,7 +20,8 @@ export const fileName = (k: FileKind) => t(`books.compare.file.${k}`);
 
 /** The form: the day and the six uploaded files' ids, each empty until its upload is done. */
 export const formSchema = z.object({
-  date: z.string().min(1, t('books.compare.err.date')),
+  // Said on the Day box: the server's own refusal names no field.
+  date: z.string().min(1, t('books.compare.err.date')).refine((d) => d <= indiaDate(new Date()), t('books.compare.err.date_in_future')),
   files: z.object(Object.fromEntries(RECONCILIATION_FILES.map((k) => [k, z.string().min(1, t('books.vyapar.err.file'))])) as
     Record<FileKind, z.ZodString>),
 });
@@ -40,6 +41,9 @@ export function figureText(f: Figure): string {
   return part === undefined ? name : t('books.compare.figure.of', { group: name, part: t(`books.compare.part.${part as 'cgst'}`) });
 }
 
+/** Money, with the third decimal when it holds something: a gap of 0.004 needs a reason, so it can't read as 0.00. */
+const money = (v: string) => (/\.\d\d[1-9]/.test(v) ? `${v.startsWith('-') ? '-' : ''}₹${formatNumber(v.replace('-', ''), 3)}` : formatMoney(v));
+
 /** Quantities and counts as written; everything else is money. */
 export const amountText = (f: Figure, v: string | Masked) =>
-  typeof v !== 'string' ? v : f === 'sales.count' || f === 'sales.cancelled' || f === 'stock.qty' ? asWritten(v) : formatMoney(v);
+  typeof v !== 'string' ? v : f === 'sales.count' || f === 'sales.cancelled' || f === 'stock.qty' ? asWritten(v) : money(v);
