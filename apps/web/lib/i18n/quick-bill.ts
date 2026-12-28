@@ -76,7 +76,7 @@ export const quickBill = {
   'sales.quick.err.buyer.name': 'Enter the customer’s name',
   'sales.quick.err.buyer.phone': 'Enter the customer’s mobile number',
   'sales.quick.err.buyer.pincode': 'The pincode is six digits, not starting with 0',
-  'sales.quick.err.party': 'Choose the customer, or use the Counter customer',
+  'sales.quick.err.party': 'Choose the customer',
   'sales.quick.err.place': 'Choose the place the goods leave from',
   'sales.quick.save': 'Validate',
   'sales.quick.saved': 'Bill {number} saved',

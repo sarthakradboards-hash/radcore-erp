@@ -32,7 +32,7 @@ const useParties = (query: string) => useApiSearch(findParties, query, { params:
 
 /** What the named customer owes today, from To collect's statement (receivables:read); a person without that key sees nothing of it.
  * What a customer may owe is the server's to judge when the bill is saved. */
-function Balance({ partyId }: { partyId: string }) {
+export function Balance({ partyId }: { partyId: string }) {
   const may = useMe().permissions.includes('receivables:read');
   const today = indiaDate(new Date());
   const owed = useApiQuery(getPartyStatement, { id: partyId, from: today, to: today }, { enabled: may && partyId !== '' }).data?.toCollect;
@@ -127,7 +127,7 @@ function TicketLine({ index, onRemove, onSplit }: { index: number; onRemove: () 
 }
 
 /** The tiles and the running ticket beside them (below them on a phone). A tile adds its item; one already on the ticket gets one more. */
-function Counter() {
+export function Counter() {
   const { control, getValues, setValue } = useFormContext<QuickBillInput>();
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
   const add = (item: Tile) => {
@@ -172,7 +172,7 @@ function PaymentsTotal() {
 
 /** Payments, split as the customer pays. A new payment starts with what is still left to pay (the server's preview) and, when there is
  * one account to pay into, that account. */
-function Payments({ left }: { left: string | null }) {
+export function Payments({ left, hint = 'sales.quick.payments.hint' }: { left: string | null; hint?: 'sales.quick.payments.hint' | 'sales.invoice.direct.payments.hint' }) {
   const { control } = useFormContext<QuickBillInput>();
   const { fields, append, remove } = useFieldArray({ control, name: 'payments' });
   const payments = useWatch({ control, name: 'payments' });
@@ -185,7 +185,7 @@ function Payments({ left }: { left: string | null }) {
   return (
     <fieldset>
       <legend>{t('sales.quick.payments')}</legend>
-      <p className="kit-field-hint">{t('sales.quick.payments.hint')}</p>
+      <p className="kit-field-hint">{t(hint)}</p>
       {fields.map((f, i) => {
         const method = payments[i]?.method ?? f.method;
         return (
@@ -217,14 +217,14 @@ function Payments({ left }: { left: string | null }) {
 }
 
 /** The save button says what it does: the bill is saved, or held for an approval. */
-function SubmitLabel() {
+export function SubmitLabel({ save = 'sales.quick.save' }: { save?: 'sales.quick.save' | 'sales.invoice.save' }) {
   const { control } = useFormContext<QuickBillInput>();
   const mode = useWatch({ control, name: 'mode' });
-  return <SubmitButton>{t(mode === 'hold' ? 'sales.quick.hold' : 'sales.quick.save')}</SubmitButton>;
+  return <SubmitButton>{t(mode === 'hold' ? 'sales.quick.hold' : save)}</SubmitButton>;
 }
 
 /** The place the goods leave from: the only place there is is chosen already. */
-function PlaceBox({ options }: { options: { value: string; label: string }[] }) {
+export function PlaceBox({ options }: { options: { value: string; label: string }[] }) {
   const { setValue, getValues } = useFormContext<QuickBillInput>();
   const only = options.length === 1 ? options[0]!.value : '';
   useEffect(() => { if (only !== '' && getValues('locationId') === '') setValue('locationId', only); }, [only, getValues, setValue]);

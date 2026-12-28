@@ -5,25 +5,21 @@
 // checks need an approval; once more right before the save, and if the total moved since the cashier looked, the save waits for them to
 // look again. A bill a check refuses (needs_override) can be held; held bills are listed below to complete or discard. When a bill is
 // saved or completed the page shows what the server worked out.
-import { holdQuickBill, createQuickBill, listHeldQuickBills, listInvoices, previewQuickBill } from '@radcore/lib-sales/contract';
-import { useQueryClient } from '@tanstack/react-query';
 import { getParty } from '@radcore/lib-accounts/contract';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
-import { ApiError, callContract } from '../../../../lib/api-client.ts';
-import { keyOf, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
-import { dec, formatMoney } from '@radcore/lib-common';
+import { useApiQuery } from '../../../../lib/api/query.ts';
+import { formatMoney } from '@radcore/lib-common';
 import { t } from '../../../../lib/i18n/index.ts';
 import { HeldBills } from './held-bills.tsx';
 import { clearHandOver, peekHandOver } from './walk-in-handoff.ts';
 import { QuickBillDone, type Sold } from './quick-bill-done.tsx';
 import { QuickBillForm } from './quick-bill-form.tsx';
-import { NEW_QUICK_BILL, type Refusal } from './quick-bill-values.ts';
+import { NEW_QUICK_BILL } from './quick-bill-values.ts';
 import { QUICK_BILL_NEEDS } from './shared.ts';
-
-type Figures = { total: string; left: string; issues: readonly string[] };
+import { useBillSave } from './use-bill-save.ts';
 
 // The walk-in form (RAD-123) opens this for a customer already in Masters with only their id in the address (`?party=`); their phone is
 // read from the party, for someone who may see it. A number that is not a customer yet comes in memory (walk-in-handoff.ts), name too,
@@ -46,24 +42,18 @@ function QuickBill() {
 
 function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUICK_BILL; unreadable: boolean }) {
   const { permissions } = useMe();
-  const client = useQueryClient();
-  const save = useApiMutation(createQuickBill, { invalidates: [listInvoices] });
-  const hold = useApiMutation(holdQuickBill, { invalidates: [listHeldQuickBills] });
+  const { submit, refused, figures, onFigures, moved, reset } = useBillSave();
   const [done, setDone] = useState<Sold | null>(null);
   // The mobile number the finished bill had, to offer for WhatsApp (a held bill completed later has none).
   const [phone, setPhone] = useState('');
   // Starting another bill remounts the form, so nothing of the last one stays in it.
   const [round, setRound] = useState(0);
-  const [refused, setRefused] = useState<Refusal>(null);
-  const [figures, setFigures] = useState<Figures | null>(null);
-  const [moved, setMoved] = useState<string | null>(null);
   const [heldNote, setHeldNote] = useState(false);
   // Focus goes to the page heading after an action that ends a bill (saved, held, completed, or the next one begun), not on the first draw.
   const heading = useRef<HTMLHeadingElement>(null);
   const acted = useRef(false);
   useEffect(() => { if (acted.current) heading.current?.focus(); acted.current = true; }, [done, round, heldNote]);
-  const onFigures = useCallback((f: Figures | null) => setFigures(f), []);
-  const next = () => { setDone(null); setPhone(''); setRefused(null); setFigures(null); setMoved(null); setHeldNote(false); setRound((n) => n + 1); };
+  const next = () => { setDone(null); setPhone(''); reset(); setHeldNote(false); setRound((n) => n + 1); };
   const missing = QUICK_BILL_NEEDS.filter((k) => !permissions.includes(k));
   if (missing.length > 0) {
     return <><h1>{t('sales.quick.title')}</h1><p role="alert" className="kit-form-alert">{t('sales.quick.err.forbidden', { keys: missing.join(', ') })}</p></>;
@@ -80,30 +70,12 @@ function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUIC
           {moved === null ? null : <p role="alert" className="kit-form-alert">{t('sales.quick.preview.moved', { total: formatMoney(moved) })}</p>}
           <QuickBillForm key={round} labelledBy="quick-bill" initial={round === 0 ? prefilled : NEW_QUICK_BILL} refused={refused} figures={figures} onFigures={onFigures}
             onSubmit={async (v) => {
-              setMoved(null);
-              if (v.mode === 'hold') {
-                await hold.submit({ ...v.bill, ...(v.buyer === undefined ? {} : { buyer: v.buyer }) });
+              const sold = await submit(v);
+              if (sold === 'held') {
                 next();
                 setHeldNote(true);
                 later(t('sales.quick.held'));
-                return;
-              }
-              // Once more before the save: if the total is not what the cashier was looking at, they look again first.
-              const fresh = await callContract(previewQuickBill, v.bill, { idempotencyKey: crypto.randomUUID() });
-              if (figures !== null && !dec(fresh.total).eq(figures.total)) {
-                setFigures({ total: fresh.total, left: fresh.left, issues: fresh.issues });
-                setMoved(fresh.total);
-                // The figures on screen are the old ones until the preview is read again.
-                await client.invalidateQueries({ queryKey: keyOf(previewQuickBill) });
-                return;
-              }
-              try {
-                completed(await save.submit(v.bill), v.phone);
-              } catch (e) {
-                if (e instanceof ApiError && e.code === 'needs_override') setRefused('override');
-                if (e instanceof ApiError && e.code === 'walk_in_pays_in_full') setRefused('walk_in');
-                throw e;
-              }
+              } else if (sold !== null) completed(sold, v.phone);
             }} />
         </>
       ) : <QuickBillDone sold={done} phone={phone} onNext={next} />}
