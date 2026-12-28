@@ -1,0 +1,83 @@
+// After a refused save the cursor goes to the first field with an error, pickers included (RAD-240): the customer, an item
+// in a line, and an issue the server sends back. Also at 320 px, where the box must not sit under the sticky header.
+import { randomUUID } from 'node:crypto';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
+import { stateFor } from './people.ts';
+
+test.use({ storageState: stateFor('admin'), expectedStatuses: [422] });
+
+const u = randomUUID().slice(0, 6).toUpperCase();
+const CUSTOMER = `Focus customer ${u}`;
+const ITEM = `Focus part ${u}`;
+
+async function post<T>(request: APIRequestContext, baseURL: string, path: string, data: unknown): Promise<T> {
+  const res = await request.post(`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin: baseURL } });
+  expect(res.status(), `${path}: ${await res.text()}`).toBe(200);
+  return (await res.json()) as T;
+}
+
+test.beforeAll(async ({ browser, baseURL }) => {
+  const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  try {
+    const r = admin.request;
+    const { id: categoryId } = await post<{ id: string }>(r, baseURL!, '/item-categories', { name: `Focus goods ${u}` });
+    await post(r, baseURL!, '/items', { sku: `FP-${u}`, name: ITEM, categoryId, hsn: '9503', unit: 'NOS', barcode: null,
+      serialised: false, hasChassis: false, purchasePrice: '100' });
+    await post(r, baseURL!, '/parties', { name: CUSTOMER, kinds: ['customer'], gstin: null, pan: null, composition: false,
+      stateCode: '27', phone: null, email: null, addressLine1: `${u} Road`, addressLine2: null, city: 'Pune', pincode: '411001' });
+  } finally {
+    await admin.close();
+  }
+});
+
+/** Focused, marked invalid, and described by its message; and below the sticky header. */
+async function expectFocused(page: Page, name: string) {
+  const box = page.getByRole('combobox', { name });
+  await expect(box).toBeFocused();
+  await expect(box).toHaveAttribute('aria-invalid', 'true');
+  const message = await box.evaluate((el) => document.getElementById(el.getAttribute('aria-describedby')!.split(' ').pop()!)?.textContent);
+  expect(message).toBeTruthy();
+  const top = await box.evaluate((el) => el.getBoundingClientRect().top);
+  const header = await page.locator('.shell-header').evaluate((el) => el.getBoundingClientRect().bottom);
+  expect(top).toBeGreaterThanOrEqual(header);
+}
+
+for (const width of [1280, 320]) {
+  test(`a refused quote focuses the customer, then the item, then the server's field, at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 640 });
+    await page.goto('/sales/quotes/new');
+    const save = page.getByRole('button', { name: 'Save the quote', exact: true });
+    await save.click();
+    await expectFocused(page, 'Customer');
+
+    const customer = page.getByRole('combobox', { name: 'Customer' });
+    await customer.fill(CUSTOMER);
+    await page.getByRole('option', { name: CUSTOMER }).first().click();
+    await save.click();
+    await expectFocused(page, 'Item');
+
+    const line = page.getByRole('group', { name: /^Line 1\b/ });
+    await line.getByRole('combobox', { name: 'Item' }).fill(ITEM);
+    await page.getByRole('option', { name: ITEM }).first().click();
+    await line.getByLabel('Quantity').fill('1');
+    await line.getByLabel('Rate').fill('100');
+    await page.route('**/api/sales/quotes', (route) => route.fulfill({ status: 422, contentType: 'application/json',
+      body: JSON.stringify({ code: 'validation_failed', message: 'Refused', requestId: 'r1',
+        issues: [{ path: ['lines', 0, 'itemId'], code: 'invalid', message: 'This item cannot be sold' }] }) }));
+    await save.click();
+    await expectFocused(page, 'Item');
+  });
+}
+
+test('the first invalid field in page order gets the cursor, not the first registered', async ({ page }) => {
+  await page.goto('/sales/quotes/new');
+  const customer = page.getByRole('combobox', { name: 'Customer' });
+  await customer.fill(CUSTOMER);
+  await page.getByRole('option', { name: CUSTOMER }).first().click();
+  // An empty note, added after line 1 was drawn and then moved above it: its box is registered last but sits higher.
+  await page.getByRole('button', { name: 'Add a note', exact: true }).click();
+  await page.getByRole('button', { name: 'Move note 1 up', exact: true }).click();
+  await page.getByRole('button', { name: 'Save the quote', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toBeFocused();
+});

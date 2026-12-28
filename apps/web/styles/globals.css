@@ -34,7 +34,7 @@ body .offline-banner { top: env(safe-area-inset-top); }
    top bar. The top bar's height is shared with scroll-padding, so a focused field or a jumped-to heading is never hidden
    under it (WCAG 2.4.11). */
 :root { --shell-header-h: 3.5rem; }
-html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-h) + var(--space-2)); }
+html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-now, var(--shell-header-h)) + var(--space-2)); }
 .shell { display: flex; flex-direction: column; min-block-size: 100dvh; }
 /* A page's title, with its main action at the top right (RAD-207). */
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }

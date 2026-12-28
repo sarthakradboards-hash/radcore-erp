@@ -4,7 +4,7 @@
 // signed in and the profile menu (RAD-55, RAD-207); the breadcrumb; and the screen itself as <main>.
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { t, type MessageKey } from '../../lib/i18n/index.ts';
 import { Wordmark } from '../brand/wordmark.tsx';
 import { Menu } from '../ui/dialog/menu.tsx';
@@ -18,6 +18,15 @@ import { useMe } from './session-provider.tsx';
 
 export function Shell({ children }: { children: ReactNode }) {
   const me = useMe();
+  // The bar is taller than its minimum when the menus wrap; scroll-padding (globals.css) must clear what it really is.
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = bar.current;
+    if (el === null) return;
+    const watch = new ResizeObserver(() => document.documentElement.style.setProperty('--shell-header-now', `${el.offsetHeight}px`));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   const path = usePathname();
   const area = areaOf(path);
   // Off Home and off every app the person may use (/account/sessions), the bar holds the grid button alone.
@@ -31,7 +40,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="shell">
       <a className="skip-link" href="#main">{t('shell.skip')}</a>
-      <header className="shell-header">
+      <header ref={bar} className="shell-header">
         <nav aria-label={t('shell.menu')} className="shell-nav">
           <Link className="shell-apps" href="/" aria-current={path === '/' ? 'page' : undefined}>
             <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20">

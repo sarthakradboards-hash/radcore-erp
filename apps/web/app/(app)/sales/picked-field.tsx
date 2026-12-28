@@ -42,9 +42,9 @@ export function PickedField<T extends { id: string }>({ name, label, hint, initi
       <Picker label={label} {...(hint === undefined ? {} : { hint })} query={query} onQueryChange={setQuery} options={found.items}
         loading={found.isFetching} error={found.error} value={shownOption(picked, initial, field.value)} optionKey={(o) => o.id} optionLabel={optionLabel}
         {...(optionDetail === undefined ? {} : { optionDetail })}
-        onChange={(option) => { setPicked(option); field.onChange(option.id); }} actions={extra.actions} />
+        onChange={(option) => { setPicked(option); field.onChange(option.id); }} actions={extra.actions}
+        fieldRef={field.ref} invalid={error} />
       {extra.dialog}
-      {error === undefined ? null : <p role="alert" className="kit-field-error">{error}</p>}
     </div>
   );
 }
