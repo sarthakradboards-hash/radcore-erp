@@ -45,7 +45,7 @@ export function CourierSection({ id, number, courier, status, mayWrite }: {
       ) : null}
       {status !== 'cancelled' && courier !== null && courier.trackingNumber !== null ? (
         // Keyed by what it says, so a corrected number drops a link already made.
-        <WhatsappSend key={courierText(courier)} title={t('sales.courier.wa.title')} phone="" failed={t('sales.courier.wa.err')}
+        <WhatsappSend key={courierText(courier)} title={t('sales.courier.wa.title')} phone="" failed={() => t('sales.courier.wa.err')}
           text={async () => t(number === null ? 'sales.courier.wa.text.draft' : 'sales.courier.wa.text',
             { number: number ?? '', name: courier.name, tracking: courier.trackingNumber ?? '' })} />
       ) : null}
