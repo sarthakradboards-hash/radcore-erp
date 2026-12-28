@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { noSendOnAnothersInvoice } from './invoice-send-steps.ts';
 import { stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
@@ -244,6 +245,11 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   const send = page.getByRole('dialog', { name: /^Send invoice / });
   const linkRows = send.getByRole('table', { name: 'Links made for this invoice' }).locator('tbody tr');
   await expect(linkRows).toHaveCount(1);
+  // A wrong number: the box is marked and has the cursor again.
+  await send.getByLabel('Customer’s mobile number').fill('12345');
+  await btn(page, 'Make the WhatsApp link').click();
+  await expect(send.getByLabel('Customer’s mobile number')).toBeFocused();
+  await expect(send.getByLabel('Customer’s mobile number')).toHaveAttribute('aria-invalid', 'true');
   await send.getByLabel('Customer’s mobile number').fill('+91 98765 43210');
   await send.getByLabel('Customer’s mobile number').press('Enter');
   const href = (await send.getByRole('link', { name: /^Open WhatsApp/ }).getAttribute('href'))!;
@@ -256,14 +262,30 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(linkRows.first()).not.toContainText('Unknown');
   expect(page.url()).toBe(posted);
   await narrow(page);
-  await linkRows.first().getByRole('button', { name: /^Cancel the link made / }).press('Enter');
-  await expect(linkRows.first()).toContainText('Cancelled');
-  await expect(send.getByRole('link', { name: /^Open WhatsApp/ })).toHaveCount(0);
+  // At 320 px the dialog scrolls on its own, so it is measured too.
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(() => send.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize(wide);
+  // Cancelled by someone else while this page is open: Copy link doesn't hand it out again.
+  const linksPath = `/api/sales/invoices/${posted.split('/').pop()}/links`;
+  const { items: [mine] } = (await (await page.request.get(linksPath)).json()) as { items: { id: string }[] };
+  const gone = await page.request.delete(`${linksPath}/${mine!.id}`, { headers: { 'idempotency-key': randomUUID(), origin: new URL(posted).origin } });
+  expect(gone.status()).toBe(200);
   await btn(page, 'Copy link').click();
   await expect(address).not.toHaveValue(first);
   await expect(linkRows).toHaveCount(3);
+  const second = await address.inputValue();
+  await linkRows.first().getByRole('button', { name: /^Cancel link made / }).press('Enter');
+  await expect(linkRows.first()).toContainText('Cancelled');
+  await expect(btn(page, 'Copy link')).toBeFocused();
+  await expect(send.getByRole('link', { name: /^Open WhatsApp/ })).toHaveCount(0);
+  await btn(page, 'Copy link').click();
+  await expect(address).not.toHaveValue(second);
+  await expect(linkRows).toHaveCount(4);
   await page.keyboard.press('Escape');
   await expect(btn(page, 'Send')).toBeFocused();
+  await noSendOnAnothersInvoice(browser, baseURL!, posted);
   // AC-02: the dealer's outstanding shows it.
   await expect(fact(page, 'Amount due')).toHaveText('₹95,926.00');
 
@@ -298,6 +320,29 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(page.locator('#main h1')).toBeFocused();
   await expect(fact(page, 'Amount due')).toHaveText('₹0.00');
   await expect(btn(page, 'Register payment')).toHaveCount(0);
+
+  // RAD-246: from the invoice to its delivery and back; Return and Credit note open their forms already filled in.
+  await expect(linked(page).getByRole('link', { name: /^Order / })).toBeVisible();
+  const deliveryNumber = (await linked(page).getByRole('link', { name: /^Delivery / }).innerText()).replace('Delivery ', '');
+  await linked(page).getByRole('link', { name: /^Delivery / }).press('Enter');
+  await expect(linked(page).getByRole('link', { name: /^Invoice / })).toBeVisible();
+  await page.getByRole('link', { name: 'Return', exact: true }).press('Enter');
+  const back = page.getByRole('group', { name: /^Line 1\b/ });
+  await expect(back).toContainText(ITEM);
+  await expect(page.getByText(`Against delivery ${deliveryNumber}, ${DEALER}`)).toBeVisible();
+  await narrow(page);
+  // All of it is invoiced, so the server refuses, and the words say what to do instead.
+  await page.getByLabel('Return to').selectOption({ label: PLACE });
+  await back.getByRole('checkbox', { name: new RegExp(CHASSIS[0]!) }).check();
+  await back.getByRole('textbox', { name: /^Into / }).first().fill('1');
+  await btn(page, 'Save the return').click();
+  await expect(page.getByRole('alert').filter({ hasText: 'come back through a credit note' })).toBeVisible();
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/sales\/delivery-returns$/)]);
+  await page.goto(posted);
+  await page.getByRole('link', { name: 'Credit note', exact: true }).press('Enter');
+  await expect(page.getByText(/^Against invoice /)).toBeVisible();
+  await expect(page.getByRole('group', { name: /^Line 1\b/ })).toContainText(ITEM);
+  await narrow(page);
 
   await page.goto(orderPath);
   await expect(cells(page).nth(3)).toHaveText('2');

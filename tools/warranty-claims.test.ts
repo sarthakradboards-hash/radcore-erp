@@ -136,6 +136,10 @@ describe.skipIf(!url || !superUrl)('supplier warranty claims', { timeout: 60_000
     const two = await page(one.next ?? '');
     expect([one.items.length, two.items.length, two.next]).toEqual([1, 1, null]);
     expect([...one.items, ...two.items].map((c) => c.id).toSorted()).toEqual(ids.toSorted());
+    // And by status: a cancelled claim leaves the open ones.
+    await run((ctx) => viaRoute(cancelWarrantyClaim, ctx, { id: ids[0]! }));
+    const open = await run((ctx) => viaRoute(listWarrantyClaims, ctx, { filter: { supplierId: mine, status: 'open' }, limit: 10 }));
+    expect(open.items.map((c) => c.id)).toEqual([ids[1]]);
   });
 
   it('serialises two claims on the same part on its job: one wins, the other is over_fitted', async () => {

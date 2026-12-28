@@ -2,7 +2,7 @@
 // starts from. A return line names the batches the goods go back into (the ones they left with) with a quantity for each, and
 // for a serialised item the serials coming back.
 import { indiaDate, quantityString } from '@radcore/lib-common';
-import { createDeliveryReturn } from '@radcore/lib-sales/contract';
+import { createDeliveryReturn, type getDelivery } from '@radcore/lib-sales/contract';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
 
@@ -38,6 +38,11 @@ export const returnSchema = z.object({
 export type ReturnInput = z.input<typeof returnSchema>;
 export type ReturnValues = z.output<typeof returnSchema>;
 export type ReturnLineInput = ReturnInput['lines'][number];
+
+/** A delivery's lines as the form starts them: nothing coming back yet. */
+export const returnLines = (delivery: z.output<typeof getDelivery.output>): ReturnLineInput[] => delivery.lines.map((l) => ({
+  deliveryLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: '', pick: {}, serials: [],
+}));
 
 /** What a new return starts from: today, nothing chosen. */
 export const NEW_RETURN: ReturnInput = { deliveryId: '', locationId: '', businessDate: indiaDate(new Date()), notes: '', lines: [] };

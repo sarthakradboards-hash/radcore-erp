@@ -254,6 +254,8 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     const out = await inBooks(async (ctx) => {
       const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }, { deliveryLineId: other, qty: q('1') }] });
+      // One that doesn't bill the second delivery, which the filter must leave out.
+      await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null, lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] });
       const billed = (await getInvoiceById(ctx, { id })).deliveries;
       const second = billed.find((d) => d.orderId !== at.orderId);
       const listed = await listInvoicesPage(ctx, { filter: { deliveryId: second!.id }, limit: 10 });

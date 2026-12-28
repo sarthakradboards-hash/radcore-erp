@@ -121,18 +121,25 @@ test('the service head assigns from the board at 320px by keyboard, then changes
   const page = await context.newPage();
   await page.goto('/workshop/jobs/board');
   const open = page.getByRole('button', { name: `Assign technician ${waiting.number}`, exact: true });
+  const card = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: waiting.number, exact: true }) });
+  // innerText, not toContainText: the holder must start its own line, not run on from the time left.
+  await expect.poll(() => card.innerText()).toMatch(/\nUnassigned/);
   await open.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: `Assign job ${waiting.number}` });
+  await dialog.getByRole('button', { name: 'Assign technician' }).click();
+  await expect(dialog.getByText('Choose a technician')).toBeVisible();
   await dialog.getByLabel('Give it to').selectOption({ label: alice.name });
   await dialog.getByLabel('Reason').fill('Was waiting');
   await dialog.getByRole('button', { name: 'Assign technician' }).press('Enter');
   await expect(page.getByRole('status').filter({ hasText: 'Assigned.' })).toBeVisible();
   const change = page.getByRole('button', { name: `Change technician ${waiting.number}`, exact: true });
   await expect(change).toBeFocused();
+  await expect.poll(() => card.innerText()).toContain(`\nNow with ${alice.name}.`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
   await page.goto(`/workshop/jobs/${waiting.id}`);
+  await expect(page.getByText(`Now with ${alice.name}.`)).toBeVisible();
   await change.click();
   const again = page.getByRole('dialog', { name: `Reassign job ${waiting.number}` });
   await expect(again).toContainText(`Now with ${alice.name}.`);
@@ -140,6 +147,7 @@ test('the service head assigns from the board at 320px by keyboard, then changes
   await again.getByLabel('Reason').fill('Alice is away');
   await again.getByRole('button', { name: 'Reassign', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Reassigned.' })).toBeVisible();
+  await expect(page.getByText(`Now with ${bala.name}.`)).toBeVisible();
   const held = (await get<Setup>(head, '/service/technicians')).jobs.find((j) => j.id === waiting.id);
   expect(held?.technicianId).toBe(bala.id);
   await context.close();

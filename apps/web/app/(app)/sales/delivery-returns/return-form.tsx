@@ -14,7 +14,7 @@ import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
 import { RETURN_MESSAGES } from '../deliveries/shared.tsx';
-import { batchKey, returnSchema, type ReturnInput, type ReturnLineInput, type ReturnValues } from './return-values.ts';
+import { batchKey, returnLines, returnSchema, type ReturnInput, type ReturnLineInput, type ReturnValues } from './return-values.ts';
 
 /** The places goods can go back into: active places of a kind that sells. A draft's own place is always offered, and the form
  * waits for the places, so an edit keeps it (a select loses its value if its options arrive after it). */
@@ -51,7 +51,7 @@ function AddDelivery({ append, hasLines }: { append: (lines: ReturnLineInput[]) 
         onClick={() => {
           if (delivery === undefined) return;
           setValue('deliveryId', delivery.id);
-          append(delivery.lines.map((l) => ({ deliveryLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: '', pick: {}, serials: [] })));
+          append(returnLines(delivery));
           setDeliveryId('');
         }}>{t('sales.return.form.delivery.add')}</button>
     </div>
@@ -112,6 +112,12 @@ function Picks({ index, deliveryId, deliveryLineId }: { index: number; deliveryI
   );
 }
 
+/** Names the delivery the goods come back from once its lines are in, so the wrong one isn't returned. */
+function AgainstDelivery({ id }: { id: string }) {
+  const delivery = useApiQuery(getDelivery, { id }).data;
+  return delivery === undefined ? null : <p>{t('sales.return.form.against', { number: delivery.number ?? '', party: delivery.partyName })}</p>;
+}
+
 // One useFieldArray for the lines, shared with the delivery chooser: a second one on the same name wouldn't see the first's.
 function Lines() {
   const { control } = useFormContext<ReturnInput>();
@@ -120,6 +126,7 @@ function Lines() {
   return (
     <>
       <AddDelivery append={append} hasLines={fields.length > 0} />
+      {deliveryId === '' || fields.length === 0 ? null : <AgainstDelivery id={deliveryId} />}
       {fields.map((f, i) => (
         <fieldset key={f.id}>
           <legend>{t('sales.line', { n: String(i + 1) })}: {f.label}</legend>

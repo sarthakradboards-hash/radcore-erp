@@ -20,25 +20,27 @@ import { fileSchema, importable, importLabel, IMPORT_MESSAGES, PROBLEMS_KEPT, st
 /** The import kind's limit (lib-platform's file kinds), checked here too so a big file is refused before it's sent. */
 const MAX_BYTES = 25 * 1024 * 1024;
 
-type Input = z.input<typeof fileSchema>;
 type Started = { id: string; commit: boolean; fileId: string; name: string };
 type Problem = z.output<ImportContract['get']['output']>['problems'][number];
 
 /** The file: chosen and sent straight to the bucket. Choosing another drops the last one and its run at once, so
- * neither a check nor an import is ever of a file other than the one shown. */
-function ImportFile({ label, name, locked, onChosen }: { label: string; name: string; locked: boolean; onChosen: (name: string) => void }) {
-  // Tells the form this box shows fileId's problem; unnamed, the form says it "cannot save" (e2e on #536).
-  useFieldName('fileId');
+ * neither a check nor an import is ever of a file other than the one shown. `field`: the form's field for the file's
+ * id; `name`: the chosen file's own name. */
+export function ImportFile({ label, name, locked, onChosen, field = 'fileId', columns }: {
+  label: string; name: string; locked: boolean; onChosen: (name: string) => void; field?: string; columns?: string;
+}) {
+  // Tells the form this box shows the field's problem; unnamed, the form says it "cannot save" (e2e on #536).
+  useFieldName(field);
   const inputId = useId();
   const errorId = useId();
-  const { control, setValue, formState: { errors, isSubmitting } } = useFormContext<Input>();
+  const { control, setValue, getFieldState, formState } = useFormContext();
   // Registered with the box's ref, so a refused check focuses it.
-  const { field: { value: fileId, ref } } = useController({ control, name: 'fileId' });
+  const { field: { value: fileId, ref } } = useController({ control, name: field });
   const start = useApiMutation(importFiles.startUpload);
   const confirm = useApiMutation(importFiles.confirmUpload);
   const [state, setState] = useState<{ busy: boolean; problem: string }>({ busy: false, problem: '' });
   const add = async (file: File) => {
-    setValue('fileId', '');
+    setValue(field, '');
     onChosen(file.name);
     const kind = uploadType(file, MAX_BYTES);
     if ('problem' in kind) {
@@ -50,7 +52,7 @@ function ImportFile({ label, name, locked, onChosen }: { label: string; name: st
       const { id, url, fields } = await start.submit({ filename: file.name, contentType: kind.contentType });
       await postToBucket(url, fields, file);
       await confirm.submit({ id });
-      setValue('fileId', id, { shouldDirty: true, shouldValidate: true });
+      setValue(field, id, { shouldDirty: true, shouldValidate: true });
       setState({ busy: false, problem: '' });
     } catch (e) {
       setState({ busy: false, problem: e instanceof BucketRefused ? t('books.vyapar.file.err.bucket')
@@ -58,11 +60,12 @@ function ImportFile({ label, name, locked, onChosen }: { label: string; name: st
         : t('books.vyapar.file.err.offline') });
     }
   };
-  const missing = errors.fileId?.message;
-  const blocked = state.busy || isSubmitting || locked;
+  const missing = getFieldState(field, formState).error?.message;
+  const blocked = state.busy || formState.isSubmitting || locked;
   return (
     <div className="kit-field">
       <label htmlFor={inputId}>{label}</label>
+      {columns === undefined ? null : <p className="kit-hint">{columns}</p>}
       <p className="kit-hint">{fileId === '' ? t('books.vyapar.file.hint') : t('books.vyapar.file.uploaded', { name })}</p>
       {/* aria-disabled, not disabled, which would drop focus to the body mid-upload (e2e on #536). */}
       <input id={inputId} ref={ref} type="file" accept=".csv,.xlsx" aria-disabled={blocked || undefined} aria-invalid={missing !== undefined}

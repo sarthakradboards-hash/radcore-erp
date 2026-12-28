@@ -14,7 +14,7 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
   title: string; intro: string; children?: ReactNode; label: string;
   show: V | 'all'; onShow: (show: V | 'all') => void; all: string; statuses: readonly S[]; name: (s: S) => string;
   more?: readonly { value: V; label: string }[]; tools?: ReactNode;
-  add?: { may: string; href: string; label: string }; list: Parameters<typeof DataTable<T>>[0]['list'];
+  add?: { may: string; href: string; label: string } | undefined; list: Parameters<typeof DataTable<T>>[0]['list'];
   columns: readonly Column<T>[]; empty: string;
   /** How many records each status holds, when the page has them: they show on the tabs ("Sent 4"). */
   counts?: Readonly<Record<string, number | undefined>> | undefined;

@@ -90,7 +90,7 @@ export default function TechniciansPage() {
           </Form>
         )}
       </Dialog>
-      <AssignDialog job={job} people={data?.people ?? []} onClose={() => setJob(null)} onDone={setNotice} />
+      <AssignDialog job={job} data={data} onClose={() => setJob(null)} onDone={setNotice} />
     </>
   );
 }

@@ -23,6 +23,7 @@ const DEMO_UNIT = `S${CHASSIS[2]}`;
 const FILLER = `filler ride ${u}`;
 const REPLY = `Journey reply ${u}`;
 const PHONE = `9${String(randomInt(100_000_000, 999_999_999))}`;
+const TRACKING = `TRK${u}`.padEnd(60, '7'); // the longest the field takes, with nowhere to break
 // 84,999.90 + 5% GST (2,125.00 + 2,125.00) = 89,249.90, rounded to the rupee: 89,250.00 and round-off 0.10.
 const RATE = '84999.90';
 const TOTAL = '89,250.00';
@@ -71,6 +72,14 @@ const fact = (page: Page, term: string) => page.locator('dt', { hasText: new Reg
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const linked = (page: Page) => page.getByRole('navigation', { name: 'Related records' });
 const bar = (page: Page) => page.getByRole('list', { name: 'Stage' }).getByRole('listitem');
+const courier = (page: Page) => page.getByRole('region', { name: 'Courier', exact: true });
+
+/** Nothing goes off the side of a 320 px phone. */
+async function fitsPhone(page: Page) {
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+}
 
 /** The owner decides the override waiting on the document at `href`, on the sales approvals screen. */
 async function ownerApproves(browser: Browser, baseURL: string, href: string, doc: 'order') {
@@ -232,10 +241,44 @@ test.describe('stores', () => {
     await expect(heading(page)).toHaveText(/^Delivery \S+/);
     await expectAccessible(page);
   });
+
+  test('adds the courier to the posted delivery, corrects it, and has the WhatsApp message ready', async ({ page }) => {
+    await page.goto(run.deliveryPath);
+    const number = (await heading(page).innerText()).replace('Delivery ', '').trim();
+    await btn(page, 'Add courier details').click();
+    await dialog(page).getByLabel('Courier', { exact: true }).fill('Blue Dart');
+    await dialog(page).getByRole('button', { name: 'Save' }).click();
+    await expect(courier(page)).toContainText('Blue Dart');
+    await expect(page.getByLabel('Customer’s mobile number')).toHaveCount(0); // no tracking number to send yet
+
+    await btn(page, 'Change courier details').click();
+    await dialog(page).getByLabel('Courier', { exact: true }).fill('DTDC');
+    await dialog(page).getByLabel(/^Tracking number/).fill(TRACKING);
+    await dialog(page).getByRole('button', { name: 'Save' }).click();
+    await expect(courier(page)).toContainText(`DTDC, tracking number ${TRACKING}`);
+    await fitsPhone(page);
+
+    await page.getByLabel('Customer’s mobile number').fill(PHONE);
+    await btn(page, 'Make the WhatsApp link').click();
+    const message = `Your delivery ${number} is with DTDC. Tracking number: ${TRACKING}.`;
+    await expect(page.getByRole('link', { name: 'Open WhatsApp (new tab)' }))
+      .toHaveAttribute('href', `https://wa.me/91${PHONE}?text=${encodeURIComponent(message)}`);
+    await expectAccessible(page);
+
+    await page.goto(run.orderPath);
+    await expect(fact(page, 'Courier')).toContainText(`${number}: DTDC, tracking number ${TRACKING}`);
+    await fitsPhone(page);
+  });
 });
 
 test.describe('sales, the checklist', () => {
   test.use({ storageState: stateFor('sales') });
+
+  test('sees the courier on the delivery, with no way to add or change it', async ({ page }) => {
+    await page.goto(run.deliveryPath);
+    await expect(courier(page)).toContainText(TRACKING);
+    await expect(page.getByRole('button', { name: /courier details/ })).toHaveCount(0);
+  });
 
   test('the booking is delivered and its checklist is filled in with a photo and a signed note', async ({ page, pageProblems }) => {
     await page.goto(run.bookingPath);

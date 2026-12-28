@@ -55,7 +55,7 @@ const buyerShape = holdQuickBill.input.shape.buyer.unwrap().shape;
  * needs. Every box is text here; the pincode is checked with the contract's own rule, the rest when the hold is made. */
 const buyerBox = z.object({ name: z.string().trim(), phone: z.string().trim(), addressLine1: z.string().trim(), city: z.string().trim(), pincode: z.string().trim() });
 
-export const quickBillSchema = z.object({
+const boxes = z.object({
   /** "save": the bill whole; "hold": held for an approval and completed once it is given. */
   mode: z.enum(['save', 'hold']),
   businessDate: shape.businessDate,
@@ -68,7 +68,9 @@ export const quickBillSchema = z.object({
   notes: z.string().trim().transform((s) => (s === '' ? null : s)).pipe(shape.notes),
   lines: z.array(line).min(1, t('sales.quick.line.none')).max(200, t('sales.lines.max')),
   payments: z.array(payment).max(10),
-}).transform((v, ctx) => {
+});
+
+function toBill(v: z.output<typeof boxes>, ctx: z.RefinementCtx) {
   if (v.customer === 'named' && v.partyId === '') ctx.addIssue({ code: 'custom', message: t('sales.quick.err.party'), path: ['partyId'] });
   const bill = {
     ...(v.customer === 'named' ? { partyId: v.partyId } : {}), businessDate: v.businessDate, locationId: v.locationId, notes: v.notes, lines: v.lines,
@@ -86,7 +88,11 @@ export const quickBillSchema = z.object({
     ...(b.pincode === '' ? {} : { pincode: b.pincode }),
   } : undefined;
   return { mode: v.mode, bill, phone: v.contactPhone, ...(buyer === undefined ? {} : { buyer }) };
-});
+}
+
+export const quickBillSchema = boxes.transform(toBill);
+/** New invoice (RAD-249) asks for its customer on the box itself, so it says so even while a line is still wrong. */
+export const newInvoiceSchema = boxes.extend({ partyId: z.string().min(1, t('sales.quick.err.party')) }).transform(toBill);
 export type QuickBillInput = z.input<typeof quickBillSchema>;
 export type QuickBillValues = z.output<typeof quickBillSchema>;
 
@@ -98,6 +104,9 @@ export const NEW_QUICK_BILL: QuickBillInput = {
   mode: 'save', businessDate: indiaDate(new Date()), locationId: '', customer: 'counter', partyId: '', contactPhone: '',
   buyer: { name: '', phone: '', addressLine1: '', city: '', pincode: '' }, notes: '', lines: [], payments: [],
 };
+
+/** New invoice (RAD-249) is always for a named customer: without one the server would bill the Counter customer. */
+export const NEW_DIRECT_INVOICE: QuickBillInput = { ...NEW_QUICK_BILL, customer: 'named' };
 
 /** The rate box after the list rate changes (the item, the customer or the day): the rate this box filled in itself, or an empty box,
  * takes the new list rate (none when there is none); a rate someone typed is never touched. `filled` is the rate the box put in. */

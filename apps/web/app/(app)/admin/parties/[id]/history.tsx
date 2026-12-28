@@ -1,45 +1,63 @@
 'use client';
-// A party's history (RAD-243): what they owe with a link to their statement, and their sales documents and payments in
-// tabs. Each shows only to someone holding its key, and only the open tab's list is read. No foot totals and no counts:
+// A party's history (RAD-243, RAD-248): what they owe with a link to their statement, and their documents, jobs and
+// payments in tabs, the purchase ones only for a party bought from. Each shows only to someone holding its key, and only the open tab's list is read. No foot totals and no counts:
 // at own scope these are the person's own documents, which may not be the customer's whole history.
 import { getPartyStatement, listPaymentsContract } from '@radcore/lib-accounts/contract';
-import { formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
-import { listDeliveries, listInvoices, listOrders, listQuotes } from '@radcore/lib-sales/contract';
+import { formatDate, formatMoment, formatMoney, indiaDate } from '@radcore/lib-common';
+import { listGoodsReceipts, listPurchaseBills, listPurchaseOrders, listSupplierReturns } from '@radcore/lib-purchasing/contract';
+import { listBookings, listCreditNotes, listDeliveries, listDeliveryReturns, listInvoices, listOrders, listQuotes } from '@radcore/lib-sales/contract';
+import { listJobRegister } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { Tabs } from 'radix-ui';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { DataTable, type Column } from '../../../../../components/ui/table/data-table.tsx';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiList, useApiQuery } from '../../../../../lib/api/query.ts';
-import { t } from '../../../../../lib/i18n/index.ts';
+import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { PaymentBadge } from '../../../payment-status.tsx';
-import type { DeliveryRow } from '../../../sales/deliveries/shared.tsx';
+import { billNumberText, billStatusName } from '../../../purchases/bills/bill-shared.tsx';
+import { receiptNumber, type ReceiptRow } from '../../../purchases/receipts/shared.tsx';
+import { numberText as purchaseNumberText, showCost, statusName } from '../../../purchases/shared.tsx';
+import type { BookingRow } from '../../../sales/bookings/shared.ts';
+import type { CreditRow } from '../../../sales/credit-notes/shared.tsx';
+import type { DeliveryRow, ReturnRow } from '../../../sales/deliveries/shared.tsx';
 import type { InvoiceRow } from '../../../sales/invoices/shared.ts';
 import { numberText, type OrderRow, type QuoteRow } from '../../../sales/shared.tsx';
 
 type PaymentRow = z.output<typeof listPaymentsContract.output>['items'][number];
+type JobRow = z.output<typeof listJobRegister.output>['items'][number];
+type PurchaseOrderRow = z.output<typeof listPurchaseOrders.output>['items'][number];
+type BillRow = z.output<typeof listPurchaseBills.output>['items'][number];
+type SupplierReturnRow = z.output<typeof listSupplierReturns.output>['items'][number];
 
 export function PartyBalance({ partyId }: { partyId: string }) {
   const mayRead = useMe().permissions.includes('receivables:read');
   const today = indiaDate(new Date());
   const q = useApiQuery(getPartyStatement, { id: partyId, from: today, to: today }, { enabled: mayRead });
+  const box = useRef<HTMLDivElement>(null);
   // not_found: at own scope, a party this person doesn't manage. Nothing to say about them.
   if (!mayRead || (q.error instanceof ApiError && q.error.code === 'not_found')) return null;
-  if (q.error !== null) return <Missing back={null} text={t('admin.parties.balance.failed')} retry={q.refetch} />;
-  if (q.data === undefined) return <p>{t('loading')}</p>;
-  const { outstanding, overdue } = q.data.toCollect;
-  const inCredit = outstanding.startsWith('-'); // an advance or credit: money of theirs with us
+  const owed = q.data?.toCollect;
+  const inCredit = owed?.outstanding.startsWith('-') === true; // an advance or credit: money of theirs with us
   return (
-    <>
-      <dl className="admin-facts" aria-label={t('admin.parties.balance')}>
-        <dt>{t(inCredit ? 'admin.parties.inCredit' : 'admin.parties.owesUs')}</dt><dd>{formatMoney(inCredit ? outstanding.slice(1) : outstanding)}</dd>
-        <dt>{t('books.collect.st.overdue')}</dt><dd>{formatMoney(overdue)}</dd>
-      </dl>
-      <p><Link href={`/accounts/collect/${partyId}`}>{t('admin.parties.statement')}</Link></p>
-    </>
+    // Stays through a failed read and its retry, so focus has somewhere to go when "Try again" leaves.
+    <div ref={box} role="group" aria-label={t('admin.parties.balance')} tabIndex={-1}>
+      {q.error !== null ? <Missing back={null} text={t('admin.parties.balance.failed')} retry={() => { box.current?.focus(); q.refetch(); }} />
+        : owed === undefined ? <p>{t('loading')}</p> : (
+          <>
+            <dl className="admin-facts">
+              <dt>{t(inCredit ? 'admin.parties.inCredit' : 'admin.parties.owesUs')}</dt>
+              <dd>{formatMoney(inCredit ? owed.outstanding.slice(1) : owed.outstanding)}</dd>
+              {/* "Of it" would read as part of a credit. */}
+              <dt>{t(inCredit ? 'admin.parties.overdue' : 'books.collect.st.overdue')}</dt><dd>{formatMoney(owed.overdue)}</dd>
+            </dl>
+            <p><Link href={`/accounts/collect/${partyId}`}>{t('admin.parties.statement')}</Link></p>
+          </>
+        )}
+    </div>
   );
 }
 
@@ -75,40 +93,134 @@ const paymentColumns: Column<PaymentRow>[] = [
   { id: 'status', header: t('books.pay.list.col.status'), cell: (p) => t(`books.pay.status.${p.status}`) },
 ];
 
+const returnColumns: Column<ReturnRow>[] = [
+  numberLink('/sales/delivery-returns'), date(),
+  { id: 'status', header: t('sales.status'), cell: (r) => t(`sales.return.status.${r.status}`) },
+];
+const creditColumns: Column<CreditRow>[] = [
+  numberLink('/sales/credit-notes'), date(),
+  { id: 'kind', header: t('sales.credit.col.kind'), cell: (r) => t(`sales.credit.kind.${r.kind}`) },
+  { id: 'total', header: t('sales.credit.col.total'), numeric: true, cell: (r) => formatMoney(r.total) },
+  { id: 'status', header: t('sales.status'), cell: (r) => t(`sales.credit.status.${r.status}`) },
+];
+const bookingColumns: Column<BookingRow>[] = [
+  numberLink('/sales/bookings'),
+  { id: 'model', header: t('sales.booking.col.model'), cell: (r) => `${r.name} (${r.sku})` },
+  { id: 'unit', header: t('sales.booking.col.unit'), cell: (r) => r.serialNo },
+  date(),
+  { id: 'status', header: t('sales.status'), cell: (r) => t(`sales.booking.status.${r.status}`) },
+];
+const jobColumns: Column<JobRow>[] = [
+  { id: 'number', header: t('jobs.queue.col.number'), cell: (j) => <Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link> },
+  { id: 'status', header: t('jobs.queue.col.status'), cell: (j) => t(`jobs.status.${j.status}` as MessageKey) },
+  { id: 'model', header: t('jobs.queue.col.model'), cell: (j) => j.model },
+  { id: 'received', header: t('jobs.queue.col.received'), cell: (j) => formatMoment(j.receivedAt) },
+];
+const purchaseOrderColumns: Column<PurchaseOrderRow>[] = [
+  { id: 'number', header: t('purchases.col.number'), cell: (o) => <Link href={`/purchases/orders/${o.id}`}>{purchaseNumberText(o.number)}</Link> },
+  date(),
+  { id: 'total', header: t('purchases.col.total'), numeric: true, cell: (o) => (o.total === null ? t('purchases.col.total.draft') : showCost(o.total)) },
+  { id: 'status', header: t('purchases.col.status'), cell: (o) => (o.awaitingApproval ? t('purchases.status.awaiting') : statusName(o.status)) },
+];
+const receiptColumns: Column<ReceiptRow>[] = [
+  { id: 'number', header: t('inward.col.number'), cell: (r) => <Link href={`/purchases/receipts/${r.id}`}>{receiptNumber(r.number)}</Link> },
+  date(),
+  { id: 'value', header: t('inward.col.value'), numeric: true, cell: (r) => showCost(r.value) },
+  { id: 'status', header: t('inward.col.status'), cell: (r) => t(`inward.status.${r.status}`) },
+];
+const billColumns: Column<BillRow>[] = [
+  { id: 'number', header: t('purchases.bill.col.number'), cell: (r) => <Link href={`/purchases/bills/${r.id}`}>{billNumberText(r.number)}</Link> },
+  { id: 'invoice', header: t('purchases.bill.supplierInvoice'), cell: (r) => `${r.supplierInvoiceNumber}, ${formatDate(r.supplierInvoiceDate)}` },
+  date(),
+  { id: 'status', header: t('purchases.col.status'), cell: (r) => (r.awaitingApproval ? t('purchases.bill.awaitingShort') : billStatusName(r.status)) },
+  { id: 'payment', header: t('books.pay.paid.label'), cell: (r) => (r.paymentStatus === null ? '' : <PaymentBadge status={r.paymentStatus} />) },
+  { id: 'total', header: t('purchases.col.total'), numeric: true, cell: (r) => (r.total === null ? t('purchases.bill.totalPending') : showCost(r.total)) },
+];
+const supplierReturnColumns: Column<SupplierReturnRow>[] = [
+  { id: 'number', header: t('purchases.col.number'), cell: (r) => <Link href={`/purchases/returns/${r.id}`}>{r.number ?? t('purchases.bill.status.draft')}</Link> },
+  date(),
+  { id: 'status', header: t('purchases.col.status'), cell: (r) => t(`purchases.bill.status.${r.status}`) },
+  { id: 'total', header: t('purchases.return.debitTotal'), numeric: true, cell: (r) => showCost(r.debitTotal) },
+];
+
+// Each tab's table has a caption of its own: saved favourites are kept under it, apart from the main list's.
+const captionOf = (list: MessageKey) => t('admin.parties.history.table', { list: t(list) });
+
 // One component per list, so a list is read only while its tab is the open one (Radix leaves the others unmounted).
 function Quotes({ partyId }: { partyId: string }) {
   const list = useApiList(listQuotes, { filter: { partyId } });
-  return <DataTable caption={t('sales.quotes.title')} columns={quoteColumns} rowKey={(r) => r.id} list={list} empty={t('sales.quotes.empty')} />;
+  return <DataTable caption={captionOf('sales.quotes.title')} columns={quoteColumns} rowKey={(r) => r.id} list={list} empty={t('sales.quotes.empty')} />;
 }
 function Orders({ partyId }: { partyId: string }) {
   const list = useApiList(listOrders, { filter: { partyId } });
-  return <DataTable caption={t('sales.orders.title')} columns={orderColumns} rowKey={(r) => r.id} list={list} empty={t('sales.orders.empty')} />;
+  return <DataTable caption={captionOf('sales.orders.title')} columns={orderColumns} rowKey={(r) => r.id} list={list} empty={t('sales.orders.empty')} />;
 }
 function Deliveries({ partyId }: { partyId: string }) {
   const list = useApiList(listDeliveries, { filter: { partyId } });
-  return <DataTable caption={t('sales.deliveries.title')} columns={deliveryColumns} rowKey={(r) => r.id} list={list} empty={t('sales.deliveries.empty')} />;
+  return <DataTable caption={captionOf('sales.deliveries.title')} columns={deliveryColumns} rowKey={(r) => r.id} list={list} empty={t('sales.deliveries.empty')} />;
+}
+function Returns({ partyId }: { partyId: string }) {
+  const list = useApiList(listDeliveryReturns, { filter: { partyId } });
+  return <DataTable caption={captionOf('sales.returns.title')} columns={returnColumns} rowKey={(r) => r.id} list={list} empty={t('sales.returns.empty')} />;
 }
 function Invoices({ partyId }: { partyId: string }) {
   const list = useApiList(listInvoices, { filter: { partyId } });
-  return <DataTable caption={t('sales.invoices.title')} columns={invoiceColumns} rowKey={(r) => r.id} list={list} empty={t('sales.invoices.empty')} />;
+  return <DataTable caption={captionOf('sales.invoices.title')} columns={invoiceColumns} rowKey={(r) => r.id} list={list} empty={t('sales.invoices.empty')} />;
+}
+function CreditNotes({ partyId }: { partyId: string }) {
+  const list = useApiList(listCreditNotes, { filter: { partyId } });
+  return <DataTable caption={captionOf('sales.credits.title')} columns={creditColumns} rowKey={(r) => r.id} list={list} empty={t('sales.credits.empty')} />;
+}
+function Bookings({ partyId }: { partyId: string }) {
+  const list = useApiList(listBookings, { filter: { partyId } });
+  return <DataTable caption={captionOf('sales.bookings.title')} columns={bookingColumns} rowKey={(r) => r.id} list={list} empty={t('sales.bookings.empty')} />;
+}
+function Jobs({ partyId }: { partyId: string }) {
+  const list = useApiList(listJobRegister, { filter: { partyId } });
+  return <DataTable caption={captionOf('jobs.register.title')} columns={jobColumns} rowKey={(r) => r.id} list={list} empty={t('admin.parties.history.noJobs')} />;
 }
 function Payments({ partyId }: { partyId: string }) {
   const list = useApiList(listPaymentsContract, { filter: { partyId } });
-  return <DataTable caption={t('books.pay.list.title')} columns={paymentColumns} rowKey={(r) => r.id} list={list} empty={t('books.pay.list.empty')} />;
+  return <DataTable caption={captionOf('books.pay.list.title')} columns={paymentColumns} rowKey={(r) => r.id} list={list} empty={t('books.pay.list.empty')} />;
+}
+function PurchaseOrders({ partyId }: { partyId: string }) {
+  const list = useApiList(listPurchaseOrders, { filter: { supplierId: partyId } });
+  return <DataTable caption={captionOf('purchases.orders.title')} columns={purchaseOrderColumns} rowKey={(r) => r.id} list={list} empty={t('purchases.orders.empty')} />;
+}
+function Receipts({ partyId }: { partyId: string }) {
+  const list = useApiList(listGoodsReceipts, { filter: { supplierId: partyId } });
+  return <DataTable caption={captionOf('inward.title')} columns={receiptColumns} rowKey={(r) => r.id} list={list} empty={t('inward.empty')} />;
+}
+function Bills({ partyId }: { partyId: string }) {
+  const list = useApiList(listPurchaseBills, { filter: { supplierId: partyId } });
+  return <DataTable caption={captionOf('purchases.bills.title')} columns={billColumns} rowKey={(r) => r.id} list={list} empty={t('purchases.bills.empty')} />;
+}
+function SupplierReturns({ partyId }: { partyId: string }) {
+  const list = useApiList(listSupplierReturns, { filter: { supplierId: partyId } });
+  return <DataTable caption={captionOf('purchases.returns.title')} columns={supplierReturnColumns} rowKey={(r) => r.id} list={list} empty={t('purchases.returns.empty')} />;
 }
 
 const TABS = [
   { key: 'quotes', perm: 'sales:read', label: 'sales.quotes.title', List: Quotes },
   { key: 'orders', perm: 'sales:read', label: 'sales.orders.title', List: Orders },
   { key: 'deliveries', perm: 'sales:read', label: 'sales.deliveries.title', List: Deliveries },
+  { key: 'returns', perm: 'sales:read', label: 'sales.returns.title', List: Returns },
   { key: 'invoices', perm: 'sales:read', label: 'sales.invoices.title', List: Invoices },
+  { key: 'creditNotes', perm: 'sales:read', label: 'sales.credits.title', List: CreditNotes },
+  { key: 'bookings', perm: 'bookings:read', label: 'sales.bookings.title', List: Bookings },
+  { key: 'jobs', perm: 'jobs:read', label: 'jobs.register.title', List: Jobs },
   { key: 'payments', perm: 'payments:read', label: 'books.pay.list.title', List: Payments },
+  { key: 'purchaseOrders', perm: 'purchasing:read', label: 'purchases.orders.title', List: PurchaseOrders, bought: true },
+  { key: 'receipts', perm: 'purchasing:read', label: 'inward.title', List: Receipts, bought: true },
+  { key: 'bills', perm: 'purchasing:read', label: 'purchases.bills.title', List: Bills, bought: true },
+  { key: 'supplierReturns', perm: 'purchasing:read', label: 'purchases.returns.title', List: SupplierReturns, bought: true },
 ] as const;
 
-export function PartyHistory({ partyId }: { partyId: string }) {
+/** `bought`: the party is one bought from, so it has a purchase history too. */
+export function PartyHistory({ partyId, bought }: { partyId: string; bought: boolean }) {
   const { permissions } = useMe();
   const headingId = useId();
-  const tabs = TABS.filter((tab) => permissions.includes(tab.perm));
+  const tabs = TABS.filter((tab) => permissions.includes(tab.perm) && (bought || !('bought' in tab)));
   if (tabs[0] === undefined) return null;
   return (
     <section aria-labelledby={headingId}>
