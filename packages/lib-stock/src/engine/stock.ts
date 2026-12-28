@@ -18,7 +18,7 @@ import {
 } from '@radcore/db/stock';
 import { holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, roundMoney, roundQty, roundRate, type Money, type Quantity, type Rate } from '@radcore/lib-common';
-import { AppError, defineSetting, insertOne, type Ctx } from '@radcore/lib-platform';
+import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
 import {
   checkHeld, checkUnits, lockUnits, oneCondition, refuseDamaged, refuseGone, serialKey, refuseUnstocked, serialisedItems, writeUnitEvents, type InUnitEvent,
   type MoveUnitEvent, type OutUnitEvent,
@@ -26,6 +26,7 @@ import {
 } from './units.ts';
 import { and, asc, desc, eq, inArray, isNull, or, sum } from 'drizzle-orm';
 import { markStockDirty } from '../services/channel-marks.ts';
+import { insertMovement } from './movement.ts';
 import { conditionBefore, goneUnit, lastSaleLine, undoOf, unitsStillThere } from './undo.ts';
 import { averageIssue, estimatedIssue, lowestFrom, position, revaluation } from './valuation.ts';
 import { z } from 'zod';
@@ -319,14 +320,6 @@ function revaluationLines(m: PostedMovement): JournalLine[] {
   const cogs = { account: { system: 'cogs' } };
   return dec(m.value).isNegative() ? [{ ...cogs, debit: amount }, { ...stock, credit: amount }]
     : [{ ...stock, debit: amount }, { ...cogs, credit: amount }];
-}
-
-/** A movement and its batches, written; answers its id. */
-async function insertMovement(ctx: Ctx, m: typeof stockMovements.$inferInsert, rows: readonly { batchId: string | null; qty: string }[]) {
-  const tx = stockTx(ctx);
-  const { id } = await insertOne(tx.insert(stockMovements).values(m).returning({ id: stockMovements.id }));
-  if (rows.length > 0) await tx.insert(stockMovementBatches).values(rows.map((b) => ({ movementId: id, itemId: m.itemId, batchId: b.batchId, qty: b.qty })));
-  return id;
 }
 
 /**
