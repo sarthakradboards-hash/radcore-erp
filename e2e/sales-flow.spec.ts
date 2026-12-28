@@ -5,12 +5,13 @@ import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { stateFor } from './people.ts';
+import { apiSignIn, seedOwnScope, seedPerson, seedRole, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.use({ storageState: stateFor('admin') });
 
 const u = randomUUID().slice(0, 6).toUpperCase();
+const SENDER = 'own_invoice_sender';
 const DEALER = `Flow dealer ${u}`;
 const ITEM = `Flow scooter ${u}`;
 const CHASSIS = [1, 2, 3].map((n) => `MA1${u}${n}`);
@@ -239,6 +240,63 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
     expect(await note.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('pre-wrap');
   } finally {
     await outside.close();
+  }
+  // RAD-245: sent from its own page, by keyboard. The link made above is listed and can't be copied again; one made here is
+  // reused until it's cancelled.
+  await btn(page, 'Send').focus();
+  await page.keyboard.press('Enter');
+  const send = page.getByRole('dialog', { name: /^Send invoice / });
+  const linkRows = send.getByRole('table', { name: 'Links made for this invoice' }).locator('tbody tr');
+  await expect(linkRows).toHaveCount(1);
+  await send.getByLabel('Customer’s mobile number').fill('+91 98765 43210');
+  await send.getByLabel('Customer’s mobile number').press('Enter');
+  const href = (await send.getByRole('link', { name: /^Open WhatsApp/ }).getAttribute('href'))!;
+  expect(href).toMatch(/^https:\/\/wa\.me\/919876543210\?text=/);
+  await btn(page, 'Copy link').click();
+  const address = send.getByLabel('Link to the invoice');
+  await expect(address).toHaveValue(decodeURIComponent(href).match(/https?:\/\/\S+$/)![0]);
+  const first = await address.inputValue();
+  await expect(linkRows).toHaveCount(2);
+  await expect(linkRows.first()).not.toContainText('Unknown');
+  expect(page.url()).toBe(posted);
+  await narrow(page);
+  // At 320 px the dialog scrolls on its own, so it is measured too.
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(() => send.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize(wide);
+  // Cancelled by someone else while this page is open: Copy link doesn't hand it out again.
+  const linksPath = `/api/sales/invoices/${posted.split('/').pop()}/links`;
+  const { items: [mine] } = (await (await page.request.get(linksPath)).json()) as { items: { id: string }[] };
+  const gone = await page.request.delete(`${linksPath}/${mine!.id}`, { headers: { 'idempotency-key': randomUUID(), origin: new URL(posted).origin } });
+  expect(gone.status()).toBe(200);
+  await btn(page, 'Copy link').click();
+  await expect(address).not.toHaveValue(first);
+  await expect(linkRows).toHaveCount(3);
+  const second = await address.inputValue();
+  await linkRows.first().getByRole('button', { name: /^Cancel link made / }).press('Enter');
+  await expect(linkRows.first()).toContainText('Cancelled');
+  await expect(send.getByRole('link', { name: /^Open WhatsApp/ })).toHaveCount(0);
+  await btn(page, 'Copy link').click();
+  await expect(address).not.toHaveValue(second);
+  await expect(linkRows).toHaveCount(4);
+  await page.keyboard.press('Escape');
+  await expect(btn(page, 'Send')).toBeFocused();
+  // invoices:share over one's own invoices only: no Send on someone else's, though they may read it.
+  await seedRole(SENDER, 'E2E sends own invoices', ['session:read', 'sales:read', 'invoices:share']);
+  await seedOwnScope(SENDER, 'invoices:share');
+  const person = await apiSignIn(baseURL!, (await seedPerson(SENDER)).email);
+  const theirs = await browser.newContext({ storageState: await person.storageState(), baseURL: baseURL! });
+  try {
+    const view = await theirs.newPage();
+    const refused = view.waitForResponse((r) => r.url().endsWith('/links'));
+    await view.goto(posted);
+    expect((await refused).status()).toBe(404);
+    await expect(view.getByRole('heading', { level: 1 })).toContainText('Invoice');
+    await expect(btn(view, 'Send')).toHaveCount(0);
+  } finally {
+    await theirs.close();
+    await person.dispose();
   }
   // AC-02: the dealer's outstanding shows it.
   await expect(fact(page, 'Amount due')).toHaveText('₹95,926.00');

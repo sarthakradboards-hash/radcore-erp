@@ -8,7 +8,7 @@ import Link from 'next/link';
 import type { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
 import { PrintButtons } from '../print-buttons.tsx';
-import { SendWhatsapp } from './quick-bill-whatsapp.tsx';
+import { SendWhatsapp } from '../send-invoice.tsx';
 
 export type Sold = z.output<typeof createQuickBill.output>;
 
