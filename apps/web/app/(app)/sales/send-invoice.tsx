@@ -17,7 +17,25 @@ import { WhatsappSend } from './whatsapp-send.tsx';
 
 type Invoice = { id: string; number: string };
 
-function useInvoiceLink(id: string) {
+type Link = { revokedAt: string | null; expiresAt: string };
+const isLive = (l: Link, now: number) => l.revokedAt === null && Date.parse(l.expiresAt) > now;
+
+/** Why a link couldn't be made or cancelled, in the person's words. */
+function refusal(e: unknown, otherwise: string): string {
+  const code = e instanceof ApiError ? e.code : null;
+  if (code === 'wrong_status') return t('sales.send.notPosted');
+  return isRefusal(e) ? t('sales.send.notAllowed') : otherwise;
+}
+
+const isRefusal = (e: unknown) => e instanceof ApiError && (e.code === 'forbidden' || e.code === 'not_found');
+
+/** Whether to offer Send: the server answered the invoice's links (the key alone doesn't say whose invoice), or reading them failed
+ * some other way, which the dialog says and Send reads again. `errorUpdatedAt` stays set while that second read runs. */
+export const mayShare = (q: { data: unknown; error: unknown; errorUpdatedAt: number }) =>
+  q.data !== undefined || (q.errorUpdatedAt > 0 && !isRefusal(q.error));
+
+function useInvoiceLink(id: string, enabled: boolean) {
+  const links = useApiQuery(listInvoiceLinks, { id }, { enabled });
   const make = useApiMutation(shareInvoice, { invalidates: [listInvoiceLinks] });
   const made = useRef<Promise<{ id: string; url: string }> | null>(null);
   const ask = () => {
@@ -27,19 +45,22 @@ function useInvoiceLink(id: string) {
     return once().catch((e: unknown) => { if (e instanceof ApiError && e.code === 'answer_not_kept') return once(); throw e; })
       .then((r) => ({ id: r.id, url: `${window.location.origin}${r.path}` }));
   };
-  return {
-    url: () => {
-      made.current ??= ask().catch((e: unknown) => { made.current = null; throw e; });
-      return made.current.then((l) => l.url);
-    },
-    /** A cancelled link is never handed out again. */
-    forget: (linkId: string) => { void made.current?.then((l) => { if (l.id === linkId) made.current = null; }, () => undefined); },
+  const url = async () => {
+    // A link made earlier is handed out again only while the server still lists it live: someone else may have cancelled it.
+    if (made.current !== null) {
+      const last = await made.current;
+      const { data } = await links.refetch({ throwOnError: true });
+      if (!data?.items.some((l) => l.id === last.id && isLive(l, Date.now()))) made.current = null;
+    }
+    made.current ??= ask().catch((e: unknown) => { made.current = null; throw e; });
+    return (await made.current).url;
   };
+  return { url, links, may: mayShare(links) };
 }
 
 function InvoiceWhatsapp({ invoice, total, phone, url }: { invoice: Invoice; total: string; phone: string; url: () => Promise<string> }) {
   return (
-    <WhatsappSend title={t('sales.wa.invoice.title')} phone={phone} failed={t('sales.wa.invoice.err')}
+    <WhatsappSend title={t('sales.wa.invoice.title')} phone={phone} failed={(e) => refusal(e, t('sales.wa.invoice.err'))}
       text={async () => t('sales.wa.invoice.text', { number: invoice.number, total: formatMoney(total), link: await url() })} />
   );
 }
@@ -47,14 +68,16 @@ function InvoiceWhatsapp({ invoice, total, phone, url }: { invoice: Invoice; tot
 /** The quick bill's WhatsApp part. `phone` is the number the bill already had, if any. */
 export function SendWhatsapp({ invoice, total, phone }: { invoice: Invoice; total: string; phone: string }) {
   const may = useMe().permissions.includes('invoices:share');
-  const link = useInvoiceLink(invoice.id);
+  const link = useInvoiceLink(invoice.id, may);
   return may ? <InvoiceWhatsapp invoice={invoice} total={total} phone={phone} url={link.url} /> : null;
 }
 
 function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; link: ReturnType<typeof useInvoiceLink> }) {
-  const links = useApiQuery(listInvoiceLinks, { id: invoice.id });
+  const { links } = link;
   const revoke = useApiMutation(revokeInvoiceLink, { invalidates: [listInvoiceLinks] });
   const [copied, setCopied] = useState<string | null>(null);
+  // Where focus goes when a link is cancelled: its button is gone.
+  const copyButton = useRef<HTMLButtonElement>(null);
   const [problem, setProblem] = useState('');
   // Cancelling a link clears a WhatsApp address that may carry it.
   const [cancelled, setCancelled] = useState(0);
@@ -63,29 +86,32 @@ function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; l
     link.url().then((url) => {
       setCopied(url);
       return navigator.clipboard.writeText(url).then(() => later(t('sales.send.copied')), () => later(t('sales.send.select')));
-    }, () => setProblem(t('sales.wa.invoice.err')));
+    }, (e: unknown) => setProblem(refusal(e, t('sales.wa.invoice.err'))));
   };
   const cancel = (linkId: string) => {
     if (revoke.isPending) return;
     setProblem('');
     revoke.submit({ id: invoice.id, linkId }).then(() => {
-      link.forget(linkId);
+      // The copied address and a ready WhatsApp link may be the one cancelled.
       setCopied(null);
       setCancelled((n) => n + 1);
+      copyButton.current?.focus();
       later(t('sales.send.cancelled'));
-    }, () => setProblem(t('sales.send.cancel.err')));
+    }, (e: unknown) => setProblem(refusal(e, t('sales.send.cancel.err'))));
   };
   const [now] = useState(() => Date.now());
-  const live = (l: { revokedAt: string | null; expiresAt: string }) => l.revokedAt === null && Date.parse(l.expiresAt) > now;
+  const live = (l: Link) => isLive(l, now);
   return (
     <>
       <InvoiceWhatsapp key={cancelled} invoice={invoice} total={total} phone="" url={link.url} />
-      <div className="kit-actions"><button type="button" className="kit-button" onClick={copy}>{t('sales.send.copy')}</button></div>
+      <div className="kit-actions"><button ref={copyButton} type="button" className="kit-button" onClick={copy}>{t('sales.send.copy')}</button></div>
       {copied === null ? null : (
         <label>{t('sales.send.address')}{' '}<input type="text" readOnly value={copied} onFocus={(e) => e.currentTarget.select()} /></label>
       )}
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
-      {links.data === undefined ? <p>{links.error === null ? t('loading') : t('sales.send.links.err')}</p>
+      {/* A failed read is said even over a list read before, which may be out of date. */}
+      {links.error === null ? null : <p>{t('sales.send.links.err')}</p>}
+      {links.data === undefined ? (links.error === null ? <p>{t('loading')}</p> : null)
         : links.data.items.length === 0 ? <p>{t('sales.send.links.none')}</p> : (
           <Table caption={t('sales.send.links')} rows={links.data.items} rowKey={(l) => l.id} columns={[
             { header: t('sales.send.col.made'), cell: (l) => formatMoment(l.createdAt) },
@@ -102,15 +128,20 @@ function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; l
   );
 }
 
-/** The invoice page's Send button: nothing without invoices:share. The caller shows it on a posted invoice only. */
+/** The invoice page's Send button: nothing without invoices:share on this invoice. The caller shows it on a posted invoice only. */
 export function SendInvoice({ invoice, total }: { invoice: Invoice; total: string }) {
   const may = useMe().permissions.includes('invoices:share');
-  const link = useInvoiceLink(invoice.id);
+  const link = useInvoiceLink(invoice.id, may);
   const [open, setOpen] = useState(false);
-  if (!may) return null;
+  // No button until the server has said this person may share this invoice.
+  if (!may || !link.may) return null;
   return (
     <>
-      <button type="button" className="kit-button" onClick={() => setOpen(true)}>{t('sales.send')}</button>
+      <button type="button" className="kit-button" onClick={() => {
+        // Read again on each opening: the page read them when it loaded, and links may have been made or cancelled since.
+        void link.links.refetch();
+        setOpen(true);
+      }}>{t('sales.send')}</button>
       <Dialog open={open} onOpenChange={setOpen} title={t('sales.send.title', { number: invoice.number })}>
         <SendBody invoice={invoice} total={total} link={link} />
       </Dialog>
