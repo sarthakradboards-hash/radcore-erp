@@ -1,5 +1,5 @@
 {
-  "id": "1ae3d06b-9db9-4926-b836-4cf09e4537cc",
+  "id": "c2edc26d-1c23-43d0-ab1e-5e3da462df12",
   "prevId": "d748ec07-9979-43d1-96f9-a06f1e5603ad",
   "version": "7",
   "dialect": "postgresql",
@@ -17860,6 +17860,112 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "radcore.delivery_couriers": {
+      "name": "delivery_couriers",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "delivery_id": {
+          "name": "delivery_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "courier": {
+          "name": "courier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tracking_number": {
+          "name": "tracking_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ux_delivery_couriers_delivery": {
+          "name": "ux_delivery_couriers_delivery",
+          "columns": [
+            {
+              "expression": "delivery_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "delivery_couriers_delivery_id_deliveries_id_fk": {
+          "name": "delivery_couriers_delivery_id_deliveries_id_fk",
+          "tableFrom": "delivery_couriers",
+          "tableTo": "deliveries",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "delivery_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_delivery_couriers_courier": {
+          "name": "ck_delivery_couriers_courier",
+          "value": "char_length(\"radcore\".\"delivery_couriers\".\"courier\") <= 80"
+        },
+        "ck_delivery_couriers_tracking_number": {
+          "name": "ck_delivery_couriers_tracking_number",
+          "value": "char_length(\"radcore\".\"delivery_couriers\".\"tracking_number\") <= 60"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "radcore.invoice_amendments": {
       "name": "invoice_amendments",
       "schema": "radcore",
@@ -31181,36 +31287,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
-        },
-        "compared_at": {
-          "name": "compared_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reconciled_at": {
-          "name": "reconciled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reconciled_by": {
-          "name": "reconciled_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "signed_at": {
-          "name": "signed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "signed_by": {
-          "name": "signed_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -31230,18 +31306,6 @@
         "ck_reconciliation_days_status": {
           "name": "ck_reconciliation_days_status",
           "value": "\"radcore\".\"reconciliation_days\".\"status\" in ('queued', 'refused', 'compared')"
-        },
-        "ck_reconciliation_days_compared": {
-          "name": "ck_reconciliation_days_compared",
-          "value": "\"radcore\".\"reconciliation_days\".\"status\" <> 'compared' or \"radcore\".\"reconciliation_days\".\"compared_at\" is not null"
-        },
-        "ck_reconciliation_days_reconciled": {
-          "name": "ck_reconciliation_days_reconciled",
-          "value": "num_nulls(\"radcore\".\"reconciliation_days\".\"reconciled_at\", \"radcore\".\"reconciliation_days\".\"reconciled_by\") in (0, 2)\n    and (\"radcore\".\"reconciliation_days\".\"reconciled_at\" is null or \"radcore\".\"reconciliation_days\".\"status\" = 'compared')"
-        },
-        "ck_reconciliation_days_signed": {
-          "name": "ck_reconciliation_days_signed",
-          "value": "num_nulls(\"radcore\".\"reconciliation_days\".\"signed_at\", \"radcore\".\"reconciliation_days\".\"signed_by\") in (0, 2)\n    and (\"radcore\".\"reconciliation_days\".\"signed_at\" is null or \"radcore\".\"reconciliation_days\".\"reconciled_at\" is not null)"
         }
       },
       "isRLSEnabled": false
