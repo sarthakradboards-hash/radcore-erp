@@ -33,7 +33,6 @@ const PLACES = { stockroom: { name: `JW stockroom ${u}`, id: '' }, jobWork: { na
 // Handed from one step to the next (the steps run in order, in one worker).
 const run = { challanUrl: '', challanNumber: '', receiptUrl: '' };
 
-const accessible = async (page: Page) => { await page.evaluate(() => window.scrollTo(0, 0)); await expectAccessible(page); };
 const fact = (page: Page, term: string) => page.locator('dl[aria-label]').filter({ has: page.locator('dt', { hasText: term }) }).locator('dt', { hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
 const dialog = (page: Page) => page.getByRole('dialog');
 const btn = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
@@ -91,7 +90,7 @@ test.describe('stores, sending goods out', () => {
     await pick(page, /^Item/, INPUT.name, lineSet(page, 1));
     await lineSet(page, 1).getByLabel('Quantity', { exact: true }).fill('10');
     await lineSet(page, 1).getByLabel(/^From batch B1 \(on hand 20\)/).fill('10');
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Send and number it').click();
     await expect(page).toHaveURL(/\/stock\/job-work\/[0-9a-f-]{36}$/);
     run.challanUrl = new URL(page.url()).pathname;
@@ -106,7 +105,7 @@ test.describe('stores, sending goods out', () => {
     await expect(row.getByRole('cell').nth(1)).toHaveText('10');
     await expect(row.getByRole('cell').nth(2)).toHaveText('B1 (10)');
     await expect(row.getByRole('cell').nth(7)).toHaveText('10');
-    await accessible(page);
+    await expectAccessible(page);
     expect(await onHand(request, INPUT, PLACES.stockroom)).toBe(10);
     expect(await onHand(request, INPUT, PLACES.jobWork)).toBe(10);
   });
@@ -115,7 +114,7 @@ test.describe('stores, sending goods out', () => {
     await page.goto('/stock/job-work');
     await expect(page.getByRole('heading', { level: 1, name: 'Job work challans' })).toBeVisible();
     await expect(page.getByRole('link', { name: run.challanNumber })).toBeVisible({ timeout: 15_000 });
-    await accessible(page);
+    await expectAccessible(page);
   });
 });
 
@@ -136,7 +135,7 @@ test.describe('stores, receiving the work back', () => {
     await part('Used').fill('8');
     await part('Sent back unused').fill('1');
     await part('Lost').fill('1');
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Receive and number it').click();
     await expect(page).toHaveURL(/\/stock\/job-work\/receipts\/[0-9a-f-]{36}$/);
     run.receiptUrl = new URL(page.url()).pathname;
@@ -156,7 +155,7 @@ test.describe('stores, receiving the work back', () => {
     await expect(row.getByRole('cell').nth(4)).toHaveText('8, B1 (8)');
     await expect(row.getByRole('cell').nth(5)).toHaveText('1, B1 (1)');
     await expect(row.getByRole('cell').nth(6)).toHaveText('1, B1 (1)');
-    await accessible(page);
+    await expectAccessible(page);
     // the sheets: 10 left in the stockroom and 1 back; none at the job worker; the panels are in the stockroom
     expect(await onHand(request, INPUT, PLACES.stockroom)).toBe(11);
     expect(await onHand(request, INPUT, PLACES.jobWork)).toBe(0);
@@ -174,7 +173,7 @@ test.describe('stores, receiving the work back', () => {
     await expect(row.getByRole('cell').nth(7)).toHaveText('0');
     await expect(page.getByRole('link', { name: /^JWR\// })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Receive against it' })).toHaveCount(0);
-    await accessible(page);
+    await expectAccessible(page);
   });
 });
 
@@ -185,7 +184,7 @@ test.describe('stores, undoing the receipt', () => {
     await page.goto(run.receiptUrl);
     await btn(page, 'Cancel it').click();
     await dialog(page).getByLabel('Reason').fill('Counted wrong at the gate');
-    await accessible(page);
+    await expectAccessible(page);
     await dialog(page).getByRole('button', { name: 'Cancel it' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Cancelled').first()).toBeAttached();
@@ -195,6 +194,6 @@ test.describe('stores, undoing the receipt', () => {
     expect(await onHand(request, MADE, PLACES.stockroom)).toBe(0);
     await page.goto(run.challanUrl);
     await expect(fact(page, 'Status')).toHaveText(/^Out for \d+ days$/);
-    await accessible(page);
+    await expectAccessible(page);
   });
 });

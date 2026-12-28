@@ -78,7 +78,7 @@ const CREDIT_REFUND_DB_ERRORS = {
 
 /** Credit notes, newest first, a page at a time. */
 export const listCreditNotes = sessionContract('GET', '/sales/credit-notes', 'sales:read', {
-  input: listInput(z.object({ status: status.optional(), invoiceId: idString().optional() })),
+  input: listInput(z.object({ status: status.optional(), invoiceId: idString().optional(), partyId: idString().optional() })),
   output: listOf(header),
 });
 /** One credit note with its lines. */

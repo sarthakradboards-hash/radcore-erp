@@ -65,6 +65,7 @@ export async function listBookingsPage(ctx: Ctx, input: In<typeof listBookings>)
       f.orderId === undefined ? undefined : eq(vehicleBookings.orderId, f.orderId),
       f.leadId === undefined ? undefined : eq(vehicleBookings.leadId, f.leadId),
       f.checklist === undefined ? undefined : and(eq(vehicleBookings.status, 'delivered'), incomplete),
+      f.partyId === undefined ? undefined : eq(salesOrders.partyId, f.partyId),
       listScope(ctx, 'bookings:read', vehicleBookings.createdBy),
       after([vehicleBookings.businessDate, vehicleBookings.id], key && [key.date, key.id], 'desc'),
     )).orderBy(desc(vehicleBookings.businessDate), desc(vehicleBookings.id)).limit(input.limit + 1);

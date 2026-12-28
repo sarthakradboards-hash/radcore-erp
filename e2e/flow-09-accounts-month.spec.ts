@@ -75,7 +75,6 @@ async function pick(page: Page, label: string, name: string): Promise<void> {
 }
 /** axe with WCAG 2.2 A and AA and its best practices: no serious or critical finding. */
 async function strictAxe(page: Page, label: string): Promise<void> {
-  await page.evaluate(() => window.scrollTo(0, 0));
   const violations = await axeViolations(page, ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']);
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
     .map((v) => `${v.id}: ${v.help} (${v.nodes.length}) ${v.nodes[0]?.target.join(' ')}`), `strict axe on ${label}`).toEqual([]);

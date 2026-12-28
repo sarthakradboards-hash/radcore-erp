@@ -3,7 +3,7 @@
 // refuse the same things (RC-186). A refused save puts each issue of the error envelope on its field (ADR-001 §7a).
 // The Idempotency-Key belongs to the caller's mutation (lib/api/query.ts useApiMutation), which keeps it across retries.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { FormProvider, useForm, useFormContext, type DefaultValues, type FieldErrors, type FieldValues } from 'react-hook-form';
 import type { z } from 'zod';
 import type { Issue } from '@radcore/lib-common';
@@ -25,6 +25,17 @@ export function useFieldName(name: string, kind: keyof Names = 'mounted') {
     names[kind].add(name);
     return () => { names[kind].delete(name); };
   }, [names, kind, name]);
+}
+
+/** A box the kit doesn't draw (a list of tick boxes, a file box): spread `invalid` on its control and show `error`, so a
+ * refused save lands the cursor on it and the control names its message (RAD-242). */
+export function useBoxError(name: string) {
+  useFieldName(name);
+  const { getFieldState, formState } = useFormContext();
+  const id = useId();
+  const message = getFieldState(name, formState).error?.message;
+  return message === undefined ? { invalid: undefined, error: null }
+    : { invalid: { 'aria-invalid': true, 'aria-describedby': id } as const, error: <p id={id} className="kit-field-error">{message}</p> };
 }
 
 const OFFLINE = t('kit.form.offline');
@@ -83,7 +94,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     // After the fields have redrawn with their errors: they follow the form's state on their own, a render later.
     const id = setTimeout(() => {
       const bad = element.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-      const box = bad?.matches('input,select,textarea') ? bad : bad?.querySelector<HTMLElement>('input,select,textarea');
+      const box = bad?.matches('input,select,textarea,button') ? bad : bad?.querySelector<HTMLElement>('input,select,textarea');
       box?.focus({ preventScroll: true });
       // Not focus()'s own scroll: WebKit leaves a picker's box under the sticky header, and this keeps the html's scroll-padding.
       box?.scrollIntoView({ block: 'nearest' });

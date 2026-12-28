@@ -12,12 +12,12 @@ import { SelectField, TextField } from '../../../../components/ui/form/fields.ts
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { ConfirmDialog } from '../../admin/shared.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
-import { useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
+import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { BillFile } from '../../purchases/bills/bill-form.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
 
-type Claim = z.output<typeof listWarrantyClaims.output>['claims'][number];
+type Claim = z.output<typeof listWarrantyClaims.output>['items'][number];
 const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
 const refresh = [listWarrantyClaims, listClaimableParts] as const;
 const MESSAGES: Partial<Record<string, string>> = Object.fromEntries(['over_fitted', 'not_fitted', 'not_warranty', 'part_twice', 'not_a_supplier', 'overseas_services_only', 'unknown_party', 'unknown_item', 'account_inactive', 'not_pending', 'wrong_status',
@@ -59,7 +59,7 @@ function Credit({ claim, done }: { claim: Claim; done: () => void }) {
 export default function WarrantyClaimsPage() {
   const may = useMe().permissions.includes('warranty_claims:write');
   const mayPick = useMe().permissions.includes('parties:read');
-  const claims = useApiQuery(listWarrantyClaims, {}, { enabled: may });
+  const claims = useApiList(listWarrantyClaims, { filter: {} }, { enabled: may });
   const claimable = useApiQuery(listClaimableParts, {}, { enabled: may });
   const create = useApiMutation(createWarrantyClaim, { invalidates: refresh });
   const cancel = useApiMutation(cancelWarrantyClaim, { invalidates: refresh });
@@ -87,9 +87,9 @@ export default function WarrantyClaimsPage() {
       )}
       <h2>{t('claims.list')}</h2>
       {claims.error !== null ? <p role="alert" className="kit-form-alert">{t('claims.err.load')}</p> : null}
-      {(claims.data?.claims ?? []).length === 0 ? <p>{t('claims.none')}</p> : (
+      {claims.items.length === 0 ? <p>{t('claims.none')}</p> : (
         <ul>
-          {(claims.data?.claims ?? []).map((c) => (
+          {claims.items.map((c) => (
             <li key={c.id}>
               <strong>{t(`claims.status.${c.status}` as MessageKey)}</strong>{' '}
               {t('claims.line', { supplier: c.supplier, date: formatDate(c.claimedOn), parts: c.lines.map((l) => `${l.count} × ${l.name} (${l.number ?? '—'})`).join(', ') })}
@@ -104,6 +104,10 @@ export default function WarrantyClaimsPage() {
           ))}
         </ul>
       )}
+      {claims.hasNextPage ? (
+        <button type="button" className="kit-button" aria-busy={claims.isFetchingNextPage}
+          onClick={() => { if (!claims.isFetchingNextPage) claims.fetchNextPage(); }}>{t('kit.table.more')}</button>
+      ) : null}
       <ConfirmDialog open={cancelling !== null} onOpenChange={(o) => { if (!o) setCancelling(null); }} messages={MESSAGES} title={t('claims.cancel.title')}
         body={t('claims.cancel.body')} action={t('claims.cancel')} done={t('claims.cancelled')}
         onConfirm={async () => { if (cancelling !== null) await cancel.submit({ id: cancelling.id }); }} />

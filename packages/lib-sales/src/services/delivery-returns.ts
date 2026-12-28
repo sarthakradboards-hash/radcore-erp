@@ -96,6 +96,7 @@ export async function listDeliveryReturnsPage(ctx: Ctx, input: In<typeof listDel
   const rows = await salesTx(ctx).select({ ...header, createdAt: deliveryReturns.createdAt }).from(deliveryReturns).where(and(
     input.filter.status === undefined ? undefined : eq(deliveryReturns.status, input.filter.status),
     input.filter.deliveryId === undefined ? undefined : eq(deliveryReturns.deliveryId, input.filter.deliveryId),
+    input.filter.partyId === undefined ? undefined : eq(deliveryReturns.partyId, input.filter.partyId),
     listScope(ctx, 'sales:read', deliveryReturns.owner),
     after([deliveryReturns.businessDate, deliveryReturns.createdAt, deliveryReturns.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(deliveryReturns.businessDate), desc(deliveryReturns.createdAt), desc(deliveryReturns.id)).limit(input.limit + 1);

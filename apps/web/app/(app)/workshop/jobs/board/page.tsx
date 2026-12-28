@@ -1,13 +1,15 @@
 'use client';
 // The jobs board (RAD-225, jobs:read at the person's scope): the open jobs in a column for each stage, as on the leads board.
 // A job changes stage through its own steps (a diagnosis, an estimate, repair done), each with the server's rules and its
-// reasons, so a card here is a link to its page rather than something dragged. One read feeds every column.
+// reasons, so a card here is a link to its page rather than something dragged. One read feeds every column. Who holds a
+// job is the exception: its card has the assign dialog (RAD-247).
 import { getJobQueue, OPEN_JOB_STATUSES } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { Board, BoardColumn, ViewSwitch } from '../../../../../components/ui/record/board.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
+import { AssignTechnician } from '../../assign-technician.tsx';
 import { TimeLeft } from '../../time-left.tsx';
 
 export default function JobBoardPage() {
@@ -36,6 +38,7 @@ export default function JobBoardPage() {
                   <p>{j.customer ?? '—'}</p>
                   <p className="kit-field-hint">{j.model}</p>
                   <TimeLeft clock={j.clock} />
+                  <AssignTechnician jobId={j.id} status={j.status} />
                 </li>
               ))}
             </BoardColumn>

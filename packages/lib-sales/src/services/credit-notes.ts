@@ -108,6 +108,7 @@ export async function listCreditNotesPage(ctx: Ctx, input: In<typeof listCreditN
   const rows = await salesTx(ctx).select({ ...header, createdAt: creditNotes.createdAt }).from(creditNotes).where(and(
     input.filter.status === undefined ? undefined : eq(creditNotes.status, input.filter.status),
     input.filter.invoiceId === undefined ? undefined : eq(creditNotes.invoiceId, input.filter.invoiceId),
+    input.filter.partyId === undefined ? undefined : eq(creditNotes.partyId, input.filter.partyId),
     listScope(ctx, 'sales:read', creditNotes.owner),
     after([creditNotes.businessDate, creditNotes.createdAt, creditNotes.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(creditNotes.businessDate), desc(creditNotes.createdAt), desc(creditNotes.id)).limit(input.limit + 1);

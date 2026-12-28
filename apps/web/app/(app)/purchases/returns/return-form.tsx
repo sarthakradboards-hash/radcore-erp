@@ -10,7 +10,7 @@ import { listLocations } from '@radcore/lib-stock/contract';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -80,6 +80,7 @@ function AddFromReceipt({ onAdd }: { onAdd: (l: ReturnLineInput) => void }) {
 function Units({ index, options }: { index: number; options: readonly string[] }) {
   const { field } = useController<ReturnInput, `lines.${number}.serials`>({ name: `lines.${index}.serials` });
   const picked: readonly string[] = field.value;
+  const { invalid, error } = useBoxError(`lines.${index}.serials`);
   return (
     <fieldset>
       <legend>{t('purchases.return.units')}</legend>
@@ -87,13 +88,14 @@ function Units({ index, options }: { index: number; options: readonly string[] }
         {options.map((s) => (
           <li key={s}>
             <label className="admin-grant">
-              <input type="checkbox" checked={picked.includes(s)}
+              <input type="checkbox" {...invalid} checked={picked.includes(s)}
                 onChange={() => field.onChange(picked.includes(s) ? picked.filter((x) => x !== s) : [...picked, s])} />
               <span>{s}</span>
             </label>
           </li>
         ))}
       </ul>
+      {error}
     </fieldset>
   );
 }
