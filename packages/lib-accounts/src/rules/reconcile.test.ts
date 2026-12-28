@@ -1,6 +1,6 @@
 import { dec } from '@radcore/lib-common';
 import { describe, expect, it } from 'vitest';
-import { compareDay, figuresOfDocs, type Doc, type Figure } from './reconcile.ts';
+import { addBalances, compareDay, figuresOfDocs, type Doc, type Figure } from './reconcile.ts';
 
 const DAY = '2026-11-15';
 const doc = (o: Partial<Doc> = {}): Doc => ({ group: 'sales', numbers: ['1'], date: DAY, party: 'Asha', account: '', taxable: dec('100'), amount: dec('105'),
@@ -23,6 +23,39 @@ describe('the daily compare', () => {
     expect(documents([doc()], [doc({ date: '2026-11-14' })])).toEqual(['date']);
     // Another day's document with no counterpart is that day's business, not this one's.
     expect(documents([], [doc({ date: '2026-11-14' })])).toEqual([]);
+  });
+
+  it('pairs bills two suppliers numbered alike by their party, and names the one missing', () => {
+    const bill = (party: string, amount: string) => doc({ group: 'purchases', numbers: ['12'], party, amount: dec(amount) });
+    const [a, b] = [bill('Asha', '105'), bill('Ravi', '210')];
+    expect(documents([a, b], [b, a])).toEqual([]);
+    expect(compareDay({ docs: [a, b], figures: [] }, { docs: [a], figures: [] }, DAY).map((x) => [x.issue, x.name]))
+      .toEqual([['only_vyapar', '12 · Ravi']]);
+  });
+
+  it('calls it a date difference by party and total only within a week', () => {
+    const other = (date: string) => documents([doc({ numbers: [''] })], [doc({ numbers: ['9'], date })]);
+    expect([other('2026-11-08'), other('2026-11-05')]).toEqual([['date'], ['only_vyapar']]);
+  });
+
+  it('nets each party’s balance, so an advance matches in either column', () => {
+    const net = (...nets: [string, string][]) => {
+      const figures = new Map<string, Figure>();
+      addBalances(figures, nets.map(([name, v]) => [name, dec(v)] as const));
+      return [...figures.values()];
+    };
+    // Receivable −1,000 and Payable 1,000 are one net; a customer who supplies too is one balance.
+    expect(rows(net(['Asha', '-1000'], ['Ravi', '100'], ['ravi ', '-30']), net(['Asha', '-1000'], ['Ravi', '70']))
+      .filter((x) => x.needsReason)).toEqual([]);
+    expect(rows(net(['Asha', '-1000']), net(['Asha', '-900'])).filter((x) => x.needsReason).map((x) => [x.figure, x.name]))
+      .toEqual([['payable', ''], ['payable', 'Asha']]);
+  });
+
+  it('allows the ₹1 on no balance, receipt or payment', () => {
+    const figures = ['sales.taxable', 'purchases.igst', 'balance', 'receipts', 'payments', 'receivable', 'payable'];
+    const side = (value: string, round: string) => [...figures.map((f) => figure(f, value)), figure('round_off', round)];
+    expect(rows(side('100.40', '0.40'), side('100', '0')).filter((x) => x.needsReason).map((x) => x.figure))
+      .toEqual(['balance', 'receipts', 'payments', 'receivable', 'payable', 'round_off']);
   });
 
   it('allows ₹1 only where the whole gap is the day’s round-off', () => {

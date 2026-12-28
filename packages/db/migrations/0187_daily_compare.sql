@@ -40,7 +40,6 @@ CREATE TABLE "radcore"."reconciliation_runs" (
 );
 --> statement-breakpoint
 ALTER TABLE "radcore"."reconciliation_runs" ADD CONSTRAINT "fk_reconciliation_runs_day" FOREIGN KEY ("business_date") REFERENCES "radcore"."reconciliation_days"("business_date") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "ix_reconciliation_runs_date" ON "radcore"."reconciliation_runs" USING btree ("business_date");--> statement-breakpoint
 CREATE VIEW "radcore"."v_buying_document_refs" AS (select 'purchase_bills'::text as document_table, b.id as document_id, b.supplier_invoice_number as number, b.party_id
   from radcore.purchase_bills b where b.status <> 'draft'
   union all

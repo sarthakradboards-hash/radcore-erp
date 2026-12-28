@@ -4,15 +4,16 @@ import { dec, type Decimal } from '@radcore/lib-common';
 import { amountCell, checkRows, dateCell, fromHeader, type RowError, type Table } from '@radcore/lib-platform';
 import { z } from 'zod';
 import { RECONCILIATION_FILES } from '../contract-reconciliation.ts';
-import { addTo, figuresOfDocs, HEADS, norm, type Doc, type Group, type Side } from '../rules/reconcile.ts';
+import { addBalances, addTo, figuresOfDocs, HEADS, norm, type Doc, type Group, type Side } from '../rules/reconcile.ts';
 
 export type FileKind = (typeof RECONCILIATION_FILES)[number];
 export type FileProblem = RowError & { file: string };
 
 const text = z.string().trim().max(200);
 const named = text.min(1, 'This can’t be empty');
-/** A money or quantity cell; blank is nothing. */
-const num = z.string().transform((c) => (c.trim() === '' ? '0' : c)).pipe(amountCell());
+/** A money or quantity cell; blank is nothing. Stored to 3 places, so a finer one is refused, never rounded. */
+const num = z.string().transform((c) => (c.trim() === '' ? '0' : c))
+  .pipe(amountCell().refine((v) => !/\.\d{3}0*[1-9]/.test(v), 'Use at most 3 decimal places'));
 const oneOf = <const T extends Record<string, unknown>>(types: T, message: string) =>
   z.string().transform(norm).pipe(z.enum(Object.keys(types) as [keyof T & string], { error: message }));
 
@@ -62,13 +63,8 @@ export function vyaparDay(tables: Record<FileKind, Table>, date: string): { side
   const figures = figuresOfDocs(docs, date);
   addTo(figures, 'sales.cancelled', '', dec(String(sales.filter((v) => v.Type === 'cancelled').length)));
   addTo(figures, 'round_off', '', sales.reduce((s: Decimal, v) => (v.Type === 'sale' ? s.plus(dec(v['Round Off'])) : s), none()));
-  for (const f of ['receivable', 'payable', 'stock.qty', 'stock.value']) addTo(figures, f, '', none());
-  for (const v of parse(tables, 'parties', date, problems)) {
-    for (const [figure, amount] of [['receivable', v.Receivable], ['payable', v.Payable]] as const) {
-      addTo(figures, figure, '', dec(amount));
-      addTo(figures, figure, v.Party, dec(amount));
-    }
-  }
+  for (const f of ['stock.qty', 'stock.value']) addTo(figures, f, '', none());
+  addBalances(figures, parse(tables, 'parties', date, problems).map((v) => [v.Party, dec(v.Receivable).minus(dec(v.Payable))] as const));
   for (const v of parse(tables, 'balances', date, problems)) addTo(figures, 'balance', v.Account, dec(v.Balance));
   for (const v of parse(tables, 'stock', date, problems)) {
     addTo(figures, 'stock.qty', '', dec(v.Quantity));

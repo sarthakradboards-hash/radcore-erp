@@ -151,10 +151,10 @@ export async function daysPage(ctx: Ctx, { filter: { from, to }, after: cursor, 
     .orderBy(desc(d.businessDate)).limit(limit + 1);
   const { page, next } = pageRows(rows, limit, (r) => ({ date: r.date }));
   const t = reconciliationRuns;
-  const needing = page.length === 0 ? [] : await tx.select({ date: t.businessDate, reason: t.reason }).from(t)
-    .where(and(inArray(t.businessDate, page.map((p) => p.date)), eq(t.needsReason, true)));
+  const needing = page.length === 0 ? [] : await tx.select({ date: t.businessDate, n: count(), explained: count(t.reason) }).from(t)
+    .where(and(inArray(t.businessDate, page.map((p) => p.date)), eq(t.needsReason, true))).groupBy(t.businessDate);
   return { items: page.map((p) => {
-    const mine = needing.filter((n) => n.date === p.date);
-    return { date: p.date, status: status.parse(p.status), differences: mine.length, unexplained: mine.filter((n) => n.reason === null).length };
+    const mine = needing.find((n) => n.date === p.date);
+    return { date: p.date, status: status.parse(p.status), differences: mine?.n ?? 0, unexplained: (mine?.n ?? 0) - (mine?.explained ?? 0) };
   }), next };
 }

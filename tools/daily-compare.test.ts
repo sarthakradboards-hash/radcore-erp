@@ -10,7 +10,7 @@ import { decideApproval, defineJob, type Ctx, type FileStore, type Principal } f
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { addOrder, addReceipt, addReturn, addBill, getOrderById, getReceiptById, getReturnById, placeOrder, postBillNow, postReceipt,
   postReturn } from '@radcore/lib-purchasing';
-import { addCreditNote, addInvoice, askCreditNoteApproval, creditNoteApprovalSpec, getCreditNoteById, getInvoiceById, postInvoiceNow } from '@radcore/lib-sales';
+import { addCreditNote, addInvoice, askCreditNoteApproval, cancelInvoiceNow, creditNoteApprovalSpec, getCreditNoteById, getInvoiceById, postInvoiceNow } from '@radcore/lib-sales';
 import { addItem, addPlace, addCategory } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -22,7 +22,7 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const DATE = '2026-11-15';
 const KEYS = ['migration:write', 'reports:read', 'payments:read', 'payments:write', 'sales:read', 'sales:write', 'deliveries:write', 'invoices:write',
   'parties:write', 'parties:manage', 'items:write', 'locations:write', 'gst:write', 'cost:read', 'credit_notes:write', 'expenses:write',
-  'accounts:write', 'purchasing:read', 'purchasing:write', 'inward:write', 'inward:qc', 'bills:write', 'supplier_returns:write'];
+  'accounts:write', 'purchasing:read', 'purchasing:write', 'inward:write', 'inward:qc', 'bills:write', 'supplier_returns:write', 'invoices:cancel'];
 const ROLE = 'compare_test';
 const q = (s: string) => quantityString().parse(s);
 const price = (s: string) => unitPriceString().parse(s);
@@ -71,7 +71,8 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
       figures: (await figuresPage(ctx, { date: DATE, filter: {}, limit: 100 })).items }));
   };
 
-  // A day of every kind: a sale and a value credit note on it, a purchase bill with its billed reject returned, an expense
+  // A day of every kind: a sale and a value credit note on it, a rounded invoice cancelled the next day, a customer's
+  // advance, a purchase bill with its billed reject returned, an expense
   // paid from the bank to a supplier, a receipt and a payment in cash, and the exports Vyapar would give of the same day.
   beforeAll(async () => {
     const fresh = await freshDatabase(adminUrl ?? '');
@@ -106,6 +107,17 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
     });
     await runInTransaction(made(own.db), WRITE, { kind: 'user', userId: approver, permissions: ['credit_notes:approve'], role: 'accounts' },
       randomUUID(), (ctx) => decideApproval(ctx, creditNoteApprovalSpec, note.asked.id, { decision: 'approve', versionHash: note.asked.versionHash }));
+
+    // An invoice that rounds (84,000.32 to 84,000), cancelled the next day: the day counts it cancelled, with no
+    // round-off of it, but its customer still owes it that day.
+    const later = await postedDelivery(run, su, DATE, undefined, { rate: '80000.30' });
+    const { id: dropped } = await run((ctx) => addInvoice(ctx, { partyId: later.partyId, businessDate: DATE, notes: null, shipTo: null,
+      lines: [{ deliveryLineId: later.deliveryLineId, qty: '1' as never }] }));
+    await run((ctx) => postInvoiceNow(ctx, { id: dropped }));
+    await run((ctx) => cancelInvoiceNow(ctx, { id: dropped, businessDate: '2026-11-16', reason: 'Made-up mistake' }));
+    const cancelled = await one<{ name: string; total: string; round_off: string }>(`select p.name, i.total::text, i.round_off::text
+      from radcore.invoices i join radcore.parties p on p.id = i.party_id where i.id = $1`, [dropped]);
+    expect(cancelled.round_off).not.toBe('0.00');
 
     const supplier = (name: string) => run((ctx) => addParty(ctx, { name, kinds: ['supplier'], gstin: null, pan: null, composition: false,
       stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).then((p) => p.id);
@@ -170,6 +182,9 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
       businessDate: DATE, amount: moneyString().parse(amount), tds: moneyString().parse('0.00'), accountId: cash.id } as never));
     await paid('receipt', at.partyId, '1000.00');
     await paid('payment', goods, '100.00');
+    const ahead = await run((ctx) => addParty(ctx, { name: 'Made-up Advance', kinds: ['customer'], gstin: null, pan: null, composition: false,
+      stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null }));
+    await paid('receipt', ahead.id, '500.00');
 
     const i = await one<{ number: string; party: string; taxable: string; cgst: string; sgst: string; igst: string; round_off: string; due: string }>(
       `select i.number, p.name party, i.taxable::text, i.cgst::text, i.sgst::text, i.igst::text, i.round_off::text,
@@ -179,13 +194,14 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
       where account_control_kind = 'stock'`);
     own.files = {
       sales: `Type,Date,Number,Party,Taxable,CGST,SGST,IGST,Cess,Round Off,Total\nSale,15-11-2026,${i.number},${i.party},${i.taxable},${i.cgst},${i.sgst},${i.igst},0,${i.round_off},0`
-        + `\nSale Return,15-11-2026,${creditNumber},${i.party},1000,25,25,0,0,0,0`,
+        + `\nSale Return,15-11-2026,${creditNumber},${i.party},1000,25,25,0,0,0,0\nCancelled,15-11-2026,,,0,0,0,0,0,0,0`,
       purchases: 'Type,Date,Number,Party,Taxable,CGST,SGST,IGST,Cess\nPurchase,15-11-2026,BILL-1,Made-up Frames,186000,4650,4650,0,0'
         + `\nPurchase Return,15-11-2026,${returnNumber},Made-up Frames,62000,1550,1550,0,0\nExpense,15-11-2026,EXP-1,Made-up Couriers,1000,90,90,0,0`,
-      daybook: `Type,Date,Number,Party,Account,Amount\nPayment In,15-11-2026,,${i.party},${cash.name},1000\nPayment Out,15-11-2026,,Made-up Frames,${cash.name},100`,
-      parties: `Party,Receivable,Payable\n${i.party},${i.due},0\nMade-up Frames,0,130100`,
-      balances: `Account,Balance\n${cash.name},900\n${bank.name},-1180`,
-      stock: `Item,Quantity,Value\nScooter,3,${stock.value}`,
+      daybook: `Type,Date,Number,Party,Account,Amount\nPayment In,15-11-2026,,${i.party},${cash.name},1000\nPayment Out,15-11-2026,,Made-up Frames,${cash.name},100`
+        + `\nPayment In,15-11-2026,,Made-up Advance,${cash.name},500`,
+      parties: `Party,Receivable,Payable\n${i.party},${i.due},0\nMade-up Frames,0,130100\n${cancelled.name},${cancelled.total},0\nMade-up Advance,-500,0`,
+      balances: `Account,Balance\n${cash.name},1400\n${bank.name},-1180`,
+      stock: `Item,Quantity,Value\nScooter,4,${stock.value}`,
     };
   }, 120_000);
   afterAll(async () => {
@@ -220,6 +236,15 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
     expect(blind.stockValue).toMatchObject({ vyapar: { masked: '••••••' }, radcore: { masked: '••••••' }, difference: { masked: '••••••' } });
   });
 
+  it('matches an advance written as Payable, and shows a wrong one on the party and the total', async () => {
+    const files = made(own.files);
+    const day = await compare({ ...files, parties: files.parties.replace('Made-up Advance,-500,0', 'Made-up Advance,0,500') });
+    expect(day.figures.filter((f) => f.needsReason)).toEqual([]);
+    const wrong = await compare({ ...files, parties: files.parties.replace('Made-up Advance,-500,0', 'Made-up Advance,0,400') });
+    expect(wrong.figures.filter((f) => f.needsReason).map((f) => [f.figure, f.name, f.difference]))
+      .toEqual([['payable', '', '-100'], ['payable', 'Made-up Advance', '-100']]);
+  });
+
   const named = (day: Awaited<ReturnType<typeof compare>>) => day.figures.filter((f) => f.needsReason && f.name !== '')
     .map((f) => [f.figure, f.name.split(' · ')[1] ?? f.name, f.issue, f.difference]).sort();
 
@@ -242,6 +267,8 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
     const blind = await runInTransaction(made(own.db), WRITE, { ...me(), permissions: ['reports:read'] }, randomUUID(),
       (ctx) => figuresPage(ctx, { date: DATE, filter: {}, limit: 100 }));
     for (const f of blind.items.filter((x) => /^(document\.)?purchase/.test(x.figure))) expect([f.difference, f.detail]).toEqual([{ masked: '••••••' }, null]);
+    expect(blind.items.map((f) => f.figure)).toEqual(expect.arrayContaining(['purchases.taxable', 'document.purchases']));
+    expect(blind.items.find((f) => f.figure === 'sales.taxable')?.difference).toBe('0');
     expect(blind.items.find((f) => f.figure === 'document.sales_returns')).toMatchObject({ difference: '0', detail: expect.stringContaining('Somebody Else') as unknown });
   });
 
@@ -251,6 +278,12 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
     expect(named(day).map(([figure, name, , difference]) => [figure, name, figure === 'payable' ? difference : null])).toEqual([
       ['payable', 'Made-up Couriers', '40'], ['payable', 'Made-up Frames', '-100'], ['receivable', expect.stringMatching(/^Party /) as unknown, null],
     ]);
+  });
+
+  it('refuses a figure finer than it can keep, rather than rounding it', async () => {
+    const files = made(own.files);
+    const day = await compare({ ...files, stock: files.stock.replace('Scooter,4,', 'Scooter,4.0001,') });
+    expect(day).toMatchObject({ status: 'refused', problems: [{ file: 'stock', row: 2, column: 'Quantity' }] });
   });
 
   it('refuses the day, listing the row, when an export holds another day’s', async () => {

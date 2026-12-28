@@ -2,10 +2,10 @@
 // balances the reports and the journal give.
 import { accounts, accountsTx, journalEntries, journalLines, parties, payments } from '@radcore/db/accounts';
 import { vBuyingDocumentRefs, vGstInwardLines, vGstOutwardLines, vStockDaily } from '@radcore/db/views';
-import { addDays, dec } from '@radcore/lib-common';
+import { addDays, dec, type Decimal } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
-import { and, between, eq, inArray, isNotNull, lte, sum } from 'drizzle-orm';
-import { addTo, figuresOfDocs, HEADS, type Doc, type Figure, type Group, type Side } from '../rules/reconcile.ts';
+import { and, between, eq, inArray, lte, sum } from 'drizzle-orm';
+import { addBalances, addTo, figuresOfDocs, HEADS, type Doc, type Figure, type Group, type Side } from '../rules/reconcile.ts';
 import { systemBalance } from './books.ts';
 import { listMoneyAccountsNow } from './money-accounts.ts';
 import { trialBalanceReport } from './reports.ts';
@@ -26,12 +26,13 @@ async function partiesOf(ctx: Ctx, ids: readonly string[]): Promise<Map<string, 
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
-/** Invoices and credit notes dated around the day; the day's cancelled invoices are only counted. */
-async function sales(ctx: Ctx, from: string, to: string, date: string): Promise<{ docs: Doc[]; cancelled: number }> {
+/** Invoices and credit notes dated around the day; the day's cancelled invoices are only counted. The round-off is the
+ * day's live invoices' total past their lines, as the Vyapar file leaves a cancelled one out. */
+async function sales(ctx: Ctx, from: string, to: string, date: string): Promise<{ docs: Doc[]; cancelled: number; roundOff: Decimal }> {
   const v = vGstOutwardLines;
   const rows = await accountsTx(ctx).select({ table: v.documentTable, id: v.documentId, number: v.documentNumber, status: v.status,
-    date: v.documentDate, taxable: sum(v.taxable), cgst: sum(v.cgst), sgst: sum(v.sgst), igst: sum(v.igst), cess: sum(v.cess) })
-    .from(v).where(between(v.documentDate, from, to)).groupBy(v.documentTable, v.documentId, v.documentNumber, v.status, v.documentDate);
+    date: v.documentDate, total: v.documentValue, taxable: sum(v.taxable), cgst: sum(v.cgst), sgst: sum(v.sgst), igst: sum(v.igst), cess: sum(v.cess) })
+    .from(v).where(between(v.documentDate, from, to)).groupBy(v.documentTable, v.documentId, v.documentNumber, v.status, v.documentDate, v.documentValue);
   const live = rows.filter((r) => r.status !== 'cancelled');
   const who = await partiesOf(ctx, live.map((r) => r.id ?? ''));
   const docs = live.map((r): Doc => {
@@ -39,7 +40,9 @@ async function sales(ctx: Ctx, from: string, to: string, date: string): Promise<
       party: who.get(r.id ?? '') ?? '', taxable: of(r.taxable), cgst: of(r.cgst), sgst: of(r.sgst), igst: of(r.igst), cess: of(r.cess), amount: zero() };
     return { ...d, amount: amountOf(d) };
   });
-  return { docs, cancelled: rows.filter((r) => r.status === 'cancelled' && r.table === 'invoices' && r.date === date).length };
+  const roundOff = live.filter((r) => r.table === 'invoices' && r.date === date)
+    .reduce((s, r) => s.plus(HEADS.reduce((left, h) => left.minus(of(r[h])), of(r.total).minus(of(r.taxable)))), zero());
+  return { docs, roundOff, cancelled: rows.filter((r) => r.status === 'cancelled' && r.table === 'invoices' && r.date === date).length };
 }
 
 const INWARD: Record<string, Group> = { purchase_bills: 'purchases', expenses: 'expenses', supplier_returns: 'purchase_returns', supplier_credits: 'purchase_returns' };
@@ -87,21 +90,10 @@ async function money(ctx: Ctx, from: string, to: string): Promise<Doc[]> {
 /** The figures that are balances as at the day, or not a document's total. `named` are the balances file's accounts. */
 async function balances(ctx: Ctx, date: string, named: readonly string[], figures: Map<string, Figure>): Promise<void> {
   const tx = accountsTx(ctx);
-  const [round] = await tx.select({ debit: sum(journalLines.debit), credit: sum(journalLines.credit) }).from(journalLines)
-    .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId)).innerJoin(accounts, eq(accounts.id, journalLines.accountId))
-    .where(and(eq(accounts.systemKey, 'round_off'), eq(journalEntries.sourceTable, 'invoices'), eq(journalLines.businessDate, date)));
-  addTo(figures, 'round_off', '', of(round?.credit ?? null).minus(of(round?.debit ?? null)));
-
-  for (const [figure, key] of [['receivable', 'debtors'], ['payable', 'creditors']] as const) {
-    addTo(figures, figure, '', zero());
-    for (const r of await tx.select({ name: parties.name, debit: sum(journalLines.debit), credit: sum(journalLines.credit) }).from(journalLines)
-      .innerJoin(accounts, eq(accounts.id, journalLines.accountId)).innerJoin(parties, eq(parties.id, journalLines.partyId))
-      .where(and(eq(accounts.systemKey, key), isNotNull(journalLines.partyId), lte(journalLines.businessDate, date))).groupBy(parties.id)) {
-      const owed = figure === 'receivable' ? of(r.debit).minus(of(r.credit)) : of(r.credit).minus(of(r.debit));
-      addTo(figures, figure, '', owed);
-      addTo(figures, figure, r.name, owed);
-    }
-  }
+  const owed = await tx.select({ name: parties.name, debit: sum(journalLines.debit), credit: sum(journalLines.credit) }).from(journalLines)
+    .innerJoin(accounts, eq(accounts.id, journalLines.accountId)).innerJoin(parties, eq(parties.id, journalLines.partyId))
+    .where(and(inArray(accounts.systemKey, ['debtors', 'creditors']), lte(journalLines.businessDate, date))).groupBy(parties.id);
+  addBalances(figures, owed.map((r) => [r.name, of(r.debit).minus(of(r.credit))] as const));
 
   // Each money account with a balance, and each account the file names: cash, banks, TDS.
   const wanted = new Set([...(await listMoneyAccountsNow(ctx)).items.map((a) => a.name), ...named].map((n) => n.trim().toLowerCase()));
@@ -125,6 +117,7 @@ export async function radcoreDay(ctx: Ctx, date: string, namedAccounts: readonly
   const docs = [...sold.docs, ...await buying(ctx, from, to), ...await money(ctx, from, to)];
   const figures = figuresOfDocs(docs, date);
   addTo(figures, 'sales.cancelled', '', dec(String(sold.cancelled)));
+  addTo(figures, 'round_off', '', sold.roundOff);
   await balances(ctx, date, namedAccounts, figures);
   return { docs, figures: [...figures.values()] };
 }

@@ -1,6 +1,6 @@
 // The parallel month's compare (M5-18, RAD-167; ADR-009 §14; GL-123 to GL-138), with no database: both sides are a
 // day's documents and figures, added up the same way.
-import { dec, type Decimal } from '@radcore/lib-common';
+import { addDays, dec, type Decimal } from '@radcore/lib-common';
 
 const DOC_GROUPS = ['sales', 'sales_returns', 'purchases', 'purchase_returns', 'expenses', 'receipts', 'payments'] as const;
 export type Group = (typeof DOC_GROUPS)[number];
@@ -48,11 +48,27 @@ export function figuresOfDocs(docs: readonly Doc[], date: string): Map<string, F
   return out;
 }
 
-// Figures that are counts or quantities, or the round-off itself: never within the ₹1.
-const EXACT = new Set(['sales.count', 'sales.cancelled', 'stock.qty', 'stock.value', 'round_off']);
+/** Each party on its one net balance (receivable less payable; the architect on RAD-167): above 0 it's receivable, below 0
+ * payable, so an advance matches whichever column a side writes it in. The totals add those up, never a file's or an
+ * account's own. */
+export function addBalances(figures: Map<string, Figure>, nets: readonly (readonly [string, Decimal])[]): void {
+  const parties = new Map<string, Figure>();
+  for (const [name, net] of nets) addTo(parties, 'net', name, net);
+  for (const figure of ['receivable', 'payable']) addTo(figures, figure, '', zero());
+  for (const { name, value } of parties.values()) {
+    if (value.isZero()) continue;
+    const figure = value.isNegative() ? 'payable' : 'receivable';
+    addTo(figures, figure, '', value.abs());
+    addTo(figures, figure, name, value.abs());
+  }
+}
 
-/** Each total, and each named figure that differs. A difference needs a reason, except ₹1 or less where it's the whole
- * of the day's round-off gap (GL-136). A stock value gap is logged as "stock valuation" (GL-134). */
+// The only figures the ₹1 is for (GL-123 to GL-127). Any other, and any added later, is 0.
+const ROUNDED = new Set(['sales', 'sales_returns', 'purchases', 'purchase_returns', 'expenses']
+  .flatMap((g) => ['taxable', ...HEADS].map((h) => `${g}.${h}`)));
+
+/** Each total, and each named figure that differs. A difference needs a reason, except ₹1 or less on a ROUNDED total
+ * where it's the whole of the day's round-off gap (GL-136). A stock value gap is logged as "stock valuation" (GL-134). */
 function figureRows(vyapar: readonly Figure[], radcore: readonly Figure[]): Row[] {
   const v = new Map(vyapar.map((f) => [key(f), f]));
   const r = new Map(radcore.map((f) => [key(f), f]));
@@ -64,7 +80,7 @@ function figureRows(vyapar: readonly Figure[], radcore: readonly Figure[]): Row[
     if (f === undefined) return [];
     const gap = (a?.value ?? zero()).minus(b?.value ?? zero()).abs();
     if (f.name !== '' && gap.isZero()) return [];
-    const rounding = !EXACT.has(f.figure) && gap.lte(1) && gap.eq(roundGap);
+    const rounding = ROUNDED.has(f.figure) && gap.lte(1) && gap.eq(roundGap);
     const needsReason = !gap.isZero() && !rounding;
     return [{ figure: f.figure, name: f.name, issue: null, detail: null, vyapar: a?.value.toString() ?? null, radcore: b?.value.toString() ?? null,
       needsReason, reason: needsReason && f.figure === 'stock.value' ? 'stock valuation' : null }];
@@ -81,11 +97,15 @@ function documentRows(vyapar: readonly Doc[], radcore: readonly Doc[], date: str
   const left = [...radcore].sort((a, b) => Number(b.date === date) - Number(a.date === date));
   let open = vyapar.filter((d) => d.date === date);
   const pairs: [Doc, Doc][] = [];
+  // Two suppliers may number a bill alike, so the party counts first. A "date differs" guess by party and total alone
+  // looks only a week either side: further off, it's more likely another sale of the same price.
+  const near = (v: Doc, r: Doc) => r.date >= addDays(v.date, -7) && r.date <= addDays(v.date, 7);
   const passes: ((v: Doc, r: Doc) => boolean)[] = [
+    (v, r) => r.date === date && sameNumber(v, r) && sameParty(v, r),
     (v, r) => r.date === date && sameNumber(v, r),
     (v, r) => sameNumber(v, r) && (sameParty(v, r) || v.amount.eq(r.amount)),
     (v, r) => r.date === date && sameParty(v, r) && v.amount.eq(r.amount),
-    (v, r) => sameParty(v, r) && v.amount.eq(r.amount),
+    (v, r) => near(v, r) && sameParty(v, r) && v.amount.eq(r.amount),
   ];
   for (const matches of passes) {
     open = open.filter((v) => {

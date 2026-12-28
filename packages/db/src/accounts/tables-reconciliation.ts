@@ -1,7 +1,7 @@
 // lib-accounts' parallel month (M5-18, RAD-167; ADR-009 §14, GL-118 to GL-139). SQL zone (ADR-002 §3): `sql` only as a
 // CHECK's argument or a generated column.
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, foreignKey, index, numeric, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, foreignKey, numeric, text, unique, uuid } from 'drizzle-orm/pg-core';
 import { boundedText, id, json, qty, radcoreTable } from '../columns.ts';
 
 /** A day whose Vyapar exports were compared: one row a day, run again until it's marked reconciled. */
@@ -34,5 +34,4 @@ export const reconciliationRuns = radcoreTable('reconciliation_runs', {
   check('ck_reconciliation_runs_difference', sql`${t.difference} <> 'NaN'`),
   unique('ux_reconciliation_runs_figure').on(t.businessDate, t.figure, t.name, t.issue).nullsNotDistinct(),
   foreignKey({ name: 'fk_reconciliation_runs_day', columns: [t.businessDate], foreignColumns: [reconciliationDays.businessDate] }),
-  index('ix_reconciliation_runs_date').on(t.businessDate),
 ]);
