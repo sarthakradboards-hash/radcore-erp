@@ -162,7 +162,7 @@ describe.skipIf(!url || !superUrl)('supplier warranty claims', { timeout: 60_000
     const credit = await file('supplier_credit');
     const accounts = person(['warranty_claims:write', 'parties:read', 'stock:read', 'items:read', 'purchasing:read', 'journal:read']);
     const { id } = await run((ctx) => viaRoute(createWarrantyClaim, ctx, { supplierId, notes: null, lines: [{ jobPartId: partId, count: 1 }] }), accounts);
-    expect((await run((ctx) => viaRoute(listWarrantyClaims, ctx, {}), accounts)).claims.find((x) => x.id === id)?.lines).toHaveLength(1);
+    expect((await run((ctx) => viaRoute(listWarrantyClaims, ctx, { filter: { supplierId }, limit: 10 }), accounts)).items.find((x) => x.id === id)?.lines).toHaveLength(1);
     await sys('update radcore.warranty_claims set claimed_on = $2 from p where id = $1', [id, DAY]);
     expect((await run((ctx) => viaRoute(bookClaimCredit, ctx, { id, businessDate: DAY, noteNumber: `CN-${tag()}`, noteDate: DAY, fileId: credit,
       rates: [{ jobPartId: partId, rate: unitPriceString().parse('1000') }] }), accounts)).total).toBe('1000.00');
@@ -203,7 +203,7 @@ describe.skipIf(!url || !superUrl)('supplier warranty claims', { timeout: 60_000
     // The supplier here has no GSTIN, so charged no GST: 2 × 1,000.00.
     expect((await book()).total).toBe('2000.00');
     expect(await code(book())).toBe('wrong_status');
-    const listed = (await run((ctx) => viaRoute(listWarrantyClaims, ctx, {}))).claims.find((c) => c.id === id);
+    const listed = (await run((ctx) => viaRoute(listWarrantyClaims, ctx, { filter: {}, limit: 100 }))).items.find((c) => c.id === id);
     expect(listed).toMatchObject({ status: 'credited', notes: 'Motor failed', lines: [{ count: 2 }], credit: { total: '2000.00' } });
     expect(await code(run((ctx) => viaRoute(cancelWarrantyClaim, ctx, { id })))).toBe('wrong_status');
     expect((await sys('select count(*)::int as n from radcore.journal_entries where kind = $1 and source_id = $2', ['supplier_credit', (await sys('select credit_id from radcore.warranty_claims where id = $1', [id])).rows[0].credit_id])).rows[0].n).toBe(1);

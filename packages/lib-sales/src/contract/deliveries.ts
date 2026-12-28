@@ -98,7 +98,7 @@ const returnIn = z.object({ deliveryId: idString(), locationId: idString(), busi
 
 /** Delivery returns, newest first, a page at a time. */
 export const listDeliveryReturns = sessionContract('GET', '/sales/delivery-returns', 'sales:read', {
-  input: listInput(z.object({ status: status.optional(), deliveryId: idString().optional() })),
+  input: listInput(z.object({ status: status.optional(), deliveryId: idString().optional(), partyId: idString().optional() })),
   output: listOf(deliveryReturn.omit({ lines: true })),
 });
 /** How many delivery returns are in each status, within the principal's scope as the list is: a screen's counts
