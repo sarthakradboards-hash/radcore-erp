@@ -46,7 +46,7 @@ export function openBills(lines: readonly PartyLine[], o: Readonly<{ isBill: (ta
 export function collect(lines: readonly PartyLine[], bills: readonly OpenBill[]): ToCollect {
   const outstanding = net(lines);
   const due = bills.filter((b) => b.overdue);
-  return { outstanding, overdue: roundMoney(sum(due.map((b) => b.open))), oldestDue: due[0]?.due ?? null,
+  return { outstanding, overdue: roundMoney(sum(due.map((b) => b.open))), oldestDue: due.map((b) => b.due).toSorted()[0] ?? null,
     notOnABill: roundMoney(dec(outstanding).minus(sum(bills.map((b) => b.open)))) };
 }
 

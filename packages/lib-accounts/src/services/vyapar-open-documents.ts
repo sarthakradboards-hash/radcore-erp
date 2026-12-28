@@ -44,10 +44,11 @@ const NEEDS: Record<Sheet['Type'], readonly Column[]> = {
 };
 const HEADER = ['Party', 'Number', 'Date', 'Due Date', 'Place of Supply', 'Unpaid'] as const;
 
-/** The sheet's documents: an invoice's or bill's rows together by party and number, each advance on its own. */
+/** The sheet's documents: an invoice's or bill's rows together by party, number and financial year, each advance on its own. */
 function documentsOf(rows: readonly ImportRow<Sheet>[]) {
   const keyed = rows.filter((r) => !r.value['Type'].endsWith('total'));
-  return [...Map.groupBy(keyed, ({ row, value: v }) => (charge(v['Type']) ? [v['Type'], v['Party'], v['Number'].toUpperCase()].join('\n') : String(row))).values()]
+  return [...Map.groupBy(keyed, ({ row, value: v }) => (charge(v['Type'])
+    ? [v['Type'], v['Party'], financialYear(v['Date'] ?? '').label, v['Number'].toUpperCase()].join('\n') : String(row))).values()]
     .map((lines) => ({ row: lines[0]?.row ?? 0, v: lines[0]?.value as Sheet, lines }));
 }
 
@@ -101,7 +102,8 @@ async function check(ctx: Ctx, rows: readonly ImportRow<Sheet>[]): Promise<RowEr
       rates.add(rate);
     }
     const billed = sum(lines.flatMap((l) => [l.value['Taxable'] ?? '0', l.value['Tax'] ?? '0']));
-    if (dec(v['Unpaid'] ?? '0').gt(billed)) bad(row, 'Unpaid', `More than the ${roundMoney(billed)} billed`);
+    // Both Vyapar and we round a document's total to the rupee (GL-136).
+    if (dec(v['Unpaid'] ?? '0').gt(billed) && dec(v['Unpaid'] ?? '0').gt(billed.toDecimalPlaces(0))) bad(row, 'Unpaid', `More than the ${roundMoney(billed)} billed`);
   }
   return out.length > 0 ? out : totals(rows);
 }

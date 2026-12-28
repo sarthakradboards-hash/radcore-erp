@@ -23,8 +23,9 @@ it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
   expect.fail('TEST_DATABASE_ADMIN_URL is not set: in CI the Vyapar open documents tests must run, not skip');
 });
 
-describe.skipIf(!adminUrl)('the Vyapar open documents step', { timeout: 120_000 }, () => {
-  // The file's own database (RC-222: no shared `let` but this one, set once in beforeAll).
+/** A database of this block's own, ready for the step, which commits only once. */
+function world() {
+  // Its database (RC-222: no shared `let` but this one, set once in beforeAll).
   const own: { pool?: pg.Pool; su?: pg.Pool; db?: ReturnType<typeof createDatabase>; drop?: () => Promise<void>; ids?: Map<string, string>;
     people?: Map<string, Principal & { kind: 'user' }> } = {};
   const made = <T>(x: T | undefined): T => {
@@ -104,6 +105,11 @@ describe.skipIf(!adminUrl)('the Vyapar open documents step', { timeout: 120_000 
     return as(p, async (ctx) => getRoute?.service(ctx, { id: runId }, { before: undefined }) as Promise<{ status: string; rows: number | null;
       problems: { row: number; column: string; message: string }[] }>);
   };
+  return { su, id, who, q, as, system, first, start, run, upload };
+}
+
+describe.skipIf(!adminUrl)('the Vyapar open documents step', { timeout: 120_000 }, () => {
+  const { su, id, who, q, as, system, first, start, run, upload } = world();
   const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e as { code?: string }).code ?? String(e));
   const inv = (rate: string, taxable: string, tax: string, o: { number?: string; party?: string; unpaid?: string } = {}) =>
     `Invoice,${o.party ?? 'Made-up Ravi'},${o.number ?? 'VY-7'},15-02-2026,15-03-2026,29,${rate},${taxable},${tax},${o.unpaid ?? '1000'}`;
@@ -112,7 +118,8 @@ describe.skipIf(!adminUrl)('the Vyapar open documents step', { timeout: 120_000 
     const importer = who('importer');
     const bad = await upload([HEADER, inv('18', '500', '90'), inv('18', '500', '90'), inv('5', '100', '5', { unpaid: '999' }),
       inv('18', '10', '1.80', { number: 'VY-8', party: 'Made-up Nobody', unpaid: '10' }), inv('18', '10', '1.80', { number: 'VY-9', party: 'Made-up Parts Co', unpaid: '10' }),
-      'Advance received,Made-up Ravi,R-1,15-04-2026,,,,,,100', 'Bill,Made-up Parts Co,B-1,15-02-2026,10-02-2026,29,18,100,18,500'].join('\n'));
+      'Advance received,Made-up Ravi,R-1,15-04-2026,,,,,,100', 'Bill,Made-up Parts Co,B-1,15-02-2026,10-02-2026,29,18,100,18,500',
+      'Bill,Made-up Parts Co,B-2,15-02-2026,15-03-2026,29,18,1000.50,180.09,1182'].join('\n'));
     expect((await run(importer, bad, false)).problems).toEqual([
       { row: 3, column: 'GST Rate', message: 'Give each rate one row' },
       { row: 4, column: 'Unpaid', message: 'Write the same Unpaid on each of this document’s rows' },
@@ -121,29 +128,31 @@ describe.skipIf(!adminUrl)('the Vyapar open documents step', { timeout: 120_000 
       { row: 7, column: 'Date', message: 'Write a date before the cut-over (on or before 2026-03-31)' },
       { row: 8, column: 'Due Date', message: 'The due date isn’t before the date' },
       { row: 8, column: 'Unpaid', message: 'More than the 118.00 billed' },
+      { row: 9, column: 'Unpaid', message: 'More than the 1180.59 billed' },
     ]);
     const sheet = (debtors: string) => [HEADER, inv('18', '1000', '180', { unpaid: '1000' }), inv('5', '100', '5'),
       'Advance received,Made-up Ravi,R-1,20-03-2026,,,,,,300', 'Bill,Made-up Parts Co,B-1,15-02-2026,15-03-2026,29,18,1000,180,1180',
-      'Advance paid,Made-up Parts Co,P-1,15-02-2026,,,,,,80', `Debtors total,,,,,,,,,${debtors}`, 'Creditors total,,,,,,,,,1100'].join('\n');
+      'Advance paid,Made-up Parts Co,P-1,15-02-2026,,,,,,80', `Debtors total,,,,,,,,,${debtors}`, 'Creditors total,,,,,,,,,2399',
+      'Bill,Made-up Parts Co,1,15-02-2025,15-03-2025,29,18,1000.50,180.09,1181', 'Bill,Made-up Parts Co,1,15-05-2025,15-06-2025,29,18,100,18,118'].join('\n');
     expect((await run(importer, await upload(sheet('900')), false)).problems).toEqual([
       { row: 7, column: 'Unpaid', message: 'The totals differ: the documents here add up to 700.00' }]);
     const good = await upload(sheet('700'));
     expect(await run(importer, good, false)).toMatchObject({ status: 'checked', problems: [] });
-    expect(await run(importer, good, true)).toMatchObject({ status: 'committed', rows: 7, problems: [] });
+    expect(await run(importer, good, true)).toMatchObject({ status: 'committed', rows: 9, problems: [] });
     expect(await code(start(importer, await upload(sheet('700') + '\n'), true))).toBe('import_not_dry_run');
 
     // Each document its own opening entry, dated the day before the cut-over, its unpaid amount only.
     const { rows: entries } = await su().query<{ t: string; d: string; c: string }>(`select e.source_table t, sum(l.debit)::text d, sum(l.credit)::text c
       from radcore.journal_entries e join radcore.journal_lines l on l.entry_id = e.id
       where e.kind = 'opening' and e.business_date = '2026-03-31' group by 1 order by 1`);
-    expect(entries).toEqual([['opening_bills', '1180.00'], ['opening_invoices', '1000.00'], ['opening_payments', '80.00'], ['opening_receipts', '300.00']]
+    expect(entries).toEqual([['opening_bills', '2479.00'], ['opening_invoices', '1000.00'], ['opening_payments', '80.00'], ['opening_receipts', '300.00']]
       .map(([t, v]) => ({ t, d: v, c: v })));
 
     const page = await as(importer, (ctx) => openingDocumentsPage(ctx, { filter: {}, limit: 10 }));
-    expect(page.items.map((x) => [x.type, x.number, x.amount, x.open]).sort()).toEqual([['bill', 'B-1', null, null],
+    expect(page.items.map((x) => [x.type, x.number, x.amount, x.open]).sort()).toEqual([['bill', '1', null, null], ['bill', '1', null, null], ['bill', 'B-1', null, null],
       ['invoice', 'VY-7', '1000.00', '1000.00'], ['payment', 'P-1', '80.00', '80.00'], ['receipt', 'R-1', '300.00', '300.00']]);
     // A bill's amounts are costs: shown only with cost:read.
-    const bill = page.items.find((x) => x.type === 'bill')?.id ?? '';
+    const bill = page.items.find((x) => x.number === 'B-1')?.id ?? '';
     const seeing = { ...importer, permissions: [...importer.permissions, 'cost:read'] };
     expect(await as(importer, (ctx) => openingDocumentById(ctx, { type: 'bill', id: bill }))).toMatchObject({ amount: null, open: null,
       lines: [{ taxable: null, tax: null }] });
@@ -167,5 +176,16 @@ describe.skipIf(!adminUrl)('the Vyapar open documents step', { timeout: 120_000 
     expect((await as(importer, (ctx) => openingDocumentById(ctx, { type: 'receipt', id: receipt })))).toMatchObject({ settled: '300.00', open: '0.00' });
     expect((await owed()).openBills).toMatchObject([{ open: '100.00' }]);
     expect((await as(system, (ctx) => checkBooks(ctx, {}))).problems).toEqual([]);
+  });
+});
+
+describe.skipIf(!adminUrl)('the Vyapar open documents step, with nothing owed', { timeout: 120_000 }, () => {
+  const { su, who, run, upload } = world();
+
+  it('checks, commits and posts nothing from the two totals at 0', async () => {
+    const file = await upload([HEADER, 'Debtors total,,,,,,,,,0', 'Creditors total,,,,,,,,,0'].join('\n'));
+    expect(await run(who('importer'), file, false)).toMatchObject({ status: 'checked', problems: [] });
+    expect(await run(who('importer'), file, true)).toMatchObject({ status: 'committed', rows: 2, problems: [] });
+    expect((await su().query('select 1 from radcore.journal_entries')).rows).toEqual([]);
   });
 });
