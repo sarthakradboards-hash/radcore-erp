@@ -4,7 +4,7 @@
 // an opening invoice is then chased and paid, and an advance applied; the books check finds nothing wrong.
 // In a database of its own (RAD-79's freshDatabase): its cut-over date and its commits are this file's alone.
 import { randomUUID } from 'node:crypto';
-import { allocatePayment, applyCredit, openFinancialYear, openingDocumentById, openingDocumentsPage, partyStatement, recordPayment, vyaparOpenDocuments } from '@radcore/lib-accounts';
+import { allocatePayment, applyCredit, openFinancialYear, openingDocumentById, openingDocumentsPage, partyReceivable, partyStatement, recordPayment, vyaparOpenDocuments } from '@radcore/lib-accounts';
 import { defineImport, defineImportJob, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { type Money } from '@radcore/lib-common';
@@ -187,5 +187,25 @@ describe.skipIf(!adminUrl)('the Vyapar open documents step, with nothing owed', 
     expect(await run(who('importer'), file, false)).toMatchObject({ status: 'checked', problems: [] });
     expect(await run(who('importer'), file, true)).toMatchObject({ status: 'committed', rows: 2, problems: [] });
     expect((await su().query('select 1 from radcore.journal_entries')).rows).toEqual([]);
+  });
+});
+
+describe.skipIf(!adminUrl)('the credit check on opening invoices', { timeout: 120_000 }, () => {
+  const { su, id, who, q, as, system, first, run, upload } = world();
+
+  it('goes by Vyapar’s dates: which invoice a payment covers, and when the rest are due', async () => {
+    const { rows: [meena] } = await q(`insert into radcore.parties (name, customer, state_code) select 'Made-up Meena', true, '29' from p returning id`);
+    // The newer invoice comes first in the sheet, so it's posted first.
+    const line = (party: string, number: string, date: string, due: string) => `Invoice,${party},${number},${date},${due},29,18,100,18,100`;
+    const file = await upload([HEADER, line('Made-up Ravi', 'B', '01-02-2026', '10-02-2026'), line('Made-up Ravi', 'A', '01-01-2026', '30-04-2026'),
+      line('Made-up Meena', 'C', '01-03-2026', '15-06-2026'), 'Debtors total,,,,,,,,,300', 'Creditors total,,,,,,,,,0'].join('\n'));
+    expect(await run(who('importer'), file, false)).toMatchObject({ status: 'checked', problems: [] });
+    expect(await run(who('importer'), file, true)).toMatchObject({ status: 'committed' });
+    const owes = (party: string) => as(system, (ctx) => partyReceivable(ctx, party, ON, 0));
+    expect(await owes(first<{ id: string }>([meena])?.id ?? '')).toEqual({ outstanding: '100.00', oldestUnpaid: '2026-03-01', oldestDue: '2026-06-15' });
+    expect(await owes(id('ravi'))).toEqual({ outstanding: '200.00', oldestUnpaid: '2026-01-01', oldestDue: '2026-02-10' });
+    const cash = first<{ id: string }>((await su().query("select id from radcore.accounts where system_key = 'cash'")).rows)?.id ?? '';
+    await as(who('importer'), (ctx) => recordPayment(ctx, { kind: 'receipt', partyId: id('ravi'), businessDate: ON, amount: '100.00' as Money, accountId: cash }));
+    expect(await owes(id('ravi'))).toEqual({ outstanding: '100.00', oldestUnpaid: '2026-02-01', oldestDue: '2026-02-10' });
   });
 });
