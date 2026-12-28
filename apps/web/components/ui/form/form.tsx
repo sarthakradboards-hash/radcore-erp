@@ -167,3 +167,14 @@ export function SubmitButton({ children, disabled = false }: { children: ReactNo
     </button>
   );
 }
+
+/** Holds a form's save (or next-step) button at the foot of the screen (RAD-250). */
+export function SaveBar({ children }: { children: ReactNode }) {
+  // Not every browser keeps a field reached by Tab out from under the bar; scrollIntoView keeps the html's scroll-padding.
+  useEffect(() => {
+    const clear = (e: KeyboardEvent) => { if (e.key === 'Tab') document.activeElement?.scrollIntoView({ block: 'nearest' }); };
+    document.addEventListener('keyup', clear);
+    return () => document.removeEventListener('keyup', clear);
+  }, []);
+  return <div className="kit-save-bar">{children}</div>;
+}

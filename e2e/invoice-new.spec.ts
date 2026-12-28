@@ -212,6 +212,23 @@ test('a total that moved before the save waits for another look', async ({ page 
   expect(saves).toBe(0);
 });
 
+/** A short screen, as with a phone's keyboard open: nothing reached by Tab, and no error under it, is behind the save bar. */
+async function tabsClear(page: Page) {
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: size.width, height: 360 });
+  await page.getByLabel('Goods leave from').focus();
+  for (let i = 0; i < 15; i += 1) {
+    await page.keyboard.press('Tab');
+    await expect.poll(() => page.evaluate(() => {
+      const at = document.activeElement!;
+      const bar = document.querySelector('.kit-save-bar')!;
+      const [a, b] = [at.getBoundingClientRect(), bar.getBoundingClientRect()];
+      return bar.contains(at) || a.bottom <= b.top || a.right <= b.left || a.left >= b.right ? '' : at.outerHTML.slice(0, 80);
+    })).toBe('');
+  }
+  await page.setViewportSize(size);
+}
+
 test('the save button stays put when the figures arrive, at desktop width and 320 px', async ({ page }) => {
   let release = () => {};
   let held = Promise.resolve();
@@ -233,6 +250,7 @@ test('the save button stays put when the figures arrive, at desktop width and 32
     await expect(btn(page, 'Save the invoice')).toBeDisabled();
     await pickCustomer(page, BUYER);
     await stays('Save the invoice', () => addPlain(page), fact(page, 'Total'));
+    await tabsClear(page);
     await page.goto('/sales/quick-bill');
     await stays('Go to payment', async () => (await addPlain(page)).getByLabel('Rate before GST').fill('100.00'), fact(page, 'Total'));
     await btn(page, 'Go to payment').click();

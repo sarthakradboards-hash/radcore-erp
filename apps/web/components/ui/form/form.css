@@ -50,6 +50,13 @@
 .kit-button:disabled, .kit-button[aria-disabled='true'] { cursor: progress; opacity: 0.7; }
 .kit-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
 
+/* A save button held at the foot of the screen, so it doesn't move while what is above it arrives (RAD-250). The page keeps room
+   below its last box, a focused field scrolls clear of it with the line of its error, and a toast sits above it. */
+.kit-save-bar { position: fixed; inset-block-end: var(--space-3); z-index: 10; padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface-raised); }
+:root:has(.kit-save-bar) { scroll-padding-block-end: 7rem; }
+:root:has(.kit-save-bar) #main { padding-block-end: 5rem; }
+:root:has(.kit-save-bar) .kit-toast { inset-block-end: 5.5rem; }
+
 .kit-radios { border: 0; padding: 0; margin: 0; }
 .kit-radios legend { font-weight: 600; padding: 0; }
 .kit-radio { display: flex; gap: var(--space-2); align-items: start; min-block-size: var(--tap); padding-block: var(--space-1); }
