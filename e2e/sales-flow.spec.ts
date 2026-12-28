@@ -237,6 +237,33 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   } finally {
     await outside.close();
   }
+  // RAD-245: sent from its own page, by keyboard. The link made above is listed and can't be copied again; one made here is
+  // reused until it's cancelled.
+  await btn(page, 'Send').focus();
+  await page.keyboard.press('Enter');
+  const send = page.getByRole('dialog', { name: /^Send invoice / });
+  const linkRows = send.getByRole('table', { name: 'Links made for this invoice' }).locator('tbody tr');
+  await expect(linkRows).toHaveCount(1);
+  await send.getByLabel('Customer’s mobile number').fill('+91 98765 43210');
+  await send.getByLabel('Customer’s mobile number').press('Enter');
+  const href = (await send.getByRole('link', { name: /^Open WhatsApp/ }).getAttribute('href'))!;
+  expect(href).toMatch(/^https:\/\/wa\.me\/919876543210\?text=/);
+  await btn(page, 'Copy link').click();
+  const address = send.getByLabel('Link to the invoice');
+  await expect(address).toHaveValue(decodeURIComponent(href).match(/https?:\/\/\S+$/)![0]);
+  const first = await address.inputValue();
+  await expect(linkRows).toHaveCount(2);
+  await expect(linkRows.first()).not.toContainText('Unknown');
+  expect(page.url()).toBe(posted);
+  await narrow(page);
+  await linkRows.first().getByRole('button', { name: /^Cancel the link made / }).press('Enter');
+  await expect(linkRows.first()).toContainText('Cancelled');
+  await expect(send.getByRole('link', { name: /^Open WhatsApp/ })).toHaveCount(0);
+  await btn(page, 'Copy link').click();
+  await expect(address).not.toHaveValue(first);
+  await expect(linkRows).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(btn(page, 'Send')).toBeFocused();
   // AC-02: the dealer's outstanding shows it.
   await expect(fact(page, 'Amount due')).toHaveText('₹95,926.00');
 

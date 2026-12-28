@@ -27,6 +27,7 @@ import { SALES_MESSAGES } from '../../shared.tsx';
 import { invoiceSteps } from '../../status.ts';
 import { INVOICE_CANCEL_MESSAGES, INVOICE_MESSAGES, type Invoice } from '../shared.ts';
 import { PrintButtons } from '../../print-buttons.tsx';
+import { SendInvoice } from '../../send-invoice.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useInvoicePayment } from '../register-payment.tsx';
 import { JournalButton, PaymentBadge } from '../../../payment-status.tsx';
@@ -157,6 +158,7 @@ export default function InvoicePage() {
           <>
           {payment.button}
           {invoice.status !== 'draft' ? <PrintButtons contract={printInvoice} id={id} /> : null}
+          {invoice.status === 'posted' && invoice.number !== null ? <SendInvoice invoice={{ id, number: invoice.number }} total={invoice.total} /> : null}
           {mayWrite && invoice.status === 'draft' ? (
             <>
               <Link className="kit-button" href={`/sales/invoices/${id}/edit`}>{t('sales.edit')}</Link>

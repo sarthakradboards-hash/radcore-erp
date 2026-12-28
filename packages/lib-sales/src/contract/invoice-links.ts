@@ -22,7 +22,7 @@ export const shareInvoice = sessionContract('POST', '/sales/invoices/:id/links',
 });
 /** An invoice's links, newest first, with no tokens. */
 export const listInvoiceLinks = sessionContract('GET', '/sales/invoices/:id/links', 'invoices:share', {
-  input: z.object({ id: idString() }), output: z.object({ items: z.array(link) }),
+  input: z.object({ id: idString() }), output: z.object({ items: z.array(link.extend({ createdByName: z.string().nullable() })) }),
 });
 /** Stops any link on the invoice working, now, whoever made it (so a leaked one can be killed). */
 export const revokeInvoiceLink = sessionContract('DELETE', '/sales/invoices/:id/links/:linkId', 'invoices:share', {
