@@ -1,0 +1,29 @@
+'use client';
+// Step 5 of the move from Vyapar (RAD-170 on RAD-166's #765; ADR-009 §14): the open documents. Unlike the stock and the
+// balances its import posts at once, with no approval, and only once.
+import { vyaparOpenDocumentsContract } from '@radcore/lib-accounts/contract';
+import { formatDate } from '@radcore/lib-common';
+import Link from 'next/link';
+import { t } from '../../../../lib/i18n/index.ts';
+import { ImportStep } from './import-step.tsx';
+
+/** The sheet's headings, as lib-accounts' row schema names them. */
+const COLUMNS = ['Type', 'Party', 'Number', 'Date', 'Due Date', 'Place of Supply', 'GST Rate', 'Taxable', 'Tax', 'Unpaid'];
+
+/** `mayRead` (reports:read): the documents are read under it. `cutOver`: its date, null while unset, undefined if unread. */
+export function OpeningDocumentsStep({ mayRead, cutOver }: { mayRead: boolean; cutOver: string | null | undefined }) {
+  return (
+    <ImportStep step={vyaparOpenDocumentsContract} title={t('books.vyapar.documents.title')} fileLabel={t('books.vyapar.documents.file')}
+      checkLabel={t('books.vyapar.documents.check')}
+      words={{ ask: (name) => t('books.vyapar.documents.ask', { name }), committed: t('books.vyapar.documents.committed') }}
+      done={mayRead ? <p><Link href="/accounts/vyapar/documents">{t('books.vyapar.documents.see')}</Link></p> : null}>
+      <p>{t('books.vyapar.documents.intro')}</p>
+      {cutOver === undefined ? null
+        : <p>{cutOver === null ? t('books.vyapar.stock.cutOver.unset') : t('books.vyapar.documents.cutOver', { date: formatDate(cutOver) })}</p>}
+      <p>{t('books.vyapar.columns', { columns: COLUMNS.join(', ') })}</p>
+      <p>{t('books.vyapar.documents.cells')}</p>
+      <p>{t('books.vyapar.documents.totals')}</p>
+      <p>{t('books.vyapar.documents.none')}</p>
+    </ImportStep>
+  );
+}

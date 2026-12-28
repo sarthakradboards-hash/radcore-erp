@@ -1,6 +1,7 @@
 'use client';
 // The move from Vyapar (RAD-170; ADR-009 §14), under migration:write with import_files:write for the upload. Each
-// step's section lands with its API: the parties (RAD-162's #529), the items (#544), then the opening stock (#553).
+// step's section lands with its API: the parties (RAD-162's #529), the items (#544), then the opening stock (#553),
+// the account balances (#558) and the open documents (#765).
 import { vyaparPartiesContract } from '@radcore/lib-accounts/contract';
 import { vyaparItemsContract } from '@radcore/lib-sales/contract';
 import { listOpeningBalances } from '@radcore/lib-stock/contract';
@@ -11,6 +12,7 @@ import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ImportStep } from './import-step.tsx';
 import { OpeningBalancesStep } from './opening-balances-step.tsx';
+import { OpeningDocumentsStep } from './opening-documents-step.tsx';
 import { OpeningStockStep } from './opening-stock-step.tsx';
 
 /** The parties sheet's headings, as lib-accounts' row schema names them. They're the file's own words, so not translated. */
@@ -64,6 +66,7 @@ export default function VyaparPage() {
           </ImportStep>
           <OpeningStockStep mayRead={mayRead} cutOver={cutOver} />
           <OpeningBalancesStep mayRead={mayRead} cutOver={cutOver} />
+          <OpeningDocumentsStep mayRead={mayRead} cutOver={cutOver} />
         </>
       )}
     </>
