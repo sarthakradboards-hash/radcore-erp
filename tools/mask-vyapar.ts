@@ -54,8 +54,8 @@ function replacer(key: Buffer) {
   const hex = (kind: string, value: string) => createHmac('sha256', key).update(`${kind}:${value}`).digest('hex');
   const digits = (h: string, n: number) => String(BigInt(`0x${h.slice(0, 24)}`) % 10n ** BigInt(n)).padStart(n, '0');
   const letter = (h: string, i: number) => String.fromCharCode(65 + (Number.parseInt(h.slice(i * 2, i * 2 + 2), 16) % 26));
-  // One token however it's cased or spaced, as RadCore keys an SKU or a serial number.
-  const token = (value: string) => `M-${hex('text', value.toUpperCase().replace(/\s/g, '')).slice(0, 12)}`;
+  // One token however it's cased, and however many spaces sit between words. Codes have theirs stripped first.
+  const token = (value: string) => `M-${hex('text', value.trim().replace(/\s+/g, ' ').toUpperCase()).slice(0, 12)}`;
   // Each part of a list, so there are as many as there were. A chassis number's key drops hyphens too.
   const tokens = (cell: string, drop: RegExp) => cell.split(/([;,])/)
     .map((p, i) => (i % 2 === 1 || p.trim() === '' ? p : token(p.replace(drop, '')))).join('');
