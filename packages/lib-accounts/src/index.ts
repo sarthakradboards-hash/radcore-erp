@@ -59,6 +59,7 @@ export { findParties } from './services/find.ts';
 export { vyaparParties } from './services/vyapar-parties.ts';
 // The parallel month (RAD-167): the daily compare's job for the worker, and its reads.
 export { compareDayNow, dayByDate, daysPage, figuresPage, markDayRefused, readDayFiles, reconcileDay, reconcileDayContract } from './services/reconcile.ts';
+export { giveReasons, markReconciled, signWeek } from './services/reconcile-signoff.ts';
 
 // The kinds a sale may name, for lib-sales' sellingTo and the parties list's sellsTo filter (RAD-131).
 export { BUYS_FROM_KINDS, SELLS_TO_KINDS } from './contract.ts';

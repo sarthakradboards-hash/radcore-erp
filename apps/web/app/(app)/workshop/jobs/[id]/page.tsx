@@ -14,6 +14,7 @@ import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { OpenFor, TimeLeft } from '../../time-left.tsx';
+import { AssignTechnician } from '../../assign-technician.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { EstimateTab } from './estimate-tab.tsx';
 import { Supply } from './supply.tsx';
@@ -105,6 +106,7 @@ export default function JobCardPage() {
         actions={(
           <>
             {(mark?.kind === 'billed' && job.status === 'ready') || (job.status === 'ready' && isHeld(mark, work.data)) ? null : <JobSteps id={job.id} status={job.status} toHeading={toHeading} />}
+            <AssignTechnician jobId={job.id} status={job.status} />
             <HandBack id={job.id} status={job.status} warranty={job.warranty === 'warranty'} toHeading={toHeading} mark={mark} onMark={setMark} />
             <PrintButtons contract={printJobReceipt} id={job.id} papers={['a4']} label={t('jobs.card.receipt')} />
           </>
