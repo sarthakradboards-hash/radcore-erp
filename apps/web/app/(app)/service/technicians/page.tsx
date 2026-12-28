@@ -1,14 +1,14 @@
 'use client';
 // Technicians (RAD-182, jobs:assign): who takes which product types, and the open jobs with whoever holds them, each
 // reassignable with a reason. The server holds every rule (round robin, outside-the-rules flag, removal); this only asks.
-import { getTechnicians, putTechnician, reassignJob, removeTechnician } from '@radcore/lib-service/contract';
+import { getTechnicians, putTechnician, removeTechnician } from '@radcore/lib-service/contract';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { Menu } from '../../../../components/ui/dialog/menu.tsx';
-import { CheckboxField, CheckboxesField, SelectField, TextAreaField } from '../../../../components/ui/form/fields.tsx';
+import { CheckboxField, CheckboxesField, SelectField } from '../../../../components/ui/form/fields.tsx';
 import { Form } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
@@ -16,15 +16,15 @@ import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { statusName, t } from '../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
 import { wholeList } from '../../admin/workshop/shared.ts';
+import { AssignDialog } from '../../workshop/assign-technician.tsx';
 
 type Data = z.output<typeof getTechnicians.output>;
 type Tech = Data['technicians'][number];
 type Job = Data['jobs'][number];
 
-const CODES = ['cannot_work_jobs', 'unknown_product_type', 'has_open_jobs', 'wrong_status', 'same_technician'] as const;
+const CODES = ['cannot_work_jobs', 'unknown_product_type', 'has_open_jobs'] as const;
 const MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CODES.map((c) => [c, t(`tech.err.${c}`)]));
 const techSchema = z.object({ userId: z.string().min(1, t('tech.person.hint')), active: z.boolean(), productTypeIds: z.array(z.string()) });
-const reassignSchema = z.object({ userId: z.string().min(1, t('tech.reassign.to')), reason: reassignJob.input.shape.reason });
 
 export default function TechniciansPage() {
   const may = useMe().permissions.includes('jobs:assign');
@@ -33,7 +33,6 @@ export default function TechniciansPage() {
   const save = useApiMutation(putTechnician, refresh);
   const drop = useApiMutation(removeTechnician, refresh);
   const [removing, setRemoving] = useState<Tech | null>(null);
-  const move = useApiMutation(reassignJob, refresh);
   const [tech, setTech] = useState<Tech | 'new' | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [notice, setNotice] = useState('');
@@ -91,21 +90,7 @@ export default function TechniciansPage() {
           </Form>
         )}
       </Dialog>
-      <Dialog open={job !== null} onOpenChange={(o) => { if (!o) setJob(null); }} title={t('tech.reassign.title', { number: job?.number ?? '' })}>
-        {job === null ? null : (
-          <Form schema={reassignSchema} saved={false} messages={MESSAGES} defaultValues={{ userId: '', reason: '' }}
-            onSubmit={async (v) => {
-              const { outsideRules } = await move.submit({ id: job.id, ...v });
-              setJob(null);
-              setNotice(t(outsideRules ? 'tech.reassign.outside' : 'tech.reassign.done'));
-            }}>
-            <SelectField name="userId" label={t('tech.reassign.to')} placeholder={t('tech.reassign.to')}
-              options={(data?.people ?? []).filter((p) => p.id !== job.technicianId).map((p) => ({ value: p.id, label: p.name }))} />
-            <TextAreaField name="reason" label={t('tech.reassign.reason')} hint={t('tech.reassign.reason.hint')} rows={3} />
-            <FormActions cancel={t('tech.cancel')} submit={t('tech.reassign')} />
-          </Form>
-        )}
-      </Dialog>
+      <AssignDialog job={job} people={data?.people ?? []} onClose={() => setJob(null)} onDone={setNotice} />
     </>
   );
 }

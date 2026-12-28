@@ -130,7 +130,7 @@ const registerRow = jobRow.extend({
  */
 const registerFilter = z.object({
   search: searchText().optional(), state: z.enum(['open', 'closed']).optional(), technician: idString().optional(),
-  from: dateString().optional(), to: dateString().optional(), warranty: warranty.optional(), band: z.enum(DAYS_OPEN_BANDS).optional(),
+  partyId: idString().optional(), from: dateString().optional(), to: dateString().optional(), warranty: warranty.optional(), band: z.enum(DAYS_OPEN_BANDS).optional(),
   // Whether the job's bill is paid up: the money is the service head's (jobs:reports), so it is refused without that key.
   payment: z.enum(['paid', 'unpaid']).optional(),
 });

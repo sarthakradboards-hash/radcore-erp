@@ -1,7 +1,7 @@
 // Supplier warranty claims (ADR-011 §10; W12 RAD-191), re-exported by contract.ts: a fitted part of a warranty job claimed back from its
 // supplier, and the supplier's credit note booked against the claim. All under warranty_claims:write. Like every contract file it
 // imports only zod and lib-common (D5).
-import { dateString, idString, moneyString, sessionContract, unitPriceString } from '@radcore/lib-common';
+import { dateString, idString, listInput, listOf, moneyString, sessionContract, unitPriceString } from '@radcore/lib-common';
 import { z } from 'zod';
 
 const CLAIM_STATUSES = ['open', 'credited', 'cancelled'] as const;
@@ -40,13 +40,12 @@ export const bookClaimCredit = sessionContract('POST', '/warranty-claims/:id/cre
     'year_not_open', 'period_locked', 'month_filed', 'series_full', 'account_inactive', 'duplicate_credit_note'], dbErrors: CREDIT_DB_ERRORS,
 });
 
-/** GET /warranty-claims: the claims newest first, each with its lines and, once booked, its credit. shortcut: the newest 200 and no paging; a
- * workshop's claims in a year are far fewer, page it when they aren't. */
+/** GET /warranty-claims: the claims newest first, a page at a time, each with its lines and, once booked, its credit. */
 export const listWarrantyClaims = sessionContract('GET', '/warranty-claims', 'warranty_claims:write', {
-  input: z.object({ status: z.enum(CLAIM_STATUSES).optional() }),
-  output: z.object({ claims: z.array(z.object({
+  input: listInput(z.object({ status: z.enum(CLAIM_STATUSES).optional(), supplierId: idString().optional() })),
+  output: listOf(z.object({
     id: idString(), supplierId: idString(), supplier: z.string(), claimedOn: dateString(), status: z.enum(CLAIM_STATUSES), notes: z.string().nullable(),
     lines: z.array(z.object({ jobPartId: idString(), jobId: idString(), number: z.string().nullable(), sku: z.string(), name: z.string(), count: z.number().int() })),
     credit: z.object({ noteNumber: z.string(), noteDate: dateString(), total: moneyString() }).nullable(),
-  })) }),
+  })),
 });

@@ -56,6 +56,7 @@ export async function jobRegister(ctx: Ctx, input: In<typeof listJobRegister>): 
       or(searchWords([jobs.number, jobs.serialNo, jobs.modelText, jobs.issue], f.search), named.length === 0 ? undefined : inArray(jobs.partyId, named), models.length === 0 ? undefined : inArray(jobs.itemId, models)),
       f.technician === undefined ? undefined : eq(jobs.technicianId, `user:${f.technician}`),
       f.warranty === undefined ? undefined : eq(jobs.warranty, f.warranty),
+      f.partyId === undefined ? undefined : eq(jobs.partyId, f.partyId),
       f.payment === undefined ? undefined : f.payment === 'unpaid' ? gt(vJobBills.unpaid, '0') : and(isNotNull(vJobBills.invoiceId), lte(vJobBills.unpaid, '0')),
       onIndiaDays(vJobTimes.receivedAt, came),
       after([column, jobs.id], key && [key.value, key.id], sort.desc ? 'desc' : 'asc'),
