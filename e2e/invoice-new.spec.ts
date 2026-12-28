@@ -148,7 +148,9 @@ test('unpaid for a new customer: held, approved and completed from the held list
   await expect(fact(page, 'Total')).toHaveText('₹105.00');
   await page.getByRole('radio', { name: /hold/i }).check();
   await btn(page, 'Hold for approval').click();
-  await expect(page.getByRole('status').filter({ hasText: 'held for approval' })).toBeVisible();
+  // The notice on the page is seen; only the toast says it to a screen reader.
+  await expect(page.locator('#main .admin-notice')).toContainText('Invoice held for approval.');
+  await expect(page.getByRole('status').filter({ hasText: 'held for approval' })).toHaveCount(1);
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   const held = (await (await request.get(`/api/sales/quick-bills/held?input=${q({ filter: {}, limit: 100 })}`)).json()) as { items: { orderId: string; partyName: string }[] };
   const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });

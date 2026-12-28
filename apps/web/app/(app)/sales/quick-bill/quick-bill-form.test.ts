@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { indianMobile } from '../whatsapp-send.tsx';
-import { approvalIssues, holdChoiceState, NEW_DIRECT_INVOICE, quickBillSchema, rateAfterPrice, rateFor } from './quick-bill-values.ts';
+import { approvalIssues, holdChoiceState, NEW_DIRECT_INVOICE, newInvoiceSchema, quickBillSchema, rateAfterPrice, rateFor } from './quick-bill-values.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const line = (over: object = {}) => ({ itemId: id(1), qty: '2', rate: '500.00', discountPercent: '0', pick: { [id(2)]: '2' }, serials: [] as string[], ...over });
@@ -110,7 +110,9 @@ it('takes a ten-digit Indian mobile with or without +91, and nothing else', () =
 
 it('New invoice refuses an empty customer, and sends what is paid: all, part, or nothing on credit', () => {
   const filled = { ...NEW_DIRECT_INVOICE, locationId: id(3), lines: [line()] };
-  expect(paths(quickBillSchema.safeParse(filled))).toEqual(['partyId']);
+  expect(paths(newInvoiceSchema.safeParse(filled))).toEqual(['partyId']);
+  // Before the customer is chosen a line has no list rate yet: the customer is still asked for.
+  expect(paths(newInvoiceSchema.safeParse({ ...filled, lines: [line({ rate: '' })] }))).toEqual(['partyId', 'lines.0.rate']);
   const paid = (amounts: string[]) => quickBillSchema.parse({ ...filled, partyId: id(9), payments: amounts.map((amount) => pay({ amount })) }).bill;
   expect(paid(['1050']).payments).toEqual([{ method: 'cash', amount: '1050' }]);
   expect(paid(['100']).payments).toEqual([{ method: 'cash', amount: '100' }]);

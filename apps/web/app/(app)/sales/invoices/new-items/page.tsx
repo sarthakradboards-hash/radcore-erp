@@ -18,7 +18,7 @@ import { usePlaces } from '../../deliveries/shared.tsx';
 import { PickedField } from '../../picked-field.tsx';
 import { HoldChoice, Preview, usePartyName } from '../../quick-bill/quick-bill-extras.tsx';
 import { Balance, Counter, Payments, PlaceBox, SubmitLabel } from '../../quick-bill/quick-bill-form.tsx';
-import { approvalIssues, NEW_DIRECT_INVOICE, quickBillSchema, type QuickBillInput } from '../../quick-bill/quick-bill-values.ts';
+import { approvalIssues, NEW_DIRECT_INVOICE, newInvoiceSchema, type QuickBillInput } from '../../quick-bill/quick-bill-values.ts';
 import { QUICK_BILL_MESSAGES, QUICK_BILL_NEEDS } from '../../quick-bill/shared.ts';
 import { useBillSave } from '../../quick-bill/use-bill-save.ts';
 
@@ -55,13 +55,14 @@ export default function NewDirectInvoicePage() {
       {title}
       <p>{t('sales.invoice.direct.intro')}</p>
       <p>{t('sales.invoice.direct.order')} <Link href="/sales/orders/new">{t('sales.invoice.direct.order.link')}</Link></p>
+      {/* Seen here; a screen reader hears it once, from later() below. */}
       {round === 0 ? null : (
-        <p role="status" className="admin-notice">{t('sales.invoice.direct.held')} <Link href="/sales/quick-bill">{t('sales.invoice.direct.held.link')}</Link></p>
+        <p className="admin-notice">{t('sales.invoice.direct.held')} <Link href="/sales/quick-bill">{t('sales.invoice.direct.held.link')}</Link></p>
       )}
       {moved === null ? null : <p role="alert" className="kit-form-alert">{t('sales.quick.preview.moved', { total: formatMoney(moved) })}</p>}
       {/* A select's chosen value is lost if its options arrive after it, so the form waits for the places. */}
       {!places.ready ? <p>{t('loading')}</p> : (
-        <Form key={round} aria-labelledby="new-direct-invoice" schema={quickBillSchema} saved={false} messages={QUICK_BILL_MESSAGES} defaultValues={NEW_DIRECT_INVOICE}
+        <Form key={round} aria-labelledby="new-direct-invoice" schema={newInvoiceSchema} saved={false} messages={QUICK_BILL_MESSAGES} defaultValues={NEW_DIRECT_INVOICE}
           onSubmit={async (v) => {
             const sold = await submit(v);
             if (sold === 'held') {
