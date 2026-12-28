@@ -37,11 +37,12 @@ export function compareHarness(pool: pg.Pool, su: pg.Pool, me: () => User) {
     await run((ctx) => compareDayNow({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => { sent.push(input); } } }, { date, files: ids }));
     return sent[0];
   };
-  const compare = async (date: string, files: DayFiles) => {
-    const input = await queue(date, files);
+  /** Runs the queued job, as the worker does. */
+  const job = async (input: unknown) => {
     await defineJob(reconcileDayContract, reconcileDay, { before: readDayFiles, failed: markDayRefused }).handle({ input, by: `user:${me().userId}` },
       randomUUID(), { open: (principal, jobId, w, tx) => runInTransaction(db, tx ?? WRITE, principal, jobId, w, store),
         load: async () => me(), alert: async () => undefined, files: store });
   };
-  return { db, run, queue, compare };
+  const compare = async (date: string, files: DayFiles) => job(await queue(date, files));
+  return { db, run, queue, job, compare };
 }

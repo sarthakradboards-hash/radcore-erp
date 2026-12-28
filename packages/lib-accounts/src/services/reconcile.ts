@@ -57,11 +57,12 @@ async function save(ctx: Ctx, date: string, rows: readonly Row[]): Promise<void>
   }
 }
 
-/** The job: the day's files already read, compared and saved; a run queued since replaces this one. */
+/** The job: the day's files already read, compared and saved; a run queued since replaces this one. Run a second time it
+ * finds the day no longer queued, and may by then be marked or signed. */
 export async function reconcileDay(ctx: Ctx, { date, runId }: JobIn, { before }: { before: Read }): Promise<void> {
   const d = reconciliationDays;
-  const [day] = await accountsTx(ctx).select({ runId: d.runId }).from(d).where(eq(d.businessDate, date)).for('update');
-  if (day?.runId !== runId) return;
+  const [day] = await accountsTx(ctx).select({ runId: d.runId, status: d.status }).from(d).where(eq(d.businessDate, date)).for('update');
+  if (day?.runId !== runId || day.status !== 'queued') return;
   const vyapar = before.ok ? vyaparDay(before.tables, date) : undefined;
   const problems = !before.ok ? before.problems : vyapar?.problems ?? [];
   // A refused upload keeps the last compare's rows and their reasons.
@@ -157,7 +158,7 @@ export async function daysPage(ctx: Ctx, { filter: { from, to }, after: cursor, 
   const tx = accountsTx(ctx);
   const d = reconciliationDays;
   const key = cursorOf(CURSOR, cursor);
-  const rows = await tx.select({ date: d.businessDate, status: d.status, reconciledAt: d.reconciledAt, reconciledBy: d.reconciledBy,
+  const rows = await tx.select({ date: d.businessDate, status: d.status, comparedAt: d.comparedAt, reconciledAt: d.reconciledAt, reconciledBy: d.reconciledBy,
     signedAt: d.signedAt, signedBy: d.signedBy }).from(d)
     .where(and(from === undefined ? undefined : gte(d.businessDate, from), to === undefined ? undefined : lte(d.businessDate, to),
       after([d.businessDate], key && [key.date], 'desc')))
@@ -169,6 +170,6 @@ export async function daysPage(ctx: Ctx, { filter: { from, to }, after: cursor, 
   const who = await principalsOf(ctx, page.flatMap((p) => [p.reconciledBy ?? '', p.signedBy ?? '']));
   return { items: page.map((p) => {
     const mine = needing.find((n) => n.date === p.date);
-    return { date: p.date, status: status.parse(p.status), differences: mine?.n ?? 0, unexplained: (mine?.n ?? 0) - (mine?.explained ?? 0), ...signoff(p, who) };
+    return { date: p.date, status: status.parse(p.status), comparedAt: moment(p.comparedAt), differences: mine?.n ?? 0, unexplained: (mine?.n ?? 0) - (mine?.explained ?? 0), ...signoff(p, who) };
   }), next };
 }

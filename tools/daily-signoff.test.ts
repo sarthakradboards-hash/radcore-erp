@@ -95,6 +95,17 @@ describe.skipIf(!adminUrl)('the parallel month’s sign-off', { timeout: 120_000
     expect((await rows(date)).filter((r) => r.reason === 'Entered on the next day')).toHaveLength(1);
   });
 
+  it('leaves a marked day alone when its compare job runs again', async () => {
+    const date = '2026-07-06';
+    const input = await h().queue(date, files(date));
+    await h().job(input);
+    await reason(date, await differing(date));
+    await mark(date);
+    const was = [await day(date), await rows(date)];
+    await h().job(input);
+    expect([await day(date), await rows(date)]).toEqual(was);
+  });
+
   it('keeps the rows, reasons and compare time of a day whose next upload is refused', async () => {
     const date = '2026-06-08';
     await explained(date);
@@ -104,6 +115,8 @@ describe.skipIf(!adminUrl)('the parallel month’s sign-off', { timeout: 120_000
     await h().compare(date, wrong);
     expect(await day(date)).toMatchObject({ status: 'refused', comparedAt: at, reconciledAt: null, problems: [{ file: 'daybook' }] });
     expect(await rows(date)).toEqual(was);
+    const listed = await h().run((ctx) => daysPage(ctx, { filter: { from: date, to: date }, limit: 1 }));
+    expect(listed.items[0]).toMatchObject({ status: 'refused', comparedAt: at });
     expect([await code(reason(date, await differing(date))), await code(mark(date))]).toEqual(['wrong_status', 'wrong_status']);
     await h().compare(date, files(date));
     expect((await rows(date)).filter((r) => r.needsReason).map((r) => r.reason)).toEqual(was.filter((r) => r.needsReason).map((r) => r.reason));

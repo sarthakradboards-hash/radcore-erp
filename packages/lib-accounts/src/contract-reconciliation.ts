@@ -82,5 +82,5 @@ export const listFiguresContract = sessionContract('GET', '/reconciliation/days/
  * many of those still need a reason. */
 export const listDaysContract = sessionContract('GET', '/reconciliation/days', 'reports:read', {
   input: listInput(z.object({ from: dateString().optional(), to: dateString().optional() })),
-  output: listOf(z.object({ date: dateString(), status: z.enum(DAY_STATUSES), differences: z.number().int(), unexplained: z.number().int(), ...signoff })),
+  output: listOf(z.object({ date: dateString(), status: z.enum(DAY_STATUSES), comparedAt: momentString().nullable(), differences: z.number().int(), unexplained: z.number().int(), ...signoff })),
 });
