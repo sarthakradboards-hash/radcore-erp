@@ -103,8 +103,6 @@ test('the service head reassigns a job with a reason, and the alarm moves to the
   await expect(page.getByRole('heading', { level: 1, name: 'Technicians' })).toBeVisible();
   await page.getByRole('row').filter({ hasText: job.number }).getByRole('button', { name: 'Reassign' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Assign technician' }).click();
-  await expect(dialog.getByText('Choose a technician')).toBeVisible();
   await dialog.getByLabel('Give it to').selectOption({ label: to.name });
   await dialog.getByLabel('Reason').fill('Better with scooters');
   await dialog.getByRole('button', { name: 'Reassign', exact: true }).click();
@@ -128,6 +126,8 @@ test('the service head assigns from the board at 320px by keyboard, then changes
   await open.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: `Assign job ${waiting.number}` });
+  await dialog.getByRole('button', { name: 'Assign technician' }).click();
+  await expect(dialog.getByText('Choose a technician')).toBeVisible();
   await dialog.getByLabel('Give it to').selectOption({ label: alice.name });
   await dialog.getByLabel('Reason').fill('Was waiting');
   await dialog.getByRole('button', { name: 'Assign technician' }).press('Enter');
