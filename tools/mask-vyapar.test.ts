@@ -155,6 +155,13 @@ describe('mask-vyapar', () => {
     expect(r.console).not.toMatch(/Ravi|Meena/);
   });
 
+  it('tells apart names that differ by a space, and joins ones that differ only in repeated or outer spaces and case', async () => {
+    const r = await run({ 'p.csv': 'Name,Phone\nA K Motors,\nAK Motors,\n  a  k MOTORS ,' });
+    const [spaced, joined, loose] = r.tables[0]?.rows.map((row) => row[0]) ?? [];
+    expect(joined).not.toBe(spaced);
+    expect(loose).toBe(spaced);
+  });
+
   it('never writes over a file', async () => {
     const r = await run({ 'l.csv': LEDGER });
     expect(await maskVyapar([r.out, ...r.paths], () => undefined)).toBe(1);
