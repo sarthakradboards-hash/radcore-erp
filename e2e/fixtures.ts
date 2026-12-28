@@ -143,6 +143,8 @@ export const test = base.extend<Options & Fixtures>({
  * for one first; a page that never gets one still fails. Every axe scan in e2e/ goes through here. */
 export async function axeViolations(page: Page, tags: string[]) {
   await expect(page).toHaveTitle(/./);
+  // A control scrolled half under the sticky header counts to axe as an undersized target (RAD-76): scan the page from its top, as a person first sees it.
+  await page.evaluate(() => window.scrollTo(0, 0));
   return (await new AxeBuilder({ page }).withTags(tags).analyze()).violations;
 }
 
@@ -150,7 +152,8 @@ export async function axeViolations(page: Page, tags: string[]) {
 export async function seriousA11yIssues(page: Page): Promise<string[]> {
   return (await axeViolations(page, ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']))
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-    .map((v) => `${v.id}: ${v.help} (${v.nodes.length} element(s))`);
+    .map((v) => `${v.id}: ${v.help} (${v.nodes.length} element(s))${v.nodes.map((n) =>
+      `\n  ${n.target.join(' ')}: ${n.html.slice(0, 160)}\n    ${n.any.concat(n.all, n.none).map((c) => c.message).join('; ')}`).join('')}`);
 }
 
 /** Fails on any serious or critical WCAG 2.2 A/AA violation on the page as it is now. */
