@@ -32,7 +32,6 @@ const PLACES = { stockroom: { name: `Stockroom ${u}`, id: '' }, showroom: { name
 // Handed from one step to the next (the steps run in order, in one worker).
 const run = { firstTransferUrl: '', countUrl: '', adjustmentUrl: '', transferDoneAt: 0 };
 
-const accessible = async (page: Page) => { await page.evaluate(() => window.scrollTo(0, 0)); await expectAccessible(page); };
 const fact = (page: Page, term: string) => page.locator('dl[aria-label]').filter({ has: page.locator('dt', { hasText: term }) }).locator('dt', { hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
 const dialog = (page: Page) => page.getByRole('dialog');
 const btn = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
@@ -72,7 +71,7 @@ async function transfer(page: Page, qty: string, reason: string, onHandNow: stri
   await pick(page, /^Item/, ITEM.name, lineSet(page, 1));
   await lineSet(page, 1).getByLabel('Quantity', { exact: true }).fill(qty);
   await lineSet(page, 1).getByLabel(new RegExp(`^From batch B1 \\(on hand ${onHandNow}\\)`)).fill(qty);
-  await accessible(page);
+  await expectAccessible(page);
   await btn(page, 'Transfer it').click();
   await expect(page).toHaveURL(/\/stock\/transfers\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('heading', { level: 1, name: /^Transfer \S+/ })).toBeVisible();
@@ -112,7 +111,7 @@ test.describe('stores, moving goods', () => {
     const row = page.getByRole('row').filter({ hasText: ITEM.sku });
     await expect(row.getByRole('cell').nth(1)).toHaveText('5');
     await expect(row.getByRole('cell').nth(2)).toHaveText('B1 (5)');
-    await accessible(page);
+    await expectAccessible(page);
     expect(await onHand(request, PLACES.stockroom)).toBe(15);
     expect(await onHand(request, PLACES.showroom)).toBe(5);
     run.transferDoneAt = Date.now();
@@ -120,7 +119,7 @@ test.describe('stores, moving goods', () => {
 
   test('the on-hand screen shows 15 in the stockroom and 5 in the showroom', async ({ page }) => {
     await screenOnHand(page, PLACES.stockroom, '15');
-    await accessible(page);
+    await expectAccessible(page);
     await screenOnHand(page, PLACES.showroom, '5');
   });
 
@@ -134,7 +133,7 @@ test.describe('stores, moving goods', () => {
     await pick(page, /^Item/, ITEM.name, lineSet(page, 1));
     await lineSet(page, 1).getByLabel('Batch', { exact: true }).selectOption({ label: 'B1' });
     await lineSet(page, 1).getByLabel('Found', { exact: true }).fill('12');
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Save the count').click();
     await expect(page).toHaveURL(/\/stock\/counts\/[0-9a-f-]{36}$/);
     run.countUrl = new URL(page.url()).pathname;
@@ -144,7 +143,7 @@ test.describe('stores, moving goods', () => {
     await expect(row.getByRole('cell').nth(2)).toHaveText('12');
     await expect(row.getByRole('cell').nth(3)).toHaveText('15');
     await expect(row.getByRole('cell').nth(4)).toHaveText('-3');
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Send for approval').click();
     await dialog(page).getByRole('button', { name: 'Send for approval' }).click();
     await expect(dialog(page)).toHaveCount(0);
@@ -166,7 +165,7 @@ test.describe('owner, approving the count', () => {
     // the list runs oldest first, and this journey's request is the newest (a failed earlier run may leave older ones)
     await counts.getByRole('button', { name: /^Review what .* asked$/ }).last().click();
     await expect(counts.getByRole('heading', { level: 3, name: /^Asked by / })).toBeVisible({ timeout: 15_000 });
-    await accessible(page);
+    await expectAccessible(page);
     await counts.getByRole('button', { name: 'Approve and post' }).click();
     await dialog(page).getByRole('button', { name: 'Approve and post' }).click();
     await expect(dialog(page)).toHaveCount(0);
@@ -176,7 +175,7 @@ test.describe('owner, approving the count', () => {
     await page.goto(run.countUrl);
     await expect(page.getByRole('heading', { level: 1, name: /^Count \S+/ })).toBeVisible();
     await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (done)', 'Posted (now)']);
-    await accessible(page);
+    await expectAccessible(page);
     await screenOnHand(page, PLACES.stockroom, '12');
   });
 });
@@ -191,7 +190,7 @@ test.describe('admin, adjusting', () => {
     await pick(page, /^Item/, ITEM.name, lineSet(page, 1));
     await lineSet(page, 1).getByLabel('Quantity', { exact: true }).fill('2');
     await lineSet(page, 1).getByLabel(/^From batch B1 \(on hand 5\)/).fill('2');
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Save the adjustment').click();
     await expect(page).toHaveURL(/\/stock\/adjustments\/[0-9a-f-]{36}$/);
     run.adjustmentUrl = new URL(page.url()).pathname;
@@ -208,7 +207,7 @@ test.describe('admin, adjusting', () => {
     await adjustments.getByRole('button', { name: 'Approve and post' }).click();
     await dialog(page).getByRole('button', { name: 'Approve and post' }).click();
     await expect(dialog(page).getByRole('alert')).toContainText('You asked for this yourself, so someone else must decide it.');
-    await accessible(page);
+    await expectAccessible(page);
     await dialog(page).getByRole('button', { name: 'Keep it' }).click();
     expect(await onHand(request, PLACES.showroom), 'still 5').toBe(5);
   });
@@ -224,7 +223,7 @@ test.describe('owner, rejecting the adjustment', () => {
     await expect(adjustments.getByRole('heading', { level: 3, name: /^Asked by / })).toBeVisible({ timeout: 15_000 });
     await adjustments.getByRole('button', { name: 'Reject', exact: true }).click();
     await dialog(page).getByLabel('Reason').fill('Count the showroom again first');
-    await accessible(page);
+    await expectAccessible(page);
     await dialog(page).getByRole('button', { name: 'Reject', exact: true }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Rejected').first()).toBeAttached();
@@ -262,7 +261,7 @@ test.describe('owner, approving the adjustment', () => {
     await page.goto(run.adjustmentUrl);
     await expect(page.getByRole('heading', { level: 1, name: /^Adjustment \S+/ })).toBeVisible();
     await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (done)', 'Posted (now)']);
-    await accessible(page);
+    await expectAccessible(page);
     await screenOnHand(page, PLACES.showroom, '3');
   });
 });
@@ -276,7 +275,7 @@ test.describe('stores, undoing a transfer', () => {
     await dialog(page).getByLabel('Reason').fill('Sent to the wrong place');
     await dialog(page).getByRole('button', { name: 'Cancel it' }).click();
     await expect(dialog(page).getByRole('alert')).toContainText('The goods have moved on since, so this can’t be undone.');
-    await accessible(page);
+    await expectAccessible(page);
     await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
     expect(await onHand(request, PLACES.showroom)).toBe(3);
   });
@@ -287,13 +286,13 @@ test.describe('stores, undoing a transfer', () => {
     expect(await onHand(request, PLACES.showroom)).toBe(4);
     await btn(page, 'Cancel it').click();
     await dialog(page).getByLabel('Reason').fill('The window is full');
-    await accessible(page);
+    await expectAccessible(page);
     await dialog(page).getByRole('button', { name: 'Cancel it' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Cancelled').first()).toBeAttached();
     await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (done)', 'Posted (done)', 'Cancelled (now)']);
     expect(await onHand(request, PLACES.stockroom)).toBe(12);
     expect(await onHand(request, PLACES.showroom)).toBe(3);
-    await accessible(page);
+    await expectAccessible(page);
   });
 });

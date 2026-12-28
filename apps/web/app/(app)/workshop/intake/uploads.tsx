@@ -9,7 +9,7 @@ import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiMutation } from '../../../../lib/api/query.ts';
 import { BucketRefused, postToBucket } from '../../../../lib/files/post-to-bucket.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { useFieldName } from '../../../../components/ui/form/form.tsx';
+import { useBoxError } from '../../../../components/ui/form/form.tsx';
 
 type Files = Pick<typeof jobPhotoFiles, 'startUpload' | 'confirmUpload'>;
 
@@ -34,11 +34,12 @@ export function PhotoPicker() {
   const ids = useWatch({ control, name: 'photoIds' });
   const upload = useUpload(jobPhotoFiles);
   const [state, setState] = useState({ busy: false, problem: '' });
+  const { invalid, error } = useBoxError('photoIds');
   const add = async (file: File) => {
     if (!jobPhotoFiles.startUpload.input.shape.contentType.options.includes(file.type)) { setState({ busy: false, problem: t('jobs.err.photoType') }); return; }
     setState({ busy: true, problem: '' });
     try {
-      setValue('photoIds', [...ids, await upload(file, file.name)], { shouldDirty: true });
+      setValue('photoIds', [...ids, await upload(file, file.name)], { shouldDirty: true, shouldValidate: true });
       setState({ busy: false, problem: '' });
     } catch (e) {
       setState({ busy: false, problem: problemOf(e) });
@@ -50,30 +51,31 @@ export function PhotoPicker() {
       <p className="kit-field-hint">{t('jobs.intake.photos.hint')}</p>
       <p role="status">{t('jobs.intake.photos.count', { n: String(ids.length) })}</p>
       {ids.map((id, i) => (
-        <button key={id} type="button" className="kit-button"
-          onClick={() => setValue('photoIds', ids.filter((x) => x !== id), { shouldDirty: true })}>
+        <button key={id} type="button" className="kit-button" {...(ids.length >= 3 && i === 0 ? invalid : {})}
+          onClick={() => setValue('photoIds', ids.filter((x) => x !== id), { shouldDirty: true, shouldValidate: true })}>
           {t('jobs.intake.photos.remove', { n: String(i + 1) })}
         </button>
       ))}
       {ids.length >= 3 ? null : (
         <>
           <label htmlFor={inputId}>{t('jobs.intake.photos.add')}</label>
-          <input id={inputId} type="file" accept={jobPhotoFiles.startUpload.input.shape.contentType.options.join(',')} disabled={state.busy}
+          <input id={inputId} type="file" accept={jobPhotoFiles.startUpload.input.shape.contentType.options.join(',')} disabled={state.busy} {...invalid}
             onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f !== undefined) void add(f); }} />
         </>
       )}
       {state.busy ? <p role="status">{t('jobs.intake.uploading')}</p> : null}
       {state.problem === '' ? null : <p role="alert" className="kit-form-alert">{state.problem}</p>}
+      {error}
     </fieldset>
   );
 }
 
 /** A signature drawn on a canvas, then accepted: uploaded as a PNG, its id held in the form as `name`. */
 export function SignaturePad({ name, label }: { name: 'customerSignatureId' | 'receiverSignatureId'; label: string }) {
-  useFieldName(name); // on screen, so its refusal lands in this pad
-  const { control, setValue, getFieldState, formState } = useFormContext<Record<typeof name, string>>();
+  // Its refusal lands in this pad, and the cursor on "Use signature".
+  const { invalid, error } = useBoxError(name);
+  const { control, setValue } = useFormContext<Record<typeof name, string>>();
   const id = useWatch({ control, name });
-  const error = getFieldState(name, formState).error?.message;
   const upload = useUpload(jobSignatureFiles);
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
@@ -111,7 +113,7 @@ export function SignaturePad({ name, label }: { name: 'customerSignatureId' | 'r
     setState({ busy: true, problem: '' });
     c.toBlob((blob) => {
       if (blob === null) { setState({ busy: false, problem: t('jobs.err.upload') }); return; }
-      upload(blob, `${name}.png`).then((fileId) => { setValue(name, fileId, { shouldDirty: true }); setState({ busy: false, problem: '' }); },
+      upload(blob, `${name}.png`).then((fileId) => { setValue(name, fileId, { shouldDirty: true, shouldValidate: true }); setState({ busy: false, problem: '' }); },
         (e: unknown) => setState({ busy: false, problem: problemOf(e) }));
     }, 'image/png');
   };
@@ -123,10 +125,10 @@ export function SignaturePad({ name, label }: { name: 'customerSignatureId' | 'r
         onPointerDown={down} onPointerMove={move} onPointerUp={() => { drawing.current = false; }} onPointerCancel={() => { drawing.current = false; }} />
       <div className="kit-actions">
         <button type="button" className="kit-button" onClick={clear}>{t('jobs.intake.sign.clear')}</button>
-        <button type="button" className="kit-button" disabled={state.busy} onClick={accept}>{t('jobs.intake.sign.accept')}</button>
+        <button type="button" className="kit-button" disabled={state.busy} onClick={accept} {...invalid}>{t('jobs.intake.sign.accept')}</button>
       </div>
       {id === '' ? null : <p role="status">{t('jobs.intake.sign.accepted')}</p>}
-      {error === undefined ? null : <p className="kit-field-error">{error}</p>}
+      {error}
       {state.busy ? <p role="status">{t('jobs.intake.uploading')}</p> : null}
       {state.problem === '' ? null : <p role="alert" className="kit-form-alert">{state.problem}</p>}
     </fieldset>

@@ -4,7 +4,7 @@
 import { invoiceLines, invoices, salesTx } from '@radcore/db/sales';
 import type { In, Money, Out } from '@radcore/lib-common';
 import {
-  AppError, createLink, type Ctx, defineSetting, linkMaxDays, linkRecord, linkUrl, listLinks, revokeLink, wrongStatus,
+  AppError, createLink, type Ctx, defineSetting, linkMaxDays, linkRecord, linkUrl, listLinks, principalsOf, revokeLink, wrongStatus,
 } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
 import { asc, eq } from 'drizzle-orm';
@@ -44,8 +44,10 @@ const links = async (ctx: Ctx, id: string) => {
 
 /** GET /sales/invoices/:id/links (invoices:share): newest first, with no tokens. */
 export async function invoiceLinks(ctx: Ctx, { id }: In<typeof listInvoiceLinks>): Promise<Out<typeof listInvoiceLinks>> {
-  return { items: (await links(ctx, id)).map((l) => ({ id: l.id, expiresAt: l.expiresAt.toISOString(),
-    revokedAt: l.revokedAt?.toISOString() ?? null, createdAt: l.createdAt.toISOString(), createdBy: l.createdBy })) };
+  const rows = await links(ctx, id);
+  const who = await principalsOf(ctx, rows.map((l) => l.createdBy));
+  return { items: rows.map((l) => ({ id: l.id, expiresAt: l.expiresAt.toISOString(), revokedAt: l.revokedAt?.toISOString() ?? null,
+    createdAt: l.createdAt.toISOString(), createdBy: l.createdBy, createdByName: who(l.createdBy).displayName })) };
 }
 
 /** DELETE /sales/invoices/:id/links/:linkId (invoices:share): any link on the invoice, whoever made it. */

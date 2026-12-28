@@ -460,7 +460,8 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     // A day of the parallel month (RAD-167), with a row and the stock value.
     await step('parallel month day', async () => {
       await su.query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.reconciliation_days (business_date,
-        status, run_id) select $1, 'compared', gen_random_uuid() from p on conflict do nothing`, [DATE]);
+        status, run_id, compared_at, reconciled_at, reconciled_by, signed_at, signed_by)
+        select $1, 'compared', gen_random_uuid(), now(), now(), 'system:test', now(), 'system:test' from p on conflict do nothing`, [DATE]);
       await su.query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.reconciliation_runs (business_date, figure,
         vyapar, radcore, needs_reason, reason) select $1, 'stock.value', 10, 12, true, 'stock valuation' from p on conflict do nothing`, [DATE]);
       add(['GET /reconciliation/days/:date', 'GET /reconciliation/days/:date/figures'], DATE);

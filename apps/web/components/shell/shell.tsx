@@ -25,7 +25,7 @@ export function Shell({ children }: { children: ReactNode }) {
     if (el === null) return;
     const watch = new ResizeObserver(() => document.documentElement.style.setProperty('--shell-header-now', `${el.offsetHeight}px`));
     watch.observe(el);
-    return () => watch.disconnect();
+    return () => { watch.disconnect(); document.documentElement.style.removeProperty('--shell-header-now'); };
   }, []);
   const path = usePathname();
   const area = areaOf(path);
