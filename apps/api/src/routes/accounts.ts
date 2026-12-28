@@ -5,8 +5,9 @@ import {
   askToUndoFiling, depositTds, cancelGstPaymentNow, gstPaymentsPage, payGst, addAdjustment, gstAdjustmentsOf, removeAdjustment, filingsPage, filingUndoSpec, markFiling, putTdsRate, setTdsTerms, tdsDeductionsPage, tdsTermsOf, tdsRatesPage, tdsSectionsList,
   addAccount, addExpenseCategory, changeExpenseCategory, expenseCategoriesList, partyStatement, remindersPage, reverseJournalEntry, setCompanyProfile, setCreditTerms, toCollectPage, listMoneyAccountsNow,
   accountLedger, ageing, askToUnlock, cashBook, profitByBill, profitByCustomer, balanceSheet, dayBook, moveLockForward, partyLedger, periodState, periodUnlockSpec, profitAndLoss, trialBalanceReport, cancelTransfer, recordTransfer, transferById, transfersPage,
-  vyaparParties, closeOpening, compareDayNow, dayByDate, daysPage, figuresPage, giveReasons, markReconciled, signWeek, reportExports, importStatement, bookCharge, bookLinesPage, matchCandidates, matchLines, reconciliation, unmatch, statementFormatOf, statementImportById, statementImportsPage, statementLinesPage, undoStatementImport,
+  vyaparParties, compareDayNow, dayByDate, daysPage, figuresPage, giveReasons, markReconciled, signWeek, reportExports, importStatement, bookCharge, bookLinesPage, matchCandidates, matchLines, reconciliation, unmatch, statementFormatOf, statementImportById, statementImportsPage, statementLinesPage, undoStatementImport,
 } from '@radcore/lib-accounts';
+import { closeOpeningImport } from '@radcore/lib-stock';
 import {
   allocatePaymentContract, applyCreditContract, cancelPaymentContract, cashLimitApproval, getPaymentContract, getReceiptTotals, listPaymentsContract, reverseAllocationContract,
   reverseCreditApplicationContract, createParty, getCompany, recordPaymentContract, getJournal, getParty, listAccounts, listMoneyAccounts, listJournal, listParties, findParties, postJournal, reverseJournal, setAccount,
@@ -131,5 +132,5 @@ export default [
   defineRoute(getDayContract, dayByDate),
   defineRoute(listFiguresContract, figuresPage),
   // Closed after use (ADR-009 §14): once closed, every import step answers opening_closed.
-  defineRoute(closeOpeningContract, closeOpening),
+  defineRoute(closeOpeningContract, closeOpeningImport),
 ];
