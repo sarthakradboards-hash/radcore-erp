@@ -9,6 +9,11 @@ import { z } from 'zod';
 /** Step 1, parties: POST /imports/accounts/vyapar-parties and GET /imports/accounts/vyapar-parties/:id. */
 export const vyaparPartiesContract = importContract('accounts.vyapar-parties', 'migration:write', ['opening_closed']);
 
+/** Step 5's TDS so far (M5-17, RAD-166): POST /imports/accounts/vyapar-tds and GET …/:id, after the account balances,
+ * committed once. */
+export const vyaparTdsContract = importContract('accounts.vyapar-tds', 'migration:write',
+  ['opening_closed', 'cut_over_not_set', 'period_locked', 'year_not_open']);
+
 /**
  * POST /opening/close (migration:approve, a second factor): closes the opening import once the owner has signed its
  * tie-out (RC-038, GL-063). The period lock moves to at least the day before the cut-over, and from then every import

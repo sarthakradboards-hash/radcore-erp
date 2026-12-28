@@ -40,7 +40,7 @@ export async function depositTds(ctx: Ctx, d: In<typeof recordTdsDeposit>): Prom
     if (r === undefined) throw refuseAt('unknown_deduction', 'There’s no such TDS deduction', at);
     if (r.reversesId !== null || reversed.has(id)) throw refuseAt('deduction_reversed', 'This deduction’s booking was cancelled', at);
     if (!dec(r.amount).gt(0)) throw refuseAt('nothing_to_deposit', 'This booking deducted nothing', at);
-    if (paid.has(id)) throw refuseAt('already_deposited', 'This deduction is already deposited', at);
+    if (paid.has(id) || r.depositedBeforeCutOver) throw refuseAt('already_deposited', 'This deduction is already deposited', at);
   }
   const amount = roundMoney(rows.reduce((s, r) => s.plus(dec(r.amount)), dec('0')));
   await holdSeries(ctx, [JOURNAL_SERIES, TDS_DEPOSIT_SERIES]);
@@ -67,16 +67,16 @@ export async function tdsDeductionsPage(ctx: Ctx, input: In<typeof listTdsDeduct
     .leftJoin(tdsDepositLines, eq(tdsDepositLines.deductionId, tdsDeductions.id))
     .where(and(
       input.filter.open === true ? and(isNull(tdsDeductions.reversesId), gt(tdsDeductions.amount, '0'), isNull(tdsDepositLines.depositId),
-        not(inArray(tdsDeductions.id, reversed))) : undefined,
+        eq(tdsDeductions.depositedBeforeCutOver, false), not(inArray(tdsDeductions.id, reversed))) : undefined,
       after([tdsDeductions.businessDate, tdsDeductions.id], key && [key.date, key.id], 'desc'),
     )).orderBy(desc(tdsDeductions.businessDate), desc(tdsDeductions.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.d.businessDate, id: r.d.id }));
   return { items: page.map(({ d, deposited, partyName }) => ({ id: d.id, sourceTable: d.sourceTable, sourceId: d.sourceId, partyId: d.partyId, partyName,
-    sectionId: d.sectionId, businessDate: d.businessDate, base: d.base, rate: d.rate, amount: roundMoney(d.amount), deposited: deposited !== null })), next };
+    sectionId: d.sectionId, businessDate: d.businessDate, base: d.base, rate: d.rate, amount: roundMoney(d.amount), deposited: deposited !== null || d.depositedBeforeCutOver })), next };
 }
 
 /** For the books check (ADR-009 §4), as at a date: TDS Payable, credits less debits, less the lines of `payroll` and `statutory_payment`
- * entries (salary TDS and its payment are payroll's own, RAD-237); and the deductions, net of reversals, less those deposited. They agree when every
+ * entries (salary TDS and its payment are payroll's own, RAD-237); and the deductions, net of reversals, less those deposited, here or before the cut-over. They agree when every
  * credit to TDS Payable has its row. */
 export async function tdsPayableFigures(ctx: Ctx, asAt?: string): Promise<{ books: string; open: string }> {
   const tx = accountsTx(ctx);
@@ -84,7 +84,7 @@ export async function tdsPayableFigures(ctx: Ctx, asAt?: string): Promise<{ book
     .innerJoin(accounts, eq(accounts.id, journalLines.accountId))
     .where(and(eq(accounts.systemKey, 'tds_payable'), not(inArray(journalLines.entryKind, ['payroll', 'statutory_payment'])), asAt === undefined ? undefined : lte(journalLines.businessDate, asAt)));
   const [deducted] = await tx.select({ v: sum(tdsDeductions.amount) }).from(tdsDeductions)
-    .where(asAt === undefined ? undefined : lte(tdsDeductions.businessDate, asAt));
+    .where(and(eq(tdsDeductions.depositedBeforeCutOver, false), asAt === undefined ? undefined : lte(tdsDeductions.businessDate, asAt)));
   const [deposited] = await tx.select({ v: sum(tdsDeductions.amount) }).from(tdsDepositLines)
     .innerJoin(tdsDeposits, eq(tdsDeposits.id, tdsDepositLines.depositId)).innerJoin(tdsDeductions, eq(tdsDeductions.id, tdsDepositLines.deductionId))
     .where(asAt === undefined ? undefined : lte(tdsDeposits.businessDate, asAt));
