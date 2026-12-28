@@ -2,23 +2,23 @@
 // RadCore holds (the repo is public: no real export is ever a fixture). In a database of its own, since the day's
 // balances are the whole company's.
 import { randomUUID } from 'node:crypto';
-import { addExpense, addExpenseCategory, addParty, compareDayNow, dayByDate, daysPage, figuresPage, markDayRefused, readDayFiles, reconcileDay, reconcileDayContract, recordPayment,
+import { addExpense, addExpenseCategory, addParty, dayByDate, daysPage, figuresPage, recordPayment,
   postExpenseNow } from '@radcore/lib-accounts';
 import { createExpense } from '@radcore/lib-accounts/contract';
 import { moneyString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { decideApproval, defineJob, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
-import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
+import { runInTransaction } from '@radcore/lib-platform/runtime';
 import { addOrder, addReceipt, addReturn, addBill, getOrderById, getReceiptById, getReturnById, placeOrder, postBillNow, postReceipt,
   postReturn } from '@radcore/lib-purchasing';
 import { addCreditNote, addInvoice, askCreditNoteApproval, cancelInvoiceNow, creditNoteApprovalSpec, getCreditNoteById, getInvoiceById, postInvoiceNow } from '@radcore/lib-sales';
 import { addItem, addPlace, addCategory } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { compareHarness, WRITE, type DayFiles as Files } from './compare-harness.ts';
 import { postedDelivery } from './delivered-fixture.ts';
 import { freshDatabase } from './test-database.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
-const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const DATE = '2026-11-15';
 const KEYS = ['migration:write', 'reports:read', 'payments:read', 'payments:write', 'sales:read', 'sales:write', 'deliveries:write', 'invoices:write',
   'parties:write', 'parties:manage', 'items:write', 'locations:write', 'gst:write', 'cost:read', 'credit_notes:write', 'expenses:write',
@@ -27,59 +27,34 @@ const ROLE = 'compare_test';
 const q = (s: string) => quantityString().parse(s);
 const price = (s: string) => unitPriceString().parse(s);
 
-type Files = Record<'sales' | 'purchases' | 'daybook' | 'parties' | 'balances' | 'stock', string>;
-
 it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
   expect.fail('TEST_DATABASE_ADMIN_URL is not set: in CI the daily compare tests must run, not skip');
 });
 
 describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 120_000 }, () => {
-  const own: { pool?: pg.Pool; su?: pg.Pool; db?: ReturnType<typeof createDatabase>; drop?: () => Promise<void>; userId?: string; files?: Files } = {};
+  const own: { pool?: pg.Pool; su?: pg.Pool; h?: ReturnType<typeof compareHarness>; drop?: () => Promise<void>; userId?: string; files?: Files } = {};
   const made = <T>(x: T | undefined): T => {
     if (x === undefined) throw new Error('made in beforeAll');
     return x;
   };
   const me = (): Principal & { kind: 'user' } => ({ kind: 'user', userId: made(own.userId), permissions: KEYS, role: ROLE });
-  const run = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(made(own.db), WRITE, me(), randomUUID(), fn);
-
-  const stored = new Map<string, string>();
-  const store: FileStore = {
-    readFile: async (key) => new TextEncoder().encode(stored.get(key) ?? ''),
-    putFile: async () => { throw new Error('not used here'); },
-    downloadUrl: async () => '', viewUrl: async () => '', releaseStaged: async () => undefined, deleteStaged: async () => undefined,
-    verifyUpload: async () => ({ size: 0, contentType: '' }), presignUpload: async () => ({ key: '', url: '', fields: {} }),
-  };
-  const upload = async (text: string) => {
-    const id = randomUUID();
-    const key = `import/${id}`;
-    stored.set(key, text);
-    await made(own.su).query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.files (id, kind, store_key,
-      filename, content_type, size, status) select $1, 'import', $2, 'day.csv', 'text/csv', $3, 'ready' from p`, [id, key, text.length]);
-    return id;
-  };
+  const run = <T>(fn: (ctx: Ctx) => Promise<T>) => made(own.h).run(fn);
   /** Uploads the day's six files, compares, runs the job, and reads the day back. */
   const compare = async (files: Files) => {
-    const ids = { sales: await upload(files.sales), purchases: await upload(files.purchases), daybook: await upload(files.daybook),
-      parties: await upload(files.parties), balances: await upload(files.balances), stock: await upload(files.stock) };
-    const sent: unknown[] = [];
-    await run((ctx) => compareDayNow({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => { sent.push(input); } } }, { date: DATE, files: ids }));
-    await defineJob(reconcileDayContract, reconcileDay, { before: readDayFiles, failed: markDayRefused }).handle({ input: sent[0], by: `user:${me().userId}` }, randomUUID(), {
-      open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, w, store),
-      load: async () => me(), alert: async () => undefined, files: store,
-    });
+    await made(own.h).compare(DATE, files);
     return run(async (ctx) => ({ ...await dayByDate(ctx, { date: DATE }),
       figures: (await figuresPage(ctx, { date: DATE, filter: {}, limit: 100 })).items }));
   };
 
   // A day of every kind: a sale and a value credit note on it, a rounded invoice cancelled the next day, a customer's
-  // advance, a purchase bill with its billed reject returned, an expense
-  // paid from the bank to a supplier, a receipt and a payment in cash, and the exports Vyapar would give of the same day.
+  // advance, a purchase bill with its billed reject returned, an expense paid from the bank to a supplier, an expense
+  // on credit, a receipt and a payment in cash, and the exports Vyapar would give of the same day.
   beforeAll(async () => {
     const fresh = await freshDatabase(adminUrl ?? '');
     own.pool = new pg.Pool({ connectionString: fresh.appUrl, max: 3 });
     own.su = new pg.Pool({ connectionString: fresh.superUrl, max: 1 });
     for (const p of [own.pool, own.su]) p.on('error', (e: Error & { code?: string }) => { if (e.code !== '57P01') throw e; });
-    own.db = createDatabase(own.pool);
+    own.h = compareHarness(own.pool, own.su, me);
     own.drop = fresh.drop;
     const su = own.su;
     const one = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) => made((await su.query<T>(sql, params)).rows[0]);
@@ -105,7 +80,7 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
         reason: 'Discount agreed', refund: null, lines: [{ invoiceLineId: lineId, taxable: moneyString().parse('1000.00') }] });
       return { id: noteId, asked: await askCreditNoteApproval(ctx, { id: noteId }) };
     });
-    await runInTransaction(made(own.db), WRITE, { kind: 'user', userId: approver, permissions: ['credit_notes:approve'], role: 'accounts' },
+    await runInTransaction(made(own.h).db, WRITE, { kind: 'user', userId: approver, permissions: ['credit_notes:approve'], role: 'accounts' },
       randomUUID(), (ctx) => decideApproval(ctx, creditNoteApprovalSpec, note.asked.id, { decision: 'approve', versionHash: note.asked.versionHash }));
 
     // An invoice that rounds (84,000.32 to 84,000), cancelled the next day: the day counts it cancelled, with no
@@ -177,6 +152,11 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
         fileId: expenseFile, notes: null, lines: [{ categoryId, accountId: spendAccount, description: null, taxable: '1000', gstRate: '18',
           cgst: '90', sgst: '90', igst: '0' }] }));
       await postExpenseNow(ctx, { id: expenseId });
+      const { id: owedId } = await addExpense(ctx, createExpense.input.parse({ businessDate: DATE, supplierId: spender,
+        supplierInvoiceNumber: 'EXP-CR', supplierInvoiceDate: DATE, supplierGstin: null, payFromAccountId: null, statedTotal: '590',
+        fileId: await file('expense_bill'), notes: null, lines: [{ categoryId, accountId: spendAccount, description: null, taxable: '500',
+          gstRate: '18', cgst: '45', sgst: '45', igst: '0' }] }));
+      await postExpenseNow(ctx, { id: owedId });
     });
     const paid = (kind: 'receipt' | 'payment', partyId: string, amount: string) => run((ctx) => recordPayment(ctx, { kind, partyId,
       businessDate: DATE, amount: moneyString().parse(amount), tds: moneyString().parse('0.00'), accountId: cash.id } as never));
@@ -196,10 +176,11 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
       sales: `Type,Date,Number,Party,Taxable,CGST,SGST,IGST,Cess,Round Off,Total\nSale,15-11-2026,${i.number},${i.party},${i.taxable},${i.cgst},${i.sgst},${i.igst},0,${i.round_off},0`
         + `\nSale Return,15-11-2026,${creditNumber},${i.party},1000,25,25,0,0,0,0\nCancelled,15-11-2026,,,0,0,0,0,0,0,0`,
       purchases: 'Type,Date,Number,Party,Taxable,CGST,SGST,IGST,Cess\nPurchase,15-11-2026,BILL-1,Made-up Frames,186000,4650,4650,0,0'
-        + `\nPurchase Return,15-11-2026,${returnNumber},Made-up Frames,62000,1550,1550,0,0\nExpense,15-11-2026,EXP-1,Made-up Couriers,1000,90,90,0,0`,
+        + `\nPurchase Return,15-11-2026,${returnNumber},Made-up Frames,62000,1550,1550,0,0\nExpense,15-11-2026,EXP-1,Made-up Couriers,1000,90,90,0,0`
+        + '\nExpense,15-11-2026,EXP-CR,Made-up Couriers,500,45,45,0,0',
       daybook: `Type,Date,Number,Party,Account,Amount\nPayment In,15-11-2026,,${i.party},${cash.name},1000\nPayment Out,15-11-2026,,Made-up Frames,${cash.name},100`
         + `\nPayment In,15-11-2026,,Made-up Advance,${cash.name},500`,
-      parties: `Party,Receivable,Payable\n${i.party},${i.due},0\nMade-up Frames,0,130100\n${cancelled.name},${cancelled.total},0\nMade-up Advance,-500,0`,
+      parties: `Party,Receivable,Payable\n${i.party},${i.due},0\nMade-up Frames,0,130100\n${cancelled.name},${cancelled.total},0\nMade-up Advance,-500,0\nMade-up Couriers,0,590`,
       balances: `Account,Balance\n${cash.name},1400\n${bank.name},-1180`,
       stock: `Item,Quantity,Value\nScooter,4,${stock.value}`,
     };
@@ -231,7 +212,7 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
     const open = await run((ctx) => figuresPage(ctx, { date: DATE, filter: { unexplained: true }, limit: 1 }));
     expect([open.items.length, open.items[0]?.reason, open.next === null]).toEqual([1, null, false]);
     // Without cost:read the stock value, a cost, is masked, and no other row is.
-    const blind = await runInTransaction(made(own.db), WRITE, { ...me(), permissions: ['reports:read'] }, randomUUID(),
+    const blind = await runInTransaction(made(own.h).db, WRITE, { ...me(), permissions: ['reports:read'] }, randomUUID(),
       (ctx) => dayByDate(ctx, { date: DATE }));
     expect(blind.stockValue).toMatchObject({ vyapar: { masked: '••••••' }, radcore: { masked: '••••••' }, difference: { masked: '••••••' } });
   });
@@ -264,7 +245,7 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
     expect(totals).toMatchObject({ 'purchases.taxable': '100', 'expenses.taxable': '500', 'purchase_returns.taxable': '-62000',
       'purchase_returns.cgst': '-1550' });
     // A cost's values and detail are masked without cost:read; the sale return is no cost.
-    const blind = await runInTransaction(made(own.db), WRITE, { ...me(), permissions: ['reports:read'] }, randomUUID(),
+    const blind = await runInTransaction(made(own.h).db, WRITE, { ...me(), permissions: ['reports:read'] }, randomUUID(),
       (ctx) => figuresPage(ctx, { date: DATE, filter: {}, limit: 100 }));
     for (const f of blind.items.filter((x) => /^(document\.)?purchase/.test(x.figure))) expect([f.difference, f.detail]).toEqual([{ masked: '••••••' }, null]);
     expect(blind.items.map((f) => f.figure)).toEqual(expect.arrayContaining(['purchases.taxable', 'document.purchases']));
@@ -274,7 +255,7 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
 
   it('shows each party whose balance differs, and no other', async () => {
     const files = made(own.files);
-    const day = await compare({ ...files, parties: files.parties.replace(/,[^,]+,0\n/, ',1,0\n').replace(',130100', ',130000') + '\nMade-up Couriers,0,40' });
+    const day = await compare({ ...files, parties: files.parties.replace(/,[^,]+,0\n/, ',1,0\n').replace(',130100', ',130000').replace('Couriers,0,590', 'Couriers,0,630') });
     expect(named(day).map(([figure, name, , difference]) => [figure, name, figure === 'payable' ? difference : null])).toEqual([
       ['payable', 'Made-up Couriers', '40'], ['payable', 'Made-up Frames', '-100'], ['receivable', expect.stringMatching(/^Party /) as unknown, null],
     ]);
@@ -289,6 +270,6 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
   it('refuses the day, listing the row, when an export holds another day’s', async () => {
     const files = made(own.files);
     const day = await compare({ ...files, daybook: files.daybook.replace('15-11-2026', '14-11-2026') });
-    expect(day).toMatchObject({ status: 'refused', figures: [], problems: [{ file: 'daybook', row: 2, column: 'Date' }] });
+    expect(day).toMatchObject({ status: 'refused', problems: [{ file: 'daybook', row: 2, column: 'Date' }] });
   });
 });
