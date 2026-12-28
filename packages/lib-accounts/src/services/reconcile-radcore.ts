@@ -52,16 +52,17 @@ async function buying(ctx: Ctx, from: string, to: string): Promise<Doc[]> {
     .groupBy(v.documentTable, v.documentId, v.documentDate, v.sign);
   const ids = rows.map((r) => r.id ?? '');
   const tx = accountsTx(ctx);
-  const numbers = new Map((ids.length === 0 ? [] : await tx.select({ id: vBuyingDocumentRefs.documentId, number: vBuyingDocumentRefs.number })
-    .from(vBuyingDocumentRefs).where(inArray(vBuyingDocumentRefs.documentId, ids))).map((r) => [r.id ?? '', r.number ?? '']));
-  const who = await partiesOf(ctx, ids);
+  // The party from the document itself: an expense paid at once has none on its journal lines.
+  const refs = new Map((ids.length === 0 ? [] : await tx.select({ id: vBuyingDocumentRefs.documentId, number: vBuyingDocumentRefs.number, party: parties.name })
+    .from(vBuyingDocumentRefs).leftJoin(parties, eq(parties.id, vBuyingDocumentRefs.partyId))
+    .where(inArray(vBuyingDocumentRefs.documentId, ids))).map((r) => [r.id, r]));
   const docs = new Map<string, Doc>();
   for (const r of rows) {
     const group = INWARD[r.table ?? ''] ?? 'purchases';
     // A return's lines carry sign -1; its figures are positive in the purchase-return totals.
     const sign = dec(String((r.sign ?? 1) * (group === 'purchase_returns' ? -1 : 1)));
     const k = `${r.id} ${r.date}`;
-    const d = docs.get(k) ?? { ...blank(), group, numbers: [numbers.get(r.id ?? '') ?? ''], date: r.date ?? '', party: who.get(r.id ?? '') ?? '', amount: zero() };
+    const d = docs.get(k) ?? { ...blank(), group, numbers: [refs.get(r.id)?.number ?? ''], date: r.date ?? '', party: refs.get(r.id)?.party ?? '', amount: zero() };
     for (const h of ['taxable', 'cgst', 'sgst', 'igst'] as const) d[h] = d[h].plus(of(r[h]).times(sign));
     docs.set(k, { ...d, amount: amountOf(d) });
   }

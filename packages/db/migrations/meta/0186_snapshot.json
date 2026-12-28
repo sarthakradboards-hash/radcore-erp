@@ -37646,9 +37646,15 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "partyId": {
+          "name": "partyId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
-      "definition": "select 'purchase_bills'::text as document_table, b.id as document_id, b.supplier_invoice_number as number\n  from radcore.purchase_bills b where b.status <> 'draft'\n  union all\n  select 'expenses'::text, e.id, e.supplier_invoice_number from radcore.expenses e where e.status <> 'draft'\n  union all\n  select 'supplier_returns'::text, r.id, r.number from radcore.supplier_returns r where r.status <> 'draft'\n  union all\n  select 'supplier_credits'::text, c.id, c.note_number from radcore.supplier_credits c where c.status <> 'draft'",
+      "definition": "select 'purchase_bills'::text as document_table, b.id as document_id, b.supplier_invoice_number as number, b.party_id\n  from radcore.purchase_bills b where b.status <> 'draft'\n  union all\n  select 'expenses'::text, e.id, e.supplier_invoice_number, e.party_id from radcore.expenses e where e.status <> 'draft'\n  union all\n  select 'supplier_returns'::text, r.id, r.number, r.party_id from radcore.supplier_returns r where r.status <> 'draft'\n  union all\n  select 'supplier_credits'::text, c.id, c.note_number, c.party_id from radcore.supplier_credits c where c.status <> 'draft'",
       "name": "v_buying_document_refs",
       "schema": "radcore",
       "isExisting": false,

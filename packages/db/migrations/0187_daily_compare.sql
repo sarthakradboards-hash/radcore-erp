@@ -41,14 +41,14 @@ CREATE TABLE "radcore"."reconciliation_runs" (
 --> statement-breakpoint
 ALTER TABLE "radcore"."reconciliation_runs" ADD CONSTRAINT "fk_reconciliation_runs_day" FOREIGN KEY ("business_date") REFERENCES "radcore"."reconciliation_days"("business_date") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "ix_reconciliation_runs_date" ON "radcore"."reconciliation_runs" USING btree ("business_date");--> statement-breakpoint
-CREATE VIEW "radcore"."v_buying_document_refs" AS (select 'purchase_bills'::text as document_table, b.id as document_id, b.supplier_invoice_number as number
+CREATE VIEW "radcore"."v_buying_document_refs" AS (select 'purchase_bills'::text as document_table, b.id as document_id, b.supplier_invoice_number as number, b.party_id
   from radcore.purchase_bills b where b.status <> 'draft'
   union all
-  select 'expenses'::text, e.id, e.supplier_invoice_number from radcore.expenses e where e.status <> 'draft'
+  select 'expenses'::text, e.id, e.supplier_invoice_number, e.party_id from radcore.expenses e where e.status <> 'draft'
   union all
-  select 'supplier_returns'::text, r.id, r.number from radcore.supplier_returns r where r.status <> 'draft'
+  select 'supplier_returns'::text, r.id, r.number, r.party_id from radcore.supplier_returns r where r.status <> 'draft'
   union all
-  select 'supplier_credits'::text, c.id, c.note_number from radcore.supplier_credits c where c.status <> 'draft');--> statement-breakpoint
+  select 'supplier_credits'::text, c.id, c.note_number, c.party_id from radcore.supplier_credits c where c.status <> 'draft');--> statement-breakpoint
 CREATE VIEW "radcore"."v_stock_daily" AS (select m.item_id, i.name, m.business_date, sum(case when m.direction = 'out' then -m.qty else m.qty end) as qty
   from radcore.stock_movements m join radcore.items i on i.id = m.item_id
   group by m.item_id, i.name, m.business_date);
