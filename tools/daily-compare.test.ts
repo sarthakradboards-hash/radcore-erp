@@ -72,8 +72,8 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
   };
 
   // A day of every kind: a sale and a value credit note on it, a rounded invoice cancelled the next day, a customer's
-  // advance, a purchase bill with its billed reject returned, an expense
-  // paid from the bank to a supplier, a receipt and a payment in cash, and the exports Vyapar would give of the same day.
+  // advance, a purchase bill with its billed reject returned, an expense paid from the bank to a supplier, an expense
+  // on credit, a receipt and a payment in cash, and the exports Vyapar would give of the same day.
   beforeAll(async () => {
     const fresh = await freshDatabase(adminUrl ?? '');
     own.pool = new pg.Pool({ connectionString: fresh.appUrl, max: 3 });
@@ -177,6 +177,11 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
         fileId: expenseFile, notes: null, lines: [{ categoryId, accountId: spendAccount, description: null, taxable: '1000', gstRate: '18',
           cgst: '90', sgst: '90', igst: '0' }] }));
       await postExpenseNow(ctx, { id: expenseId });
+      const { id: owedId } = await addExpense(ctx, createExpense.input.parse({ businessDate: DATE, supplierId: spender,
+        supplierInvoiceNumber: 'EXP-CR', supplierInvoiceDate: DATE, supplierGstin: null, payFromAccountId: null, statedTotal: '590',
+        fileId: await file('expense_bill'), notes: null, lines: [{ categoryId, accountId: spendAccount, description: null, taxable: '500',
+          gstRate: '18', cgst: '45', sgst: '45', igst: '0' }] }));
+      await postExpenseNow(ctx, { id: owedId });
     });
     const paid = (kind: 'receipt' | 'payment', partyId: string, amount: string) => run((ctx) => recordPayment(ctx, { kind, partyId,
       businessDate: DATE, amount: moneyString().parse(amount), tds: moneyString().parse('0.00'), accountId: cash.id } as never));
@@ -196,10 +201,11 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
       sales: `Type,Date,Number,Party,Taxable,CGST,SGST,IGST,Cess,Round Off,Total\nSale,15-11-2026,${i.number},${i.party},${i.taxable},${i.cgst},${i.sgst},${i.igst},0,${i.round_off},0`
         + `\nSale Return,15-11-2026,${creditNumber},${i.party},1000,25,25,0,0,0,0\nCancelled,15-11-2026,,,0,0,0,0,0,0,0`,
       purchases: 'Type,Date,Number,Party,Taxable,CGST,SGST,IGST,Cess\nPurchase,15-11-2026,BILL-1,Made-up Frames,186000,4650,4650,0,0'
-        + `\nPurchase Return,15-11-2026,${returnNumber},Made-up Frames,62000,1550,1550,0,0\nExpense,15-11-2026,EXP-1,Made-up Couriers,1000,90,90,0,0`,
+        + `\nPurchase Return,15-11-2026,${returnNumber},Made-up Frames,62000,1550,1550,0,0\nExpense,15-11-2026,EXP-1,Made-up Couriers,1000,90,90,0,0`
+        + '\nExpense,15-11-2026,EXP-CR,Made-up Couriers,500,45,45,0,0',
       daybook: `Type,Date,Number,Party,Account,Amount\nPayment In,15-11-2026,,${i.party},${cash.name},1000\nPayment Out,15-11-2026,,Made-up Frames,${cash.name},100`
         + `\nPayment In,15-11-2026,,Made-up Advance,${cash.name},500`,
-      parties: `Party,Receivable,Payable\n${i.party},${i.due},0\nMade-up Frames,0,130100\n${cancelled.name},${cancelled.total},0\nMade-up Advance,-500,0`,
+      parties: `Party,Receivable,Payable\n${i.party},${i.due},0\nMade-up Frames,0,130100\n${cancelled.name},${cancelled.total},0\nMade-up Advance,-500,0\nMade-up Couriers,0,590`,
       balances: `Account,Balance\n${cash.name},1400\n${bank.name},-1180`,
       stock: `Item,Quantity,Value\nScooter,4,${stock.value}`,
     };
@@ -274,7 +280,7 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
 
   it('shows each party whose balance differs, and no other', async () => {
     const files = made(own.files);
-    const day = await compare({ ...files, parties: files.parties.replace(/,[^,]+,0\n/, ',1,0\n').replace(',130100', ',130000') + '\nMade-up Couriers,0,40' });
+    const day = await compare({ ...files, parties: files.parties.replace(/,[^,]+,0\n/, ',1,0\n').replace(',130100', ',130000').replace('Couriers,0,590', 'Couriers,0,630') });
     expect(named(day).map(([figure, name, , difference]) => [figure, name, figure === 'payable' ? difference : null])).toEqual([
       ['payable', 'Made-up Couriers', '40'], ['payable', 'Made-up Frames', '-100'], ['receivable', expect.stringMatching(/^Party /) as unknown, null],
     ]);
