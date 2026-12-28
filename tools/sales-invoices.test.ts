@@ -248,6 +248,30 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     expect(out.listed.sort()).toEqual(out.expected.sort());
   });
 
+  it('names every delivery and order an invoice bills, and filters by delivery (RAD-246)', async () => {
+    const at = await setup({ stock: '3', stockRate: '100', ordered: '1', rate: '1000', delivered: '1' });
+    const other = await alsoFor(at, '1', staff);
+    const out = await inBooks(async (ctx) => {
+      const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+        lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }, { deliveryLineId: other, qty: q('1') }] });
+      const billed = (await getInvoiceById(ctx, { id })).deliveries;
+      const second = billed.find((d) => d.orderId !== at.orderId);
+      const listed = await listInvoicesPage(ctx, { filter: { deliveryId: second!.id }, limit: 10 });
+      const orders: (string | null)[] = [];
+      const numbers: (string | null)[] = [];
+      for (const d of billed) {
+        orders.push((await getOrderById(ctx, { id: d.orderId })).number);
+        numbers.push((await getDeliveryById(ctx, { id: d.id })).number);
+      }
+      return { id, billed, orders, numbers, listed: listed.items.map((i) => i.id) };
+    });
+    expect(out.billed).toHaveLength(2);
+    expect(out.billed.map((d) => d.orderNumber)).toEqual(out.orders);
+    expect(out.billed.map((d) => d.number)).toEqual(out.numbers);
+    expect(out.numbers).toEqual([...out.numbers].sort());
+    expect(out.listed).toEqual([out.id]);
+  });
+
   // F7 (ADR-005 §2, RAD-96): a total rounded to the rupee, with its round-off under 1 posted to Round Off.
   it('rounds F7’s 1,221.30 to 1,221.00, posting the 0.30 to Round Off', async () => {
     const at = await setup({ gst: '18', stock: '10', stockRate: '200', ordered: '3', rate: '345', delivered: '3' });
@@ -468,14 +492,15 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     const seller: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
     const counter: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope: ['sales:read'] };
     const at = await setup({ stock: '3', stockRate: '100', ordered: '2', rate: '1000', delivered: '2', maker: seller });
-    const theirs = await alsoFor(at, '1', staff);
+    const theirs = await alsoFor(at, '1', counter);
     const out = await inBooks(async (ctx) => {
       const sellers = await post(ctx, at, '1');
       const { id: mixed } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }, { deliveryLineId: theirs, qty: q('1') }] });
-      return [await failure(getInvoiceById(ctx, { id: sellers.id })), await failure(getInvoiceById(ctx, { id: mixed }))];
+      // The mixed invoice is the invoicer's, but the salesperson's delivery and order on it are not named (RAD-246).
+      return [await failure(getInvoiceById(ctx, { id: sellers.id })), (await getInvoiceById(ctx, { id: mixed })).deliveries.length];
     }, counter);
-    expect(out).toEqual(['not_found', 'ok']);
+    expect(out).toEqual(['not_found', 1]);
   });
 
   // ADR-005 §2, §7b, as the superuser: a posted invoice's lines never change (RA004), and its header, consistent in
