@@ -109,7 +109,9 @@ function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; l
         <label>{t('sales.send.address')}{' '}<input type="text" readOnly value={copied} onFocus={(e) => e.currentTarget.select()} /></label>
       )}
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
-      {links.data === undefined ? <p>{links.error === null ? t('loading') : t('sales.send.links.err')}</p>
+      {/* A failed read is said even over a list read before, which may be out of date. */}
+      {links.error === null ? null : <p>{t('sales.send.links.err')}</p>}
+      {links.data === undefined ? (links.error === null ? <p>{t('loading')}</p> : null)
         : links.data.items.length === 0 ? <p>{t('sales.send.links.none')}</p> : (
           <Table caption={t('sales.send.links')} rows={links.data.items} rowKey={(l) => l.id} columns={[
             { header: t('sales.send.col.made'), cell: (l) => formatMoment(l.createdAt) },
@@ -135,7 +137,11 @@ export function SendInvoice({ invoice, total }: { invoice: Invoice; total: strin
   if (!may || !link.may) return null;
   return (
     <>
-      <button type="button" className="kit-button" onClick={() => { if (link.links.data === undefined) void link.links.refetch(); setOpen(true); }}>{t('sales.send')}</button>
+      <button type="button" className="kit-button" onClick={() => {
+        // Read again on each opening: the page read them when it loaded, and links may have been made or cancelled since.
+        void link.links.refetch();
+        setOpen(true);
+      }}>{t('sales.send')}</button>
       <Dialog open={open} onOpenChange={setOpen} title={t('sales.send.title', { number: invoice.number })}>
         <SendBody invoice={invoice} total={total} link={link} />
       </Dialog>

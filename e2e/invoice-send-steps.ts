@@ -19,7 +19,7 @@ export async function noSendOnAnothersInvoice(browser: Browser, baseURL: string,
     await expect(view.getByRole('heading', { level: 1 })).toContainText('Invoice');
     await expect(view.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
     await expect(view.getByRole('link', { name: 'Credit note', exact: true })).toHaveCount(0);
-    await view.getByRole('link', { name: /^Delivery / }).click();
+    await view.getByRole('navigation', { name: 'Related records' }).getByRole('link', { name: /^Delivery / }).click();
     await expect(view.getByRole('heading', { level: 1 })).toContainText('Delivery');
     await expect(view.getByRole('link', { name: 'Return', exact: true })).toHaveCount(0);
   } finally {
