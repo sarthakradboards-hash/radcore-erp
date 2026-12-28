@@ -57,7 +57,7 @@ exceptions in §5. All were checked on npm on 6 Nov 2026, and OSV showed no advi
 | Money (decimal) | decimal.js | 10.6.0 | MIT | same library, now behind lib-common's money helpers. Last release July 2025: a finished, widely used library with no open advisory (§4 maintenance rule) |
 | Date arithmetic and strict parsing | date-fns | 4.4.0 | MIT | hand-written date checks that accepted 31 Feb (RC-168). The India date comes from `Intl` (§1) |
 | Phone numbers | libphonenumber-js | 1.13.15 | MIT | hand-written phone normalising |
-| Amount in words (lakh, crore) | to-words | 7.4.0 | MIT | hand-written words for the invoice total |
+| Amount in words (lakh, crore) | to-words | 7.4.1 | MIT | hand-written words for the invoice total |
 | ORM and migrations | drizzle-orm, drizzle-kit | 0.45.4, 0.31.11 | Apache-2.0, MIT | same (ADR-002). 1.0 is at rc.5; move when it's stable and 14 days old, in its own ticket |
 | PostgreSQL driver | pg | 8.23.1 | MIT | same. PGlite is dropped; tests run on real PostgreSQL 16 (RC-154) |
 | Logging | pino, pino-http | 10.4.0, 11.0.0 | MIT | `console` plus the home-made error log and alerts (RC-158). pino-http's last release was October 2025: it's a thin adapter maintained by pino's own team, with no open advisory (§4) |
@@ -66,9 +66,9 @@ exceptions in §5. All were checked on npm on 6 Nov 2026, and OSV showed no advi
 | Second factor (TOTP) | otpauth | 9.5.2 | MIT | nothing (RC-055). Required for admin, owner, accounts and HR (D-19, widened 10 Nov). Settings: SHA-1, 6 digits, 30-second steps, a window of ±1 step, and a 20-byte random secret kept by the secrets library. The last accepted step is stored, so a code is refused if it's reused. Attempts are limited per account, and recovery codes are stored as Argon2id hashes (M1-15) |
 | Envelope encryption | @aws-crypto/client-node | 5.0.2 | Apache-2.0 | the hand-written AES-GCM `secret-box`. KMS keyring in staging and production (`SECRETS_KMS_KEY_ID`); raw AES keyring from `SECRETS_LOCAL_KEY` in development and CI. Each value's encryption context names its table, column and row id, and decryption checks it, so a ciphertext copied into another row won't decrypt. Commitment policy `REQUIRE_ENCRYPT_REQUIRE_DECRYPT`; key rotation by KMS (M1-24) |
 | Rate limits in a shared store | rate-limiter-flexible (PostgreSQL store) | 11.2.3 | ISC | express-rate-limit counting in memory (RC-088). Its table comes from a migration (`tableCreated: true`, since the runtime login has no DDL), and it uses its own small pool in `client.ts`. It fails **closed**: when the store can't be reached, a limited action is refused |
-| File store | @aws-sdk/client-s3 | 3.1156.0 | Apache-2.0 | files in the database or on local disk. Works with SeaweedFS in development and CI (MinIO's image is no longer public; coordinator, 6 Nov) |
-| Presigned URLs | @aws-sdk/s3-request-presigner, @aws-sdk/s3-presigned-post | 3.1156.0, 3.1156.0 | Apache-2.0 | none. GETs are signed by s3-request-presigner. The browser's upload is a presigned POST from s3-presigned-post, because only a POST policy can hold `content-length-range` (ADR-004 §2). Same release as client-s3 |
-| Sending email | @aws-sdk/client-sesv2 | 3.1156.0 | Apache-2.0 | none (v1 sent no email). Invite and password-reset links (M1-14, RAD-32), behind lib-platform's `Mailer`, so tests, development and CI use a fake that sends nothing. Same release as client-s3. The SES identity and production access are a devops (Gate 0) step: nothing is sent before then (ADR-004) |
+| File store | @aws-sdk/client-s3 | 3.1188.0 | Apache-2.0 | files in the database or on local disk. Works with SeaweedFS in development and CI (MinIO's image is no longer public; coordinator, 6 Nov) |
+| Presigned URLs | @aws-sdk/s3-request-presigner, @aws-sdk/s3-presigned-post | 3.1188.0, 3.1188.0 | Apache-2.0 | none. GETs are signed by s3-request-presigner. The browser's upload is a presigned POST from s3-presigned-post, because only a POST policy can hold `content-length-range` (ADR-004 §2). Same release as client-s3 |
+| Sending email | @aws-sdk/client-sesv2 | 3.1188.0 | Apache-2.0 | none (v1 sent no email). Invite and password-reset links (M1-14, RAD-32), behind lib-platform's `Mailer`, so tests, development and CI use a fake that sends nothing. Same release as client-s3. The SES identity and production access are a devops (Gate 0) step: nothing is sent before then (ADR-004) |
 | CSV read and write (streams) | csv-parse, csv-stringify | 7.0.3, 6.9.0 | MIT | hand-written comma split and quadratic amount pattern (RC-118). Exports use csv-stringify's `escape_formulas` (§3) |
 | Text encoding detection | chardet | 2.2.0 | MIT | UTF-8 only (RC-117). Decoding is `TextDecoder` (§1), not iconv-lite |
 | Excel read and write | read-excel-file, write-excel-file | 9.3.12, 4.1.1 | MIT | hand-written `lib/xlsx.ts` writer, and no Excel import at all (RC-117) |
@@ -109,12 +109,12 @@ exceptions in §5. All were checked on npm on 6 Nov 2026, and OSV showed no advi
 | Need | Library | Version | Licence | Replaces in v1 |
 |---|---|---|---|---|
 | Lint | eslint | 9.39.5 | MIT | no linter. ESLint 10 waits: eslint-plugin-react, pulled in by eslint-config-next, supports `^9.7` |
-| TypeScript lint | typescript-eslint | 8.72.0 | MIT | none |
+| TypeScript lint | typescript-eslint | 8.72.1 | MIT | none |
 | The api's bundle for the Vercel test copy only (RAD-175, ADR-004 §7; apps/api/scripts/bundle.ts). It was already in the lockfile under drizzle-kit and vitest; production runs the sources unbundled | esbuild | 0.28.2 | MIT | none |
 | Next and React lint rules (includes `react/no-danger`) | eslint-config-next | **16.4.5** (Next's release set, §5) | MIT | none |
 | Drizzle lint rules | eslint-plugin-drizzle | 0.2.3 | Apache-2.0 | none. Its stable is from 2023, but it is published from the Drizzle monorepo alongside 1.0 (§4) |
 | Import boundaries | dependency-cruiser | 18.7.0 | MIT | none (ADR-001 D1 to D9) |
-| Unused files, exports, dependencies | knip | 6.42.1 | ISC | none (RC-220) |
+| Unused files, exports, dependencies | knip | 6.44.2 | ISC | none (RC-220) |
 
 **`@types/*` packages** have no rows. Each is pinned exactly, and its major version equals that of the package it
 types: `@types/node` 26.x for Node 26, `@types/pg` 8.x for pg 8, and so on. C6 checks this.
