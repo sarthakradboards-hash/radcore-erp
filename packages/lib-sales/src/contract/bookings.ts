@@ -27,7 +27,7 @@ const bookingRow = z.object({
 
 /** Bookings, newest first, a page at a time: the principal's own at `own` scope. */
 export const listBookings = sessionContract('GET', '/sales/bookings', 'bookings:read', {
-  input: listInput(z.object({ status: status.optional(), orderId: idString().optional(), leadId: idString().optional(),
+  input: listInput(z.object({ status: status.optional(), orderId: idString().optional(), leadId: idString().optional(), partyId: idString().optional(),
     // Delivered bookings whose checklist isn't complete (RC-208, the architect).
     checklist: z.literal('incomplete').optional() })),
   output: listOf(bookingRow),
