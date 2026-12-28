@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { indianMobile } from '../whatsapp-send.tsx';
-import { approvalIssues, holdChoiceState, quickBillSchema, rateAfterPrice, rateFor } from './quick-bill-values.ts';
+import { approvalIssues, holdChoiceState, NEW_DIRECT_INVOICE, quickBillSchema, rateAfterPrice, rateFor } from './quick-bill-values.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const line = (over: object = {}) => ({ itemId: id(1), qty: '2', rate: '500.00', discountPercent: '0', pick: { [id(2)]: '2' }, serials: [] as string[], ...over });
@@ -106,4 +106,14 @@ it('takes a ten-digit Indian mobile with or without +91, and nothing else', () =
   // Ten digits are the whole number, even when they begin with 91.
   expect(['9123456789', '+919123456789', '919123456789'].map(indianMobile)).toEqual(['9123456789', '9123456789', '9123456789']);
   expect(['1234567890', '98765', '+1 9876543210', '', '91234567'].map(indianMobile)).toEqual([null, null, null, null, null]);
+});
+
+it('New invoice refuses an empty customer, and sends what is paid: all, part, or nothing on credit', () => {
+  const filled = { ...NEW_DIRECT_INVOICE, locationId: id(3), lines: [line()] };
+  expect(paths(quickBillSchema.safeParse(filled))).toEqual(['partyId']);
+  const paid = (amounts: string[]) => quickBillSchema.parse({ ...filled, partyId: id(9), payments: amounts.map((amount) => pay({ amount })) }).bill;
+  expect(paid(['1050']).payments).toEqual([{ method: 'cash', amount: '1050' }]);
+  expect(paid(['100']).payments).toEqual([{ method: 'cash', amount: '100' }]);
+  expect(paid([])).toMatchObject({ partyId: id(9), payments: [] });
+  expect(paid([])).not.toHaveProperty('buyer');
 });

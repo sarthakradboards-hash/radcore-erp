@@ -73,7 +73,7 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/sales/approvals', '/sales/bookings', '/sales/bookings/[id]', '/sales/bookings/new', '/sales/credit-notes',
   '/sales/credit-notes/[id]', '/sales/credit-notes/new', '/sales/deliveries', '/sales/deliveries/[id]',
   '/sales/deliveries/[id]/edit', '/sales/deliveries/new', '/sales/delivery-returns',
-  '/sales/delivery-returns/[id]', '/sales/delivery-returns/[id]/edit', '/sales/delivery-returns/new', '/sales/invoices', '/sales/invoices/[id]', '/sales/invoices/[id]/edit', '/sales/invoices/new',
+  '/sales/delivery-returns/[id]', '/sales/delivery-returns/[id]/edit', '/sales/delivery-returns/new', '/sales/invoices', '/sales/invoices/[id]', '/sales/invoices/[id]/edit', '/sales/invoices/new', '/sales/invoices/new-items',
   '/sales/online-orders', '/sales/orders', '/sales/orders/[id]', '/sales/orders/[id]/edit', '/sales/orders/new', '/sales/quick-bill', '/sales/quotes', '/sales/quotes/[id]',
   '/sales/quotes/[id]/edit', '/sales/quotes/new', '/sales/test-rides', '/sales/test-rides/new',
   '/sign-in', '/service/my-jobs', '/service/technicians', '/stock/adjustments', '/stock/adjustments/[id]', '/stock/adjustments/[id]/edit', '/stock/adjustments/new', '/stock/approvals',

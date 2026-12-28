@@ -99,6 +99,9 @@ export const NEW_QUICK_BILL: QuickBillInput = {
   buyer: { name: '', phone: '', addressLine1: '', city: '', pincode: '' }, notes: '', lines: [], payments: [],
 };
 
+/** New invoice (RAD-249) is always for a named customer: without one the server would bill the Counter customer. */
+export const NEW_DIRECT_INVOICE: QuickBillInput = { ...NEW_QUICK_BILL, customer: 'named' };
+
 /** The rate box after the list rate changes (the item, the customer or the day): the rate this box filled in itself, or an empty box,
  * takes the new list rate (none when there is none); a rate someone typed is never touched. `filled` is the rate the box put in. */
 export function rateAfterPrice(current: string, filled: string | null, listRate: string | null): { rate: string; filled: string | null } {

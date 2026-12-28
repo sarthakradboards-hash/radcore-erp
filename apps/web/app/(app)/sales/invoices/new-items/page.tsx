@@ -1,0 +1,91 @@
+'use client';
+// New invoice with items (RAD-249, ADR-007 §11): the quick bill's save with a fuller form, for a named customer, on one page. The
+// server makes the order, delivery, invoice and receipts together; then the invoice opens, with Print and Send.
+import { findParties } from '@radcore/lib-accounts/contract';
+import { formatMoney } from '@radcore/lib-common';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useRef, useState } from 'react';
+import { useFormContext, useWatch } from 'react-hook-form';
+import { useMe } from '../../../../../components/shell/session-provider.tsx';
+import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
+import { Form } from '../../../../../components/ui/form/form.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
+import { useApiSearch } from '../../../../../lib/api/query.ts';
+import { t } from '../../../../../lib/i18n/index.ts';
+import { customerMasters } from '../../../masters-create.tsx';
+import { usePlaces } from '../../deliveries/shared.tsx';
+import { PickedField } from '../../picked-field.tsx';
+import { HoldChoice, Preview, usePartyName } from '../../quick-bill/quick-bill-extras.tsx';
+import { Balance, Counter, Payments, PlaceBox, SubmitLabel } from '../../quick-bill/quick-bill-form.tsx';
+import { approvalIssues, NEW_DIRECT_INVOICE, quickBillSchema, type QuickBillInput } from '../../quick-bill/quick-bill-values.ts';
+import { QUICK_BILL_MESSAGES, QUICK_BILL_NEEDS } from '../../quick-bill/shared.ts';
+import { useBillSave } from '../../quick-bill/use-bill-save.ts';
+
+const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
+
+function Customer() {
+  const partyId = useWatch({ control: useFormContext<QuickBillInput>().control, name: 'partyId' });
+  const chosen = usePartyName(partyId);
+  return (
+    <>
+      <PickedField name="partyId" label={t('sales.party')} hint={t('sales.quick.party.hint')} initial={chosen} useSearch={useParties}
+        optionLabel={(p) => p.name} masters={customerMasters} />
+      {partyId === '' ? null : <Balance partyId={partyId} />}
+    </>
+  );
+}
+
+export default function NewDirectInvoicePage() {
+  const router = useRouter();
+  const { permissions } = useMe();
+  const places = usePlaces('');
+  const { submit, refused, figures, onFigures, moved, reset } = useBillSave();
+  // Holding the invoice empties the form (it is remounted), so it isn't held twice.
+  const [round, setRound] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const missing = QUICK_BILL_NEEDS.filter((k) => !permissions.includes(k));
+  const title = <h1 id="new-direct-invoice" ref={heading} tabIndex={-1}>{t('sales.invoice.direct.title')}</h1>;
+  if (missing.length > 0) {
+    return <>{title}<p role="alert" className="kit-form-alert">{t('sales.invoice.direct.forbidden', { keys: missing.join(', ') })}</p></>;
+  }
+  return (
+    <>
+      <p><Link href="/sales/invoices">{t('sales.back')}</Link></p>
+      {title}
+      <p>{t('sales.invoice.direct.intro')}</p>
+      <p>{t('sales.invoice.direct.order')} <Link href="/sales/orders/new">{t('sales.invoice.direct.order.link')}</Link></p>
+      {round === 0 ? null : (
+        <p role="status" className="admin-notice">{t('sales.invoice.direct.held')} <Link href="/sales/quick-bill">{t('sales.invoice.direct.held.link')}</Link></p>
+      )}
+      {moved === null ? null : <p role="alert" className="kit-form-alert">{t('sales.quick.preview.moved', { total: formatMoney(moved) })}</p>}
+      {/* A select's chosen value is lost if its options arrive after it, so the form waits for the places. */}
+      {!places.ready ? <p>{t('loading')}</p> : (
+        <Form key={round} aria-labelledby="new-direct-invoice" schema={quickBillSchema} saved={false} messages={QUICK_BILL_MESSAGES} defaultValues={NEW_DIRECT_INVOICE}
+          onSubmit={async (v) => {
+            const sold = await submit(v);
+            if (sold === 'held') {
+              reset();
+              setRound((n) => n + 1);
+              later(t('sales.invoice.direct.held'));
+              heading.current?.focus();
+            } else if (sold !== null) {
+              later(t('sales.quick.saved', { number: sold.invoice.number }));
+              router.push(`/sales/invoices/${sold.invoice.id}`);
+            }
+          }}>
+          <Customer />
+          <TextField name="businessDate" label={t('sales.date')} type="date" />
+          <PlaceBox options={places.options} />
+          <Counter />
+          <TextAreaField name="notes" label={t('sales.quick.notes')} />
+          <Payments left={figures?.left ?? null} />
+          <p className="kit-field-hint">{t('sales.invoice.direct.credit')}</p>
+          <Preview onFigures={onFigures} />
+          <HoldChoice issues={approvalIssues(figures?.issues ?? []).length} refused={refused} left={figures?.left ?? null} />
+          <SubmitLabel save="sales.invoice.save" />
+        </Form>
+      )}
+    </>
+  );
+}

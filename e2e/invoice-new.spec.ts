@@ -1,0 +1,186 @@
+// New invoice with items (RAD-249): one form for a named customer makes the order, delivery and invoice. A serialised unit and a batch
+// item, a part payment; an unpaid one over the credit limit is held, approved and completed from the quick bill's held list; a total that
+// moved before the save makes the person look again. The customer has a price list of their own, so no default setting is touched.
+import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { indiaDate } from '@radcore/lib-common';
+import { expect, expectAccessible, test } from './fixtures.ts';
+import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
+import { openYearFor, receiveStock } from './seed-stock.ts';
+
+const ROLE = 'direct_invoicer';
+test.use({ storageState: stateFor(ROLE) });
+
+const u = randomUUID().slice(0, 6).toUpperCase();
+const PLACE = `NI store ${u}`;
+const PLAIN = `NI part ${u}`;
+const SERIAL = `NI scooter ${u}`;
+const BUYER = `NI buyer ${u}`;
+const NEW_BUYER = `NI newcomer ${u}`;
+const CHASSIS = `MA9${u}1`;
+
+const q = (v: unknown) => encodeURIComponent(JSON.stringify(v));
+const origin = () => `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
+
+async function api<T>(request: APIRequestContext, method: 'post' | 'put', path: string, data: unknown): Promise<T> {
+  const res = await request[method](`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin: origin() } });
+  expect(res.status(), `${method} ${path}: ${await res.text()}`).toBe(200);
+  return (await res.json()) as T;
+}
+
+/** The owner approves the pending request of this kind for the record. */
+async function approve(request: APIRequestContext, kind: string, recordId: string) {
+  const pending = (await (await request.get(`/api/approvals/${kind}?input=${q({ filter: {}, limit: 100 })}`)).json()) as { items: { id: string; recordId: string }[] };
+  const id = pending.items.find((p) => p.recordId === recordId)!.id;
+  const { versionHash } = (await (await request.get(`/api/approvals/${kind}/${id}?input=${q({ id })}`)).json()) as { versionHash: string };
+  await api(request, 'post', `/approvals/${kind}/${id}/decision`, { id, decision: 'approve', versionHash });
+}
+
+test.beforeAll(async ({ browser, baseURL }) => {
+  await seedRole(ROLE, 'E2E direct invoicer', ['session:read', 'items:read', 'stock:read', 'prices:read', 'parties:read', 'parties:write', 'company:read',
+    'money_accounts:read', 'locations:read', 'sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'invoices:share']);
+  writeFileSync(stateFor(ROLE), JSON.stringify({ cookies: [], origins: [] }));
+  const person = await apiSignIn(baseURL!, (await seedPerson(ROLE)).email);
+  await person.storageState({ path: stateFor(ROLE) });
+  await person.dispose();
+  const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+  try {
+    const r = admin.request;
+    const today = indiaDate(new Date());
+    await openYearFor(today);
+    await api(r, 'put', '/gst/rates', { hsn: '9503', effectiveFrom: '2020-01-01', rate: '5', source: 'E2E notification', note: null, reason: 'E2E: GST rate' });
+    const { id: categoryId } = await api<{ id: string }>(r, 'post', '/item-categories', { name: `NI goods ${u}` });
+    const item = (sku: string, name: string, serialised: boolean) => api<{ id: string }>(r, 'post', '/items', {
+      sku, name, categoryId, hsn: '9503', unit: 'NOS', barcode: null, serialised, hasChassis: serialised, purchasePrice: '30' });
+    const plain = await item(`NP-${u}`, PLAIN, false);
+    const scooter = await item(`NS-${u}`, SERIAL, true);
+    const { id: placeId } = await api<{ id: string }>(r, 'post', '/stock/locations', { code: `NI-${u}`, name: PLACE, kind: 'store' });
+    await receiveStock([
+      { itemId: plain.id, qty: '20', rate: '30' },
+      { itemId: scooter.id, qty: '1', rate: '30', units: [{ serialNo: `S${CHASSIS}`, chassisNo: CHASSIS }] },
+    ], placeId, today);
+    const list = await api<{ id: string; draftId: string }>(r, 'post', '/price-lists', { name: `NI list ${u}`, taxInclusive: false });
+    await api(r, 'put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: [{ itemId: plain.id, rate: '100.00' }, { itemId: scooter.id, rate: '5000.00' }] });
+    await api(r, 'post', `/price-lists/versions/${list.draftId}/approval`, { id: list.draftId });
+    await approve(owner.request, 'price-list', list.draftId);
+    const buyer = await api<{ id: string }>(r, 'post', '/parties', { name: BUYER, kinds: ['customer'], gstin: null, pan: null, composition: false,
+      stateCode: '27', phone: null, email: null, addressLine1: `${u} Road`, addressLine2: null, city: 'Pune', pincode: '411001' });
+    await api(r, 'put', `/parties/${buyer.id}/credit`, { id: buyer.id, creditDays: 30, creditLimit: '100000.00', reason: 'E2E: terms' });
+    await api(r, 'put', `/sales/party-price-lists/${buyer.id}`, { partyId: buyer.id, priceListId: list.id, reason: 'E2E: the buyer’s list' });
+  } finally {
+    await admin.close();
+    await owner.close();
+  }
+});
+
+const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const fact = (page: Page, term: string) => page.locator('dt', { hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
+
+async function open(page: Page) {
+  await page.goto('/sales/invoices');
+  await page.getByRole('link', { name: 'New invoice', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'New invoice' })).toBeVisible();
+}
+
+async function pickCustomer(page: Page, name: string) {
+  const customer = page.getByRole('combobox', { name: 'Customer', exact: true });
+  await customer.fill(name);
+  await page.getByRole('option', { name, exact: true }).click();
+  await expect(customer).toHaveValue(name);
+}
+
+/** One of the plain item, from the tiles. */
+async function addPlain(page: Page) {
+  await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+  await page.getByRole('searchbox', { name: 'Search or scan' }).fill(`NP-${u}`);
+  await page.getByRole('button', { name: new RegExp(`^${PLAIN} NP-`) }).click();
+  return page.getByRole('group', { name: PLAIN });
+}
+
+test('a serialised unit and a batch item, part paid, become an invoice with its delivery and order', async ({ page }) => {
+  let sent = 0;
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/sales/quick-bills')) sent += 1; });
+  await open(page);
+  const line = await addPlain(page);
+  await btn(page, 'Save the invoice').click();
+  await expect(page.getByText('Choose the customer')).toBeVisible();
+  expect(sent).toBe(0);
+  await pickCustomer(page, BUYER);
+  await expect(line.getByLabel('Rate before GST')).toHaveValue('100.00');
+  await line.getByLabel('Quantity').fill('2');
+  await page.getByRole('searchbox', { name: 'Search or scan' }).fill(`NS-${u}`);
+  await page.getByRole('button', { name: new RegExp(`^${SERIAL} NS-`) }).click();
+  const scooter = page.getByRole('group', { name: SERIAL });
+  await expect(scooter.getByLabel('Rate before GST')).toHaveValue('5000.00');
+  await scooter.getByRole('checkbox', { name: new RegExp(CHASSIS) }).check();
+  // (2 × 100.00 + 5,000.00) + 5% = 5,460.00
+  await expect(fact(page, 'Total')).toHaveText('₹5,460.00');
+  await btn(page, 'Add cash').click();
+  await page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount').fill('1000.00');
+  await expect(fact(page, 'Left unpaid')).toHaveText('₹4,460.00');
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expectAccessible(page);
+  await page.setViewportSize(wide);
+  // By keyboard alone.
+  await btn(page, 'Save the invoice').focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/sales\/invoices\/[0-9a-f-]{36}$/);
+  await expect(btn(page, 'Send')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Print/ }).first()).toBeVisible();
+  // Its delivery, and that delivery's order, stand behind it.
+  const invoiceId = page.url().split('/').pop()!;
+  const invoice = (await (await page.request.get(`/api/sales/invoices/${invoiceId}?input=${q({ id: invoiceId })}`)).json()) as { deliveries: { orders: unknown[] }[] };
+  expect(invoice.deliveries).toHaveLength(1);
+});
+
+test('unpaid for a new customer: held, approved and completed from the held list', async ({ page, browser, baseURL, request, pageProblems }) => {
+  await open(page);
+  const customer = page.getByRole('combobox', { name: 'Customer', exact: true });
+  await customer.fill(NEW_BUYER);
+  await page.getByRole('option', { name: `Create “${NEW_BUYER}”` }).click();
+  await expect(customer).toHaveValue(NEW_BUYER);
+  const line = await addPlain(page);
+  await line.getByLabel('Rate before GST').fill('100.00');
+  await expect(fact(page, 'Total')).toHaveText('₹105.00');
+  await page.getByRole('radio', { name: /hold/i }).check();
+  await btn(page, 'Hold for approval').click();
+  await expect(page.getByRole('status').filter({ hasText: 'held for approval' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  const held = (await (await request.get(`/api/sales/quick-bills/held?input=${q({ filter: {}, limit: 100 })}`)).json()) as { items: { orderId: string; partyName: string }[] };
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+  try {
+    await approve(owner.request, 'sales-order-override', held.items.find((h) => h.partyName === NEW_BUYER)!.orderId);
+  } finally {
+    await owner.close();
+  }
+  await page.goto('/sales/quick-bill');
+  await page.getByRole('button', { name: `Complete the bill for ${NEW_BUYER}` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Complete the bill' }).click();
+  await expect(page.getByRole('heading', { name: /^Bill / })).toBeVisible();
+  await expect(fact(page, 'Left unpaid')).toHaveText('₹105.00');
+  expect(pageProblems.splice(0).filter((p) => !p.startsWith('HTTP 422: POST'))).toEqual([]);
+});
+
+test('a total that moved before the save waits for another look', async ({ page }) => {
+  await open(page);
+  await pickCustomer(page, BUYER);
+  const line = await addPlain(page);
+  await expect(line.getByLabel('Rate before GST')).toHaveValue('100.00');
+  await btn(page, 'Add cash').click();
+  await page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount').fill('105.00');
+  await expect(fact(page, 'Total')).toHaveText('₹105.00');
+  let saves = 0;
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/sales/quick-bills')) saves += 1; });
+  // The last preview before the save answers with another total, as when a tax rate changed meanwhile.
+  await page.route('**/api/sales/quick-bills/preview**', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()) as object, total: '110.00' } });
+  });
+  await btn(page, 'Save the invoice').click();
+  await expect(page.getByRole('alert').filter({ hasText: '₹110.00' })).toBeVisible();
+  expect(saves).toBe(0);
+});

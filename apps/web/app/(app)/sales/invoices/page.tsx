@@ -6,6 +6,7 @@ import { listInvoices } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
@@ -13,6 +14,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { type ListFilterValue } from '../../../../components/ui/table/list-filter.tsx';
 import { DocList } from '../../doc-list.tsx';
 import { numberText } from '../shared.tsx';
+import { QUICK_BILL_NEEDS } from '../quick-bill/shared.ts';
 import { INVOICE_STATUSES, type InvoiceRow } from './shared.ts';
 import { PaymentBadge, PaymentFilter, type PaymentShow } from '../../payment-status.tsx';
 
@@ -35,11 +37,16 @@ export default function InvoicesPage() {
   const orderId = useSearchParams().get('orderId') ?? undefined;
   const list = useApiList(listInvoices, { filter: { ...(orderId === undefined ? {} : { orderId }), ...(show === 'all' ? {} : { status: show }),
     ...(paid === 'all' ? {} : { paymentStatus: paid }), ...filter } });
+  const { permissions } = useMe();
+  // New invoice with items needs the three keys (RAD-249); billing deliveries already posted needs invoices:write alone.
+  const mayBill = QUICK_BILL_NEEDS.every((k) => permissions.includes(k));
   return (
     <DocList title={t('sales.invoices.title')} intro={t(orderId === undefined ? 'sales.invoices.intro' : 'sales.invoices.intro.order')} label={t('sales.status')}
       show={show} onShow={setShow} all={t('sales.all')} statuses={INVOICE_STATUSES} name={(s) => t(`sales.invoice.status.${s}`)}
-      add={{ may: 'invoices:write', href: '/sales/invoices/new', label: t('sales.invoices.new') }}
+      add={mayBill ? { may: 'invoices:write', href: '/sales/invoices/new-items', label: t('sales.invoices.new') } : undefined}
       tools={<PaymentFilter value={paid} onChange={setPaid} />} onFilter={setFilter} list={list} columns={columns}
-      empty={paid === 'all' ? t('sales.invoices.empty') : t('kit.filter.none')} />
+      empty={paid === 'all' ? t('sales.invoices.empty') : t('kit.filter.none')}>
+      {permissions.includes('invoices:write') ? <p><Link href="/sales/invoices/new">{t('sales.invoice.new.title')}</Link></p> : null}
+    </DocList>
   );
 }
