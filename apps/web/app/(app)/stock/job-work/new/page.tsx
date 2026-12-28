@@ -16,7 +16,7 @@ import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery, useApiSearch } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { StockPick } from '../../../sales/deliveries/stock-pick.tsx';
+import { StockPick, unitsAsSerials } from '../../../sales/deliveries/stock-pick.tsx';
 import { PickedField } from '../../../sales/picked-field.tsx';
 import { STOCK_MESSAGES, usePlaces } from '../../shared.tsx';
 
@@ -96,7 +96,7 @@ export default function NewJobWorkChallanPage() {
     <>
       <p><Link href="/stock/job-work">{t('stock.jobWork.back')}</Link></p>
       <h1 id="new-challan">{t('stock.jobWork.new.title')}</h1>
-      <Form aria-labelledby="new-challan" schema={challanSchema} saved={false} messages={STOCK_MESSAGES}
+      <Form aria-labelledby="new-challan" schema={challanSchema} saved={false} messages={STOCK_MESSAGES} mapIssues={unitsAsSerials}
         defaultValues={{ locationId: '', partyId: '', businessDate: indiaDate(new Date()), notes: '', lines: [blankLine()] }}
         onSubmit={async ({ locationId, ...v }) => {
           const r = await create.submit({ fromId: locationId, ...v });

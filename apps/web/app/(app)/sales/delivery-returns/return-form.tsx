@@ -9,7 +9,7 @@ import { listLocationKinds, listLocations } from '@radcore/lib-stock/contract';
 import { useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
@@ -63,6 +63,7 @@ function Serials({ index, serials }: { index: number; serials: readonly string[]
   const { setValue } = useFormContext<ReturnInput>();
   const { field } = useController<ReturnInput, `lines.${number}.serials`>({ name: `lines.${index}.serials` });
   const picked: readonly string[] = field.value;
+  const { invalid, error } = useBoxError(`lines.${index}.serials`);
   return (
     <fieldset>
       <legend>{t('sales.return.form.serials')}</legend>
@@ -71,7 +72,7 @@ function Serials({ index, serials }: { index: number; serials: readonly string[]
         {serials.map((s) => (
           <li key={s}>
             <label className="admin-grant">
-              <input type="checkbox" checked={picked.includes(s)}
+              <input type="checkbox" {...invalid} checked={picked.includes(s)}
                 onChange={() => {
                   const next = picked.includes(s) ? picked.filter((x) => x !== s) : [...picked, s];
                   field.onChange(next);
@@ -82,6 +83,7 @@ function Serials({ index, serials }: { index: number; serials: readonly string[]
           </li>
         ))}
       </ul>
+      {error}
     </fieldset>
   );
 }
