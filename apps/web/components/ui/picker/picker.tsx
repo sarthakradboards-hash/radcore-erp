@@ -31,14 +31,18 @@ type Props<T> = {
   /** What the list ends with, such as Create "…" (RAD-221). Not offered while a search is still running, so Enter can't
    * create a record the search was about to find. */
   actions?: readonly { key: string; label: string; onSelect: () => void }[];
+  /** In a form: the field's ref (so a refused save can focus the box) and its message (marks the box invalid). */
+  fieldRef?: (el: HTMLInputElement | null) => void;
+  invalid?: string | undefined;
 };
 
 export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, options, optionKey, optionLabel,
-  optionDetail, loading = false, error = null, actions = [] }: Props<T>) {
+  optionDetail, loading = false, error = null, actions = [], fieldRef, invalid }: Props<T>) {
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const hintId = useId();
+  const invalidId = useId();
   const shown = open && query.trim() !== '';
   // cmdk always marks its input expanded; say whether the list is really showing.
   useEffect(() => { input.current?.setAttribute('aria-expanded', String(shown)); });
@@ -72,7 +76,12 @@ export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, 
           // Escape closes the list first; a dialog the picker sits in closes on the next Escape.
           if (e.key === 'Escape' && shown) { e.preventDefault(); setOpen(false); }
         }}>
-        <Command.Input ref={input} aria-describedby={hint === undefined ? undefined : hintId}
+        <Command.Input aria-invalid={invalid !== undefined || undefined}
+          ref={(el) => {
+            input.current = el;
+            fieldRef?.(el);
+          }}
+          aria-describedby={[hint !== undefined && hintId, invalid !== undefined && invalidId].filter(Boolean).join(' ') || undefined}
           // While it is open the box holds what was typed, even nothing, so clearing it never puts the picked name back.
           value={open || value === null ? query : optionLabel(value)}
           onFocus={(e) => e.currentTarget.select()} onBlur={() => setOpen(false)}
@@ -93,6 +102,7 @@ export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, 
         </Command.List>
       </Command>
       {hint === undefined ? null : <p id={hintId} className="kit-field-hint">{hint}</p>}
+      {invalid === undefined ? null : <p id={invalidId} className="kit-field-error">{invalid}</p>}
       {error === null ? null : <p role="alert" className="kit-field-error">{t('kit.picker.error')}</p>}
     </div>
   );
