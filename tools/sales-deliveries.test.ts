@@ -12,7 +12,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addDeliveryReturn, addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
+  addDelivery, addDeliveryReturn, listDeliveryReturnsPage, addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
   dropDelivery,
   getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow,
 } from '@radcore/lib-sales';
@@ -135,6 +135,8 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     const one = await takeBack(at, sent.id, '1');
     expect(one.number).toMatch(/^DR\/\d{2}-\d{2}\/\d{5}$/);
     expect(await entryOf('delivery_returns', one.id)).toEqual(['stock 33.33 0.00', 'gdni 0.00 33.33']);
+    const ofParty = async (partyId: string) => (await run((ctx) => listDeliveryReturnsPage(ctx, { limit: 10, filter: { partyId } }))).items.map((r) => r.id);
+    expect([await ofParty(at.partyId), await ofParty(randomUUID())]).toEqual([[one.id], []]);
     // More than is still out, or from a batch it didn't leave in, is refused.
     const d = await run((ctx) => getDeliveryById(ctx, { id: sent.id }));
     const line = (qty: string, batchId = at.batchId) => [{ deliveryLineId: d.lines[0]?.id ?? '', qty: q(qty), batches: [{ batchId, qty: q(qty) }], serials: [] }];
