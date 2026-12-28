@@ -21,6 +21,8 @@ let stores: Person;
 let hr: Person;
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
+  // Leave the page first: its reads that start after the cookies change (a place's valuation after the places list) would be refused.
+  await page.goto('about:blank');
   await page.context().clearCookies();
   const a = await apiSession(baseURL, who.email);
   await page.context().addCookies((await a.storageState()).cookies);

@@ -1,6 +1,6 @@
 # RAD-14 (M0-08): every PR, and every push to dev and main, is checked the way production runs.
 # The last job, `ci`, is the one name to watch: the coordinator never merges a PR whose `ci` isn't green
-# (CONTRIBUTING.md). GitHub Free has no branch protection for this private repo, so it can't be a required check (N5).
+# (CONTRIBUTING.md). Branch protection on dev and main requires `ci`, `gitleaks` and `branch-name`.
 # Every job has a timeout, the runner image is pinned, and every action is pinned by commit SHA (RC-071).
 name: ci
 
