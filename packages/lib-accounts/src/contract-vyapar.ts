@@ -13,10 +13,10 @@ export const vyaparPartiesContract = importContract('accounts.vyapar-parties', '
  * POST /opening/close (migration:approve, a second factor): closes the opening import once the owner has signed its
  * tie-out (RC-038, GL-063). The period lock moves to at least the day before the cut-over, and from then every import
  * step answers opening_closed. Nothing in the app reopens it. Refused before a cut-over date is set, before the
- * cut-over (lock_in_future), and once closed.
+ * cut-over (lock_in_future), once closed, and while any opening balances wait for approval (opening_pending).
  */
 export const closeOpeningContract = sessionContract('POST', '/opening/close', 'migration:approve', {
   input: z.object({}),
   output: z.object({ closedOn: dateString(), lockedThrough: dateString() }),
-  errors: ['opening_closed', 'cut_over_not_set', 'lock_in_future'],
+  errors: ['opening_closed', 'cut_over_not_set', 'lock_in_future', 'opening_pending'],
 });

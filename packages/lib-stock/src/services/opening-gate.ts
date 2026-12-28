@@ -3,7 +3,7 @@
 // importing each other.
 import { openingBalances, stockTx } from '@radcore/db/stock';
 import { addDays } from '@radcore/lib-common';
-import { CUT_OVER_DATE, refuseIfOpeningClosed } from '@radcore/lib-accounts';
+import { CUT_OVER_DATE, lockPeriod, refuseIfOpeningClosed } from '@radcore/lib-accounts';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -21,10 +21,17 @@ export function openingDate(ctx: Ctx): string {
  * kind waiting or posted. */
 export async function openingGate(ctx: Ctx, kind: OpeningKind): Promise<void> {
   refuseIfOpeningClosed(ctx);
-  openingDate(ctx);
+  // The settings were read as the transaction began, so a close that committed since shows only in the lock it set,
+  // read here under the lock.
+  const date = openingDate(ctx);
+  const through = await lockPeriod(ctx);
   const [found] = await stockTx(ctx).select({ status: openingBalances.status }).from(openingBalances)
     .where(and(eq(openingBalances.kind, kind), inArray(openingBalances.status, ['draft', 'posted']))).limit(1);
   const [what, is] = WHAT[kind];
   if (found?.status === 'draft') throw new AppError('opening_pending', `The ${what} imported before ${is} waiting for approval: approve or reject it first`);
   if (found?.status === 'posted') throw new AppError('opening_posted', `The ${what} ${is} already approved and posted`);
+  // Judged last: an ordinary lock can be moved back, so it isn't the close, and a step already done says so first.
+  if (through !== null && through >= date) {
+    throw new AppError('period_locked', `The books are locked through ${through}, so nothing can be dated the day before the cut-over`);
+  }
 }
