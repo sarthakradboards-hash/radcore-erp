@@ -1,5 +1,6 @@
 // RAD-243 (MST-07, AC-06): a party's page shows what they owe with a link to their statement, and their quotes, orders,
-// deliveries, invoices and payments in tabs. A list is read only when its tab is open, and only by someone holding its key.
+// documents, jobs and payments in tabs (RAD-248: returns, credit notes, bookings, jobs, and a supplier's purchases). A list is
+// read only when its tab is open, and only by someone holding its key.
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
@@ -13,6 +14,7 @@ const R = randomUUID().slice(0, 6).toUpperCase();
 const today = indiaDate(new Date());
 const enc = (o: unknown) => encodeURIComponent(JSON.stringify(o));
 let partyId = '';
+let supplierId = '';
 
 async function send<T>(api: APIRequestContext, path: string, data: unknown): Promise<T> {
   const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
@@ -35,6 +37,9 @@ test.beforeAll(async ({ browser, baseURL }) => {
     const lines = [{ itemId: item.id, qty: '1', rate: '150', discountPercent: '0' }];
     await send(r, '/sales/quotes', { partyId, businessDate: today, validUntil: null, notes: null, lines });
     await send(r, '/sales/orders', { partyId, businessDate: today, notes: null, lines });
+    supplierId = (await send<{ id: string }>(r, '/parties', { name: `History supplier ${R}`, kinds: ['supplier'], gstin: null, pan: null, composition: false,
+      stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).id;
+    await send(r, '/purchasing/orders', { supplierId, businessDate: today, expectedBy: null, notes: null, lines: [{ itemId: item.id, qty: '1', rate: '100' }] });
     // A receipt with no bill to set it against: the customer is in credit by it.
     const accounts = (await (await r.get(`/api/money-accounts?input=${enc({})}`)).json()) as { items: { id: string; cash: boolean }[] };
     await send(r, '/payments', { kind: 'receipt', partyId, businessDate: today, amount: '25.00', accountId: accounts.items.find((a) => !a.cash)!.id });
@@ -44,13 +49,13 @@ test.beforeAll(async ({ browser, baseURL }) => {
 });
 
 const main = (page: Page) => page.locator('#main');
-const balance = (page: Page) => main(page).locator('dl[aria-label="Balance"]');
-const rows = (page: Page, name: string) => main(page).getByRole('table', { name }).locator('tbody tr[data-row]');
+const balance = (page: Page) => main(page).getByRole('group', { name: 'Balance' });
+const rows = (page: Page, name: string) => main(page).getByRole('table', { name: `${name} of this party` }).locator('tbody tr[data-row]');
 /** The list and statement reads the page makes, by their first path segments. */
 function reads(page: Page): string[] {
   const seen: string[] = [];
   page.on('request', (q) => {
-    const m = /\/api\/(sales\/(?:quotes|orders|deliveries|invoices)(?=\?)|payments(?=\?)|parties\/[^/]+\/statement)/.exec(q.url());
+    const m = /\/api\/((?:sales\/(?:quotes|orders|deliveries|delivery-returns|invoices|credit-notes|bookings)|jobs\/register|payments|purchasing\/(?:orders|receipts|bills|returns))(?=\?)|parties\/[^/]+\/statement)/.exec(q.url());
     if (m !== null) seen.push(m[1]!.replace(/^parties\/.*\//, ''));
   });
   return seen;
@@ -61,18 +66,23 @@ test('shows the balance, the statement link and each list in its tab, read only 
   await page.goto(`/admin/parties/${partyId}`);
   await expect(balance(page)).toContainText('In advance or credit');
   await expect(balance(page)).toContainText('₹25.00');
+  await expect(balance(page)).not.toContainText('Of it overdue');
   await expect(rows(page, 'Quotes')).toHaveCount(1);
   expect([...new Set(seen)].sort()).toEqual(['sales/quotes', 'statement']);
 
+  // A customer has no purchase history.
+  await expect(main(page).getByRole('tab', { name: 'Purchase orders' })).toHaveCount(0);
+
   // By keyboard: the arrows move along the tabs and open each.
   await main(page).getByRole('tab', { name: 'Quotes' }).focus();
-  await page.keyboard.press('ArrowRight');
+  const next = () => page.keyboard.press('ArrowRight');
+  await next();
   await expect(rows(page, 'Orders')).toHaveCount(1);
-  await page.keyboard.press('ArrowRight');
-  await expect(main(page).getByText('No deliveries here.')).toBeVisible();
-  await page.keyboard.press('ArrowRight');
-  await expect(main(page).getByText('No invoices here.')).toBeVisible();
-  await page.keyboard.press('ArrowRight');
+  for (const empty of ['No deliveries here.', 'No returns here.', 'No invoices here.', 'No credit notes here.', 'No bookings here.', 'No jobs here.']) {
+    await next();
+    await expect(main(page).getByText(empty)).toBeVisible();
+  }
+  await next();
   await expect(rows(page, 'Payments')).toContainText('₹25.00');
 
   const wide = page.viewportSize()!;
@@ -83,6 +93,36 @@ test('shows the balance, the statement link and each list in its tab, read only 
 
   await main(page).getByRole('link', { name: 'Open statement' }).click();
   await expect(page).toHaveURL(new RegExp(`/accounts/collect/${partyId}$`));
+});
+
+test('a supplier has its purchase history too', async ({ page }) => {
+  const seen = reads(page);
+  await page.goto(`/admin/parties/${supplierId}`);
+  await main(page).getByRole('tab', { name: 'Purchase orders' }).click();
+  await expect(rows(page, 'Purchase orders')).toHaveCount(1);
+  expect(seen).not.toContain('purchasing/receipts');
+  for (const [tab, empty] of [['Goods receipts', 'No goods receipts here.'], ['Purchase bills', 'No bills here.'], ['Supplier returns', 'No returns here.']] as const) {
+    await main(page).getByRole('tab', { name: tab }).click();
+    await expect(main(page).getByText(empty)).toBeVisible();
+  }
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expectAccessible(page);
+  await page.setViewportSize(wide);
+});
+
+test('a balance that failed to load keeps the focus when “Try again” loads it', async ({ page, pageProblems }) => {
+  await page.route('**/statement?*', (route) => route.abort());
+  await page.goto(`/admin/parties/${partyId}`);
+  const retry = balance(page).getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeVisible({ timeout: 30_000 });
+  await page.unroute('**/statement?*');
+  await retry.press('Enter');
+  await expect(balance(page)).toContainText('₹25.00');
+  await expect(balance(page)).toBeFocused();
+  // The reads stopped on purpose above.
+  pageProblems.splice(0);
 });
 
 test.describe('other people', () => {

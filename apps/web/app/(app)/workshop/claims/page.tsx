@@ -5,7 +5,7 @@ import { findParties } from '@radcore/lib-accounts/contract';
 import { formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { supplierCreditFiles } from '@radcore/lib-platform/contract';
 import { bookClaimCredit, cancelWarrantyClaim, createWarrantyClaim, listClaimableParts, listWarrantyClaims } from '@radcore/lib-service/contract';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
@@ -65,6 +65,15 @@ export default function WarrantyClaimsPage() {
   const cancel = useApiMutation(cancelWarrantyClaim, { invalidates: refresh });
   const [cancelling, setCancelling] = useState<Claim | null>(null);
   const [booking, setBooking] = useState<string | null>(null);
+  const list = useRef<HTMLDivElement>(null); // the claims, whatever is in them: where focus goes when a button leaves
+  const asked = useRef(false);
+  // "Show more" leaves with the last page: if it took the focus with it, the list gets it.
+  useEffect(() => {
+    if (!asked.current || claims.hasNextPage || claims.error !== null) return;
+    asked.current = false;
+    if (document.activeElement === document.body) list.current?.focus();
+  }, [claims.hasNextPage, claims.error]);
+  const more = () => { if (!claims.isFetchingNextPage) { asked.current = true; claims.fetchNextPage(); } };
   if (!may) return <><h1>{t('claims.title')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'warranty_claims:write' })}</p></>;
   const parts = claimable.data?.parts ?? [];
   return (
@@ -86,8 +95,8 @@ export default function WarrantyClaimsPage() {
         </Form>
       )}
       <h2>{t('claims.list')}</h2>
-      {claims.error !== null ? <p role="alert" className="kit-form-alert">{t('claims.err.load')}</p> : null}
-      {claims.items.length === 0 ? <p>{t('claims.none')}</p> : (
+      <div ref={list} role="group" aria-label={t('claims.list')} tabIndex={-1}>
+      {claims.items.length > 0 ? (
         <ul>
           {claims.items.map((c) => (
             <li key={c.id}>
@@ -103,10 +112,20 @@ export default function WarrantyClaimsPage() {
             </li>
           ))}
         </ul>
+      ) : claims.error !== null ? null : <p>{t(claims.isPending ? 'loading' : 'claims.none')}</p>}
+      <p role="status">{claims.items.length === 0 ? '' : t('kit.table.shown', { count: String(claims.items.length) })}</p>
+      </div>
+      {/* By the button: where there is a next page, pressing it again is the retry. */}
+      {claims.error === null ? null : (
+        <div role="alert" className="kit-form-alert">
+          {t(claims.hasNextPage ? 'claims.err.more' : 'claims.err.load')}{' '}
+          {claims.hasNextPage ? null : (
+            <button type="button" className="kit-button" onClick={() => { list.current?.focus(); claims.refetch(); }}>{t('error.retry')}</button>
+          )}
+        </div>
       )}
       {claims.hasNextPage ? (
-        <button type="button" className="kit-button" aria-busy={claims.isFetchingNextPage}
-          onClick={() => { if (!claims.isFetchingNextPage) claims.fetchNextPage(); }}>{t('kit.table.more')}</button>
+        <button type="button" className="kit-button" onClick={more} aria-disabled={claims.isFetchingNextPage} aria-busy={claims.isFetchingNextPage}>{t('kit.table.more')}</button>
       ) : null}
       <ConfirmDialog open={cancelling !== null} onOpenChange={(o) => { if (!o) setCancelling(null); }} messages={MESSAGES} title={t('claims.cancel.title')}
         body={t('claims.cancel.body')} action={t('claims.cancel')} done={t('claims.cancelled')}
