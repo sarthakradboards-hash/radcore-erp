@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { indianMobile } from './quick-bill-whatsapp.tsx';
+import { indianMobile } from '../whatsapp-send.tsx';
 import { approvalIssues, holdChoiceState, quickBillSchema, rateAfterPrice, rateFor } from './quick-bill-values.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

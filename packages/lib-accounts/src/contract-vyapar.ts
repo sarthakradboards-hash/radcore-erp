@@ -6,6 +6,8 @@ import { dateString, sessionContract } from '@radcore/lib-common';
 import { importContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
+export * from './contract-vyapar-documents.ts';
+
 /** Step 1, parties: POST /imports/accounts/vyapar-parties and GET /imports/accounts/vyapar-parties/:id. */
 export const vyaparPartiesContract = importContract('accounts.vyapar-parties', 'migration:write', ['opening_closed']);
 
@@ -18,10 +20,11 @@ export const vyaparTdsContract = importContract('accounts.vyapar-tds', 'migratio
  * POST /opening/close (migration:approve, a second factor): closes the opening import once the owner has signed its
  * tie-out (RC-038, GL-063). The period lock moves to at least the day before the cut-over, and from then every import
  * step answers opening_closed. Nothing in the app reopens it. Refused before a cut-over date is set, before the
- * cut-over (lock_in_future), and once closed.
+ * cut-over (lock_in_future), once closed, while any opening balances wait for approval (opening_pending), and until the opening stock, account balances, open
+ * documents and TDS so far have each been imported (opening_incomplete).
  */
 export const closeOpeningContract = sessionContract('POST', '/opening/close', 'migration:approve', {
   input: z.object({}),
   output: z.object({ closedOn: dateString(), lockedThrough: dateString() }),
-  errors: ['opening_closed', 'cut_over_not_set', 'lock_in_future'],
+  errors: ['opening_closed', 'cut_over_not_set', 'lock_in_future', 'opening_pending', 'opening_incomplete'],
 });

@@ -1,10 +1,10 @@
 // Supplier warranty claims (ADR-011 §9, §10; W12 RAD-191): a fitted part of a warranty job claimed back from its supplier, never more
 // than was fitted less what other claims took; the supplier's credit booked from its own note through lib-purchasing's route-less
 // credit service. Lock order (§9): the period (when booking), then the jobs by id, then the claim; a cancel locks only the claim.
-import { jobParts, jobs, serviceTx, warrantyClaimLines, warrantyClaims } from '@radcore/db/service';
+import { after, jobParts, jobs, serviceTx, warrantyClaimLines, warrantyClaims } from '@radcore/db/service';
 import { holdPeriod } from '@radcore/lib-accounts';
 import { type In, type Out, type Quantity, type Money } from '@radcore/lib-common';
-import { AppError, today, type Ctx } from '@radcore/lib-platform';
+import { AppError, cursorOf, DATED_PAGE_KEY, pageRows, today, type Ctx } from '@radcore/lib-platform';
 import { buyingFrom, postSupplierCredit, supplierCreditsOf, supplierNames } from '@radcore/lib-purchasing';
 import { itemLabels } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm';
@@ -100,13 +100,18 @@ export async function bookCredit(ctx: Ctx, { id, businessDate, noteNumber, noteD
   return { total: credit.total as Money };
 }
 
-/** GET /warranty-claims. */
-export async function claimsList(ctx: Ctx, { status }: In<typeof listWarrantyClaims>): Promise<Out<typeof listWarrantyClaims>> {
+/** GET /warranty-claims: newest first, a page at a time. */
+export async function claimsList(ctx: Ctx, { filter: { status, supplierId }, after: cursor, limit }: In<typeof listWarrantyClaims>): Promise<Out<typeof listWarrantyClaims>> {
   if (!ctx.can('warranty_claims:write')) throw new AppError('forbidden', 'You may not work with warranty claims');
   const tx = serviceTx(ctx);
-  const claims = await tx.select().from(warrantyClaims).where(status === undefined ? undefined : eq(warrantyClaims.status, status))
-    .orderBy(desc(warrantyClaims.claimedOn), desc(warrantyClaims.createdAt), desc(warrantyClaims.id)).limit(200);
-  if (claims.length === 0) return { claims: [] };
+  const key = cursorOf(DATED_PAGE_KEY, cursor);
+  const rows = await tx.select().from(warrantyClaims).where(and(
+    status === undefined ? undefined : eq(warrantyClaims.status, status),
+    supplierId === undefined ? undefined : eq(warrantyClaims.supplierId, supplierId),
+    after([warrantyClaims.claimedOn, warrantyClaims.createdAt, warrantyClaims.id], key && [key.date, key.at, key.id], 'desc'),
+  )).orderBy(desc(warrantyClaims.claimedOn), desc(warrantyClaims.createdAt), desc(warrantyClaims.id)).limit(limit + 1);
+  const { page: claims, next } = pageRows(rows, limit, (c) => ({ date: c.claimedOn, at: c.createdAt, id: c.id }));
+  if (claims.length === 0) return { items: [], next };
   const lines = await tx.select({ claimId: warrantyClaimLines.claimId, jobPartId: warrantyClaimLines.jobPartId, count: warrantyClaimLines.count,
     jobId: jobParts.jobId, itemId: jobParts.itemId, number: jobs.number }).from(warrantyClaimLines)
     .innerJoin(jobParts, eq(jobParts.id, warrantyClaimLines.jobPartId)).innerJoin(jobs, eq(jobs.id, jobParts.jobId))
@@ -114,7 +119,7 @@ export async function claimsList(ctx: Ctx, { status }: In<typeof listWarrantyCla
   const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
   const names = await supplierNames(ctx, claims.map((c) => c.supplierId));
   const credits = await supplierCreditsOf(ctx, claims.flatMap((c) => (c.creditId === null ? [] : [c.creditId])));
-  return { claims: claims.map((c) => ({ id: c.id, supplierId: c.supplierId, supplier: names.get(c.supplierId) ?? '', claimedOn: c.claimedOn,
+  return { next, items: claims.map((c) => ({ id: c.id, supplierId: c.supplierId, supplier: names.get(c.supplierId) ?? '', claimedOn: c.claimedOn,
     status: c.status as 'open' | 'credited' | 'cancelled', notes: c.notes,
     lines: lines.filter((l) => l.claimId === c.id).map((l) => ({ jobPartId: l.jobPartId, jobId: l.jobId, number: l.number, sku: labels.get(l.itemId)?.sku ?? '',
       name: labels.get(l.itemId)?.name ?? '', count: l.count })),

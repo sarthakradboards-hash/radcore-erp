@@ -112,8 +112,6 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await press('Add a note');
   await press('Remove note 2');
   await expect(page.getByRole('group', { name: /^Section 1\b/ })).toBeFocused();
-  // From the top: the sticky header would otherwise cover the first boxes, which the target-size rule counts.
-  await page.evaluate(() => window.scrollTo(0, 0));
   await expectAccessible(page);
   await narrow(page);
   await btn(page, 'Save the quote').click();
@@ -205,7 +203,6 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(invoiceRows.filter({ hasText: SECTION })).toHaveCount(0);
   await page.getByRole('link', { name: 'Edit', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toHaveValue(NOTE);
-  await page.evaluate(() => window.scrollTo(0, 0));
   await expectAccessible(page);
   await narrow(page);
   await page.goBack();
@@ -240,6 +237,33 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   } finally {
     await outside.close();
   }
+  // RAD-245: sent from its own page, by keyboard. The link made above is listed and can't be copied again; one made here is
+  // reused until it's cancelled.
+  await btn(page, 'Send').focus();
+  await page.keyboard.press('Enter');
+  const send = page.getByRole('dialog', { name: /^Send invoice / });
+  const linkRows = send.getByRole('table', { name: 'Links made for this invoice' }).locator('tbody tr');
+  await expect(linkRows).toHaveCount(1);
+  await send.getByLabel('Customer’s mobile number').fill('+91 98765 43210');
+  await send.getByLabel('Customer’s mobile number').press('Enter');
+  const href = (await send.getByRole('link', { name: /^Open WhatsApp/ }).getAttribute('href'))!;
+  expect(href).toMatch(/^https:\/\/wa\.me\/919876543210\?text=/);
+  await btn(page, 'Copy link').click();
+  const address = send.getByLabel('Link to the invoice');
+  await expect(address).toHaveValue(decodeURIComponent(href).match(/https?:\/\/\S+$/)![0]);
+  const first = await address.inputValue();
+  await expect(linkRows).toHaveCount(2);
+  await expect(linkRows.first()).not.toContainText('Unknown');
+  expect(page.url()).toBe(posted);
+  await narrow(page);
+  await linkRows.first().getByRole('button', { name: /^Cancel the link made / }).press('Enter');
+  await expect(linkRows.first()).toContainText('Cancelled');
+  await expect(send.getByRole('link', { name: /^Open WhatsApp/ })).toHaveCount(0);
+  await btn(page, 'Copy link').click();
+  await expect(address).not.toHaveValue(first);
+  await expect(linkRows).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(btn(page, 'Send')).toBeFocused();
   // AC-02: the dealer's outstanding shows it.
   await expect(fact(page, 'Amount due')).toHaveText('₹95,926.00');
 
@@ -283,4 +307,43 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(page).toHaveURL(/\/sales\/invoices\?orderId=/);
   await expect(page.getByRole('row').filter({ hasText: DEALER })).toHaveCount(1);
   await expect(page.getByText('Invoices billing one order’s deliveries.')).toBeVisible();
+
+  // A refused save puts the cursor on the serial picker the server's issue names, one entry of its list included (RAD-242).
+  await page.goto('/sales/credit-notes/new');
+  await page.getByRole('radio', { name: 'Goods back' }).check();
+  await page.getByLabel('Invoice', { exact: true }).selectOption(posted.split('/').pop()!);
+  await btn(page, 'Add its lines').click();
+  await page.getByLabel('Goods come back to').selectOption({ label: PLACE });
+  await page.getByLabel('Reason').fill('E2E: refused on purpose');
+  const unit = page.getByRole('checkbox', { name: new RegExp(CHASSIS[0]!) });
+  await unit.check();
+  await page.route('**/api/sales/credit-notes', (route) => route.request().method() !== 'POST' ? route.continue() : route.fulfill({
+    status: 422, contentType: 'application/json', body: JSON.stringify({ code: 'not_on_source', message: 'Refused', requestId: 'r1',
+      issues: [{ path: ['lines', 0, 'serials', 0], code: 'not_on_source', message: 'This unit is not out on this line' }] }) }));
+  await btn(page, 'Save the credit note').click();
+  await expect(unit).toBeFocused();
+  await expect(unit).toHaveAttribute('aria-invalid', 'true');
+  await expect(unit).toHaveAccessibleDescription('This unit is not out on this line');
+  await page.unroute('**/api/sales/credit-notes');
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/sales\/credit-notes$/)]);
+
+  // The delivery form's picker, on a form that posts at once: the stock engine names the line's `units`.
+  const other = `${PLACE} two`;
+  await api(page.request, 'post', '/stock/locations', { code: `FLOW2-${u}`, name: other, kind: 'store' });
+  await page.goto('/stock/transfers/new');
+  await page.getByLabel('From', { exact: true }).selectOption({ label: PLACE });
+  await page.getByLabel('To', { exact: true }).selectOption({ label: other });
+  await page.getByLabel('Reason').fill('E2E: refused on purpose');
+  await page.getByRole('combobox', { name: 'Item' }).fill(ITEM);
+  await page.getByRole('option', { name: ITEM }).first().click();
+  const left = page.getByRole('checkbox', { name: new RegExp(CHASSIS[2]!) });
+  await left.check();
+  await page.route('**/api/stock/transfers', (route) => route.request().method() !== 'POST' ? route.continue() : route.fulfill({
+    status: 422, contentType: 'application/json', body: JSON.stringify({ code: 'units_mismatch', message: 'Refused', requestId: 'r2',
+      issues: [{ path: ['lines', 0, 'units'], code: 'mismatch', message: 'This unit cannot move' }] }) }));
+  await btn(page, 'Transfer it').click();
+  await expect(left).toBeFocused();
+  await expect(left).toHaveAccessibleDescription('This unit cannot move');
+  await page.unroute('**/api/stock/transfers');
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/stock\/transfers$/)]);
 });

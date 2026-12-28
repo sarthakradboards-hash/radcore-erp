@@ -1,5 +1,5 @@
 {
-  "id": "d73f7a3d-f39b-408f-888b-4ed14b5ca902",
+  "id": "d748ec07-9979-43d1-96f9-a06f1e5603ad",
   "prevId": "e6c7eaeb-8a3e-4d3f-af6b-dbbab58fff0a",
   "version": "7",
   "dialect": "postgresql",
@@ -28387,13 +28387,6 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
-        },
-        "deposited_before_cut_over": {
-          "name": "deposited_before_cut_over",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {
@@ -31120,6 +31113,265 @@
         "ck_gst_payments_heads": {
           "name": "ck_gst_payments_heads",
           "value": "\"radcore\".\"gst_payments\".\"amount\" = \"radcore\".\"gst_payments\".\"igst\" + \"radcore\".\"gst_payments\".\"cgst\" + \"radcore\".\"gst_payments\".\"sgst\" + \"radcore\".\"gst_payments\".\"cess\" and \"radcore\".\"gst_payments\".\"amount\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.reconciliation_days": {
+      "name": "reconciliation_days",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "business_date": {
+          "name": "business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'queued'"
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "problems": {
+          "name": "problems",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ux_reconciliation_days_date": {
+          "name": "ux_reconciliation_days_date",
+          "nullsNotDistinct": false,
+          "columns": [
+            "business_date"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_reconciliation_days_status": {
+          "name": "ck_reconciliation_days_status",
+          "value": "\"radcore\".\"reconciliation_days\".\"status\" in ('queued', 'refused', 'compared')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.reconciliation_runs": {
+      "name": "reconciliation_runs",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "business_date": {
+          "name": "business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "figure": {
+          "name": "figure",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "issue": {
+          "name": "issue",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "detail": {
+          "name": "detail",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vyapar": {
+          "name": "vyapar",
+          "type": "numeric(18, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "radcore": {
+          "name": "radcore",
+          "type": "numeric(18, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "difference": {
+          "name": "difference",
+          "type": "numeric(18, 3)",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "as": "coalesce(vyapar, 0) - coalesce(radcore, 0)",
+            "type": "stored"
+          }
+        },
+        "needs_reason": {
+          "name": "needs_reason",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "fk_reconciliation_runs_day": {
+          "name": "fk_reconciliation_runs_day",
+          "tableFrom": "reconciliation_runs",
+          "tableTo": "reconciliation_days",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "business_date"
+          ],
+          "columnsTo": [
+            "business_date"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ux_reconciliation_runs_figure": {
+          "name": "ux_reconciliation_runs_figure",
+          "nullsNotDistinct": true,
+          "columns": [
+            "business_date",
+            "figure",
+            "name",
+            "issue"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_reconciliation_runs_name": {
+          "name": "ck_reconciliation_runs_name",
+          "value": "char_length(\"radcore\".\"reconciliation_runs\".\"name\") <= 300"
+        },
+        "ck_reconciliation_runs_detail": {
+          "name": "ck_reconciliation_runs_detail",
+          "value": "char_length(\"radcore\".\"reconciliation_runs\".\"detail\") <= 300"
+        },
+        "ck_reconciliation_runs_vyapar": {
+          "name": "ck_reconciliation_runs_vyapar",
+          "value": "\"radcore\".\"reconciliation_runs\".\"vyapar\" <> 'NaN'"
+        },
+        "ck_reconciliation_runs_radcore": {
+          "name": "ck_reconciliation_runs_radcore",
+          "value": "\"radcore\".\"reconciliation_runs\".\"radcore\" <> 'NaN'"
+        },
+        "ck_reconciliation_runs_reason": {
+          "name": "ck_reconciliation_runs_reason",
+          "value": "char_length(\"radcore\".\"reconciliation_runs\".\"reason\") <= 500"
+        },
+        "ck_reconciliation_runs_figure": {
+          "name": "ck_reconciliation_runs_figure",
+          "value": "\"radcore\".\"reconciliation_runs\".\"figure\" ~ '^[a-z_]+([.][a-z_]+)?$'"
+        },
+        "ck_reconciliation_runs_issue": {
+          "name": "ck_reconciliation_runs_issue",
+          "value": "\"radcore\".\"reconciliation_runs\".\"issue\" in ('only_vyapar', 'only_radcore', 'amount', 'party', 'tax_head', 'date')"
+        },
+        "ck_reconciliation_runs_difference": {
+          "name": "ck_reconciliation_runs_difference",
+          "value": "\"radcore\".\"reconciliation_runs\".\"difference\" <> 'NaN'"
         }
       },
       "isRLSEnabled": false
@@ -37359,6 +37611,39 @@
       "isExisting": false,
       "materialized": false
     },
+    "radcore.v_buying_document_refs": {
+      "columns": {
+        "documentTable": {
+          "name": "documentTable",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "documentId": {
+          "name": "documentId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "number": {
+          "name": "number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "partyId": {
+          "name": "partyId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "definition": "select 'purchase_bills'::text as document_table, b.id as document_id, b.supplier_invoice_number as number, b.party_id\n  from radcore.purchase_bills b where b.status <> 'draft'\n  union all\n  select 'expenses'::text, e.id, e.supplier_invoice_number, e.party_id from radcore.expenses e where e.status <> 'draft'\n  union all\n  select 'supplier_returns'::text, r.id, r.number, r.party_id from radcore.supplier_returns r where r.status <> 'draft'\n  union all\n  select 'supplier_credits'::text, c.id, c.note_number, c.party_id from radcore.supplier_credits c where c.status <> 'draft'",
+      "name": "v_buying_document_refs",
+      "schema": "radcore",
+      "isExisting": false,
+      "materialized": false
+    },
     "radcore.v_delivery_left": {
       "columns": {
         "deliveryId": {
@@ -38303,6 +38588,39 @@
       },
       "definition": "select 'invoices'::text as document_table, i.id as document_id, i.number, i.business_date\n  from radcore.invoices i where i.status <> 'draft'\n  union all\n  select 'credit_notes'::text, c.id, c.number, c.business_date from radcore.credit_notes c where c.status <> 'draft'",
       "name": "v_sales_document_refs",
+      "schema": "radcore",
+      "isExisting": false,
+      "materialized": false
+    },
+    "radcore.v_stock_daily": {
+      "columns": {
+        "itemId": {
+          "name": "itemId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "businessDate": {
+          "name": "businessDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "qty": {
+          "name": "qty",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "definition": "select m.item_id, i.name, m.business_date, sum(case when m.direction = 'out' then -m.qty else m.qty end) as qty\n  from radcore.stock_movements m join radcore.items i on i.id = m.item_id\n  group by m.item_id, i.name, m.business_date",
+      "name": "v_stock_daily",
       "schema": "radcore",
       "isExisting": false,
       "materialized": false

@@ -1,6 +1,6 @@
 // Every job the worker runs (ADR-001 §8), checked by the permission manifest test (RAD-37): each module's job file,
 // the one export job and the one import job (ADR-001 §8b), and the email jobs, which need start-up's mailer, and Meta's jobs, which need its client.
-import { reportExports, vyaparParties, vyaparTds } from '@radcore/lib-accounts';
+import { reportExports, vyaparOpenDocuments, vyaparParties, vyaparTds } from '@radcore/lib-accounts';
 import {
   metaCatchUpJob, metaCheckJob, metaFetchJob, NO_META, whatsappSendJob, whatsappTemplatesSyncJob, type MetaDeps, type WhatsappDeps,
 } from '@radcore/lib-crm';
@@ -23,7 +23,7 @@ import { masters } from './masters.ts';
 export const workerJobs = (start: Parameters<typeof passwordResetEmailJob>[0], push: PushDeps, whatsapp: WhatsappDeps,
   store: Pick<ShopifyPushDeps, 'origin' | 'outbound'> = NO_STORE, meta: MetaDeps = NO_META): readonly JobDefinition[] =>
   [...platform, ...accounts, ...crm, ...hr, ...ops, ...sales, ...service, defineExportJob([masters, ...reportExports, ...stockReportExports, ...gstReportExports, ...serviceExports]),
-    defineImportJob([vyaparParties, vyaparItems, vyaparOpeningStock, vyaparOpeningBalances, vyaparTds]), passwordResetEmailJob(start), inviteEmailJob(start), quoteEmailJob(start), payslipEmailJob(start),
+    defineImportJob([vyaparParties, vyaparItems, vyaparOpeningStock, vyaparOpeningBalances, vyaparOpenDocuments, vyaparTds]), passwordResetEmailJob(start), inviteEmailJob(start), quoteEmailJob(start), payslipEmailJob(start),
     pushNotificationJob(push), whatsappSendJob(whatsapp), whatsappTemplatesSyncJob(whatsapp), shopifyPushJob({ secrets: push.secrets, ...store }),
     metaFetchJob(meta), metaCatchUpJob(meta), metaCheckJob(meta)];
 

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { costResult, creditResult, discountPercent, issuesOf, noListRate, overDiscount, type CreditFigures } from './checks-rules.ts';
 
-const base: CreditFigures = { limit: '100000', outstanding: '30000', notInvoiced: '10000', adds: '60000', creditDays: 30, oldestUnpaid: null,
+const base: CreditFigures = { limit: '100000', outstanding: '30000', notInvoiced: '10000', adds: '60000', oldestDue: null,
   on: '2026-04-30' };
 
 describe('creditResult', () => {
@@ -17,13 +17,10 @@ describe('creditResult', () => {
     expect(creditResult({ ...base, outstanding: '0', notInvoiced: '40000.01' })).toMatchObject({ after: '100000.01', overLimit: true });
   });
 
-  it('is overdue once the oldest unpaid bill is past its days, not on its last day', () => {
-    expect(creditResult({ ...base, oldestUnpaid: '2026-03-31' }).overdue).toBe(false); // due on 30 Apr, the sale's day
-    expect(creditResult({ ...base, oldestUnpaid: '2026-03-30' }).overdue).toBe(true); // due on 29 Apr
-    // 0 days (the default setting): a bill is due the day it's made, so any older one is overdue, and one made today isn't.
-    expect([creditResult({ ...base, creditDays: 0, oldestUnpaid: '2026-04-29' }).overdue,
-      creditResult({ ...base, creditDays: 0, oldestUnpaid: '2026-04-30' }).overdue]).toEqual([true, false]);
-    expect(creditResult({ ...base, oldestUnpaid: null, creditDays: 0 }).overdue).toBe(false);
+  it('is overdue once the earliest due date of its unpaid bills is past, not on that day', () => {
+    expect(creditResult({ ...base, oldestDue: '2026-04-30' }).overdue).toBe(false); // the sale's day
+    expect(creditResult({ ...base, oldestDue: '2026-04-29' }).overdue).toBe(true);
+    expect(creditResult({ ...base, oldestDue: null }).overdue).toBe(false);
   });
 });
 

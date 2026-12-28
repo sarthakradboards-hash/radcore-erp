@@ -13,6 +13,7 @@ let admin: APIRequestContext;
 let alice: { api: APIRequestContext; id: string; name: string };
 let bala: { api: APIRequestContext; id: string; name: string };
 const jobs: { id: string; number: string }[] = [];
+let waiting: { id: string; number: string };
 
 async function send<T>(api: APIRequestContext, method: 'post' | 'put', url: string, data: unknown): Promise<T> {
   const r = await api[method](`/api${url}`, { headers: { 'idempotency-key': randomUUID() }, data });
@@ -47,7 +48,9 @@ test.beforeAll(async ({ baseURL }) => {
     warranty: 'non_warranty', warrantyReason: null, photoIds: [], customerSignatureId: await seedReadyFile('job_signature'),
     receiverSignatureId: await seedReadyFile('job_signature'),
   });
-  expect((await intake()).technician).toBeNull();
+  const unassigned = await intake();
+  expect(unassigned.technician).toBeNull();
+  waiting = unassigned;
   for (const t of [alice, bala]) await send(head, 'put', `/service/technicians/${t.id}`, { active: true, productTypeIds: [typeId] });
   for (let i = 0; i < 3; i++) jobs.push(await intake());
 });
@@ -110,4 +113,43 @@ test('the service head reassigns a job with a reason, and the alarm moves to the
   const card = await get<{ events: { reason: string | null }[] }>(head, `/jobs/${job.id}`);
   expect(card.events.map((e) => e.reason)).toContain('Better with scooters');
   await context.close();
+});
+
+test('the service head assigns from the board at 320px by keyboard, then changes it on the job page', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 320, height: 800 } });
+  await context.addCookies((await head.storageState()).cookies);
+  const page = await context.newPage();
+  await page.goto('/workshop/jobs/board');
+  const open = page.getByRole('button', { name: `Assign technician ${waiting.number}`, exact: true });
+  await open.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: `Assign job ${waiting.number}` });
+  await dialog.getByLabel('Give it to').selectOption({ label: alice.name });
+  await dialog.getByLabel('Reason').fill('Was waiting');
+  await dialog.getByRole('button', { name: 'Assign technician' }).press('Enter');
+  await expect(page.getByRole('status').filter({ hasText: 'Assigned.' })).toBeVisible();
+  const change = page.getByRole('button', { name: `Change technician ${waiting.number}`, exact: true });
+  await expect(change).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  await page.goto(`/workshop/jobs/${waiting.id}`);
+  await change.click();
+  const again = page.getByRole('dialog', { name: `Reassign job ${waiting.number}` });
+  await expect(again).toContainText(`Now with ${alice.name}.`);
+  await again.getByLabel('Give it to').selectOption({ label: bala.name });
+  await again.getByLabel('Reason').fill('Alice is away');
+  await again.getByRole('button', { name: 'Reassign', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Reassigned.' })).toBeVisible();
+  const held = (await get<Setup>(head, '/service/technicians')).jobs.find((j) => j.id === waiting.id);
+  expect(held?.technicianId).toBe(bala.id);
+  await context.close();
+
+  // A technician works the job but can't give it away.
+  const own = await browser.newContext();
+  await own.addCookies((await bala.api.storageState()).cookies);
+  const theirs = await own.newPage();
+  await theirs.goto(`/workshop/jobs/${waiting.id}`);
+  await expect(theirs.getByRole('heading', { level: 1, name: `Job ${waiting.number}` })).toBeVisible();
+  await expect(theirs.getByRole('button', { name: /technician/ })).toHaveCount(0);
+  await own.close();
 });

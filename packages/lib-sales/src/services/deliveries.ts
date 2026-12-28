@@ -4,7 +4,7 @@
 // engine, which writes each unit's `delivered` event), parks their cost in Goods Delivered Not Invoiced (entry
 // `delivery`: Dr GDNI, Cr Stock in Hand by item and place), and draws its number (DC) last. An order every line of
 // which has gone is closed. Only cancelling (M3-10, RAD-114) changes a posted one.
-import { after, deliveries, deliveryLines, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
+import { after, deliveries, deliveryCouriers, deliveryLines, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { holdParty, holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, type In, type Out, type Quantity, quantityString, roundMoney, roundQty } from '@radcore/lib-common';
 import {
@@ -15,7 +15,8 @@ import { checkPlace, checkQuantity, postStock, unstockedItems } from '@radcore/l
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
-  createDelivery, deleteDelivery, getDelivery, listDeliveries, listToInvoice, postDelivery, requestDeliveryOverride, updateDelivery,
+  createDelivery, deleteDelivery, getDelivery, listDeliveries, listToInvoice, postDelivery, requestDeliveryOverride, setDeliveryCourier,
+  updateDelivery,
 } from '../contract.ts';
 import { netDelivered, orderDelivered, picksOf, returnedOf } from './delivered.ts';
 import { bookingsDelivered, linesDone, lockLiveBookings } from './booking-holds.ts';
@@ -89,6 +90,13 @@ async function checkedLines(ctx: Ctx, orderId: string, lines: readonly LineIn[])
   return rows;
 }
 
+/** The courier details of these deliveries, in one query. */
+async function couriersOf(ctx: Ctx, ids: readonly string[]) {
+  const rows = await salesTx(ctx).select({ id: deliveryCouriers.deliveryId, name: deliveryCouriers.courier,
+    trackingNumber: deliveryCouriers.trackingNumber }).from(deliveryCouriers).where(inArray(deliveryCouriers.deliveryId, [...ids]));
+  return new Map(rows.map(({ id, ...courier }) => [id, courier]));
+}
+
 /** GET /sales/deliveries (sales:read): newest first, a page at a time, the principal's own when that's their scope. */
 export async function listDeliveriesPage(ctx: Ctx, input: In<typeof listDeliveries>): Promise<Out<typeof listDeliveries>> {
   const key = cursorOf(DATED_PAGE_KEY, input.after);
@@ -100,7 +108,8 @@ export async function listDeliveriesPage(ctx: Ctx, input: In<typeof listDeliveri
     after([deliveries.businessDate, deliveries.createdAt, deliveries.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(deliveries.businessDate), desc(deliveries.createdAt), desc(deliveries.id)).limit(input.limit + 1);
   const { items, next } = await datedPage(ctx, rows, input.limit);
-  return { items: items.map((r) => ({ ...r, status: r.status as Status })), next };
+  const couriers = await couriersOf(ctx, items.map((r) => r.id));
+  return { items: items.map((r) => ({ ...r, status: r.status as Status, courier: couriers.get(r.id) ?? null })), next };
 }
 
 /** GET /sales/deliveries/:id (sales:read). */
@@ -111,7 +120,7 @@ export async function getDeliveryById(ctx: Ctx, { id }: In<typeof getDelivery>):
     itemId: deliveryLines.itemId, qty: deliveryLines.qty, picks: deliveryLines.picks, value: deliveryLines.value, taxable: deliveryLines.taxable,
     gst: deliveryLines.gst }).from(deliveryLines).where(eq(deliveryLines.deliveryId, id)).orderBy(asc(deliveryLines.lineNo));
   const left = await leftToInvoice(ctx, lines, d.status === 'posted');
-  return { ...d, status: d.status as Status, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
+  return { ...d, status: d.status as Status, courier: (await couriersOf(ctx, [id])).get(id) ?? null, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
     lines: await numberedBatches(ctx, (await labelled(ctx, lines)).map(({ picks, ...l }) => ({ ...l, ...picksOf(picks),
       qtyToInvoice: left.get(l.id) ?? '0' }))) };
 }
@@ -164,6 +173,20 @@ export async function dropDelivery(ctx: Ctx, { id }: In<typeof deleteDelivery>):
   // A pending override request goes with it, superseded (the architect on RAD-114).
   await withdrawPending(ctx, deliveryOverride, id);
   await salesTx(ctx).delete(deliveries).where(eq(deliveries.id, id));
+  return {};
+}
+
+/** PUT /sales/deliveries/:id/courier (deliveries:write), RAD-244. The delivery is locked, so a save and a cancel take turns. */
+export async function saveDeliveryCourier(ctx: Ctx, { id, courier }: In<typeof setDeliveryCourier>): Promise<Out<typeof setDeliveryCourier>> {
+  const now = await deliveryOf(ctx, id, 'deliveries:write', true);
+  if (now.status === 'cancelled') throw wrongStatus('delivery', now.status);
+  const tx = salesTx(ctx);
+  if (courier === null) {
+    await tx.delete(deliveryCouriers).where(eq(deliveryCouriers.deliveryId, id));
+  } else {
+    const set = { courier: courier.name, trackingNumber: courier.trackingNumber };
+    await tx.insert(deliveryCouriers).values({ deliveryId: id, ...set }).onConflictDoUpdate({ target: deliveryCouriers.deliveryId, set });
+  }
   return {};
 }
 

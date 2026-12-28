@@ -23,6 +23,8 @@ const REDACTED = '[redacted]';
  * tools/cost-columns.test.ts fails on an audited money column that's neither here nor on its list of non-costs. */
 export const COST_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   items: Object.freeze(['purchase_price']),
+  // A compare row's figures, some of them purchases or the stock value (RAD-167): all masked in the trail.
+  reconciliation_runs: Object.freeze(['vyapar', 'radcore', 'difference']),
   // Stock at cost: a movement's value and its per-unit rate (ADR-006 §4).
   stock_movements: Object.freeze(['value', 'rate']),
   // What a delivery line went out at, and a return line's share of it (RAD-112, ADR-006 §4).
@@ -48,6 +50,9 @@ export const COST_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.
   purchase_order_lines: Object.freeze(['rate', 'taxable', 'cgst', 'sgst', 'igst', 'line_total']),
   goods_receipts: Object.freeze(['value']),
   goods_receipt_lines: Object.freeze(['rate', 'accepted_value', 'rejected_value']),
+  // A Vyapar bill still unpaid and its billed lines (RAD-166), costs as a purchase bill's are.
+  opening_bills: Object.freeze(['total']),
+  opening_bill_lines: Object.freeze(['taxable', 'tax']),
   purchase_bills: Object.freeze(['stated_total', 'taxable', 'cgst', 'sgst', 'igst', 'round_off', 'total', 'tds', 'owed']),
   purchase_bill_lines: Object.freeze(['grni_value', 'jwcb_value', 'rate', 'amount', 'taxable', 'cgst', 'sgst', 'igst', 'line_total', 'credit_cgst',
     'credit_sgst', 'credit_igst', 'rcm_cgst', 'rcm_sgst', 'rcm_igst']),

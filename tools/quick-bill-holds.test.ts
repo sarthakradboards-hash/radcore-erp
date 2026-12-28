@@ -258,7 +258,7 @@ describe.skipIf(!url || !superUrl)('held quick bills', { timeout: 60_000 }, () =
       const due = await toCollectPage({ ...ctx, can: () => true }, { limit: 200, filter: {} });
       const walkIn = await systemPartyId(ctx, 'walk_in');
       return { left: b.left, party: inv.partyName, collect: due.items.some((i) => i.partyId === inv.partyId),
-        walkIn: (await partyReceivable(ctx, walkIn, DATE)).outstanding };
+        walkIn: (await partyReceivable(ctx, walkIn, DATE, 0)).outstanding };
     });
     expect(out).toEqual({ left: '307.00', party: 'Ravi Kumar', collect: true, walkIn: '0.00' });
   });

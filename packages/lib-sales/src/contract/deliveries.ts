@@ -31,7 +31,11 @@ const POST_ERRORS = [...DRAFT_ERRORS, 'version_changed', 'year_not_open', 'perio
   'series_full', 'no_estimate', 'unit_batch'] as const;
 
 const deliveryLineIn = z.object({ orderLineId: idString(), qty: quantityString(), ...picks });
+/** Where the goods are (RAD-244): not part of the posted document, so it's changed until the delivery is cancelled. */
+const courier = z.object({ name: z.string().trim().min(1, 'Name the courier').max(80),
+  trackingNumber: z.string().trim().min(1).max(60).nullable() }).nullable();
 const delivery = z.object({
+  courier,
   id: idString(), number: z.string().nullable(), orderId: idString(), partyId: idString(), partyName: z.string(),
   locationId: idString(), businessDate: dateString(), status, notes: z.string().nullable(),
   // Each line's quantity still to invoice, posted lines' only, worked out on read (auditor-3 on #285).
@@ -50,6 +54,10 @@ export const listDeliveries = sessionContract('GET', '/sales/deliveries', 'sales
 export const getDelivery = sessionContract('GET', '/sales/deliveries/:id', 'sales:read', {
   // approvedBy: the order whose approval let it through, when one did (RAD-234).
   input: z.object({ id: idString() }), output: delivery.extend({ approvedBy: z.object({ id: idString(), number: z.string() }).nullable() }),
+});
+/** Sets, corrects or (with null) removes a delivery's courier details, draft or posted (RAD-244). */
+export const setDeliveryCourier = sessionContract('PUT', '/sales/deliveries/:id/courier', 'deliveries:write', {
+  input: z.object({ id: idString(), courier }), output: z.object({}), errors: ['wrong_status'],
 });
 /** A new draft delivery against a confirmed order's lines. */
 export const createDelivery = sessionContract('POST', '/sales/deliveries', 'deliveries:write', {
@@ -98,7 +106,7 @@ const returnIn = z.object({ deliveryId: idString(), locationId: idString(), busi
 
 /** Delivery returns, newest first, a page at a time. */
 export const listDeliveryReturns = sessionContract('GET', '/sales/delivery-returns', 'sales:read', {
-  input: listInput(z.object({ status: status.optional(), deliveryId: idString().optional() })),
+  input: listInput(z.object({ status: status.optional(), deliveryId: idString().optional(), partyId: idString().optional() })),
   output: listOf(deliveryReturn.omit({ lines: true })),
 });
 /** How many delivery returns are in each status, within the principal's scope as the list is: a screen's counts

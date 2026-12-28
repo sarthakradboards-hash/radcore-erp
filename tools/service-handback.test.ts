@@ -3,11 +3,12 @@
 // not repaired is handed back as returned, one that was repaired is not (it needs its bill); handed back never reopens. Each
 // move needs its own key, and a technician moves only a job assigned to them.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
+import { openFinancialYear } from '@radcore/lib-accounts';
+import { AppError, type Ctx, type Principal, today } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { backToRepair, cancel, jobById, repairDone, reopen, returnUnrepaired, takeIn } from '@radcore/lib-service';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -24,6 +25,8 @@ describe.skipIf(!url || !superUrl)('handing a job back', { timeout: 60_000 }, ()
   const db = createDatabase(pool);
   afterAll(async () => { await pool.end(); await su.end(); });
   const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal) => runInTransaction(db, WRITE, as, randomUUID(), fn);
+  // A return locks today's period before the job (ADR-011 §9.1), so this file opens the year itself: the run is shuffled.
+  beforeAll(async () => { await run((c) => openFinancialYear(c, today()), person([])); });
   const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code : String(e)));
   const sys = (text: string, values: unknown[] = []) => su.query(`with p as (select set_config('app.principal', 'system:test', true)) ${text}`, values);
   const file = async () => (await sys(`insert into radcore.files (kind, store_key, filename, content_type, size, status)

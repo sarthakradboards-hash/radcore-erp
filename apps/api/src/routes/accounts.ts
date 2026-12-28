@@ -5,17 +5,18 @@ import {
   askToUndoFiling, depositTds, cancelGstPaymentNow, gstPaymentsPage, payGst, addAdjustment, gstAdjustmentsOf, removeAdjustment, filingsPage, filingUndoSpec, markFiling, putTdsRate, setTdsTerms, tdsDeductionsPage, tdsTermsOf, tdsRatesPage, tdsSectionsList,
   addAccount, addExpenseCategory, changeExpenseCategory, expenseCategoriesList, partyStatement, remindersPage, reverseJournalEntry, setCompanyProfile, setCreditTerms, toCollectPage, listMoneyAccountsNow,
   accountLedger, ageing, askToUnlock, cashBook, profitByBill, profitByCustomer, balanceSheet, dayBook, moveLockForward, partyLedger, periodState, periodUnlockSpec, profitAndLoss, trialBalanceReport, cancelTransfer, recordTransfer, transferById, transfersPage,
-  vyaparParties, vyaparTds, closeOpening, reportExports, importStatement, bookCharge, bookLinesPage, matchCandidates, matchLines, reconciliation, unmatch, statementFormatOf, statementImportById, statementImportsPage, statementLinesPage, undoStatementImport,
+  vyaparParties, vyaparOpenDocuments, vyaparTds, openingDocumentById, openingDocumentsPage, compareDayNow, dayByDate, daysPage, figuresPage, giveReasons, markReconciled, signWeek, reportExports, importStatement, bookCharge, bookLinesPage, matchCandidates, matchLines, reconciliation, unmatch, statementFormatOf, statementImportById, statementImportsPage, statementLinesPage, undoStatementImport,
 } from '@radcore/lib-accounts';
+import { closeOpeningImport } from '@radcore/lib-stock';
 import {
   allocatePaymentContract, applyCreditContract, cancelPaymentContract, cashLimitApproval, getPaymentContract, getReceiptTotals, listPaymentsContract, reverseAllocationContract,
   reverseCreditApplicationContract, createParty, getCompany, recordPaymentContract, getJournal, getParty, listAccounts, listMoneyAccounts, listJournal, listParties, findParties, postJournal, reverseJournal, setAccount,
   cancelExpense, createExpense, dropExpense, expenseCashApproval, getExpense, listExpenses, postExpense, replaceExpense,
   askFilingUndo, filingUndoApproval, listGstFilings, cancelGstPayment, listGstPayments, recordGstPayment, addGstAdjustment, listGstAdjustments, removeGstAdjustment, listTdsDeductions, listTdsRates, markGstFiling, listTdsSections, recordTdsDeposit, getPartyTds, setPartyTds, setTdsRate,
   createAccount, createExpenseCategory, listExpenseCategories, setExpenseCategory, getPartyStatement, listReminders, listToCollect, recordReminder, setCompany, setPartyCredit, updateParty,
-  askUnlockContract, closeOpeningContract, closeYearContract, getPeriodContract, lockPeriodContract, periodUnlockApproval,
+  askUnlockContract, closeOpeningContract, getOpeningDocument, listOpeningDocuments, closeYearContract, getPeriodContract, lockPeriodContract, periodUnlockApproval,
   accountLedgerContract, ageingContract, balanceSheetContract, cashBookContract, profitByBillContract, profitByCustomerContract, dayBookContract, partyLedgerContract, profitAndLossContract, trialBalanceContract,
-  getStatementFormatContract, bookChargeContract, listBookLinesContract, listMatchCandidatesContract, reconciliationContract, matchLinesContract, unmatchContract, getStatementImportContract, importStatementContract, listStatementImportsContract, listStatementLinesContract,
+  compareDayContract, getDayContract, listDaysContract, listFiguresContract, giveReasonsContract, reconcileDayMarkContract, signWeekContract, getStatementFormatContract, bookChargeContract, listBookLinesContract, listMatchCandidatesContract, reconciliationContract, matchLinesContract, unmatchContract, getStatementImportContract, importStatementContract, listStatementImportsContract, listStatementLinesContract,
   undoStatementImportContract,
   cancelTransferContract, getTransferContract, listTransfersContract, recordTransferContract,
 } from '@radcore/lib-accounts/contract';
@@ -122,8 +123,20 @@ export default [
   ...defineExport(reportExports),
   // Moving from Vyapar (RAD-162): step 1, the parties.
   ...defineImport(vyaparParties),
-  // Step 5 (RAD-166): the year's TDS so far.
+  // Step 5 (RAD-166): the open documents, and the screens' reads of them.
+  ...defineImport(vyaparOpenDocuments),
+  defineRoute(listOpeningDocuments, openingDocumentsPage),
+  defineRoute(getOpeningDocument, openingDocumentById),
+  // Step 5 (RAD-166): the year’s TDS so far.
   ...defineImport(vyaparTds),
+  // The parallel month (RAD-167): each day's Vyapar exports compared with RadCore.
+  defineRoute(compareDayContract, compareDayNow),
+  defineRoute(listDaysContract, daysPage),
+  defineRoute(giveReasonsContract, giveReasons),
+  defineRoute(reconcileDayMarkContract, markReconciled),
+  defineRoute(signWeekContract, signWeek),
+  defineRoute(getDayContract, dayByDate),
+  defineRoute(listFiguresContract, figuresPage),
   // Closed after use (ADR-009 §14): once closed, every import step answers opening_closed.
-  defineRoute(closeOpeningContract, closeOpening),
+  defineRoute(closeOpeningContract, closeOpeningImport),
 ];

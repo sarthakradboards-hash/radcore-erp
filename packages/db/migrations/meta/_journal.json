@@ -1307,8 +1307,36 @@
     {
       "idx": 186,
       "version": "7",
-      "when": 1798459799071,
-      "tag": "0187_tds_before_cut_over",
+      "when": 1798459725114,
+      "tag": "0187_daily_compare",
+      "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "7",
+      "when": 1798469552244,
+      "tag": "0188_delivery_couriers",
+      "breakpoints": true
+    },
+    {
+      "idx": 188,
+      "version": "7",
+      "when": 1798472565269,
+      "tag": "0189_reconciliation_signoff",
+      "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "7",
+      "when": 1798478934253,
+      "tag": "0190_opening_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "7",
+      "when": 1798498553508,
+      "tag": "0191_tds_before_cut_over",
       "breakpoints": true
     }
   ]

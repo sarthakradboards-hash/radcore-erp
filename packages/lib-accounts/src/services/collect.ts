@@ -2,7 +2,7 @@
 // been paid on each bill (allocations and credits, v_document_paid), with rules/collect.ts doing the sums. A bill is an
 // invoice's entry; it's due the party's credit days after its date, else accounts.default_credit_days.
 import { accounts, accountsTx, journalEntries, journalLines, parties, partyManagers, paymentReminders } from '@radcore/db/accounts';
-import { vSalesDocumentRefs } from '@radcore/db/views';
+import { vOpeningDocuments, vSalesDocumentRefs } from '@radcore/db/views';
 import { dec, ENTRY_KINDS, type In, type Out } from '@radcore/lib-common';
 import { found, today, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, inArray, isNotNull, lte, max } from 'drizzle-orm';
@@ -12,19 +12,22 @@ import { collect, openBills, statement, type PartyLine } from '../rules/collect.
 import { paidOf } from './allocations.ts';
 import { DEFAULT_CREDIT_DAYS } from './payments.ts';
 
-/** The kinds of entry whose Debtors debit is a bill to collect. */
-const BILL_KINDS = new Set(['invoice']);
+/** Whether a Debtors debit is a bill to collect: an invoice's, or one brought in from Vyapar (RAD-166). */
+const isBillLine = (l: PartyLine) => l.kind === 'invoice' || l.sourceTable === 'opening_invoices';
 const entryKind = z.enum(ENTRY_KINDS);
 
 /** Debtors lines up to `on`, oldest first, each with its entry's number, kind and document; for these parties, or all. */
 async function debtorsLines(ctx: Ctx, on: string, partyIds?: readonly string[]) {
   return accountsTx(ctx).select({ partyId: journalLines.partyId, entryId: journalLines.entryId, reversesEntryId: journalEntries.reversesEntryId,
     entryNumber: journalEntries.number, documentNumber: vSalesDocumentRefs.number, kind: journalEntries.kind, businessDate: journalLines.businessDate, sourceTable: journalEntries.sourceTable,
-    sourceId: journalEntries.sourceId, debit: journalLines.debit, credit: journalLines.credit }).from(journalLines)
+    sourceId: journalEntries.sourceId, debit: journalLines.debit, credit: journalLines.credit,
+    billDate: vOpeningDocuments.documentDate, billDue: vOpeningDocuments.dueDate }).from(journalLines)
     .innerJoin(accounts, eq(accounts.id, journalLines.accountId)).innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
     // A sales document's own number, through its view (ADR-001 §5): lib-accounts reads no sales table.
     .leftJoin(vSalesDocumentRefs, and(eq(vSalesDocumentRefs.documentTable, journalEntries.sourceTable),
       eq(vSalesDocumentRefs.documentId, journalEntries.sourceId)))
+    .leftJoin(vOpeningDocuments, and(eq(vOpeningDocuments.documentTable, journalEntries.sourceTable),
+      eq(vOpeningDocuments.documentId, journalEntries.sourceId)))
     .where(and(eq(accounts.systemKey, 'debtors'), lte(journalLines.businessDate, on), isNotNull(journalLines.partyId),
       partyIds === undefined ? undefined : inArray(journalLines.partyId, [...partyIds])))
     .orderBy(asc(journalLines.businessDate), asc(journalLines.postedAt), asc(journalLines.id));
@@ -33,7 +36,7 @@ async function debtorsLines(ctx: Ctx, on: string, partyIds?: readonly string[]) 
 /** What's been paid on each bill these lines name, by table and id. */
 async function paidOnBills(ctx: Ctx, lines: readonly PartyLine[]) {
   const byTable = new Map<string, Set<string>>();
-  for (const l of lines) if (BILL_KINDS.has(l.kind)) byTable.set(l.sourceTable, (byTable.get(l.sourceTable) ?? new Set()).add(l.sourceId));
+  for (const l of lines) if (isBillLine(l)) byTable.set(l.sourceTable, (byTable.get(l.sourceTable) ?? new Set()).add(l.sourceId));
   const paid = new Map<string, string>();
   for (const [table, ids] of byTable) {
     for (const [id, p] of await paidOf(ctx, table, [...ids])) paid.set(`${table}:${id}`, p.paid);
@@ -42,7 +45,7 @@ async function paidOnBills(ctx: Ctx, lines: readonly PartyLine[]) {
 }
 
 const isBillOf = (lines: readonly PartyLine[]) => {
-  const tables = new Set(lines.filter((l) => BILL_KINDS.has(l.kind)).map((l) => l.sourceTable));
+  const tables = new Set(lines.filter(isBillLine).map((l) => l.sourceTable));
   return (table: string) => tables.has(table);
 };
 
