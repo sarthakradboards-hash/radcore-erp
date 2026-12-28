@@ -99,7 +99,7 @@ async function addPlain(page: Page) {
   return page.getByRole('group', { name: PLAIN });
 }
 
-test('a serialised unit and a batch item, part paid, become an invoice with its delivery and order', async ({ page }) => {
+test('a serialised unit and a batch item, part paid, become an invoice with its delivery and order', async ({ page, browser, baseURL }) => {
   let sent = 0;
   page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/sales/quick-bills')) sent += 1; });
   await open(page);
@@ -127,14 +127,39 @@ test('a serialised unit and a batch item, part paid, become an invoice with its 
   await page.setViewportSize(wide);
   // By keyboard alone.
   await btn(page, 'Save the invoice').focus();
+  // The invoice page is slow to arrive: once saved there is nothing left to press, so it can't be saved twice.
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => { arrive = resolve; });
+  await page.route(/\/sales\/invoices\/[0-9a-f-]{36}\?_rsc=/, async (route) => { await held; await route.continue(); });
   await page.keyboard.press('Enter');
+  await expect(page.getByText(/^Invoice \S+ saved\. Opening it/).first()).toBeVisible();
+  await expect(btn(page, 'Save the invoice')).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  arrive();
   await expect(page).toHaveURL(/\/sales\/invoices\/[0-9a-f-]{36}$/);
+  expect(sent).toBe(1);
   await expect(btn(page, 'Send')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Print/ }).first()).toBeVisible();
   // Its delivery, and that delivery's order, stand behind it.
   const invoiceId = page.url().split('/').pop()!;
-  const invoice = (await (await page.request.get(`/api/sales/invoices/${invoiceId}?input=${q({ id: invoiceId })}`)).json()) as { deliveries: { orders: unknown[] }[] };
+  const invoice = (await (await page.request.get(`/api/sales/invoices/${invoiceId}?input=${q({ id: invoiceId })}`)).json()) as
+    { partyId: string; deliveries: { orderId: string }[] };
   expect(invoice.deliveries).toHaveLength(1);
+  expect(invoice.deliveries[0]!.orderId).toBeTruthy();
+  // One invoice, one delivery and one payment for this customer.
+  const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  try {
+    for (const list of ['sales/invoices', 'sales/deliveries', 'payments']) {
+      const found = (await (await admin.request.get(`/api/${list}?input=${q({ filter: { partyId: invoice.partyId }, limit: 10 })}`)).json()) as { items: unknown[] };
+      expect(found.items, list).toHaveLength(1);
+    }
+  } finally {
+    await admin.close();
+  }
+  // Back goes to the list, not to a filled form.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/sales\/invoices$/);
+  await expect(btn(page, 'Save the invoice')).toHaveCount(0);
 });
 
 test('unpaid for a new customer: held, approved and completed from the held list', async ({ page, browser, baseURL, request, pageProblems }) => {

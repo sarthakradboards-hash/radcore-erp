@@ -172,7 +172,7 @@ function PaymentsTotal() {
 
 /** Payments, split as the customer pays. A new payment starts with what is still left to pay (the server's preview) and, when there is
  * one account to pay into, that account. */
-export function Payments({ left }: { left: string | null }) {
+export function Payments({ left, hint = 'sales.quick.payments.hint' }: { left: string | null; hint?: 'sales.quick.payments.hint' | 'sales.invoice.direct.payments.hint' }) {
   const { control } = useFormContext<QuickBillInput>();
   const { fields, append, remove } = useFieldArray({ control, name: 'payments' });
   const payments = useWatch({ control, name: 'payments' });
@@ -185,7 +185,7 @@ export function Payments({ left }: { left: string | null }) {
   return (
     <fieldset>
       <legend>{t('sales.quick.payments')}</legend>
-      <p className="kit-field-hint">{t('sales.quick.payments.hint')}</p>
+      <p className="kit-field-hint">{t(hint)}</p>
       {fields.map((f, i) => {
         const method = payments[i]?.method ?? f.method;
         return (

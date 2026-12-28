@@ -113,7 +113,7 @@ it('New invoice refuses an empty customer, and sends what is paid: all, part, or
   expect(paths(newInvoiceSchema.safeParse(filled))).toEqual(['partyId']);
   // Before the customer is chosen a line has no list rate yet: the customer is still asked for.
   expect(paths(newInvoiceSchema.safeParse({ ...filled, lines: [line({ rate: '' })] }))).toEqual(['partyId', 'lines.0.rate']);
-  const paid = (amounts: string[]) => quickBillSchema.parse({ ...filled, partyId: id(9), payments: amounts.map((amount) => pay({ amount })) }).bill;
+  const paid = (amounts: string[]) => newInvoiceSchema.parse({ ...filled, partyId: id(9), payments: amounts.map((amount) => pay({ amount })) }).bill;
   expect(paid(['1050']).payments).toEqual([{ method: 'cash', amount: '1050' }]);
   expect(paid(['100']).payments).toEqual([{ method: 'cash', amount: '100' }]);
   expect(paid([])).toMatchObject({ partyId: id(9), payments: [] });

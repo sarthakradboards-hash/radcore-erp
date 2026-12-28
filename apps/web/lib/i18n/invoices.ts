@@ -41,6 +41,8 @@ export const invoices = {
   'sales.invoice.direct.intro': 'For goods handed over at the shop now: saving makes the order, the delivery and the invoice, and receipts for what is paid.',
   'sales.invoice.direct.order': 'Goods to be sent to the customer go on an order.',
   'sales.invoice.direct.order.link': 'New order',
+  'sales.invoice.direct.payments.hint': 'Split as the customer pays. Whatever is not paid stays on the customer’s account.',
+  'sales.invoice.direct.saved': 'Invoice {number} saved. Opening it…',
   'sales.invoice.direct.credit': 'What is left unpaid follows the customer’s credit limit. With no limit set, hold the invoice for approval.',
   'sales.invoice.direct.held': 'Invoice held for approval. Once approved, complete it from Held bills in Quick bill.',
   'sales.invoice.direct.held.link': 'Open Quick bill',

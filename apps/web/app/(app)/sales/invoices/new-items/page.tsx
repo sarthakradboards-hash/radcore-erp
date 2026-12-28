@@ -44,6 +44,8 @@ export default function NewDirectInvoicePage() {
   // Holding the invoice empties the form (it is remounted), so it isn't held twice.
   const [round, setRound] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
+  // Once saved the form is gone until the invoice page arrives: another press would save it again, with a new key.
+  const [saved, setSaved] = useState<{ id: string; number: string } | null>(null);
   const missing = QUICK_BILL_NEEDS.filter((k) => !permissions.includes(k));
   const title = <h1 id="new-direct-invoice" ref={heading} tabIndex={-1}>{t('sales.invoice.direct.title')}</h1>;
   if (missing.length > 0) {
@@ -61,7 +63,9 @@ export default function NewDirectInvoicePage() {
       )}
       {moved === null ? null : <p role="alert" className="kit-form-alert">{t('sales.quick.preview.moved', { total: formatMoney(moved) })}</p>}
       {/* A select's chosen value is lost if its options arrive after it, so the form waits for the places. */}
-      {!places.ready ? <p>{t('loading')}</p> : (
+      {saved !== null ? (
+        <p>{t('sales.invoice.direct.saved', { number: saved.number })} <Link href={`/sales/invoices/${saved.id}`}>{t('sales.quick.done.invoice')}</Link></p>
+      ) : !places.ready ? <p>{t('loading')}</p> : (
         <Form key={round} aria-labelledby="new-direct-invoice" schema={newInvoiceSchema} saved={false} messages={QUICK_BILL_MESSAGES} defaultValues={NEW_DIRECT_INVOICE}
           onSubmit={async (v) => {
             const sold = await submit(v);
@@ -71,8 +75,11 @@ export default function NewDirectInvoicePage() {
               later(t('sales.invoice.direct.held'));
               heading.current?.focus();
             } else if (sold !== null) {
-              later(t('sales.quick.saved', { number: sold.invoice.number }));
-              router.push(`/sales/invoices/${sold.invoice.id}`);
+              setSaved(sold.invoice);
+              later(t('sales.invoice.direct.saved', { number: sold.invoice.number }));
+              heading.current?.focus();
+              // Replaced, so Back from the invoice goes to the list, not to this page.
+              router.replace(`/sales/invoices/${sold.invoice.id}`);
             }
           }}>
           <Customer />
@@ -80,7 +87,7 @@ export default function NewDirectInvoicePage() {
           <PlaceBox options={places.options} />
           <Counter />
           <TextAreaField name="notes" label={t('sales.quick.notes')} />
-          <Payments left={figures?.left ?? null} />
+          <Payments left={figures?.left ?? null} hint="sales.invoice.direct.payments.hint" />
           <p className="kit-field-hint">{t('sales.invoice.direct.credit')}</p>
           <Preview onFigures={onFigures} />
           <HoldChoice issues={approvalIssues(figures?.issues ?? []).length} refused={refused} left={figures?.left ?? null} />
