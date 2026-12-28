@@ -12,7 +12,9 @@ const type = z.enum(['invoice', 'bill', 'receipt', 'payment']);
 const document = z.object({
   id: idString(), type, partyId: idString(), partyName: z.string(), number: z.string(), date: dateString(), dueDate: dateString().nullable(),
   // `settled` is what has been paid on an invoice or bill, or applied and refunded from a receipt or payment.
-  amount: moneyString(), settled: moneyString(), open: moneyString(),
+  // A bill's amounts, and its lines', are costs (RAD-232): null without cost:read. Not cost(), which would hide an
+  // invoice's too.
+  amount: moneyString().nullable(), settled: moneyString().nullable(), open: moneyString().nullable(),
 });
 
 /** GET /opening/documents (reports:read): newest first by Vyapar's date, a page at a time, of one type or party. */
@@ -23,5 +25,5 @@ export const listOpeningDocuments = sessionContract('GET', '/opening/documents',
 /** GET /opening/documents/:type/:id (reports:read): one document, with an invoice's or bill's lines by GST rate. */
 export const getOpeningDocument = sessionContract('GET', '/opening/documents/:type/:id', 'reports:read', {
   input: z.object({ type, id: idString() }),
-  output: document.extend({ placeOfSupply: z.string().nullable(), lines: z.array(z.object({ gstRate: percentString(), taxable: moneyString(), tax: moneyString() })) }),
+  output: document.extend({ placeOfSupply: z.string().nullable(), lines: z.array(z.object({ gstRate: percentString(), taxable: moneyString().nullable(), tax: moneyString().nullable() })) }),
 });

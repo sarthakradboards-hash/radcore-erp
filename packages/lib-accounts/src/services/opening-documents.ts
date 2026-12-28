@@ -36,11 +36,13 @@ async function settledOf(ctx: Ctx, rows: readonly Read[]): Promise<(table: strin
   return (table, id) => out.get(`${table}:${id}`) ?? roundMoney('0');
 }
 
-const shape = (r: Read, settled: (table: string, id: string) => Money) => {
+const hides = (ctx: Ctx, type: string | null) => type === 'bill' && !ctx.can('cost:read');
+const shape = (ctx: Ctx, r: Read, settled: (table: string, id: string) => Money) => {
+  const seen = <T>(v: T) => (hides(ctx, r.type) ? null : v);
   const paid = settled(r.table ?? '', r.id ?? '');
   return { id: r.id ?? '', type: z.enum(['invoice', 'bill', 'receipt', 'payment']).parse(r.type), partyId: r.partyId ?? '', partyName: r.partyName,
-    number: r.number ?? '', date: r.date ?? '', dueDate: r.dueDate, amount: roundMoney(r.amount ?? '0'), settled: paid,
-    open: roundMoney(dec(r.amount ?? '0').minus(paid)) };
+    number: r.number ?? '', date: r.date ?? '', dueDate: r.dueDate, amount: seen(roundMoney(r.amount ?? '0')), settled: seen(paid),
+    open: seen(roundMoney(dec(r.amount ?? '0').minus(paid))) };
 };
 
 const PAGE_KEY = z.object({ date: dateString(), id: z.uuid() });
@@ -52,13 +54,13 @@ export async function openingDocumentsPage(ctx: Ctx, { filter, after, limit }: I
     .orderBy(desc(v.documentDate), desc(v.documentId)).limit(limit + 1);
   const { page, next } = pageRows(rows, limit, (r) => ({ date: r.date ?? '', id: r.id ?? '' }));
   const settled = await settledOf(ctx, page);
-  return { items: page.map((r) => shape(r, settled)), next };
+  return { items: page.map((r) => shape(ctx, r, settled)), next };
 }
 
 export async function openingDocumentById(ctx: Ctx, { type, id }: In<typeof getOpeningDocument>): Promise<Out<typeof getOpeningDocument>> {
   const row = await found(read(ctx).where(and(eq(v.type, type), eq(v.documentId, id))).limit(1), 'There’s no such opening document');
   const lines = type === 'invoice' ? openingInvoiceLines : type === 'bill' ? openingBillLines : undefined;
-  return { ...shape(row, await settledOf(ctx, [row])), placeOfSupply: row.placeOfSupply,
+  return { ...shape(ctx, row, await settledOf(ctx, [row])), placeOfSupply: row.placeOfSupply,
     lines: lines === undefined ? [] : (await accountsTx(ctx).select({ gstRate: lines.gstRate, taxable: lines.taxable, tax: lines.tax }).from(lines)
-      .where(eq(lines.documentId, id)).orderBy(asc(lines.lineNo))).map((l) => ({ gstRate: dec(l.gstRate).toString() as typeof l.gstRate, taxable: roundMoney(l.taxable), tax: roundMoney(l.tax) })) };
+      .where(eq(lines.documentId, id)).orderBy(asc(lines.lineNo))).map((l) => ({ gstRate: dec(l.gstRate).toString() as typeof l.gstRate, taxable: hides(ctx, type) ? null : roundMoney(l.taxable), tax: hides(ctx, type) ? null : roundMoney(l.tax) })) };
 }

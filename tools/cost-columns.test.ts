@@ -53,11 +53,10 @@ const NOT_COSTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   tds_rates: { rate: 'a tax rate', rate_no_pan: 'a tax rate', single_limit: 'a limit in the law (tds:read)', yearly_limit: 'a limit in the law (tds:read)' },
   // Vyapar's open documents (RAD-166): what a party owes or is owed and what Vyapar billed, under reports:read.
   opening_invoices: { total: 'what a customer still owes (reports:read)' },
-  opening_bills: { total: 'what we still owe a supplier (reports:read)' },
   opening_receipts: { total: 'a customer’s unapplied money (reports:read)' },
   opening_payments: { total: 'a supplier’s unapplied money (reports:read)' },
   opening_invoice_lines: { gst_rate: 'a tax rate', taxable: 'a sale’s value (reports:read)', tax: 'its tax (reports:read)' },
-  opening_bill_lines: { gst_rate: 'a tax rate', taxable: 'the supplier’s billed value, as printed (reports:read)', tax: 'its tax (reports:read)' },
+  opening_bill_lines: { gst_rate: 'a tax rate' },
   // An expense's (RAD-152): the supplier's bill as printed and the credit claimed, under expenses:read.
   expenses: { stated_total: 'the total the supplier’s bill states (expenses:read)', total: 'what the supplier is owed (expenses:read)', tds: 'the TDS an expense held back (expenses:read)' },
   expense_lines: { taxable: 'a line’s value (expenses:read)', gst_rate: 'a tax rate', cgst: 'tax on a line (expenses:read)',

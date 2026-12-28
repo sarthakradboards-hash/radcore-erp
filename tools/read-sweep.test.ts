@@ -9,7 +9,7 @@
 // other files count their own. A GET this can't reach is pinned below with its reason, so every new GET is either
 // reached or listed (the ratchet). Its known limit: it catches only the shapes the seed holds.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addAccount, addExpense, addExpenseCategory, addParty, openFinancialYear, postExpenseNow, postManual, recordPayment, recordTransfer, setCreditTerms, systemAccountId, vyaparParties } from '@radcore/lib-accounts';
+import { addAccount, addExpense, addExpenseCategory, addParty, openFinancialYear, postExpenseNow, postManual, recordPayment, recordTransfer, setCreditTerms, systemAccountId, vyaparOpenDocuments, vyaparParties } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
 import { hire, newApplicant, newOpening } from '@radcore/lib-hr';
 import { newBank, newSalary } from '@radcore/lib-payroll';
@@ -558,6 +558,19 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         { before: undefined }) as Promise<{ id: string }>);
       add(['GET /imports/accounts/vyapar-opening-balances/:id'], balanced.id);
       add(['GET /approvals/opening-balances/:id'], (await run((ctx) => requestApproval(ctx, openingApprovalSpec, opening?.id ?? ''))).id);
+      // Step 5 (RAD-166), after a committed account balances run (a stand-in), and one of its invoices.
+      await su.query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.import_runs (step, file_id, commit,
+        status, sha256, rows) select 'accounts.vyapar-opening-balances', $1, true, 'committed', repeat('0', 64), 0 from p`, [file?.id ?? '']);
+      const [startDocuments] = defineImport(vyaparOpenDocuments);
+      const documents = await run(async (ctx) => startDocuments?.service({ ...ctx, settings: cutOver }, { fileId: file?.id ?? '', commit: false },
+        { before: undefined }) as Promise<{ id: string }>);
+      add(['GET /imports/accounts/vyapar-open-documents/:id'], documents.id);
+      const { rows: [invoice] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+        insert into radcore.opening_invoices (party_id, business_date, number, document_date, due_date, place_of_supply, total)
+        select id, '2026-11-30', 'VY-1', '2026-11-01', '2026-11-15', '29', 100 from radcore.parties, p where system_key is null limit 1 returning id`);
+      add(['opening invoice'], invoice?.id);
+      // The route's first param is the type.
+      add(['GET /opening/documents/:type/:id'], 'invoice');
     });
     await step('job', async () => {
       // A model we service and two signatures (W11's setup and the desk's uploads), then a device not ours taken in.
@@ -597,6 +610,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     const party = ids['GET /parties/:id']?.[0] ?? '';
     const item = ids['GET /items/:id']?.[0] ?? '';
     const known: Record<string, Record<string, unknown>> = {
+      'GET /opening/documents/:type/:id': { id: ids['opening invoice']?.[0] ?? '' },
       'GET /crm/cost-per-lead': { fromDate: DATE, toDate: DATE },
       'GET /parties/:id/statement': { from: DATE, to: DATE },
       'GET /bank/accounts/:id/reconciliation': { asAt: DATE },

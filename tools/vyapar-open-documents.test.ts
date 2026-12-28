@@ -7,13 +7,15 @@ import { randomUUID } from 'node:crypto';
 import { allocatePayment, applyCredit, openFinancialYear, openingDocumentById, openingDocumentsPage, partyStatement, recordPayment, vyaparOpenDocuments } from '@radcore/lib-accounts';
 import { defineImport, defineImportJob, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { indiaDate, type Money } from '@radcore/lib-common';
+import { type Money } from '@radcore/lib-common';
 import { checkBooks } from '@radcore/lib-service';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { freshDatabase } from './test-database.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
+// The day the money moves here: after the cut-over and already past, whenever this runs.
+const ON = '2026-05-01';
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const HEADER = 'Type,Party,Number,Date,Due Date,Place of Supply,GST Rate,Taxable,Tax,Unpaid';
 
@@ -51,7 +53,7 @@ describe.skipIf(!adminUrl)('the Vyapar open documents step', { timeout: 120_000 
     await q(`insert into radcore.import_runs (step, file_id, commit, status, sha256, rows) select 'accounts.vyapar-opening-balances', $1, true,
       'committed', repeat('0', 64), 0 from p`, [(file as { id: string } | undefined)?.id]);
     await q(`insert into radcore.settings (key, value) select 'accounts.cut_over_date', to_json('2026-04-01'::text) from p`);
-    await as(system, async (ctx) => { await openFinancialYear(ctx, '2026-03-31'); await openFinancialYear(ctx, indiaDate(new Date())); });
+    await as(system, async (ctx) => { await openFinancialYear(ctx, '2026-03-31'); await openFinancialYear(ctx, ON); });
     const ids = new Map<string, string>();
     for (const [k, name, customer, supplier] of [['ravi', 'Made-up Ravi', true, false], ['parts', 'Made-up Parts Co', false, true]] as const) {
       const { rows } = await q(`insert into radcore.parties (name, customer, supplier, state_code) select $1, $2, $3, '29' from p returning id`,
@@ -138,21 +140,27 @@ describe.skipIf(!adminUrl)('the Vyapar open documents step', { timeout: 120_000 
       .map(([t, v]) => ({ t, d: v, c: v })));
 
     const page = await as(importer, (ctx) => openingDocumentsPage(ctx, { filter: {}, limit: 10 }));
-    expect(page.items.map((x) => [x.type, x.number, x.amount, x.open]).sort()).toEqual([['bill', 'B-1', '1180.00', '1180.00'],
+    expect(page.items.map((x) => [x.type, x.number, x.amount, x.open]).sort()).toEqual([['bill', 'B-1', null, null],
       ['invoice', 'VY-7', '1000.00', '1000.00'], ['payment', 'P-1', '80.00', '80.00'], ['receipt', 'R-1', '300.00', '300.00']]);
+    // A bill's amounts are costs: shown only with cost:read.
+    const bill = page.items.find((x) => x.type === 'bill')?.id ?? '';
+    const seeing = { ...importer, permissions: [...importer.permissions, 'cost:read'] };
+    expect(await as(importer, (ctx) => openingDocumentById(ctx, { type: 'bill', id: bill }))).toMatchObject({ amount: null, open: null,
+      lines: [{ taxable: null, tax: null }] });
+    expect(await as(seeing, (ctx) => openingDocumentById(ctx, { type: 'bill', id: bill }))).toMatchObject({ amount: '1180.00', open: '1180.00',
+      lines: [{ taxable: '1000.00', tax: '180.00' }] });
     const invoice = page.items.find((x) => x.type === 'invoice')?.id ?? '';
     const receipt = page.items.find((x) => x.type === 'receipt')?.id ?? '';
     // Chased: an open bill by Vyapar's number and due date.
-    const today = indiaDate(new Date());
-    const owed = () => as(importer, (ctx) => partyStatement(ctx, { id: id('ravi'), from: '2026-01-01', to: today }));
+    const owed = () => as(importer, (ctx) => partyStatement(ctx, { id: id('ravi'), from: '2026-01-01', to: ON }));
     expect((await owed()).openBills).toMatchObject([{ table: 'opening_invoices', documentNumber: 'VY-7', date: '2026-02-15', due: '2026-03-15',
       open: '1000.00', overdue: true }]);
     // Paid, and the advance applied.
     const cash = first<{ id: string }>((await q("select id from radcore.accounts, p where system_key = 'cash'")).rows)?.id ?? '';
-    const paid = await as(importer, (ctx) => recordPayment(ctx, { kind: 'receipt', partyId: id('ravi'), businessDate: today, amount: '600.00' as Money, accountId: cash }));
-    await as(importer, (ctx) => allocatePayment(ctx, { id: paid.id, businessDate: today, lines: [{ documentTable: 'opening_invoices', documentId: invoice, amount: '600.00' as Money }] }));
+    const paid = await as(importer, (ctx) => recordPayment(ctx, { kind: 'receipt', partyId: id('ravi'), businessDate: ON, amount: '600.00' as Money, accountId: cash }));
+    await as(importer, (ctx) => allocatePayment(ctx, { id: paid.id, businessDate: ON, lines: [{ documentTable: 'opening_invoices', documentId: invoice, amount: '600.00' as Money }] }));
     await as(importer, (ctx) => applyCredit(ctx, { creditTable: 'opening_receipts', creditId: receipt, documentTable: 'opening_invoices', documentId: invoice,
-      amount: '300.00' as Money, businessDate: today }));
+      amount: '300.00' as Money, businessDate: ON }));
     const one = await as(importer, (ctx) => openingDocumentById(ctx, { type: 'invoice', id: invoice }));
     expect(one).toMatchObject({ settled: '900.00', open: '100.00', placeOfSupply: '29',
       lines: [{ gstRate: '18', taxable: '1000.00', tax: '180.00' }, { gstRate: '5', taxable: '100.00', tax: '5.00' }] });
