@@ -46,12 +46,17 @@ export default function OpeningBalancesPage() {
     <>
       <h1 ref={heading} tabIndex={-1}>{t('books.opening.title')}</h1>
       <p>{t('books.opening.intro')}</p>
-      {!mayRead ? <p>{t('books.opening.none')}</p> : (
+      {!mayRead ? (
+        <>
+          <p>{t('books.opening.none')}</p>
+          {permissions.includes('migration:approve') ? <p>{t('books.vyapar.close.needsReports')}</p> : null}
+        </>
+      ) : (
         <>
           {cutOver === undefined ? null : <p>{cutOver === null ? t('books.opening.cutOver.unset') : t('books.opening.cutOver', { date: formatDate(cutOver) })}</p>}
           {closedOn === null ? null : <p>{t('books.vyapar.closed', { date: formatDate(closedOn) })}</p>}
           {first !== undefined && permissions.includes('migration:approve')
-            ? <CloseOpening closed={closedOn !== null} onRefused={list.refetch} onGone={toHeading} /> : null}
+            ? <CloseOpening closed={closedOn !== null} waiting={list.items.find((d) => d.status === 'draft')?.id} onRefused={list.refetch} onGone={toHeading} /> : null}
           <DataTable caption={t('books.opening.title')} columns={columns} rowKey={(d) => d.id} list={list} empty={t('books.opening.empty')} />
         </>
       )}

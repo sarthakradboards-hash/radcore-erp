@@ -3,6 +3,7 @@
 // signed the tie-out. Nothing reopens it, so it asks first.
 import { closeOpeningContract } from '@radcore/lib-accounts/contract';
 import { listOpeningBalances } from '@radcore/lib-stock/contract';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import '../../../../../components/ui/form/form.css'; // .kit-button, .kit-actions
 import { useApiMutation } from '../../../../../lib/api/query.ts';
@@ -10,9 +11,11 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { CLOSE_MESSAGES } from './close-values.ts';
 
-/** Stays mounted once closed, showing nothing, so its dialog isn't pulled from under it. `onRefused` re-reads the
+/** `waiting`: a document still to be approved or rejected, which closing would strand. Stays mounted once closed, showing nothing, so its dialog isn't pulled from under it. `onRefused` re-reads the
  * list (someone else may have closed it meanwhile); `onGone` takes focus when the button goes. */
-export function CloseOpening({ closed, onRefused, onGone }: { closed: boolean; onRefused: () => void; onGone: () => void }) {
+export function CloseOpening({ closed, waiting, onRefused, onGone }: {
+  closed: boolean; waiting: string | undefined; onRefused: () => void; onGone: () => void;
+}) {
   const [asking, setAsking] = useState(false);
   const close = useApiMutation(closeOpeningContract, { invalidates: [listOpeningBalances] });
   const button = useRef<HTMLButtonElement>(null);
@@ -28,7 +31,9 @@ export function CloseOpening({ closed, onRefused, onGone }: { closed: boolean; o
   };
   return (
     <>
-      {closed ? null : (
+      {closed ? null : waiting !== undefined ? (
+        <p>{t('books.vyapar.close.waiting')} <Link href={`/accounts/vyapar/opening/${waiting}`}>{t('books.vyapar.close.decide')}</Link></p>
+      ) : (
         <>
           <p>{t('books.vyapar.close.intro')}</p>
           <div className="kit-actions">

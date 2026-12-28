@@ -16,6 +16,7 @@ export { checkSheetItems, writeSheetItems, type SheetItem } from './services/ite
 export {
   openingApprovalSpec, openingBalanceById, openingBalanceLinesPage, openingBalancesPage, vyaparOpeningBalances, vyaparOpeningStock,
 } from './services/opening.ts';
+export { closeOpeningImport } from './services/opening-close.ts';
 export { openingBalanceAccountsPage } from './services/opening-balances.ts';
 export { refuseUnstocked, SELL_DAMAGED_UNITS, unstockedItems } from './engine/units.ts';
 export { stockBooksFigures } from './services/books-check.ts';

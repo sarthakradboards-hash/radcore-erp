@@ -1006,7 +1006,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /reports/hsn-summary': ['lib-gst', 'lib-platform'],
   'POST /imports/accounts/vyapar-parties': ['lib-accounts', 'lib-platform'],
   'GET /imports/accounts/vyapar-parties/:id': ['lib-accounts', 'lib-platform'],
-  'POST /opening/close': ['lib-accounts', 'lib-platform'],
+  'POST /opening/close': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'POST /imports/sales/vyapar-items': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /imports/sales/vyapar-items/:id': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'POST /imports/stock/vyapar-opening-stock': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
