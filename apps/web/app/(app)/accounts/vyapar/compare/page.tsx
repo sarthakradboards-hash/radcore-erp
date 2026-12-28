@@ -22,8 +22,8 @@ type Day = z.output<typeof listDaysContract.output>['items'][number];
 const columns: Column<Day>[] = [
   { id: 'date', header: t('books.compare.col.date'), cell: (d) => <Link href={`/accounts/vyapar/compare/${d.date}`}>{formatDate(d.date)}</Link> },
   { id: 'status', header: t('books.compare.col.status'), cell: (d) => statusText(d.status) },
-  { id: 'differences', header: t('books.compare.differences'), numeric: true, cell: (d) => (d.status === 'compared' ? String(d.differences) : '') },
-  { id: 'unexplained', header: t('books.compare.unexplained'), numeric: true, cell: (d) => (d.status === 'compared' ? String(d.unexplained) : '') },
+  { id: 'differences', header: t('books.compare.differences'), numeric: true, cell: (d) => (d.comparedAt === null ? '' : String(d.differences)) },
+  { id: 'unexplained', header: t('books.compare.unexplained'), numeric: true, cell: (d) => (d.comparedAt === null ? '' : String(d.unexplained)) },
 ];
 
 function Upload({ mayRead }: { mayRead: boolean }) {

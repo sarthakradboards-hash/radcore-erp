@@ -56,6 +56,20 @@ test('a day’s six exports are compared, and what only Vyapar has needs a reaso
   await expect(page.getByRole('table', { name: 'Days compared' }).getByRole('link', { name: formatDate(day) })).toBeVisible();
   await expectAccessible(page);
 
+  // Uploaded again with a wrong date: refused, and the last good compare stays, said to be that.
+  for (const [label, csv] of FILES) {
+    const name = `${label} 2.csv`;
+    const body = label === 'Sales register' ? csv.replace(day, '2024-01-16') : csv;
+    await page.getByLabel(label).setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(body) });
+    await expect(page.getByText(`${name} is uploaded.`)).toBeVisible({ timeout: 45_000 });
+  }
+  await page.getByLabel('Day', { exact: true }).fill(day);
+  await page.getByRole('button', { name: 'Compare', exact: true }).press('Enter');
+  await expect(page.getByRole('status').filter({ hasText: /^Upload refused/ })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(`This export is of ${day}`)).toBeVisible();
+  await expect(page.getByText('The figures below are from the last compare', { exact: false })).toBeVisible();
+  await expect(only).toBeAttached();
+
   // The screen retries while the worker is still checking a file (422 not_ready): that one request only.
   const retried = `HTTP 422: POST ${new URL('/api/reconciliation/compare', baseURL).href}`;
   for (let i = pageProblems.length - 1; i >= 0; i -= 1) if (pageProblems[i] === retried) pageProblems.splice(i, 1);

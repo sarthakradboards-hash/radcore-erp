@@ -5,7 +5,7 @@ import { getDayContract, listFiguresContract } from '@radcore/lib-accounts/contr
 import { formatDate, formatMoment } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../../components/shell/session-provider.tsx';
 import { Pii } from '../../../../../../components/ui/masked.tsx';
@@ -36,9 +36,17 @@ const columns: Column<Row>[] = [
   { id: 'reason', header: t('books.compare.col.reason'), cell: (r) => r.reason ?? (r.needsReason ? t('books.compare.reason.needed') : '') },
 ];
 
-function Figures({ date }: { date: string }) {
+function Figures({ date, comparedAt }: { date: string; comparedAt: string }) {
   const [unexplained, setUnexplained] = useState(false);
   const list = useApiList(listFiguresContract, { date, filter: unexplained ? { unexplained } : {} });
+  // The rows stay on screen while the day is compared again, so a newer compare has to be read.
+  const { refetch } = list;
+  const read = useRef(comparedAt);
+  useEffect(() => {
+    if (read.current === comparedAt) return;
+    read.current = comparedAt;
+    refetch();
+  }, [comparedAt, refetch]);
   return (
     <>
       <div className="kit-field kit-check">
@@ -80,10 +88,12 @@ export default function CompareDayPage() {
         </ul>
       )}
       {d.problems.length < PROBLEMS_KEPT ? null : <p>{t('books.vyapar.problems.first', { n: String(PROBLEMS_KEPT) })}</p>}
-      {d.status !== 'compared' ? null : (
+      {/* A day queued again or refused keeps its last good compare, said to be that. */}
+      {d.comparedAt === null ? null : (
         <>
+          {d.status === 'compared' ? null : <p>{t('books.compare.earlier', { when: formatMoment(d.comparedAt) })}</p>}
           <dl className="admin-facts">
-            <dt>{t('books.compare.comparedAt')}</dt><dd>{d.comparedAt === null ? '' : formatMoment(d.comparedAt)}</dd>
+            <dt>{t('books.compare.comparedAt')}</dt><dd>{formatMoment(d.comparedAt)}</dd>
             <dt>{t('books.compare.differences')}</dt><dd>{d.differences}</dd>
             <dt>{t('books.compare.unexplained')}</dt><dd>{d.unexplained}</dd>
             {d.stockValue === null ? null : (
@@ -95,7 +105,7 @@ export default function CompareDayPage() {
               </>
             )}
           </dl>
-          <Figures date={date} />
+          <Figures date={date} comparedAt={d.comparedAt} />
         </>
       )}
     </>
