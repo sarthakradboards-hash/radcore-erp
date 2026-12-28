@@ -52,10 +52,24 @@ test('a day’s six exports are compared, its differences explained and the day 
   await expect(only).toBeAttached();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
-  // Every difference explained at once, by keyboard, then the day marked.
   await page.setViewportSize({ width: 1280, height: 800 });
   await filter.press('Space');
   await expect(filter).not.toBeChecked();
+
+  // Two rows ticked, one then hidden by the search: the reason goes to the row in view only.
+  const cgst = figures.getByRole('row').filter({ hasText: 'Sales: CGST' });
+  await only.getByRole('checkbox').press('Space');
+  await cgst.getByRole('checkbox').press('Space');
+  const search = page.getByRole('searchbox', { name: /Filter these rows/ });
+  await search.fill('Only in Vyapar');
+  await expect(cgst).toBeHidden();
+  await page.getByLabel('Reason', { exact: true }).fill('E2E: the row in view');
+  await page.getByRole('button', { name: 'Save reason (rows: 1)' }).press('Enter');
+  await expect(only).toContainText('E2E: the row in view');
+  await search.fill('');
+  await expect(cgst).toContainText('Needs a reason');
+
+  // Every difference explained at once, by keyboard, then the day marked.
   await figures.getByRole('checkbox', { name: 'Select all rows' }).press('Space');
   await page.getByLabel('Also for the stock value difference').press('Space');
   await page.getByLabel('Reason', { exact: true }).fill('E2E: entered in Vyapar only');

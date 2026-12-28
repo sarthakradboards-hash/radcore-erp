@@ -37,10 +37,9 @@ const columns: Column<Row>[] = [
   { id: 'reason', header: t('books.compare.col.reason'), cell: (r) => r.reason ?? (r.needsReason ? t('books.compare.reason.needed') : '') },
 ];
 
-/** `explain`: the day takes reasons from this person now; `stock`: the stock value row's id while it needs one. */
-function Figures({ date, comparedAt, explain, stock }: { date: string; comparedAt: string; explain: boolean; stock: string | null }) {
+/** `explain`: the day takes reasons from this person now; `stock`: the stock value row while it needs one. */
+function Figures({ date, comparedAt, explain, stock }: { date: string; comparedAt: string; explain: boolean; stock: Row | null }) {
   const [unexplained, setUnexplained] = useState(false);
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const list = useApiList(listFiguresContract, { date, filter: unexplained ? { unexplained } : {} });
   // The rows stay on screen while the day is compared again, so a newer compare has to be read.
   const { refetch } = list;
@@ -58,12 +57,9 @@ function Figures({ date, comparedAt, explain, stock }: { date: string; comparedA
           <label htmlFor="unexplained">{t('books.compare.onlyUnexplained')}</label>
         </span>
       </div>
-      <DataTable caption={t('books.compare.figures')} columns={columns} rowKey={(r) => r.id} list={list} pick={[picked, setPicked]}
+      <DataTable caption={t('books.compare.figures')} columns={columns} rowKey={(r) => r.id} list={list}
+        {...(explain ? { withTicked: (rows: readonly Row[], clear: () => void) => <ReasonForm date={date} rows={rows} stock={stock} onSaved={clear} /> } : {})}
         empty={t(unexplained ? 'books.compare.figures.explained' : 'books.compare.figures.empty')} />
-      {explain ? (
-        <ReasonForm date={date} stock={stock} onSaved={() => setPicked(new Set())}
-          rowIds={list.items.filter((r) => r.needsReason && picked.has(r.id)).map((r) => r.id)} />
-      ) : null}
     </>
   );
 }
@@ -122,9 +118,10 @@ export default function CompareDayPage() {
             {d.signedAt === null ? null : <><dt>{t('books.compare.signedBy')}</dt><dd>{signedBy(d.signedBy, d.signedAt)}</dd></>}
           </dl>
           {d.reconciledAt === null || d.signedAt !== null ? null : <p>{t('books.compare.clears')}</p>}
+          {permissions.includes('migration:write') && !permissions.includes('cost:read') ? <p>{t('books.compare.noCost')}</p> : null}
           {mayWrite && d.status === 'compared' && d.reconciledAt === null ? <MarkDay date={date} onMarked={() => heading.current?.focus()} /> : null}
           <Figures date={date} comparedAt={d.comparedAt} explain={mayWrite && d.status === 'compared' && d.signedAt === null}
-            stock={d.stockValue?.needsReason === true ? d.stockValue.id : null} />
+            stock={d.stockValue?.needsReason === true ? d.stockValue : null} />
         </>
       )}
     </>
