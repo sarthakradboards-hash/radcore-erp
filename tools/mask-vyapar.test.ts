@@ -4,11 +4,11 @@
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gstinCheckChar, isGstin, isPan, normalisePhone } from '@radcore/lib-common';
+import { gstinCheckChar, isGstin, isPan, normalisePhone, skuString } from '@radcore/lib-common';
 import { readTable } from '@radcore/lib-platform';
 import { describe, expect, it } from 'vitest';
 import writeXlsxFile from 'write-excel-file/node';
-import { maskVyapar } from './mask-vyapar.ts';
+import { COLUMNS, maskVyapar } from './mask-vyapar.ts';
 
 const gstinOf = (first14: string) => first14 + gstinCheckChar(first14);
 const GSTIN = gstinOf('29ABCPK1234F1Z');
@@ -111,6 +111,48 @@ describe('mask-vyapar', () => {
     const lines: string[] = [];
     expect(await maskVyapar(['out', 'Ravi Kumar.csv'], (l) => lines.push(l))).toBe(1);
     expect(lines.join()).not.toContain('Ravi');
+  });
+
+  it('lets no phone, PAN, GSTIN, email or name through any column, alone or in a list', async () => {
+    const secrets = ['9876543210', '08362345678', '0836-2345678', 'ABCPK1234F', GSTIN, 'ravi@secret.in', 'Rameshji', 'Ram'];
+    const headings = [...COLUMNS.keys(), 'Something Else'];
+    const cells = secrets.flatMap((v) => [v, `SR1001, ${v}`, `X1;${v}`]);
+    const sheet = [headings, ...cells.map((c) => headings.map(() => c))].map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
+    const r = await run({ 'all.csv': sheet });
+    expect(r.code).toBe(0);
+    const copied = r.tables[0]?.rows.flat() ?? [];
+    expect(copied.filter((c) => secrets.some((v) => c.includes(v)))).toEqual([]);
+  });
+
+  it('gives a serial or chassis number one token in every file, keeping lists and uniqueness', async () => {
+    const r = await run({
+      'stock.csv': 'SKU,Serials,Chassis\nsc-1,SN1; SN2;sn 3,MD2-A100;MD2A101;MD2A102',
+      'sold.csv': 'SKU,Serials,Chassis\nSC-1,SN2,MD2 A100',
+    });
+    const [sku, serials, chassis] = r.tables[0]?.rows[0] ?? [];
+    const sold = r.tables[1]?.rows[0] ?? [];
+    const [sn, ch] = [serials?.split(';') ?? [], chassis?.split(';') ?? []];
+    expect([sn.length, new Set(sn).size, ch.length, new Set(ch).size]).toEqual([3, 3, 3, 3]);
+    expect(sold).toEqual([sku, sn[1]?.trim(), ch[0]]);
+    // RadCore's own checks: an SKU's characters, and a serial or chassis number of printable ASCII up to 40.
+    expect(skuString().safeParse(sku).success).toBe(true);
+    for (const n of [...sn, ...ch]) expect(n.trim()).toMatch(/^[ -~]{1,40}$/);
+    expect(r.text).not.toMatch(/SN[123]|MD2|sc-1/i);
+  });
+
+  it('copies a negative or grouped amount exactly', async () => {
+    const r = await run({ 'b.csv': 'Account,Debit,Balance\n1000,"-1,250.00","(2,50,000.50)"' });
+    expect(r.tables[0]?.rows[0]).toEqual(['1000', '-1,250.00', '(2,50,000.50)']);
+  });
+
+  it('refuses a workbook with more than one sheet, without naming them', async () => {
+    const book = join(mkdtempSync(join(tmpdir(), 'mask-')), 'b.xlsx');
+    const data = [[{ value: 'Name' }, { value: 'Phone' }], [{ value: 'A' }, { value: '1' }]];
+    await writeXlsxFile([{ sheet: 'Ravi Kumar', data }, { sheet: 'Meena', data }]).toFile(book);
+    const r = await run({ 'b.xlsx': readFileSync(book) });
+    expect(r.code).toBe(1);
+    expect(r.console).toContain('file 1 has 2 sheets');
+    expect(r.console).not.toMatch(/Ravi|Meena/);
   });
 
   it('never writes over a file', async () => {

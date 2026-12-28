@@ -4,40 +4,45 @@
 //
 // Give every export in one run: the same value gets the same replacement in every file of a run, so totals and links
 // still tie. The replacements come from a key made for the run and kept nowhere, so they can't be worked back.
-// A column the tool doesn't know is masked, never copied, and lines above the heading row are dropped. Only an Excel
-// file's first sheet is read. Nothing from a file is ever printed: files and columns are named by number.
+// A column the tool doesn't know is masked, never copied, and lines above the heading row are dropped. A workbook with
+// more than one sheet is refused. Nothing from a file is ever printed: files and columns are named by number.
 import { createHmac, randomBytes } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PARTY_KINDS } from '@radcore/lib-accounts/contract';
 import { GST_STATES, gstinCheckChar, isGstin, isPan, normaliseEmail, normalisePhone } from '@radcore/lib-common';
-import { csvWriter, ImportFileError, parseAmountCell, parseDateCell, readTable, type Table } from '@radcore/lib-platform';
+import { ImportFileError, parseAmountCell, parseDateCell, readTable, type Table } from '@radcore/lib-platform';
+import readXlsxFile from 'read-excel-file/node';
 
-const listOf = (cell: string, ok: (part: string) => boolean) => cell.split(/[,;]/).every((p) => ok(p.trim()));
-const code = (cell: string) => listOf(cell, (p) => /^[A-Za-z0-9._/-]{0,64}$/.test(p));
 const yesNo = (cell: string) => /^(yes|no)$/i.test(cell);
-const amount = (cell: string) => parseAmountCell(cell.replace(/%$/, '')) !== undefined;
+// An amount never starts with a spare 0; a landline written without its dash does.
+const amount = (cell: string) => !/^0[0-9]/.test(cell) && parseAmountCell(cell.replace(/%$/, '')) !== undefined;
 const date = (cell: string) => parseDateCell(cell) !== undefined;
 const STATES = new Set(['96', ...Object.entries(GST_STATES).flat().map((s) => s.toLowerCase())]);
+// GSTN's unit quantity codes: any three letters would let a short name through.
+const UNITS = new Set(('BAG BAL BDL BKL BOU BOX BTL BUN CAN CBM CCM CMS CTN DOZ DRM GGK GMS GRS GYD KGS KLR KME LTR MLT MTR MTS NOS OTH PAC PCS '
+  + 'PRS QTL ROL SET SQF SQM SQY TBS TGM THD TON TUB UGS UNT YDS').split(' '));
 
-type Kind = ((cell: string) => boolean) | 'phone' | 'pin' | 'mask';
+type Kind = ((cell: string) => boolean) | 'phone' | 'pin' | 'mask' | 'codes' | 'chassis';
 const columns = (kind: Kind, names: string) => names.split('|').map((n) => [n, kind] as const);
 // The headings the tool knows, lower-cased: the import sheets' own, and likely spellings of Vyapar's. A column of a
 // checking kind is copied only where the cell has that shape; everything else is masked.
-const COLUMNS = new Map<string, Kind>([
+export const COLUMNS = new Map<string, Kind>([
   ...columns('mask', 'name|party name|gstin|pan|email|email id|address|address 1|address 2|city|category|description|narration'),
   ...columns('phone', 'phone|phone no|phone no.'),
   ...columns('pin', 'pin'),
   ...columns(amount, 'credit limit|credit days|purchase price|sale price|value|quantity|gst rate|debit|credit|amount'),
   ...columns(amount, 'total amount|balance|balance due|received|paid|taxable value|tax'),
   ...columns(date, 'date|due date'),
-  ...columns((c) => listOf(c, (p) => (PARTY_KINDS as readonly string[]).includes(p.toLowerCase())), 'type'),
+  ...columns((c) => c.split(',').every((p) => (PARTY_KINDS as readonly string[]).includes(p.trim().toLowerCase())), 'type'),
   ...columns(yesNo, 'composition|serialised'),
-  ...columns((c) => yesNo(c) || (code(c) && /[0-9]/.test(c)), 'chassis'),
+  // Yes or No on an items sheet; on a stock sheet, the chassis numbers.
+  ...columns('chassis', 'chassis'),
   ...columns((c) => STATES.has(c.toLowerCase()), 'state'),
   ...columns((c) => /^[0-9]{4,8}$/.test(c), 'hsn'),
-  ...columns((c) => /^[A-Za-z]{3}$/.test(c), 'unit'),
-  ...columns(code, 'sku|place|barcode|serials|invoice no'),
+  ...columns((c) => UNITS.has(c.toUpperCase()), 'unit'),
+  // Codes are masked too: any can hold a name or a number, and a serial or chassis number can find its owner.
+  ...columns('codes', 'sku|place|barcode|serials|invoice no'),
   // An account's code. A name can hold a person's or a lender's, so it's masked like any name.
   ...columns((c) => /^[0-9]{3,8}$/.test(c), 'account'),
 ]);
@@ -49,7 +54,11 @@ function replacer(key: Buffer) {
   const hex = (kind: string, value: string) => createHmac('sha256', key).update(`${kind}:${value}`).digest('hex');
   const digits = (h: string, n: number) => String(BigInt(`0x${h.slice(0, 24)}`) % 10n ** BigInt(n)).padStart(n, '0');
   const letter = (h: string, i: number) => String.fromCharCode(65 + (Number.parseInt(h.slice(i * 2, i * 2 + 2), 16) % 26));
-  const token = (value: string) => `M-${hex('text', value).slice(0, 12)}`;
+  // One token however it's cased or spaced, as RadCore keys an SKU or a serial number.
+  const token = (value: string) => `M-${hex('text', value.toUpperCase().replace(/\s/g, '')).slice(0, 12)}`;
+  // Each part of a list, so there are as many as there were. A chassis number's key drops hyphens too.
+  const tokens = (cell: string, drop: RegExp) => cell.split(/([;,])/)
+    .map((p, i) => (i % 2 === 1 || p.trim() === '' ? p : token(p.replace(drop, '')))).join('');
   // The holder's kind (the fourth letter) stays, since a party's tax rules read it.
   const pan = (value: string) => {
     const h = hex('pan', value);
@@ -64,6 +73,8 @@ function replacer(key: Buffer) {
   const phone = (value: string) => `+9198${digits(hex('phone', value), 8)}`;
 
   return (value: string, kind: Kind): string => {
+    if (kind === 'codes') return tokens(value, /\s/g);
+    if (kind === 'chassis') return yesNo(value) ? value : tokens(value, /[\s-]/g);
     const upper = value.toUpperCase();
     if (isGstin(upper)) return gstin(upper);
     if (isPan(upper)) return pan(upper);
@@ -103,13 +114,14 @@ function maskTable(t: Table, mask: ReturnType<typeof replacer>): Masked | undefi
   };
 }
 
-async function csv({ header, rows }: Masked): Promise<string> {
-  const writer = csvWriter(header);
-  for (const row of rows) writer.write(row);
-  writer.end();
-  let out = '';
-  for await (const chunk of writer) out += String(chunk);
-  return out;
+// Not the exports' writer: that one puts an apostrophe before "-1,250.00". Every cell here is our own replacement or
+// passed its column's check, so none is a formula.
+const csv = ({ header, rows }: Masked): string => [header, ...rows]
+  .map((r) => r.map((c) => (/[",\r\n]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c)).join(',')).join('\n');
+
+/** How many sheets a workbook holds; a CSV is one. */
+async function sheets(bytes: Buffer): Promise<number> {
+  return bytes.subarray(0, 2).toString('latin1') === 'PK' ? (await readXlsxFile(bytes)).length : 1;
 }
 
 /** Masks every file, then writes them all as masked-1.csv and so on, or writes none. Answers the exit code. */
@@ -125,7 +137,15 @@ export async function maskVyapar(args: readonly string[], log: (line: string) =>
     const done: Masked[] = [];
     for (const [i, path] of inputs.entries()) {
       where = `file ${String(i + 1)}`;
-      const masked = maskTable(await readTable(await readFile(path)), mask);
+      const bytes = await readFile(path);
+      // Read through the importer first, which holds a workbook to its size limits.
+      const table = await readTable(bytes);
+      const count = await sheets(bytes);
+      if (count > 1) {
+        log(`${where} has ${String(count)} sheets: save each as its own file`);
+        return 1;
+      }
+      const masked = maskTable(table, mask);
       if (masked === undefined) {
         log(`${where}: no heading row found. In its first ${String(HEADER_WITHIN)} rows, name at least two columns from: ${[...COLUMNS.keys()].join(', ')}`);
         return 1;
@@ -136,7 +156,7 @@ export async function maskVyapar(args: readonly string[], log: (line: string) =>
     await mkdir(out, { recursive: true });
     for (const [i, masked] of done.entries()) {
       // 'wx' refuses a file that's there already.
-      await writeFile(join(out, `masked-${String(i + 1)}.csv`), await csv(masked), { flag: 'wx' });
+      await writeFile(join(out, `masked-${String(i + 1)}.csv`), csv(masked), { flag: 'wx' });
       if (masked.unknown.length > 0) {
         log(`file ${String(i + 1)}: columns ${masked.unknown.join(', ')} aren’t ones the tool knows, so every cell in them is masked`);
       }
