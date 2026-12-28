@@ -35,7 +35,8 @@ export function CourierSection({ id, number, courier, status, mayWrite }: {
   return (
     <section aria-labelledby="courier-title">
       <h2 id="courier-title">{t('sales.courier')}</h2>
-      <p>{courier === null ? t('sales.courier.none') : courierText(courier)}</p>
+      {/* record-note wraps a long unbroken tracking number at 320 px */}
+      <p className="record-note">{courier === null ? t('sales.courier.none') : courierText(courier)}</p>
       {change ? (
         <div className="kit-actions">
           <button type="button" className="kit-button" onClick={() => setDialog('edit')}>{t(courier === null ? 'sales.courier.add' : 'sales.courier.change')}</button>
