@@ -123,6 +123,21 @@ describe.skipIf(!url || !superUrl)('supplier warranty claims', { timeout: 60_000
     expect(await code(run((ctx) => viaRoute(cancelWarrantyClaim, ctx, { id: first.id })))).toBe('wrong_status');
   });
 
+  it('lists one supplier’s claims only, a page at a time', async () => {
+    const mine = await supplier();
+    const claimOn = async (supplierId: string) => {
+      const { partId } = await fittedJob();
+      return (await run((ctx) => viaRoute(createWarrantyClaim, ctx, { supplierId, notes: null, lines: [{ jobPartId: partId, count: 1 }] }))).id;
+    };
+    const ids = [await claimOn(mine), await claimOn(mine)];
+    await claimOn(await supplier());
+    const page = (after?: string) => run((ctx) => viaRoute(listWarrantyClaims, ctx, { filter: { supplierId: mine }, limit: 1, ...(after === undefined ? {} : { after }) }));
+    const one = await page();
+    const two = await page(one.next ?? '');
+    expect([one.items.length, two.items.length, two.next]).toEqual([1, 1, null]);
+    expect([...one.items, ...two.items].map((c) => c.id).toSorted()).toEqual(ids.toSorted());
+  });
+
   it('serialises two claims on the same part on its job: one wins, the other is over_fitted', async () => {
     const { id, partId } = await fittedJob();
     const supplierId = await supplier();
