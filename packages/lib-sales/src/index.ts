@@ -25,7 +25,7 @@ export { findSalesDocuments } from './services/find.ts';
 export { deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts } from './services/document-counts.ts';
 export {
   addDelivery, askDeliveryOverride, changeDelivery, DELIVERY_SERIES, dropDelivery, getDeliveryById, listDeliveriesPage, listToInvoicePage,
-  postDeliveryNow,
+  postDeliveryNow, saveDeliveryCourier,
 } from './services/deliveries.ts';
 export { deliveryOverride } from './services/delivery-checks.ts';
 export { addInvoice, changeInvoice, getInvoiceById, listInvoicesPage } from './services/invoices.ts';
