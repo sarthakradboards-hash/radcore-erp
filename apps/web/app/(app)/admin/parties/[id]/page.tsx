@@ -46,6 +46,7 @@ export default function PartyPage() {
   if (q.error !== null) return <Missing back={<p><Link href="/admin/parties">{t('admin.parties.back')}</Link></p>} text={t('admin.parties.missing')} retry={q.refetch} />;
   if (p === undefined) return <p>{t('loading')}</p>;
   const address = [p.addressLine1, p.addressLine2, p.city, p.pincode].filter((v) => v !== null);
+  const bought = p.kinds.some((k) => (BUYS_FROM_KINDS as readonly string[]).includes(k));
 
   return (
     <>
@@ -67,11 +68,11 @@ export default function PartyPage() {
       </dl>
 
       <PartyBalance partyId={p.id} />
-      <PartyHistory partyId={p.id} />
+      <PartyHistory partyId={p.id} bought={bought} />
 
       <PartyPriceList partyId={p.id} partyName={p.name} />
       {/* TDS is deducted from whom we buy from. */}
-      {permissions.includes('tds:read') && p.kinds.some((k) => (BUYS_FROM_KINDS as readonly string[]).includes(k)) ? <PartyTds partyId={p.id} /> : null}
+      {permissions.includes('tds:read') && bought ? <PartyTds partyId={p.id} /> : null}
 
       {mayWrite ? (
         <>

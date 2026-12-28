@@ -130,3 +130,33 @@ test('a fitted part of a warranty job is claimed from its supplier and the suppl
   await expect(page.getByRole('listitem').filter({ hasText: `Credit note CN-${u}, ₹2,000.00` }).filter({ hasText: 'Credited' })).toHaveCount(1);
   await expectAccessible(page);
 });
+
+// The page's own handling of its list (RAD-248), with answers made up here: a second page needs more claims than a journey makes.
+test('no claims is said only once known; a failed “Show more” is retried by its button and keeps the focus', async ({ page, pageProblems }) => {
+  const claim = (supplier: string) => ({ id: randomUUID(), supplierId: randomUUID(), supplier, claimedOn: today(), status: 'cancelled', notes: null, lines: [], credit: null });
+  const list = /\/api\/warranty-claims\?/;
+  await page.route(list, (route) => route.abort());
+  await page.goto('/workshop/claims');
+  await expect(page.getByText('The claims couldn’t be loaded.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('No claims yet.')).toHaveCount(0);
+
+  let failSecond = true;
+  await page.unroute(list);
+  await page.route(list, (route) => {
+    const second = decodeURIComponent(route.request().url()).includes('"after"');
+    if (second && failSecond) return route.abort();
+    return route.fulfill({ json: second ? { items: [claim('Second page')], next: null } : { items: [claim('First page')], next: 'more' } });
+  });
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '1 shown' })).toBeVisible();
+  await page.getByRole('button', { name: 'Show more' }).press('Enter');
+  await expect(page.getByText('More claims couldn’t be loaded.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Show more' })).toBeFocused();
+  failSecond = false;
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status').filter({ hasText: '2 shown' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Claims' })).toBeFocused();
+  // The reads stopped on purpose above.
+  pageProblems.splice(0);
+});
