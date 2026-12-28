@@ -54,6 +54,8 @@ const invoice = piiRecord('invoices', header.extend({
   paymentStatus: paymentStatus().nullable(),
   texts: z.array(textIn),
   approvedBy: z.object({ id: idString(), number: z.string() }).nullable(),
+  /** The deliveries it bills and their orders, in the deliveries' number order; only those within sales:read's scope. */
+  deliveries: z.array(z.object({ id: idString(), number: z.string(), orderId: idString(), orderNumber: z.string() })),
   shipTo: z.object({ name: z.string(), address: pii(z.string()), stateCode: z.string() }).nullable(),
   issuer: z.object({ legalName: z.string(), gstin: z.string(), addressLine1: z.string(), addressLine2: z.string().nullable(),
     city: z.string(), pincode: z.string(), stateCode: z.string() }).nullable(),
@@ -77,8 +79,8 @@ const POST_ERRORS = [...DRAFT_ERRORS, 'version_changed', 'year_not_open', 'perio
 
 /** Invoices, newest first, a page at a time. */
 export const listInvoices = sessionContract('GET', '/sales/invoices', 'sales:read', {
-  // `orderId`: those billing any of that order's deliveries (RAD-229).
-  input: listInput(z.object({ status: status.optional(), partyId: idString().optional(), orderId: idString().optional(),
+  // `orderId`: those billing any of that order's deliveries (RAD-229). `deliveryId`: those billing that delivery (RAD-246).
+  input: listInput(z.object({ status: status.optional(), partyId: idString().optional(), orderId: idString().optional(), deliveryId: idString().optional(),
     paymentStatus: paymentStatus().optional(), ...listFilter })),
   output: listOf(listRow),
 });

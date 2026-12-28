@@ -12,7 +12,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addDeliveryReturn, listDeliveryReturnsPage, addOrder, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
+  addDelivery, addDeliveryReturn, listDeliveryReturnsPage, addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
   dropDelivery,
   getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow,
 } from '@radcore/lib-sales';
@@ -399,5 +399,44 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     // item and place, since the check covers every item in the run, other files' included (auditor-2 on #289, RAD-76).
     const checked = await runInTransaction(db, { readOnly: true, isolation: 'repeatable read' }, staff, randomUUID(), (ctx) => checkBooks(ctx, {}));
     expect(checked.problems.filter((p) => p.itemId === at.itemId || p.locationId === at.placeId)).toEqual([]);
+  });
+
+  // RAD-244 (ADR-005 §7b): the courier sits beside the delivery, so a posted one takes it with its own row unchanged.
+  it('adds, changes and removes courier details after posting, each in the audit, the challan as before', async () => {
+    const at = await setup({ stock: '2', rate: '30', ordered: '1' });
+    const { id } = await deliver(at, '1');
+    const row = async () => (await su.query('select * from radcore.deliveries where id = $1', [id])).rows;
+    const challan = () => run(async (ctx) => challanPrint.layout(await challanPrint.read(ctx, id), 'a4'));
+    const save = (courier: { name: string; trackingNumber: string | null } | null) => run((ctx) => saveDeliveryCourier(ctx, { id, courier }));
+    const read = async () => [(await run((ctx) => getDeliveryById(ctx, { id }))).courier,
+      (await run((ctx) => listDeliveriesPage(ctx, { limit: 50, filter: { partyId: at.partyId } }))).items[0]?.courier];
+    const before = [await row(), await challan()];
+    const first = { name: 'Blue Dart', trackingNumber: null };
+    const second = { name: 'DTDC', trackingNumber: 'X123' };
+    await save(first);
+    expect(await read()).toEqual([first, first]);
+    await save(second);
+    expect(await read()).toEqual([second, second]);
+    expect([await row(), await challan()]).toEqual(before);
+    await save(null);
+    expect(await read()).toEqual([null, null]);
+    expect((await su.query<{ op: string }>(`select op from radcore.audit_log where table_name = 'delivery_couriers' and owner_id = $1
+      order by seq`, [id])).rows.map((r) => r.op)).toEqual(['insert', 'update', 'delete']);
+  });
+
+  it('refuses courier details on a cancelled delivery, someone else’s at own scope, and without the key', async () => {
+    const at = await setup({ stock: '2', rate: '30', ordered: '1' });
+    const { id } = await deliver(at, '1');
+    const courier = { name: 'DTDC', trackingNumber: 'X123' };
+    const save = (as: Principal = staff) => failure(run((ctx) => saveDeliveryCourier(ctx, { id, courier }), as));
+    expect(await save(person(['deliveries:write']))).toBe('not_found');
+    expect(await save({ ...person(), permissions: ['sales:read'] } as Principal)).toBe('not_found');
+    await run((ctx) => cancelDeliveryNow(ctx, { id, businessDate: DATE, reason: 'Wrong customer' }));
+    expect(await save()).toBe('wrong_status');
+    // A draft takes them too, and they go with it when it's thrown away.
+    const draftId = (await draft(at, '1')).id;
+    await run((ctx) => saveDeliveryCourier(ctx, { id: draftId, courier }));
+    await run((ctx) => dropDelivery(ctx, { id: draftId }));
+    expect((await su.query('select 1 from radcore.delivery_couriers where delivery_id = $1', [draftId])).rowCount).toBe(0);
   });
 });
