@@ -13,7 +13,7 @@ import { RadioField, SelectField, TextAreaField, TextField } from '../../../../c
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { StockPick } from '../../sales/deliveries/stock-pick.tsx';
+import { StockPick, unitsAsSerials } from '../../sales/deliveries/stock-pick.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
 import { STOCK_MESSAGES, unitsFromText, usePlaces } from '../shared.tsx';
 
@@ -120,7 +120,7 @@ export function AdjustmentForm({ labelledBy, initial, submit, onSubmit }: {
   labelledBy: string; initial: AdjustmentInput; submit: string; onSubmit: (values: AdjustmentValues) => Promise<unknown>;
 }) {
   return (
-    <Form aria-labelledby={labelledBy} schema={adjustmentSchema} saved={false} messages={STOCK_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
+    <Form aria-labelledby={labelledBy} schema={adjustmentSchema} saved={false} messages={STOCK_MESSAGES} mapIssues={unitsAsSerials} defaultValues={initial} onSubmit={onSubmit}>
       <Place />
       <TextField name="businessDate" label={t('stock.date')} type="date" />
       <TextAreaField name="reason" label={t('stock.reason')} hint={t('stock.reason.hint')} />

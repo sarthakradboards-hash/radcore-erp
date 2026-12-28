@@ -30,7 +30,7 @@ const typeSchema = (hasChecklist: boolean) => z.object({
     .pipe(z.array(z.string().max(60, t('workshop.types.checklist.tooLong'))).min(hasChecklist ? 1 : 0, t('workshop.types.checklist.required'))
       .max(40, t('workshop.types.checklist.tooMany'))),
 });
-const modelSchema = z.object({ itemId: z.string().min(1, t('workshop.models.item.hint')), productTypeId: z.string(), warrantyMonths: monthsField });
+const modelSchema = z.object({ itemId: z.string().min(1, t('workshop.models.item.needed')), productTypeId: z.string(), warrantyMonths: monthsField });
 const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
 
 export default function WorkshopSetupPage() {

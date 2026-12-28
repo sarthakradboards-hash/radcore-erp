@@ -11,7 +11,7 @@ import { getInvoice, listInvoices } from '@radcore/lib-sales/contract';
 import { useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { RadioField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { usePlaces } from '../deliveries/shared.tsx';
@@ -64,6 +64,7 @@ function AgainstInvoice({ id }: { id: string }) {
 function GoodsBack({ index, invoiceId, invoiceLineId }: { index: number; invoiceId: string; invoiceLineId: string }) {
   const { setValue } = useFormContext<CreditInput>();
   const { field } = useController<CreditInput, `lines.${number}.serials`>({ name: `lines.${index}.serials` });
+  const { invalid, error } = useBoxError(`lines.${index}.serials`);
   const invoice = useApiQuery(getInvoice, { id: invoiceId }, { enabled: invoiceId !== '' }).data;
   const goods = invoice?.lines.find((l) => l.id === invoiceLineId)?.goods;
   if (goods === undefined) return <p>{t('loading')}</p>;
@@ -93,7 +94,7 @@ function GoodsBack({ index, invoiceId, invoiceLineId }: { index: number; invoice
             {goods.units.map((u) => (
               <li key={u.serialNo}>
                 <label className="admin-grant">
-                  <input type="checkbox" checked={picked.includes(u.serialNo)} onChange={() => toggle(u.serialNo)} />
+                  <input type="checkbox" {...invalid} checked={picked.includes(u.serialNo)} onChange={() => toggle(u.serialNo)} />
                   <span>{u.serialNo}, {labelOf(u.batchId)}</span>
                 </label>
               </li>
@@ -101,6 +102,7 @@ function GoodsBack({ index, invoiceId, invoiceLineId }: { index: number; invoice
           </ul>
         </fieldset>
       )}
+      {error}
       <fieldset>
         <legend>{t('sales.credit.form.batches')}</legend>
         <p className="kit-field-hint">{t('sales.credit.form.batches.hint')}</p>

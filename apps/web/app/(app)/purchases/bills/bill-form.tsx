@@ -11,7 +11,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
 import { AddTextButtons } from '../../../../components/ui/record/inline-lines.tsx';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
@@ -39,13 +39,14 @@ export function BillFile({ files = purchaseBillFiles, messages = PURCHASE_MESSAG
   const start = useApiMutation(files.startUpload);
   const confirm = useApiMutation(files.confirmUpload);
   const [state, setState] = useState<{ busy: boolean; problem: string }>({ busy: false, problem: '' });
+  const { invalid, error } = useBoxError('fileId');
   const add = async (file: File) => {
     setState({ busy: true, problem: '' });
     try {
       const { id, url, fields } = await start.submit({ filename: file.name, contentType: file.type });
       await postToBucket(url, fields, file);
       await confirm.submit({ id });
-      setValue('fileId', id, { shouldDirty: true });
+      setValue('fileId', id, { shouldDirty: true, shouldValidate: true });
       setState({ busy: false, problem: '' });
     } catch (e) {
       // not_pending here is the upload's own (sent already), not an approval's, so it isn't worded by `messages`.
@@ -58,10 +59,11 @@ export function BillFile({ files = purchaseBillFiles, messages = PURCHASE_MESSAG
     <div className="kit-field">
       <label htmlFor={inputId}>{label}</label>
       <p className="kit-hint">{fileId === '' ? hint : t('purchases.bill.file.ready')}</p>
-      <input id={inputId} type="file" accept={files.startUpload.input.shape.contentType.options.join(',')} disabled={state.busy}
+      <input id={inputId} type="file" accept={files.startUpload.input.shape.contentType.options.join(',')} disabled={state.busy} {...invalid}
         onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f !== undefined) void add(f); }} />
       {state.busy ? <p role="status">{t('purchases.bill.file.uploading')}</p> : null}
       {state.problem === '' ? null : <p role="alert" className="kit-form-alert">{state.problem}</p>}
+      {error}
     </div>
   );
 }

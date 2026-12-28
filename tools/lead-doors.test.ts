@@ -164,9 +164,10 @@ describe.skipIf(!url || !superUrl)('lead doors', { timeout: 30_000 }, () => {
       field: 'messages', value: { messaging_product: 'whatsapp', messages: [{ from, id: `wamid.${randomUUID()}`, timestamp: at, type: 'text',
         text: { body } }] } }] }] });
     const say = async (from: string, body: string, at?: string) => as(DOOR, async (ctx) => whatsappMessage(ctx, await stored('POST /hooks/whatsapp', message(`91${from}`, body, at))));
-    const stranger = mobile();
-    await say(stranger, ' Stop. ');
-    expect(await leadOf(`+91${stranger}`)).toEqual([]);
+    // ADR-013 §9's "a STOP from an unknown number".
+    await as(DOOR, async (ctx) => whatsappMessage(ctx, await stored('POST /hooks/whatsapp', fixture('whatsapp/messages.stop.json'))));
+    expect(await leadOf('+919700055566')).toEqual([]);
+    expect(await sql('select 1 from radcore.message_optouts where phone = $1 and opted_out_at is not null', ['+919700055566'])).toHaveLength(1);
     // A known lead: STOP leaves it as it was, and its quick reply is refused until its own START.
     const known = mobile();
     await say(known, 'Hello, is the scooter in stock?');

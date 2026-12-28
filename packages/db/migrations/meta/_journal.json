@@ -1310,6 +1310,13 @@
       "when": 1798459725114,
       "tag": "0187_daily_compare",
       "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "7",
+      "when": 1798469552244,
+      "tag": "0188_delivery_couriers",
+      "breakpoints": true
     }
   ]
 }

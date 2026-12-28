@@ -36,7 +36,6 @@ const PLACES = { store: { name: `Buy store ${u}`, id: '' }, rejects: { name: `Bu
 // Handed from one step to the next (the steps run in order, in one worker).
 const run = { poUrl: '', poNumber: '', receiptUrl: '', receiptNumber: '' };
 
-const accessible = async (page: Page) => { await page.evaluate(() => window.scrollTo(0, 0)); await expectAccessible(page); };
 const fact = (page: Page, term: string) => page.locator('dl[aria-label]').filter({ has: page.locator('dt', { hasText: term }) }).locator('dt', { hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
 const dialog = (page: Page) => page.getByRole('dialog');
 const btn = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
@@ -102,7 +101,7 @@ test.describe('stores, ordering', () => {
       await lineSet(page, n + 1).getByLabel('Quantity').fill(String(item.qty));
       await lineSet(page, n + 1).getByLabel(/^Rate/).fill(item.rate);
     }
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Save the draft').click();
     await expect(page).toHaveURL(/\/purchases\/orders\/[0-9a-f-]{36}$/);
     run.poUrl = new URL(page.url()).pathname;
@@ -115,7 +114,7 @@ test.describe('stores, ordering', () => {
     await expect(status(page, 'Above your limit, so it’s waiting for approval').first()).toBeAttached();
     await expect(page.getByText('This purchase order is above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Draft purchase order' })).toBeVisible();
-    await accessible(page);
+    await expectAccessible(page);
   });
 });
 
@@ -130,7 +129,7 @@ test.describe('admin, approving', () => {
     await expect(page.getByText(SUPPLIER.name).first()).toBeVisible({ timeout: 15_000 });
     // 10 x 500.00 + 4 x 1,000.00 = 9,000.00 taxable, 18% GST: 10,620.00
     await expect(page.getByText('₹10,620.00').first()).toBeVisible();
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Approve and place').first().click();
     await dialog(page).getByRole('button', { name: 'Approve and place' }).click();
     await expect(dialog(page)).toHaveCount(0);
@@ -152,7 +151,7 @@ test.describe('stores, looking at the order', () => {
     await expect(fact(page, 'SGST')).toHaveText('₹810.00');
     await expect(fact(page, 'IGST')).toHaveText('₹0.00');
     await expect(fact(page, 'Total').last()).toHaveText('₹10,620.00');
-    await accessible(page);
+    await expectAccessible(page);
   });
 });
 
@@ -168,7 +167,7 @@ test.describe('stores, receiving', () => {
     await page.getByLabel('Rejected goods go to').selectOption({ label: PLACES.rejects.name });
     await page.getByLabel(/^Supplier’s challan/).fill(`DC-${u}`);
     for (const [n, item] of ITEMS.entries()) await expect(lineSet(page, n + 1).getByLabel('Received')).toHaveValue(String(item.qty));
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Save the arrival').click();
     await expect(page).toHaveURL(/\/purchases\/receipts\/[0-9a-f-]{36}$/);
     run.receiptUrl = new URL(page.url()).pathname;
@@ -176,7 +175,7 @@ test.describe('stores, receiving', () => {
     await expect(fact(page, 'Supplier')).toHaveText(SUPPLIER.name);
     await expect(fact(page, 'Accepted goods go to')).toHaveText(PLACES.store.name);
     await expect(fact(page, 'Rejected goods go to')).toHaveText(PLACES.rejects.name);
-    await accessible(page);
+    await expectAccessible(page);
   });
 
   test('QC splits the first line, 8 accepted and 2 rejected with a reason, takes the second whole, and posts the receipt: nothing is in stock before that', async ({ page, request }) => {
@@ -190,14 +189,14 @@ test.describe('stores, receiving', () => {
     await l1.getByLabel('Accepted', { exact: true }).fill('8');
     await l1.getByLabel('Rejected', { exact: true }).fill('2');
     await l1.getByLabel('Why anything was rejected').fill('Cracked cases');
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Validate').click();
     await expect(page).toHaveURL(new RegExp(`${run.receiptUrl}(\\?validated=.*)?$`));
     await expect(page.getByRole('heading', { level: 1, name: /^Goods receipt \S+/ })).toBeVisible();
     run.receiptNumber = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Goods receipt ', '').trim();
     await expect(bar(page).getByRole('listitem')).toHaveText(['Waiting for QC (done)', 'Posted (now)']);
     await expect(fact(page, 'Value at the order’s rates')).toBeVisible();
-    await accessible(page);
+    await expectAccessible(page);
     // the goods moved: the accepted into the store, the rejects into the rejects place
     expect(Number(await onHand(ITEMS[0]!.id, PLACES.store.id))).toBe(8);
     expect(Number(await onHand(ITEMS[0]!.id, PLACES.rejects.id))).toBe(2);
@@ -207,7 +206,7 @@ test.describe('stores, receiving', () => {
   test('the order shows what came: everything on it has arrived, so its last receipt closes it', async ({ page }) => {
     await page.goto(run.poUrl);
     await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (done)', 'Placed (done)', 'Closed (now)']);
-    await accessible(page);
+    await expectAccessible(page);
   });
 });
 
@@ -268,7 +267,7 @@ async function enterBill(page: Page, bill: { n: number; item: number; qty: strin
   await receipt.selectOption({ label: (await receipt.locator('option', { hasText: run.receiptNumber }).innerText()).trim() });
   await line.getByLabel('Quantity').fill(bill.qty);
   await line.getByLabel(/^Billed rate/).fill(bill.rate);
-  await accessible(page);
+  await expectAccessible(page);
   await btn(page, 'Save the draft').click();
   await expect(page).toHaveURL(/\/purchases\/bills\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('heading', { level: 1, name: `Draft bill for invoice INV-${u}-${bill.n}` })).toBeVisible();
@@ -298,7 +297,7 @@ test.describe('accounts, billing', () => {
     await expect(match).toContainText('Received');
     await expect(match).toContainText('Within tolerance');
     await expect(page.getByText('₹4,720.00').first()).toBeVisible(); // the supplier's total, and the one worked out
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Confirm').click();
     await dialog(page).getByRole('button', { name: 'Confirm' }).click();
     await expect(dialog(page)).toHaveCount(0);
@@ -308,7 +307,7 @@ test.describe('accounts, billing', () => {
     await expect(fact(page, 'CGST')).toHaveText('₹360.00');
     await expect(fact(page, 'SGST')).toHaveText('₹360.00');
     await expect(fact(page, 'Total').last()).toHaveText('₹4,720.00');
-    await accessible(page);
+    await expectAccessible(page);
   });
 
   test('the second bill is past the tolerance: the match says so, and Post it asks for approval instead of posting', async ({ page }) => {
@@ -323,7 +322,7 @@ test.describe('accounts, billing', () => {
     await expect(status(page, 'Past the tolerance, so it’s waiting for someone else’s approval').first()).toBeAttached();
     await expect(page.getByText('This bill is waiting for someone else’s approval')).toBeVisible();
     await expect(btn(page, 'Confirm')).toHaveCount(0);
-    await accessible(page);
+    await expectAccessible(page);
   });
 });
 
@@ -337,7 +336,7 @@ test.describe('admin, approving the bill', () => {
     await expect(page.getByText(`INV-${u}-2`).first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(`${ITEMS[1]!.name} on ${run.poNumber}: 50% above its PO rate`)).toBeVisible();
     await expect(page.getByText('₹7,080.00').first()).toBeVisible();
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Approve and post').first().click();
     await dialog(page).getByRole('button', { name: 'Approve and post' }).click();
     await expect(dialog(page)).toHaveCount(0);
@@ -357,7 +356,7 @@ test.describe('accounts, after billing', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Purchase bills' })).toBeVisible();
     await expect(page.getByRole('row').filter({ hasText: `INV-${u}-1` })).toContainText(bills.firstNumber);
     await expect(page.getByRole('row').filter({ hasText: `INV-${u}-2` })).toBeVisible();
-    await accessible(page);
+    await expectAccessible(page);
   });
 
   test('the third bill, for the 2 rejects, is within tolerance and posts at once', async ({ page }) => {
@@ -370,7 +369,7 @@ test.describe('accounts, after billing', () => {
     await expect(page.getByRole('heading', { level: 1, name: /^Purchase bill \S+/ })).toBeVisible();
     bills.thirdNumber = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Purchase bill ', '').trim();
     await expect(fact(page, 'Total').last()).toHaveText('₹1,180.00');
-    await accessible(page);
+    await expectAccessible(page);
   });
 });
 
@@ -395,7 +394,7 @@ test.describe('stores, sending the rejects back', () => {
     await expect(page.getByText(`${ITEMS[0]!.name} (${ITEMS[0]!.sku}): 2 rejected`)).toBeVisible();
     await btn(page, 'Send these back').click();
     await expect(page.getByRole('group', { name: /^Line 1: / })).toBeVisible();
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Save the draft').click();
     await expect(page).toHaveURL(/\/purchases\/returns\/[0-9a-f-]{36}$/);
     back.url = new URL(page.url()).pathname;
@@ -414,7 +413,7 @@ test.describe('stores, sending the rejects back', () => {
     await expect(note.locator('dt', { hasText: /^CGST$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('₹90.00');
     await expect(note.locator('dt', { hasText: /^SGST$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('₹90.00');
     await expect(note.locator('dt', { hasText: /^Total$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('₹1,180.00');
-    await accessible(page);
+    await expectAccessible(page);
     expect(await onHand(ITEMS[0]!.id, PLACES.rejects.id), 'a draft moves nothing').toBe(2);
   });
 
@@ -431,7 +430,7 @@ test.describe('stores, sending the rejects back', () => {
     back.debitNumber = (await note.locator('dt', { hasText: /^Number$/ }).locator('xpath=following-sibling::dd[1]').innerText()).trim();
     expect(back.debitNumber).not.toBe('Numbered when the return posts');
     await expect(page.getByText(new RegExp(`^${bills.thirdNumber}: ₹1,180\\.00, on `))).toBeVisible();
-    await accessible(page);
+    await expectAccessible(page);
     const rejects = Number((await api<{ position: string }>(request, `/stock/on-hand?input=${enc({ itemId: ITEMS[0]!.id, locationId: PLACES.rejects.id, limit: 5 })}`)).position);
     expect(rejects, 'the cracked chargers have left').toBe(0);
   });
@@ -440,7 +439,7 @@ test.describe('stores, sending the rejects back', () => {
     await page.goto('/purchases/returns');
     await expect(page.getByRole('heading', { level: 1, name: 'Supplier returns' })).toBeVisible();
     await expect(page.getByRole('row').filter({ hasText: back.number })).toBeVisible({ timeout: 15_000 });
-    await accessible(page);
+    await expectAccessible(page);
   });
 });
 
@@ -461,7 +460,7 @@ test.describe('accounts, paying the supplier', () => {
     const bank = (await page.getByLabel('Money account').locator('option', { hasText: /bank/i }).first().textContent())!;
     await page.getByLabel('Money account').selectOption({ label: bank });
     await page.getByLabel(/^Reference/).fill(`UTR-${u}-PAY`);
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Record it').click();
     await expect(page.getByRole('heading', { level: 2, name: /^Payment \S+/ })).toBeVisible();
     paid.number = (await page.getByRole('heading', { level: 2 }).first().innerText()).replace('Payment ', '').trim();
@@ -471,7 +470,7 @@ test.describe('accounts, paying the supplier', () => {
     const apply = page.locator('section[aria-labelledby="payment-apply"]');
     await expect(apply.getByLabel(new RegExp('^Apply to ')).filter({ visible: true })).toHaveCount(2);
     await apply.getByLabel(new RegExp(`^Apply to .*INV-${u}-1`)).fill('4720');
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Apply it').click();
     await expect(status(page, 'Applied to 1 bill(s).').first()).toBeAttached();
   });
@@ -487,12 +486,12 @@ test.describe('accounts, paying the supplier', () => {
     await expect(cell('Amount')).toHaveText('₹11,800.00');
     await expect(cell('Applied to bills')).toHaveText('₹4,720.00');
     await expect(cell('Left')).toHaveText('₹7,080.00');
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Apply to bills').click();
     // the first bill is paid, so only the second is offered
     await expect(dialog(page).getByLabel(new RegExp('^Apply to ')).filter({ visible: true })).toHaveCount(1);
     await dialog(page).getByLabel(new RegExp(`^Apply to .*INV-${u}-2`)).fill('7080');
-    await accessible(page);
+    await expectAccessible(page);
     await dialog(page).getByRole('button', { name: 'Apply it' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(cell('Applied to bills')).toHaveText('₹11,800.00');
@@ -500,7 +499,7 @@ test.describe('accounts, paying the supplier', () => {
     await expect(page.getByRole('row').filter({ hasText: '₹4,720.00' })).toHaveCount(1);
     await expect(page.getByRole('row').filter({ hasText: '₹7,080.00' })).toHaveCount(1);
     await expect(btn(page, 'Apply to bills')).toHaveCount(0);
-    await accessible(page);
+    await expectAccessible(page);
   });
 });
 
@@ -511,7 +510,7 @@ test.describe('stores, taking the return back', () => {
     await page.goto(back.url);
     await btn(page, 'Cancel it').click();
     await dialog(page).getByLabel('Reason').fill('Supplier will collect them instead');
-    await accessible(page);
+    await expectAccessible(page);
     await dialog(page).getByRole('button', { name: 'Cancel it' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Return cancelled').first()).toBeAttached();
@@ -519,7 +518,7 @@ test.describe('stores, taking the return back', () => {
     await expect(page.getByText(new RegExp(`^${bills.thirdNumber}: ₹1,180\\.00, on .*, reversed$`))).toBeVisible();
     const rejects = Number((await api<{ position: string }>(request, `/stock/on-hand?input=${enc({ itemId: ITEMS[0]!.id, locationId: PLACES.rejects.id, limit: 5 })}`)).position);
     expect(rejects, 'the rejects are back').toBe(2);
-    await accessible(page);
+    await expectAccessible(page);
   });
 });
 
@@ -548,7 +547,7 @@ test.describe('accounts, paying a bill from its page', () => {
     await expect(dialog(page).getByLabel('Amount', { exact: true })).toHaveValue('1180.00');
     const account = dialog(page).getByLabel('Money account');
     await account.selectOption({ label: (await account.locator('option', { hasText: /bank/i }).first().textContent())! });
-    await accessible(page);
+    await expectAccessible(page);
     await dialog(page).getByRole('button', { name: 'Register payment' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(page.locator('#main h1')).toBeFocused();
