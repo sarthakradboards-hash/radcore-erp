@@ -14,9 +14,9 @@ export const vOpenBills = radcore.view('v_open_bills', {
   amount: numeric(),
   paid: numeric(),
   open: numeric(),
-}).as(sql`select b.party_id, b.side, b.document_table, b.document_id, b.bill_date,
-    b.bill_date + coalesce(p.credit_days, (select (s.value #>> '{}')::int from radcore.settings s
-      where s.key = 'accounts.default_credit_days'), 0) as due_date,
+}).as(sql`select b.party_id, b.side, b.document_table, b.document_id, coalesce(o.document_date, b.bill_date) as bill_date,
+    coalesce(o.due_date, b.bill_date + coalesce(p.credit_days, (select (s.value #>> '{}')::int from radcore.settings s
+      where s.key = 'accounts.default_credit_days'), 0)) as due_date,
     b.amount, coalesce(d.paid, 0) as paid, b.amount - coalesce(d.paid, 0) as open
   from (select l.party_id, ad.side, e.source_table as document_table, e.source_id as document_id, min(l.business_date) as bill_date,
       sum(case ad.side when 'receivable' then l.debit else l.credit end) as amount
@@ -29,5 +29,7 @@ export const vOpenBills = radcore.view('v_open_bills', {
       and not exists (select 1 from radcore.journal_entries r where r.reverses_entry_id = e.id)
     group by l.party_id, ad.side, e.source_table, e.source_id) b
   join radcore.parties p on p.id = b.party_id
+  -- An opening invoice or bill is aged by Vyapar's own dates, not its opening entry's (RAD-166).
+  left join radcore.v_opening_documents o on o.document_table = b.document_table and o.document_id = b.document_id
   left join radcore.v_document_paid d on d.document_table = b.document_table and d.document_id = b.document_id
   where b.amount - coalesce(d.paid, 0) > 0`);

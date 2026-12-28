@@ -14,7 +14,7 @@ import { refuseIfOpeningClosed } from './opening-close.ts';
 import { addParty } from './parties.ts';
 
 /** A cell left blank is null; anything else must pass `s`. */
-const optional = <T>(s: z.ZodType<T, string>) => z.string().trim().transform((v) => (v === '' ? null : v)).pipe(s.nullable());
+export const optional = <T>(s: z.ZodType<T, string>) => z.string().trim().transform((v) => (v === '' ? null : v)).pipe(s.nullable());
 const yesNo = z.string().trim().toLowerCase().refine((v) => ['', 'yes', 'no'].includes(v), 'Write Yes or No').transform((v) => v === 'yes');
 // One or more of the kinds, comma-separated ("Customer, Supplier").
 const kinds = z.string().transform((v) => v.split(',').map((k) => k.trim().toLowerCase()).filter((k) => k !== ''))

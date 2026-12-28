@@ -36,6 +36,12 @@ describe('open bills', () => {
 });
 
 describe('what there is to collect', () => {
+  it('is overdue since the earliest due date, not the oldest bill’s (Vyapar’s own dates, RAD-166)', () => {
+    const opening = (billDate: string, billDue: string) => line({ businessDate: '2026-03-31', debit: '10.00', kind: 'opening', sourceTable: 'invoices', billDate, billDue });
+    const lines = [opening('2026-01-01', '2026-04-30'), opening('2026-02-01', '2026-02-10')];
+    expect(collect(lines, openBills(lines, { isBill, paid: none, creditDays: 0, today: '2026-05-15' })).oldestDue).toBe('2026-02-10');
+  });
+
   it('splits the balance into open bills, what’s overdue, and what isn’t on a bill', () => {
     const lines = [line({ businessDate: '2026-04-01', debit: '25.00', kind: 'opening', sourceTable: 'journal_entries' }), bill('2026-10-01', '100.00'),
       bill('2026-11-10', '50.00'), receipt('2026-11-12', '30.00')];

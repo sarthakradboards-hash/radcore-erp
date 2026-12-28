@@ -204,7 +204,8 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
     // Rejected: the document ends, the step's commit is undone, and the same file imports again.
     await decide(who('approver'), first.request?.id ?? '', 'reject');
     expect((await latest()).doc).toMatchObject({ status: 'rejected', number: null });
-    expect(await closable()).toBe('closable');
+    // No document waits now, but the stock isn't in: a close would leave it out for good.
+    expect(await closable()).toBe('opening_incomplete');
     // A close while a commit is writing waits for it, then sees its document.
     const written = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
@@ -266,6 +267,9 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
     await work(importer, dry);
     expect(await result(importer, dry, getBalances)).toMatchObject({ status: 'checked', problems: [] });
     const late = await queue(true);
+    // The other two steps in (stand-ins: their own tests cover them), after the late commit was queued.
+    await q(`insert into radcore.import_runs (step, file_id, commit, status, sha256, rows) select s, (select id from radcore.files limit 1), true,
+      'committed', repeat('0', 64), 0 from p, unnest(array['accounts.vyapar-opening-balances', 'accounts.vyapar-open-documents']) s`);
     const closed = Promise.withResolvers<void>();
     const finish = Promise.withResolvers<void>();
     const closing = close(async () => { closed.resolve(); await finish.promise; });

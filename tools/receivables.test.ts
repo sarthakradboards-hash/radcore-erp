@@ -32,7 +32,7 @@ describe.skipIf(!url)('what a party owes', { timeout: 30_000 }, () => {
     run((ctx) => postEntry(ctx, { kind: 'opening', businessDate: date, source: { table: 'files', id: randomUUID() }, lines: side === 'bill'
       ? [{ account: { system: 'debtors' }, partyId: party, debit: m(amount) }, { account: { system: 'opening_equity' }, credit: m(amount) }]
       : [{ account: { system: 'opening_equity' }, debit: m(amount) }, { account: { system: 'debtors' }, partyId: party, credit: m(amount) }] }));
-  const owes = (party: string, on: string) => run((ctx) => partyReceivable(ctx, party, on), READ);
+  const owes = (party: string, on: string) => run((ctx) => partyReceivable(ctx, party, on, 0), READ);
 
   beforeAll(async () => {
     await run((ctx) => openFinancialYear(ctx, '2034-04-01'));
@@ -44,18 +44,18 @@ describe.skipIf(!url)('what a party owes', { timeout: 30_000 }, () => {
     await post(party, '2034-05-01', 'bill', '50.00');
     await post(party, '2034-05-20', 'paid', '60.00');
     await post(other, '2034-04-01', 'bill', '999.00');
-    expect(await owes(party, '2034-06-01')).toEqual({ outstanding: '90.00', oldestUnpaid: '2034-04-10' });
+    expect(await owes(party, '2034-06-01')).toEqual({ outstanding: '90.00', oldestUnpaid: '2034-04-10', oldestDue: '2034-04-10' });
     await post(party, '2034-05-25', 'paid', '40.00');
-    expect(await owes(party, '2034-06-01')).toEqual({ outstanding: '50.00', oldestUnpaid: '2034-05-01' });
+    expect(await owes(party, '2034-06-01')).toEqual({ outstanding: '50.00', oldestUnpaid: '2034-05-01', oldestDue: '2034-05-01' });
   });
 
   it('counts nothing dated after the date, and owes nothing with no lines', async () => {
     const party = randomUUID();
     await post(party, '2034-04-10', 'bill', '100.00');
     await post(party, '2034-07-01', 'paid', '100.00');
-    expect(await owes(party, '2034-06-30')).toEqual({ outstanding: '100.00', oldestUnpaid: '2034-04-10' });
-    expect(await owes(party, '2034-07-01')).toEqual({ outstanding: '0.00', oldestUnpaid: null });
-    expect(await owes(randomUUID(), '2034-07-01')).toEqual({ outstanding: '0.00', oldestUnpaid: null });
+    expect(await owes(party, '2034-06-30')).toEqual({ outstanding: '100.00', oldestUnpaid: '2034-04-10', oldestDue: '2034-04-10' });
+    expect(await owes(party, '2034-07-01')).toEqual({ outstanding: '0.00', oldestUnpaid: null, oldestDue: null });
+    expect(await owes(randomUUID(), '2034-07-01')).toEqual({ outstanding: '0.00', oldestUnpaid: null, oldestDue: null });
   });
 
   it('never pays an older bill with a cancelled bill’s reversal, and counts the bill until its reversal’s date (the auditor on #229)', async () => {
@@ -63,21 +63,21 @@ describe.skipIf(!url)('what a party owes', { timeout: 30_000 }, () => {
     await post(party, '2034-04-01', 'bill', '100.00');
     const b = await post(party, '2034-05-01', 'bill', '50.00');
     await run((ctx) => reverseEntry(ctx, { entryId: b.id, businessDate: '2034-05-10', reason: 'Billed in error' }));
-    expect(await owes(party, '2034-06-01')).toEqual({ outstanding: '100.00', oldestUnpaid: '2034-04-01' });
+    expect(await owes(party, '2034-06-01')).toEqual({ outstanding: '100.00', oldestUnpaid: '2034-04-01', oldestDue: '2034-04-01' });
     // A bill cancelled after the date still counts as at the date.
     const later = randomUUID();
     await post(later, '2034-04-01', 'bill', '100.00');
     await post(later, '2034-04-10', 'paid', '100.00');
     const c = await post(later, '2034-05-01', 'bill', '50.00');
     await run((ctx) => reverseEntry(ctx, { entryId: c.id, businessDate: '2034-06-15', reason: 'Billed in error' }));
-    expect(await owes(later, '2034-06-01')).toEqual({ outstanding: '50.00', oldestUnpaid: '2034-05-01' });
-    expect(await owes(later, '2034-06-30')).toEqual({ outstanding: '0.00', oldestUnpaid: null });
+    expect(await owes(later, '2034-06-01')).toEqual({ outstanding: '50.00', oldestUnpaid: '2034-05-01', oldestDue: '2034-05-01' });
+    expect(await owes(later, '2034-06-30')).toEqual({ outstanding: '0.00', oldestUnpaid: null, oldestDue: null });
   });
 
   it('shows an advance as the party in credit', async () => {
     const party = randomUUID();
     await post(party, '2034-04-05', 'paid', '500.00');
-    expect(await owes(party, '2034-06-01')).toEqual({ outstanding: '-500.00', oldestUnpaid: null });
+    expect(await owes(party, '2034-06-01')).toEqual({ outstanding: '-500.00', oldestUnpaid: null, oldestDue: null });
   });
 
   // RAD-148: worked out in the database, the answer is the rule's over every line, for any history and any date:
