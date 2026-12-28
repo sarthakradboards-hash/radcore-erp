@@ -11,6 +11,8 @@ import { addDays, dec, roundMoney, sum, type Money } from '@radcore/lib-common';
 export type PartyLine = Readonly<{
   entryId: string; reversesEntryId: string | null; entryNumber: string; documentNumber: string | null; kind: string; businessDate: string;
   sourceTable: string; sourceId: string; debit: string; credit: string;
+  // An opening invoice's own dates, from Vyapar (RAD-166); null on every other line.
+  billDate?: string | null; billDue?: string | null;
 }>;
 export type OpenBill = { table: string; id: string; entryNumber: string; documentNumber: string | null; date: string; due: string; amount: Money; paid: Money; open: Money;
   overdue: boolean };
@@ -32,8 +34,9 @@ export function openBills(lines: readonly PartyLine[], o: Readonly<{ isBill: (ta
     const was = bills.get(key);
     const amount = roundMoney(dec(was?.amount ?? '0').plus(l.debit));
     const paid = roundMoney(o.paid(l.sourceTable, l.sourceId));
-    const dueOn = addDays(l.businessDate, o.creditDays);
-    bills.set(key, { table: l.sourceTable, id: l.sourceId, entryNumber: l.entryNumber, documentNumber: l.documentNumber, date: l.businessDate, due: dueOn, amount, paid,
+    const billDate = l.billDate ?? l.businessDate;
+    const dueOn = l.billDue ?? addDays(billDate, o.creditDays);
+    bills.set(key, { table: l.sourceTable, id: l.sourceId, entryNumber: l.entryNumber, documentNumber: l.documentNumber, date: billDate, due: dueOn, amount, paid,
       open: roundMoney(dec(amount).minus(paid)), overdue: dueOn.localeCompare(o.today) < 0 });
   }
   return [...bills.values()].filter((b) => dec(b.open).gt(0)).toSorted((a, b) => a.date.localeCompare(b.date));

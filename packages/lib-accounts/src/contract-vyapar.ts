@@ -6,6 +6,8 @@ import { dateString, sessionContract } from '@radcore/lib-common';
 import { importContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
+export * from './contract-vyapar-documents.ts';
+
 /** Step 1, parties: POST /imports/accounts/vyapar-parties and GET /imports/accounts/vyapar-parties/:id. */
 export const vyaparPartiesContract = importContract('accounts.vyapar-parties', 'migration:write', ['opening_closed']);
 

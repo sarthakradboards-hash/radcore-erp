@@ -57,6 +57,8 @@ export {
 // Moving from Vyapar (RAD-162): the import steps, for the API's routes and the worker's import job.
 export { findParties } from './services/find.ts';
 export { vyaparParties } from './services/vyapar-parties.ts';
+export { vyaparOpenDocuments } from './services/vyapar-open-documents.ts';
+export { openingDocumentById, openingDocumentsPage } from './services/opening-documents.ts';
 
 // The kinds a sale may name, for lib-sales' sellingTo and the parties list's sellsTo filter (RAD-131).
 export { BUYS_FROM_KINDS, SELLS_TO_KINDS } from './contract.ts';

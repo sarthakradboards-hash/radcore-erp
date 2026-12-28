@@ -1,0 +1,64 @@
+// The screens' reads of Vyapar's open documents (M5-17, RAD-166): one list over the four tables (v_opening_documents),
+// each with what has been settled on it.
+import { accountsTx, creditApplications, openingBillLines, openingInvoiceLines, parties, payments } from '@radcore/db/accounts';
+import { vOpeningDocuments as v } from '@radcore/db/views';
+import { dateString, dec, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
+import { cursorOf, found, pageRows, type Ctx } from '@radcore/lib-platform';
+import { and, asc, desc, eq, inArray, lt, or } from 'drizzle-orm';
+import { z } from 'zod';
+import type { getOpeningDocument, listOpeningDocuments } from '../contract.ts';
+import { paidOf } from './allocations.ts';
+
+const columns = { table: v.documentTable, id: v.documentId, type: v.type, partyId: v.partyId, partyName: parties.name, number: v.number,
+  date: v.documentDate, dueDate: v.dueDate, placeOfSupply: v.placeOfSupply, amount: v.amount };
+const read = (ctx: Ctx) => accountsTx(ctx).select(columns).from(v).innerJoin(parties, eq(parties.id, v.partyId));
+type Read = Awaited<ReturnType<typeof read>>[number];
+
+/** What's been paid on each invoice or bill, or applied and refunded from each receipt or payment. */
+async function settledOf(ctx: Ctx, rows: readonly Read[]): Promise<(table: string, id: string) => Money> {
+  const tx = accountsTx(ctx);
+  const out = new Map<string, Money>();
+  for (const [table, docs] of Map.groupBy(rows, (r) => r.table ?? '')) {
+    const ids = docs.map((d) => d.id ?? '');
+    if (table === 'opening_invoices' || table === 'opening_bills') {
+      for (const [id, p] of await paidOf(ctx, table, ids)) out.set(`${table}:${id}`, p.paid);
+      continue;
+    }
+    const applied = await tx.select({ id: creditApplications.creditId, direction: creditApplications.direction, amount: creditApplications.amount })
+      .from(creditApplications).where(and(eq(creditApplications.creditTable, table), inArray(creditApplications.creditId, ids)));
+    const refunds = await tx.select({ id: payments.creditId, amount: payments.amount }).from(payments)
+      .where(and(eq(payments.creditTable, table), inArray(payments.creditId, ids), eq(payments.status, 'posted')));
+    for (const id of ids) {
+      out.set(`${table}:${id}`, roundMoney(sum([...applied.filter((a) => a.id === id).map((a) => (a.direction === 'apply' ? a.amount : dec(a.amount).neg())),
+        ...refunds.filter((r) => r.id === id).map((r) => r.amount)])));
+    }
+  }
+  return (table, id) => out.get(`${table}:${id}`) ?? roundMoney('0');
+}
+
+const shape = (r: Read, settled: (table: string, id: string) => Money) => {
+  const paid = settled(r.table ?? '', r.id ?? '');
+  return { id: r.id ?? '', type: z.enum(['invoice', 'bill', 'receipt', 'payment']).parse(r.type), partyId: r.partyId ?? '', partyName: r.partyName,
+    number: r.number ?? '', date: r.date ?? '', dueDate: r.dueDate, amount: roundMoney(r.amount ?? '0'), settled: paid,
+    open: roundMoney(dec(r.amount ?? '0').minus(paid)) };
+};
+
+const PAGE_KEY = z.object({ date: dateString(), id: z.uuid() });
+export async function openingDocumentsPage(ctx: Ctx, { filter, after, limit }: In<typeof listOpeningDocuments>): Promise<Out<typeof listOpeningDocuments>> {
+  const key = cursorOf(PAGE_KEY, after);
+  const rows = await read(ctx).where(and(filter.type === undefined ? undefined : eq(v.type, filter.type),
+    filter.partyId === undefined ? undefined : eq(v.partyId, filter.partyId),
+    key === undefined ? undefined : or(lt(v.documentDate, key.date), and(eq(v.documentDate, key.date), lt(v.documentId, key.id)))))
+    .orderBy(desc(v.documentDate), desc(v.documentId)).limit(limit + 1);
+  const { page, next } = pageRows(rows, limit, (r) => ({ date: r.date ?? '', id: r.id ?? '' }));
+  const settled = await settledOf(ctx, page);
+  return { items: page.map((r) => shape(r, settled)), next };
+}
+
+export async function openingDocumentById(ctx: Ctx, { type, id }: In<typeof getOpeningDocument>): Promise<Out<typeof getOpeningDocument>> {
+  const row = await found(read(ctx).where(and(eq(v.type, type), eq(v.documentId, id))).limit(1), 'There’s no such opening document');
+  const lines = type === 'invoice' ? openingInvoiceLines : type === 'bill' ? openingBillLines : undefined;
+  return { ...shape(row, await settledOf(ctx, [row])), placeOfSupply: row.placeOfSupply,
+    lines: lines === undefined ? [] : (await accountsTx(ctx).select({ gstRate: lines.gstRate, taxable: lines.taxable, tax: lines.tax }).from(lines)
+      .where(eq(lines.documentId, id)).orderBy(asc(lines.lineNo))).map((l) => ({ gstRate: dec(l.gstRate).toString() as typeof l.gstRate, taxable: roundMoney(l.taxable), tax: roundMoney(l.tax) })) };
+}

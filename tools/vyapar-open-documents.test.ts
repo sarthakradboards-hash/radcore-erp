@@ -1,0 +1,163 @@
+// RAD-166 (M5-17; ADR-009 §14, RC-120) on PostgreSQL 16: Vyapar's open documents, on made-up sheets (the repo is public:
+// no real export, masked or not, is ever a fixture). A dry run lists every problem by row and column, the totals
+// included; a commit posts each document at once, dated the day before the cut-over, against Opening Balance Equity;
+// an opening invoice is then chased and paid, and an advance applied; the books check finds nothing wrong.
+// In a database of its own (RAD-79's freshDatabase): its cut-over date and its commits are this file's alone.
+import { randomUUID } from 'node:crypto';
+import { allocatePayment, applyCredit, openFinancialYear, openingDocumentById, openingDocumentsPage, partyStatement, recordPayment, vyaparOpenDocuments } from '@radcore/lib-accounts';
+import { defineImport, defineImportJob, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
+import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { indiaDate, type Money } from '@radcore/lib-common';
+import { checkBooks } from '@radcore/lib-service';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { freshDatabase } from './test-database.ts';
+
+const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
+const WRITE = { readOnly: false, isolation: 'read committed' } as const;
+const HEADER = 'Type,Party,Number,Date,Due Date,Place of Supply,GST Rate,Taxable,Tax,Unpaid';
+
+it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
+  expect.fail('TEST_DATABASE_ADMIN_URL is not set: in CI the Vyapar open documents tests must run, not skip');
+});
+
+describe.skipIf(!adminUrl)('the Vyapar open documents step', { timeout: 120_000 }, () => {
+  // The file's own database (RC-222: no shared `let` but this one, set once in beforeAll).
+  const own: { pool?: pg.Pool; su?: pg.Pool; db?: ReturnType<typeof createDatabase>; drop?: () => Promise<void>; ids?: Map<string, string>;
+    people?: Map<string, Principal & { kind: 'user' }> } = {};
+  const made = <T>(x: T | undefined): T => {
+    if (x === undefined) throw new Error('The database is made in beforeAll');
+    return x;
+  };
+  const su = () => made(own.su);
+  const id = (k: string) => made(own.ids).get(k) ?? '';
+  const who = (k: string) => made(made(own.people).get(k));
+  const q = (text: string, values: unknown[] = []) => su().query(`with p as (select set_config('app.principal', 'system:test', true)) ${text}`, values);
+  const as = <R>(p: Principal, fn: (ctx: Ctx) => Promise<R>) => runInTransaction(made(own.db), WRITE, p, randomUUID(), fn);
+  const system: Principal = { kind: 'user', userId: randomUUID(), permissions: [] };
+  const first = <T>(rows: readonly unknown[]) => rows[0] as T | undefined;
+
+  beforeAll(async () => {
+    const fresh = await freshDatabase(adminUrl ?? '');
+    own.pool = new pg.Pool({ connectionString: fresh.appUrl, max: 3 });
+    own.su = new pg.Pool({ connectionString: fresh.superUrl, max: 1 });
+    for (const p of [own.pool, own.su]) p.on('error', (e: Error & { code?: string }) => { if (e.code !== '57P01') throw e; });
+    own.db = createDatabase(own.pool);
+    own.drop = fresh.drop;
+    // The account balances step committed (a stand-in: tools/vyapar-opening-balances.test.ts's), a 1 April cut-over
+    // and both years.
+    const { rows: [file] } = await q(`insert into radcore.files (kind, store_key, filename, content_type, size, status)
+      select 'import', $1, 'balances.csv', 'text/csv', 10, 'ready' from p returning id`, [`import/${randomUUID()}`]);
+    await q(`insert into radcore.import_runs (step, file_id, commit, status, sha256, rows) select 'accounts.vyapar-opening-balances', $1, true,
+      'committed', repeat('0', 64), 0 from p`, [(file as { id: string } | undefined)?.id]);
+    await q(`insert into radcore.settings (key, value) select 'accounts.cut_over_date', to_json('2026-04-01'::text) from p`);
+    await as(system, async (ctx) => { await openFinancialYear(ctx, '2026-03-31'); await openFinancialYear(ctx, indiaDate(new Date())); });
+    const ids = new Map<string, string>();
+    for (const [k, name, customer, supplier] of [['ravi', 'Made-up Ravi', true, false], ['parts', 'Made-up Parts Co', false, true]] as const) {
+      const { rows } = await q(`insert into radcore.parties (name, customer, supplier, state_code) select $1, $2, $3, '29' from p returning id`,
+        [name, customer, supplier]);
+      ids.set(k, first<{ id: string }>(rows)?.id ?? '');
+    }
+    own.ids = ids;
+    const people = new Map<string, Principal & { kind: 'user' }>();
+    const { rows } = await q(`insert into radcore.users (email, display_name, role) select $1, 'importer', 'accounts' from p returning id`,
+      [`importer.${randomUUID()}@example.com`]);
+    people.set('importer', { kind: 'user', userId: first<{ id: string }>(rows)?.id ?? '',
+      permissions: ['migration:write', 'reports:read', 'payments:write', 'receivables:read'] });
+    own.people = people;
+  }, 120_000);
+  afterAll(async () => {
+    await own.pool?.end();
+    await own.su?.end();
+    await own.drop?.();
+  }, 120_000);
+
+  const [startRoute, getRoute] = defineImport(vyaparOpenDocuments);
+  const job = defineImportJob([vyaparOpenDocuments]);
+  const stored = new Map<string, string>();
+  const files: FileStore = {
+    readFile: async (key) => new TextEncoder().encode(stored.get(key) ?? ''),
+    putFile: async () => { throw new Error('not used here'); },
+    downloadUrl: async () => '', viewUrl: async () => '', releaseStaged: async () => undefined, deleteStaged: async () => undefined, verifyUpload: async () => ({ size: 0, contentType: '' }),
+    presignUpload: async () => ({ key: '', url: '', fields: {} }),
+  };
+  const upload = async (text: string) => {
+    const fileId = randomUUID();
+    const key = `import/${fileId}`;
+    stored.set(key, text);
+    await q(`insert into radcore.files (id, kind, store_key, filename, content_type, size, status) select $1, 'import', $2, 'open.csv',
+      'text/csv', $3, 'ready' from p`, [fileId, key, text.length]);
+    return fileId;
+  };
+  const queued = new Map<string, unknown>();
+  const start = (p: Principal, fileId: string, commit: boolean) =>
+    as(p, async (ctx) => (await startRoute?.service({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => {
+      queued.set((input as { runId: string }).runId, input); } } }, { fileId, commit }, { before: undefined })) as { id: string });
+  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean) => {
+    const { id: runId } = await start(p, fileId, commit);
+    await job.handle({ input: queued.get(runId), by: `user:${p.userId}` }, randomUUID(), {
+      open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, w, files),
+      load: async () => p, alert: async () => undefined, files,
+    });
+    return as(p, async (ctx) => getRoute?.service(ctx, { id: runId }, { before: undefined }) as Promise<{ status: string; rows: number | null;
+      problems: { row: number; column: string; message: string }[] }>);
+  };
+  const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e as { code?: string }).code ?? String(e));
+  const inv = (rate: string, taxable: string, tax: string, o: { number?: string; party?: string; unpaid?: string } = {}) =>
+    `Invoice,${o.party ?? 'Made-up Ravi'},${o.number ?? 'VY-7'},15-02-2026,15-03-2026,29,${rate},${taxable},${tax},${o.unpaid ?? '1000'}`;
+
+  it('lists every problem, ties out, posts each document, then pays, chases and applies an advance', async () => {
+    const importer = who('importer');
+    const bad = await upload([HEADER, inv('18', '500', '90'), inv('18', '500', '90'), inv('5', '100', '5', { unpaid: '999' }),
+      inv('18', '10', '1.80', { number: 'VY-8', party: 'Made-up Nobody', unpaid: '10' }), inv('18', '10', '1.80', { number: 'VY-9', party: 'Made-up Parts Co', unpaid: '10' }),
+      'Advance received,Made-up Ravi,R-1,15-04-2026,,,,,,100', 'Bill,Made-up Parts Co,B-1,15-02-2026,10-02-2026,29,18,100,18,500'].join('\n'));
+    expect((await run(importer, bad, false)).problems).toEqual([
+      { row: 3, column: 'GST Rate', message: 'Give each rate one row' },
+      { row: 4, column: 'Unpaid', message: 'Write the same Unpaid on each of this document’s rows' },
+      { row: 5, column: 'Party', message: 'There’s no party with this name: import the parties first' },
+      { row: 6, column: 'Party', message: 'This party isn’t a customer' },
+      { row: 7, column: 'Date', message: 'Write a date before the cut-over (on or before 2026-03-31)' },
+      { row: 8, column: 'Due Date', message: 'The due date isn’t before the date' },
+      { row: 8, column: 'Unpaid', message: 'More than the 118.00 billed' },
+    ]);
+    const sheet = (debtors: string) => [HEADER, inv('18', '1000', '180', { unpaid: '1000' }), inv('5', '100', '5'),
+      'Advance received,Made-up Ravi,R-1,20-03-2026,,,,,,300', 'Bill,Made-up Parts Co,B-1,15-02-2026,15-03-2026,29,18,1000,180,1180',
+      'Advance paid,Made-up Parts Co,P-1,15-02-2026,,,,,,80', `Debtors total,,,,,,,,,${debtors}`, 'Creditors total,,,,,,,,,1100'].join('\n');
+    expect((await run(importer, await upload(sheet('900')), false)).problems).toEqual([
+      { row: 7, column: 'Unpaid', message: 'The totals differ: the documents here add up to 700.00' }]);
+    const good = await upload(sheet('700'));
+    expect(await run(importer, good, false)).toMatchObject({ status: 'checked', problems: [] });
+    expect(await run(importer, good, true)).toMatchObject({ status: 'committed', rows: 7, problems: [] });
+    expect(await code(start(importer, await upload(sheet('700') + '\n'), true))).toBe('import_not_dry_run');
+
+    // Each document its own opening entry, dated the day before the cut-over, its unpaid amount only.
+    const { rows: entries } = await su().query<{ t: string; d: string; c: string }>(`select e.source_table t, sum(l.debit)::text d, sum(l.credit)::text c
+      from radcore.journal_entries e join radcore.journal_lines l on l.entry_id = e.id
+      where e.kind = 'opening' and e.business_date = '2026-03-31' group by 1 order by 1`);
+    expect(entries).toEqual([['opening_bills', '1180.00'], ['opening_invoices', '1000.00'], ['opening_payments', '80.00'], ['opening_receipts', '300.00']]
+      .map(([t, v]) => ({ t, d: v, c: v })));
+
+    const page = await as(importer, (ctx) => openingDocumentsPage(ctx, { filter: {}, limit: 10 }));
+    expect(page.items.map((x) => [x.type, x.number, x.amount, x.open]).sort()).toEqual([['bill', 'B-1', '1180.00', '1180.00'],
+      ['invoice', 'VY-7', '1000.00', '1000.00'], ['payment', 'P-1', '80.00', '80.00'], ['receipt', 'R-1', '300.00', '300.00']]);
+    const invoice = page.items.find((x) => x.type === 'invoice')?.id ?? '';
+    const receipt = page.items.find((x) => x.type === 'receipt')?.id ?? '';
+    // Chased: an open bill by Vyapar's number and due date.
+    const today = indiaDate(new Date());
+    const owed = () => as(importer, (ctx) => partyStatement(ctx, { id: id('ravi'), from: '2026-01-01', to: today }));
+    expect((await owed()).openBills).toMatchObject([{ table: 'opening_invoices', documentNumber: 'VY-7', date: '2026-02-15', due: '2026-03-15',
+      open: '1000.00', overdue: true }]);
+    // Paid, and the advance applied.
+    const cash = first<{ id: string }>((await q("select id from radcore.accounts, p where system_key = 'cash'")).rows)?.id ?? '';
+    const paid = await as(importer, (ctx) => recordPayment(ctx, { kind: 'receipt', partyId: id('ravi'), businessDate: today, amount: '600.00' as Money, accountId: cash }));
+    await as(importer, (ctx) => allocatePayment(ctx, { id: paid.id, businessDate: today, lines: [{ documentTable: 'opening_invoices', documentId: invoice, amount: '600.00' as Money }] }));
+    await as(importer, (ctx) => applyCredit(ctx, { creditTable: 'opening_receipts', creditId: receipt, documentTable: 'opening_invoices', documentId: invoice,
+      amount: '300.00' as Money, businessDate: today }));
+    const one = await as(importer, (ctx) => openingDocumentById(ctx, { type: 'invoice', id: invoice }));
+    expect(one).toMatchObject({ settled: '900.00', open: '100.00', placeOfSupply: '29',
+      lines: [{ gstRate: '18', taxable: '1000.00', tax: '180.00' }, { gstRate: '5', taxable: '100.00', tax: '5.00' }] });
+    expect((await as(importer, (ctx) => openingDocumentById(ctx, { type: 'receipt', id: receipt })))).toMatchObject({ settled: '300.00', open: '0.00' });
+    expect((await owed()).openBills).toMatchObject([{ open: '100.00' }]);
+    expect((await as(system, (ctx) => checkBooks(ctx, {}))).problems).toEqual([]);
+  });
+});

@@ -1303,6 +1303,13 @@
       "when": 1798397234536,
       "tag": "0186_payslip_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "7",
+      "when": 1798458048489,
+      "tag": "0187_opening_documents",
+      "breakpoints": true
     }
   ]
 }
