@@ -3,7 +3,7 @@
 // the delivery is cancelled, posted or not. Once a tracking number is saved, the tracking message can be sent by WhatsApp:
 // the person types the number there; nothing is read from the customer's record or recorded as sent.
 import { getDelivery, listDeliveries, setDeliveryCourier } from '@radcore/lib-sales/contract';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
@@ -21,7 +21,7 @@ export const courierText = (c: Courier) => (c.trackingNumber === null ? c.name :
 
 const schema = z.object({
   name: setDeliveryCourier.input.shape.courier.unwrap().shape.name,
-  trackingNumber: z.string().trim().max(60).transform((s) => (s === '' ? null : s)),
+  trackingNumber: z.string().trim().max(60, t('sales.courier.tracking.long')).transform((s) => (s === '' ? null : s)),
 });
 
 export function CourierSection({ id, number, courier, status, mayWrite }: {
@@ -31,10 +31,11 @@ export function CourierSection({ id, number, courier, status, mayWrite }: {
   const [dialog, setDialog] = useState<'edit' | 'remove' | null>(null);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const change = mayWrite && status !== 'cancelled';
+  const heading = useRef<HTMLHeadingElement>(null);
   if (courier === null && !change) return null;
   return (
     <section aria-labelledby="courier-title">
-      <h2 id="courier-title">{t('sales.courier')}</h2>
+      <h2 id="courier-title" ref={heading} tabIndex={-1}>{t('sales.courier')}</h2>
       {/* record-note wraps a long unbroken tracking number at 320 px */}
       <p className="record-note">{courier === null ? t('sales.courier.none') : courierText(courier)}</p>
       {change ? (
@@ -60,7 +61,11 @@ export function CourierSection({ id, number, courier, status, mayWrite }: {
 
       <ConfirmDialog open={dialog === 'remove'} onOpenChange={shut} messages={SALES_MESSAGES} title={t('sales.courier.remove')}
         body={t('sales.courier.remove.body')} action={t('sales.courier.remove')} done={t('sales.courier.removed')}
-        onConfirm={async () => { await save.submit({ id, courier: null }); }} />
+        onConfirm={async () => {
+          await save.submit({ id, courier: null });
+          // Its button is gone: after the dialog has let go of focus, to the section's heading.
+          setTimeout(() => heading.current?.focus(), 0);
+        }} />
     </section>
   );
 }

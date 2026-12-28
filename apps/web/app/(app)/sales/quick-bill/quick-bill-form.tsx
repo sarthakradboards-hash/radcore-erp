@@ -220,7 +220,9 @@ export function Payments({ left, hint = 'sales.quick.payments.hint' }: { left: s
 export function SubmitLabel({ save = 'sales.quick.save' }: { save?: 'sales.quick.save' | 'sales.invoice.save' }) {
   const { control } = useFormContext<QuickBillInput>();
   const mode = useWatch({ control, name: 'mode' });
-  return <SubmitButton>{t(mode === 'hold' ? 'sales.quick.hold' : save)}</SubmitButton>;
+  // An empty ticket has nothing to save: the ticket says so.
+  const empty = useWatch({ control, name: 'lines' }).length === 0;
+  return <div className="quick-save"><SubmitButton disabled={empty}>{t(mode === 'hold' ? 'sales.quick.hold' : save)}</SubmitButton></div>;
 }
 
 /** The place the goods leave from: the only place there is is chosen already. */
@@ -235,7 +237,11 @@ export function PlaceBox({ options }: { options: { value: string; label: string 
 function ToPayment({ onClick }: { onClick: () => void }) {
   const { control, trigger } = useFormContext<QuickBillInput>();
   const n = useWatch({ control, name: 'lines' }).length;
-  return <button type="button" className="kit-button kit-button-primary" disabled={n === 0} onClick={async () => { if (await trigger('lines')) onClick(); }}>{t('sales.quick.to.payment')}</button>;
+  return (
+    <div className="quick-save">
+      <button type="button" className="kit-button kit-button-primary" disabled={n === 0} onClick={async () => { if (await trigger('lines')) onClick(); }}>{t('sales.quick.to.payment')}</button>
+    </div>
+  );
 }
 
 /** The form, in two steps: the products on the ticket, then payment (the customer, how it is paid, Validate). `refused` is set when a

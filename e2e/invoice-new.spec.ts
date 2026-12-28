@@ -3,7 +3,7 @@
 // moved before the save makes the person look again. The customer has a price list of their own, so no default setting is touched.
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
@@ -210,4 +210,37 @@ test('a total that moved before the save waits for another look', async ({ page 
   await btn(page, 'Save the invoice').click();
   await expect(page.getByRole('alert').filter({ hasText: '₹110.00' })).toBeVisible();
   expect(saves).toBe(0);
+});
+
+test('the save button stays put when the figures arrive, at desktop width and 320 px', async ({ page }) => {
+  let release = () => {};
+  let held = Promise.resolve();
+  await page.route('**/api/sales/quick-bills/preview**', async (route) => { await held; await route.continue(); });
+  // Changes the bill, holds its figures back, and checks `name` is where it was once they show.
+  async function stays(name: string, change: () => Promise<unknown>, arrived: Locator) {
+    held = new Promise<void>((resolve) => { release = resolve; });
+    await change();
+    await expect(page.getByText('Working out the bill…')).toBeVisible();
+    const before = await btn(page, name).boundingBox();
+    release();
+    await expect(arrived).toBeVisible();
+    expect(await btn(page, name).boundingBox()).toEqual(before);
+  }
+  for (const size of [page.viewportSize()!, { width: 320, height: 640 }]) {
+    await page.setViewportSize(size);
+    await open(page);
+    await expect(page.getByRole('navigation', { name: 'You are here' })).toContainText('New invoice');
+    await expect(btn(page, 'Save the invoice')).toBeDisabled();
+    await pickCustomer(page, BUYER);
+    await stays('Save the invoice', () => addPlain(page), fact(page, 'Total'));
+    await page.goto('/sales/quick-bill');
+    await stays('Go to payment', async () => (await addPlain(page)).getByLabel('Rate before GST').fill('100.00'), fact(page, 'Total'));
+    await btn(page, 'Go to payment').click();
+    await expect(fact(page, 'Left unpaid')).toHaveText('₹105.00');
+    await stays('Validate', async () => {
+      await btn(page, 'Add cash').click();
+      await page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount').fill('105.00');
+    }, fact(page, 'Left unpaid').filter({ hasText: '₹0.00' }));
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  }
 });
