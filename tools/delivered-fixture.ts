@@ -1,6 +1,6 @@
 // A posted delivery for the sales tests that need one committed (RAD-118, RAD-120): a customer in Maharashtra with
 // credit and an address, an item at 5% GST (or `gst`), a confirmed order for one at 80,000.00, and its posted delivery. With
-// `condition`, the item is serialised and the unit delivered is in it.
+// `condition`, the item is serialised and the unit delivered is in it; `rate` is the price, to make an invoice round.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString, type UnitCondition } from '@radcore/lib-common';
@@ -17,7 +17,7 @@ const q = (s: string) => quantityString().parse(s);
 
 /** `run` commits its work as the staff member the test acts as; `su` is the superuser's pool; `DATE` the business day. */
 export async function postedDelivery(run: <T>(fn: (ctx: Ctx) => Promise<T>) => Promise<T>, su: pg.Pool, DATE: string,
-  condition?: UnitCondition, o: { gst?: string; hsn?: string } = {}) {
+  condition?: UnitCondition, o: { gst?: string; hsn?: string; rate?: string } = {}) {
   const serial = condition === undefined ? undefined : `SN-${tag()}`;
   const made = await run(async (ctx) => {
     await openFinancialYear(ctx, DATE);
@@ -36,11 +36,11 @@ export async function postedDelivery(run: <T>(fn: (ctx: Ctx) => Promise<T>) => P
       ...(serial === undefined ? {} : { units: [{ serialNo: serial, condition: condition ?? 'new' }] }) }] });
     return { partyId, itemId, placeId };
   });
-  await priceListFrom(su, DATE, { [made.itemId]: '80000' }, { partyId: made.partyId });
+  await priceListFrom(su, DATE, { [made.itemId]: o.rate ?? '80000' }, { partyId: made.partyId });
   const { rows: [batch] } = await su.query<{ id: string }>('select id from radcore.batches where item_id = $1', [made.itemId]);
   return run(async (ctx) => {
     const { id: orderId } = await addOrder(ctx, { partyId: made.partyId, businessDate: DATE, notes: null, lines: [{ itemId: made.itemId,
-      qty: q('1'), rate: unitPriceString().parse('80000'), discountPercent: percentString({ max: '100' }).parse('0') }] });
+      qty: q('1'), rate: unitPriceString().parse(o.rate ?? '80000'), discountPercent: percentString({ max: '100' }).parse('0') }] });
     await confirmOrderNow(ctx, { id: orderId });
     const orderLineId = (await getOrderById(ctx, { id: orderId })).lines[0]?.id ?? '';
     const { id } = await addDelivery(ctx, { orderId, locationId: made.placeId, businessDate: DATE, notes: null,

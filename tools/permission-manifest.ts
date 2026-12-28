@@ -221,6 +221,10 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /bank/matches/:id/unmatch': 'bank:reconcile',
   'POST /bank/statement-lines/:id/charge': 'bank:reconcile',
   'GET /books/period': 'books:lock',
+  'POST /reconciliation/compare': 'migration:write',
+  'GET /reconciliation/days': 'reports:read',
+  'GET /reconciliation/days/:date': 'reports:read',
+  'GET /reconciliation/days/:date/figures': 'reports:read',
   'GET /reports/trial-balance': 'reports:read',
   'GET /reports/profit-and-loss': 'reports:read',
   'GET /reports/balance-sheet': 'reports:read',
@@ -782,6 +786,7 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
   'stock.shopify-push': 'system shopify-push []',
   'accounts.statement-import': 'user bank:reconcile',
   'accounts.bank-auto-match': 'user bank:reconcile',
+  'accounts.reconcile-day': 'user migration:write',
   'platform.import': 'user <by input>',
 };
 
@@ -993,6 +998,10 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /messages/test': ['lib-platform'],
   'POST /messages/:id/send-again': ['lib-platform'],
   'POST /messages/:id/mark-sent': ['lib-platform'],
+  'POST /reconciliation/compare': ['lib-accounts', 'lib-platform'],
+  'GET /reconciliation/days': ['lib-accounts', 'lib-platform'],
+  'GET /reconciliation/days/:date': ['lib-accounts', 'lib-platform'],
+  'GET /reconciliation/days/:date/figures': ['lib-accounts', 'lib-platform'],
   'GET /reports/trial-balance': ['lib-accounts', 'lib-platform'],
   'GET /reports/profit-and-loss': ['lib-accounts', 'lib-platform'],
   'GET /reports/balance-sheet': ['lib-accounts', 'lib-platform'],
@@ -1548,5 +1557,6 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'stock.shopify-push': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'accounts.statement-import': ['lib-accounts', 'lib-platform'],
   'accounts.bank-auto-match': ['lib-accounts', 'lib-platform'],
+  'accounts.reconcile-day': ['lib-accounts', 'lib-platform'],
   'platform.import': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
 };

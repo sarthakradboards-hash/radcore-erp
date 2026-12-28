@@ -23,6 +23,8 @@ const REDACTED = '[redacted]';
  * tools/cost-columns.test.ts fails on an audited money column that's neither here nor on its list of non-costs. */
 export const COST_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   items: Object.freeze(['purchase_price']),
+  // A compare row's figures, some of them purchases or the stock value (RAD-167): all masked in the trail.
+  reconciliation_runs: Object.freeze(['vyapar', 'radcore', 'difference']),
   // Stock at cost: a movement's value and its per-unit rate (ADR-006 §4).
   stock_movements: Object.freeze(['value', 'rate']),
   // What a delivery line went out at, and a return line's share of it (RAD-112, ADR-006 §4).
