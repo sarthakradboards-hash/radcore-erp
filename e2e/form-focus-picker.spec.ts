@@ -69,3 +69,15 @@ for (const width of [1280, 320]) {
     await expectFocused(page, 'Item');
   });
 }
+
+test('the first invalid field in page order gets the cursor, not the first registered', async ({ page }) => {
+  await page.goto('/sales/quotes/new');
+  const customer = page.getByRole('combobox', { name: 'Customer' });
+  await customer.fill(CUSTOMER);
+  await page.getByRole('option', { name: CUSTOMER }).first().click();
+  // An empty note, added after line 1 was drawn and then moved above it: its box is registered last but sits higher.
+  await page.getByRole('button', { name: 'Add a note', exact: true }).click();
+  await page.getByRole('button', { name: 'Move note 1 up', exact: true }).click();
+  await page.getByRole('button', { name: 'Save the quote', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toBeFocused();
+});

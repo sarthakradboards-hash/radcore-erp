@@ -60,6 +60,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   const check = zodResolver(schema);
   const form = useForm<I, unknown, O>({
     defaultValues,
+    shouldFocusError: false,
     // Masked fields are left out before the check, so they are neither validated nor sent.
     resolver: async (values, context, options) => {
       const result = await check(omitFields(values, names.masked), context, options);
@@ -73,6 +74,23 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     },
   });
 
+  // Bumped by each refused save, so the first invalid control in page order gets the cursor once its error is drawn (React Hook
+  // Form's own focus goes to the first field registered, which isn't the first on the page once a row is added above).
+  const [refused, setRefused] = useState(0);
+  const element = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (refused === 0) return;
+    // After the fields have redrawn with their errors: they follow the form's state on their own, a render later.
+    const id = setTimeout(() => {
+      const bad = element.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      const box = bad?.matches('input,select,textarea') ? bad : bad?.querySelector<HTMLElement>('input,select,textarea');
+      box?.focus({ preventScroll: true });
+      // Not focus()'s own scroll: WebKit leaves a picker's box under the sticky header, and this keeps the html's scroll-padding.
+      box?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => clearTimeout(id);
+  }, [refused]);
+
   const submit = form.handleSubmit(async (values) => {
     try {
       await onSubmit(values);
@@ -82,14 +100,15 @@ export function Form<I extends FieldValues, O extends FieldValues>(
         return;
       }
       const { fields, rest } = placeIssues(mapIssues === undefined ? e.envelope.issues : mapIssues(e.envelope.issues, form.getValues()), names.mounted);
-      fields.forEach(({ name, message }, i) =>
-        form.setError(name as never, { type: 'server', message }, { shouldFocus: i === 0 }));
+      fields.forEach(({ name, message }) =>
+        form.setError(name as never, { type: 'server', message }));
       const message = formAlert(e.code, messages?.[e.code], SAID[e.code] ?? e.envelope.message, rest);
       if (message !== null) form.setError('root.server', { type: e.code, message });
+      setRefused((n) => n + 1);
       return;
     }
     if (saved !== false) announce(saved);
-  });
+  }, () => setRefused((n) => n + 1));
 
   // False only in the server's HTML and while it hydrates (a form first drawn in the browser starts ready, so its
   // focus is as before). Until then the controls are disabled: React Hook Form writes the defaults over them as it
@@ -102,7 +121,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   return (
     <FormProvider {...form}>
       <NamesContext.Provider value={names}>
-        <form className="kit-form" noValidate onSubmit={(event) => {
+        <form ref={element} className="kit-form" noValidate onSubmit={(event) => {
           event.preventDefault();
           // A form in a dialog opened from a form (a picker's "Create and edit…") is its React child, portal or not.
           event.stopPropagation();
