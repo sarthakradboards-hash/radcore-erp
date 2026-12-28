@@ -84,8 +84,8 @@ async function open(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'New invoice' })).toBeVisible();
 }
 
-async function pickCustomer(page: Page, name: string) {
-  const customer = page.getByRole('combobox', { name: 'Customer', exact: true });
+async function pickCustomer(page: Page, name: string, box = 'Customer') {
+  const customer = page.getByRole('combobox', { name: box, exact: true });
   await customer.fill(name);
   await page.getByRole('option', { name, exact: true }).click();
   await expect(customer).toHaveValue(name);
@@ -261,4 +261,30 @@ test('the save button stays put when the figures arrive, at desktop width and 32
     }, fact(page, 'Left unpaid').filter({ hasText: '₹0.00' }));
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   }
+});
+
+test('a second press of "Go to payment" never saves the bill', async ({ page }) => {
+  let saves = 0;
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/sales/quick-bills')) saves += 1; });
+  // Never answered: only the press is counted, so no bill is made.
+  await page.route('**/api/sales/quick-bills', () => {});
+  const payment = page.getByRole('heading', { name: 'Payment', exact: true, level: 2 });
+  await page.goto('/sales/quick-bill');
+  await (await addPlain(page)).getByLabel('Rate before GST').fill('100.00');
+  await btn(page, 'Go to payment').click();
+  await pickCustomer(page, BUYER, 'Named customer');
+  await btn(page, 'Back to the items').click();
+  // Held long enough for the step to change between the two presses.
+  await btn(page, 'Go to payment').dblclick({ delay: 100 });
+  await expect(payment).toBeFocused();
+  await expect(btn(page, 'Validate')).toBeEnabled();
+  await btn(page, 'Back to the items').click();
+  // A repeated Enter, the same.
+  await btn(page, 'Go to payment').focus();
+  await page.keyboard.press('Enter');
+  await expect(payment).toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(saves).toBe(0);
+  await btn(page, 'Validate').click();
+  await expect.poll(() => saves).toBe(1);
 });

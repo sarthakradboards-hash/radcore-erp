@@ -222,7 +222,16 @@ export function SubmitLabel({ save = 'sales.quick.save' }: { save?: 'sales.quick
   const mode = useWatch({ control, name: 'mode' });
   // An empty ticket has nothing to save: the ticket says so.
   const empty = useWatch({ control, name: 'lines' }).length === 0;
-  return <SaveBar><SubmitButton disabled={empty}>{t(mode === 'hold' ? 'sales.quick.hold' : save)}</SubmitButton></SaveBar>;
+  // It appears where "Go to payment" was, so it takes no second press of a double-click or double-tap: it waits a moment, or until
+  // something else has been pressed.
+  const [justShown, setJustShown] = useState(true);
+  useEffect(() => {
+    const ready = () => setJustShown(false);
+    const timer = setTimeout(ready, 500);
+    document.addEventListener('click', ready);
+    return () => { clearTimeout(timer); document.removeEventListener('click', ready); };
+  }, []);
+  return <SaveBar><SubmitButton disabled={empty || justShown}>{t(mode === 'hold' ? 'sales.quick.hold' : save)}</SubmitButton></SaveBar>;
 }
 
 /** The place the goods leave from: the only place there is is chosen already. */
