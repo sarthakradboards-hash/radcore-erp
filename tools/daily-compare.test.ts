@@ -2,23 +2,23 @@
 // RadCore holds (the repo is public: no real export is ever a fixture). In a database of its own, since the day's
 // balances are the whole company's.
 import { randomUUID } from 'node:crypto';
-import { addExpense, addExpenseCategory, addParty, compareDayNow, dayByDate, daysPage, figuresPage, markDayRefused, readDayFiles, reconcileDay, reconcileDayContract, recordPayment,
+import { addExpense, addExpenseCategory, addParty, dayByDate, daysPage, figuresPage, recordPayment,
   postExpenseNow } from '@radcore/lib-accounts';
 import { createExpense } from '@radcore/lib-accounts/contract';
 import { moneyString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { decideApproval, defineJob, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
-import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
+import { runInTransaction } from '@radcore/lib-platform/runtime';
 import { addOrder, addReceipt, addReturn, addBill, getOrderById, getReceiptById, getReturnById, placeOrder, postBillNow, postReceipt,
   postReturn } from '@radcore/lib-purchasing';
 import { addCreditNote, addInvoice, askCreditNoteApproval, cancelInvoiceNow, creditNoteApprovalSpec, getCreditNoteById, getInvoiceById, postInvoiceNow } from '@radcore/lib-sales';
 import { addItem, addPlace, addCategory } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { compareHarness, WRITE, type DayFiles as Files } from './compare-harness.ts';
 import { postedDelivery } from './delivered-fixture.ts';
 import { freshDatabase } from './test-database.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
-const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const DATE = '2026-11-15';
 const KEYS = ['migration:write', 'reports:read', 'payments:read', 'payments:write', 'sales:read', 'sales:write', 'deliveries:write', 'invoices:write',
   'parties:write', 'parties:manage', 'items:write', 'locations:write', 'gst:write', 'cost:read', 'credit_notes:write', 'expenses:write',
@@ -27,46 +27,21 @@ const ROLE = 'compare_test';
 const q = (s: string) => quantityString().parse(s);
 const price = (s: string) => unitPriceString().parse(s);
 
-type Files = Record<'sales' | 'purchases' | 'daybook' | 'parties' | 'balances' | 'stock', string>;
-
 it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
   expect.fail('TEST_DATABASE_ADMIN_URL is not set: in CI the daily compare tests must run, not skip');
 });
 
 describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 120_000 }, () => {
-  const own: { pool?: pg.Pool; su?: pg.Pool; db?: ReturnType<typeof createDatabase>; drop?: () => Promise<void>; userId?: string; files?: Files } = {};
+  const own: { pool?: pg.Pool; su?: pg.Pool; h?: ReturnType<typeof compareHarness>; drop?: () => Promise<void>; userId?: string; files?: Files } = {};
   const made = <T>(x: T | undefined): T => {
     if (x === undefined) throw new Error('made in beforeAll');
     return x;
   };
   const me = (): Principal & { kind: 'user' } => ({ kind: 'user', userId: made(own.userId), permissions: KEYS, role: ROLE });
-  const run = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(made(own.db), WRITE, me(), randomUUID(), fn);
-
-  const stored = new Map<string, string>();
-  const store: FileStore = {
-    readFile: async (key) => new TextEncoder().encode(stored.get(key) ?? ''),
-    putFile: async () => { throw new Error('not used here'); },
-    downloadUrl: async () => '', viewUrl: async () => '', releaseStaged: async () => undefined, deleteStaged: async () => undefined,
-    verifyUpload: async () => ({ size: 0, contentType: '' }), presignUpload: async () => ({ key: '', url: '', fields: {} }),
-  };
-  const upload = async (text: string) => {
-    const id = randomUUID();
-    const key = `import/${id}`;
-    stored.set(key, text);
-    await made(own.su).query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.files (id, kind, store_key,
-      filename, content_type, size, status) select $1, 'import', $2, 'day.csv', 'text/csv', $3, 'ready' from p`, [id, key, text.length]);
-    return id;
-  };
+  const run = <T>(fn: (ctx: Ctx) => Promise<T>) => made(own.h).run(fn);
   /** Uploads the day's six files, compares, runs the job, and reads the day back. */
   const compare = async (files: Files) => {
-    const ids = { sales: await upload(files.sales), purchases: await upload(files.purchases), daybook: await upload(files.daybook),
-      parties: await upload(files.parties), balances: await upload(files.balances), stock: await upload(files.stock) };
-    const sent: unknown[] = [];
-    await run((ctx) => compareDayNow({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => { sent.push(input); } } }, { date: DATE, files: ids }));
-    await defineJob(reconcileDayContract, reconcileDay, { before: readDayFiles, failed: markDayRefused }).handle({ input: sent[0], by: `user:${me().userId}` }, randomUUID(), {
-      open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, w, store),
-      load: async () => me(), alert: async () => undefined, files: store,
-    });
+    await made(own.h).compare(DATE, files);
     return run(async (ctx) => ({ ...await dayByDate(ctx, { date: DATE }),
       figures: (await figuresPage(ctx, { date: DATE, filter: {}, limit: 100 })).items }));
   };
@@ -79,7 +54,7 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
     own.pool = new pg.Pool({ connectionString: fresh.appUrl, max: 3 });
     own.su = new pg.Pool({ connectionString: fresh.superUrl, max: 1 });
     for (const p of [own.pool, own.su]) p.on('error', (e: Error & { code?: string }) => { if (e.code !== '57P01') throw e; });
-    own.db = createDatabase(own.pool);
+    own.h = compareHarness(own.pool, own.su, me);
     own.drop = fresh.drop;
     const su = own.su;
     const one = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) => made((await su.query<T>(sql, params)).rows[0]);
@@ -105,7 +80,7 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
         reason: 'Discount agreed', refund: null, lines: [{ invoiceLineId: lineId, taxable: moneyString().parse('1000.00') }] });
       return { id: noteId, asked: await askCreditNoteApproval(ctx, { id: noteId }) };
     });
-    await runInTransaction(made(own.db), WRITE, { kind: 'user', userId: approver, permissions: ['credit_notes:approve'], role: 'accounts' },
+    await runInTransaction(made(own.h).db, WRITE, { kind: 'user', userId: approver, permissions: ['credit_notes:approve'], role: 'accounts' },
       randomUUID(), (ctx) => decideApproval(ctx, creditNoteApprovalSpec, note.asked.id, { decision: 'approve', versionHash: note.asked.versionHash }));
 
     // An invoice that rounds (84,000.32 to 84,000), cancelled the next day: the day counts it cancelled, with no
@@ -237,7 +212,7 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
     const open = await run((ctx) => figuresPage(ctx, { date: DATE, filter: { unexplained: true }, limit: 1 }));
     expect([open.items.length, open.items[0]?.reason, open.next === null]).toEqual([1, null, false]);
     // Without cost:read the stock value, a cost, is masked, and no other row is.
-    const blind = await runInTransaction(made(own.db), WRITE, { ...me(), permissions: ['reports:read'] }, randomUUID(),
+    const blind = await runInTransaction(made(own.h).db, WRITE, { ...me(), permissions: ['reports:read'] }, randomUUID(),
       (ctx) => dayByDate(ctx, { date: DATE }));
     expect(blind.stockValue).toMatchObject({ vyapar: { masked: '••••••' }, radcore: { masked: '••••••' }, difference: { masked: '••••••' } });
   });
@@ -270,7 +245,7 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
     expect(totals).toMatchObject({ 'purchases.taxable': '100', 'expenses.taxable': '500', 'purchase_returns.taxable': '-62000',
       'purchase_returns.cgst': '-1550' });
     // A cost's values and detail are masked without cost:read; the sale return is no cost.
-    const blind = await runInTransaction(made(own.db), WRITE, { ...me(), permissions: ['reports:read'] }, randomUUID(),
+    const blind = await runInTransaction(made(own.h).db, WRITE, { ...me(), permissions: ['reports:read'] }, randomUUID(),
       (ctx) => figuresPage(ctx, { date: DATE, filter: {}, limit: 100 }));
     for (const f of blind.items.filter((x) => /^(document\.)?purchase/.test(x.figure))) expect([f.difference, f.detail]).toEqual([{ masked: '••••••' }, null]);
     expect(blind.items.map((f) => f.figure)).toEqual(expect.arrayContaining(['purchases.taxable', 'document.purchases']));
@@ -295,6 +270,6 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
   it('refuses the day, listing the row, when an export holds another day’s', async () => {
     const files = made(own.files);
     const day = await compare({ ...files, daybook: files.daybook.replace('15-11-2026', '14-11-2026') });
-    expect(day).toMatchObject({ status: 'refused', figures: [], problems: [{ file: 'daybook', row: 2, column: 'Date' }] });
+    expect(day).toMatchObject({ status: 'refused', problems: [{ file: 'daybook', row: 2, column: 'Date' }] });
   });
 });
