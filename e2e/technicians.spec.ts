@@ -122,7 +122,8 @@ test('the service head assigns from the board at 320px by keyboard, then changes
   await page.goto('/workshop/jobs/board');
   const open = page.getByRole('button', { name: `Assign technician ${waiting.number}`, exact: true });
   const card = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: waiting.number, exact: true }) });
-  await expect(card).toContainText('Unassigned');
+  // innerText, not toContainText: the holder must start its own line, not run on from the time left.
+  await expect.poll(() => card.innerText()).toMatch(/\nUnassigned/);
   await open.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: `Assign job ${waiting.number}` });
@@ -134,7 +135,7 @@ test('the service head assigns from the board at 320px by keyboard, then changes
   await expect(page.getByRole('status').filter({ hasText: 'Assigned.' })).toBeVisible();
   const change = page.getByRole('button', { name: `Change technician ${waiting.number}`, exact: true });
   await expect(change).toBeFocused();
-  await expect(card).toContainText(`Now with ${alice.name}.`);
+  await expect.poll(() => card.innerText()).toContain(`\nNow with ${alice.name}.`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
   await page.goto(`/workshop/jobs/${waiting.id}`);

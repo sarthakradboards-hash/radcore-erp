@@ -62,7 +62,8 @@ export function AssignTechnician({ jobId, status }: { jobId: string; status: str
   if (!may || !received || q.data === undefined || job === undefined) return null;
   return (
     <>
-      <span>{job.technicianId === null ? t('tech.unassigned') : t('tech.assign.now', { name: holderName(q.data, job.technicianId) })}</span>
+      {/* Its own paragraph, so it never runs on from the time left on a board card, and a long name wraps. */}
+      <p className="kit-field-value">{job.technicianId === null ? t('tech.unassigned') : t('tech.assign.now', { name: holderName(q.data, job.technicianId) })}</p>
       <button type="button" className="kit-button" onClick={() => { setNotice(''); setAsking(true); }}>
         {t(job.technicianId === null ? 'tech.assign' : 'tech.change')}<span className="visually-hidden"> {job.number}</span>
       </button>
