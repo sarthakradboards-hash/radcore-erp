@@ -299,4 +299,24 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(unit).toHaveAccessibleDescription('This unit is not out on this line');
   await page.unroute('**/api/sales/credit-notes');
   expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/sales\/credit-notes$/)]);
+
+  // The delivery form's picker, on a form that posts at once: the stock engine names the line's `units`.
+  const other = `${PLACE} two`;
+  await api(page.request, 'post', '/stock/locations', { code: `FLOW2-${u}`, name: other, kind: 'store' });
+  await page.goto('/stock/transfers/new');
+  await page.getByLabel('From', { exact: true }).selectOption({ label: PLACE });
+  await page.getByLabel('To', { exact: true }).selectOption({ label: other });
+  await page.getByLabel('Reason').fill('E2E: refused on purpose');
+  await page.getByRole('combobox', { name: 'Item' }).fill(ITEM);
+  await page.getByRole('option', { name: ITEM }).first().click();
+  const left = page.getByRole('checkbox', { name: new RegExp(CHASSIS[2]!) });
+  await left.check();
+  await page.route('**/api/stock/transfers', (route) => route.request().method() !== 'POST' ? route.continue() : route.fulfill({
+    status: 422, contentType: 'application/json', body: JSON.stringify({ code: 'units_mismatch', message: 'Refused', requestId: 'r2',
+      issues: [{ path: ['lines', 0, 'units'], code: 'mismatch', message: 'This unit cannot move' }] }) }));
+  await btn(page, 'Transfer it').click();
+  await expect(left).toBeFocused();
+  await expect(left).toHaveAccessibleDescription('This unit cannot move');
+  await page.unroute('**/api/stock/transfers');
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/stock\/transfers$/)]);
 });
