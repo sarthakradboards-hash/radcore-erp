@@ -254,6 +254,12 @@ They are append-only with explicit reversals:
   - The audit columns (§5) and stored generated columns, which the guard doesn't compare.
 
   Any other change, or a delete, raises `RA004`. This closes RC-004 for every posted document, not only invoices.
+
+  **Details that aren't part of the document** go in a table of their own beside it, never in an exception to the
+  guard. A delivery's courier and tracking number (RAD-244) are usually known only after it posts, and may be typed
+  wrongly, so they sit in `delivery_couriers`, one row a delivery. It has no posted-document guard: the row can be
+  added, corrected and removed until the delivery is cancelled, and the audit log keeps each change. This holds only
+  for a detail that posts nothing, changes no stock, money or tax, and isn't on the issued document.
 - **Lines.** A trigger on each line table (`BEFORE INSERT OR UPDATE OR DELETE`) checks the parent's status, locking
   it with `FOR NO KEY UPDATE` (the same lock strength the document trigger takes, so the two can't deadlock), and
   refuses unless the parent is a draft.

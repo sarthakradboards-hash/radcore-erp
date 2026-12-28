@@ -4,6 +4,7 @@ import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import * as accounts from './accounts/tables.ts';
 import * as accountsClose from './accounts/tables-close.ts';
 import * as accountsFilings from './accounts/tables-filings.ts';
+import * as accountsReconciliation from './accounts/tables-reconciliation.ts';
 import * as crm from './crm/tables.ts';
 import * as gst from './gst/tables.ts';
 import * as hr from './hr/tables.ts';
@@ -52,6 +53,7 @@ export type { Tx } from './tx.ts';
 export * from './accounts/tables.ts';
 export * from './accounts/tables-close.ts';
 export * from './accounts/tables-filings.ts';
+export * from './accounts/tables-reconciliation.ts';
 export * from './crm/tables.ts';
 export * from './gst/tables.ts';
 export * from './hr/tables.ts';
@@ -98,7 +100,7 @@ export * from './service/tables-estimates.ts';
 /** Every module's tables and relations, as they land: the same files drizzle.config.ts lists. */
 export const SCHEMA: Readonly<Record<string, unknown>> = Object.freeze({ ...platform, ...platformMessages, ...platformSignIn, ...accounts, ...accountsClose, ...crm, ...gst, ...hr, ...hrHiring, ...hrAttendance, ...hrLeave, ...payrollPay, ...payrollRuns, ...payrollStatutory, ...sales,
   ...salesCredit, ...salesPrices, ...salesBookings, ...salesQuickBills, ...salesCouriers, ...salesAmendments, ...salesChannel, ...stockChannel, ...stock, ...stockMoves, ...stockJobWork, ...purchasingOrders,
-  ...purchasingReceipts, ...purchasingBills, ...purchasingReturns, ...purchasingCredits, ...accountsExpenses, ...accountsTds, ...accountsTransfers, ...accountsBank, ...accountsFilings,
+  ...purchasingReceipts, ...purchasingBills, ...purchasingReturns, ...purchasingCredits, ...accountsExpenses, ...accountsTds, ...accountsTransfers, ...accountsBank, ...accountsFilings, ...accountsReconciliation,
   ...serviceSetup, ...serviceCatalog, ...serviceJobs, ...serviceStaff, ...serviceWork, ...serviceEstimates, ...serviceClaims });
 
 /** The Drizzle client lib-platform builds on its pool. */

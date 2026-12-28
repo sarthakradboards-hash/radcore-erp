@@ -369,6 +369,16 @@ one transaction, never a copy of it, so any refusal on the way rolls all of it b
 - **The preview** (`POST /sales/quick-bills/preview`, read only) prices and taxes the lines as the save will, so its
   total is the posted one; it says what the payments leave, and names the codes of the checks the save would raise.
   It takes no lock or number, writes nothing, and answers no cost or balance, only the codes.
+- **"New invoice" is this save with a fuller form** (RAD-249; Sarthak, 28 Dec). A named customer's goods are billed in
+  one form by the same preview, save, hold and complete, with the same keys and checks. No route or rule is added.
+  - It makes the order, the delivery and the invoice behind it. **An invoice line never moves stock itself**: that
+    would skip the delivery, its serials and batches, and Goods Delivered Not Invoiced (ADR-006 §6).
+  - It always names the customer, never the Counter customer. What isn't paid is on the customer's credit, due after
+    their credit days (§9).
+  - It's for goods **handed over at the shop**, since the save taxes them there (Tax, above), and the form says so.
+    Goods to be sent go through an order, a delivery and an invoice of it, taxed by the buyer's or
+    ship-to state (§7).
+  - Invoicing deliveries already posted stays a form of its own.
 
 ### 12. Vehicle bookings and test rides (M3-13, RC-122, RC-127, RC-208)
 

@@ -1,6 +1,7 @@
 // Every library may read these (ADR-001 §5). The schema views are what the schema test reads (ADR-005).
 export { vAuditedTables } from './audited-tables.ts';
 export { vBatchOnHand } from './batch-on-hand.ts';
+export { vBuyingDocumentRefs } from './buying-document-refs.ts';
 export { vDeliveryLeft } from './delivery-left.ts';
 export { vDocumentPaid } from './document-paid.ts';
 export { vGstDocumentsIssued } from './gst-documents-issued.ts';
@@ -15,6 +16,7 @@ export { vJobBills } from './job-bills.ts';
 export { vJobTimes } from './job-times.ts';
 export { vOpenBills } from './open-bills.ts';
 export { vSalesDocumentRefs } from './sales-document-refs.ts';
+export { vStockDaily } from './stock-daily.ts';
 export { vUnitSales } from './unit-sales.ts';
 export { vAuditColumns } from './schema-audit-columns.ts';
 export { vEnums } from './schema-enums.ts';
