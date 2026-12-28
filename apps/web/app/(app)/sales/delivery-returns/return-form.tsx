@@ -112,6 +112,12 @@ function Picks({ index, deliveryId, deliveryLineId }: { index: number; deliveryI
   );
 }
 
+/** Names the delivery the goods come back from once its lines are in, so the wrong one isn't returned. */
+function AgainstDelivery({ id }: { id: string }) {
+  const delivery = useApiQuery(getDelivery, { id }).data;
+  return delivery === undefined ? null : <p>{t('sales.return.form.against', { number: delivery.number ?? '', party: delivery.partyName })}</p>;
+}
+
 // One useFieldArray for the lines, shared with the delivery chooser: a second one on the same name wouldn't see the first's.
 function Lines() {
   const { control } = useFormContext<ReturnInput>();
@@ -120,6 +126,7 @@ function Lines() {
   return (
     <>
       <AddDelivery append={append} hasLines={fields.length > 0} />
+      {deliveryId === '' || fields.length === 0 ? null : <AgainstDelivery id={deliveryId} />}
       {fields.map((f, i) => (
         <fieldset key={f.id}>
           <legend>{t('sales.line', { n: String(i + 1) })}: {f.label}</legend>

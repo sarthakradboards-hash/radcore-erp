@@ -323,11 +323,13 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
 
   // RAD-246: from the invoice to its delivery and back; Return and Credit note open their forms already filled in.
   await expect(linked(page).getByRole('link', { name: /^Order / })).toBeVisible();
+  const deliveryNumber = (await linked(page).getByRole('link', { name: /^Delivery / }).innerText()).replace('Delivery ', '');
   await linked(page).getByRole('link', { name: /^Delivery / }).press('Enter');
   await expect(linked(page).getByRole('link', { name: /^Invoice / })).toBeVisible();
   await page.getByRole('link', { name: 'Return', exact: true }).press('Enter');
   const back = page.getByRole('group', { name: /^Line 1\b/ });
   await expect(back).toContainText(ITEM);
+  await expect(page.getByText(`Against delivery ${deliveryNumber}, ${DEALER}`)).toBeVisible();
   await narrow(page);
   // All of it is invoiced, so the server refuses, and the words say what to do instead.
   await page.getByLabel('Return to').selectOption({ label: PLACE });
