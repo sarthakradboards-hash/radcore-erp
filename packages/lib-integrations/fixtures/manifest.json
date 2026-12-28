@@ -13,5 +13,6 @@
   "shopify/orders-create.test.json": "synthetic",
   "shopify/orders-create.unmapped.json": "synthetic",
   "shopify/orders-create.wrong-tax.json": "synthetic",
-  "whatsapp/messages.basic.json": "synthetic"
+  "whatsapp/messages.basic.json": "synthetic",
+  "whatsapp/messages.stop.json": "synthetic"
 }

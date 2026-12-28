@@ -9,8 +9,8 @@ import { approvalContracts, importContract } from '@radcore/lib-platform/contrac
 import { z } from 'zod';
 
 /** What stops an opening step starting, a dry run or a commit: the opening import closed, no cut-over date yet, or this
- * step's opening already waiting for approval or approved. */
-export const OPENING_START_ERRORS = ['opening_closed', 'cut_over_not_set', 'opening_pending', 'opening_posted'] as const;
+ * step's opening already waiting for approval or approved, or the books locked for the day before the cut-over. */
+export const OPENING_START_ERRORS = ['opening_closed', 'cut_over_not_set', 'opening_pending', 'opening_posted', 'period_locked'] as const;
 
 /** Step 3, opening stock: POST /imports/stock/vyapar-opening-stock and GET /imports/stock/vyapar-opening-stock/:id,
  * after the items. A commit makes an opening-balances document and asks for its approval; nothing posts until then. */

@@ -4,16 +4,20 @@
 // until then. Rejecting it undoes the step's commit, so the same file imports again; approving posts it, numbered OB,
 // dated the day before the cut-over: the stock at its agreed value in a batch named by that number, the units with
 // it, and one opening entry against Opening Balance Equity. In a database of its own (RAD-79's freshDatabase), dropped
-// when it ends: its cut-over date and its commits are this file's alone. One test, in order, since each phase is the
+// when it ends: its cut-over date and its commits are this file's alone. Closing the opening import (RAD-170) is refused
+// while a document waits, and takes turns with a commit, whichever starts first. One test, in order, since each phase is the
 // step's state for the next.
 import { randomUUID } from 'node:crypto';
+import { closeOpeningContract } from '@radcore/lib-accounts/contract';
 import { openFinancialYear } from '@radcore/lib-accounts';
-import { addCategory, addItem, addPlace, openingApprovalSpec, openingBalanceById, openingBalanceLinesPage, vyaparOpeningStock } from '@radcore/lib-stock';
-import { decideApproval, defineImport, defineImportJob, Settings, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
+import { addCategory, addItem, addPlace, closeOpeningImport, openingApprovalSpec, openingBalanceById, openingBalanceLinesPage, vyaparOpeningBalances, vyaparOpeningStock } from '@radcore/lib-stock';
+import { decideApproval, defineImport, defineImportJob, defineRoute, Settings, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { checkBooks } from '@radcore/lib-service';
+import { sql } from 'drizzle-orm';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { rawOf } from '../packages/db/src/tx.ts';
 import { freshDatabase } from './test-database.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
@@ -83,7 +87,9 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
   }, 120_000);
 
   const [startRoute, getRoute] = defineImport(vyaparOpeningStock);
-  const job = defineImportJob([vyaparOpeningStock]);
+  const balances = defineImport(vyaparOpeningBalances);
+  const job = defineImportJob([vyaparOpeningStock, vyaparOpeningBalances]);
+  const closeRoute = defineRoute(closeOpeningContract, closeOpeningImport);
   const stored = new Map<string, string>();
   const files: FileStore = {
     readFile: async (key) => new TextEncoder().encode(stored.get(key) ?? ''),
@@ -103,15 +109,41 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
   const start = (p: Principal, fileId: string, commit: boolean, settings?: Settings) =>
     as(p, async (ctx) => (await startRoute?.service({ ...ctx, ...(settings === undefined ? {} : { settings }), jobs: { send: async (_j: unknown, input: unknown) => {
       queued.set((input as { runId: string }).runId, input); } } }, { fileId, commit }, { before: undefined })) as { id: string });
-  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean) => {
-    const { id: runId } = await start(p, fileId, commit);
+  type Run = { status: string; rows: number | null; problems: { row: number; column: string; message: string }[] };
+  /** The job for a queued run, as the worker runs it. `started` sees its transaction before it does anything, `written`
+   * holds it open before it commits: how a close is run at the same time. */
+  const work = async (p: Principal & { kind: 'user' }, runId: string, o: { started?: (ctx: Ctx) => Promise<void>; written?: () => Promise<void> } = {}) => {
     await job.handle({ input: queued.get(runId), by: `user:${p.userId}` }, randomUUID(), {
-      open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, w, files),
+      open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, async (ctx) => {
+        await o.started?.(ctx);
+        const done = await w(ctx);
+        await o.written?.();
+        return done;
+      }, files),
       load: async () => p, alert: async () => undefined, files,
     });
-    return as(p, async (ctx) => getRoute?.service(ctx, { id: runId }, { before: undefined }) as Promise<{ status: string; rows: number | null;
-      problems: { row: number; column: string; message: string }[] }>);
   };
+  const result = (p: Principal, runId: string, get = getRoute) =>
+    as(p, async (ctx) => get?.service(ctx, { id: runId }, { before: undefined }) as Promise<Run>);
+  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean, written?: () => Promise<void>) => {
+    const { id: runId } = await start(p, fileId, commit);
+    await work(p, runId, written === undefined ? {} : { written });
+    return result(p, runId);
+  };
+  const backend = async (ctx: Ctx) => ((await rawOf(ctx.tx).execute(sql`select pg_backend_pid() pid`)) as unknown as { rows: { pid: number }[] }).rows[0]?.pid ?? 0;
+  const waits = async (pid: number) => (await su().query('select 1 from pg_locks where pid = $1 and locktype = $2 and not granted', [pid, 'advisory'])).rowCount;
+  /** POST /opening/close through its route: its backend, and how it ended. `held` keeps its transaction open. */
+  const close = (held?: () => Promise<void>) => {
+    const pid = Promise.withResolvers<number>();
+    const done = code(as(who('approver'), async (ctx) => {
+      pid.resolve(await backend(ctx));
+      await closeRoute.service(ctx, {}, { before: undefined });
+      await held?.();
+    }));
+    return { pid: pid.promise, done };
+  };
+  /** The close would succeed now: run, then rolled back. */
+  const closable = () => close(async () => { throw Object.assign(new Error('rolled back'), { code: 'closable' }); }).done;
   const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e as { code?: string }).code ?? String(e));
   /** The newest opening document and its pending approval request. */
   const latest = async () => {
@@ -166,11 +198,25 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
     expect((await as(importer, (ctx) => openingBalanceLinesPage(ctx, { id: first.doc?.id ?? '', filter: {}, limit: 2, after: lines.next ?? undefined })))
       .items.map((l) => l.units)).toEqual([[{ serialNo: 'S1', chassisNo: 'CH-1' }, { serialNo: 'S2', chassisNo: 'CH-2' }]]);
     expect(await code(start(importer, await upload(HEADER), false))).toBe('opening_pending');
+    // And the import can't be closed while it waits: it could never be decided after.
+    expect(await close().done).toBe('opening_pending');
 
     // Rejected: the document ends, the step's commit is undone, and the same file imports again.
     await decide(who('approver'), first.request?.id ?? '', 'reject');
     expect((await latest()).doc).toMatchObject({ status: 'rejected', number: null });
-    expect(await run(importer, sheet, true)).toMatchObject({ status: 'committed' });
+    // No document waits now, but the stock isn't in: a close would leave it out for good.
+    expect(await closable()).toBe('opening_incomplete');
+    // A close while a commit is writing waits for it, then sees its document.
+    const written = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const committing = run(importer, sheet, true, async () => { written.resolve(); await release.promise; });
+    await written.promise;
+    const early = close();
+    const earlyPid = await early.pid;
+    await expect.poll(() => waits(earlyPid)).toBe(1);
+    release.resolve();
+    expect(await committing).toMatchObject({ status: 'committed' });
+    expect(await early.done).toBe('opening_pending');
     const second = await latest();
 
     // Its maker can't approve it, nor someone who'd see its values only as masks.
@@ -210,5 +256,34 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
     expect(await code(start(importer, await upload(HEADER), false))).toBe('opening_posted');
     // And the books check finds nothing wrong: Stock in Hand by item and place agrees with the stock (auditor-2 on #553).
     expect((await as(system, (ctx) => checkBooks(ctx, {}))).problems).toEqual([]);
+
+    // Approved, so it can close. A commit queued before and started while the close is in flight waits for it, then is
+    // refused: its settings, read as it began, still say open, but the lock it reads then doesn't.
+    const accounts = await upload('Account,Debit,Credit\nCash,1.00,');
+    const [startBalances, getBalances] = balances;
+    const queue = async (commit: boolean) => (await as(importer, async (ctx) => startBalances?.service({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => {
+      queued.set((input as { runId: string }).runId, input); } } }, { fileId: accounts, commit }, { before: undefined }) as Promise<{ id: string }>)).id;
+    const dry = await queue(false);
+    await work(importer, dry);
+    expect(await result(importer, dry, getBalances)).toMatchObject({ status: 'checked', problems: [] });
+    const late = await queue(true);
+    // The other two steps in (stand-ins: their own tests cover them), after the late commit was queued.
+    await q(`insert into radcore.import_runs (step, file_id, commit, status, sha256, rows) select s, (select id from radcore.files limit 1), true,
+      'committed', repeat('0', 64), 0 from p, unnest(array['accounts.vyapar-opening-balances', 'accounts.vyapar-open-documents']) s`);
+    const closed = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const closing = close(async () => { closed.resolve(); await finish.promise; });
+    await closed.promise;
+    const jobPid = Promise.withResolvers<number>();
+    const working = work(importer, late, { started: async (ctx) => { jobPid.resolve(await backend(ctx)); } });
+    const waiting = await jobPid.promise;
+    await expect.poll(() => waits(waiting)).toBe(1);
+    finish.resolve();
+    expect(await closing.done).toBe('ok');
+    await working;
+    const refused = await result(importer, late, getBalances);
+    expect(refused.status).toBe('refused');
+    expect(refused.problems[0]?.message).toContain('locked through 2026-11-30');
+    expect((await su().query('select 1 from radcore.opening_balances where kind = $1', ['balances'])).rowCount).toBe(0);
   });
 });

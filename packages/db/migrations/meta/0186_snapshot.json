@@ -1,5 +1,5 @@
 {
-  "id": "3dfb9e44-f95c-41c6-8165-19a54a59013c",
+  "id": "d748ec07-9979-43d1-96f9-a06f1e5603ad",
   "prevId": "e6c7eaeb-8a3e-4d3f-af6b-dbbab58fff0a",
   "version": "7",
   "dialect": "postgresql",
@@ -31117,8 +31117,8 @@
       },
       "isRLSEnabled": false
     },
-    "radcore.opening_bill_lines": {
-      "name": "opening_bill_lines",
+    "radcore.reconciliation_days": {
+      "name": "reconciliation_days",
       "schema": "radcore",
       "columns": {
         "created_at": {
@@ -31155,147 +31155,6 @@
           "primaryKey": true,
           "notNull": true,
           "default": "gen_random_uuid()"
-        },
-        "line_no": {
-          "name": "line_no",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gst_rate": {
-          "name": "gst_rate",
-          "type": "numeric(9, 6)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "taxable": {
-          "name": "taxable",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tax": {
-          "name": "tax",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "document_id": {
-          "name": "document_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "ux_opening_bill_lines_rate": {
-          "name": "ux_opening_bill_lines_rate",
-          "columns": [
-            {
-              "expression": "document_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "gst_rate",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "opening_bill_lines_document_id_opening_bills_id_fk": {
-          "name": "opening_bill_lines_document_id_opening_bills_id_fk",
-          "tableFrom": "opening_bill_lines",
-          "tableTo": "opening_bills",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "document_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_opening_bill_lines_gst_rate": {
-          "name": "ck_opening_bill_lines_gst_rate",
-          "value": "\"radcore\".\"opening_bill_lines\".\"gst_rate\" between 0 and 100 and \"radcore\".\"opening_bill_lines\".\"gst_rate\" <> 'NaN'"
-        },
-        "ck_opening_bill_lines_taxable": {
-          "name": "ck_opening_bill_lines_taxable",
-          "value": "\"radcore\".\"opening_bill_lines\".\"taxable\" >= 0 and \"radcore\".\"opening_bill_lines\".\"taxable\" <> 'NaN'"
-        },
-        "ck_opening_bill_lines_tax": {
-          "name": "ck_opening_bill_lines_tax",
-          "value": "\"radcore\".\"opening_bill_lines\".\"tax\" >= 0 and \"radcore\".\"opening_bill_lines\".\"tax\" <> 'NaN'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "radcore.opening_bills": {
-      "name": "opening_bills",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'posted'"
-        },
-        "party_id": {
-          "name": "party_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
         },
         "business_date": {
           "name": "business_date",
@@ -31303,362 +31162,86 @@
           "primaryKey": false,
           "notNull": true
         },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "document_date": {
-          "name": "document_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total": {
-          "name": "total",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "posted_entry_id": {
-          "name": "posted_entry_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "number_key": {
-          "name": "number_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "generated": {
-            "as": "upper(btrim(number))",
-            "type": "stored"
-          }
-        },
-        "document_fy": {
-          "name": "document_fy",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true,
-          "generated": {
-            "as": "make_date(extract(year from document_date)::int - (extract(month from document_date) < 4)::int, 4, 1)",
-            "type": "stored"
-          }
-        },
-        "due_date": {
-          "name": "due_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "place_of_supply": {
-          "name": "place_of_supply",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "ix_opening_bills_party": {
-          "name": "ix_opening_bills_party",
-          "columns": [
-            {
-              "expression": "party_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_opening_bills_entry": {
-          "name": "ix_opening_bills_entry",
-          "columns": [
-            {
-              "expression": "posted_entry_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ux_opening_bills_number": {
-          "name": "ux_opening_bills_number",
-          "columns": [
-            {
-              "expression": "party_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "document_fy",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "number_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "opening_bills_party_id_parties_id_fk": {
-          "name": "opening_bills_party_id_parties_id_fk",
-          "tableFrom": "opening_bills",
-          "tableTo": "parties",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "party_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "opening_bills_posted_entry_id_journal_entries_id_fk": {
-          "name": "opening_bills_posted_entry_id_journal_entries_id_fk",
-          "tableFrom": "opening_bills",
-          "tableTo": "journal_entries",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "posted_entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_opening_bills_number": {
-          "name": "ck_opening_bills_number",
-          "value": "char_length(\"radcore\".\"opening_bills\".\"number\") <= 40"
-        },
-        "ck_opening_bills_total": {
-          "name": "ck_opening_bills_total",
-          "value": "\"radcore\".\"opening_bills\".\"total\" >= 0 and \"radcore\".\"opening_bills\".\"total\" <> 'NaN'"
-        },
-        "ck_opening_bills_status": {
-          "name": "ck_opening_bills_status",
-          "value": "\"radcore\".\"opening_bills\".\"status\" = 'posted'"
-        },
-        "ck_opening_bills_total_above_zero": {
-          "name": "ck_opening_bills_total_above_zero",
-          "value": "\"radcore\".\"opening_bills\".\"total\" > 0"
-        },
-        "ck_opening_bills_number_given": {
-          "name": "ck_opening_bills_number_given",
-          "value": "btrim(\"radcore\".\"opening_bills\".\"number\") <> ''"
-        },
-        "ck_opening_bills_place": {
-          "name": "ck_opening_bills_place",
-          "value": "\"radcore\".\"opening_bills\".\"place_of_supply\" ~ '^[0-9]{2}$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "radcore.opening_invoice_lines": {
-      "name": "opening_invoice_lines",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "line_no": {
-          "name": "line_no",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gst_rate": {
-          "name": "gst_rate",
-          "type": "numeric(9, 6)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "taxable": {
-          "name": "taxable",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tax": {
-          "name": "tax",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "document_id": {
-          "name": "document_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "ux_opening_invoice_lines_rate": {
-          "name": "ux_opening_invoice_lines_rate",
-          "columns": [
-            {
-              "expression": "document_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "gst_rate",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "opening_invoice_lines_document_id_opening_invoices_id_fk": {
-          "name": "opening_invoice_lines_document_id_opening_invoices_id_fk",
-          "tableFrom": "opening_invoice_lines",
-          "tableTo": "opening_invoices",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "document_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_opening_invoice_lines_gst_rate": {
-          "name": "ck_opening_invoice_lines_gst_rate",
-          "value": "\"radcore\".\"opening_invoice_lines\".\"gst_rate\" between 0 and 100 and \"radcore\".\"opening_invoice_lines\".\"gst_rate\" <> 'NaN'"
-        },
-        "ck_opening_invoice_lines_taxable": {
-          "name": "ck_opening_invoice_lines_taxable",
-          "value": "\"radcore\".\"opening_invoice_lines\".\"taxable\" >= 0 and \"radcore\".\"opening_invoice_lines\".\"taxable\" <> 'NaN'"
-        },
-        "ck_opening_invoice_lines_tax": {
-          "name": "ck_opening_invoice_lines_tax",
-          "value": "\"radcore\".\"opening_invoice_lines\".\"tax\" >= 0 and \"radcore\".\"opening_invoice_lines\".\"tax\" <> 'NaN'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "radcore.opening_invoices": {
-      "name": "opening_invoices",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
         "status": {
           "name": "status",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'posted'"
+          "default": "'queued'"
         },
-        "party_id": {
-          "name": "party_id",
+        "run_id": {
+          "name": "run_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
+        },
+        "problems": {
+          "name": "problems",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "ux_reconciliation_days_date": {
+          "name": "ux_reconciliation_days_date",
+          "nullsNotDistinct": false,
+          "columns": [
+            "business_date"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "ck_reconciliation_days_status": {
+          "name": "ck_reconciliation_days_status",
+          "value": "\"radcore\".\"reconciliation_days\".\"status\" in ('queued', 'refused', 'compared')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "radcore.reconciliation_runs": {
+      "name": "reconciliation_runs",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
         },
         "business_date": {
           "name": "business_date",
@@ -31666,517 +31249,129 @@
           "primaryKey": false,
           "notNull": true
         },
-        "number": {
-          "name": "number",
+        "figure": {
+          "name": "figure",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "document_date": {
-          "name": "document_date",
-          "type": "date",
+        "name": {
+          "name": "name",
+          "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "''"
         },
-        "total": {
-          "name": "total",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "posted_entry_id": {
-          "name": "posted_entry_id",
-          "type": "uuid",
+        "issue": {
+          "name": "issue",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
-        "number_key": {
-          "name": "number_key",
+        "detail": {
+          "name": "detail",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vyapar": {
+          "name": "vyapar",
+          "type": "numeric(18, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "radcore": {
+          "name": "radcore",
+          "type": "numeric(18, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "difference": {
+          "name": "difference",
+          "type": "numeric(18, 3)",
           "primaryKey": false,
           "notNull": true,
           "generated": {
-            "as": "upper(btrim(number))",
+            "as": "coalesce(vyapar, 0) - coalesce(radcore, 0)",
             "type": "stored"
           }
         },
-        "document_fy": {
-          "name": "document_fy",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true,
-          "generated": {
-            "as": "make_date(extract(year from document_date)::int - (extract(month from document_date) < 4)::int, 4, 1)",
-            "type": "stored"
-          }
-        },
-        "due_date": {
-          "name": "due_date",
-          "type": "date",
+        "needs_reason": {
+          "name": "needs_reason",
+          "type": "boolean",
           "primaryKey": false,
           "notNull": true
         },
-        "place_of_supply": {
-          "name": "place_of_supply",
+        "reason": {
+          "name": "reason",
           "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "ix_opening_invoices_party": {
-          "name": "ix_opening_invoices_party",
-          "columns": [
-            {
-              "expression": "party_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_opening_invoices_entry": {
-          "name": "ix_opening_invoices_entry",
-          "columns": [
-            {
-              "expression": "posted_entry_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ux_opening_invoices_number": {
-          "name": "ux_opening_invoices_number",
-          "columns": [
-            {
-              "expression": "document_fy",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "number_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "opening_invoices_party_id_parties_id_fk": {
-          "name": "opening_invoices_party_id_parties_id_fk",
-          "tableFrom": "opening_invoices",
-          "tableTo": "parties",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "party_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "opening_invoices_posted_entry_id_journal_entries_id_fk": {
-          "name": "opening_invoices_posted_entry_id_journal_entries_id_fk",
-          "tableFrom": "opening_invoices",
-          "tableTo": "journal_entries",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "posted_entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_opening_invoices_number": {
-          "name": "ck_opening_invoices_number",
-          "value": "char_length(\"radcore\".\"opening_invoices\".\"number\") <= 40"
-        },
-        "ck_opening_invoices_total": {
-          "name": "ck_opening_invoices_total",
-          "value": "\"radcore\".\"opening_invoices\".\"total\" >= 0 and \"radcore\".\"opening_invoices\".\"total\" <> 'NaN'"
-        },
-        "ck_opening_invoices_status": {
-          "name": "ck_opening_invoices_status",
-          "value": "\"radcore\".\"opening_invoices\".\"status\" = 'posted'"
-        },
-        "ck_opening_invoices_total_above_zero": {
-          "name": "ck_opening_invoices_total_above_zero",
-          "value": "\"radcore\".\"opening_invoices\".\"total\" > 0"
-        },
-        "ck_opening_invoices_number_given": {
-          "name": "ck_opening_invoices_number_given",
-          "value": "btrim(\"radcore\".\"opening_invoices\".\"number\") <> ''"
-        },
-        "ck_opening_invoices_place": {
-          "name": "ck_opening_invoices_place",
-          "value": "\"radcore\".\"opening_invoices\".\"place_of_supply\" ~ '^[0-9]{2}$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "radcore.opening_payments": {
-      "name": "opening_payments",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'posted'"
-        },
-        "party_id": {
-          "name": "party_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "business_date": {
-          "name": "business_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "document_date": {
-          "name": "document_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total": {
-          "name": "total",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "posted_entry_id": {
-          "name": "posted_entry_id",
-          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         }
       },
-      "indexes": {
-        "ix_opening_payments_party": {
-          "name": "ix_opening_payments_party",
-          "columns": [
-            {
-              "expression": "party_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_opening_payments_entry": {
-          "name": "ix_opening_payments_entry",
-          "columns": [
-            {
-              "expression": "posted_entry_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
-        "opening_payments_party_id_parties_id_fk": {
-          "name": "opening_payments_party_id_parties_id_fk",
-          "tableFrom": "opening_payments",
-          "tableTo": "parties",
+        "fk_reconciliation_runs_day": {
+          "name": "fk_reconciliation_runs_day",
+          "tableFrom": "reconciliation_runs",
+          "tableTo": "reconciliation_days",
           "schemaTo": "radcore",
           "columnsFrom": [
-            "party_id"
+            "business_date"
           ],
           "columnsTo": [
-            "id"
+            "business_date"
           ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "opening_payments_posted_entry_id_journal_entries_id_fk": {
-          "name": "opening_payments_posted_entry_id_journal_entries_id_fk",
-          "tableFrom": "opening_payments",
-          "tableTo": "journal_entries",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "posted_entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "ux_reconciliation_runs_figure": {
+          "name": "ux_reconciliation_runs_figure",
+          "nullsNotDistinct": true,
+          "columns": [
+            "business_date",
+            "figure",
+            "name",
+            "issue"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
-        "ck_opening_payments_number": {
-          "name": "ck_opening_payments_number",
-          "value": "char_length(\"radcore\".\"opening_payments\".\"number\") <= 40"
+        "ck_reconciliation_runs_name": {
+          "name": "ck_reconciliation_runs_name",
+          "value": "char_length(\"radcore\".\"reconciliation_runs\".\"name\") <= 300"
         },
-        "ck_opening_payments_total": {
-          "name": "ck_opening_payments_total",
-          "value": "\"radcore\".\"opening_payments\".\"total\" >= 0 and \"radcore\".\"opening_payments\".\"total\" <> 'NaN'"
+        "ck_reconciliation_runs_detail": {
+          "name": "ck_reconciliation_runs_detail",
+          "value": "char_length(\"radcore\".\"reconciliation_runs\".\"detail\") <= 300"
         },
-        "ck_opening_payments_status": {
-          "name": "ck_opening_payments_status",
-          "value": "\"radcore\".\"opening_payments\".\"status\" = 'posted'"
+        "ck_reconciliation_runs_vyapar": {
+          "name": "ck_reconciliation_runs_vyapar",
+          "value": "\"radcore\".\"reconciliation_runs\".\"vyapar\" <> 'NaN'"
         },
-        "ck_opening_payments_total_above_zero": {
-          "name": "ck_opening_payments_total_above_zero",
-          "value": "\"radcore\".\"opening_payments\".\"total\" > 0"
+        "ck_reconciliation_runs_radcore": {
+          "name": "ck_reconciliation_runs_radcore",
+          "value": "\"radcore\".\"reconciliation_runs\".\"radcore\" <> 'NaN'"
         },
-        "ck_opening_payments_number_given": {
-          "name": "ck_opening_payments_number_given",
-          "value": "btrim(\"radcore\".\"opening_payments\".\"number\") <> ''"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "radcore.opening_receipts": {
-      "name": "opening_receipts",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+        "ck_reconciliation_runs_reason": {
+          "name": "ck_reconciliation_runs_reason",
+          "value": "char_length(\"radcore\".\"reconciliation_runs\".\"reason\") <= 500"
         },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
+        "ck_reconciliation_runs_figure": {
+          "name": "ck_reconciliation_runs_figure",
+          "value": "\"radcore\".\"reconciliation_runs\".\"figure\" ~ '^[a-z_]+([.][a-z_]+)?$'"
         },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+        "ck_reconciliation_runs_issue": {
+          "name": "ck_reconciliation_runs_issue",
+          "value": "\"radcore\".\"reconciliation_runs\".\"issue\" in ('only_vyapar', 'only_radcore', 'amount', 'party', 'tax_head', 'date')"
         },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'posted'"
-        },
-        "party_id": {
-          "name": "party_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "business_date": {
-          "name": "business_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "document_date": {
-          "name": "document_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total": {
-          "name": "total",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "posted_entry_id": {
-          "name": "posted_entry_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ix_opening_receipts_party": {
-          "name": "ix_opening_receipts_party",
-          "columns": [
-            {
-              "expression": "party_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_opening_receipts_entry": {
-          "name": "ix_opening_receipts_entry",
-          "columns": [
-            {
-              "expression": "posted_entry_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "opening_receipts_party_id_parties_id_fk": {
-          "name": "opening_receipts_party_id_parties_id_fk",
-          "tableFrom": "opening_receipts",
-          "tableTo": "parties",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "party_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "opening_receipts_posted_entry_id_journal_entries_id_fk": {
-          "name": "opening_receipts_posted_entry_id_journal_entries_id_fk",
-          "tableFrom": "opening_receipts",
-          "tableTo": "journal_entries",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "posted_entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_opening_receipts_number": {
-          "name": "ck_opening_receipts_number",
-          "value": "char_length(\"radcore\".\"opening_receipts\".\"number\") <= 40"
-        },
-        "ck_opening_receipts_total": {
-          "name": "ck_opening_receipts_total",
-          "value": "\"radcore\".\"opening_receipts\".\"total\" >= 0 and \"radcore\".\"opening_receipts\".\"total\" <> 'NaN'"
-        },
-        "ck_opening_receipts_status": {
-          "name": "ck_opening_receipts_status",
-          "value": "\"radcore\".\"opening_receipts\".\"status\" = 'posted'"
-        },
-        "ck_opening_receipts_total_above_zero": {
-          "name": "ck_opening_receipts_total_above_zero",
-          "value": "\"radcore\".\"opening_receipts\".\"total\" > 0"
-        },
-        "ck_opening_receipts_number_given": {
-          "name": "ck_opening_receipts_number_given",
-          "value": "btrim(\"radcore\".\"opening_receipts\".\"number\") <> ''"
+        "ck_reconciliation_runs_difference": {
+          "name": "ck_reconciliation_runs_difference",
+          "value": "\"radcore\".\"reconciliation_runs\".\"difference\" <> 'NaN'"
         }
       },
       "isRLSEnabled": false
@@ -38416,6 +37611,39 @@
       "isExisting": false,
       "materialized": false
     },
+    "radcore.v_buying_document_refs": {
+      "columns": {
+        "documentTable": {
+          "name": "documentTable",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "documentId": {
+          "name": "documentId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "number": {
+          "name": "number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "partyId": {
+          "name": "partyId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "definition": "select 'purchase_bills'::text as document_table, b.id as document_id, b.supplier_invoice_number as number, b.party_id\n  from radcore.purchase_bills b where b.status <> 'draft'\n  union all\n  select 'expenses'::text, e.id, e.supplier_invoice_number, e.party_id from radcore.expenses e where e.status <> 'draft'\n  union all\n  select 'supplier_returns'::text, r.id, r.number, r.party_id from radcore.supplier_returns r where r.status <> 'draft'\n  union all\n  select 'supplier_credits'::text, c.id, c.note_number, c.party_id from radcore.supplier_credits c where c.status <> 'draft'",
+      "name": "v_buying_document_refs",
+      "schema": "radcore",
+      "isExisting": false,
+      "materialized": false
+    },
     "radcore.v_delivery_left": {
       "columns": {
         "deliveryId": {
@@ -39304,71 +38532,8 @@
           "notNull": false
         }
       },
-      "definition": "select b.party_id, b.side, b.document_table, b.document_id, coalesce(o.document_date, b.bill_date) as bill_date,\n    coalesce(o.due_date, b.bill_date + coalesce(p.credit_days, (select (s.value #>> '{}')::int from radcore.settings s\n      where s.key = 'accounts.default_credit_days'), 0)) as due_date,\n    b.amount, coalesce(d.paid, 0) as paid, b.amount - coalesce(d.paid, 0) as open\n  from (select l.party_id, ad.side, e.source_table as document_table, e.source_id as document_id, min(l.business_date) as bill_date,\n      sum(case ad.side when 'receivable' then l.debit else l.credit end) as amount\n    from radcore.journal_lines l\n    join radcore.journal_entries e on e.id = l.entry_id\n    join radcore.accounts a on a.id = l.account_id\n    join radcore.allocatable_documents ad on ad.document_table = e.source_table and ad.kind = 'charge'\n      and a.system_key = case ad.side when 'receivable' then 'debtors' else 'creditors' end\n    where l.party_id is not null and e.reverses_entry_id is null\n      and not exists (select 1 from radcore.journal_entries r where r.reverses_entry_id = e.id)\n    group by l.party_id, ad.side, e.source_table, e.source_id) b\n  join radcore.parties p on p.id = b.party_id\n  -- An opening invoice or bill is aged by Vyapar's own dates, not its opening entry's (RAD-166).\n  left join radcore.v_opening_documents o on o.document_table = b.document_table and o.document_id = b.document_id\n  left join radcore.v_document_paid d on d.document_table = b.document_table and d.document_id = b.document_id\n  where b.amount - coalesce(d.paid, 0) > 0",
+      "definition": "select b.party_id, b.side, b.document_table, b.document_id, b.bill_date,\n    b.bill_date + coalesce(p.credit_days, (select (s.value #>> '{}')::int from radcore.settings s\n      where s.key = 'accounts.default_credit_days'), 0) as due_date,\n    b.amount, coalesce(d.paid, 0) as paid, b.amount - coalesce(d.paid, 0) as open\n  from (select l.party_id, ad.side, e.source_table as document_table, e.source_id as document_id, min(l.business_date) as bill_date,\n      sum(case ad.side when 'receivable' then l.debit else l.credit end) as amount\n    from radcore.journal_lines l\n    join radcore.journal_entries e on e.id = l.entry_id\n    join radcore.accounts a on a.id = l.account_id\n    join radcore.allocatable_documents ad on ad.document_table = e.source_table and ad.kind = 'charge'\n      and a.system_key = case ad.side when 'receivable' then 'debtors' else 'creditors' end\n    where l.party_id is not null and e.reverses_entry_id is null\n      and not exists (select 1 from radcore.journal_entries r where r.reverses_entry_id = e.id)\n    group by l.party_id, ad.side, e.source_table, e.source_id) b\n  join radcore.parties p on p.id = b.party_id\n  left join radcore.v_document_paid d on d.document_table = b.document_table and d.document_id = b.document_id\n  where b.amount - coalesce(d.paid, 0) > 0",
       "name": "v_open_bills",
-      "schema": "radcore",
-      "isExisting": false,
-      "materialized": false
-    },
-    "radcore.v_opening_documents": {
-      "columns": {
-        "documentTable": {
-          "name": "documentTable",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "documentId": {
-          "name": "documentId",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "type": {
-          "name": "type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "partyId": {
-          "name": "partyId",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "documentDate": {
-          "name": "documentDate",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "dueDate": {
-          "name": "dueDate",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "placeOfSupply": {
-          "name": "placeOfSupply",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "amount": {
-          "name": "amount",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "definition": "select 'opening_invoices'::text as document_table, id as document_id, 'invoice'::text as type, party_id, number,\n    document_date, due_date, place_of_supply, total as amount from radcore.opening_invoices\n  union all\n  select 'opening_bills', id, 'bill', party_id, number, document_date, due_date, place_of_supply, total from radcore.opening_bills\n  union all\n  select 'opening_receipts', id, 'receipt', party_id, number, document_date, null::date, null::text, total from radcore.opening_receipts\n  union all\n  select 'opening_payments', id, 'payment', party_id, number, document_date, null::date, null::text, total from radcore.opening_payments",
-      "name": "v_opening_documents",
       "schema": "radcore",
       "isExisting": false,
       "materialized": false
@@ -39421,8 +38586,41 @@
           "notNull": false
         }
       },
-      "definition": "select 'invoices'::text as document_table, i.id as document_id, i.number, i.business_date\n  from radcore.invoices i where i.status <> 'draft'\n  union all\n  select 'credit_notes'::text, c.id, c.number, c.business_date from radcore.credit_notes c where c.status <> 'draft'\n  union all\n  select o.document_table, o.document_id, o.number, o.document_date from radcore.v_opening_documents o",
+      "definition": "select 'invoices'::text as document_table, i.id as document_id, i.number, i.business_date\n  from radcore.invoices i where i.status <> 'draft'\n  union all\n  select 'credit_notes'::text, c.id, c.number, c.business_date from radcore.credit_notes c where c.status <> 'draft'",
       "name": "v_sales_document_refs",
+      "schema": "radcore",
+      "isExisting": false,
+      "materialized": false
+    },
+    "radcore.v_stock_daily": {
+      "columns": {
+        "itemId": {
+          "name": "itemId",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "businessDate": {
+          "name": "businessDate",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "qty": {
+          "name": "qty",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "definition": "select m.item_id, i.name, m.business_date, sum(case when m.direction = 'out' then -m.qty else m.qty end) as qty\n  from radcore.stock_movements m join radcore.items i on i.id = m.item_id\n  group by m.item_id, i.name, m.business_date",
+      "name": "v_stock_daily",
       "schema": "radcore",
       "isExisting": false,
       "materialized": false

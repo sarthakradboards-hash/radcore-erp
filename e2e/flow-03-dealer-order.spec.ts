@@ -32,8 +32,6 @@ const CREDIT_LIMIT = '50000.00';
 // Handed from one step to the next (the steps run in order, in one worker).
 const run = { dealerId: '', placeName: '', quoteNumber: '', quoteUrl: '', orderUrl: '', orderNumber: '', deliveries: [] as string[], invoices: [] as string[], invoiceNumbers: [] as string[] };
 
-/** The repo's axe scan, from the top of the page: the sticky header overlaps what is scrolled under it, which axe's target-size reads as overlapping targets. */
-const accessible = async (page: Page) => { await page.evaluate(() => window.scrollTo(0, 0)); await expectAccessible(page); };
 const fact = (page: Page, term: string) => page.locator('dl[aria-label]').filter({ has: page.locator('dt', { hasText: term }) }).locator('dt', { hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
 /** The cells of one body row of a record's lines table. */
 const cells = (page: Page, row: number) => page.getByRole('table', { name: /^Lines/ }).getByRole('row').nth(row).getByRole('cell');
@@ -121,7 +119,7 @@ test.describe('sales', () => {
     }
     // The running total under the lines (RAD-221): there, and no longer zero.
     await expect(page.getByText(/^Untaxed amount ₹[1-9]/)).toBeVisible();
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Save the quote').click();
     await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
     await btn(page, 'Mark as sent').click();
@@ -130,7 +128,7 @@ test.describe('sales', () => {
     run.quoteUrl = new URL(page.url()).pathname;
     run.quoteNumber = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Quote ', '').trim();
     await expect(bar(page).getByRole('listitem')).toHaveText(['Quotation (done)', 'Sent (now)', 'Sales Order']);
-    await accessible(page);
+    await expectAccessible(page);
   });
 
   test('confirming the quote stops at the dealer’s credit limit, leaving a draft order; asking for an override is not yet an answer', async ({ page }) => {
@@ -140,7 +138,7 @@ test.describe('sales', () => {
     const alert = dialog(page).getByRole('alert').first();
     await expect(alert).toContainText('needs someone else to approve an override');
     await expect(dialog(page)).toContainText(/credit limit/i);
-    await accessible(page);
+    await expectAccessible(page);
     await dialog(page).getByRole('button', { name: 'Ask for an override' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'An override was asked for')).not.toHaveCount(0);
@@ -149,7 +147,7 @@ test.describe('sales', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Draft order' })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Lines' })).toContainText(ITEMS[0]!.name);
     await expect(page.getByRole('table', { name: 'Lines' })).toContainText(ITEMS[1]!.name);
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Confirm').click();
     await dialog(page).getByRole('button', { name: 'Confirm' }).click();
     await expect(dialog(page).getByRole('alert').first()).toContainText('needs someone else to approve an override');
@@ -177,7 +175,7 @@ test.describe('sales, again', () => {
     await expect(page.getByRole('heading', { level: 1, name: /^Order \S+/ })).toBeVisible();
     run.orderNumber = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Order ', '').trim();
     await expect(bar(page).getByRole('listitem')).toHaveText(['Quotation (done)', 'Sent (done)', 'Sales Order (now)']);
-    await accessible(page);
+    await expectAccessible(page);
   });
 });
 
@@ -206,7 +204,7 @@ test.describe('stores', () => {
       await lineSet(page, i + 1).getByLabel('Quantity to deliver').fill(String(q));
       await lineSet(page, i + 1).getByLabel(/^From batch B1/).fill(String(q));
     }
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Save the delivery').click();
     await expect(page).toHaveURL(/\/sales\/deliveries\/[0-9a-f-]{36}$/);
     return new URL(page.url()).pathname;
@@ -224,7 +222,7 @@ test.describe('stores', () => {
     await draftDelivery(page, [6, 4]);
     await postIt(page);
     await expect(page.getByRole('table', { name: /^Lines of/ })).toContainText('6');
-    await accessible(page);
+    await expectAccessible(page);
     await page.goto(run.orderUrl);
     await expect(bar(page).getByRole('listitem')).toHaveText(['Quotation (done)', 'Sent (done)', 'Sales Order (now)']);
     // Item, Quantity, Delivered, Invoiced: 6 of 10 chargers and all 4 batteries have gone
@@ -240,7 +238,7 @@ test.describe('stores', () => {
     expect(run.deliveries).toHaveLength(2);
     await page.goto(run.orderUrl);
     await expect(page.getByRole('table', { name: 'Lines' })).toBeVisible();
-    await accessible(page);
+    await expectAccessible(page);
   });
 });
 
@@ -253,7 +251,7 @@ test.describe('accounts, invoicing', () => {
       await pick(page, /^Customer/, DEALER.name);
       await pickByLabel(page, page.getByLabel('A delivery to bill'), number);
       await btn(page, 'Add its lines').click();
-      await accessible(page);
+      await expectAccessible(page);
       await btn(page, 'Save the invoice').click();
       await expect(page).toHaveURL(/\/sales\/invoices\/[0-9a-f-]{36}$/);
       run.invoices.push(new URL(page.url()).pathname);
@@ -293,12 +291,12 @@ test.describe('accounts, posting', () => {
       await expect(fact(page, 'SGST')).toHaveText('₹0.00');
       await expect(fact(page, 'IGST')).toHaveText(e.igst);
       await expect(fact(page, 'Total').last()).toHaveText(e.total);
-      await accessible(page);
+      await expectAccessible(page);
       // The form view at 320 px (RAD-221): nothing sideways, and the other tab opens by keyboard.
       await page.setViewportSize({ width: 320, height: 640 });
       await page.getByRole('tab', { name: 'Lines' }).press('ArrowRight');
       await expect(fact(page, 'Billed by')).toBeVisible();
-      await accessible(page);
+      await expectAccessible(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       await page.setViewportSize({ width: 1280, height: 720 });
     }
@@ -330,7 +328,7 @@ test.describe('accounts, collecting', () => {
     const bank = (await page.getByLabel('Money account').locator('option', { hasText: /bank/i }).first().textContent())!;
     await page.getByLabel('Money account').selectOption({ label: bank });
     await page.getByLabel('Reference (optional)').fill(reference);
-    await accessible(page);
+    await expectAccessible(page);
     await btn(page, 'Record it').click();
     await expect(page.getByRole('heading', { level: 2, name: /^Receipt \S+/ })).toBeVisible();
     return (await page.getByRole('heading', { level: 2 }).first().innerText()).replace('Receipt ', '').trim();
@@ -350,7 +348,7 @@ test.describe('accounts, collecting', () => {
       await expect(bills.nth(i + 1).getByRole('cell').nth(3)).toHaveText(rupees(amount));
       await expect(bills.nth(i + 1).getByRole('cell').nth(5)).toHaveText(rupees(amount));
     }
-    await accessible(page);
+    await expectAccessible(page);
   });
 
   test('records a receipt of 50,000.00 and applies it over the two invoices: refusals worded first, then 43,520.00 to the first and 6,480.00 to the second', async ({ page }) => {
@@ -368,7 +366,7 @@ test.describe('accounts, collecting', () => {
     // the right split
     await box(page, run.invoiceNumbers[1]!).fill('6480');
     await expect(apply(page).getByText('Applied so far: ₹50,000.00 of ₹50,000.00.')).toBeVisible();
-    await accessible(page);
+    await expectAccessible(page);
     await apply(page).getByRole('button', { name: 'Apply it' }).click();
     await expect(status(page, 'Applied to 2 bill(s).').first()).toBeAttached();
     await expect(apply(page)).toHaveCount(0);
@@ -382,7 +380,7 @@ test.describe('accounts, collecting', () => {
     await expect(bills).toHaveCount(2); // the header and one open bill
     await expect(bills.nth(1).getByRole('link', { name: run.invoiceNumbers[1]! })).toBeVisible();
     await expect(bills.nth(1).getByRole('cell').nth(5)).toHaveText(rupees(14000));
-    await accessible(page);
+    await expectAccessible(page);
   });
 
   test('a second receipt of 14,000.00 settles it: nothing is left to collect from the dealer, and the Payments list shows both receipts', async ({ page }) => {
@@ -405,7 +403,7 @@ test.describe('accounts, collecting', () => {
     }
     await expect(page.getByRole('row').filter({ hasText: receipt })).toContainText(rupees(14000));
     await expect(page.getByRole('row').filter({ hasText: `UTR-${u}` })).toContainText(rupees(50000));
-    await accessible(page);
+    await expectAccessible(page);
   });
 });
 
@@ -423,6 +421,6 @@ test.describe('sales, looking back', () => {
     }
     await expect(fact(page, 'IGST')).toHaveText('₹14,000.00');
     await expect(fact(page, 'Total').last()).toHaveText('₹64,000.00');
-    await accessible(page);
+    await expectAccessible(page);
   });
 });

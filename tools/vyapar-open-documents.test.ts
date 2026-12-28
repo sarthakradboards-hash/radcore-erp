@@ -5,8 +5,9 @@
 // In a database of its own (RAD-79's freshDatabase): its cut-over date and its commits are this file's alone.
 import { randomUUID } from 'node:crypto';
 import { allocatePayment, applyCredit, openFinancialYear, openingDocumentById, openingDocumentsPage, partyReceivable, partyStatement, recordPayment, vyaparOpenDocuments } from '@radcore/lib-accounts';
-import { defineImport, defineImportJob, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
+import { defineImport, defineImportJob, uncommitImport, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { closeOpeningImport } from '@radcore/lib-stock';
 import { type Money } from '@radcore/lib-common';
 import { checkBooks } from '@radcore/lib-service';
 import pg from 'pg';
@@ -96,10 +97,15 @@ function world() {
   const start = (p: Principal, fileId: string, commit: boolean) =>
     as(p, async (ctx) => (await startRoute?.service({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => {
       queued.set((input as { runId: string }).runId, input); } } }, { fileId, commit }, { before: undefined })) as { id: string });
-  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean) => {
+  /** `written` holds the job's transaction open before it commits: how a close is run at the same time. */
+  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean, written?: () => Promise<void>) => {
     const { id: runId } = await start(p, fileId, commit);
     await job.handle({ input: queued.get(runId), by: `user:${p.userId}` }, randomUUID(), {
-      open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, w, files),
+      open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, async (ctx) => {
+        const done = await w(ctx);
+        await written?.();
+        return done;
+      }, files),
       load: async () => p, alert: async () => undefined, files,
     });
     return as(p, async (ctx) => getRoute?.service(ctx, { id: runId }, { before: undefined }) as Promise<{ status: string; rows: number | null;
@@ -179,14 +185,46 @@ describe.skipIf(!adminUrl)('the Vyapar open documents step', { timeout: 120_000 
   });
 });
 
-describe.skipIf(!adminUrl)('the Vyapar open documents step, with nothing owed', { timeout: 120_000 }, () => {
-  const { su, who, run, upload } = world();
+describe.skipIf(!adminUrl)('closing the opening import, with nothing owed', { timeout: 120_000 }, () => {
+  const { su, who, q, as, system, run, upload } = world();
+  const standIn = (step: string) => q(`insert into radcore.import_runs (step, file_id, commit, status, sha256, rows)
+    select $1, (select id from radcore.files limit 1), true, 'committed', repeat('0', 64), 0 from p`, [step]);
+  const closed = (e: unknown) => (e as { message?: string }).message;
+  const close = () => as(system, (ctx) => closeOpeningImport(ctx)).then(() => 'closed', closed);
+  /** The close would succeed now: run, then rolled back. */
+  const closable = () => as(system, async (ctx) => {
+    await closeOpeningImport(ctx);
+    throw new Error('closable');
+  }).then(() => 'closed', closed);
 
-  it('checks, commits and posts nothing from the two totals at 0', async () => {
+  it('is refused until stock, balances and open documents are all in; the sheet with two zero totals counts', async () => {
+    // Only the account balances are in (world()'s stand-in).
+    expect(await close()).toBe('Import these before closing: opening stock, open documents');
+    await standIn('stock.vyapar-opening-stock');
+    expect(await close()).toBe('Import these before closing: open documents');
+
     const file = await upload([HEADER, 'Debtors total,,,,,,,,,0', 'Creditors total,,,,,,,,,0'].join('\n'));
     expect(await run(who('importer'), file, false)).toMatchObject({ status: 'checked', problems: [] });
-    expect(await run(who('importer'), file, true)).toMatchObject({ status: 'committed', rows: 2, problems: [] });
+    // A close while the commit is writing waits for it, then succeeds.
+    const written = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const committing = run(who('importer'), file, true, async () => { written.resolve(); await release.promise; });
+    await written.promise;
+    const early = closable();
+    await expect.poll(async () => (await su().query(`select 1 from pg_locks where locktype = 'advisory' and not granted
+      and database = (select oid from pg_database where datname = current_database())`)).rowCount).toBe(1);
+    release.resolve();
+    expect(await committing).toMatchObject({ status: 'committed', rows: 2, problems: [] });
+    expect(await early).toBe('closable');
     expect((await su().query('select 1 from radcore.journal_entries')).rows).toEqual([]);
+
+    // An earlier step turned down after the later ones went in is missing again.
+    for (const [step, name] of [['stock.vyapar-opening-stock', 'opening stock'], ['accounts.vyapar-opening-balances', 'account balances']] as const) {
+      await as(system, (ctx) => uncommitImport(ctx, step, 'Turned down'));
+      expect(await close()).toBe(`Import these before closing: ${name}`);
+      await standIn(step);
+    }
+    expect(await close()).toBe('closed');
   });
 });
 

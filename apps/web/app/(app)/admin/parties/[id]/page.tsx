@@ -18,6 +18,7 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog, MESSAGES } from '../../shared.tsx';
 import { editPartySchema, kindsText, PARTY_MESSAGES, PartyFields, partyStateName } from '../party-fields.tsx';
+import { PartyBalance, PartyHistory } from './history.tsx';
 import { PartyTds } from './party-tds.tsx';
 import { PartyPriceList } from './price-list.tsx';
 
@@ -64,6 +65,9 @@ export default function PartyPage() {
         <dt>{t('admin.parties.creditLimit')}</dt><dd>{p.creditLimit === null ? t('admin.parties.noCredit') : formatMoney(p.creditLimit)}</dd>
         <dt>{t('admin.locations.col.status')}</dt><dd>{t(p.active ? 'admin.locations.active' : 'admin.locations.inactive')}</dd>
       </dl>
+
+      <PartyBalance partyId={p.id} />
+      <PartyHistory partyId={p.id} />
 
       <PartyPriceList partyId={p.id} partyName={p.name} />
       {/* TDS is deducted from whom we buy from. */}

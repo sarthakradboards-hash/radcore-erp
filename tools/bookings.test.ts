@@ -247,6 +247,8 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     const { rows: [item] } = await su.query<{ sku: string; name: string }>('select sku, name from radcore.items where id = $1', [at.itemId]);
     const listed = await run((ctx) => listBookingsPage(ctx, { filter: { orderId: line?.orderId ?? '' }, limit: 10 }));
     const shown = await run((ctx) => getBookingById(ctx, { id: made.id }));
+    const ofParty = async (partyId: string) => (await run((ctx) => listBookingsPage(ctx, { filter: { partyId }, limit: 10 }))).items.map((b) => b.id);
+    expect([await ofParty(at.partyId), await ofParty(randomUUID())]).toEqual([[made.id], []]);
     expect([listed.items.map((b) => [b.sku, b.name]), [shown.sku, shown.name]]).toEqual([[[item?.sku, item?.name]], [item?.sku, item?.name]]);
   });
 

@@ -5,14 +5,11 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseEnv } from 'node:util';
 import { type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
-import { createSecrets, storeSecret } from '@radcore/lib-platform';
-import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { addShopifyPlace, SHOPIFY_LOCATION } from './outside.ts';
+import { addShopifyPlace, SHOPIFY_LOCATION, storeTestSecret } from './outside.ts';
 import { stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
@@ -45,12 +42,9 @@ test.beforeAll(async ({ browser, baseURL }) => {
   const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
   adminContext = admin;
   seeded = admin.request;
-  const env = parseEnv(readFileSync(new URL('../.env', import.meta.url), 'utf8'));
+  await storeTestSecret('sales.shopify_admin_token', `shpat_${randomBytes(20).toString('hex')}`);
   const pool = new pg.Pool({ connectionString: SEED_URL, max: 1 });
   try {
-    const db = createDatabase(pool);
-    await storeSecret((work) => runInTransaction(db, { readOnly: false, isolation: 'read committed' }, { kind: 'system', name: 'set-secret', permissions: [] }, randomUUID(), work),
-      createSecrets({ kmsKeyId: env['SECRETS_KMS_KEY_ID'] ?? null, localKey: env['SECRETS_LOCAL_KEY'] ?? null }), 'sales.shopify_admin_token', `shpat_${randomBytes(20).toString('hex')}`);
     await openYearFor(indiaDate(new Date()));
     const { id: categoryId } = await send<{ id: string }>('post', '/item-categories', { name: `E2E push ${R}` });
     const { units } = (await (await seeded.get(`/api/units-of-measure?input=${encodeURIComponent('{}')}`)).json()) as { units: { code: string }[] };

@@ -176,8 +176,7 @@ CREATE VIEW "radcore"."v_sales_document_refs" AS (select 'invoices'::text as doc
   union all
   select 'credit_notes'::text, c.id, c.number, c.business_date from radcore.credit_notes c where c.status <> 'draft'
   union all
-  select o.document_table, o.document_id, o.number, o.document_date from radcore.v_opening_documents o);
---> statement-breakpoint
+  select o.document_table, o.document_id, o.number, o.document_date from radcore.v_opening_documents o);--> statement-breakpoint
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON radcore.v_open_bills, radcore.v_sales_document_refs, radcore.v_opening_documents FROM radcore_app;
 --> statement-breakpoint
 -- RAD-166 (ADR-009 §14): an opening document is written once; its posting sets posted_entry_id in the same save (as

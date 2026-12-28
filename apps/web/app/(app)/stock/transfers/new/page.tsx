@@ -16,7 +16,7 @@ import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery, useApiSearch } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { StockPick } from '../../../sales/deliveries/stock-pick.tsx';
+import { StockPick, unitsAsSerials } from '../../../sales/deliveries/stock-pick.tsx';
 import { PickedField } from '../../../sales/picked-field.tsx';
 import { STOCK_MESSAGES, usePlaces } from '../../shared.tsx';
 
@@ -103,7 +103,7 @@ export default function NewStockTransferPage() {
     <>
       <p><Link href="/stock/transfers">{t('stock.transfer.back')}</Link></p>
       <h1 id="new-transfer">{t('stock.transfer.new.title')}</h1>
-      <Form aria-labelledby="new-transfer" schema={transferSchema} saved={false} messages={STOCK_MESSAGES}
+      <Form aria-labelledby="new-transfer" schema={transferSchema} saved={false} messages={STOCK_MESSAGES} mapIssues={unitsAsSerials}
         defaultValues={{ locationId: '', toId: '', businessDate: indiaDate(new Date()), reason: '', lines: [blankLine()] }}
         onSubmit={async ({ locationId, ...v }) => {
           const r = await create.submit({ fromId: locationId, ...v });
