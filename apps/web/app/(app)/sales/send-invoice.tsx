@@ -70,6 +70,8 @@ function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; l
   const { links } = link;
   const revoke = useApiMutation(revokeInvoiceLink, { invalidates: [listInvoiceLinks] });
   const [copied, setCopied] = useState<string | null>(null);
+  // Where focus goes when a link is cancelled: its button is gone.
+  const copyButton = useRef<HTMLButtonElement>(null);
   const [problem, setProblem] = useState('');
   // Cancelling a link clears a WhatsApp address that may carry it.
   const [cancelled, setCancelled] = useState(0);
@@ -87,6 +89,7 @@ function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; l
       // The copied address and a ready WhatsApp link may be the one cancelled.
       setCopied(null);
       setCancelled((n) => n + 1);
+      copyButton.current?.focus();
       later(t('sales.send.cancelled'));
     }, (e: unknown) => setProblem(refusal(e, t('sales.send.cancel.err'))));
   };
@@ -95,7 +98,7 @@ function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; l
   return (
     <>
       <InvoiceWhatsapp key={cancelled} invoice={invoice} total={total} phone="" url={link.url} />
-      <div className="kit-actions"><button type="button" className="kit-button" onClick={copy}>{t('sales.send.copy')}</button></div>
+      <div className="kit-actions"><button ref={copyButton} type="button" className="kit-button" onClick={copy}>{t('sales.send.copy')}</button></div>
       {copied === null ? null : (
         <label>{t('sales.send.address')}{' '}<input type="text" readOnly value={copied} onFocus={(e) => e.currentTarget.select()} /></label>
       )}

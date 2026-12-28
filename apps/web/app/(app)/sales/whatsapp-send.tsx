@@ -4,7 +4,7 @@
 // by the person's own click, so no browser blocks a window opened after a request. We only know WhatsApp was opened, never that
 // the message went. The address lives in this component's state and the link only. The number is typed (or the one the caller
 // already had); no stored phone is read or unmasked here.
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { later } from '../../../components/ui/live-region.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 
@@ -24,9 +24,11 @@ export function WhatsappSend({ title, phone, text, failed }: { title: string; ph
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [opened, setOpened] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
+  const [invalid, setInvalid] = useState(false);
   const go = () => {
     const mobile = indianMobile(number);
-    if (mobile === null) { setProblem(t('sales.wa.err.phone')); return; }
+    if (mobile === null) { setProblem(t('sales.wa.err.phone')); setInvalid(true); box.current?.focus(); return; }
     if (busy) return;
     setBusy(true);
     setProblem('');
@@ -41,8 +43,8 @@ export function WhatsappSend({ title, phone, text, failed }: { title: string; ph
       <h3 id={`${id}-title`}>{title}</h3>
       <label>
         {t('sales.wa.phone')}
-        <input type="tel" inputMode="tel" autoComplete="off" value={number} aria-describedby={`${id}-hint`}
-          onChange={(e) => { setNumber(e.target.value); setAddress(null); }}
+        <input ref={box} type="tel" inputMode="tel" autoComplete="off" value={number} aria-invalid={invalid || undefined} aria-describedby={`${id}-hint`}
+          onChange={(e) => { setNumber(e.target.value); setAddress(null); setInvalid(false); }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } }} />
       </label>
       <p id={`${id}-hint`} className="kit-field-hint">{t('sales.wa.phone.hint')}</p>
