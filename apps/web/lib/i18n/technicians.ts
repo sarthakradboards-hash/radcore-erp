@@ -69,6 +69,8 @@ export const technicians = {
   'tech.change': 'Change technician',
   'tech.assign.title': 'Assign job {number}',
   'tech.assign.now': 'Now with {name}.',
+  'tech.assign.someone': 'someone no longer listed',
+  'tech.assign.choose': 'Choose a technician',
   'tech.assign.outside': 'Assigned. This person isn’t set up for the job’s product type, so the history marks it.',
   'tech.assign.done': 'Assigned.',
   'tech.err.cannot_work_jobs': 'That person’s role doesn’t work jobs.',

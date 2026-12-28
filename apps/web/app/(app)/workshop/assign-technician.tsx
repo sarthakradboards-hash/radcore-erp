@@ -17,14 +17,19 @@ type Job = Pick<Data['jobs'][number], 'id' | 'number' | 'technicianId'>;
 
 const CODES = ['cannot_work_jobs', 'wrong_status', 'same_technician'] as const;
 const MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CODES.map((c) => [c, t(`tech.err.${c}`)]));
-const schema = z.object({ userId: z.string().min(1, t('tech.reassign.to')), reason: reassignJob.input.shape.reason });
+const schema = z.object({ userId: z.string().min(1, t('tech.assign.choose')), reason: reassignJob.input.shape.reason });
 
-export function AssignDialog({ job, people, onClose, onDone }: {
-  job: Job | null; people: Data['people']; onClose: () => void; onDone: (said: string) => void;
+// A holder whose role no longer works jobs isn't among the people; the technicians list may still name them.
+const holderName = (data: Data, id: string) =>
+  data.people.find((p) => p.id === id)?.name ?? data.technicians.find((x) => x.userId === id)?.name ?? t('tech.assign.someone');
+
+export function AssignDialog({ job, data, onClose, onDone }: {
+  job: Job | null; data: Data | undefined; onClose: () => void; onDone: (said: string) => void;
 }) {
   const move = useApiMutation(reassignJob, { invalidates: [getTechnicians, getJob, getJobQueue] });
   const held = job !== null && job.technicianId !== null;
-  const holder = people.find((p) => p.id === job?.technicianId)?.name;
+  const people = data?.people ?? [];
+  const holder = data === undefined || job === null || job.technicianId === null ? undefined : holderName(data, job.technicianId);
   return (
     <Dialog open={job !== null} onOpenChange={(o) => { if (!o) onClose(); }}
       title={t(held ? 'tech.reassign.title' : 'tech.assign.title', { number: job?.number ?? '' })}
@@ -54,14 +59,16 @@ export function AssignTechnician({ jobId, status }: { jobId: string; status: str
   const [asking, setAsking] = useState(false);
   const [notice, setNotice] = useState('');
   const job = q.data?.jobs.find((j) => j.id === jobId);
-  if (!may || !received || job === undefined) return null;
+  if (!may || !received || q.data === undefined || job === undefined) return null;
   return (
     <>
+      {/* Its own paragraph, so it never runs on from the time left on a board card, and a long name wraps. */}
+      <p className="kit-field-value">{job.technicianId === null ? t('tech.unassigned') : t('tech.assign.now', { name: holderName(q.data, job.technicianId) })}</p>
       <button type="button" className="kit-button" onClick={() => { setNotice(''); setAsking(true); }}>
         {t(job.technicianId === null ? 'tech.assign' : 'tech.change')}<span className="visually-hidden"> {job.number}</span>
       </button>
       {notice === '' ? null : <p role="status">{notice}</p>}
-      <AssignDialog job={asking ? job : null} people={q.data?.people ?? []} onClose={() => setAsking(false)} onDone={setNotice} />
+      <AssignDialog job={asking ? job : null} data={q.data} onClose={() => setAsking(false)} onDone={setNotice} />
     </>
   );
 }
