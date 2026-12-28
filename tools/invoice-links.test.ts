@@ -221,6 +221,18 @@ describe.skipIf(!url || !superUrl)('invoice links', () => {
     expect(out).toEqual({ lives: [30, 10, 5], revoked: 'not_found', still: true, revokedAt: true });
   });
 
+  it('names who made each link (RAD-245)', async () => {
+    const at = await delivered();
+    const { rows: [maker] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.users (email, display_name, role) select $1, 'Asha Rao', 'sales' from p returning id`, [`${randomUUID()}@example.com`]);
+    const names = await inBooks(async (ctx) => {
+      const inv = await posted(ctx, at);
+      await shareInvoiceLink(await actingAs(ctx, { kind: 'user', userId: maker!.id, permissions: ['invoices:share'] }), { id: inv.id });
+      return (await invoiceLinks(await actingAs(ctx, staff), { id: inv.id })).items.map((l) => l.createdByName);
+    });
+    expect(names).toEqual(['Asha Rao']);
+  });
+
   it('refuses a document link life longer than any link may last, on the settings screen', async () => {
     const check = DOCUMENT_LINK_DAYS.check;
     if (check === undefined) throw new Error('sales.document_link_days has no check');

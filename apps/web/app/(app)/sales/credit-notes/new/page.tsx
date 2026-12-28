@@ -1,31 +1,38 @@
 'use client';
 // A new credit note (RAD-125): a draft against a posted invoice, which gets its number only when it is approved and posted.
-import { createCreditNote, listCreditNotes } from '@radcore/lib-sales/contract';
+// From an invoice's Credit note button (RAD-246), that invoice's lines, read afresh, start the form.
+import { createCreditNote, getInvoice, listCreditNotes } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
-import { useApiMutation } from '../../../../../lib/api/query.ts';
+import { Missing } from '../../../../../components/ui/record/record.tsx';
+import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { CreditNoteForm } from '../credit-note-form.tsx';
-import { NEW_CREDIT } from '../credit-values.ts';
+import { creditLines, NEW_CREDIT } from '../credit-values.ts';
 
 export default function NewCreditNotePage() {
   const router = useRouter();
   const mayWrite = useMe().permissions.includes('credit_notes:write');
   const create = useApiMutation(createCreditNote, { invalidates: [listCreditNotes] });
+  const invoiceId = useSearchParams().get('invoiceId') ?? '';
+  const invoice = useApiQuery(getInvoice, { id: invoiceId }, { enabled: invoiceId !== '' });
+  const initial = invoice.data === undefined ? NEW_CREDIT : { ...NEW_CREDIT, invoiceId, lines: creditLines(invoice.data) };
   // A reader would get the form and a 403 on saving, so they get the refusal instead (e2e-playwright on #298).
   if (!mayWrite) return <><p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p><p role="alert" className="kit-form-alert">{t('sales.credit.err.forbidden')}</p></>;
+  // Only when nothing was read: a failed background refresh must not wipe a half-filled note.
+  if (invoice.data === undefined && invoice.error !== null) return <Missing back={<p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>} text={t('sales.credit.invoice.failed')} retry={invoice.refetch} />;
   return (
     <>
       <p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>
       <h1 id="new-credit">{t('sales.credit.new.title')}</h1>
-      <CreditNoteForm labelledBy="new-credit" initial={NEW_CREDIT} submit={t('sales.credit.save')}
+      {invoiceId !== '' && !invoice.isFetchedAfterMount ? <p>{t('loading')}</p> : <CreditNoteForm labelledBy="new-credit" initial={initial} submit={t('sales.credit.save')}
         onSubmit={async (v) => {
           const { id } = await create.submit(v);
           later(t('sales.credit.saved'));
           router.push(`/sales/credit-notes/${id}`);
-        }} />
+        }} />}
     </>
   );
 }

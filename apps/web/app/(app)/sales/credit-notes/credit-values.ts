@@ -3,7 +3,7 @@
 // a place), and an optional counter refund. The batches and units on offer are the invoice line's own (`goods`): the batches its
 // goods left in and its units still out, each with the batch it left in.
 import { indiaDate, moneyString, quantityString, sum } from '@radcore/lib-common';
-import { createCreditNote } from '@radcore/lib-sales/contract';
+import { createCreditNote, type getInvoice } from '@radcore/lib-sales/contract';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
 
@@ -58,6 +58,11 @@ export const creditSchema = z.object({
 export type CreditInput = z.input<typeof creditSchema>;
 export type CreditValues = z.output<typeof creditSchema>;
 export type CreditLineInput = CreditInput['lines'][number];
+
+/** An invoice's lines as the form starts them: nothing credited or coming back yet. */
+export const creditLines = (invoice: z.output<typeof getInvoice.output>): CreditLineInput[] => invoice.lines.map((l) => ({
+  invoiceLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, invoiced: l.taxable ?? '', taxable: '', qty: '', pick: {}, serials: [],
+}));
 
 /** What a new credit note starts from: a value credit, today, nothing chosen. */
 export const NEW_CREDIT: CreditInput = { invoiceId: '', kind: 'value', businessDate: indiaDate(new Date()), reason: '', locationId: '',

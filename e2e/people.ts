@@ -169,7 +169,8 @@ export async function codeFor(email: string): Promise<string> {
  * role requires. Returns a request context holding the session cookie (and the browser state to save from it).
  */
 export async function apiSignIn(baseURL: string, email: string): Promise<APIRequestContext> {
-  const api = await request.newContext({ baseURL, extraHTTPHeaders: { origin: new URL(baseURL).origin } });
+  // Empty on purpose: inside a test a new context takes the test's signed-in state, and a sign-in that carries a session ends it.
+  const api = await request.newContext({ baseURL, extraHTTPHeaders: { origin: new URL(baseURL).origin }, storageState: { cookies: [], origins: [] } });
   const post = async (path: string, data: unknown, headers: Record<string, string> = {}) => {
     const res = await api.post(`/api${path}`, { data, headers });
     if (!res.ok()) throw new Error(`POST ${path} for ${email}: ${res.status()} ${await res.text()}`);

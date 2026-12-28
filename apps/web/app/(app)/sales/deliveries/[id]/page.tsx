@@ -6,7 +6,7 @@
 // deliveries:cancel, while nothing on it is invoiced or taken back. Its form waits for the stock-by-batch read.
 import { dateString, formatDate, indiaDate } from '@radcore/lib-common';
 import {
-  cancelDelivery, countDeliveryReturns, deleteDelivery, getDelivery, getOrder, listDeliveries, listToInvoice, listDeliveryReturns, postDelivery, printChallan, requestDeliveryOverride,
+  cancelDelivery, countDeliveryReturns, deleteDelivery, getDelivery, getOrder, listDeliveries, listInvoices, listToInvoice, listDeliveryReturns, postDelivery, printChallan, requestDeliveryOverride,
 } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -38,6 +38,7 @@ export default function DeliveryPage() {
   const mayCancel = permissions.includes('deliveries:cancel');
   const q = useApiQuery(getDelivery, { id });
   const returns = useApiList(listDeliveryReturns, { filter: { deliveryId: id } });
+  const billed = useApiList(listInvoices, { filter: { deliveryId: id } });
   // The count comes from the server's own count, never from adding up the page of links above (RC-176).
   const counts = useApiQuery(countDeliveryReturns, { deliveryId: id });
   const again = [getDelivery, listDeliveries, getOrder, listToInvoice];
@@ -62,6 +63,9 @@ export default function DeliveryPage() {
       <StatusBar label={t('sales.status.step')} steps={deliverySteps(delivery.status)} current={delivery.status} />
       <RelatedRecords label={t('sales.related')} links={[
         { label: t('sales.delivery.order'), href: `/sales/orders/${delivery.orderId}` },
+        // A cancelled invoice stays linked, marked, so it isn't taken for the one that billed the delivery again.
+        ...billed.items.map((i) => ({ label: t(i.status === 'cancelled' ? 'sales.delivery.related.invoice.cancelled' : 'sales.delivery.related.invoice',
+          { number: i.number ?? t('sales.draft') }), href: `/sales/invoices/${i.id}` })),
         ...taken.map((r) => ({ label: `${t('sales.delivery.returns')}: ${r.number ?? t('sales.draft')}`, href: `/sales/delivery-returns/${r.id}` })),
       ]} />
       <CountCards label={t('sales.counts')} cards={[
@@ -87,6 +91,7 @@ export default function DeliveryPage() {
             <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
           </>
         ) : null}
+        {mayWrite && delivery.status === 'posted' ? <Link className="kit-button" href={`/sales/delivery-returns/new?deliveryId=${id}`}>{t('sales.delivery.return')}</Link> : null}
         {mayCancel && delivery.status === 'posted' ? (
           <button type="button" className="kit-button" onClick={open('cancel')}>{t('sales.delivery.cancel')}</button>
         ) : null}
