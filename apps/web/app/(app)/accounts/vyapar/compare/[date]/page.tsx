@@ -15,7 +15,8 @@ import { useApiList, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import '../../../../admin/admin.css';
 import { PROBLEMS_KEPT } from '../../import-values.ts';
-import { amountText, fileName, figureText, issueText, statusText, type FileKind } from '../compare-values.ts';
+import { amountText, fileName, figureText, issueText, signedBy, statusText, type FileKind } from '../compare-values.ts';
+import { MarkDay, ReasonForm } from './signoff.tsx';
 
 type Row = z.output<typeof listFiguresContract.output>['items'][number];
 
@@ -36,8 +37,10 @@ const columns: Column<Row>[] = [
   { id: 'reason', header: t('books.compare.col.reason'), cell: (r) => r.reason ?? (r.needsReason ? t('books.compare.reason.needed') : '') },
 ];
 
-function Figures({ date, comparedAt }: { date: string; comparedAt: string }) {
+/** `explain`: the day takes reasons from this person now; `stock`: the stock value row's id while it needs one. */
+function Figures({ date, comparedAt, explain, stock }: { date: string; comparedAt: string; explain: boolean; stock: string | null }) {
   const [unexplained, setUnexplained] = useState(false);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const list = useApiList(listFiguresContract, { date, filter: unexplained ? { unexplained } : {} });
   // The rows stay on screen while the day is compared again, so a newer compare has to be read.
   const { refetch } = list;
@@ -55,18 +58,29 @@ function Figures({ date, comparedAt }: { date: string; comparedAt: string }) {
           <label htmlFor="unexplained">{t('books.compare.onlyUnexplained')}</label>
         </span>
       </div>
-      <DataTable caption={t('books.compare.figures')} columns={columns} rowKey={(r) => r.id} list={list}
+      <DataTable caption={t('books.compare.figures')} columns={columns} rowKey={(r) => r.id} list={list} pick={[picked, setPicked]}
         empty={t(unexplained ? 'books.compare.figures.explained' : 'books.compare.figures.empty')} />
+      {explain ? (
+        <ReasonForm date={date} stock={stock} onSaved={() => setPicked(new Set())}
+          rowIds={list.items.filter((r) => r.needsReason && picked.has(r.id)).map((r) => r.id)} />
+      ) : null}
     </>
   );
 }
 
 export default function CompareDayPage() {
   const { date } = useParams<{ date: string }>();
-  const mayRead = useMe().permissions.includes('reports:read');
+  const { permissions } = useMe();
+  const mayRead = permissions.includes('reports:read');
+  // Nobody explains or marks what they can't see, so both need cost:read too.
+  const mayWrite = permissions.includes('migration:write') && permissions.includes('cost:read');
   const [settled, setSettled] = useState(false);
   const q = useApiQuery(getDayContract, { date }, { enabled: mayRead, ...(settled ? {} : { refetchInterval: 2000 }) });
   const d = q.data;
+  // Comparing moves here from the list, so the heading takes the focus the button had.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shown = d !== undefined;
+  useEffect(() => { if (shown) heading.current?.focus(); }, [shown]);
   // Polls only while the worker has it queued (state set while rendering, as the import steps do).
   if (d !== undefined && settled !== (d.status !== 'queued')) setSettled(d.status !== 'queued');
   const back = <p><Link href="/accounts/vyapar/compare">{t('books.compare.back')}</Link></p>;
@@ -75,7 +89,7 @@ export default function CompareDayPage() {
   return (
     <>
       {back}
-      <h1>{t('books.compare.day', { date: formatDate(d.date) })}</h1>
+      <h1 ref={heading} tabIndex={-1}>{t('books.compare.day', { date: formatDate(d.date) })}</h1>
       <p role="status">{statusText(d.status)}</p>
       {d.problems.length === 0 ? null : (
         <ul aria-label={t('books.vyapar.problems')}>
@@ -104,8 +118,13 @@ export default function CompareDayPage() {
                 {d.stockValue.reason === null ? null : <><dt>{t('books.compare.stockReason')}</dt><dd>{d.stockValue.reason}</dd></>}
               </>
             )}
+            {d.reconciledAt === null ? null : <><dt>{t('books.compare.reconciledBy')}</dt><dd>{signedBy(d.reconciledBy, d.reconciledAt)}</dd></>}
+            {d.signedAt === null ? null : <><dt>{t('books.compare.signedBy')}</dt><dd>{signedBy(d.signedBy, d.signedAt)}</dd></>}
           </dl>
-          <Figures date={date} comparedAt={d.comparedAt} />
+          {d.reconciledAt === null || d.signedAt !== null ? null : <p>{t('books.compare.clears')}</p>}
+          {mayWrite && d.status === 'compared' && d.reconciledAt === null ? <MarkDay date={date} onMarked={() => heading.current?.focus()} /> : null}
+          <Figures date={date} comparedAt={d.comparedAt} explain={mayWrite && d.status === 'compared' && d.signedAt === null}
+            stock={d.stockValue?.needsReason === true ? d.stockValue.id : null} />
         </>
       )}
     </>

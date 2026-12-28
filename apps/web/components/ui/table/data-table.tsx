@@ -77,17 +77,20 @@ type Props<T, K extends string> = {
   rowFilter?: boolean;
   /** The screen's own Show choice, saved in a favourite with the grouping. */
   view?: { value: string; name: string; apply: (value: string) => void };
+  /** The ticked rows, held by a screen that acts on them; without it the table keeps its own. */
+  pick?: readonly [ReadonlySet<string>, (next: ReadonlySet<string>) => void];
 };
 
 export function DataTable<T extends RowData, K extends string = string>(
-  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, view }: Props<T, K>,
+  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, view, pick }: Props<T, K>,
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLTableElement>(null);
   const [filter, setFilter] = useState('');
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const own = useState<ReadonlySet<string>>(new Set());
+  const [picked, setPicked] = pick ?? own;
   const [groupId, setGroupId] = useState('');
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const filtering = rowFilter && list.items.length > 5;

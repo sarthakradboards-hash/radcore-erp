@@ -98,8 +98,8 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'reports:read', module: 'Reports', label: 'See the accounts reports: trial balance, profit and loss, balance sheet and the rest',
     allOnly: true },
   // Moving from Vyapar (M5-16, ADR-009 §9, §14): the import steps write the whole company's opening data, so all-only.
-  { key: 'migration:write', module: 'Migration', label: 'Run the Vyapar import steps: dry runs and commits', allOnly: true },
-  { key: 'migration:approve', module: 'Migration', label: 'Approve the opening balances an import brings in, which posts them', allOnly: true,
+  { key: 'migration:write', module: 'Migration', label: 'Run the Vyapar import steps, and compare each day, give reasons and mark it reconciled', allOnly: true },
+  { key: 'migration:approve', module: 'Migration', label: 'Approve the imported opening balances, which posts them, close the opening import and sign compared weeks', allOnly: true,
     secondFactor: true },
   { key: 'prices:read', module: 'Prices', label: 'See price lists and discount limits' },
   { key: 'prices:write', module: 'Prices', label: 'Draft price lists, which price nothing until approved' },
