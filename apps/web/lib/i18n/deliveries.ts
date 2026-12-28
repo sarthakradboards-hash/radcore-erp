@@ -16,6 +16,7 @@ export const deliveries = {
   'sales.delivery.returns.count': 'Returns',
   'sales.delivery.return': 'Return',
   'sales.delivery.related.invoice': 'Invoice {number}',
+  'sales.delivery.related.invoice.cancelled': 'Invoice {number} (cancelled)',
   'sales.return.delivery.failed': 'The delivery couldn’t be read, so the return can’t be filled in. Try again.',
   'sales.delivery.place': 'Delivered from',
   'sales.approvedBy': 'Allowed by the approval of order',

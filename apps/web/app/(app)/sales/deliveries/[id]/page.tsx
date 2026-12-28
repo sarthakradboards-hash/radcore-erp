@@ -62,7 +62,9 @@ export default function DeliveryPage() {
       <StatusBar label={t('sales.status.step')} steps={deliverySteps(delivery.status)} current={delivery.status} />
       <RelatedRecords label={t('sales.related')} links={[
         { label: t('sales.delivery.order'), href: `/sales/orders/${delivery.orderId}` },
-        ...billed.items.map((i) => ({ label: t('sales.delivery.related.invoice', { number: i.number ?? t('sales.draft') }), href: `/sales/invoices/${i.id}` })),
+        // A cancelled invoice stays linked, marked, so it isn't taken for the one that billed the delivery again.
+        ...billed.items.map((i) => ({ label: t(i.status === 'cancelled' ? 'sales.delivery.related.invoice.cancelled' : 'sales.delivery.related.invoice',
+          { number: i.number ?? t('sales.draft') }), href: `/sales/invoices/${i.id}` })),
         ...taken.map((r) => ({ label: `${t('sales.delivery.returns')}: ${r.number ?? t('sales.draft')}`, href: `/sales/delivery-returns/${r.id}` })),
       ]} />
       <CountCards label={t('sales.counts')} cards={[

@@ -1,4 +1,5 @@
-// invoices:share over one's own invoices only (RAD-246): no Send on someone else's invoice, though they may read it.
+// Someone who may read but not write, with invoices:share over their own invoices only (RAD-246): on someone else's posted invoice there
+// is no Send and no Credit note, and on its delivery no Return.
 import type { Browser } from '@playwright/test';
 import { expect } from './fixtures.ts';
 import { apiSignIn, seedOwnScope, seedPerson, seedRole } from './people.ts';
@@ -17,6 +18,10 @@ export async function noSendOnAnothersInvoice(browser: Browser, baseURL: string,
     expect((await refused).status()).toBe(404);
     await expect(view.getByRole('heading', { level: 1 })).toContainText('Invoice');
     await expect(view.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
+    await expect(view.getByRole('link', { name: 'Credit note', exact: true })).toHaveCount(0);
+    await view.getByRole('link', { name: /^Delivery / }).click();
+    await expect(view.getByRole('heading', { level: 1 })).toContainText('Delivery');
+    await expect(view.getByRole('link', { name: 'Return', exact: true })).toHaveCount(0);
   } finally {
     await theirs.close();
     await person.dispose();

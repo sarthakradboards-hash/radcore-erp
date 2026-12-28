@@ -24,10 +24,16 @@ const isLive = (l: Link, now: number) => l.revokedAt === null && Date.parse(l.ex
 function refusal(e: unknown, otherwise: string): string {
   const code = e instanceof ApiError ? e.code : null;
   if (code === 'wrong_status') return t('sales.send.notPosted');
-  return code === 'forbidden' || code === 'not_found' ? t('sales.send.notAllowed') : otherwise;
+  return isRefusal(e) ? t('sales.send.notAllowed') : otherwise;
 }
 
-/** `may`: the server answers this person the invoice's links, so it lets them share it (the key alone doesn't say whose). */
+const isRefusal = (e: unknown) => e instanceof ApiError && (e.code === 'forbidden' || e.code === 'not_found');
+
+/** Whether to offer Send: the server answered the invoice's links (the key alone doesn't say whose invoice), or reading them failed
+ * some other way, which the dialog says and Send reads again. `errorUpdatedAt` stays set while that second read runs. */
+export const mayShare = (q: { data: unknown; error: unknown; errorUpdatedAt: number }) =>
+  q.data !== undefined || (q.errorUpdatedAt > 0 && !isRefusal(q.error));
+
 function useInvoiceLink(id: string, enabled: boolean) {
   const links = useApiQuery(listInvoiceLinks, { id }, { enabled });
   const make = useApiMutation(shareInvoice, { invalidates: [listInvoiceLinks] });
@@ -49,7 +55,7 @@ function useInvoiceLink(id: string, enabled: boolean) {
     made.current ??= ask().catch((e: unknown) => { made.current = null; throw e; });
     return (await made.current).url;
   };
-  return { url, links, may: links.data !== undefined };
+  return { url, links, may: mayShare(links) };
 }
 
 function InvoiceWhatsapp({ invoice, total, phone, url }: { invoice: Invoice; total: string; phone: string; url: () => Promise<string> }) {
@@ -129,7 +135,7 @@ export function SendInvoice({ invoice, total }: { invoice: Invoice; total: strin
   if (!may || !link.may) return null;
   return (
     <>
-      <button type="button" className="kit-button" onClick={() => setOpen(true)}>{t('sales.send')}</button>
+      <button type="button" className="kit-button" onClick={() => { if (link.links.data === undefined) void link.links.refetch(); setOpen(true); }}>{t('sales.send')}</button>
       <Dialog open={open} onOpenChange={setOpen} title={t('sales.send.title', { number: invoice.number })}>
         <SendBody invoice={invoice} total={total} link={link} />
       </Dialog>
