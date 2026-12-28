@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { useController } from 'react-hook-form';
 import { z } from 'zod';
 import { CheckboxField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton, useFieldName } from '../../../../../components/ui/form/form.tsx';
+import { Form, SubmitButton, useBoxError } from '../../../../../components/ui/form/form.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { ApiError, callContract } from '../../../../../lib/api-client.ts';
 import { keyOf } from '../../../../../lib/api/query.ts';
@@ -63,7 +63,7 @@ function DownloadButton({ kind, id, label }: { kind: Kind; id: string; label: st
 function FileBox({ name, kind, saved, label, hint, onBusy }: {
   name: 'photoId' | 'noteId'; kind: Kind; saved: string | null; label: string; hint: string; onBusy: (delta: 1 | -1) => void;
 }) {
-  useFieldName(name);
+  const { invalid, error } = useBoxError(name);
   const { field } = useController<{ photoId: string | null; noteId: string | null }, typeof name>({ name });
   const [state, setState] = useState<{ said: string; problem: string }>({ said: '', problem: '' });
   const types = kind.startUpload.input.shape.contentType.options.join(',');
@@ -90,7 +90,7 @@ function FileBox({ name, kind, saved, label, hint, onBusy }: {
         {' '}
         {saved === null ? null : <DownloadButton kind={kind} id={saved} label={label} />}
       </p>
-      <input type="file" accept={types} aria-labelledby={`${name}-label`}
+      <input type="file" accept={types} aria-labelledby={`${name}-label`} {...invalid}
         onChange={(e) => {
           const file = e.currentTarget.files?.[0];
           e.currentTarget.value = ''; // the same file can be chosen again after a refusal
@@ -98,6 +98,7 @@ function FileBox({ name, kind, saved, label, hint, onBusy }: {
         }} />
       <p role="status">{state.said}</p>
       {state.problem === '' ? null : <p role="alert" className="kit-form-alert">{state.problem}</p>}
+      {error}
     </div>
   );
 }

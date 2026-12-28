@@ -56,8 +56,6 @@ async function narrow(page: Page) {
   const wide = page.viewportSize()!;
   await page.setViewportSize({ width: 320, height: 640 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  // The sticky header covers part of a field the page has scrolled to (axe target-size), so look from the top.
-  await page.evaluate(() => window.scrollTo(0, 0));
   await expectAccessible(page);
   await page.setViewportSize(wide);
 }

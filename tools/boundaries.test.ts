@@ -94,7 +94,7 @@ const CLAUSE_IDS: Record<string, string[]> = {
   'E4-unsafe-argument': ['@typescript-eslint/no-unsafe-argument'],
   'E4-declare-global': ['radcore/no-declare'],
   'L4-subpath-import': ['radcore/no-subpath-imports'],
-  ...Object.fromEntries(['wrapper', 'alias', 'object', 'cast', 'async', 'callback', 'foreign-generic', 'maybe'].map((k) => [`D7-${k}-export`, ['radcore/d7-no-table-exports']])),
+  ...Object.fromEntries(['wrapper', 'alias', 'object', 'cast', 'async', 'callback', 'foreign-generic', 'maybe', 'branded', 'array-member'].map((k) => [`D7-${k}-export`, ['radcore/d7-no-table-exports']])),
   'D7-two-exports': ['radcore/d7-no-table-exports'],
   'D7-cycle-after-hit': ['radcore/d7-no-table-exports'],
   // E6 by type (RAD-67): each fixture's names miss the word list, so only the typed rule can fire.

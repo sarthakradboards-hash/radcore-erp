@@ -199,6 +199,10 @@ test('no file, an empty file, or a file still uploading: both import forms say w
   for (const { file, submit } of forms) {
     await submit.click(); // no file
     await expect(page.getByText('Choose the report file first').or(page.getByText('Choose the bank’s file first')).first()).toBeVisible();
+    // The refused save put the cursor on the file box, which names its message (RAD-242).
+    await expect(file).toBeFocused();
+    await expect(file).toHaveAttribute('aria-invalid', 'true');
+    await expect(file).toHaveAccessibleDescription(/^Choose the (report|bank’s) file first$/);
     await expect(unshown).toHaveCount(0);
     await file.setInputFiles({ name: 'empty.csv', mimeType: 'text/csv', buffer: Buffer.alloc(0) }); // an empty file
     await expect(page.getByText('The file is empty. Choose the file with its rows.').first()).toBeVisible();
