@@ -1,0 +1,134 @@
+// The parallel month's daily compare (M5-18, RAD-167; ADR-009 §14; GL-118 to GL-139): queued by the API, run in the
+// worker, read back by day.
+import { accountsTx, after, reconciliationDays, reconciliationRuns } from '@radcore/db/accounts';
+import { idString, momentString, type In, type Out } from '@radcore/lib-common';
+import { AppError, cursorOf, found, ImportFileError, pageRows, readTable, readyFile, today, type Ctx, type FileStore,
+  type Table } from '@radcore/lib-platform';
+import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { z } from 'zod';
+import { DAY_STATUSES, DOCUMENT_ISSUES, RECONCILIATION_FILES, type compareDayContract, type getDayContract, type listDaysContract } from '../contract-reconciliation.ts';
+import { compareDay, norm, type Row } from '../rules/reconcile.ts';
+import { radcoreDay } from './reconcile-radcore.ts';
+import { vyaparDay, type FileKind, type FileProblem } from './reconcile-files.ts';
+
+/** The compare's job (ADR-001 §8): the worker's job file wires it to reconcileDay, its files read before the transaction.
+ * shortcut: a write can't be REPEATABLE READ, so an entry posted while it runs may show in one figure and not another;
+ * compare again. Read in a snapshot and save apart if it ever matters. */
+export const reconcileDayContract = {
+  name: 'accounts.reconcile-day',
+  input: z.strictObject({ date: z.iso.date(), runId: idString(), keys: z.record(z.enum(RECONCILIATION_FILES), z.string().min(1).max(200)) }),
+  principal: { kind: 'user', perm: 'migration:write' },
+  tx: { readOnly: false, isolation: 'read committed', statementTimeoutMs: 120_000 }, retries: 1, timeoutSeconds: 600,
+} as const;
+type JobIn = z.output<typeof reconcileDayContract.input>;
+type Read = { ok: true; tables: Record<FileKind, Table> } | { ok: false; problems: FileProblem[] };
+
+/** POST /reconciliation/compare: the day queued, its earlier run replaced. */
+export async function compareDayNow(ctx: Ctx, { date, files }: In<typeof compareDayContract>): Promise<Out<typeof compareDayContract>> {
+  if (date > today()) throw new AppError('date_in_future', 'That day hasn’t come yet');
+  const keys: [FileKind, string][] = [];
+  for (const k of RECONCILIATION_FILES) keys.push([k, (await readyFile(ctx, 'import', files[k], { wrongKind: ['files', k] })).key]);
+  const run = { status: 'queued', runId: crypto.randomUUID(), problems: [] };
+  await accountsTx(ctx).insert(reconciliationDays).values({ businessDate: date, ...run })
+    .onConflictDoUpdate({ target: reconciliationDays.businessDate, set: run });
+  await ctx.jobs.send(reconcileDayContract, { date, runId: run.runId, keys: Object.fromEntries(keys) as Record<FileKind, string> });
+  return { date };
+}
+
+const sameRow = (r: { figure: string; name: string; issue: string | null; vyapar: string | null; radcore: string | null }) =>
+  [r.figure, norm(r.name), r.issue, r.vyapar === null ? null : Number(r.vyapar), r.radcore === null ? null : Number(r.radcore)].join('\n');
+
+/** The day's rows replaced; a row found again unchanged keeps the reason written for it. */
+async function save(ctx: Ctx, date: string, rows: readonly Row[]): Promise<void> {
+  const tx = accountsTx(ctx);
+  const t = reconciliationRuns;
+  const old = await tx.select().from(t).where(eq(t.businessDate, date));
+  const reasons = new Map(old.map((r) => [sameRow(r), r.reason]));
+  await tx.delete(t).where(eq(t.businessDate, date));
+  // In pieces, so a month's parties don't pass the driver's parameter limit.
+  for (let i = 0; i < rows.length; i += 500) {
+    await tx.insert(t).values(rows.slice(i, i + 500).map((r) => ({ ...r, name: r.name.slice(0, 300), businessDate: date,
+      reason: (r.needsReason ? reasons.get(sameRow(r)) : null) ?? r.reason })));
+  }
+}
+
+/** The job: the day's files already read, compared and saved; a run queued since replaces this one. */
+export async function reconcileDay(ctx: Ctx, { date, runId }: JobIn, { before }: { before: Read }): Promise<void> {
+  const d = reconciliationDays;
+  const [day] = await accountsTx(ctx).select({ runId: d.runId }).from(d).where(eq(d.businessDate, date)).for('update');
+  if (day?.runId !== runId) return;
+  const vyapar = before.ok ? vyaparDay(before.tables, date) : undefined;
+  const problems = !before.ok ? before.problems : vyapar?.problems ?? [];
+  if (vyapar === undefined || problems.length > 0) {
+    await accountsTx(ctx).delete(reconciliationRuns).where(eq(reconciliationRuns.businessDate, date));
+    await accountsTx(ctx).update(d).set({ status: 'refused', problems: problems.slice(0, 200) }).where(eq(d.businessDate, date));
+    return;
+  }
+  const named = vyapar.side.figures.filter((f) => f.figure === 'balance').map((f) => f.name);
+  await save(ctx, date, compareDay(vyapar.side, await radcoreDay(ctx, date, named), date));
+  await accountsTx(ctx).update(d).set({ status: 'compared', problems: [] }).where(eq(d.businessDate, date));
+}
+
+/** The six files, read outside the job's transaction, each parsed in the isolate (ADR-003 §7). */
+export async function readDayFiles({ keys }: JobIn, { files }: { files: FileStore }): Promise<Read> {
+  const tables: Partial<Record<FileKind, Table>> = {};
+  const problems: FileProblem[] = [];
+  for (const kind of RECONCILIATION_FILES) {
+    try {
+      tables[kind] = await readTable(await files.readFile(keys[kind] ?? '', 'import'));
+    } catch (e) {
+      if (!(e instanceof ImportFileError)) throw e;
+      problems.push({ file: kind, row: 0, column: '', message: e.message });
+    }
+  }
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, tables: tables as Record<FileKind, Table> };
+}
+
+/** A run that failed for good is refused, never left queued. */
+export async function markDayRefused(ctx: Ctx, { date, runId }: JobIn): Promise<void> {
+  const d = reconciliationDays;
+  await accountsTx(ctx).update(d).set({ status: 'refused',
+    problems: [{ file: '', row: 0, column: '', message: 'The day couldn’t be compared. Check the files open, then upload them again.' }] })
+    .where(and(eq(d.businessDate, date), eq(d.runId, runId), eq(d.status, 'queued')));
+}
+
+const status = z.enum(DAY_STATUSES);
+const issue = z.enum(DOCUMENT_ISSUES).nullable();
+const PROBLEMS = z.array(z.object({ file: z.string(), row: z.number(), column: z.string(), message: z.string() }));
+// numeric(18,3) as the database writes it, without its trailing zeros.
+const plain = (v: string) => (v.includes('.') ? v.replace(/\.?0+$/, '') : v);
+const plainOrNull = (v: string | null) => (v === null ? null : plain(v));
+
+/** GET /reconciliation/days/:date. */
+export async function dayByDate(ctx: Ctx, { date }: In<typeof getDayContract>): Promise<Out<typeof getDayContract>> {
+  const tx = accountsTx(ctx);
+  const day = await found(tx.select().from(reconciliationDays).where(eq(reconciliationDays.businessDate, date)), 'That day hasn’t been compared');
+  const t = reconciliationRuns;
+  const rows = (await tx.select().from(t).where(eq(t.businessDate, date)).orderBy(asc(t.figure), asc(t.name), asc(t.id)))
+    .map((r) => ({ id: r.id, figure: r.figure, name: r.name, issue: issue.parse(r.issue), detail: r.detail, vyapar: plainOrNull(r.vyapar),
+      radcore: plainOrNull(r.radcore), difference: plain(r.difference), reason: r.reason, needsReason: r.needsReason }));
+  return { date, status: status.parse(day.status), comparedAt: day.status === 'compared' ? momentString().parse(day.updatedAt.toISOString()) : null,
+    problems: PROBLEMS.parse(day.problems), figures: rows.filter((r) => r.figure !== 'stock.value'),
+    stockValue: rows.find((r) => r.figure === 'stock.value') ?? null };
+}
+
+const CURSOR = z.object({ date: z.iso.date() });
+
+/** GET /reconciliation/days: newest first. */
+export async function daysPage(ctx: Ctx, { filter: { from, to }, after: cursor, limit }: In<typeof listDaysContract>): Promise<Out<typeof listDaysContract>> {
+  const tx = accountsTx(ctx);
+  const d = reconciliationDays;
+  const key = cursorOf(CURSOR, cursor);
+  const rows = await tx.select({ date: d.businessDate, status: d.status }).from(d)
+    .where(and(from === undefined ? undefined : gte(d.businessDate, from), to === undefined ? undefined : lte(d.businessDate, to),
+      after([d.businessDate], key && [key.date], 'desc')))
+    .orderBy(desc(d.businessDate)).limit(limit + 1);
+  const { page, next } = pageRows(rows, limit, (r) => ({ date: r.date }));
+  const t = reconciliationRuns;
+  const needing = page.length === 0 ? [] : await tx.select({ date: t.businessDate, reason: t.reason }).from(t)
+    .where(and(inArray(t.businessDate, page.map((p) => p.date)), eq(t.needsReason, true)));
+  return { items: page.map((p) => {
+    const mine = needing.filter((n) => n.date === p.date);
+    return { date: p.date, status: status.parse(p.status), differences: mine.length, unexplained: mine.filter((n) => n.reason === null).length };
+  }), next };
+}
