@@ -15,7 +15,7 @@ import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx'
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Pii } from '../../../../../components/ui/masked.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
-import { CountCards, Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
@@ -166,6 +166,9 @@ export default function InvoicePage() {
               <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
             </>
           ) : null}
+          {permissions.includes('credit_notes:write') && invoice.status === 'posted' ? (
+            <Link className="kit-button" href={`/sales/credit-notes/new?invoiceId=${id}`}>{t('sales.invoice.creditNote')}</Link>
+          ) : null}
           {mayCancel && invoice.status === 'posted' ? (
             <button type="button" className="kit-button" onClick={open('cancel')}>{t('sales.invoice.cancel')}</button>
           ) : null}
@@ -176,6 +179,11 @@ export default function InvoicePage() {
           <>
           {invoice.paymentStatus === null ? null : <PaymentBadge status={invoice.paymentStatus} />}
           {worked ? <JournalButton table="invoices" id={id} /> : null}
+          <RelatedRecords label={t('sales.related')} links={[
+            ...[...new Map(invoice.deliveries.map((d) => [d.orderId, d.orderNumber]))].map(([orderId, number]) =>
+              ({ label: t('sales.invoice.related.order', { number }), href: `/sales/orders/${orderId}` })),
+            ...invoice.deliveries.map((d) => ({ label: t('sales.invoice.related.delivery', { number: d.number }), href: `/sales/deliveries/${d.id}` })),
+          ]} />
           <CountCards label={t('sales.counts')} cards={[
             { label: t('sales.count.lines'), value: String(invoice.lines.length) },
             ...(worked ? [{ label: t('sales.invoice.total'), value: formatMoney(invoice.total) }] : []),

@@ -27,6 +27,6 @@ export function PaymentFilter({ value, onChange }: { value: PaymentShow; onChang
 /** The journal, narrowed to this document's entries (a cancelled one's reversals with them), for those who may read it. */
 export function JournalButton({ table, id }: { table: 'invoices' | 'purchase_bills'; id: string }) {
   const may = useMe().permissions.includes('journal:read');
-  return <RelatedRecords label={t('books.pay.rec.related')}
+  return <RelatedRecords label={t('books.journal.entries')}
     links={may ? [{ label: t('books.journal.entries'), href: `/accounts/journal?sourceTable=${table}&sourceId=${id}` }] : []} />;
 }
