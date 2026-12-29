@@ -224,7 +224,7 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
       await postDeliveryNow(ctx, { id });
       const lineId = (await getDeliveryById(ctx, { id })).lines[0]?.id ?? '';
       const invoice = async (qty: string) => {
-        const { id: invoiceId } = await addInvoice(ctx, { partyId, businessDate: DATE, notes: null, shipTo: null, lines: [{ deliveryLineId: lineId, qty: q(qty) }] });
+        const { id: invoiceId } = await addInvoice(ctx, { partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: lineId, qty: q(qty) }] });
         await postInvoiceNow(ctx, { id: invoiceId });
       };
       const seen = [await deliveredNotInvoiced(ctx, partyId)];

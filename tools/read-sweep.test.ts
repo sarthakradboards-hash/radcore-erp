@@ -212,7 +212,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /parties/:id/tds', 'GET /sales/party-price-lists/:partyId'], d1.partyId);
       add(['GET /items/:id'], d1.itemId);
       const sold = await run(async (ctx) => {
-        const { id } = await addInvoice(ctx, { partyId: d1.partyId, businessDate: DATE, notes: null, shipTo: null,
+        const { id } = await addInvoice(ctx, { partyId: d1.partyId, businessDate: DATE, notes: null,
           lines: [{ deliveryLineId: d1.deliveryLineId, qty: q('1') }] });
         await postInvoiceNow(ctx, { id });
         return { id, lineId: (await getInvoiceById(ctx, { id })).lines[0]?.id ?? '', orderId: (await getDeliveryById(ctx, { id: d1.deliveryId })).orderId };
@@ -426,7 +426,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         const orderLineId = (await getOrderById(ctx, { id: confirmed.id })).lines[0]?.id ?? '';
         const { id: deliveryId } = await addDelivery(ctx, { orderId: confirmed.id, locationId: placeId, businessDate: DATE, notes: null,
           lines: [{ orderLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] });
-        const { id: invoiceId } = await addInvoice(ctx, { partyId: d.partyId, businessDate: DATE, notes: null, shipTo: null,
+        const { id: invoiceId } = await addInvoice(ctx, { partyId: d.partyId, businessDate: DATE, notes: null,
           lines: [{ deliveryLineId: d.deliveryLineId, qty: q('1') }] });
         return { order: await askOrderOverride(ctx, { id: draftOrder.id }), delivery: await askDeliveryOverride(ctx, { id: deliveryId }),
           invoice: await askInvoiceOverride(ctx, { id: invoiceId }) };

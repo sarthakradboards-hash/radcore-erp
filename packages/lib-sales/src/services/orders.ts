@@ -129,13 +129,13 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
 
 /** POST /sales/orders (sales:write): a draft. */
 export function addOrder(ctx: Ctx, input: In<typeof createOrder>): Promise<Out<typeof createOrder>> {
-  return addOrderFor(ctx, input, false);
+  return addOrderFor(ctx, input);
 }
 
 /** The quick bill's order (RAD-115), reached by no route: the only one that may be for the Counter customer. Its own
  * function, not an option on addOrder, since a route passes its service a third argument. */
-export function addCounterOrder(ctx: Ctx, input: In<typeof createOrder>, job?: JobBill): Promise<Out<typeof createOrder>> {
-  return addOrderFor(ctx, input, true, job);
+export function addCounterOrder(ctx: Ctx, input: In<typeof createOrder>, counter: { job?: JobBill | undefined; handedOver: boolean }): Promise<Out<typeof createOrder>> {
+  return addOrderFor(ctx, input, counter);
 }
 
 /** What makes a quick bill a job's (ADR-011 §6), set only by lib-service: which lines are warranty lines, by position. */
@@ -149,16 +149,17 @@ async function refuseWhileHeld(ctx: Ctx, id: string, what: string): Promise<void
   }
 }
 
-async function addOrderFor(ctx: Ctx, input: In<typeof createOrder>, counter: boolean, job?: JobBill): Promise<Out<typeof createOrder>> {
+async function addOrderFor(ctx: Ctx, input: In<typeof createOrder>, counter?: { job?: JobBill | undefined; handedOver: boolean }): Promise<Out<typeof createOrder>> {
+  const job = counter?.job;
   checkDate(input.businessDate, today());
-  if (!counter) await refuseCounterCustomer(ctx, input.partyId);
+  if (counter === undefined) await refuseCounterCustomer(ctx, input.partyId);
   await sellingTo(ctx, input.partyId);
   const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines));
   const texts = checkedTexts(input.texts, lines.length);
   const tx = salesTx(ctx);
   const row = await insertOne(tx.insert(salesOrders).values({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes,
     priceListId, ...(input.shipTo === undefined ? await partyShipTo(ctx, input.partyId) : shipColumns(input.shipTo)),
-    ...(job === undefined ? {} : { source: 'job' }) }).returning({ id: salesOrders.id }));
+    ...(job === undefined ? {} : { source: 'job' }), handedOver: counter?.handedOver === true }).returning({ id: salesOrders.id }));
   await tx.insert(salesOrderLines).values(lines.map((l, i) => ({ ...l, orderId: row.id, warranty: job?.warranty[i] === true })));
   if (texts.length > 0) await tx.insert(salesOrderTexts).values(texts.map((t) => ({ ...t, orderId: row.id })));
   return row;

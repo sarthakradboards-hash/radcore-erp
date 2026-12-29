@@ -133,7 +133,7 @@ const order = z.object({
   lines: z.array(lineOut.extend({ delivered: quantityString(), invoiced: quantityString() })), texts: z.array(textIn),
 });
 /** Where an order's goods go, when it isn't the billing address (RAD-254). Its state is the place of supply (CA-08). */
-const shipToIn = z.object({ name: z.string().trim().min(1).max(200), address: z.string().trim().min(1).max(400), stateCode: stateCodeString() });
+export const shipToIn = z.object({ name: z.string().trim().min(1).max(200), address: z.string().trim().min(1).max(400), stateCode: stateCodeString() });
 /** Sent, the ship-to is what's typed; null, the billing address. Left out: a new order copies the party's, a change keeps the order's own, or
  * copies the new party's if the party changed; so someone who can't see addresses never sends one. */
 const orderIn = z.object({ partyId: idString(), businessDate: dateString(), notes: notes(), lines: lines(), texts: texts(),

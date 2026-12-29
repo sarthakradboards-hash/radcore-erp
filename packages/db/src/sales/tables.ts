@@ -109,6 +109,8 @@ export const salesOrders = radcoreTable('sales_orders', {
   paidOnline: money(),
   // 'job': the quick bill a service job's hand-back makes (ADR-011 §6); null for every other order. Only lib-service sets it.
   source: text(),
+  // Its goods are handed over at the shop (a quick bill's, RAD-255): no ship-to, and its invoice is taxed at the shop however it's billed.
+  handedOver: boolean().notNull().default(false),
   ...override(),
   ...frozenTotals(),
 }, (t) => [
@@ -256,6 +258,8 @@ export const invoices = radcoreTable('invoices', {
   notes: boundedText({ max: 500 }),
   // Record scope (ADR-007 §7, the architect on RAD-113): its deliveries' shared owner, else its maker; frozen at posting.
   owner: text().notNull(),
+  // Its own due date (RAD-255), instead of the party's credit days after its date.
+  dueDate: date({ mode: 'string' }),
   // Where the goods go, if not the buyer's address (Rule 46): its state decides the place of supply (CA-08).
   shipToName: boundedText({ max: 200 }),
   shipToAddress: boundedText({ max: 400 }),
@@ -300,6 +304,7 @@ export const invoices = radcoreTable('invoices', {
     and abs(${t.roundOff}) < 1 and ${t.cgst} = ${t.sgst} and (${t.igst} = 0 or ${t.cgst} = 0)`),
   check('ck_invoices_irn', sql`(${t.irn} is null or ${t.irn} ~ '^[0-9a-f]{64}$' and ${t.status} <> 'draft') and (${t.irn} is null) = (${t.irnAckNumber} is null)
     and (${t.irn} is null) = (${t.irnAckDate} is null) and (${t.irn} is null) = (${t.irnQr} is null) and (${t.irnCancelledAt} is null or ${t.irn} is not null)`),
+  check('ck_invoices_due_date', sql`${t.dueDate} is null or ${t.dueDate} between ${t.businessDate} and ${t.businessDate} + 365`),
   // A live IRN blocks cancelling (irn_live): its cancellation on the portal is recorded first.
   check('ck_invoices_irn_live', sql`${t.status} <> 'cancelled' or ${t.irn} is null or ${t.irnCancelledAt} is not null`),
   check('ck_invoices_ecommerce_gstin',sql`${t.ecommerceGstin} is null or ${t.ecommerceGstin} ~ '^[0-9]{2}[A-Z0-9]{13}$'`),

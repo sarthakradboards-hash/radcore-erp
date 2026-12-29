@@ -128,7 +128,7 @@ describe.skipIf(!adminUrl)('a quick bill alongside plain saves', { timeout: 60_0
     await run((ctx) => postDeliveryNow(ctx, { id: deliveryId }));
     return run(async (ctx) => {
       const deliveryLineId = (await getDeliveryById(ctx, { id: deliveryId })).lines[0]?.id ?? '';
-      return (await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+      return (await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId, qty: q('1'), rate: unitPriceString().parse('50') }] })).id;
     });
   };

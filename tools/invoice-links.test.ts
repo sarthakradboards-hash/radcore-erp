@@ -74,7 +74,7 @@ describe.skipIf(!url || !superUrl)('invoice links', () => {
 
   const delivered = (condition?: UnitCondition) => postedDelivery(run, su, DATE, condition);
   type At = Awaited<ReturnType<typeof delivered>>;
-  const draft = (ctx: Ctx, at: At) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+  const draft = (ctx: Ctx, at: At) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
     lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }], texts: [{ afterLine: 0, kind: 'section', text: 'Scooters' }, { afterLine: 1, kind: 'note', text: 'Thank you' }] });
   const posted = async (ctx: Ctx, at: At) => {
     const { id } = await draft(ctx, at);

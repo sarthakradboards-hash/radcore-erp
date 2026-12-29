@@ -7,8 +7,8 @@ import {
   addressLineString, cityString, dateString, idString, listInput, listOf, momentString, moneyString, pincodeString, principalOut, READ_TX as read, sessionContract,
 } from '@radcore/lib-common';
 import { z } from 'zod';
-import { createDelivery, picks, postDelivery } from './deliveries.ts';
-import { confirmOrder, createOrder, lineIn } from './documents.ts';
+import { courierIn, createDelivery, picks, postDelivery } from './deliveries.ts';
+import { confirmOrder, createOrder, lineIn, shipToIn } from './documents.ts';
 import { createInvoice, postInvoice } from './invoices.ts';
 
 // as const, so the client types these as reads and sends no idempotency key (ui-2, via the coordinator).
@@ -28,20 +28,26 @@ const payment = z.discriminatedUnion('method', [
 const STAGES = [createOrder, confirmOrder, createDelivery, postDelivery, createInvoice, postInvoice];
 const MONEY_ERRORS = ['date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'unknown_account', 'not_money_account', 'account_inactive',
   'exceeds_payment', 'exceeds_document', 'document_not_posted'] as const;
-// Not ship_to_differs: a quick bill's one order is shipped to the shop, so its invoice can't meet two addresses (RAD-254).
+// Not ship_to_differs: a quick bill has one order, so its invoice can't meet two addresses (RAD-254).
 const ERRORS = [...new Set([...STAGES.flatMap((c) => c.errors).filter((e) => e !== 'ship_to_differs'), ...MONEY_ERRORS, 'cash_over_limit', 'approval_code_required',
-  'looks_like_card_number', 'overpaid', 'no_payment_amount', 'walk_in_pays_in_full'])];
+  'looks_like_card_number', 'overpaid', 'no_payment_amount', 'walk_in_pays_in_full', 'sent_needs_customer', 'due_date_out_of_range'])];
 
 /**
  * A counter sale in one save: the party (the Counter customer when none is named, below sales.b2c_details_limit), the
  * place its goods leave from, its lines with their batches and serials, and its payments, split as the customer pays.
- * The invoice's ship-to is the shop, so the tax is the counter's (CA-08's default). It needs sales:write,
+ * Handed over at the shop (the default), the invoice is shipped to the shop, so the tax is the counter's (CA-08's default). Sent
+ * (RAD-255), it's taxed by where it goes: the address typed, else the customer's shipping address, else their billing one;
+ * only for a named customer (`sent_needs_customer`), with its courier if given. A `dueDate` replaces the customer's credit days:
+ * from the bill's date to 365 days after (`due_date_out_of_range`), past the credit days only with invoices:extend_due. It needs sales:write,
  * deliveries:write and invoices:write, all named when any is missing; the receipts go through lib-accounts under
  * them. A check that needs someone else's approval refuses it (`needs_override`, with its issues), and so does cash
  * past the day's limit (`cash_over_limit`, s.269ST), each with nothing saved. Paying more than the bill is `overpaid`. The
  * Counter customer never carries credit: its bill is paid in full (`walk_in_pays_in_full`).
  */
+const handover = z.discriminatedUnion('to', [z.object({ to: z.literal('shop') }),
+  z.object({ to: z.literal('sent'), shipTo: shipToIn.nullable().optional(), courier: courierIn.optional() })]);
 const billIn = z.object({
+  handover: handover.optional(), dueDate: dateString().optional(),
   partyId: idString().optional(), businessDate: dateString(), locationId: idString(), notes: z.string().trim().max(500).nullable(),
   lines: z.array(lineIn.extend(picks)).min(1, 'Add at least one line').max(200, 'At most 200 lines'),
   payments: z.array(payment).max(10),
@@ -74,7 +80,8 @@ const buyer = z.object({ name: z.string().trim().min(1).max(200), phone: z.strin
 export const holdQuickBill = sessionContract('POST', '/sales/quick-bills/hold', 'invoices:write', {
   input: billIn.extend({ buyer: buyer.optional() }), output: z.object({ status: z.literal('pending_override'), orderId: idString(), approvalId: idString(), versionHash: z.string() }),
   errors: [...new Set([...createOrder.errors, 'no_gst_rate', 'company_profile_incomplete', 'walk_in_pays_in_full', 'no_payment_amount',
-    'no_override_needed', 'buyer_has_party', 'buyer_details_required', 'buyer_for_walk_in_only', 'looks_like_card_number', 'not_money_account'])],
+    'no_override_needed', 'buyer_has_party', 'buyer_details_required', 'buyer_for_walk_in_only', 'looks_like_card_number', 'not_money_account',
+    'sent_needs_customer', 'due_date_out_of_range'])],
 });
 
 /**
@@ -105,7 +112,7 @@ export const previewQuickBill = sessionContract('POST', '/sales/quick-bills/prev
     placeOfSupply: z.string(), taxable: moneyString(), cgst: moneyString(), sgst: moneyString(), igst: moneyString(), roundOff: z.string(),
     total: moneyString(), paid: moneyString(), left: moneyString(), issues: z.array(z.string()),
   }),
-  errors: [...new Set([...createOrder.errors, 'no_gst_rate', 'company_profile_incomplete'])],
+  errors: [...new Set([...createOrder.errors, 'no_gst_rate', 'company_profile_incomplete', 'sent_needs_customer'])],
 });
 
 /**

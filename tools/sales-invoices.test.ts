@@ -139,8 +139,8 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     await postDeliveryNow(ctx, { id });
     return (await getDeliveryById(ctx, { id })).lines[0]?.id ?? '';
   }, maker);
-  const bill = (ctx: Ctx, at: At, qty: string, more: { businessDate?: string; rate?: string; shipTo?: { name: string; address: string; stateCode: string } } = {}) =>
-    addInvoice(ctx, { partyId: at.partyId, businessDate: more.businessDate ?? DATE, notes: null, shipTo: more.shipTo ?? null,
+  const bill = (ctx: Ctx, at: At, qty: string, more: { businessDate?: string; rate?: string } = {}) =>
+    addInvoice(ctx, { partyId: at.partyId, businessDate: more.businessDate ?? DATE, notes: null,
       lines: [{ deliveryLineId: at.deliveryLineId, qty: q(qty), ...(more.rate === undefined ? {} : { rate: unitPriceString().parse(more.rate) }) }] });
   const post = async (ctx: Ctx, at: At, qty: string, more: Parameters<typeof bill>[3] = {}) => {
     const { id } = await bill(ctx, at, qty, more);
@@ -314,8 +314,8 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     const out = await inBooks(async (ctx) => {
       await rawOf(ctx.tx).execute(sql`select id from radcore.company for update`);
       const twoLines = (x: At, y: At) => [{ deliveryLineId: x.deliveryLineId, qty: q('1') }, { deliveryLineId: y.deliveryLineId, qty: q('1') }];
-      const withTexts = await addInvoice(ctx, { partyId: a.partyId, businessDate: DATE, notes: null, shipTo: null, texts, lines: twoLines(a1, a2) });
-      const plainDraft = await addInvoice(ctx, { partyId: b.partyId, businessDate: DATE, notes: null, shipTo: null, lines: twoLines(b1, b2) });
+      const withTexts = await addInvoice(ctx, { partyId: a.partyId, businessDate: DATE, notes: null, texts, lines: twoLines(a1, a2) });
+      const plainDraft = await addInvoice(ctx, { partyId: b.partyId, businessDate: DATE, notes: null, lines: twoLines(b1, b2) });
       const plain = { id: plainDraft.id, ...(await postInvoiceNow(ctx, { id: plainDraft.id })) };
       const draft = (await getInvoiceById(ctx, { id: withTexts.id })).texts;
       // A save that sends no texts leaves them as they were (RAD-228).
@@ -366,7 +366,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     const out = await inBooks(async (ctx) => {
       const first = await post(ctx, at, '1');
       const second = await bill(ctx, at, '1');
-      await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null, lines: [{ deliveryLineId: other, qty: q('1') }] });
+      await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: other, qty: q('1') }] });
       const listed = await listInvoicesPage(ctx, { filter: { orderId: at.orderId }, limit: 10 });
       return { expected: [first.id, second.id], listed: listed.items.map((i) => i.id) };
     });
@@ -377,10 +377,10 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     const at = await setup({ stock: '3', stockRate: '100', ordered: '1', rate: '1000', delivered: '1' });
     const other = await alsoFor(at, '1', staff);
     const out = await inBooks(async (ctx) => {
-      const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+      const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }, { deliveryLineId: other, qty: q('1') }] });
       // One that doesn't bill the second delivery, which the filter must leave out.
-      await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null, lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] });
+      await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] });
       const billed = (await getInvoiceById(ctx, { id })).deliveries;
       const second = billed.find((d) => d.orderId !== at.orderId);
       const listed = await listInvoicesPage(ctx, { filter: { deliveryId: second!.id }, limit: 10 });
@@ -414,10 +414,12 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
 
   // CA-08: the place of supply is the buyer's state, or the ship-to state: IGST between states, CGST and SGST within.
   it('charges IGST to a buyer in another state, and CGST and SGST when the goods go to one in ours', async () => {
-    const at = await setup({ state: '29', gstin: '29AAACR5055K1Z3', stock: '2', stockRate: '100', ordered: '2', rate: '1000', delivered: '2' });
+    const buyer = { state: '29', gstin: '29AAACR5055K1Z3', stock: '1', stockRate: '100', ordered: '1', rate: '1000', delivered: '1' };
+    const at = await setup(buyer);
+    const near = await setup({ ...buyer, ship: '27' });
     const out = await inBooks(async (ctx) => {
       const away = await post(ctx, at, '1');
-      const here = await post(ctx, at, '1', { shipTo: { name: 'Site office', address: '3 Nashik Road, Nashik', stateCode: '27' } });
+      const here = await post(ctx, near, '1');
       return [await getInvoiceById(ctx, { id: away.id }), await getInvoiceById(ctx, { id: here.id })];
     });
     expect(out.map((i) => [i.placeOfSupply, i.cgst, i.sgst, i.igst, i.buyer?.gstin])).toEqual([['29', '0.00', '0.00', '50.00', '29AAACR5055K1Z3'],
@@ -622,7 +624,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     const theirs = await alsoFor(at, '1', counter);
     const out = await inBooks(async (ctx) => {
       const sellers = await post(ctx, at, '1');
-      const { id: mixed } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+      const { id: mixed } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }, { deliveryLineId: theirs, qty: q('1') }] });
       // The mixed invoice is the invoicer's, but the salesperson's delivery and order on it are not named (RAD-246).
       return [await failure(getInvoiceById(ctx, { id: sellers.id })), (await getInvoiceById(ctx, { id: mixed })).deliveries.length];
