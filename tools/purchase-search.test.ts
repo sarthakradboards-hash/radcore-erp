@@ -3,7 +3,7 @@
 // date, over the whole list, within the reader's scope. A supplier's phone, email or GSTIN finds nothing.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear } from '@radcore/lib-accounts';
-import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import type { Ctx, Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -82,13 +82,15 @@ describe.skipIf(!url || !superUrl)('searching the purchase lists', { timeout: 12
       supplierInvoiceDate: DATE, supplierGstin: null, statedTotal: moneyString().parse('105'), fileId: null, notes: null,
       lines: [{ kind: 'goods', poLineId: made.poLineId, receiptLineId: null, qty: q('1'), rate: unitPriceString().parse('100') }] }), staff);
     // What a search must never match, set after the documents so none of their checks see it.
-    const private_ = [`+919${digits(9)}`, `${letters(12).toLowerCase()}@example.test`, `27${letters(3)}P${letters(1)}${digits(4)}${letters(1)}1Z5`];
+    const first14 = `27${letters(3)}P${letters(1)}${digits(4)}${letters(1)}1Z`;
+    const private_ = [`+919${digits(9)}`, `${letters(12).toLowerCase()}@example.test`, first14 + gstinCheckChar(first14)];
     await su.query(`begin; set local app.principal = 'system:test';
       update radcore.parties set phone = '${private_[0]}', email = '${private_[1]}', gstin = '${private_[2]}' where id = '${made.supplierId}'; commit`);
     return { ...made, receiptId, returnId, billId, name, billNo, private_ };
   }
 
-  type Page = (ctx: Ctx, input: { filter: Record<string, unknown>; limit: number }) => Promise<{ items: { id: string; number: string | null }[] }>;
+  type Page = (ctx: Ctx, input: { filter: Record<string, unknown>; limit: number; after?: string }) =>
+    Promise<{ items: { id: string; number: string | null }[]; next: string | null }>;
 
   it('finds each by number or supplier, by date and past the first page; never by a private field or outside the reader’s scope', async () => {
     const staff = await staffWithLimit();
@@ -105,7 +107,8 @@ describe.skipIf(!url || !superUrl)('searching the purchase lists', { timeout: 12
       const found = await find({ search: target.name.toLowerCase() });
       expect(found.map((r) => r.id)).toEqual([id]);
       const number = found[0]?.number;
-      if (number != null) expect(await ids({ search: number })).toEqual([id]);
+      // A draft has no number: only its party finds it.
+      expect(await ids({ search: number ?? target.name })).toEqual([id]);
       expect(await ids({ search: target.name, dates: { from: DATE, to: DATE } })).toEqual([id]);
       expect(await ids({ search: target.name, dates: { to: '2026-11-01' } })).toEqual([]);
       for (const text of target.private_) expect(await ids({ search: text })).toEqual([]);
@@ -114,5 +117,20 @@ describe.skipIf(!url || !superUrl)('searching the purchase lists', { timeout: 12
     const byBillNo = async (as: Principal) => (await run((ctx) => listBillsPage(ctx, { filter: { search: target.billNo.toLowerCase() }, limit: 1 }), as)).items;
     expect((await byBillNo(staff)).map((r) => r.id)).toEqual([target.billId]);
     expect(await byBillNo(stranger)).toEqual([]);
+
+    // A search is paged through: several orders of one date, each coming back once.
+    const orders = [target.orderId];
+    for (let n = 0; n < 2; n += 1) {
+      orders.push((await run((ctx) => addOrder(ctx, { supplierId: target.supplierId, businessDate: DATE, expectedBy: null, notes: null,
+        lines: [{ itemId: target.itemId, qty: q('1'), rate: unitPriceString().parse('100') }] }), staff)).id);
+    }
+    const seen: string[] = [];
+    let after: string | undefined;
+    do {
+      const page = await run((ctx) => listOrdersPage(ctx, { filter: { search: target.name }, limit: 1, ...(after === undefined ? {} : { after }) }), staff);
+      seen.push(...page.items.map((r) => r.id));
+      after = page.next ?? undefined;
+    } while (after !== undefined && seen.length <= orders.length);
+    expect([...seen].sort()).toEqual([...orders].sort());
   });
 });
