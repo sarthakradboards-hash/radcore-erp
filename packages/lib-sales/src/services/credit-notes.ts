@@ -1,12 +1,14 @@
-// Credit notes' drafts (M3-10, RAD-114; ADR-007 §6): a note against one posted invoice, value only or goods back into
+// Credit notes' drafts (M3-10, RAD-114; ADR-007 §6): a note against one posted invoice (or, value only, one opening
+// invoice from Vyapar, RAD-166), value only or goods back into
 // a place, line by line against what's left of the invoice (`exceeds_invoice`). Its figures are worked out here, for
 // the draft's check and again at posting under the invoice's lock (credit-note-post.ts). Whose a note is: its invoice's
 // owner (ADR-007 §7), whoever drafts it.
 import { after, creditNoteLines, creditNotes, deliveryLines, invoiceLines, invoices, salesTx } from '@radcore/db/sales';
-import { creditApplicationsOf, moneyAccountRefusal, paidOf } from '@radcore/lib-accounts';
-import { dec, type In, type Money, type Out, roundMoney } from '@radcore/lib-common';
+import { creditApplicationsOf, getCompanyProfile, moneyAccountRefusal, openingDocumentById, openingInvoiceToCredit, paidOf } from '@radcore/lib-accounts';
+import { addDays, dec, type In, type Money, type Out, roundMoney } from '@radcore/lib-common';
 import { AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, rowOf, today } from '@radcore/lib-platform';
-import { checkPlace, checkQuantity, refuseUnstocked } from '@radcore/lib-stock';
+import { gstRateFor } from '@radcore/lib-gst';
+import { checkPlace, checkQuantity, itemLabels, refuseUnstocked } from '@radcore/lib-stock';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { datedPage, partyName } from './party-names.ts';
 import type { createCreditNote, getCreditNote, listCreditNotes } from '../contract.ts';
@@ -18,11 +20,11 @@ import { atPath, checkStillOut, labelled } from './document-lines.ts';
 type Status = 'draft' | 'posted' | 'cancelled';
 type Kind = 'value' | 'goods';
 /** A drafted line, as the contract takes it and the draft stores it. */
-export type NoteLineIn = { invoiceLineId: string; qty?: string | undefined; taxable?: string | undefined;
+export type NoteLineIn = { invoiceLineId?: string | undefined; openingInvoiceLineId?: string | undefined; itemId?: string | undefined; qty?: string | undefined; taxable?: string | undefined;
   batches?: Picks['batches'] | undefined; serials?: string[] | undefined };
 
 const header = { id: creditNotes.id, number: creditNotes.number, kind: creditNotes.kind, invoiceId: creditNotes.invoiceId,
-  partyId: creditNotes.partyId, businessDate: creditNotes.businessDate, status: creditNotes.status, total: creditNotes.total };
+  openingInvoiceId: creditNotes.openingInvoiceId, partyId: creditNotes.partyId, businessDate: creditNotes.businessDate, status: creditNotes.status, total: creditNotes.total };
 const notOnSource = (path: (string | number)[], message: string) =>
   new AppError('not_on_source', 'That isn’t on this invoice', [{ path, code: 'not_on_source', message }]);
 
@@ -51,9 +53,9 @@ export async function invoiceToCredit(ctx: Ctx, invoiceId: string, permission: s
 }
 type Invoice = Awaited<ReturnType<typeof invoiceToCredit>>;
 
-/** What's still unpaid of the invoice: its total less what's been paid or credited against it. */
-export async function unpaidOf(ctx: Ctx, inv: Invoice): Promise<Money> {
-  return roundMoney(dec(inv.total).minus(dec((await paidOf(ctx, 'invoices', [inv.id])).get(inv.id)?.paid ?? '0')));
+/** What's still unpaid of what a note credits: its total less what's been paid or credited against it. */
+export async function unpaidOf(ctx: Ctx, { table, id, total }: Pick<Source, 'table' | 'id' | 'total'>): Promise<Money> {
+  return roundMoney(dec(total).minus(dec((await paidOf(ctx, table, [id])).get(id)?.paid ?? '0')));
 }
 
 /** Goods back come in batches and serials the invoice line's delivery took, that haven't come back yet. */
@@ -74,9 +76,9 @@ export async function noteFigures(ctx: Ctx, inv: Invoice, kind: Kind, lines: rea
   const credited = await creditedOf(ctx, [...billed.keys()]);
   const intraState = inv.placeOfSupply === inv.issuerStateCode;
   const seen = new Set<string>();
-  const out: (CreditFigures & { lineNo: number; line: NoteLineIn; itemId: string; gstRate: string; gstRateSource: string; supplyKind: string })[] = [];
+  const out: Figures[] = [];
   for (const [n, l] of lines.entries()) {
-    const il = billed.get(l.invoiceLineId);
+    const il = billed.get(l.invoiceLineId ?? '');
     if (il === undefined || seen.has(il.id)) {
       throw notOnSource(['lines', n, 'invoiceLineId'], il === undefined ? 'Choose one of the invoice’s lines' : 'Name each line once');
     }
@@ -95,11 +97,79 @@ export async function noteFigures(ctx: Ctx, inv: Invoice, kind: Kind, lines: rea
     }
     // Its invoice line's supply kind (RAD-154): a posted line always has one, so '' would be refused, never guessed.
     out.push({ ...figures, lineNo: n + 1, line: l, itemId: il.itemId, gstRate: il.gstRate ?? '0', gstRateSource: il.gstRateSource ?? '',
-      supplyKind: il.supplyKind ?? '' });
+      supplyKind: il.supplyKind ?? '', hsn: null });
   }
   // Goods back are stock coming in: a service line (a non-stocked item, ADR-011 §6) has none, so it's refused here, not only at posting.
   if (kind === 'goods') await refuseUnstocked(ctx, out);
   return out;
+}
+
+type Figures = CreditFigures & { lineNo: number; line: NoteLineIn; itemId: string; gstRate: string; gstRateSource: string;
+  supplyKind: string; hsn: string | null };
+
+/** Nobody owns a document from Vyapar, so only those who see all records see its notes (the architect on RAD-166). */
+const OPENING_OWNER = 'system:opening';
+
+/** A note's lines against an opening invoice (RAD-166): each names one of its rate lines, once, and an item, for the
+ * GST return's HSN and unit. The tax is at the rate Vyapar billed, split by our state into equal halves: an odd paisa
+ * isn't credited as GST.
+ * Reads only. */
+async function openingFigures(ctx: Ctx, inv: Awaited<ReturnType<typeof openingInvoiceToCredit>>, intraState: boolean, on: string,
+  lines: readonly NoteLineIn[]): Promise<Figures[]> {
+  const billed = new Map(inv.lines.map((l) => [l.id, l]));
+  const credited = new Map((await openingDocumentById(ctx, { type: 'invoice', id: inv.id })).lines.map((l) => [l.id, l.left]));
+  const labels = await itemLabels(ctx, lines.map((l) => l.itemId ?? ''));
+  const seen = new Set<string>();
+  const out: Figures[] = [];
+  for (const [n, l] of lines.entries()) {
+    const ol = billed.get(l.openingInvoiceLineId ?? '');
+    const left = credited.get(ol?.id ?? '');
+    if (ol === undefined || left === undefined || left === null || seen.has(ol.id)) {
+      throw notOnSource(['lines', n, 'openingInvoiceLineId'], seen.has(ol?.id ?? '') ? 'Name each line once' : 'Choose one of the invoice’s lines');
+    }
+    seen.add(ol.id);
+    const item = labels.get(l.itemId ?? '');
+    if (item === undefined) throw new AppError('not_found', 'There is no such item', [{ path: ['lines', n, 'itemId'], code: 'unknown', message: 'Choose an item' }]);
+    const rate = dec(ol.gstRate);
+    // At 0% the rate can't say whether it's nil-rated, exempt or outside GST: the item's HSN does.
+    const kind = rate.gt(0) ? 'taxable' : (await gstRateFor(ctx, item.hsn, on)).supplyKind;
+    if (rate.isZero() && kind === 'taxable') throw notOnSource(['lines', n, 'itemId'], 'This item is taxable: choose one that is nil-rated or exempt, as the invoice line is');
+    const half = dec(left.tax).div(2).toDecimalPlaces(2, 1);
+    const of = (x: Parameters<typeof roundMoney>[0]) => (intraState ? x : '0');
+    const figures = creditLine({ qty: '0', taxable: left.taxable, cgst: of(half), sgst: of(half), igst: intraState ? '0' : left.tax, cost: '0' },
+      { taxable: l.taxable ?? '0' }, ol.gstRate, intraState, n);
+    out.push({ ...figures, lineNo: n + 1, line: l, itemId: l.itemId ?? '', gstRate: ol.gstRate, gstRateSource: `Vyapar invoice ${inv.number}`,
+      supplyKind: kind, hsn: item.hsn });
+  }
+  return out;
+}
+
+/** What a note credits: its party and owner, what it can still be unpaid of, the earliest date a note of it may bear, the
+ * date section 34 counts from, and its lines' figures. */
+export type Source = { table: 'invoices' | 'opening_invoices'; id: string; partyId: string; owner: string; total: string; intraState: boolean;
+  issuerStateCode: string | null; from: { date: string; what: string }; lateFrom: string;
+  figures: (kind: Kind, lines: readonly NoteLineIn[]) => Promise<Figures[]> };
+
+/** The posted invoice or the opening invoice a note names, within the principal's scope for `permission`; `on` is the
+ * note's date. Locked as a note posts. */
+export async function sourceOf(ctx: Ctx, note: { invoiceId?: string | null | undefined; openingInvoiceId?: string | null | undefined },
+  permission: string, on: string, forUpdate = false): Promise<Source> {
+  if (note.openingInvoiceId == null) {
+    const inv = await invoiceToCredit(ctx, note.invoiceId ?? '', permission, forUpdate);
+    return { table: 'invoices', id: inv.id, partyId: inv.partyId, owner: inv.owner, total: inv.total, intraState: inv.placeOfSupply === inv.issuerStateCode,
+      issuerStateCode: null, from: { date: inv.businessDate, what: 'invoice' }, lateFrom: inv.businessDate,
+      figures: (kind, lines) => noteFigures(ctx, inv, kind, lines) };
+  }
+  ctx.see(permission, { owner: OPENING_OWNER });
+  const inv = await openingInvoiceToCredit(ctx, note.openingInvoiceId, forUpdate);
+  const { company } = await getCompanyProfile(ctx);
+  if (company === null) throw new AppError('company_profile_incomplete', 'Set the company’s GSTIN, address and state before crediting');
+  const intraState = inv.placeOfSupply === company.stateCode;
+  return { table: 'opening_invoices', id: inv.id, partyId: inv.partyId, owner: OPENING_OWNER, total: inv.total, intraState,
+    issuerStateCode: company.stateCode,
+    // Its entry is dated the day before the cut-over; earlier months are filed from Vyapar. Section 34 counts from Vyapar's date.
+    from: { date: addDays(inv.businessDate, 1), what: 'cut-over' }, lateFrom: inv.documentDate,
+    figures: (_kind, lines) => openingFigures(ctx, inv, intraState, on, lines) };
 }
 
 /** GET /sales/credit-notes (sales:read): newest first, a page at a time, the principal's own when that's their scope. */
@@ -108,6 +178,7 @@ export async function listCreditNotesPage(ctx: Ctx, input: In<typeof listCreditN
   const rows = await salesTx(ctx).select({ ...header, createdAt: creditNotes.createdAt }).from(creditNotes).where(and(
     input.filter.status === undefined ? undefined : eq(creditNotes.status, input.filter.status),
     input.filter.invoiceId === undefined ? undefined : eq(creditNotes.invoiceId, input.filter.invoiceId),
+    input.filter.openingInvoiceId === undefined ? undefined : eq(creditNotes.openingInvoiceId, input.filter.openingInvoiceId),
     input.filter.partyId === undefined ? undefined : eq(creditNotes.partyId, input.filter.partyId),
     listScope(ctx, 'sales:read', creditNotes.owner),
     after([creditNotes.businessDate, creditNotes.createdAt, creditNotes.id], key && [key.date, key.at, key.id], 'desc'),
@@ -122,16 +193,18 @@ export async function creditNoteShown(ctx: Ctx, { id }: In<typeof getCreditNote>
   const lines = await salesTx(ctx).select().from(creditNoteLines).where(eq(creditNoteLines.creditNoteId, id)).orderBy(asc(creditNoteLines.lineNo));
   // A note applies only to its own invoice (F9), so each document's number is that invoice's.
   const applied = await creditApplicationsOf(ctx, 'credit_notes', id);
-  const [inv] = applied.length === 0 ? [] : await salesTx(ctx).select({ number: invoices.number, owner: invoices.owner }).from(invoices)
-    .where(eq(invoices.id, c.invoiceId));
+  const sourceId = c.invoiceId ?? c.openingInvoiceId;
+  const [inv] = applied.length === 0 ? [] : c.invoiceId === null
+    ? [{ number: (await openingInvoiceToCredit(ctx, sourceId ?? '')).number, owner: OPENING_OWNER }]
+    : await salesTx(ctx).select({ number: invoices.number, owner: invoices.owner }).from(invoices).where(eq(invoices.id, c.invoiceId));
   // The note is its invoice's owner's (ADR-007 §7), so a reader who saw the note sees its invoice.
   if (inv !== undefined) ctx.see('sales:read', { owner: inv.owner });
-  const applications = applied.map((a) => ({ ...a, documentNumber: a.documentTable === 'invoices' && a.documentId === c.invoiceId ? inv?.number ?? null : null }));
-  return { applications, id: c.id, number: c.number, kind: c.kind as Kind, invoiceId: c.invoiceId, partyId: c.partyId, partyName: await partyName(ctx, c.partyId),
+  const applications = applied.map((a) => ({ ...a, documentNumber: a.documentId === sourceId ? inv?.number ?? null : null }));
+  return { applications, id: c.id, number: c.number, kind: c.kind as Kind, invoiceId: c.invoiceId, openingInvoiceId: c.openingInvoiceId, partyId: c.partyId, partyName: await partyName(ctx, c.partyId),
     businessDate: c.businessDate, status: c.status as Status, total: c.total, locationId: c.locationId, reason: c.reason,
     refund: c.refundAmount === null || c.refundAccountId === null ? null : { amount: roundMoney(c.refundAmount), accountId: c.refundAccountId },
     late: c.late, taxable: c.taxable, cgst: c.cgst, sgst: c.sgst, igst: c.igst, roundOff: c.roundOff, amountsNote: null,
-    lines: (await labelled(ctx, lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, invoiceLineId: l.invoiceLineId, itemId: l.itemId,
+    lines: (await labelled(ctx, lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, invoiceLineId: l.invoiceLineId, openingInvoiceLineId: l.openingInvoiceLineId, itemId: l.itemId,
       sku: l.sku, name: l.name, qty: l.qty, taxable: l.taxable,
       gstRate: l.gstRate, gstRateSource: l.gstRateSource, cgst: l.cgst, sgst: l.sgst, igst: l.igst, lineTotal: l.lineTotal, cost: l.cost,
       ...(l.picks === null ? { batches: [], serials: [] } : picksOf(l.picks)) })) };
@@ -139,25 +212,26 @@ export async function creditNoteShown(ctx: Ctx, { id }: In<typeof getCreditNote>
 
 /** POST /sales/credit-notes (credit_notes:write): a draft against a posted invoice the principal may see. */
 export async function addCreditNote(ctx: Ctx, input: In<typeof createCreditNote>): Promise<Out<typeof createCreditNote>> {
-  const inv = await invoiceToCredit(ctx, input.invoiceId, 'credit_notes:write');
-  checkDate(input.businessDate, today(), { date: inv.businessDate, what: 'invoice' });
+  const source = await sourceOf(ctx, input, 'credit_notes:write', input.businessDate);
+  checkDate(input.businessDate, today(), source.from);
   if (input.locationId !== null) await checkPlace(ctx, input.locationId);
-  const figures = await noteFigures(ctx, inv, input.kind, input.lines);
+  const figures = await source.figures(input.kind, input.lines);
   const total = roundMoney(figures.reduce((s, f) => s.plus(dec(f.lineTotal)), dec('0')).toDecimalPlaces(0));
   // A counter refund only of what's left once the note settles its invoice, said to the maker now (the RAD-114 note);
   // posting checks it again under the invoice's lock.
   if (input.refund !== null) {
-    refundRoom(total, await unpaidOf(ctx, inv), input.refund.amount);
+    refundRoom(total, await unpaidOf(ctx, source), input.refund.amount);
     // Paid from Cash or a bank account (lib-accounts' rule, which the refund's posting applies too).
     const refused = await moneyAccountRefusal(ctx, input.refund.accountId);
     if (refused !== null) throw new AppError('not_money_account', refused, [{ path: ['refund', 'accountId'], code: 'not_money_account', message: refused }]);
   }
   const tx = salesTx(ctx);
-  const row = await insertOne(tx.insert(creditNotes).values({ kind: input.kind, invoiceId: inv.id, partyId: inv.partyId, owner: inv.owner,
+  const row = await insertOne(tx.insert(creditNotes).values({ kind: input.kind, invoiceId: input.invoiceId ?? null,
+    openingInvoiceId: input.openingInvoiceId ?? null, partyId: source.partyId, owner: source.owner,
     businessDate: input.businessDate, locationId: input.locationId, reason: input.reason, refundAmount: input.refund?.amount ?? null,
     refundAccountId: input.refund?.accountId ?? null }).returning({ id: creditNotes.id }));
-  await tx.insert(creditNoteLines).values(figures.map((f) => ({ creditNoteId: row.id, lineNo: f.lineNo, invoiceLineId: f.line.invoiceLineId,
-    itemId: f.itemId, qty: f.line.qty ?? null, taxable: input.kind === 'value' ? f.taxable : null,
+  await tx.insert(creditNoteLines).values(figures.map((f) => ({ creditNoteId: row.id, lineNo: f.lineNo, invoiceLineId: f.line.invoiceLineId ?? null,
+    openingInvoiceLineId: f.line.openingInvoiceLineId ?? null, itemId: f.itemId, qty: f.line.qty ?? null, taxable: input.kind === 'value' ? f.taxable : null,
     picks: input.kind === 'goods' ? { batches: f.line.batches ?? [], serials: f.line.serials ?? [] } : null })));
   return row;
 }
@@ -165,6 +239,7 @@ export async function addCreditNote(ctx: Ctx, input: In<typeof createCreditNote>
 /** The drafted lines, as approval shows them and posting reads them. */
 export async function draftedLines(ctx: Ctx, id: string): Promise<NoteLineIn[]> {
   const rows = await salesTx(ctx).select().from(creditNoteLines).where(eq(creditNoteLines.creditNoteId, id)).orderBy(asc(creditNoteLines.lineNo));
-  return rows.map((r) => r.picks === null ? { invoiceLineId: r.invoiceLineId, taxable: roundMoney(r.taxable ?? '0') }
-    : { invoiceLineId: r.invoiceLineId, qty: r.qty ?? '0', ...picksOf(r.picks) });
+  return rows.map((r) => r.openingInvoiceLineId !== null ? { openingInvoiceLineId: r.openingInvoiceLineId, itemId: r.itemId, taxable: roundMoney(r.taxable ?? '0') }
+    : r.picks === null ? { invoiceLineId: r.invoiceLineId ?? '', taxable: roundMoney(r.taxable ?? '0') }
+    : { invoiceLineId: r.invoiceLineId ?? '', qty: r.qty ?? '0', ...picksOf(r.picks) });
 }

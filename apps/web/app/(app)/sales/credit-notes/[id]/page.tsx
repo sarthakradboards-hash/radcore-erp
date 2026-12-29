@@ -74,7 +74,8 @@ export default function CreditNotePage() {
       <p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>
       <h1>{note.number === null ? t('sales.credit.title.draft') : t('sales.credit.title', { number: note.number })}</h1>
       <StatusBar label={t('sales.status.step')} steps={creditSteps(note.status)} current={note.status} />
-      <RelatedRecords label={t('sales.related')} links={[{ label: t('sales.credit.invoice'), href: `/sales/invoices/${note.invoiceId}` }]} />
+      <RelatedRecords label={t('sales.related')}
+        links={note.invoiceId === null ? [] : [{ label: t('sales.credit.invoice'), href: `/sales/invoices/${note.invoiceId}` }]} />
       <CountCards label={t('sales.counts')} cards={[
         { label: t('sales.count.lines'), value: String(note.lines.length) },
         { label: t('sales.amounts.total'), value: formatMoney(note.total) },

@@ -15,6 +15,7 @@ export { vGstUnpaidCredit } from './gst-unpaid-credit.ts';
 export { vJobBills } from './job-bills.ts';
 export { vJobTimes } from './job-times.ts';
 export { vOpenBills } from './open-bills.ts';
+export { vOpeningCredited } from './opening-credited.ts';
 export { vOpeningDocuments } from './opening-documents.ts';
 export { vPurchaseBillNumbers } from './purchase-bill-numbers.ts';
 export { vSalesDocumentRefs } from './sales-document-refs.ts';
