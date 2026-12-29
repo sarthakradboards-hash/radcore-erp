@@ -136,7 +136,7 @@ describe.skipIf(!adminUrl)('the Vyapar account balances step', { timeout: 120_00
       'Made-up loan,-5,'].join('\n'));
     expect((await run(importer, bad, false)).problems).toEqual([{ row: 11, column: 'Debit', message: 'Write the amount on its own side, not below nothing' }]);
     const read = await upload([HEADER, 'Cash,25000,', 'Made-up nothing,100,', 'Debtors,5000,', 'Stock in Hand,900,', 'Opening Balance Equity,,100',
-      'Made-up loan,100,100', 'Made-up capital,,', 'cash ,10,', 'made-up float,10,', 'TDS Payable,,100', 'TCS Payable,,100'].join('\n'));
+      'Made-up loan,100,100', 'Made-up capital,,', 'cash ,10,', 'made-up float,10,', 'TDS Payable,,100', 'TCS Payable,,100', 'TDS Receivable,,100'].join('\n'));
     expect((await run(importer, read, false)).problems).toEqual([
       { row: 3, column: 'Account', message: 'There’s no account with this code or name' },
       { row: 4, column: 'Account', message: 'A party’s balance comes in with its unpaid bills, not as an account’s' },
@@ -149,6 +149,7 @@ describe.skipIf(!adminUrl)('the Vyapar account balances step', { timeout: 120_00
       { row: 10, column: 'Account', message: 'Two accounts have this name: write its code instead' },
       { row: 11, column: 'Account', message: 'TDS on suppliers comes in with the TDS so far. Deposit salary TDS before the cut-over' },
       { row: 12, column: 'Account', message: 'Pay TCS before the cut-over and record it in Vyapar: RadCore can’t pay an opening balance' },
+      { row: 13, column: 'Credit', message: 'TDS Receivable is owed to us: write it as a Debit' },
     ]);
 
     // A clean sheet, by code, by name in another case and with spaces, and a GST head: a document waiting for approval.

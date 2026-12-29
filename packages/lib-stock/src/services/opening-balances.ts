@@ -78,6 +78,8 @@ export async function checkBalances(ctx: Ctx, rows: readonly ImportRow<BalancesR
       out.push({ row, column: 'Account', message: ambiguous(v) ? 'Two accounts have this name: write its code instead' : 'There’s no account with this code or name' });
     } else if (!a.active) out.push({ row, column: 'Account', message: 'This account is switched off' });
     else if (!takesBalance(a)) out.push({ row, column: 'Account', message: refusal(a) });
+    // Nothing in the app could correct it later: no journal posts to this account.
+    else if (a.systemKey === 'tds_receivable' && !dec(v['Credit']).isZero()) out.push({ row, column: 'Credit', message: 'TDS Receivable is owed to us: write it as a Debit' });
     else if (seen.has(a.id)) out.push({ row, column: 'Account', message: 'This account is on another row: give it one row' });
     if (a !== undefined) seen.add(a.id);
     const [debit, credit] = [dec(v['Debit']), dec(v['Credit'])];
