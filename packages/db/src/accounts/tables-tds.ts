@@ -70,6 +70,9 @@ export const tdsDeductions = radcoreTable('tds_deductions', {
   noPanRate: boolean().notNull(),
   amount: money({ signed: true }).notNull(),
   reversesId: uuid().references((): AnyPgColumn => tdsDeductions.id, { onDelete: 'restrict' }),
+  // Vyapar's, paid to the government before the cut-over (RAD-166, ADR-009 §14): counted in the year's sums, never
+  // deposited again, and not in TDS Payable.
+  depositedBeforeCutOver: boolean().notNull().default(false),
 }, (t) => [
   check('ck_tds_deductions_source_table', sql`${t.sourceTable} ~ '^[a-z][a-z0-9_]*$'`),
   check('ck_tds_deductions_year', sql`extract(month from ${t.financialYear}) = 4 and extract(day from ${t.financialYear}) = 1`),

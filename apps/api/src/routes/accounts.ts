@@ -5,7 +5,7 @@ import {
   askToUndoFiling, depositTds, cancelGstPaymentNow, gstPaymentsPage, payGst, addAdjustment, gstAdjustmentsOf, removeAdjustment, filingsPage, filingUndoSpec, markFiling, putTdsRate, setTdsTerms, tdsDeductionsPage, tdsTermsOf, tdsRatesPage, tdsSectionsList,
   addAccount, addExpenseCategory, changeExpenseCategory, expenseCategoriesList, partyStatement, remindersPage, reverseJournalEntry, setCompanyProfile, setCreditTerms, toCollectPage, listMoneyAccountsNow,
   accountLedger, ageing, askToUnlock, cashBook, profitByBill, profitByCustomer, balanceSheet, dayBook, moveLockForward, partyLedger, periodState, periodUnlockSpec, profitAndLoss, trialBalanceReport, cancelTransfer, recordTransfer, transferById, transfersPage,
-  vyaparParties, vyaparOpenDocuments, openingDocumentById, openingDocumentsPage, compareDayNow, dayByDate, daysPage, figuresPage, giveReasons, markReconciled, signWeek, reportExports, importStatement, bookCharge, bookLinesPage, matchCandidates, matchLines, reconciliation, unmatch, statementFormatOf, statementImportById, statementImportsPage, statementLinesPage, undoStatementImport,
+  vyaparParties, vyaparOpenDocuments, vyaparTds, openingDocumentById, openingDocumentsPage, compareDayNow, dayByDate, daysPage, figuresPage, giveReasons, markReconciled, signWeek, reportExports, importStatement, bookCharge, bookLinesPage, matchCandidates, matchLines, reconciliation, unmatch, statementFormatOf, statementImportById, statementImportsPage, statementLinesPage, undoStatementImport,
 } from '@radcore/lib-accounts';
 import { closeOpeningImport } from '@radcore/lib-stock';
 import {
@@ -127,6 +127,8 @@ export default [
   ...defineImport(vyaparOpenDocuments),
   defineRoute(listOpeningDocuments, openingDocumentsPage),
   defineRoute(getOpeningDocument, openingDocumentById),
+  // Step 5 (RAD-166): the year’s TDS so far.
+  ...defineImport(vyaparTds),
   // The parallel month (RAD-167): each day's Vyapar exports compared with RadCore.
   defineRoute(compareDayContract, compareDayNow),
   defineRoute(listDaysContract, daysPage),

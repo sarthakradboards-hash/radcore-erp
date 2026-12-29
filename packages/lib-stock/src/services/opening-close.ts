@@ -2,15 +2,15 @@
 // lib-stock's. A document still waiting could never be approved or rejected once closed, so the close refuses first; and
 // a close can't be undone, so it also refuses until every step that posts has been imported.
 import { openingBalances, stockTx } from '@radcore/db/stock';
-import { closeOpening, lockPeriod, refuseIfOpeningClosed, vyaparOpenDocuments } from '@radcore/lib-accounts';
+import { closeOpening, lockPeriod, refuseIfOpeningClosed, vyaparOpenDocuments, vyaparTds } from '@radcore/lib-accounts';
 import { AppError, holdTurn, importCommitted, type Ctx } from '@radcore/lib-platform';
 import { eq } from 'drizzle-orm';
 import { vyaparOpeningBalancesContract, vyaparOpeningStockContract } from '../contract/opening.ts';
 
 // The steps that must be committed, as the person reads them. Parties and items need no check: each step waits for the
-// one before. All three, since rejecting an earlier one undoes its commit while later ones stay.
+// one before. Every one, since rejecting an earlier one undoes its commit while later ones stay.
 const STEPS = [[vyaparOpeningStockContract.step, 'opening stock'], [vyaparOpeningBalancesContract.step, 'account balances'],
-  [vyaparOpenDocuments.step, 'open documents']] as const;
+  [vyaparOpenDocuments.step, 'open documents'], [vyaparTds.step, 'TDS so far']] as const;
 
 /** POST /opening/close: refused while any opening document waits or a step is missing, then lib-accounts' closeOpening. */
 export async function closeOpeningImport(ctx: Ctx): ReturnType<typeof closeOpening> {

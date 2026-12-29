@@ -53,9 +53,9 @@ function documentsOf(rows: readonly ImportRow<Sheet>[]) {
 }
 
 /** The named parties, each with what it is; a name two parties share names neither. */
-async function partiesNamed(ctx: Ctx, names: string[]) {
+export async function partiesNamed(ctx: Ctx, names: string[]) {
   const found = names.length === 0 ? [] : await accountsTx(ctx).select({ id: parties.id, name: parties.name, customer: parties.customer, dealer: parties.dealer,
-    franchisee: parties.franchisee, supplier: parties.supplier }).from(parties).where(and(inArray(parties.name, names), isNull(parties.systemKey)));
+    franchisee: parties.franchisee, supplier: parties.supplier, pan: parties.pan }).from(parties).where(and(inArray(parties.name, names), isNull(parties.systemKey)));
   return Map.groupBy(found, (p) => p.name);
 }
 
