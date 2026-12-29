@@ -48,17 +48,6 @@ async function pick(page: Page, label: RegExp, text: string, within: Locator | P
   await c.fill(text);
   await page.getByRole('option', { name: new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first().click();
 }
-/** Chooses an option of a select by its label, paging with "Show more" until it is listed (lists page by id, not newest first). */
-async function pickByLabel(page: Page, chooser: Locator, label: string) {
-  const option = chooser.locator('option', { hasText: label });
-  const deadline = Date.now() + 90_000;
-  while ((await option.count()) === 0) {
-    if (Date.now() > deadline) throw new Error(`"${label}" is on no page of the chooser`);
-    const more = page.getByRole('button', { name: 'Show more' });
-    if (await more.isVisible()) await more.click(); else await page.waitForTimeout(300);
-  }
-  await chooser.selectOption({ label: (await option.first().innerText()).trim() });
-}
 /** One call to the API as the person `request` is signed in as. */
 async function api<T>(request: APIRequestContext, path: string): Promise<T> {
   const res = await request.get(`/api${path}`);
@@ -160,7 +149,7 @@ test.describe('stores, receiving', () => {
 
   test('records the arrival against the order: its lines come in with what is left to come, into the store and the rejects place', async ({ page }) => {
     await page.goto('/purchases/receipts/new');
-    await pickByLabel(page, page.getByLabel('Purchase order'), `${run.poNumber} (${SUPPLIER.name})`);
+    await pick(page, /^Purchase order$/, run.poNumber);
     await btn(page, 'Bring in its lines').click();
     await expect(page.getByText(`Against purchase order ${run.poNumber} from ${SUPPLIER.name}.`)).toBeVisible();
     await page.getByLabel('Accepted goods go to').selectOption({ label: PLACES.store.name });
@@ -252,19 +241,14 @@ async function enterBill(page: Page, bill: { n: number; item: number; qty: strin
   await page.getByLabel('Total on the supplier’s bill').fill(bill.total);
   await page.getByLabel('Supplier’s bill', { exact: true }).setInputFiles({ name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 e2e') });
   await expect(page.getByText('Their bill is attached. Choose another file to replace it.')).toBeVisible();
-  const po = page.getByLabel('Add the lines of a purchase order');
-  const option = po.locator('option', { hasText: run.poNumber });
-  await expect(option).toHaveCount(1, { timeout: 15_000 });
-  await po.selectOption({ label: (await option.innerText()).trim() });
+  await pick(page, /^Add the lines of a purchase order$/, run.poNumber);
   await btn(page, 'Add its lines').click();
   // the order has both items; this bill is for one of them
   await expect(page.getByRole('group', { name: /^Line 2: / })).toBeVisible();
   await btn(page, bill.item === 0 ? 'Remove line 2' : 'Remove line 1').click();
   const line = page.getByRole('group', { name: /^Line 1: / });
   await expect(line).toContainText(ITEMS[bill.item]!.name);
-  const receipt = line.getByLabel('Goods receipt');
-  await expect(receipt.locator('option', { hasText: run.receiptNumber })).toHaveCount(1, { timeout: 15_000 });
-  await receipt.selectOption({ label: (await receipt.locator('option', { hasText: run.receiptNumber }).innerText()).trim() });
+  await pick(page, /^Goods receipt$/, run.receiptNumber, line);
   await line.getByLabel('Quantity').fill(bill.qty);
   await line.getByLabel(/^Billed rate/).fill(bill.rate);
   await expectAccessible(page);
@@ -388,9 +372,7 @@ test.describe('stores, sending the rejects back', () => {
     await pick(page, /^Supplier/, SUPPLIER.name);
     await page.getByLabel('Rejects place', { exact: true }).selectOption({ label: PLACES.rejects.name });
     await page.getByLabel('Why they go back').fill('Cracked cases');
-    const receiptOption = page.getByLabel('Add rejects from a goods receipt').locator('option', { hasText: run.receiptNumber });
-    await expect(receiptOption).toHaveCount(1, { timeout: 15_000 });
-    await page.getByLabel('Add rejects from a goods receipt').selectOption({ label: (await receiptOption.innerText()).trim() });
+    await pick(page, /^Add rejects from a goods receipt$/, run.receiptNumber);
     await expect(page.getByText(`${ITEMS[0]!.name} (${ITEMS[0]!.sku}): 2 rejected`)).toBeVisible();
     await btn(page, 'Send these back').click();
     await expect(page.getByRole('group', { name: /^Line 1: / })).toBeVisible();

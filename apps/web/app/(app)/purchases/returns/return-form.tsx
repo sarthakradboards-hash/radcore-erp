@@ -7,7 +7,7 @@ import { dec } from '@radcore/lib-common';
 import { findParties } from '@radcore/lib-accounts/contract';
 import { getGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/contract';
 import { listLocations } from '@radcore/lib-stock/contract';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
@@ -15,7 +15,7 @@ import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
-import { PickedField } from '../../sales/picked-field.tsx';
+import { DocPicker, PickedField } from '../../sales/picked-field.tsx';
 import { PURCHASE_MESSAGES } from '../shared.tsx';
 import { returnSchema, type ReturnInput, type ReturnLineInput } from './return-values.ts';
 
@@ -37,26 +37,23 @@ function AddFromReceipt({ onAdd }: { onAdd: (l: ReturnLineInput) => void }) {
   const { control } = useFormContext<ReturnInput>();
   const supplierId = useWatch({ control, name: 'supplierId' });
   const onReturn = useWatch({ control, name: 'lines' }).map((l) => l.receiptLineId);
-  // shortcut: the supplier's 50 newest posted receipts; older rejects need a search here.
-  const receipts = useApiList(listGoodsReceipts, { filter: { supplierId, status: 'posted' } }, { limit: 50, enabled: supplierId !== '' });
-  const [receiptId, setReceiptId] = useState('');
-  const receipt = useApiQuery(getGoodsReceipt, { id: receiptId }, { enabled: receiptId !== '' }).data;
-  const selectId = useId();
+  // Only to say that there is none: the picker searches the server for the one to add.
+  const any = useApiList(listGoodsReceipts, { filter: { supplierId, status: 'posted' } }, { limit: 1, enabled: supplierId !== '' });
+  const useReceipts = (query: string) => useApiSearch(listGoodsReceipts, query, { params: { filter: { supplierId, status: 'posted' } } });
+  const [picked, setPicked] = useState<{ id: string; number: string | null; orderNumber: string | null; businessDate: string } | null>(null);
+  const receipt = useApiQuery(getGoodsReceipt, { id: picked?.id ?? '' }, { enabled: picked !== null }).data;
   // A receipt picked for the last supplier goes with them (auditor-3 on #406).
   const seen = useRef(supplierId);
-  useEffect(() => { if (seen.current !== supplierId) { seen.current = supplierId; setReceiptId(''); } }, [supplierId]);
+  useEffect(() => { if (seen.current !== supplierId) { seen.current = supplierId; setPicked(null); } }, [supplierId]);
   if (supplierId === '') return <p>{t('purchases.return.pickSupplierFirst')}</p>;
   // A receipt line already on this return isn't offered again: one line each, as the server counts it.
   const withRejects = (receipt?.lines ?? []).filter((l) => l.rejected !== null && !dec(l.rejected).isZero() && !onReturn.includes(l.id));
   return (
     <div>
-      <div className="admin-toolbar">
-        <label htmlFor={selectId}>{t('purchases.return.fromReceipt')}</label>
-        <select id={selectId} className="kit-select" value={receiptId} onChange={(e) => setReceiptId(e.currentTarget.value)}>
-          <option value="">{receipts.items.length === 0 ? t('purchases.return.noReceipts') : t('purchases.return.pickReceipt')}</option>
-          {receipts.items.map((r) => <option key={r.id} value={r.id}>{r.number ?? ''}, {r.orderNumber ?? ''}</option>)}
-        </select>
-      </div>
+      {any.items.length === 0 ? <p>{t('purchases.return.noReceipts')}</p> : (
+        <DocPicker label={t('purchases.return.fromReceipt')} hint={t('purchases.pick.hint')} value={picked} onChange={setPicked}
+          useSearch={useReceipts} optionLabel={(r) => `${r.number ?? ''}, ${r.orderNumber ?? ''}`} />
+      )}
       {receipt === undefined ? null : withRejects.length === 0 ? <p>{t('purchases.return.noRejects')}</p> : (
         <ul>
           {withRejects.map((l) => (

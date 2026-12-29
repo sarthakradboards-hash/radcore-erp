@@ -239,7 +239,7 @@ export const purchases = {
   'purchases.return.saved': 'Draft saved',
   'purchases.return.pickSupplierFirst': 'Choose the supplier to add their rejected goods.',
   'purchases.return.fromReceipt': 'Add rejects from a goods receipt',
-  'purchases.return.pickReceipt': 'Choose a goods receipt',
+  'purchases.pick.hint': 'Type its number to find it.',
   'purchases.return.noReceipts': 'This supplier has no posted goods receipt',
   'purchases.return.noRejects': 'Nothing was rejected on this receipt.',
   'purchases.return.rejectedOn': '{name}: {qty} rejected',

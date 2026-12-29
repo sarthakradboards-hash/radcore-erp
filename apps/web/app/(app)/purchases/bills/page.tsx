@@ -11,6 +11,7 @@ import { useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { type ListFilterValue } from '../../../../components/ui/table/list-filter.tsx';
 import { DocList } from '../../doc-list.tsx';
 import { showCost } from '../shared.tsx';
 import { billStatusName, billNumberText } from './bill-shared.tsx';
@@ -32,12 +33,13 @@ export default function PurchaseBillsPage() {
   const [show, setShow] = useState<Show>(useShowFromUrl(PURCHASE_BILL_STATUSES));
   const [paid, setPaid] = useState<PaymentShow>('all');
   const orderId = useSearchParams().get('orderId') ?? undefined;
-  const list = useApiList(listPurchaseBills, { filter: { ...(orderId === undefined ? {} : { orderId }), ...(show === 'all' ? {} : { status: show }), ...(paid === 'all' ? {} : { paymentStatus: paid }) } });
+  const [filter, setFilter] = useState<ListFilterValue>({});
+  const list = useApiList(listPurchaseBills, { filter: { ...(orderId === undefined ? {} : { orderId }), ...(show === 'all' ? {} : { status: show }), ...(paid === 'all' ? {} : { paymentStatus: paid }), ...filter } });
   return (
     <DocList title={t('purchases.bills.title')} intro={t('purchases.bills.intro')} label={t('purchases.col.status')}
       show={show} onShow={setShow} all={t('purchases.bill.all')} statuses={['draft', 'posted', 'cancelled'] as const} name={billStatusName}
       add={{ may: 'bills:write', href: '/purchases/bills/new', label: t('purchases.bill.new') }}
-      tools={<PaymentFilter value={paid} onChange={setPaid} />} list={list} columns={columns}
+      tools={<PaymentFilter value={paid} onChange={setPaid} />} onFilter={setFilter} list={list} columns={columns}
       empty={paid === 'all' ? t('purchases.bills.empty') : t('kit.filter.none')} />
   );
 }

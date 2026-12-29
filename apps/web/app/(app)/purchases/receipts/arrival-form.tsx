@@ -9,11 +9,15 @@ import { useEffect, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton, useFieldName } from '../../../../components/ui/form/form.tsx';
-import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
+import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
+import { DocPicker } from '../../sales/picked-field.tsx';
 import { arrivalSchema, orderLineInfo, type ArrivalInput, type ArrivalLine, type ArrivalValues } from './arrival-values.ts';
 import { RECEIPT_MESSAGES, usePlaceChoices } from './shared.tsx';
+
+type OrderRow = { id: string; number: string | null; supplierName: string; businessDate: string };
+const usePlacedOrders = (query: string) => useApiSearch(listPurchaseOrders, query, { params: { filter: { status: 'placed' } } });
 
 /** Brings an order's lines in: a choice among the placed orders, and the button that adds its lines. */
 function AddOrder({ append, hasLines, fixed, preset }: { append: (lines: ArrivalLine[]) => void; hasLines: boolean; fixed: boolean; preset: string }) {
@@ -22,10 +26,10 @@ function AddOrder({ append, hasLines, fixed, preset }: { append: (lines: Arrival
   useFieldName('orderId');
   const chosen = useWatch({ control, name: 'orderId' });
   const [picked, setPicked] = useState(preset);
+  const [row, setRow] = useState<OrderRow | null>(null);
   // A change keeps the draft's order: only its own lines can be brought back.
   const orderId = fixed ? chosen : picked;
   const error = getFieldState('orderId', formState).error?.message;
-  const orders = useApiList(listPurchaseOrders, { filter: { status: 'placed' } });
   const order = useApiQuery(getPurchaseOrder, { id: orderId }, { enabled: orderId !== '' }).data;
   const bring = () => {
     if (order === undefined) return;
@@ -43,18 +47,11 @@ function AddOrder({ append, hasLines, fixed, preset }: { append: (lines: Arrival
     <div className="kit-field">
       {fixed ? <p>{t('inward.form.order.fixed')}</p> : (
         <>
-          <label htmlFor="arrival-order">{t('inward.form.order')}</label>
-          <p id="arrival-order-hint" className="kit-field-hint">{t('inward.form.order.hint')}</p>
-          <select id="arrival-order" value={picked} onChange={(e) => setPicked(e.target.value)} aria-invalid={error !== undefined}
-            aria-describedby={error === undefined ? 'arrival-order-hint' : 'arrival-order-hint arrival-order-error'}>
-            <option value="">{t('inward.form.order.none')}</option>
-            {orders.items.map((o) => (
-              <option key={o.id} value={o.id}>{t('inward.form.order.option', { number: o.number ?? '', supplier: o.supplierName })}</option>
-            ))}
-          </select>
-          {error === undefined ? null : <p id="arrival-order-error" className="kit-field-error">{error}</p>}
-          {orders.error !== null ? <p role="alert" className="kit-form-alert">{t('inward.form.err.read')}</p> : null}
-          {orders.hasNextPage ? <button type="button" className="kit-button" onClick={orders.fetchNextPage}>{t('kit.table.more')}</button> : null}
+          {/* An order chosen by the page's address has its name from its own read, not from a search. */}
+          <DocPicker<OrderRow> label={t('inward.form.order')} hint={t('inward.form.order.hint')} invalid={error}
+            value={picked === '' ? null : (row?.id === picked ? row : order ?? null)} onChange={(o) => { setRow(o); setPicked(o.id); }}
+            useSearch={usePlacedOrders} optionLabel={(o) => t('inward.form.order.option', { number: o.number ?? '', supplier: o.supplierName })} />
+          {error === undefined ? null : <p className="kit-field-error">{error}</p>}
         </>
       )}
       <button type="button" className="kit-button" disabled={order === undefined}

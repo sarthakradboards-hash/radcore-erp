@@ -11,7 +11,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
+import { Form, SubmitButton, useBoxError, useFieldName } from '../../../../components/ui/form/form.tsx';
 import { AddTextButtons } from '../../../../components/ui/record/inline-lines.tsx';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
@@ -19,7 +19,7 @@ import { BucketRefused, postToBucket } from '../../../../lib/files/post-to-bucke
 import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../admin/decimal.ts';
 import { supplierMasters } from '../../masters-create.tsx';
-import { PickedField } from '../../sales/picked-field.tsx';
+import { DocPicker, PickedField } from '../../sales/picked-field.tsx';
 import { focusSoon, rowIssues, rowsAmong, TextRowFieldset } from '../../sales/text-rows.tsx';
 import { priceText } from '../cost-text.ts';
 import { PURCHASE_MESSAGES } from '../shared.tsx';
@@ -27,6 +27,9 @@ import { billSchema, blankCharge, categoryChoices, type BillInput, type BillLine
 
 const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
 const CHARGE_KINDS = ['freight', 'packing', 'insurance', 'other'] as const;
+type PoRow = { id: string; number: string | null; status: string; businessDate: string };
+type ReceiptRow = { id: string; number: string | null; orderNumber: string | null; businessDate: string };
+const receiptLabel = (r: ReceiptRow) => `${r.number ?? ''}, ${r.orderNumber ?? ''}`;
 
 /** The supplier's bill itself: chosen, sent straight to the bucket, then checked by the server; the draft keeps its id. An
  * expense's form uses it too, with its own file kind and wording, so both forms hold the id as `fileId`. */
@@ -74,29 +77,29 @@ export function BillFile({ files = purchaseBillFiles, messages = PURCHASE_MESSAG
 function AddFromPo({ onAdd }: { onAdd: (lines: BillLineInput[]) => void }) {
   const { control } = useFormContext<BillInput>();
   const supplierId = useWatch({ control, name: 'supplierId' });
-  // shortcut: the supplier's 50 newest placed and 50 newest closed POs; a search by number is owed if a supplier has more.
-  const placed = useApiList(listPurchaseOrders, { filter: { supplierId, status: 'placed' } }, { limit: 50, enabled: supplierId !== '' });
-  const closed = useApiList(listPurchaseOrders, { filter: { supplierId, status: 'closed' } }, { limit: 50, enabled: supplierId !== '' });
-  const pos = [...placed.items, ...closed.items];
-  const [poId, setPoId] = useState('');
-  const po = useApiQuery(getPurchaseOrder, { id: poId }, { enabled: poId !== '' }).data;
-  const selectId = useId();
+  // Only to say that there is none: the picker searches the server for the one to add.
+  const placed = useApiList(listPurchaseOrders, { filter: { supplierId, status: 'placed' } }, { limit: 1, enabled: supplierId !== '' });
+  const closed = useApiList(listPurchaseOrders, { filter: { supplierId, status: 'closed' } }, { limit: 1, enabled: supplierId !== '' });
+  const [picked, setPicked] = useState<PoRow | null>(null);
+  const po = useApiQuery(getPurchaseOrder, { id: picked?.id ?? '' }, { enabled: picked !== null }).data;
+  const usePos = (query: string) => {
+    const open = useApiSearch(listPurchaseOrders, query, { params: { filter: { supplierId, status: 'placed' } } });
+    const done = useApiSearch(listPurchaseOrders, query, { params: { filter: { supplierId, status: 'closed' } } });
+    return { items: [...open.items, ...done.items] as PoRow[], isFetching: open.isFetching || done.isFetching, error: open.error ?? done.error };
+  };
   // Another supplier's POs aren't offered, so a PO picked for the last one goes.
   const seen = useRef(supplierId);
-  useEffect(() => { if (seen.current !== supplierId) { seen.current = supplierId; setPoId(''); } }, [supplierId]);
+  useEffect(() => { if (seen.current !== supplierId) { seen.current = supplierId; setPicked(null); } }, [supplierId]);
   if (supplierId === '') return <p>{t('purchases.bill.pickSupplierFirst')}</p>;
   // As a line of text: at 320 px a select option would cut it off.
-  if (pos.length === 0) return <p>{t('purchases.bill.noPos')}</p>;
+  if (placed.items.length + closed.items.length === 0) return <p>{t('purchases.bill.noPos')}</p>;
   return (
     <div className="admin-toolbar">
-      <label htmlFor={selectId}>{t('purchases.bill.fromPo')}</label>
-      <select id={selectId} className="kit-select" value={poId} onChange={(e) => setPoId(e.currentTarget.value)}>
-        <option value="">{t('purchases.bill.pickPo')}</option>
-        {pos.map((p) => <option key={p.id} value={p.id}>{p.status === 'closed' ? t('purchases.bill.poClosed', { number: p.number ?? '' }) : p.number}</option>)}
-      </select>
+      <DocPicker label={t('purchases.bill.fromPo')} hint={t('purchases.pick.hint')} value={picked} onChange={setPicked} useSearch={usePos}
+        optionLabel={(p) => (p.status === 'closed' ? t('purchases.bill.poClosed', { number: p.number ?? '' }) : p.number ?? '')} />
       <button type="button" className="kit-button" disabled={po === undefined}
         onClick={() => { if (po !== undefined) { onAdd(rowsAmong(po.lines, po.texts, (l): BillLineInput => ({ kind: 'goods', label: `${l.name} (${l.sku}), ${po.number ?? ''}`,
-          poLineId: l.id, receiptId: '', receiptLineId: '', qty: '', rate: priceText(l.rate) }))); setPoId(''); } }}>
+          poLineId: l.id, receiptId: '', receiptLineId: '', qty: '', rate: priceText(l.rate) }))); setPicked(null); } }}>
         {t('purchases.bill.addPoLines')}
       </button>
     </div>
@@ -144,8 +147,10 @@ function ReceiptPick({ index }: { index: number }) {
   const receiptId = useWatch({ control, name: `lines.${index}.receiptId` }) as string;
   const receiptLineId = useWatch({ control, name: `lines.${index}.receiptLineId` }) as string;
   const poLineId = useWatch({ control, name: `lines.${index}.poLineId` }) as string;
-  // shortcut: the supplier's 50 newest posted receipts; one for this line's PO further back is named by its saved line.
-  const receipts = useApiList(listGoodsReceipts, { filter: { supplierId, status: 'posted' } }, { limit: 50, enabled: supplierId !== '' });
+  const useReceipts = (query: string) => useApiSearch(listGoodsReceipts, query, { params: { filter: { supplierId, status: 'posted' } } });
+  const name = `lines.${index}.receiptId` as const;
+  useFieldName(name);
+  const { message, error } = useBoxError(name);
   const receipt = useApiQuery(getGoodsReceipt, { id: receiptId }, { enabled: receiptId !== '' }).data;
   const found = receipt?.lines.find((l) => l.orderLineId === poLineId);
   useEffect(() => {
@@ -159,9 +164,11 @@ function ReceiptPick({ index }: { index: number }) {
   }, [receiptId, index, setValue]);
   return (
     <>
-      <SelectField name={`lines.${index}.receiptId`} label={t('purchases.bill.receipt')} hint={t('purchases.bill.receipt.hint')}
-        options={[{ value: '', label: receiptLineId !== '' && receiptId === '' ? t('purchases.bill.receipt.saved') : t('purchases.bill.receipt.none') },
-          ...receipts.items.map((r) => ({ value: r.id, label: `${r.number ?? ''}, ${r.orderNumber ?? ''}` }))]} />
+      <DocPicker<ReceiptRow> label={t('purchases.bill.receipt')} hint={t('purchases.bill.receipt.hint')} invalid={message}
+        value={receipt ?? null} onChange={(r) => setValue(name, r.id, { shouldDirty: true })} useSearch={useReceipts} optionLabel={receiptLabel} />
+      {error}
+      {receiptId !== '' ? <button type="button" className="kit-button" onClick={() => setValue(name, '', { shouldDirty: true })}>{t('purchases.bill.receipt.none')}</button>
+        : receiptLineId !== '' ? <p className="kit-hint">{t('purchases.bill.receipt.saved')}</p> : null}
       {receipt !== undefined && found === undefined ? <p role="alert" className="kit-form-alert">{t('purchases.bill.receipt.noLine')}</p> : null}
       {found === undefined || found.accepted === null ? null
         : <p className="kit-hint">{t('purchases.bill.receipt.accepted', { qty: asWritten(found.accepted), rate: priceText(found.rate) })}</p>}
