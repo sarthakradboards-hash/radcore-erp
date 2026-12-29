@@ -116,7 +116,7 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
   // A supplier's state decides the GST on its bills, so the box asks for it before it saves into Masters.
   const created = page.getByRole('dialog', { name: 'New party' });
   await expect(created.getByLabel('Name')).toHaveValue(SUPPLIER);
-  await created.getByLabel('State').selectOption('27');
+  await created.getByLabel('State', { exact: true }).selectOption('27');
   await created.getByRole('button', { name: 'New party' }).click();
   await expect(created).toHaveCount(0);
   await expect(supplier).toHaveValue(SUPPLIER);

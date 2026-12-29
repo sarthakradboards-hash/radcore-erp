@@ -2,12 +2,12 @@
 // their lines. A draft is changed and thrown away freely; posting is invoice-post.ts's. A line bills no more of a
 // delivery line than is still out (not taken back, not already invoiced), at its order line's rate and discount unless
 // the person sets another.
-import { after, deliveries, deliveryLines, invoiceAmendments, invoiceLines, invoices, invoiceTexts, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
+import { after, deliveries, deliveryLines, invoiceAmendments, invoiceEmails, invoiceLines, invoices, invoiceTexts, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { vDocumentPaid } from '@radcore/db/views';
 import { companyForInvoice, listFilterOf, paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
 import { dec, type In, type Money, type Out } from '@radcore/lib-common';
 import {
-  AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, rowOf, today, wrongStatus,
+  AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, principalsOf, rowOf, today, wrongStatus,
   resolvedTexts,
 } from '@radcore/lib-platform';
 import { checkQuantity, soldCondition, soldUnits } from '@radcore/lib-stock';
@@ -204,7 +204,10 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
   const shown = (await labelled(ctx, lines)).map((l) => ({ ...l,
     unitCondition: (frozen ? l.unitCondition : live.get(l.deliveryLineId) ?? null) as 'demo' | 'used' | 'damaged' | null,
     goods: goods.get(l.deliveryLineId) ?? { batches: [], units: [] } }));
+  const [mail] = await salesTx(ctx).select({ at: invoiceEmails.emailedAt, by: invoiceEmails.emailedBy }).from(invoiceEmails).where(eq(invoiceEmails.invoiceId, id));
+  const who = await principalsOf(ctx, mail?.by == null ? [] : [mail.by]);
   return {
+    emailedAt: mail?.at?.toISOString() ?? null, emailedBy: mail?.by == null ? null : who(mail.by),
     id: r.id, number: r.number, partyId: r.partyId, partyName: await partyName(ctx, r.partyId), businessDate: r.businessDate,
     status: r.status as Status, notes: r.notes, total: r.total as Money, ...issuedParts(r),
     paymentStatus: paymentStatusOf(r.status, settled?.is ?? {} as never), deliveries: await billedOf(ctx, id),
@@ -232,15 +235,16 @@ async function shopShipTo(ctx: Ctx) {
 
 /** The ship-to of the orders these delivery lines deliver (RAD-254): one address an invoice. An online order's may lack a name.
  * An order handed over at the shop is shipped there, however it's billed (RAD-255). */
-async function ordersShipTo(ctx: Ctx, partyId: string, deliveryLineIds: readonly string[]) {
+export async function ordersShipTo(ctx: Ctx, partyId: string, deliveryLineIds: readonly string[]) {
   const found = await salesTx(ctx).select({ owner: deliveries.owner, name: salesOrders.shipToName, address: salesOrders.shipToAddress,
     stateCode: salesOrders.shipToStateCode, handedOver: salesOrders.handedOver }).from(deliveryLines).innerJoin(deliveries, eq(deliveries.id, deliveryLines.deliveryId))
     .innerJoin(salesOrders, eq(salesOrders.id, deliveries.orderId)).where(inArray(deliveryLines.id, [...deliveryLineIds]));
-  for (const r of found) ctx.see('sales:read', { owner: r.owner });
+  // Whoever bills these deliveries holds invoices:write over them (checkedLines), whether or not they see the sale.
+  for (const r of found) ctx.see('invoices:write', { owner: r.owner });
   const shop = found.some((r) => r.handedOver) ? await shopShipTo(ctx) : null;
   const going = found.map((r) => (r.handedOver && shop !== null ? { ...r, ...shop } : r));
   const rows = [...new Map(going.map((r) => [JSON.stringify([r.address, r.stateCode]), r])).values()];
-  if (rows.length > 1) throw new AppError('ship_to_differs', 'These deliveries go to different addresses: bill them on separate invoices');
+  if (rows.length > 1) throw new AppError('ship_to_differs', 'These deliveries go to different addresses, so one invoice can’t charge GST for both: make a separate invoice for each address, deleting this draft if it’s already one');
   const [to] = rows;
   return to?.stateCode == null ? null : { name: to.name ?? await partyName(ctx, partyId), address: to.address ?? '', stateCode: to.stateCode };
 }

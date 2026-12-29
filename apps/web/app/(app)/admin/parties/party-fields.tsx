@@ -52,6 +52,15 @@ function Contact({ name, label, ...native }: { name: string; label: string } & P
   return isMasked(value) ? <MaskedField name={name} label={label} /> : <TextField name={name} label={label} {...native} />;
 }
 
+/** The shipping state: words while the address is masked for this person, who can't change part of what they can't see. */
+function ShipState() {
+  const { getValues } = useFormContext();
+  const code = getValues('shipStateCode') as string;
+  return isMasked(getValues('shipAddressLine1'))
+    ? <p>{t('admin.parties.ship.state')}: {partyStateName(code)}</p>
+    : <SelectField name="shipStateCode" label={t('admin.parties.ship.state')} options={[{ value: '', label: t('admin.parties.ship.same') }, ...STATES]} />;
+}
+
 export function PartyFields() {
   const { watch, setValue } = useFormContext();
   const kept = useRef<TaxBoxes | null>(null);
@@ -96,7 +105,7 @@ export function PartyFields() {
         <Contact name="shipAddressLine2" label={t('admin.parties.ship.address2')} autoComplete="off" />
         <Contact name="shipCity" label={t('admin.parties.ship.city')} autoComplete="off" />
         <Contact name="shipPincode" label={t('admin.parties.ship.pincode')} inputMode="numeric" autoComplete="off" />
-        <SelectField name="shipStateCode" label={t('admin.parties.ship.state')} options={[{ value: '', label: t('admin.parties.ship.same') }, ...STATES]} />
+        <ShipState />
       </fieldset>
     </>
   );

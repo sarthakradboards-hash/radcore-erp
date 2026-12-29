@@ -145,7 +145,7 @@ export function DocumentForm({ labelledBy, initial, party, quote, shipTo, submit
   submit: string; onSubmit: (values: Omit<DocumentValues, 'shipTo'> & { shipTo?: ShipBoxes | null }) => Promise<unknown>;
 }) {
   const saved = party === undefined ? undefined : { partyId: party.id, shipTo: shipTo ?? null };
-  const filled = useRef(boxesOf(null));
+  const filled = useRef(boxesOf(saved?.shipTo ?? null));
   return (
     <Form aria-labelledby={labelledBy} schema={documentSchema} saved={false} messages={SALES_MESSAGES}
       defaultValues={quote ? initial : { ...initial, shipTo: boxesOf(saved?.shipTo ?? null) }}
