@@ -230,7 +230,7 @@ async function ordersShipTo(ctx: Ctx, partyId: string, deliveryLineIds: readonly
     stateCode: salesOrders.shipToStateCode }).from(deliveryLines).innerJoin(deliveries, eq(deliveries.id, deliveryLines.deliveryId))
     .innerJoin(salesOrders, eq(salesOrders.id, deliveries.orderId)).where(inArray(deliveryLines.id, [...deliveryLineIds]));
   for (const r of found) ctx.see('sales:read', { owner: r.owner });
-  const rows = [...new Map(found.map((r) => [JSON.stringify([r.name, r.address, r.stateCode]), r])).values()];
+  const rows = [...new Map(found.map((r) => [JSON.stringify([r.address, r.stateCode]), r])).values()];
   if (rows.length > 1) throw new AppError('ship_to_differs', 'These deliveries go to different addresses: bill them on separate invoices');
   const [to] = rows;
   return to?.stateCode == null ? null : { name: to.name ?? await partyName(ctx, partyId), address: to.address ?? '', stateCode: to.stateCode };

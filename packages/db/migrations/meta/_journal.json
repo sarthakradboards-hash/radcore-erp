@@ -1359,6 +1359,13 @@
       "when": 1798526588655,
       "tag": "0194_party_ship_to",
       "breakpoints": true
+    },
+    {
+      "idx": 194,
+      "version": "7",
+      "when": 1798536200468,
+      "tag": "0196_draft_invoice_ship_to",
+      "breakpoints": true
     }
   ]
 }

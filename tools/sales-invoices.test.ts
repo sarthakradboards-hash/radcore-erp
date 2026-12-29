@@ -4,21 +4,25 @@
 // database's own guards on a posted invoice (RA004) and its header-against-lines check at commit (RA006) are proved
 // as the superuser at the end.
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import {
   addParty, allocatePayment, changeParty, journalEntryById, journalPage, openFinancialYear, paidOf, recordPayment, reverseAllocation, setCompanyProfile, setCreditTerms,
 } from '@radcore/lib-accounts';
-import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { moneyString, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
 import { gstr1Of, putGstRate } from '@radcore/lib-gst';
-import { listInvoices, recordEInvoice } from '@radcore/lib-sales/contract';
-import { AppError, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
+import { getDelivery, getOrder, listInvoices, recordEInvoice } from '@radcore/lib-sales/contract';
+import { AppError, loadConfig, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addDeliveryReturn, addInvoice, changeInvoice, addOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listToInvoicePage, listInvoicesPage,
+  acceptQuoteNow, addDelivery, addDeliveryReturn, addInvoice, addQuote, sendQuoteNow, changeInvoice, addOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listToInvoicePage, listInvoicesPage,
   cancelInvoiceNow, changeOrder, invoicePrint, recordEInvoiceNow, salesDashboard, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow, setPartyList,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
+import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import { createApp, listen } from '../apps/api/src/app.ts';
+import salesRoutes from '../apps/api/src/routes/sales.ts';
 import { takeBooksTurn } from './books-turn.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
@@ -184,6 +188,81 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
       return { kept, mixed, same, cleared: await shipOf() };
     });
     expect(out).toEqual({ kept: '29', mixed: 'ship_to_differs', same: '24', cleared: null });
+  });
+
+  it('keeps an address typed on a new order, copies the party’s on an accepted quote, and takes the new party’s when the party changes', async () => {
+    const at = await setup({ ship: '29', stock: '1', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
+    const out = await inBooks(async (ctx) => {
+      const head = { partyId: at.partyId, businessDate: DATE, notes: null,
+        lines: [{ itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('1000'), discountPercent: percentString({ max: '100' }).parse('0') }] };
+      const to = { name: 'Site office', address: '3 Ring Road, Delhi 110001', stateCode: '07' };
+      const { id } = await addOrder(ctx, { ...head, shipTo: to });
+      const typed = await getOrderById(ctx, { id });
+      const { id: quoteId } = await addQuote(ctx, { ...head, validUntil: null });
+      await sendQuoteNow(ctx, { id: quoteId });
+      const { orderId } = await acceptQuoteNow(ctx, { id: quoteId, businessDate: DATE });
+      const { id: partyId } = await addParty(ctx, { name: `Party ${tag()}`, kinds: ['customer'], gstin: null, pan: null, composition: false,
+        stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null, ...shipFields('24') });
+      await changeOrder(ctx, { ...head, id, partyId });
+      return { typed: [typed.shipTo, typed.amounts.placeOfSupply], to, quoted: (await getOrderById(ctx, { id: orderId })).shipTo?.stateCode,
+        moved: (await getOrderById(ctx, { id })).shipTo?.stateCode };
+    });
+    expect([out.typed, out.quoted, out.moved]).toEqual([[out.to, '07'], '29', '24']);
+  });
+
+  it('bills two orders to one address together after the party was renamed between them', async () => {
+    const at = await setup({ ship: '29', stock: '2', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
+    await run((ctx) => changeParty(ctx, { id: at.partyId, name: `Renamed ${tag()}` }));
+    const other = await alsoFor(at, '1', staff);
+    expect(await inBooks((ctx) => failure(addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+      lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }, { deliveryLineId: other, qty: q('1') }] })))).toBe('ok');
+  });
+
+  it('masks the ship-to address of an order and a delivery without parties:contact, over the real routes', async () => {
+    const at = await setup({ ship: '29', stock: '1', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
+    const cfg = loadConfig(testSettings(), 'api');
+    const fetchAs = async (permissions: string[]) => {
+      const p: Principal = { kind: 'user', userId: randomUUID(), permissions: ['sales:read', ...permissions] };
+      const server = await listen(createApp(cfg, { info: () => {}, error: () => {} }, { db, authenticate: async () => p, routes: salesRoutes }), 0, '127.0.0.1');
+      try {
+        const get = async (path: string) => ((await (await fetch(`http://127.0.0.1:${server.port}${path}`,
+          { headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin' } })).json()) as { shipTo: { address: unknown; stateCode: string } }).shipTo;
+        return [await get(requestFor(getOrder, { id: at.orderId }).path), await get(requestFor(getDelivery, { id: at.deliveryId }).path)];
+      } finally {
+        await server.stop();
+      }
+    };
+    const masked = expect.objectContaining({ address: { masked: '••••••' }, stateCode: '29' });
+    const shown = expect.objectContaining({ address: '7 Depot Road, Nashik 422001', stateCode: '29' });
+    expect([await fetchAs([]), await fetchAs(['parties:contact'])]).toEqual([[masked, masked], [shown, shown]]);
+  });
+
+  // Migration 0196: a draft from before 0194 holds no ship-to. Run again here over such drafts, and rolled back.
+  it('fills an old draft’s ship-to from its orders, and leaves one whose orders differ', async () => {
+    const at = await setup({ ship: '29', stock: '3', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
+    const second = await alsoFor(at, '1', staff);
+    const third = await alsoFor(at, '1', staff);
+    const draft = (...ids: string[]) => run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+      lines: ids.map((deliveryLineId) => ({ deliveryLineId, qty: q('1') })) }));
+    const { id: one } = await draft(at.deliveryLineId);
+    const { id: two } = await draft(second, third);
+    const migration = await readFile(new URL('../packages/db/migrations/0196_draft_invoice_ship_to.sql', import.meta.url), 'utf8');
+    const c = await su.connect();
+    try {
+      await c.query("begin; select set_config('app.principal', 'system:test', true); set local session_replication_role = replica");
+      await c.query('update radcore.invoices set ship_to_name = null, ship_to_address = null, ship_to_state_code = null where id = any($1)', [[one, two]]);
+      await c.query(`update radcore.sales_orders set ship_to_state_code = '24' where id = (select d.order_id from radcore.deliveries d
+        join radcore.delivery_lines l on l.delivery_id = d.id where l.id = $1)`, [third]);
+      await c.query(migration);
+      const { rows } = await c.query<{ id: string; name: string | null; address: string | null; state: string | null }>(
+        'select id, ship_to_name as name, ship_to_address as address, ship_to_state_code as state from radcore.invoices where id = any($1)', [[one, two]]);
+      expect([rows.find((r) => r.id === one), rows.find((r) => r.id === two)]).toEqual([
+        { id: one, name: expect.stringMatching(/^Party /), address: '7 Depot Road, Nashik 422001', state: '29' },
+        { id: two, name: null, address: null, state: null }]);
+    } finally {
+      await c.query('rollback');
+      c.release();
+    }
   });
 
   it('refuses half a shipping address, and one too long for an order', async () => {
