@@ -232,6 +232,25 @@ test.describe('stores', () => {
     await expect(cells(page, 2).nth(2)).toHaveText('4');
   });
 
+  test('the order list says it’s part delivered, not billed and ready, and filters by both over the whole list, at 320 px too', async ({ page }) => {
+    await page.goto('/sales/orders?delivered=part');
+    const row = page.getByRole('row').filter({ hasText: run.orderNumber });
+    for (const word of ['Part delivered', 'Not billed', 'Ready, not reserved']) await expect(row).toContainText(word);
+    await page.getByLabel('Delivery', { exact: true }).selectOption({ label: 'Delivered' });
+    await expect(row).toHaveCount(0);
+    await page.getByLabel('Delivery', { exact: true }).selectOption({ label: 'All' });
+    await page.getByLabel('Billing', { exact: true }).selectOption({ label: 'Not billed' });
+    await expect(row).toHaveCount(1);
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expect(row).toContainText('Part delivered');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'nothing sideways').toBeLessThanOrEqual(320);
+    await expectAccessible(page);
+    await page.goto(run.orderUrl);
+    await expect(fact(page, 'Stock')).toContainText('Ready, not reserved');
+    await expect(fact(page, 'Stock')).toContainText('Nothing is held for this order');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'nothing sideways').toBeLessThanOrEqual(320);
+  });
+
   test('the second delivery, the rest of the chargers, goes through on the order\'s approval, with no new override', async ({ page }) => {
     await draftDelivery(page, [4, 0]);
     await postIt(page);

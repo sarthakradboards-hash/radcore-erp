@@ -26,6 +26,7 @@ import { OverrideConfirm } from '../../override-confirm.tsx';
 import { AmountsSummary, LinesTable, SALES_MESSAGES } from '../../shared.tsx';
 import { orderProgress, orderSteps } from '../../status.ts';
 import { CreateInvoice } from '../create-invoice.tsx';
+import { StockBadge } from '../../order-badges.tsx';
 import { courierText } from '../../deliveries/courier.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
@@ -117,6 +118,7 @@ export default function OrderPage() {
             <dt>{t('sales.date')}</dt><dd>{formatDate(order.businessDate)}</dd>
             {order.amounts.placeOfSupply === null ? null : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(order.amounts.placeOfSupply) ?? order.amounts.placeOfSupply}</dd></>}
             {sold ? <><dt>{t('sales.order.invoiceStatus')}</dt><dd>{t(`sales.order.invoiceStatus.${progress.invoice}`)}</dd></> : null}
+            {order.stock === null ? null : <><dt>{t('sales.order.stock')}</dt><dd><StockBadge value={order.stock} /> {t('sales.order.stock.hint')}</dd></>}
             {live.every((d) => d.courier === null) ? null : <><dt>{t('sales.courier')}</dt>{live.map((d) => d.courier === null ? null : (
               <dd key={d.id}>{t('sales.order.delivery.courier', { number: d.number ?? t('sales.draft'), courier: courierText(d.courier) })}</dd>))}</>}
             <dt>{t('sales.notes')}</dt><dd>{order.notes ?? t('sales.noNotes')}</dd>
