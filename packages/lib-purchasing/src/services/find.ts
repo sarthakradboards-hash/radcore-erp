@@ -5,7 +5,7 @@ import { and, desc } from 'drizzle-orm';
 
 type Found = { id: string; title: string; detail: string | null };
 
-/** At most `limit` of each, newest first; none for someone without purchasing:read. A draft bill goes by its supplier's number. */
+/** At most `limit` of each, newest first; none for someone without purchasing:read. A bill shows both numbers once it has ours. */
 export async function findPurchaseDocuments(ctx: Ctx, text: string, limit: number): Promise<{ orders: Found[]; bills: Found[] }> {
   const byBill = searchWords([purchaseBills.number, purchaseBills.supplierInvoiceNumber], text);
   if (byBill === undefined || !ctx.can('purchasing:read')) return { orders: [], bills: [] };
@@ -18,5 +18,5 @@ export async function findPurchaseDocuments(ctx: Ctx, text: string, limit: numbe
       .from(purchaseBills).where(and(byBill, listScope(ctx, 'purchasing:read', purchaseBills.createdBy)))
       .orderBy(desc(purchaseBills.createdAt), desc(purchaseBills.id)).limit(limit)]);
   return { orders: orders.flatMap((r) => (r.title === null ? [] : [{ ...r, title: r.title }])),
-    bills: bills.map((r) => ({ id: r.id, title: r.number ?? r.theirs, detail: r.detail })) };
+    bills: bills.map((r) => ({ id: r.id, title: r.number === null ? r.theirs : `${r.number} · ${r.theirs}`, detail: r.detail })) };
 }

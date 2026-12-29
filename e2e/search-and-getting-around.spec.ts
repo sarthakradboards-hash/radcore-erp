@@ -51,7 +51,7 @@ test('the search finds a lead by name at 320 px by keyboard, and not for someone
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
 
-  const other = await browser.newContext({ storageState: stateFor('store') });
+  const other = await browser.newContext({ storageState: stateFor('stores') });
   const theirs = await other.newPage();
   await theirs.goto('/');
   await expect(theirs.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
