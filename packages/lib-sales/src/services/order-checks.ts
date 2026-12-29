@@ -29,7 +29,8 @@ const onlineOf = async (ctx: Ctx, orderId: string) => {
   const [o] = await salesTx(ctx).select({ state: salesOrders.shipToStateCode, paid: salesOrders.paidOnline, createdBy: salesOrders.createdBy })
     .from(salesOrders).where(eq(salesOrders.id, orderId));
   const may = o !== undefined && (ctx.can('sales:write', { owner: o.createdBy }) || ctx.can('sales:override', { owner: o.createdBy }));
-  return { state: may ? o.state ?? undefined : undefined, paid: may ? o.paid ?? undefined : undefined };
+  // The state is the order's own, null for its billing address (RAD-254).
+  return { state: o?.state, paid: may ? o.paid ?? undefined : undefined };
 };
 
 /** What an override approves of the order: its party, date and lines, as plain JSON (RAD-38). */
@@ -146,7 +147,7 @@ export async function lockOrdersOf(ctx: Ctx, deliveryIds: readonly string[]): Pr
  * save would judge them with its receipts taken first (`paidNow`, as a hold's are). Reads only, and answers codes only,
  * never a cost or a balance. */
 export async function orderIssues(ctx: Ctx, o: Order, lines: readonly Line[], paid: string): Promise<string[]> {
-  const sale = await saleOf(ctx, o, lines, await amountsOf(ctx, o.partyId, o.businessDate, lines), paid);
+  const sale = await saleOf(ctx, o, lines, await amountsOf(ctx, o.partyId, o.businessDate, lines, null), paid);
   return (await checkSale(ctx, sale)).issues.map((i) => i.code);
 }
 

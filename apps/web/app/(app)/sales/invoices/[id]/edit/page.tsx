@@ -1,6 +1,6 @@
 'use client';
-// Editing a draft invoice (RAD-125): it is rewritten whole. A posted invoice is never edited. The ship-to (a different
-// address than the buyer's) isn't edited here yet: a draft keeps the one it has.
+// Editing a draft invoice (RAD-125): it is rewritten whole. A posted invoice is never edited. Its ship-to is its
+// orders' (RAD-254), set by the service.
 import { getInvoice, listInvoices, updateInvoice } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -25,8 +25,6 @@ export default function EditInvoicePage() {
   if (invoice.status !== 'draft') return <>{back}<NotEditable href={`/sales/invoices/${id}`} status={invoice.status} /></>;
   // A ship-to address is personal data. A person who can't see it can't send it back, and a save without it would replace
   // it with nothing, so this draft isn't edited by them.
-  const shipTo = invoice.shipTo;
-  if (shipTo !== null && typeof shipTo.address !== 'string') return <>{back}<p role="alert" className="kit-form-alert">{t('sales.invoice.edit.hidden')}</p></>;
   return (
     <>
       {back}
@@ -36,7 +34,7 @@ export default function EditInvoicePage() {
           lines: invoiceRows(invoice.lines.map((l) => ({ deliveryLineId: l.deliveryLineId, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: asWritten(l.qty),
             rate: asPrice(l.rate), discountPercent: asWritten(l.discountPercent) })), invoice.texts) }}
         onSubmit={async (v) => {
-          await update.submit({ id, ...v, shipTo: shipTo === null ? null : { ...shipTo, address: String(shipTo.address) } });
+          await update.submit({ id, ...v });
           later(t('sales.invoice.saved'));
           router.push(`/sales/invoices/${id}`);
         }} />

@@ -172,6 +172,12 @@ export const parties = radcoreTable('parties', {
   addressLine2: boundedText({ max: 200 }),
   city: boundedText({ max: 100 }),
   pincode: text(),
+  // Where goods go, when it isn't the billing address (RAD-254); all empty means the same.
+  shipAddressLine1: boundedText({ max: 200 }),
+  shipAddressLine2: boundedText({ max: 200 }),
+  shipCity: boundedText({ max: 100 }),
+  shipPincode: text(),
+  shipStateCode: text(),
   creditDays: smallint(),
   creditLimit: money(),
   active: boolean().notNull().default(true),
@@ -192,6 +198,10 @@ export const parties = radcoreTable('parties', {
     and not ${t.composition} and ${t.supplier} and not ${t.customer} and not ${t.dealer} and not ${t.franchisee}))`),
   check('ck_parties_phone', sql`${t.phone} ~ '^[+][1-9][0-9]{6,14}$'`),
   check('ck_parties_pincode', sql`${t.pincode} ~ '^[1-9][0-9]{5}$'`),
+  check('ck_parties_ship_pincode', sql`${t.shipPincode} ~ '^[1-9][0-9]{5}$'`),
+  check('ck_parties_ship_state', sql`${t.shipStateCode} ~ '^[0-9]{2}$' and ${t.shipStateCode} <> '96'`),
+  check('ck_parties_ship', sql`num_nulls(${t.shipAddressLine1}, ${t.shipCity}, ${t.shipPincode}, ${t.shipStateCode}) in (0, 4)
+    and (${t.shipAddressLine2} is null or ${t.shipAddressLine1} is not null)`),
   check('ck_parties_credit_days', sql`${t.creditDays} between 0 and 365`),
   check('ck_parties_system_key', sql`${t.systemKey} ~ '^[a-z][a-z0-9_]*$'`),
   check('ck_parties_system_active', sql`${t.systemKey} is null or ${t.active}`),
