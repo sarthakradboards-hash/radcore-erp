@@ -4,6 +4,7 @@ import { getParty } from '@radcore/lib-accounts/contract';
 import { addDays, dateString, formatDate } from '@radcore/lib-common';
 import type { RefObject } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
+import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { RadioField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
@@ -12,6 +13,7 @@ import { type ShipBoxes, ShipFields } from '../../ship-to.tsx';
 
 export function Sending({ filledRef }: { filledRef: RefObject<ShipBoxes> }) {
   const { control } = useFormContext<QuickBillInput>();
+  const mayExtend = useMe().permissions.includes('invoices:extend_due');
   const [handover, partyId, businessDate] = useWatch({ control, name: ['handover', 'partyId', 'businessDate'] });
   const days = useApiQuery(getParty, { id: partyId }, { enabled: partyId !== '' }).data?.creditDays ?? null;
   // A customer with no credit days of their own takes the standard ones, which only the server reads.
@@ -29,7 +31,8 @@ export function Sending({ filledRef }: { filledRef: RefObject<ShipBoxes> }) {
         </>
       ) : null}
       <TextField name="dueDate" type="date" label={t('sales.invoice.dueDate')}
-        hint={due === null ? t('sales.invoice.dueDate.hint') : t('sales.invoice.dueDate.hint.date', { date: formatDate(due) })} />
+        hint={[due === null ? t('sales.invoice.dueDate.hint') : t('sales.invoice.dueDate.hint.date', { date: formatDate(due) }),
+          ...(mayExtend ? [] : [t('sales.invoice.dueDate.hint.permission')])].join(' ')} />
     </>
   );
 }

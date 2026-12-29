@@ -4,7 +4,7 @@
 // walk-in who leaves a balance (a name and mobile, and the address a big bill needs), under sales:counter_credit. Nothing is worked
 // out here: the total, the tax, the round-off, what the payments leave and which checks need an approval are the preview's; whether a
 // hold may be made, and a buyer's phone matching a customer already, are the server's refusals, worded.
-import { dec, formatMoney } from '@radcore/lib-common';
+import { dec, formatMoney, stateName } from '@radcore/lib-common';
 import { findParties, getParty } from '@radcore/lib-accounts/contract';
 import { previewQuickBill } from '@radcore/lib-sales/contract';
 import { useEffect, useMemo, useState } from 'react';
@@ -55,6 +55,15 @@ export function Preview({ onFigures, schema = quickBillSchema }: { onFigures: (f
     <section aria-labelledby="quick-preview">
       <h2 id="quick-preview">{t('sales.quick.preview.title')}</h2>
       <dl className="admin-facts">
+        {/* New invoice may tax another state, and either tax gives the same total: it says which. */}
+        {schema === quickBillSchema ? null : (
+          <>
+            <dt>{t('sales.invoice.placeOfSupply')}</dt><dd>{stateName(data.placeOfSupply) ?? data.placeOfSupply}</dd>
+            <dt>{t('sales.invoice.cgst')}</dt><dd>{formatMoney(data.cgst)}</dd>
+            <dt>{t('sales.invoice.sgst')}</dt><dd>{formatMoney(data.sgst)}</dd>
+            <dt>{t('sales.invoice.igst')}</dt><dd>{formatMoney(data.igst)}</dd>
+          </>
+        )}
         <dt>{t('sales.quick.done.total')}</dt><dd>{formatMoney(data.total)}</dd>
         <dt>{t('sales.quick.done.paid')}</dt><dd>{formatMoney(data.paid)}</dd>
         <dt>{t('sales.quick.done.left')}</dt><dd>{formatMoney(data.left)}</dd>
