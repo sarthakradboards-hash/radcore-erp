@@ -2,12 +2,11 @@
 // edited as a draft, sent (its number drawn, last), then accepted (which makes a draft order from it), declined or
 // expired. A draft is thrown away freely: it never had a number.
 import { after, salesOrderLines, salesOrders, salesOrderTexts, salesQuoteLines, salesQuotes, salesQuoteTexts, salesTx } from '@radcore/db/sales';
-import { holdPeriod } from '@radcore/lib-accounts';
+import { listFilterOf, holdPeriod } from '@radcore/lib-accounts';
 import type { In, Out, SalesQuoteStatus } from '@radcore/lib-common';
 import { type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, principalsOf, resolvedTexts, rowOf, today } from '@radcore/lib-platform';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { priced } from './orders.ts';
-import { listFilterOf } from './list-filter.ts';
 import { datedPage, partyName } from './party-names.ts';
 import type {
   acceptQuote, closeQuote, createQuote, deleteQuote, getQuote, listQuotes, sendQuote, updateQuote,

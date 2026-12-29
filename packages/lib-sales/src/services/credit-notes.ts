@@ -4,7 +4,7 @@
 // the draft's check and again at posting under the invoice's lock (credit-note-post.ts). Whose a note is: its invoice's
 // owner (ADR-007 §7), whoever drafts it.
 import { after, creditNoteLines, creditNotes, deliveryLines, invoiceLines, invoices, salesTx } from '@radcore/db/sales';
-import { creditApplicationsOf, getCompanyProfile, moneyAccountRefusal, openingDocumentById, openingInvoiceToCredit, paidOf } from '@radcore/lib-accounts';
+import { listFilterOf, creditApplicationsOf, getCompanyProfile, moneyAccountRefusal, openingDocumentById, openingInvoiceToCredit, paidOf } from '@radcore/lib-accounts';
 import { addDays, dec, type In, type Money, type Out, roundMoney } from '@radcore/lib-common';
 import { AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, rowOf, today } from '@radcore/lib-platform';
 import { gstRateFor } from '@radcore/lib-gst';
@@ -180,6 +180,7 @@ export async function listCreditNotesPage(ctx: Ctx, input: In<typeof listCreditN
     input.filter.invoiceId === undefined ? undefined : eq(creditNotes.invoiceId, input.filter.invoiceId),
     input.filter.openingInvoiceId === undefined ? undefined : eq(creditNotes.openingInvoiceId, input.filter.openingInvoiceId),
     input.filter.partyId === undefined ? undefined : eq(creditNotes.partyId, input.filter.partyId),
+    await listFilterOf(ctx, { number: creditNotes.number, partyId: creditNotes.partyId, date: creditNotes.businessDate }, input.filter),
     listScope(ctx, 'sales:read', creditNotes.owner),
     after([creditNotes.businessDate, creditNotes.createdAt, creditNotes.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(creditNotes.businessDate), desc(creditNotes.createdAt), desc(creditNotes.id)).limit(input.limit + 1);

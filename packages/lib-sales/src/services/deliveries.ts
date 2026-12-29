@@ -5,7 +5,7 @@
 // `delivery`: Dr GDNI, Cr Stock in Hand by item and place), and draws its number (DC) last. An order every line of
 // which has gone is closed. Only cancelling (M3-10, RAD-114) changes a posted one.
 import { after, deliveries, deliveryCouriers, deliveryLines, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
-import { holdParty, holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
+import { listFilterOf, holdParty, holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, type In, type Out, type Quantity, quantityString, roundMoney, roundQty } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, pageRows, requestApproval, rowOf, today,
@@ -104,6 +104,7 @@ export async function listDeliveriesPage(ctx: Ctx, input: In<typeof listDeliveri
     input.filter.status === undefined ? undefined : eq(deliveries.status, input.filter.status),
     input.filter.partyId === undefined ? undefined : eq(deliveries.partyId, input.filter.partyId),
     input.filter.orderId === undefined ? undefined : eq(deliveries.orderId, input.filter.orderId),
+    await listFilterOf(ctx, { number: deliveries.number, partyId: deliveries.partyId, date: deliveries.businessDate }, input.filter),
     listScope(ctx, 'sales:read', deliveries.owner),
     after([deliveries.businessDate, deliveries.createdAt, deliveries.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(deliveries.businessDate), desc(deliveries.createdAt), desc(deliveries.id)).limit(input.limit + 1);
@@ -274,6 +275,7 @@ export async function listToInvoicePage(ctx: Ctx, input: In<typeof listToInvoice
     businessDate: deliveries.businessDate }).from(deliveries).where(and(
     eq(deliveries.status, 'posted'),
     input.filter.partyId === undefined ? undefined : eq(deliveries.partyId, input.filter.partyId),
+    await listFilterOf(ctx, { number: deliveries.number, partyId: deliveries.partyId, date: deliveries.businessDate }, input.filter),
     listScope(ctx, 'sales:read', deliveries.owner),
     after([deliveries.businessDate, deliveries.id], key && [key.date, key.id], 'asc'),
   )).orderBy(asc(deliveries.businessDate), asc(deliveries.id)).limit(input.limit + 1);

@@ -3,7 +3,7 @@
 // return takes some back before they're invoiced, into the batches they left with. Both post (stock, units, the
 // journal) and draw their numbers (DC, DR) last. Like every contract file it imports only zod, lib-common and other
 // libraries' contract entries (D5).
-import { cost, dateString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract } from '@radcore/lib-common';
+import { listFilter, cost, dateString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
@@ -47,7 +47,8 @@ const deliveryIn = z.object({ orderId: idString(), locationId: idString(), busin
 
 /** Deliveries, newest first, a page at a time. */
 export const listDeliveries = sessionContract('GET', '/sales/deliveries', 'sales:read', {
-  input: listInput(z.object({ status: status.optional(), partyId: idString().optional(), orderId: idString().optional() })),
+  input: listInput(z.object({ status: status.optional(), partyId: idString().optional(), orderId: idString().optional(),
+    ...listFilter })),
   output: listOf(delivery.omit({ lines: true })),
 });
 /** One delivery with its lines. */
@@ -85,7 +86,7 @@ export const deliveryOverrideApproval = approvalContracts('sales-delivery-overri
 
 /** The posted deliveries not yet fully invoiced, oldest first (ADR-007 §4): what's waiting for its invoice. */
 export const listToInvoice = sessionContract('GET', '/sales/deliveries/to-invoice', 'sales:read', {
-  input: listInput(z.object({ partyId: idString().optional() })),
+  input: listInput(z.object({ partyId: idString().optional(), ...listFilter })),
   output: listOf(z.object({ id: idString(), number: z.string(), partyId: idString(), partyName: z.string(), businessDate: dateString(),
     toInvoice: moneyString(),
     // Its lines still to invoice, each with how many and its item (auditor-3 on #285), and the order line it came from (RAD-228).
@@ -106,7 +107,8 @@ const returnIn = z.object({ deliveryId: idString(), locationId: idString(), busi
 
 /** Delivery returns, newest first, a page at a time. */
 export const listDeliveryReturns = sessionContract('GET', '/sales/delivery-returns', 'sales:read', {
-  input: listInput(z.object({ status: status.optional(), deliveryId: idString().optional(), partyId: idString().optional() })),
+  input: listInput(z.object({ status: status.optional(), deliveryId: idString().optional(), partyId: idString().optional(),
+    ...listFilter })),
   output: listOf(deliveryReturn.omit({ lines: true })),
 });
 /** How many delivery returns are in each status, within the principal's scope as the list is: a screen's counts

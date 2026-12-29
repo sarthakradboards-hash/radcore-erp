@@ -54,6 +54,7 @@ export {
   addDeskCustomer, addParty, changeParty, getPartyById, holdParty, isDeskCustomer, listPartiesPage, partiesWithPhone, partyIdsNamed, partyNames, partyWithGstin, partyWithPhone, setCreditTerms,
   systemPartyId,
 } from './services/parties.ts';
+export { listFilterOf } from './services/list-filter.ts';
 // Moving from Vyapar (RAD-162): the import steps, for the API's routes and the worker's import job.
 export { findParties } from './services/find.ts';
 export { vyaparParties } from './services/vyapar-parties.ts';
