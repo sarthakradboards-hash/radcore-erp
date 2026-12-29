@@ -71,8 +71,16 @@ export const apiListOptions = <C extends Contract>(c: C, params: ListParams<C>, 
   // A new filter or sort is a new key, so pages from the old one never show under it (RC-188).
   queryKey: keyOf(c, { ...params, limit }),
   initialPageParam: null as string | null,
-  queryFn: ({ pageParam, signal }) =>
-    read(c, { ...params, limit, ...(pageParam === null ? {} : { after: pageParam }) }, signal) as Promise<Page<C>>,
+  // A list may drop rows after it cuts a page (deliveries to invoice, RAD-257), so an empty page with more to come is read
+  // past: "none" is said only when there are none.
+  queryFn: async ({ pageParam, signal }) => {
+    let after = pageParam;
+    for (;;) {
+      const page = await read(c, { ...params, limit, ...(after === null ? {} : { after }) }, signal) as Page<C>;
+      if (page.items.length > 0 || !page.next) return page;
+      after = page.next;
+    }
+  },
   getNextPageParam: (last: Page<C>) => last.next, // null: the last page
 });
 
