@@ -2,10 +2,10 @@
 // each in full and once, and posts Dr TDS Payable, Cr the bank. Its payees' rows are held while it's paid, so a cancel of
 // one of its bookings (reverseTds, which holds the same row) can't reverse it at the same moment.
 //   locks (ADR-009 §7): the period FOR SHARE → the payees' party rows, by id → the series, the journal's first
-import { accounts, accountsTx, after, journalLines, parties, tdsDeductions, tdsDepositLines, tdsDeposits } from '@radcore/db/accounts';
+import { accounts, accountsTx, after, journalEntries, journalLines, parties, tdsDeductions, tdsDepositLines, tdsDeposits } from '@radcore/db/accounts';
 import { dec, roundMoney, type In, type Out } from '@radcore/lib-common';
 import { AppError, cursorOf, defineSeries, holdSeries, nextNumber, pageRows, today, type Ctx } from '@radcore/lib-platform';
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, not, sum } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lte, ne, not, or, sum } from 'drizzle-orm';
 import { z } from 'zod';
 import type { listTdsDeductions, recordTdsDeposit } from '../contract-tds.ts';
 import { holdPeriod, JOURNAL_SERIES, postEntry } from './journal.ts';
@@ -83,8 +83,12 @@ export async function tdsPayableFigures(ctx: Ctx, asAt?: string): Promise<{ book
   const [books] = await tx.select({ credit: sum(journalLines.credit), debit: sum(journalLines.debit) }).from(journalLines)
     .innerJoin(accounts, eq(accounts.id, journalLines.accountId))
     .where(and(eq(accounts.systemKey, 'tds_payable'), not(inArray(journalLines.entryKind, ['payroll', 'statutory_payment'])), asAt === undefined ? undefined : lte(journalLines.businessDate, asAt)));
+  // A row brought in from Vyapar keeps Vyapar's date; it's in the books only from its entry's, the day before the cut-over.
+  const booked = asAt === undefined ? undefined : and(lte(tdsDeductions.businessDate, asAt), or(ne(tdsDeductions.sourceTable, 'tds_deductions'),
+    exists(tx.select({ id: journalEntries.id }).from(journalEntries).where(and(eq(journalEntries.sourceTable, 'tds_deductions'),
+      eq(journalEntries.sourceId, tdsDeductions.sourceId), lte(journalEntries.businessDate, asAt))))));
   const [deducted] = await tx.select({ v: sum(tdsDeductions.amount) }).from(tdsDeductions)
-    .where(and(eq(tdsDeductions.depositedBeforeCutOver, false), asAt === undefined ? undefined : lte(tdsDeductions.businessDate, asAt)));
+    .where(and(eq(tdsDeductions.depositedBeforeCutOver, false), booked));
   const [deposited] = await tx.select({ v: sum(tdsDeductions.amount) }).from(tdsDepositLines)
     .innerJoin(tdsDeposits, eq(tdsDeposits.id, tdsDepositLines.depositId)).innerJoin(tdsDeductions, eq(tdsDeductions.id, tdsDepositLines.deductionId))
     .where(asAt === undefined ? undefined : lte(tdsDeposits.businessDate, asAt));
