@@ -22,9 +22,11 @@ export const shipBoxes = z.object({ name: z.string().trim().max(200), address: z
     if (empty.length < 3) for (const k of empty) c.addIssue({ code: 'custom', path: [k], message: t('sales.ship.all') });
   });
 
+const differs = (a: ShipBoxes, b: ShipBoxes) => a.name !== b.name || a.address !== b.address || a.stateCode !== b.stateCode;
+
 /** What to send: nothing while the boxes are as filled, so the server keeps or copies; emptied, the billing address. */
 export function shipChange(now: ShipBoxes, filled: ShipBoxes): { shipTo?: ShipBoxes | null } {
-  if (now.name === filled.name && now.address === filled.address && now.stateCode === filled.stateCode) return {};
+  if (!differs(now, filled)) return {};
   return { shipTo: now.name === '' ? null : now };
 }
 
@@ -37,7 +39,7 @@ const STATES = [{ value: '', label: t('sales.ship.billing') }, ...Object.entries
 
 /** The boxes. `saved` is an order's own ship-to and whose it is; for another party, that party's shipping address. */
 export function ShipFields({ saved, filledRef }: { saved?: { partyId: string; shipTo: SavedShip } | undefined; filledRef: RefObject<ShipBoxes> }) {
-  const { control, resetField } = useFormContext();
+  const { control, getValues, resetField } = useFormContext();
   const partyId = useWatch({ control, name: 'partyId' }) as string;
   const own = saved !== undefined && saved.partyId === partyId;
   const party = useApiQuery(getParty, { id: partyId }, { enabled: partyId !== '' && !own }).data;
@@ -46,11 +48,13 @@ export function ShipFields({ saved, filledRef }: { saved?: { partyId: string; sh
     address: isMasked(party.shipAddressLine1) ? party.shipAddressLine1 : shipAddressText(party),
   };
   const { name, address, stateCode } = boxesOf(from);
+  // Refilled only while the boxes are as last filled: what a person typed stays, all three together, and is still sent.
   useEffect(() => {
     const next = { name, address, stateCode };
+    const untouched = !differs(getValues('shipTo') as ShipBoxes, filledRef.current);
     filledRef.current = next;
-    for (const [k, value] of Object.entries(next)) resetField(`shipTo.${k}`, { defaultValue: value });
-  }, [name, address, stateCode, filledRef, resetField]);
+    if (untouched) for (const [k, value] of Object.entries(next)) resetField(`shipTo.${k}`, { defaultValue: value });
+  }, [name, address, stateCode, filledRef, getValues, resetField]);
   return (
     <fieldset>
       <legend>{t('sales.ship.legend')}</legend>

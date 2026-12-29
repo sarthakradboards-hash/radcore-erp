@@ -1,6 +1,6 @@
 -- RAD-254: a draft made from an online order before 0194 holds no ship-to, so it would post on the billing state. It takes its
--- orders' (name, or the party's; address; state). A draft whose orders differ in address or state is left as it is: it posts
--- on the billing state if confirmed as it stands, and saving it again is refused (ship_to_differs). Posted invoices are not touched.
+-- orders' (name, or the party's; address; state). A draft whose orders differ in address or state is left as it is: posting
+-- it, and saving it again, are refused (ship_to_differs). Posted invoices are not touched.
 -- A draft already approved under an override changes its place of supply here, so it is approved again.
 UPDATE radcore.invoices i SET ship_to_name = coalesce(o.name, p.name), ship_to_address = coalesce(o.address, ''), ship_to_state_code = o.state_code
   FROM (SELECT l.invoice_id, min(so.ship_to_name) AS name, min(so.ship_to_address) AS address, min(so.ship_to_state_code) AS state_code

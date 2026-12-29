@@ -77,9 +77,11 @@ export const shipAddressText = (p: ShipParts): string =>
 export function partyTaxIssues(p: { gstin: string | null; pan: string | null; stateCode: string; composition: boolean; overseas?: boolean | undefined;
   kinds?: readonly string[] | undefined; shipStateCode?: string | null | undefined } & ShipParts) {
   const issues: { path: string[]; code: string; message: string }[] = [];
-  const ship = [p.shipAddressLine1, p.shipCity, p.shipPincode, p.shipStateCode].filter((x) => x !== null && x !== undefined).length;
-  if ((ship > 0 && ship < 4) || (ship === 0 && typeof p.shipAddressLine2 === 'string')) {
-    issues.push({ path: ['shipAddressLine1'], code: 'ship_incomplete', message: 'A shipping address needs line 1, city, PIN code and state' });
+  const parts = ['shipAddressLine1', 'shipCity', 'shipPincode', 'shipStateCode'] as const;
+  const missing = parts.filter((k) => p[k] === null || p[k] === undefined);
+  // Each missing part is marked on its own box.
+  if (missing.length < parts.length ? missing.length > 0 : typeof p.shipAddressLine2 === 'string') {
+    for (const k of missing) issues.push({ path: [k], code: 'ship_incomplete', message: 'A shipping address needs line 1, city, PIN code and state' });
   }
   // An order's ship-to holds 400 characters.
   if (shipAddressText(p).length > 400) {

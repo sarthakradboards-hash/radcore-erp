@@ -237,32 +237,33 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     expect([await fetchAs([]), await fetchAs(['parties:contact'])]).toEqual([[masked, masked], [shown, shown]]);
   });
 
-  // Migration 0196: a draft from before 0194 holds no ship-to. Run again here over such drafts, and rolled back.
-  it('fills an old draft’s ship-to from its orders, and leaves one whose orders differ', async () => {
-    const at = await setup({ ship: '29', stock: '3', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
-    const second = await alsoFor(at, '1', staff);
-    const third = await alsoFor(at, '1', staff);
-    const draft = (...ids: string[]) => run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
-      lines: ids.map((deliveryLineId) => ({ deliveryLineId, qty: q('1') })) }));
-    const { id: one } = await draft(at.deliveryLineId);
-    const { id: two } = await draft(second, third);
-    const migration = await readFile(new URL('../packages/db/migrations/0196_draft_invoice_ship_to.sql', import.meta.url), 'utf8');
+  // Migration 0196: a draft from before 0194 holds no ship-to. Run again here over such drafts, its triggers on, and rolled back.
+  it('fills an old draft’s ship-to from its orders, and leaves one whose orders differ, which posting refuses', async () => {
+    const at = await setup({ ship: '29', stock: '4', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
+    const [second, third, fourth] = [await alsoFor(at, '1', staff), await alsoFor(at, '1', staff), await alsoFor(at, '1', staff)];
+    const draft = async (...ids: string[]) => (await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+      lines: ids.map((deliveryLineId) => ({ deliveryLineId, qty: q('1') })) }))).id;
+    const [one, two, posted] = [await draft(at.deliveryLineId), await draft(second, third), await draft(fourth)];
     const c = await su.connect();
     try {
+      // As they were before 0194: no ship-to on the drafts, and one order that goes elsewhere.
       await c.query("begin; select set_config('app.principal', 'system:test', true); set local session_replication_role = replica");
-      await c.query('update radcore.invoices set ship_to_name = null, ship_to_address = null, ship_to_state_code = null where id = any($1)', [[one, two]]);
+      await c.query('update radcore.invoices set ship_to_name = null, ship_to_address = null, ship_to_state_code = null where id = any($1)', [[one, two, posted]]);
       await c.query(`update radcore.sales_orders set ship_to_state_code = '24' where id = (select d.order_id from radcore.deliveries d
         join radcore.delivery_lines l on l.delivery_id = d.id where l.id = $1)`, [third]);
-      await c.query(migration);
-      const { rows } = await c.query<{ id: string; name: string | null; address: string | null; state: string | null }>(
-        'select id, ship_to_name as name, ship_to_address as address, ship_to_state_code as state from radcore.invoices where id = any($1)', [[one, two]]);
-      expect([rows.find((r) => r.id === one), rows.find((r) => r.id === two)]).toEqual([
-        { id: one, name: expect.stringMatching(/^Party /), address: '7 Depot Road, Nashik 422001', state: '29' },
-        { id: two, name: null, address: null, state: null }]);
+      await c.query('commit');
     } finally {
-      await c.query('rollback');
       c.release();
     }
+    const migration = await readFile(new URL('../packages/db/migrations/0196_draft_invoice_ship_to.sql', import.meta.url), 'utf8');
+    const out = await inBooks(async (ctx) => {
+      await postInvoiceNow(ctx, { id: posted });
+      await rawOf(ctx.tx).execute(sql.raw(migration));
+      const states = [];
+      for (const id of [one, two, posted]) states.push((await getInvoiceById(ctx, { id })).shipTo?.stateCode ?? null);
+      return { states, refused: await failure(postInvoiceNow(ctx, { id: two })) };
+    });
+    expect(out).toEqual({ states: ['29', null, null], refused: 'ship_to_differs' });
   });
 
   it('refuses half a shipping address, and one too long for an order', async () => {
@@ -622,7 +623,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     const theirs = await alsoFor(at, '1', counter);
     const out = await inBooks(async (ctx) => {
       const sellers = await post(ctx, at, '1');
-      const { id: mixed } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+      const { id: mixed } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }, { deliveryLineId: theirs, qty: q('1') }] });
       // The mixed invoice is the invoicer's, but the salesperson's delivery and order on it are not named (RAD-246).
       return [await failure(getInvoiceById(ctx, { id: sellers.id })), (await getInvoiceById(ctx, { id: mixed })).deliveries.length];
