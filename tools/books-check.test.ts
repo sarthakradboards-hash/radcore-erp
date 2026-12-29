@@ -130,7 +130,7 @@ describe.skipIf(!url || !superUrl)('the books check', { timeout: 30_000 }, () =>
     // Delivered, its 61,250.00 waits in GDNI; invoiced, it moves to Cost of Goods Sold: the books agree either way.
     expect(gdni(await check())).toEqual([]);
     await sell(async (ctx) => {
-      const { id } = await addInvoice(ctx, { partyId: delivered.partyId, businessDate: sold, notes: null, shipTo: null,
+      const { id } = await addInvoice(ctx, { partyId: delivered.partyId, businessDate: sold, notes: null,
         lines: [{ deliveryLineId: delivered.deliveryLineId, qty: q('1') }] });
       await postInvoiceNow(ctx, { id });
     });

@@ -93,7 +93,7 @@ describe.skipIf(!url || !superUrl)('invoice and delivery lines', () => {
     });
   }
   const bill = (at: At, deliveryLineId: string, qty: string) => run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE,
-    notes: null, shipTo: null, lines: [{ deliveryLineId, qty: q(qty) }] }));
+    notes: null, lines: [{ deliveryLineId, qty: q(qty) }] }));
 
   // Damaged units sell only where stock.sell_damaged_units allows; the test turns it on for its own posting only.
   const sellingDamaged = (ctx: Ctx): Ctx => ({ ...ctx, settings: new Settings([{ key: 'stock.sell_damaged_units', value: true }]) });
@@ -129,7 +129,7 @@ describe.skipIf(!url || !superUrl)('invoice and delivery lines', () => {
     const together = await setup({ stock: '2', conditions: ['damaged', 'new'] });
     const apart = await setup({ stock: '2', conditions: ['damaged', 'new'] });
     const both = await deliveredEach(together);
-    const { id: one } = await run((ctx) => addInvoice(ctx, { partyId: together.partyId, businessDate: DATE, notes: null, shipTo: null,
+    const { id: one } = await run((ctx) => addInvoice(ctx, { partyId: together.partyId, businessDate: DATE, notes: null,
       lines: both.lineIds.map((deliveryLineId) => ({ deliveryLineId, qty: q('1') })) }));
     await run((ctx) => postInvoiceNow(ctx, { id: one }));
     const each = await deliveredEach(apart);

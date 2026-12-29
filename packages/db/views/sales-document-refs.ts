@@ -9,9 +9,11 @@ export const vSalesDocumentRefs = radcore.view('v_sales_document_refs', {
   documentId: uuid(),
   number: text(),
   businessDate: date({ mode: 'string' }),
-}).as(sql`select 'invoices'::text as document_table, i.id as document_id, i.number, i.business_date
+  // Its own due date (RAD-255), when it has one.
+  dueDate: date({ mode: 'string' }),
+}).as(sql`select 'invoices'::text as document_table, i.id as document_id, i.number, i.business_date, i.due_date
   from radcore.invoices i where i.status <> 'draft'
   union all
-  select 'credit_notes'::text, c.id, c.number, c.business_date from radcore.credit_notes c where c.status <> 'draft'
+  select 'credit_notes'::text, c.id, c.number, c.business_date, null::date from radcore.credit_notes c where c.status <> 'draft'
   union all
-  select o.document_table, o.document_id, o.number, o.document_date from radcore.v_opening_documents o`);
+  select o.document_table, o.document_id, o.number, o.document_date, o.due_date from radcore.v_opening_documents o`);

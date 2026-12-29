@@ -185,7 +185,7 @@ describe.skipIf(!url || !superUrl)('quote and order amounts', () => {
       const { id: back } = await addDeliveryReturn(ctx, { deliveryId, locationId: at.placeId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] });
       await postDeliveryReturnNow(ctx, { id: back });
-      const { id: invoiceId } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+      const { id: invoiceId } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId, qty: q('1') }] });
       await postInvoiceNow(ctx, { id: invoiceId });
       const line = (await getOrderById(ctx, { id })).lines[0];
@@ -233,7 +233,7 @@ describe.skipIf(!url || !superUrl)('quote and order amounts', () => {
         lines: [{ orderLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] });
       await postDeliveryNow(ctx, { id: deliveryId });
       const deliveryLineId = (await getDeliveryById(ctx, { id: deliveryId })).lines[0]?.id ?? '';
-      return (await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+      return (await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId, qty: q('1'), rate: unitPriceString().parse('70000') }] })).id;
     });
     const asked = await run((ctx) => askInvoiceOverride(ctx, { id: invoiceId }));

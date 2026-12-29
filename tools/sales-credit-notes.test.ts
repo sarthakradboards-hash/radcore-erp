@@ -122,7 +122,7 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
 
   /** The invoice of everything delivered, posted: its id and its one line's id. */
   const invoice = async (ctx: Ctx, at: At) => {
-    const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: at.on, notes: null, shipTo: null,
+    const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: at.on, notes: null,
       lines: [{ deliveryLineId: at.deliveryLineId, qty: q(at.sold) }] });
     await postInvoiceNow(ctx, { id });
     return { id, lineId: (await getInvoiceById(ctx, { id })).lines[0]?.id ?? '' };

@@ -73,7 +73,7 @@ describe.skipIf(!url || !superUrl)('what GSTR-1 reads', { timeout: 60_000 }, () 
   // nothing guesses it from the rate. A draft line filled as posting fills it, all but the kind, then with it.
   it('refuses an invoice line given its rate without its supply kind', async () => {
     const at = await postedDelivery(run, su, DATE);
-    const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+    const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
       lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] }));
     const c = await su.connect();
     const fill = (kind: string | null) => c.query(`update radcore.invoice_lines set hsn = '87160000', gst_rate = 5, gst_rate_source = 'Test',
@@ -154,7 +154,7 @@ describe.skipIf(!url || !superUrl)('what GSTR-1 reads', { timeout: 60_000 }, () 
     const [nil, taxed] = [await postedDelivery(run, su, DATE, undefined, { gst: '0', hsn: own() }), await postedDelivery(run, su, DATE, undefined,
       { hsn: own() })];
     const invoiced = async (at: typeof nil) => run(async (ctx) => {
-      const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+      const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] });
       await postInvoiceNow(ctx, { id });
       return id;
@@ -204,7 +204,7 @@ describe.skipIf(!url || !superUrl)('what GSTR-1 reads', { timeout: 60_000 }, () 
   it('reports a posted invoice amended in a later month in that month’s 9A, with its own lines and both GSTINs', async () => {
     const at = await postedDelivery(run, su, DATE);
     const id = await run(async (ctx) => {
-      const { id: made } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+      const { id: made } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] });
       await postInvoiceNow(ctx, { id: made });
       return made;

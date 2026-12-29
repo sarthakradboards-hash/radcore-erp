@@ -39,7 +39,7 @@ const line = z.object({ id: idString(), lineNo: z.number().int().positive(), del
   goods: z.object({ batches: z.array(z.object({ batchId: idString().nullable(), batchNo: z.string().nullable(), qty: quantityString() })),
     units: z.array(z.object({ serialNo: z.string(), batchId: idString().nullable() })) }) });
 const header = z.object({
-  id: idString(), number: z.string().nullable(), partyId: idString(), partyName: z.string(), businessDate: dateString(), status,
+  id: idString(), number: z.string().nullable(), partyId: idString(), partyName: z.string(), businessDate: dateString(), dueDate: dateString().nullable(), status,
   notes: z.string().nullable(), total: money(),
 });
 /** A list's row: `paymentStatus` is null for a draft or cancelled invoice (RAD-223). */

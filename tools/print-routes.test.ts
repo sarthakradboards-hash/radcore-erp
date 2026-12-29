@@ -76,7 +76,7 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
 
   it('refuses a draft invoice (wrong_status), and holds the key and the record scope', async () => {
     const at = await postedDelivery(run, su, DATE);
-    const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+    const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
       lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] }));
     const draft = await print(staff, `/sales/invoices/${id}/pdf`, 'a4');
     const keyless = await print({ kind: 'user', userId: randomUUID(), permissions: ['sales:write'] }, `/sales/deliveries/${at.deliveryId}/pdf`, 'a4');
@@ -132,7 +132,7 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
     let blocks: { a4: readonly PrintBlock[]; roll: readonly PrintBlock[]; number: string } | undefined;
     await run(async (ctx) => {
       await setCompanyProfile(ctx, COMPANY);
-      const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+      const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] });
       const { number } = await postInvoiceNow(ctx, { id });
       const m = await invoicePrint.read(ctx, id);
@@ -163,7 +163,7 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
     let seen: { before: readonly PrintBlock[]; live: readonly PrintBlock[]; gone: readonly PrintBlock[]; codes: string[] } | undefined;
     await run(async (ctx) => {
       await setCompanyProfile(ctx, COMPANY);
-      const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+      const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] });
       await postInvoiceNow(ctx, { id });
       const before = invoicePrint.layout(await invoicePrint.read(ctx, id), 'a4');

@@ -261,7 +261,7 @@ async function seed(app: pg.Pool, owner: pg.Pool, password: string): Promise<See
       const { id } = await addDelivery(ctx, { orderId, locationId: places.showroom, businessDate: days.deliver, notes: null, lines: picks });
       await postDeliveryNow(ctx, { id });
       const delivered = await getDeliveryById(ctx, { id });
-      const { id: invoiceId } = await addInvoice(ctx, { partyId, businessDate: days.deliver, notes: null, shipTo: null,
+      const { id: invoiceId } = await addInvoice(ctx, { partyId, businessDate: days.deliver, notes: null,
         lines: delivered.lines.map((l) => ({ deliveryLineId: l.id, qty: q(String(l.qty)) })) });
       await postInvoiceNow(ctx, { id: invoiceId });
       return invoiceId;

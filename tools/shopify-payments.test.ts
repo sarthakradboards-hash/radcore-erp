@@ -90,7 +90,7 @@ describe.skipIf(!url || !superUrl)('Shopify payments', { timeout: 60_000 }, () =
         lines: order.lines.map((l) => ({ orderLineId: l.id, qty: quantityString().parse(l.qty), batches: [{ batchId: batch?.id ?? '', qty: quantityString().parse(l.qty) }], serials: [] })) });
       await postDeliveryNow(ctx, { id });
       const delivered = await getDeliveryById(ctx, { id });
-      const inv = await addInvoice(ctx, { partyId: order.partyId, businessDate: date, notes: null, shipTo: null,
+      const inv = await addInvoice(ctx, { partyId: order.partyId, businessDate: date, notes: null,
         lines: delivered.lines.map((d) => ({ deliveryLineId: d.id, qty: quantityString().parse(d.qty) })) });
       await postInvoiceNow(ctx, inv);
       return inv.id;
