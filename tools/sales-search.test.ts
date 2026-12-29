@@ -2,12 +2,12 @@
 // and credit notes are searched by number or party's name, and by date, over the whole list, within the reader's scope.
 // A party's phone, email or GSTIN finds nothing. Bookings' search is in bookings.test.ts.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { quantityString, moneyString } from '@radcore/lib-common';
+import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import type { Ctx, Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addCreditNote, addDeliveryReturn, addInvoice, getDeliveryById, getInvoiceById, listCreditNotesPage, listDeliveriesPage, listDeliveryReturnsPage,
-  listToInvoicePage, postInvoiceNow,
+  addCreditNote, addDelivery, addDeliveryReturn, addInvoice, addOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listCreditNotesPage,
+  listDeliveriesPage, listDeliveryReturnsPage, listToInvoicePage, postInvoiceNow,
 } from '@radcore/lib-sales';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -52,7 +52,8 @@ describe.skipIf(!url || !superUrl)('searching the sales lists', { timeout: 120_0
   /** `target` is found by name, number and date past the first page, never by what's private, and only by those who may see it. */
   const searched = async (page: Page, target: { id: string; number?: string | undefined; name: string; private_: Record<string, string> }) => {
     expect(await find(page, { search: target.name.toLowerCase() })).toEqual([target.id]);
-    if (target.number !== undefined) expect(await find(page, { search: target.number })).toEqual([target.id]);
+    // A draft has no number: its party's name stands in.
+    expect(await find(page, { search: target.number ?? target.name })).toEqual([target.id]);
     expect(await find(page, { search: target.name, dates: { from: DATE, to: DATE } })).toEqual([target.id]);
     expect(await find(page, { search: target.name, dates: { to: '2026-11-01' } })).toEqual([]);
     for (const text of Object.values(target.private_)) expect(await find(page, { search: text })).toEqual([]);
@@ -68,7 +69,32 @@ describe.skipIf(!url || !superUrl)('searching the sales lists', { timeout: 120_0
     await searched(listToInvoicePage, { ...newer, id: newer.deliveryId, number: await numberOf(newer.deliveryId) });
   });
 
-  it('finds a delivery return and a credit note by their party, and a note by its number', async () => {
+  it('pages through a party’s search, each of its deliveries of one date once', async () => {
+    const at = await delivered();
+    await delivered();
+    const first = await run((ctx) => getDeliveryById(ctx, { id: at.deliveryId }));
+    const one = quantityString().parse('1');
+    const ids = await run(async (ctx) => {
+      const { id: orderId } = await addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ itemId: at.itemId,
+        qty: quantityString().parse('2'), rate: unitPriceString().parse('80000'), discountPercent: percentString({ max: '100' }).parse('0') }] });
+      await confirmOrderNow(ctx, { id: orderId });
+      const orderLineId = (await getOrderById(ctx, { id: orderId })).lines[0]?.id ?? '';
+      const batches = first.lines[0]?.batches.map((b) => ({ batchId: b.batchId ?? '', qty: one })) ?? [];
+      const draft = () => addDelivery(ctx, { orderId, locationId: first.locationId, businessDate: DATE, notes: null,
+        lines: [{ orderLineId, qty: one, batches, serials: [] }] });
+      return [at.deliveryId, (await draft()).id, (await draft()).id];
+    });
+    const seen: string[] = [];
+    let after: string | undefined;
+    do {
+      const page = await run((ctx) => listDeliveriesPage(ctx, { filter: { search: at.name }, limit: 1, after }));
+      seen.push(...page.items.map((d) => d.id));
+      after = page.next ?? undefined;
+    } while (after !== undefined);
+    expect(seen.toSorted()).toEqual(ids.toSorted());
+  });
+
+  it('finds a delivery return and a credit note by their party', async () => {
     const [target, other] = [await delivered(), await delivered()];
     const returned = async (at: typeof target) => {
       const d = await run((ctx) => getDeliveryById(ctx, { id: at.deliveryId }));
