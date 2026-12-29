@@ -28,7 +28,8 @@ const payment = z.discriminatedUnion('method', [
 const STAGES = [createOrder, confirmOrder, createDelivery, postDelivery, createInvoice, postInvoice];
 const MONEY_ERRORS = ['date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'unknown_account', 'not_money_account', 'account_inactive',
   'exceeds_payment', 'exceeds_document', 'document_not_posted'] as const;
-const ERRORS = [...new Set([...STAGES.flatMap((c) => c.errors), ...MONEY_ERRORS, 'cash_over_limit', 'approval_code_required',
+// Not ship_to_differs: a quick bill's one order is shipped to the shop, so its invoice can't meet two addresses (RAD-254).
+const ERRORS = [...new Set([...STAGES.flatMap((c) => c.errors).filter((e) => e !== 'ship_to_differs'), ...MONEY_ERRORS, 'cash_over_limit', 'approval_code_required',
   'looks_like_card_number', 'overpaid', 'no_payment_amount', 'walk_in_pays_in_full'])];
 
 /**

@@ -120,7 +120,13 @@ export async function getDeliveryById(ctx: Ctx, { id }: In<typeof getDelivery>):
     itemId: deliveryLines.itemId, qty: deliveryLines.qty, picks: deliveryLines.picks, value: deliveryLines.value, taxable: deliveryLines.taxable,
     gst: deliveryLines.gst }).from(deliveryLines).where(eq(deliveryLines.deliveryId, id)).orderBy(asc(deliveryLines.lineNo));
   const left = await leftToInvoice(ctx, lines, d.status === 'posted');
-  return { ...d, status: d.status as Status, courier: (await couriersOf(ctx, [id])).get(id) ?? null, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
+  // Its order's ship-to: an order with a delivery is no longer edited.
+  const [ship] = await salesTx(ctx).select({ owner: salesOrders.createdBy, name: salesOrders.shipToName, address: salesOrders.shipToAddress, stateCode: salesOrders.shipToStateCode })
+    .from(salesOrders).where(eq(salesOrders.id, d.orderId));
+  // An order's maker owns its delivery, which this person has just read.
+  if (ship !== undefined) ctx.see('sales:read', { owner: ship.owner });
+  const shipTo = ship?.stateCode == null ? null : { name: ship.name, address: ship.address, stateCode: ship.stateCode };
+  return { ...d, shipTo, status: d.status as Status, courier: (await couriersOf(ctx, [id])).get(id) ?? null, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
     lines: await numberedBatches(ctx, (await labelled(ctx, lines)).map(({ picks, ...l }) => ({ ...l, ...picksOf(picks),
       qtyToInvoice: left.get(l.id) ?? '0' }))) };
 }

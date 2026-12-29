@@ -4,12 +4,12 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { putGstRate } from '@radcore/lib-gst';
-import { openFinancialYear } from '@radcore/lib-accounts';
+import { addParty, openFinancialYear } from '@radcore/lib-accounts';
 import { percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { Settings, type Ctx, type Principal, type WebhookDelivery } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addInvoice, getCreditNoteById, getDeliveryById, closeOnlineOrderRefundNow, getOrderById, listOnlineOrdersNow, postDeliveryNow, postInvoiceNow, rejectOnlineOrderNow, releaseOnlineOrderNow, takeShopifyOrder, takeShopifyRefund, takeShopifyTransaction,
+  addDelivery, addInvoice, getInvoiceById, getCreditNoteById, getDeliveryById, closeOnlineOrderRefundNow, getOrderById, listOnlineOrdersNow, postDeliveryNow, postInvoiceNow, rejectOnlineOrderNow, releaseOnlineOrderNow, takeShopifyOrder, takeShopifyRefund, takeShopifyTransaction,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace, listChannelItemsNow, mapChannelItemNow } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -101,8 +101,7 @@ describe.skipIf(!url || !superUrl)('Shopify refunds', { timeout: 60_000 }, () =>
   };
   const pay = async (body: string) => as(SHOP, async (ctx) => takeShopifyTransaction(ctx, await stored('POST /hooks/shopify/order-transactions-create', body)));
   /** A mapped, paid order taken at once, with its stock in place, and the order it made. */
-  const taken = async () => {
-    const o = made('orders-create.paid.json');
+  const taken = async (o = made('orders-create.paid.json')) => {
     await as(STAFF, async (ctx) => { await listChannelItemsNow(ctx); });
     await create(o.body);
     await mapVariant(o.variant);
@@ -145,8 +144,8 @@ describe.skipIf(!url || !superUrl)('Shopify refunds', { timeout: 60_000 }, () =>
   /** The order's variant on a refund body: the one this order's line carries. */
   const withVariant = (r: ReturnType<typeof refund>, o: { variant: string }) => { r.refund_line_items[0]!.line_item.variant_id = o.variant; return r; };
   /** A taken order, paid, delivered and its invoice posted; the invoice's id. */
-  const invoiced = async () => {
-    const o = await taken();
+  const invoiced = async (order0?: ReturnType<typeof made>) => {
+    const o = await taken(order0);
     await pay(paid(o.id));
     const [{ d: date = '' } = {}] = await sql<{ d: string }>("select to_char(now() at time zone 'Asia/Kolkata', 'YYYY-MM-DD') d");
     const invoice = await as(STAFF, async (ctx) => {
@@ -156,13 +155,25 @@ describe.skipIf(!url || !superUrl)('Shopify refunds', { timeout: 60_000 }, () =>
         lines: order.lines.map((l) => ({ orderLineId: l.id, qty: quantityString().parse(l.qty), batches: [{ batchId: batch?.id ?? '', qty: quantityString().parse(l.qty) }], serials: [] })) });
       await postDeliveryNow(ctx, { id });
       const delivered = await getDeliveryById(ctx, { id });
-      const inv = await addInvoice(ctx, { partyId: order.partyId, businessDate: date, notes: null, shipTo: null,
+      const inv = await addInvoice(ctx, { partyId: order.partyId, businessDate: date, notes: null,
         lines: delivered.lines.map((d) => ({ deliveryLineId: d.id, qty: quantityString().parse(d.qty) })) });
       await postInvoiceNow(ctx, inv);
       return inv.id;
     });
     return { ...o, invoice };
   };
+
+  // RAD-254: the invoice takes the ship-to Shopify gave, so a customer billed in one state and shipped to another pays IGST.
+  it('bills an online order shipped to another state with IGST', async () => {
+    const o = made('orders-create.paid.json');
+    await as(STAFF, (ctx) => addParty(ctx, { name: `Party ${tag()}`, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27',
+      phone: o.phone, email: null, addressLine1: '12 MG Road', addressLine2: null, city: 'Pune', pincode: '411001' }));
+    const body = JSON.parse(o.body) as { shipping_address: { province_code: string } };
+    body.shipping_address.province_code = 'KA';
+    const { invoice } = await invoiced({ ...o, body: JSON.stringify(body) });
+    const bill = await as(STAFF, (ctx) => getInvoiceById(ctx, { id: invoice }));
+    expect([bill.buyer?.stateCode, bill.shipTo?.stateCode, bill.placeOfSupply, bill.cgst, bill.igst]).toEqual(['27', '29', '29', '0.00', expect.not.stringMatching(/^0\.00$/)]);
+  });
 
   it('makes a credit-note draft for approval from a refund, its refund to come out of Shopify settlements, once however often it is sent', async () => {
     const o = await invoiced();

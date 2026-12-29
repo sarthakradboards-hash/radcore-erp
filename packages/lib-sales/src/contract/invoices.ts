@@ -12,15 +12,12 @@ import { z } from 'zod';
 import { listFilter, textIn } from './documents.ts';
 
 const status = z.enum(['draft', 'posted', 'cancelled']);
-const stateCode = () => z.string().regex(/^[0-9]{2}$/, 'A two-digit state code');
 const text = (max: number) => z.string().trim().min(1).max(max);
 
-/** Where the goods go, when it isn't the buyer's address (Rule 46). Its state is the place of supply (CA-08). */
-const shipTo = z.object({ name: text(200), address: text(400), stateCode: stateCode() }).nullable();
 /** A line bills some of a posted delivery line; its rate and discount are the order line's unless set here. */
 const lineIn = z.object({ deliveryLineId: idString(), qty: quantityString(), rate: unitPriceString().optional(),
   discountPercent: percentString({ max: '100' }).optional() });
-const invoiceIn = z.object({ partyId: idString(), businessDate: dateString(), notes: z.string().trim().max(500).nullable(), shipTo,
+const invoiceIn = z.object({ partyId: idString(), businessDate: dateString(), notes: z.string().trim().max(500).nullable(),
   lines: z.array(lineIn).min(1, 'Add at least one line').max(200, 'At most 200 lines'),
   /** Sections and notes among the lines (RAD-228); none of them is billed. */
   texts: z.array(textIn).max(50, 'At most 50 sections and notes').optional() });
@@ -73,7 +70,9 @@ const invoice = piiRecord('invoices', header.extend({
 
 // The refusals a draft shares: its date (§4), its lines, its party and its status.
 const DRAFT_ERRORS = ['date_in_future', 'date_before_source', 'invoice_too_late', 'wrong_status', 'not_on_source', 'over_quantity',
-  'quantity_too_precise', 'unknown_party', 'not_a_customer', 'other_party', 'use_job'] as const;
+  'quantity_too_precise', 'unknown_party', 'not_a_customer', 'other_party', 'use_job',
+  // Its deliveries' orders go to different addresses (RAD-254).
+  'ship_to_differs'] as const;
 const POST_ERRORS = [...DRAFT_ERRORS, 'version_changed', 'year_not_open', 'period_locked', 'month_filed', 'account_inactive', 'no_gst_rate',
   'company_profile_incomplete', 'buyer_details_required', 'needs_override', 'series_full'] as const;
 
