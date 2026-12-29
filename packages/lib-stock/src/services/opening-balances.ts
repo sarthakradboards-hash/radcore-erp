@@ -4,7 +4,8 @@
 // opening stock's is (./opening.ts holds the approval and asks for it); approving posts one opening entry, each account
 // on its side and Opening Balance Equity the difference, dated the day before the cut-over.
 // Not here: a party's balance, which comes in bill by bill with its open documents (RAD-166), the opening stock (step
-// 3's), and TDS, whose deductions come in as rows of their own (§4) with the open documents.
+// 3's), and TDS Payable, whose deductions come in as rows of their own (§4) with the TDS so far. TDS Receivable comes
+// in here as one total (the architect on RAD-166): RadCore keeps it as one.
 // An account is found by its code, else by its name whatever its case or spacing, against lib-accounts' chart (accounts
 // are its tables: ADR-002 §4), read once.
 import { openingBalanceAccounts, openingBalances, stockTx } from '@radcore/db/stock';
@@ -37,7 +38,7 @@ const ELSEWHERE: Readonly<Record<string, string>> = {
   stock: 'Stock in Hand comes from the opening stock step',
   gdni: 'Goods delivered not invoiced come in with the open documents',
   grni: 'Goods received not invoiced come in with the open documents',
-  tds: 'TDS comes in as each deduction, with the open documents',
+  tds: 'TDS on suppliers comes in with the TDS so far. Deposit salary TDS before the cut-over',
   payroll: 'Payroll balances come in with payroll',
   opening: 'Opening Balance Equity takes the difference itself: leave it out',
   year_close: 'This account only takes a year’s close',
@@ -46,7 +47,12 @@ const ELSEWHERE: Readonly<Record<string, string>> = {
 // Both sides keyed the same way here, so a cell and an account's name can't disagree on what a space is.
 const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 type Chart = Awaited<ReturnType<typeof chartOfAccounts>>['items'];
-const takesOpening = (a: Chart[number]) => a.active && (a.controlKind === 'none' || a.controlKind === 'gst');
+// By the key, never the whole `tds` control kind: TDS Payable taken here would fail the books check.
+const takesBalance = (a: Chart[number]) => a.controlKind === 'none' || a.controlKind === 'gst' || a.systemKey === 'tds_receivable';
+const takesOpening = (a: Chart[number]) => a.active && takesBalance(a);
+// TCS Payable is of the `tds` kind too, and nothing here could ever pay it.
+const refusal = (a: Chart[number]) => (a.systemKey === 'tcs_payable' ? 'Pay TCS before the cut-over and record it in Vyapar: RadCore can’t pay an opening balance'
+  : ELSEWHERE[a.controlKind] ?? 'This account takes no opening line');
 async function accountsOf(ctx: Ctx): Promise<{ find: (row: BalancesRow) => Chart[number] | undefined; ambiguous: (row: BalancesRow) => boolean;
   byId: Map<string, Chart[number]> }> {
   const chart = (await chartOfAccounts(ctx)).items;
@@ -71,7 +77,9 @@ export async function checkBalances(ctx: Ctx, rows: readonly ImportRow<BalancesR
     if (a === undefined) {
       out.push({ row, column: 'Account', message: ambiguous(v) ? 'Two accounts have this name: write its code instead' : 'There’s no account with this code or name' });
     } else if (!a.active) out.push({ row, column: 'Account', message: 'This account is switched off' });
-    else if (a.controlKind !== 'none' && a.controlKind !== 'gst') out.push({ row, column: 'Account', message: ELSEWHERE[a.controlKind] ?? 'This account takes no opening line' });
+    else if (!takesBalance(a)) out.push({ row, column: 'Account', message: refusal(a) });
+    // Nothing in the app could correct it later: no journal posts to this account.
+    else if (a.systemKey === 'tds_receivable' && !dec(v['Credit']).isZero()) out.push({ row, column: 'Credit', message: 'TDS Receivable is owed to us: write it as a Debit' });
     else if (seen.has(a.id)) out.push({ row, column: 'Account', message: 'This account is on another row: give it one row' });
     if (a !== undefined) seen.add(a.id);
     const [debit, credit] = [dec(v['Debit']), dec(v['Credit'])];

@@ -136,7 +136,7 @@ describe.skipIf(!adminUrl)('the Vyapar account balances step', { timeout: 120_00
       'Made-up loan,-5,'].join('\n'));
     expect((await run(importer, bad, false)).problems).toEqual([{ row: 11, column: 'Debit', message: 'Write the amount on its own side, not below nothing' }]);
     const read = await upload([HEADER, 'Cash,25000,', 'Made-up nothing,100,', 'Debtors,5000,', 'Stock in Hand,900,', 'Opening Balance Equity,,100',
-      'Made-up loan,100,100', 'Made-up capital,,', 'cash ,10,', 'made-up float,10,'].join('\n'));
+      'Made-up loan,100,100', 'Made-up capital,,', 'cash ,10,', 'made-up float,10,', 'TDS Payable,,100', 'TCS Payable,,100', 'TDS Receivable,,100'].join('\n'));
     expect((await run(importer, read, false)).problems).toEqual([
       { row: 3, column: 'Account', message: 'There’s no account with this code or name' },
       { row: 4, column: 'Account', message: 'A party’s balance comes in with its unpaid bills, not as an account’s' },
@@ -147,19 +147,22 @@ describe.skipIf(!adminUrl)('the Vyapar account balances step', { timeout: 120_00
       { row: 9, column: 'Account', message: 'This account is on another row: give it one row' },
       // Two accounts whose names key alike here (a no-break space): the name names neither (auditor-2 on #558).
       { row: 10, column: 'Account', message: 'Two accounts have this name: write its code instead' },
+      { row: 11, column: 'Account', message: 'TDS on suppliers comes in with the TDS so far. Deposit salary TDS before the cut-over' },
+      { row: 12, column: 'Account', message: 'Pay TCS before the cut-over and record it in Vyapar: RadCore can’t pay an opening balance' },
+      { row: 13, column: 'Credit', message: 'TDS Receivable is owed to us: write it as a Debit' },
     ]);
 
     // A clean sheet, by code, by name in another case and with spaces, and a GST head: a document waiting for approval.
-    const sheet = await upload([HEADER, ' cash ,"25,000",', 'B-1001,150000.50,', 'input igst,12000,', 'Made-up capital,,150000', 'Made-up loan,,30000'].join('\n'));
+    const sheet = await upload([HEADER, ' cash ,"25,000",', 'B-1001,150000.50,', 'input igst,12000,', 'Made-up capital,,150000', 'Made-up loan,,30000', 'TDS Receivable,4400,'].join('\n'));
     expect(await run(importer, sheet, false)).toMatchObject({ status: 'checked', problems: [] });
-    expect(await run(importer, sheet, true)).toMatchObject({ status: 'committed', rows: 5 });
+    expect(await run(importer, sheet, true)).toMatchObject({ status: 'committed', rows: 6 });
     const one = await latest();
     expect(await as(importer, (ctx) => openingBalanceById(ctx, { id: one.doc?.id ?? '' }))).toMatchObject({ kind: 'balances', status: 'draft',
-      businessDate: '2026-11-30', lines: 5, totals: { value: null, debit: '187000.50', credit: '180000.00', equity: '7000.50' } });
+      businessDate: '2026-11-30', lines: 6, totals: { value: null, debit: '191400.50', credit: '180000.00', equity: '11400.50' } });
     const page = await as(importer, (ctx) => openingBalanceAccountsPage(ctx, { id: one.doc?.id ?? '', filter: {}, limit: 10 }));
     expect(page.items.map((l) => [l.lineNo, l.code, l.name, l.debit, l.credit])).toEqual([[1, null, 'Cash', '25000.00', '0.00'],
       [2, 'B-1001', 'Made-up current account', '150000.50', '0.00'], [3, null, 'Input IGST', '12000.00', '0.00'],
-      [4, null, 'Made-up capital', '0.00', '150000.00'], [5, null, 'Made-up loan', '0.00', '30000.00']]);
+      [4, null, 'Made-up capital', '0.00', '150000.00'], [5, null, 'Made-up loan', '0.00', '30000.00'], [6, null, 'TDS Receivable', '4400.00', '0.00']]);
     expect(await code(start(importer, await upload(HEADER), false))).toBe('opening_pending');
 
     // Rejected: the step's commit is undone, and the same file imports again.
@@ -185,7 +188,8 @@ describe.skipIf(!adminUrl)('the Vyapar account balances step', { timeout: 120_00
     expect(entry).toEqual([
       { account: 'Cash', debit: '25000.00', credit: '0.00' }, { account: 'Input IGST', debit: '12000.00', credit: '0.00' },
       { account: 'Made-up capital', debit: '0.00', credit: '150000.00' }, { account: 'Made-up current account', debit: '150000.50', credit: '0.00' },
-      { account: 'Made-up loan', debit: '0.00', credit: '30000.00' }, { account: 'Opening Balance Equity', debit: '0.00', credit: '7000.50' }]);
+      { account: 'Made-up loan', debit: '0.00', credit: '30000.00' }, { account: 'Opening Balance Equity', debit: '0.00', credit: '11400.50' },
+      { account: 'TDS Receivable', debit: '4400.00', credit: '0.00' }]);
     expect(await code(start(importer, await upload(HEADER), false))).toBe('opening_posted');
     // The books check finds nothing wrong (auditor-2 on #553).
     expect((await as(system, (ctx) => checkBooks(ctx, {}))).problems).toEqual([]);

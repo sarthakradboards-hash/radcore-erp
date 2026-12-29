@@ -9,7 +9,7 @@
 // other files count their own. A GET this can't reach is pinned below with its reason, so every new GET is either
 // reached or listed (the ratchet). Its known limit: it catches only the shapes the seed holds.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addAccount, addExpense, addExpenseCategory, addParty, openFinancialYear, postExpenseNow, postManual, recordPayment, recordTransfer, setCreditTerms, systemAccountId, vyaparOpenDocuments, vyaparParties } from '@radcore/lib-accounts';
+import { addAccount, addExpense, addExpenseCategory, addParty, openFinancialYear, postExpenseNow, postManual, recordPayment, recordTransfer, setCreditTerms, systemAccountId, vyaparOpenDocuments, vyaparParties, vyaparTds } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
 import { hire, newApplicant, newOpening } from '@radcore/lib-hr';
 import { newBank, newSalary } from '@radcore/lib-payroll';
@@ -567,10 +567,15 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const balanced = await run(async (ctx) => startBalances?.service({ ...ctx, settings: cutOver }, { fileId: file?.id ?? '', commit: false },
         { before: undefined }) as Promise<{ id: string }>);
       add(['GET /imports/accounts/vyapar-opening-balances/:id'], balanced.id);
-      add(['GET /approvals/opening-balances/:id'], (await run((ctx) => requestApproval(ctx, openingApprovalSpec, opening?.id ?? ''))).id);
-      // Step 5 (RAD-166), after a committed account balances run (a stand-in), and one of its invoices.
+      // The TDS step (RAD-166), after a committed account balances run (a stand-in).
       await su.query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.import_runs (step, file_id, commit,
         status, sha256, rows) select 'accounts.vyapar-opening-balances', $1, true, 'committed', repeat('0', 64), 0 from p`, [file?.id ?? '']);
+      const [startTds] = defineImport(vyaparTds);
+      const taxed = await run(async (ctx) => startTds?.service({ ...ctx, settings: cutOver }, { fileId: file?.id ?? '', commit: false },
+        { before: undefined }) as Promise<{ id: string }>);
+      add(['GET /imports/accounts/vyapar-tds/:id'], taxed.id);
+      add(['GET /approvals/opening-balances/:id'], (await run((ctx) => requestApproval(ctx, openingApprovalSpec, opening?.id ?? ''))).id);
+      // Step 5's open documents (RAD-166), and one of its invoices.
       const [startDocuments] = defineImport(vyaparOpenDocuments);
       const documents = await run(async (ctx) => startDocuments?.service({ ...ctx, settings: cutOver }, { fileId: file?.id ?? '', commit: false },
         { before: undefined }) as Promise<{ id: string }>);
