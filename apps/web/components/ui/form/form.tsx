@@ -176,5 +176,5 @@ export function SaveBar({ children }: { children: ReactNode }) {
     document.addEventListener('keyup', clear);
     return () => document.removeEventListener('keyup', clear);
   }, []);
-  return <div className="kit-save-bar">{children}</div>;
+  return <div className="kit-save-bar" onMouseDown={(e) => { if (e.target === e.currentTarget) e.preventDefault(); }}>{children}</div>;
 }

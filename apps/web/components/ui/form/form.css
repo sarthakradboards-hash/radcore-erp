@@ -57,6 +57,9 @@
 :root:has(.kit-save-bar) #main { padding-block-end: calc(5rem + env(safe-area-inset-bottom)); }
 :root:has(.kit-save-bar) .kit-toast { inset-block-end: calc(5.5rem + env(safe-area-inset-bottom)); }
 
+/* A press on a button that is still waiting goes to the bar, which leaves focus where it is. */
+.kit-save-bar :disabled { pointer-events: none; }
+
 .kit-radios { border: 0; padding: 0; margin: 0; }
 .kit-radios legend { font-weight: 600; padding: 0; }
 .kit-radio { display: flex; gap: var(--space-2); align-items: start; min-block-size: var(--tap); padding-block: var(--space-1); }

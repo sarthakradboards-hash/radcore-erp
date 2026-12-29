@@ -212,12 +212,14 @@ test('a total that moved before the save waits for another look', async ({ page 
   expect(saves).toBe(0);
 });
 
-/** A short screen, as with a phone's keyboard open: nothing reached by Tab, and no error under it, is behind the save bar. */
+/** A short screen, as with a phone's keyboard open: nothing reached by Tab, from the first field down to Save, is behind the bar. */
 async function tabsClear(page: Page) {
   const size = page.viewportSize()!;
   await page.setViewportSize({ width: size.width, height: 360 });
   await page.getByLabel('Goods leave from').focus();
-  for (let i = 0; i < 15; i += 1) {
+  // Every field comes before Save, so reaching it proves they were all passed.
+  const save = btn(page, 'Save the invoice');
+  for (let i = 0; i < 40 && !(await save.evaluate((el) => el === document.activeElement)); i += 1) {
     await page.keyboard.press('Tab');
     await expect.poll(() => page.evaluate(() => {
       const at = document.activeElement!;
@@ -226,6 +228,7 @@ async function tabsClear(page: Page) {
       return bar.contains(at) || a.bottom <= b.top || a.right <= b.left || a.left >= b.right ? '' : at.outerHTML.slice(0, 80);
     })).toBe('');
   }
+  await expect(save).toBeFocused();
   await page.setViewportSize(size);
 }
 
