@@ -20,6 +20,7 @@ import { getCompanyProfile } from './company.ts';
 import { holdPeriod, JOURNAL_SERIES, lockPeriod, postEntry, reverseEntry, type JournalLine } from './journal.ts';
 import { refuseIfMatched } from './bank-matching.ts';
 import { holdParty, partyNames } from './parties.ts';
+import { listFilterOf } from './list-filter.ts';
 import { cashPaidOn } from './expense-cash.ts';
 import { bookTds, defaultTdsSection, reverseTds } from './tds-booking.ts';
 import { CASH_PAYMENT_LIMIT, moneyAccount } from './payments.ts';
@@ -318,7 +319,9 @@ export async function cancelExpenseNow(ctx: Ctx, c: In<typeof cancelExpense>): P
 /** GET /expenses: newest business date first, then the moment entered, then id. */
 export async function listExpensesPage(ctx: Ctx, input: In<typeof listExpenses>): Promise<Out<typeof listExpenses>> {
   const key = cursorOf(DATED_PAGE_KEY, input.after);
+  const matched = await listFilterOf(ctx, { number: expenses.number, partyId: expenses.partyId, date: expenses.businessDate }, input.filter);
   const rows = await accountsTx(ctx).select().from(expenses).where(and(
+    matched,
     input.filter.status === undefined ? undefined : eq(expenses.status, input.filter.status),
     listScope(ctx, 'expenses:read', expenses.createdBy),
     after([expenses.businessDate, expenses.createdAt, expenses.id], key && [key.date, key.at, key.id], 'desc'),
