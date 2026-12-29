@@ -26,5 +26,8 @@ export function statusText({ status, commit, rows }: Run): string {
   return counted(`books.vyapar.status.${status}`, rows ?? 0);
 }
 
+/** A dry run that found no problem and no row, which some steps let be imported. */
+export const checkedEmpty = (run: Run): boolean => run.status === 'checked' && !run.commit && run.rows === 0;
+
 /** The rows to offer for import: only after a dry run that found some and no problem. */
 export const importable = (run: Run): number => (run.status === 'checked' && !run.commit ? (run.rows ?? 0) : 0);

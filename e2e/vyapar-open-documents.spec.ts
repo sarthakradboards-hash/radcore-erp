@@ -20,3 +20,10 @@ test('step 5 asks for its file, and the open documents are listed, by keyboard a
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await expectAccessible(page);
 });
+
+test('step 6 asks for the TDS so far file', async ({ page }) => {
+  await page.goto('/accounts/vyapar');
+  await expect(page.getByRole('heading', { level: 2, name: 'Step 6: TDS so far' })).toBeVisible();
+  await page.getByRole('button', { name: 'Check the TDS so far file' }).press('Enter');
+  await expect(page.getByLabel('TDS so far file')).toBeFocused();
+});
