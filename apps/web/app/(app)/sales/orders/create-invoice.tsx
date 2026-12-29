@@ -32,7 +32,7 @@ export function CreateInvoice({ partyId, deliveryIds, texts }: { partyId: string
     setProblem('');
     try {
       const carried = carryTexts(picked, texts);
-      const { id } = await create.submit({ partyId, businessDate: indiaDate(new Date()), notes: null, shipTo: null, ...carried });
+      const { id } = await create.submit({ partyId, businessDate: indiaDate(new Date()), notes: null, ...carried });
       router.push(`/sales/invoices/${id}`);
     } catch (e) {
       setBusy(false);

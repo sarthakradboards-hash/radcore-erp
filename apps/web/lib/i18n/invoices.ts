@@ -47,7 +47,6 @@ export const invoices = {
   'sales.invoice.direct.held': 'Invoice held for approval. Once approved, complete it from Held bills in Quick bill.',
   'sales.invoice.direct.held.link': 'Open Quick bill',
   'sales.invoice.direct.forbidden': 'A new invoice with items needs permission to write sales, deliveries and invoices, and you are missing {keys}.',
-  'sales.invoice.edit.hidden': 'This draft has a ship-to address that is hidden from you, so you can’t edit it.',
   'sales.invoice.save': 'Save the invoice',
   'sales.invoice.saved': 'Invoice saved',
   'sales.invoice.notes': 'Notes',

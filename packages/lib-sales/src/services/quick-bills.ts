@@ -179,7 +179,7 @@ async function billOf(ctx: Ctx, input: In<typeof createQuickBill>, job?: JobBill
   const { businessDate } = input;
   await holdBill(ctx, partyId, businessDate, input.locationId, input.lines);
   const receipts = await takeReceipts(ctx, partyId, businessDate, await receiptsOf(ctx, input.payments));
-  const order = await addCounterOrder(ctx, { partyId, businessDate, notes: input.notes, lines: orderLinesOf(input.lines) }, job);
+  const order = await addCounterOrder(ctx, { partyId, businessDate, notes: input.notes, lines: orderLinesOf(input.lines), shipTo: null }, job);
   await walkInPaysInFull(ctx, partyId, order.id, receipts);
   const confirmed = await confirmOrderNow(ctx, order).catch((e: unknown) => {
     // The order check's refusal in the counter's words: a quick bill is held for its approval, never an order confirmed
@@ -228,7 +228,7 @@ async function holdBillFor(ctx: Ctx, input: In<typeof holdQuickBill>, job?: JobB
   const planned: PlannedPayment[] = input.payments.map((p) => p.method === 'bank'
     ? { method: 'bank', amount: p.amount, accountId: p.accountId, ...(p.reference === undefined ? {} : { reference: p.reference }) }
     : { method: p.method, amount: p.amount });
-  const order = await addCounterOrder(ctx, { partyId, businessDate: input.businessDate, notes: input.notes, lines: orderLinesOf(input.lines) }, job);
+  const order = await addCounterOrder(ctx, { partyId, businessDate: input.businessDate, notes: input.notes, lines: orderLinesOf(input.lines), shipTo: null }, job);
   await walkInPaysInFull(ctx, partyId, order.id, planned);
   if (input.buyer !== undefined) await buyerDetailsFor(ctx, input.buyer, order.id);
   await salesTx(ctx).insert(quickBillHolds).values({ orderId: order.id, locationId: input.locationId, payments: planned,

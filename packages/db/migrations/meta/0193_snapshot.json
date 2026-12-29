@@ -1,5 +1,5 @@
 {
-  "id": "8422af5c-e5d2-4fb8-9240-093bce347736",
+  "id": "ac1a64ac-25a2-42f1-bab3-cc45062e3e70",
   "prevId": "eb86ac1d-a3f7-4975-bca5-13a06b251bd3",
   "version": "7",
   "dialect": "postgresql",
@@ -1532,6 +1532,36 @@
           "primaryKey": false,
           "notNull": false
         },
+        "ship_address_line1": {
+          "name": "ship_address_line1",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ship_address_line2": {
+          "name": "ship_address_line2",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ship_city": {
+          "name": "ship_city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ship_pincode": {
+          "name": "ship_pincode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ship_state_code": {
+          "name": "ship_state_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "credit_days": {
           "name": "credit_days",
           "type": "smallint",
@@ -1639,6 +1669,18 @@
           "name": "ck_parties_city",
           "value": "char_length(\"radcore\".\"parties\".\"city\") <= 100"
         },
+        "ck_parties_ship_address_line1": {
+          "name": "ck_parties_ship_address_line1",
+          "value": "char_length(\"radcore\".\"parties\".\"ship_address_line1\") <= 200"
+        },
+        "ck_parties_ship_address_line2": {
+          "name": "ck_parties_ship_address_line2",
+          "value": "char_length(\"radcore\".\"parties\".\"ship_address_line2\") <= 200"
+        },
+        "ck_parties_ship_city": {
+          "name": "ck_parties_ship_city",
+          "value": "char_length(\"radcore\".\"parties\".\"ship_city\") <= 100"
+        },
         "ck_parties_credit_limit": {
           "name": "ck_parties_credit_limit",
           "value": "\"radcore\".\"parties\".\"credit_limit\" >= 0 and \"radcore\".\"parties\".\"credit_limit\" <> 'NaN'"
@@ -1678,6 +1720,18 @@
         "ck_parties_pincode": {
           "name": "ck_parties_pincode",
           "value": "\"radcore\".\"parties\".\"pincode\" ~ '^[1-9][0-9]{5}$'"
+        },
+        "ck_parties_ship_pincode": {
+          "name": "ck_parties_ship_pincode",
+          "value": "\"radcore\".\"parties\".\"ship_pincode\" ~ '^[1-9][0-9]{5}$'"
+        },
+        "ck_parties_ship_state": {
+          "name": "ck_parties_ship_state",
+          "value": "\"radcore\".\"parties\".\"ship_state_code\" ~ '^[0-9]{2}$' and \"radcore\".\"parties\".\"ship_state_code\" <> '96'"
+        },
+        "ck_parties_ship": {
+          "name": "ck_parties_ship",
+          "value": "num_nulls(\"radcore\".\"parties\".\"ship_address_line1\", \"radcore\".\"parties\".\"ship_city\", \"radcore\".\"parties\".\"ship_pincode\", \"radcore\".\"parties\".\"ship_state_code\") in (0, 4)\n    and (\"radcore\".\"parties\".\"ship_address_line2\" is null or \"radcore\".\"parties\".\"ship_address_line1\" is not null)"
         },
         "ck_parties_credit_days": {
           "name": "ck_parties_credit_days",
@@ -18060,115 +18114,6 @@
           "value": "char_length(\"radcore\".\"delivery_couriers\".\"tracking_number\") <= 60"
         }
       },
-      "isRLSEnabled": false
-    },
-    "radcore.invoice_emails": {
-      "name": "invoice_emails",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "invoice_id": {
-          "name": "invoice_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "queued_at": {
-          "name": "queued_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "link_id": {
-          "name": "link_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "emailed_at": {
-          "name": "emailed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "emailed_by": {
-          "name": "emailed_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ux_invoice_emails_invoice": {
-          "name": "ux_invoice_emails_invoice",
-          "columns": [
-            {
-              "expression": "invoice_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "invoice_emails_invoice_id_invoices_id_fk": {
-          "name": "invoice_emails_invoice_id_invoices_id_fk",
-          "tableFrom": "invoice_emails",
-          "tableTo": "invoices",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "radcore.invoice_amendments": {
