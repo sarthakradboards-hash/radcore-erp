@@ -15,7 +15,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import '../../../../components/ui/table/table.css';
 import { ConfirmDialog } from '../../admin/shared.tsx';
 import { importWhenChecked, uploadType } from '../bank/statement-values.ts';
-import { fileSchema, importable, importLabel, IMPORT_MESSAGES, PROBLEMS_KEPT, statusText } from './import-values.ts';
+import { checkedEmpty, fileSchema, importable, importLabel, IMPORT_MESSAGES, PROBLEMS_KEPT, statusText } from './import-values.ts';
 
 /** The import kind's limit (lib-platform's file kinds), checked here too so a big file is refused before it's sent. */
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -113,11 +113,13 @@ function Problems({ problems }: { problems: readonly Problem[] }) {
 /** `fileLabel` and `checkLabel` name the step's own controls, as the page holds more than one step. `children`: what the
  * step's file holds. `done`: what to say once it's imported, with where to see it. `words`: for a step whose import doesn't
  * post at once (opening stock waits for its approval), what the question and the finished run say instead. */
-export function ImportStep({ step, title, fileLabel, checkLabel, done, children, words, refusals }: {
+export function ImportStep({ step, title, fileLabel, checkLabel, done, children, words, refusals, none }: {
   step: ImportContract; title: string; fileLabel: string; checkLabel: string; done: ReactNode; children: ReactNode;
   words?: { ask: (name: string) => string; committed: string };
   /** A step's own wording for a refusal, over the shared one. */
   refusals?: Partial<Record<string, string>>;
+  /** For a step where a file with no rows is itself an answer: what a clean check of one says, offers and asks. */
+  none?: { checked: string; action: string; ask: (name: string) => string };
 }) {
   const messages = { ...IMPORT_MESSAGES, ...refusals };
   const headingId = useId();
@@ -136,6 +138,8 @@ export function ImportStep({ step, title, fileLabel, checkLabel, done, children,
   // An import's outcome would be lost from the screen if another file were chosen while it runs.
   const importing = started?.commit === true && !settled;
   const rows = run === undefined ? 0 : importable(run);
+  const empty = run !== undefined && checkedEmpty(run) ? none : undefined;
+  const action = empty?.action ?? importLabel(rows);
   // The import button goes as the import starts, so focus goes to the run's heading, not the body.
   const heading = useRef<HTMLHeadingElement>(null);
   return (
@@ -154,17 +158,18 @@ export function ImportStep({ step, title, fileLabel, checkLabel, done, children,
         <section aria-labelledby={runId}>
           <h3 id={runId} ref={heading} tabIndex={-1}>{t(`books.vyapar.run.${started.commit ? 'commit' : 'check'}`, { name: started.name })}</h3>
           <p role="status">{run?.status === 'committed' && words !== undefined ? words.committed
-            : statusText(run ?? { status: 'queued', commit: started.commit, rows: null })}</p>
+            : empty?.checked ?? statusText(run ?? { status: 'queued', commit: started.commit, rows: null })}</p>
           {q.error === null || settled ? null : <p role="alert" className="kit-form-alert">{t('books.vyapar.unread')}</p>}
           {run === undefined || run.problems.length === 0 ? null : <Problems problems={run.problems} />}
-          {rows === 0 ? null : (
+          {rows === 0 && empty === undefined ? null : (
             <div className="kit-actions">
-              <button type="button" className="kit-button kit-button-primary" onClick={() => setAsking(true)}>{importLabel(rows)}</button>
+              <button type="button" className="kit-button kit-button-primary" onClick={() => setAsking(true)}>{action}</button>
             </div>
           )}
           {run?.status !== 'committed' ? null : done}
           <ConfirmDialog open={asking} onOpenChange={setAsking} messages={messages} title={t('books.vyapar.import.title')}
-            body={words === undefined ? t('books.vyapar.import.body', { name: started.name }) : words.ask(started.name)} action={importLabel(rows)} done={t('books.vyapar.import.started')}
+            body={empty?.ask(started.name) ?? words?.ask(started.name) ?? t('books.vyapar.import.body', { name: started.name })}
+            action={action} done={t('books.vyapar.import.started')}
             onConfirm={async () => {
               const { id } = await commit.submit({ fileId: started.fileId, commit: true });
               setStarted({ ...started, id, commit: true });

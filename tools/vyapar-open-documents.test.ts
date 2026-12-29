@@ -61,6 +61,16 @@ describe.skipIf(!adminUrl)('the Vyapar open documents step', { timeout: 120_000 
     const page = await as(importer, (ctx) => openingDocumentsPage(ctx, { filter: {}, limit: 10 }));
     expect(page.items.map((x) => [x.type, x.number, x.amount, x.open]).sort()).toEqual([['bill', '1', null, null], ['bill', '1', null, null], ['bill', 'B-1', null, null],
       ['invoice', 'VY-7', '1000.00', '1000.00'], ['payment', 'P-1', '80.00', '80.00'], ['receipt', 'R-1', '300.00', '300.00']]);
+    // Newest first and a day's documents by number; a page of one at a time misses and repeats nothing.
+    expect(page.items.map((x) => x.number)).toEqual(['R-1', 'B-1', 'P-1', 'VY-7', '1', '1']);
+    const walked: string[] = [];
+    for (let after: string | undefined, more = true; more;) {
+      const one = await as(importer, (ctx) => openingDocumentsPage(ctx, { filter: {}, limit: 1, ...(after === undefined ? {} : { after }) }));
+      walked.push(...one.items.map((x) => x.id));
+      after = one.next ?? undefined;
+      more = one.next !== null;
+    }
+    expect(walked).toEqual(page.items.map((x) => x.id));
     // A bill's amounts are costs: shown only with cost:read.
     const bill = page.items.find((x) => x.number === 'B-1')?.id ?? '';
     const seeing = { ...importer, permissions: [...importer.permissions, 'cost:read'] };
