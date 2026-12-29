@@ -9,38 +9,34 @@ import { useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
+import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { DocPicker } from '../picked-field.tsx';
 import { DELIVERY_MESSAGES, usePlaces } from './shared.tsx';
 import { deliverySchema, linesLeft, type DeliveryInput, type DeliveryValues, type LineInput } from './delivery-values.ts';
 import { StockPick } from './stock-pick.tsx';
+
+const useConfirmedOrders = (query: string) => useApiSearch(listOrders, query, { params: { filter: { status: 'confirmed' } } });
+type OrderRow = ReturnType<typeof useConfirmedOrders>['items'][number];
 
 /** Brings an order's lines in: a choice among the confirmed orders, and the button that adds its lines still to deliver. */
 function AddOrder({ append, hasLines }: { append: (lines: LineInput[]) => void; hasLines: boolean }) {
   const { control, setValue } = useFormContext<DeliveryInput>();
   const chosen = useWatch({ control, name: 'orderId' });
-  const [orderId, setOrderId] = useState('');
-  const orders = useApiList(listOrders, { filter: { status: 'confirmed' } });
-  const order = useApiQuery(getOrder, { id: orderId }, { enabled: orderId !== '' }).data;
+  const [picked, setPicked] = useState<OrderRow | null>(null);
+  const order = useApiQuery(getOrder, { id: picked?.id ?? '' }, { enabled: picked !== null }).data;
   // A delivery goes against one order: once its lines are in, another order's can't be added until they are removed.
   if (chosen !== '' && hasLines) return null;
   return (
     <div className="kit-field">
-      <label htmlFor="delivery-order">{t('sales.delivery.form.order')}</label>
-      <p className="kit-field-hint">{t('sales.delivery.form.order.hint')}</p>
-      <select id="delivery-order" value={orderId} onChange={(e) => setOrderId(e.target.value)}>
-        <option value="">{t('sales.delivery.form.order.none')}</option>
-        {orders.items.map((o) => (
-          <option key={o.id} value={o.id}>{t('sales.delivery.form.order.option', { number: o.number ?? '', party: o.partyName })}</option>
-        ))}
-      </select>
-      {orders.hasNextPage ? <button type="button" className="kit-button" onClick={orders.fetchNextPage}>{t('kit.table.more')}</button> : null}
+      <DocPicker label={t('sales.delivery.form.order')} hint={t('sales.delivery.form.order.hint')} value={picked} onChange={setPicked}
+        useSearch={useConfirmedOrders} optionLabel={(o) => t('sales.delivery.form.order.option', { number: o.number ?? '', party: o.partyName })} />
       <button type="button" className="kit-button" disabled={order === undefined}
         onClick={() => {
           if (order === undefined) return;
           setValue('orderId', order.id);
           append(linesLeft(order.lines));
-          setOrderId('');
+          setPicked(null);
         }}>{t('sales.delivery.form.order.add')}</button>
     </div>
   );

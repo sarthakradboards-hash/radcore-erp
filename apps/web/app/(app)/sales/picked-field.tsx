@@ -2,6 +2,7 @@
 // A record chosen with the kit's Picker, kept in the form as its id (RAD-125): the customer of a document, and the item
 // of a line. The server finds the matches as the person types. `initial` is the record already chosen (an edit), so the
 // box shows its name before anything is typed. The form checks the id with the contract's own schema.
+import { formatDate } from '@radcore/lib-common';
 import { useState } from 'react';
 import { useController } from 'react-hook-form';
 import { useFieldName } from '../../../components/ui/form/form.tsx';
@@ -47,4 +48,16 @@ export function PickedField<T extends { id: string }>({ name, label, hint, initi
       {extra.dialog}
     </div>
   );
+}
+
+/** A document chosen by searching the server as the person types (RAD-257), never from "the latest 50": its number and
+ * party, its date under them. The caller keeps the row picked, to act on it; it is no field of the form. */
+export function DocPicker<T extends { id: string; businessDate: string }>({ useSearch, ...picker }: {
+  label: string; hint: string; value: T | null; onChange: (row: T) => void; invalid?: string | undefined;
+  useSearch: (query: string) => Found<T>; optionLabel: (row: T) => string;
+}) {
+  const [query, setQuery] = useState('');
+  const found = useSearch(query);
+  return <Picker {...picker} query={query} onQueryChange={setQuery} options={found.items} loading={found.isFetching} error={found.error}
+    optionKey={(o) => o.id} optionDetail={(o) => formatDate(o.businessDate)} />;
 }
