@@ -6,6 +6,7 @@
 import { dateString, formatMoney, indiaDate, moneyString } from '@radcore/lib-common';
 import { completeJobBill, dropBill, getEstimate, getJob, getJobWork, handBackRepaired, holdBill } from '@radcore/lib-service/contract';
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
@@ -14,7 +15,7 @@ import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx'
 import { SelectField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { ApiError } from '../../../../../lib/api-client.ts';
-import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
+import { keyOf, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { issueWords } from '../../../sales/issue-words.ts';
@@ -99,6 +100,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
   // Without estimates:read the total can't be read, and the bill is still made: the amount is left empty.
   const mayRead = useMe().permissions.includes('estimates:read');
   const estimate = useApiQuery(getEstimate, { id }, { enabled: false });
+  const client = useQueryClient();
   const refresh = { invalidates: [getJob, getJobWork] };
   const bill = useApiMutation(handBackRepaired, refresh);
   const hold = useApiMutation(holdBill, refresh);
@@ -118,6 +120,8 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
   const openBill = async () => {
     if (opening) return;
     setOpening(true);
+    // A read already on its way may have been asked before the job was ready, and refetch would wait for that one.
+    if (mayRead) await client.cancelQueries({ queryKey: keyOf(getEstimate, { id }) });
     const asked = mayRead ? await estimate.refetch() : undefined;
     setOpening(false);
     setRefused(false);
@@ -136,7 +140,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
     <>
       {mark?.kind !== 'billed' ? null : <Link className="kit-button" href={`/sales/invoices/${mark.invoice.id}`}>{t('jobs.bill.open', { number: mark.invoice.number })}</Link>}
       {ready && held === null && mark?.kind !== 'billed' && work.data?.outcome === 'repaired' ? (
-        <button type="button" className="kit-button kit-button-primary" aria-disabled={opening} onClick={() => void openBill()}>{name}</button>
+        <button type="button" className="kit-button kit-button-primary" aria-disabled={opening} aria-busy={opening} onClick={() => void openBill()}>{name}</button>
       ) : null}
       {!ready || held === null || mark?.kind === 'billed' ? null : (
         <>
