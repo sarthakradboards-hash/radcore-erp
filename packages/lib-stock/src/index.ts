@@ -4,7 +4,7 @@ export {
   listItemsPage, movementBatches, purchasePrices, listUnits, renameCategory,
 } from './services/items.ts';
 export { quantityFits } from './rules/quantity.ts';
-export { onHand, quantitiesAt, sellableOnHand } from './services/on-hand.ts';
+export { freeStock, onHand, quantitiesAt, sellableOnHand } from './services/on-hand.ts';
 export { findItems } from './services/find.ts';
 export { listChannelItemsNow, mapChannelItemNow, noteChannelVariants } from './services/channel-items.ts';
 export { channelStockStatusNow, markStockDirty, SHOPIFY_LOCATION, SHOPIFY_PLACES } from './services/channel-marks.ts';

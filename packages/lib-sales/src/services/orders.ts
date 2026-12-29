@@ -3,6 +3,7 @@
 // then closed (every line delivered, or short with a reason, RC-125) or cancelled (nothing delivered, with a reason).
 // A confirmed order's lines still change, only through here, and the checks run again (§1).
 import { after, salesOrderLines, salesOrders, salesOrderTexts, salesQuotes, salesTx } from '@radcore/db/sales';
+import { vOrderProgress } from '@radcore/db/views';
 import { getPartyById, holdParty, holdPeriod, shipAddressText } from '@radcore/lib-accounts';
 import type { In, Out, SalesOrderStatus } from '@radcore/lib-common';
 import {
@@ -20,6 +21,7 @@ import { checkDate, mayEdit, mayMove } from './document-rules.ts';
 import { checkedLines, refuseCounterCustomer, sellingTo } from './document-lines.ts';
 import { amountsForRead, frozenHeader, frozenLine, type Amounts } from './document-amounts.ts';
 import { hasDeliveries, invoicedOf, netDelivered, orderDelivered } from './delivered.ts';
+import { withProgress } from './order-progress.ts';
 import { checkOrder, orderOverride } from './order-checks.ts';
 import { refuseWhileBooked } from './booking-holds.ts';
 import { holdOf } from './quick-bill-holds.ts';
@@ -80,6 +82,14 @@ async function freezeLines(ctx: Ctx, id: string, a: Amounts) {
   }
 }
 
+/** The delivered and billed filters (RAD-256), over the whole list: only confirmed and closed orders have them. */
+function progressIs(ctx: Ctx, { delivered, invoiced }: In<typeof listOrders>['filter']) {
+  if (delivered === undefined && invoiced === undefined) return undefined;
+  return inArray(salesOrders.id, salesTx(ctx).select({ id: vOrderProgress.orderId }).from(vOrderProgress).where(and(
+    delivered === undefined ? undefined : eq(vOrderProgress.delivered, delivered),
+    invoiced === undefined ? undefined : eq(vOrderProgress.invoiced, invoiced))));
+}
+
 /** GET /sales/orders (sales:read): newest first, a page at a time, the principal's own when that's their scope. */
 export async function listOrdersPage(ctx: Ctx, input: In<typeof listOrders>): Promise<Out<typeof listOrders>> {
   const key = cursorOf(DATED_PAGE_KEY, input.after);
@@ -90,11 +100,12 @@ export async function listOrdersPage(ctx: Ctx, input: In<typeof listOrders>): Pr
     input.filter.leadId === undefined ? undefined : inArray(salesOrders.quoteId,
       salesTx(ctx).select({ id: salesQuotes.id }).from(salesQuotes).where(eq(salesQuotes.leadId, input.filter.leadId))),
     listScope(ctx, 'sales:read', salesOrders.createdBy),
+    progressIs(ctx, input.filter),
     await listFilterOf(ctx, { number: salesOrders.number, partyId: salesOrders.partyId, date: salesOrders.businessDate }, input.filter),
     after([salesOrders.businessDate, salesOrders.createdAt, salesOrders.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(salesOrders.businessDate), desc(salesOrders.createdAt), desc(salesOrders.id)).limit(input.limit + 1);
   const { items, next } = await datedPage(ctx, rows, input.limit);
-  return { items: items.map((r) => ({ ...r, status: r.status as SalesOrderStatus })), next };
+  return { items: await withProgress(ctx, items.map((r) => ({ ...r, status: r.status as SalesOrderStatus }))), next };
 }
 
 /** GET /sales/orders/:id (sales:read). */
@@ -122,7 +133,8 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
   const pending = (await awaitingApproval(ctx, orderOverride, [id])).has(id);
   const override = pending ? 'pending' as const : row.overrideVersion !== null ? 'approved' as const : 'none' as const;
   const { source, ship, ...rest } = row;
-  return { ...rest, shipTo: ship.stateCode === null ? null : { ...ship, stateCode: ship.stateCode }, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override, texts: await orderTexts(ctx, id),
+  const [read] = await withProgress(ctx, [{ ...rest, id, status: rest.status }]);
+  return { ...read!, shipTo: ship.stateCode === null ? null : { ...ship, stateCode: ship.stateCode }, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override, texts: await orderTexts(ctx, id),
     lines: (await labelled(ctx, worked.lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku, name: l.name, qty: l.qty,
       rate: l.rate, discountPercent: l.discountPercent, amounts: l.amounts, delivered: delivered.get(l.id) ?? '0',
       invoiced: invoiced.get(l.id) ?? '0' })) };
