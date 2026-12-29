@@ -4,7 +4,7 @@
 // A confirmed order's lines still change, only through here, and the checks run again (§1).
 import { after, salesOrderLines, salesOrders, salesOrderTexts, salesQuotes, salesTx } from '@radcore/db/sales';
 import { vOrderProgress } from '@radcore/db/views';
-import { getPartyById, holdParty, holdPeriod, shipAddressText } from '@radcore/lib-accounts';
+import { getPartyById, holdParty, holdPeriod, listFilterOf, shipAddressText } from '@radcore/lib-accounts';
 import type { In, Out, SalesOrderStatus } from '@radcore/lib-common';
 import {
   AppError, awaitingApproval, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
@@ -12,7 +12,6 @@ import {
   checkedTexts, resolvedTexts,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import { listFilterOf } from './list-filter.ts';
 import { datedPage, partyName } from './party-names.ts';
 import type {
   cancelOrder, closeOrder, confirmOrder, createOrder, deleteOrder, getOrder, listOrders, requestOrderOverride, updateOrder,
@@ -133,7 +132,7 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
   const pending = (await awaitingApproval(ctx, orderOverride, [id])).has(id);
   const override = pending ? 'pending' as const : row.overrideVersion !== null ? 'approved' as const : 'none' as const;
   const { source, ship, ...rest } = row;
-  const [read] = await withProgress(ctx, [{ ...rest, id, status: rest.status }]);
+  const [read] = await withProgress(ctx, [rest]);
   return { ...read!, shipTo: ship.stateCode === null ? null : { ...ship, stateCode: ship.stateCode }, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override, texts: await orderTexts(ctx, id),
     lines: (await labelled(ctx, worked.lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku, name: l.name, qty: l.qty,
       rate: l.rate, discountPercent: l.discountPercent, amounts: l.amounts, delivered: delivered.get(l.id) ?? '0',

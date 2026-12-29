@@ -4,7 +4,7 @@
 // Dr Sales and Output GST (GST Borne on Late Credit Notes past section 34's limit), Cr Debtors, the round-off, and for
 // goods Dr Stock, Cr COGS; it applies to its invoice, and pays any counter refund drafted with it. Like every contract
 // file it imports only zod, lib-common and other libraries' contract entries (D5).
-import { cost, dateString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract } from '@radcore/lib-common';
+import { listFilter, cost, dateString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
@@ -87,7 +87,7 @@ const CREDIT_REFUND_DB_ERRORS = {
 /** Credit notes, newest first, a page at a time. */
 export const listCreditNotes = sessionContract('GET', '/sales/credit-notes', 'sales:read', {
   input: listInput(z.object({ status: status.optional(), invoiceId: idString().optional(), openingInvoiceId: idString().optional(),
-    partyId: idString().optional() })),
+    partyId: idString().optional(), ...listFilter })),
   output: listOf(header),
 });
 /** One credit note with its lines. */
