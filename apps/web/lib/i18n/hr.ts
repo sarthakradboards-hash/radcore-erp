@@ -350,7 +350,6 @@ export const hr = {
   'hr.payApprovals.salaries': 'Salary changes waiting',
   'hr.payApprovals.banks': 'Bank changes waiting',
   'hr.payApprovals.months': 'Payroll months waiting',
-  'hr.payApprovals.monthsNeedPay': 'Payroll months can’t be listed: approving them also needs permission to read pay.',
   'hr.payApprovals.slip': '{days} paid days, net {net}',
   'hr.payApprovals.empty': 'Nothing is waiting.',
   'hr.payApprovals.col.when': 'Sent',

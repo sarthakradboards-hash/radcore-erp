@@ -71,7 +71,7 @@ export default function PayApprovalsPage() {
           {may ? <Queue approval={salaryApproval} caption={t('hr.payApprovals.salaries')} /> : null}
           {may ? <Queue approval={bankApproval} caption={t('hr.payApprovals.banks')} /> : null}
           {!mayApproveMonth ? null : mayReadPay ? <Queue approval={monthApproval} caption={t('hr.payApprovals.months')} />
-            : <p className="admin-notice">{t('hr.payApprovals.monthsNeedPay')}</p>}
+            : <p className="admin-notice">{t('hr.err.pay_read_needed')}</p>}
         </>
       )}
     </>
