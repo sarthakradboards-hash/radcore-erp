@@ -35,11 +35,15 @@ function Kind({ kind }: { kind: ApprovalKind }) {
 }
 
 export default function ApprovalsPage() {
-  const mine = kindsFor(useMe().permissions);
+  const { permissions } = useMe();
+  const mine = kindsFor(permissions);
+  // Its queue is left out without pay:read, so a waiting month mustn't read as nothing waiting.
+  const monthHidden = permissions.includes('payroll:approve') && !permissions.includes('pay:read');
   return (
     <>
       <h1>{t('approvals.title')}</h1>
       <p>{t('approvals.intro')}</p>
+      {monthHidden ? <p className="admin-notice">{t('hr.err.pay_read_needed')}</p> : null}
       {mine.length === 0 ? <p>{t('approvals.cannot')}</p> : (
         <div className="approvals">
           {mine.map((k) => <Kind key={k.key} kind={k} />)}
