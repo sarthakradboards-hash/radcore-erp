@@ -238,12 +238,13 @@ describe.skipIf(!url || !superUrl)('order progress', () => {
     const [older, old] = [await part('2026-11-13'), await part('2026-11-14')];
     const middle = await order(at, [[item, '1']]);
     const newest = await order(at, [[item, '1']]);
-    await deliver(at, newest.id, newest.lineIds[0] ?? '', item, '1');
+    // Not the newest: a page of one must still hold an order with goods to go, or there's no stock to read.
+    await deliver(at, middle.id, middle.lineIds[0] ?? '', item, '1');
     const page = (filter: { delivered?: 'none' | 'part' | 'all'; invoiced?: 'none' | 'part' | 'all' }, limit = 1, as?: Principal) =>
       run(async (ctx) => (await listOrdersPage(ctx, { limit, filter: { partyId: at.partyId, ...filter } })).items.map((o) => o.id), as);
     expect(await page({})).toEqual([newest.id]);
-    expect(await page({ delivered: 'all' }, 5)).toEqual([newest.id]);
-    expect(await page({ delivered: 'none' }, 5)).toEqual([middle.id]);
+    expect(await page({ delivered: 'all' }, 5)).toEqual([middle.id]);
+    expect(await page({ delivered: 'none' }, 5)).toEqual([newest.id]);
     expect(await page({ delivered: 'part', invoiced: 'none' }, 5)).toEqual([old.id, older.id]);
     // The next page of a filtered list carries on inside it.
     const second = await run(async (ctx) => {
