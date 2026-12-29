@@ -1373,6 +1373,13 @@
       "when": 1798537800000,
       "tag": "0197_draft_invoice_ship_to",
       "breakpoints": true
+    },
+    {
+      "idx": 196,
+      "version": "7",
+      "when": 1798537900000,
+      "tag": "0198_order_progress",
+      "breakpoints": true
     }
   ]
 }
