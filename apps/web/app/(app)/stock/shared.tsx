@@ -47,8 +47,9 @@ export function usePlaces(current: string) {
 
 const useActivePlaces = (query: string) => useApiSearch(listLocations, query, { params: { filter: { status: 'active' } } });
 /** A place chosen by typing its name, on the transfer, count and adjustment forms (RAD-260); `initial` is an edit's. */
-export function PlaceField({ name, label, initial = null }: { name: string; label: string; initial?: { id: string; name: string } | null }) {
-  return <PickedField name={name} label={label} initial={initial} useSearch={useActivePlaces} optionLabel={(l) => l.name} />;
+export function PlaceField({ name, label, initial = null }: { name: string; label: string; initial?: { id: string; name: string; code?: string } | null }) {
+  return <PickedField name={name} label={label} hint={t('stock.place.hint')} initial={initial} useSearch={useActivePlaces} optionLabel={(l) => l.name}
+    optionDetail={(l) => l.code ?? null} />;
 }
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: reason() });
