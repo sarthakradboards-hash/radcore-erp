@@ -217,6 +217,40 @@ test('AC-05: a part is added, the job is closed and billed in cash', async ({ pa
   await expect(page.getByRole('list', { name: 'Job stage' }).locator('[aria-current="step"]')).toContainText('Handed back');
 });
 
+// RAD-264: the page already holds the estimate the Estimate tab read, from before the job was ready, so the dialog asks
+// again and opens on that answer: not on what it held, whether that was no total (slow answer) or an old one.
+const ESTIMATE = /\/api\/jobs\/[^/]+\/estimate(\?|$)/;
+
+test('the dialog waits for a slow estimate and opens with the amount', async ({ page, browser, baseURL }) => {
+  await page.route(ESTIMATE, async (route) => {
+    if (route.request().method() === 'GET') await new Promise((done) => setTimeout(done, 2_000));
+    await route.continue();
+  });
+  await readyToBill(page, browser, baseURL!, `Slow ${R}`, 'Slow estimate');
+  await page.getByRole('button', { name: 'Create invoice' }).click();
+  await expect(page.getByRole('dialog', { name: 'Create invoice' }).getByLabel('Amount')).toHaveValue('590.00');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('a total that changed since the page read it is not the one the dialog opens with', async ({ page, browser, baseURL }) => {
+  let old = true;
+  await page.route(ESTIMATE, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const body = (await response.json()) as { amountDue: string | null };
+    return route.fulfill({ response, json: old && body.amountDue !== null ? { ...body, amountDue: '1.00' } : body });
+  });
+  await readyToBill(page, browser, baseURL!, `Old ${R}`, 'Old total');
+  // The page has read the old total by now, if it reads one before the dialog is asked for.
+  await page.waitForLoadState('networkidle');
+  old = false;
+  await page.getByRole('button', { name: 'Create invoice' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create invoice' });
+  await expect(dialog.getByLabel('Amount')).toHaveValue('590.00');
+  await expect(dialog.getByText(/590\.00, GST included/)).toBeVisible();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('a job under warranty is closed from the form with nothing to pay', async ({ page }) => {
   const customer = `Ravi ${R}`;
   const job = await newJob(page, customer, 'Does not charge', true);
