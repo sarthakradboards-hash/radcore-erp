@@ -25,6 +25,7 @@ export default function EditStockAdjustmentPage() {
       {back}
       <h1 id="edit-adjustment">{t('stock.adjustment.edit.title')}</h1>
       <AdjustmentForm labelledBy="edit-adjustment" submit={t('stock.adjustment.save')}
+        place={{ id: a.locationId, name: a.locationName }}
         initial={{ locationId: a.locationId, businessDate: a.businessDate, reason: a.reason,
           lines: a.lines.map((l) => ({ itemId: l.itemId, direction: l.direction, qty: asWritten(l.qty),
             pick: Object.fromEntries(l.batches.map((b) => [batchKey(b.batchId), asWritten(b.qty)])),
