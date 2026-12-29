@@ -1,17 +1,18 @@
 'use client';
 // Payments (RAD-126 on RAD-116's read routes): receipts, payments and refunds, newest first, a page at a time, filtered by what they
-// are and where they stand. payments:read (all-only). The reference is shown in full: it is an approval code, a UTR or a cheque number,
+// are and where they stand, searched by number or party's name and by date (RAD-259). payments:read (all-only). The reference is shown in full: it is an approval code, a UTR or a cheque number,
 // never card digits. payments:write records a new one.
 import { formatDate, formatMoney } from '@radcore/lib-common';
 import { listPaymentsContract } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
-import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
+import type { ListFilterValue } from '../../../../components/ui/table/list-filter.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 
 type Row = z.output<typeof listPaymentsContract.output>['items'][number];
 const KINDS = ['receipt', 'payment', 'refund'] as const;
@@ -29,24 +30,17 @@ const columns: Column<Row>[] = [
 ];
 
 export default function PaymentsPage() {
-  const mayWrite = useMe().permissions.includes('payments:write');
   const [kind, setKind] = useState<(typeof KINDS)[number] | 'all'>('all');
   const [status, setStatus] = useState<(typeof STATUSES)[number] | 'all'>('all');
-  const list = useApiList(listPaymentsContract, { filter: { ...(kind === 'all' ? {} : { kind }), ...(status === 'all' ? {} : { status }) } });
+  const [filter, setFilter] = useState<ListFilterValue>({});
+  const list = useApiList(listPaymentsContract, { filter: { ...(kind === 'all' ? {} : { kind }), ...(status === 'all' ? {} : { status }), ...filter } });
   return (
-    <>
-      <h1>{t('books.pay.list.title')}</h1>
-      <p>{t('books.pay.list.intro')}</p>
-      <div className="admin-toolbar">
-        <ChoiceButtons label={t('books.pay.list.col.kind')} value={kind} onChange={setKind} options={[
-          { value: 'all', label: t('books.pay.list.all') }, ...KINDS.map((k) => ({ value: k, label: t(`books.pay.kind.short.${k}`) })),
-        ]} />
-        <ChoiceButtons label={t('books.pay.list.col.status')} value={status} onChange={setStatus} options={[
-          { value: 'all', label: t('books.pay.list.all') }, ...STATUSES.map((s) => ({ value: s, label: t(`books.pay.status.${s}`) })),
-        ]} />
-        {mayWrite ? <Link className="kit-button kit-button-primary" href="/accounts/payments/new">{t('books.pay.list.new')}</Link> : null}
-      </div>
-      <DataTable caption={t('books.pay.list.title')} columns={columns} rowKey={(p) => p.id} list={list} empty={t('books.pay.list.empty')} />
-    </>
+    <DocList title={t('books.pay.list.title')} intro={t('books.pay.list.intro')} label={t('books.pay.list.col.status')}
+      show={status} onShow={setStatus} all={t('books.pay.list.all')} statuses={STATUSES} name={(s) => t(`books.pay.status.${s}`)}
+      tools={<ChoiceButtons label={t('books.pay.list.col.kind')} value={kind} onChange={setKind} options={[
+        { value: 'all', label: t('books.pay.list.all') }, ...KINDS.map((k) => ({ value: k, label: t(`books.pay.kind.short.${k}`) })),
+      ]} />}
+      add={{ may: 'payments:write', href: '/accounts/payments/new', label: t('books.pay.list.new') }}
+      onFilter={setFilter} list={list} columns={columns} empty={t('books.pay.list.empty')} />
   );
 }
