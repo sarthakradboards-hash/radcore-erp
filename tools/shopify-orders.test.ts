@@ -4,38 +4,32 @@
 // it), a wrong tax. A cancel before its create makes no order, a replay changes nothing. Here in tools/ since it calls the
 // API with fetch (ADR-002 L8).
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { putGstRate } from '@radcore/lib-gst';
 import { addParty, openFinancialYear } from '@radcore/lib-accounts';
 import { percentString } from '@radcore/lib-common';
 import {
-  createSecrets, loadConfig, Settings, storeSecret, type Ctx, type Principal, type RequestGuards, type WebhookDelivery,
+  createSecrets, loadConfig, storeSecret, type Ctx, type Principal, type RequestGuards,
 } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, shopifyCancelJob, shopifyOrderJob, takeShopifyCancel, takeShopifyOrder,
+  listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, shopifyCancelJob, shopifyOrderJob, takeShopifyCancel,
 } from '@radcore/lib-sales';
-import { addCategory, addItem, listChannelItemsNow, mapChannelItemNow } from '@radcore/lib-stock';
+import { addCategory, addItem, listChannelItemsNow } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import { priceListFrom } from './price-list-fixture.ts';
-import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import webhooks from '../apps/api/src/routes/hooks.ts';
+import { made, SHOP, shopifyHarness, tag, WRITE } from './shopify-fixture.ts';
 import { unitPriceString } from '@radcore/lib-common';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const config = () => loadConfig(testSettings({ APP_ENV: 'ci', NODE_ENV: 'test', DATABASE_URL: url ?? '' }), 'api');
-const WRITE = { readOnly: false, isolation: 'read committed' } as const;
-// What the worker runs a Shopify job as (apps/worker's sales.shopify-order), and a person who reviews held orders.
-const SHOP: Principal = { kind: 'system', name: 'shopify-orders', permissions: ['sales:read', 'sales:write', 'parties:read', 'parties:write', 'items:read'] };
+// A person who reviews held orders.
 const STAFF: Principal = { kind: 'user', userId: randomUUID(), role: 'sales',
   permissions: ['online_orders:review', 'integrations:manage', 'sales:read', 'sales:write', 'parties:read', 'parties:write', 'items:read', 'items:write', 'gst:write', 'cost:read', 'locations:write', 'company:write'] };
 const SECRET = 'shopify-test-secret-'.repeat(2);
-const tag = () => randomBytes(5).toString('hex').toUpperCase();
-const fixture = (name: string) => readFileSync(new URL(`../packages/lib-integrations/fixtures/shopify/${name}`, import.meta.url), 'utf8');
-const mobile = () => `+919${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`;
 const sign = (body: string, secret = SECRET) => createHmac('sha256', secret).update(body).digest('base64');
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
@@ -43,67 +37,17 @@ it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
 });
 
 describe.skipIf(!url || !superUrl)('Shopify orders', { timeout: 60_000 }, () => {
-  const pool = new pg.Pool({ connectionString: url, max: 4 });
-  const su = new pg.Pool({ connectionString: superUrl, max: 2 });
-  const db = createDatabase(pool);
+  const { pool, su, db, state: shop, as, sql, stored, create, row, mapVariant } = shopifyHarness(url, superUrl);
   const owner = createDatabase(su);
-  // state is declared below; `as` runs only after beforeAll.
-  const as = <R>(p: Principal, fn: (ctx: Ctx) => Promise<R>) => runInTransaction(db, WRITE, p, randomUUID(),
-    (ctx) => fn({ ...ctx, settings: new Settings([{ key: 'sales.default_price_list', value: state.list }]) }));
-  async function sql<T extends pg.QueryResultRow>(text: string, values: unknown[] = []): Promise<T[]> {
-    const c = await su.connect();
-    try {
-      await c.query('begin');
-      await c.query("set local app.principal = 'system:test'");
-      const { rows } = await c.query<T>(text, values);
-      await c.query('commit');
-      return rows;
-    } catch (e) {
-      await c.query('rollback');
-      throw e;
-    } finally {
-      c.release();
-    }
-  }
-  const state: { base: string; item: string; list: string; stops: { stop(): Promise<void> }[] } = { base: '', item: '', list: '', stops: [] };
+  const state = Object.assign(shop, { base: '', stops: [] as { stop(): Promise<void> }[] });
   const guards: RequestGuards = { address: async () => 0, person: async () => 0 };
   const log = { info: () => undefined, error: () => undefined };
   const alert = vi.fn<(message: string, key?: string) => Promise<void>>(async () => undefined);
 
-  /** A fixture made one order of its own: its ids, its customer's phone and its variant. */
-  const made = (name: string, o: { id?: string; variant?: string; sku?: string } = {}) => {
-    const order = JSON.parse(fixture(name)) as { id: number | string; name: string; line_items: { variant_id: number | string; sku: string }[];
-      customer: { phone: string }; shipping_address: { phone: string } };
-    const phone = mobile();
-    order.id = o.id ?? String(randomBytes(7).readUIntBE(0, 6) * 1000 + randomBytes(2).readUInt16BE() % 1000);
-    order.name = `#T${tag()}`;
-    order.customer.phone = phone;
-    order.shipping_address.phone = phone;
-    const line = order.line_items[0];
-    if (line !== undefined) {
-      line.variant_id = o.variant ?? `7${String(randomBytes(7).readUIntBE(0, 6))}${String(randomBytes(1).readUInt8())}`;
-      line.sku = o.sku ?? `SYN-${tag()}`;
-    }
-    return { body: JSON.stringify(order), label: order.name, id: String(order.id), variant: String(line?.variant_id), sku: String(line?.sku), phone };
-  };
-  const stored = async (source: string, payload: string): Promise<WebhookDelivery> => {
-    const deliveryId = randomUUID();
-    const [row] = await sql<{ id: string }>(`insert into radcore.webhook_deliveries (source, delivery_id, body_sha256, payload)
-      values ($1, $2, $3, $4) returning id`, [source, deliveryId, createHash('sha256').update(`${deliveryId}${payload}`).digest('hex'), payload]);
-    return { id: row?.id ?? '', source, deliveryId, payload };
-  };
-  const create = async (body: string) => as(SHOP, async (ctx) => takeShopifyOrder(ctx, await stored('POST /hooks/shopify/orders-create', body)));
   const cancel = async (body: string) => as(SHOP, async (ctx) => takeShopifyCancel(ctx, await stored('POST /hooks/shopify/orders-cancelled', body)));
-  const row = async (id: string) => (await sql<{ id: string; status: string; order_id: string | null; hold_reasons: { code: string }[] }>(
-    "select id, status, order_id, hold_reasons from radcore.channel_orders where external_id = $1", [id]))[0];
   const orderOf = async (orderId: string | null) => (await sql<{ status: string; number: string | null; total: string; place_of_supply: string;
     ship_to_state_code: string; paid_online: string | null }>('select status, number, total, place_of_supply, ship_to_state_code, paid_online from radcore.sales_orders where id = $1',
     [orderId]))[0];
-  const mapVariant = async (variant: string) => {
-    const [item] = await sql<{ id: string }>('select id from radcore.channel_items where external_id = $1', [variant]);
-    await as(STAFF, (ctx) => mapChannelItemNow(ctx, { id: item?.id ?? '', itemId: state.item }));
-  };
-
   beforeAll(async () => {
     const asOwner = <R>(work: (ctx: Ctx) => Promise<R>) => runInTransaction(owner, WRITE, { kind: 'system', name: 'set-secret', permissions: [] }, randomUUID(), work);
     await storeSecret(asOwner, createSecrets(config().secrets), 'sales.shopify_webhook_secret', SECRET);
