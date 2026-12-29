@@ -53,7 +53,7 @@ test('a new customer is created from an invoice, by name or with the form, and i
   await expect(page.getByRole('link', { name: `Meera ${R}` })).toBeVisible();
 });
 
-// RAD-175: the same from a new quote, saved for the customer just made.
+// RAD-266: the same from a new quote, as the owner, saved for the customer just made.
 test('a new customer is created from a new quote, and the quote is saved for them', async ({ page, baseURL }) => {
   const admin = await apiSignIn(baseURL!, (await seedPerson('admin')).email);
   const post = async (url: string, data: object) => {
@@ -64,8 +64,8 @@ test('a new customer is created from a new quote, and the quote is saved for the
   const { id: categoryId } = await post('/item-categories', { name: `E2E quote picker ${R}` });
   await post('/items', { sku: `QP-${R}`, name: `Quote part ${R}`, categoryId, hsn: '9503', unit: 'NOS', barcode: null,
     serialised: false, hasChassis: false, purchasePrice: '100' });
-  await page.context().addCookies((await admin.storageState()).cookies);
   await admin.dispose();
+  await signIn(page, baseURL!, 'owner');
 
   await page.goto('/sales/quotes/new');
   const box = page.getByRole('combobox', { name: 'Customer' });
