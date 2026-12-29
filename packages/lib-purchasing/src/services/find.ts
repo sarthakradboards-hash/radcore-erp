@@ -1,7 +1,7 @@
 // Search across the app (RAD-261): purchase orders by number, and bills by ours or the supplier's, within the person's scope (E7).
 import { purchaseBills, purchaseOrders, purchasingTx, searchWords } from '@radcore/db/purchasing';
 import { listScope, type Ctx } from '@radcore/lib-platform';
-import { and, desc, sql } from 'drizzle-orm';
+import { and, desc } from 'drizzle-orm';
 
 type Found = { id: string; title: string; detail: string | null };
 
@@ -14,8 +14,9 @@ export async function findPurchaseDocuments(ctx: Ctx, text: string, limit: numbe
     tx.select({ id: purchaseOrders.id, title: purchaseOrders.number, detail: purchaseOrders.status }).from(purchaseOrders)
       .where(and(searchWords([purchaseOrders.number], text), listScope(ctx, 'purchasing:read', purchaseOrders.createdBy)))
       .orderBy(desc(purchaseOrders.createdAt), desc(purchaseOrders.id)).limit(limit),
-    tx.select({ id: purchaseBills.id, title: sql<string>`coalesce(${purchaseBills.number}, ${purchaseBills.supplierInvoiceNumber})`, detail: purchaseBills.status })
+    tx.select({ id: purchaseBills.id, number: purchaseBills.number, theirs: purchaseBills.supplierInvoiceNumber, detail: purchaseBills.status })
       .from(purchaseBills).where(and(byBill, listScope(ctx, 'purchasing:read', purchaseBills.createdBy)))
       .orderBy(desc(purchaseBills.createdAt), desc(purchaseBills.id)).limit(limit)]);
-  return { orders: orders.flatMap((r) => (r.title === null ? [] : [{ ...r, title: r.title }])), bills };
+  return { orders: orders.flatMap((r) => (r.title === null ? [] : [{ ...r, title: r.title }])),
+    bills: bills.map((r) => ({ id: r.id, title: r.number ?? r.theirs, detail: r.detail })) };
 }
