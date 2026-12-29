@@ -8,7 +8,7 @@
 // the replacement comes in on the same PO (Sarthak, 23 Nov, "Yes, same order"); a PO closed short stays closed. A
 // return is undone by cancelling it. Like every contract file it imports only zod, lib-common and other libraries'
 // contract entries (D5).
-import { cost, dateString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract, unitPriceString } from '@radcore/lib-common';
+import { cost, dateString, idString, listFilter, listInput, listOf, moneyString, quantityString, reason, sessionContract, unitPriceString } from '@radcore/lib-common';
 import { printContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 
@@ -87,7 +87,7 @@ const POST_ERRORS = [...DRAFT_ERRORS, 'year_not_open', 'period_locked', 'month_f
 
 /** Supplier returns, newest first, a page at a time; the principal's own where that's their scope. */
 export const listSupplierReturns = sessionContract('GET', '/purchasing/returns', 'purchasing:read', {
-  input: listInput(z.object({ status: status.optional(), supplierId: idString().optional() })),
+  input: listInput(z.object({ ...listFilter, status: status.optional(), supplierId: idString().optional() })),
   output: listOf(header),
 });
 /** One return with its lines, each split into its unbilled and billed parts, and its debit note. */

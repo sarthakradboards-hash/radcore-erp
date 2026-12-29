@@ -8,7 +8,7 @@
 // closed. Cancelling reverses its debit note's applications, then mirrors it.
 // Lock order (§12): period → its POs → its receipts → the return → its bills → stock → the JV, SR and DBN turns → numbers.
 import { after, purchaseOrderLines, purchasingTx, supplierReturnLines, supplierReturns } from '@radcore/db/purchasing';
-import { creditApplicationsOf, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
+import { listFilterOf, creditApplicationsOf, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
 import { dec, roundMoney, type In, type Money, type Out, type Quantity } from '@radcore/lib-common';
 import {
   AppError, cursorOf, DATED_PAGE_KEY, defineSeries, holdSeries, insertOne, listScope, nextNumber, pageRows, principalId, rowOf, today, wrongStatus,
@@ -300,6 +300,7 @@ export async function listReturnsPage(ctx: Ctx, input: In<typeof listSupplierRet
     .where(and(
       f.status === undefined ? undefined : eq(supplierReturns.status, f.status),
       f.supplierId === undefined ? undefined : eq(supplierReturns.partyId, f.supplierId),
+      await listFilterOf(ctx, { number: supplierReturns.number, partyId: supplierReturns.partyId, date: supplierReturns.businessDate }, f),
       listScope(ctx, 'purchasing:read', supplierReturns.createdBy),
       after([supplierReturns.businessDate, supplierReturns.createdAt, supplierReturns.id], key && [key.date, key.at, key.id], 'desc'),
     )).orderBy(desc(supplierReturns.businessDate), desc(supplierReturns.createdAt), desc(supplierReturns.id)).limit(input.limit + 1);

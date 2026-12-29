@@ -4,7 +4,7 @@
 // it. A placed PO's lines may change, but a raise past what was approved or the placer's limit is refused
 // (over_approved, the architect on RAD-136). It posts nothing to the books.
 import { after, purchaseOrderLines, purchaseOrderTexts, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
-import { getCompanyProfile, getPartyById, holdPeriod, lockPeriod } from '@radcore/lib-accounts';
+import { listFilterOf, getCompanyProfile, getPartyById, holdPeriod, lockPeriod } from '@radcore/lib-accounts';
 import { dec, type In, type Money, type Out } from '@radcore/lib-common';
 import { gstRateFor, lineTax, placeOfSupply, totalsOf, type LineTax, type Totals } from '@radcore/lib-gst';
 import {
@@ -177,6 +177,7 @@ export async function listOrdersPage(ctx: Ctx, input: In<typeof listPurchaseOrde
     createdAt: purchaseOrders.createdAt }).from(purchaseOrders).where(and(
     input.filter.status === undefined ? undefined : eq(purchaseOrders.status, input.filter.status),
     input.filter.supplierId === undefined ? undefined : eq(purchaseOrders.partyId, input.filter.supplierId),
+    await listFilterOf(ctx, { number: purchaseOrders.number, partyId: purchaseOrders.partyId, date: purchaseOrders.businessDate }, input.filter),
     listScope(ctx, 'purchasing:read', purchaseOrders.createdBy),
     after([purchaseOrders.businessDate, purchaseOrders.createdAt, purchaseOrders.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(purchaseOrders.businessDate), desc(purchaseOrders.createdAt), desc(purchaseOrders.id)).limit(input.limit + 1);
