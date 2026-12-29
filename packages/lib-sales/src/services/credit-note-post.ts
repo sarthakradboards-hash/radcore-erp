@@ -9,7 +9,7 @@
 // counter refund drafted with it (F26).
 import { creditNoteLines, creditNotes, salesTx } from '@radcore/db/sales';
 import {
-  applyCredit, holdParty, holdPeriod, JOURNAL_SERIES, lockPeriod, PAYMENT_SERIES, postEntry, refundCredit, reverseEntriesOf, type JournalLine,
+  applyCredit, getPartyById, holdParty, holdPeriod, JOURNAL_SERIES, lockPeriod, PAYMENT_SERIES, postEntry, refundCredit, reverseEntriesOf, type JournalLine,
 } from '@radcore/lib-accounts';
 import { dec, type In, type Out, quantityString, roundMoney, roundRate } from '@radcore/lib-common';
 import {
@@ -21,8 +21,9 @@ import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { cancelCreditNote, deleteCreditNote, getCreditNote, requestCreditNoteApproval } from '../contract.ts';
 import { isLate, isMonthDay, refundRoom } from './credit-note-rules.ts';
-import { creditNoteShown, draftedLines, invoiceToCredit, noteFigures, type NoteLineIn, noteOf, unpaidOf } from './credit-notes.ts';
+import { creditNoteShown, draftedLines, type NoteLineIn, noteOf, sourceOf, unpaidOf } from './credit-notes.ts';
 import { checkDate } from './document-rules.ts';
+import { plain } from './invoice-post.ts';
 import { totalsOf } from './invoice-rules.ts';
 
 type Kind = 'value' | 'goods';
@@ -43,9 +44,9 @@ export const CREDIT_NOTE_TAX_DEADLINE = defineSetting('sales.credit_note_tax_dea
  * what's left, or tax capped at what's left), and then the decision answers version_changed: the approver looks again
  * at the money that will post. `amounts` is null while the invoice or lines refuse the note, as posting would; once posted, it's
  * the amounts stored as it posted, which are the ones approved. */
-type NoteVersion = { invoiceId: string; kind: string; businessDate: string; locationId: string | null; reason: string;
+type NoteVersion = { invoiceId: string | null; openingInvoiceId?: string; kind: string; businessDate: string; locationId: string | null; reason: string;
   refund: { amount: string; accountId: string } | null;
-  lines: { invoiceLineId: string; qty: string | null; taxable: string | null; batches: { batchId: string | null; qty: string }[]; serials: string[] }[];
+  lines: { invoiceLineId: string | null; openingInvoiceLineId?: string; itemId?: string; qty: string | null; taxable: string | null; batches: { batchId: string | null; qty: string }[]; serials: string[] }[];
   amounts: { taxable: string; cgst: string; sgst: string; igst: string; total: string; late: boolean } | null };
 
 /** The entry (ADR-006 §6, F9, F25, F26). Lines of 0 are left out. */
@@ -80,13 +81,13 @@ async function postNote(ctx: Ctx, id: string): Promise<void> {
   ctx.see('credit_notes:approve', { owner: note.owner });
   if (note.status !== 'draft') throw wrongStatus('credit note', note.status, 'posted');
   // ADR-006 §1's documents step: the invoice, locked, and what's left of it read again under that lock.
-  const inv = await invoiceToCredit(ctx, note.invoiceId, 'credit_notes:approve', true);
+  const source = await sourceOf(ctx, note, 'credit_notes:approve', note.businessDate, true);
   // ADR-006 §1's step 3: a counter refund's cash limit takes the party, so it's taken here, before the stock engine's
   // positions (step 4), as a delivery to the same party takes them (auditor-2 on #273); the refund then re-takes it.
   if (note.refundAmount !== null) await holdParty(ctx, note.partyId);
-  checkDate(note.businessDate, today(), { date: inv.businessDate, what: 'invoice' });
+  checkDate(note.businessDate, today(), source.from);
   if (note.locationId !== null) await checkPlace(ctx, note.locationId);
-  const figures = await noteFigures(ctx, inv, note.kind as Kind, await draftedLines(ctx, id));
+  const figures = await source.figures(note.kind as Kind, await draftedLines(ctx, id));
   // ADR-006 §1 for a save that posts several documents (the architect on RAD-115): the note and its refund draw CN and
   // PV, so their turns are taken here in seriesOrder, after the goods' stock, never CN and then PV as they're drawn.
   if (note.refundAmount !== null) {
@@ -96,7 +97,7 @@ async function postNote(ctx: Ctx, id: string): Promise<void> {
     await holdSeries(ctx, [JOURNAL_SERIES, CREDIT_NOTE_SERIES, PAYMENT_SERIES]);
   }
   const totals = totalsOf(figures);
-  const late = isLate(note.businessDate, inv.businessDate, ctx.settings.get(CREDIT_NOTE_TAX_DEADLINE));
+  const late = isLate(note.businessDate, source.lateFrom, ctx.settings.get(CREDIT_NOTE_TAX_DEADLINE));
   const lineIds = new Map((await tx.select({ id: creditNoteLines.id, lineNo: creditNoteLines.lineNo }).from(creditNoteLines)
     .where(eq(creditNoteLines.creditNoteId, id)).orderBy(asc(creditNoteLines.lineNo))).map((l) => [l.lineNo, l.id]));
   // Goods come back at the value they went out at, in their batches, each unit `returned`, its sale cleared (RC-128).
@@ -106,19 +107,22 @@ async function postNote(ctx: Ctx, id: string): Promise<void> {
       units: (f.line.serials ?? []).map((serialNo) => ({ serialNo })), unitEvent: 'returned' as const })) });
   // The lines' figures first: once the note is posted, its lines are fixed (guard_document_line).
   for (const f of figures) {
-    await tx.update(creditNoteLines).set({ taxable: f.taxable, gstRate: f.gstRate, gstRateSource: f.gstRateSource, supplyKind: f.supplyKind,
+    await tx.update(creditNoteLines).set({ taxable: f.taxable, gstRate: f.gstRate, gstRateSource: f.gstRateSource, supplyKind: f.supplyKind, hsn: f.hsn,
       cgst: f.cgst, sgst: f.sgst, igst: f.igst, lineTotal: f.lineTotal, cost: f.cost })
       .where(and(eq(creditNoteLines.creditNoteId, id), eq(creditNoteLines.lineNo, f.lineNo)));
   }
   const entry = await postEntry(ctx, { kind: 'credit_note', businessDate: note.businessDate, source: { table: 'credit_notes', id },
     lines: entryLines(note.partyId, totals, late, moved) });
   const number = await nextNumber(ctx, CREDIT_NOTE_SERIES, note.businessDate);
-  await tx.update(creditNotes).set({ status: 'posted', number, postedEntryId: entry.id, late, taxable: totals.taxable, cgst: totals.cgst,
+  // Kept now: an opening invoice has neither, and a party edited later mustn't change a filed month.
+  const frozen = source.table === 'invoices' ? {}
+    : { issuerStateCode: source.issuerStateCode, buyerGstin: plain((await getPartyById(ctx, { id: note.partyId })).gstin) };
+  await tx.update(creditNotes).set({ ...frozen, status: 'posted', number, postedEntryId: entry.id, late, taxable: totals.taxable, cgst: totals.cgst,
     sgst: totals.sgst, igst: totals.igst, roundOff: totals.roundOff, total: totals.total }).where(eq(creditNotes.id, id));
   // It settles its invoice as far as the invoice is unpaid (F9); what's left of it is the customer's, to refund (F26).
-  const { applied } = refundRoom(totals.total, await unpaidOf(ctx, inv), note.refundAmount);
+  const { applied } = refundRoom(totals.total, await unpaidOf(ctx, source), note.refundAmount);
   if (dec(applied).gt(0)) {
-    await applyCredit(ctx, { creditTable: 'credit_notes', creditId: id, documentTable: 'invoices', documentId: inv.id, amount: applied,
+    await applyCredit(ctx, { creditTable: 'credit_notes', creditId: id, documentTable: source.table, documentId: source.id, amount: applied,
       businessDate: note.businessDate });
   }
   // A counter refund (F26), part of what was approved, in the same save: the refund's insert locks the note, then the
@@ -154,10 +158,12 @@ export const creditNoteApprovalSpec: ApprovalSpec<NoteVersion> = {
     // checks again after approved(); worked out afresh, the note would count against itself.
     const w = note.status === 'draft' ? await worked(ctx, note, as, forUpdate)
       : { totals: { taxable: note.taxable, cgst: note.cgst, sgst: note.sgst, igst: note.igst, total: note.total }, late: note.late };
-    return { invoiceId: note.invoiceId, kind: note.kind, businessDate: note.businessDate, locationId: note.locationId, reason: note.reason,
+    // The opening keys only on such a note, so an ordinary one's digest is what it was.
+    return { invoiceId: note.invoiceId, ...(note.openingInvoiceId !== null && { openingInvoiceId: note.openingInvoiceId }), kind: note.kind, businessDate: note.businessDate, locationId: note.locationId, reason: note.reason,
       refund: note.refundAmount === null || note.refundAccountId === null ? null
         : { amount: roundMoney(note.refundAmount), accountId: note.refundAccountId },
-      lines: (await draftedLines(ctx, id)).map((l: NoteLineIn) => ({ invoiceLineId: l.invoiceLineId, qty: l.qty ?? null,
+      lines: (await draftedLines(ctx, id)).map((l: NoteLineIn) => ({ invoiceLineId: l.invoiceLineId ?? null,
+        ...(l.openingInvoiceLineId !== undefined && { openingInvoiceLineId: l.openingInvoiceLineId, itemId: l.itemId ?? '' }), qty: l.qty ?? null,
         taxable: l.taxable ?? null, batches: l.batches ?? [], serials: l.serials ?? [] })),
       amounts: w instanceof AppError ? null : { taxable: w.totals.taxable, cgst: w.totals.cgst, sgst: w.totals.sgst, igst: w.totals.igst,
         total: w.totals.total, late: w.late } };
@@ -177,11 +183,12 @@ export async function getCreditNoteById(ctx: Ctx, input: In<typeof getCreditNote
 
 /** A draft's figures as posting works them: its lines', their totals, and whether it's late; or the refusal posting
  * would give. The invoice is locked with `forUpdate`. */
-async function worked(ctx: Ctx, note: { id: string; invoiceId: string; kind: string; businessDate: string }, permission: string, forUpdate = false) {
+async function worked(ctx: Ctx, note: { id: string; invoiceId: string | null; openingInvoiceId: string | null; kind: string; businessDate: string },
+  permission: string, forUpdate = false) {
   try {
-    const inv = await invoiceToCredit(ctx, note.invoiceId, permission, forUpdate);
-    const figures = await noteFigures(ctx, inv, note.kind as Kind, await draftedLines(ctx, note.id));
-    return { figures, totals: totalsOf(figures), late: isLate(note.businessDate, inv.businessDate, ctx.settings.get(CREDIT_NOTE_TAX_DEADLINE)) };
+    const source = await sourceOf(ctx, note, permission, note.businessDate, forUpdate);
+    const figures = await source.figures(note.kind as Kind, await draftedLines(ctx, note.id));
+    return { figures, totals: totalsOf(figures), late: isLate(note.businessDate, source.lateFrom, ctx.settings.get(CREDIT_NOTE_TAX_DEADLINE)) };
   } catch (e) {
     if (e instanceof AppError) return e;
     throw e;
@@ -210,7 +217,7 @@ export async function askCreditNoteApproval(ctx: Ctx, { id }: In<typeof requestC
   const now = await noteOf(ctx, id, 'credit_notes:write', true);
   if (now.status !== 'draft') throw wrongStatus('credit note', now.status, 'sent for approval');
   // Still within what's left of its invoice: another note may have posted since it was drafted.
-  await noteFigures(ctx, await invoiceToCredit(ctx, now.invoiceId, 'credit_notes:write'), now.kind as Kind, await draftedLines(ctx, id));
+  await (await sourceOf(ctx, now, 'credit_notes:write', now.businessDate)).figures(now.kind as Kind, await draftedLines(ctx, id));
   return requestApproval(ctx, creditNoteApprovalSpec, id);
 }
 

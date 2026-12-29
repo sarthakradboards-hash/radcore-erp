@@ -14,20 +14,27 @@ const money = () => moneyString();
 
 /** Goods back name a quantity and the batches and serials they come back in; value only, the taxable value credited. */
 const lineIn = z.object({
-  invoiceLineId: idString(), qty: quantityString().optional(), taxable: money().optional(),
+  invoiceLineId: idString().optional(), openingInvoiceLineId: idString().optional(), itemId: idString().optional(), qty: quantityString().optional(), taxable: money().optional(),
   batches: z.array(z.object({ batchId: idString().nullable(), qty: quantityString() })).max(50).optional(),
   serials: z.array(z.string().trim().min(1).max(60)).max(1000).optional(),
 });
 /** A counter refund (F26), paid from cash or a bank account as the note posts. */
 const refundIn = z.object({ amount: money(), accountId: idString() }).nullable();
 const noteIn = z.object({
-  invoiceId: idString(), kind, businessDate: dateString(), locationId: idString().nullable(), reason: reason(), refund: refundIn,
+  invoiceId: idString().optional(), openingInvoiceId: idString().optional(), kind, businessDate: dateString(), locationId: idString().nullable(), reason: reason(), refund: refundIn,
   lines: z.array(lineIn).min(1, 'Add at least one line').max(200, 'At most 200 lines'),
 }).superRefine((n, c) => {
   if ((n.kind === 'goods') !== (n.locationId !== null)) {
     c.addIssue({ code: 'custom', path: ['locationId'], message: n.kind === 'goods' ? 'Choose where the goods come back to' : 'Only goods back go to a place' });
   }
+  const opening = n.openingInvoiceId !== undefined;
+  if (opening === (n.invoiceId !== undefined)) c.addIssue({ code: 'custom', path: ['invoiceId'], message: 'Name the invoice or the opening invoice' });
+  // Goods from before the move come back by a stock adjustment (the architect on RAD-166).
+  if (opening && n.kind !== 'value') c.addIssue({ code: 'custom', path: ['kind'], message: 'An opening invoice is credited by value: bring goods back with a stock adjustment' });
   for (const [i, l] of n.lines.entries()) {
+    const named = opening ? l.openingInvoiceLineId !== undefined && l.itemId !== undefined && l.invoiceLineId === undefined
+      : l.invoiceLineId !== undefined && l.openingInvoiceLineId === undefined && l.itemId === undefined;
+    if (!named) c.addIssue({ code: 'custom', path: ['lines', i], message: opening ? 'Name the opening invoice’s line and an item' : 'Name the invoice’s line' });
     const goods = l.qty !== undefined && l.batches !== undefined && l.taxable === undefined;
     const value = l.taxable !== undefined && l.qty === undefined && l.batches === undefined && l.serials === undefined;
     if (n.kind === 'goods' ? !goods : !value) {
@@ -37,14 +44,14 @@ const noteIn = z.object({
 });
 
 const line = z.object({
-  id: idString(), lineNo: z.number().int().positive(), invoiceLineId: idString(), itemId: idString(), sku: z.string(), name: z.string(),
+  id: idString(), lineNo: z.number().int().positive(), invoiceLineId: idString().nullable(), openingInvoiceLineId: idString().nullable(), itemId: idString(), sku: z.string(), name: z.string(),
   qty: quantityString().nullable(),
   batches: z.array(z.object({ batchId: idString().nullable(), qty: quantityString() })), serials: z.array(z.string()),
   taxable: money().nullable(), gstRate: z.string().nullable(), gstRateSource: z.string().nullable(), cgst: money().nullable(),
   sgst: money().nullable(), igst: money().nullable(), lineTotal: money().nullable(), cost: cost(money().nullable()),
 });
 const header = z.object({
-  id: idString(), number: z.string().nullable(), kind, invoiceId: idString(), partyId: idString(), partyName: z.string(),
+  id: idString(), number: z.string().nullable(), kind, invoiceId: idString().nullable(), openingInvoiceId: idString().nullable(), partyId: idString(), partyName: z.string(),
   businessDate: dateString(), status, total: money(),
 });
 const note = header.extend({
@@ -64,7 +71,8 @@ const note = header.extend({
 
 // The refusals a draft shares: its invoice, its date, its lines and its place.
 const DRAFT_ERRORS = ['wrong_status', 'date_in_future', 'date_before_source', 'not_on_source', 'over_quantity', 'quantity_too_precise',
-  'exceeds_invoice', 'exceeds_credit', 'unknown_location', 'location_inactive', 'use_job', 'invoice_cancelled'] as const;
+  'exceeds_invoice', 'exceeds_credit', 'unknown_location', 'location_inactive', 'use_job', 'invoice_cancelled',
+  'company_profile_incomplete', 'no_gst_rate'] as const;
 /** A refund of the note's credit, refused by the database by name when approval posts it (#269). */
 const CREDIT_REFUND_DB_ERRORS = {
   'RA006:refund_credit_not_posted': { code: 'credit_not_posted', message: 'Refund a credit note only once it’s posted' },
@@ -78,7 +86,8 @@ const CREDIT_REFUND_DB_ERRORS = {
 
 /** Credit notes, newest first, a page at a time. */
 export const listCreditNotes = sessionContract('GET', '/sales/credit-notes', 'sales:read', {
-  input: listInput(z.object({ status: status.optional(), invoiceId: idString().optional(), partyId: idString().optional() })),
+  input: listInput(z.object({ status: status.optional(), invoiceId: idString().optional(), openingInvoiceId: idString().optional(),
+    partyId: idString().optional() })),
   output: listOf(header),
 });
 /** One credit note with its lines. */
@@ -96,7 +105,8 @@ export const deleteCreditNote = sessionContract('DELETE', '/sales/credit-notes/:
 /** Sends a draft for approval: someone holding credit_notes:approve approves it, which posts it (RAD-38). */
 export const requestCreditNoteApproval = sessionContract('POST', '/sales/credit-notes/:id/approval', 'credit_notes:write', {
   input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }),
-  errors: ['wrong_status', 'exceeds_invoice', 'invoice_cancelled', 'not_on_source', 'over_quantity', 'quantity_too_precise'],
+  errors: ['wrong_status', 'exceeds_invoice', 'invoice_cancelled', 'not_on_source', 'over_quantity', 'quantity_too_precise', 'company_profile_incomplete',
+    'no_gst_rate'],
 });
 /** The credit notes' approval routes (RAD-38): approving posts the note, applies it to its invoice and pays its refund. */
 export const creditNoteApproval = approvalContracts('credit-note', 'credit_notes:approve',

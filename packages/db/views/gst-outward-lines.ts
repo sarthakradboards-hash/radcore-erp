@@ -47,4 +47,12 @@ export const vGstOutwardLines = radcore.view('gst_outward_lines', {
   from radcore.credit_notes n join radcore.credit_note_lines l on l.credit_note_id = n.id
     join radcore.invoice_lines il on il.id = l.invoice_line_id join radcore.invoices i on i.id = n.invoice_id
     join radcore.items it on it.id = il.item_id
+  where n.status <> 'draft'
+  union all
+  -- A note against an opening invoice (RAD-166) names Vyapar's number and date, and B2C large is judged on all it billed.
+  select 'credit_notes', n.id, n.number, n.status, n.business_date, o.id, o.number, o.document_date,
+    (select sum(ol.taxable + ol.tax) from radcore.opening_invoice_lines ol where ol.document_id = o.id), n.buyer_gstin, o.place_of_supply,
+    n.issuer_state_code, null, n.late, l.id, l.hsn, it.unit, 0, l.gst_rate, l.supply_kind, l.taxable, l.cgst, l.sgst, l.igst, 0, n.total
+  from radcore.credit_notes n join radcore.credit_note_lines l on l.credit_note_id = n.id
+    join radcore.opening_invoices o on o.id = n.opening_invoice_id join radcore.items it on it.id = l.item_id
   where n.status <> 'draft'`);
