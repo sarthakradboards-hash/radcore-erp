@@ -67,7 +67,8 @@ export default function PartiesPage() {
 
       <FormDialog open={adding} onOpenChange={setAdding} title={t('admin.parties.add')} description={t('admin.parties.add.hint')}
         schema={newPartySchema} defaultValues={{ name: '', kinds: [], gstin: '', pan: '', stateCode: '', composition: false, overseas: false, phone: '', email: '',
-          addressLine1: '', addressLine2: '', city: '', pincode: '' }} messages={PARTY_MESSAGES} cancel={t('admin.cancel')}
+          addressLine1: '', addressLine2: '', city: '', pincode: '',
+          shipAddressLine1: '', shipAddressLine2: '', shipCity: '', shipPincode: '', shipStateCode: '' }} messages={PARTY_MESSAGES} cancel={t('admin.cancel')}
         action={t('admin.parties.add')} onSubmit={async (v) => {
           const { id } = await add.submit(v);
           setAdding(false);

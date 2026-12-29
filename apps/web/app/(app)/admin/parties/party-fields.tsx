@@ -25,6 +25,8 @@ const fields = {
   gstin: optional(shape.gstin), pan: optional(shape.pan), phone: optional(shape.phone), email: optional(shape.email),
   addressLine1: optional(shape.addressLine1), addressLine2: optional(shape.addressLine2), city: optional(shape.city),
   pincode: optional(shape.pincode),
+  shipAddressLine1: optional(shape.shipAddressLine1.unwrap()), shipAddressLine2: optional(shape.shipAddressLine2.unwrap()), shipCity: optional(shape.shipCity.unwrap()),
+  shipPincode: optional(shape.shipPincode.unwrap()), shipStateCode: optional(shape.shipStateCode.unwrap()),
 };
 export const newPartySchema = z.object(fields).superRefine((p, c) => {
   for (const i of partyTaxIssues(p)) c.addIssue({ code: 'custom', path: i.path, message: i.message });
@@ -87,6 +89,15 @@ export function PartyFields() {
       <Contact name="addressLine2" label={t('admin.parties.address2')} autoComplete="off" />
       <Contact name="city" label={t('admin.parties.city')} autoComplete="off" />
       <Contact name="pincode" label={t('admin.parties.pincode')} inputMode="numeric" autoComplete="off" />
+      <fieldset>
+        <legend>{t('admin.parties.ship')}</legend>
+        <p>{t('admin.parties.ship.hint')}</p>
+        <Contact name="shipAddressLine1" label={t('admin.parties.ship.address1')} autoComplete="off" />
+        <Contact name="shipAddressLine2" label={t('admin.parties.ship.address2')} autoComplete="off" />
+        <Contact name="shipCity" label={t('admin.parties.ship.city')} autoComplete="off" />
+        <Contact name="shipPincode" label={t('admin.parties.ship.pincode')} inputMode="numeric" autoComplete="off" />
+        <SelectField name="shipStateCode" label={t('admin.parties.ship.state')} options={[{ value: '', label: t('admin.parties.ship.same') }, ...STATES]} />
+      </fieldset>
     </>
   );
 }
