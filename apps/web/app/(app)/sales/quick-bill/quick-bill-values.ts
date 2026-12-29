@@ -3,7 +3,7 @@
 // stock-pick.tsx gives each) and its serials; it goes to the contract as batches with their quantities. A payment is cash, UPI
 // (a bank payment into an account, with its reference) or a card (by the machine's approval code alone: card digits are refused
 // here as the server refuses them). The checks are the contract's own; the tax, the total and what is left are the server's.
-import { indiaDate, looksLikeCardNumber, moneyString, quantityString } from '@radcore/lib-common';
+import { type In, indiaDate, looksLikeCardNumber, moneyString, quantityString } from '@radcore/lib-common';
 import { courierIn, createQuickBill, holdQuickBill } from '@radcore/lib-sales/contract';
 import type { RefObject } from 'react';
 import { z } from 'zod';
@@ -79,7 +79,7 @@ const boxes = z.object({
 
 /** The due date when one was typed, and for sent goods where to (only when the boxes were changed from the customer's own,
  * `filled`) and by which courier. The boxes are checked only while they show. */
-function sending(v: z.output<typeof boxes>, filled: ShipBoxes, ctx: z.RefinementCtx) {
+function sending(v: z.output<typeof boxes>, filled: ShipBoxes, ctx: z.RefinementCtx): Pick<In<typeof createQuickBill>, 'dueDate' | 'handover'> {
   const due = v.dueDate === '' ? {} : { dueDate: v.dueDate };
   if (v.handover === 'shop') return due;
   const wrong = (at: string, issues: readonly { message: string; path: PropertyKey[] }[]) => {

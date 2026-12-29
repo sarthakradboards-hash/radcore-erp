@@ -93,7 +93,7 @@ function Facts({ i }: { i: Invoice }) {
     <dl className="admin-facts" aria-label={t('sales.facts')}>
       <dt>{t('sales.party')}</dt><dd>{i.partyName}</dd>
       <dt>{t('sales.date')}</dt><dd>{formatDate(i.businessDate)}</dd>
-      {i.dueDate === null ? null : <><dt>{t('sales.invoice.due')}</dt><dd>{formatDate(i.dueDate)}</dd></>}
+      {i.dueDate === null ? null : <><dt>{t('sales.invoice.dueDate')}</dt><dd>{formatDate(i.dueDate)}</dd></>}
       {i.emailedAt === null ? null : <><dt>{t('sales.quote.emailedOn')}</dt><dd>{t('sales.quote.emailedBy',
         { when: formatMoment(i.emailedAt), who: i.emailedBy?.displayName ?? t('sales.quote.emailedSomeone') })}</dd></>}
       {i.approvedBy === null ? null : <><dt>{t('sales.approvedBy')}</dt><dd><Link href={`/sales/orders/${i.approvedBy.id}`}>{i.approvedBy.number}</Link></dd></>}

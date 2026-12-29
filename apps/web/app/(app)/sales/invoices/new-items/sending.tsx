@@ -28,8 +28,8 @@ export function Sending({ filledRef }: { filledRef: RefObject<ShipBoxes> }) {
           <TextField name="courier.trackingNumber" label={t('sales.invoice.tracking')} autoComplete="off" />
         </>
       ) : null}
-      <TextField name="dueDate" type="date" label={t('sales.invoice.due')}
-        hint={due === null ? t('sales.invoice.due.hint') : t('sales.invoice.due.hint.date', { date: formatDate(due) })} />
+      <TextField name="dueDate" type="date" label={t('sales.invoice.dueDate')}
+        hint={due === null ? t('sales.invoice.dueDate.hint') : t('sales.invoice.dueDate.hint.date', { date: formatDate(due) })} />
     </>
   );
 }
