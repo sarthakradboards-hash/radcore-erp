@@ -64,10 +64,10 @@ export default function PayApprovalsPage() {
     <>
       <h1>{t('hr.payApprovals.title')}</h1>
       <p>{t('hr.payApprovals.intro')}</p>
-      {!may ? <p className="admin-notice">{t('hr.payApprovals.none')}</p> : (
+      {!may && !mayApproveMonth ? <p className="admin-notice">{t('hr.payApprovals.none')}</p> : (
         <>
-          <Queue approval={salaryApproval} caption={t('hr.payApprovals.salaries')} />
-          <Queue approval={bankApproval} caption={t('hr.payApprovals.banks')} />
+          {may ? <Queue approval={salaryApproval} caption={t('hr.payApprovals.salaries')} /> : null}
+          {may ? <Queue approval={bankApproval} caption={t('hr.payApprovals.banks')} /> : null}
           {mayApproveMonth ? <Queue approval={monthApproval} caption={t('hr.payApprovals.months')} /> : null}
         </>
       )}
