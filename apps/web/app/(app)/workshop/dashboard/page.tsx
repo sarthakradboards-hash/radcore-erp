@@ -11,6 +11,7 @@ import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { Bars, ChartCard, Donut, type Tone } from '../../dashboard/charts.tsx';
+import { Opens } from '../../dashboard/parts.tsx';
 import '../../../../components/ui/table/table.css';
 import '../../dashboard/dashboard.css';
 
@@ -21,11 +22,11 @@ type Revenue = z.output<typeof getJobRevenue.output>;
 const TONES: readonly Tone[] = [1, 2, 3, 4];
 const count = (v: string) => v;
 
-function Tile({ label, value, tint }: { label: string; value: string; tint: 0 | Tone }) {
+function Tile({ label, value, tint, href }: { label: string; value: string; tint: 0 | Tone; href?: string }) {
   return (
     <div className="dash-card dash-kpi" data-tint={tint}>
       <p className="dash-kpi-label">{label}</p>
-      <p className="dash-kpi-value">{value}</p>
+      <p className="dash-kpi-value"><Opens href={href}>{value}</Opens></p>
     </div>
   );
 }
@@ -157,11 +158,11 @@ export default function ServiceDashboardPage() {
       {q.error !== null ? <p role="alert" className="kit-form-alert">{t('dash.failed')}</p> : d === undefined ? <p>{t('loading')}</p> : (
         <>
           <section aria-label={t('dash.figures')} className="dash-kpis">
-            <Tile tint={0} label={t('jobs.dash.open')} value={String(d.tiles.open)} />
-            <Tile tint={2} label={t('jobs.dash.overdue')} value={String(d.tiles.overdue)} />
+            <Tile tint={0} label={t('jobs.dash.open')} href="/workshop/jobs" value={String(d.tiles.open)} />
+            <Tile tint={2} label={t('jobs.dash.overdue')} href="/workshop/jobs?show=overdue" value={String(d.tiles.overdue)} />
             {d.money === null ? null : <Tile tint={4} label={t('jobs.dash.pending')} value={formatMoney(d.money.pending)} />}
             {d.money === null ? null : <Tile tint={2} label={t('jobs.dash.owed')} value={formatMoney(d.money.owed)} />}
-            <Tile tint={1} label={t('jobs.dash.quotes')} value={String(d.tiles.quotes)} />
+            <Tile tint={1} label={t('jobs.dash.quotes')} href="/workshop/jobs?stage=quote" value={String(d.tiles.quotes)} />
             <Tile tint={3} label={t('jobs.dash.oldest')} value={d.tiles.oldestDays === null ? '—' : t('jobs.dash.days', { n: String(d.tiles.oldestDays) })} />
           </section>
           <section aria-label={t('dash.charts')} className="dash-charts">

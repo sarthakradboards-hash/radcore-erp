@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { useShowFromUrl } from '../../show-from-url.ts';
+import { useDatesFromUrl, useKeepInUrl, useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -16,7 +16,7 @@ import { DocList } from '../../doc-list.tsx';
 import { numberText } from '../shared.tsx';
 import { QUICK_BILL_NEEDS } from '../quick-bill/shared.ts';
 import { INVOICE_STATUSES, type InvoiceRow } from './shared.ts';
-import { PaymentBadge, PaymentFilter, type PaymentShow } from '../../payment-status.tsx';
+import { PAYMENT_STATES, PaymentBadge, PaymentFilter, type PaymentShow } from '../../payment-status.tsx';
 
 type Show = (typeof INVOICE_STATUSES)[number] | 'all';
 
@@ -31,10 +31,13 @@ const columns: Column<InvoiceRow>[] = [
 
 export default function InvoicesPage() {
   const [show, setShow] = useState<Show>(useShowFromUrl(INVOICE_STATUSES));
-  const [filter, setFilter] = useState<ListFilterValue>({});
-  const [paid, setPaid] = useState<PaymentShow>('all');
+  const asked = useDatesFromUrl();
+  const [initialDates] = useState(asked);
+  const [filter, setFilter] = useState<ListFilterValue>(initialDates === undefined ? {} : { dates: initialDates });
+  const [paid, setPaid] = useState<PaymentShow>(useShowFromUrl(PAYMENT_STATES, 'paid'));
   // From an order's Invoices button.
   const orderId = useSearchParams().get('orderId') ?? undefined;
+  useKeepInUrl({ orderId, status: show, paid, ...filter.dates });
   const list = useApiList(listInvoices, { filter: { ...(orderId === undefined ? {} : { orderId }), ...(show === 'all' ? {} : { status: show }),
     ...(paid === 'all' ? {} : { paymentStatus: paid }), ...filter } });
   const { permissions } = useMe();
@@ -44,7 +47,7 @@ export default function InvoicesPage() {
     <DocList title={t('sales.invoices.title')} intro={t(orderId === undefined ? 'sales.invoices.intro' : 'sales.invoices.intro.order')} label={t('sales.status')}
       show={show} onShow={setShow} all={t('sales.all')} statuses={INVOICE_STATUSES} name={(s) => t(`sales.invoice.status.${s}`)}
       add={mayBill ? { may: 'invoices:write', href: '/sales/invoices/new-items', label: t('sales.invoices.new') } : undefined}
-      tools={<PaymentFilter value={paid} onChange={setPaid} />} onFilter={setFilter} list={list} columns={columns}
+      tools={<PaymentFilter value={paid} onChange={setPaid} />} onFilter={setFilter} initialDates={initialDates} list={list} columns={columns}
       empty={paid === 'all' ? t('sales.invoices.empty') : t('kit.filter.none')}>
       {permissions.includes('invoices:write') ? <p><Link href="/sales/invoices/new">{t('sales.invoice.new.title')}</Link></p> : null}
     </DocList>

@@ -12,6 +12,7 @@ import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiList } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ChoiceButtons } from '../../../admin/shared.tsx';
+import { useKeepInUrl, useShowFromUrl } from '../../../show-from-url.ts';
 import { ExportButton } from '../export-button.tsx';
 import { DatesForm, ReportPage, useAskedDates } from '../report-frame.tsx';
 import { askedOn, BUCKETS } from './ageing-values.ts';
@@ -24,7 +25,9 @@ function AgeingReport() {
   const today = indiaDate(new Date());
   const schema = askedOn(today);
   const dates = useAskedDates(schema, { on: today });
-  const [side, setSide] = useState<Side>('receivable');
+  const asked = useShowFromUrl<Side>(['receivable', 'payable'], 'side');
+  const [side, setSide] = useState<Side>(asked === 'all' ? 'receivable' : asked);
+  useKeepInUrl({ side: side === 'receivable' ? undefined : side, on: dates.on === today ? undefined : dates.on });
   const totalsId = useId();
   // The party ledger picks its party from the list, which needs parties:read.
   const mayLedger = useMe().permissions.includes('parties:read');

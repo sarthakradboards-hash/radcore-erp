@@ -7,7 +7,7 @@ import { formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ChartCard, StackedBars } from '../charts.tsx';
-import { Card, Failed, Gate, lastMonths, monthName, Note, Tabs } from '../parts.tsx';
+import { Card, Failed, Gate, lastMonths, monthName, Note, Opens, Tabs } from '../parts.tsx';
 import '../dashboard.css';
 
 const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
@@ -26,6 +26,7 @@ function SalesDashboard() {
   const q = useApiQuery(getSalesDashboard, { dates: { from: first.start, to: today } });
   const drafts = useApiQuery(countSalesDrafts, {});
   const current = q.data?.months.find((m) => m.month === now.label);
+  const posted = (from: string) => `/sales/invoices?status=posted&from=${from}&to=${today}`;
   return (
     <div className="dash">
       <div>
@@ -35,16 +36,16 @@ function SalesDashboard() {
       </div>
       <section aria-label={t('dash.figures')} className="dash-kpis">
         <Card tint={0} label={t('dash.invoicedMonth', { month: monthName(now) })}>
-          {q.error !== null ? <Failed /> : q.data === undefined ? null : <p className="dash-kpi-value">{formatMoney(current?.total ?? '0')}</p>}
+          {q.error !== null ? <Failed /> : q.data === undefined ? null : <p className="dash-kpi-value"><Opens href={posted(now.start)}>{formatMoney(current?.total ?? '0')}</Opens></p>}
           <Note>{q.data === undefined ? '' : `${inv(current?.count ?? 0)} · `}{t('dash.withGst')}</Note>
         </Card>
         <Card tint={1} label={t('dash.invoiced6')}>
-          {q.error !== null ? <Failed /> : q.data === undefined ? null : <p className="dash-kpi-value">{formatMoney(q.data.total)}</p>}
+          {q.error !== null ? <Failed /> : q.data === undefined ? null : <p className="dash-kpi-value"><Opens href={posted(first.start)}>{formatMoney(q.data.total)}</Opens></p>}
           <Note>{q.data === undefined ? '' : `${inv(q.data.count)} · `}{t('dash.withGst')} · {formatDate(first.start)} – {formatDate(today)}</Note>
         </Card>
         <Card tint={2} label={t('dash.draftInvoices')}>
-          {drafts.error !== null ? <Failed /> : drafts.data === undefined ? null : <p className="dash-kpi-value">{drafts.data.invoices}</p>}
-          <Note>{drafts.data === undefined ? '' : t(drafts.data.deliveries === 1 ? 'dash.draftDeliveries.one' : 'dash.draftDeliveries.other', { count: String(drafts.data.deliveries) })}</Note>
+          {drafts.error !== null ? <Failed /> : drafts.data === undefined ? null : <p className="dash-kpi-value"><Opens href="/sales/invoices?status=draft">{drafts.data.invoices}</Opens></p>}
+          <Note>{drafts.data === undefined ? '' : <Opens href="/sales/deliveries?status=draft">{t(drafts.data.deliveries === 1 ? 'dash.draftDeliveries.one' : 'dash.draftDeliveries.other', { count: String(drafts.data.deliveries) })}</Opens>}</Note>
         </Card>
       </section>
       <section aria-label={t('dash.charts')} className="dash-charts">

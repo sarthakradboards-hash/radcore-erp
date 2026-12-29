@@ -13,6 +13,7 @@ import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ChoiceButtons } from '../../admin/shared.tsx';
 import { DocList } from '../../doc-list.tsx';
+import { useDatesFromUrl, useKeepInUrl, useShowFromUrl } from '../../show-from-url.ts';
 
 type Row = z.output<typeof listPaymentsContract.output>['items'][number];
 const KINDS = ['receipt', 'payment', 'refund'] as const;
@@ -30,9 +31,12 @@ const columns: Column<Row>[] = [
 ];
 
 export default function PaymentsPage() {
-  const [kind, setKind] = useState<(typeof KINDS)[number] | 'all'>('all');
-  const [status, setStatus] = useState<(typeof STATUSES)[number] | 'all'>('all');
-  const [filter, setFilter] = useState<ListFilterValue>({});
+  const [kind, setKind] = useState<(typeof KINDS)[number] | 'all'>(useShowFromUrl(KINDS, 'kind'));
+  const [status, setStatus] = useState<(typeof STATUSES)[number] | 'all'>(useShowFromUrl(STATUSES));
+  const asked = useDatesFromUrl();
+  const [initialDates] = useState(asked);
+  const [filter, setFilter] = useState<ListFilterValue>(initialDates === undefined ? {} : { dates: initialDates });
+  useKeepInUrl({ status, kind, ...filter.dates });
   const list = useApiList(listPaymentsContract, { filter: { ...(kind === 'all' ? {} : { kind }), ...(status === 'all' ? {} : { status }), ...filter } });
   return (
     <DocList title={t('books.pay.list.title')} intro={t('books.pay.list.intro')} label={t('books.pay.list.col.status')}
@@ -41,6 +45,6 @@ export default function PaymentsPage() {
         { value: 'all', label: t('books.pay.list.all') }, ...KINDS.map((k) => ({ value: k, label: t(`books.pay.kind.short.${k}`) })),
       ]} />}
       add={{ may: 'payments:write', href: '/accounts/payments/new', label: t('books.pay.list.new') }}
-      onFilter={setFilter} list={list} columns={columns} empty={t('books.pay.list.empty')} />
+      onFilter={setFilter} initialDates={initialDates} list={list} columns={columns} empty={t('books.pay.list.empty')} />
   );
 }

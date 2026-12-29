@@ -13,7 +13,7 @@ import { Pii } from '../../../components/ui/masked.tsx';
 import { useApiQuery } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
 import { Bars, ChartCard } from './charts.tsx';
-import { Card, Failed, monthsIn, Note, Tabs } from './parts.tsx';
+import { Card, Failed, monthsIn, Note, Opens, Tabs } from './parts.tsx';
 import './dashboard.css';
 
 const PERIODS = ['month', 'last', 'fy'] as const;
@@ -31,11 +31,11 @@ const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'short', year: '2-digit'
 const monthOf = (ym: string) => MONTH.format(new Date(`${ym}-01T00:00:00Z`));
 const forPeriod = (r: Range) => t('dash.forPeriod', { from: formatDate(r.from), to: formatDate(r.to) });
 
-function Figure({ tint, label, note, q, value }: { tint: 0 | 1 | 2 | 3 | 4; label: string; note: string;
+function Figure({ tint, label, note, q, value, href }: { tint: 0 | 1 | 2 | 3 | 4; label: string; note: string; href?: string;
   q: { error: unknown; data: unknown }; value: () => string | Masked }) {
   return (
     <Card tint={tint} label={label}>
-      {q.error !== null ? <Failed /> : q.data === undefined ? null : <p className="dash-kpi-value"><Pii value={value()} /></p>}
+      {q.error !== null ? <Failed /> : q.data === undefined ? null : <p className="dash-kpi-value"><Opens href={href}><Pii value={value()} /></Opens></p>}
       <Note>{note}</Note>
     </Card>
   );
@@ -58,19 +58,20 @@ function Tiles({ r }: { r: Range }) {
   const revenue = useApiQuery(getJobRevenue, r, { enabled: has('jobs:reports') });
   const ids = new Set(accounts.data?.items.map((a) => a.id));
   const asAt = (d: string) => t('dash.asAt', { date: formatDate(d) });
+  const dates = `from=${r.from}&to=${r.to}`;
   return (
     <>
-      {reports ? <Figure tint={0} label={t('dash.income')} note={`${t('dash.beforeGst')} ${forPeriod(r)}`} q={pl} value={() => formatMoney(pl.data!.totals.income)} /> : null}
-      {has('payments:read') ? <Figure tint={1} label={t('dash.collections')} note={`${t('dash.beforeRefunds')} ${forPeriod(r)}`} q={receipts} value={() => formatMoney(receipts.data!.total)} /> : null}
+      {reports ? <Figure tint={0} label={t('dash.income')} href={`/accounts/reports/profit-and-loss?${dates}`} note={`${t('dash.beforeGst')} ${forPeriod(r)}`} q={pl} value={() => formatMoney(pl.data!.totals.income)} /> : null}
+      {has('payments:read') ? <Figure tint={1} label={t('dash.collections')} href={`/accounts/payments?kind=receipt&status=posted&${dates}`} note={`${t('dash.beforeRefunds')} ${forPeriod(r)}`} q={receipts} value={() => formatMoney(receipts.data!.total)} /> : null}
       {reports ? <>
-        <Figure tint={2} label={t('dash.toCollect')} note={asAt(today)} q={receivable} value={() => formatMoney(receivable.data!.totals.balance)} />
-        <Figure tint={3} label={t('dash.toPay')} note={asAt(today)} q={payable} value={() => formatMoney(payable.data!.totals.balance)} />
+        <Figure tint={2} label={t('dash.toCollect')} href="/accounts/reports/ageing?side=receivable" note={asAt(today)} q={receivable} value={() => formatMoney(receivable.data!.totals.balance)} />
+        <Figure tint={3} label={t('dash.toPay')} href="/accounts/reports/ageing?side=payable" note={asAt(today)} q={payable} value={() => formatMoney(payable.data!.totals.balance)} />
       </> : null}
-      {reports && has('cost:read') ? <Figure tint={4} label={t('dash.stockValue')} note={asAt(r.to)} q={stock}
+      {reports && has('cost:read') ? <Figure tint={4} label={t('dash.stockValue')} href={`/accounts/reports/stock-valuation?asAt=${r.to}`} note={asAt(r.to)} q={stock}
         value={() => { const v = stock.data!.totals.value; return isMasked(v) ? v : formatMoney(v); }} /> : null}
       {reports && has('money_accounts:read') ? <Figure tint={0} label={t('dash.cashBank')} note={asAt(r.to)} q={{ error: sheet.error ?? accounts.error, data: sheet.data && accounts.data }}
         value={() => formatMoney(sum(sheet.data!.assets.filter((a) => ids.has(a.accountId)).map((a) => a.amount)))} /> : null}
-      {has('jobs:read') ? <Figure tint={1} label={t('dash.openJobs')} note={asAt(today)} q={jobs} value={() => String(jobs.data!.tiles.open)} /> : null}
+      {has('jobs:read') ? <Figure tint={1} label={t('dash.openJobs')} href="/workshop/jobs" note={asAt(today)} q={jobs} value={() => String(jobs.data!.tiles.open)} /> : null}
       {has('jobs:reports') ? <Figure tint={2} label={t('dash.serviceRevenue')} note={`${t('dash.beforeGst')} ${forPeriod(r)}`} q={revenue} value={() => formatMoney(revenue.data!.total)} /> : null}
     </>
   );

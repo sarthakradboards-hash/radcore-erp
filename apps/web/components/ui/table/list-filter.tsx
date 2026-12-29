@@ -8,7 +8,11 @@ import { t } from '../../../lib/i18n/index.ts';
 
 export type ListFilterValue = { search?: string; dates?: { from?: string; to?: string } };
 
-export function ListFilter({ onChange, searchLabel = t('kit.filter.search') }: { onChange: (value: ListFilterValue) => void; searchLabel?: string | undefined }) {
+export function ListFilter({ onChange, searchLabel = t('kit.filter.search'), initialDates }: {
+  onChange: (value: ListFilterValue) => void; searchLabel?: string | undefined;
+  /** The range the page already filters by, from its address: shown in the boxes. */
+  initialDates?: ListFilterValue['dates'];
+}) {
   const id = useId();
   const search = useRef<HTMLInputElement>(null);
   const from = useRef<HTMLInputElement>(null);
@@ -27,12 +31,18 @@ export function ListFilter({ onChange, searchLabel = t('kit.filter.search') }: {
       <div className="kit-field"><label htmlFor={`${id}s`}>{searchLabel}</label>
         <input ref={search} id={`${id}s`} type="search" maxLength={100} autoComplete="off" /></div>
       <div className="kit-field"><label htmlFor={`${id}f`}>{t('kit.filter.from')}</label>
-        <input ref={from} id={`${id}f`} type="date" onChange={unmark} /></div>
+        <input ref={from} id={`${id}f`} type="date" defaultValue={initialDates?.from} onChange={unmark} /></div>
       <div className="kit-field"><label htmlFor={`${id}t`}>{t('kit.filter.to')}</label>
-        <input ref={to} id={`${id}t`} type="date" onChange={unmark} /></div>
+        <input ref={to} id={`${id}t`} type="date" defaultValue={initialDates?.to} onChange={unmark} /></div>
       <button type="submit" className="kit-button">{t('kit.filter.apply')}</button>
       {/* One click puts every field back and shows the whole list again. */}
-      <button type="reset" className="kit-button" onClick={() => { unmark(); onChange({}); }}>{t('kit.filter.clear')}</button>
+      <button type="reset" className="kit-button" onClick={(e) => {
+        // Empties the boxes: a native reset would put the address's dates back.
+        e.preventDefault();
+        for (const box of [search, from, to]) box.current!.value = '';
+        unmark();
+        onChange({});
+      }}>{t('kit.filter.clear')}</button>
     </form>
   );
 }

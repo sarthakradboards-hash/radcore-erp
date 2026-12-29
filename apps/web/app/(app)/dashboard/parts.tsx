@@ -47,6 +47,10 @@ export function Card({ tint, label, children }: { tint: 0 | Tone; label: string;
   );
 }
 
+/** A figure that opens the list it adds up to (RAD-262); plain text where there is none, or the person may not read it. */
+export const Opens = ({ href, children }: { href: string | undefined; children: ReactNode }) =>
+  (href === undefined ? <>{children}</> : <Link href={href}>{children}</Link>);
+
 export function Failed() {
   return <p role="alert" className="kit-form-alert">{t('dash.failed')}</p>;
 }

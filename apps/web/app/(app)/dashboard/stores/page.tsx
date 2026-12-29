@@ -9,7 +9,7 @@ import { Pii } from '../../../../components/ui/masked.tsx';
 import { useApiQueries, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ChartCard, Donut, type Tone } from '../charts.tsx';
-import { Card, Failed, Gate, Note, Tabs } from '../parts.tsx';
+import { Card, Failed, Gate, Note, Opens, Tabs } from '../parts.tsx';
 import '../dashboard.css';
 
 const TONES: readonly Tone[] = [1, 2, 3, 4];
@@ -20,7 +20,7 @@ function StockFigure() {
   return (
     <Card tint={4} label={t('dash.stockValue')}>
       {total.error !== null ? <Failed /> : typeof total.data?.totals.value === 'string'
-        ? <p className="dash-kpi-value">{formatMoney(total.data.totals.value)}</p> : null}
+        ? <p className="dash-kpi-value"><Opens href={`/accounts/reports/stock-valuation?asAt=${indiaDate(new Date())}`}>{formatMoney(total.data.totals.value)}</Opens></p> : null}
       <Note>{t('dash.asAt', { date: formatDate(indiaDate(new Date())) })}</Note>
     </Card>
   );
