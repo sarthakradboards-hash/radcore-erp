@@ -1,6 +1,7 @@
 // RAD-256 (ADR-007 §1) on a real PostgreSQL, as the runtime login: what the order list says is delivered, billed and ready. Deliveries
 // commit; invoices, returns and credit notes post in a transaction that is rolled back (books-turn.ts). Each test makes its own party
-// and items. `read` also holds v_order_progress equal to delivered.ts's per-line figures, every time it reads an order.
+// and items. Every time `read` reads an order it holds the badges equal to delivered.ts's per-line figures, and v_order_progress, which the
+// filters read, equal to both.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, sightOf, unitPriceString } from '@radcore/lib-common';
@@ -119,6 +120,8 @@ describe.skipIf(!url || !superUrl)('order progress', () => {
     };
     const shown = o.status === 'confirmed' || o.status === 'closed';
     expect([o.delivered, o.invoiced]).toEqual(shown ? [all((l) => l.delivered), all((l) => l.invoiced)] : [null, null]);
+    const view = await rawOf(ctx.tx).execute(sql`select delivered, invoiced from radcore.v_order_progress where order_id = ${id}`);
+    expect((view as unknown as { rows: unknown[] }).rows).toEqual(shown ? [{ delivered: o.delivered, invoiced: o.invoiced }] : []);
     return [o.delivered, o.invoiced, o.stock];
   };
 
