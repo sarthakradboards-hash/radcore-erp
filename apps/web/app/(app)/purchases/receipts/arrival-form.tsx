@@ -51,7 +51,6 @@ function AddOrder({ append, hasLines, fixed, preset }: { append: (lines: Arrival
           <DocPicker<OrderRow> label={t('inward.form.order')} hint={t('inward.form.order.hint')} invalid={error}
             value={picked === '' ? null : (row?.id === picked ? row : order ?? null)} onChange={(o) => { setRow(o); setPicked(o.id); }}
             useSearch={usePlacedOrders} optionLabel={(o) => t('inward.form.order.option', { number: o.number ?? '', supplier: o.supplierName })} />
-          {error === undefined ? null : <p className="kit-field-error">{error}</p>}
         </>
       )}
       <button type="button" className="kit-button" disabled={order === undefined}

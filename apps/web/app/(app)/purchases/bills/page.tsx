@@ -39,7 +39,7 @@ export default function PurchaseBillsPage() {
     <DocList title={t('purchases.bills.title')} intro={t('purchases.bills.intro')} label={t('purchases.col.status')}
       show={show} onShow={setShow} all={t('purchases.bill.all')} statuses={['draft', 'posted', 'cancelled'] as const} name={billStatusName}
       add={{ may: 'bills:write', href: '/purchases/bills/new', label: t('purchases.bill.new') }}
-      tools={<PaymentFilter value={paid} onChange={setPaid} />} onFilter={setFilter} list={list} columns={columns}
+      tools={<PaymentFilter value={paid} onChange={setPaid} />} onFilter={setFilter} searchLabel={t('purchases.bill.filter.search')} list={list} columns={columns}
       empty={paid === 'all' ? t('purchases.bills.empty') : t('kit.filter.none')} />
   );
 }

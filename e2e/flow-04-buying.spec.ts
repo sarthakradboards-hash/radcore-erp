@@ -269,6 +269,43 @@ test.describe('accounts, billing', () => {
     bills.third = await enterBill(page, { n: 3, item: 0, qty: '2', rate: '500.00', total: '1180.00' });
   });
 
+  test('changing a line’s receipt never saves the last one’s line, and Not in yet keeps the keyboard’s place', async ({ page }) => {
+    // A second receipt that never loads: the real one listed again under another id, its own read left unanswered.
+    const other = randomUUID();
+    await page.route(/\/api\/purchasing\/receipts\?/, async (route) => {
+      const res = await route.fetch();
+      const body = (await res.json()) as { items: { id: string; number: string }[] };
+      await route.fulfill({ response: res, json: { ...body, items: body.items.flatMap((r) => [r, { ...r, id: other, number: `${r.number}-X` }]) } });
+    });
+    await page.route(`**/api/purchasing/receipts/${other}`, () => {});
+    let saved: { lines: { receiptLineId: string | null }[] } | undefined;
+    await page.route('**/api/purchasing/bills', (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      saved = route.request().postDataJSON() as typeof saved;
+      return route.abort();
+    });
+    await page.goto('/purchases/bills/new');
+    await pick(page, /^Supplier/, SUPPLIER.name);
+    await page.getByLabel('Supplier’s invoice date').fill(today());
+    await page.getByLabel('Total on the supplier’s bill').fill('1.00');
+    await pick(page, /^Add the lines of a purchase order$/, run.poNumber);
+    await btn(page, 'Add its lines').click();
+    await btn(page, 'Remove line 2').click();
+    const line = page.getByRole('group', { name: /^Line 1: / });
+    await line.getByLabel('Quantity').fill('1');
+    const box = line.getByRole('combobox', { name: 'Goods receipt' });
+    await pick(page, /^Goods receipt$/, run.receiptNumber, line);
+    await btn(page, 'Not in yet').click();
+    await expect(box).toBeFocused();
+    await pick(page, /^Goods receipt$/, run.receiptNumber, line);
+    await expect(line).toContainText('accepted on it');
+    await box.click();
+    await box.fill(run.receiptNumber);
+    await page.getByRole('option', { name: /-X, / }).click();
+    await btn(page, 'Save the draft').click();
+    await expect.poll(() => saved?.lines[0]?.receiptLineId).toBeNull();
+  });
+
   test('the first bill’s page shows the three-way match, within tolerance; Post it posts it at once and it draws its number', async ({ page }) => {
     await page.goto(bills.first);
     await expect(page.getByRole('heading', { level: 1, name: `Draft bill for invoice INV-${u}-1` })).toBeVisible();
@@ -339,6 +376,11 @@ test.describe('accounts, after billing', () => {
     await page.goto('/purchases/bills');
     await expect(page.getByRole('heading', { level: 1, name: 'Purchase bills' })).toBeVisible();
     await expect(page.getByRole('row').filter({ hasText: `INV-${u}-1` })).toContainText(bills.firstNumber);
+    await expect(page.getByRole('row').filter({ hasText: `INV-${u}-2` })).toBeVisible();
+    // The list is searched by the supplier's own bill number too, and its box says so.
+    await page.getByRole('searchbox', { name: 'Search by number, party or supplier’s bill number' }).fill(`INV-${u}-2`);
+    await btn(page, 'Show').click();
+    await expect(page.getByRole('row').filter({ hasText: `INV-${u}-1` })).toHaveCount(0);
     await expect(page.getByRole('row').filter({ hasText: `INV-${u}-2` })).toBeVisible();
     await expectAccessible(page);
   });

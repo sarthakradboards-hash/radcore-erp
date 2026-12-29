@@ -27,7 +27,7 @@ export const inward = {
   'inward.form.edit.title': 'Change the arrival',
   'inward.form.intro': 'What came in against one placed purchase order, as counted at the door. Nothing is in stock until QC is done.',
   'inward.form.order': 'Purchase order',
-  'inward.form.order.hint': 'Only placed orders can be received against. Choosing one brings in its lines with what is left to come.',
+  'inward.form.order.hint': 'Only placed orders can be received against. Choosing one brings in its lines with what is left to come. Type its number to find it.',
   'inward.form.order.required': 'Choose a purchase order, then bring in its lines',
   'inward.form.order.fixed': 'The arrival stays against its purchase order.',
   'inward.form.order.option': '{number} ({supplier})',

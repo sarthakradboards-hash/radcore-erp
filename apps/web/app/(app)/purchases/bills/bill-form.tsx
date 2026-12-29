@@ -150,9 +150,18 @@ function ReceiptPick({ index }: { index: number }) {
   const useReceipts = (query: string) => useApiSearch(listGoodsReceipts, query, { params: { filter: { supplierId, status: 'posted' } } });
   const name = `lines.${index}.receiptId` as const;
   useFieldName(name);
-  const { message, error } = useBoxError(name);
+  const { message } = useBoxError(name);
   const receipt = useApiQuery(getGoodsReceipt, { id: receiptId }, { enabled: receiptId !== '' }).data;
   const found = receipt?.lines.find((l) => l.orderLineId === poLineId);
+  // The box names the picked row while its receipt loads.
+  const [row, setRow] = useState<ReceiptRow | null>(null);
+  // The last receipt's line goes at once: its read may be slow or fail, and a save must never send another receipt's line.
+  const choose = (r: ReceiptRow) => {
+    if (r.id === receiptId) return;
+    setRow(r);
+    setValue(`lines.${index}.receiptLineId`, '', { shouldDirty: true });
+    setValue(name, r.id, { shouldDirty: true });
+  };
   useEffect(() => {
     if (receipt !== undefined) setValue(`lines.${index}.receiptLineId`, found?.id ?? '', { shouldDirty: true });
   }, [receipt, found, index, setValue]);
@@ -165,9 +174,8 @@ function ReceiptPick({ index }: { index: number }) {
   return (
     <>
       <DocPicker<ReceiptRow> label={t('purchases.bill.receipt')} hint={t('purchases.bill.receipt.hint')} invalid={message}
-        value={receipt ?? null} onChange={(r) => setValue(name, r.id, { shouldDirty: true })} useSearch={useReceipts} optionLabel={receiptLabel} />
-      {error}
-      {receiptId !== '' ? <button type="button" className="kit-button" onClick={() => setValue(name, '', { shouldDirty: true })}>{t('purchases.bill.receipt.none')}</button>
+        value={receiptId === '' ? null : row?.id === receiptId ? row : receipt ?? null} onChange={choose} useSearch={useReceipts} optionLabel={receiptLabel} />
+      {receiptId !== '' ? <button type="button" className="kit-button" onClick={() => { setValue(name, '', { shouldDirty: true }); focusSoon(`[data-row="${index}"] input`); }}>{t('purchases.bill.receipt.none')}</button>
         : receiptLineId !== '' ? <p className="kit-hint">{t('purchases.bill.receipt.saved')}</p> : null}
       {receipt !== undefined && found === undefined ? <p role="alert" className="kit-form-alert">{t('purchases.bill.receipt.noLine')}</p> : null}
       {found === undefined || found.accepted === null ? null
