@@ -20,9 +20,9 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { usePlaces } from '../deliveries/shared.tsx';
 import { PickedField } from '../picked-field.tsx';
 import { useMoneyAccounts } from '../money-accounts.ts';
-import { CREDIT_MESSAGES } from './shared.tsx';
+import { CREDIT_MESSAGES, OPENING_CREDIT_MESSAGES } from './shared.tsx';
 import { asWritten } from '../../admin/decimal.ts';
-import { batchKey, creditLines, creditSchema, openingCreditSchema, type CreditInput, type CreditLineInput, type CreditValues } from './credit-values.ts';
+import { batchKey, creditLines, creditSchema, lineIssues, openingCreditSchema, type CreditInput, type CreditLineInput, type CreditValues } from './credit-values.ts';
 
 /** Brings an invoice's lines in: a choice among the posted invoices, and the button that adds its lines. */
 function AddInvoice({ append, hasLines }: { append: (lines: CreditLineInput[]) => void; hasLines: boolean }) {
@@ -204,7 +204,7 @@ export function CreditNoteForm({ labelledBy, initial, against, submit, onSubmit 
   if (!places.ready) return <p>{t('loading')}</p>;
   return (
     <Form<CreditInput, CreditValues> aria-labelledby={labelledBy} schema={opening ? openingCreditSchema : creditSchema} saved={false}
-      messages={CREDIT_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
+      messages={opening ? OPENING_CREDIT_MESSAGES : CREDIT_MESSAGES} mapIssues={lineIssues} defaultValues={initial} onSubmit={onSubmit}>
       {opening ? <GoodsByAdjustment /> : (
         <>
           <RadioField name="kind" label={t('sales.credit.form.kind')} options={[

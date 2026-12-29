@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { createCreditNote } from '@radcore/lib-sales/contract';
-import { creditSchema, openingCreditSchema, openingLeft, openingLines } from './credit-values.ts';
+import { creditSchema, lineIssues, openingCreditSchema, openingLeft, openingLines } from './credit-values.ts';
 import { CREDIT_MESSAGES } from './shared.tsx';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -11,6 +11,14 @@ it('credits the lines that have a taxable value, leaves the empty ones out, and 
   const out = creditSchema.parse({ ...base, lines: [line({}), line({ invoiceLineId: id(4), taxable: '' })] });
   expect(out).toEqual({ invoiceId: id(1), kind: 'value', businessDate: '2026-11-20', locationId: null, reason: 'Returned unused', refund: null,
     lines: [{ invoiceLineId: id(2), taxable: '100.00' }] });
+});
+
+it('puts a refusal of the nth sent line back on its own line, past the empty ones left out', () => {
+  const at = (path: (string | number)[]) => ({ path, code: 'exceeds_invoice', message: 'Only 1 is left on the invoice line' });
+  const values = (lines: object[], kind = 'value') => ({ ...base, kind, lines: lines.map((l) => line(l)) }) as never;
+  expect(lineIssues([at(['lines', 0, 'taxable']), at(['refund', 'amount'])], values([{ taxable: '' }, {}])).map((i) => i.path))
+    .toEqual([['lines', 1, 'taxable'], ['refund', 'amount']]);
+  expect(lineIssues([at(['lines', 0, 'qty'])], values([{ taxable: '' }, { taxable: '', qty: '2' }], 'goods'))[0]?.path).toEqual(['lines', 1, 'qty']);
 });
 
 it('needs at least one credited line, an invoice and a reason, and an amount that is money', () => {

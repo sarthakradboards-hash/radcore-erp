@@ -3,7 +3,7 @@
 // a place), and an optional counter refund. The batches and units on offer are the invoice line's own (`goods`): the batches its
 // goods left in and its units still out, each with the batch it left in.
 import type { getOpeningDocument } from '@radcore/lib-accounts/contract';
-import { dec, formatMoney, indiaDate, moneyString, quantityString, sum } from '@radcore/lib-common';
+import { dec, formatMoney, indiaDate, moneyString, quantityString, sum, type Issue } from '@radcore/lib-common';
 import { createCreditNote, type getInvoice } from '@radcore/lib-sales/contract';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -76,6 +76,17 @@ export const openingCreditSchema = fields.transform((v, ctx) => {
   if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing'), path: ['lines'] });
   return { openingInvoiceId: v.invoiceId, kind: 'value' as const, businessDate: v.businessDate, locationId: null, reason: v.reason, refund, lines };
 });
+
+/** A refusal counts only the lines that were sent (those with a value, or a quantity for goods back): the nth of those is
+ * put back on its line in the form. */
+export function lineIssues(issues: readonly Issue[], { kind, lines }: CreditInput): Issue[] {
+  const sent = lines.flatMap((l, i) => ((kind === 'goods' ? l.qty : l.taxable).trim() === '' ? [] : [i]));
+  return issues.map((issue) => {
+    const [head, n, ...rest] = issue.path;
+    const at = head === 'lines' && typeof n === 'number' ? sent[n] : undefined;
+    return at === undefined ? issue : { ...issue, path: ['lines', at, ...rest] };
+  });
+}
 
 export type CreditInput = z.input<typeof creditSchema>;
 export type CreditValues = z.output<typeof creditSchema> | z.output<typeof openingCreditSchema>;
