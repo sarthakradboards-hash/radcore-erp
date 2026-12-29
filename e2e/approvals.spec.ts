@@ -144,4 +144,8 @@ test('a person who may only approve payroll reaches Pay approvals from the menu,
   await open('appr_month_blind');
   await expect(page.getByText(/needs pay-reading rights/)).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
+  // Approvals says it too, to someone who has other kinds to decide.
+  await seedRole('appr_month_blind', 'E2E approves payroll, no pay', ['session:read', 'payroll:approve', 'payments:approve', 'payments:read']);
+  await page.goto('/approvals');
+  await expect(page.getByText(/needs pay-reading rights/)).toBeVisible();
 });
