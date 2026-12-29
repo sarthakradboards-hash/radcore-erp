@@ -4,7 +4,7 @@ import { accountsTx, creditApplications, openingBillLines, openingInvoiceLines, 
 import { vOpeningDocuments as v } from '@radcore/db/views';
 import { dateString, dec, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
 import { cursorOf, found, pageRows, type Ctx } from '@radcore/lib-platform';
-import { and, asc, desc, eq, inArray, lt, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getOpeningDocument, listOpeningDocuments } from '../contract.ts';
 import { paidOf } from './allocations.ts';
@@ -45,14 +45,16 @@ const shape = (ctx: Ctx, r: Read, settled: (table: string, id: string) => Money)
     open: seen(roundMoney(dec(r.amount ?? '0').minus(paid))) };
 };
 
-const PAGE_KEY = z.object({ date: dateString(), id: z.uuid() });
+// Newest first by Vyapar's date, a day's documents by number; the cursor holds all three the order goes by.
+const PAGE_KEY = z.object({ date: dateString(), number: z.string(), id: z.uuid() });
 export async function openingDocumentsPage(ctx: Ctx, { filter, after, limit }: In<typeof listOpeningDocuments>): Promise<Out<typeof listOpeningDocuments>> {
   const key = cursorOf(PAGE_KEY, after);
   const rows = await read(ctx).where(and(filter.type === undefined ? undefined : eq(v.type, filter.type),
     filter.partyId === undefined ? undefined : eq(v.partyId, filter.partyId),
-    key === undefined ? undefined : or(lt(v.documentDate, key.date), and(eq(v.documentDate, key.date), lt(v.documentId, key.id)))))
-    .orderBy(desc(v.documentDate), desc(v.documentId)).limit(limit + 1);
-  const { page, next } = pageRows(rows, limit, (r) => ({ date: r.date ?? '', id: r.id ?? '' }));
+    key === undefined ? undefined : or(lt(v.documentDate, key.date), and(eq(v.documentDate, key.date),
+      or(gt(v.number, key.number), and(eq(v.number, key.number), gt(v.documentId, key.id)))))))
+    .orderBy(desc(v.documentDate), asc(v.number), asc(v.documentId)).limit(limit + 1);
+  const { page, next } = pageRows(rows, limit, (r) => ({ date: r.date ?? '', number: r.number ?? '', id: r.id ?? '' }));
   const settled = await settledOf(ctx, page);
   return { items: page.map((r) => shape(ctx, r, settled)), next };
 }
