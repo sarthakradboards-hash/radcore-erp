@@ -53,6 +53,19 @@ stricter reading, and the setting that changes it is named. The CA's answers cha
   total. An order line's delivered and invoiced quantities are read from `delivered.ts`, never stored (RAD-125).
   Sending a quote or confirming an order is refused while the company profile has no state
   (`company_profile_incomplete`), since the place of supply needs it (RAD-112).
+- **An order's delivered and billed status** (RAD-256) are each `none`, `part` or `all`, for a confirmed or closed
+  order. They're worked out on read and never stored.
+  - Delivered counts posted deliveries less posted delivery returns, and billed counts posted invoices, each line
+    against the quantity ordered; `all` means every line in full. A cancelled invoice comes off, and a credit note
+    changes neither. An order closed short stays `part`.
+  - The list filters by both over the whole list, through a view (`v_order_progress`), which a test holds equal to
+    `delivered.ts`.
+- **An order's stock status is a hint, never a reservation** (RAD-256). A confirmed order with goods still to go is
+  `ready` when there's enough free stock now for all of them, else `waiting`. Two orders can both be `ready` for the
+  same goods, and the screen says so. Only a booking holds a unit (§12).
+  - Free stock is what's on hand at sellable places, less units promised to another order's line. For a serialised item
+    it's the units a delivery could pick. An item that isn't stocked never counts.
+  - lib-stock answers it for all the orders on a page in one read. The answer names no quantity, and it's no filter.
 - **A delivery** comes from a sellable place only (`place_not_sellable`, ADR-006 §4). Selling a demo or rejected
   unit is a transfer to a sellable place first (M4-06). A delivery made against an order is owned, for record
   scope (ADR-001 §6a), by the order's owner, copied when it's made; one with no order by its maker; and a return
@@ -223,6 +236,20 @@ removal, so a delivery for a sale is invoiced the same day by default:
     through the quick bill (§11). A Debtors line always names a party (ADR-006 §2).
 - **Place of supply** decides CGST and SGST against IGST, from the company's state and the buyer's (or ship-to)
   state (CA-08).
+- **The shipping address** (RAD-254). A party has at most one, whole or not at all; with none, goods go to its billing
+  address. It's masked as the billing address is (`parties:contact`), and its state isn't. It's in India.
+  - **An order keeps its own copy** in its ship-to columns. A new order copies the party's, unless the person types
+    another or chooses the billing address, and a later change to the party never reaches it. Left out of an edit, the
+    order's own stays, or the new party's is copied when the party changes, so a person who can't see an address never
+    has to send one.
+  - **The order's ship-to state is the place of supply** of the order and of the invoice that bills it. A quote
+    has no ship-to, so it uses the party's shipping state.
+  - **An invoice takes its ship-to from the orders it bills**, never from what's typed. Deliveries of orders with
+    different ship-to addresses go on separate invoices (`ship_to_differs`). The quick bill's and a job's stay the
+    shop's (§11).
+  - The delivery and its challan read the order's, which can't change once a delivery exists.
+  - It means the buyer's own place. Goods sent to someone else on the buyer's instruction (section 10(1)(b)) may be
+    taxed by the buyer's state instead: that waits on CA-08, and until then they follow the ship-to like any other.
 - **Each posted line copies its GST rate (and rate source) at posting, never looking it up later.** That's the rate
   in force on the invoice's business date (M2-12).
 - **Cess.** Invoice and credit-note lines carry `cess_ad_valorem` and `cess_per_unit_amount` (ADR-005 §2), held at
@@ -263,6 +290,13 @@ locking its own documents and before the check, so two sales to one party can't 
   - **Overdue:** a bill dated D is overdue after D plus the party's credit days. A party with none set takes the
     company's `accounts.default_credit_days`, which starts at 0, so a bill is due the day it's made (Sarthak,
     20 Nov).
+  - **An invoice's own due date** (RAD-255), when it has one, replaces that. It's set before the invoice posts and fixed
+    then, from the invoice's date to 365 days after it. The credit check, the ageing, the statement and To collect
+    all read it, through `v_sales_document_refs`, so they never disagree.
+  - **A due date past the party's credit days needs `invoices:extend_due`** (all-only, no second factor), checked when
+    the bill is saved or held. Admin and owner hold it by default, and every other role starts without it. It changes
+    when a bill is overdue, never the credit limit. The key is the architect's choice, not yet put to Sarthak as a
+    question of its own, and it's easy to change: nothing else rests on it.
 - **Price, where a price is set:** on an order at confirmation, and on any line whose rate or discount isn't copied
   unchanged from an approved order line.
   - **Below cost:** the line's rate after discount, per base unit and before GST, against the item's moving average
@@ -336,6 +370,7 @@ one transaction, never a copy of it, so any refusal on the way rolls all of it b
   refused (`cash_over_limit`), never put on credit, and the rest is taken another way.
 - **Tax.** The invoice is shipped to the shop (the company's name, address and state), since the goods are handed
   over at the counter, so the place of supply is the shop's state whoever buys: CA-08's default until it's answered.
+  Goods sent to the customer are the one exception (New invoice, below).
   The Counter customer's own state follows the company profile's.
 - **The Counter customer** (`parties.system_key` `walk_in`) buys only through the quick bill: a quote or order for
   it is refused (`counter_customer_only`), the party pickers leave it out, and it can't be changed by hand
@@ -370,14 +405,18 @@ one transaction, never a copy of it, so any refusal on the way rolls all of it b
   total is the posted one; it says what the payments leave, and names the codes of the checks the save would raise.
   It takes no lock or number, writes nothing, and answers no cost or balance, only the codes.
 - **"New invoice" is this save with a fuller form** (RAD-249; Sarthak, 28 Dec). A named customer's goods are billed in
-  one form by the same preview, save, hold and complete, with the same keys and checks. No route or rule is added.
+  one form by the same preview, save, hold and complete, with the same keys and checks. No route is added.
   - It makes the order, the delivery and the invoice behind it. **An invoice line never moves stock itself**: that
     would skip the delivery, its serials and batches, and Goods Delivered Not Invoiced (ADR-006 §6).
   - It always names the customer, never the Counter customer. What isn't paid is on the customer's credit, due after
-    their credit days (§9).
-  - It's for goods **handed over at the shop**, since the save taxes them there (Tax, above), and the form says so.
-    Goods to be sent go through an order, a delivery and an invoice of it, taxed by the buyer's or
-    ship-to state (§7).
+    their credit days, or on the due date given (§9).
+  - **It says how the goods leave** (RAD-255). Handed over at the shop is the default and all the quick bill does: taxed
+    at the shop (Tax, above), with no ship-to on its order. Sent to the customer means the order takes the customer's
+    shipping address or the one typed, and the place of supply is its state (§7).
+  - Goods sent need a named customer already chosen, never the Counter customer or a hold's new buyer. The courier and
+    tracking number may go in the same save, stored beside the delivery (ADR-005 §7b).
+  - A held bill keeps how the goods leave, the courier and the due date. Completed after its due date, it's due the
+    day it's completed.
   - Invoicing deliveries already posted stays a form of its own.
 
 ### 12. Vehicle bookings and test rides (M3-13, RC-122, RC-127, RC-208)
@@ -425,7 +464,7 @@ one transaction, never a copy of it, so any refusal on the way rolls all of it b
 - New keys, each with the second factor (D-19): `sales:override` (M3-08), `bookings:refund_full` and
   `bookings:refund_part` (M3-13), and `bookings:forfeit` with CA-47's posting. Without it (Sarthak, 20 Nov):
   `invoices:write` and `invoices:cancel` (M3-09); also `bookings:read` and `bookings:write` (M3-13), and
-  `sales:counter_credit` (M3-11, all-only).
+  `sales:counter_credit` (M3-11, all-only) and `invoices:extend_due` (RAD-255, all-only).
 - New error codes for the services: `date_in_future`, `date_before_source`, `invoice_too_late` and `exceeds_invoice`.
   The database's own guards stay RA003 and RA004.
 - CA-47 (GST on a forfeited advance) and CA-50 (cess on goods sold) are added to the CA questions.
