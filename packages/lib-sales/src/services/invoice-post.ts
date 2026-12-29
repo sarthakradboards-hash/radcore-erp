@@ -195,7 +195,7 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   await sellingTo(ctx, inv.partyId);
   // The deliveries it bills, locked by id, and what's still to invoice on each read again under those locks.
   const w = await workedOut(ctx, inv, company, { forUpdate: true, permission: 'invoices:write' });
-  // A draft with no ship-to is taxed on the billing state: refused when its orders go to different addresses (RAD-254), which migration 0196
+  // A draft with no ship-to is taxed on the billing state: refused when its orders go to different addresses (RAD-254), which migration 0197
   // left as they were.
   if (inv.shipToStateCode === null) await ordersShipTo(ctx, inv.partyId, w.lines.map((l) => l.deliveryLineId));
   // Rule 46: a registered buyer is named by their GSTIN; an unregistered one needs a name, address and state at the limit.

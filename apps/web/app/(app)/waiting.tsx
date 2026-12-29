@@ -4,23 +4,17 @@
 // scope as the list does, so the number is the list's. A status step opens its list on that status (?status=); an approval
 // queue opens its approvals screen. A module's slice adds its rows here.
 import { getJobQueue, listCounterForms } from '@radcore/lib-service/contract';
-import { expenseCashApproval, filingUndoApproval, periodUnlockApproval } from '@radcore/lib-accounts/contract';
-import { countPurchasing, purchaseBillApproval, purchaseOrderApproval } from '@radcore/lib-purchasing/contract';
-import {
-  countOrders, countQuotes, countSalesDrafts, creditNoteApproval, deliveryOverrideApproval, invoiceOverrideApproval, orderOverrideApproval, priceListApproval,
-} from '@radcore/lib-sales/contract';
-import { stockAdjustmentApproval, stockCountApproval, stockTransferApproval } from '@radcore/lib-stock/contract';
+import { countPurchasing } from '@radcore/lib-purchasing/contract';
+import { countOrders, countQuotes, countSalesDrafts } from '@radcore/lib-sales/contract';
 import type { Contract } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useMe } from '../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../lib/api/query.ts';
 import { t } from '../../lib/i18n/index.ts';
+import { APPROVAL_KINDS, kindsFor } from './approval-kinds.ts';
 
 type Step = { key: string; perm: string; also?: string; contract: Contract; href: string; n: (answer: never) => number | undefined };
 
-// `also`: a second key the list behind the row needs (the cash-expense queue opens expense records, which expenses:read opens).
-const approval = (key: string, a: { countPending: Contract }, perm: string, href: string, also?: string): Step =>
-  ({ key, perm, ...(also === undefined ? {} : { also }), contract: a.countPending, href, n: (r: { pending: number }) => r.pending });
 const status = (key: string, perm: string, contract: Contract, href: string, n: Step['n']): Step => ({ key, perm, contract, href, n });
 
 const STEPS: readonly Step[] = [
@@ -32,19 +26,9 @@ const STEPS: readonly Step[] = [
   status('billsToMatch', 'purchasing:read', countPurchasing, '/purchases/bills?status=draft', (r: { billsDraft: number }) => r.billsDraft),
   status('overdue', 'jobs:read', getJobQueue, '/workshop/jobs?show=overdue', (r: { overdue: number }) => r.overdue),
   status('atCounter', 'jobs:intake', listCounterForms, '/workshop/counter', (r: { forms: unknown[] }) => r.forms.length),
-  approval('overrideOrder', orderOverrideApproval, 'sales:override', '/sales/approvals'),
-  approval('overrideDelivery', deliveryOverrideApproval, 'sales:override', '/sales/approvals'),
-  approval('overrideInvoice', invoiceOverrideApproval, 'sales:override', '/sales/approvals'),
-  approval('creditNote', creditNoteApproval, 'credit_notes:approve', '/sales/approvals'),
-  approval('purchaseOrder', purchaseOrderApproval, 'purchasing:approve', '/purchases/approvals'),
-  approval('purchaseBill', purchaseBillApproval, 'bills:approve', '/purchases/bills/approvals'),
-  approval('stockTransfer', stockTransferApproval, 'stock:approve', '/stock/approvals'),
-  approval('stockCount', stockCountApproval, 'stock:approve', '/stock/approvals'),
-  approval('stockAdjustment', stockAdjustmentApproval, 'stock:approve', '/stock/approvals'),
-  approval('expenseCash', expenseCashApproval, 'payments:approve', '/accounts/expenses/approvals', 'expenses:read'),
-  approval('periodUnlock', periodUnlockApproval, 'books:unlock', '/accounts/period/approvals'),
-  approval('filingUndo', filingUndoApproval, 'books:unlock', '/accounts/gst/filings/approvals'),
-  approval('priceList', priceListApproval, 'prices:approve', '/admin/price-approvals'),
+  // Every approval kind, from the list the Approvals page reads; a record with its own page is found through that page.
+  ...APPROVAL_KINDS.map((k): Step => ({ key: k.key, perm: k.perm, ...(k.also === undefined ? {} : { also: k.also }), contract: k.approval.countPending,
+    href: k.record === undefined ? k.href : '/approvals', n: (r: { pending: number }) => r.pending })),
 ];
 
 function Row({ step }: { step: Step }) {
@@ -70,6 +54,7 @@ export function Waiting() {
     <section aria-labelledby="waiting-h">
       <h2 id="waiting-h">{t('home.waiting')}</h2>
       <ul className="waiting-list">{mine.map((s) => <Row key={s.key} step={s} />)}</ul>
+      {kindsFor(permissions).length === 0 ? null : <p><Link href="/approvals">{t('approvals.all')}</Link></p>}
     </section>
   );
 }

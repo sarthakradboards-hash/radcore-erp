@@ -11,7 +11,6 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
-import { formatMoney } from '@radcore/lib-common';
 import { t } from '../../../../lib/i18n/index.ts';
 import { HeldBills } from './held-bills.tsx';
 import { clearHandOver, peekHandOver } from './walk-in-handoff.ts';
@@ -42,7 +41,7 @@ function QuickBill() {
 
 function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUICK_BILL; unreadable: boolean }) {
   const { permissions } = useMe();
-  const { submit, refused, figures, onFigures, moved, reset } = useBillSave();
+  const { submit, refused, figures, onFigures, reset } = useBillSave();
   const [done, setDone] = useState<Sold | null>(null);
   // The mobile number the finished bill had, to offer for WhatsApp (a held bill completed later has none).
   const [phone, setPhone] = useState('');
@@ -67,7 +66,6 @@ function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUIC
       {done === null ? (
         <>
           {heldNote ? <p role="status" className="admin-notice">{t('sales.quick.held')}</p> : null}
-          {moved === null ? null : <p role="alert" className="kit-form-alert">{t('sales.quick.preview.moved', { total: formatMoney(moved) })}</p>}
           <QuickBillForm key={round} labelledBy="quick-bill" initial={round === 0 ? prefilled : NEW_QUICK_BILL} refused={refused} figures={figures} onFigures={onFigures}
             onSubmit={async (v) => {
               const sold = await submit(v);
@@ -75,7 +73,7 @@ function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUIC
                 next();
                 setHeldNote(true);
                 later(t('sales.quick.held'));
-              } else if (sold !== null) completed(sold, v.phone);
+              } else completed(sold, v.phone);
             }} />
         </>
       ) : <QuickBillDone sold={done} phone={phone} onNext={next} />}

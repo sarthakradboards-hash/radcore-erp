@@ -4,7 +4,7 @@
 // and the goods' cost from GDNI to COGS, and draws its number (INV) last. Like every contract file it imports only zod,
 // lib-common and other libraries' contract entries (D5).
 import {
-  listFilter, cost, dateString, gstinString, idString, listInput, listOf, moneyString, paymentStatus, percentString, pii, piiRecord, quantityString, reason, sessionContract,
+  listFilter, cost, dateString, gstinString, idString, listInput, listOf, momentString, moneyString, paymentStatus, percentString, pii, piiRecord, principalOut, quantityString, reason, sessionContract,
   unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
@@ -50,6 +50,8 @@ const invoice = piiRecord('invoices', header.extend({
   /** As a list row's (RAD-223): null for a draft or cancelled invoice. */
   paymentStatus: paymentStatus().nullable(),
   texts: z.array(textIn),
+  /** When it was last emailed to the party and by whom (RAD-263), never the address; null if it never was. */
+  emailedAt: momentString().nullable(), emailedBy: principalOut.nullable(),
   approvedBy: z.object({ id: idString(), number: z.string() }).nullable(),
   /** The deliveries it bills and their orders, in the deliveries' number order; only those within sales:read's scope. */
   deliveries: z.array(z.object({ id: idString(), number: z.string(), orderId: idString(), orderNumber: z.string() })),
