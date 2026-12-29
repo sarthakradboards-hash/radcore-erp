@@ -382,8 +382,10 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   const other = `${PLACE} two`;
   await api(page.request, 'post', '/stock/locations', { code: `FLOW2-${u}`, name: other, kind: 'store' });
   await page.goto('/stock/transfers/new');
-  await page.getByLabel('From', { exact: true }).selectOption({ label: PLACE });
-  await page.getByLabel('To', { exact: true }).selectOption({ label: other });
+  for (const [label, place] of [['From', PLACE], ['To', other]] as const) {
+    await page.getByRole('combobox', { name: label, exact: true }).fill(place);
+    await page.getByRole('option', { name: place, exact: true }).click();
+  }
   await page.getByLabel('Reason').fill('E2E: refused on purpose');
   await page.getByRole('combobox', { name: 'Item' }).fill(ITEM);
   await page.getByRole('option', { name: ITEM }).first().click();
