@@ -3,7 +3,7 @@
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 
-test.use({ storageState: stateFor('owner') });
+test.use({ storageState: stateFor('admin') });
 
 const ID = '00000000-0000-4000-8000-000000000166';
 const invoice = { id: ID, type: 'invoice', partyId: ID, partyName: 'Made-up Ravi', number: 'VY-7', date: '2026-02-15', dueDate: null,
