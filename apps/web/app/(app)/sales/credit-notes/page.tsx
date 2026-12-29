@@ -1,12 +1,15 @@
 'use client';
 // Credit notes (RAD-125 on RAD-114's contract): what was credited against posted invoices, newest first, a page at a time and
 // filtered by status. credit_notes:write writes a new one; someone else approves it, which posts it.
+import { getOpeningDocument } from '@radcore/lib-accounts/contract';
 import { formatDate, formatMoney } from '@radcore/lib-common';
 import { listCreditNotes } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
-import { useApiList } from '../../../../lib/api/query.ts';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { DocList } from '../../doc-list.tsx';
 import { numberText } from '../shared.tsx';
@@ -25,11 +28,23 @@ const columns: Column<CreditRow>[] = [
 
 export default function CreditNotesPage() {
   const [show, setShow] = useState<Show>('all');
-  const list = useApiList(listCreditNotes, { filter: show === 'all' ? {} : { status: show } });
+  // From an opening invoice's page (RAD-166): its credit notes only.
+  const openingId = useSearchParams().get('openingInvoiceId') ?? '';
+  const mayRead = useMe().permissions.includes('reports:read');
+  const opening = useApiQuery(getOpeningDocument, { type: 'invoice', id: openingId }, { enabled: openingId !== '' && mayRead }).data;
+  const list = useApiList(listCreditNotes, { filter: { ...(show === 'all' ? {} : { status: show }), ...(openingId === '' ? {} : { openingInvoiceId: openingId }) } });
   return (
     <DocList title={t('sales.credits.title')} intro={t('sales.credits.intro')} label={t('sales.status')}
       show={show} onShow={setShow} all={t('sales.all')} statuses={CREDIT_STATUSES} name={(s) => t(`sales.credit.status.${s}`)}
       add={{ may: 'credit_notes:write', href: '/sales/credit-notes/new', label: t('sales.credits.new') }}
-      list={list} columns={columns} empty={t('sales.credits.empty')} />
+      list={list} columns={columns} empty={t('sales.credits.empty')}>
+      {openingId === '' ? null : (
+        <p>
+          {t('sales.credit.opening.list', { invoice: opening === undefined ? t('sales.credit.opening.invoice.unread') : t('sales.credit.opening.invoice', { number: opening.number }) })}
+          {' '}{opening === undefined ? null : <><Link href={`/accounts/vyapar/documents/invoice/${openingId}`}>{t('sales.credit.opening.open')}</Link>{' '}</>}
+          <Link href="/sales/credit-notes">{t('sales.credit.opening.all')}</Link>
+        </p>
+      )}
+    </DocList>
   );
 }

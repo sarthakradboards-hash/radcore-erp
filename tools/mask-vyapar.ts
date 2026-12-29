@@ -55,7 +55,9 @@ function replacer(key: Buffer) {
   const digits = (h: string, n: number) => String(BigInt(`0x${h.slice(0, 24)}`) % 10n ** BigInt(n)).padStart(n, '0');
   const letter = (h: string, i: number) => String.fromCharCode(65 + (Number.parseInt(h.slice(i * 2, i * 2 + 2), 16) % 26));
   // One token however it's cased, and however many spaces sit between words. Codes have theirs stripped first.
-  const token = (value: string) => `M-${hex('text', value.trim().replace(/\s+/g, ' ').toUpperCase()).slice(0, 12)}`;
+  // Letters only (0 to 9 written as g to p): with digits, a token could read as a real phone number (CI on #787).
+  const token = (value: string) => `M-${hex('text', value.trim().replace(/\s+/g, ' ').toUpperCase()).slice(0, 12)
+    .replace(/[0-9]/g, (d) => 'ghijklmnop'.charAt(Number(d)))}`;
   // Each part of a list, so there are as many as there were. A chassis number's key drops hyphens too.
   const tokens = (cell: string, drop: RegExp) => cell.split(/([;,])/)
     .map((p, i) => (i % 2 === 1 || p.trim() === '' ? p : token(p.replace(drop, '')))).join('');

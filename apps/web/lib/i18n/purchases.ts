@@ -182,7 +182,7 @@ export const purchases = {
   'purchases.err.wrong_file_kind': 'That file isn’t a supplier’s bill. Attach the bill itself.',
   'purchases.err.not_ready': 'The bill’s file is still being checked. Try again in a moment.',
   'purchases.err.upload_refused': 'The bill’s file was refused when it was checked. Attach another copy.',
-  'purchases.err.duplicate_bill': 'This supplier’s bill with that number is already entered for that year.',
+  'purchases.err.duplicate_bill': 'This supplier’s bill with that number is already entered for that year, or came in from Vyapar.',
   'purchases.err.date_before_source': 'That date is before a document this depends on.',
   'purchases.err.bill_file_required': 'Attach the supplier’s bill before posting.',
   'purchases.err.goods_not_received': 'A line’s goods haven’t come in yet. Post it once the goods receipt names them.',

@@ -2,7 +2,8 @@
 // invoice line it names) or goods back (a quantity, the batches they come back into and, for a serialised item, the serials, to
 // a place), and an optional counter refund. The batches and units on offer are the invoice line's own (`goods`): the batches its
 // goods left in and its units still out, each with the batch it left in.
-import { indiaDate, moneyString, quantityString, sum } from '@radcore/lib-common';
+import type { getOpeningDocument } from '@radcore/lib-accounts/contract';
+import { dec, formatMoney, indiaDate, moneyString, quantityString, sum, type Issue } from '@radcore/lib-common';
 import { createCreditNote, type getInvoice } from '@radcore/lib-sales/contract';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -22,8 +23,9 @@ const line = z.object({
   qty: qtyBox, pick: z.record(z.string(), qtyBox), serials: z.array(z.string()),
 });
 
-export const creditSchema = z.object({
-  invoiceId: z.string().min(1, t('sales.credit.form.invoice.none')).pipe(shape.invoiceId.unwrap()),
+const fields = z.object({
+  // Empty only while there are no lines, which the `lines` check says: one message, on the invoice chooser.
+  invoiceId: z.union([z.literal(''), shape.invoiceId.unwrap()]),
   kind: z.enum(['value', 'goods']),
   businessDate: shape.businessDate,
   reason: shape.reason,
@@ -31,13 +33,22 @@ export const creditSchema = z.object({
   // Nested like the contract's, so the server's refusals at refund.amount and refund.accountId land on these boxes.
   refund: z.object({ amount: amountBox, accountId: z.string() }),
   lines: z.array(line).min(1, t('sales.credit.form.lines.none')).max(200, t('sales.lines.max')),
-}).transform((v, ctx) => {
-  const named = [v.refund.amount !== '', v.refund.accountId !== ''];
+});
+
+/** The counter refund: both its amount and its account, or neither. */
+function refundOf({ refund }: z.output<typeof fields>, ctx: z.RefinementCtx) {
+  const named = [refund.amount !== '', refund.accountId !== ''];
   if (named[0] !== named[1]) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.refund'), path: ['refund', named[0] ? 'accountId' : 'amount'] });
-  const refund = named[0] && named[1] ? { amount: moneyString().parse(v.refund.amount), accountId: v.refund.accountId } : null;
+  return named[0] && named[1] ? { amount: moneyString().parse(refund.amount), accountId: refund.accountId } : null;
+}
+
+// "Nothing to credit" is said on the first line's box: no box is named `lines`, and the form focuses the one with the error.
+export const creditSchema = fields.transform((v, ctx) => {
+  if (v.invoiceId === '') ctx.addIssue({ code: 'custom', message: t('sales.credit.form.lines.none'), path: ['lines'] });
+  const refund = refundOf(v, ctx);
   if (v.kind === 'value') {
     const lines = v.lines.filter((l) => l.taxable !== '').map((l) => ({ invoiceLineId: l.invoiceLineId, taxable: moneyString().parse(l.taxable) }));
-    if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing'), path: ['lines'] });
+    if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing'), path: ['lines', 0, 'taxable'] });
     return { invoiceId: v.invoiceId, kind: 'value' as const, businessDate: v.businessDate, locationId: null, reason: v.reason, refund, lines };
   }
   if (v.locationId === '') ctx.addIssue({ code: 'custom', message: t('sales.credit.err.place'), path: ['locationId'] });
@@ -51,17 +62,54 @@ export const creditSchema = z.object({
     else if (!sum(batches.map((b) => b.qty)).eq(l.qty)) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.batches_mismatch'), path: ['lines', i, 'qty'] });
     return [{ invoiceLineId: l.invoiceLineId, qty: quantityString().parse(l.qty), batches, ...(l.serials.length === 0 ? {} : { serials: l.serials }) }];
   });
-  if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing.goods'), path: ['lines'] });
+  if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing.goods'), path: ['lines', 0, 'qty'] });
   return { invoiceId: v.invoiceId, kind: 'goods' as const, businessDate: v.businessDate, locationId: v.locationId === '' ? null : v.locationId,
     reason: v.reason, refund, lines };
 });
+
+/** A credit note against an opening invoice from Vyapar (RAD-166): value only, an item picked on each credited line. The
+ * form holds the opening invoice's id as `invoiceId` and each of its lines' ids as `invoiceLineId`. */
+export const openingCreditSchema = fields.transform((v, ctx) => {
+  const refund = refundOf(v, ctx);
+  const lines = v.lines.flatMap((l, i) => {
+    if (l.taxable === '') return [];
+    if (l.itemId === '') ctx.addIssue({ code: 'custom', message: t('sales.credit.err.item'), path: ['lines', i, 'itemId'] });
+    return [{ openingInvoiceLineId: l.invoiceLineId, itemId: l.itemId, taxable: moneyString().parse(l.taxable) }];
+  });
+  if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing'), path: ['lines', 0, 'taxable'] });
+  return { openingInvoiceId: v.invoiceId, kind: 'value' as const, businessDate: v.businessDate, locationId: null, reason: v.reason, refund, lines };
+});
+
+/** A refusal counts only the lines that were sent (those with a value, or a quantity for goods back): the nth of those is
+ * put back on its line in the form. */
+export function lineIssues(issues: readonly Issue[], { kind, lines }: CreditInput): Issue[] {
+  const sent = lines.flatMap((l, i) => ((kind === 'goods' ? l.qty : l.taxable).trim() === '' ? [] : [i]));
+  return issues.map((issue) => {
+    const [head, n, ...rest] = issue.path;
+    const at = head === 'lines' && typeof n === 'number' ? sent[n] : undefined;
+    return at === undefined ? issue : { ...issue, path: ['lines', at, ...rest] };
+  });
+}
+
 export type CreditInput = z.input<typeof creditSchema>;
-export type CreditValues = z.output<typeof creditSchema>;
+export type CreditValues = z.output<typeof creditSchema> | z.output<typeof openingCreditSchema>;
 export type CreditLineInput = CreditInput['lines'][number];
 
 /** An invoice's lines as the form starts them: nothing credited or coming back yet. */
 export const creditLines = (invoice: z.output<typeof getInvoice.output>): CreditLineInput[] => invoice.lines.map((l) => ({
   invoiceLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, invoiced: l.taxable ?? '', taxable: '', qty: '', pick: {}, serials: [],
+}));
+
+type OpeningDocument = z.output<typeof getOpeningDocument.output>;
+
+/** The lines of an opening invoice that still have something left to credit: none for any other document. */
+export const openingLeft = (d: OpeningDocument) => d.lines.flatMap((l) => (d.type === 'invoice' && l.left !== null && dec(l.left.taxable).gt(0)
+  ? [{ id: l.id, gstRate: l.gstRate, ...l.left }] : []));
+
+/** Those lines as the form starts them: no item picked and nothing credited yet. */
+export const openingLines = (d: OpeningDocument): CreditLineInput[] => openingLeft(d).map((l) => ({
+  invoiceLineId: l.id, itemId: '', label: t('sales.credit.opening.line', { rate: l.gstRate, taxable: formatMoney(l.taxable), tax: formatMoney(l.tax) }),
+  invoiced: '', taxable: '', qty: '', pick: {}, serials: [],
 }));
 
 /** What a new credit note starts from: a value credit, today, nothing chosen. */

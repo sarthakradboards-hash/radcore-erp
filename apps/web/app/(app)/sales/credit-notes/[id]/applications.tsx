@@ -44,14 +44,16 @@ function Reverse({ app, onClose }: { app: Application; onClose: () => void }) {
   );
 }
 
-export function Applications({ applications }: { applications: CreditNote['applications'] }) {
+/** `opening`: the note credits an invoice from Vyapar, whose page needs reports:read. */
+export function Applications({ applications, opening, mayRead }: { applications: CreditNote['applications']; opening: boolean; mayRead: boolean }) {
   const mayReverse = useMe().permissions.includes('payments:write');
   const [reversing, setReversing] = useState<Application | null>(null);
   if (applications.length === 0) return <p>{t('sales.credit.apps.none')}</p>;
   return (
     <>
       <Table caption={t('sales.credit.apps.title')} rows={applications} rowKey={(a) => a.id} columns={[
-        { header: t('sales.credit.apps.invoice'), cell: (a) => <Link href={`/sales/invoices/${a.documentId}`}>{a.documentNumber ?? t('sales.draft')}</Link> },
+        { header: t('sales.credit.apps.invoice'), cell: (a) => (opening && !mayRead ? a.documentNumber ?? ''
+          : <Link href={opening ? `/accounts/vyapar/documents/invoice/${a.documentId}` : `/sales/invoices/${a.documentId}`}>{a.documentNumber ?? t('sales.draft')}</Link>) },
         { header: t('sales.credit.apps.amount'), numeric: true, cell: (a) => formatMoney(a.amount) },
         { header: t('sales.credit.apps.date'), cell: (a) => formatDate(a.businessDate) },
         { header: t('sales.credit.apps.status'), cell: (a) => a.reversed ? t('sales.credit.apps.reversed.status') : t('sales.credit.apps.applied') },

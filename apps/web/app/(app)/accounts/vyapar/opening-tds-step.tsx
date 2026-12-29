@@ -16,7 +16,8 @@ export function OpeningTdsStep({ cutOver }: { cutOver: string | null | undefined
     <ImportStep step={vyaparTdsContract} title={t('books.vyapar.tds.title')} fileLabel={t('books.vyapar.tds.file')}
       checkLabel={t('books.vyapar.tds.check')}
       words={{ ask: (name) => t('books.vyapar.tds.ask', { name }), committed: t('books.vyapar.tds.committed') }}
-      none={{ checked: t('books.vyapar.tds.none.checked'), action: t('books.vyapar.tds.none.action'), ask: (name) => t('books.vyapar.tds.none.ask', { name }) }}
+      none={{ checked: t('books.vyapar.tds.none.checked'), action: t('books.vyapar.tds.none.action'), ask: (name) => t('books.vyapar.tds.none.ask', { name }),
+        title: t('books.vyapar.tds.none.title'), committed: t('books.vyapar.tds.none.committed') }}
       refusals={{ import_committed: t('books.vyapar.tds.already') }} done={null}>
       <p>{t('books.vyapar.tds.intro')}</p>
       {cutOver === undefined ? null

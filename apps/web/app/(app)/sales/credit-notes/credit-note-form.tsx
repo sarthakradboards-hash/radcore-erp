@@ -8,32 +8,37 @@
 // checked with the contract's own schema.
 import { formatMoney } from '@radcore/lib-common';
 import { getInvoice, listInvoices } from '@radcore/lib-sales/contract';
+import { getItem, listItems } from '@radcore/lib-stock/contract';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { RadioField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
-import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { usePlaces } from '../deliveries/shared.tsx';
+import { PickedField } from '../picked-field.tsx';
 import { useMoneyAccounts } from '../money-accounts.ts';
-import { CREDIT_MESSAGES } from './shared.tsx';
+import { CREDIT_MESSAGES, OPENING_CREDIT_MESSAGES } from './shared.tsx';
 import { asWritten } from '../../admin/decimal.ts';
-import { batchKey, creditLines, creditSchema, type CreditInput, type CreditLineInput, type CreditValues } from './credit-values.ts';
+import { batchKey, creditLines, creditSchema, lineIssues, openingCreditSchema, type CreditInput, type CreditLineInput, type CreditValues } from './credit-values.ts';
 
 /** Brings an invoice's lines in: a choice among the posted invoices, and the button that adds its lines. */
-function AddInvoice({ append, hasLines }: { append: (lines: CreditLineInput[]) => void; hasLines: boolean }) {
-  const { control, setValue } = useFormContext<CreditInput>();
-  const chosen = useWatch({ control, name: 'invoiceId' });
+function AddInvoice({ append }: { append: (lines: CreditLineInput[]) => void }) {
+  const { setValue } = useFormContext<CreditInput>();
+  // "No lines yet" lands here. It is filed under `lines.root` once lines have been removed.
+  const lines = useBoxError('lines');
+  const root = useBoxError('lines.root');
+  const box = lines.error === null ? root : lines;
   const [invoiceId, setInvoiceId] = useState('');
   const invoices = useApiList(listInvoices, { filter: { status: 'posted' } });
   const invoice = useApiQuery(getInvoice, { id: invoiceId }, { enabled: invoiceId !== '' }).data;
-  // A credit note credits one invoice: once its lines are in, another's can't be added until they are removed.
-  if (chosen !== '' && hasLines) return null;
   return (
     <div className="kit-field">
       <label htmlFor="credit-invoice">{t('sales.credit.form.invoice')}</label>
       <p className="kit-field-hint">{t('sales.credit.form.invoice.hint')}</p>
-      <select id="credit-invoice" value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}>
+      <select id="credit-invoice" {...box.invalid} value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}>
         <option value="">{t('sales.credit.form.invoice.none')}</option>
         {invoices.items.map((i) => (
           <option key={i.id} value={i.id}>
@@ -41,6 +46,7 @@ function AddInvoice({ append, hasLines }: { append: (lines: CreditLineInput[]) =
           </option>
         ))}
       </select>
+      {box.error}
       {invoices.hasNextPage ? <button type="button" className="kit-button" onClick={invoices.fetchNextPage}>{t('kit.table.more')}</button> : null}
       <button type="button" className="kit-button" disabled={invoice === undefined}
         onClick={() => {
@@ -123,7 +129,8 @@ function Lines() {
   const kind = useWatch({ control, name: 'kind' });
   return (
     <>
-      <AddInvoice append={append} hasLines={fields.length > 0} />
+      {/* A credit note credits one invoice: once its lines are in, another's can't be added until they are removed. */}
+      {invoiceId !== '' && fields.length > 0 ? null : <AddInvoice append={append} />}
       {invoiceId !== '' && fields.length > 0 ? <AgainstInvoice id={invoiceId} /> : null}
       {fields.length > 0
         ? <p>{t(kind === 'goods' ? 'sales.credit.form.lines.hint.goods' : 'sales.credit.form.lines.hint')}</p>
@@ -142,6 +149,45 @@ function Lines() {
   );
 }
 
+const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
+
+/** The item a line of an opening invoice is credited as: Vyapar's lines name none, and GSTR-1 needs its HSN and unit. */
+function ItemBox({ index }: { index: number }) {
+  const { control } = useFormContext<CreditInput>();
+  const itemId = useWatch({ control, name: `lines.${index}.itemId` });
+  const item = useApiQuery(getItem, { id: itemId }, { enabled: itemId !== '' }).data ?? null;
+  return (
+    <PickedField name={`lines.${index}.itemId`} label={t('sales.line.item')} hint={t('sales.credit.opening.item.hint')} initial={item}
+      useSearch={useItems} optionLabel={(i) => i.name} optionDetail={(i) => i.sku} />
+  );
+}
+
+/** An opening invoice's lines with something left: each takes an item and a value, and the empty ones are left out. */
+function OpeningLines({ against }: { against: string }) {
+  const fields = useWatch<CreditInput, 'lines'>({ name: 'lines' });
+  return (
+    <>
+      <p>{against}</p>
+      <p>{t('sales.credit.opening.lines.hint')}</p>
+      {fields.map((f, i) => (
+        <fieldset key={f.invoiceLineId}>
+          <legend>{t('sales.line', { n: String(i + 1) })}: {f.label}</legend>
+          <ItemBox index={i} />
+          <TextField name={`lines.${i}.taxable`} label={t('sales.credit.form.line.taxable')} inputMode="decimal" autoComplete="off" />
+        </fieldset>
+      ))}
+    </>
+  );
+}
+
+/** Goods from before the move don't come back on the note (RAD-166). */
+function GoodsByAdjustment() {
+  const mayCount = useMe().permissions.includes('stock:count');
+  return (
+    <p>{t('sales.credit.opening.goods')}{mayCount ? <> <Link href="/stock/adjustments/new">{t('sales.credit.opening.goods.link')}</Link></> : null}</p>
+  );
+}
+
 /** Where goods come back to: shown for goods back only. */
 function PlaceField({ options }: { options: readonly { value: string; label: string }[] }) {
   const { control } = useFormContext<CreditInput>();
@@ -151,22 +197,28 @@ function PlaceField({ options }: { options: readonly { value: string; label: str
     : null;
 }
 
-/** The form. */
-export function CreditNoteForm({ labelledBy, initial, submit, onSubmit }: {
-  labelledBy: string; initial: CreditInput; submit: string; onSubmit: (values: CreditValues) => Promise<unknown>;
+/** The form. `against` names an opening invoice from Vyapar, whose note is by value only. */
+export function CreditNoteForm({ labelledBy, initial, against, submit, onSubmit }: {
+  labelledBy: string; initial: CreditInput; against?: string | undefined; submit: string; onSubmit: (values: CreditValues) => Promise<unknown>;
 }) {
+  const opening = against !== undefined;
   const accounts = useMoneyAccounts();
   const places = usePlaces('');
   if (!places.ready) return <p>{t('loading')}</p>;
   return (
-    <Form aria-labelledby={labelledBy} schema={creditSchema} saved={false} messages={CREDIT_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
-      <RadioField name="kind" label={t('sales.credit.form.kind')} options={[
-        { value: 'value', label: t('sales.credit.kind.value') }, { value: 'goods', label: t('sales.credit.kind.goods') },
-      ]} />
-      <PlaceField options={places.options} />
+    <Form<CreditInput, CreditValues> aria-labelledby={labelledBy} schema={opening ? openingCreditSchema : creditSchema} saved={false}
+      messages={opening ? OPENING_CREDIT_MESSAGES : CREDIT_MESSAGES} mapIssues={lineIssues} defaultValues={initial} onSubmit={onSubmit}>
+      {opening ? <GoodsByAdjustment /> : (
+        <>
+          <RadioField name="kind" label={t('sales.credit.form.kind')} options={[
+            { value: 'value', label: t('sales.credit.kind.value') }, { value: 'goods', label: t('sales.credit.kind.goods') },
+          ]} />
+          <PlaceField options={places.options} />
+        </>
+      )}
       <TextField name="businessDate" label={t('sales.date')} type="date" />
       <TextAreaField name="reason" label={t('sales.credit.form.reason')} />
-      <Lines />
+      {opening ? <OpeningLines against={against} /> : <Lines />}
       {accounts === 'hidden' ? <p>{t('sales.credit.form.refund.hidden')}</p> : null}
       {accounts === null || accounts === 'hidden' || accounts.length === 0 ? null : (
         <fieldset>
