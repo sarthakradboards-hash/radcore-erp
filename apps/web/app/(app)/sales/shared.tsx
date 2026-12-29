@@ -26,7 +26,7 @@ const CODES = ['date_in_future', 'date_before_source', 'unknown_party', 'not_a_c
   'place_not_sellable', 'not_enough_stock', 'qty_not_positive', 'batches_mismatch', 'units_mismatch', 'serial_twice', 'not_serialised',
   'delivery_in_use', 'fitted_parts', 'already_reversed', 'not_reversible', 'unit_held', 'mixed_condition', 'unit_damaged', 'booking_live',
   'exceeds_invoice', 'exceeds_credit', 'invoice_cancelled', 'credit_not_posted', 'refund_other_party', 'wrong_credit', 'unknown_account',
-  'not_money_account'] as const;
+  'not_money_account', 'ship_to_differs'] as const;
 /** The sales contracts' refusals in the screen's words, for Form's and ReasonDialog's `messages`. */
 export const SALES_MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CODES.map((c) => [c, t(`sales.err.${c}`)]));
 
