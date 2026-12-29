@@ -237,7 +237,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     expect([await fetchAs([]), await fetchAs(['parties:contact'])]).toEqual([[masked, masked], [shown, shown]]);
   });
 
-  // Migration 0196: a draft from before 0194 holds no ship-to. Run again here over such drafts, its triggers on, and rolled back.
+  // Migration 0197: a draft from before 0194 holds no ship-to. Run again here over such drafts, its triggers on, and rolled back.
   it('fills an old draft’s ship-to from its orders, and leaves one whose orders differ, which posting refuses', async () => {
     const at = await setup({ ship: '29', stock: '4', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
     const [second, third, fourth] = [await alsoFor(at, '1', staff), await alsoFor(at, '1', staff), await alsoFor(at, '1', staff)];
@@ -255,7 +255,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     } finally {
       c.release();
     }
-    const migration = await readFile(new URL('../packages/db/migrations/0196_draft_invoice_ship_to.sql', import.meta.url), 'utf8');
+    const migration = await readFile(new URL('../packages/db/migrations/0197_draft_invoice_ship_to.sql', import.meta.url), 'utf8');
     const out = await inBooks(async (ctx) => {
       await postInvoiceNow(ctx, { id: posted });
       await rawOf(ctx.tx).execute(sql.raw(migration));
