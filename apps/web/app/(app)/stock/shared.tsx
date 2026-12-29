@@ -9,8 +9,9 @@ import { FormDialog } from '../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
 import { later } from '../../../components/ui/live-region.tsx';
 import { Pii } from '../../../components/ui/masked.tsx';
-import { useApiList } from '../../../lib/api/query.ts';
+import { useApiList, useApiSearch } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
+import { PickedField } from '../sales/picked-field.tsx';
 
 const CODES = ['month_filed', 'unknown_location', 'location_inactive', 'unknown_item', 'quantity_too_precise', 'qty_not_positive', 'date_in_future',
   'counted_in_future', 'unknown_batch', 'serial_twice', 'not_serialised', 'serial_elsewhere', 'serial_unknown', 'chassis_required',
@@ -42,6 +43,12 @@ export function usePlaces(current: string) {
   const options = places.items.map((l) => ({ value: l.id, label: l.name }));
   if (current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: t('stock.place') });
   return options;
+}
+
+const useActivePlaces = (query: string) => useApiSearch(listLocations, query, { params: { filter: { status: 'active' } } });
+/** A place chosen by typing its name, on the transfer, count and adjustment forms (RAD-260); `initial` is an edit's. */
+export function PlaceField({ name, label, initial = null }: { name: string; label: string; initial?: { id: string; name: string } | null }) {
+  return <PickedField name={name} label={label} initial={initial} useSearch={useActivePlaces} optionLabel={(l) => l.name} />;
 }
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: reason() });

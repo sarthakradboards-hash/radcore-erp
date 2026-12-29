@@ -2,7 +2,6 @@
 // New invoice with items (RAD-249, ADR-007 §11): the quick bill's save with a fuller form, for a named customer, on one page. The
 // server makes the order, delivery, invoice and receipts together; then the invoice opens, with Print and Send.
 import { findParties } from '@radcore/lib-accounts/contract';
-import { formatMoney } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
@@ -41,7 +40,7 @@ export default function NewDirectInvoicePage() {
   const router = useRouter();
   const { permissions } = useMe();
   const places = usePlaces('');
-  const { submit, refused, figures, onFigures, moved, reset } = useBillSave();
+  const { submit, refused, figures, onFigures, reset } = useBillSave();
   // Holding the invoice empties the form (it is remounted), so it isn't held twice.
   const [round, setRound] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -63,7 +62,6 @@ export default function NewDirectInvoicePage() {
       {round === 0 ? null : (
         <p className="admin-notice">{t('sales.invoice.direct.held')} <Link href="/sales/quick-bill">{t('sales.invoice.direct.held.link')}</Link></p>
       )}
-      {moved === null ? null : <p role="alert" className="kit-form-alert">{t('sales.quick.preview.moved', { total: formatMoney(moved) })}</p>}
       {/* A select's chosen value is lost if its options arrive after it, so the form waits for the places. */}
       {saved !== null ? (
         <p>{t('sales.invoice.direct.saved', { number: saved.number })} <Link href={`/sales/invoices/${saved.id}`}>{t('sales.quick.done.invoice')}</Link></p>
@@ -76,7 +74,7 @@ export default function NewDirectInvoicePage() {
               setRound((n) => n + 1);
               later(t('sales.invoice.direct.held'));
               heading.current?.focus();
-            } else if (sold !== null) {
+            } else {
               setSaved(sold.invoice);
               later(t('sales.invoice.direct.saved', { number: sold.invoice.number }));
               heading.current?.focus();

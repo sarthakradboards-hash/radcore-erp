@@ -245,6 +245,13 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   const send = page.getByRole('dialog', { name: /^Send invoice / });
   const linkRows = send.getByRole('table', { name: 'Links made for this invoice' }).locator('tbody tr');
   await expect(linkRows).toHaveCount(1);
+  // Emailed to the customer's own address (RAD-263): CI has no mail account, so it is refused in words.
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 256 }); // 400% zoom: the refusal is brought into view
+  await btn(page, 'Email to the customer').press('Enter');
+  await expect(send.getByRole('alert')).toContainText('No mail account is set up yet.');
+  await expect(send.getByRole('alert')).toBeInViewport();
+  await page.setViewportSize(wide);
   // A wrong number: the box is marked and has the cursor again.
   await send.getByLabel('Customer’s mobile number').fill('12345');
   await btn(page, 'Make the WhatsApp link').click();
@@ -263,7 +270,6 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   expect(page.url()).toBe(posted);
   await narrow(page);
   // At 320 px the dialog scrolls on its own, so it is measured too.
-  const wide = page.viewportSize()!;
   await page.setViewportSize({ width: 320, height: 640 });
   await expect.poll(() => send.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize(wide);
@@ -310,8 +316,8 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(page.getByRole('alert').filter({ hasText: 'may not have been applied' })).toBeVisible();
   await expect(btn(page, 'Register payment')).toHaveCount(0);
   await page.unroute('**/api/payments/*/allocations');
-  // The two refusals made on purpose above, and nothing else.
-  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/payments$/), expect.stringContaining('/allocations (net::ERR_FAILED)')]);
+  // The three refusals made on purpose above, and nothing else.
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/email$/), expect.stringMatching(/^HTTP 422: POST .*\/api\/payments$/), expect.stringContaining('/allocations (net::ERR_FAILED)')]);
   await page.reload();
   await fill();
   await expectAccessible(page);
@@ -376,8 +382,10 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   const other = `${PLACE} two`;
   await api(page.request, 'post', '/stock/locations', { code: `FLOW2-${u}`, name: other, kind: 'store' });
   await page.goto('/stock/transfers/new');
-  await page.getByLabel('From', { exact: true }).selectOption({ label: PLACE });
-  await page.getByLabel('To', { exact: true }).selectOption({ label: other });
+  for (const [label, place] of [['From', PLACE], ['To', other]] as const) {
+    await page.getByRole('combobox', { name: label, exact: true }).fill(place);
+    await page.getByRole('option', { name: place, exact: true }).click();
+  }
   await page.getByLabel('Reason').fill('E2E: refused on purpose');
   await page.getByRole('combobox', { name: 'Item' }).fill(ITEM);
   await page.getByRole('option', { name: ITEM }).first().click();
