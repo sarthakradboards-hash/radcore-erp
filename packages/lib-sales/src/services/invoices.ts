@@ -2,12 +2,12 @@
 // their lines. A draft is changed and thrown away freely; posting is invoice-post.ts's. A line bills no more of a
 // delivery line than is still out (not taken back, not already invoiced), at its order line's rate and discount unless
 // the person sets another.
-import { after, deliveries, deliveryLines, invoiceAmendments, invoiceLines, invoices, invoiceTexts, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
+import { after, deliveries, deliveryLines, invoiceAmendments, invoiceEmails, invoiceLines, invoices, invoiceTexts, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { vDocumentPaid } from '@radcore/db/views';
 import { paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
 import { dec, type In, type Money, type Out } from '@radcore/lib-common';
 import {
-  AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, rowOf, today, wrongStatus,
+  AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, principalsOf, rowOf, today, wrongStatus,
   resolvedTexts,
 } from '@radcore/lib-platform';
 import { checkQuantity, soldCondition, soldUnits } from '@radcore/lib-stock';
@@ -205,7 +205,10 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
   const shown = (await labelled(ctx, lines)).map((l) => ({ ...l,
     unitCondition: (frozen ? l.unitCondition : live.get(l.deliveryLineId) ?? null) as 'demo' | 'used' | 'damaged' | null,
     goods: goods.get(l.deliveryLineId) ?? { batches: [], units: [] } }));
+  const [mail] = await salesTx(ctx).select({ at: invoiceEmails.emailedAt, by: invoiceEmails.emailedBy }).from(invoiceEmails).where(eq(invoiceEmails.invoiceId, id));
+  const who = await principalsOf(ctx, mail?.by == null ? [] : [mail.by]);
   return {
+    emailedAt: mail?.at?.toISOString() ?? null, emailedBy: mail?.by == null ? null : who(mail.by),
     id: r.id, number: r.number, partyId: r.partyId, partyName: await partyName(ctx, r.partyId), businessDate: r.businessDate,
     status: r.status as Status, notes: r.notes, total: r.total as Money, ...issuedParts(r),
     paymentStatus: paymentStatusOf(r.status, settled?.is ?? {} as never), deliveries: await billedOf(ctx, id),

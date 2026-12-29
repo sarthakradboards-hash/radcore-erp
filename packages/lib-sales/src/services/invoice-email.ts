@@ -39,15 +39,17 @@ export async function emailInvoiceNow(ctx: Ctx, { id }: In<typeof emailInvoice>)
   if (last !== undefined && Date.now() - last.queuedAt.getTime() < REPEAT_MS) {
     throw new AppError('emailed_recently', 'This invoice was emailed a few minutes ago');
   }
-  // An earlier email's link stays open: the customer has it.
-  const set = { queuedAt: new Date(), linkId: null };
+  // An email that went out keeps its link open: the customer has it. An unsent try's link is left for the job to stop.
+  const wentOut = last?.emailedAt != null && last.emailedAt >= last.queuedAt;
+  const set = { queuedAt: new Date(), linkId: wentOut ? null : last?.linkId ?? null };
   await salesTx(ctx).insert(invoiceEmails).values({ invoiceId: id, ...set }).onConflictDoUpdate({ target: invoiceEmails.invoiceId, set });
   await ctx.jobs.send(INVOICE_EMAIL, { invoiceId: id });
   return {};
 }
 
-/** The worker's job, built at start with the mailer and PUBLIC_ORIGIN. A failed send is retried with a new link; past that it
- * raises the job's alert. shortcut: a crash between the send and its record mails it twice. */
+/** The worker's job, built at start with the mailer and PUBLIC_ORIGIN. A failed send stops its link and is retried with a new
+ * one; past that it raises the job's alert. shortcut: a crash, or a failed write of the record, between the send and its record
+ * mails it twice and stops the first mail's link. */
 export function invoiceEmailJob({ mailer, publicOrigin }: { mailer: Mailer; publicOrigin: string }): JobDefinition {
   return defineJob(INVOICE_EMAIL, async (ctx, { invoiceId }, { alert }) => {
     // No mail account: nothing goes, so no link is made and nothing is recorded as emailed.
@@ -68,15 +70,17 @@ export function invoiceEmailJob({ mailer, publicOrigin }: { mailer: Mailer; publ
     if (row.linkId !== null) await revokeLink(ctx, row.linkId);
     const link = await shareInvoiceLink(ctx, { id: invoiceId });
     await salesTx(ctx).update(invoiceEmails).set({ linkId: link.id }).where(eq(invoiceEmails.invoiceId, invoiceId));
-    return { invoiceId, to, number: invoice.number, from: invoice.issuerLegalName, url: `${publicOrigin}${link.path}` };
+    return { invoiceId, linkId: link.id, to, number: invoice.number, from: invoice.issuerLegalName, url: `${publicOrigin}${link.path}` };
   }, { afterCommit: async (mail, again) => {
     if (mail === null) return;
-    const { invoiceId, to, number, from, url } = mail;
+    const { invoiceId, linkId, to, number, from, url } = mail;
     try {
       await mailer.send({ to, subject: from === null ? `Invoice ${number}` : `Invoice ${number} from ${from}`,
         text: [`Your invoice ${number} is ready. Open it with this link, which is only for you:`, '', url,
           ...(from === null ? [] : ['', from]), ''].join('\n') });
     } catch {
+      // Nobody has this link, so it doesn't stay open, whether or not another try follows.
+      await again((ctx) => revokeLink(ctx, linkId));
       // Never the mailer's own error: it can repeat the link.
       throw new Error(`invoice ${invoiceId} email was not sent`);
     }

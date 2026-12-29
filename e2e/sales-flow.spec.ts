@@ -73,7 +73,6 @@ const cells = (page: Page) => page.getByRole('table', { name: /^Lines/ }).getByR
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 /** The page at 320 px: nothing sideways, and axe clean. */
 async function narrow(page: Page) {
-  const wide = page.viewportSize()!;
   await page.setViewportSize({ width: 320, height: 640 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await expectAccessible(page);
@@ -246,8 +245,12 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   const linkRows = send.getByRole('table', { name: 'Links made for this invoice' }).locator('tbody tr');
   await expect(linkRows).toHaveCount(1);
   // Emailed to the customer's own address (RAD-263): CI has no mail account, so it is refused in words.
+  const wide = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 256 }); // 400% zoom: the refusal is brought into view
   await btn(page, 'Email to the customer').press('Enter');
   await expect(send.getByRole('alert')).toContainText('No mail account is set up yet.');
+  await expect(send.getByRole('alert')).toBeInViewport();
+  await page.setViewportSize(wide);
   // A wrong number: the box is marked and has the cursor again.
   await send.getByLabel('Customer’s mobile number').fill('12345');
   await btn(page, 'Make the WhatsApp link').click();

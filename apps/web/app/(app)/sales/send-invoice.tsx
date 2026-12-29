@@ -4,8 +4,8 @@
 // the address of the link only: not in a log, the page address or any storage. A link made since the page opened is reused, so
 // sending twice leaves one live link; an older one can't be copied again.
 import { formatMoment, formatMoney } from '@radcore/lib-common';
-import { emailInvoice, listInvoiceLinks, revokeInvoiceLink, shareInvoice } from '@radcore/lib-sales/contract';
-import { useRef, useState } from 'react';
+import { emailInvoice, getInvoice, listInvoiceLinks, revokeInvoiceLink, shareInvoice } from '@radcore/lib-sales/contract';
+import { useCallback, useRef, useState } from 'react';
 import { useMe } from '../../../components/shell/session-provider.tsx';
 import { Dialog } from '../../../components/ui/dialog/dialog.tsx';
 import { later } from '../../../components/ui/live-region.tsx';
@@ -16,6 +16,9 @@ import { t } from '../../../lib/i18n/index.ts';
 import { WhatsappSend } from './whatsapp-send.tsx';
 
 type Invoice = { id: string; number: string };
+
+/** When the invoice and its links are read again after Email: the worker makes the link and sends a few seconds later. */
+const AFTER_EMAIL_MS = [3000, 8000, 20_000];
 
 type Link = { revokedAt: string | null; expiresAt: string };
 const isLive = (l: Link, now: number) => l.revokedAt === null && Date.parse(l.expiresAt) > now;
@@ -79,6 +82,10 @@ function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; l
   const { links } = link;
   const revoke = useApiMutation(revokeInvoiceLink, { invalidates: [listInvoiceLinks] });
   const email = useApiMutation(emailInvoice);
+  // Only to read it again once sent: the page's "Emailed on" shares this query.
+  const record = useApiQuery(getInvoice, { id: invoice.id }, { enabled: false });
+  // At a high zoom a refusal can land below what the dialog shows.
+  const intoView = useCallback((el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' }), []);
   const [copied, setCopied] = useState<string | null>(null);
   // Where focus goes when a link is cancelled: its button is gone.
   const copyButton = useRef<HTMLButtonElement>(null);
@@ -96,8 +103,10 @@ function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; l
   const sendEmail = () => {
     if (email.isPending) return;
     setProblem('');
-    email.submit({ id: invoice.id }).then(() => later(t('sales.send.email.queued', { number: invoice.number })),
-      (e: unknown) => setProblem(refusal(e, t('sales.send.email.err'))));
+    email.submit({ id: invoice.id }).then(() => {
+      later(t('sales.send.email.queued', { number: invoice.number }));
+      for (const ms of AFTER_EMAIL_MS) setTimeout(() => { void links.refetch(); void record.refetch(); }, ms);
+    }, (e: unknown) => setProblem(refusal(e, t('sales.send.email.err'))));
   };
   const cancel = (linkId: string) => {
     if (revoke.isPending) return;
@@ -122,7 +131,7 @@ function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; l
       {copied === null ? null : (
         <label>{t('sales.send.address')}{' '}<input type="text" readOnly value={copied} onFocus={(e) => e.currentTarget.select()} /></label>
       )}
-      {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
+      {problem === '' ? null : <p ref={intoView} role="alert" className="kit-form-alert">{problem}</p>}
       {/* A failed read is said even over a list read before, which may be out of date. */}
       {links.error === null ? null : <p>{t('sales.send.links.err')}</p>}
       {links.data === undefined ? (links.error === null ? <p>{t('loading')}</p> : null)
