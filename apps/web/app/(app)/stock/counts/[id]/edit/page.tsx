@@ -24,6 +24,7 @@ export default function EditStockCountPage() {
       {back}
       <h1 id="edit-count">{t('stock.count.edit.title')}</h1>
       <CountForm labelledBy="edit-count" submit={t('stock.count.save')}
+        place={{ id: c.locationId, name: c.locationName }}
         initial={{ locationId: c.locationId, countedAt: asLocal(c.countedAt), businessDate: c.businessDate, reason: c.reason,
           lines: c.lines.map((l) => ({ itemId: l.itemId, batchId: l.batchId ?? '', qty: asWritten(l.found), serials: l.serials.join('\n') })) }}
         onSubmit={async (v) => {

@@ -10,7 +10,7 @@ import { ListFilter, type ListFilterValue } from '../../components/ui/table/list
 import { ChoiceButtons } from './admin/shared.tsx';
 
 export function DocList<T extends { id: string }, V extends string, S extends V>({ title, intro, children, label, show, onShow, all, statuses,
-  name, more = [], tools, add, list, columns, empty, counts, onFilter }: {
+  name, more = [], tools, add, list, columns, empty, counts, onFilter, searchLabel }: {
   title: string; intro: string; children?: ReactNode; label: string;
   show: V | 'all'; onShow: (show: V | 'all') => void; all: string; statuses: readonly S[]; name: (s: S) => string;
   more?: readonly { value: V; label: string }[]; tools?: ReactNode;
@@ -20,6 +20,8 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
   counts?: Readonly<Record<string, number | undefined>> | undefined;
   /** Given, the list has a search box and a date range above it (RAD-208): the page puts what they send in its list's filter. */
   onFilter?: (value: ListFilterValue) => void;
+  /** What that search box finds, where it isn't a number or a party. */
+  searchLabel?: string;
 }) {
   const { permissions } = useMe();
   const [filtered, setFiltered] = useState(false);
@@ -39,7 +41,7 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
             ...statuses.map((s) => ({ value: s, label: name(s), ...(n(s) === undefined ? {} : { count: n(s)! }) })), ...more]} />
         {tools}
       </div>
-      {onFilter === undefined ? null : <ListFilter onChange={(v) => { setFiltered(Object.keys(v).length > 0); onFilter(v); }} />}
+      {onFilter === undefined ? null : <ListFilter searchLabel={searchLabel} onChange={(v) => { setFiltered(Object.keys(v).length > 0); onFilter(v); }} />}
       {/* Said aloud when a search finds nothing: the empty state alone is silent. */}
       <p role="status" className="visually-hidden">{filtered && !list.isPending && list.items.length === 0 ? t('kit.filter.none') : ''}</p>
       {/* The server's search is the one filter box on a list that has it (RAD-208). */}
