@@ -43,8 +43,9 @@ test.beforeAll(async ({ browser, baseURL }) => {
 });
 
 /** The reason's first line is what the person sees: nothing, neither the top bar nor the save bar, lies over it. */
-async function expectSeen(page: Page) {
-  const alert = page.getByRole('alert').filter({ hasText: REASON });
+async function expectSeen(page: Page, reason: string | RegExp = REASON) {
+  const alert = page.getByRole('alert').filter({ hasText: reason });
+  await expect(alert).toHaveCount(1);
   await expect.poll(() => alert.evaluate((el) => {
     const { left, top } = el.getBoundingClientRect();
     const line = parseFloat(getComputedStyle(el).lineHeight);
@@ -71,6 +72,8 @@ for (const [width, height] of [[1280, 500], [320, 500], [320, 256], [320, 180]] 
     await page.getByRole('button', { name: 'Add cash', exact: true }).click();
     await page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount').fill('105.00');
 
+    // A total on screen is what the last part of this test moves; Save pressed before it has nothing to compare with.
+    await expect(page.getByRole('heading', { name: 'The bill as it stands' })).toBeVisible();
     const save = page.getByRole('button', { name: 'Save the invoice', exact: true });
     await page.setViewportSize({ width, height });
     await toFoot(page);
@@ -84,5 +87,16 @@ for (const [width, height] of [[1280, 500], [320, 500], [320, 256], [320, 180]] 
     await save.press('Enter');
     await expectSeen(page);
     await expect(customer).toHaveValue(CUSTOMER);
+
+    // The total moved since the person looked: the same place, though nothing was sent (the preview here says one rupee more).
+    // Every reading from here says a new total, so the one read on Save differs from the one on screen, whichever came first.
+    let total = 106;
+    await page.route('**/api/sales/quick-bills/preview', async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, json: { ...((await res.json()) as object), total: `${total++}.00` } });
+    });
+    await toFoot(page);
+    await save.press('Enter');
+    await expectSeen(page, 'The total changed to');
   });
 }
