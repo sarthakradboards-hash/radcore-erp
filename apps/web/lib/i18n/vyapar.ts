@@ -72,7 +72,7 @@ export const vyapar = {
   'books.vyapar.documents.title': 'Step 5: Open documents',
   'books.vyapar.documents.intro': 'The unpaid sales invoices and purchase bills, and the advances not yet used, once the account balances are imported. Importing posts them at once, with no approval, and it can be done only once.',
   'books.vyapar.documents.cutOver': 'The cut-over date is {date}, so every document here is dated before it and posted the day before.',
-  'books.vyapar.documents.cells': 'Type is Invoice, Bill, Advance received or Advance paid. An invoice or bill takes one row for each GST rate, repeating Party, Number, Date, Due Date, Place of Supply (the state code, or 96 for a place overseas) and Unpaid, with that rate’s Taxable and Tax. An advance takes one row with Party, Number, Date and Unpaid.',
+  'books.vyapar.documents.cells': 'Type is Invoice, Bill, Advance received or Advance paid. An invoice or bill takes one row for each GST rate, repeating Party, Number, Date, Due Date, Place of Supply (the state code, or 96 for a place overseas) and Unpaid, with that rate’s Taxable and Tax. An advance takes one row with Party, Number, Date and Unpaid. An invoice’s Unpaid is what’s still to be received after any TDS the customer held back: that TDS goes in step 4 as one total, so it would count twice here.',
   'books.vyapar.documents.totals': 'Add one row of Type Debtors total and one of Creditors total, each with only Unpaid: what Vyapar shows as owed to you, and by you, after advances. The documents have to add up to them.',
   'books.vyapar.documents.none': 'Nothing owed either way? Import just those two rows with 0 in Unpaid. The move can’t be closed until this step is imported.',
   'books.vyapar.documents.file': 'Open documents file',
