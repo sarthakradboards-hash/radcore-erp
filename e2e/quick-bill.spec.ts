@@ -431,6 +431,7 @@ test('a whole bill by keyboard alone', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Payment', exact: true, level: 2 })).toBeFocused();
   await press(btn(page, 'Add cash'));
   await expect(page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount')).toHaveValue('105.00');
+  await expect(btn(page, 'Validate')).toBeEnabled();
   await press(btn(page, 'Validate'));
   await expect(page.getByRole('heading', { name: /^Bill / })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
