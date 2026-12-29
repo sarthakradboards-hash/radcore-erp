@@ -45,8 +45,7 @@ export const creditNotes = radcoreTable('credit_notes', {
   check('ck_credit_notes_refund', sql`(${t.refundAmount} is null) = (${t.refundAccountId} is null) and coalesce(${t.refundAmount}, 1) > 0`),
   // ADR-005 §2's identity; the lines against it are checked at commit (RA006).
   check('ck_credit_notes_identity', sql`${t.total} = ${t.taxable} + ${t.cgst} + ${t.sgst} + ${t.igst} + ${t.roundOff}
-    and abs(${t.roundOff}) < 1 and (${t.cgst} = ${t.sgst} or (${t.openingInvoiceId} is not null and ${t.sgst} - ${t.cgst} between 0 and 1))
-    and (${t.igst} = 0 or ${t.cgst} = 0)`),
+    and abs(${t.roundOff}) < 1 and ${t.cgst} = ${t.sgst} and (${t.igst} = 0 or ${t.cgst} = 0)`),
   index('ix_credit_notes_invoice').on(t.invoiceId),
   index('ix_credit_notes_opening_invoice').on(t.openingInvoiceId),
   index('ix_credit_notes_party_date').on(t.partyId, t.businessDate),
@@ -91,8 +90,7 @@ export const creditNoteLines = radcoreTable('credit_note_lines', {
   check('ck_credit_note_lines_posted', sql`num_nulls(${t.gstRate}, ${t.gstRateSource}, ${t.cgst}, ${t.sgst}, ${t.igst}, ${t.lineTotal}, ${t.cost}) in (0, 7)
     and (${t.lineTotal} is null or ${t.taxable} is not null)`),
   check('ck_credit_note_lines_identity', sql`${t.lineTotal} = ${t.taxable} + ${t.cgst} + ${t.sgst} + ${t.igst}
-    and (${t.cgst} = ${t.sgst} or (${t.openingInvoiceLineId} is not null and ${t.sgst} - ${t.cgst} between 0 and 0.01))
-    and (${t.igst} = 0 or ${t.cgst} = 0)`),
+    and ${t.cgst} = ${t.sgst} and (${t.igst} = 0 or ${t.cgst} = 0)`),
   index('ix_credit_note_lines_opening_line').on(t.openingInvoiceLineId),
   // Named: the generated one is over 63 bytes.
   foreignKey({ name: 'fk_credit_note_lines_opening_line', columns: [t.openingInvoiceLineId], foreignColumns: [openingInvoiceLines.id] }).onDelete('restrict'),
