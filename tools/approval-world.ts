@@ -21,7 +21,7 @@ export const DATE = '2026-11-15';
 const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'parties:write', 'parties:manage', 'items:write',
   'locations:write', 'cost:read', 'gst:write', 'payments:write'];
 const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
-export const tag = () => randomBytes(6).toString('hex').toUpperCase();
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
 export const q = (s: string) => quantityString().parse(s);
 export const m = (s: string) => moneyString().parse(s);
 // Two at 50.00 and 5% are 105.00: over a limit of 100.00.

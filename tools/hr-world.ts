@@ -14,10 +14,10 @@ import { principalFor } from '../packages/lib-platform/src/auth/principal.ts';
 
 export const url = process.env['TEST_DATABASE_URL'];
 export const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
-export const config = () => loadConfig(testSettings({ DATABASE_URL: `postgres://radcore:${testPassword()}@127.0.0.1:1/radcore` }), 'api');
-export const ORIGIN = config().publicOrigin;
+const config = () => loadConfig(testSettings({ DATABASE_URL: `postgres://radcore:${testPassword()}@127.0.0.1:1/radcore` }), 'api');
+const ORIGIN = config().publicOrigin;
 export const WRITE = { readOnly: false, isolation: 'read committed' } as const;
-export const SYSTEM: Principal = { kind: 'system', name: 'test', permissions: [] };
+const SYSTEM: Principal = { kind: 'system', name: 'test', permissions: [] };
 export const tag = () => randomBytes(6).toString('hex').toUpperCase();
 export const HR: Principal = { kind: 'user', userId: '00000000-0000-4000-8000-000000000093', permissions: ['employees:read', 'employees:write', 'attendance:write'] };
 export const q = (input: object) => `?input=${encodeURIComponent(JSON.stringify(input))}`;
