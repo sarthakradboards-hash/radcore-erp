@@ -105,6 +105,33 @@ describe.skipIf(!url || !superUrl)('reading receipts, payments and refunds', { t
     expect([got.count, got.total]).toEqual([got.months.reduce((n, x) => n + x.count, 0), got.months.reduce((n, x) => n + Number(x.total), 0).toFixed(2)]);
   });
 
+  // RAD-259: the list's search box finds a number or a party's name over the whole list, and never a phone, email or GSTIN.
+  it('searches by number, party’s name and date, past the first page, and never by phone, email or GSTIN', async () => {
+    const [p, account, mark] = [await party(), await bank(), randomUUID()];
+    const hidden = { phone: '+919812345670', email: `${mark}@example.test`, gstin: '27ABCCE1234F1Z5' };
+    await su.query("select set_config('app.principal', 'system:test', false)");
+    await su.query('update radcore.parties set name = $2, phone = $3, email = $4, gstin = $5 where id = $1', [p, `Sought ${mark}`, hidden.phone, hidden.email, hidden.gstin]);
+    const mine: string[] = [];
+    for (const amount of ['1.00', '2.00', '3.00']) {
+      mine.push((await write((ctx) => recordPayment(ctx, { kind: 'receipt', partyId: p, businessDate: '2026-11-02', amount: m(amount), accountId: account }))).id);
+    }
+    const search = async (filter: { search?: string; dates?: { from?: string; to?: string } }) => {
+      const found: string[] = [];
+      for (let next: string | undefined; ;) {
+        const page = await read((ctx) => listPaymentsPage(ctx, listPaymentsContract.input.parse({ filter, limit: 1, ...(next === undefined ? {} : { after: next }) })));
+        found.push(...page.items.map((i) => i.id));
+        if (page.next === null) return found;
+        next = page.next;
+      }
+    };
+    expect(await search({ search: mark })).toEqual(mine.toReversed());
+    const { number } = await read((ctx) => getPaymentById(ctx, { id: mine[0]! }));
+    expect(await search({ search: number! })).toContain(mine[0]);
+    expect(await search({ search: mark, dates: { to: '2026-11-01' } })).toEqual([]);
+    for (const text of Object.values(hidden).filter((v) => v !== hidden.email)) expect(await search({ search: text })).toEqual([]);
+    expect(await search({ search: '@example.test' })).toEqual([]);
+  });
+
   it('answers one payment with its live allocations, its refunds and what’s left of it; another id is not_found', async () => {
     const [p, account] = [await party(), await bank()];
     const receipt = await write((ctx) => recordPayment(ctx, { kind: 'receipt', partyId: p, businessDate: DAY, amount: m('5000.00'),
