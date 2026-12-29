@@ -1,7 +1,8 @@
 // RAD-93 (M2-05, ADR-006 §4, §4a; RC-062) on a real PostgreSQL, as the runtime login: negative stock and the commit
 // checks (RA007), with ADR-006's hand-worked figures. A delivery in negative-stock mode takes what's there at its value
 // and the rest at the last receipt's rate; the receipt that follows revalues, so no value is left without units (F15).
-// The database refuses at commit what the engine can't see: a batch taken below zero, "batch unknown" above zero.
+// A pick beyond its batch is refused by name (batch_short, RAD-250); the database refuses at commit what the engine
+// doesn't see, such as "batch unknown" above zero.
 // A back-dated issue can't make a later day negative. The setting is the company's one, so each test sets it first.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { quantityString, unitPriceString } from '@radcore/lib-common';
@@ -132,16 +133,29 @@ describe.skipIf(!url || !superUrl)('negative stock and the commit checks', () =>
       .toBe('not_enough_stock');
   });
 
-  // F21's variants: the database refuses what the location's total would allow.
-  it('refuses at commit a pick beyond its batch, and an in to "batch unknown" at zero (RA007)', async () => {
+  // F21's variants: what the location's total would allow, its batches don't.
+  it('refuses by name a pick beyond its batch, and at commit an in to "batch unknown" at zero (RA007)', async () => {
     const { post, failure } = stock(false);
     const { itemId, locationId } = await place();
     await post({ ins: [{ itemId, locationId, qty: q('10'), rate: r('200'), batches: [{ batchNo: 'L1', qty: q('6') }, { batchNo: 'L2', qty: q('4') }] }] });
     const l1 = await lotId(itemId, 'L1');
-    expect(await failure({ outs: [{ itemId, locationId, qty: q('7'), batches: [{ batchId: l1, qty: q('7') }] }] })).toBe('RA007');
+    expect(await failure({ outs: [{ itemId, locationId, qty: q('7'), batches: [{ batchId: l1, qty: q('7') }] }] })).toBe('batch_short');
     expect(await failure({ ins: [{ itemId, locationId, qty: q('1'), rate: r('200'), batches: [{ batchNo: null, qty: q('1') }] }] })).toBe('RA007');
     await post({ outs: [{ itemId, locationId, qty: q('7'), batches: [{ batchId: l1, qty: q('6') }, { batchId: await lotId(itemId, 'L2'), qty: q('1') }] }] });
     expect(await batchesOf(itemId, locationId)).toEqual([['L1', 0], ['L2', 3]]);
+  });
+
+  // RAD-250: no setting saved here, whose row lock would make the two saves take turns before the stock's own locks do.
+  it('lets only one of two saves at once take what one batch holds, though the place has enough for both', async () => {
+    const { post } = stock(false);
+    const { itemId, locationId } = await place();
+    await post({ ins: [{ itemId, locationId, qty: q('10'), rate: r('200'), batches: [{ batchNo: 'L1', qty: q('3') }, { batchNo: 'L2', qty: q('7') }] }] });
+    const l1 = await lotId(itemId, 'L1');
+    const take = () => run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: '2026-11-18',
+      outs: [{ itemId, locationId, qty: q('2'), batches: [{ batchId: l1, qty: q('2') }] }] }))
+      .then(() => 'ok', (e: unknown) => (e instanceof AppError ? `${e.code}: ${e.issues[0]?.message ?? ''}` : String(e)));
+    expect((await Promise.all([take(), take()])).toSorted()).toEqual(['batch_short: Batch L1 of Brake-pad set holds only 1 there', 'ok']);
+    expect(await batchesOf(itemId, locationId)).toEqual([['L1', 1], ['L2', 7]]);
   });
 
   it('shows the batch still to arrive as "batch unknown", below zero, after an over-delivery (F21)', async () => {

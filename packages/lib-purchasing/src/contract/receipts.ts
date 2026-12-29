@@ -114,5 +114,5 @@ export const postGoodsReceipt = sessionContract('POST', '/purchasing/receipts/:i
 export const cancelGoodsReceipt = sessionContract('POST', '/purchasing/receipts/:id/cancel', 'inward:qc', {
   input: z.object({ id: idString(), businessDate: dateString(), reason: reason() }), output: z.object({}),
   errors: ['wrong_status', 'date_in_future', 'date_before_source', 'year_not_open', 'period_locked', 'month_filed', 'receipt_in_use', 'account_inactive',
-    'not_enough_stock'],
+    'not_enough_stock', 'batch_short'],
 });

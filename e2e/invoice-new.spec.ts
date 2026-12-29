@@ -3,7 +3,7 @@
 // moved before the save makes the person look again. The customer has a price list of their own, so no default setting is touched.
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
@@ -84,8 +84,8 @@ async function open(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'New invoice' })).toBeVisible();
 }
 
-async function pickCustomer(page: Page, name: string) {
-  const customer = page.getByRole('combobox', { name: 'Customer', exact: true });
+async function pickCustomer(page: Page, name: string, box = 'Customer') {
+  const customer = page.getByRole('combobox', { name: box, exact: true });
   await customer.fill(name);
   await page.getByRole('option', { name, exact: true }).click();
   await expect(customer).toHaveValue(name);
@@ -210,4 +210,89 @@ test('a total that moved before the save waits for another look', async ({ page 
   await btn(page, 'Save the invoice').click();
   await expect(page.getByRole('alert').filter({ hasText: '₹110.00' })).toBeVisible();
   expect(saves).toBe(0);
+});
+
+/** A short screen, as with a phone's keyboard open: nothing reached by Tab, from the first field down to Save, is behind the bar. */
+async function tabsClear(page: Page) {
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: size.width, height: 360 });
+  await page.getByLabel('Goods leave from').focus();
+  // Every field comes before Save, so reaching it proves they were all passed.
+  const save = btn(page, 'Save the invoice');
+  for (let i = 0; i < 40 && !(await save.evaluate((el) => el === document.activeElement)); i += 1) {
+    await page.keyboard.press('Tab');
+    await expect.poll(() => page.evaluate(() => {
+      const at = document.activeElement!;
+      const bar = document.querySelector('.kit-save-bar')!;
+      const [a, b] = [at.getBoundingClientRect(), bar.getBoundingClientRect()];
+      return bar.contains(at) || a.bottom <= b.top || a.right <= b.left || a.left >= b.right ? '' : at.outerHTML.slice(0, 80);
+    })).toBe('');
+  }
+  await expect(save).toBeFocused();
+  await page.setViewportSize(size);
+}
+
+test('the save button stays put when the figures arrive, at desktop width and 320 px', async ({ page }) => {
+  let release = () => {};
+  let held = Promise.resolve();
+  await page.route('**/api/sales/quick-bills/preview**', async (route) => { await held; await route.continue(); });
+  // Changes the bill, holds its figures back, and checks `name` is where it was once they show.
+  async function stays(name: string, change: () => Promise<unknown>, arrived: Locator) {
+    held = new Promise<void>((resolve) => { release = resolve; });
+    await change();
+    await expect(page.getByText('Working out the bill…')).toBeVisible();
+    const before = await btn(page, name).boundingBox();
+    release();
+    await expect(arrived).toBeVisible();
+    expect(await btn(page, name).boundingBox()).toEqual(before);
+  }
+  for (const size of [page.viewportSize()!, { width: 320, height: 640 }]) {
+    await page.setViewportSize(size);
+    await open(page);
+    await expect(page.getByRole('navigation', { name: 'You are here' })).toContainText('New invoice');
+    await expect(btn(page, 'Save the invoice')).toBeDisabled();
+    await pickCustomer(page, BUYER);
+    await stays('Save the invoice', () => addPlain(page), fact(page, 'Total'));
+    await tabsClear(page);
+    await page.goto('/sales/quick-bill');
+    await stays('Go to payment', async () => (await addPlain(page)).getByLabel('Rate before GST').fill('100.00'), fact(page, 'Total'));
+    await btn(page, 'Go to payment').click();
+    await expect(fact(page, 'Left unpaid')).toHaveText('₹105.00');
+    await stays('Validate', async () => {
+      await btn(page, 'Add cash').click();
+      await page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount').fill('105.00');
+    }, fact(page, 'Left unpaid').filter({ hasText: '₹0.00' }));
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  }
+});
+
+test('a second press of "Go to payment" never saves the bill', async ({ page }) => {
+  let saves = 0;
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/sales/quick-bills')) saves += 1; });
+  // Never answered: only the press is counted, so no bill is made.
+  await page.route('**/api/sales/quick-bills', () => {});
+  const payment = page.getByRole('heading', { name: 'Payment', exact: true, level: 2 });
+  await page.goto('/sales/quick-bill');
+  await (await addPlain(page)).getByLabel('Rate before GST').fill('100.00');
+  await btn(page, 'Go to payment').click();
+  await pickCustomer(page, BUYER, 'Named customer');
+  await btn(page, 'Back to the items').click();
+  // Held long enough for the step to change between the two presses.
+  await btn(page, 'Go to payment').dblclick({ delay: 100 });
+  await expect(payment).toBeFocused();
+  await expect(btn(page, 'Validate')).toBeEnabled();
+  await btn(page, 'Back to the items').click();
+  // Three presses, the same.
+  await btn(page, 'Go to payment').click({ clickCount: 3, delay: 100 });
+  await expect(payment).toBeFocused();
+  await expect(btn(page, 'Validate')).toBeEnabled();
+  await btn(page, 'Back to the items').click();
+  // A repeated Enter, the same.
+  await btn(page, 'Go to payment').focus();
+  await page.keyboard.press('Enter');
+  await expect(payment).toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(saves).toBe(0);
+  await btn(page, 'Validate').click();
+  await expect.poll(() => saves).toBe(1);
 });

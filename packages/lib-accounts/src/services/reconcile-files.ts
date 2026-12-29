@@ -1,6 +1,6 @@
 // Vyapar's side of a day (RAD-167; GL-119): six exports, read by the import engine. Their real layout is unknown until
 // a real file is rehearsed (M8-13), so every column name is here and nowhere else.
-import { dec, type Decimal } from '@radcore/lib-common';
+import { dec, formatDate, type Decimal } from '@radcore/lib-common';
 import { amountCell, checkRows, dateCell, fromHeader, type RowError, type Table } from '@radcore/lib-platform';
 import { z } from 'zod';
 import { RECONCILIATION_FILES } from '../contract-reconciliation.ts';
@@ -37,7 +37,7 @@ function parse<K extends FileKind>(tables: Record<FileKind, Table>, kind: K, dat
   const done = checkRows(fromHeader(tables[kind], Object.keys(schema.shape)), schema);
   problems.push(...done.errors.map((e) => ({ file: kind, ...e })));
   return done.rows.map(({ row, value }) => {
-    if ('Date' in value && value.Date !== date) problems.push({ file: kind, row, column: 'Date', message: `This export is of ${date}` });
+    if ('Date' in value && value.Date !== date) problems.push({ file: kind, row, column: 'Date', message: `This export is of ${formatDate(date)}` });
     return value as z.output<(typeof SCHEMAS)[K]>;
   });
 }

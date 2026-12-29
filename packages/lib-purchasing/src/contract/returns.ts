@@ -82,7 +82,7 @@ const DRAFT_ERRORS = ['cost_read_needed', 'date_in_future', 'unknown_party', 'no
   'unknown_batch', 'batches_mismatch', 'serials_mismatch', 'serial_twice', 'not_serialised', 'wrong_status', 'use_job'] as const;
 // What posting adds: the dates (§4: not before its receipts, nor the bills it debits), the stock engine's and the
 // ledger's refusals as the goods go out, the bills' tax, and its numbers.
-const POST_ERRORS = [...DRAFT_ERRORS, 'year_not_open', 'period_locked', 'month_filed', 'date_before_source', 'account_inactive', 'not_enough_stock',
+const POST_ERRORS = [...DRAFT_ERRORS, 'year_not_open', 'period_locked', 'month_filed', 'date_before_source', 'account_inactive', 'not_enough_stock', 'batch_short',
   'units_mismatch', 'unit_held', 'unit_batch', 'no_estimate', 'company_profile_incomplete', 'series_full'] as const;
 
 /** Supplier returns, newest first, a page at a time; the principal's own where that's their scope. */
