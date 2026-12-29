@@ -4,7 +4,7 @@
 import { findParties } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
@@ -16,11 +16,13 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { customerMasters } from '../../../masters-create.tsx';
 import { usePlaces } from '../../deliveries/shared.tsx';
 import { PickedField } from '../../picked-field.tsx';
+import { boxesOf } from '../../ship-to.tsx';
 import { HoldChoice, Preview, usePartyName } from '../../quick-bill/quick-bill-extras.tsx';
 import { Balance, Counter, Payments, PlaceBox, SubmitLabel } from '../../quick-bill/quick-bill-form.tsx';
 import { approvalIssues, NEW_DIRECT_INVOICE, newInvoiceSchema, type QuickBillInput } from '../../quick-bill/quick-bill-values.ts';
 import { QUICK_BILL_MESSAGES, QUICK_BILL_NEEDS } from '../../quick-bill/shared.ts';
 import { useBillSave } from '../../quick-bill/use-bill-save.ts';
+import { Sending } from './sending.tsx';
 
 const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
 
@@ -43,6 +45,10 @@ export default function NewDirectInvoicePage() {
   const { submit, refused, figures, onFigures, reset } = useBillSave();
   // Holding the invoice empties the form (it is remounted), so it isn't held twice.
   const [round, setRound] = useState(0);
+  // The ship-to boxes as last filled from the customer: what differs from it was typed, and is sent.
+  // In state, not a ref: the schema built during render holds it. A new one for each emptied form.
+  const [filled, setFilled] = useState(() => ({ current: boxesOf(null) }));
+  const schema = useMemo(() => newInvoiceSchema(filled), [filled]);
   const heading = useRef<HTMLHeadingElement>(null);
   // Once saved the form is gone until the invoice page arrives: another press would save it again, with a new key.
   const [saved, setSaved] = useState<{ id: string; number: string } | null>(null);
@@ -57,7 +63,6 @@ export default function NewDirectInvoicePage() {
       <p><Link href="/sales/invoices">{t('sales.back')}</Link></p>
       {title}
       <p>{t('sales.invoice.direct.intro')}</p>
-      <p>{t('sales.invoice.direct.order')} <Link href="/sales/orders/new">{t('sales.invoice.direct.order.link')}</Link></p>
       {/* Seen here; a screen reader hears it once, from later() below. */}
       {round === 0 ? null : (
         <p className="admin-notice">{t('sales.invoice.direct.held')} <Link href="/sales/quick-bill">{t('sales.invoice.direct.held.link')}</Link></p>
@@ -66,11 +71,12 @@ export default function NewDirectInvoicePage() {
       {saved !== null ? (
         <p>{t('sales.invoice.direct.saved', { number: saved.number })} <Link href={`/sales/invoices/${saved.id}`}>{t('sales.quick.done.invoice')}</Link></p>
       ) : !places.ready ? <p>{t('loading')}</p> : (
-        <Form key={round} aria-labelledby="new-direct-invoice" schema={newInvoiceSchema} saved={false} messages={QUICK_BILL_MESSAGES} defaultValues={NEW_DIRECT_INVOICE}
+        <Form key={round} aria-labelledby="new-direct-invoice" schema={schema} saved={false} messages={QUICK_BILL_MESSAGES} defaultValues={NEW_DIRECT_INVOICE}
           onSubmit={async (v) => {
             const sold = await submit(v);
             if (sold === 'held') {
               reset();
+              setFilled({ current: boxesOf(null) });
               setRound((n) => n + 1);
               later(t('sales.invoice.direct.held'));
               heading.current?.focus();
@@ -86,10 +92,11 @@ export default function NewDirectInvoicePage() {
           <TextField name="businessDate" label={t('sales.date')} type="date" />
           <PlaceBox options={places.options} />
           <Counter />
+          <Sending filledRef={filled} />
           <TextAreaField name="notes" label={t('sales.quick.notes')} />
           <Payments left={figures?.left ?? null} hint="sales.invoice.direct.payments.hint" />
           <p className="kit-field-hint">{t('sales.invoice.direct.credit')}</p>
-          <Preview onFigures={onFigures} />
+          <Preview onFigures={onFigures} schema={schema} />
           <HoldChoice issues={approvalIssues(figures?.issues ?? []).length} refused={refused} left={figures?.left ?? null} />
           <SubmitLabel save="sales.invoice.save" />
         </Form>

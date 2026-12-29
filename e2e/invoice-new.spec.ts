@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
-import { indiaDate } from '@radcore/lib-common';
+import { formatDate, indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
@@ -97,6 +97,29 @@ async function addPlain(page: Page) {
   await page.getByRole('searchbox', { name: 'Search or scan' }).fill(`NP-${u}`);
   await page.getByRole('button', { name: new RegExp(`^${PLAIN} NP-`) }).click();
   return page.getByRole('group', { name: PLAIN });
+}
+
+// RAD-255: sent goods are taxed by the state they go to, handed-over ones at the shop.
+for (const [where, state, tax] of [['in the shop’s state', '27', 'CGST'], ['in another state', '29', 'IGST']] as const) {
+  test(`goods sent ${where} are taxed there, with their courier and due date`, async ({ page }) => {
+    await open(page);
+    await pickCustomer(page, BUYER);
+    await addPlain(page);
+    await page.getByRole('radio', { name: 'Sent to the customer' }).check();
+    const to = page.getByRole('group', { name: 'Ship to' });
+    await to.getByLabel('Deliver to').fill('Site office');
+    await to.getByLabel('Delivery address').fill('3 Station Road');
+    await to.getByLabel('Delivery state').selectOption(state);
+    await page.getByLabel('Courier (if sent with one)').fill('Blue Dart');
+    const today = indiaDate(new Date());
+    await page.getByLabel('Due date').fill(today);
+    await expect(fact(page, 'Total')).toHaveText('₹105.00');
+    await btn(page, 'Save the invoice').click();
+    await expect(page).toHaveURL(/\/sales\/invoices\/[0-9a-f-]{36}$/);
+    await expect(fact(page, 'Due date')).toHaveText(formatDate(today));
+    await expect(fact(page, 'CGST')).toHaveText(tax === 'CGST' ? '₹2.50' : '₹0.00');
+    await expect(fact(page, 'IGST')).toHaveText(tax === 'IGST' ? '₹5.00' : '₹0.00');
+  });
 }
 
 test('a serialised unit and a batch item, part paid, become an invoice with its delivery and order', async ({ page, browser, baseURL }) => {

@@ -4,9 +4,11 @@
 // (a bank payment into an account, with its reference) or a card (by the machine's approval code alone: card digits are refused
 // here as the server refuses them). The checks are the contract's own; the tax, the total and what is left are the server's.
 import { indiaDate, looksLikeCardNumber, moneyString, quantityString } from '@radcore/lib-common';
-import { createQuickBill, holdQuickBill } from '@radcore/lib-sales/contract';
+import { courierIn, createQuickBill, holdQuickBill } from '@radcore/lib-sales/contract';
+import type { RefObject } from 'react';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
+import { boxesOf, type ShipBoxes, shipBoxes, shipChange } from '../ship-to.tsx';
 
 const shape = createQuickBill.input.shape;
 const lineShape = shape.lines.element.shape;
@@ -68,13 +70,36 @@ const boxes = z.object({
   notes: z.string().trim().transform((s) => (s === '' ? null : s)).pipe(shape.notes),
   lines: z.array(line).min(1, t('sales.quick.line.none')).max(200, t('sales.lines.max')),
   payments: z.array(payment).max(10),
+  // New invoice's own (RAD-255): how the goods leave, where to and with whom, and a due date; Quick bill leaves them as they start.
+  handover: z.enum(['shop', 'sent']).default('shop'),
+  shipTo: z.object({ name: z.string(), address: z.string(), stateCode: z.string() }).default(boxesOf(null)),
+  courier: z.object({ name: z.string().trim(), trackingNumber: z.string().trim() }).default({ name: '', trackingNumber: '' }),
+  dueDate: z.string().default(''),
 });
 
-function toBill(v: z.output<typeof boxes>, ctx: z.RefinementCtx) {
+/** The due date when one was typed, and for sent goods where to (only when the boxes were changed from the customer's own,
+ * `filled`) and by which courier. The boxes are checked only while they show. */
+function sending(v: z.output<typeof boxes>, filled: ShipBoxes, ctx: z.RefinementCtx) {
+  const due = v.dueDate === '' ? {} : { dueDate: v.dueDate };
+  if (v.handover === 'shop') return due;
+  const wrong = (at: string, issues: readonly { message: string; path: PropertyKey[] }[]) => {
+    for (const i of issues) ctx.addIssue({ code: 'custom', message: i.message, path: [at, ...i.path] });
+  };
+  const ship = shipBoxes.safeParse(v.shipTo);
+  if (!ship.success) wrong('shipTo', ship.error.issues);
+  const { name, trackingNumber } = v.courier;
+  const courier = name === '' && trackingNumber === '' ? undefined : courierIn.safeParse({ name, trackingNumber: trackingNumber === '' ? null : trackingNumber });
+  if (courier !== undefined && !courier.success) wrong('courier', courier.error.issues);
+  return { ...due, handover: { to: 'sent' as const, ...shipChange(ship.data ?? v.shipTo, filled),
+    ...(courier?.success === true ? { courier: courier.data } : {}) } };
+}
+
+function toBill(v: z.output<typeof boxes>, ctx: z.RefinementCtx, filled: ShipBoxes = boxesOf(null)) {
   if (v.customer === 'named' && v.partyId === '') ctx.addIssue({ code: 'custom', message: t('sales.quick.err.party'), path: ['partyId'] });
   const bill = {
     ...(v.customer === 'named' ? { partyId: v.partyId } : {}), businessDate: v.businessDate, locationId: v.locationId, notes: v.notes, lines: v.lines,
     payments: v.payments.map((p, i) => mapPayment(p, i, v.mode === 'hold', ctx)),
+    ...sending(v, filled, ctx),
   };
   const b = v.buyer;
   const named = v.mode === 'hold' && v.customer === 'counter' && (b.name !== '' || b.phone !== '');
@@ -90,9 +115,10 @@ function toBill(v: z.output<typeof boxes>, ctx: z.RefinementCtx) {
   return { mode: v.mode, bill, phone: v.contactPhone, ...(buyer === undefined ? {} : { buyer }) };
 }
 
-export const quickBillSchema = boxes.transform(toBill);
+export const quickBillSchema = boxes.transform((v, ctx) => toBill(v, ctx));
 /** New invoice (RAD-249) asks for its customer on the box itself, so it says so even while a line is still wrong. */
-export const newInvoiceSchema = boxes.extend({ partyId: z.string().min(1, t('sales.quick.err.party')) }).transform(toBill);
+export const newInvoiceSchema = (filledRef: RefObject<ShipBoxes>) => boxes.extend({ partyId: z.string().min(1, t('sales.quick.err.party')) })
+  .transform((v, ctx) => toBill(v, ctx, filledRef.current));
 export type QuickBillInput = z.input<typeof quickBillSchema>;
 export type QuickBillValues = z.output<typeof quickBillSchema>;
 
@@ -103,6 +129,7 @@ export const blankPayment = (method: (typeof PAYMENT_METHODS)[number]) => ({ met
 export const NEW_QUICK_BILL: QuickBillInput = {
   mode: 'save', businessDate: indiaDate(new Date()), locationId: '', customer: 'counter', partyId: '', contactPhone: '',
   buyer: { name: '', phone: '', addressLine1: '', city: '', pincode: '' }, notes: '', lines: [], payments: [],
+  handover: 'shop', shipTo: boxesOf(null), courier: { name: '', trackingNumber: '' }, dueDate: '',
 };
 
 /** New invoice (RAD-249) is always for a named customer: without one the server would bill the Counter customer. */
