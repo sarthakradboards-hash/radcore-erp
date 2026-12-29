@@ -188,6 +188,26 @@ describe.skipIf(!url || !superUrl)('order progress', () => {
     expect(await run((ctx) => read(ctx, enough.id))).toEqual(['part', 'none', null]);
   });
 
+  it('doesn’t count stock in the service bay, rejects or demo, nor a unit there', async () => {
+    const at = await world({}, { serials: [] });
+    const [counted, serial] = at.items as [Item, Item];
+    const made = await order(at, [[counted, '1'], [serial, '1']]);
+    const receive = (item: Item, placeId: string, serialNo?: string) => run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE,
+      sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: item.id, locationId: placeId, qty: q('1'),
+        rate: unitPriceString().parse('100'), batches: [{ batchNo: `B-${tag()}`, qty: q('1') }],
+        ...(serialNo === undefined ? {} : { units: [{ serialNo, condition: 'new' as const }] }) }] }));
+    for (const kind of ['service_bay', 'rejected', 'demo'] as const) {
+      const { id } = await run((ctx) => addPlace(ctx, { code: `L${tag()}`, name: `Place ${tag()}`, kind }));
+      await receive(counted, id);
+      await receive(serial, id, `SN-${tag()}`);
+    }
+    expect(await run((ctx) => read(ctx, made.id))).toEqual(['none', 'none', 'waiting']);
+    await receive(counted, at.placeId);
+    expect((await run((ctx) => read(ctx, made.id)))[2]).toBe('waiting');
+    await receive(serial, at.placeId, `SN-${tag()}`);
+    expect((await run((ctx) => read(ctx, made.id)))[2]).toBe('ready');
+  });
+
   it('counts a unit booked for an order for it alone', async () => {
     const serials = [`SN-${tag()}`, `SN-${tag()}`];
     const at = await world({ serials });
@@ -206,16 +226,30 @@ describe.skipIf(!url || !superUrl)('order progress', () => {
     const own: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope: ['sales:read'] };
     const at = await world({ stock: 5 });
     const [item] = at.items;
-    // The oldest is the only one delivered in part; a page of one without the filter doesn't reach it.
-    const old = await order(at, [[item, '2']], { on: '2026-11-14' });
-    await deliver(at, old.id, old.lineIds[0] ?? '', item, '1');
-    await order(at, [[item, '1']]);
+    // The two oldest are the only ones delivered in part; a page of one without the filter doesn't reach them.
+    const part = async (on: string) => {
+      const made = await order(at, [[item, '2']], { on });
+      await deliver(at, made.id, made.lineIds[0] ?? '', item, '1');
+      return made;
+    };
+    const [older, old] = [await part('2026-11-13'), await part('2026-11-14')];
+    const middle = await order(at, [[item, '1']]);
     const newest = await order(at, [[item, '1']]);
+    await deliver(at, newest.id, newest.lineIds[0] ?? '', item, '1');
     const page = (filter: { delivered?: 'none' | 'part' | 'all'; invoiced?: 'none' | 'part' | 'all' }, limit = 1, as?: Principal) =>
       run(async (ctx) => (await listOrdersPage(ctx, { limit, filter: { partyId: at.partyId, ...filter } })).items.map((o) => o.id), as);
     expect(await page({})).toEqual([newest.id]);
-    expect(await page({ delivered: 'part' })).toEqual([old.id]);
-    expect(await page({ delivered: 'part', invoiced: 'none' })).toEqual([old.id]);
+    expect(await page({ delivered: 'all' }, 5)).toEqual([newest.id]);
+    expect(await page({ delivered: 'none' }, 5)).toEqual([middle.id]);
+    expect(await page({ delivered: 'part', invoiced: 'none' }, 5)).toEqual([old.id, older.id]);
+    // The next page of a filtered list carries on inside it.
+    const second = await run(async (ctx) => {
+      const filter = { partyId: at.partyId, delivered: 'part' as const };
+      const first = await listOrdersPage(ctx, { limit: 1, filter });
+      const then = await listOrdersPage(ctx, { limit: 1, filter, after: first.next ?? '' });
+      return [first.items[0]?.id, then.items[0]?.id, then.next];
+    });
+    expect(second).toEqual([old.id, older.id, null]);
     expect(await page({ invoiced: 'part' })).toEqual([]);
     expect(await page({ delivered: 'part' }, 1, own)).toEqual([]);
 
