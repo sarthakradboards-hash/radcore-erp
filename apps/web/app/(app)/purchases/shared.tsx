@@ -92,7 +92,7 @@ export function ReadFailed({ message, retry }: { message: string; retry: () => v
   return (
     <>
       <p role="alert" className="kit-form-alert">{message}</p>
-      <button type="button" className="kit-button" onClick={retry}>{t('kit.table.retry')}</button>
+      <button type="button" className="kit-button" onClick={() => { retry(); toHeading(); }}>{t('kit.table.retry')}</button>
     </>
   );
 }

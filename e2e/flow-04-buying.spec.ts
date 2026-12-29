@@ -269,7 +269,7 @@ test.describe('accounts, billing', () => {
     bills.third = await enterBill(page, { n: 3, item: 0, qty: '2', rate: '500.00', total: '1180.00' });
   });
 
-  test('a failed read is said and tried again, a receipt that can’t be read is never saved as not in yet, and Not in yet keeps focus', async ({ page }) => {
+  test('a failed read is said and tried again, a receipt that can’t be read is never saved as not in yet, and Not in yet and Try again keep focus', async ({ page }) => {
     // Reads cut off as "aborted", which the fixture doesn't count as a problem.
     let ordersDown = true;
     await page.route(/\/api\/purchasing\/orders\?/, (route) => (ordersDown ? route.abort('aborted') : route.continue()));
@@ -290,6 +290,7 @@ test.describe('accounts, billing', () => {
     await expect(page.getByText('This supplier has no purchase order to bill')).toHaveCount(0);
     ordersDown = false;
     await btn(page, 'Try again').click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await pick(page, /^Add the lines of a purchase order$/, run.poNumber);
     await btn(page, 'Add its lines').click();
     await btn(page, 'Remove line 2').click();
@@ -308,6 +309,10 @@ test.describe('accounts, billing', () => {
     await btn(page, 'Save the draft').click();
     await expect(line.getByText(/^That receipt’s line for these goods isn’t known/)).toBeVisible();
     await expect(page).toHaveURL(/\/purchases\/bills\/new$/);
+    // "Not in yet" is what the refusal asks for, so the refusal goes with it.
+    await btn(page, 'Not in yet').click();
+    await expect(line.getByText(/^That receipt’s line for these goods isn’t known/)).toHaveCount(0);
+    await expect(box).toBeFocused();
   });
 
   test('the first bill’s page shows the three-way match, within tolerance; Post it posts it at once and it draws its number', async ({ page }) => {
