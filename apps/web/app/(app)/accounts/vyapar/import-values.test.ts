@@ -4,7 +4,7 @@ import { vyaparOpeningBalancesContract, vyaparOpeningStockContract } from '@radc
 import { importFiles } from '@radcore/lib-platform/contract';
 import { expect, it } from 'vitest';
 import { unshownErrors } from '../../../../components/ui/form/issues.ts';
-import { checkedEmpty, fileSchema, IMPORT_MESSAGES, importable, statusText } from './import-values.ts';
+import { checkedEmpty, fileSchema, IMPORT_MESSAGES, importedOnArrival, importable, statusText } from './import-values.ts';
 
 it('refuses a check with no file in its own words, which the file box shows (e2e on #536)', () => {
   const message = fileSchema.safeParse({ fileId: '' }).error?.issues[0]?.message;
@@ -29,6 +29,14 @@ it('knows a clean check of a file with no rows, and nothing else, as one', () =>
   expect(checkedEmpty({ status: 'checked', commit: false, rows: 0 })).toBe(true);
   for (const run of [{ status: 'checked', commit: false, rows: 2 }, { status: 'refused', commit: false, rows: 0 },
     { status: 'committed', commit: true, rows: 0 }, { status: 'queued', commit: false, rows: null }] as const) expect(checkedEmpty(run)).toBe(false);
+});
+
+it('keeps what a once-only step was on arrival, whatever a later read finds', () => {
+  expect(importedOnArrival(undefined, false, 0)).toBeUndefined();
+  expect(importedOnArrival(undefined, true, 0)).toBe(false);
+  expect(importedOnArrival(undefined, true, 1)).toBe(true);
+  // The person imports, leaves the window and comes back: the list now has rows, the finished run stays.
+  expect(importedOnArrival(false, true, 1)).toBe(false);
 });
 
 it('says what a run is doing or did, never claiming a save a dry run didn’t make', () => {
