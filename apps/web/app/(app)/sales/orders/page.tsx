@@ -4,7 +4,7 @@
 import { formatDate, formatMoney, SALES_ORDER_STATUSES } from '@radcore/lib-common';
 import { listOrders } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
@@ -31,13 +31,14 @@ const columns: Column<OrderRow>[] = [
 function ProgressFilter({ of, label, value, onChange }: {
   of: 'delivered' | 'invoiced'; label: string; value: Progress | 'all'; onChange: (value: Progress | 'all') => void;
 }) {
+  const id = useId();
   return (
-    <label className="kit-field">{label}
-      <select value={value} onChange={(e) => onChange(e.currentTarget.value as Progress | 'all')}>
+    <div className="kit-field"><label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.currentTarget.value as Progress | 'all')}>
         <option value="all">{t('sales.all')}</option>
         {PROGRESS.map((p) => <option key={p} value={p}>{t(`sales.order.${of}.${p}`)}</option>)}
       </select>
-    </label>
+    </div>
   );
 }
 
