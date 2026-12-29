@@ -238,7 +238,6 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     expect(await failure(book(two.lines[0]?.orderLineId ?? '', 'X', '1000'))).toBe('booking_one_unit');
   });
 
-  // RAD-117's labels: a booking's item by its SKU and name, in the list and on its page, as documents' lines are.
   it('finds a booking past the first page by its number or party, never by a phone, and only for who may see it (RAD-257)', async () => {
     const [mine, theirs] = [`S-${tag()}`, `S-${tag()}`];
     const at = await setup({ serials: [mine] });
@@ -257,6 +256,7 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     expect(await find({ search: partyName }, person([], ['bookings:read']))).toEqual([]);
   });
 
+  // RAD-117's labels: a booking's item by its SKU and name, in the list and on its page, as documents' lines are.
   it('names a booking’s item by its SKU and name, in the list and on its page', async () => {
     const s = [`S-${tag()}`];
     const at = await setup({ serials: s });
