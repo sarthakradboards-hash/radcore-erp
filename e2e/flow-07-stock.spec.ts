@@ -65,8 +65,8 @@ async function screenOnHand(page: Page, place: { name: string }, qty: string) {
 /** Writes and posts a transfer from the stockroom to the showroom of `qty` of the item, with a reason. */
 async function transfer(page: Page, qty: string, reason: string, onHandNow: string) {
   await page.goto('/stock/transfers/new');
-  await page.getByLabel('From', { exact: true }).selectOption({ label: PLACES.stockroom.name });
-  await page.getByLabel('To', { exact: true }).selectOption({ label: PLACES.showroom.name });
+  await pick(page, /^From$/, PLACES.stockroom.name);
+  await pick(page, /^To$/, PLACES.showroom.name);
   await page.getByLabel('Reason').fill(reason);
   await pick(page, /^Item/, ITEM.name, lineSet(page, 1));
   await lineSet(page, 1).getByLabel('Quantity', { exact: true }).fill(qty);
@@ -128,7 +128,7 @@ test.describe('stores, moving goods', () => {
     const wait = 60_000 - (Date.now() % 60_000) + 1500;
     if (Math.floor(Date.now() / 60_000) === Math.floor(run.transferDoneAt / 60_000)) await page.waitForTimeout(wait);
     await page.goto('/stock/counts/new');
-    await page.getByLabel('Place', { exact: true }).selectOption({ label: PLACES.stockroom.name });
+    await pick(page, /^Place$/, PLACES.stockroom.name);
     await page.getByLabel('Reason').fill('Quarterly count of the stockroom');
     await pick(page, /^Item/, ITEM.name, lineSet(page, 1));
     await lineSet(page, 1).getByLabel('Batch', { exact: true }).selectOption({ label: 'B1' });
@@ -185,7 +185,7 @@ test.describe('admin, adjusting', () => {
 
   test('asks for 2 out of the showroom, cracked on display; deciding their own request is refused', async ({ page, request }) => {
     await page.goto('/stock/adjustments/new');
-    await page.getByLabel('Place', { exact: true }).selectOption({ label: PLACES.showroom.name });
+    await pick(page, /^Place$/, PLACES.showroom.name);
     await page.getByLabel('Reason').fill('Two cracked on display');
     await pick(page, /^Item/, ITEM.name, lineSet(page, 1));
     await lineSet(page, 1).getByLabel('Quantity', { exact: true }).fill('2');
@@ -293,6 +293,31 @@ test.describe('stores, undoing a transfer', () => {
     await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (done)', 'Posted (done)', 'Cancelled (now)']);
     expect(await onHand(request, PLACES.stockroom)).toBe(12);
     expect(await onHand(request, PLACES.showroom)).toBe(3);
+    await expectAccessible(page);
+  });
+});
+
+test.describe('stores, searching the stock lists', () => {
+  test.use({ storageState: stateFor('stores') });
+
+  // RAD-260: the server searches the whole list, so a count behind 50 newer ones is still found.
+  test('finds a count that is not on the first page, by its place', async ({ page }) => {
+    const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
+    const count = async (place: { id: string }) => {
+      const res = await page.request.post('/api/stock/counts', { headers: { 'idempotency-key': randomUUID(), origin },
+        data: { locationId: place.id, countedAt: new Date().toISOString(), businessDate: today(), reason: 'E2E: search', lines: [{ itemId: ITEM.id, batchId: null, qty: '0', serials: [] }] } });
+      expect(res.status(), await res.text()).toBe(200);
+    };
+    await count(PLACES.stockroom);
+    for (let n = 0; n < 50; n += 1) await count(PLACES.showroom);
+    await page.goto('/stock/counts');
+    const stockroom = page.getByRole('row').filter({ hasText: PLACES.stockroom.name });
+    await expect(page.getByRole('row').filter({ hasText: PLACES.showroom.name }).first()).toBeVisible();
+    await expect(stockroom).toHaveCount(0);
+    await page.getByRole('search').getByLabel('Search by number or place').fill(PLACES.stockroom.name);
+    await page.getByRole('button', { name: 'Show', exact: true }).click();
+    await expect(stockroom.first()).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: PLACES.showroom.name })).toHaveCount(0);
     await expectAccessible(page);
   });
 });

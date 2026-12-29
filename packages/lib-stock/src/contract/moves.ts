@@ -6,7 +6,7 @@
 // only when someone else approves (stock:approve). Every one is cancelled by its mirror, never deleted once posted.
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
 import {
-  cost, dateString, idString, listInput, listOf, momentString, moneyString, quantityString, reason, sessionContract, UNIT_CONDITIONS,
+  cost, dateString, idString, listFilter, listInput, listOf, momentString, moneyString, quantityString, reason, sessionContract, UNIT_CONDITIONS,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -37,7 +37,7 @@ const transfer = transferHeader.extend({
 
 /** Stock transfers, newest first, a page at a time. */
 export const listStockTransfers = sessionContract('GET', '/stock/transfers', 'stock:read', {
-  input: listInput(z.object({ status: status.optional(), locationId: idString().optional() })),
+  input: listInput(z.object({ status: status.optional(), locationId: idString().optional(), ...listFilter })),
   output: listOf(transferHeader),
 });
 /** One transfer with its lines. */
@@ -115,7 +115,7 @@ const COUNT_ERRORS = [...LINE_ERRORS, 'unknown_batch', 'serial_twice', 'not_seri
 
 /** Stock counts, newest first, a page at a time. */
 export const listStockCounts = sessionContract('GET', '/stock/counts', 'stock:read', {
-  input: listInput(z.object({ status: status.optional(), locationId: idString().optional() })),
+  input: listInput(z.object({ status: status.optional(), locationId: idString().optional(), ...listFilter })),
   output: listOf(countHeader),
 });
 /** One count with its lines, their differences and where its approval stands. */
@@ -175,7 +175,7 @@ const ADJUSTMENT_ERRORS = [...LINE_ERRORS, 'unknown_batch', 'serial_twice', 'not
 
 /** Stock adjustments, newest first, a page at a time. */
 export const listStockAdjustments = sessionContract('GET', '/stock/adjustments', 'stock:read', {
-  input: listInput(z.object({ status: status.optional(), locationId: idString().optional() })),
+  input: listInput(z.object({ status: status.optional(), locationId: idString().optional(), ...listFilter })),
   output: listOf(adjustmentHeader),
 });
 /** One adjustment with its lines and where its approval stands. */

@@ -13,7 +13,7 @@ import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { PickedField } from '../../sales/picked-field.tsx';
-import { serialsFromText, STOCK_MESSAGES, usePlaces } from '../shared.tsx';
+import { serialsFromText, STOCK_MESSAGES, PlaceField } from '../shared.tsx';
 
 const shape = createStockCount.input.shape;
 const lineShape = shape.lines.element.shape;
@@ -100,18 +100,12 @@ function Lines() {
   );
 }
 
-function Place() {
-  const { control } = useFormContext<CountInput>();
-  const current = useWatch({ control, name: 'locationId' });
-  return <SelectField name="locationId" label={t('stock.place')} placeholder={t('stock.place.pick')} options={usePlaces(current)} />;
-}
-
-export function CountForm({ labelledBy, initial, submit, onSubmit }: {
-  labelledBy: string; initial: CountInput; submit: string; onSubmit: (values: CountValues) => Promise<unknown>;
+export function CountForm({ labelledBy, initial, place = null, submit, onSubmit }: {
+  labelledBy: string; initial: CountInput; place?: { id: string; name: string } | null; submit: string; onSubmit: (values: CountValues) => Promise<unknown>;
 }) {
   return (
     <Form aria-labelledby={labelledBy} schema={countSchema} saved={false} messages={STOCK_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
-      <Place />
+      <PlaceField name="locationId" label={t('stock.place')} initial={place} />
       <TextField name="countedAt" label={t('stock.count.countedAt')} hint={t('stock.count.countedAt.hint')} type="datetime-local" />
       <TextField name="businessDate" label={t('stock.date')} type="date" />
       <TextAreaField name="reason" label={t('stock.reason')} hint={t('stock.reason.hint')} />
