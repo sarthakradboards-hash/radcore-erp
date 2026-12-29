@@ -4,7 +4,7 @@
 // edited, posted (the checks run; when they find issues the dialog names them and offers to ask for an override) or
 // deleted. A posted invoice is cancelled with a date and a reason, which mirrors its entry and opens its deliveries for
 // invoicing again. invoices:write and invoices:cancel are the server's keys; it says whether the status still allows it.
-import { dateString, formatDate, formatMoney, indiaDate, isMasked, stateName, type Masked } from '@radcore/lib-common';
+import { dateString, formatDate, formatMoment, formatMoney, indiaDate, isMasked, stateName, type Masked } from '@radcore/lib-common';
 import { cancelInvoice, deleteInvoice, getInvoice, listInvoices, postInvoice, printInvoice, requestInvoiceOverride } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -93,6 +93,8 @@ function Facts({ i }: { i: Invoice }) {
     <dl className="admin-facts" aria-label={t('sales.facts')}>
       <dt>{t('sales.party')}</dt><dd>{i.partyName}</dd>
       <dt>{t('sales.date')}</dt><dd>{formatDate(i.businessDate)}</dd>
+      {i.emailedAt === null ? null : <><dt>{t('sales.quote.emailedOn')}</dt><dd>{t('sales.quote.emailedBy',
+        { when: formatMoment(i.emailedAt), who: i.emailedBy?.displayName ?? t('sales.quote.emailedSomeone') })}</dd></>}
       {i.approvedBy === null ? null : <><dt>{t('sales.approvedBy')}</dt><dd><Link href={`/sales/orders/${i.approvedBy.id}`}>{i.approvedBy.number}</Link></dd></>}
       {i.placeOfSupply === null ? null : <><dt>{t('sales.invoice.placeOfSupply')}</dt><dd>{stateName(i.placeOfSupply) ?? i.placeOfSupply}</dd></>}
       {buyer === null ? null : (

@@ -1,11 +1,11 @@
 'use client';
-// Sending an invoice (RAD-227, RAD-245; invoices:share): its link by WhatsApp or copied, and the links already made, each of
+// Sending an invoice (RAD-227, RAD-245, RAD-263; invoices:share): its link by WhatsApp, email or copied, and the links already made, each of
 // which can be cancelled. A link's token is shown once, when made (only its hash is kept), so it lives in this page's state and
 // the address of the link only: not in a log, the page address or any storage. A link made since the page opened is reused, so
 // sending twice leaves one live link; an older one can't be copied again.
 import { formatMoment, formatMoney } from '@radcore/lib-common';
-import { listInvoiceLinks, revokeInvoiceLink, shareInvoice } from '@radcore/lib-sales/contract';
-import { useRef, useState } from 'react';
+import { emailInvoice, getInvoice, listInvoiceLinks, revokeInvoiceLink, shareInvoice } from '@radcore/lib-sales/contract';
+import { useCallback, useRef, useState } from 'react';
 import { useMe } from '../../../components/shell/session-provider.tsx';
 import { Dialog } from '../../../components/ui/dialog/dialog.tsx';
 import { later } from '../../../components/ui/live-region.tsx';
@@ -17,13 +17,19 @@ import { WhatsappSend } from './whatsapp-send.tsx';
 
 type Invoice = { id: string; number: string };
 
+/** When the invoice and its links are read again after Email: the worker makes the link and sends a few seconds later. */
+const AFTER_EMAIL_MS = [3000, 8000, 20_000];
+
 type Link = { revokedAt: string | null; expiresAt: string };
 const isLive = (l: Link, now: number) => l.revokedAt === null && Date.parse(l.expiresAt) > now;
 
-/** Why a link couldn't be made or cancelled, in the person's words. */
+/** Why a link couldn't be made, emailed or cancelled, in the person's words. */
 function refusal(e: unknown, otherwise: string): string {
   const code = e instanceof ApiError ? e.code : null;
   if (code === 'wrong_status') return t('sales.send.notPosted');
+  if (code === 'no_email') return t('sales.send.email.err.no_email');
+  if (code === 'no_mail_account') return t('sales.send.email.err.no_mail_account');
+  if (code === 'emailed_recently') return t('sales.send.email.err.emailed_recently');
   return isRefusal(e) ? t('sales.send.notAllowed') : otherwise;
 }
 
@@ -75,6 +81,11 @@ export function SendWhatsapp({ invoice, total, phone }: { invoice: Invoice; tota
 function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; link: ReturnType<typeof useInvoiceLink> }) {
   const { links } = link;
   const revoke = useApiMutation(revokeInvoiceLink, { invalidates: [listInvoiceLinks] });
+  const email = useApiMutation(emailInvoice);
+  // Only to read it again once sent: the page's "Emailed on" shares this query.
+  const record = useApiQuery(getInvoice, { id: invoice.id }, { enabled: false });
+  // At a high zoom a refusal can land below what the dialog shows.
+  const intoView = useCallback((el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' }), []);
   const [copied, setCopied] = useState<string | null>(null);
   // Where focus goes when a link is cancelled: its button is gone.
   const copyButton = useRef<HTMLButtonElement>(null);
@@ -87,6 +98,15 @@ function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; l
       setCopied(url);
       return navigator.clipboard.writeText(url).then(() => later(t('sales.send.copied')), () => later(t('sales.send.select')));
     }, (e: unknown) => setProblem(refusal(e, t('sales.wa.invoice.err'))));
+  };
+  // To the party's own address, which the server reads: this screen never has it.
+  const sendEmail = () => {
+    if (email.isPending) return;
+    setProblem('');
+    email.submit({ id: invoice.id }).then(() => {
+      later(t('sales.send.email.queued', { number: invoice.number }));
+      for (const ms of AFTER_EMAIL_MS) setTimeout(() => { void links.refetch(); void record.refetch(); }, ms);
+    }, (e: unknown) => setProblem(refusal(e, t('sales.send.email.err'))));
   };
   const cancel = (linkId: string) => {
     if (revoke.isPending) return;
@@ -104,11 +124,14 @@ function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; l
   return (
     <>
       <InvoiceWhatsapp key={cancelled} invoice={invoice} total={total} phone="" url={link.url} />
-      <div className="kit-actions"><button ref={copyButton} type="button" className="kit-button" onClick={copy}>{t('sales.send.copy')}</button></div>
+      <div className="kit-actions">
+        <button type="button" className="kit-button" onClick={sendEmail}>{t('sales.send.email')}</button>
+        <button ref={copyButton} type="button" className="kit-button" onClick={copy}>{t('sales.send.copy')}</button>
+      </div>
       {copied === null ? null : (
         <label>{t('sales.send.address')}{' '}<input type="text" readOnly value={copied} onFocus={(e) => e.currentTarget.select()} /></label>
       )}
-      {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
+      {problem === '' ? null : <p ref={intoView} role="alert" className="kit-form-alert">{problem}</p>}
       {/* A failed read is said even over a list read before, which may be out of date. */}
       {links.error === null ? null : <p>{t('sales.send.links.err')}</p>}
       {links.data === undefined ? (links.error === null ? <p>{t('loading')}</p> : null)
