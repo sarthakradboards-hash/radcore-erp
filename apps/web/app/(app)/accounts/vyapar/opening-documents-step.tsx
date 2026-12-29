@@ -4,9 +4,11 @@
 import { listOpeningDocuments, vyaparOpenDocumentsContract } from '@radcore/lib-accounts/contract';
 import { formatDate } from '@radcore/lib-common';
 import Link from 'next/link';
+import { useState } from 'react';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ImportStep } from './import-step.tsx';
+import { importedOnArrival } from './import-values.ts';
 
 /** The sheet's headings, as lib-accounts' row schema names them. */
 const COLUMNS = ['Type', 'Party', 'Number', 'Date', 'Due Date', 'Place of Supply', 'GST Rate', 'Taxable', 'Tax', 'Unpaid'];
@@ -16,8 +18,11 @@ export function OpeningDocumentsStep({ mayRead, cutOver }: { mayRead: boolean; c
   // Imported once only. A sheet of two zero totals leaves no document to see here, so the server refuses that case.
   const imported = useApiQuery(listOpeningDocuments, { filter: {}, limit: 1 }, { enabled: mayRead });
   const see = <p><Link href="/accounts/vyapar/documents">{t('books.vyapar.documents.see')}</Link></p>;
-  if (mayRead && imported.isPending) return <p>{t('loading')}</p>;
-  if ((imported.data?.items.length ?? 0) > 0) {
+  const [already, setAlready] = useState<boolean>();
+  const first = importedOnArrival(already, imported.isFetchedAfterMount, imported.data?.items.length ?? 0);
+  if (first !== already) setAlready(first);
+  if (mayRead && first === undefined) return <p>{t('loading')}</p>;
+  if (first === true) {
     return (
       <section aria-labelledby="step-documents">
         <h2 id="step-documents">{t('books.vyapar.documents.title')}</h2>

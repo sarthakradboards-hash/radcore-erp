@@ -29,5 +29,10 @@ export function statusText({ status, commit, rows }: Run): string {
 /** A dry run that found no problem and no row, which some steps let be imported. */
 export const checkedEmpty = (run: Run): boolean => run.status === 'checked' && !run.commit && run.rows === 0;
 
+/** Whether a once-only step was imported when the page first read it (`fetched` since mounting). The first answer is kept:
+ * a later re-read, on coming back to the window, mustn't swap a finished run, and its focus, for "imported already". */
+export const importedOnArrival = (kept: boolean | undefined, fetched: boolean, found: number): boolean | undefined =>
+  kept ?? (fetched ? found > 0 : undefined);
+
 /** The rows to offer for import: only after a dry run that found some and no problem. */
 export const importable = (run: Run): number => (run.status === 'checked' && !run.commit ? (run.rows ?? 0) : 0);
