@@ -37,11 +37,7 @@ export async function withProgress<T extends Order>(ctx: Ctx, orders: readonly T
 
 /** Ready or waiting for each confirmed order with stocked goods still to go: quantities are added up per item first, so two lines
  * of one item need stock for both, and a unit booked for one of the order's own lines counts for it. */
-async function stockWords(ctx: Ctx, orderIds: readonly string[]): Promise<Map<string, 'ready' | 'waiting'>> {
-  if (orderIds.length === 0) return new Map();
-  const lines = await salesTx(ctx).select({ id: salesOrderLines.id, orderId: salesOrderLines.orderId, itemId: salesOrderLines.itemId,
-    qty: salesOrderLines.qty }).from(salesOrderLines).where(inArray(salesOrderLines.orderId, [...orderIds]));
-  const gone = await netDelivered(ctx, lines.map((l) => l.id));
+async function stockWords(ctx: Ctx, lines: readonly Line[], gone: ReadonlyMap<string, string>): Promise<Map<string, 'ready' | 'waiting'>> {
   const left = lines.map((l) => ({ ...l, left: dec(l.qty).minus(dec(gone.get(l.id) ?? '0')) })).filter((l) => l.left.gt(0));
   const free = await freeStock(ctx, left.map((l) => l.itemId));
   const words = new Map<string, 'ready' | 'waiting'>();
