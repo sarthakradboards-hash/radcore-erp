@@ -316,7 +316,7 @@ test('on a bill, the balance is read anew, on the press and again before money i
   // Said once and pressed again: a payment on account, applied to nothing.
   await submit(page);
   await expect(pay(page)).toHaveCount(0);
-  await expect(main(page).getByRole('status').filter({ hasText: 'is recorded' }).first()).toBeAttached();
+  await expect(page.getByRole('status').filter({ hasText: 'is recorded' }).first()).toBeAttached();
   expect(await recorded(page, doc)).toBe(before + 1);
 });
 

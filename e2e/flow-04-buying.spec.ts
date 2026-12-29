@@ -529,6 +529,8 @@ test.describe('accounts, paying a bill from its page', () => {
     await page.goto(bills.third);
     await expect(page.getByText('Not paid', { exact: true })).toBeVisible();
     await btn(page, 'Register payment').click();
+    // The press reads the balance first (RAD-265): the reads are cut only once the box is open.
+    await expect(dialog(page)).toBeVisible();
     // A failed refresh under the open dialog: Escape and Try again leave focus on the heading, as on an invoice.
     const gone = new RegExp(`/api/purchasing/bills/${bills.third.split('/').pop()}($|\\?)`);
     await page.route(gone, (route) => route.abort());
