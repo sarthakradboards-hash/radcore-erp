@@ -18,7 +18,7 @@ import { holdStock, jobWorkLinesFor, postStock, quantitiesAt, revaluesOf, sellab
 import { eq } from 'drizzle-orm';
 import type { cancelPurchaseBill, postPurchaseBill } from '../contract.ts';
 import {
-  amountsOf, BILL_SERIES, BILL_TOLERANCE, billOf, chargesPast, checkDraft, checkStated, heads, holdOrders, inputOf, linesOf, overPoRate, pastTolerance,
+  amountsOf, BILL_SERIES, BILL_TOLERANCE, billOf, chargesPast, checkDraft, checkStated, heads, holdOrders, inputOf, linesOf, overPoRate, pastTolerance, refuseVyaparNumber,
   type Row,
 } from './bill-checks.ts';
 import { accrued, jobWorkAccruals, type Accrual } from './bill-job-work.ts';
@@ -226,6 +226,7 @@ async function commit(ctx: Ctx, b: Row, lines: readonly Line[], j: Judged): Prom
   entryLines.push(...tds.entryLines);
   // The journal's and the bills' series last (ADR-006 §1): the number is the save's last step.
   await holdSeries(ctx, [JOURNAL_SERIES, BILL_SERIES]);
+  await refuseVyaparNumber(ctx, b.partyId, b.supplierInvoiceDate, b.supplierInvoiceNumber);
   const number = await nextNumber(ctx, BILL_SERIES, b.businessDate);
   const entry = await postEntry(ctx, { kind: 'purchase_bill', businessDate: b.businessDate, source: { table: SOURCE, id: b.id }, lines: entryLines });
   const tx = purchasingTx(ctx);
