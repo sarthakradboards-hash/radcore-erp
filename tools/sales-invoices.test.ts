@@ -4,21 +4,25 @@
 // database's own guards on a posted invoice (RA004) and its header-against-lines check at commit (RA006) are proved
 // as the superuser at the end.
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import {
   addParty, allocatePayment, changeParty, journalEntryById, journalPage, openFinancialYear, paidOf, recordPayment, reverseAllocation, setCompanyProfile, setCreditTerms,
 } from '@radcore/lib-accounts';
-import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { moneyString, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
 import { gstr1Of, putGstRate } from '@radcore/lib-gst';
-import { listInvoices, recordEInvoice } from '@radcore/lib-sales/contract';
-import { AppError, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
+import { getDelivery, getOrder, listInvoices, recordEInvoice } from '@radcore/lib-sales/contract';
+import { AppError, loadConfig, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addDeliveryReturn, addInvoice, changeInvoice, addOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listToInvoicePage, listInvoicesPage,
+  acceptQuoteNow, addDelivery, addDeliveryReturn, addInvoice, addQuote, sendQuoteNow, changeInvoice, addOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listToInvoicePage, listInvoicesPage,
   cancelInvoiceNow, changeOrder, invoicePrint, recordEInvoiceNow, salesDashboard, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow, setPartyList,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
+import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import { createApp, listen } from '../apps/api/src/app.ts';
+import salesRoutes from '../apps/api/src/routes/sales.ts';
 import { takeBooksTurn } from './books-turn.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
@@ -184,6 +188,82 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
       return { kept, mixed, same, cleared: await shipOf() };
     });
     expect(out).toEqual({ kept: '29', mixed: 'ship_to_differs', same: '24', cleared: null });
+  });
+
+  it('keeps an address typed on a new order, copies the party’s on an accepted quote, and takes the new party’s when the party changes', async () => {
+    const at = await setup({ ship: '29', stock: '1', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
+    const out = await inBooks(async (ctx) => {
+      const head = { partyId: at.partyId, businessDate: DATE, notes: null,
+        lines: [{ itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('1000'), discountPercent: percentString({ max: '100' }).parse('0') }] };
+      const to = { name: 'Site office', address: '3 Ring Road, Delhi 110001', stateCode: '07' };
+      const { id } = await addOrder(ctx, { ...head, shipTo: to });
+      const typed = await getOrderById(ctx, { id });
+      const { id: quoteId } = await addQuote(ctx, { ...head, validUntil: null });
+      await sendQuoteNow(ctx, { id: quoteId });
+      const { orderId } = await acceptQuoteNow(ctx, { id: quoteId, businessDate: DATE });
+      const { id: partyId } = await addParty(ctx, { name: `Party ${tag()}`, kinds: ['customer'], gstin: null, pan: null, composition: false,
+        stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null, ...shipFields('24') });
+      await changeOrder(ctx, { ...head, id, partyId });
+      return { typed: [typed.shipTo, typed.amounts.placeOfSupply], to, quoted: (await getOrderById(ctx, { id: orderId })).shipTo?.stateCode,
+        moved: (await getOrderById(ctx, { id })).shipTo?.stateCode };
+    });
+    expect([out.typed, out.quoted, out.moved]).toEqual([[out.to, '07'], '29', '24']);
+  });
+
+  it('bills two orders to one address together after the party was renamed between them', async () => {
+    const at = await setup({ ship: '29', stock: '2', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
+    await run((ctx) => changeParty(ctx, { id: at.partyId, name: `Renamed ${tag()}` }));
+    const other = await alsoFor(at, '1', staff);
+    expect(await inBooks((ctx) => failure(addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+      lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }, { deliveryLineId: other, qty: q('1') }] })))).toBe('ok');
+  });
+
+  it('masks the ship-to address of an order and a delivery without parties:contact, over the real routes', async () => {
+    const at = await setup({ ship: '29', stock: '1', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
+    const cfg = loadConfig(testSettings(), 'api');
+    const fetchAs = async (permissions: string[]) => {
+      const p: Principal = { kind: 'user', userId: randomUUID(), permissions: ['sales:read', ...permissions] };
+      const server = await listen(createApp(cfg, { info: () => {}, error: () => {} }, { db, authenticate: async () => p, routes: salesRoutes }), 0, '127.0.0.1');
+      try {
+        const get = async (path: string) => ((await (await fetch(`http://127.0.0.1:${server.port}${path}`,
+          { headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin' } })).json()) as { shipTo: { address: unknown; stateCode: string } }).shipTo;
+        return [await get(requestFor(getOrder, { id: at.orderId }).path), await get(requestFor(getDelivery, { id: at.deliveryId }).path)];
+      } finally {
+        await server.stop();
+      }
+    };
+    const masked = expect.objectContaining({ address: { masked: '••••••' }, stateCode: '29' });
+    const shown = expect.objectContaining({ address: '7 Depot Road, Nashik 422001', stateCode: '29' });
+    expect([await fetchAs([]), await fetchAs(['parties:contact'])]).toEqual([[masked, masked], [shown, shown]]);
+  });
+
+  // Migration 0197: a draft from before 0194 holds no ship-to. Run again here over such drafts, its triggers on, and rolled back.
+  it('fills an old draft’s ship-to from its orders, and leaves one whose orders differ, which posting refuses', async () => {
+    const at = await setup({ ship: '29', stock: '4', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
+    const [second, third, fourth] = [await alsoFor(at, '1', staff), await alsoFor(at, '1', staff), await alsoFor(at, '1', staff)];
+    const draft = async (...ids: string[]) => (await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+      lines: ids.map((deliveryLineId) => ({ deliveryLineId, qty: q('1') })) }))).id;
+    const [one, two, posted] = [await draft(at.deliveryLineId), await draft(second, third), await draft(fourth)];
+    const c = await su.connect();
+    try {
+      // As they were before 0194: no ship-to on the drafts, and one order that goes elsewhere.
+      await c.query("begin; select set_config('app.principal', 'system:test', true); set local session_replication_role = replica");
+      await c.query('update radcore.invoices set ship_to_name = null, ship_to_address = null, ship_to_state_code = null where id = any($1)', [[one, two, posted]]);
+      await c.query(`update radcore.sales_orders set ship_to_state_code = '24' where id = (select d.order_id from radcore.deliveries d
+        join radcore.delivery_lines l on l.delivery_id = d.id where l.id = $1)`, [third]);
+      await c.query('commit');
+    } finally {
+      c.release();
+    }
+    const migration = await readFile(new URL('../packages/db/migrations/0197_draft_invoice_ship_to.sql', import.meta.url), 'utf8');
+    const out = await inBooks(async (ctx) => {
+      await postInvoiceNow(ctx, { id: posted });
+      await rawOf(ctx.tx).execute(sql.raw(migration));
+      const states = [];
+      for (const id of [one, two, posted]) states.push((await getInvoiceById(ctx, { id })).shipTo?.stateCode ?? null);
+      return { states, refused: await failure(postInvoiceNow(ctx, { id: two })) };
+    });
+    expect(out).toEqual({ states: ['29', null, null], refused: 'ship_to_differs' });
   });
 
   it('refuses half a shipping address, and one too long for an order', async () => {
@@ -543,7 +623,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     const theirs = await alsoFor(at, '1', counter);
     const out = await inBooks(async (ctx) => {
       const sellers = await post(ctx, at, '1');
-      const { id: mixed } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+      const { id: mixed } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }, { deliveryLineId: theirs, qty: q('1') }] });
       // The mixed invoice is the invoicer's, but the salesperson's delivery and order on it are not named (RAD-246).
       return [await failure(getInvoiceById(ctx, { id: sellers.id })), (await getInvoiceById(ctx, { id: mixed })).deliveries.length];

@@ -73,6 +73,12 @@ describe('the party contracts', () => {
     expect(ok({ ...party, phone: '12' })).toBe(false);
   });
 
+  it('mark each missing part of a shipping address on its own box (RAD-254)', () => {
+    const marked = (input: object) => createParty.input.safeParse({ ...party, ...input }).error?.issues.map((i) => i.path.join('.')) ?? [];
+    expect(marked({ shipAddressLine1: '7 Depot Road', shipCity: 'Nashik', shipStateCode: '27' })).toEqual(['shipPincode']);
+    expect(marked({ shipAddressLine2: 'Gate 2' })).toEqual(['shipAddressLine1', 'shipCity', 'shipPincode', 'shipStateCode']);
+  });
+
   it('take an overseas supplier only as a supplier in 96, with no GSTIN or PAN, and 96 only for one (RAD-153)', () => {
     const abroad = { ...party, kinds: ['supplier'], gstin: null, pan: null, stateCode: '96', overseas: true };
     expect(ok(abroad)).toBe(true);

@@ -23,8 +23,6 @@ export default function EditInvoicePage() {
   if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('sales.missing')}</p></>;
   if (invoice === undefined) return <p>{t('loading')}</p>;
   if (invoice.status !== 'draft') return <>{back}<NotEditable href={`/sales/invoices/${id}`} status={invoice.status} /></>;
-  // A ship-to address is personal data. A person who can't see it can't send it back, and a save without it would replace
-  // it with nothing, so this draft isn't edited by them.
   return (
     <>
       {back}
