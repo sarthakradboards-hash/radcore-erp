@@ -43,8 +43,8 @@ export function createApp(config: Config, log: Logger, api?: Api): express.Expre
 export function listen(app: express.Express, port: number, host: string): Promise<Stoppable & { port: number }> {
   return new Promise((resolve, reject) => {
     const server = app.listen(port, host);
-    // The proxy in front closes idle connections, never us (RAD-252): a save it sends as we close one is lost. It
-    // listens on loopback, so no one else can hold connections open. Next's proxy never closes its own.
+    // What's in front closes idle connections, never us (RAD-252, ADR-004 §3): a save it sends as we close one is
+    // lost. Only the proxy and web can reach the API, so no one else can hold connections open.
     server.keepAliveTimeout = 0;
     server.once('error', reject);
     server.once('listening', () => {
@@ -52,7 +52,11 @@ export function listen(app: express.Express, port: number, host: string): Promis
       resolve({
         name: 'http server',
         port: typeof address === 'object' && address !== null ? address.port : port,
-        stop: () => new Promise((done, fail) => server.close((err) => (err ? fail(err) : done()))),
+        stop: () => new Promise((done, fail) => {
+          // A connection with a request in flight would otherwise stay open once answered, and the stop never finish.
+          server.keepAliveTimeout = 1;
+          server.close((err) => (err ? fail(err) : done()));
+        }),
       });
     });
   });

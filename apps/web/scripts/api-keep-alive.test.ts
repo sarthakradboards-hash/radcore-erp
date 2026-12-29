@@ -8,10 +8,9 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { proxyRequest } from 'next/dist/server/lib/router-utils/proxy-request';
-import { expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 
-it('answers a save that arrives as the API would have closed the idle connection', { timeout: 30_000 }, async () => {
-  const api = spawn(process.execPath, ['--input-type=module', '-e', `
+const api = spawn(process.execPath, ['--input-type=module', '-e', `
     import express from 'express';
     import { listen } from './apps/api/src/app.ts';
     import { writeSync } from 'node:fs';
@@ -19,9 +18,15 @@ it('answers a save that arrives as the API would have closed the idle connection
     const app = express().post('/save', (req, res) => { res.send('saved'); });
     console.log((await listen(app, 0, '127.0.0.1')).port);`],
   { cwd: fileURLToPath(new URL('../../..', import.meta.url)), stdio: ['pipe', 'pipe', 'inherit'] });
-  const [port] = await once(api.stdout, 'data') as [Buffer];
+const started = once(api.stdout, 'data') as Promise<[Buffer]>;
+// Starting the API's process can take half a minute on a busy machine, so it has its own limit.
+beforeAll(async () => { await started; }, 120_000);
+afterAll(() => { api.kill(); });
+
+it('answers a save that arrives as the API would have closed the idle connection', { timeout: 30_000 }, async () => {
+  const port = String((await started)[0]).trim();
   const web = createServer((req, res) => {
-    proxyRequest(req, res, new URL(`http://127.0.0.1:${String(port).trim()}/save`) as never).catch(() => undefined);
+    proxyRequest(req, res, new URL(`http://127.0.0.1:${port}/save`) as never).catch(() => undefined);
   }).listen(0, '127.0.0.1');
   await once(web, 'listening');
   const address = web.address() as { port: number };
@@ -34,6 +39,5 @@ it('answers a save that arrives as the API would have closed the idle connection
   } finally {
     web.closeAllConnections();
     web.close();
-    api.kill();
   }
 });
