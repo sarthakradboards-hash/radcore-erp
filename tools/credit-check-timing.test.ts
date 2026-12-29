@@ -120,7 +120,7 @@ describe.skipIf(!adminUrl || !process.env['RADCORE_TIMING'])('the credit check w
       }
       return t.sort((a, b) => a - b)[4]?.toFixed(1);
     };
-    const parts = `receivable ${String(await timed((ctx) => partyReceivable(ctx, partyId, on)))} ms, not invoiced ${
+    const parts = `receivable ${String(await timed((ctx) => partyReceivable(ctx, partyId, on, 30)))} ms, not invoiced ${
       String(await timed((ctx) => deliveredNotInvoiced(ctx, partyId)))} ms, an empty transaction ${String(await timed(async () => null))} ms`;
     times.sort((a, b) => a - b);
     // The 10 open deliveries, and the 10 bills the receipts leave unpaid.

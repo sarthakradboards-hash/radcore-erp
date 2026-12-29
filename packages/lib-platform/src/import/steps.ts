@@ -101,7 +101,7 @@ export async function uncommitImport(ctx: Ctx, step: string, reason: string): Pr
 }
 
 /** Whether `step` has a committed run, of a file with this hash when one is given. */
-async function committed(ctx: Ctx, step: string, sha256?: string): Promise<boolean> {
+export async function committed(ctx: Ctx, step: string, sha256?: string): Promise<boolean> {
   const [row] = await platformTx(ctx).select({ id: importRuns.id }).from(importRuns)
     .where(and(eq(importRuns.step, step), eq(importRuns.status, 'committed'),
       sha256 === undefined ? undefined : eq(importRuns.sha256, sha256))).limit(1);
