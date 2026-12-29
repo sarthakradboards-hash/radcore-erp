@@ -320,6 +320,72 @@ test('on a bill, the balance is read anew, on the press and again before money i
   expect(await recorded(page, doc)).toBe(before + 1);
 });
 
+const statementRead = /\/api\/parties\/[^/]+\/statement/;
+
+test('cancelling while the second read is out records nothing', async ({ page }) => {
+  test.setTimeout(120_000);
+  const doc: Doc = { partyId: dealerId, kind: 'receipt', table: 'invoices', id: (await invoiceFor(page.request, '1')).id };
+  await page.goto(`/sales/invoices/${doc.id}`);
+  await open(page).click();
+  await account(page, /bank/i);
+  const before = await recorded(page, doc);
+  let release = () => {};
+  const released = new Promise<void>((done) => { release = done; });
+  await page.route(statementRead, async (route) => {
+    await released;
+    await route.continue();
+  });
+  const asked = page.waitForRequest(statementRead);
+  await submit(page);
+  await asked;
+  await pay(page).getByRole('button', { name: 'Keep it' }).click();
+  await expect(pay(page)).toHaveCount(0);
+  const answered = page.waitForResponse(statementRead);
+  release();
+  await answered;
+  // Time for a save that shouldn't happen to reach the server.
+  await page.waitForTimeout(2_000);
+  expect(await recorded(page, doc)).toBe(before);
+  await expect(pay(page)).toHaveCount(0);
+});
+
+test('another bill’s balance that drops is named as such, and nothing is recorded', async ({ page, browser, baseURL }) => {
+  test.setTimeout(120_000);
+  const doc: Doc = { partyId: dealerId, kind: 'receipt', table: 'invoices', id: (await invoiceFor(page.request, '1')).id };
+  const next = await invoiceFor(page.request, '1');
+  await page.goto(`/sales/invoices/${doc.id}`);
+  await open(page).click();
+  await amountBox(page).fill('2100.00');
+  const box = pay(page).getByLabel(new RegExp(`^Pay ${next.number}`));
+  await box.fill('1050.00');
+  await account(page, /bank/i);
+  await elsewhere(browser, baseURL!, { ...doc, id: next.id }, '500.00');
+  const before = await recorded(page, doc);
+  await submit(page);
+  await expect(pay(page)).toContainText('Another bill’s balance changed');
+  await expect(box).toHaveValue('1050.00');
+  expect(await recorded(page, doc)).toBe(before);
+});
+
+test('a read that fails on the press is said once, keeps the keyboard, and clears on retry', async ({ page, pageProblems }) => {
+  test.setTimeout(120_000);
+  const doc = await invoiceFor(page.request, '1');
+  await page.goto(`/sales/invoices/${doc.id}`);
+  await expect(open(page)).toBeVisible();
+  await page.route(statementRead, (route) => route.abort());
+  await open(page).click();
+  const notice = main(page).getByText('These figures couldn’t be refreshed and may be out of date.');
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+  await expect(notice).toHaveCount(1);
+  await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(pay(page)).toHaveCount(0);
+  await page.unroute(statementRead);
+  pageProblems.splice(0);
+  await main(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(open(page)).toBeVisible();
+});
+
 // auditor-3 on #721: the retry must not ask for the statement of someone who may not read it, or the notice never clears.
 test.describe('without receivables:read', () => {
   // Signed out to start with: a sign-in carrying the admin's cookie would end the admin's session.

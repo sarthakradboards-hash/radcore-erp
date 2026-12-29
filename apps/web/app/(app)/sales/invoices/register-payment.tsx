@@ -49,8 +49,14 @@ function ThisGets({ target }: { target: Target & { due: string } }) {
 }
 
 function PaymentDialog({ target, warnings, onClose, onSubmit }: {
-  target: Target & { due: string }; warnings: React.ReactNode; onClose: () => void; onSubmit: (values: Values) => Promise<void>;
+  target: Target & { due: string }; warnings: React.ReactNode; onClose: () => void; onSubmit: (values: Values, open: () => boolean) => Promise<void>;
 }) {
+  // Cancel, Escape and × work while a save is waiting on its read, and the save must know (RAD-265).
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const accounts = useMoneyAccounts();
   const receipt = target.side === 'receipt';
   return (
@@ -58,7 +64,7 @@ function PaymentDialog({ target, warnings, onClose, onSubmit }: {
       messages={receipt ? PAYMENT_MESSAGES : SUPPLIER_MESSAGES}
       defaultValues={{ amount: target.due, accountId: '', businessDate: indiaDate(new Date()), reference: '', split: target.others.map(() => '') }}
       description={t(receipt ? 'sales.invoice.pay.over' : 'books.pay.split.over.payment')}
-      cancel={t('sales.cancel')} action={t('sales.invoice.pay')} onSubmit={onSubmit}>
+      cancel={t('sales.cancel')} action={t('sales.invoice.pay')} onSubmit={(v) => onSubmit(v, () => mounted.current)}>
       {warnings}
       <TextField name="amount" label={t('sales.invoice.pay.amount')} inputMode="decimal" autoComplete="off" />
       <SelectField name="accountId" label={t('sales.invoice.pay.account')} placeholder={t('sales.invoice.pay.account.none')}
@@ -108,7 +114,8 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
   // The notice is announced, and when a retry clears it the button that had focus goes with it.
   const retried = useRef(false);
   useEffect(() => {
-    if (stale) later(t('books.pay.stale'));
+    // The button goes with the figures, and may have had the focus.
+    if (stale) { later(t('books.pay.stale')); toHeading(); }
     else if (retried.current) { retried.current = false; toHeading(); }
   }, [stale]);
   const { permissions } = useMe();
@@ -139,7 +146,7 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
         toHeading();
       }
     } catch {
-      setSaid(t('books.pay.stale'));
+      // The failed read marks the figures stale: the notice below says so and offers the retry.
     } finally {
       setAsking(false);
     }
@@ -181,15 +188,18 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
           <p role="alert" className="kit-form-alert">{unapplied.text} <Link href={`/accounts/payments/${unapplied.id}`}>{t(receipt ? 'sales.invoice.pay.open' : 'books.pay.loose.open.payment')}</Link></p>
         )}
         {open !== null && target !== null ? (
-          <PaymentDialog target={open} warnings={warnings} onClose={() => { setOpen(null); if (stale) toHeading(); }} onSubmit={async (v) => {
+          <PaymentDialog target={open} warnings={warnings} onClose={() => { setOpen(null); if (stale) toHeading(); }} onSubmit={async (v, stillOpen) => {
             const { reference, split, ...values } = v;
             // Read again before any money is recorded. What was typed stays; a second press records it on the new figures.
             const now = await read();
+            if (!stillOpen()) return;
             const due = now.due ?? '0.00';
             const others = open.others.map((d) => ({ ...d, open: now.others.find((o) => o.id === d.id)?.open ?? '0.00' }));
-            if (dec(paymentSplit(v.amount, split, open.due)).gt(due) || others.some((d, i) => split[i] !== '' && dec(split[i]!).gt(d.open))) {
+            const elsewhere = others.some((d, i) => split[i] !== '' && dec(split[i]!).gt(d.open));
+            if (elsewhere || dec(paymentSplit(v.amount, split, open.due)).gt(due)) {
               setOpen({ ...open, due, others });
-              throw new ApiError(409, { code: 'balance_changed', message: t('books.pay.changed', { due: formatMoney(due) }), requestId: '', issues: [] });
+              const message = t(elsewhere ? 'books.pay.changed.other' : 'books.pay.changed', { due: formatMoney(due) });
+              throw new ApiError(409, { code: 'balance_changed', message, requestId: '', issues: [] });
             }
             const target = { ...open, due };
             const saved = await record.submit({ kind: target.side, partyId: target.partyId, ...values, ...(reference === '' ? {} : { reference }) });
