@@ -73,6 +73,7 @@ const cells = (page: Page) => page.getByRole('table', { name: /^Lines/ }).getByR
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 /** The page at 320 px: nothing sideways, and axe clean. */
 async function narrow(page: Page) {
+  const wide = page.viewportSize()!;
   await page.setViewportSize({ width: 320, height: 640 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await expectAccessible(page);
@@ -269,7 +270,6 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   expect(page.url()).toBe(posted);
   await narrow(page);
   // At 320 px the dialog scrolls on its own, so it is measured too.
-  const wide = page.viewportSize()!;
   await page.setViewportSize({ width: 320, height: 640 });
   await expect.poll(() => send.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize(wide);

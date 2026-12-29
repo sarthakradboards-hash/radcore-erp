@@ -18,7 +18,7 @@ export const DATE = '2026-11-15';
 export const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'invoices:cancel', 'invoices:share', 'parties:write',
   'parties:manage', 'items:write', 'locations:write', 'gst:write', 'company:write', 'cost:read', 'receivables:read', 'receivables:remind'];
 export const staff: Principal & { kind: 'user' } = { kind: 'user', userId: randomUUID(), permissions: KEYS };
-export const q = (s: string) => quantityString().parse(s);
+const q = (s: string) => quantityString().parse(s);
 class RolledBack extends Error {}
 
 /** The same transaction, acting as `p`: its key checks, and the principal the audit trail records. Test-only. */
