@@ -397,7 +397,8 @@ the error and list envelopes. The platform contracts live in lib-platform's `./c
   those fields, and no page address carries them. The handler decides a route is a read by its `tx.readOnly`, never
   by its method, so a POST read needs no exemption and "POST means write" is never a rule.
   The searches that match no contact detail stay `GET`: items, price lists, places, document numbers, the job register
-  (job and serial numbers, issue text, customer names) and employees (code and name).
+  (job and serial numbers, issue text, customer names), employees (code and name) and the document lists (a document's
+  number and its party's name, below).
 - **The client keeps them as strings.** `apps/web` never turns a money, quantity, rate or date string into a
   JavaScript number or `Date`.
   - It shows them with lib-common's formatters (lakh and crore grouping, `DD-MM-YYYY`, India time for moments).
@@ -610,6 +611,18 @@ codes.
 - `limit` is capped at 200 (ADR-002 §4).
 - There is no total count. A screen that needs counts, such as count cards, calls a count contract of its own, so a
   list never adds up a whole ledger (RC-176).
+- **A document list is searched and filtered on the server** (RAD-257), over every row its reader may see, never only
+  over the rows already loaded.
+  - It takes its status, a date range and one search box. The box matches the document's number or its party's name. A
+    stock list matches the number or the place's name, expenses the number or the payee's name, and purchase bills the
+    supplier's own bill number too.
+  - The search never matches a phone, an email or a GSTIN, so these lists stay `GET`. A page's address may carry a
+    status or a record's id, never what was typed.
+  - A search keeps the list's record scope (§6a): it finds nothing the plain list wouldn't show.
+  - The foot of a list says "Total" only when every matching row is loaded; otherwise it says how many rows it adds up.
+    A total of the whole list is a read of its own, made only when a screen needs one.
+  - A form's box that names another document searches the server as the person types, sending the status the form needs.
+    It never offers only the latest rows.
 
 **Masked fields (RAD-40).** A `pii()` field that its principal can't see arrives as
 `{ masked: "••••••" }`, and its wire type is `T | { masked: string }`, so a screen can't miss it. The mask is
