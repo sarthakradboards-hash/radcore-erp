@@ -45,13 +45,13 @@ describe.skipIf(!url || !superUrl)('an invoice’s own due date', { timeout: 60_
       let collect: string | undefined;
       let after: string | undefined;
       do {
-        const page = await toCollectPage(ctx, { limit: 100, ...(after === undefined ? {} : { after }) });
+        const page = await toCollectPage(ctx, { filter: {}, limit: 100, ...(after === undefined ? {} : { after }) });
         collect ??= page.items.find((r) => r.partyId === at.partyId)?.overdue;
         after = page.next ?? undefined;
       } while (after !== undefined && collect === undefined);
       const statement = await partyStatement(ctx, { id: at.partyId, from: DATE, to: DATE });
       const credit = await partyReceivable(ctx, at.partyId, DATE, 365);
-      return { total, ageing: row?.notDue, collect, statement: statement.openBills[0]?.dueDate, credit: credit.oldestDue };
+      return { total, ageing: row?.notDue, collect, statement: statement.openBills[0]?.due, credit: credit.oldestDue };
     });
     expect(out).toEqual({ total: out.total, ageing: '0.00', collect: out.total, statement: DATE, credit: DATE });
   });

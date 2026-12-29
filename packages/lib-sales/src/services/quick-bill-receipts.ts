@@ -52,7 +52,7 @@ export async function receiptsOf(ctx: Ctx, payments: readonly Payment[]) {
 
 export type Receipt = { id: string; number: string; amount: Money };
 /** The Counter customer paid short of its bill (`total`): it pays in full, or names its buyer. */
-export const payInFull = (total: string) => new AppError('walk_in_pays_in_full',
+const payInFull = (total: string) => new AppError('walk_in_pays_in_full',
   `The Counter customer pays the whole bill of ${total}: to leave a balance, add the buyer’s name and phone`,
   [{ path: ['payments'], code: 'walk_in_pays_in_full', message: `Take ${total} in all, or add the buyer’s name and phone` }]);
 /** The receipts, taken first. The quick bill's go through lib-accounts under its own keys, not payments:write, as a

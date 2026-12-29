@@ -23,7 +23,7 @@ import { checkedLines, sellingTo } from './document-lines.ts';
 import { heldExposure, orderCheckNow, orderIssues, orderOverride } from './order-checks.ts';
 import { addCounterOrder, askOrderOverride, confirmOrderNow, getOrderById, type JobBill, ORDER_SERIES, priced } from './orders.ts';
 import { holdOf, type PlannedPayment } from './quick-bill-holds.ts';
-import { type Payment, type Receipt, receiptsOf, settle, takeReceipts, walkInPaysInFull } from './quick-bill-receipts.ts';
+import { type Payment, receiptsOf, settle, takeReceipts, walkInPaysInFull } from './quick-bill-receipts.ts';
 
 /** The keys the stages check, each by its own service: all named at once, before anything is written (the architect). */
 const KEYS = ['sales:write', 'deliveries:write', 'invoices:write'] as const;
