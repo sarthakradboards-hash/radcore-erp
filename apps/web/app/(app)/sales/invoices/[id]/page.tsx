@@ -107,7 +107,7 @@ function Facts({ i }: { i: Invoice }) {
         </>
       )}
       {shipTo === null ? null : (
-        <><dt>{t('sales.invoice.shipTo')}</dt><dd>{shipTo.name}, <Pii value={shipTo.address} />, {stateName(shipTo.stateCode) ?? shipTo.stateCode}</dd></>
+        <><dt>{t('sales.invoice.shipTo')}</dt><dd>{shipTo.name}, {shipTo.address === '' ? null : <><Pii value={shipTo.address} />, </>}{stateName(shipTo.stateCode) ?? shipTo.stateCode}</dd></>
       )}
     </dl>
   );
