@@ -3,7 +3,7 @@
 // not after today, and an order not before its quote. Like every contract file it imports only zod, lib-common and
 // other libraries' contract entries (D5).
 import {
-  listFilter, addressLineString, cityString, dateString, gstinString, idString, listInput, listOf, moneyString, momentString, percentString, pincodeString, principalOut, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
+  addressLineString, cityString, dateString, gstinString, idString, listFilter, listInput, listOf, moneyString, momentString, percentString, pii, piiRecord, pincodeString, principalOut, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
   sessionContract, stateCodeString, textIn, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
@@ -132,7 +132,14 @@ const order = z.object({
   // worked out on read and never stored.
   lines: z.array(lineOut.extend({ delivered: quantityString(), invoiced: quantityString() })), texts: z.array(textIn),
 });
-const orderIn = z.object({ partyId: idString(), businessDate: dateString(), notes: notes(), lines: lines(), texts: texts() });
+/** Where an order's goods go, when it isn't the billing address (RAD-254). Its state is the place of supply (CA-08). */
+const shipToIn = z.object({ name: z.string().trim().min(1).max(200), address: z.string().trim().min(1).max(400), stateCode: stateCodeString() });
+/** Sent, the ship-to is what's typed; null, the billing address. Left out: a new order copies the party's, a change keeps the order's own, or
+ * copies the new party's if the party changed; so someone who can't see addresses never sends one. */
+const orderIn = z.object({ partyId: idString(), businessDate: dateString(), notes: notes(), lines: lines(), texts: texts(),
+  shipTo: shipToIn.nullable().optional() });
+/** As answered: the address is personal data, as on the party (RAD-40). An online order may have only a state. */
+export const shipToOut = z.object({ name: z.string().nullable(), address: pii(z.string().nullable()), stateCode: z.string() }).nullable();
 const orderRow = order.omit({ lines: true, texts: true, amounts: true, override: true, fromJob: true }).extend({ total: moneyString().nullable() });
 
 /** Orders, newest first, a page at a time. `quoteId` is the orders a quote became (RAD-125's link from a quote). */
@@ -152,7 +159,7 @@ export const countSalesDrafts = sessionContract('GET', '/sales/draft-counts', 's
 });
 /** One order with its lines. */
 export const getOrder = sessionContract('GET', '/sales/orders/:id', 'sales:read', {
-  input: z.object({ id: idString() }), output: order,
+  input: z.object({ id: idString() }), output: piiRecord('sales_orders', order.extend({ shipTo: shipToOut }), { seenWith: 'parties:contact' }),
 });
 /** A new draft order. */
 export const createOrder = sessionContract('POST', '/sales/orders', 'sales:write', {

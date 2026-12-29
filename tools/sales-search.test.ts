@@ -2,7 +2,7 @@
 // and credit notes are searched by number or party's name, and by date, over the whole list, within the reader's scope.
 // A party's phone, email or GSTIN finds nothing. Bookings' search is in bookings.test.ts.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import type { Ctx, Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
@@ -41,7 +41,8 @@ describe.skipIf(!url || !superUrl)('searching the sales lists', { timeout: 120_0
   /** A party with a phone, email and GSTIN, and its posted delivery. */
   const delivered = async () => {
     const made = await postedDelivery(run, su, DATE);
-    const private_ = { phone: `+919${digits(9)}`, email: `${letters(12).toLowerCase()}@example.test`, gstin: `27${letters(3)}P${letters(1)}${digits(4)}${letters(1)}1Z5` };
+    const first14 = `27${letters(3)}P${letters(1)}${digits(4)}${letters(1)}1Z`;
+    const private_ = { phone: `+919${digits(9)}`, email: `${letters(12).toLowerCase()}@example.test`, gstin: first14 + gstinCheckChar(first14) };
     const { rows } = await su.query<{ name: string }>(`with p as (select set_config('app.principal', 'system:test', true))
       update radcore.parties set phone = $2, email = $3, gstin = $4 from p where id = $1 returning name`, [made.partyId, private_.phone, private_.email, private_.gstin]);
     return { ...made, name: rows[0]?.name ?? '', private_ };
