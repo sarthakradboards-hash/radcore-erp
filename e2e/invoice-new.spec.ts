@@ -282,6 +282,11 @@ test('a second press of "Go to payment" never saves the bill', async ({ page }) 
   await expect(payment).toBeFocused();
   await expect(btn(page, 'Validate')).toBeEnabled();
   await btn(page, 'Back to the items').click();
+  // Three presses, the same.
+  await btn(page, 'Go to payment').click({ clickCount: 3, delay: 100 });
+  await expect(payment).toBeFocused();
+  await expect(btn(page, 'Validate')).toBeEnabled();
+  await btn(page, 'Back to the items').click();
   // A repeated Enter, the same.
   await btn(page, 'Go to payment').focus();
   await page.keyboard.press('Enter');
