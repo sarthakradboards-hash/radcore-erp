@@ -43,6 +43,9 @@ export function createApp(config: Config, log: Logger, api?: Api): express.Expre
 export function listen(app: express.Express, port: number, host: string): Promise<Stoppable & { port: number }> {
   return new Promise((resolve, reject) => {
     const server = app.listen(port, host);
+    // The proxy in front closes idle connections, never us (RAD-252): a save it sends as we close one is lost. It
+    // listens on loopback, so no one else can hold connections open. Next's proxy never closes its own.
+    server.keepAliveTimeout = 0;
     server.once('error', reject);
     server.once('listening', () => {
       const address = server.address();
