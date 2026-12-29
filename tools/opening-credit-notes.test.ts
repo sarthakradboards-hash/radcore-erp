@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { allocatePayment, openingDocumentById, openingDocumentsPage, recordPayment, reverseCreditApplication } from '@radcore/lib-accounts';
 import { moneyString, percentString, unitPriceString, type Money } from '@radcore/lib-common';
-import { putGstRate } from '@radcore/lib-gst';
+import { gstr1Of, putGstRate } from '@radcore/lib-gst';
 import { decideApproval, type Principal } from '@radcore/lib-platform';
 import { addCreditNote, askCreditNoteApproval, cancelCreditNoteNow, creditNoteApprovalSpec, getCreditNoteById } from '@radcore/lib-sales';
 import { checkBooks } from '@radcore/lib-service';
@@ -32,7 +32,8 @@ describe.skipIf(!adminUrl)('credit notes against an opening invoice', { timeout:
     const sheet = await upload([HEADER, inv('VY-100', '15-02-2026', '27', '5000', '900', '5900'), inv('VY-101', '15-02-2025', '27', '1000', '180', '1180'),
       inv('VY-102', '15-02-2026', '27', '5000', '900', '5900'), inv('VY-103', '15-02-2026', '29', '200000', '36000', '1000'),
       inv('VY-104', '15-02-2026', '27', '1000.05', '180.01', '1180'),
-      'Invoice,Made-up Ravi,VY-105,15-02-2026,15-03-2026,27,0,1000,0,1000', 'Debtors total,,,,,,,,,16160', 'Creditors total,,,,,,,,,0'].join('\n'));
+      'Invoice,Made-up Ravi,VY-105,15-02-2026,15-03-2026,27,0,1000,0,1000', inv('VY-106', '15-02-2026', '27', '100.05', '18.01', '118'),
+      inv('VY-107', '15-02-2026', '29', '100.05', '18.01', '118'), inv('VY-108', '15-02-2026', '27', '5000', '900', '5900'), 'Debtors total,,,,,,,,,22296', 'Creditors total,,,,,,,,,0'].join('\n'));
     expect(await run(importer, sheet, false)).toMatchObject({ status: 'checked', problems: [] });
     expect(await run(importer, sheet, true)).toMatchObject({ status: 'committed' });
     const approver = await userWith('approver', ['credit_notes:approve']);
@@ -110,6 +111,23 @@ describe.skipIf(!adminUrl)('credit notes against an opening invoice', { timeout:
     // The party's GSTIN edited later doesn't change what was filed.
     await q(`update radcore.parties a set gstin = '29AAPFU0939F1ZR' from p where a.id = $1`, [id('ravi')]);
     expect((await reported()).every((r) => (r as { buyer_gstin: string | null }).buyer_gstin === null)).toBe(true);
+    expect((await as(system, (ctx) => checkBooks(ctx, {}))).problems).toEqual([]);
+    // A line with 18.01 of tax credited in two parts: in the same state the odd paisa is never credited, between states all of it is.
+    const heads = async (number: string, taxable: string) => { const n = await post(await draft(number, taxable)); return [n.cgst, n.sgst, n.igst]; };
+    expect([await heads('VY-106', '33.35'), await heads('VY-106', '66.70')]).toEqual([['3.00', '3.00', '0.00'], ['6.00', '6.00', '0.00']]);
+    expect([await heads('VY-107', '33.35'), await heads('VY-107', '66.70')]).toEqual([['0.00', '0.00', '6.00'], ['0.00', '0.00', '12.01']]);
+    expect([(await read('VY-106')).open, (await read('VY-107')).open]).toEqual(['0.00', '0.00']);
+    // Two approvals at once, of 60% each: only one posts.
+    const both = [await draft('VY-108', '3000'), await draft('VY-108', '3000')];
+    const asked = [];
+    for (const noteId of both) asked.push(await as(clerk, (ctx) => askCreditNoteApproval(ctx, { id: noteId })));
+    const decided = await Promise.all(asked.map((a) => code(as(approver, (ctx) => decideApproval(ctx, creditNoteApprovalSpec, a.id,
+      { decision: 'approve', versionHash: a.versionHash })))));
+    expect(decided.sort()).toEqual(['ok', 'version_changed']);
+    // A registered buyer's notes are in GSTR-1's 9B, with Vyapar's number and date.
+    const { table9b } = await as(clerk, (ctx) => gstr1Of(ctx, { month: ON.slice(0, 7) }));
+    expect(table9b.cdnr.map((d) => [d.invoiceNumber, d.invoiceDate, d.buyerGstin]).sort()).toEqual(['VY-106', 'VY-106', 'VY-107', 'VY-107', 'VY-108']
+      .map((n) => [n, '2026-02-15', '29AAPFU0939F1ZR']));
     expect((await as(system, (ctx) => checkBooks(ctx, {}))).problems).toEqual([]);
     // Once only, still: the step is closed to another file.
     expect(await code(start(importer, sheet, true))).not.toBe('ok');
