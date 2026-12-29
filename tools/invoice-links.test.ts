@@ -6,18 +6,18 @@
 import { randomUUID } from 'node:crypto';
 import { piiPlan, quantityString, sightOf, type UnitCondition } from '@radcore/lib-common';
 import {
-  AppError, linkMaxDays, linkPrincipal, loadConfig, principalId, recordLinkAccess, Settings, type Ctx, type Principal,
+  AppError, linkMaxDays, linkPrincipal, loadConfig, type Mailer, principalId, recordLinkAccess, setMailAccount, Settings, type Ctx, type Principal,
 } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addInvoice, cancelInvoiceNow, DOCUMENT_LINK_DAYS, invoiceByLink, invoiceLinks, postInvoiceNow, remindWithLink, revokeInvoiceLinkNow,
+  addInvoice, cancelInvoiceNow, DOCUMENT_LINK_DAYS, emailInvoiceNow, INVOICE_EMAIL, invoiceByLink, invoiceEmailJob, invoiceLinks, postInvoiceNow, remindWithLink, revokeInvoiceLinkNow,
   listInvoicesPage, shareInvoiceLink,
 } from '@radcore/lib-sales';
 import { viewInvoiceLink } from '@radcore/lib-sales/contract';
 import { testSettings } from '@radcore/test-helpers';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import salesRoutes from '../apps/api/src/routes/sales.ts';
 import { rawOf } from '../packages/db/src/tx.ts';
@@ -322,5 +322,79 @@ describe.skipIf(!url || !superUrl)('invoice links', () => {
     } finally {
       await server.stop();
     }
+  });
+
+  /** The worker's run of the queued email, inside the test's transaction, as `sender` is loaded then. */
+  const runEmail = async (ctx: Ctx, invoiceId: string, sender: Principal = staff, send: Mailer['send'] = async () => undefined) => {
+    const mail = vi.fn<Mailer['send']>(send);
+    const alert = vi.fn(async () => undefined);
+    const ran = await failure(invoiceEmailJob({ mailer: { send: mail }, publicOrigin: 'https://radcore.test' }).handle(
+      { input: { invoiceId }, by: `user:${(staff as { userId: string }).userId}` }, randomUUID(), {
+        open: async (as, _job, work) => { try { return await work(await actingAs(ctx, as)); } finally { await actingAs(ctx, staff); } },
+        load: async () => sender as Principal & { kind: 'user' }, alert }));
+    return { ran, mail, alert };
+  };
+  /** Test values only, so they go into the statements as they are. */
+  const giveEmail = (partyId: string) => su.query(`begin; set local app.principal = 'system:test';
+    update radcore.parties set email = 'asha.rao@example.in' where id = '${partyId}'; commit`);
+  const stored = async (ctx: Ctx, table: string) =>
+    JSON.stringify((await rawOf(ctx.tx).execute(sql.raw(`select to_jsonb(x) j from radcore.${table} x`)) as { rows: unknown[] }).rows);
+
+  it("emails a posted invoice's link to the party's own address, with the link's secret kept nowhere (RAD-263)", async () => {
+    const at = await delivered();
+    await giveEmail(at.partyId);
+    await inBooks(async (ctx) => {
+      const inv = await posted(ctx, at);
+      expect(await emailInvoiceNow(ctx, { id: inv.id })).toEqual({});
+      expect(await failure(emailInvoiceNow(ctx, { id: inv.id }))).toBe('emailed_recently');
+      const failed = await runEmail(ctx, inv.id, staff, async (m) => { throw new Error(`refused: ${m.text}`); });
+      expect([failed.ran.includes('token='), failed.ran.includes('was not sent')]).toEqual([false, true]);
+      const { ran, mail } = await runEmail(ctx, inv.id);
+      expect(ran).toBe('ok');
+      const [[sent]] = mail.mock.calls as [[Parameters<Mailer['send']>[0]]];
+      expect([sent.to, sent.subject, sent.pdf]).toEqual(['asha.rao@example.in', `Invoice ${inv.number} from Radboards Pvt Ltd`, undefined]);
+      const token = /https:\/\/radcore\.test\/l\/invoice#token=(\S+)/.exec(sent.text)![1]!;
+      expect((await opened(ctx, token) as { number: string }).number).toBe(inv.number);
+      for (const table of ['jobs_outbox', 'audit_log', 'public_links', 'invoice_emails']) {
+        const rows = await stored(ctx, table);
+        expect([table, rows.includes(inv.id), rows.includes(token)]).toEqual([table, true, false]);
+      }
+      expect(await stored(ctx, 'jobs_outbox')).toContain(INVOICE_EMAIL.name);
+      // The try that didn't go out has its link stopped; a repeat of a job already done sends nothing.
+      expect((await invoiceLinks(ctx, { id: inv.id })).items.map((l) => l.revokedAt === null)).toEqual([true, false]);
+      expect((await runEmail(ctx, inv.id)).mail).not.toHaveBeenCalled();
+    });
+  });
+
+  it('sends nothing for a sender who has lost invoices:share, or for an invoice cancelled while it waited (RAD-263)', async () => {
+    const at = await delivered();
+    await giveEmail(at.partyId);
+    await inBooks(async (ctx) => {
+      const inv = await posted(ctx, at);
+      await emailInvoiceNow(ctx, { id: inv.id });
+      const lost = await runEmail(ctx, inv.id, { ...staff, permissions: KEYS.filter((k) => k !== 'invoices:share') });
+      expect([lost.ran.includes('no longer holds invoices:share'), lost.mail.mock.calls.length]).toEqual([true, 0]);
+      await cancelInvoiceNow(ctx, { id: inv.id, businessDate: DATE, reason: 'Wrong buyer' });
+      const after = await runEmail(ctx, inv.id);
+      expect([after.ran, after.mail.mock.calls.length, (await invoiceLinks(ctx, { id: inv.id })).items.length]).toEqual(['ok', 0, 0]);
+      expect(await failure(emailInvoiceNow(ctx, { id: inv.id }))).toBe('wrong_status');
+    });
+  });
+
+  it('refuses to email without an address or a mail account, queuing nothing (RAD-263)', async () => {
+    const at = await delivered();
+    await inBooks(async (ctx) => {
+      const inv = await posted(ctx, at);
+      expect(await failure(emailInvoiceNow(ctx, { id: inv.id }))).toBe('no_email');
+      // Through this transaction: it holds the party's row, so another connection would wait for ever.
+      await rawOf(ctx.tx).execute(sql`update radcore.parties set email = 'asha.rao@example.in' where id = ${at.partyId}`);
+      setMailAccount(false);
+      try {
+        expect(await failure(emailInvoiceNow(ctx, { id: inv.id }))).toBe('no_mail_account');
+      } finally {
+        setMailAccount(true);
+      }
+      expect(await stored(ctx, 'jobs_outbox')).not.toContain(inv.id);
+    });
   });
 });

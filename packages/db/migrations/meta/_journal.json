@@ -1352,6 +1352,13 @@
       "when": 1798511528440,
       "tag": "0193_opening_credit_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "7",
+      "when": 1798530193517,
+      "tag": "0194_invoice_emails",
+      "breakpoints": true
     }
   ]
 }
