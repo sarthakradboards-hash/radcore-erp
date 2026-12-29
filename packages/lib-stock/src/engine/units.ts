@@ -198,7 +198,7 @@ export async function refuseGone(ctx: Ctx, outs: readonly { itemId: string; loca
     const here = new Set(rows.filter((r) => r.ownership === 'ours' && r.locationId === l.locationId).map((r) => r.key));
     const gone = (l.units ?? []).find((u) => !here.has(serialKey(u.serialNo)));
     if (gone !== undefined) {
-      throw new AppError('units_mismatch', `${gone.serialNo} is no longer in stock here`,
+      throw new AppError('units_mismatch', `${gone.serialNo} is no longer in stock here: choose another unit`,
         [{ path: ['units'], code: 'gone', message: `${gone.serialNo} is no longer in stock here: choose another unit` }]);
     }
   }

@@ -38,6 +38,8 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/accounts/vyapar/compare/[date]',
   '/accounts/vyapar/opening',
   '/accounts/vyapar/opening/[id]',
+  '/accounts/vyapar/documents',
+  '/accounts/vyapar/documents/[type]/[id]',
   '/admin/audit', '/admin/company', '/admin/discount-limits', '/admin/gst-rates', '/admin/integrations',
   '/admin/items', '/admin/items/[id]', '/admin/locations', '/admin/number-series', '/admin/parties', '/admin/parties/[id]',
   '/admin/permissions',

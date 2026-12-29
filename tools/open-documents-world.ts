@@ -1,7 +1,7 @@
 // The Vyapar open documents step's world (RAD-166), for the tests that start from imported documents: a database of its
 // own, its cut-over 1 April 2026, a customer and a supplier, an importer, and the step run as the API and worker run it.
 import { randomUUID } from 'node:crypto';
-import { openFinancialYear, vyaparOpenDocuments } from '@radcore/lib-accounts';
+import { openFinancialYear, vyaparOpenDocuments, vyaparTds } from '@radcore/lib-accounts';
 import { defineImport, defineImportJob, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
@@ -66,8 +66,7 @@ export function openDocumentsWorld() {
     await own.drop?.();
   }, 120_000);
 
-  const [startRoute, getRoute] = defineImport(vyaparOpenDocuments);
-  const job = defineImportJob([vyaparOpenDocuments]);
+  const job = defineImportJob([vyaparOpenDocuments, vyaparTds]);
   const stored = new Map<string, string>();
   const files: FileStore = {
     readFile: async (key) => new TextEncoder().encode(stored.get(key) ?? ''),
@@ -84,13 +83,12 @@ export function openDocumentsWorld() {
     return fileId;
   };
   const queued = new Map<string, unknown>();
-  const start = (p: Principal, fileId: string, commit: boolean) =>
-    as(p, async (ctx) => (await startRoute?.service({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => {
+  const start = (p: Principal, fileId: string, commit: boolean, step = vyaparOpenDocuments) =>
+    as(p, async (ctx) => (await defineImport(step)[0]?.service({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => {
       queued.set((input as { runId: string }).runId, input); } } }, { fileId, commit }, { before: undefined })) as { id: string });
   /** `written` holds the job's transaction open before it commits: how a close is run at the same time. */
-  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean, written?: () => Promise<void>) => {
-    const { id: runId } = await start(p, fileId, commit);
-    await job.handle({ input: queued.get(runId), by: `user:${p.userId}` }, randomUUID(), {
+  const handle = (p: Principal & { kind: 'user' }, runId: string, written?: () => Promise<void>) =>
+    job.handle({ input: queued.get(runId), by: `user:${p.userId}` }, randomUUID(), {
       open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, async (ctx) => {
         const done = await w(ctx);
         await written?.();
@@ -98,8 +96,12 @@ export function openDocumentsWorld() {
       }, files),
       load: async () => p, alert: async () => undefined, files,
     });
-    return as(p, async (ctx) => getRoute?.service(ctx, { id: runId }, { before: undefined }) as Promise<{ status: string; rows: number | null;
-      problems: { row: number; column: string; message: string }[] }>);
+  const result = (p: Principal, runId: string, step = vyaparOpenDocuments) => as(p, async (ctx) => defineImport(step)[1]?.service(ctx, { id: runId }, { before: undefined }) as Promise<{
+    status: string; rows: number | null; problems: { row: number; column: string; message: string }[] }>);
+  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean, written?: () => Promise<void>, step = vyaparOpenDocuments) => {
+    const { id: runId } = await start(p, fileId, commit, step);
+    await handle(p, runId, written);
+    return result(p, runId, step);
   };
-  return { su, id, who, q, as, system, first, start, run, upload };
+  return { su, id, who, q, as, system, first, start, handle, result, run, upload };
 }

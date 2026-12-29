@@ -353,6 +353,22 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       .toEqual([{ status: 'cancelled', mirrors: '1', entries: '1' }, { qty: '0', value: '0.00' }, 'closed']);
   });
 
+  // RAD-250: the place still has enough, in another batch, but the one the return came back into has been taken from.
+  it('refuses to cancel a return whose batch has been drawn on since, in the words of a cancellation', async () => {
+    const at = await setup({ stock: '1', rate: '30', ordered: '1' });
+    const sent = await deliver(at, '1');
+    const back = await takeBack(at, sent.id, '1');
+    const batchId = (await su.query<{ id: string }>('select id from radcore.batches where item_id = $1', [at.itemId])).rows[0]?.id ?? '';
+    const move = { itemId: at.itemId, locationId: at.placeId, qty: q('1') };
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
+      outs: [{ ...move, batches: [{ batchId, qty: q('1') }] }] }));
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
+      ins: [{ ...move, rate: unitPriceString().parse('30'), batches: [{ batchNo: 'B2', qty: q('1') }] }] }));
+    const said = await run((ctx) => cancelDeliveryReturnNow(ctx, { id: back.id, businessDate: DATE, reason: 'Entered by mistake' }))
+      .then(() => 'ok', (e: unknown) => (e instanceof AppError ? [e.code, e.message, e.issues[0]?.message] : String(e)));
+    expect(said).toEqual(['batch_short', 'The goods have gone since, so this can’t be cancelled', 'Batch B1 of Battery pack holds only 0 there']);
+  });
+
   it('refuses to cancel a return once the order has been delivered again', async () => {
     const at = await setup({ stock: '2', rate: '30', ordered: '1' });
     const sent = await deliver(at, '1');

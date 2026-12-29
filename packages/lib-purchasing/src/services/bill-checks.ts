@@ -2,7 +2,7 @@
 // the principal's scope, a draft's checks (dates, supplier and GSTIN, PO and receipt lines, file), the POs' locks, and
 // the tax worked out from the bill's own lines at the supplier's invoice date (RC-056).
 import { purchaseBillLines, purchaseBills, purchaseOrderLines, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
-import { categoryPairs, defaultTdsSection, getCompanyProfile } from '@radcore/lib-accounts';
+import { categoryPairs, defaultTdsSection, getCompanyProfile, onOpeningBill } from '@radcore/lib-accounts';
 import { dec, percentString, roundMoney, type Decimal, type In, type Money, type Out } from '@radcore/lib-common';
 import { gstRateFor, isReverseCharge, lineTax, placeOfSupply, rcmRulesOn, totalsOf, type LineTax, type RcmParty } from '@radcore/lib-gst';
 import { AppError, defineSeries, defineSetting, listScope, readyFile, rowOf, today, type Ctx } from '@radcore/lib-platform';
@@ -60,6 +60,14 @@ export async function poLinesOf(ctx: Ctx, ids: readonly string[]): Promise<Map<s
   return new Map(rows.filter((r) => ctx.can('purchasing:read', { owner: r.owner })).map((r) => [r.id, r]));
 }
 
+/** A supplier's bill number Vyapar's opening bills hold for that year is used already (RAD-166). Asked with a draft's
+ * checks, and again once posting holds the journal's turn, which the import takes too. */
+export async function refuseVyaparNumber(ctx: Ctx, partyId: string, on: string, number: string): Promise<void> {
+  if (await onOpeningBill(ctx, partyId, on, number)) {
+    throw refuse('duplicate_bill', 'This supplier’s bill with that number came in from Vyapar', ['supplierInvoiceNumber']);
+  }
+}
+
 export type JobWorkLine = Awaited<ReturnType<typeof jobWorkLinesFor>>[number];
 /** A draft's checks (ADR-008 §4, §7): the dates, the supplier and the GSTIN printed on its bill, each goods line's PO
  * line (placed or closed, the supplier's own), each job worker's charge's receipt line (posted, the job worker's own, with
@@ -77,6 +85,7 @@ export async function checkDraft(ctx: Ctx, b: BillIn): Promise<{ po: Map<string,
   }
   // An overseas supplier bills services only: charges, never goods or a job worker's charge on goods (ADR-010 §4).
   if (supplier.overseas && b.lines.some((l) => l.kind !== 'charge')) throw servicesOnly(supplier.name);
+  await refuseVyaparNumber(ctx, b.supplierId, b.supplierInvoiceDate, b.supplierInvoiceNumber);
   const goods = b.lines.flatMap((l, n) => (l.kind === 'goods' ? [{ l, n }] : []));
   const po = await poLinesOf(ctx, goods.map((g) => g.l.poLineId));
   const received = new Map((await receiptLinesFor(ctx, goods.flatMap((g) => (g.l.receiptLineId === null ? [] : [g.l.receiptLineId])),

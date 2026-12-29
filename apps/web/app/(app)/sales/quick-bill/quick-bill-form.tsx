@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { Form, SaveBar, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -220,7 +220,15 @@ export function Payments({ left, hint = 'sales.quick.payments.hint' }: { left: s
 export function SubmitLabel({ save = 'sales.quick.save' }: { save?: 'sales.quick.save' | 'sales.invoice.save' }) {
   const { control } = useFormContext<QuickBillInput>();
   const mode = useWatch({ control, name: 'mode' });
-  return <SubmitButton>{t(mode === 'hold' ? 'sales.quick.hold' : save)}</SubmitButton>;
+  // An empty ticket has nothing to save: the ticket says so.
+  const empty = useWatch({ control, name: 'lines' }).length === 0;
+  // It appears where "Go to payment" was, so it waits a moment: the rest of a double or triple click or tap does nothing.
+  const [justShown, setJustShown] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setJustShown(false), 500);
+    return () => clearTimeout(timer);
+  }, []);
+  return <SaveBar><SubmitButton disabled={empty || justShown}>{t(mode === 'hold' ? 'sales.quick.hold' : save)}</SubmitButton></SaveBar>;
 }
 
 /** The place the goods leave from: the only place there is is chosen already. */
@@ -235,7 +243,11 @@ export function PlaceBox({ options }: { options: { value: string; label: string 
 function ToPayment({ onClick }: { onClick: () => void }) {
   const { control, trigger } = useFormContext<QuickBillInput>();
   const n = useWatch({ control, name: 'lines' }).length;
-  return <button type="button" className="kit-button kit-button-primary" disabled={n === 0} onClick={async () => { if (await trigger('lines')) onClick(); }}>{t('sales.quick.to.payment')}</button>;
+  return (
+    <SaveBar>
+      <button type="button" className="kit-button kit-button-primary" disabled={n === 0} onClick={async () => { if (await trigger('lines')) onClick(); }}>{t('sales.quick.to.payment')}</button>
+    </SaveBar>
+  );
 }
 
 /** The form, in two steps: the products on the ticket, then payment (the customer, how it is paid, Validate). `refused` is set when a

@@ -1,7 +1,7 @@
 // The parallel month's reasons, a day marked reconciled and a week signed (M5-18, RAD-167; ADR-009 §14; the architect on
 // RAD-167). Each locks its days first, by date, before reading a row: the compare job locks its day the same way.
 import { accountsTx, journalEntries, reconciliationDays, reconciliationRuns } from '@radcore/db/accounts';
-import { addDays, type In, type Out } from '@radcore/lib-common';
+import { addDays, formatDate, type In, type Out } from '@radcore/lib-common';
 import { AppError, found, principalId, today, wrongStatus, type Ctx } from '@radcore/lib-platform';
 import { and, asc, between, count, eq, inArray, isNull, not } from 'drizzle-orm';
 import type { giveReasonsContract, reconcileDayMarkContract, signWeekContract } from '../contract-reconciliation.ts';
@@ -57,7 +57,7 @@ export async function signWeek(ctx: Ctx, { weekStart }: In<typeof signWeekContra
     .where(and(between(journalEntries.businessDate, weekStart, end), not(inArray(journalEntries.kind, ['opening', 'year_close'])))).groupBy(journalEntries.businessDate);
   const compared = new Set(days.map((x) => x.date));
   const owed = [...days.filter((x) => x.reconciledAt === null).map((x) => x.date), ...booked.map((x) => x.date).filter((x) => !compared.has(x))].sort();
-  if (owed.length > 0) throw new AppError('days_not_reconciled', `Compare and mark these days first: ${owed.join(', ')}`);
+  if (owed.length > 0) throw new AppError('days_not_reconciled', `Compare and mark these days first: ${owed.map(formatDate).join(', ')}`);
   const signed = days.filter((x) => x.signedAt === null).map((x) => x.date);
   if (signed.length === 0) throw new AppError('nothing_to_sign', 'No day of that week is left to sign');
   await tx.update(d).set({ signedAt: new Date(), signedBy: principalId(ctx.principal) }).where(inArray(d.businessDate, signed));

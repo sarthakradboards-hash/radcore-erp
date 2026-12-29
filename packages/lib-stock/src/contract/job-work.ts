@@ -64,7 +64,7 @@ export const createJobWorkChallan = sessionContract('POST', '/stock/job-work/cha
 export const cancelJobWorkChallan = sessionContract('POST', '/stock/job-work/challans/:id/cancel', 'job_work:write', {
   input: cancelIn, output: z.object({}),
   errors: ['wrong_status', 'challan_answered', 'goods_moved_on', 'date_in_future', 'date_before_source', 'year_not_open', 'period_locked', 'month_filed',
-    'account_inactive', 'not_enough_stock'],
+    'account_inactive', 'not_enough_stock', 'batch_short'],
 });
 /**
  * The challan as Rule 55 asks: the job worker's name, address, state and GSTIN, and the goods' value, in full (a
@@ -132,7 +132,7 @@ export const createJobWorkReceipt = sessionContract('POST', '/stock/job-work/rec
 export const cancelJobWorkReceipt = sessionContract('POST', '/stock/job-work/receipts/:id/cancel', 'job_work:write', {
   input: cancelIn, output: z.object({}),
   errors: ['wrong_status', 'goods_moved_on', 'charges_billed', 'date_in_future', 'date_before_source', 'year_not_open', 'period_locked', 'month_filed',
-    'account_inactive', 'not_enough_stock'],
+    'account_inactive', 'not_enough_stock', 'batch_short'],
   // A bill that isn't cancelled names its charges (ADR-008 §11): the database's guard, since lib-stock can't read bills.
   dbErrors: { 'RA006:job_work_charges_billed': { code: 'charges_billed', message: 'A purchase bill names this receipt’s charges: cancel or delete the bill first' } },
 });

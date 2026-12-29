@@ -18,7 +18,7 @@ import {
 } from '@radcore/db/stock';
 import { holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, roundMoney, roundQty, roundRate, type Money, type Quantity, type Rate } from '@radcore/lib-common';
-import { AppError, defineSetting, insertOne, type Ctx } from '@radcore/lib-platform';
+import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
 import {
   checkHeld, checkUnits, lockUnits, oneCondition, refuseDamaged, refuseGone, serialKey, refuseUnstocked, serialisedItems, writeUnitEvents, type InUnitEvent,
   type MoveUnitEvent, type OutUnitEvent,
@@ -26,6 +26,7 @@ import {
 } from './units.ts';
 import { and, asc, desc, eq, inArray, isNull, or, sum } from 'drizzle-orm';
 import { markStockDirty } from '../services/channel-marks.ts';
+import { insertMovement } from './movement.ts';
 import { conditionBefore, goneUnit, lastSaleLine, undoOf, unitsStillThere } from './undo.ts';
 import { averageIssue, estimatedIssue, lowestFrom, position, revaluation } from './valuation.ts';
 import { z } from 'zod';
@@ -321,14 +322,7 @@ function revaluationLines(m: PostedMovement): JournalLine[] {
     : [{ ...stock, debit: amount }, { ...cogs, credit: amount }];
 }
 
-/** A movement and its batches, written; answers its id. */
-async function insertMovement(ctx: Ctx, m: typeof stockMovements.$inferInsert, rows: readonly { batchId: string | null; qty: string }[]) {
-  const tx = stockTx(ctx);
-  const { id } = await insertOne(tx.insert(stockMovements).values(m).returning({ id: stockMovements.id }));
-  if (rows.length > 0) await tx.insert(stockMovementBatches).values(rows.map((b) => ({ movementId: id, itemId: m.itemId, batchId: b.batchId, qty: b.qty })));
-  return id;
-}
-
+const GONE = 'The goods have gone since, so this can’t be cancelled';
 /**
  * A document's cancellation (ADR-006 §4, §6; RC-207): the mirror of each of its movements, dated `businessDate`, at the
  * same value and in the same batches, each naming the movement it undoes (`reverses_movement_id`, unique, so once);
@@ -363,11 +357,11 @@ export async function reverseStock(ctx: Ctx, p: { sourceTable: string; sourceId:
     const qty = roundQty(m.qty, 3);
     // Taken out again: what's there now must cover it, as for any issue but a delivery (§4).
     if (direction === 'out' && position(await byDate(ctx, m.itemId, m.locationId)).qty.lt(dec(qty))) {
-      throw new AppError('not_enough_stock', 'The goods have gone since, so this can’t be cancelled');
+      throw new AppError('not_enough_stock', GONE);
     }
     const value = roundMoney(m.direction === 'revalue' ? dec(m.value).negated() : m.value);
     const id = await insertMovement(ctx, { ...base, itemId: m.itemId, locationId: m.locationId, sourceLineId: m.sourceLineId, direction, qty, value,
-      rate: direction === 'in' ? roundRate(dec(value).div(dec(qty))) : null, reversesMovementId: m.id }, rows.filter((b) => b.movementId === m.id));
+      rate: direction === 'in' ? roundRate(dec(value).div(dec(qty))) : null, reversesMovementId: m.id }, rows.filter((b) => b.movementId === m.id), GONE);
     mirrors.set(m.id, id);
     posted.push({ id, itemId: m.itemId, locationId: m.locationId, direction, qty, value });
   }

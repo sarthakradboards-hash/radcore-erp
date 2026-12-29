@@ -2,9 +2,9 @@
 // RadCore holds (the repo is public: no real export is ever a fixture). In a database of its own, since the day's
 // balances are the whole company's.
 import { randomUUID } from 'node:crypto';
-import { addExpense, addExpenseCategory, addParty, dayByDate, daysPage, figuresPage, recordPayment,
+import { addExpense, addExpenseCategory, addParty, compareDayNow, dayByDate, daysPage, figuresPage, recordPayment,
   postExpenseNow } from '@radcore/lib-accounts';
-import { createExpense } from '@radcore/lib-accounts/contract';
+import { createExpense, RECONCILIATION_FILES } from '@radcore/lib-accounts/contract';
 import { moneyString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { runInTransaction } from '@radcore/lib-platform/runtime';
@@ -265,6 +265,21 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
     const files = made(own.files);
     const day = await compare({ ...files, stock: files.stock.replace('Scooter,4,', 'Scooter,4.0001,') });
     expect(day).toMatchObject({ status: 'refused', problems: [{ file: 'stock', row: 2, column: 'Quantity' }] });
+  });
+
+  it('names which of the six files the check refused or hasn’t finished', async () => {
+    const at = async (status: 'refused' | 'checking') => {
+      const ids = await Promise.all(RECONCILIATION_FILES.map(async (kind) => {
+        const id = randomUUID();
+        await made(own.su).query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.files (id, kind,
+          store_key, filename, content_type, size, status) select $1, 'import', $2, 'day.csv', 'text/csv', 1, $3 from p`,
+          [id, `import/${id}`, kind === 'stock' ? status : 'ready']);
+        return [kind, id] as const;
+      }));
+      return run((ctx) => compareDayNow(ctx, { date: DATE, files: Object.fromEntries(ids) as never }));
+    };
+    await expect(at('refused')).rejects.toMatchObject({ code: 'upload_refused', issues: [{ path: ['files', 'stock'] }] });
+    await expect(at('checking')).rejects.toMatchObject({ code: 'not_ready', issues: [{ path: ['files', 'stock'] }] });
   });
 
   it('refuses the day, listing the row, when an export holds another day’s', async () => {
