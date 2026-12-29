@@ -28,7 +28,7 @@ type Read = { ok: true; tables: Record<FileKind, Table> } | { ok: false; problem
 export async function compareDayNow(ctx: Ctx, { date, files }: In<typeof compareDayContract>): Promise<Out<typeof compareDayContract>> {
   if (date > today()) throw new AppError('date_in_future', 'That day hasn’t come yet');
   const keys: [FileKind, string][] = [];
-  for (const k of RECONCILIATION_FILES) keys.push([k, (await readyFile(ctx, 'import', files[k], { wrongKind: ['files', k] })).key]);
+  for (const k of RECONCILIATION_FILES) keys.push([k, (await readyFile(ctx, 'import', files[k], { wrongKind: ['files', k], named: true })).key]);
   const run = { status: 'queued', runId: crypto.randomUUID(), problems: [] };
   const d = reconciliationDays;
   // A signed day is left as it is, judged in the upsert so a signature at the same moment isn't overwritten.
