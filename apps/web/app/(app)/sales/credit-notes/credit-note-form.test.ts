@@ -73,8 +73,10 @@ it('writes an opening invoice’s note by value: each credited line with its ite
 });
 
 it('starts an opening invoice’s note from the lines with something left, and none for a bill', () => {
-  const row = (n: number, taxable: string) => ({ id: id(n), gstRate: '18', taxable: '1000.00', tax: '180.00', left: { taxable, tax: '90.00' } });
-  const doc = { type: 'invoice' as const, lines: [row(5, '500.00'), row(6, '0.00')] };
+  const row = (n: number, taxable: string, tax = '90.00') => ({ id: id(n), gstRate: '18', taxable: '1000.00', tax: '180.00', left: { taxable, tax } });
+  const doc = { type: 'invoice' as const, lines: [row(5, '500.00'), row(6, '0.00'),
+    // An odd-paisa line fully credited can leave a paisa of tax: nothing to write a note for.
+    row(7, '0.00', '0.01')] };
   expect(openingLeft(doc as never).map((l) => l.id)).toEqual([id(5)]);
   expect(openingLines(doc as never)).toMatchObject([{ invoiceLineId: id(5), itemId: '', taxable: '' }]);
   expect(openingLeft({ ...doc, type: 'bill' } as never)).toEqual([]);
