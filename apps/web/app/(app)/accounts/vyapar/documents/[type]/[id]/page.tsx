@@ -1,7 +1,7 @@
 'use client';
 // One open document from Vyapar (RAD-170 on RAD-166's #765), under reports:read: an invoice's or bill's lines by GST rate.
 import { getOpeningDocument } from '@radcore/lib-accounts/contract';
-import { formatDate, stateName } from '@radcore/lib-common';
+import { formatDate, formatMoney, stateName } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMe } from '../../../../../../../components/shell/session-provider.tsx';
@@ -10,11 +10,13 @@ import '../../../../../../../components/ui/table/table.css';
 import { useApiQuery } from '../../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../../lib/i18n/index.ts';
 import '../../../../../admin/admin.css';
+import { openingLeft } from '../../../../../sales/credit-notes/credit-values.ts';
 import { amountText, typeText, type OpeningDocument } from '../../document-values.ts';
 
 export default function OpeningDocumentPage() {
   const { type, id } = useParams<{ type: OpeningDocument['type']; id: string }>();
-  const mayRead = useMe().permissions.includes('reports:read');
+  const { permissions } = useMe();
+  const mayRead = permissions.includes('reports:read');
   const q = useApiQuery(getOpeningDocument, { type, id }, { enabled: mayRead });
   const d = q.data;
   const back = <p><Link href="/accounts/vyapar/documents">{t('books.documents.back')}</Link></p>;
@@ -24,6 +26,13 @@ export default function OpeningDocumentPage() {
     <>
       {back}
       <h1>{t('books.documents.heading', { type: typeText(d.type), number: d.number })}</h1>
+      {d.type !== 'invoice' ? null : (
+        <p className="kit-actions">
+          {permissions.includes('credit_notes:write') && openingLeft(d).length > 0
+            ? <Link className="kit-button" href={`/sales/credit-notes/new?openingInvoiceId=${d.id}`}>{t('books.documents.creditNote')}</Link> : null}
+          {permissions.includes('sales:read') ? <Link href={`/sales/credit-notes?openingInvoiceId=${d.id}`}>{t('books.documents.creditNotes')}</Link> : null}
+        </p>
+      )}
       <dl className="admin-facts">
         <dt>{t('books.documents.col.party')}</dt><dd>{d.partyName}</dd>
         <dt>{t('books.documents.col.date')}</dt><dd>{formatDate(d.date)}</dd>
@@ -43,14 +52,16 @@ export default function OpeningDocumentPage() {
                   <th scope="col" className="kit-numeric">{t('books.documents.col.rate')}</th>
                   <th scope="col" className="kit-numeric">{t('books.documents.col.taxable')}</th>
                   <th scope="col" className="kit-numeric">{t('books.documents.col.tax')}</th>
+                  {d.type !== 'invoice' ? null : <th scope="col" className="kit-numeric">{t('books.documents.col.left')}</th>}
                 </tr>
               </thead>
               <tbody>
                 {d.lines.map((l) => (
-                  <tr key={l.gstRate}>
+                  <tr key={l.id}>
                     <td className="kit-numeric">{`${l.gstRate}%`}</td>
                     <td className="kit-numeric">{amountText(l.taxable)}</td>
                     <td className="kit-numeric">{amountText(l.tax)}</td>
+                    {l.left === null ? null : <td className="kit-numeric">{t('books.documents.left', { taxable: formatMoney(l.left.taxable), tax: formatMoney(l.left.tax) })}</td>}
                   </tr>
                 ))}
               </tbody>

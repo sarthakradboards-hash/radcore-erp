@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
-import { creditSchema } from './credit-values.ts';
+import { createCreditNote } from '@radcore/lib-sales/contract';
+import { creditSchema, openingCreditSchema, openingLeft, openingLines } from './credit-values.ts';
+import { CREDIT_MESSAGES } from './shared.tsx';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const base = { invoiceId: id(1), kind: 'value', businessDate: '2026-11-20', reason: 'Returned unused', locationId: '', refund: { amount: '', accountId: '' } };
@@ -57,4 +59,28 @@ it('refuses batches that do not add up to the quantity, on the quantity box', ()
   expect(goods('2', { [id(5)]: '2' }).success).toBe(true);
   const bad = goods('3', { [id(5)]: '2' });
   expect(bad.success ? [] : bad.error.issues.map((i) => i.path.join('.'))).toEqual(['lines.0.qty']);
+});
+
+it('writes an opening invoice’s note by value: each credited line with its item, the empty ones left out', () => {
+  const out = openingCreditSchema.parse({ ...base, lines: [line({}), line({ invoiceLineId: id(4), itemId: '', taxable: '' })] });
+  expect(out).toEqual({ openingInvoiceId: id(1), kind: 'value', businessDate: '2026-11-20', locationId: null, reason: 'Returned unused', refund: null,
+    lines: [{ openingInvoiceLineId: id(2), itemId: id(3), taxable: '100.00' }] });
+  // What the server takes.
+  expect(createCreditNote.input.safeParse(out).success).toBe(true);
+  const unpicked = openingCreditSchema.safeParse({ ...base, lines: [line({ itemId: '' })] });
+  expect(unpicked.success ? [] : unpicked.error.issues.map((i) => i.path.join('.'))).toEqual(['lines.0.itemId']);
+  expect(openingCreditSchema.safeParse({ ...base, lines: [line({ taxable: '' })] }).success).toBe(false);
+});
+
+it('starts an opening invoice’s note from the lines with something left, and none for a bill', () => {
+  const row = (n: number, taxable: string) => ({ id: id(n), gstRate: '18', taxable: '1000.00', tax: '180.00', left: { taxable, tax: '90.00' } });
+  const doc = { type: 'invoice' as const, lines: [row(5, '500.00'), row(6, '0.00')] };
+  expect(openingLeft(doc as never).map((l) => l.id)).toEqual([id(5)]);
+  expect(openingLines(doc as never)).toMatchObject([{ invoiceLineId: id(5), itemId: '', taxable: '' }]);
+  expect(openingLeft({ ...doc, type: 'bill' } as never)).toEqual([]);
+});
+
+it('words every refusal a new credit note declares that isn’t the job page’s own', () => {
+  // use_job is for goods back on a job's invoice: the server's words say which job.
+  expect((createCreditNote.errors ?? []).filter((c) => c !== 'use_job' && CREDIT_MESSAGES[c] === undefined)).toEqual([]);
 });

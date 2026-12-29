@@ -8,17 +8,21 @@
 // checked with the contract's own schema.
 import { formatMoney } from '@radcore/lib-common';
 import { getInvoice, listInvoices } from '@radcore/lib-sales/contract';
+import { getItem, listItems } from '@radcore/lib-stock/contract';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { RadioField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
-import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { usePlaces } from '../deliveries/shared.tsx';
+import { PickedField } from '../picked-field.tsx';
 import { useMoneyAccounts } from '../money-accounts.ts';
 import { CREDIT_MESSAGES } from './shared.tsx';
 import { asWritten } from '../../admin/decimal.ts';
-import { batchKey, creditLines, creditSchema, type CreditInput, type CreditLineInput, type CreditValues } from './credit-values.ts';
+import { batchKey, creditLines, creditSchema, openingCreditSchema, type CreditInput, type CreditLineInput, type CreditValues } from './credit-values.ts';
 
 /** Brings an invoice's lines in: a choice among the posted invoices, and the button that adds its lines. */
 function AddInvoice({ append, hasLines }: { append: (lines: CreditLineInput[]) => void; hasLines: boolean }) {
@@ -142,6 +146,45 @@ function Lines() {
   );
 }
 
+const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
+
+/** The item a line of an opening invoice is credited as: Vyapar's lines name none, and GSTR-1 needs its HSN and unit. */
+function ItemBox({ index }: { index: number }) {
+  const { control } = useFormContext<CreditInput>();
+  const itemId = useWatch({ control, name: `lines.${index}.itemId` });
+  const item = useApiQuery(getItem, { id: itemId }, { enabled: itemId !== '' }).data ?? null;
+  return (
+    <PickedField name={`lines.${index}.itemId`} label={t('sales.line.item')} hint={t('sales.credit.opening.item.hint')} initial={item}
+      useSearch={useItems} optionLabel={(i) => i.name} optionDetail={(i) => i.sku} />
+  );
+}
+
+/** An opening invoice's lines with something left: each takes an item and a value, and the empty ones are left out. */
+function OpeningLines({ against }: { against: string }) {
+  const fields = useWatch<CreditInput, 'lines'>({ name: 'lines' });
+  return (
+    <>
+      <p>{against}</p>
+      <p>{t('sales.credit.opening.lines.hint')}</p>
+      {fields.map((f, i) => (
+        <fieldset key={f.invoiceLineId}>
+          <legend>{t('sales.line', { n: String(i + 1) })}: {f.label}</legend>
+          <ItemBox index={i} />
+          <TextField name={`lines.${i}.taxable`} label={t('sales.credit.form.line.taxable')} inputMode="decimal" autoComplete="off" />
+        </fieldset>
+      ))}
+    </>
+  );
+}
+
+/** Goods from before the move don't come back on the note (RAD-166). */
+function GoodsByAdjustment() {
+  const mayCount = useMe().permissions.includes('stock:count');
+  return (
+    <p>{t('sales.credit.opening.goods')}{mayCount ? <> <Link href="/stock/adjustments/new">{t('sales.credit.opening.goods.link')}</Link></> : null}</p>
+  );
+}
+
 /** Where goods come back to: shown for goods back only. */
 function PlaceField({ options }: { options: readonly { value: string; label: string }[] }) {
   const { control } = useFormContext<CreditInput>();
@@ -151,22 +194,28 @@ function PlaceField({ options }: { options: readonly { value: string; label: str
     : null;
 }
 
-/** The form. */
-export function CreditNoteForm({ labelledBy, initial, submit, onSubmit }: {
-  labelledBy: string; initial: CreditInput; submit: string; onSubmit: (values: CreditValues) => Promise<unknown>;
+/** The form. `against` names an opening invoice from Vyapar, whose note is by value only. */
+export function CreditNoteForm({ labelledBy, initial, against, submit, onSubmit }: {
+  labelledBy: string; initial: CreditInput; against?: string | undefined; submit: string; onSubmit: (values: CreditValues) => Promise<unknown>;
 }) {
+  const opening = against !== undefined;
   const accounts = useMoneyAccounts();
   const places = usePlaces('');
   if (!places.ready) return <p>{t('loading')}</p>;
   return (
-    <Form aria-labelledby={labelledBy} schema={creditSchema} saved={false} messages={CREDIT_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
-      <RadioField name="kind" label={t('sales.credit.form.kind')} options={[
-        { value: 'value', label: t('sales.credit.kind.value') }, { value: 'goods', label: t('sales.credit.kind.goods') },
-      ]} />
-      <PlaceField options={places.options} />
+    <Form<CreditInput, CreditValues> aria-labelledby={labelledBy} schema={opening ? openingCreditSchema : creditSchema} saved={false}
+      messages={CREDIT_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
+      {opening ? <GoodsByAdjustment /> : (
+        <>
+          <RadioField name="kind" label={t('sales.credit.form.kind')} options={[
+            { value: 'value', label: t('sales.credit.kind.value') }, { value: 'goods', label: t('sales.credit.kind.goods') },
+          ]} />
+          <PlaceField options={places.options} />
+        </>
+      )}
       <TextField name="businessDate" label={t('sales.date')} type="date" />
       <TextAreaField name="reason" label={t('sales.credit.form.reason')} />
-      <Lines />
+      {opening ? <OpeningLines against={against} /> : <Lines />}
       {accounts === 'hidden' ? <p>{t('sales.credit.form.refund.hidden')}</p> : null}
       {accounts === null || accounts === 'hidden' || accounts.length === 0 ? null : (
         <fieldset>

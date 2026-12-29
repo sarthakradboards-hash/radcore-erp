@@ -4,6 +4,7 @@
 // server worked out, and its totals. A draft isn't edited: it is sent for approval (someone else with credit_notes:approve
 // decides, and approving posts it, applies it to its invoice and pays any refund) or deleted. A posted note is cancelled with
 // a date and a reason under credit_notes:cancel, refused while it is applied or refunded.
+import { getOpeningDocument } from '@radcore/lib-accounts/contract';
 import { dateString, formatDate, formatMoney, indiaDate, isMasked } from '@radcore/lib-common';
 import { cancelCreditNote, deleteCreditNote, getCreditNote, listCreditNotes, requestCreditNoteApproval } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
@@ -62,6 +63,12 @@ export default function CreditNotePage() {
   const remove = useApiMutation(deleteCreditNote, { invalidates: [listCreditNotes] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const note = q.data;
+  // Vyapar's number is on the opening document, read under reports:read.
+  const openingId = note?.openingInvoiceId ?? null;
+  const mayRead = permissions.includes('reports:read');
+  const opening = useApiQuery(getOpeningDocument, { type: 'invoice', id: openingId ?? '' }, { enabled: openingId !== null && mayRead }).data;
+  const openingText = opening === undefined ? t('sales.credit.opening.invoice.unread') : t('sales.credit.opening.invoice', { number: opening.number });
+  const openingHref = openingId === null || !mayRead ? null : `/accounts/vyapar/documents/invoice/${openingId}`;
 
   if (q.error !== null) return <Missing back={<p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
   if (note === undefined) return <p>{t('loading')}</p>;
@@ -75,13 +82,15 @@ export default function CreditNotePage() {
       <h1>{note.number === null ? t('sales.credit.title.draft') : t('sales.credit.title', { number: note.number })}</h1>
       <StatusBar label={t('sales.status.step')} steps={creditSteps(note.status)} current={note.status} />
       <RelatedRecords label={t('sales.related')}
-        links={note.invoiceId === null ? [] : [{ label: t('sales.credit.invoice'), href: `/sales/invoices/${note.invoiceId}` }]} />
+        links={note.invoiceId !== null ? [{ label: t('sales.credit.invoice'), href: `/sales/invoices/${note.invoiceId}` }]
+          : openingHref === null ? [] : [{ label: openingText, href: openingHref }]} />
       <CountCards label={t('sales.counts')} cards={[
         { label: t('sales.count.lines'), value: String(note.lines.length) },
         { label: t('sales.amounts.total'), value: formatMoney(note.total) },
       ]} />
       <dl className="admin-facts" aria-label={t('sales.facts')}>
         <dt>{t('sales.party')}</dt><dd>{note.partyName}</dd>
+        {openingId === null ? null : <><dt>{t('sales.credit.invoice')}</dt><dd>{openingText}</dd></>}
         <dt>{t('sales.date')}</dt><dd>{formatDate(note.businessDate)}</dd>
         <dt>{t('sales.credit.kind')}</dt><dd>{t(`sales.credit.kind.${note.kind}`)}</dd>
         {note.locationId === null ? null : <><dt>{t('sales.credit.place')}</dt><dd><PlaceName id={note.locationId} /></dd></>}
@@ -95,7 +104,7 @@ export default function CreditNotePage() {
         <AmountsSummary number={note.number} amounts={{ placeOfSupply: null, taxable: note.taxable, cgst: note.cgst, sgst: note.sgst, igst: note.igst,
           roundOff: note.roundOff, total: note.total, note: null }} />
       ) : <p>{t('sales.invoice.notPosted')}</p>}
-      {worked ? <Applications applications={note.applications} /> : null}
+      {worked ? <Applications applications={note.applications} opening={openingId !== null} mayRead={mayRead} /> : null}
       {note.status === 'draft' ? <p>{t('sales.credit.draftNote')}</p> : null}
       {note.status === 'draft' && note.approval === 'pending' ? <p className="admin-notice">{t('sales.credit.pending')}</p> : null}
       <div className="kit-actions">
