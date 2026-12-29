@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { stateFor } from './people.ts';
+import { apiSignIn, seedPerson, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.use({ storageState: stateFor('admin') });
@@ -22,10 +22,11 @@ async function api<T>(request: APIRequestContext, method: 'get' | 'post' | 'put'
 
 test.beforeAll(async ({ browser, baseURL }) => {
   test.setTimeout(180_000);
-  const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  // A person of its own: over a hundred quick calls would use up the shared admin's limit while other journeys run.
+  const r = await apiSignIn(baseURL!, (await seedPerson('admin')).email);
   const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
   try {
-    const [r, o] = [admin.request, owner.request];
+    const o = owner.request;
     const today = indiaDate(new Date());
     await openYearFor(today);
     await api(r, 'put', '/gst/rates', { hsn: '9503', effectiveFrom: '2020-01-01', rate: '5', source: 'E2E notification', note: null, reason: 'E2E: GST rate' });
@@ -61,7 +62,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     await deliveries(OLD, 1);
     await deliveries(NEW, 51);
   } finally {
-    await admin.close();
+    await r.dispose();
     await owner.close();
   }
 });
@@ -76,4 +77,22 @@ test('a delivery past the first page is found by its party’s name', async ({ p
   await expect(table.getByRole('cell', { name: OLD })).toHaveCount(1);
   await expect(table.getByRole('cell', { name: NEW })).toHaveCount(0);
   await expectAccessible(page);
+
+  // The search holds with a status: its drafts show under Draft, none under Posted.
+  const statuses = page.getByRole('group', { name: 'Status' });
+  await statuses.getByRole('button', { name: /^Posted/ }).click();
+  await expect(page.getByText('Nothing matches the search').first()).toBeVisible();
+  await statuses.getByRole('button', { name: /^Draft/ }).click();
+  await expect(table.getByRole('cell', { name: OLD })).toHaveCount(1);
+  await expect(table.getByRole('cell', { name: NEW })).toHaveCount(0);
+
+  // At 320 px: nothing sideways, and axe clean.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expectAccessible(page);
+
+  // Cleared, the status stays and the newer drafts are back.
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(table.getByRole('cell', { name: NEW }).first()).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Search by number or party' })).toHaveValue('');
 });

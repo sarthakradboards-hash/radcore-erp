@@ -356,7 +356,10 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   // A refused save puts the cursor on the serial picker the server's issue names, one entry of its list included (RAD-242).
   await page.goto('/sales/credit-notes/new');
   await page.getByRole('radio', { name: 'Goods back' }).check();
-  await page.getByLabel('Invoice', { exact: true }).selectOption(posted.split('/').pop()!);
+  const billed = posted.split('/').pop()!;
+  const { number } = (await (await page.request.get(`/api/sales/invoices/${billed}?input=${encodeURIComponent(JSON.stringify({ id: billed }))}`)).json()) as { number: string };
+  await page.getByRole('combobox', { name: 'Invoice', exact: true }).fill(number);
+  await page.getByRole('option', { name: number }).click();
   await btn(page, 'Add its lines').click();
   await page.getByLabel('Goods come back to').selectOption({ label: PLACE });
   await page.getByLabel('Reason').fill('E2E: refused on purpose');
