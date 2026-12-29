@@ -8,6 +8,7 @@ export const expenseEntries = {
   'books.expense.none': 'You can’t see expenses.',
   'books.expense.empty': 'No expenses here yet.',
   'books.expense.all': 'All',
+  'books.expense.search': 'Search by number or payee',
   'books.expense.status.draft': 'Draft',
   'books.expense.status.posted': 'Posted',
   'books.expense.status.cancelled': 'Cancelled',

@@ -120,6 +120,8 @@ export const closeQuote = sessionContract('POST', '/sales/quotes/:id/close', 'sa
   input: z.object({ id: idString(), outcome: z.enum(['declined', 'expired']) }), output: z.object({}), errors: ['wrong_status'],
 });
 
+const progress = z.enum(['none', 'part', 'all']);
+export type OrderProgress = { delivered: z.output<typeof progress> | null; invoiced: z.output<typeof progress> | null; stock: 'ready' | 'waiting' | null };
 const order = z.object({
   id: idString(), number: z.string().nullable(), partyId: idString(), partyName: z.string(), quoteId: idString().nullable(),
   businessDate: dateString(), status: z.enum(SALES_ORDER_STATUSES), notes: z.string().nullable(),
@@ -128,6 +130,9 @@ const order = z.object({
   override: z.enum(['none', 'pending', 'approved']),
   /** True for the bill of a service job (RAD-231), held for an approval or made: the job's own routes complete or drop it, so the order screen says so and offers no edit. */
   fromJob: z.boolean(),
+  // RAD-256 (ADR-007 §1), worked out on read: null unless the order is confirmed or closed; `stock` is null unless it's confirmed with
+  // goods still to go, and is a hint, not a reservation. Only the word is sent, so no stock key is needed.
+  delivered: progress.nullable(), invoiced: progress.nullable(), stock: z.enum(['ready', 'waiting']).nullable(),
   // Each line's progress (the architect on RAD-112): delivered, net of goods taken back, and invoiced on posted invoices,
   // worked out on read and never stored.
   lines: z.array(lineOut.extend({ delivered: quantityString(), invoiced: quantityString() })), texts: z.array(textIn),
@@ -144,7 +149,7 @@ const orderRow = order.omit({ lines: true, texts: true, amounts: true, override:
 
 /** Orders, newest first, a page at a time. `quoteId` is the orders a quote became (RAD-125's link from a quote). */
 export const listOrders = sessionContract('GET', '/sales/orders', 'sales:read', {
-  input: listInput(z.object({ status: z.enum(SALES_ORDER_STATUSES).optional(), partyId: idString().optional(), leadId: idString().optional(), quoteId: idString().optional(), ...listFilter })),
+  input: listInput(z.object({ status: z.enum(SALES_ORDER_STATUSES).optional(), partyId: idString().optional(), leadId: idString().optional(), quoteId: idString().optional(), delivered: progress.optional(), invoiced: progress.optional(), ...listFilter })),
   output: listOf(orderRow),
 });
 /** How many orders are in each status, within the principal's scope as the list is: a screen's count cards. A party's

@@ -1,20 +1,22 @@
 'use client';
 // Expenses (RAD-168 on RAD-152's routes, ADR-009 §3): a supplier's bill for a cost, newest first, a page at a time, filtered
-// by status. expenses:read. Each opens on its own page, where expenses:write posts, deletes or cancels it.
+// by status, searched by number or payee's name and by date (RAD-259). expenses:read. Each opens on its own page, where expenses:write posts, deletes or cancels it.
 import { formatDate, formatMoney } from '@radcore/lib-common';
 import { listExpenses } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import type { Column } from '../../../../components/ui/table/data-table.tsx';
+import type { ListFilterValue } from '../../../../components/ui/table/list-filter.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { DocList } from '../../doc-list.tsx';
 import { afterDelete, expenseTitle } from './expense-values.ts';
 
 type Row = z.output<typeof listExpenses.output>['items'][number];
 type Show = Row['status'] | 'all';
+const STATUSES = ['draft', 'posted', 'cancelled'] as const;
 
 const columns: Column<Row>[] = [
   { id: 'date', header: t('books.expense.col.date'), cell: (r) => formatDate(r.businessDate) },
@@ -28,33 +30,21 @@ const columns: Column<Row>[] = [
 ];
 
 export default function ExpensesPage() {
-  const { permissions } = useMe();
-  const mayRead = permissions.includes('expenses:read');
-  const mayWrite = permissions.includes('expenses:write');
+  const mayRead = useMe().permissions.includes('expenses:read');
   const [show, setShow] = useState<Show>('all');
+  const [filter, setFilter] = useState<ListFilterValue>({});
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (!afterDelete.focusList) return;
     afterDelete.focusList = false;
     heading.current?.focus();
   }, []);
-  const list = useApiList(listExpenses, { filter: show === 'all' ? {} : { status: show } }, { enabled: mayRead });
+  const list = useApiList(listExpenses, { filter: { ...(show === 'all' ? {} : { status: show }), ...filter } }, { enabled: mayRead });
+  if (!mayRead) return <><h1 ref={heading} tabIndex={-1}>{t('books.expense.title')}</h1><p>{t('books.expense.intro')}</p><p>{t('books.expense.none')}</p></>;
   return (
-    <>
-      <h1 ref={heading} tabIndex={-1}>{t('books.expense.title')}</h1>
-      <p>{t('books.expense.intro')}</p>
-      {!mayRead ? <p>{t('books.expense.none')}</p> : (
-        <>
-          <div className="admin-toolbar">
-            <ChoiceButtons<Show> label={t('books.expense.col.status')} value={show} onChange={setShow} options={[
-              { value: 'all', label: t('books.expense.all') },
-              ...(['draft', 'posted', 'cancelled'] as const).map((s) => ({ value: s, label: t(`books.expense.status.${s}`) })),
-            ]} />
-            {mayWrite ? <Link className="kit-button kit-button-primary" href="/accounts/expenses/new">{t('books.expense.form.new')}</Link> : null}
-          </div>
-          <DataTable caption={t('books.expense.title')} columns={columns} rowKey={(r) => r.id} list={list} empty={t('books.expense.empty')} />
-        </>
-      )}
-    </>
+    <DocList heading={heading} title={t('books.expense.title')} intro={t('books.expense.intro')} label={t('books.expense.col.status')}
+      show={show} onShow={setShow} all={t('books.expense.all')} statuses={STATUSES} name={(s) => t(`books.expense.status.${s}`)}
+      add={{ may: 'expenses:write', href: '/accounts/expenses/new', label: t('books.expense.form.new') }}
+      onFilter={setFilter} searchLabel={t('books.expense.search')} list={list} columns={columns} empty={t('books.expense.empty')} />
   );
 }
