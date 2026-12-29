@@ -1,7 +1,7 @@
 'use client';
 // One open document from Vyapar (RAD-170 on RAD-166's #765), under reports:read: an invoice's or bill's lines by GST rate.
 import { getOpeningDocument } from '@radcore/lib-accounts/contract';
-import { formatDate } from '@radcore/lib-common';
+import { formatDate, stateName } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMe } from '../../../../../../../components/shell/session-provider.tsx';
@@ -28,7 +28,7 @@ export default function OpeningDocumentPage() {
         <dt>{t('books.documents.col.party')}</dt><dd>{d.partyName}</dd>
         <dt>{t('books.documents.col.date')}</dt><dd>{formatDate(d.date)}</dd>
         {d.dueDate === null ? null : <><dt>{t('books.documents.col.due')}</dt><dd>{formatDate(d.dueDate)}</dd></>}
-        {d.placeOfSupply === null ? null : <><dt>{t('books.documents.placeOfSupply')}</dt><dd>{d.placeOfSupply}</dd></>}
+        {d.placeOfSupply === null ? null : <><dt>{t('books.documents.placeOfSupply')}</dt><dd>{stateName(d.placeOfSupply) ?? d.placeOfSupply}</dd></>}
         <dt>{t('books.documents.col.amount')}</dt><dd>{amountText(d.amount)}</dd>
         <dt>{t('books.documents.col.settled')}</dt><dd>{amountText(d.settled)}</dd>
         <dt>{t('books.documents.col.open')}</dt><dd>{amountText(d.open)}</dd>

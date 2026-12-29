@@ -38,6 +38,7 @@ export default function VyaparPage() {
         <>
           <p role="status">{t('books.vyapar.closed', { date: formatDate(closedOn) })}</p>
           <p><Link href="/accounts/vyapar/opening">{t('books.vyapar.stock.see')}</Link></p>
+          <p><Link href="/accounts/vyapar/documents">{t('books.vyapar.documents.see')}</Link></p>
         </>
       ) : (
         <>
