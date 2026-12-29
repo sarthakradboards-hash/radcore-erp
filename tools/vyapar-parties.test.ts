@@ -6,11 +6,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, vyaparParties } from '@radcore/lib-accounts';
 import { gstinCheckChar } from '@radcore/lib-common';
-import { defineImport, defineImportJob, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
+import { type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { freshDatabase } from './test-database.ts';
+import { importRunner } from './import-runner.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
@@ -49,43 +50,13 @@ describe.skipIf(!adminUrl)('the Vyapar parties step', { timeout: 120_000 }, () =
     await own.drop?.();
   }, 120_000);
 
-  const [startRoute, getRoute] = defineImport(vyaparParties);
-  const job = defineImportJob([vyaparParties]);
-  const stored = new Map<string, string>();
-  const files: FileStore = {
-    readFile: async (key) => new TextEncoder().encode(stored.get(key) ?? ''),
-    putFile: async () => { throw new Error('not used here'); },
-    downloadUrl: async () => '', viewUrl: async () => '', releaseStaged: async () => undefined, deleteStaged: async () => undefined, verifyUpload: async () => ({ size: 0, contentType: '' }),
-    presignUpload: async () => ({ key: '', url: '', fields: {} }),
-  };
-  const upload = async (text: string) => {
-    const id = randomUUID();
-    const key = `import/${id}`;
-    stored.set(key, text);
-    await su().query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.files (id, kind, store_key, filename,
-      content_type, size, status) select $1, 'import', $2, 'parties.csv', 'text/csv', $3, 'ready' from p`, [id, key, text.length]);
-    return id;
-  };
+  const { upload, start, run } = importRunner(() => made(own.db), (text, values) => su().query(`with p as (select set_config('app.principal', 'system:test', true)) ${text}`, values), 'parties.csv', [vyaparParties]);
   const person = async (): Promise<Principal & { kind: 'user' }> => {
     const { rows } = await su().query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
       insert into radcore.users (email, display_name, role) select $1, 'Importer', 'accounts' from p returning id`, [`importer.${randomUUID()}@example.com`]);
     return { kind: 'user', userId: rows[0]?.id ?? '', permissions: ['migration:write'] };
   };
   const as = <R>(p: Principal, fn: (ctx: Ctx) => Promise<R>) => runInTransaction(made(own.db), WRITE, p, randomUUID(), fn);
-  // Starts a run as the API would, then runs its job as the worker would.
-  const queued = new Map<string, unknown>();
-  const start = (p: Principal, fileId: string, commit: boolean) =>
-    as(p, async (ctx) => (await startRoute?.service({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => {
-      queued.set((input as { runId: string }).runId, input); } } }, { fileId, commit }, { before: undefined })) as { id: string });
-  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean) => {
-    const { id } = await start(p, fileId, commit);
-    await job.handle({ input: queued.get(id), by: `user:${p.userId}` }, randomUUID(), {
-      open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, w, files),
-      load: async () => p, alert: async () => undefined, files,
-    });
-    return as(p, async (ctx) => getRoute?.service(ctx, { id }, { before: undefined }) as Promise<{ status: string; rows: number | null;
-      problems: { row: number; column: string; message: string }[] }>);
-  };
   const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e as { code?: string }).code ?? String(e));
   const partiesNamed = async (names: readonly string[]) => (await su().query<{ name: string; customer: boolean; supplier: boolean; gstin: string | null;
     phone: string | null; credit_days: number | null; credit_limit: string | null }>(`select name, customer, supplier, gstin, phone, credit_days,
