@@ -221,9 +221,24 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
   };
 }
 
+/** Where an invoice's goods go: a ship-to the quick bill or a job's bill gives (never a route: the contract has none). */
+export type InvoiceIn = In<typeof createInvoice> & { shipTo?: { name: string; address: string; stateCode: string } | null };
+
+/** The ship-to of the orders these delivery lines deliver (RAD-254): one address an invoice. An online order's may lack a name. */
+async function ordersShipTo(ctx: Ctx, partyId: string, deliveryLineIds: readonly string[]) {
+  const found = await salesTx(ctx).select({ owner: deliveries.owner, name: salesOrders.shipToName, address: salesOrders.shipToAddress,
+    stateCode: salesOrders.shipToStateCode }).from(deliveryLines).innerJoin(deliveries, eq(deliveries.id, deliveryLines.deliveryId))
+    .innerJoin(salesOrders, eq(salesOrders.id, deliveries.orderId)).where(inArray(deliveryLines.id, [...deliveryLineIds]));
+  for (const r of found) ctx.see('sales:read', { owner: r.owner });
+  const rows = [...new Map(found.map((r) => [JSON.stringify([r.name, r.address, r.stateCode]), r])).values()];
+  if (rows.length > 1) throw new AppError('ship_to_differs', 'These deliveries go to different addresses: bill them on separate invoices');
+  const [to] = rows;
+  return to?.stateCode == null ? null : { name: to.name ?? await partyName(ctx, partyId), address: to.address ?? '', stateCode: to.stateCode };
+}
+
 /** A draft written whole: a new one (`id` null), or one rewritten, its lines replaced and any override approved for the
  * old one stale. Answers its id. */
-async function drafted(ctx: Ctx, id: string | null, input: In<typeof createInvoice>, viaJob = false): Promise<string> {
+async function drafted(ctx: Ctx, id: string | null, input: InvoiceIn, viaJob = false): Promise<string> {
   checkDate(input.businessDate, today());
   await sellingTo(ctx, input.partyId);
   const priceListId = await priceListOf(ctx, input.partyId);
@@ -231,8 +246,9 @@ async function drafted(ctx: Ctx, id: string | null, input: In<typeof createInvoi
   const lines = await checkedLines(ctx, input.partyId, input.lines, { priceListId, on: input.businessDate });
   const texts = await resolvedTexts(input.texts, () => (id === null ? Promise.resolve([]) : invoiceTextsOf(ctx, id)), lines.length);
   const tx = salesTx(ctx);
+  const shipTo = input.shipTo !== undefined ? input.shipTo : await ordersShipTo(ctx, input.partyId, lines.map((l) => l.deliveryLineId));
   const head = { partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, owner: ownerOf(ctx, lines), priceListId,
-    shipToName: input.shipTo?.name ?? null, shipToAddress: input.shipTo?.address ?? null, shipToStateCode: input.shipTo?.stateCode ?? null };
+    shipToName: shipTo?.name ?? null, shipToAddress: shipTo?.address ?? null, shipToStateCode: shipTo?.stateCode ?? null };
   if (id !== null) {
     await tx.update(invoices).set({ ...head, overrideVersion: null, overrideAfter: null }).where(eq(invoices.id, id));
     await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, id));
@@ -255,12 +271,12 @@ async function refuseJobDeliveries(ctx: Ctx, deliveryLineIds: readonly string[])
 }
 
 /** The invoice of a service job's delivery (ADR-011 §6), reached by no route: the quick bill's and Bill again's. */
-export async function addJobInvoice(ctx: Ctx, input: In<typeof createInvoice>): Promise<Out<typeof createInvoice>> {
+export async function addJobInvoice(ctx: Ctx, input: InvoiceIn): Promise<Out<typeof createInvoice>> {
   return { id: await drafted(ctx, null, input, true) };
 }
 
 /** POST /sales/invoices (invoices:write): a draft of a party's posted deliveries' lines. */
-export async function addInvoice(ctx: Ctx, input: In<typeof createInvoice>): Promise<Out<typeof createInvoice>> {
+export async function addInvoice(ctx: Ctx, input: InvoiceIn): Promise<Out<typeof createInvoice>> {
   return { id: await drafted(ctx, null, input) };
 }
 

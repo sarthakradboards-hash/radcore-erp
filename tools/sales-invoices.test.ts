@@ -5,7 +5,7 @@
 // as the superuser at the end.
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  addParty, allocatePayment, journalEntryById, journalPage, openFinancialYear, paidOf, recordPayment, reverseAllocation, setCompanyProfile, setCreditTerms,
+  addParty, allocatePayment, changeParty, journalEntryById, journalPage, openFinancialYear, paidOf, recordPayment, reverseAllocation, setCompanyProfile, setCreditTerms,
 } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { gstr1Of, putGstRate } from '@radcore/lib-gst';
@@ -14,7 +14,7 @@ import { AppError, Settings, type Ctx, type Principal } from '@radcore/lib-platf
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addDelivery, addDeliveryReturn, addInvoice, changeInvoice, addOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listToInvoicePage, listInvoicesPage,
-  cancelInvoiceNow, invoicePrint, recordEInvoiceNow, salesDashboard, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow, setPartyList,
+  cancelInvoiceNow, changeOrder, invoicePrint, recordEInvoiceNow, salesDashboard, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow, setPartyList,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -66,9 +66,10 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     return out as R;
   }
 
+  const shipFields = (state: string) => ({ shipAddressLine1: '7 Depot Road', shipCity: 'Nashik', shipPincode: '422001', shipStateCode: state });
   type Setup = { kind?: 'customer' | 'dealer'; state?: string; gstin?: string | null; address?: boolean; gst?: string; stock: string;
     stockRate: string; ordered: string;
-    rate: string; delivered: string; maker?: Principal; on?: string; partyId?: string };
+    rate: string; delivered: string; maker?: Principal; on?: string; partyId?: string; ship?: string };
   /** A customer with credit (in `state`, with or without a GSTIN and an address), an item rated `gst`%, a store holding
    * `stock` at `stockRate`, a confirmed order for `ordered` at `rate`, and a posted delivery of `delivered` of it. */
   async function setup(o: Setup) {
@@ -79,7 +80,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
         const { id } = await addParty(ctx, { name: `Party ${tag()}`, kinds: [o.kind ?? 'customer'], gstin: o.gstin ?? null, pan: null,
           composition: false,
           stateCode: o.state ?? '27', phone: null, email: null, addressLine1: o.address === false ? null : '12 MG Road', addressLine2: null,
-          city: o.address === false ? null : 'Pune', pincode: o.address === false ? null : '411001' });
+          city: o.address === false ? null : 'Pune', pincode: o.address === false ? null : '411001', ...(o.ship === undefined ? {} : shipFields(o.ship)) });
         await setCreditTerms(ctx, { id, creditDays: 30, creditLimit: m('100000000'), reason: 'Test' });
         return id;
       })();
@@ -148,6 +149,51 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     return (await journalEntryById(ctx, { id })).lines.map((l) => `${l.account.name} ${l.debit} ${l.credit}${l.partyId === null ? '' : ' party'}`);
   };
 
+  // RAD-254: where the goods go is kept on the order, decides the place of supply, and the invoice takes it from there. The staff here can't
+  // see addresses (no parties:contact), so this is also what they save.
+  it.each([['27', '29', '0.00', '50.00', '0.00'], ['29', '27', '25.00', '0.00', '25.00']])('bills a party in %s shipped to %s from the order’s ship-to',
+    async (billed, shipped, cgst, igst, sgst) => {
+      const at = await setup({ state: billed, ship: shipped, stock: '1', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
+      const out = await inBooks(async (ctx) => {
+        const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] });
+        await postInvoiceNow(ctx, { id });
+        return { order: await getOrderById(ctx, { id: at.orderId }), delivery: await getDeliveryById(ctx, { id: at.deliveryId }),
+          invoice: await getInvoiceById(ctx, { id }) };
+      });
+      const to = { name: expect.stringMatching(/^Party /), address: '7 Depot Road, Nashik 422001', stateCode: shipped };
+      expect([out.order.shipTo, out.delivery.shipTo, out.invoice.shipTo]).toEqual([to, to, to]);
+      expect([out.order.amounts.igst, out.order.amounts.placeOfSupply]).toEqual([igst, shipped]);
+      expect([out.invoice.placeOfSupply, out.invoice.cgst, out.invoice.sgst, out.invoice.igst]).toEqual([shipped, cgst, sgst, igst]);
+    });
+
+  it('keeps an order’s ship-to when the party changes, keeps or clears it on a change, and refuses to mix two on one invoice', async () => {
+    const at = await setup({ ship: '29', stock: '3', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
+    await run((ctx) => changeParty(ctx, { id: at.partyId, ...shipFields('24') }));
+    const other = await alsoFor(at, '1', staff);
+    const line = { itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('1000'), discountPercent: percentString({ max: '100' }).parse('0') };
+    const out = await inBooks(async (ctx) => {
+      const kept = (await getOrderById(ctx, { id: at.orderId })).shipTo?.stateCode;
+      const mixed = await failure(addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+        lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }, { deliveryLineId: other, qty: q('1') }] }));
+      const { id } = await addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [line] });
+      const shipOf = async () => (await getOrderById(ctx, { id })).shipTo?.stateCode ?? null;
+      await changeParty(ctx, { id: at.partyId, ...shipFields('07') });
+      await changeOrder(ctx, { id, partyId: at.partyId, businessDate: DATE, notes: 'Again', lines: [line] });
+      const same = await shipOf();
+      await changeOrder(ctx, { id, partyId: at.partyId, businessDate: DATE, notes: null, lines: [line], shipTo: null });
+      return { kept, mixed, same, cleared: await shipOf() };
+    });
+    expect(out).toEqual({ kept: '29', mixed: 'ship_to_differs', same: '24', cleared: null });
+  });
+
+  it('refuses half a shipping address, and one too long for an order', async () => {
+    const party = { name: `Party ${tag()}`, kinds: ['customer' as const], gstin: null, pan: null, composition: false, stateCode: '27', phone: null,
+      email: null, addressLine1: null, addressLine2: null, city: null, pincode: null };
+    const add = (more: object) => failure(run((ctx) => addParty(ctx, { ...party, ...more })));
+    expect(await add({ shipAddressLine1: '7 Depot Road' })).toBe('invalid_input');
+    expect(await add({ ...shipFields('29'), shipAddressLine1: 'a'.repeat(200), shipAddressLine2: 'b'.repeat(200) })).toBe('invalid_input');
+  });
+
   // F6 (RC-022): the delivery's cost moves from GDNI to COGS; the issuer is frozen, so a later profile change doesn't
   // reach it; each line keeps the rate in force when it posted and its source; its total is its Debtors line.
   it('posts F6: Debtors 84,000.00 against Sales and CGST and SGST, and the cost from GDNI to COGS, frozen once posted', async () => {
@@ -194,7 +240,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
       const plain = { id: plainDraft.id, ...(await postInvoiceNow(ctx, { id: plainDraft.id })) };
       const draft = (await getInvoiceById(ctx, { id: withTexts.id })).texts;
       // A save that sends no texts leaves them as they were (RAD-228).
-      await changeInvoice(ctx, { id: withTexts.id, partyId: a.partyId, businessDate: DATE, notes: null, shipTo: null, lines: twoLines(a1, a2) });
+      await changeInvoice(ctx, { id: withTexts.id, partyId: a.partyId, businessDate: DATE, notes: null, lines: twoLines(a1, a2) });
       expect((await getInvoiceById(ctx, { id: withTexts.id })).texts).toEqual(draft);
       const posted = { id: withTexts.id, ...(await postInvoiceNow(ctx, { id: withTexts.id })) };
       const same = async (id: string) => {

@@ -3,9 +3,10 @@
 // return takes some back before they're invoiced, into the batches they left with. Both post (stock, units, the
 // journal) and draw their numbers (DC, DR) last. Like every contract file it imports only zod, lib-common and other
 // libraries' contract entries (D5).
-import { cost, dateString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract } from '@radcore/lib-common';
+import { cost, dateString, idString, listInput, listOf, moneyString, piiRecord, quantityString, reason, sessionContract } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
+import { shipToOut } from './documents.ts';
 
 const status = z.enum(['draft', 'posted', 'cancelled']);
 
@@ -53,7 +54,10 @@ export const listDeliveries = sessionContract('GET', '/sales/deliveries', 'sales
 /** One delivery with its lines. */
 export const getDelivery = sessionContract('GET', '/sales/deliveries/:id', 'sales:read', {
   // approvedBy: the order whose approval let it through, when one did (RAD-234).
-  input: z.object({ id: idString() }), output: delivery.extend({ approvedBy: z.object({ id: idString(), number: z.string() }).nullable() }),
+  // shipTo: its order's (RAD-254); a delivery keeps no copy of its own.
+  input: z.object({ id: idString() }),
+  output: piiRecord('deliveries', delivery.extend({ approvedBy: z.object({ id: idString(), number: z.string() }).nullable(), shipTo: shipToOut }),
+    { seenWith: 'parties:contact' }),
 });
 /** Sets, corrects or (with null) removes a delivery's courier details, draft or posted (RAD-244). */
 export const setDeliveryCourier = sessionContract('PUT', '/sales/deliveries/:id/courier', 'deliveries:write', {

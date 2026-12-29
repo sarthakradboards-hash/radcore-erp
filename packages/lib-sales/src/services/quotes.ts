@@ -6,7 +6,7 @@ import { holdPeriod } from '@radcore/lib-accounts';
 import type { In, Out, SalesQuoteStatus } from '@radcore/lib-common';
 import { type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, principalsOf, resolvedTexts, rowOf, today } from '@radcore/lib-platform';
 import { and, asc, desc, eq } from 'drizzle-orm';
-import { priced } from './orders.ts';
+import { partyShipTo, priced } from './orders.ts';
 import { listFilterOf } from './list-filter.ts';
 import { datedPage, partyName } from './party-names.ts';
 import type {
@@ -142,7 +142,8 @@ export async function acceptQuoteNow(ctx: Ctx, { id, businessDate }: In<typeof a
   // The order is priced as one made directly (auditor-2 on #254): its party's list, and each line's rate in it on the
   // order's date, filled here, never from the quote (the architect on RAD-113).
   const { priceListId, lines: listed } = await priced(ctx, now.partyId, businessDate, lines);
-  const order = await insertOne(tx.insert(salesOrders).values({ partyId: now.partyId, quoteId: id, businessDate, notes: now.notes, priceListId })
+  const order = await insertOne(tx.insert(salesOrders).values({ partyId: now.partyId, quoteId: id, businessDate, notes: now.notes, priceListId,
+    ...await partyShipTo(ctx, now.partyId) })
     .returning({ id: salesOrders.id }));
   await tx.insert(salesOrderLines).values(listed.map((l) => ({ ...l, orderId: order.id })));
   // Its sections and notes go with it, in the same places: the order's lines are the quote's, in the same order.
