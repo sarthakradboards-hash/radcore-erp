@@ -8,7 +8,7 @@ import { t } from '../../../lib/i18n/index.ts';
 
 export type ListFilterValue = { search?: string; dates?: { from?: string; to?: string } };
 
-export function ListFilter({ onChange }: { onChange: (value: ListFilterValue) => void }) {
+export function ListFilter({ onChange, searchLabel = t('kit.filter.search') }: { onChange: (value: ListFilterValue) => void; searchLabel?: string | undefined }) {
   const id = useId();
   const search = useRef<HTMLInputElement>(null);
   const from = useRef<HTMLInputElement>(null);
@@ -24,7 +24,7 @@ export function ListFilter({ onChange }: { onChange: (value: ListFilterValue) =>
       onChange({ ...(text === '' ? {} : { search: text }),
         ...(start === '' && end === '' ? {} : { dates: { ...(start === '' ? {} : { from: start }), ...(end === '' ? {} : { to: end }) } }) });
     }}>
-      <div className="kit-field"><label htmlFor={`${id}s`}>{t('kit.filter.search')}</label>
+      <div className="kit-field"><label htmlFor={`${id}s`}>{searchLabel}</label>
         <input ref={search} id={`${id}s`} type="search" maxLength={100} autoComplete="off" /></div>
       <div className="kit-field"><label htmlFor={`${id}f`}>{t('kit.filter.from')}</label>
         <input ref={from} id={`${id}f`} type="date" onChange={unmark} /></div>

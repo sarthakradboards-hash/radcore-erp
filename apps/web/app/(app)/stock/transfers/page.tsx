@@ -1,11 +1,12 @@
 'use client';
-// Stock transfers (RAD-144 on RAD-141's contracts): newest first, a page at a time, filtered by status. stock:move starts one.
+// Stock transfers (RAD-144 on RAD-141's contracts): newest first, a page at a time, searched and filtered on the server. stock:move starts one.
 import { formatDate } from '@radcore/lib-common';
 import { listStockTransfers } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
+import type { ListFilterValue } from '../../../../components/ui/table/list-filter.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { DocList } from '../../doc-list.tsx';
@@ -23,11 +24,12 @@ const columns: Column<Row>[] = [
 
 export default function StockTransfersPage() {
   const [show, setShow] = useState<Show>('all');
-  const list = useApiList(listStockTransfers, { filter: show === 'all' ? {} : { status: show } });
+  const [filter, setFilter] = useState<ListFilterValue>({});
+  const list = useApiList(listStockTransfers, { filter: { ...(show === 'all' ? {} : { status: show }), ...filter } });
   return (
     <DocList title={t('stock.transfers.title')} intro={t('stock.transfers.intro')} label={t('stock.status')}
       show={show} onShow={setShow} all={t('stock.all')} statuses={['draft', 'posted', 'cancelled'] as const} name={statusName}
       add={{ may: 'stock:move', href: '/stock/transfers/new', label: t('stock.transfers.new') }}
-      list={list} columns={columns} empty={t('stock.transfers.empty')} />
+      onFilter={setFilter} searchLabel={t('stock.filter.search')} list={list} columns={columns} empty={t('stock.transfers.empty')} />
   );
 }
