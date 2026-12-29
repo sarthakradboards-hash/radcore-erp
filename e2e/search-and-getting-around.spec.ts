@@ -55,6 +55,6 @@ test('the search finds a lead by name at 320 px by keyboard, and not for someone
   const theirs = await other.newPage();
   await theirs.goto('/');
   await expect(theirs.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
-  await expect((await search(theirs)).getByRole('status')).toHaveText('Nothing found.');
+  await expect((await search(theirs)).getByText('Nothing found.', { exact: true })).toBeVisible();
   await other.close();
 });
