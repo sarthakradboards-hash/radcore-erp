@@ -45,6 +45,6 @@ export default function ExpensesPage() {
     <DocList heading={heading} title={t('books.expense.title')} intro={t('books.expense.intro')} label={t('books.expense.col.status')}
       show={show} onShow={setShow} all={t('books.expense.all')} statuses={STATUSES} name={(s) => t(`books.expense.status.${s}`)}
       add={{ may: 'expenses:write', href: '/accounts/expenses/new', label: t('books.expense.form.new') }}
-      onFilter={setFilter} list={list} columns={columns} empty={t('books.expense.empty')} />
+      onFilter={setFilter} searchLabel={t('books.expense.search')} list={list} columns={columns} empty={t('books.expense.empty')} />
   );
 }

@@ -56,7 +56,7 @@ async function findsBeyondTheFirstPage(page: Page, path: 'payments' | 'expenses'
   const rows = page.getByRole('table').getByRole('row');
   await expect(rows.filter({ hasText: NEWER })).toHaveCount(1);
   await expect(rows.filter({ hasText: SOUGHT })).toHaveCount(0);
-  await page.getByRole('searchbox', { name: 'Search by number or party' }).fill(SOUGHT);
+  await page.getByRole('searchbox', { name: `Search by number or ${path === 'payments' ? 'party' : 'payee'}` }).fill(SOUGHT);
   await page.getByRole('button', { name: 'Show', exact: true }).click();
   await expect(rows.filter({ hasText: SOUGHT })).toHaveCount(1);
   await expect(rows.filter({ hasText: NEWER })).toHaveCount(0);
