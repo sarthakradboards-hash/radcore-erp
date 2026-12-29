@@ -77,10 +77,13 @@ type Props<T, K extends string> = {
   rowFilter?: boolean;
   /** The screen's own Show choice, saved in a favourite with the grouping. */
   view?: { value: string; name: string; apply: (value: string) => void };
+  /** Drawn under the table, for a screen that acts on the ticked rows: only those in view, so never one the search box or a
+   * closed group hides. `clear` unticks all. */
+  withTicked?: (inView: readonly T[], clear: () => void) => ReactNode;
 };
 
 export function DataTable<T extends RowData, K extends string = string>(
-  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, view }: Props<T, K>,
+  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, view, withTicked }: Props<T, K>,
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
@@ -287,6 +290,7 @@ export function DataTable<T extends RowData, K extends string = string>(
             aria-disabled={list.isFetchingNextPage} aria-busy={list.isFetchingNextPage}>{t('kit.table.more')}</button>
         ) : null}
       </div>
+      {withTicked?.(open.filter((r) => picked.has(rowKey(r))), () => setPicked(new Set()))}
     </div>
   );
 }

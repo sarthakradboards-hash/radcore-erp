@@ -1,6 +1,6 @@
 // The parallel month's compare (M5-18, RAD-167; ADR-009 §14; GL-123 to GL-138), with no database: both sides are a
 // day's documents and figures, added up the same way.
-import { addDays, dec, type Decimal } from '@radcore/lib-common';
+import { addDays, dec, formatDate, formatMoney, type Decimal } from '@radcore/lib-common';
 
 const DOC_GROUPS = ['sales', 'sales_returns', 'purchases', 'purchase_returns', 'expenses', 'receipts', 'payments'] as const;
 export type Group = (typeof DOC_GROUPS)[number];
@@ -127,12 +127,12 @@ function documentRows(vyapar: readonly Doc[], radcore: readonly Doc[], date: str
   };
   const differing = pairs.flatMap(([v, r]) => {
     const issues: [NonNullable<Row['issue']>, string][] = [];
-    if (!sameParty(v, r)) issues.push(['party', `party: Vyapar ${v.party}, RadCore ${r.party}`]);
-    if (!v.amount.eq(r.amount)) issues.push(['amount', `amount: Vyapar ${v.amount.toFixed(2)}, RadCore ${r.amount.toFixed(2)}`]);
+    if (!sameParty(v, r)) issues.push(['party', `Vyapar ${v.party}, RadCore ${r.party}`]);
+    if (!v.amount.eq(r.amount)) issues.push(['amount', `Vyapar ${formatMoney(v.amount.toFixed(2))}, RadCore ${formatMoney(r.amount.toFixed(2))}`]);
     else if (HEADS.some((h) => !v[h].eq(r[h]))) issues.push(['tax_head', 'the tax is under different heads']);
-    if (r.date !== date) issues.push(['date', `RadCore dates it ${r.date}`]);
+    if (r.date !== date) issues.push(['date', `RadCore dates it ${formatDate(r.date)}`]);
     const [first] = issues;
-    return first === undefined ? [] : [row(v, r, first[0], issues.map((i) => i[1]).join('; ').slice(0, 300))];
+    return first === undefined ? [] : [row(v, r, first[0], issues.map(([kind, said], n) => (n > 0 && (kind === 'amount' || kind === 'party') ? `${kind}: ${said}` : said)).join('; ').slice(0, 300))];
   });
   return [...differing, ...open.map((v) => row(v, undefined, 'only_vyapar', 'not in RadCore')),
     ...left.filter((r) => r.date === date).map((r) => row(undefined, r, 'only_radcore', 'not in Vyapar’s export'))];

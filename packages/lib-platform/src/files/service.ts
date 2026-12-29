@@ -11,9 +11,10 @@ import { FILE_KINDS, isViewKind, type FileKind } from './kinds.ts';
 import { UploadRefused } from './store.ts';
 
 type CheckInput = { id: string; kind: FileKind; key: string; staged?: boolean | undefined };
-const mustBeReady = (status: string) => {
-  if (status === 'refused') throw new AppError('upload_refused', 'This file didn\'t pass its check (size, type or content). Upload it again');
-  if (status !== 'ready') throw new AppError('not_ready', 'This file is still being checked. Try again in a moment');
+const mustBeReady = (status: string, path?: readonly (string | number)[]) => {
+  const refuse = (code: string, message: string) => new AppError(code, message, path === undefined ? [] : [{ path: [...path], code, message }]);
+  if (status === 'refused') throw refuse('upload_refused', 'This file didn\'t pass its check (size, type or content). Upload it again');
+  if (status !== 'ready') throw refuse('not_ready', 'This file is still being checked. Try again in a moment');
 };
 type Checked = { ok: true; size: number } | { ok: false };
 
@@ -123,8 +124,9 @@ export async function rekeyFiles(ctx: Ctx, ids: readonly string[]): Promise<{ fr
 
 /** A ready file of `kind`, for a module attaching it to its own record (item pictures, RAD-89). Another kind's id is
  * not_found, or with `wrongKind`, `wrong_file_kind` naming `path` (a checklist's files, RAD-117, RC-208); a file still
- * checking is not_ready, and one the check refused is upload_refused, as a download says. */
-export async function readyFile(ctx: Ctx, kind: FileKind, id: string, o: { wrongKind?: readonly (string | number)[] } = {}):
+ * checking is not_ready, and one the check refused is upload_refused, as a download says; `named` puts those two on
+ * `wrongKind`'s path too, for a form with several files. */
+export async function readyFile(ctx: Ctx, kind: FileKind, id: string, o: { wrongKind?: readonly (string | number)[]; named?: boolean } = {}):
   Promise<{ id: string; key: string; contentType: string; filename: string }> {
   const [row] = await platformTx(ctx).select({ status: files.status, kind: files.kind, key: files.storeKey, contentType: files.contentType, filename: files.filename })
     .from(files).where(eq(files.id, id));
@@ -133,7 +135,7 @@ export async function readyFile(ctx: Ctx, kind: FileKind, id: string, o: { wrong
       message: `Upload it as a ${kind.replaceAll('_', ' ')}` }]);
   }
   if (row === undefined || row.kind !== kind) throw new AppError('not_found', 'Not found');
-  mustBeReady(row.status);
+  mustBeReady(row.status, o.named === true ? o.wrongKind : undefined);
   // Its stored key and checked type too, for a worker job that reads it (a bank statement, RAD-159).
   return { id, key: row.key, contentType: row.contentType, filename: row.filename };
 }

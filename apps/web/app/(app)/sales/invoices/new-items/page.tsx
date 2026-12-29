@@ -10,6 +10,7 @@ import { useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form } from '../../../../../components/ui/form/form.tsx';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiSearch } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
@@ -46,6 +47,7 @@ export default function NewDirectInvoicePage() {
   const heading = useRef<HTMLHeadingElement>(null);
   // Once saved the form is gone until the invoice page arrives: another press would save it again, with a new key.
   const [saved, setSaved] = useState<{ id: string; number: string } | null>(null);
+  useCrumb(t('sales.invoice.direct.title'));
   const missing = QUICK_BILL_NEEDS.filter((k) => !permissions.includes(k));
   const title = <h1 id="new-direct-invoice" ref={heading} tabIndex={-1}>{t('sales.invoice.direct.title')}</h1>;
   if (missing.length > 0) {

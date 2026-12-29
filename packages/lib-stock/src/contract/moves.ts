@@ -18,7 +18,7 @@ const money = () => moneyString();
 const moveLineIn = z.object({ itemId: idString(), qty: quantityString(), batches: batchesIn, serials: serialsIn });
 // A cancellation: dated on or after what it undoes, and only while what it moved is still where it went (§9).
 const CANCEL_ERRORS = ['wrong_status', 'use_job', 'date_in_future', 'date_before_source', 'goods_moved_on', 'year_not_open', 'period_locked', 'month_filed',
-  'account_inactive', 'not_enough_stock'] as const;
+  'account_inactive', 'not_enough_stock', 'batch_short'] as const;
 
 // ---- Transfers (§9) ----
 

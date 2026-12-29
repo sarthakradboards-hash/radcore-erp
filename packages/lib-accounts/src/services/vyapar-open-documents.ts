@@ -6,7 +6,7 @@
 // own layout; the masked samples (Gate 0) say whether a real export needs another spelling.
 import { accountsTx, openingBillLines, openingBills, openingInvoiceLines, openingInvoices, openingPayments, openingReceipts, parties } from '@radcore/db/accounts';
 import { addDays, dec, financialYear, roundMoney, stateCodeString, sum } from '@radcore/lib-common';
-import { amountCell, AppError, dateCell, holdSeries, importOf, insertOne, type Ctx, type ImportRow, type RowError } from '@radcore/lib-platform';
+import { amountCell, AppError, dateCell, holdSeries, importCommitted, importOf, insertOne, type Ctx, type ImportRow, type RowError } from '@radcore/lib-platform';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { vyaparOpenDocumentsContract } from '../contract-vyapar.ts';
@@ -159,6 +159,10 @@ export const vyaparOpenDocuments = importOf(vyaparOpenDocumentsContract, Row, {
   after: 'accounts.vyapar-opening-balances', once: true, check, write,
   open: async (ctx) => {
     refuseIfOpeningClosed(ctx);
+    // Once only, so another file is refused at its check, before anyone is told its rows are ready.
+    if (await importCommitted(ctx, vyaparOpenDocumentsContract.step)) {
+      throw new AppError('import_committed', 'The open documents are imported already. This can be done only once');
+    }
     if (ctx.settings.get(CUT_OVER_DATE) === null) throw new AppError('cut_over_not_set', 'Set the cut-over date in Settings first');
     await holdPeriod(ctx, openingDay(ctx));
   },
