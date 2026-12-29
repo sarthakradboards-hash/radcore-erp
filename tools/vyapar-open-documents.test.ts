@@ -145,7 +145,9 @@ describe.skipIf(!adminUrl)('the Vyapar open documents step', { timeout: 120_000 
     const good = await upload(sheet('700'));
     expect(await run(importer, good, false)).toMatchObject({ status: 'checked', problems: [] });
     expect(await run(importer, good, true)).toMatchObject({ status: 'committed', rows: 9, problems: [] });
-    expect(await code(start(importer, await upload(sheet('700') + '\n'), true))).toBe('import_not_dry_run');
+    // Once only: another file is refused at its check, not told its rows are ready.
+    const other = await upload(sheet('700') + '\n');
+    for (const commit of [false, true]) expect(await code(start(importer, other, commit))).toBe('import_committed');
 
     // Each document its own opening entry, dated the day before the cut-over, its unpaid amount only.
     const { rows: entries } = await su().query<{ t: string; d: string; c: string }>(`select e.source_table t, sum(l.debit)::text d, sum(l.credit)::text c

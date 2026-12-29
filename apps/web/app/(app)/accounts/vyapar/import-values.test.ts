@@ -1,4 +1,4 @@
-import { vyaparPartiesContract } from '@radcore/lib-accounts/contract';
+import { vyaparOpenDocumentsContract, vyaparPartiesContract } from '@radcore/lib-accounts/contract';
 import { vyaparItemsContract } from '@radcore/lib-sales/contract';
 import { vyaparOpeningBalancesContract, vyaparOpeningStockContract } from '@radcore/lib-stock/contract';
 import { importFiles } from '@radcore/lib-platform/contract';
@@ -14,7 +14,7 @@ it('refuses a check with no file in its own words, which the file box shows (e2e
 });
 
 it('words every refusal the start and the upload confirm declare, and the closed one to come', () => {
-  for (const code of [...(vyaparPartiesContract.start.errors ?? []), ...(vyaparItemsContract.start.errors ?? []), ...(vyaparOpeningStockContract.start.errors ?? []), ...(vyaparOpeningBalancesContract.start.errors ?? []), ...(importFiles.confirmUpload.errors ?? []), 'opening_closed']) expect(IMPORT_MESSAGES[code], code).toBeTruthy();
+  for (const code of [...(vyaparPartiesContract.start.errors ?? []), ...(vyaparItemsContract.start.errors ?? []), ...(vyaparOpeningStockContract.start.errors ?? []), ...(vyaparOpeningBalancesContract.start.errors ?? []), ...(vyaparOpenDocumentsContract.start.errors ?? []), ...(importFiles.confirmUpload.errors ?? []), 'opening_closed']) expect(IMPORT_MESSAGES[code], code).toBeTruthy();
 });
 
 it('offers an import only after a clean dry run with rows in it', () => {
