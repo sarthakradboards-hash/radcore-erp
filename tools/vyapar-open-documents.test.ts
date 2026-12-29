@@ -3,7 +3,7 @@
 // included; a commit posts each document at once, dated the day before the cut-over, against Opening Balance Equity;
 // an opening invoice is then chased and paid, and an advance applied; the books check finds nothing wrong.
 // In a database of its own (RAD-79's freshDatabase): its cut-over date and its commits are this file's alone.
-import { allocatePayment, applyCredit, openingDocumentById, openingDocumentsPage, partyReceivable, partyStatement, recordPayment, JOURNAL_SERIES } from '@radcore/lib-accounts';
+import { allocatePayment, applyCredit, openingDocumentById, openingDocumentsPage, partyReceivable, partyStatement, recordPayment, vyaparTds, JOURNAL_SERIES } from '@radcore/lib-accounts';
 import { holdSeries, uncommitImport } from '@radcore/lib-platform';
 import { addBill, changeBill, dropBill, postBillNow } from '@radcore/lib-purchasing';
 import { closeOpeningImport } from '@radcore/lib-stock';
