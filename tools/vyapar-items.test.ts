@@ -7,11 +7,12 @@
 import { randomUUID } from 'node:crypto';
 import { addList, vyaparItems } from '@radcore/lib-sales';
 import { addCategory, addItem } from '@radcore/lib-stock';
-import { defineImport, defineImportJob, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
+import { type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { freshDatabase } from './test-database.ts';
+import { importRunner } from './import-runner.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
@@ -63,40 +64,11 @@ describe.skipIf(!adminUrl)('the Vyapar items step', { timeout: 120_000 }, () => 
     await own.drop?.();
   }, 120_000);
 
-  const [startRoute, getRoute] = defineImport(vyaparItems);
-  const job = defineImportJob([vyaparItems]);
-  const stored = new Map<string, string>();
-  const files: FileStore = {
-    readFile: async (key) => new TextEncoder().encode(stored.get(key) ?? ''),
-    putFile: async () => { throw new Error('not used here'); },
-    downloadUrl: async () => '', viewUrl: async () => '', releaseStaged: async () => undefined, deleteStaged: async () => undefined, verifyUpload: async () => ({ size: 0, contentType: '' }),
-    presignUpload: async () => ({ key: '', url: '', fields: {} }),
-  };
-  const upload = async (text: string) => {
-    const id = randomUUID();
-    const key = `import/${id}`;
-    stored.set(key, text);
-    await q(`insert into radcore.files (id, kind, store_key, filename, content_type, size, status) select $1, 'import', $2, 'items.csv',
-      'text/csv', $3, 'ready' from p`, [id, key, text.length]);
-    return id;
-  };
+  const { upload, start, run } = importRunner(() => made(own.db), q, 'items.csv', [vyaparItems]);
   const person = async (permissions = ['migration:write', 'cost:read']): Promise<Principal & { kind: 'user' }> => {
     const { rows } = await q(`insert into radcore.users (email, display_name, role) select $1, 'Importer', 'accounts' from p returning id`,
       [`importer.${randomUUID()}@example.com`]);
     return { kind: 'user', userId: (rows[0] as { id: string } | undefined)?.id ?? '', permissions };
-  };
-  const queued = new Map<string, unknown>();
-  const start = (p: Principal, fileId: string, commit: boolean) =>
-    as(p, async (ctx) => (await startRoute?.service({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => {
-      queued.set((input as { runId: string }).runId, input); } } }, { fileId, commit }, { before: undefined })) as { id: string });
-  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean) => {
-    const { id } = await start(p, fileId, commit);
-    await job.handle({ input: queued.get(id), by: `user:${p.userId}` }, randomUUID(), {
-      open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, w, files),
-      load: async () => p, alert: async () => undefined, files,
-    });
-    return as(p, async (ctx) => getRoute?.service(ctx, { id }, { before: undefined }) as Promise<{ status: string; rows: number | null;
-      problems: { row: number; column: string; message: string }[] }>);
   };
   const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e as { code?: string }).code ?? String(e));
   const itemsBySku = async (skus: readonly string[]) => (await su().query<{ sku: string; category: string; purchase_price: string | null;

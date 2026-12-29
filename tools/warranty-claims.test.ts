@@ -2,71 +2,25 @@
 // supplier. A claim is capped at the quantity fitted, less what other (not cancelled) claims took, and names a part once; the supplier's
 // credit is booked from its own note through lib-purchasing, with GST, and the claim becomes credited. Dates are fixed past days (RC-156).
 import { randomBytes, randomUUID } from 'node:crypto';
-import { type Contract, type In, type Out, PLATFORM_ERRORS, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { putGstRate } from '@radcore/lib-gst';
+import { quantityString, unitPriceString } from '@radcore/lib-common';
 import { addParty, openFinancialYear } from '@radcore/lib-accounts';
-import { AppError, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
-import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { Settings } from '@radcore/lib-platform';
 import { answerEstimateNow, diagnose, fitPart, sendEstimateNow, setEstimate, setJobParts, takeIn } from '@radcore/lib-service';
 import { bookClaimCredit, cancelWarrantyClaim, createWarrantyClaim, listClaimableParts, listWarrantyClaims } from '@radcore/lib-service/contract';
-import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
-import pg from 'pg';
-import { afterAll, describe, expect, it, vi } from 'vitest';
-import serviceRoutes from '../apps/api/src/routes/service.ts';
+import { addPlace } from '@radcore/lib-stock';
+import { describe, expect, it, vi } from 'vitest';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { person, superUrl, tag, url, viaRoute, serviceWorld } from './service-world.ts';
 
-const url = process.env['TEST_DATABASE_URL'];
-const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
-const WRITE = { readOnly: false, isolation: 'read committed' } as const;
-const person = (keys: string[], ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: keys, ownScope });
-const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const DAY = '2026-11-15';
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
   expect.fail('TEST_DATABASE_URL is not set: in CI the warranty claim tests must run, not skip');
 });
 
-/** A claim route's service as the handler runs it: what it answers must satisfy the contract's output, and what it refuses must be declared. */
-async function viaRoute<C extends Contract>(contract: C, ctx: Ctx, input: In<C>): Promise<Out<C>> {
-  const route = serviceRoutes.find((r) => r.contract === contract);
-  if (route === undefined) throw new Error('route not registered');
-  const declared = new Set([...Object.keys(PLATFORM_ERRORS), ...contract.errors, ...Object.keys(contract.dbErrors ?? {})]);
-  let out: unknown;
-  let failed: unknown;
-  try {
-    out = await route.service(ctx, input, { before: undefined });
-  } catch (e) {
-    failed = e;
-  }
-  expect(failed instanceof AppError ? declared.has(failed.code) : true).toBe(true);
-  expect(failed === undefined ? contract.output.safeParse(out).success : true).toBe(true);
-  if (failed !== undefined) throw failed;
-  return out as Out<C>;
-}
-
 describe.skipIf(!url || !superUrl)('supplier warranty claims', { timeout: 60_000 }, () => {
-  const pool = new pg.Pool({ connectionString: url, max: 3 });
-  const su = new pg.Pool({ connectionString: superUrl, max: 2 });
-  const db = createDatabase(pool);
-  afterAll(async () => {
-    await pool.end();
-    await su.end();
-  });
   const KEYS = ['warranty_claims:write', 'jobs:read', 'parties:manage', 'parties:write', 'stock:read', 'items:read', 'purchasing:read', 'journal:read'];
-  const clerk = person(KEYS);
-  const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = clerk, settings?: Settings) =>
-    runInTransaction(db, WRITE, as, randomUUID(), (ctx) => fn(settings === undefined ? ctx : { ...ctx, settings }));
-  const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code : String(e)));
-  const sys = (text: string, values: unknown[] = []) => su.query(`with p as (select set_config('app.principal', 'system:test', true)) ${text}`, values);
-  const file = async (kind: string) => (await sys(`insert into radcore.files (kind, store_key, filename, content_type, size, status)
-    select $1, $2, 'f.png', 'image/png', 2048, 'ready' from p returning id`, [kind, `${kind}/${randomUUID()}`])).rows[0].id as string;
-  const item = (name: string) => run(async (ctx) => {
-    const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
-    const hsn = `8714${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
-    await putGstRate(ctx, { hsn, effectiveFrom: '2026-04-01', rate: percentString().parse('18'), source: 'Test', note: null, reason: 'Test' });
-    return (await addItem(ctx, { sku: `D-${randomBytes(8).toString('hex').toUpperCase()}`, name: `${name} ${tag()}`, categoryId, hsn, unit: 'NOS',
-      barcode: null, serialised: false, hasChassis: false })).id;
-  }, person(['items:write', 'gst:write']));
+  const { su, run, code, sys, file, item } = serviceWorld(person(KEYS), 2);
   const supplier = () => run(async (ctx) => (await addParty(ctx, { name: `Supplier ${tag()}`, kinds: ['supplier'], gstin: null, pan: null, composition: false, stateCode: '27',
     phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).id);
 
