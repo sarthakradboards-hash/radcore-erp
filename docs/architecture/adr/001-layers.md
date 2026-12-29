@@ -106,7 +106,7 @@ libraries it may import. Every edge points from a higher rank to a lower one, so
 | 6 | lib-payroll | lib-hr, lib-accounts |
 | 7 | lib-purchasing | lib-stock, lib-accounts, lib-gst |
 | 7 | lib-sales | lib-stock, lib-accounts, lib-gst, lib-crm, lib-integrations |
-| 8 | lib-service | lib-sales, lib-stock, lib-accounts, lib-purchasing, lib-ops (technicians allocated to job cards) |
+| 8 | lib-service | lib-sales, lib-stock, lib-accounts, lib-purchasing, lib-ops (technicians allocated to job cards), lib-crm (leads in the main search) |
 
 Some flows need no edge. When lib-accounts records a receipt against an invoice, it writes only its own allocation
 rows. "Paid" is then read from a view, so lib-accounts never writes a sales table.

@@ -13,7 +13,7 @@ import { AppError, decideApproval, holdSeries, loadConfig, principalId, Settings
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addCreditNote, addDelivery, addInvoice, addOrder, askCreditNoteApproval, CARD_ACCOUNT, confirmOrderNow, creditNoteApprovalSpec, DELIVERY_SERIES,
-  getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, INVOICE_SERIES, ORDER_SERIES, postDeliveryNow, postInvoiceNow, previewBill, quickBill,
+  getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, INVOICE_SERIES, ORDER_SERIES, postDeliveryNow, postInvoiceNow, previewBill, quickBill, listInvoicesPage,
 } from '@radcore/lib-sales';
 import { createOrder, createQuickBill, holdQuickBill, previewQuickBill } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
@@ -119,10 +119,12 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
       const inv = await getInvoiceById(ctx, { id: b.invoice.id });
       const applied = await rawOf(ctx.tx).execute(sql`select coalesce(sum(amount), 0)::text as amount from radcore.payment_allocations
         where document_id = ${b.invoice.id} and direction = 'apply'`) as unknown as { rows: { amount: string }[] };
-      return { b: [b.total, b.paid, b.left, b.receipts.length], party: inv.partyId === walkIn?.id, applied: applied.rows[0]?.amount,
+      // A list's search finds a counter sale by the name the list shows (RAD-261).
+      const named = (await listInvoicesPage(ctx, { filter: { search: 'counter customer' }, limit: 200 })).items.some((i) => i.id === b.invoice.id);
+      return { named, b: [b.total, b.paid, b.left, b.receipts.length], party: inv.partyId === walkIn?.id, applied: applied.rows[0]?.amount,
         tax: [inv.taxable, inv.cgst, inv.sgst, inv.igst, inv.roundOff, inv.placeOfSupply], shipTo: inv.shipTo?.stateCode };
     });
-    expect(out).toEqual({ b: ['1221.00', '1221.00', '0.00', 1], party: true, applied: '1221.00',
+    expect(out).toEqual({ named: true, b: ['1221.00', '1221.00', '0.00', 1], party: true, applied: '1221.00',
       tax: ['1035.00', '93.15', '93.15', '0.00', '-0.30', '27'], shipTo: '27' });
   });
 
