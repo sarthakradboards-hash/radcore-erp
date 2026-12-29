@@ -8,7 +8,7 @@ D-01). Every name, GSTIN and amount is made up. Never enter real customers, supp
 Each built-in role has one sample person: `<role>@sample.radcore.test`. For example, `owner@sample.radcore.test`,
 `accounts@sample.radcore.test` and `sales@sample.radcore.test`. Everyone uses the one sample password that Sarthak set.
 Admin, owner, accounts and HR enrol an authenticator app at their first sign-in, as they would on the real system.
-Use the owner to see everything.
+To see everything, use `dev@sample.radcore.test` or `admin@sample.radcore.test`: the owner role lacks some permissions.
 
 ## What's there: October 2026
 

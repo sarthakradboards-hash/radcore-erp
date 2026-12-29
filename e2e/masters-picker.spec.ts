@@ -53,6 +53,35 @@ test('a new customer is created from an invoice, by name or with the form, and i
   await expect(page.getByRole('link', { name: `Meera ${R}` })).toBeVisible();
 });
 
+// RAD-175: the same from a new quote, saved for the customer just made.
+test('a new customer is created from a new quote, and the quote is saved for them', async ({ page, baseURL }) => {
+  const admin = await apiSignIn(baseURL!, (await seedPerson('admin')).email);
+  const post = async (url: string, data: object) => {
+    const res = await admin.post(`/api${url}`, { headers: { 'idempotency-key': randomUUID() }, data });
+    expect(res.status(), await res.text()).toBe(200);
+    return (await res.json()) as { id: string };
+  };
+  const { id: categoryId } = await post('/item-categories', { name: `E2E quote picker ${R}` });
+  await post('/items', { sku: `QP-${R}`, name: `Quote part ${R}`, categoryId, hsn: '9503', unit: 'NOS', barcode: null,
+    serialised: false, hasChassis: false, purchasePrice: '100' });
+  await page.context().addCookies((await admin.storageState()).cookies);
+  await admin.dispose();
+
+  await page.goto('/sales/quotes/new');
+  const box = page.getByRole('combobox', { name: 'Customer' });
+  await box.fill(`Kavya ${R}`);
+  await page.getByRole('option', { name: `Create “Kavya ${R}”` }).click();
+  await expect(box).toHaveValue(`Kavya ${R}`);
+  const line = page.getByRole('group', { name: /^Line 1\b/ });
+  await line.getByRole('combobox', { name: 'Item' }).fill(`Quote part ${R}`);
+  await page.getByRole('option', { name: `Quote part ${R}` }).first().click();
+  await line.getByLabel('Quantity').fill('1');
+  await line.getByLabel('Rate').fill('150');
+  await page.getByRole('button', { name: 'Save the quote', exact: true }).click();
+  await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('main')).toContainText(`Kavya ${R}`);
+});
+
 test('without parties:write the list offers no create', async ({ page, baseURL }) => {
   await seedRole(NO_WRITE, 'E2E invoices without party write', ['session:read', 'parties:read', 'invoices:read', 'invoices:write']);
   await signIn(page, baseURL!, NO_WRITE);
