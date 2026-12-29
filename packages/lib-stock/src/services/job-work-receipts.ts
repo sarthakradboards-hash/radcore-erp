@@ -211,7 +211,7 @@ export async function cancelReceiptNow(ctx: Ctx, { id, businessDate, reason }: I
   if (r.status !== 'posted') throw wrongStatus('receipt', r.status, 'cancelled');
   notBefore(businessDate, r.businessDate, 'receipt');
   const undone = await undoMoves(ctx, { table: SOURCE, id, businessDate, reason, postedEntryId: r.postedEntryId },
-    ['not_enough_stock', 'units_mismatch', 'unit_held', 'not_reversible'], 'What this receipt brought in has moved on since, so it can’t be undone');
+    ['not_enough_stock', 'batch_short', 'units_mismatch', 'unit_held', 'not_reversible'], 'What this receipt brought in has moved on since, so it can’t be undone');
   const tx = stockTx(ctx);
   await tx.update(jobWorkReceipts).set(undone).where(eq(jobWorkReceipts.id, id));
   const lines = await tx.select({ id: jobWorkChallanLines.id, qty: jobWorkChallanLines.qty }).from(jobWorkChallanLines)

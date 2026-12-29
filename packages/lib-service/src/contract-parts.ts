@@ -58,7 +58,7 @@ export const fitJobPart = sessionContract('POST', '/jobs/:id/fit', 'jobs:work', 
   }),
   output: z.object({ number: z.string() }),
   errors: ['wrong_status', 'not_approved', 'already_fitted', 'places_not_set', 'use_job', 'unknown_location', 'location_inactive', 'unknown_item',
-    'quantity_too_precise', 'qty_not_positive', 'year_not_open', 'period_locked', 'month_filed', 'account_inactive', 'not_enough_stock',
+    'quantity_too_precise', 'qty_not_positive', 'year_not_open', 'period_locked', 'month_filed', 'account_inactive', 'not_enough_stock', 'batch_short',
     'batches_mismatch', 'units_mismatch', 'serial_twice', 'not_serialised', 'unit_held', 'no_estimate', 'transfer_same_location', 'needs_qc',
     'use_job_work', 'date_in_future'],
 });

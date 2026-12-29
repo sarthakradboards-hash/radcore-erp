@@ -231,7 +231,7 @@ export async function cancelTransferNow(ctx: Ctx, { id, businessDate, reason }: 
   if (bay !== undefined) throw new AppError('use_job', 'A part fitted to a job never goes back unbilled', [{ path: ['id'], code: 'use_job', message: 'Fitted parts are billed on the job' }]);
   notBefore(businessDate, t.businessDate, 'transfer');
   const undone = await undoMoves(ctx, { table: 'stock_transfers', id, businessDate, reason, postedEntryId: t.postedEntryId },
-    ['not_enough_stock', 'units_mismatch', 'unit_held', 'not_reversible'],
+    ['not_enough_stock', 'batch_short', 'units_mismatch', 'unit_held', 'not_reversible'],
     'The goods have moved on since this transfer, so it can’t be undone: transfer them back instead', async () => {
     // A re-inspection undone: its units, back in rejects, take back the condition they had before it (§9).
     if (!t.requalified) return;
