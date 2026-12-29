@@ -201,7 +201,8 @@ test.describe('sales, then stores, then sales again', () => {
   test('the booking holds the unit and takes the advance', async ({ page }) => {
     await page.goto('/sales/bookings/new');
     await page.getByRole('combobox', { name: 'Order', exact: true }).fill(BUYER);
-    await page.getByRole('option', { name: BUYER }).click();
+    // Inside the picker's list: the Enquiry drop-down below has an option naming the buyer too.
+    await page.getByRole('listbox', { name: 'Suggestions' }).getByRole('option', { name: BUYER }).click();
     await page.getByLabel('Order line', { exact: true }).selectOption({ index: 1 });
     // The order's quotation came from the enquiry, so the booking starts from it (RAD-235).
     await expect(page.getByLabel('Enquiry (optional)').locator('option:checked')).toContainText(BUYER);
