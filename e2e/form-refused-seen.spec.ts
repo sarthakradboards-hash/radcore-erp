@@ -1,6 +1,6 @@
 // A refused save is always seen (RAD-252): on a long New invoice, scrolled to the foot where the save bar is, a refusal
 // that no one box is at fault for is brought on screen, again when the same words come back. By mouse and by keyboard, at
-// normal size and 320 px. A refusal with a box at fault is form-focus-picker.spec.ts's: the box gets the cursor.
+// normal size, 320 px and 400% zoom (320×256 at a 1280×1024 screen, 320×180 at 1280×720). A refusal with a box at fault is form-focus-picker.spec.ts's: the box gets the cursor.
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
@@ -14,7 +14,8 @@ const u = randomUUID().slice(0, 6).toUpperCase();
 const PLACE = `Seen store ${u}`;
 const ITEM = `Seen part ${u}`;
 const CUSTOMER = `Seen customer ${u}`;
-const REASON = 'Made-up reason this save was refused';
+// Long enough to wrap to four lines at 320 px: a tall message is what lands under the top bar.
+const REASON = 'Made-up reason this save was refused, written long enough that it wraps onto several lines on a narrow screen';
 
 async function api<T>(request: APIRequestContext, baseURL: string, method: 'post' | 'put', path: string, data: unknown): Promise<T> {
   const res = await request[method](`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin: baseURL } });
@@ -41,19 +42,20 @@ test.beforeAll(async ({ browser, baseURL }) => {
   }
 });
 
-/** The reason, wholly on screen and not under the sticky header. */
+/** The reason's first line is what the person sees: nothing, neither the top bar nor the save bar, lies over it. */
 async function expectSeen(page: Page) {
   const alert = page.getByRole('alert').filter({ hasText: REASON });
-  await expect(alert).toBeInViewport({ ratio: 1 });
-  const top = await alert.evaluate((el) => el.getBoundingClientRect().top);
-  const header = await page.locator('.shell-header').evaluate((el) => el.getBoundingClientRect().bottom);
-  expect(top).toBeGreaterThanOrEqual(header);
+  await expect.poll(() => alert.evaluate((el) => {
+    const { left, top } = el.getBoundingClientRect();
+    const line = parseFloat(getComputedStyle(el).lineHeight);
+    return [2, line / 2, line].every((y) => el.contains(document.elementFromPoint(left + 24, top + y)));
+  })).toBe(true);
 }
 
 const toFoot = (page: Page) => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
 
-for (const width of [1280, 320]) {
-  test(`a refusal at the top of a long New invoice is brought on screen, at ${width} px`, async ({ page }) => {
+for (const [width, height] of [[1280, 500], [320, 500], [320, 256], [320, 180]] as const) {
+  test(`a refusal at the top of a long New invoice is brought on screen, at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 500 });
     await page.route('**/api/sales/quick-bills', (route) => (route.request().method() !== 'POST' ? route.fallback()
       : route.fulfill({ status: 422, contentType: 'application/json',
@@ -70,6 +72,7 @@ for (const width of [1280, 320]) {
     await page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount').fill('105.00');
 
     const save = page.getByRole('button', { name: 'Save the invoice', exact: true });
+    await page.setViewportSize({ width, height });
     await toFoot(page);
     // The top of the form, where the reason shows, is off screen.
     await expect(customer).not.toBeInViewport();
