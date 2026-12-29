@@ -238,6 +238,24 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     expect(await failure(book(two.lines[0]?.orderLineId ?? '', 'X', '1000'))).toBe('booking_one_unit');
   });
 
+  it('finds a booking past the first page by its number or party, never by a phone, and only for who may see it (RAD-257)', async () => {
+    const [mine, theirs] = [`S-${tag()}`, `S-${tag()}`];
+    const at = await setup({ serials: [mine] });
+    const next = await setup({ serials: [theirs] });
+    const { id } = await book(at.lines[0]?.orderLineId ?? '', mine, '1000');
+    await book(next.lines[0]?.orderLineId ?? '', theirs, '1000');
+    const phone = `+91${mobile()}`;
+    await su.query(`with p as (select set_config('app.principal', 'system:test', true)) update radcore.parties set phone = $2 from p where id = $1`, [at.partyId, phone]);
+    const { number, partyName } = await run((ctx) => getBookingById(ctx, { id }));
+    const find = async (filter: Record<string, unknown>, as?: Principal) =>
+      (await run((ctx) => listBookingsPage(ctx, { filter, limit: 1 }), as)).items.map((b) => b.id);
+    expect(await find({ search: partyName.toLowerCase() })).toEqual([id]);
+    expect(await find({ search: number })).toEqual([id]);
+    expect(await find({ search: partyName, dates: { to: '2026-01-01' } })).toEqual([]);
+    expect(await find({ search: phone })).toEqual([]);
+    expect(await find({ search: partyName }, person([], ['bookings:read']))).toEqual([]);
+  });
+
   // RAD-117's labels: a booking's item by its SKU and name, in the list and on its page, as documents' lines are.
   it('names a booking’s item by its SKU and name, in the list and on its page', async () => {
     const s = [`S-${tag()}`];
