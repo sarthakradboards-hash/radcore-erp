@@ -24,7 +24,8 @@ const line = z.object({
 });
 
 const fields = z.object({
-  invoiceId: z.string().min(1, t('sales.credit.form.invoice.none')).pipe(shape.invoiceId.unwrap()),
+  // Empty only while there are no lines, which the `lines` check says: one message, on the invoice chooser.
+  invoiceId: z.union([z.literal(''), shape.invoiceId.unwrap()]),
   kind: z.enum(['value', 'goods']),
   businessDate: shape.businessDate,
   reason: shape.reason,
@@ -43,6 +44,7 @@ function refundOf({ refund }: z.output<typeof fields>, ctx: z.RefinementCtx) {
 
 // "Nothing to credit" is said on the first line's box: no box is named `lines`, and the form focuses the one with the error.
 export const creditSchema = fields.transform((v, ctx) => {
+  if (v.invoiceId === '') ctx.addIssue({ code: 'custom', message: t('sales.credit.form.lines.none'), path: ['lines'] });
   const refund = refundOf(v, ctx);
   if (v.kind === 'value') {
     const lines = v.lines.filter((l) => l.taxable !== '').map((l) => ({ invoiceLineId: l.invoiceLineId, taxable: moneyString().parse(l.taxable) }));

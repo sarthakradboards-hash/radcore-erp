@@ -25,19 +25,20 @@ import { asWritten } from '../../admin/decimal.ts';
 import { batchKey, creditLines, creditSchema, lineIssues, openingCreditSchema, type CreditInput, type CreditLineInput, type CreditValues } from './credit-values.ts';
 
 /** Brings an invoice's lines in: a choice among the posted invoices, and the button that adds its lines. */
-function AddInvoice({ append, hasLines }: { append: (lines: CreditLineInput[]) => void; hasLines: boolean }) {
-  const { control, setValue } = useFormContext<CreditInput>();
-  const chosen = useWatch({ control, name: 'invoiceId' });
+function AddInvoice({ append }: { append: (lines: CreditLineInput[]) => void }) {
+  const { setValue } = useFormContext<CreditInput>();
+  // "No lines yet" lands here. It is filed under `lines.root` once lines have been removed.
+  const lines = useBoxError('lines');
+  const root = useBoxError('lines.root');
+  const box = lines.error === null ? root : lines;
   const [invoiceId, setInvoiceId] = useState('');
   const invoices = useApiList(listInvoices, { filter: { status: 'posted' } });
   const invoice = useApiQuery(getInvoice, { id: invoiceId }, { enabled: invoiceId !== '' }).data;
-  // A credit note credits one invoice: once its lines are in, another's can't be added until they are removed.
-  if (chosen !== '' && hasLines) return null;
   return (
     <div className="kit-field">
       <label htmlFor="credit-invoice">{t('sales.credit.form.invoice')}</label>
       <p className="kit-field-hint">{t('sales.credit.form.invoice.hint')}</p>
-      <select id="credit-invoice" value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}>
+      <select id="credit-invoice" {...box.invalid} value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}>
         <option value="">{t('sales.credit.form.invoice.none')}</option>
         {invoices.items.map((i) => (
           <option key={i.id} value={i.id}>
@@ -45,6 +46,7 @@ function AddInvoice({ append, hasLines }: { append: (lines: CreditLineInput[]) =
           </option>
         ))}
       </select>
+      {box.error}
       {invoices.hasNextPage ? <button type="button" className="kit-button" onClick={invoices.fetchNextPage}>{t('kit.table.more')}</button> : null}
       <button type="button" className="kit-button" disabled={invoice === undefined}
         onClick={() => {
@@ -127,7 +129,8 @@ function Lines() {
   const kind = useWatch({ control, name: 'kind' });
   return (
     <>
-      <AddInvoice append={append} hasLines={fields.length > 0} />
+      {/* A credit note credits one invoice: once its lines are in, another's can't be added until they are removed. */}
+      {invoiceId !== '' && fields.length > 0 ? null : <AddInvoice append={append} />}
       {invoiceId !== '' && fields.length > 0 ? <AgainstInvoice id={invoiceId} /> : null}
       {fields.length > 0
         ? <p>{t(kind === 'goods' ? 'sales.credit.form.lines.hint.goods' : 'sales.credit.form.lines.hint')}</p>

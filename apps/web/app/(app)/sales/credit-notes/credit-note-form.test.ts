@@ -27,6 +27,13 @@ it('says nothing was typed on the first line’s own box, which the form can foc
     .map((r) => r.error?.issues.map((i) => i.path))).toEqual([[['lines', 0, 'taxable']], [['lines', 0, 'taxable']], [['lines', 0, 'qty']]]);
 });
 
+it('says there are no lines once, on the invoice chooser’s name, before any are added and after all are removed', () => {
+  for (const invoiceId of ['', id(1)]) {
+    expect(creditSchema.safeParse({ ...base, invoiceId, lines: [] }).error?.issues.map((i) => [i.path, i.message]))
+      .toEqual([[['lines'], 'No lines yet. Choose an invoice and add its lines.']]);
+  }
+});
+
 it('words a refused line of a Vyapar note without speaking of deliveries', () => {
   expect(OPENING_CREDIT_MESSAGES['not_on_source']).toMatch(/Vyapar invoice/);
 });
