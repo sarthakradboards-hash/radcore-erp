@@ -10,7 +10,7 @@ import { amendedGstinOf, invoiceOf } from '../services/invoices.ts';
 import { issuerBlocks, partyBlocks, percent, quantity, rupees, signature, taxTotals } from './shared.ts';
 
 type EInvoice = { irn: string; ackNumber: string; ackDate: string; qr: string; live: boolean };
-type Issued = Awaited<ReturnType<typeof issuedInvoice>> & { cancelled: boolean; partyId: string; amendedGstin: string | null;
+type Issued = Awaited<ReturnType<typeof issuedInvoice>> & { cancelled: boolean; partyId: string; dueDate: string | null; amendedGstin: string | null;
   eInvoice: EInvoice | null };
 
 export const invoicePrint: PrintDef<Issued> = {
@@ -19,7 +19,7 @@ export const invoicePrint: PrintDef<Issued> = {
     if (r.number === null) throw new AppError('wrong_status', 'This invoice is a draft, so it has no number to print yet');
     const eInvoice = r.irn === null ? null : { irn: r.irn, ackNumber: r.irnAckNumber ?? '', ackDate: r.irnAckDate ?? '', qr: r.irnQr ?? '',
       live: r.irnCancelledAt === null };
-    return { ...(await issuedInvoice(ctx, { ...r, number: r.number })), cancelled: r.status === 'cancelled', partyId: r.partyId,
+    return { ...(await issuedInvoice(ctx, { ...r, number: r.number })), cancelled: r.status === 'cancelled', partyId: r.partyId, dueDate: r.dueDate,
       amendedGstin: await amendedGstinOf(ctx, id), eInvoice };
   },
   title: (m) => `Tax invoice ${m.number}`,
@@ -28,7 +28,7 @@ export const invoicePrint: PrintDef<Issued> = {
   layout: (m) => [
     { kind: 'heading', text: m.cancelled ? 'Tax invoice (cancelled)' : 'Tax invoice' },
     ...issuerBlocks(m.issuer),
-    { kind: 'pairs', rows: [['Invoice no.', m.number], ['Date', formatDate(m.businessDate)],
+    { kind: 'pairs', rows: [['Invoice no.', m.number], ['Date', formatDate(m.businessDate)], ...(m.dueDate === null ? [] : [['Due date', formatDate(m.dueDate)] as const]),
       ['Place of supply', m.placeOfSupply ?? m.buyer.stateCode]] },
     ...(m.eInvoice === null ? [] : [{ kind: 'pairs', rows: [['IRN', m.eInvoice.irn], ['Ack. no.', m.eInvoice.ackNumber],
       ['Ack. date', formatDate(m.eInvoice.ackDate)]] } as const,

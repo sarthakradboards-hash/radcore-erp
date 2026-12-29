@@ -11,7 +11,7 @@ import { addDays, dec, roundMoney, sum, type Money } from '@radcore/lib-common';
 export type PartyLine = Readonly<{
   entryId: string; reversesEntryId: string | null; entryNumber: string; documentNumber: string | null; kind: string; businessDate: string;
   sourceTable: string; sourceId: string; debit: string; credit: string;
-  // An opening invoice's own dates, from Vyapar (RAD-166); null on every other line.
+  // An opening invoice's own dates, from Vyapar (RAD-166), and any bill's own due date (RAD-255); else null.
   billDate?: string | null; billDue?: string | null;
 }>;
 export type OpenBill = { table: string; id: string; entryNumber: string; documentNumber: string | null; date: string; due: string; amount: Money; paid: Money; open: Money;

@@ -163,7 +163,7 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     // The invoice posts with the checklist incomplete.
     await run(async (ctx) => {
       const deliveryLineId = (await getDeliveryById(ctx, { id: deliveryId })).lines[0]?.id ?? '';
-      const { id: invoiceId } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+      const { id: invoiceId } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId, qty: q('1') }] });
       await postInvoiceNow(ctx, { id: invoiceId });
     });

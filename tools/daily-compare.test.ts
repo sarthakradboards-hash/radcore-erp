@@ -70,7 +70,7 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
     const approver = await person('approver@example.com');
     await insert('company', 'legal_name, gstin, address_line1, city, pincode', "'Made-up Scooters', '27AAPFU0939F1ZV', '1 MG Road', 'Pune', '411001'");
     const at = await postedDelivery(run, su, DATE);
-    const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+    const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
       lines: [{ deliveryLineId: at.deliveryLineId, qty: '1' as never }] }));
     await run((ctx) => postInvoiceNow(ctx, { id }));
 
@@ -86,7 +86,7 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
     // An invoice that rounds (84,000.32 to 84,000), cancelled the next day: the day counts it cancelled, with no
     // round-off of it, but its customer still owes it that day.
     const later = await postedDelivery(run, su, DATE, undefined, { rate: '80000.30' });
-    const { id: dropped } = await run((ctx) => addInvoice(ctx, { partyId: later.partyId, businessDate: DATE, notes: null, shipTo: null,
+    const { id: dropped } = await run((ctx) => addInvoice(ctx, { partyId: later.partyId, businessDate: DATE, notes: null,
       lines: [{ deliveryLineId: later.deliveryLineId, qty: '1' as never }] }));
     await run((ctx) => postInvoiceNow(ctx, { id: dropped }));
     await run((ctx) => cancelInvoiceNow(ctx, { id: dropped, businessDate: '2026-11-16', reason: 'Made-up mistake' }));

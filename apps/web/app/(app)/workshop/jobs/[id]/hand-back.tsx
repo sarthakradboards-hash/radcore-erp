@@ -6,6 +6,7 @@
 import { dateString, formatMoney, indiaDate, moneyString } from '@radcore/lib-common';
 import { completeJobBill, dropBill, getEstimate, getJob, getJobWork, handBackRepaired, holdBill } from '@radcore/lib-service/contract';
 import Link from 'next/link';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
@@ -14,7 +15,7 @@ import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx'
 import { SelectField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { ApiError } from '../../../../../lib/api-client.ts';
-import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
+import { keyOf, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { issueWords } from '../../../sales/issue-words.ts';
@@ -98,7 +99,8 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
   const work = useApiQuery(getJobWork, { id }, { enabled: ready });
   // Without estimates:read the total can't be read, and the bill is still made: the amount is left empty.
   const mayRead = useMe().permissions.includes('estimates:read');
-  const estimate = useApiQuery(getEstimate, { id }, { enabled: ready && mayRead });
+  const estimate = useApiQuery(getEstimate, { id }, { enabled: false });
+  const client = useQueryClient();
   const refresh = { invalidates: [getJob, getJobWork] };
   const bill = useApiMutation(handBackRepaired, refresh);
   const hold = useApiMutation(holdBill, refresh);
@@ -107,15 +109,26 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
   useEffect(() => {
     if ((mark?.kind === 'held' || mark?.kind === 'dropped') && work.dataUpdatedAt > mark.at) onMark(null);
   }, [mark, onMark, work.dataUpdatedAt]);
-  const [open, setOpen] = useState(false);
+  /** The dialog, with what is owed as asked when it was opened; `due` is undefined when it couldn't be read. */
+  const [open, setOpen] = useState<{ due: string | null | undefined } | null>(null);
+  const [opening, setOpening] = useState(false);
   const [refused, setRefused] = useState(false);
   const [completing, setCompleting] = useState(false);
   const [dropping, setDropping] = useState(false);
-  const due = estimate.data?.amountDue ?? null;
-  // The amount is prefilled when the dialog opens, so it opens once the estimate has answered.
-  const reading = mayRead && estimate.data === undefined && estimate.error === null;
-  const total = estimate.data !== undefined ? (due === null ? t('jobs.bill.noTotal') : t('jobs.bill.body', { total: formatMoney(due) }))
-    : estimate.error !== null || !mayRead ? t('jobs.bill.totalUnread') : undefined;
+  // Asked afresh on each open: a form keeps the amount it opened with, and a copy of the estimate already held (the
+  // Estimate tab's) can be from before the job was ready, or from before the estimate last changed (RAD-264).
+  const openBill = async () => {
+    if (opening) return;
+    setOpening(true);
+    // A read already on its way may have been asked before the job was ready, and refetch would wait for that one.
+    if (mayRead) await client.cancelQueries({ queryKey: keyOf(getEstimate, { id }) });
+    const asked = mayRead ? await estimate.refetch() : undefined;
+    setOpening(false);
+    setRefused(false);
+    setOpen({ due: asked?.error === null ? asked.data?.amountDue : undefined });
+  };
+  const total = open === null ? undefined : open.due === undefined ? t('jobs.bill.totalUnread')
+    : open.due === null ? t('jobs.bill.noTotal') : t('jobs.bill.body', { total: formatMoney(open.due) });
   const name = t(warranty ? 'jobs.bill.warranty' : 'jobs.bill.create');
   // The held bill: what the page did, else the last read. `orderId` is null when someone else must act on it.
   const read = work.data?.bill ?? null;
@@ -127,7 +140,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
     <>
       {mark?.kind !== 'billed' ? null : <Link className="kit-button" href={`/sales/invoices/${mark.invoice.id}`}>{t('jobs.bill.open', { number: mark.invoice.number })}</Link>}
       {ready && held === null && mark?.kind !== 'billed' && work.data?.outcome === 'repaired' ? (
-        <button type="button" className="kit-button kit-button-primary" aria-disabled={reading} onClick={() => { if (!reading) { setRefused(false); setOpen(true); } }}>{name}</button>
+        <button type="button" className="kit-button kit-button-primary" aria-disabled={opening} aria-busy={opening} onClick={() => void openBill()}>{name}</button>
       ) : null}
       {!ready || held === null || mark?.kind === 'billed' ? null : (
         <>
@@ -140,17 +153,17 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
           )}
         </>
       )}
-      {!open ? null : (
-        <FormDialog onOpenChange={setOpen} title={name} {...(total === undefined ? {} : { description: total })}
+      {open === null ? null : (
+        <FormDialog onOpenChange={() => setOpen(null)} title={name} {...(total === undefined ? {} : { description: total })}
           schema={schema} messages={BILL_MESSAGES} cancel={t('workshop.cancel')} action={name}
-          defaultValues={{ businessDate: indiaDate(new Date()), method: warranty ? 'later' : 'cash', amount: warranty ? '' : due ?? '', approvalCode: '' }}
+          defaultValues={{ businessDate: indiaDate(new Date()), method: warranty ? 'later' : 'cash', amount: warranty ? '' : open.due ?? '', approvalCode: '' }}
           onSubmit={async (v) => {
             const done = await bill.submit({ id, businessDate: v.businessDate, payments: warranty ? [] : paymentsOf(v) }).catch((e: unknown) => {
               if (e instanceof ApiError && e.code === 'needs_override') setRefused(true);
               throw refusal(e);
             });
             onMark({ kind: 'billed', invoice: done.invoice });
-            setOpen(false);
+            setOpen(null);
             toHeading();
             later(t(warranty ? 'jobs.bill.warranty.done' : 'jobs.bill.done', { number: done.invoice.number }));
           }}>
@@ -160,7 +173,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
             const payments = paymentsOf(v);
             const sent = await hold.submit({ id, businessDate: v.businessDate, payments });
             onMark({ kind: 'held', orderId: sent.orderId, cards: payments.filter((p) => p.method === 'card').length, at: Date.now() });
-            setOpen(false);
+            setOpen(null);
             toHeading();
             later(t('jobs.bill.sent'));
           }} />}

@@ -22,7 +22,7 @@ import { sellingTo } from './document-lines.ts';
 import { approvalOf, lockOrdersOf, sayOutgrown } from './order-checks.ts';
 import { applyOnlinePayments } from './shopify-payments.ts';
 import { checkInvoiceDate, lineTax, needsBuyerDetails, placeOfSupply, totalsOf, type LineTax } from './invoice-rules.ts';
-import { type CheckedLine, checkedLines, invoiceOf, ownerOf } from './invoices.ts';
+import { type CheckedLine, checkedLines, invoiceOf, ordersShipTo, ownerOf } from './invoices.ts';
 
 /** Invoices' numbers (ADR-007 §3): INV/26-27/00001, drawn when an invoice posts. */
 export const INVOICE_SERIES = defineSeries('sales.invoice', 'INV', { digits: 5, label: 'Tax invoices' });
@@ -195,6 +195,9 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   await sellingTo(ctx, inv.partyId);
   // The deliveries it bills, locked by id, and what's still to invoice on each read again under those locks.
   const w = await workedOut(ctx, inv, company, { forUpdate: true, permission: 'invoices:write' });
+  // A draft with no ship-to is taxed on the billing state: refused when its orders go to different addresses (RAD-254), which migration 0197
+  // left as they were.
+  if (inv.shipToStateCode === null) await ordersShipTo(ctx, inv.partyId, w.lines.map((l) => l.deliveryLineId));
   // Rule 46: a registered buyer is named by their GSTIN; an unregistered one needs a name, address and state at the limit.
   const registered = w.party.gstin !== null;
   const missing = ([['address', w.party.addressLine1], ['city', w.party.city], ['PIN code', w.party.pincode]] as const).filter(([, v]) => plain(v) === null)

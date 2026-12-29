@@ -12,7 +12,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, holdSeries, listPendingApprovals, principalId, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  askOrderOverride, completeBillNow, confirmOrderNow, dropOrder, getInvoiceById, heldBillsPage, holdBillNow, ORDER_SERIES, orderOverride,
+  askOrderOverride, completeBillNow, confirmOrderNow, dropOrder, getDeliveryById, getInvoiceById, heldBillsPage, holdBillNow, ORDER_SERIES, orderOverride,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { sql } from 'drizzle-orm';
@@ -175,6 +175,24 @@ describe.skipIf(!url || !superUrl)('held quick bills', { timeout: 60_000 }, () =
       return [card, sales, rows.rows[0]?.n];
     });
     expect(out).toEqual(['looks_like_card_number', 'not_money_account', 0]);
+  });
+
+  // RAD-255: a held bill keeps how the goods leave, and its due date becomes the completion date once that has passed.
+  it('completes a held sent bill after its due date: taxed where it goes, its courier kept, due that day', async () => {
+    const at = await setup('100000');
+    const out = await atCounter(at, async (ctx, approve) => {
+      const h = await holdBillNow(ctx, { partyId: at.partyId, businessDate: DATE, locationId: at.placeId, notes: null, payments: [],
+        lines: [{ itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('150'), discountPercent: percentString({ max: '100' }).parse('0'),
+          batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }], dueDate: '2026-11-20',
+        handover: { to: 'sent', shipTo: { name: 'Site office', address: '3 Station Road', stateCode: '29' },
+          courier: { name: 'Blue Dart', trackingNumber: null } } });
+      await approve(h);
+      const b = await completeBillNow(ctx, { orderId: h.orderId, businessDate: '2026-11-25', approvalCodes: [] });
+      const inv = await getInvoiceById(ctx, { id: b.invoice.id });
+      return { due: inv.dueDate, tax: [inv.cgst, inv.igst, inv.shipTo?.name],
+        courier: (await getDeliveryById(ctx, { id: b.delivery.id })).courier };
+    });
+    expect(out).toEqual({ due: '2026-11-25', tax: ['0.00', '27.00', 'Site office'], courier: { name: 'Blue Dart', trackingNumber: null } });
   });
 
   // RC-190's hold and recall (the architect on RAD-115): the till finds its held bills, at the order's scope; a list

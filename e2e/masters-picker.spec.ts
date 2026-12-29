@@ -29,7 +29,7 @@ test('a new customer is created from an invoice, by name or with the form, and i
   await page.getByRole('option', { name: 'Create and edit…' }).click();
   const dialog = page.getByRole('dialog', { name: 'New party' });
   await expect(dialog.getByLabel('Name')).toHaveValue(`Meera ${R}`);
-  await dialog.getByLabel('State').selectOption('29');
+  await dialog.getByLabel('State', { exact: true }).selectOption('29');
   await page.setViewportSize({ width: 320, height: 640 });
   await expectAccessible(page);
   await dialog.getByRole('button', { name: 'New party' }).click();
@@ -51,6 +51,35 @@ test('a new customer is created from an invoice, by name or with the form, and i
   await page.getByRole('searchbox', { name: 'Search by name or GSTIN' }).press('Enter');
   await expect(page.getByRole('link', { name: `Arjun ${R}` })).toBeVisible();
   await expect(page.getByRole('link', { name: `Meera ${R}` })).toBeVisible();
+});
+
+// RAD-266: the same from a new quote, as the owner, saved for the customer just made.
+test('a new customer is created from a new quote, and the quote is saved for them', async ({ page, baseURL }) => {
+  const admin = await apiSignIn(baseURL!, (await seedPerson('admin')).email);
+  const post = async (url: string, data: object) => {
+    const res = await admin.post(`/api${url}`, { headers: { 'idempotency-key': randomUUID() }, data });
+    expect(res.status(), await res.text()).toBe(200);
+    return (await res.json()) as { id: string };
+  };
+  const { id: categoryId } = await post('/item-categories', { name: `E2E quote picker ${R}` });
+  await post('/items', { sku: `QP-${R}`, name: `Quote part ${R}`, categoryId, hsn: '9503', unit: 'NOS', barcode: null,
+    serialised: false, hasChassis: false, purchasePrice: '100' });
+  await admin.dispose();
+  await signIn(page, baseURL!, 'owner');
+
+  await page.goto('/sales/quotes/new');
+  const box = page.getByRole('combobox', { name: 'Customer' });
+  await box.fill(`Kavya ${R}`);
+  await page.getByRole('option', { name: `Create “Kavya ${R}”` }).click();
+  await expect(box).toHaveValue(`Kavya ${R}`);
+  const line = page.getByRole('group', { name: /^Line 1\b/ });
+  await line.getByRole('combobox', { name: 'Item' }).fill(`Quote part ${R}`);
+  await page.getByRole('option', { name: `Quote part ${R}` }).first().click();
+  await line.getByLabel('Quantity').fill('1');
+  await line.getByLabel('Rate').fill('150');
+  await page.getByRole('button', { name: 'Save the quote', exact: true }).click();
+  await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('main')).toContainText(`Kavya ${R}`);
 });
 
 test('without parties:write the list offers no create', async ({ page, baseURL }) => {
