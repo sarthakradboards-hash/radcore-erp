@@ -4,7 +4,7 @@
 import { financialYear, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { ageingContract, ageingExport } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
-import { Fragment, useId, useState } from 'react';
+import { Fragment, useId } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../../../../components/ui/table/data-table.tsx';
@@ -12,7 +12,7 @@ import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiList } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ChoiceButtons } from '../../../admin/shared.tsx';
-import { useKeepInUrl, useShowFromUrl } from '../../../show-from-url.ts';
+import { chooseInUrl, useShowFromUrl } from '../../../show-from-url.ts';
 import { ExportButton } from '../export-button.tsx';
 import { DatesForm, ReportPage, useAskedDates } from '../report-frame.tsx';
 import { askedOn, BUCKETS } from './ageing-values.ts';
@@ -26,8 +26,7 @@ function AgeingReport() {
   const schema = askedOn(today);
   const dates = useAskedDates(schema, { on: today });
   const asked = useShowFromUrl<Side>(['receivable', 'payable'], 'side');
-  const [side, setSide] = useState<Side>(asked === 'all' ? 'receivable' : asked);
-  useKeepInUrl({ side: side === 'receivable' ? undefined : side, on: dates.on === today ? undefined : dates.on });
+  const side: Side = asked === 'all' ? 'receivable' : asked;
   const totalsId = useId();
   // The party ledger picks its party from the list, which needs parties:read.
   const mayLedger = useMe().permissions.includes('parties:read');
@@ -46,7 +45,7 @@ function AgeingReport() {
   const past = list.error instanceof ApiError && list.error.code === 'ageing_in_past';
   return (
     <>
-      <ChoiceButtons<Side> label={t('reports.ageing.side')} value={side} onChange={setSide}
+      <ChoiceButtons<Side> label={t('reports.ageing.side')} value={side} onChange={(s) => chooseInUrl({ side: s })}
         options={[{ value: 'receivable', label: t('reports.ageing.receivable') }, { value: 'payable', label: t('reports.ageing.payable') }]} />
       <DatesForm schema={schema} values={dates} fields={[{ name: 'on', label: t('reports.ageing.on') }]} />
       {past ? <p role="alert" className="kit-form-alert">{t('reports.ageing.err.past')}</p> : (

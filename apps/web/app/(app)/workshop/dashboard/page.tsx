@@ -11,7 +11,7 @@ import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { Bars, ChartCard, Donut, type Tone } from '../../dashboard/charts.tsx';
-import { Opens } from '../../dashboard/parts.tsx';
+import { Card, Opens } from '../../dashboard/parts.tsx';
 import '../../../../components/ui/table/table.css';
 import '../../dashboard/dashboard.css';
 
@@ -24,10 +24,9 @@ const count = (v: string) => v;
 
 function Tile({ label, value, tint, href }: { label: string; value: string; tint: 0 | Tone; href?: string }) {
   return (
-    <div className="dash-card dash-kpi" data-tint={tint}>
-      <p className="dash-kpi-label">{label}</p>
+    <Card tint={tint} label={label}>
       <p className="dash-kpi-value"><Opens href={href}>{value}</Opens></p>
-    </div>
+    </Card>
   );
 }
 

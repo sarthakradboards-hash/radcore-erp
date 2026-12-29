@@ -116,7 +116,7 @@ function CashBank() {
   return (
     <Card tint={0} label={t('dash.cashBank')}>
       <p className="dash-kpi-value">{formatMoney(sum(rows.map((r) => r.amount)))}</p>
-      <ul className="dash-kpi-list">{rows.map((r) => <li key={r.accountId}>{r.name}: <Opens href={ledger(r.accountId)}>{formatMoney(r.amount)}</Opens></li>)}</ul>
+      <ul className="dash-kpi-list">{rows.map((r) => <li key={r.accountId}><span id={`cash-${r.accountId}`}>{r.name}</span>: <Opens also={`cash-${r.accountId}`} href={ledger(r.accountId)}>{formatMoney(r.amount)}</Opens></li>)}</ul>
     </Card>
   );
 }

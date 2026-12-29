@@ -4,7 +4,7 @@
 import { addDays, period, type Span } from '@radcore/lib-common';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { createContext, useContext, useId, type ReactNode } from 'react';
 import { useMe } from '../../../components/shell/session-provider.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import type { Tone } from './charts.tsx';
@@ -37,19 +37,28 @@ export function Gate({ perm, children }: { perm: string; children: ReactNode }) 
   return permissions.includes(perm) ? <>{children}</> : <div className="dash"><h1>{t('dash.title')}</h1><Tabs /><p>{t('dash.noAccess')}</p></div>;
 }
 
+/** The id of the label of the card around a figure. */
+const LabelId = createContext('');
+
 /** A tile: its label, the figure and a note saying which day or period it is for. */
 export function Card({ tint, label, children }: { tint: 0 | Tone; label: string; children: ReactNode }) {
+  const id = useId();
   return (
     <div className="dash-card dash-kpi" data-tint={tint}>
-      <p className="dash-kpi-label">{label}</p>
-      {children}
+      <p id={id} className="dash-kpi-label">{label}</p>
+      <LabelId.Provider value={id}>{children}</LabelId.Provider>
     </div>
   );
 }
 
-/** A figure that opens the list it adds up to (RAD-262); plain text where there is none, or the person may not read it. */
-export const Opens = ({ href, children }: { href: string | undefined; children: ReactNode }) =>
-  (href === undefined ? <>{children}</> : <Link href={href}>{children}</Link>);
+/** A figure that opens the list it adds up to (RAD-262); plain text where there is none, or the person may not read it.
+ * The link is named by its card's label, then `also` (an id), then itself; `alone` where its own words say what it is. */
+export function Opens({ href, also, alone, children }: { href: string | undefined; also?: string; alone?: boolean; children: ReactNode }) {
+  const label = useContext(LabelId);
+  const self = useId();
+  if (href === undefined) return <>{children}</>;
+  return <Link id={self} href={href} aria-labelledby={alone ? undefined : [label, also, self].filter(Boolean).join(' ')}>{children}</Link>;
+}
 
 export function Failed() {
   return <p role="alert" className="kit-form-alert">{t('dash.failed')}</p>;

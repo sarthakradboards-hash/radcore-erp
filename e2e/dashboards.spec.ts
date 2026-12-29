@@ -231,6 +231,24 @@ test('each linked figure opens a list that adds up to it', async ({ page, baseUR
   test.setTimeout(600_000);
   await signedIn(page, baseURL!, owner);
   const month = new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' }).format(new Date(`${monthStart}T00:00:00Z`));
+  // A link is named with its card's label, and its focus ring shows on the accent card.
+  await page.goto('/dashboard');
+  const income = linked('Income')(page);
+  await expect(income).toHaveAccessibleName(/^Income .*[0-9]/);
+  await income.focus();
+  const [ring, ink] = await income.evaluate((e) => [getComputedStyle(e).outlineColor, getComputedStyle(e.closest('.dash-kpi')!).color]);
+  expect(ring).toBe(ink);
+
+  // The list reads its choices from the address alone: a plain address, as the menu link gives, shows everything.
+  await linked('Collections')(page).click();
+  const receipt = page.getByRole('button', { name: 'Receipt', exact: true });
+  const fromBox = page.getByRole('search').locator('input[type="date"]').first();
+  await expect(receipt).toHaveAttribute('aria-pressed', 'true');
+  await expect(fromBox).toHaveValue(monthStart);
+  await page.evaluate(() => window.history.replaceState(null, '', window.location.pathname));
+  await expect(receipt).toHaveAttribute('aria-pressed', 'false');
+  await expect(fromBox).toHaveValue('');
+
   await opens(page, '/dashboard', linked('Income'), total('Income'));
   await opens(page, '/dashboard', linked('Collections'), (p) => foot(p, 'Amount'));
   await opens(page, '/dashboard', linked('To collect'), after('Balance'));

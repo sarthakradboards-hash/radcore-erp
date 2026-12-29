@@ -45,7 +45,7 @@ function SalesDashboard() {
         </Card>
         <Card tint={2} label={t('dash.draftInvoices')}>
           {drafts.error !== null ? <Failed /> : drafts.data === undefined ? null : <p className="dash-kpi-value"><Opens href="/sales/invoices?status=draft">{drafts.data.invoices}</Opens></p>}
-          <Note>{drafts.data === undefined ? '' : <Opens href="/sales/deliveries?status=draft">{t(drafts.data.deliveries === 1 ? 'dash.draftDeliveries.one' : 'dash.draftDeliveries.other', { count: String(drafts.data.deliveries) })}</Opens>}</Note>
+          <Note>{drafts.data === undefined ? '' : <Opens alone href="/sales/deliveries?status=draft">{t(drafts.data.deliveries === 1 ? 'dash.draftDeliveries.one' : 'dash.draftDeliveries.other', { count: String(drafts.data.deliveries) })}</Opens>}</Note>
         </Card>
       </section>
       <section aria-label={t('dash.charts')} className="dash-charts">
