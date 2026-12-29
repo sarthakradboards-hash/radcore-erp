@@ -269,7 +269,7 @@ test.describe('accounts, billing', () => {
     bills.third = await enterBill(page, { n: 3, item: 0, qty: '2', rate: '500.00', total: '1180.00' });
   });
 
-  test('changing a line’s receipt never saves the last one’s line, and Not in yet keeps the keyboard’s place', async ({ page }) => {
+  test('changing a line’s receipt never saves the last one’s line, and Not in yet keeps the keyboard’s place', async ({ page, pageProblems }) => {
     // A second receipt that never loads: the real one listed again under another id, its own read left unanswered.
     const other = randomUUID();
     await page.route(/\/api\/purchasing\/receipts\?/, async (route) => {
@@ -305,6 +305,8 @@ test.describe('accounts, billing', () => {
     await page.getByRole('option', { name: /-X, / }).click();
     await btn(page, 'Save the draft').click();
     await expect.poll(() => saved?.lines[0]?.receiptLineId).toBeNull();
+    // The save was cut off on purpose, so no draft is made.
+    await expect.poll(() => pageProblems.splice(0)).toEqual(['request failed: POST http://127.0.0.1:' + (process.env['E2E_WEB_PORT'] ?? 3100) + '/api/purchasing/bills (net::ERR_FAILED)']);
   });
 
   test('the first bill’s page shows the three-way match, within tolerance; Post it posts it at once and it draws its number', async ({ page }) => {
