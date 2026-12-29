@@ -18,12 +18,12 @@ export const batchKey = (batchId: string | null) => batchId ?? 'unknown';
 // A line as the form holds it: the invoice line, its item's label and what it was invoiced at (to show), and what is credited: a
 // taxable value (value credit), or a quantity with how many go back into each batch (by batchKey) and the serials (goods back).
 const line = z.object({
-  invoiceLineId: lineShape.invoiceLineId, itemId: z.string(), label: z.string(), invoiced: z.string(), taxable: amountBox,
+  invoiceLineId: lineShape.invoiceLineId.unwrap(), itemId: z.string(), label: z.string(), invoiced: z.string(), taxable: amountBox,
   qty: qtyBox, pick: z.record(z.string(), qtyBox), serials: z.array(z.string()),
 });
 
 export const creditSchema = z.object({
-  invoiceId: z.string().min(1, t('sales.credit.form.invoice.none')).pipe(shape.invoiceId),
+  invoiceId: z.string().min(1, t('sales.credit.form.invoice.none')).pipe(shape.invoiceId.unwrap()),
   kind: z.enum(['value', 'goods']),
   businessDate: shape.businessDate,
   reason: shape.reason,

@@ -25,5 +25,7 @@ export const listOpeningDocuments = sessionContract('GET', '/opening/documents',
 /** GET /opening/documents/:type/:id (reports:read): one document, with an invoice's or bill's lines by GST rate. */
 export const getOpeningDocument = sessionContract('GET', '/opening/documents/:type/:id', 'reports:read', {
   input: z.object({ type, id: idString() }),
-  output: document.extend({ placeOfSupply: z.string().nullable(), lines: z.array(z.object({ gstRate: percentString(), taxable: moneyString().nullable(), tax: moneyString().nullable() })) }),
+  output: document.extend({ placeOfSupply: z.string().nullable(), // `left`: what a credit note may still take of an invoice's line (RAD-166); a bill takes none.
+    lines: z.array(z.object({ id: idString(), gstRate: percentString(), taxable: moneyString().nullable(), tax: moneyString().nullable(),
+      left: z.object({ taxable: moneyString(), tax: moneyString() }).nullable() })) }),
 });

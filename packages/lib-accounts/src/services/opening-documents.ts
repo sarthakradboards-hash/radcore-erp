@@ -1,9 +1,9 @@
 // The screens' reads of Vyapar's open documents (M5-17, RAD-166): one list over the four tables (v_opening_documents),
 // each with what has been settled on it.
-import { accountsTx, creditApplications, openingBillLines, openingInvoiceLines, parties, payments } from '@radcore/db/accounts';
-import { vOpeningDocuments as v } from '@radcore/db/views';
+import { accountsTx, creditApplications, openingBillLines, openingInvoiceLines, openingInvoices, parties, payments } from '@radcore/db/accounts';
+import { vOpeningCredited, vOpeningDocuments as v } from '@radcore/db/views';
 import { dateString, dec, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
-import { cursorOf, found, pageRows, type Ctx } from '@radcore/lib-platform';
+import { cursorOf, found, pageRows, rowOf, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray, lt, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getOpeningDocument, listOpeningDocuments } from '../contract.ts';
@@ -60,7 +60,23 @@ export async function openingDocumentsPage(ctx: Ctx, { filter, after, limit }: I
 export async function openingDocumentById(ctx: Ctx, { type, id }: In<typeof getOpeningDocument>): Promise<Out<typeof getOpeningDocument>> {
   const row = await found(read(ctx).where(and(eq(v.type, type), eq(v.documentId, id))).limit(1), 'There’s no such opening document');
   const lines = type === 'invoice' ? openingInvoiceLines : type === 'bill' ? openingBillLines : undefined;
+  const rows = lines === undefined ? [] : await accountsTx(ctx).select({ id: lines.id, gstRate: lines.gstRate, taxable: lines.taxable, tax: lines.tax })
+    .from(lines).where(eq(lines.documentId, id)).orderBy(asc(lines.lineNo));
+  // What posted credit notes have taken off each of an invoice's lines; a bill takes none.
+  const credited = new Map(type !== 'invoice' || rows.length === 0 ? [] : (await accountsTx(ctx).select().from(vOpeningCredited)
+    .where(inArray(vOpeningCredited.lineId, rows.map((l) => l.id)))).map((c) => [c.lineId, c]));
+  const money = (value: Money) => (hides(ctx, type) ? null : value);
+  const leftOf = (all: string, off: string | null | undefined) => roundMoney(dec(all).minus(dec(off ?? '0')));
   return { ...shape(ctx, row, await settledOf(ctx, [row])), placeOfSupply: row.placeOfSupply,
-    lines: lines === undefined ? [] : (await accountsTx(ctx).select({ gstRate: lines.gstRate, taxable: lines.taxable, tax: lines.tax }).from(lines)
-      .where(eq(lines.documentId, id)).orderBy(asc(lines.lineNo))).map((l) => ({ gstRate: dec(l.gstRate).toString() as typeof l.gstRate, taxable: hides(ctx, type) ? null : roundMoney(l.taxable), tax: hides(ctx, type) ? null : roundMoney(l.tax) })) };
+    lines: rows.map((l) => ({ id: l.id, gstRate: dec(l.gstRate).toString() as typeof l.gstRate, taxable: money(roundMoney(l.taxable)), tax: money(roundMoney(l.tax)),
+      left: type !== 'invoice' ? null : { taxable: leftOf(l.taxable, credited.get(l.id)?.taxable), tax: leftOf(l.tax, credited.get(l.id)?.tax) } })) };
+}
+
+/** An opening invoice with its rate lines, for the credit note against it (RAD-166), which lib-sales writes; locked as
+ * the note posts, so two notes of one invoice take turns over what's left of it (ADR-006 §1's documents step). */
+export async function openingInvoiceToCredit(ctx: Ctx, id: string, forUpdate = false) {
+  const tx = accountsTx(ctx);
+  const inv = await rowOf(tx.select().from(openingInvoices).where(eq(openingInvoices.id, id)), forUpdate, 'There is no such opening invoice');
+  const lines = await tx.select().from(openingInvoiceLines).where(eq(openingInvoiceLines.documentId, id)).orderBy(asc(openingInvoiceLines.lineNo));
+  return { ...inv, lines };
 }
