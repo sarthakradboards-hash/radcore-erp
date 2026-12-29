@@ -196,7 +196,7 @@ test.describe('stores', () => {
 
   async function draftDelivery(page: Page, qtys: [number, number]) {
     await page.goto('/sales/deliveries/new');
-    await pickByLabel(page, page.getByLabel('Order', { exact: true }), `${run.orderNumber}, ${DEALER.name}`);
+    await pick(page, /^Order$/, run.orderNumber);
     await btn(page, 'Add its lines').click();
     await page.getByLabel('Deliver from').selectOption({ label: run.placeName });
     for (const [i, q] of qtys.entries()) {

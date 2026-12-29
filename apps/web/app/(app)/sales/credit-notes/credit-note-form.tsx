@@ -15,14 +15,17 @@ import { useController, useFieldArray, useFormContext, useWatch } from 'react-ho
 import { RadioField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
+import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { usePlaces } from '../deliveries/shared.tsx';
-import { PickedField } from '../picked-field.tsx';
+import { DocPicker, PickedField } from '../picked-field.tsx';
 import { useMoneyAccounts } from '../money-accounts.ts';
 import { CREDIT_MESSAGES, OPENING_CREDIT_MESSAGES } from './shared.tsx';
 import { asWritten } from '../../admin/decimal.ts';
 import { batchKey, creditLines, creditSchema, lineIssues, openingCreditSchema, type CreditInput, type CreditLineInput, type CreditValues } from './credit-values.ts';
+
+const usePostedInvoices = (query: string) => useApiSearch(listInvoices, query, { params: { filter: { status: 'posted' } } });
+type InvoiceRow = ReturnType<typeof usePostedInvoices>['items'][number];
 
 /** Brings an invoice's lines in: a choice among the posted invoices, and the button that adds its lines. */
 function AddInvoice({ append }: { append: (lines: CreditLineInput[]) => void }) {
@@ -31,29 +34,18 @@ function AddInvoice({ append }: { append: (lines: CreditLineInput[]) => void }) 
   const lines = useBoxError('lines');
   const root = useBoxError('lines.root');
   const box = lines.error === null ? root : lines;
-  const [invoiceId, setInvoiceId] = useState('');
-  const invoices = useApiList(listInvoices, { filter: { status: 'posted' } });
-  const invoice = useApiQuery(getInvoice, { id: invoiceId }, { enabled: invoiceId !== '' }).data;
+  const [picked, setPicked] = useState<InvoiceRow | null>(null);
+  const invoice = useApiQuery(getInvoice, { id: picked?.id ?? '' }, { enabled: picked !== null }).data;
   return (
     <div className="kit-field">
-      <label htmlFor="credit-invoice">{t('sales.credit.form.invoice')}</label>
-      <p className="kit-field-hint">{t('sales.credit.form.invoice.hint')}</p>
-      <select id="credit-invoice" {...box.invalid} value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}>
-        <option value="">{t('sales.credit.form.invoice.none')}</option>
-        {invoices.items.map((i) => (
-          <option key={i.id} value={i.id}>
-            {t('sales.credit.form.invoice.option', { number: i.number ?? '', party: i.partyName, total: formatMoney(i.total) })}
-          </option>
-        ))}
-      </select>
-      {box.error}
-      {invoices.hasNextPage ? <button type="button" className="kit-button" onClick={invoices.fetchNextPage}>{t('kit.table.more')}</button> : null}
+      <DocPicker label={t('sales.credit.form.invoice')} hint={t('sales.credit.form.invoice.hint')} value={picked} onChange={setPicked} invalid={box.message}
+        useSearch={usePostedInvoices} optionLabel={(i) => t('sales.credit.form.invoice.option', { number: i.number ?? '', party: i.partyName, total: formatMoney(i.total) })} />
       <button type="button" className="kit-button" disabled={invoice === undefined}
         onClick={() => {
           if (invoice === undefined) return;
           setValue('invoiceId', invoice.id);
           append(creditLines(invoice));
-          setInvoiceId('');
+          setPicked(null);
         }}>{t('sales.credit.form.invoice.add')}</button>
     </div>
   );

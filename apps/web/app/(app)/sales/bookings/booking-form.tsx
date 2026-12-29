@@ -12,9 +12,10 @@ import { useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
+import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { usePlaces } from '../deliveries/shared.tsx';
+import { DocPicker } from '../picked-field.tsx';
 import { useMoneyAccounts } from '../money-accounts.ts';
 import { bookingSchema, type BookingInput, type BookingValues } from './booking-values.ts';
 import { BOOKING_MESSAGES } from './shared.ts';
@@ -87,11 +88,14 @@ function Enquiry({ quoteId }: { quoteId: string | null }) {
   );
 }
 
+const useConfirmedOrders = (query: string) => useApiSearch(listOrders, query, { params: { filter: { status: 'confirmed' } } });
+type OrderRow = ReturnType<typeof useConfirmedOrders>['items'][number];
+
 /** The order and its line: the line is the form's value; the order only narrows the choice. */
 function OrderLine() {
   const { control, setValue } = useFormContext<BookingInput>();
   const orderLineId = useWatch({ control, name: 'orderLineId' });
-  const [orderId, setOrderId] = useState('');
+  const [picked, setPicked] = useState<OrderRow | null>(null);
   // A line, and the unit chosen for it, belong to one order and one line: changing either leaves nothing of the old choice, or Save
   // would book the old line while the screen shows the new one (auditor-3 on #308).
   const lineSeen = useRef(orderLineId);
@@ -100,25 +104,15 @@ function OrderLine() {
     lineSeen.current = orderLineId;
   }, [orderLineId, setValue]);
   const mayReadLeads = useMe().permissions.includes('leads:read');
-  const orders = useApiList(listOrders, { filter: { status: 'confirmed' } });
-  const order = useApiQuery(getOrder, { id: orderId }, { enabled: orderId !== '' }).data;
+  const order = useApiQuery(getOrder, { id: picked?.id ?? '' }, { enabled: picked !== null }).data;
   // A booking holds one unit: only a line of quantity 1 can be booked.
   const lines = order?.lines.filter((l) => dec(l.qty).eq(1)) ?? [];
   const itemId = lines.find((l) => l.id === orderLineId)?.itemId;
   return (
     <>
-      <div className="kit-field">
-        <label htmlFor="booking-order">{t('sales.booking.form.order')}</label>
-        <p className="kit-field-hint">{t('sales.booking.form.order.hint')}</p>
-        <select id="booking-order" value={orderId} onChange={(e) => { setOrderId(e.target.value); setValue('orderLineId', ''); setValue('serialNo', ''); }}>
-          <option value="">{t('sales.booking.form.order.none')}</option>
-          {orders.items.map((o) => (
-            <option key={o.id} value={o.id}>{t('sales.booking.form.order.option', { number: o.number ?? '', party: o.partyName })}</option>
-          ))}
-        </select>
-        {orders.hasNextPage ? <button type="button" className="kit-button" onClick={orders.fetchNextPage}>{t('kit.table.more')}</button> : null}
-        {!orders.isPending && orders.items.length === 0 ? <p>{t('sales.booking.form.order.none.left')}</p> : null}
-      </div>
+      <DocPicker label={t('sales.booking.form.order')} hint={t('sales.booking.form.order.hint')} value={picked}
+        onChange={(o) => { setPicked(o); setValue('orderLineId', ''); setValue('serialNo', ''); }}
+        useSearch={useConfirmedOrders} optionLabel={(o) => t('sales.booking.form.order.option', { number: o.number ?? '', party: o.partyName })} />
       {order !== undefined && lines.length === 0 ? <p>{t('sales.booking.form.line.empty')}</p> : null}
       {lines.length === 0 ? null : (
         <SelectField name="orderLineId" label={t('sales.booking.form.line')} placeholder={t('sales.booking.form.line.none')}

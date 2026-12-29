@@ -62,7 +62,6 @@ export const creditNotes = {
   'sales.credit.saved': 'Credit note saved',
   'sales.credit.form.invoice': 'Invoice',
   'sales.credit.form.invoice.hint': 'A posted invoice to credit.',
-  'sales.credit.form.invoice.none': 'Choose an invoice',
   'sales.credit.form.invoice.option': '{number}, {party}, {total}',
   'sales.credit.form.invoice.add': 'Add its lines',
   'sales.credit.form.kind': 'What is credited',
