@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { createCreditNote } from '@radcore/lib-sales/contract';
 import { creditSchema, lineIssues, openingCreditSchema, openingLeft, openingLines } from './credit-values.ts';
-import { CREDIT_MESSAGES } from './shared.tsx';
+import { CREDIT_MESSAGES, OPENING_CREDIT_MESSAGES } from './shared.tsx';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const base = { invoiceId: id(1), kind: 'value', businessDate: '2026-11-20', reason: 'Returned unused', locationId: '', refund: { amount: '', accountId: '' } };
@@ -19,6 +19,16 @@ it('puts a refusal of the nth sent line back on its own line, past the empty one
   expect(lineIssues([at(['lines', 0, 'taxable']), at(['refund', 'amount'])], values([{ taxable: '' }, {}])).map((i) => i.path))
     .toEqual([['lines', 1, 'taxable'], ['refund', 'amount']]);
   expect(lineIssues([at(['lines', 0, 'qty'])], values([{ taxable: '' }, { taxable: '', qty: '2' }], 'goods'))[0]?.path).toEqual(['lines', 1, 'qty']);
+});
+
+it('says nothing was typed on the first line’s own box, which the form can focus', () => {
+  const none = { ...base, locationId: id(9), lines: [line({ taxable: '' })] };
+  expect([creditSchema.safeParse(none), openingCreditSchema.safeParse(none), creditSchema.safeParse({ ...none, kind: 'goods' })]
+    .map((r) => r.error?.issues.map((i) => i.path))).toEqual([[['lines', 0, 'taxable']], [['lines', 0, 'taxable']], [['lines', 0, 'qty']]]);
+});
+
+it('words a refused line of a Vyapar note without speaking of deliveries', () => {
+  expect(OPENING_CREDIT_MESSAGES['not_on_source']).toMatch(/Vyapar invoice/);
 });
 
 it('needs at least one credited line, an invoice and a reason, and an amount that is money', () => {

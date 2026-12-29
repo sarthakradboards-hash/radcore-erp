@@ -27,6 +27,7 @@ export const creditNotes = {
   'sales.credit.opening.nothing': 'Nothing is left to credit on this invoice.',
   'sales.credit.opening.list': 'Credit notes against {invoice}.',
   'sales.credit.opening.err.date': 'A credit note for a Vyapar invoice can’t be dated before the cut-over.',
+  'sales.credit.opening.err.line': 'A line can’t be credited as it is. Check the item chosen on each line of the Vyapar invoice.',
   'sales.credit.opening.open': 'Open the invoice',
   'sales.credit.opening.all': 'Show all credit notes',
   'sales.credit.err.item': 'Choose an item.',

@@ -41,11 +41,12 @@ function refundOf({ refund }: z.output<typeof fields>, ctx: z.RefinementCtx) {
   return named[0] && named[1] ? { amount: moneyString().parse(refund.amount), accountId: refund.accountId } : null;
 }
 
+// "Nothing to credit" is said on the first line's box: no box is named `lines`, and the form focuses the one with the error.
 export const creditSchema = fields.transform((v, ctx) => {
   const refund = refundOf(v, ctx);
   if (v.kind === 'value') {
     const lines = v.lines.filter((l) => l.taxable !== '').map((l) => ({ invoiceLineId: l.invoiceLineId, taxable: moneyString().parse(l.taxable) }));
-    if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing'), path: ['lines'] });
+    if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing'), path: ['lines', 0, 'taxable'] });
     return { invoiceId: v.invoiceId, kind: 'value' as const, businessDate: v.businessDate, locationId: null, reason: v.reason, refund, lines };
   }
   if (v.locationId === '') ctx.addIssue({ code: 'custom', message: t('sales.credit.err.place'), path: ['locationId'] });
@@ -59,7 +60,7 @@ export const creditSchema = fields.transform((v, ctx) => {
     else if (!sum(batches.map((b) => b.qty)).eq(l.qty)) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.batches_mismatch'), path: ['lines', i, 'qty'] });
     return [{ invoiceLineId: l.invoiceLineId, qty: quantityString().parse(l.qty), batches, ...(l.serials.length === 0 ? {} : { serials: l.serials }) }];
   });
-  if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing.goods'), path: ['lines'] });
+  if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing.goods'), path: ['lines', 0, 'qty'] });
   return { invoiceId: v.invoiceId, kind: 'goods' as const, businessDate: v.businessDate, locationId: v.locationId === '' ? null : v.locationId,
     reason: v.reason, refund, lines };
 });
@@ -73,7 +74,7 @@ export const openingCreditSchema = fields.transform((v, ctx) => {
     if (l.itemId === '') ctx.addIssue({ code: 'custom', message: t('sales.credit.err.item'), path: ['lines', i, 'itemId'] });
     return [{ openingInvoiceLineId: l.invoiceLineId, itemId: l.itemId, taxable: moneyString().parse(l.taxable) }];
   });
-  if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing'), path: ['lines'] });
+  if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing'), path: ['lines', 0, 'taxable'] });
   return { openingInvoiceId: v.invoiceId, kind: 'value' as const, businessDate: v.businessDate, locationId: null, reason: v.reason, refund, lines };
 });
 
