@@ -417,14 +417,15 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
   it('charges IGST to a buyer in another state, and CGST and SGST when the goods go to one in ours', async () => {
     const buyer = { state: '29', gstin: '29AAACR5055K1Z3', stock: '1', stockRate: '100', ordered: '1', rate: '1000', delivered: '1' };
     const at = await setup(buyer);
-    const near = await setup({ ...buyer, ship: '27' });
+    // A second buyer, with a GSTIN of its own: one party holds each.
+    const near = await setup({ ...buyer, gstin: '29AAACN4321K1ZG', ship: '27' });
     const out = await inBooks(async (ctx) => {
       const away = await post(ctx, at, '1');
       const here = await post(ctx, near, '1');
       return [await getInvoiceById(ctx, { id: away.id }), await getInvoiceById(ctx, { id: here.id })];
     });
     expect(out.map((i) => [i.placeOfSupply, i.cgst, i.sgst, i.igst, i.buyer?.gstin])).toEqual([['29', '0.00', '0.00', '50.00', '29AAACR5055K1Z3'],
-      ['27', '25.00', '25.00', '0.00', '29AAACR5055K1Z3']]);
+      ['27', '25.00', '25.00', '0.00', '29AAACN4321K1ZG']]);
   });
 
   // ADR-006 §4: an invoice and a return share a delivery line; each takes round(V × q / Q, 2), the last clearing it.
