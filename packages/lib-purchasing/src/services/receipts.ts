@@ -278,7 +278,7 @@ export async function cancelReceiptNow(ctx: Ctx, { id, businessDate, reason }: I
     throw new AppError('receipt_in_use', 'Goods on this receipt have gone back to the supplier: cancel that return first');
   }
   await reverseStock(ctx, { sourceTable: SOURCE, sourceId: id, businessDate }).catch((e: unknown) => {
-    if (e instanceof AppError && ['not_enough_stock', 'units_mismatch', 'unit_held', 'not_reversible'].includes(e.code)) {
+    if (e instanceof AppError && ['not_enough_stock', 'batch_short', 'units_mismatch', 'unit_held', 'not_reversible'].includes(e.code)) {
       throw new AppError('receipt_in_use', 'Goods on this receipt have moved on since, so it can’t be cancelled: return them instead');
     }
     throw e;

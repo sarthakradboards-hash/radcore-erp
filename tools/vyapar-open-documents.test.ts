@@ -4,7 +4,7 @@
 // an opening invoice is then chased and paid, and an advance applied; the books check finds nothing wrong.
 // In a database of its own (RAD-79's freshDatabase): its cut-over date and its commits are this file's alone.
 import { randomUUID } from 'node:crypto';
-import { allocatePayment, applyCredit, openFinancialYear, openingDocumentById, openingDocumentsPage, partyReceivable, partyStatement, recordPayment, vyaparOpenDocuments, JOURNAL_SERIES } from '@radcore/lib-accounts';
+import { allocatePayment, applyCredit, openFinancialYear, openingDocumentById, openingDocumentsPage, partyReceivable, partyStatement, recordPayment, vyaparOpenDocuments, vyaparTds, JOURNAL_SERIES } from '@radcore/lib-accounts';
 import { defineImport, defineImportJob, holdSeries, uncommitImport, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { addBill, changeBill, dropBill, postBillNow } from '@radcore/lib-purchasing';
@@ -77,8 +77,7 @@ function world() {
     await own.drop?.();
   }, 120_000);
 
-  const [startRoute, getRoute] = defineImport(vyaparOpenDocuments);
-  const job = defineImportJob([vyaparOpenDocuments]);
+  const job = defineImportJob([vyaparOpenDocuments, vyaparTds]);
   const stored = new Map<string, string>();
   const files: FileStore = {
     readFile: async (key) => new TextEncoder().encode(stored.get(key) ?? ''),
@@ -95,8 +94,8 @@ function world() {
     return fileId;
   };
   const queued = new Map<string, unknown>();
-  const start = (p: Principal, fileId: string, commit: boolean) =>
-    as(p, async (ctx) => (await startRoute?.service({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => {
+  const start = (p: Principal, fileId: string, commit: boolean, step = vyaparOpenDocuments) =>
+    as(p, async (ctx) => (await defineImport(step)[0]?.service({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => {
       queued.set((input as { runId: string }).runId, input); } } }, { fileId, commit }, { before: undefined })) as { id: string });
   /** `written` holds the job's transaction open before it commits: how a close is run at the same time. */
   const handle = (p: Principal & { kind: 'user' }, runId: string, written?: () => Promise<void>) =>
@@ -108,12 +107,12 @@ function world() {
       }, files),
       load: async () => p, alert: async () => undefined, files,
     });
-  const result = (p: Principal, runId: string) => as(p, async (ctx) => getRoute?.service(ctx, { id: runId }, { before: undefined }) as Promise<{
+  const result = (p: Principal, runId: string, step = vyaparOpenDocuments) => as(p, async (ctx) => defineImport(step)[1]?.service(ctx, { id: runId }, { before: undefined }) as Promise<{
     status: string; rows: number | null; problems: { row: number; column: string; message: string }[] }>);
-  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean, written?: () => Promise<void>) => {
-    const { id: runId } = await start(p, fileId, commit);
+  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean, written?: () => Promise<void>, step = vyaparOpenDocuments) => {
+    const { id: runId } = await start(p, fileId, commit, step);
     await handle(p, runId, written);
-    return result(p, runId);
+    return result(p, runId, step);
   };
   return { su, id, who, q, as, system, first, start, handle, result, run, upload };
 }
@@ -149,7 +148,9 @@ describe.skipIf(!adminUrl)('the Vyapar open documents step', { timeout: 120_000 
     const good = await upload(sheet('700'));
     expect(await run(importer, good, false)).toMatchObject({ status: 'checked', problems: [] });
     expect(await run(importer, good, true)).toMatchObject({ status: 'committed', rows: 9, problems: [] });
-    expect(await code(start(importer, await upload(sheet('700') + '\n'), true))).toBe('import_not_dry_run');
+    // Once only: another file is refused at its check, not told its rows are ready.
+    const other = await upload(sheet('700') + '\n');
+    for (const commit of [false, true]) expect(await code(start(importer, other, commit))).toBe('import_committed');
 
     // Each document its own opening entry, dated the day before the cut-over, its unpaid amount only.
     const { rows: entries } = await su().query<{ t: string; d: string; c: string }>(`select e.source_table t, sum(l.debit)::text d, sum(l.credit)::text c
@@ -201,10 +202,15 @@ describe.skipIf(!adminUrl)('closing the opening import, with nothing owed', { ti
     throw new Error('closable');
   }).then(() => 'closed', closed);
 
-  it('is refused until stock, balances and open documents are all in; the sheet with two zero totals counts', async () => {
+  it('is refused until every step is in; two zero totals and a header-only TDS file count', async () => {
     // Only the account balances are in (world()'s stand-in).
-    expect(await close()).toBe('Import these before closing: opening stock, open documents');
+    expect(await close()).toBe('Import these before closing: opening stock, open documents, TDS so far');
     await standIn('stock.vyapar-opening-stock');
+    expect(await close()).toBe('Import these before closing: open documents, TDS so far');
+    // No TDS to bring in: the header row alone puts that on record.
+    const none = await upload('Party,Section,Date,Base,Rate,Amount,Deposited');
+    expect(await run(who('importer'), none, false, undefined, vyaparTds)).toMatchObject({ status: 'checked', problems: [] });
+    expect(await run(who('importer'), none, true, undefined, vyaparTds)).toMatchObject({ status: 'committed', rows: 0, problems: [] });
     expect(await close()).toBe('Import these before closing: open documents');
 
     const file = await upload([HEADER, 'Debtors total,,,,,,,,,0', 'Creditors total,,,,,,,,,0'].join('\n'));
@@ -223,7 +229,8 @@ describe.skipIf(!adminUrl)('closing the opening import, with nothing owed', { ti
     expect((await su().query('select 1 from radcore.journal_entries')).rows).toEqual([]);
 
     // An earlier step turned down after the later ones went in is missing again.
-    for (const [step, name] of [['stock.vyapar-opening-stock', 'opening stock'], ['accounts.vyapar-opening-balances', 'account balances']] as const) {
+    for (const [step, name] of [['stock.vyapar-opening-stock', 'opening stock'], ['accounts.vyapar-opening-balances', 'account balances'],
+      ['accounts.vyapar-tds', 'TDS so far']] as const) {
       await as(system, (ctx) => uncommitImport(ctx, step, 'Turned down'));
       expect(await close()).toBe(`Import these before closing: ${name}`);
       await standIn(step);

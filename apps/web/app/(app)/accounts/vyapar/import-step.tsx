@@ -113,10 +113,13 @@ function Problems({ problems }: { problems: readonly Problem[] }) {
 /** `fileLabel` and `checkLabel` name the step's own controls, as the page holds more than one step. `children`: what the
  * step's file holds. `done`: what to say once it's imported, with where to see it. `words`: for a step whose import doesn't
  * post at once (opening stock waits for its approval), what the question and the finished run say instead. */
-export function ImportStep({ step, title, fileLabel, checkLabel, done, children, words }: {
+export function ImportStep({ step, title, fileLabel, checkLabel, done, children, words, refusals }: {
   step: ImportContract; title: string; fileLabel: string; checkLabel: string; done: ReactNode; children: ReactNode;
   words?: { ask: (name: string) => string; committed: string };
+  /** A step's own wording for a refusal, over the shared one. */
+  refusals?: Partial<Record<string, string>>;
 }) {
+  const messages = { ...IMPORT_MESSAGES, ...refusals };
   const headingId = useId();
   const runId = useId();
   const check = useApiMutation(step.start);
@@ -139,7 +142,7 @@ export function ImportStep({ step, title, fileLabel, checkLabel, done, children,
     <section aria-labelledby={headingId}>
       <h2 id={headingId}>{title}</h2>
       {children}
-      <Form aria-labelledby={headingId} schema={fileSchema} defaultValues={{ fileId: '' }} saved={false} messages={IMPORT_MESSAGES}
+      <Form aria-labelledby={headingId} schema={fileSchema} defaultValues={{ fileId: '' }} saved={false} messages={messages}
         onSubmit={async ({ fileId }) => {
           const { id } = await importWhenChecked(() => check.submit({ fileId, commit: false }));
           setStarted({ id, commit: false, fileId, name });
@@ -160,7 +163,7 @@ export function ImportStep({ step, title, fileLabel, checkLabel, done, children,
             </div>
           )}
           {run?.status !== 'committed' ? null : done}
-          <ConfirmDialog open={asking} onOpenChange={setAsking} messages={IMPORT_MESSAGES} title={t('books.vyapar.import.title')}
+          <ConfirmDialog open={asking} onOpenChange={setAsking} messages={messages} title={t('books.vyapar.import.title')}
             body={words === undefined ? t('books.vyapar.import.body', { name: started.name }) : words.ask(started.name)} action={importLabel(rows)} done={t('books.vyapar.import.started')}
             onConfirm={async () => {
               const { id } = await commit.submit({ fileId: started.fileId, commit: true });

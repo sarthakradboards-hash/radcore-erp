@@ -110,6 +110,6 @@ export const creditNoteApproval = approvalContracts('credit-note', 'credit_notes
 export const cancelCreditNote = sessionContract('POST', '/sales/credit-notes/:id/cancel', 'credit_notes:cancel', {
   input: z.object({ id: idString(), businessDate: dateString(), reason: reason() }), output: z.object({}),
   errors: ['wrong_status', 'date_in_future', 'date_before_source', 'period_locked', 'month_filed', 'year_not_open', 'account_inactive', 'still_applied',
-    'not_enough_stock', 'units_mismatch', 'already_reversed', 'not_reversible'],
+    'not_enough_stock', 'batch_short', 'units_mismatch', 'already_reversed', 'not_reversible'],
   dbErrors: { 'RA006:document_still_applied': { code: 'still_applied', message: 'This credit note is still applied or refunded: reverse that first' } },
 });

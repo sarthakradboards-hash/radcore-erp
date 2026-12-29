@@ -57,6 +57,7 @@ export {
 // Moving from Vyapar (RAD-162): the import steps, for the API's routes and the worker's import job.
 export { findParties } from './services/find.ts';
 export { vyaparParties } from './services/vyapar-parties.ts';
+export { vyaparTds } from './services/vyapar-tds.ts';
 export { onOpeningBill, vyaparOpenDocuments } from './services/vyapar-open-documents.ts';
 export { openingDocumentById, openingDocumentsPage } from './services/opening-documents.ts';
 // The parallel month (RAD-167): the daily compare's job for the worker, and its reads.

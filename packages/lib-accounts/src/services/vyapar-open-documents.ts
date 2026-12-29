@@ -7,7 +7,7 @@
 import { accountsTx, openingBillLines, openingBills, openingInvoiceLines, openingInvoices, openingPayments, openingReceipts, parties } from '@radcore/db/accounts';
 import { vPurchaseBillNumbers } from '@radcore/db/views';
 import { addDays, dec, financialYear, roundMoney, stateCodeString, sum } from '@radcore/lib-common';
-import { amountCell, AppError, dateCell, holdSeries, importOf, insertOne, type Ctx, type ImportRow, type RowError } from '@radcore/lib-platform';
+import { amountCell, AppError, dateCell, holdSeries, importCommitted, importOf, insertOne, type Ctx, type ImportRow, type RowError } from '@radcore/lib-platform';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { vyaparOpenDocumentsContract } from '../contract-vyapar.ts';
@@ -54,9 +54,9 @@ function documentsOf(rows: readonly ImportRow<Sheet>[]) {
 }
 
 /** The named parties, each with what it is; a name two parties share names neither. */
-async function partiesNamed(ctx: Ctx, names: string[]) {
+export async function partiesNamed(ctx: Ctx, names: string[]) {
   const found = names.length === 0 ? [] : await accountsTx(ctx).select({ id: parties.id, name: parties.name, customer: parties.customer, dealer: parties.dealer,
-    franchisee: parties.franchisee, supplier: parties.supplier }).from(parties).where(and(inArray(parties.name, names), isNull(parties.systemKey)));
+    franchisee: parties.franchisee, supplier: parties.supplier, pan: parties.pan }).from(parties).where(and(inArray(parties.name, names), isNull(parties.systemKey)));
   return Map.groupBy(found, (p) => p.name);
 }
 
@@ -187,6 +187,10 @@ export const vyaparOpenDocuments = importOf(vyaparOpenDocumentsContract, Row, {
   after: 'accounts.vyapar-opening-balances', once: true, check, write,
   open: async (ctx) => {
     refuseIfOpeningClosed(ctx);
+    // Once only, so another file is refused at its check, before anyone is told its rows are ready.
+    if (await importCommitted(ctx, vyaparOpenDocumentsContract.step)) {
+      throw new AppError('import_committed', 'The open documents are imported already. This can be done only once');
+    }
     if (ctx.settings.get(CUT_OVER_DATE) === null) throw new AppError('cut_over_not_set', 'Set the cut-over date in Settings first');
     await holdPeriod(ctx, openingDay(ctx));
   },

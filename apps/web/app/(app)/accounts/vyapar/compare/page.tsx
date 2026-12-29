@@ -15,7 +15,8 @@ import { useApiList, useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { importWhenChecked } from '../../bank/statement-values.ts';
 import { ImportFile } from '../import-step.tsx';
-import { COLUMNS, fileName, formSchema, MESSAGES, statusText, type FileKind } from './compare-values.ts';
+import { COLUMNS, fileName, formSchema, MESSAGES, signedBy, statusText, type FileKind } from './compare-values.ts';
+import { SignWeek } from './sign-week.tsx';
 
 type Day = z.output<typeof listDaysContract.output>['items'][number];
 
@@ -24,6 +25,8 @@ const columns: Column<Day>[] = [
   { id: 'status', header: t('books.compare.col.status'), cell: (d) => statusText(d.status) },
   { id: 'differences', header: t('books.compare.differences'), numeric: true, cell: (d) => (d.comparedAt === null ? '' : String(d.differences)) },
   { id: 'unexplained', header: t('books.compare.unexplained'), numeric: true, cell: (d) => (d.comparedAt === null ? '' : String(d.unexplained)) },
+  { id: 'reconciled', header: t('books.compare.reconciledBy'), cell: (d) => signedBy(d.reconciledBy, d.reconciledAt) },
+  { id: 'signed', header: t('books.compare.signedBy'), cell: (d) => signedBy(d.signedBy, d.signedAt) },
 ];
 
 function Upload({ mayRead }: { mayRead: boolean }) {
@@ -62,6 +65,7 @@ export default function ComparePage() {
       <h1>{t('books.compare.title')}</h1>
       <p>{t('books.compare.intro')}</p>
       {mayRun ? <Upload mayRead={mayRead} /> : <p>{t('books.compare.noRun')}</p>}
+      {mayRead && permissions.includes('migration:approve') && permissions.includes('cost:read') ? <SignWeek /> : null}
       {mayRead ? <DataTable caption={t('books.compare.days')} columns={columns} rowKey={(d) => d.date} list={list} empty={t('books.compare.days.empty')} />
         : <p>{t('books.compare.noRead')}</p>}
     </>

@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { dayByDate, daysPage, figuresPage, giveReasons, markReconciled, openFinancialYear, postManual, signWeek } from '@radcore/lib-accounts';
 import { signWeekContract } from '@radcore/lib-accounts/contract';
-import { addDays, type Money } from '@radcore/lib-common';
+import { addDays, formatDate, type Money } from '@radcore/lib-common';
 import { AppError, type Principal } from '@radcore/lib-platform';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -131,7 +131,7 @@ describe.skipIf(!adminUrl)('the parallel month’s sign-off', { timeout: 120_000
     await h().run((ctx) => postManual(ctx, { businessDate: booked, reason: 'Made-up charge',
       lines: [{ accountId: dr, debit: '1.00' as Money }, { accountId: cr, credit: '1.00' as Money }] }));
     const owed = await sign(monday).then(() => '', (e: unknown) => (e instanceof AppError ? `${e.code}: ${e.message}` : String(e)));
-    expect(owed).toBe(`days_not_reconciled: Compare and mark these days first: ${monday}, ${booked}`);
+    expect(owed).toBe(`days_not_reconciled: Compare and mark these days first: ${formatDate(monday)}, ${formatDate(booked)}`);
     await mark(monday);
     await h().compare(booked, files(booked, false));
     // The charge moved the bank, which the day's export doesn't name.
