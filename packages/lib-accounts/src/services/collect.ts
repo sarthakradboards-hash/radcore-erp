@@ -21,7 +21,7 @@ async function debtorsLines(ctx: Ctx, on: string, partyIds?: readonly string[]) 
   return accountsTx(ctx).select({ partyId: journalLines.partyId, entryId: journalLines.entryId, reversesEntryId: journalEntries.reversesEntryId,
     entryNumber: journalEntries.number, documentNumber: vSalesDocumentRefs.number, kind: journalEntries.kind, businessDate: journalLines.businessDate, sourceTable: journalEntries.sourceTable,
     sourceId: journalEntries.sourceId, debit: journalLines.debit, credit: journalLines.credit,
-    billDate: vOpeningDocuments.documentDate, billDue: vOpeningDocuments.dueDate }).from(journalLines)
+    billDate: vOpeningDocuments.documentDate, billDue: vSalesDocumentRefs.dueDate }).from(journalLines)
     .innerJoin(accounts, eq(accounts.id, journalLines.accountId)).innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
     // A sales document's own number, through its view (ADR-001 §5): lib-accounts reads no sales table.
     .leftJoin(vSalesDocumentRefs, and(eq(vSalesDocumentRefs.documentTable, journalEntries.sourceTable),

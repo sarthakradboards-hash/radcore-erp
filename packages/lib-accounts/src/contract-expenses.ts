@@ -2,7 +2,7 @@
 // accounts it may post to, set up under accounts:write; and the expenses themselves, under expenses:read and
 // expenses:write, with an owner's override for cash past the day's limit (ADR-007 §8). Like every contract file it
 // imports only zod, lib-common and lib-platform's contracts (D5).
-import { dateString, dec, idString, listInput, listOf, momentString, moneyString, percentString, reason, sessionContract } from '@radcore/lib-common';
+import { dateString, dec, idString, listFilter, listInput, listOf, momentString, moneyString, percentString, reason, sessionContract } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 import { BANK_MATCHED_DB_ERROR } from './contract-bank.ts';
@@ -125,9 +125,10 @@ const POST_ERRORS = [...DRAFT_ERRORS, 'wrong_status', 'bill_file_required', 'tax
   'company_profile_incomplete', 'series_full', 'tds_needs_party', 'tds_overseas', 'no_tds_rate', 'tds_payee_mismatch', 'rcm_bill_has_tax',
   'no_gst_rate', 'sac_required'] as const;
 
-/** GET /expenses (expenses:read): newest business date first, a page at a time; by status. */
+/** GET /expenses (expenses:read): newest business date first, a page at a time; by status, searched by number or payee's name
+ * and by date. */
 export const listExpenses = sessionContract('GET', '/expenses', 'expenses:read', {
-  input: listInput(z.object({ status: status.optional() })), output: listOf(header),
+  input: listInput(z.object({ status: status.optional(), ...listFilter })), output: listOf(header),
 });
 /** GET /expenses/:id (expenses:read): one expense, its lines, and each posted line's credit claimed and why not. */
 export const getExpense = sessionContract('GET', '/expenses/:id', 'expenses:read', {

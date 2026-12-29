@@ -26,6 +26,7 @@ import { deliverySteps } from '../../status.ts';
 import { CourierSection } from '../courier.tsx';
 import { DELIVERY_CANCEL_MESSAGES, DELIVERY_MESSAGES, DocumentLines, PlaceName } from '../shared.tsx';
 import { PrintButtons } from '../../print-buttons.tsx';
+import { ShipFact } from '../../ship-to.tsx';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelDelivery.input.shape.reason });
 type Dialogs = 'post' | 'cancel' | 'delete' | null;
@@ -77,6 +78,7 @@ export default function DeliveryPage() {
         <dt>{t('sales.party')}</dt><dd>{delivery.partyName}</dd>
         <dt>{t('sales.date')}</dt><dd>{formatDate(delivery.businessDate)}</dd>
         <dt>{t('sales.delivery.place')}</dt><dd><PlaceName id={delivery.locationId} /></dd>
+        <ShipFact shipTo={delivery.shipTo} />
         <dt>{t('sales.notes')}</dt><dd>{delivery.notes ?? t('sales.noNotes')}</dd>
         {delivery.approvedBy === null ? null : <><dt>{t('sales.approvedBy')}</dt><dd><Link href={`/sales/orders/${delivery.approvedBy.id}`}>{delivery.approvedBy.number}</Link></dd></>}
       </dl>

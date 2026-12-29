@@ -40,7 +40,9 @@ test.beforeAll(async ({ browser, baseURL }) => {
     const { id: placeId } = await api<{ id: string }>(r, 'post', '/stock/locations', { code: `FLOW-${u}`, name: PLACE, kind: 'store' });
     await receiveStock([{ itemId, qty: '3', rate: '30000', units: CHASSIS.map((chassisNo) => ({ serialNo: `S${chassisNo}`, chassisNo })) }], placeId, today);
     const dealer = await api<{ id: string }>(r, 'post', '/parties', { name: DEALER, kinds: ['customer', 'dealer'], gstin: null, pan: null, composition: false,
-      stateCode: '27', phone: null, email: null, addressLine1: `${u} Estate`, addressLine2: null, city: 'Pune', pincode: '411001' });
+      stateCode: '27', phone: null, email: null, addressLine1: `${u} Estate`, addressLine2: null, city: 'Pune', pincode: '411001',
+      // A shipping address (RAD-254), in the same state, so the tax is as before.
+      shipAddressLine1: `${u} Godown`, shipCity: 'Pune', shipPincode: '411019', shipStateCode: '27' });
     await api(r, 'put', `/parties/${dealer.id}/credit`, { id: dealer.id, creditDays: 30, creditLimit: '1000000.00', reason: 'E2E: terms' });
     dealerId = dealer.id;
     // The dealer's price list, so the price check has a price to check against: drafted, then approved by the owner.
@@ -156,6 +158,9 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   const orderPath = new URL(page.url()).pathname;
   await expect(bar(page)).toHaveText(['Quotation (done)', 'Sent (done)', 'Sales Order (now)']);
   await expect(fact(page, 'Invoice status')).toHaveText('Nothing to invoice');
+  // The order made from the quote took the dealer's shipping address, and its delivery shows the order's (RAD-254).
+  const shipTo = `${DEALER}, ${u} Godown, Pune 411019, Maharashtra`;
+  await expect(fact(page, 'Ship to')).toHaveText(shipTo);
   await expect(page.getByRole('table', { name: /^Lines/ }).getByRole('row').nth(3)).toContainText(SECTION);
 
   await linked(page).getByRole('link', { name: 'Delivery', exact: true }).click();
@@ -178,6 +183,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await btn(page, 'Validate').click();
   await dialog(page).getByRole('button', { name: 'Validate' }).click();
   await expect(heading(page)).toHaveText(/^Delivery \S+/);
+  await expect(fact(page, 'Ship to')).toHaveText(shipTo);
 
   await page.goto(orderPath);
   // Item, Quantity, Delivered, Invoiced, To deliver, To invoice.

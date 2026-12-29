@@ -96,6 +96,7 @@ export const invoices = {
   'sales.err.not_on_source': 'A line isn’t on a posted delivery of this customer.',
   'sales.err.over_quantity': 'A line bills more than is left to invoice on its delivery.',
   'sales.err.other_party': 'A line belongs to another customer’s delivery.',
+  'sales.err.ship_to_differs': 'These deliveries go to different addresses, so one invoice can’t charge GST for both. Make a separate invoice for each address, deleting this draft if it’s already one.',
   'sales.err.account_inactive': 'An account this invoice posts to has been switched off. Ask an admin.',
   'sales.err.company_profile_incomplete': 'The company profile is incomplete, so the GST can’t be worked out. Ask an admin to finish it.',
   'sales.invoice.err.company_profile_incomplete': 'The company profile is incomplete, so an invoice can’t be issued. Ask an admin to finish it.',

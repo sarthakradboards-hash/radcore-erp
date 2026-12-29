@@ -61,7 +61,7 @@ export async function seedMonthSales(date: string, taxable: readonly [string, st
         return getDeliveryById(ctx, { id });
       });
       const invoice = await run(async (ctx) => {
-        const { id } = await addInvoice(ctx, { partyId, businessDate: date, notes: null, shipTo: null,
+        const { id } = await addInvoice(ctx, { partyId, businessDate: date, notes: null,
           lines: delivery.lines.map((l) => ({ deliveryLineId: l.id, qty: q(l.qty) })) });
         return postInvoiceNow(ctx, { id });
       });

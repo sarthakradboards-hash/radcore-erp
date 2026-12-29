@@ -3,9 +3,9 @@
 // check is the database's unique index, over every bill not cancelled. A draft's tax is worked out on read, from its own
 // lines at the rates in force on the supplier's invoice date (RC-056), and how each line stands against its PO rate.
 // Posting, the three-way match against receipts and the approval join with M4-02's goods receipts (RAD-138 PR 3).
-import { after, purchaseBillLines, purchaseBillTexts, purchaseBills, purchaseOrderLines, purchasingTx } from '@radcore/db/purchasing';
+import { after, purchaseBillLines, purchaseBillTexts, purchaseBills, purchaseOrderLines, purchasingTx, searchWords } from '@radcore/db/purchasing';
 import { vDocumentPaid } from '@radcore/db/views';
-import { getPartyById, paidOf, paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
+import { listFilterOf, getPartyById, paidOf, paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
 import { dec, roundMoney, type In, type Money, type Out } from '@radcore/lib-common';
 import {
   awaitingApproval, cursorOf, DATED_PAGE_KEY, insertOne, listScope, pageRows, withdrawPending, wrongStatus, type Ctx,
@@ -108,6 +108,8 @@ const openOf = (status: string, total: string | null, paid: string | null): Mone
 export async function listBillsPage(ctx: Ctx, input: In<typeof listPurchaseBills>): Promise<Out<typeof listPurchaseBills>> {
   const key = cursorOf(DATED_PAGE_KEY, input.after);
   const is = paymentStatusWhere(purchaseBills.owed);
+  const searched = { number: purchaseBills.number, partyId: purchaseBills.partyId, date: purchaseBills.businessDate };
+  const { search, dates } = input.filter;
   const rows = await purchasingTx(ctx).select({ is, id: purchaseBills.id, number: purchaseBills.number, partyId: purchaseBills.partyId,
     businessDate: purchaseBills.businessDate, status: purchaseBills.status, supplierInvoiceNumber: purchaseBills.supplierInvoiceNumber,
     supplierInvoiceDate: purchaseBills.supplierInvoiceDate, total: purchaseBills.total, owed: purchaseBills.owed, createdAt: purchaseBills.createdAt,
@@ -122,6 +124,9 @@ export async function listBillsPage(ctx: Ctx, input: In<typeof listPurchaseBills
         gt(purchaseBills.owed, vDocumentPaid.paid))) : undefined,
       input.filter.paymentStatus === undefined ? undefined : and(eq(purchaseBills.status, 'posted'), is[input.filter.paymentStatus]),
       input.filter.supplierId === undefined ? undefined : eq(purchaseBills.partyId, input.filter.supplierId),
+      // A bill is also found by the supplier's own bill number.
+      or(await listFilterOf(ctx, searched, { search }), searchWords([purchaseBills.supplierInvoiceNumber], search)),
+      await listFilterOf(ctx, searched, { dates }),
       // The bills with a line on one of this order's lines.
       input.filter.orderId === undefined ? undefined : exists(purchasingTx(ctx).select({ one: purchaseBillLines.id }).from(purchaseBillLines)
         .innerJoin(purchaseOrderLines, eq(purchaseOrderLines.id, purchaseBillLines.poLineId))

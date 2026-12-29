@@ -4,6 +4,7 @@
 // and never rewrites it. The Counter customer is the seeded `walk_in` party, sold from the test's list through the
 // sales.default_price_list setting on that transaction's ctx, so its shared row never changes.
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import {
   addParty, changeParty, JOURNAL_SERIES, openFinancialYear, RECEIPT_SERIES, recordPayment, setCompanyProfile, setCreditTerms, systemAccountId, systemPartyId,
 } from '@radcore/lib-accounts';
@@ -12,10 +13,10 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, holdSeries, loadConfig, principalId, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addCreditNote, addDelivery, addInvoice, addOrder, askCreditNoteApproval, CARD_ACCOUNT, confirmOrderNow, creditNoteApprovalSpec, DELIVERY_SERIES,
-  getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, INVOICE_SERIES, ORDER_SERIES, postDeliveryNow, postInvoiceNow, previewBill, quickBill, listInvoicesPage,
+  addCreditNote, addDelivery, addInvoice, addOrder, askCreditNoteApproval, CARD_ACCOUNT, cancelInvoiceNow, confirmOrderNow, creditNoteApprovalSpec, DELIVERY_SERIES,
+  getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, holdBillNow, INVOICE_SERIES, ORDER_SERIES, postDeliveryNow, postInvoiceNow, previewBill, quickBill, listInvoicesPage,
 } from '@radcore/lib-sales';
-import { createOrder, createQuickBill, holdQuickBill, previewQuickBill } from '@radcore/lib-sales/contract';
+import { completeQuickBill, createInvoice, createOrder, createQuickBill, holdQuickBill, previewQuickBill, updateInvoice } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import { sql } from 'drizzle-orm';
@@ -28,6 +29,7 @@ import { rawOf } from '../packages/db/src/tx.ts';
 import { mayUse } from '../packages/lib-platform/src/scope.ts';
 import { deliveredNotInvoiced } from '../packages/lib-sales/src/services/delivered.ts';
 import { takeBooksTurn } from './books-turn.ts';
+import { actingAs } from './invoice-fixture.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
@@ -226,7 +228,7 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
       await postDeliveryNow(ctx, { id });
       const lineId = (await getDeliveryById(ctx, { id })).lines[0]?.id ?? '';
       const invoice = async (qty: string) => {
-        const { id: invoiceId } = await addInvoice(ctx, { partyId, businessDate: DATE, notes: null, shipTo: null, lines: [{ deliveryLineId: lineId, qty: q(qty) }] });
+        const { id: invoiceId } = await addInvoice(ctx, { partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: lineId, qty: q(qty) }] });
         await postInvoiceNow(ctx, { id: invoiceId });
       };
       const seen = [await deliveredNotInvoiced(ctx, partyId)];
@@ -455,6 +457,87 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
     expect(out).toEqual([['paid in cash', 'ok', true], ['split by card and cash', 'ok', true], ['short', 'walk_in_pays_in_full', true],
       ['over', 'overpaid', true], ['an order of its own', 'counter_customer_only', true], ['a receipt outside the bill', 'ok', true],
       ['goods back with a counter refund', 'ok', true]]);
+  });
+
+  // RAD-255: sent goods are taxed where they go, and the preview says what the save posts; a due date of the bill's own
+  // runs to the customer's credit days, past which it needs invoices:extend_due.
+  it('taxes goods sent out of state by IGST as previewed, sends none to nobody, and checks the due date', async () => {
+    const at = await setup({ rate: '345', gst: '18' });
+    const partyId = await named('29', '100000');
+    const line = { itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse(at.rate), discountPercent: percentString({ max: '100' }).parse('0'),
+      batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] };
+    const sent = { partyId, businessDate: DATE, locationId: at.placeId, notes: null, payments: [], lines: [line], handover: { to: 'sent' as const } };
+    const out = await atCounter(at, async (ctx) => {
+      const preview = await previewBill(ctx, sent);
+      const b = await quickBill(ctx, { ...sent, dueDate: '2026-12-15' });
+      const inv = await getInvoiceById(ctx, { id: b.invoice.id });
+      return { preview: [preview.cgst, preview.igst, preview.total], saved: [inv.cgst, inv.igst, inv.total], due: inv.dueDate,
+        refused: [await failure(quickBill(ctx, { ...sent, partyId: undefined, payments: [cash('407')] })),
+          await failure(quickBill(ctx, { ...sent, dueDate: '2026-12-16' })), await failure(quickBill(ctx, { ...sent, dueDate: '2026-11-14' }))] };
+    });
+    expect(out.saved).toEqual(['0.00', '62.10', '407.00']);
+    expect(out.preview).toEqual(out.saved);
+    expect(out.due).toBe('2026-12-15');
+    expect(out.refused.map((r) => r.split(':')[0])).toEqual(['sent_needs_customer', 'forbidden', 'due_date_out_of_range']);
+  });
+
+  it('taxes goods sent within the shop’s state by CGST as previewed, and stores their courier', async () => {
+    const at = await setup({ rate: '345', gst: '18' });
+    const partyId = await named('27', '100000');
+    const sent = { partyId, businessDate: DATE, locationId: at.placeId, notes: null, payments: [], lines: [{ itemId: at.itemId, qty: q('1'),
+      rate: unitPriceString().parse(at.rate), discountPercent: percentString({ max: '100' }).parse('0'), batches: [{ batchId: at.batchId, qty: q('1') }],
+      serials: [] }], handover: { to: 'sent' as const, courier: { name: 'Blue Dart', trackingNumber: 'BD123' } } };
+    const out = await atCounter(at, async (ctx) => {
+      const preview = await previewBill(ctx, sent);
+      const b = await quickBill(ctx, sent);
+      const inv = await getInvoiceById(ctx, { id: b.invoice.id });
+      return { preview: [preview.cgst, preview.igst, preview.total], saved: [inv.cgst, inv.igst, inv.total],
+        courier: (await getDeliveryById(ctx, { id: b.delivery.id })).courier };
+    });
+    expect(out.saved).toEqual(['31.05', '0.00', '407.00']);
+    expect(out.preview).toEqual(out.saved);
+    expect(out.courier).toEqual({ name: 'Blue Dart', trackingNumber: 'BD123' });
+  });
+
+  // invoices:extend_due: judged by the server wherever a due date is taken, the save and the hold; no other route takes one.
+  it('takes a due date past the credit days only with invoices:extend_due, on the save and the hold', async () => {
+    const at = await setup({ rate: '345' });
+    const partyId = await named('27', '100000');
+    const sale = { partyId, businessDate: DATE, locationId: at.placeId, notes: null, payments: [], lines: [{ itemId: at.itemId, qty: q('1'),
+      rate: unitPriceString().parse(at.rate), discountPercent: percentString({ max: '100' }).parse('0'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] };
+    const past = { ...sale, dueDate: '2027-11-15' };
+    const plain = await counter();
+    const without = await atCounter(at, async (ctx) => [await failure(quickBill(ctx, past)), await failure(holdBillNow(ctx, past)),
+      await failure(holdBillNow(ctx, { ...sale, dueDate: '2026-12-15' }))], { as: plain });
+    // Within the credit days the hold gets as far as finding nothing to approve.
+    expect(without.map((r) => r.split(':')[0])).toEqual(['forbidden', 'forbidden', 'no_override_needed']);
+    const extender: Principal = { ...plain, permissions: [...plain.permissions, 'invoices:extend_due'] };
+    const held = await atCounter(at, (ctx) => failure(holdBillNow(ctx, past)), { as: extender });
+    const due = await atCounter(at, async (ctx) => (await getInvoiceById(ctx, { id: (await quickBill(ctx, past)).invoice.id })).dueDate, { as: extender });
+    expect([held, due]).toEqual(['no_override_needed', '2027-11-15']);
+    expect([createInvoice, updateInvoice, completeQuickBill].map((c) => 'dueDate' in c.input.shape)).toEqual([false, false, false]);
+  });
+
+  // RAD-255 (the ticket's added point): a cancelled quick bill billed again from its delivery is still the counter's sale.
+  it('bills a cancelled handed-over sale again at the shop’s tax, whatever the customer’s state', async () => {
+    const at = await setup({ rate: '345', gst: '18' });
+    const partyId = await named('29', '100000');
+    const biller: Principal = { kind: 'user', userId: randomUUID(), permissions: ['sales:read', 'invoices:write', 'invoices:cancel', 'parties:read'] };
+    const out = await atCounter(at, async (ctx) => {
+      const b = await bill(ctx, at, '1', [], partyId);
+      const deliveryLineId = (await getDeliveryById(ctx, { id: b.delivery.id })).lines[0]?.id ?? '';
+      const as = await actingAs(ctx, biller);
+      await cancelInvoiceNow(as, { id: b.invoice.id, businessDate: DATE, reason: 'Billed in error' });
+      const { id } = await addInvoice(as, { partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId, qty: q('1') }] });
+      // As a draft made before 0199 stands: no ship-to, until the migration's own statement gives it the shop's.
+      await rawOf(as.tx).execute(sql`update radcore.invoices set ship_to_name = null, ship_to_address = null, ship_to_state_code = null where id = ${id}`);
+      const migration = await readFile(new URL('../packages/db/migrations/0199_new_invoice_sent_and_due.sql', import.meta.url), 'utf8');
+      await rawOf(as.tx).execute(sql.raw(migration.split('--> statement-breakpoint').find((part) => part.includes('UPDATE radcore.invoices i')) ?? ''));
+      await postInvoiceNow(as, { id });
+      const inv = await getInvoiceById(as, { id });
+      return [inv.cgst, inv.igst, inv.shipTo?.stateCode];
+    });
+    expect(out).toEqual(['31.05', '0.00', '27']);
   });
 
   // RAD-115's save under 2 seconds (the architect's option (a)): a walk-in bill reads no more of the books with a longer

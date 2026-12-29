@@ -5,7 +5,7 @@
 // Worked out in the database, so a long history costs a few sums and the unpaid bills, never every line (M3-33,
 // RAD-148): rules/receivable.ts is the same rule over lines, and tools/receivables.test.ts holds the two equal.
 import { accountsTx, journalEntries, journalLines } from '@radcore/db/accounts';
-import { vOpeningDocuments } from '@radcore/db/views';
+import { vOpeningDocuments, vSalesDocumentRefs } from '@radcore/db/views';
 import { addDays, dec, roundMoney } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
 import { and, desc, eq, exists, gt, isNull, lte, ne, not, sum } from 'drizzle-orm';
@@ -16,7 +16,7 @@ import { systemAccountId } from './payments.ts';
 const PAGE = 200;
 
 /** The party's net Debtors balance as at `on`, the date of its oldest unpaid bill (FIFO, until M3-12), and the earliest
- * due date among the unpaid ones, its bills being due `creditDays` after their date. */
+ * due date among the unpaid ones, its bills being due `creditDays` after their date, or on their own due date (RAD-255). */
 export async function partyReceivable(ctx: Ctx, partyId: string, on: string, creditDays: number): Promise<Receivable> {
   const tx = accountsTx(ctx);
   // By the account's id, not a join on its key: the planner then knows how many lines it holds (RAD-166).
@@ -63,12 +63,13 @@ export async function partyReceivable(ctx: Ctx, partyId: string, on: string, cre
     return null;
   };
   for (let offset = 0; ; offset += PAGE) {
-    const bills = await tx.select({ businessDate: journalLines.businessDate, debit: journalLines.debit }).from(journalLines)
+    const bills = await tx.select({ businessDate: journalLines.businessDate, debit: journalLines.debit, due: vSalesDocumentRefs.dueDate }).from(journalLines)
       .innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
+      .leftJoin(vSalesDocumentRefs, and(eq(vSalesDocumentRefs.documentTable, journalEntries.sourceTable), eq(vSalesDocumentRefs.documentId, journalEntries.sourceId)))
       .where(and(live, gt(journalLines.debit, '0'), ne(journalEntries.sourceTable, 'opening_invoices')))
       .orderBy(desc(journalLines.businessDate), desc(journalLines.postedAt), desc(journalLines.id)).limit(PAGE).offset(offset);
     for (const bill of bills) {
-      const done = openingAfter(bill.businessDate) ?? count(bill.businessDate, addDays(bill.businessDate, creditDays), bill.debit);
+      const done = openingAfter(bill.businessDate) ?? count(bill.businessDate, bill.due ?? addDays(bill.businessDate, creditDays), bill.debit);
       if (done !== null) return done;
     }
     if (bills.length < PAGE) break;

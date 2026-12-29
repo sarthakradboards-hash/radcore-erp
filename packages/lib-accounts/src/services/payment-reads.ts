@@ -7,6 +7,7 @@ import { awaitingApproval, cursorOf, DATED_PAGE_KEY, found, isoMoment, pageRows,
 import { and, asc, count, desc, eq, inArray, sum as sumOf } from 'drizzle-orm';
 import type { getPaymentContract, getReceiptTotals, listPaymentsContract } from '../contract.ts';
 import { paymentUsed } from './allocations.ts';
+import { listFilterOf } from './list-filter.ts';
 import { cashLimitSpec } from './payments.ts';
 
 type Row = Out<typeof listPaymentsContract>['items'][number];
@@ -45,7 +46,9 @@ async function leftOf(ctx: Ctx, rows: readonly { id: string; amount: string }[])
 /** GET /payments (payments:read): newest first (by date, then the moment each was recorded, then id), a page at a time. */
 export async function listPaymentsPage(ctx: Ctx, input: In<typeof listPaymentsContract>): Promise<Out<typeof listPaymentsContract>> {
   const key = cursorOf(DATED_PAGE_KEY, input.after);
+  const matched = await listFilterOf(ctx, { number: payments.number, partyId: payments.partyId, date: payments.businessDate }, input.filter);
   const rows = await select(ctx).where(and(
+    matched,
     input.filter.kind === undefined ? undefined : eq(payments.kind, input.filter.kind),
     input.filter.status === undefined ? undefined : eq(payments.status, input.filter.status),
     input.filter.partyId === undefined ? undefined : eq(payments.partyId, input.filter.partyId),
