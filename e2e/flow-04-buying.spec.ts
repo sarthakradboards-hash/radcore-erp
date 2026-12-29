@@ -286,6 +286,7 @@ test.describe('accounts, billing', () => {
     });
     await page.goto('/purchases/bills/new');
     await pick(page, /^Supplier/, SUPPLIER.name);
+    await page.getByLabel('Supplier’s invoice number').fill(`INV-${u}-0`);
     await page.getByLabel('Supplier’s invoice date').fill(today());
     await page.getByLabel('Total on the supplier’s bill').fill('1.00');
     await pick(page, /^Add the lines of a purchase order$/, run.poNumber);
