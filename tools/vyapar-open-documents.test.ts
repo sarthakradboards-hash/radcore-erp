@@ -257,7 +257,8 @@ describe.skipIf(!adminUrl)('a supplier’s bill number across opening bills and 
   const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e as { code?: string }).code ?? String(e));
   const clerk = () => ({ ...who('importer'), permissions: ['bills:write', 'cost:read'] });
   const draft = (number: string, date = '2026-02-01', supplierId = id('parts')) => ({ supplierId, businessDate: ON, supplierInvoiceNumber: number,
-    supplierInvoiceDate: date, supplierGstin: null, statedTotal: '118.00' as Money, fileId: null, notes: null, lines: [] });
+    supplierInvoiceDate: date, supplierGstin: null, statedTotal: '118.00' as Money, fileId: null, notes: null,
+    lines: [{ kind: 'charge' as const, charge: 'freight' as const, description: 'Freight', hsn: '9965', amount: '100.00' as Money }] });
   const add = (...o: Parameters<typeof draft>) => as(clerk(), (ctx) => addBill(ctx, draft(...o)));
   const row = (number: string) => `Bill,Made-up Parts Co,${number},15-02-2026,15-03-2026,29,18,100,18,118`;
   const taken = (at: number) => ({ row: at, column: 'Number',
