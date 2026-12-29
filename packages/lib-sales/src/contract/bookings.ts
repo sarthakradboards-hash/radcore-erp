@@ -3,7 +3,7 @@
 // Cancelling says what becomes of what's left of the advance: refunded in full (bookings:refund_full), in part
 // (bookings:refund_part), or left as the customer's credit (RC-127). Like every contract file it imports only zod,
 // lib-common and other libraries' contract entries (D5).
-import { dateString, idString, listInput, listOf, moneyString, reason, sessionContract } from '@radcore/lib-common';
+import { listFilter, dateString, idString, listInput, listOf, moneyString, reason, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 export const BOOKING_STATUSES = ['booked', 'delivered', 'cancelled'] as const;
@@ -29,7 +29,7 @@ const bookingRow = z.object({
 export const listBookings = sessionContract('GET', '/sales/bookings', 'bookings:read', {
   input: listInput(z.object({ status: status.optional(), orderId: idString().optional(), leadId: idString().optional(), partyId: idString().optional(),
     // Delivered bookings whose checklist isn't complete (RC-208, the architect).
-    checklist: z.literal('incomplete').optional() })),
+    checklist: z.literal('incomplete').optional(), ...listFilter })),
   output: listOf(bookingRow),
 });
 
