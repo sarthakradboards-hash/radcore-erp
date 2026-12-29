@@ -38,12 +38,23 @@ CREATE VIEW "radcore"."v_open_bills" AS (select b.party_id, b.side, b.document_t
   where b.amount - coalesce(d.paid, 0) > 0);--> statement-breakpoint
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON radcore.v_open_bills, radcore.v_sales_document_refs FROM radcore_app;
 --> statement-breakpoint
--- Quick bills' and jobs' orders made before this column: held ones, and those whose invoice was shipped to the shop with no ship-to on the order.
+-- Quick bills' and jobs' orders made before this column: held ones, and those whose invoice has a ship-to while the order has none
+-- (only the quick bill and a job's bill put one there, under whatever name the company had then).
 UPDATE radcore.sales_orders o SET handed_over = true WHERE o.ship_to_state_code IS NULL AND (o.source = 'job'
   OR EXISTS (SELECT 1 FROM radcore.quick_bill_holds h WHERE h.order_id = o.id) OR EXISTS (
   SELECT 1 FROM radcore.deliveries d JOIN radcore.delivery_lines dl ON dl.delivery_id = d.id
-    JOIN radcore.invoice_lines il ON il.delivery_line_id = dl.id JOIN radcore.invoices i ON i.id = il.invoice_id, radcore.company c
-   WHERE d.order_id = o.id AND i.ship_to_name = c.legal_name AND i.ship_to_state_code = c.state_code));
+    JOIN radcore.invoice_lines il ON il.delivery_line_id = dl.id JOIN radcore.invoices i ON i.id = il.invoice_id
+   WHERE d.order_id = o.id AND i.ship_to_state_code IS NOT NULL));
+--> statement-breakpoint
+-- A draft billing handed-over goods again, made before this, holds no ship-to: it takes the shop's, or it would post on the
+-- customer's state.
+UPDATE radcore.invoices i SET ship_to_name = c.legal_name, ship_to_state_code = c.state_code,
+  ship_to_address = concat_ws(', ', nullif(c.address_line1, ''), nullif(c.address_line2, ''), nullif(c.city, ''), nullif(c.pincode, ''))
+  FROM radcore.company c
+ WHERE i.status = 'draft' AND i.ship_to_state_code IS NULL
+   AND (SELECT bool_and(so.handed_over) FROM radcore.invoice_lines l JOIN radcore.delivery_lines dl ON dl.id = l.delivery_line_id
+          JOIN radcore.deliveries d ON d.id = dl.delivery_id JOIN radcore.sales_orders so ON so.id = d.order_id
+         WHERE l.invoice_id = i.id);
 --> statement-breakpoint
 -- A table that gains a column is attached again (ADR-005 §5).
 SELECT radcore.audit_attach('sales_orders', keep => array['number', 'party_id', 'price_list_id', 'quote_id', 'business_date', 'status',

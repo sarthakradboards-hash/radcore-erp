@@ -4,6 +4,7 @@
 // and never rewrites it. The Counter customer is the seeded `walk_in` party, sold from the test's list through the
 // sales.default_price_list setting on that transaction's ctx, so its shared row never changes.
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import {
   addParty, changeParty, JOURNAL_SERIES, openFinancialYear, RECEIPT_SERIES, recordPayment, setCompanyProfile, setCreditTerms, systemAccountId, systemPartyId,
 } from '@radcore/lib-accounts';
@@ -478,6 +479,24 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
     expect(out.refused.map((r) => r.split(':')[0])).toEqual(['sent_needs_customer', 'forbidden', 'due_date_out_of_range']);
   });
 
+  it('taxes goods sent within the shop’s state by CGST as previewed, and stores their courier', async () => {
+    const at = await setup({ rate: '345', gst: '18' });
+    const partyId = await named('27', '100000');
+    const sent = { partyId, businessDate: DATE, locationId: at.placeId, notes: null, payments: [], lines: [{ itemId: at.itemId, qty: q('1'),
+      rate: unitPriceString().parse(at.rate), discountPercent: percentString({ max: '100' }).parse('0'), batches: [{ batchId: at.batchId, qty: q('1') }],
+      serials: [] }], handover: { to: 'sent' as const, courier: { name: 'Blue Dart', trackingNumber: 'BD123' } } };
+    const out = await atCounter(at, async (ctx) => {
+      const preview = await previewBill(ctx, sent);
+      const b = await quickBill(ctx, sent);
+      const inv = await getInvoiceById(ctx, { id: b.invoice.id });
+      return { preview: [preview.cgst, preview.igst, preview.total], saved: [inv.cgst, inv.igst, inv.total],
+        courier: (await getDeliveryById(ctx, { id: b.delivery.id })).courier };
+    });
+    expect(out.saved).toEqual(['31.05', '0.00', '407.00']);
+    expect(out.preview).toEqual(out.saved);
+    expect(out.courier).toEqual({ name: 'Blue Dart', trackingNumber: 'BD123' });
+  });
+
   // invoices:extend_due: judged by the server wherever a due date is taken, the save and the hold; no other route takes one.
   it('takes a due date past the credit days only with invoices:extend_due, on the save and the hold', async () => {
     const at = await setup({ rate: '345' });
@@ -508,6 +527,10 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
       const as = await actingAs(ctx, biller);
       await cancelInvoiceNow(as, { id: b.invoice.id, businessDate: DATE, reason: 'Billed in error' });
       const { id } = await addInvoice(as, { partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId, qty: q('1') }] });
+      // As a draft made before 0199 stands: no ship-to, until the migration's own statement gives it the shop's.
+      await rawOf(as.tx).execute(sql`update radcore.invoices set ship_to_name = null, ship_to_address = null, ship_to_state_code = null where id = ${id}`);
+      const migration = await readFile(new URL('../packages/db/migrations/0199_new_invoice_sent_and_due.sql', import.meta.url), 'utf8');
+      await rawOf(as.tx).execute(sql.raw(migration.split('--> statement-breakpoint').find((part) => part.includes('UPDATE radcore.invoices i')) ?? ''));
       await postInvoiceNow(as, { id });
       const inv = await getInvoiceById(as, { id });
       return [inv.cgst, inv.igst, inv.shipTo?.stateCode];

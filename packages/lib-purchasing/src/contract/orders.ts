@@ -5,7 +5,7 @@
 // the approval places it. Like every contract file it imports only zod, lib-common and other libraries' contract
 // entries (D5).
 import {
-  cost, dateString, idString, listInput, listOf, moneyString, PURCHASE_ORDER_STATUSES, quantityString, reason, sessionContract, textIn, unitPriceString,
+  cost, dateString, idString, listFilter, listInput, listOf, moneyString, PURCHASE_ORDER_STATUSES, quantityString, reason, sessionContract, textIn, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts, printContract } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -73,7 +73,7 @@ const placed = z.object({ status: z.enum(['placed', 'pending_approval']), number
 
 /** Purchase orders, newest first, a page at a time; the principal's own where that's their scope. */
 export const listPurchaseOrders = sessionContract('GET', '/purchasing/orders', 'purchasing:read', {
-  input: listInput(z.object({ status: status.optional(), supplierId: idString().optional() })),
+  input: listInput(z.object({ ...listFilter, status: status.optional(), supplierId: idString().optional() })),
   output: listOf(header),
 });
 /** What waits in purchasing, within the reader's scope as the lists are (Home's waiting counts, RAD-194): orders placed

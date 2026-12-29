@@ -15,7 +15,7 @@ import type {
 } from '../contract.ts';
 import { serialKey } from '../engine/units.ts';
 import { batchNumbers, batchOwners, itemLabels } from './items.ts';
-import { checkLines, datedPage, newestFirst, placeNames, placeOf, skuName } from './moves-lines.ts';
+import { checkLines, datedPage, newestFirst, placeNames, placeOf, skuName, stockFilter } from './moves-lines.ts';
 import { notBefore, postDifferences, undoMoves } from './moves-post.ts';
 
 type Status = 'draft' | 'posted' | 'cancelled';
@@ -262,6 +262,7 @@ export async function listCountsPage(ctx: Ctx, input: In<typeof listStockCounts>
     .from(stockCounts).where(and(
       input.filter.status === undefined ? undefined : eq(stockCounts.status, input.filter.status),
       input.filter.locationId === undefined ? undefined : eq(stockCounts.locationId, input.filter.locationId),
+      stockFilter(ctx, stockCounts, [stockCounts.locationId], input.filter),
       listScope(ctx, 'stock:read', stockCounts.createdBy),
       keyset.after,
     )).orderBy(...keyset.order).limit(input.limit + 1);

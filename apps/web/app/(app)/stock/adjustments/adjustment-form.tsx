@@ -15,7 +15,7 @@ import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { StockPick, unitsAsSerials } from '../../sales/deliveries/stock-pick.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
-import { STOCK_MESSAGES, unitsFromText, usePlaces } from '../shared.tsx';
+import { STOCK_MESSAGES, unitsFromText, PlaceField } from '../shared.tsx';
 
 const shape = createStockAdjustment.input.shape;
 const contractLine = shape.lines.element;
@@ -110,18 +110,12 @@ function Lines() {
   );
 }
 
-function Place() {
-  const { control } = useFormContext<AdjustmentInput>();
-  const current = useWatch({ control, name: 'locationId' });
-  return <SelectField name="locationId" label={t('stock.place')} placeholder={t('stock.place.pick')} options={usePlaces(current)} />;
-}
-
-export function AdjustmentForm({ labelledBy, initial, submit, onSubmit }: {
-  labelledBy: string; initial: AdjustmentInput; submit: string; onSubmit: (values: AdjustmentValues) => Promise<unknown>;
+export function AdjustmentForm({ labelledBy, initial, place = null, submit, onSubmit }: {
+  labelledBy: string; initial: AdjustmentInput; place?: { id: string; name: string } | null; submit: string; onSubmit: (values: AdjustmentValues) => Promise<unknown>;
 }) {
   return (
     <Form aria-labelledby={labelledBy} schema={adjustmentSchema} saved={false} messages={STOCK_MESSAGES} mapIssues={unitsAsSerials} defaultValues={initial} onSubmit={onSubmit}>
-      <Place />
+      <PlaceField name="locationId" label={t('stock.place')} initial={place} />
       <TextField name="businessDate" label={t('stock.date')} type="date" />
       <TextAreaField name="reason" label={t('stock.reason')} hint={t('stock.reason.hint')} />
       <Lines />

@@ -11,14 +11,14 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
-import { SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
+import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery, useApiSearch } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { StockPick, unitsAsSerials } from '../../../sales/deliveries/stock-pick.tsx';
 import { PickedField } from '../../../sales/picked-field.tsx';
-import { STOCK_MESSAGES, usePlaces } from '../../shared.tsx';
+import { PlaceField, STOCK_MESSAGES } from '../../shared.tsx';
 
 const shape = createStockTransfer.input.shape;
 const line = z.object({ itemId: z.string().min(1, t('stock.line.pick')), qty: z.string(), pick: z.record(z.string(), z.string()), serials: z.array(z.string()) })
@@ -83,15 +83,10 @@ function Lines() {
 }
 
 function Places() {
-  const { control } = useFormContext<TransferInput>();
-  const from = useWatch({ control, name: 'locationId' });
-  const to = useWatch({ control, name: 'toId' });
-  const fromOptions = usePlaces(from);
-  const toOptions = usePlaces(to);
   return (
     <>
-      <SelectField name="locationId" label={t('stock.transfer.from')} placeholder={t('stock.transfer.from.pick')} options={fromOptions} />
-      <SelectField name="toId" label={t('stock.transfer.to')} placeholder={t('stock.transfer.to.pick')} options={toOptions} />
+      <PlaceField name="locationId" label={t('stock.transfer.from')} />
+      <PlaceField name="toId" label={t('stock.transfer.to')} />
     </>
   );
 }
