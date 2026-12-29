@@ -118,8 +118,9 @@ export function ImportStep({ step, title, fileLabel, checkLabel, done, children,
   words?: { ask: (name: string) => string; committed: string };
   /** A step's own wording for a refusal, over the shared one. */
   refusals?: Partial<Record<string, string>>;
-  /** For a step where a file with no rows is itself an answer: what a clean check of one says, offers and asks. */
-  none?: { checked: string; action: string; ask: (name: string) => string };
+  /** For a step where a file with no rows is itself an answer: what a clean check of one says, offers and asks, and what
+   * its finished run says. */
+  none?: { checked: string; action: string; title: string; ask: (name: string) => string; committed: string };
 }) {
   const messages = { ...IMPORT_MESSAGES, ...refusals };
   const headingId = useId();
@@ -157,7 +158,7 @@ export function ImportStep({ step, title, fileLabel, checkLabel, done, children,
       {started === null ? null : (
         <section aria-labelledby={runId}>
           <h3 id={runId} ref={heading} tabIndex={-1}>{t(`books.vyapar.run.${started.commit ? 'commit' : 'check'}`, { name: started.name })}</h3>
-          <p role="status">{run?.status === 'committed' && words !== undefined ? words.committed
+          <p role="status">{run?.status === 'committed' && words !== undefined ? (run.rows === 0 && none !== undefined ? none.committed : words.committed)
             : empty?.checked ?? statusText(run ?? { status: 'queued', commit: started.commit, rows: null })}</p>
           {q.error === null || settled ? null : <p role="alert" className="kit-form-alert">{t('books.vyapar.unread')}</p>}
           {run === undefined || run.problems.length === 0 ? null : <Problems problems={run.problems} />}
@@ -167,7 +168,7 @@ export function ImportStep({ step, title, fileLabel, checkLabel, done, children,
             </div>
           )}
           {run?.status !== 'committed' ? null : done}
-          <ConfirmDialog open={asking} onOpenChange={setAsking} messages={messages} title={t('books.vyapar.import.title')}
+          <ConfirmDialog open={asking} onOpenChange={setAsking} messages={messages} title={empty?.title ?? t('books.vyapar.import.title')}
             body={empty?.ask(started.name) ?? words?.ask(started.name) ?? t('books.vyapar.import.body', { name: started.name })}
             action={action} done={t('books.vyapar.import.started')}
             onConfirm={async () => {

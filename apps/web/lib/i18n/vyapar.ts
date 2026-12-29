@@ -94,6 +94,8 @@ export const vyapar = {
   'books.vyapar.tds.already': 'The TDS so far is imported already. This can be done only once.',
   'books.vyapar.tds.none.checked': 'No problems, and the file has no rows. Nothing is saved yet.',
   'books.vyapar.tds.none.action': 'Record that there’s no TDS this year',
+  'books.vyapar.tds.none.title': 'Record no TDS this year?',
+  'books.vyapar.tds.none.committed': 'Recorded: no TDS this year.',
   'books.vyapar.tds.none.ask': '{name} has no rows, so this records that no TDS was deducted this year. It can’t be undone, and no file can be imported afterwards.',
   'books.vyapar.err.year_not_open': 'The financial year of the day before the cut-over isn’t open in the books, so nothing can be posted into it.',
   'books.nav.openDocuments': 'Open documents',
