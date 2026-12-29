@@ -126,19 +126,13 @@ async function deliverAndBill(ctx: Ctx, s: { orderId: string; partyId: string; b
     .where(eq(deliveryLines.deliveryId, delivery.id)).orderBy(asc(deliveryLines.lineNo));
   // Shipped to the shop: the goods are handed over at the counter, so its tax is the counter's, whoever buys (the
   // architect on RAD-115; CA-08's default until the CA answers).
-  const invoice = await (s.job === true ? addJobInvoice : addInvoice)(ctx, { partyId: s.partyId, businessDate: s.businessDate, notes: null,
-    shipTo: await shopShipTo(ctx), lines: s.lines.map((l, i) => ({ deliveryLineId: billed[i]?.id ?? '', qty: l.qty })) });
+  const shop = await companyForInvoice(ctx);
+  const invoice = await (s.job === true ? addJobInvoice : addInvoice)(ctx, { partyId: s.partyId, businessDate: s.businessDate, notes: null, shipTo: { name: shop.legalName,
+    address: [shop.addressLine1, shop.addressLine2, shop.city, shop.pincode].filter((x) => x !== null && x !== '').join(', '),
+    stateCode: shop.stateCode }, lines: s.lines.map((l, i) => ({ deliveryLineId: billed[i]?.id ?? '', qty: l.qty })) });
   const posted = through === undefined ? await postInvoiceNow(ctx, invoice)
     : await postInvoiceThrough(ctx, invoice.id, { ...through, deliveryId: delivery.id });
   return { delivery: { id: delivery.id, number: delivered.number }, invoice: { id: invoice.id, number: posted.number }, total: posted.total };
-}
-
-/** Shipped to the shop: the goods are handed over at the counter, so its tax is the counter's, whoever buys (the
- * architect on RAD-115; CA-08's default until the CA answers). Its order, delivery and invoice all say so (RAD-254). */
-export async function shopShipTo(ctx: Ctx) {
-  const shop = await companyForInvoice(ctx);
-  return { name: shop.legalName, stateCode: shop.stateCode,
-    address: [shop.addressLine1, shop.addressLine2, shop.city, shop.pincode].filter((x) => x !== null && x !== '').join(', ') };
 }
 
 /** At most the bill, and every receipt applied to this bill's invoice, so the quick bill leaves no advance standing; and a
@@ -185,7 +179,7 @@ async function billOf(ctx: Ctx, input: In<typeof createQuickBill>, job?: JobBill
   const { businessDate } = input;
   await holdBill(ctx, partyId, businessDate, input.locationId, input.lines);
   const receipts = await takeReceipts(ctx, partyId, businessDate, await receiptsOf(ctx, input.payments));
-  const order = await addCounterOrder(ctx, { partyId, businessDate, notes: input.notes, lines: orderLinesOf(input.lines), shipTo: await shopShipTo(ctx) }, job);
+  const order = await addCounterOrder(ctx, { partyId, businessDate, notes: input.notes, lines: orderLinesOf(input.lines), shipTo: null }, job);
   await walkInPaysInFull(ctx, partyId, order.id, receipts);
   const confirmed = await confirmOrderNow(ctx, order).catch((e: unknown) => {
     // The order check's refusal in the counter's words: a quick bill is held for its approval, never an order confirmed
@@ -234,8 +228,7 @@ async function holdBillFor(ctx: Ctx, input: In<typeof holdQuickBill>, job?: JobB
   const planned: PlannedPayment[] = input.payments.map((p) => p.method === 'bank'
     ? { method: 'bank', amount: p.amount, accountId: p.accountId, ...(p.reference === undefined ? {} : { reference: p.reference }) }
     : { method: p.method, amount: p.amount });
-  const order = await addCounterOrder(ctx, { partyId, businessDate: input.businessDate, notes: input.notes, lines: orderLinesOf(input.lines),
-    shipTo: await shopShipTo(ctx) }, job);
+  const order = await addCounterOrder(ctx, { partyId, businessDate: input.businessDate, notes: input.notes, lines: orderLinesOf(input.lines), shipTo: null }, job);
   await walkInPaysInFull(ctx, partyId, order.id, planned);
   if (input.buyer !== undefined) await buyerDetailsFor(ctx, input.buyer, order.id);
   await salesTx(ctx).insert(quickBillHolds).values({ orderId: order.id, locationId: input.locationId, payments: planned,
@@ -373,7 +366,7 @@ export async function previewBill(ctx: Ctx, input: In<typeof previewQuickBill>):
   const inclusive = new Map(versionIds.length === 0 ? [] : (await salesTx(ctx).select({ id: priceListVersions.id, taxInclusive: priceListVersions.taxInclusive })
     .from(priceListVersions).where(inArray(priceListVersions.id, versionIds))).map((v) => [v.id, v.taxInclusive]));
   const found = await orderIssues(ctx, { partyId, businessDate: input.businessDate, createdBy: principalId(ctx.principal) },
-    lines.map((l) => ({ ...l, listTaxInclusive: l.listVersionId === null ? null : inclusive.get(l.listVersionId) ?? null })), paid, company?.stateCode);
+    lines.map((l) => ({ ...l, listTaxInclusive: l.listVersionId === null ? null : inclusive.get(l.listVersionId) ?? null })), paid);
   // The Counter customer never carries credit, so a short walk-in is asked for the rest, or for the buyer, as the save and
   // the hold refuse it, never told it's over a limit no approval can lift (auditor-2 on #325).
   const short = partyId === await systemPartyId(ctx, 'walk_in') && dec(paid).lt(a.totals.total);

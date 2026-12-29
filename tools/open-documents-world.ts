@@ -2,11 +2,12 @@
 // own, its cut-over 1 April 2026, a customer and a supplier, an importer, and the step run as the API and worker run it.
 import { randomUUID } from 'node:crypto';
 import { openFinancialYear, vyaparOpenDocuments, vyaparTds } from '@radcore/lib-accounts';
-import { defineImport, defineImportJob, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
+import { type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
 import { afterAll, beforeAll } from 'vitest';
 import { freshDatabase } from './test-database.ts';
+import { importRunner } from './import-runner.ts';
 
 export const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 // The day the money moves here: after the cut-over and already past, whenever this runs.
@@ -66,42 +67,6 @@ export function openDocumentsWorld() {
     await own.drop?.();
   }, 120_000);
 
-  const job = defineImportJob([vyaparOpenDocuments, vyaparTds]);
-  const stored = new Map<string, string>();
-  const files: FileStore = {
-    readFile: async (key) => new TextEncoder().encode(stored.get(key) ?? ''),
-    putFile: async () => { throw new Error('not used here'); },
-    downloadUrl: async () => '', viewUrl: async () => '', releaseStaged: async () => undefined, deleteStaged: async () => undefined, verifyUpload: async () => ({ size: 0, contentType: '' }),
-    presignUpload: async () => ({ key: '', url: '', fields: {} }),
-  };
-  const upload = async (text: string) => {
-    const fileId = randomUUID();
-    const key = `import/${fileId}`;
-    stored.set(key, text);
-    await q(`insert into radcore.files (id, kind, store_key, filename, content_type, size, status) select $1, 'import', $2, 'open.csv',
-      'text/csv', $3, 'ready' from p`, [fileId, key, text.length]);
-    return fileId;
-  };
-  const queued = new Map<string, unknown>();
-  const start = (p: Principal, fileId: string, commit: boolean, step = vyaparOpenDocuments) =>
-    as(p, async (ctx) => (await defineImport(step)[0]?.service({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => {
-      queued.set((input as { runId: string }).runId, input); } } }, { fileId, commit }, { before: undefined })) as { id: string });
-  /** `written` holds the job's transaction open before it commits: how a close is run at the same time. */
-  const handle = (p: Principal & { kind: 'user' }, runId: string, written?: () => Promise<void>) =>
-    job.handle({ input: queued.get(runId), by: `user:${p.userId}` }, randomUUID(), {
-      open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, async (ctx) => {
-        const done = await w(ctx);
-        await written?.();
-        return done;
-      }, files),
-      load: async () => p, alert: async () => undefined, files,
-    });
-  const result = (p: Principal, runId: string, step = vyaparOpenDocuments) => as(p, async (ctx) => defineImport(step)[1]?.service(ctx, { id: runId }, { before: undefined }) as Promise<{
-    status: string; rows: number | null; problems: { row: number; column: string; message: string }[] }>);
-  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean, written?: () => Promise<void>, step = vyaparOpenDocuments) => {
-    const { id: runId } = await start(p, fileId, commit, step);
-    await handle(p, runId, written);
-    return result(p, runId, step);
-  };
+  const { upload, start, handle, result, run } = importRunner(() => made(own.db), q, 'open.csv', [vyaparOpenDocuments, vyaparTds]);
   return { su, id, who, q, as, system, first, start, handle, result, run, upload };
 }

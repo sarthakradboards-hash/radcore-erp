@@ -6,13 +6,14 @@
 // its cut-over date and its commits are this file's alone. One test, in order, since each phase is the next's state.
 import { randomUUID } from 'node:crypto';
 import { moveLockForward, openFinancialYear } from '@radcore/lib-accounts';
-import { decideApproval, defineImport, defineImportJob, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
+import { decideApproval, defineImport, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { checkBooks } from '@radcore/lib-service';
 import { closeOpeningImport, openingApprovalSpec, openingBalanceAccountsPage, openingBalanceById, vyaparOpeningBalances, vyaparOpeningStock } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { freshDatabase } from './test-database.ts';
+import { importRunner } from './import-runner.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
@@ -80,36 +81,7 @@ describe.skipIf(!adminUrl)('the Vyapar account balances step', { timeout: 120_00
     await own.drop?.();
   }, 120_000);
 
-  const [startRoute, getRoute] = defineImport(vyaparOpeningBalances);
-  const job = defineImportJob([vyaparOpeningBalances]);
-  const stored = new Map<string, string>();
-  const files: FileStore = {
-    readFile: async (key) => new TextEncoder().encode(stored.get(key) ?? ''),
-    putFile: async () => { throw new Error('not used here'); },
-    downloadUrl: async () => '', viewUrl: async () => '', releaseStaged: async () => undefined, deleteStaged: async () => undefined, verifyUpload: async () => ({ size: 0, contentType: '' }),
-    presignUpload: async () => ({ key: '', url: '', fields: {} }),
-  };
-  const upload = async (text: string) => {
-    const fileId = randomUUID();
-    const key = `import/${fileId}`;
-    stored.set(key, text);
-    await q(`insert into radcore.files (id, kind, store_key, filename, content_type, size, status) select $1, 'import', $2, 'balances.csv',
-      'text/csv', $3, 'ready' from p`, [fileId, key, text.length]);
-    return fileId;
-  };
-  const queued = new Map<string, unknown>();
-  const start = (p: Principal, fileId: string, commit: boolean) =>
-    as(p, async (ctx) => (await startRoute?.service({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => {
-      queued.set((input as { runId: string }).runId, input); } } }, { fileId, commit }, { before: undefined })) as { id: string });
-  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean) => {
-    const { id: runId } = await start(p, fileId, commit);
-    await job.handle({ input: queued.get(runId), by: `user:${p.userId}` }, randomUUID(), {
-      open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, w, files),
-      load: async () => p, alert: async () => undefined, files,
-    });
-    return as(p, async (ctx) => getRoute?.service(ctx, { id: runId }, { before: undefined }) as Promise<{ status: string; rows: number | null;
-      problems: { row: number; column: string; message: string }[] }>);
-  };
+  const { upload, start, run } = importRunner(() => made(own.db), q, 'balances.csv', [vyaparOpeningBalances]);
   const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e as { code?: string }).code ?? String(e));
   const latest = async () => {
     const { rows: [doc] } = await su().query<{ id: string; status: string; number: string | null }>(

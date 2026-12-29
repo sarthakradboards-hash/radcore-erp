@@ -146,8 +146,8 @@ export async function lockOrdersOf(ctx: Ctx, deliveryIds: readonly string[]): Pr
 /** For a quick bill's preview (RAD-115, the architect): the issue codes confirming these lines would raise, as the
  * save would judge them with its receipts taken first (`paidNow`, as a hold's are). Reads only, and answers codes only,
  * never a cost or a balance. */
-export async function orderIssues(ctx: Ctx, o: Order, lines: readonly Line[], paid: string, shipToState?: string): Promise<string[]> {
-  const sale = await saleOf(ctx, o, lines, await amountsOf(ctx, o.partyId, o.businessDate, lines, shipToState), paid);
+export async function orderIssues(ctx: Ctx, o: Order, lines: readonly Line[], paid: string): Promise<string[]> {
+  const sale = await saleOf(ctx, o, lines, await amountsOf(ctx, o.partyId, o.businessDate, lines, null), paid);
   return (await checkSale(ctx, sale)).issues.map((i) => i.code);
 }
 

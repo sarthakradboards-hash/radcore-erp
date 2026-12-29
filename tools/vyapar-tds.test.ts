@@ -3,12 +3,13 @@
 // Payable, offers only those for deposit, and the books check finds nothing wrong. In a database of its own (RAD-79).
 import { randomUUID } from 'node:crypto';
 import { bookTds, depositTds, openFinancialYear, tdsDeductionsPage, vyaparTds } from '@radcore/lib-accounts';
-import { defineImport, defineImportJob, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
+import { type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { checkBooks } from '@radcore/lib-service';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { freshDatabase } from './test-database.ts';
+import { importRunner } from './import-runner.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
@@ -64,36 +65,7 @@ describe.skipIf(!adminUrl)('the Vyapar TDS step', { timeout: 120_000 }, () => {
     await own.drop?.();
   }, 120_000);
 
-  const [startRoute, getRoute] = defineImport(vyaparTds);
-  const job = defineImportJob([vyaparTds]);
-  const stored = new Map<string, string>();
-  const files: FileStore = {
-    readFile: async (key) => new TextEncoder().encode(stored.get(key) ?? ''),
-    putFile: async () => { throw new Error('not used here'); },
-    downloadUrl: async () => '', viewUrl: async () => '', releaseStaged: async () => undefined, deleteStaged: async () => undefined, verifyUpload: async () => ({ size: 0, contentType: '' }),
-    presignUpload: async () => ({ key: '', url: '', fields: {} }),
-  };
-  const upload = async (text: string) => {
-    const fileId = randomUUID();
-    const key = `import/${fileId}`;
-    stored.set(key, text);
-    await q(`insert into radcore.files (id, kind, store_key, filename, content_type, size, status) select $1, 'import', $2, 'tds.csv',
-      'text/csv', $3, 'ready' from p`, [fileId, key, text.length]);
-    return fileId;
-  };
-  const queued = new Map<string, unknown>();
-  const start = (p: Principal, fileId: string, commit: boolean) =>
-    as(p, async (ctx) => (await startRoute?.service({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => {
-      queued.set((input as { runId: string }).runId, input); } } }, { fileId, commit }, { before: undefined })) as { id: string });
-  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean) => {
-    const { id: runId } = await start(p, fileId, commit);
-    await job.handle({ input: queued.get(runId), by: `user:${p.userId}` }, randomUUID(), {
-      open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, w, files),
-      load: async () => p, alert: async () => undefined, files,
-    });
-    return as(p, async (ctx) => getRoute?.service(ctx, { id: runId }, { before: undefined }) as Promise<{ status: string; rows: number | null;
-      problems: { row: number; column: string; message: string }[] }>);
-  };
+  const { upload, start, run } = importRunner(() => made(own.db), q, 'tds.csv', [vyaparTds]);
   it('checks, writes the deductions and owes only the undeposited ones', async () => {
     const importer = who('importer');
     const line = (date: string, base: string, amount: string, deposited: string, party = 'Made-up Contractor', section = id('section')) =>
