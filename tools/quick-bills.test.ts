@@ -13,9 +13,9 @@ import { AppError, decideApproval, holdSeries, loadConfig, principalId, Settings
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addCreditNote, addDelivery, addInvoice, addOrder, askCreditNoteApproval, CARD_ACCOUNT, cancelInvoiceNow, confirmOrderNow, creditNoteApprovalSpec, DELIVERY_SERIES,
-  getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, INVOICE_SERIES, ORDER_SERIES, postDeliveryNow, postInvoiceNow, previewBill, quickBill,
+  getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, holdBillNow, INVOICE_SERIES, ORDER_SERIES, postDeliveryNow, postInvoiceNow, previewBill, quickBill,
 } from '@radcore/lib-sales';
-import { createOrder, createQuickBill, holdQuickBill, previewQuickBill } from '@radcore/lib-sales/contract';
+import { completeQuickBill, createInvoice, createOrder, createQuickBill, holdQuickBill, previewQuickBill, updateInvoice } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import { sql } from 'drizzle-orm';
@@ -476,6 +476,25 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
     expect(out.preview).toEqual(out.saved);
     expect(out.due).toBe('2026-12-15');
     expect(out.refused.map((r) => r.split(':')[0])).toEqual(['sent_needs_customer', 'forbidden', 'due_date_out_of_range']);
+  });
+
+  // invoices:extend_due: judged by the server wherever a due date is taken, the save and the hold; no other route takes one.
+  it('takes a due date past the credit days only with invoices:extend_due, on the save and the hold', async () => {
+    const at = await setup({ rate: '345' });
+    const partyId = await named('27', '100000');
+    const sale = { partyId, businessDate: DATE, locationId: at.placeId, notes: null, payments: [], lines: [{ itemId: at.itemId, qty: q('1'),
+      rate: unitPriceString().parse(at.rate), discountPercent: percentString({ max: '100' }).parse('0'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] };
+    const past = { ...sale, dueDate: '2027-11-15' };
+    const plain = await counter();
+    const without = await atCounter(at, async (ctx) => [await failure(quickBill(ctx, past)), await failure(holdBillNow(ctx, past)),
+      await failure(holdBillNow(ctx, { ...sale, dueDate: '2026-12-15' }))], { as: plain });
+    // Within the credit days the hold gets as far as finding nothing to approve.
+    expect(without.map((r) => r.split(':')[0])).toEqual(['forbidden', 'forbidden', 'no_override_needed']);
+    const extender: Principal = { ...plain, permissions: [...plain.permissions, 'invoices:extend_due'] };
+    const held = await atCounter(at, (ctx) => failure(holdBillNow(ctx, past)), { as: extender });
+    const due = await atCounter(at, async (ctx) => (await getInvoiceById(ctx, { id: (await quickBill(ctx, past)).invoice.id })).dueDate, { as: extender });
+    expect([held, due]).toEqual(['no_override_needed', '2027-11-15']);
+    expect([createInvoice, updateInvoice, completeQuickBill].map((c) => 'dueDate' in c.input.shape)).toEqual([false, false, false]);
   });
 
   // RAD-255 (the ticket's added point): a cancelled quick bill billed again from its delivery is still the counter's sale.
