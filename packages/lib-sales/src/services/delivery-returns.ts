@@ -5,7 +5,7 @@
 // Goods Delivered Not Invoiced (entry `delivery_return`: Dr Stock in Hand by item and place, Cr GDNI), and draws its
 // number (DR) last. Its share of the line's selling value leaves the party's delivered-not-invoiced with it.
 import { after, deliveries, deliveryLines, deliveryReturnLines, deliveryReturns, salesOrders, salesTx } from '@radcore/db/sales';
-import { holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
+import { listFilterOf, holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, type In, type Out, quantityString, roundMoney, roundRate } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, rowOf, today, wrongStatus,
@@ -97,6 +97,7 @@ export async function listDeliveryReturnsPage(ctx: Ctx, input: In<typeof listDel
     input.filter.status === undefined ? undefined : eq(deliveryReturns.status, input.filter.status),
     input.filter.deliveryId === undefined ? undefined : eq(deliveryReturns.deliveryId, input.filter.deliveryId),
     input.filter.partyId === undefined ? undefined : eq(deliveryReturns.partyId, input.filter.partyId),
+    await listFilterOf(ctx, { number: deliveryReturns.number, partyId: deliveryReturns.partyId, date: deliveryReturns.businessDate }, input.filter),
     listScope(ctx, 'sales:read', deliveryReturns.owner),
     after([deliveryReturns.businessDate, deliveryReturns.createdAt, deliveryReturns.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(deliveryReturns.businessDate), desc(deliveryReturns.createdAt), desc(deliveryReturns.id)).limit(input.limit + 1);

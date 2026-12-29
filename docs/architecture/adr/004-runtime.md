@@ -212,6 +212,9 @@ the deploy job through SSM:
 - **Ports:** only `proxy` publishes ports on the host. `api` and `web` are reachable only on the Docker network.
 - **Caddy:** its admin API is off, its `/data` volume persists (Let's Encrypt has rate limits), and it overwrites
   any `X-Forwarded-*` headers arriving from outside.
+- **Idle connections:** `api` never closes one while it runs (RAD-252), since a save sent on a connection as it
+  closes is lost. Whatever stands in front of it must close its own idle connections (Caddy does after 2 minutes by
+  default). This settles RC-201, and M8-03 keeps it.
 - **Client addresses:**
   - `api` trusts forwarded-for headers only from the fixed addresses in `TRUST_PROXY` (`proxy` and `web`), parsed
     and validated at start.

@@ -3,7 +3,7 @@
 // then closed (every line delivered, or short with a reason, RC-125) or cancelled (nothing delivered, with a reason).
 // A confirmed order's lines still change, only through here, and the checks run again (§1).
 import { after, salesOrderLines, salesOrders, salesOrderTexts, salesQuotes, salesTx } from '@radcore/db/sales';
-import { getPartyById, holdParty, holdPeriod, shipAddressText } from '@radcore/lib-accounts';
+import { getPartyById, holdParty, holdPeriod, listFilterOf, shipAddressText } from '@radcore/lib-accounts';
 import type { In, Out, SalesOrderStatus } from '@radcore/lib-common';
 import {
   AppError, awaitingApproval, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
@@ -11,7 +11,6 @@ import {
   checkedTexts, resolvedTexts,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import { listFilterOf } from './list-filter.ts';
 import { datedPage, partyName } from './party-names.ts';
 import type {
   cancelOrder, closeOrder, confirmOrder, createOrder, deleteOrder, getOrder, listOrders, requestOrderOverride, updateOrder,

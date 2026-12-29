@@ -9,7 +9,7 @@
 //   lib-accounts' route-less refundHeld, one refund per receipt, each within its own cap.
 // - Its delivery's side (the booking delivered, the hold ended) is in booking-holds.ts.
 import { after, salesOrderLines, salesOrders, salesTx, vehicleBookings } from '@radcore/db/sales';
-import { heldLeft, holdParty, holdPeriod, JOURNAL_SERIES, PAYMENT_SERIES, RECEIPT_SERIES, recordHeldReceipt, refundHeld } from '@radcore/lib-accounts';
+import { listFilterOf, heldLeft, holdParty, holdPeriod, JOURNAL_SERIES, PAYMENT_SERIES, RECEIPT_SERIES, recordHeldReceipt, refundHeld } from '@radcore/lib-accounts';
 import { dec, type In, type Out, roundMoney } from '@radcore/lib-common';
 import { bookingCancelled, holdLead, leadConverted } from '@radcore/lib-crm';
 import {
@@ -66,6 +66,7 @@ export async function listBookingsPage(ctx: Ctx, input: In<typeof listBookings>)
       f.leadId === undefined ? undefined : eq(vehicleBookings.leadId, f.leadId),
       f.checklist === undefined ? undefined : and(eq(vehicleBookings.status, 'delivered'), incomplete),
       f.partyId === undefined ? undefined : eq(salesOrders.partyId, f.partyId),
+      await listFilterOf(ctx, { number: vehicleBookings.number, partyId: salesOrders.partyId, date: vehicleBookings.businessDate }, f),
       listScope(ctx, 'bookings:read', vehicleBookings.createdBy),
       after([vehicleBookings.businessDate, vehicleBookings.id], key && [key.date, key.id], 'desc'),
     )).orderBy(desc(vehicleBookings.businessDate), desc(vehicleBookings.id)).limit(input.limit + 1);

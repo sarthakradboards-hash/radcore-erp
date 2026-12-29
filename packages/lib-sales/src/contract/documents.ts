@@ -3,14 +3,11 @@
 // not after today, and an order not before its quote. Like every contract file it imports only zod, lib-common and
 // other libraries' contract entries (D5).
 import {
-  addressLineString, cityString, dateRange, dateString, gstinString, idString, listInput, listOf, moneyString, momentString, percentString, pii, piiRecord, pincodeString, principalOut, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
-  searchText, sessionContract, stateCodeString, textIn, unitPriceString,
+  addressLineString, cityString, dateString, gstinString, idString, listFilter, listInput, listOf, moneyString, momentString, percentString, pii, piiRecord, pincodeString, principalOut, quantityString, reason, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES,
+  sessionContract, stateCodeString, textIn, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
-
-/** The document lists' search box and date range (RAD-208): `search` finds a number or a party's name, `dates` the business date. */
-export const listFilter = { search: searchText().optional(), dates: dateRange().optional() };
 
 /** A line as sent: an item, how many, at what rate per unit before GST, less a discount. */
 export const lineIn = z.object({

@@ -61,6 +61,9 @@ export const searchText = () => z.string().max(100, 'Search for at most 100 char
 export const dateRange = () => z.object({ from: dateString().optional(), to: dateString().optional() })
   .refine((r) => r.from === undefined || r.to === undefined || r.from <= r.to,
     { error: 'The start date is after the end date', path: ['to'] });
+/** The document lists' search box and date range (RAD-208), spread into a list's filter: `search` finds a number or a
+ * party's name, `dates` the business date. */
+export const listFilter = { search: searchText().optional(), dates: dateRange().optional() };
 /** Where a posted invoice's or bill's payments leave it; `reversed` is settled by credit or debit notes, with no money. */
 export const paymentStatus = () => z.enum(['not_paid', 'partially_paid', 'paid', 'reversed']);
 export type PaymentStatus = z.output<ReturnType<typeof paymentStatus>>;

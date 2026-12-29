@@ -4,12 +4,12 @@
 // and the goods' cost from GDNI to COGS, and draws its number (INV) last. Like every contract file it imports only zod,
 // lib-common and other libraries' contract entries (D5).
 import {
-  cost, dateString, gstinString, idString, listInput, listOf, momentString, moneyString, paymentStatus, percentString, pii, piiRecord, principalOut, quantityString, reason, sessionContract,
+  listFilter, cost, dateString, gstinString, idString, listInput, listOf, momentString, moneyString, paymentStatus, percentString, pii, piiRecord, principalOut, quantityString, reason, sessionContract,
   unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
-import { listFilter, textIn } from './documents.ts';
+import { textIn } from './documents.ts';
 
 const status = z.enum(['draft', 'posted', 'cancelled']);
 const text = (max: number) => z.string().trim().min(1).max(max);
