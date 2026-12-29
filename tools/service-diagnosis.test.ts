@@ -3,41 +3,15 @@
 // those fitting the model marked; submitting stamps the diagnosis and moves the job to quote; "can't be fixed" moves it
 // to ready, not repaired, with its reason. Only the assigned technician works it, only in diagnosis, and no answer has a
 // price. Each test makes its own model, parts and job.
-import { randomBytes, randomUUID } from 'node:crypto';
-import { type Contract, type In, type Out, percentString, PLATFORM_ERRORS } from '@radcore/lib-common';
-import { putGstRate } from '@radcore/lib-gst';
-import { AppError, linkPrincipal, revokeLink, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
-import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { answerEstimateNow, approveByLink, confirmPhotosByLink, cantFix, declineByLink, jobByLink, shareJobLink, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType, takeIn } from '@radcore/lib-service';
+import { randomUUID } from 'node:crypto';
+import { linkPrincipal, revokeLink, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
+import { runInTransaction } from '@radcore/lib-platform/runtime';
+import { answerEstimateNow, approveByLink, confirmPhotosByLink, cantFix, declineByLink, jobByLink, shareJobLink, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType } from '@radcore/lib-service';
 import { answerEstimate, getJobWork, listJobParts, startJobPhoto, startJobSignature, approveJobLink, viewJobLink } from '@radcore/lib-service/contract';
-import { addCategory, addItem, serviceItems } from '@radcore/lib-stock';
-import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { serviceItems } from '@radcore/lib-stock';
+import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import serviceRoutes from '../apps/api/src/routes/service.ts';
-
-const url = process.env['TEST_DATABASE_URL'];
-const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
-const WRITE = { readOnly: false, isolation: 'read committed' } as const;
-/** A route's service as the handler runs it: its answer must satisfy the contract's output, and what it refuses must be declared (else 500). */
-async function viaRoute<C extends Contract>(contract: C, ctx: Ctx, input: In<C>): Promise<Out<C>> {
-  const route = serviceRoutes.find((r) => r.contract === contract);
-  if (route === undefined) throw new Error('route not registered');
-  const declared = new Set([...Object.keys(PLATFORM_ERRORS), ...contract.errors, ...Object.keys(contract.dbErrors ?? {})]);
-  let out: unknown;
-  let failed: unknown;
-  try {
-    out = await route.service(ctx, input, { before: undefined });
-  } catch (e) {
-    failed = e;
-  }
-  expect(failed instanceof AppError ? declared.has(failed.code) : true).toBe(true);
-  expect(failed === undefined ? contract.output.safeParse(out).success : true).toBe(true);
-  if (failed !== undefined) throw failed;
-  return out as Out<C>;
-}
-const person = (keys: string[], ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: keys, ownScope });
-const tag = () => randomBytes(6).toString('hex').toUpperCase();
+import { person, superUrl, url, viaRoute, WRITE, serviceWorld } from './service-world.ts';
 
 it('answers no price on the diagnosis contracts (ADR-011 §5)', () => {
   // Every property name at any depth: a nested object (the diagnosis, a part) can't carry one either.
@@ -52,19 +26,7 @@ it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
 });
 
 describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () => {
-  const pool = new pg.Pool({ connectionString: url, max: 3 });
-  const su = new pg.Pool({ connectionString: superUrl, max: 1 });
-  const db = createDatabase(pool);
-  afterAll(async () => {
-    await pool.end();
-    await su.end();
-  });
-  const desk = person(['jobs:read', 'jobs:intake']);
-  const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = desk) => runInTransaction(db, WRITE, as, randomUUID(), fn);
-  const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code : String(e)));
-  const sys = (text: string, values: unknown[] = []) => su.query(`with p as (select set_config('app.principal', 'system:test', true)) ${text}`, values);
-  const file = async (kind: string) => (await sys(`insert into radcore.files (kind, store_key, filename, content_type, size, status)
-    select $1, $2, 'f.png', 'image/png', 2048, 'ready' from p returning id`, [kind, `${kind}/${randomUUID()}`])).rows[0].id as string;
+  const { db, desk, run, code, sys, type, part, job } = serviceWorld();
 
   const store = { presignUpload: (kind: string) => Promise.resolve({ key: `${kind}/${randomUUID()}`, url: 'http://localhost/up', fields: {} }) } as unknown as FileStore;
   const drawing = { token: 'x'.repeat(43) as never, version: 1, filename: 'signature.png', contentType: 'image/png' as const };
@@ -76,48 +38,6 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     await sys("update radcore.files set status = 'ready', size = 2048 from p where id = $1", [id]);
     return id;
   };
-
-  /** A stock item, as a model or a part would be. */
-  const item = (name: string) => run(async (ctx) => {
-    const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
-    const hsn = `8714${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
-    await putGstRate(ctx, { hsn, effectiveFrom: '2026-04-01', rate: percentString().parse('18'), source: 'Test', note: null, reason: 'Test' });
-    return (await addItem(ctx, { sku: `D-${randomBytes(8).toString('hex').toUpperCase()}`, name: `${name} ${tag()}`, categoryId, hsn, unit: 'NOS',
-      barcode: null, serialised: false, hasChassis: false })).id;
-  }, person(['items:write', 'gst:write']));
-  const type = async (lines: string[]) => {
-    const id = (await sys('insert into radcore.product_types (name) select $1 from p returning id', [`Type ${tag()}`])).rows[0].id as string;
-    for (const [n, text] of lines.entries()) await sys('insert into radcore.checklist_items (product_type_id, position, text) select $1, $2, $3 from p', [id, n + 1, text]);
-    return id;
-  };
-  const model = async (typeId: string) => {
-    const id = await item('Unicycle');
-    await sys('insert into radcore.service_models (item_id, product_type_id, warranty_months) select $1, $2, 12 from p', [id, typeId]);
-    return id;
-  };
-  const part = async (typeId: string, fits: string[]) => {
-    const id = await item('Part');
-    await sys('insert into radcore.service_parts (item_id, product_type_id) select $1, $2 from p', [id, typeId]);
-    for (const m of fits) await sys('insert into radcore.service_part_fits (part_id, model_id) select $1, $2 from p', [id, m]);
-    return id;
-  };
-
-  /** A job in diagnosis of a model of a type with a 3-line checklist, assigned to a technician (as W3 will). */
-  async function job(bare = false) {
-    const typeId = await type(['Battery', 'Motor', 'Tyre']);
-    const itemId = await model(typeId);
-    const fitting = await part(typeId, [itemId]);
-    const other = await part(typeId, [await model(typeId)]);
-    const any = await part(typeId, []);
-    const { id } = await run(async (ctx) => takeIn(ctx, {
-      partyId: null, customer: { phone: `9${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`, name: 'Ravi Kumar', email: null,
-        pincode: null, city: null }, itemId: bare ? null : itemId, modelText: bare ? 'Mystery' : null, productTypeId: bare ? typeId : null, serialNo: null, colour: null, issue: 'Wobbles', note: null,
-      itemsLeft: [], warranty: 'non_warranty', warrantyReason: null, photoIds: [], customerSignatureId: await file('job_signature'),
-      receiverSignatureId: await file('job_signature') }));
-    const tech = person(['jobs:read', 'jobs:work'], ['jobs:read', 'jobs:work']);
-    await sys('update radcore.jobs set technician_id = $1 from p where id = $2', [`user:${(tech as { userId: string }).userId}`, id]);
-    return { id, typeId, tech, fitting, other, any };
-  }
 
   it('ticks the checklist, picks parts that fit (all one step away), and submits the diagnosis to quote', async () => {
     const { id, tech, fitting, other, any } = await job();

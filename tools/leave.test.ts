@@ -1,63 +1,16 @@
 // RAD-215 (ADR-014 §5) on a real PostgreSQL over real HTTP: leave types come with the D-14 defaults; a person asks for
 // leave and their manager approves it (never themself), the balance drops and the register shows it; leave over the balance
 // is refused, or goes unpaid by setting; the nightly accrual is exact and once only; and a stranger decides nothing.
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { accrueLeave, accrueMonth } from '../packages/lib-hr/src/index.ts';
-import { loadConfig, type Principal } from '@radcore/lib-platform';
-import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { testPassword, testSettings } from '@radcore/test-helpers';
-import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
-import { createApp, listen } from '../apps/api/src/app.ts';
-import hr from '../apps/api/src/routes/hr.ts';
-import { principalFor } from '../packages/lib-platform/src/auth/principal.ts';
+import { type Principal } from '@radcore/lib-platform';
+import { runInTransaction } from '@radcore/lib-platform/runtime';
+import { describe, expect, it } from 'vitest';
+import { url, superUrl, WRITE, tag, q, type Call, hrWorld } from './hr-world.ts';
 
-const url = process.env['TEST_DATABASE_URL'];
-const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
-const config = () => loadConfig(testSettings({ DATABASE_URL: `postgres://radcore:${testPassword()}@127.0.0.1:1/radcore` }), 'api');
-const ORIGIN = config().publicOrigin;
-const WRITE = { readOnly: false, isolation: 'read committed' } as const;
-const SYSTEM: Principal = { kind: 'system', name: 'test', permissions: [] };
-const tag = () => randomBytes(6).toString('hex').toUpperCase();
-const q = (input: object) => `?input=${encodeURIComponent(JSON.stringify(input))}`;
-type Call = (method: string, path: string, body?: object) => Promise<{ status: number; body: Record<string, unknown> }>;
 
 describe.skipIf(!url || !superUrl)('attendance', () => {
-  const pool = new pg.Pool({ connectionString: url, max: 3 });
-  const su = new pg.Pool({ connectionString: superUrl, max: 1 });
-  const db = createDatabase(pool);
-  afterAll(async () => {
-    await pool.end();
-    await su.end();
-  });
-
-  async function serve<T>(principal: Principal, fn: (call: Call) => Promise<T>): Promise<T> {
-    const app = createApp(config(), { info: () => undefined, error: () => undefined }, { db, authenticate: async () => principal,
-      routes: hr });
-    const server = await listen(app, 0, '127.0.0.1');
-    try {
-      return await fn(async (method, path, body) => {
-        const res = await fetch(`http://127.0.0.1:${server.port}${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-          headers: { 'content-type': 'application/json', origin: ORIGIN, 'sec-fetch-site': 'same-origin',
-            ...(method === 'GET' ? {} : { 'idempotency-key': randomUUID() }) } });
-        return { status: res.status, body: (await res.json()) as Record<string, unknown> };
-      });
-    } finally {
-      await server.stop();
-    }
-  }
-  // A real signed-in person with a role, and the employee record linked to them (under `manager`, if any).
-  async function staff(role: string, manager: string | null = null): Promise<{ principal: Principal; employee: string }> {
-    const { rows } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
-      insert into radcore.users (email, display_name, status, password_hash, password_set_at, role)
-      select $1, $2, 'active', '$argon2id$v=19$m=19456,t=2,p=1$x$y', now(), $3 from p returning id`,
-    [`${role}.${tag().toLowerCase()}@example.in`, `Staff ${role}`, role]);
-    const userId = rows[0]?.id ?? '';
-    const emp = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
-      insert into radcore.employees (code, name, user_id, manager_id) select $1, 'Staff', $2, $3 from p returning id`, [`AT-${tag()}`, userId, manager]);
-    return { principal: (await runInTransaction(db, WRITE, SYSTEM, randomUUID(), (ctx) => principalFor(ctx, userId))) ?? SYSTEM, employee: emp.rows[0]?.id ?? '' };
-  }
-
+  const { su, db, serve, staff } = hrWorld();
   const HALVES = 30; // 15 days, as a granted balance
   async function grant(employee: string) {
     const earned = (await su.query<{ id: string }>(`select id from radcore.leave_types where name = 'Earned'`)).rows[0]?.id ?? '';

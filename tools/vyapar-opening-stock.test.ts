@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { closeOpeningContract } from '@radcore/lib-accounts/contract';
 import { openFinancialYear } from '@radcore/lib-accounts';
 import { addCategory, addItem, addPlace, closeOpeningImport, openingApprovalSpec, openingBalanceById, openingBalanceLinesPage, vyaparOpeningBalances, vyaparOpeningStock } from '@radcore/lib-stock';
-import { decideApproval, defineImport, defineImportJob, defineRoute, Settings, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
+import { decideApproval, defineImport, defineRoute, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { checkBooks } from '@radcore/lib-service';
 import { sql } from 'drizzle-orm';
@@ -19,6 +19,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rawOf } from '../packages/db/src/tx.ts';
 import { freshDatabase } from './test-database.ts';
+import { importRunner } from './import-runner.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
@@ -88,24 +89,8 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
 
   const [startRoute, getRoute] = defineImport(vyaparOpeningStock);
   const balances = defineImport(vyaparOpeningBalances);
-  const job = defineImportJob([vyaparOpeningStock, vyaparOpeningBalances]);
+  const { job, files, upload, queued } = importRunner(() => made(own.db), q, 'stock.csv', [vyaparOpeningStock, vyaparOpeningBalances]);
   const closeRoute = defineRoute(closeOpeningContract, closeOpeningImport);
-  const stored = new Map<string, string>();
-  const files: FileStore = {
-    readFile: async (key) => new TextEncoder().encode(stored.get(key) ?? ''),
-    putFile: async () => { throw new Error('not used here'); },
-    downloadUrl: async () => '', viewUrl: async () => '', releaseStaged: async () => undefined, deleteStaged: async () => undefined, verifyUpload: async () => ({ size: 0, contentType: '' }),
-    presignUpload: async () => ({ key: '', url: '', fields: {} }),
-  };
-  const upload = async (text: string) => {
-    const fileId = randomUUID();
-    const key = `import/${fileId}`;
-    stored.set(key, text);
-    await q(`insert into radcore.files (id, kind, store_key, filename, content_type, size, status) select $1, 'import', $2, 'stock.csv',
-      'text/csv', $3, 'ready' from p`, [fileId, key, text.length]);
-    return fileId;
-  };
-  const queued = new Map<string, unknown>();
   const start = (p: Principal, fileId: string, commit: boolean, settings?: Settings) =>
     as(p, async (ctx) => (await startRoute?.service({ ...ctx, ...(settings === undefined ? {} : { settings }), jobs: { send: async (_j: unknown, input: unknown) => {
       queued.set((input as { runId: string }).runId, input); } } }, { fileId, commit }, { before: undefined })) as { id: string });
