@@ -235,19 +235,30 @@ test.describe('stores', () => {
   test('the order list says it’s part delivered, not billed and ready, and filters by both over the whole list, at 320 px too', async ({ page }) => {
     await page.goto('/sales/orders?delivered=part');
     const row = page.getByRole('row').filter({ hasText: run.orderNumber });
-    for (const word of ['Part delivered', 'Not billed', 'Ready, not reserved']) await expect(row).toContainText(word);
+    for (const word of ['Part delivered', 'Not billed', 'Ready']) await expect(row).toContainText(word);
+    await expect(page.getByText('It doesn’t reserve any')).toBeVisible();
     await page.getByLabel('Delivery', { exact: true }).selectOption({ label: 'Delivered' });
     await expect(row).toHaveCount(0);
     await page.getByLabel('Delivery', { exact: true }).selectOption({ label: 'All' });
     await page.getByLabel('Billing', { exact: true }).selectOption({ label: 'Not billed' });
     await expect(row).toHaveCount(1);
+    // What's chosen is in the address, so it's still there after opening an order and coming back, and after a reload.
+    await expect(page).toHaveURL(/\/sales\/orders\?invoiced=none$/);
+    await row.getByRole('link', { name: run.orderNumber }).click();
+    await expect(page.getByRole('heading', { level: 1, name: `Order ${run.orderNumber}` })).toBeVisible();
+    for (const again of [() => page.goBack(), () => page.reload()]) {
+      await again();
+      await expect(page.getByLabel('Billing', { exact: true })).toHaveValue('none');
+      await expect(page.getByLabel('Delivery', { exact: true })).toHaveValue('all');
+      await expect(row).toHaveCount(1);
+    }
     await page.setViewportSize({ width: 320, height: 700 });
     await expect(row).toContainText('Part delivered');
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'nothing sideways').toBeLessThanOrEqual(320);
     await expectAccessible(page);
     await page.goto(run.orderUrl);
-    await expect(fact(page, 'Stock')).toContainText('Ready, not reserved');
-    await expect(fact(page, 'Stock')).toContainText('Nothing is held for this order');
+    await expect(fact(page, 'Stock')).toContainText('Ready');
+    await expect(fact(page, 'Stock')).toContainText('It doesn’t reserve any');
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'nothing sideways').toBeLessThanOrEqual(320);
   });
 

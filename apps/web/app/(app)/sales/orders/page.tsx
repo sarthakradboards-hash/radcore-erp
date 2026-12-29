@@ -1,10 +1,11 @@
 'use client';
 // Orders (RAD-125 on RAD-112's contracts): what customers have ordered, newest first, a page at a time and filtered by
-// status, delivery and billing (RAD-256), with a badge for each and for the stock. sales:write starts a new one; its page confirms it, closes it, or cancels it.
+// status, delivery and billing (RAD-256), with a badge for each and for the stock. What's chosen is kept in the address, so Back, a
+// reload and a copied link keep it (the search text and dates stay out: ADR-001). sales:write starts a new one; its page confirms it, closes it, or cancels it.
 import { formatDate, formatMoney, SALES_ORDER_STATUSES } from '@radcore/lib-common';
 import { listOrders } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
@@ -48,6 +49,10 @@ export default function OrdersPage() {
   const [invoiced, setInvoiced] = useState<Progress | 'all'>(useShowFromUrl(PROGRESS, 'invoiced'));
   const counts = useStatusCounts('order');
   const [filter, setFilter] = useState<ListFilterValue>({});
+  useEffect(() => {
+    const q = new URLSearchParams(Object.entries({ status: show, delivered, invoiced }).filter(([, v]) => v !== 'all')).toString();
+    window.history.replaceState(null, '', q === '' ? window.location.pathname : `?${q}`);
+  }, [show, delivered, invoiced]);
   const progress = { ...(delivered === 'all' ? {} : { delivered }), ...(invoiced === 'all' ? {} : { invoiced }) };
   const list = useApiList(listOrders, { filter: { ...(show === 'all' ? {} : { status: show }), ...progress, ...filter } });
   return (
@@ -58,7 +63,9 @@ export default function OrdersPage() {
         <ProgressFilter of="delivered" label={t('sales.order.delivery.filter')} value={delivered} onChange={setDelivered} />
         <ProgressFilter of="invoiced" label={t('sales.order.billing.filter')} value={invoiced} onChange={setInvoiced} />
       </>}
-      counts={counts} onFilter={setFilter} list={list} columns={columns}
-      empty={Object.keys(progress).length > 0 ? t('kit.filter.none') : t('sales.orders.empty')} />
+      counts={counts} onFilter={setFilter} list={list} columns={columns} narrowed={Object.keys(progress).length > 0}
+      empty={Object.keys(progress).length > 0 ? t('sales.orders.empty.filtered') : t('sales.orders.empty')}>
+      <p>{t('sales.order.stock.hint')}</p>
+    </DocList>
   );
 }

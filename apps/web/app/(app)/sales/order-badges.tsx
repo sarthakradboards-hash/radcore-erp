@@ -1,5 +1,6 @@
 // What an order shows beside its status (RAD-256): delivered, billed and whether the stock is there. Each badge says it in words, so its
-// colour is never the only sign. "Ready" says it isn't reserved, since two orders can both be ready for the same goods.
+// colour is never the only sign. The screens say beside them that
+// "Ready" reserves nothing.
 import { t } from '../../../lib/i18n/index.ts';
 import '../../../components/ui/table/table.css';
 
