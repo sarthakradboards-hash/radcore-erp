@@ -4,13 +4,13 @@
 // link's holder opens it in that same transaction (asLink), as the generic handler would after linkPrincipal; the
 // handler's own part (token stripped, one not_found, noindex, the use and access_log after commit) is link-routes.test.ts's.
 import { randomUUID } from 'node:crypto';
-import { piiPlan, quantityString, sightOf, type UnitCondition } from '@radcore/lib-common';
+import { piiPlan } from '@radcore/lib-common';
 import {
-  AppError, linkMaxDays, linkPrincipal, loadConfig, principalId, recordLinkAccess, Settings, type Ctx, type Principal,
+  AppError, linkMaxDays, linkPrincipal, loadConfig, recordLinkAccess, Settings, type Ctx, type Principal,
 } from '@radcore/lib-platform';
-import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { createDatabase } from '@radcore/lib-platform/runtime';
 import {
-  addInvoice, cancelInvoiceNow, DOCUMENT_LINK_DAYS, invoiceByLink, invoiceLinks, postInvoiceNow, remindWithLink, revokeInvoiceLinkNow,
+  cancelInvoiceNow, DOCUMENT_LINK_DAYS, invoiceByLink, invoiceLinks, postInvoiceNow, remindWithLink, revokeInvoiceLinkNow,
   listInvoicesPage, shareInvoiceLink,
 } from '@radcore/lib-sales';
 import { viewInvoiceLink } from '@radcore/lib-sales/contract';
@@ -21,32 +21,12 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import salesRoutes from '../apps/api/src/routes/sales.ts';
 import { rawOf } from '../packages/db/src/tx.ts';
-import { mayUse } from '../packages/lib-platform/src/scope.ts';
-import { takeBooksTurn } from './books-turn.ts';
-import { postedDelivery } from './delivered-fixture.ts';
+import { actingAs, DATE, invoiceFixture, staff } from './invoice-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
-const WRITE = { readOnly: false, isolation: 'read committed' } as const;
-// A fixed past day, so no test reads the run date (RC-156).
-const DATE = '2026-11-15';
 const DAY = 86_400_000;
 const VIEW = 'sales.invoice_view';
-const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'invoices:cancel', 'invoices:share', 'parties:write',
-  'parties:manage', 'items:write', 'locations:write', 'gst:write', 'company:write', 'cost:read', 'receivables:read', 'receivables:remind'];
-const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
-const q = (s: string) => quantityString().parse(s);
-class RolledBack extends Error {}
-
-/** The same transaction, acting as `p`: its key checks, and the principal the audit trail records. Test-only. */
-async function actingAs(ctx: Ctx, p: Principal, settings?: Settings): Promise<Ctx> {
-  await rawOf(ctx.tx).execute(sql`select set_config('app.principal', ${principalId(p)}, true)`);
-  const can = (permission: string, record?: { owner: string }) => mayUse(p, permission, record);
-  const see = (permission: string, record: { owner: string }) => {
-    if (!can(permission, record)) throw new AppError('not_found', 'Not found');
-  };
-  return Object.freeze({ ...ctx, principal: p, can, see, shows: sightOf(p.permissions), ...(settings === undefined ? {} : { settings }) });
-}
 
 describe.skipIf(!url || !superUrl)('invoice links', () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
@@ -56,30 +36,7 @@ describe.skipIf(!url || !superUrl)('invoice links', () => {
     await pool.end();
     await su.end();
   });
-  const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = staff) => runInTransaction(db, WRITE, as, randomUUID(), fn);
-  const failure = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code : String(e)));
-  /** `fn` in one transaction with the company profile set, then rolled back: what it answers. */
-  async function inBooks<R>(fn: (ctx: Ctx) => Promise<R>): Promise<R> {
-    let out: R | undefined;
-    await run(async (ctx) => {
-      // One rolled-back books transaction at a time (RAD-76), under the committed company profile (tools/test-database.ts).
-      await takeBooksTurn(ctx);
-      out = await fn(ctx);
-      throw new RolledBack();
-    }).catch((e: unknown) => {
-      if (!(e instanceof RolledBack)) throw e;
-    });
-    return out as R;
-  }
-
-  const delivered = (condition?: UnitCondition) => postedDelivery(run, su, DATE, condition);
-  type At = Awaited<ReturnType<typeof delivered>>;
-  const draft = (ctx: Ctx, at: At) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
-    lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }], texts: [{ afterLine: 0, kind: 'section', text: 'Scooters' }, { afterLine: 1, kind: 'note', text: 'Thank you' }] });
-  const posted = async (ctx: Ctx, at: At) => {
-    const { id } = await draft(ctx, at);
-    return { id, ...(await postInvoiceNow(ctx, { id })) };
-  };
+  const { run, failure, inBooks, delivered, draft, posted } = invoiceFixture(db, su);
   /** The link's holder, as the handler makes it from the token: null for a token that's no live link. */
   const asLink = async (ctx: Ctx, token: string) => {
     const holder = await linkPrincipal(ctx, token, VIEW);

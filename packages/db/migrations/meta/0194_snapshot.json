@@ -1,5 +1,5 @@
 {
-  "id": "4106ddfb-5cb8-4e19-a617-7d207935c23a",
+  "id": "758aeede-bb39-458a-890d-9a31b3720e2d",
   "prevId": "ac1a64ac-25a2-42f1-bab3-cc45062e3e70",
   "version": "7",
   "dialect": "postgresql",
@@ -18114,6 +18114,115 @@
           "value": "char_length(\"radcore\".\"delivery_couriers\".\"tracking_number\") <= 60"
         }
       },
+      "isRLSEnabled": false
+    },
+    "radcore.invoice_emails": {
+      "name": "invoice_emails",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "invoice_id": {
+          "name": "invoice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "queued_at": {
+          "name": "queued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "link_id": {
+          "name": "link_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "emailed_at": {
+          "name": "emailed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "emailed_by": {
+          "name": "emailed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "ux_invoice_emails_invoice": {
+          "name": "ux_invoice_emails_invoice",
+          "columns": [
+            {
+              "expression": "invoice_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "invoice_emails_invoice_id_invoices_id_fk": {
+          "name": "invoice_emails_invoice_id_invoices_id_fk",
+          "tableFrom": "invoice_emails",
+          "tableTo": "invoices",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "invoice_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "radcore.invoice_amendments": {
@@ -39993,33 +40102,6 @@
       },
       "definition": "select 'opening_invoices'::text as document_table, id as document_id, 'invoice'::text as type, party_id, number,\n    document_date, due_date, place_of_supply, total as amount from radcore.opening_invoices\n  union all\n  select 'opening_bills', id, 'bill', party_id, number, document_date, due_date, place_of_supply, total from radcore.opening_bills\n  union all\n  select 'opening_receipts', id, 'receipt', party_id, number, document_date, null::date, null::text, total from radcore.opening_receipts\n  union all\n  select 'opening_payments', id, 'payment', party_id, number, document_date, null::date, null::text, total from radcore.opening_payments",
       "name": "v_opening_documents",
-      "schema": "radcore",
-      "isExisting": false,
-      "materialized": false
-    },
-    "radcore.v_order_progress": {
-      "columns": {
-        "orderId": {
-          "name": "orderId",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "delivered": {
-          "name": "delivered",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invoiced": {
-          "name": "invoiced",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "definition": "select o.id as order_id, p.delivered, p.invoiced\n  from radcore.sales_orders o cross join lateral (\n    select case when bool_and(x.net >= x.qty) then 'all' when bool_and(x.net <= 0) then 'none' else 'part' end as delivered,\n      case when bool_and(x.billed >= x.qty) then 'all' when bool_and(x.billed <= 0) then 'none' else 'part' end as invoiced\n    from (select l.qty,\n      coalesce((select sum(dl.qty) from radcore.delivery_lines dl join radcore.deliveries d on d.id = dl.delivery_id and d.status = 'posted'\n        where dl.order_line_id = l.id), 0)\n      - coalesce((select sum(rl.qty) from radcore.delivery_lines dl join radcore.delivery_return_lines rl on rl.delivery_line_id = dl.id\n        join radcore.delivery_returns r on r.id = rl.return_id and r.status = 'posted' where dl.order_line_id = l.id), 0) as net,\n      coalesce((select sum(il.qty) from radcore.delivery_lines dl join radcore.invoice_lines il on il.delivery_line_id = dl.id\n        join radcore.invoices i on i.id = il.invoice_id and i.status = 'posted' where dl.order_line_id = l.id), 0) as billed\n      from radcore.sales_order_lines l where l.order_id = o.id) as x) as p\n  where o.status in ('confirmed', 'closed')",
-      "name": "v_order_progress",
       "schema": "radcore",
       "isExisting": false,
       "materialized": false

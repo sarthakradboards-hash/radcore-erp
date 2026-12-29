@@ -17,7 +17,7 @@ import type {
 import { holdStock } from '../engine/stock.ts';
 import { serialKey } from '../engine/units.ts';
 import { batchNumbers, batchOwners, itemFlags, itemLabels } from './items.ts';
-import { batchIdsOf, checkLines, datedPage, newestFirst, picksOf, placeNames, placeOf, shownBatches, skuName } from './moves-lines.ts';
+import { batchIdsOf, checkLines, datedPage, newestFirst, picksOf, placeNames, placeOf, shownBatches, skuName, stockFilter } from './moves-lines.ts';
 import { postDifferences, undoMoves } from './moves-post.ts';
 
 type Status = 'draft' | 'posted' | 'cancelled';
@@ -196,6 +196,7 @@ export async function listAdjustmentsPage(ctx: Ctx, input: In<typeof listStockAd
     businessDate: stockAdjustments.businessDate, status: stockAdjustments.status, createdAt: stockAdjustments.createdAt }).from(stockAdjustments).where(and(
     input.filter.status === undefined ? undefined : eq(stockAdjustments.status, input.filter.status),
     input.filter.locationId === undefined ? undefined : eq(stockAdjustments.locationId, input.filter.locationId),
+    stockFilter(ctx, stockAdjustments, [stockAdjustments.locationId], input.filter),
     listScope(ctx, 'stock:read', stockAdjustments.createdBy),
     keyset.after,
   )).orderBy(...keyset.order).limit(input.limit + 1);
