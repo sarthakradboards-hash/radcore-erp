@@ -111,7 +111,8 @@ type Figures = CreditFigures & { lineNo: number; line: NoteLineIn; itemId: strin
 const OPENING_OWNER = 'system:opening';
 
 /** A note's lines against an opening invoice (RAD-166): each names one of its rate lines, once, and an item, for the
- * GST return's HSN and unit. The tax is at the rate Vyapar billed, split by our state, the second half the odd paisa.
+ * GST return's HSN and unit. The tax is at the rate Vyapar billed, split by our state into equal halves: an odd paisa
+ * isn't credited as GST.
  * Reads only. */
 async function openingFigures(ctx: Ctx, inv: Awaited<ReturnType<typeof openingInvoiceToCredit>>, intraState: boolean, on: string,
   lines: readonly NoteLineIn[]): Promise<Figures[]> {
@@ -135,7 +136,7 @@ async function openingFigures(ctx: Ctx, inv: Awaited<ReturnType<typeof openingIn
     if (rate.isZero() && kind === 'taxable') throw notOnSource(['lines', n, 'itemId'], 'This item is taxable: choose one that is nil-rated or exempt, as the invoice line is');
     const half = dec(left.tax).div(2).toDecimalPlaces(2, 1);
     const of = (x: Parameters<typeof roundMoney>[0]) => (intraState ? x : '0');
-    const figures = creditLine({ qty: '0', taxable: left.taxable, cgst: of(half), sgst: of(dec(left.tax).minus(half)), igst: intraState ? '0' : left.tax, cost: '0' },
+    const figures = creditLine({ qty: '0', taxable: left.taxable, cgst: of(half), sgst: of(half), igst: intraState ? '0' : left.tax, cost: '0' },
       { taxable: l.taxable ?? '0' }, ol.gstRate, intraState, n);
     out.push({ ...figures, lineNo: n + 1, line: l, itemId: l.itemId ?? '', gstRate: ol.gstRate, gstRateSource: `Vyapar invoice ${inv.number}`,
       supplyKind: kind, hsn: item.hsn });

@@ -3,7 +3,8 @@
 // rate line, and is the only thing of it in GSTR-1, with Vyapar's number and date.
 import { randomUUID } from 'node:crypto';
 import { allocatePayment, openingDocumentById, openingDocumentsPage, recordPayment, reverseCreditApplication } from '@radcore/lib-accounts';
-import { moneyString, unitPriceString, type Money } from '@radcore/lib-common';
+import { moneyString, percentString, unitPriceString, type Money } from '@radcore/lib-common';
+import { putGstRate } from '@radcore/lib-gst';
 import { decideApproval, type Principal } from '@radcore/lib-platform';
 import { addCreditNote, askCreditNoteApproval, cancelCreditNoteNow, creditNoteApprovalSpec, getCreditNoteById } from '@radcore/lib-sales';
 import { checkBooks } from '@radcore/lib-service';
@@ -30,11 +31,12 @@ describe.skipIf(!adminUrl)('credit notes against an opening invoice', { timeout:
       select 'Made-up Boards Pvt Ltd', '27AAPFU0939F1ZV', 'Plot 4', 'Pune', '411019' from p`);
     const sheet = await upload([HEADER, inv('VY-100', '15-02-2026', '27', '5000', '900', '5900'), inv('VY-101', '15-02-2025', '27', '1000', '180', '1180'),
       inv('VY-102', '15-02-2026', '27', '5000', '900', '5900'), inv('VY-103', '15-02-2026', '29', '200000', '36000', '1000'),
-      inv('VY-104', '15-02-2026', '27', '1000.05', '180.01', '1180'), 'Debtors total,,,,,,,,,15160', 'Creditors total,,,,,,,,,0'].join('\n'));
+      inv('VY-104', '15-02-2026', '27', '1000.05', '180.01', '1180'),
+      'Invoice,Made-up Ravi,VY-105,15-02-2026,15-03-2026,27,0,1000,0,1000', 'Debtors total,,,,,,,,,16160', 'Creditors total,,,,,,,,,0'].join('\n'));
     expect(await run(importer, sheet, false)).toMatchObject({ status: 'checked', problems: [] });
     expect(await run(importer, sheet, true)).toMatchObject({ status: 'committed' });
     const approver = await userWith('approver', ['credit_notes:approve']);
-    const clerk = await userWith('clerk', ['credit_notes:write', 'credit_notes:cancel', 'sales:read', 'reports:read', 'payments:write', 'items:write', 'parties:write', 'cost:read']);
+    const clerk = await userWith('clerk', ['credit_notes:write', 'credit_notes:cancel', 'sales:read', 'reports:read', 'payments:write', 'items:write', 'parties:write', 'cost:read', 'gst:write']);
     const item = await as(clerk, async (ctx) => {
       const { id: categoryId } = await addCategory(ctx, { name: 'Made-up boards' });
       return (await addItem(ctx, { sku: 'MADE-UP-1', name: 'Made-up board', categoryId, hsn: '87116020', unit: 'NOS', barcode: null, serialised: false,
@@ -43,10 +45,10 @@ describe.skipIf(!adminUrl)('credit notes against an opening invoice', { timeout:
     const found = (await as(importer, (ctx) => openingDocumentsPage(ctx, { filter: { type: 'invoice' }, limit: 10 }))).items;
     const invoiceId = (number: string) => found.find((d) => d.number === number)?.id ?? '';
     const read = (number: string) => as(clerk, (ctx) => openingDocumentById(ctx, { type: 'invoice', id: invoiceId(number) }));
-    const draft = async (number: string, taxable: string, o: { on?: string; refund?: { amount: Money; accountId: string } } = {}) => {
+    const draft = async (number: string, taxable: string, o: { on?: string; item?: string; refund?: { amount: Money; accountId: string } } = {}) => {
       const [line] = (await read(number)).lines;
       return (await as(clerk, (ctx) => addCreditNote(ctx, { openingInvoiceId: invoiceId(number), kind: 'value', businessDate: o.on ?? ON, locationId: null,
-        reason: 'Price agreed down', refund: o.refund ?? null, lines: [{ openingInvoiceLineId: line?.id ?? '', itemId: item, taxable: m(taxable) }] }))).id;
+        reason: 'Price agreed down', refund: o.refund ?? null, lines: [{ openingInvoiceLineId: line?.id ?? '', itemId: o.item ?? item, taxable: m(taxable) }] }))).id;
     };
     const post = async (noteId: string) => {
       const asked = await as(clerk, (ctx) => askCreditNoteApproval(ctx, { id: noteId }));
@@ -74,9 +76,25 @@ describe.skipIf(!adminUrl)('credit notes against an opening invoice', { timeout:
 
     // An invoice of an earlier year is late by Vyapar's date, though its entry is dated the day before the cut-over.
     expect((await post(await draft('VY-101', '100'))).late).toBe(true);
-    // An odd paisa: the halves are 90.00 and 90.01, and crediting all of the line takes both.
+    // An odd paisa: both halves are 90.00, the paisa left over isn't credited as GST, and nothing more fits.
     const odd = await post(await draft('VY-104', '1000.05'));
-    expect([odd.cgst, odd.sgst]).toEqual(['90.00', '90.01']);
+    expect([odd.cgst, odd.sgst, odd.total, odd.roundOff]).toEqual(['90.00', '90.00', '1180.00', '-0.05']);
+    expect((await read('VY-104')).lines[0]?.left).toEqual({ taxable: '0.00', tax: '0.01' });
+    expect(await code(draft('VY-104', '0.01'))).toBe('exceeds_invoice');
+    // A 0% line: the item's HSN says what kind of nothing it is, and a taxable item is refused.
+    await as(clerk, (ctx) => putGstRate(ctx, { hsn: '87116020', effectiveFrom: '2026-01-01', rate: percentString().parse('5'), source: 'Made-up notification',
+      note: null, reason: 'Test' }));
+    expect(await code(draft('VY-105', '100'))).toBe('not_on_source');
+    const nil = await as(clerk, async (ctx) => {
+      await putGstRate(ctx, { hsn: '10063010', effectiveFrom: '2026-01-01', rate: percentString().parse('0'), source: 'Made-up notification',
+        note: null, reason: 'Test' });
+      const { id: categoryId } = await addCategory(ctx, { name: 'Made-up food' });
+      return (await addItem(ctx, { sku: 'MADE-UP-0', name: 'Made-up rice', categoryId, hsn: '10063010', unit: 'NOS', barcode: null, serialised: false,
+        hasChassis: false, purchasePrice: unitPriceString().parse('1') })).id;
+    });
+    const free = await post(await draft('VY-105', '100', { item: nil }));
+    expect([free.total, free.cgst, free.lines[0]?.gstRate]).toEqual(['100.00', '0.00', '0.000000']);
+    expect((await reported()).find((r) => (r as { invoice_number: string }).invoice_number === 'VY-105')).toMatchObject({ taxable: '100.00', cgst: '0.00' });
     // B2C large is judged on all the invoice billed, not the ₹1,000 still unpaid.
     await post(await draft('VY-103', '100'));
     expect((await reported()).find((r) => (r as { invoice_number: string }).invoice_number === 'VY-103')).toMatchObject({ invoice_value: '236000.00', igst: '18.00' });
