@@ -252,6 +252,11 @@ test.describe('stores', () => {
       await expect(page.getByLabel('Delivery', { exact: true })).toHaveValue('all');
       await expect(row).toHaveCount(1);
     }
+    // The menu's Orders is the whole list again, and the filter says so.
+    await page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Orders', exact: true }).click();
+    await expect(page).toHaveURL(/\/sales\/orders$/);
+    await expect(page.getByLabel('Billing', { exact: true })).toHaveValue('all');
+    await page.getByLabel('Billing', { exact: true }).selectOption('none');
     await page.setViewportSize({ width: 320, height: 700 });
     await expect(row).toContainText('Part delivered');
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'nothing sideways').toBeLessThanOrEqual(320);

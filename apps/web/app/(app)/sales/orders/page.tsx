@@ -1,11 +1,11 @@
 'use client';
 // Orders (RAD-125 on RAD-112's contracts): what customers have ordered, newest first, a page at a time and filtered by
-// status, delivery and billing (RAD-256), with a badge for each and for the stock. What's chosen is kept in the address, so Back, a
-// reload and a copied link keep it (the search text and dates stay out: ADR-001). sales:write starts a new one; its page confirms it, closes it, or cancels it.
+// status, delivery and billing (RAD-256), with a badge for each and for the stock. What's chosen lives in the address and nowhere else,
+// so Back, a reload, a copied link and the menu all agree with the list (the search text and dates stay out: ADR-001). sales:write starts a new one; its page confirms it, closes it, or cancels it.
 import { formatDate, formatMoney, SALES_ORDER_STATUSES } from '@radcore/lib-common';
 import { listOrders } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
@@ -16,7 +16,13 @@ import { numberText, type OrderRow } from '../shared.tsx';
 import { useStatusCounts } from '../status-counts.tsx';
 import { PROGRESS, ProgressBadge, StockBadge, type Progress } from '../order-badges.tsx';
 
-type Show = (typeof SALES_ORDER_STATUSES)[number] | 'all';
+/** Writes one choice to the address, which the page reads it back from. */
+function choose(param: string, value: string): void {
+  const q = new URLSearchParams(window.location.search);
+  if (value === 'all') q.delete(param);
+  else q.set(param, value);
+  window.history.replaceState(null, '', q.size === 0 ? window.location.pathname : `?${q.toString()}`);
+}
 
 const columns: Column<OrderRow>[] = [
   { id: 'number', header: t('sales.number'), cell: (o) => <Link href={`/sales/orders/${o.id}`}>{numberText(o.number)}</Link> },
@@ -44,24 +50,20 @@ function ProgressFilter({ of, label, value, onChange }: {
 }
 
 export default function OrdersPage() {
-  const [show, setShow] = useState<Show>(useShowFromUrl(SALES_ORDER_STATUSES));
-  const [delivered, setDelivered] = useState<Progress | 'all'>(useShowFromUrl(PROGRESS, 'delivered'));
-  const [invoiced, setInvoiced] = useState<Progress | 'all'>(useShowFromUrl(PROGRESS, 'invoiced'));
+  const show = useShowFromUrl(SALES_ORDER_STATUSES);
+  const delivered = useShowFromUrl(PROGRESS, 'delivered');
+  const invoiced = useShowFromUrl(PROGRESS, 'invoiced');
   const counts = useStatusCounts('order');
   const [filter, setFilter] = useState<ListFilterValue>({});
-  useEffect(() => {
-    const q = new URLSearchParams(Object.entries({ status: show, delivered, invoiced }).filter(([, v]) => v !== 'all')).toString();
-    window.history.replaceState(null, '', q === '' ? window.location.pathname : `?${q}`);
-  }, [show, delivered, invoiced]);
   const progress = { ...(delivered === 'all' ? {} : { delivered }), ...(invoiced === 'all' ? {} : { invoiced }) };
   const list = useApiList(listOrders, { filter: { ...(show === 'all' ? {} : { status: show }), ...progress, ...filter } });
   return (
     <DocList title={t('sales.orders.title')} intro={t('sales.orders.intro')} label={t('sales.status')}
-      show={show} onShow={setShow} all={t('sales.all')} statuses={SALES_ORDER_STATUSES} name={(s) => t(`sales.order.status.${s}`)}
+      show={show} onShow={(s) => choose('status', s)} all={t('sales.all')} statuses={SALES_ORDER_STATUSES} name={(s) => t(`sales.order.status.${s}`)}
       add={{ may: 'sales:write', href: '/sales/orders/new', label: t('sales.orders.new') }}
       tools={<>
-        <ProgressFilter of="delivered" label={t('sales.order.delivery.filter')} value={delivered} onChange={setDelivered} />
-        <ProgressFilter of="invoiced" label={t('sales.order.billing.filter')} value={invoiced} onChange={setInvoiced} />
+        <ProgressFilter of="delivered" label={t('sales.order.delivery.filter')} value={delivered} onChange={(v) => choose('delivered', v)} />
+        <ProgressFilter of="invoiced" label={t('sales.order.billing.filter')} value={invoiced} onChange={(v) => choose('invoiced', v)} />
       </>}
       counts={counts} onFilter={setFilter} list={list} columns={columns} narrowed={Object.keys(progress).length > 0}
       empty={Object.keys(progress).length > 0 ? t('sales.orders.empty.filtered') : t('sales.orders.empty')}>
