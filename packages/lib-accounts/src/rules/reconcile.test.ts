@@ -25,6 +25,13 @@ describe('the daily compare', () => {
     expect(documents([], [doc({ date: '2026-11-14' })])).toEqual([]);
   });
 
+  it('words a difference without repeating its own label, in rupees and the app’s dates', () => {
+    const detail = (v: Parameters<typeof doc>[0], r: Parameters<typeof doc>[0] = {}) =>
+      compareDay({ figures: [], docs: [doc(v)] }, { figures: [], docs: [doc(r)] }, DAY)[0]?.detail;
+    expect(detail({ party: 'Ravi', amount: dec('84100') })).toMatch(/^Vyapar Ravi, RadCore .+; amount: Vyapar ₹84,100\.00, RadCore ₹/);
+    expect(detail({}, { date: '2026-11-14' })).toBe('RadCore dates it 14-11-2026');
+  });
+
   it('pairs bills two suppliers numbered alike by their party, and names the one missing', () => {
     const bill = (party: string, amount: string) => doc({ group: 'purchases', numbers: ['12'], party, amount: dec(amount) });
     const [a, b] = [bill('Asha', '105'), bill('Ravi', '210')];
