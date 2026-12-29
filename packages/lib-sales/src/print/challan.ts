@@ -30,6 +30,10 @@ export const challanPrint: PrintDef<Awaited<ReturnType<typeof challanOf>>> = {
       ...issuerBlocks(m.company),
       { kind: 'pairs', rows: [['Challan no.', m.number], ['Date', formatDate(m.businessDate)]] },
       ...partyBlocks('Consignee', m.party),
+      // Statutory (Rule 55), so in full, as the consignee's address is.
+      ...(m.shipTo === null ? [] : [{ kind: 'text', text: 'Ship to', bold: true } as const,
+        ...[m.shipTo.name, m.shipTo.address].flatMap((x) => (typeof x === 'string' ? [{ kind: 'text', text: x } as const] : [])),
+        { kind: 'pairs', rows: [['State code', m.shipTo.stateCode]] } as const]),
       { kind: 'table', columns: [{ label: '#', share: 0.6, onThermal: false }, { label: 'Item', share: 4 }, { label: 'HSN', share: 1.7 },
         { label: 'Qty', share: 1.2, align: 'right' }, { label: 'Batch / serials', share: 3 },
         { label: 'Taxable', share: 2, align: 'right', onThermal: false }],

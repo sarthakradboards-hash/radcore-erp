@@ -57,14 +57,34 @@ const partyFields = {
   addressLine2: addressLineString().nullable(),
   city: cityString().nullable(),
   pincode: pincodeString().nullable(),
+  // The shipping address, when it isn't the one above (RAD-254): line 1, city, PIN and state together, or none.
+  shipAddressLine1: addressLineString().nullable().optional(),
+  shipAddressLine2: addressLineString().nullable().optional(),
+  shipCity: cityString().nullable().optional(),
+  shipPincode: pincodeString().nullable().optional(),
+  shipStateCode: stateCodeString().nullable().optional(),
 };
+
+// unknown: a party as answered may carry masks in its type; a service reads the stored text.
+type ShipParts = { shipAddressLine1?: unknown; shipAddressLine2?: unknown; shipCity?: unknown; shipPincode?: unknown };
+/** A party's shipping address on one line, as a document takes it. */
+export const shipAddressText = (p: ShipParts): string =>
+  [p.shipAddressLine1, p.shipAddressLine2, [p.shipCity, p.shipPincode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
 
 /** The rules between a party's tax fields, for a whole party: the PAN is the GSTIN's own, the state is the GSTIN's,
  * a composition dealer is registered, and an overseas supplier (ADR-010 §4) is a supplier only, in state 96, with no
  * GSTIN or PAN. The database holds the same rules as CHECKs. */
 export function partyTaxIssues(p: { gstin: string | null; pan: string | null; stateCode: string; composition: boolean; overseas?: boolean | undefined;
-  kinds?: readonly string[] | undefined }) {
+  kinds?: readonly string[] | undefined; shipStateCode?: string | null | undefined } & ShipParts) {
   const issues: { path: string[]; code: string; message: string }[] = [];
+  const ship = [p.shipAddressLine1, p.shipCity, p.shipPincode, p.shipStateCode].filter((x) => x !== null && x !== undefined).length;
+  if ((ship > 0 && ship < 4) || (ship === 0 && typeof p.shipAddressLine2 === 'string')) {
+    issues.push({ path: ['shipAddressLine1'], code: 'ship_incomplete', message: 'A shipping address needs line 1, city, PIN code and state' });
+  }
+  // An order's ship-to holds 400 characters.
+  if (shipAddressText(p).length > 400) {
+    issues.push({ path: ['shipAddressLine1'], code: 'ship_too_long', message: 'The shipping address is too long: 400 characters at most' });
+  }
   if ((p.overseas ?? false) !== (p.stateCode === '96')) {
     issues.push({ path: ['stateCode'], code: 'overseas_state', message: p.overseas ? 'An overseas supplier’s state is 96, other country'
       : 'Only an overseas supplier is in 96, other country' });
@@ -96,6 +116,8 @@ const party = piiRecord('parties', z.object({
   phone: pii(z.string().nullable(), 'last4'), email: pii(z.string().nullable()),
   addressLine1: pii(z.string().nullable()), addressLine2: pii(z.string().nullable()), city: pii(z.string().nullable()),
   pincode: pii(z.string().nullable()),
+  shipAddressLine1: pii(z.string().nullable()), shipAddressLine2: pii(z.string().nullable()), shipCity: pii(z.string().nullable()),
+  shipPincode: pii(z.string().nullable()), shipStateCode: z.string().nullable(),
   creditDays: z.number().int().nullable(), creditLimit: moneyString().nullable(), active: z.boolean(),
 }), { seenWith: 'parties:contact' });
 

@@ -17,7 +17,7 @@ export default function NewInvoicePage() {
       <h1 id="new-invoice">{t('sales.invoice.new.title')}</h1>
       <InvoiceForm labelledBy="new-invoice" initial={NEW_INVOICE} submit={t('sales.invoice.save')}
         onSubmit={async (v) => {
-          const { id } = await create.submit({ ...v, shipTo: null });
+          const { id } = await create.submit(v);
           later(t('sales.invoice.saved'));
           router.push(`/sales/invoices/${id}`);
         }} />

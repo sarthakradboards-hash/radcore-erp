@@ -92,8 +92,7 @@ export function shopifyHarness(url: string | undefined, superUrl: string | undef
   };
   const pay = async (body: string) => as(SHOP, async (ctx) => takeShopifyTransaction(ctx, await stored('POST /hooks/shopify/order-transactions-create', body)));
   /** A mapped, paid order taken at once, with its stock in place, and the order it made. */
-  const taken = async () => {
-    const o = made('orders-create.paid.json');
+  const taken = async (o = made('orders-create.paid.json')) => {
     await as(STAFF, async (ctx) => { await listChannelItemsNow(ctx); });
     await create(o.body);
     await mapVariant(o.variant);
