@@ -82,6 +82,14 @@ describe('mask-vyapar', () => {
     expect(new Set(phones).size).toBe(500);
   });
 
+  it('gives tokens with no digit in them, so none can ever read as a phone number', async () => {
+    const rows = Array.from({ length: 100 }, (_, i) => `n${String(i)},x`);
+    const r = await run({ 'p.csv': ['Name,Narration', ...rows].join('\n') });
+    const tokens = r.tables[0]?.rows.map((row) => row[0] ?? '') ?? [];
+    expect(tokens.filter((x) => !/^M-[a-p]{12}$/.test(x))).toEqual([]);
+    expect(new Set(tokens).size).toBe(100);
+  });
+
   it('keeps an invalid GSTIN, phone or amount invalid, without copying it', async () => {
     const r = await run({ 'p.csv': 'Name,GSTIN,Phone,Credit Limit\nA,29BADGSTIN,12,about 5000' });
     const [, gstin, phone, limit] = r.tables[0]?.rows[0] ?? [];
