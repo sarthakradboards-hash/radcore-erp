@@ -227,13 +227,14 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
 export type InvoiceIn = In<typeof createInvoice> & { shipTo?: { name: string; address: string; stateCode: string } | null };
 
 /** The ship-to of the orders these delivery lines deliver (RAD-254): one address an invoice. An online order's may lack a name. */
-async function ordersShipTo(ctx: Ctx, partyId: string, deliveryLineIds: readonly string[]) {
+export async function ordersShipTo(ctx: Ctx, partyId: string, deliveryLineIds: readonly string[]) {
   const found = await salesTx(ctx).select({ owner: deliveries.owner, name: salesOrders.shipToName, address: salesOrders.shipToAddress,
     stateCode: salesOrders.shipToStateCode }).from(deliveryLines).innerJoin(deliveries, eq(deliveries.id, deliveryLines.deliveryId))
     .innerJoin(salesOrders, eq(salesOrders.id, deliveries.orderId)).where(inArray(deliveryLines.id, [...deliveryLineIds]));
-  for (const r of found) ctx.see('sales:read', { owner: r.owner });
-  const rows = [...new Map(found.map((r) => [JSON.stringify([r.name, r.address, r.stateCode]), r])).values()];
-  if (rows.length > 1) throw new AppError('ship_to_differs', 'These deliveries go to different addresses: bill them on separate invoices');
+  // Whoever bills these deliveries holds invoices:write over them (checkedLines), whether or not they see the sale.
+  for (const r of found) ctx.see('invoices:write', { owner: r.owner });
+  const rows = [...new Map(found.map((r) => [JSON.stringify([r.address, r.stateCode]), r])).values()];
+  if (rows.length > 1) throw new AppError('ship_to_differs', 'These deliveries go to different addresses, so one invoice can’t charge GST for both: make a separate invoice for each address, deleting this draft if it’s already one');
   const [to] = rows;
   return to?.stateCode == null ? null : { name: to.name ?? await partyName(ctx, partyId), address: to.address ?? '', stateCode: to.stateCode };
 }

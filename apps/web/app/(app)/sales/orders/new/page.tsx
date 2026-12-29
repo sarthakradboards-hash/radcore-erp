@@ -16,8 +16,8 @@ export default function NewOrderPage() {
       <p><Link href="/sales/orders">{t('sales.back')}</Link></p>
       <h1 id="new-order">{t('sales.order.new.title')}</h1>
       <DocumentForm labelledBy="new-order" initial={NEW_DOCUMENT} quote={false} submit={t('sales.order.save')}
-        onSubmit={async ({ partyId, businessDate, notes, lines, texts }) => {
-          const { id } = await create.submit({ partyId, businessDate, notes, lines, texts });
+        onSubmit={async ({ partyId, businessDate, notes, lines, texts, shipTo }) => {
+          const { id } = await create.submit({ partyId, businessDate, notes, lines, texts, ...(shipTo === undefined ? {} : { shipTo }) });
           later(t('sales.order.saved'));
           router.push(`/sales/orders/${id}`);
         }} />

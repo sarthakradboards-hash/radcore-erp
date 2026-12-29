@@ -29,6 +29,7 @@ import { CreateInvoice } from '../create-invoice.tsx';
 import { StockBadge } from '../../order-badges.tsx';
 import { courierText } from '../../deliveries/courier.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
+import { ShipFact } from '../../ship-to.tsx';
 
 // An empty reason box means none: the server asks for one only when lines are still undelivered.
 const closeSchema = z.object({
@@ -121,6 +122,7 @@ export default function OrderPage() {
             {order.stock === null ? null : <><dt>{t('sales.order.stock')}</dt><dd><StockBadge value={order.stock} /> {t('sales.order.stock.hint')}</dd></>}
             {live.every((d) => d.courier === null) ? null : <><dt>{t('sales.courier')}</dt>{live.map((d) => d.courier === null ? null : (
               <dd key={d.id}>{t('sales.order.delivery.courier', { number: d.number ?? t('sales.draft'), courier: courierText(d.courier) })}</dd>))}</>}
+            <ShipFact shipTo={order.shipTo} />
             <dt>{t('sales.notes')}</dt><dd>{order.notes ?? t('sales.noNotes')}</dd>
             {order.closeReason === null ? null : <><dt>{t('sales.order.closeReason')}</dt><dd>{order.closeReason}</dd></>}
           </dl>

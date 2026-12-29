@@ -46,6 +46,7 @@ export default function PartyPage() {
   if (q.error !== null) return <Missing back={<p><Link href="/admin/parties">{t('admin.parties.back')}</Link></p>} text={t('admin.parties.missing')} retry={q.refetch} />;
   if (p === undefined) return <p>{t('loading')}</p>;
   const address = [p.addressLine1, p.addressLine2, p.city, p.pincode].filter((v) => v !== null);
+  const ship = [p.shipAddressLine1, p.shipAddressLine2, p.shipCity, p.shipPincode].filter((v) => v !== null);
   const bought = p.kinds.some((k) => (BUYS_FROM_KINDS as readonly string[]).includes(k));
 
   return (
@@ -62,6 +63,9 @@ export default function PartyPage() {
         <dt>{t('admin.parties.email')}</dt><dd><Pii value={p.email ?? t('admin.items.none')} /></dd>
         <dt>{t('admin.parties.address')}</dt>
         <dd>{address.length === 0 ? t('admin.items.none') : address.map((v, n) => <span key={n}>{n > 0 ? ', ' : null}<Pii value={v} /></span>)}</dd>
+        <dt>{t('admin.parties.ship')}</dt>
+        <dd>{p.shipStateCode === null ? t('admin.parties.ship.same')
+          : <>{ship.map((v, n) => <span key={n}><Pii value={v} />, </span>)}{partyStateName(p.shipStateCode)} ({p.shipStateCode})</>}</dd>
         <dt>{t('admin.parties.creditDays')}</dt><dd>{p.creditDays === null ? t('admin.parties.noCredit') : t('admin.parties.days', { n: String(p.creditDays) })}</dd>
         <dt>{t('admin.parties.creditLimit')}</dt><dd>{p.creditLimit === null ? t('admin.parties.noCredit') : formatMoney(p.creditLimit)}</dd>
         <dt>{t('admin.locations.col.status')}</dt><dd>{t(p.active ? 'admin.locations.active' : 'admin.locations.inactive')}</dd>
@@ -89,6 +93,8 @@ export default function PartyPage() {
               name: p.name, kinds: p.kinds, gstin: p.gstin ?? '', pan: p.pan ?? '', stateCode: p.stateCode, composition: p.composition, overseas: p.overseas,
               phone: plain(p.phone), email: plain(p.email), addressLine1: plain(p.addressLine1), addressLine2: plain(p.addressLine2),
               city: plain(p.city), pincode: plain(p.pincode),
+              shipAddressLine1: plain(p.shipAddressLine1), shipAddressLine2: plain(p.shipAddressLine2), shipCity: plain(p.shipCity),
+              shipPincode: plain(p.shipPincode), shipStateCode: p.shipStateCode ?? '',
               // A masked contact field holds the server's { masked }, which MaskedField shows and the form never sends.
             } as unknown as z.input<typeof editPartySchema>}
             onSubmit={(v) => save.submit({ id: p.id, ...v })}>

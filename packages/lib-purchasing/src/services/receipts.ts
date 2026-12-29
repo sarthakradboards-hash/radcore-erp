@@ -6,7 +6,7 @@
 // Its own number names a batch (ADR-006 §4a), so it draws it before posting: period → PO → receipt → stock → the JV
 // and GRN turns → its number → its batches → the posting (the architect on RAD-141, ADR-008 §12). Cancelling mirrors it.
 import { after, goodsReceiptLines, goodsReceipts, purchaseOrderLines, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
-import { holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
+import { listFilterOf, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
 import { dec, roundMoney, type In, type Money, type Out, type Quantity } from '@radcore/lib-common';
 import {
   AppError, cursorOf, DATED_PAGE_KEY, defineSeries, holdSeries, insertOne, listScope, nextNumber, pageRows, principalId, rowOf, today, wrongStatus,
@@ -316,6 +316,7 @@ export async function listReceiptsPage(ctx: Ctx, input: In<typeof listGoodsRecei
       f.status === undefined ? undefined : eq(goodsReceipts.status, f.status),
       f.supplierId === undefined ? undefined : eq(goodsReceipts.partyId, f.supplierId),
       f.orderId === undefined ? undefined : eq(goodsReceipts.orderId, f.orderId),
+      await listFilterOf(ctx, { number: goodsReceipts.number, partyId: goodsReceipts.partyId, date: goodsReceipts.businessDate }, f),
       listScope(ctx, 'purchasing:read', goodsReceipts.createdBy),
       after([goodsReceipts.businessDate, goodsReceipts.createdAt, goodsReceipts.id], key && [key.date, key.at, key.id], 'desc'),
     )).orderBy(desc(goodsReceipts.businessDate), desc(goodsReceipts.createdAt), desc(goodsReceipts.id)).limit(input.limit + 1);
