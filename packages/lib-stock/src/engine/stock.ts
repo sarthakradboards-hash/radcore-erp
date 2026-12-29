@@ -322,6 +322,7 @@ function revaluationLines(m: PostedMovement): JournalLine[] {
     : [{ ...stock, debit: amount }, { ...cogs, credit: amount }];
 }
 
+const GONE = 'The goods have gone since, so this can’t be cancelled';
 /**
  * A document's cancellation (ADR-006 §4, §6; RC-207): the mirror of each of its movements, dated `businessDate`, at the
  * same value and in the same batches, each naming the movement it undoes (`reverses_movement_id`, unique, so once);
@@ -356,11 +357,11 @@ export async function reverseStock(ctx: Ctx, p: { sourceTable: string; sourceId:
     const qty = roundQty(m.qty, 3);
     // Taken out again: what's there now must cover it, as for any issue but a delivery (§4).
     if (direction === 'out' && position(await byDate(ctx, m.itemId, m.locationId)).qty.lt(dec(qty))) {
-      throw new AppError('not_enough_stock', 'The goods have gone since, so this can’t be cancelled');
+      throw new AppError('not_enough_stock', GONE);
     }
     const value = roundMoney(m.direction === 'revalue' ? dec(m.value).negated() : m.value);
     const id = await insertMovement(ctx, { ...base, itemId: m.itemId, locationId: m.locationId, sourceLineId: m.sourceLineId, direction, qty, value,
-      rate: direction === 'in' ? roundRate(dec(value).div(dec(qty))) : null, reversesMovementId: m.id }, rows.filter((b) => b.movementId === m.id));
+      rate: direction === 'in' ? roundRate(dec(value).div(dec(qty))) : null, reversesMovementId: m.id }, rows.filter((b) => b.movementId === m.id), GONE);
     mirrors.set(m.id, id);
     posted.push({ id, itemId: m.itemId, locationId: m.locationId, direction, qty, value });
   }
