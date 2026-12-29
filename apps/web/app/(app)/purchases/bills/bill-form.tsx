@@ -22,7 +22,7 @@ import { supplierMasters } from '../../masters-create.tsx';
 import { DocPicker, PickedField } from '../../sales/picked-field.tsx';
 import { focusSoon, rowIssues, rowsAmong, TextRowFieldset } from '../../sales/text-rows.tsx';
 import { priceText } from '../cost-text.ts';
-import { PURCHASE_MESSAGES } from '../shared.tsx';
+import { PURCHASE_MESSAGES, ReadFailed } from '../shared.tsx';
 import { billSchema, blankCharge, categoryChoices, type BillInput, type BillLineInput } from './bill-values.ts';
 
 const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
@@ -92,7 +92,10 @@ function AddFromPo({ onAdd }: { onAdd: (lines: BillLineInput[]) => void }) {
   useEffect(() => { if (seen.current !== supplierId) { seen.current = supplierId; setPicked(null); } }, [supplierId]);
   if (supplierId === '') return <p>{t('purchases.bill.pickSupplierFirst')}</p>;
   // As a line of text: at 320 px a select option would cut it off.
-  if (placed.items.length + closed.items.length === 0) return <p>{t('purchases.bill.noPos')}</p>;
+  if (placed.items.length + closed.items.length === 0) {
+    if ((placed.error ?? closed.error) !== null) return <ReadFailed message={t('purchases.bill.noPos.failed')} retry={() => { placed.refetch(); closed.refetch(); }} />;
+    return <p>{placed.isPending || closed.isPending ? t('loading') : t('purchases.bill.noPos')}</p>;
+  }
   return (
     <div className="admin-toolbar">
       <DocPicker label={t('purchases.bill.fromPo')} hint={t('purchases.pick.hint')} value={picked} onChange={setPicked} useSearch={usePos}
@@ -142,7 +145,7 @@ function AddFromJobWork({ onAdd }: { onAdd: (lines: BillLineInput[]) => void }) 
 
 /** The receipt line for this goods line: pick the receipt that brought the goods, and its line for this PO line is found. */
 function ReceiptPick({ index }: { index: number }) {
-  const { control, setValue } = useFormContext<BillInput>();
+  const { control, setValue, clearErrors } = useFormContext<BillInput>();
   const supplierId = useWatch({ control, name: 'supplierId' });
   const receiptId = useWatch({ control, name: `lines.${index}.receiptId` }) as string;
   const receiptLineId = useWatch({ control, name: `lines.${index}.receiptLineId` }) as string;
@@ -151,7 +154,8 @@ function ReceiptPick({ index }: { index: number }) {
   const name = `lines.${index}.receiptId` as const;
   useFieldName(name);
   const { message } = useBoxError(name);
-  const receipt = useApiQuery(getGoodsReceipt, { id: receiptId }, { enabled: receiptId !== '' }).data;
+  const read = useApiQuery(getGoodsReceipt, { id: receiptId }, { enabled: receiptId !== '' });
+  const receipt = read.data;
   const found = receipt?.lines.find((l) => l.orderLineId === poLineId);
   // The box names the picked row while its receipt loads.
   const [row, setRow] = useState<ReceiptRow | null>(null);
@@ -164,7 +168,8 @@ function ReceiptPick({ index }: { index: number }) {
   };
   useEffect(() => {
     if (receipt !== undefined) setValue(`lines.${index}.receiptLineId`, found?.id ?? '', { shouldDirty: true });
-  }, [receipt, found, index, setValue]);
+    if (found !== undefined) clearErrors(`lines.${index}.receiptId`);
+  }, [receipt, found, index, setValue, clearErrors]);
   // Picking "not in yet" after a receipt clears its line; a saved draft's own line stays until another receipt is picked.
   const picked = useRef(receiptId);
   useEffect(() => {
@@ -175,6 +180,7 @@ function ReceiptPick({ index }: { index: number }) {
     <>
       <DocPicker<ReceiptRow> label={t('purchases.bill.receipt')} hint={t('purchases.bill.receipt.hint')} invalid={message}
         value={receiptId === '' ? null : row?.id === receiptId ? row : receipt ?? null} onChange={choose} useSearch={useReceipts} optionLabel={receiptLabel} />
+      {receipt === undefined && read.error !== null ? <ReadFailed message={t('purchases.pick.receiptFailed')} retry={() => void read.refetch()} /> : null}
       {receiptId !== '' ? <button type="button" className="kit-button" onClick={() => { setValue(name, '', { shouldDirty: true }); focusSoon(`[data-row="${index}"] input`); }}>{t('purchases.bill.receipt.none')}</button>
         : receiptLineId !== '' ? <p className="kit-hint">{t('purchases.bill.receipt.saved')}</p> : null}
       {receipt !== undefined && found === undefined ? <p role="alert" className="kit-form-alert">{t('purchases.bill.receipt.noLine')}</p> : null}

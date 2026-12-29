@@ -269,26 +269,27 @@ test.describe('accounts, billing', () => {
     bills.third = await enterBill(page, { n: 3, item: 0, qty: '2', rate: '500.00', total: '1180.00' });
   });
 
-  test('changing a line’s receipt never saves the last one’s line, and Not in yet keeps the keyboard’s place', async ({ page, pageProblems }) => {
-    // A second receipt that never loads: the real one listed again under another id, its own read left unanswered.
+  test('a failed read is said and tried again, a receipt that can’t be read is never saved as not in yet, and Not in yet keeps focus', async ({ page }) => {
+    // Reads cut off as "aborted", which the fixture doesn't count as a problem.
+    let ordersDown = true;
+    await page.route(/\/api\/purchasing\/orders\?/, (route) => (ordersDown ? route.abort('aborted') : route.continue()));
+    // A second receipt that can't be read: the real one listed again under another id.
     const other = randomUUID();
     await page.route(/\/api\/purchasing\/receipts\?/, async (route) => {
       const res = await route.fetch();
       const body = (await res.json()) as { items: { id: string; number: string }[] };
       await route.fulfill({ response: res, json: { ...body, items: body.items.flatMap((r) => [r, { ...r, id: other, number: `${r.number}-X` }]) } });
     });
-    await page.route(`**/api/purchasing/receipts/${other}`, () => {});
-    let saved: { lines: { receiptLineId: string | null }[] } | undefined;
-    await page.route('**/api/purchasing/bills', (route) => {
-      if (route.request().method() !== 'POST') return route.continue();
-      saved = route.request().postDataJSON() as typeof saved;
-      return route.abort();
-    });
+    await page.route(`**/api/purchasing/receipts/${other}`, (route) => route.abort('aborted'));
     await page.goto('/purchases/bills/new');
     await pick(page, /^Supplier/, SUPPLIER.name);
     await page.getByLabel('Supplier’s invoice number').fill(`INV-${u}-0`);
     await page.getByLabel('Supplier’s invoice date').fill(today());
     await page.getByLabel('Total on the supplier’s bill').fill('1.00');
+    await expect(page.getByText('This supplier’s purchase orders could not be read.')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('This supplier has no purchase order to bill')).toHaveCount(0);
+    ordersDown = false;
+    await btn(page, 'Try again').click();
     await pick(page, /^Add the lines of a purchase order$/, run.poNumber);
     await btn(page, 'Add its lines').click();
     await btn(page, 'Remove line 2').click();
@@ -303,10 +304,10 @@ test.describe('accounts, billing', () => {
     await box.click();
     await box.fill(run.receiptNumber);
     await page.getByRole('option', { name: /-X, / }).click();
+    await expect(line.getByText('That receipt could not be read.')).toBeVisible({ timeout: 15_000 });
     await btn(page, 'Save the draft').click();
-    await expect.poll(() => saved?.lines[0]?.receiptLineId).toBeNull();
-    // The save was cut off on purpose, so no draft is made.
-    await expect.poll(() => pageProblems.splice(0)).toEqual(['request failed: POST http://127.0.0.1:' + (process.env['E2E_WEB_PORT'] ?? 3100) + '/api/purchasing/bills (net::ERR_FAILED)']);
+    await expect(line.getByText(/^That receipt’s line for these goods isn’t known/)).toBeVisible();
+    await expect(page).toHaveURL(/\/purchases\/bills\/new$/);
   });
 
   test('the first bill’s page shows the three-way match, within tolerance; Post it posts it at once and it draws its number', async ({ page }) => {

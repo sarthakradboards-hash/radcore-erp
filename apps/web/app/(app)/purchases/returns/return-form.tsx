@@ -16,7 +16,7 @@ import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
 import { DocPicker, PickedField } from '../../sales/picked-field.tsx';
-import { PURCHASE_MESSAGES } from '../shared.tsx';
+import { PURCHASE_MESSAGES, ReadFailed } from '../shared.tsx';
 import { returnSchema, type ReturnInput, type ReturnLineInput } from './return-values.ts';
 
 const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
@@ -41,7 +41,8 @@ function AddFromReceipt({ onAdd }: { onAdd: (l: ReturnLineInput) => void }) {
   const any = useApiList(listGoodsReceipts, { filter: { supplierId, status: 'posted' } }, { limit: 1, enabled: supplierId !== '' });
   const useReceipts = (query: string) => useApiSearch(listGoodsReceipts, query, { params: { filter: { supplierId, status: 'posted' } } });
   const [picked, setPicked] = useState<{ id: string; number: string | null; orderNumber: string | null; businessDate: string } | null>(null);
-  const receipt = useApiQuery(getGoodsReceipt, { id: picked?.id ?? '' }, { enabled: picked !== null }).data;
+  const read = useApiQuery(getGoodsReceipt, { id: picked?.id ?? '' }, { enabled: picked !== null });
+  const receipt = read.data;
   // A receipt picked for the last supplier goes with them (auditor-3 on #406).
   const seen = useRef(supplierId);
   useEffect(() => { if (seen.current !== supplierId) { seen.current = supplierId; setPicked(null); } }, [supplierId]);
@@ -50,10 +51,12 @@ function AddFromReceipt({ onAdd }: { onAdd: (l: ReturnLineInput) => void }) {
   const withRejects = (receipt?.lines ?? []).filter((l) => l.rejected !== null && !dec(l.rejected).isZero() && !onReturn.includes(l.id));
   return (
     <div>
-      {any.items.length === 0 ? <p>{t('purchases.return.noReceipts')}</p> : (
+      {any.items.length === 0 ? (any.error !== null ? <ReadFailed message={t('purchases.return.noReceipts.failed')} retry={any.refetch} />
+        : <p>{any.isPending ? t('loading') : t('purchases.return.noReceipts')}</p>) : (
         <DocPicker label={t('purchases.return.fromReceipt')} hint={t('purchases.pick.hint')} value={picked} onChange={setPicked}
           useSearch={useReceipts} optionLabel={(r) => `${r.number ?? ''}, ${r.orderNumber ?? ''}`} />
       )}
+      {receipt === undefined && read.error !== null ? <ReadFailed message={t('purchases.pick.receiptFailed')} retry={() => void read.refetch()} /> : null}
       {receipt === undefined ? null : withRejects.length === 0 ? <p>{t('purchases.return.noRejects')}</p> : (
         <ul>
           {withRejects.map((l) => (
