@@ -16,16 +16,16 @@ export type PricedLine = LineTax & { gstRate: string; gstRateSource: string };
 export type Amounts = { placeOfSupply: string; lines: PricedLine[]; totals: Totals };
 
 /** The document's amounts, refused while the company's profile isn't set (no state to judge the place of supply by,
- * RC-112: `company_profile_incomplete`) or a line's item has no GST rate on the date (`no_gst_rate`). `shipToState`, when
- * given, is where the goods go, which wins over the party's state as an invoice's ship-to does: the quick bill's preview
- * passes the shop's, as its invoice is shipped there (RAD-115). Left out, the party's state decides. */
-export async function amountsOf(ctx: Ctx, partyId: string, on: string, lines: readonly Line[], shipToState?: string): Promise<Amounts> {
+ * RC-112: `company_profile_incomplete`) or a line's item has no GST rate on the date (`no_gst_rate`). `shipToState` is
+ * where the goods go: an order's own (null, its billing address), or the shop's for a quick bill's preview (RAD-115).
+ * Left out, as for a quote, it's the party's shipping state (RAD-254). Else the party's state decides. */
+export async function amountsOf(ctx: Ctx, partyId: string, on: string, lines: readonly Line[], shipToState?: string | null): Promise<Amounts> {
   const { company } = await getCompanyProfile(ctx);
   if (company === null) {
     throw new AppError('company_profile_incomplete', 'Set the company’s GSTIN, address and state before sending a quote or confirming an order');
   }
   const party = await getPartyById(ctx, { id: partyId });
-  const place = placeOfSupply(company.stateCode, party.stateCode, shipToState ?? null);
+  const place = placeOfSupply(company.stateCode, party.stateCode, shipToState === undefined ? party.shipStateCode : shipToState);
   const priced = await taxed(ctx, on, lines, place.intraState);
   return { placeOfSupply: place.state, lines: priced, totals: totalsOf(priced) };
 }
@@ -65,8 +65,8 @@ export const frozenLine = (l: PricedLine) => ({ gstRate: l.gstRate, gstRateSourc
 
 /** A draft's amounts on read. While its tax can't be worked out (the company's state isn't set, or an item has no GST
  * rate on its date), its taxable values still are, with a note saying what's missing (the architect on RAD-112). */
-async function draftAmounts(ctx: Ctx, partyId: string, on: string, lines: readonly Line[]): Promise<{ amounts: HeaderOut; lines: LineOut[] }> {
-  const a = await amountsOf(ctx, partyId, on, lines).catch((e: unknown) => {
+async function draftAmounts(ctx: Ctx, partyId: string, on: string, lines: readonly Line[], shipToState: string | null | undefined): Promise<{ amounts: HeaderOut; lines: LineOut[] }> {
+  const a = await amountsOf(ctx, partyId, on, lines, shipToState).catch((e: unknown) => {
     if (e instanceof AppError && (e.code === 'company_profile_incomplete' || e.code === 'no_gst_rate')) return e;
     throw e;
   });
@@ -84,9 +84,9 @@ async function draftAmounts(ctx: Ctx, partyId: string, on: string, lines: readon
 /** What a read answers: a draft's amounts worked out now, else the ones stored when it was sent or confirmed, each line
  * with its own. */
 export async function amountsForRead<L extends Line & StoredLine>(ctx: Ctx, doc: StoredHeader & { status: string; partyId: string;
-  businessDate: string }, lines: readonly L[]): Promise<{ amounts: HeaderOut; lines: (L & { amounts: LineOut })[] }> {
+  businessDate: string; shipToStateCode?: string | null }, lines: readonly L[]): Promise<{ amounts: HeaderOut; lines: (L & { amounts: LineOut })[] }> {
   if (doc.status === 'draft') {
-    const worked = await draftAmounts(ctx, doc.partyId, doc.businessDate, lines);
+    const worked = await draftAmounts(ctx, doc.partyId, doc.businessDate, lines, doc.shipToStateCode);
     return { amounts: worked.amounts, lines: lines.map((l, i) => ({ ...l, amounts: worked.lines[i] ?? stored(l) })) };
   }
   // The CHECKs hold each set all or none, and every one there once it's sent or confirmed (ck_*_frozen).

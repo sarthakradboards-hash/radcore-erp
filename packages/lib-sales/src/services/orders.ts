@@ -3,7 +3,7 @@
 // then closed (every line delivered, or short with a reason, RC-125) or cancelled (nothing delivered, with a reason).
 // A confirmed order's lines still change, only through here, and the checks run again (§1).
 import { after, salesOrderLines, salesOrders, salesOrderTexts, salesQuotes, salesTx } from '@radcore/db/sales';
-import { listFilterOf, holdParty, holdPeriod } from '@radcore/lib-accounts';
+import { getPartyById, holdParty, holdPeriod, listFilterOf, shipAddressText } from '@radcore/lib-accounts';
 import type { In, Out, SalesOrderStatus } from '@radcore/lib-common';
 import {
   AppError, awaitingApproval, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
@@ -32,13 +32,24 @@ const header = { id: salesOrders.id, number: salesOrders.number, partyId: salesO
   businessDate: salesOrders.businessDate, status: salesOrders.status, notes: salesOrders.notes, closeReason: salesOrders.closeReason,
   total: salesOrders.total };
 
+type ShipTo = NonNullable<In<typeof createOrder>['shipTo']>;
+const shipColumns = (s: ShipTo | null) =>
+  ({ shipToName: s?.name ?? null, shipToAddress: s?.address ?? null, shipToStateCode: s?.stateCode ?? null });
+/** A party's shipping address as a new order keeps it (RAD-254); nothing when it's the billing address. Read and copied here, so whoever
+ * makes the order needn't see it. */
+export async function partyShipTo(ctx: Ctx, partyId: string) {
+  const p = await getPartyById(ctx, { id: partyId });
+  return shipColumns(p.shipStateCode === null ? null : { name: p.name, address: shipAddressText(p), stateCode: p.shipStateCode });
+}
+
 /** The order, locked when it's to be written, within the principal's scope for `permission` (else not_found), with
  * its quote's date: an order isn't dated before its quote (§4). The quote is read apart, so only the order is locked. */
 async function orderOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
   const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesOrders.createdBy, overrideVersion: salesOrders.overrideVersion, source: salesOrders.source,
     overrideAfter: salesOrders.overrideAfter,
     stored: { placeOfSupply: salesOrders.placeOfSupply, taxable: salesOrders.taxable, cgst: salesOrders.cgst, sgst: salesOrders.sgst,
-      igst: salesOrders.igst, roundOff: salesOrders.roundOff, total: salesOrders.total } })
+      igst: salesOrders.igst, roundOff: salesOrders.roundOff, total: salesOrders.total },
+    ship: { name: salesOrders.shipToName, address: salesOrders.shipToAddress, stateCode: salesOrders.shipToStateCode } })
     .from(salesOrders).where(eq(salesOrders.id, id)), forUpdate, 'There is no such order');
   const { owner, ...order } = row;
   ctx.see(permission, { owner });
@@ -101,7 +112,7 @@ async function orderTexts(ctx: Ctx, orderId: string): Promise<{ afterLine: numbe
 export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promise<Out<typeof getOrder>> {
   const row = await orderOf(ctx, id, 'sales:read');
   const lines = await salesTx(ctx).select().from(salesOrderLines).where(eq(salesOrderLines.orderId, id)).orderBy(asc(salesOrderLines.lineNo));
-  const worked = await amountsForRead(ctx, { ...row, ...row.stored }, lines);
+  const worked = await amountsForRead(ctx, { ...row, ...row.stored, shipToStateCode: row.ship.stateCode }, lines);
   // Each line's progress, worked out on read and never stored (the architect on RAD-112).
   const ids = lines.map((l) => l.id);
   const [delivered, invoiced] = [await netDelivered(ctx, ids), await invoicedOf(ctx, ids)];
@@ -109,8 +120,8 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
   // fits), or neither. A change clears an approved one.
   const pending = (await awaitingApproval(ctx, orderOverride, [id])).has(id);
   const override = pending ? 'pending' as const : row.overrideVersion !== null ? 'approved' as const : 'none' as const;
-  const { source, ...rest } = row;
-  return { ...rest, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override, texts: await orderTexts(ctx, id),
+  const { source, ship, ...rest } = row;
+  return { ...rest, shipTo: ship.stateCode === null ? null : { ...ship, stateCode: ship.stateCode }, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override, texts: await orderTexts(ctx, id),
     lines: (await labelled(ctx, worked.lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku, name: l.name, qty: l.qty,
       rate: l.rate, discountPercent: l.discountPercent, amounts: l.amounts, delivered: delivered.get(l.id) ?? '0',
       invoiced: invoiced.get(l.id) ?? '0' })) };
@@ -146,7 +157,8 @@ async function addOrderFor(ctx: Ctx, input: In<typeof createOrder>, counter: boo
   const texts = checkedTexts(input.texts, lines.length);
   const tx = salesTx(ctx);
   const row = await insertOne(tx.insert(salesOrders).values({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes,
-    priceListId, ...(job === undefined ? {} : { source: 'job' }) }).returning({ id: salesOrders.id }));
+    priceListId, ...(input.shipTo === undefined ? await partyShipTo(ctx, input.partyId) : shipColumns(input.shipTo)),
+    ...(job === undefined ? {} : { source: 'job' }) }).returning({ id: salesOrders.id }));
   await tx.insert(salesOrderLines).values(lines.map((l, i) => ({ ...l, orderId: row.id, warranty: job?.warranty[i] === true })));
   if (texts.length > 0) await tx.insert(salesOrderTexts).values(texts.map((t) => ({ ...t, orderId: row.id })));
   return row;
@@ -181,7 +193,9 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updateOr
   const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines));
   const texts = await resolvedTexts(input.texts, () => orderTexts(ctx, id), lines.length);
   const tx = salesTx(ctx);
-  await tx.update(salesOrders).set({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, priceListId })
+  // Left out, the order keeps its own ship-to, or takes the new party's when the party changed.
+  const ship = input.shipTo !== undefined ? shipColumns(input.shipTo) : input.partyId !== now.partyId ? await partyShipTo(ctx, input.partyId) : {};
+  await tx.update(salesOrders).set({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, priceListId, ...ship })
     .where(eq(salesOrders.id, id));
   await tx.delete(salesOrderLines).where(eq(salesOrderLines.orderId, id));
   await tx.insert(salesOrderLines).values(lines.map((l) => ({ ...l, orderId: id })));
