@@ -679,6 +679,37 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     }
   });
 
+  // RAD-166: an opening bill committed while posting waits for the journal's turn, after the draft's checks passed.
+  it('refuses a number an opening bill takes while the posting waits for the journal’s turn', async () => {
+    const at = await setup();
+    const number = `INV/${tag()}`;
+    const { id } = await draft(at, { lines: [goods(at, '2', '62500')], total: '131250', number });
+    const holder = await su.connect();
+    try {
+      await holder.query('begin');
+      await holder.query("select pg_advisory_xact_lock(hashtextextended('numbering.' || $1, 0))", [JOURNAL_SERIES.key]);
+      const pid = (await holder.query<{ pid: number }>('select pg_backend_pid() pid')).rows[0]?.pid;
+      const posting = code(post(at, id));
+      await vi.waitFor(async () => expect((await su.query<{ n: number }>(
+        // The one that has the bill locked: other files' saves wait for the journal's turn too.
+        `select count(*)::int n from pg_stat_activity a where $1 = any(pg_blocking_pids(a.pid)) and exists (select 1 from pg_locks l
+          where l.pid = a.pid and l.relation = 'radcore.purchase_bills'::regclass and l.mode = 'RowShareLock')`, [pid])).rows[0]?.n).toBeGreaterThan(0), { timeout: 10_000 });
+      await holder.query("select set_config('app.principal', 'system:test', true)");
+      await holder.query(`insert into radcore.opening_bills (party_id, business_date, number, document_date, total, due_date, place_of_supply)
+        values ($1, $2, $3, $2, 1, $2, '27')`, [at.supplierId, DATE, number]);
+      await holder.query('commit');
+      expect(await posting).toBe('duplicate_bill');
+    } finally {
+      await holder.query('rollback').catch(() => undefined);
+      // No entry behind it, so it goes before another file's books check reads the shared database.
+      await holder.query('begin');
+      await holder.query("set local session_replication_role = 'replica'");
+      await holder.query('delete from radcore.opening_bills where party_id = $1', [at.supplierId]);
+      await holder.query('commit');
+      holder.release();
+    }
+  });
+
   it('keeps a billed receipt (receipt_in_use), and cancels a bill back, its price difference and entry mirrored, its number reusable', async () => {
     const at = await setup();
     const number = `INV/${tag()}`;

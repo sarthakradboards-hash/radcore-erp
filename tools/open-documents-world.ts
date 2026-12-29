@@ -87,9 +87,8 @@ export function openDocumentsWorld() {
     as(p, async (ctx) => (await defineImport(step)[0]?.service({ ...ctx, jobs: { send: async (_j: unknown, input: unknown) => {
       queued.set((input as { runId: string }).runId, input); } } }, { fileId, commit }, { before: undefined })) as { id: string });
   /** `written` holds the job's transaction open before it commits: how a close is run at the same time. */
-  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean, written?: () => Promise<void>, step = vyaparOpenDocuments) => {
-    const { id: runId } = await start(p, fileId, commit, step);
-    await job.handle({ input: queued.get(runId), by: `user:${p.userId}` }, randomUUID(), {
+  const handle = (p: Principal & { kind: 'user' }, runId: string, written?: () => Promise<void>) =>
+    job.handle({ input: queued.get(runId), by: `user:${p.userId}` }, randomUUID(), {
       open: (principal, jobId, w, tx) => runInTransaction(made(own.db), tx ?? WRITE, principal, jobId, async (ctx) => {
         const done = await w(ctx);
         await written?.();
@@ -97,8 +96,12 @@ export function openDocumentsWorld() {
       }, files),
       load: async () => p, alert: async () => undefined, files,
     });
-    return as(p, async (ctx) => defineImport(step)[1]?.service(ctx, { id: runId }, { before: undefined }) as Promise<{ status: string; rows: number | null;
-      problems: { row: number; column: string; message: string }[] }>);
+  const result = (p: Principal, runId: string, step = vyaparOpenDocuments) => as(p, async (ctx) => defineImport(step)[1]?.service(ctx, { id: runId }, { before: undefined }) as Promise<{
+    status: string; rows: number | null; problems: { row: number; column: string; message: string }[] }>);
+  const run = async (p: Principal & { kind: 'user' }, fileId: string, commit: boolean, written?: () => Promise<void>, step = vyaparOpenDocuments) => {
+    const { id: runId } = await start(p, fileId, commit, step);
+    await handle(p, runId, written);
+    return result(p, runId, step);
   };
-  return { su, id, who, q, as, system, first, start, run, upload };
+  return { su, id, who, q, as, system, first, start, handle, result, run, upload };
 }

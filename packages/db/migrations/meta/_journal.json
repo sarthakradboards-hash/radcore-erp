@@ -1338,6 +1338,20 @@
       "when": 1798498553508,
       "tag": "0191_tds_before_cut_over",
       "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "7",
+      "when": 1798511040365,
+      "tag": "0192_purchase_bill_numbers",
+      "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "7",
+      "when": 1798511528440,
+      "tag": "0193_opening_credit_notes",
+      "breakpoints": true
     }
   ]
 }

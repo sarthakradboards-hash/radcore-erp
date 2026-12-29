@@ -58,7 +58,7 @@ export {
 export { findParties } from './services/find.ts';
 export { vyaparParties } from './services/vyapar-parties.ts';
 export { vyaparTds } from './services/vyapar-tds.ts';
-export { vyaparOpenDocuments } from './services/vyapar-open-documents.ts';
+export { onOpeningBill, vyaparOpenDocuments } from './services/vyapar-open-documents.ts';
 export { openingDocumentById, openingDocumentsPage, openingInvoiceToCredit } from './services/opening-documents.ts';
 // The parallel month (RAD-167): the daily compare's job for the worker, and its reads.
 export { compareDayNow, dayByDate, daysPage, figuresPage, markDayRefused, readDayFiles, reconcileDay, reconcileDayContract } from './services/reconcile.ts';

@@ -3,12 +3,13 @@
 // included; a commit posts each document at once, dated the day before the cut-over, against Opening Balance Equity;
 // an opening invoice is then chased and paid, and an advance applied; the books check finds nothing wrong.
 // In a database of its own (RAD-79's freshDatabase): its cut-over date and its commits are this file's alone.
-import { allocatePayment, applyCredit, openingDocumentById, openingDocumentsPage, partyReceivable, partyStatement, recordPayment, vyaparTds } from '@radcore/lib-accounts';
-import { uncommitImport } from '@radcore/lib-platform';
+import { allocatePayment, applyCredit, openingDocumentById, openingDocumentsPage, partyReceivable, partyStatement, recordPayment, vyaparTds, JOURNAL_SERIES } from '@radcore/lib-accounts';
+import { holdSeries, uncommitImport } from '@radcore/lib-platform';
+import { addBill, changeBill, dropBill, postBillNow } from '@radcore/lib-purchasing';
 import { closeOpeningImport } from '@radcore/lib-stock';
 import { type Money } from '@radcore/lib-common';
 import { checkBooks } from '@radcore/lib-service';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { adminUrl, HEADER, ON, openDocumentsWorld } from './open-documents-world.ts';
 
 it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
@@ -164,5 +165,72 @@ describe.skipIf(!adminUrl)('the credit check on opening invoices', { timeout: 12
     const cash = first<{ id: string }>((await su().query("select id from radcore.accounts where system_key = 'cash'")).rows)?.id ?? '';
     await as(who('importer'), (ctx) => recordPayment(ctx, { kind: 'receipt', partyId: id('ravi'), businessDate: ON, amount: '100.00' as Money, accountId: cash }));
     expect(await owes(id('ravi'))).toEqual({ outstanding: '100.00', oldestUnpaid: '2026-02-01', oldestDue: '2026-02-10' });
+  });
+});
+
+describe.skipIf(!adminUrl)('a supplier’s bill number across opening bills and purchase bills', { timeout: 120_000 }, () => {
+  const { su, id, who, q, as, system, first, start, handle, result, run, upload } = openDocumentsWorld();
+  const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e as { code?: string }).code ?? String(e));
+  const clerk = () => ({ ...who('importer'), permissions: ['bills:write', 'cost:read'] });
+  const draft = (number: string, date = '2026-02-01', supplierId = id('parts')) => ({ supplierId, businessDate: ON, supplierInvoiceNumber: number,
+    supplierInvoiceDate: date, supplierGstin: null, statedTotal: '118.00' as Money, fileId: null, notes: null,
+    lines: [{ kind: 'charge' as const, charge: 'freight' as const, description: 'Freight', hsn: '9965', amount: '100.00' as Money }] });
+  const add = (...o: Parameters<typeof draft>) => as(clerk(), (ctx) => addBill(ctx, draft(...o)));
+  const row = (number: string) => `Bill,Made-up Parts Co,${number},15-02-2026,15-03-2026,29,18,100,18,118`;
+  const taken = (at: number) => ({ row: at, column: 'Number',
+    message: 'This bill is already entered as a purchase bill: cancel it, or delete it if it’s a draft, then import again' });
+
+  it('is refused whichever comes first: drafts count, cancelled bills, other suppliers and other years don’t', async () => {
+    const importer = who('importer');
+    const spares = first<{ id: string }>((await q(`insert into radcore.parties (name, supplier, state_code) select 'Made-up Spares Co', true, '29'
+      from p returning id`)).rows)?.id ?? '';
+    const { id: entered } = await add(' b-1 ');
+    const { id: cancelled } = await add('B-2');
+    // Cancelled as cancelBillNow leaves one, without posting it first.
+    const c = await su().connect();
+    try {
+      await c.query('begin');
+      await c.query("select set_config('app.principal', 'system:test', true)");
+      await c.query("set local session_replication_role = 'replica'");
+      await c.query(`update radcore.purchase_bills set status = 'cancelled', number = 'T-PB-1', place_of_supply = '29', taxable = 0, cgst = 0, sgst = 0,
+        igst = 0, round_off = 0, total = 0, posted_entry_id = gen_random_uuid(), cancel_entry_id = gen_random_uuid() where id = $1`, [cancelled]);
+      await c.query('commit');
+    } finally {
+      c.release();
+    }
+    await add('B-2', '2026-02-01', spares);
+    const { id: earlier } = await add('B-3', '2025-02-01');
+    const file = await upload([HEADER, row('B-1'), row('B-2'), row('B-3'), 'Debtors total,,,,,,,,,0', 'Creditors total,,,,,,,,,354'].join('\n'));
+    expect((await run(importer, file, false)).problems).toEqual([taken(2)]);
+    await as(clerk(), (ctx) => dropBill(ctx, { id: entered }));
+    expect(await run(importer, file, false)).toMatchObject({ status: 'checked', problems: [] });
+
+    // Two at once: the commit has passed its check and waits for the journal's turn when the bill is entered.
+    let held = () => {};
+    let release = () => {};
+    const holding = new Promise<void>((r) => { held = r; });
+    const gate = new Promise<void>((r) => { release = r; });
+    const holder = as(system, async (ctx) => { await holdSeries(ctx, [JOURNAL_SERIES]); held(); await gate; });
+    await holding;
+    const { id: runId } = await start(importer, file, true);
+    const importing = handle(importer, runId).then(() => 'done', (e: unknown) => String(e));
+    await vi.waitFor(async () => expect((await su().query<{ n: number }>(`select count(*)::int n from pg_locks where not granted
+      and database = (select oid from pg_database where datname = current_database())`)).rows[0]?.n).toBe(1), { timeout: 10_000 });
+    const { id: meanwhile } = await add('B-1');
+    release();
+    await holder;
+    expect(await importing).toContain('took an opening bill');
+    await handle(importer, runId);
+    expect(await result(importer, runId)).toMatchObject({ status: 'refused', problems: [taken(2)] });
+    await as(clerk(), (ctx) => dropBill(ctx, { id: meanwhile }));
+    expect(await run(importer, file, true)).toMatchObject({ status: 'committed', problems: [] });
+
+    // The other way round: a save, a change, and the posting of a draft already there.
+    expect(await code(add('b-1'))).toBe('duplicate_bill');
+    expect(await code(as(clerk(), (ctx) => changeBill(ctx, { id: earlier, ...draft('B-3') })))).toBe('duplicate_bill');
+    expect(await code(add('B-1', '2026-02-01', spares))).toBe('ok');
+    expect(await code(add('B-1', '2025-02-01'))).toBe('ok');
+    await q("update radcore.purchase_bills b set supplier_invoice_date = '2026-02-01' from p where b.id = $1", [earlier]);
+    expect(await code(as(clerk(), (ctx) => postBillNow(ctx, { id: earlier })))).toBe('duplicate_bill');
   });
 });

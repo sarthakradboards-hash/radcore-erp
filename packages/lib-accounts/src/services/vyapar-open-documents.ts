@@ -5,6 +5,7 @@
 // day before the cut-over, against Opening Balance Equity, and only its unpaid amount. The column names are this file's
 // own layout; the masked samples (Gate 0) say whether a real export needs another spelling.
 import { accountsTx, openingBillLines, openingBills, openingInvoiceLines, openingInvoices, openingPayments, openingReceipts, parties } from '@radcore/db/accounts';
+import { vPurchaseBillNumbers } from '@radcore/db/views';
 import { addDays, dec, financialYear, roundMoney, stateCodeString, sum } from '@radcore/lib-common';
 import { amountCell, AppError, dateCell, holdSeries, importCommitted, importOf, insertOne, type Ctx, type ImportRow, type RowError } from '@radcore/lib-platform';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
@@ -59,6 +60,29 @@ export async function partiesNamed(ctx: Ctx, names: string[]) {
   return Map.groupBy(found, (p) => p.name);
 }
 
+/** Whether an opening bill holds this supplier's bill number for the year of the supplier's date, so a purchase bill
+ * can't use it again (the architect on RAD-166; ADR-008 §7's rule across both tables). */
+export async function onOpeningBill(ctx: Ctx, partyId: string, date: string, number: string): Promise<boolean> {
+  const [row] = await accountsTx(ctx).select({ id: openingBills.id }).from(openingBills).where(and(eq(openingBills.partyId, partyId),
+    eq(openingBills.documentFy, financialYear(date).start), eq(openingBills.numberKey, number.trim().toUpperCase()))).limit(1);
+  return row !== undefined;
+}
+
+/** The rows of the sheet's bills already entered as purchase bills, drafts included. */
+async function enteredAsBills(ctx: Ctx, docs: ReturnType<typeof documentsOf>, named: Awaited<ReturnType<typeof partiesNamed>>): Promise<Set<number>> {
+  const bills = docs.filter((d) => d.v['Type'] === 'bill').map((d) => ({ row: d.row, partyId: named.get(d.v['Party'])?.[0]?.id,
+    key: d.v['Number'].toUpperCase(), date: d.v['Date'] }));
+  const ids = bills.flatMap((b) => (b.partyId === undefined ? [] : [b.partyId]));
+  if (ids.length === 0) return new Set();
+  const v = vPurchaseBillNumbers;
+  const taken = await accountsTx(ctx).select({ partyId: v.partyId, fy: v.supplierInvoiceFy, key: v.supplierInvoiceKey }).from(v)
+    // By supplier and year first, as ux_purchase_bills_supplier_invoice is keyed.
+    .where(and(inArray(v.partyId, ids), inArray(v.supplierInvoiceFy, bills.flatMap((b) => (b.date === null ? [] : [financialYear(b.date).start]))),
+      inArray(v.supplierInvoiceKey, bills.map((b) => b.key))));
+  const held = new Set(taken.map((t) => [t.partyId, t.fy, t.key].join('\n')));
+  return new Set(bills.filter((b) => b.date !== null && held.has([b.partyId, financialYear(b.date).start, b.key].join('\n'))).map((b) => b.row));
+}
+
 /** The day before the cut-over, which every opening entry is dated. */
 function openingDay(ctx: Ctx): string {
   const cutOver = ctx.settings.get(CUT_OVER_DATE);
@@ -78,6 +102,7 @@ async function check(ctx: Ctx, rows: readonly ImportRow<Sheet>[]): Promise<RowEr
   const docs = documentsOf(rows);
   const named = await partiesNamed(ctx, docs.map((d) => d.v['Party']));
   const day = openingDay(ctx);
+  const entered = await enteredAsBills(ctx, docs, named);
   const numbers = new Set<string>();
   for (const { row, v, lines } of docs) {
     const matches = named.get(v['Party']) ?? [];
@@ -94,6 +119,7 @@ async function check(ctx: Ctx, rows: readonly ImportRow<Sheet>[]): Promise<RowEr
     const key = [v['Type'], v['Type'] === 'bill' ? v['Party'] : '', financialYear(date).label, v['Number'].toUpperCase()].join('\n');
     if (numbers.has(key)) bad(row, 'Number', 'This number is on another document of the same year');
     numbers.add(key);
+    if (entered.has(row)) bad(row, 'Number', 'This bill is already entered as a purchase bill: cancel it, or delete it if it’s a draft, then import again');
     const rates = new Set<string>();
     for (const l of lines) {
       for (const c of HEADER) if (l.value[c] !== v[c]) bad(l.row, c, `Write the same ${c} on each of this document’s rows`);
@@ -135,6 +161,8 @@ async function write(ctx: Ctx, rows: readonly ImportRow<Sheet>[]): Promise<void>
   const tx = accountsTx(ctx);
   // ADR-006 §1: the period (open() took it), then the journal's turn once for the whole sheet.
   await holdSeries(ctx, [JOURNAL_SERIES]);
+  // Asked again under the turn a bill's posting takes: the job's one retry then lists the row (no index spans both).
+  if ((await enteredAsBills(ctx, docs, named)).size > 0) throw new Error('a purchase bill took an opening bill’s number during the import');
   for (const { v, lines } of docs) {
     const t = TABLES[v['Type'] as keyof typeof TABLES];
     const partyId = named.get(v['Party'])?.[0]?.id ?? '';
