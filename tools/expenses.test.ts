@@ -196,6 +196,19 @@ describe.skipIf(!url || !superUrl)('expenses', { timeout: 60_000 }, () => {
     expect(listed).toBe(name);
   });
 
+  // RAD-259: the list's search box finds the payee's name or the number within what the reader may see; never a GSTIN.
+  it('searches the list by the payee’s name, within the reader’s own scope, and never by GSTIN', async () => {
+    const at = await setup({ state: '27', name: 'Searched' });
+    const id = await draft(at, { lines: [{ taxable: '500', gstRate: '0' }], total: '500', pay: null });
+    const [{ name = '' } = {}] = (await su.query<{ name: string }>('select name from radcore.parties where id = $1', [at.supplier])).rows;
+    const search = async (text: string, as: Principal) => (await run((ctx) => listExpensesPage(ctx,
+      listExpenses.input.parse({ filter: { search: text }, limit: 10 })), as)).items.map((e) => e.id);
+    expect(await search(name, at.staff)).toEqual([id]);
+    expect(await search(at.supplierGstin, at.staff)).toEqual([]);
+    const other = await person();
+    expect(await search(name, { ...other, ownScope: ['expenses:read'] } as Principal)).toEqual([]);
+  });
+
   it('refuses posting with no bill, tax that doesn’t match its rate, a total that doesn’t match, and on credit with no supplier', async () => {
     const at = await setup({ state: '27', name: 'Printing' });
     const bank = await systemAccount('bank');

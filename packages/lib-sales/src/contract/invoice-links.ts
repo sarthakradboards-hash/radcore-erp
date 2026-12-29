@@ -20,6 +20,11 @@ export const shareInvoice = sessionContract('POST', '/sales/invoices/:id/links',
   input: z.object({ id: idString() }), output: z.object({ id: idString(), token: z.string(), path: z.string(), expiresAt: momentString() }),
   errors: ['wrong_status'],
 });
+/** Emails a posted invoice's link to its party's own address (RAD-263): queued, and sent once the request has committed; the job
+ * makes the link. `no_email`: the party has no email address. `emailed_recently`: it was asked for a few minutes ago. */
+export const emailInvoice = sessionContract('POST', '/sales/invoices/:id/email', 'invoices:share', {
+  input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status', 'no_email', 'no_mail_account', 'emailed_recently'],
+});
 /** An invoice's links, newest first, with no tokens. */
 export const listInvoiceLinks = sessionContract('GET', '/sales/invoices/:id/links', 'invoices:share', {
   input: z.object({ id: idString() }), output: z.object({ items: z.array(link.extend({ createdByName: z.string().nullable() })) }),

@@ -108,7 +108,7 @@ describe.skipIf(!url || !superUrl)('searching the sales lists', { timeout: 120_0
     await searched(listDeliveryReturnsPage, { ...target, id: first });
 
     const credited = async (at: typeof target) => run(async (ctx) => {
-      const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+      const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: quantityString().parse('1') }] });
       await postInvoiceNow(ctx, { id });
       const invoiceLineId = (await getInvoiceById(ctx, { id })).lines[0]?.id ?? '';

@@ -6,6 +6,7 @@ import { findParties } from '@radcore/lib-accounts/contract';
 import { dec, formatMoney, GST_STATES, indiaDate } from '@radcore/lib-common';
 import { createQuote, getB2cLimit, quoteLead } from '@radcore/lib-sales/contract';
 import { getItem, listItems } from '@radcore/lib-stock/contract';
+import { useRef } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { SelectField, TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
@@ -15,6 +16,7 @@ import { useApiQuery, useApiSearch } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
 import { customerMasters, itemMasters } from '../masters-create.tsx';
 import { PickedField } from './picked-field.tsx';
+import { boxesOf, type SavedShip, type ShipBoxes, shipBoxes, shipChange, ShipFields } from './ship-to.tsx';
 import { focusSoon, noteRow, rowIssues, rowsAmong, type SavedText, sectionRow, TextRowFieldset } from './text-rows.tsx';
 import { SALES_MESSAGES } from './shared.tsx';
 
@@ -56,6 +58,7 @@ const base = {
   validUntil: emptyIsNull(shape.validUntil),
   notes: emptyIsNull(shape.notes),
   lines: rows,
+  shipTo: shipBoxes.optional(),
 };
 /** A document as the form writes it; an order leaves out `validUntil` when it sends. */
 const documentSchema = z.object(base).transform(split);
@@ -136,18 +139,23 @@ function Lines() {
 }
 
 /** The form. `initial` is what it starts from; `party` is the customer already chosen (an edit). `quote` adds the valid-until
- * date. */
-export function DocumentForm({ labelledBy, initial, party, quote, submit, onSubmit }: {
-  labelledBy: string; initial: DocumentInput; party?: { id: string; name: string }; quote: boolean;
-  submit: string; onSubmit: (values: DocumentValues) => Promise<unknown>;
+ * date; an order says where its goods go instead (`shipTo`, its own on an edit), and sends it only when it was changed. */
+export function DocumentForm({ labelledBy, initial, party, quote, shipTo, submit, onSubmit }: {
+  labelledBy: string; initial: DocumentInput; party?: { id: string; name: string }; quote: boolean; shipTo?: SavedShip;
+  submit: string; onSubmit: (values: Omit<DocumentValues, 'shipTo'> & { shipTo?: ShipBoxes | null }) => Promise<unknown>;
 }) {
+  const saved = party === undefined ? undefined : { partyId: party.id, shipTo: shipTo ?? null };
+  const filled = useRef(boxesOf(saved?.shipTo ?? null));
   return (
-    <Form aria-labelledby={labelledBy} schema={documentSchema} saved={false} messages={SALES_MESSAGES} defaultValues={initial}
-      mapIssues={(issues, v) => rowIssues(issues, v.lines)} onSubmit={onSubmit}>
+    <Form aria-labelledby={labelledBy} schema={documentSchema} saved={false} messages={SALES_MESSAGES}
+      defaultValues={quote ? initial : { ...initial, shipTo: boxesOf(saved?.shipTo ?? null) }}
+      mapIssues={(issues, v) => rowIssues(issues, v.lines)}
+      onSubmit={({ shipTo: boxes, ...v }) => onSubmit({ ...v, ...(boxes === undefined ? {} : shipChange(boxes, filled.current)) })}>
       <PickedField name="partyId" label={t('sales.party')} hint={t('sales.party.hint')} initial={party ?? null}
         useSearch={useParties} optionLabel={(p) => p.name} masters={customerMasters} />
       <TextField name="businessDate" label={t('sales.date')} type="date" />
       {quote ? <TextField name="validUntil" label={t('sales.quote.validUntil')} type="date" /> : null}
+      {quote ? null : <ShipFields saved={saved} filledRef={filled} />}
       <TextAreaField name="notes" label={t('sales.notes')} />
       <Lines />
       <p>{t('sales.rate.note')}</p>

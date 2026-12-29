@@ -1,7 +1,7 @@
 // Receipts, payments and refunds as they're read (M3-12, RAD-116; for ui-2's RAD-126), re-exported by ./contract: a
 // page of them and one with what it's applied to. Under payments:read, all-only, as receipts:print (payments isn't a
 // scoped table). Like every contract file it imports only zod and lib-common (D5).
-import { dateRange, dateString, idString, listInput, listOf, momentString, moneyString, sessionContract } from '@radcore/lib-common';
+import { dateRange, dateString, idString, listFilter, listInput, listOf, momentString, moneyString, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 const kind = z.enum(['receipt', 'payment', 'refund']);
@@ -21,9 +21,9 @@ const payment = z.object({
   awaitingApproval: z.boolean(),
 });
 
-/** GET /payments (payments:read): newest first, a page at a time. */
+/** GET /payments (payments:read): newest first, a page at a time, searched by number or party's name and by date. */
 export const listPaymentsContract = sessionContract('GET', '/payments', 'payments:read', {
-  input: listInput(z.object({ kind: kind.optional(), status: status.optional(), partyId: idString().optional() })),
+  input: listInput(z.object({ kind: kind.optional(), status: status.optional(), partyId: idString().optional(), ...listFilter })),
   output: listOf(payment),
 });
 

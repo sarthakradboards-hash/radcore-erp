@@ -29,7 +29,7 @@ test('a new customer is created from an invoice, by name or with the form, and i
   await page.getByRole('option', { name: 'Create and edit…' }).click();
   const dialog = page.getByRole('dialog', { name: 'New party' });
   await expect(dialog.getByLabel('Name')).toHaveValue(`Meera ${R}`);
-  await dialog.getByLabel('State').selectOption('29');
+  await dialog.getByLabel('State', { exact: true }).selectOption('29');
   await page.setViewportSize({ width: 320, height: 640 });
   await expectAccessible(page);
   await dialog.getByRole('button', { name: 'New party' }).click();

@@ -39,6 +39,7 @@ export { challanPrint } from './print/challan.ts';
 export { invoicePrint } from './print/invoice.ts';
 export { quotePrint } from './print/quote.ts';
 export { receiptPrint } from './print/receipt.ts';
+export { emailInvoiceNow, INVOICE_EMAIL, invoiceEmailJob } from './services/invoice-email.ts';
 export { DOCUMENT_LINK_DAYS, invoiceByLink, invoiceLinks, revokeInvoiceLinkNow, shareInvoiceLink } from './services/invoice-links.ts';
 export { addCreditNote, listCreditNotesPage } from './services/credit-notes.ts';
 export {
@@ -58,7 +59,8 @@ export {
 export { listTestRidesPage, recordRide, scheduleRide } from './services/test-rides.ts';
 export { jobBillTotal } from './services/document-amounts.ts';
 export { invoiceJobDelivery, jobReceipts } from './services/job-invoice.ts';
-export { CARD_ACCOUNT, completeBillNow, completeJobBill, holdBillNow, holdJobBill, jobBill, previewBill, quickBill } from './services/quick-bills.ts';
+export { CARD_ACCOUNT } from './services/quick-bill-receipts.ts';
+export { completeBillNow, completeJobBill, holdBillNow, holdJobBill, jobBill, previewBill, quickBill } from './services/quick-bills.ts';
 export { heldBillsPage, jobBillHold, orderOfDelivery } from './services/held-bills.ts';
 
 // This library's settings and number series, for apps/api's catalogue (RAD-132, ADR-001 §8c).
@@ -73,7 +75,7 @@ import { ORDER_SERIES as ordered } from './services/orders.ts';
 import { DEFAULT_PRICE_LIST } from './services/party-price-lists.ts';
 import { QUOTE_SERIES as quoted } from './services/quotes.ts';
 import { BOOKING_SERIES as booked } from './services/bookings.ts';
-import { CARD_ACCOUNT } from './services/quick-bills.ts';
+import { CARD_ACCOUNT } from './services/quick-bill-receipts.ts';
 import { SHOPIFY_SHOP_DOMAIN } from './services/shopify-orders.ts';
 import { SHOPIFY_ACCOUNT } from './services/shopify-payments.ts';
 import { SHOPIFY_BANK_ACCOUNT } from './services/shopify-payouts.ts';

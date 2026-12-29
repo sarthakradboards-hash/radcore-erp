@@ -2,12 +2,12 @@
 // their lines. A draft is changed and thrown away freely; posting is invoice-post.ts's. A line bills no more of a
 // delivery line than is still out (not taken back, not already invoiced), at its order line's rate and discount unless
 // the person sets another.
-import { after, deliveries, deliveryLines, invoiceAmendments, invoiceLines, invoices, invoiceTexts, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
+import { after, deliveries, deliveryLines, invoiceAmendments, invoiceEmails, invoiceLines, invoices, invoiceTexts, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { vDocumentPaid } from '@radcore/db/views';
-import { listFilterOf, paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
+import { companyForInvoice, listFilterOf, paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
 import { dec, type In, type Money, type Out } from '@radcore/lib-common';
 import {
-  AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, rowOf, today, wrongStatus,
+  AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, principalsOf, rowOf, today, wrongStatus,
   resolvedTexts,
 } from '@radcore/lib-platform';
 import { checkQuantity, soldCondition, soldUnits } from '@radcore/lib-stock';
@@ -24,7 +24,7 @@ import { atPath, labelled, numberedBatches, sellingTo } from './document-lines.t
 export type LineIn = In<typeof createInvoice>['lines'][number];
 type Status = 'draft' | 'posted' | 'cancelled';
 
-const header = { id: invoices.id, number: invoices.number, partyId: invoices.partyId, businessDate: invoices.businessDate,
+const header = { id: invoices.id, number: invoices.number, partyId: invoices.partyId, businessDate: invoices.businessDate, dueDate: invoices.dueDate,
   status: invoices.status, notes: invoices.notes, total: invoices.total };
 
 /** The invoice, locked when it's to be written, within the principal's scope for `permission` (else not_found), by its
@@ -204,7 +204,10 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
   const shown = (await labelled(ctx, lines)).map((l) => ({ ...l,
     unitCondition: (frozen ? l.unitCondition : live.get(l.deliveryLineId) ?? null) as 'demo' | 'used' | 'damaged' | null,
     goods: goods.get(l.deliveryLineId) ?? { batches: [], units: [] } }));
+  const [mail] = await salesTx(ctx).select({ at: invoiceEmails.emailedAt, by: invoiceEmails.emailedBy }).from(invoiceEmails).where(eq(invoiceEmails.invoiceId, id));
+  const who = await principalsOf(ctx, mail?.by == null ? [] : [mail.by]);
   return {
+    emailedAt: mail?.at?.toISOString() ?? null, emailedBy: mail?.by == null ? null : who(mail.by),
     id: r.id, number: r.number, partyId: r.partyId, partyName: await partyName(ctx, r.partyId), businessDate: r.businessDate,
     status: r.status as Status, notes: r.notes, total: r.total as Money, ...issuedParts(r),
     paymentStatus: paymentStatusOf(r.status, settled?.is ?? {} as never), deliveries: await billedOf(ctx, id),
@@ -213,24 +216,35 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
     // A draft has no issuer or buyer yet: they're frozen onto it as it posts.
     ...(frozen ? {} : { issuer: null, buyer: null }),
     amendedGstin: frozen ? await amendedGstinOf(ctx, r.id) : null,
-    placeOfSupply: r.placeOfSupply,
+    placeOfSupply: r.placeOfSupply, dueDate: r.dueDate,
     eInvoice: r.irn === null ? null : { irn: r.irn, ackNumber: r.irnAckNumber ?? '', ackDate: r.irnAckDate ?? '', qr: r.irnQr ?? '',
       cancelledAt: r.irnCancelledAt?.toISOString() ?? null }, taxable: r.taxable as Money, cgst: r.cgst as Money, sgst: r.sgst as Money, igst: r.igst as Money,
     cess: r.cess as Money, roundOff: r.roundOff, lines: shown, texts: await invoiceTextsOf(ctx, id),
   };
 }
 
-/** Where an invoice's goods go: a ship-to the quick bill or a job's bill gives (never a route: the contract has none). */
-export type InvoiceIn = In<typeof createInvoice> & { shipTo?: { name: string; address: string; stateCode: string } | null };
+/** What only the quick bill adds to an invoice (never a route: the contract has none): its own due date (RAD-255). */
+export type InvoiceIn = In<typeof createInvoice> & { dueDate?: string | null };
 
-/** The ship-to of the orders these delivery lines deliver (RAD-254): one address an invoice. An online order's may lack a name. */
-async function ordersShipTo(ctx: Ctx, partyId: string, deliveryLineIds: readonly string[]) {
+/** Where goods handed over at the counter go: the shop, so their tax is the counter's (the architect on RAD-115; CA-08's default). */
+async function shopShipTo(ctx: Ctx) {
+  const shop = await companyForInvoice(ctx);
+  return { name: shop.legalName, stateCode: shop.stateCode,
+    address: [shop.addressLine1, shop.addressLine2, shop.city, shop.pincode].filter((x) => x !== null && x !== '').join(', ') };
+}
+
+/** The ship-to of the orders these delivery lines deliver (RAD-254): one address an invoice. An online order's may lack a name.
+ * An order handed over at the shop is shipped there, however it's billed (RAD-255). */
+export async function ordersShipTo(ctx: Ctx, partyId: string, deliveryLineIds: readonly string[]) {
   const found = await salesTx(ctx).select({ owner: deliveries.owner, name: salesOrders.shipToName, address: salesOrders.shipToAddress,
-    stateCode: salesOrders.shipToStateCode }).from(deliveryLines).innerJoin(deliveries, eq(deliveries.id, deliveryLines.deliveryId))
+    stateCode: salesOrders.shipToStateCode, handedOver: salesOrders.handedOver }).from(deliveryLines).innerJoin(deliveries, eq(deliveries.id, deliveryLines.deliveryId))
     .innerJoin(salesOrders, eq(salesOrders.id, deliveries.orderId)).where(inArray(deliveryLines.id, [...deliveryLineIds]));
-  for (const r of found) ctx.see('sales:read', { owner: r.owner });
-  const rows = [...new Map(found.map((r) => [JSON.stringify([r.name, r.address, r.stateCode]), r])).values()];
-  if (rows.length > 1) throw new AppError('ship_to_differs', 'These deliveries go to different addresses: bill them on separate invoices');
+  // Whoever bills these deliveries holds invoices:write over them (checkedLines), whether or not they see the sale.
+  for (const r of found) ctx.see('invoices:write', { owner: r.owner });
+  const shop = found.some((r) => r.handedOver) ? await shopShipTo(ctx) : null;
+  const going = found.map((r) => (r.handedOver && shop !== null ? { ...r, ...shop } : r));
+  const rows = [...new Map(going.map((r) => [JSON.stringify([r.address, r.stateCode]), r])).values()];
+  if (rows.length > 1) throw new AppError('ship_to_differs', 'These deliveries go to different addresses, so one invoice can’t charge GST for both: make a separate invoice for each address, deleting this draft if it’s already one');
   const [to] = rows;
   return to?.stateCode == null ? null : { name: to.name ?? await partyName(ctx, partyId), address: to.address ?? '', stateCode: to.stateCode };
 }
@@ -245,9 +259,10 @@ async function drafted(ctx: Ctx, id: string | null, input: InvoiceIn, viaJob = f
   const lines = await checkedLines(ctx, input.partyId, input.lines, { priceListId, on: input.businessDate });
   const texts = await resolvedTexts(input.texts, () => (id === null ? Promise.resolve([]) : invoiceTextsOf(ctx, id)), lines.length);
   const tx = salesTx(ctx);
-  const shipTo = input.shipTo !== undefined ? input.shipTo : await ordersShipTo(ctx, input.partyId, lines.map((l) => l.deliveryLineId));
+  const shipTo = await ordersShipTo(ctx, input.partyId, lines.map((l) => l.deliveryLineId));
   const head = { partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, owner: ownerOf(ctx, lines), priceListId,
-    shipToName: shipTo?.name ?? null, shipToAddress: shipTo?.address ?? null, shipToStateCode: shipTo?.stateCode ?? null };
+    shipToName: shipTo?.name ?? null, shipToAddress: shipTo?.address ?? null, shipToStateCode: shipTo?.stateCode ?? null,
+    ...(input.dueDate === undefined ? {} : { dueDate: input.dueDate }) };
   if (id !== null) {
     await tx.update(invoices).set({ ...head, overrideVersion: null, overrideAfter: null }).where(eq(invoices.id, id));
     await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, id));

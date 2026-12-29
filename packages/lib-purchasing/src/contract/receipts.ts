@@ -5,7 +5,7 @@
 // GRN/YY-YY/NNNNN, with Dr Stock in Hand, Cr Goods Received Not Billed. Rejects never enter the selling average
 // (RC-205). A posted receipt is cancelled by its mirror, only while nothing on it has been billed, returned or moved on.
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
-import { cost, dateString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract, unitPriceString } from '@radcore/lib-common';
+import { cost, dateString, idString, listFilter, listInput, listOf, moneyString, quantityString, reason, sessionContract, unitPriceString } from '@radcore/lib-common';
 import { z } from 'zod';
 
 const status = z.enum(['draft', 'posted', 'cancelled']);
@@ -75,7 +75,7 @@ const POST_ERRORS = [...ARRIVAL_ERRORS, 'qc_mismatch', 'reject_reason_required',
 
 /** Goods receipts, newest first, a page at a time; the principal's own where that's their scope. */
 export const listGoodsReceipts = sessionContract('GET', '/purchasing/receipts', 'purchasing:read', {
-  input: listInput(z.object({ status: status.optional(), supplierId: idString().optional(), orderId: idString().optional() })),
+  input: listInput(z.object({ ...listFilter, status: status.optional(), supplierId: idString().optional(), orderId: idString().optional() })),
   output: listOf(header),
 });
 /** One receipt with its lines, their QC and their values. */

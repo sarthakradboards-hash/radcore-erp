@@ -1,9 +1,9 @@
 // What transfers, counts and adjustments share (M4-06, RAD-141; ADR-008 §9, §10): their places, each line's item and
 // quantity, and the picks a line stores (its batches, and its serials or found units) as the engine takes them.
-import { after, locations, stockTx } from '@radcore/db/stock';
+import { after, locations, onDates, searchWords, stockTx } from '@radcore/db/stock';
 import { LOCATION_KINDS, type LocationKind } from '@radcore/lib-common';
 import { AppError, cursorOf, DATED_PAGE_KEY, pageRows, type Ctx } from '@radcore/lib-platform';
-import { desc, eq, inArray, type AnyColumn } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, type AnyColumn, type SQL } from 'drizzle-orm';
 import { checkQuantity } from './items.ts';
 
 export type Place = { id: string; name: string; kind: LocationKind; sellable: boolean };
@@ -63,6 +63,15 @@ export function newestFirst(t: { businessDate: AnyColumn; createdAt: AnyColumn; 
   const key = cursorOf(DATED_PAGE_KEY, cursor);
   return { after: after([t.businessDate, t.createdAt, t.id], key && [key.date, key.at, key.id], 'desc'),
     order: [desc(t.businessDate), desc(t.createdAt), desc(t.id)] as const };
+}
+/** A stock list's search box and date range (RAD-260): `search` finds the document's number or the name of one of its
+ * places, `dates` the business date. `undefined` when neither is asked for, which `and()` drops. */
+export function stockFilter(ctx: Ctx, t: { number: AnyColumn; businessDate: AnyColumn }, places: readonly AnyColumn[],
+  filter: { search?: string | undefined; dates?: { from?: string | undefined; to?: string | undefined } | undefined }): SQL | undefined {
+  const byNumber = searchWords([t.number], filter.search);
+  const ids = byNumber && stockTx(ctx).select({ id: locations.id }).from(locations).where(searchWords([locations.name], filter.search));
+  const search = ids && or(byNumber, ...places.map((p) => inArray(p, ids)));
+  return and(search, filter.dates && onDates(t.businessDate, filter.dates));
 }
 /** A newest-first list's page, read with `.limit(limit + 1)`, and its `next`. */
 export const datedPage = <R extends { businessDate: string; createdAt: string; id: string }>(rows: readonly R[], limit: number) =>
