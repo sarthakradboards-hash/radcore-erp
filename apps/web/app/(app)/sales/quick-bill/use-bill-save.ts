@@ -4,9 +4,10 @@
 import { createQuickBill, holdQuickBill, listHeldQuickBills, listInvoices, previewQuickBill } from '@radcore/lib-sales/contract';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
-import { dec } from '@radcore/lib-common';
+import { dec, formatMoney } from '@radcore/lib-common';
 import { ApiError, callContract } from '../../../../lib/api-client.ts';
 import { keyOf, useApiMutation } from '../../../../lib/api/query.ts';
+import { t } from '../../../../lib/i18n/index.ts';
 import type { Sold } from './quick-bill-done.tsx';
 import type { QuickBillValues, Refusal } from './quick-bill-values.ts';
 
@@ -18,12 +19,10 @@ export function useBillSave() {
   const hold = useApiMutation(holdQuickBill, { invalidates: [listHeldQuickBills] });
   const [refused, setRefused] = useState<Refusal>(null);
   const [figures, setFigures] = useState<Figures | null>(null);
-  const [moved, setMoved] = useState<string | null>(null);
   const onFigures = useCallback((f: Figures | null) => setFigures(f), []);
-  const reset = () => { setRefused(null); setFigures(null); setMoved(null); };
-  /** The bill saved, 'held', or null when the total moved and nothing was sent. */
-  const submit = async (v: QuickBillValues): Promise<Sold | 'held' | null> => {
-    setMoved(null);
+  const reset = () => { setRefused(null); setFigures(null); };
+  /** The bill saved or 'held'. When the total moved nothing is sent, and the form says so as it says any refusal. */
+  const submit = async (v: QuickBillValues): Promise<Sold | 'held'> => {
     if (v.mode === 'hold') {
       await hold.submit({ ...v.bill, ...(v.buyer === undefined ? {} : { buyer: v.buyer }) });
       return 'held';
@@ -32,10 +31,10 @@ export function useBillSave() {
     const fresh = await callContract(previewQuickBill, v.bill, { idempotencyKey: crypto.randomUUID() });
     if (figures !== null && !dec(fresh.total).eq(figures.total)) {
       setFigures({ total: fresh.total, left: fresh.left, issues: fresh.issues });
-      setMoved(fresh.total);
       // The figures on screen are the old ones until the preview is read again.
       await client.invalidateQueries({ queryKey: keyOf(previewQuickBill) });
-      return null;
+      const message = t('sales.quick.preview.moved', { total: formatMoney(fresh.total) });
+      throw new ApiError(409, { code: 'total_moved', message, requestId: '', issues: [] });
     }
     try {
       return await save.submit(v.bill);
@@ -45,5 +44,5 @@ export function useBillSave() {
       throw e;
     }
   };
-  return { submit, refused, figures, onFigures, moved, reset };
+  return { submit, refused, figures, onFigures, reset };
 }

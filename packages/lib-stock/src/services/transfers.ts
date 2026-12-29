@@ -21,7 +21,7 @@ import { postUnitEvents } from '../engine/units.ts';
 import { postStock } from '../engine/stock.ts';
 import { batchNumbers, itemLabels } from './items.ts';
 import {
-  batchIdsOf, checkLines, datedPage, newestFirst, placeNames, placeOf, picksOf, shownBatches, skuName, type Place,
+  batchIdsOf, checkLines, datedPage, newestFirst, placeNames, placeOf, picksOf, shownBatches, skuName, stockFilter, type Place,
 } from './moves-lines.ts';
 import { moveEntry, notBefore, undoMoves } from './moves-post.ts';
 
@@ -254,6 +254,7 @@ export async function listTransfersPage(ctx: Ctx, input: In<typeof listStockTran
     f.status === undefined ? undefined : eq(stockTransfers.status, f.status),
     // A place's transfers, out of it or into it (auditor-2 on #339).
     f.locationId === undefined ? undefined : or(eq(stockTransfers.fromId, f.locationId), eq(stockTransfers.toId, f.locationId)),
+    stockFilter(ctx, stockTransfers, [stockTransfers.fromId, stockTransfers.toId], f),
     listScope(ctx, 'stock:read', stockTransfers.createdBy),
     keyset.after,
   )).orderBy(...keyset.order).limit(input.limit + 1);
