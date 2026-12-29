@@ -151,9 +151,20 @@ export function Form<I extends FieldValues, O extends FieldValues>(
 /** The form-level problem: what the server said, and any issue no field on screen can show. */
 function FormAlert() {
   const { formState: { errors } } = useFormContext();
-  const message = errors.root?.['server']?.message;
+  const problem = errors.root?.['server'];
+  const alert = useRef<HTMLParagraphElement>(null);
+  // Save can be far below (a long form, the save bar), so a new reason is brought on screen (RAD-252). Unless a box is at
+  // fault: that one gets the cursor and is shown instead. `problem` is a new object on every refusal, same words or not.
+  useEffect(() => {
+    if (problem === undefined) return;
+    // After the boxes have redrawn with their errors.
+    const id = setTimeout(() => {
+      if (alert.current?.closest('form')?.querySelector('[aria-invalid="true"]') === null) alert.current.scrollIntoView({ block: 'nearest' });
+    });
+    return () => clearTimeout(id);
+  }, [problem]);
   // Always in the page, so screen readers announce the text when it appears.
-  return <p role="alert" className="kit-form-alert">{message}</p>;
+  return <p ref={alert} role="alert" className="kit-form-alert">{problem?.message}</p>;
 }
 
 /** The submit button. While the save is in flight it's marked aria-disabled, not disabled, which would drop its focus
