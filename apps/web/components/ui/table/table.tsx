@@ -15,15 +15,17 @@ export type TableColumn<T> = {
 
 const align = (c: { numeric?: boolean }) => (c.numeric === true ? 'kit-numeric' : undefined);
 
-export function Table<T>({ caption, columns, rows, rowKey, foot }: {
+export function Table<T>({ caption, columns, rows, rowKey, foot, stack }: {
   caption: ReactNode; columns: readonly (TableColumn<T> | false)[]; rows: readonly T[]; rowKey: (row: T) => string;
   /** A `<tfoot>`, for totals. */
   foot?: ReactNode;
+  /** On a phone each row is a card of named values instead of a table to swipe; the headers must be words. */
+  stack?: boolean;
 }) {
   const captionId = useId();
   const cols = columns.filter((c) => c !== false);
   return (
-    <div className="kit-table">
+    <div className={stack === true ? 'kit-table kit-table-stack' : 'kit-table'}>
       <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
         <table>
           <caption id={captionId}>{caption}</caption>
@@ -33,9 +35,12 @@ export function Table<T>({ caption, columns, rows, rowKey, foot }: {
           <tbody>
             {rows.map((row) => (
               <tr key={rowKey(row)}>
-                {cols.map((c, i) => (c.rowHeader === true
-                  ? <th key={i} scope="row" className={align(c)}>{c.cell(row)}</th>
-                  : <td key={i} className={align(c)}>{c.cell(row)}</td>))}
+                {cols.map((c, i) => {
+                  const label = stack === true && typeof c.header === 'string' ? c.header : undefined;
+                  return c.rowHeader === true
+                    ? <th key={i} scope="row" className={align(c)} data-label={label}>{c.cell(row)}</th>
+                    : <td key={i} className={align(c)} data-label={label}>{c.cell(row)}</td>;
+                })}
               </tr>
             ))}
           </tbody>

@@ -141,8 +141,9 @@ export const apiMutationOptions = <C extends Contract>(client: QueryClient, c: C
     // The first attempt was saved but its answer was lost, and the form changed since. The error still reaches the
     // form ("already saved"), and the next submit is a new save with a new key, not the same refusal again.
     // answer_not_kept is the same for a write whose answer is never stored: "ask again with a new key" (ADR-001 §7a).
+    // not_pending: someone else got there first, so the lists are read again and what's gone leaves the screen (RAD-272).
     onError: async (error: Error) => {
-      if (error instanceof ApiError && (error.code === 'idempotency_mismatch' || error.code === 'answer_not_kept')) await saved();
+      if (error instanceof ApiError && ['idempotency_mismatch', 'answer_not_kept', 'not_pending'].includes(error.code)) await saved();
     },
   };
 };
