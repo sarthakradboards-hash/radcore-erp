@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { btn, call, enc, seedSales, showTheme, today } from './o3.ts';
+import { btn, call, enc, seedSales, showTheme, sql, today } from './o3.ts';
 import { apiSignIn, seedPerson, stateFor } from './people.ts';
 test.use({ storageState: stateFor('admin'), actionTimeout: 15_000 });
 test.describe.configure({ timeout: 240_000, mode: 'serial' });
@@ -27,6 +27,9 @@ test('988 several lines: removing, moving, a slow answer, a cleared box', async 
   let slow = 0; await page.route(/\/api\/sales\/price/, async (r) => { slow += 1; await new Promise((ok) => { setTimeout(ok, 1800); }); await r.continue(); });
   await page.goto('/sales/quotes/new'); await party(page, s.DEALER); await pick(page, items(page), PRICED); await expect(rates(page)).toHaveValue(''); await expect(page.getByText(NONE), 'nothing said before the answer').toHaveCount(0); await rates(page).fill('640'); await page.waitForTimeout(2600); await expect(rates(page), 'typed while the price was on its way').toHaveValue('640'); expect(slow).toBeGreaterThan(0);
   await page.unroute(/\/api\/sales\/price/); await page.goto('/sales/quotes/new'); await party(page, s.DEALER); await rates(page).fill('77'); await pick(page, items(page), PRICED); await page.waitForTimeout(800); await expect(rates(page), 'typed before the first item').toHaveValue('77'); await pick(page, items(page), BARE); await expect(rates(page)).toHaveValue(''); await pick(page, items(page), PRICED); await expect(rates(page)).toHaveValue('1000.00'); await rates(page).fill(''); await page.waitForTimeout(600); say('emptied by hand', [await rates(page).inputValue(), await page.getByText(NONE).count()]); expect(await rates(page).inputValue()).toBe('');
+});
+test('988 a list price with paise, on the page and in the saved quote', async ({ page, baseURL }) => {
+  await sql("update radcore.price_list_rates set rate = '1249.37' where item_id = $1", [s.itemId], true); try { await page.goto('/sales/quotes/new'); await party(page, s.DEALER); const asked = page.waitForResponse((r) => r.url().includes('/api/sales/price') && r.url().includes('partyId')); await pick(page, items(page), PRICED); say('the server says', ((await (await asked).json()) as { rate: string }).rate); await expect(rates(page)).toHaveValue('1249.37'); await btn(page, 'Save the quote').click(); await expect(page).toHaveURL(/quotes\/[0-9a-f-]{36}$/); const api = await apiSignIn(baseURL!, (await seedPerson('admin', { name: `L paise ${u}` })).email), id = page.url().split('/').pop()!; expect((await call<{ lines: { rate: string }[] }>(api, 'get', `/sales/quotes/${id}?input=${enc({ id })}`)).lines.map((l) => Number(l.rate))).toEqual([1249.37]); await api.dispose(); } finally { await sql("update radcore.price_list_rates set rate = '1000.00' where item_id = $1", [s.itemId], true); }
 });
 test('988 an unpriced line refused, and how the note looks', async ({ page }) => {
   await page.goto('/sales/orders/new'); await party(page, s.OTHER); await pick(page, items(page), PRICED); await expect(page.getByText(NONE)).toBeVisible(); await page.locator('main form button[type="submit"]').last().click(); await expect(rates(page)).toHaveAttribute('aria-invalid', 'true'); await party(page, s.DEALER); await expect(rates(page)).toHaveValue('1000.00'); await expect(rates(page), 'the message goes once filled').not.toHaveAttribute('aria-invalid', 'true'); await party(page, s.OTHER); await expect(page.getByText(NONE)).toBeVisible();
