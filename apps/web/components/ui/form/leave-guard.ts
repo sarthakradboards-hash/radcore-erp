@@ -56,8 +56,8 @@ export function useLeaveGuard(dirty: boolean, values: () => unknown, on: boolean
     // Back and Forward within the app fire no beforeunload. The Navigation API can refuse them before Next hears of them.
     // shortcut: a browser without it goes back unasked, and one that has asked once lets a second Back with no click between
     // through (it won't let a page trap the person).
-    // shortcut: WebKit (Safari, and every browser on an iPhone) is left out, since a refused Back still moves its place in
-    // the history, so the next one leaves the app. Take the test out once WebKit holds its place.
+    // shortcut: WebKit (Safari, every iPhone browser) is left out, by name as nothing to test for shows it: a refused Back
+    // still moves its place in the history, so the next leaves the app. Drop this once WebKit holds its place.
     const history = navigator.vendor.startsWith('Apple') ? undefined : (window as { navigation?: EventTarget }).navigation;
     const traverse = (e: Event) => {
       const n = e as Event & { navigationType?: string; hashChange?: boolean };

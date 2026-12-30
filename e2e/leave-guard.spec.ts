@@ -40,14 +40,19 @@ test('a dialog with nothing typed closes at once, on every way out', async ({ pa
 });
 
 test('Back asks, staying keeps the typing, and leaving goes back', async ({ page, browserName }) => {
-  test.skip(browserName === 'webkit', 'WebKit is not asked: a refused Back moves its history');
   await page.goto('/sales/quotes');
-  test.skip(!(await page.evaluate(() => 'navigation' in window)), 'this browser cannot refuse Back');
   await page.getByRole('link', { name: 'New quote' }).click();
   const notes = page.getByRole('textbox', { name: 'Notes' });
   await notes.click();
   await notes.fill('Half typed');
   const asked = answers(page, false);
+  // WebKit is not asked (leave-guard.ts): one press goes to the list, never out of the app.
+  if (browserName === 'webkit') {
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(/\/sales\/quotes$/);
+    expect(asked).toEqual([]);
+    return;
+  }
   // Not page.goBack(): it waits for a navigation that is refused here.
   await page.evaluate(() => history.back());
   await expect.poll(() => asked).toEqual(['confirm']);
