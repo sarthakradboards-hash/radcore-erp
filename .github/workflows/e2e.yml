@@ -25,6 +25,7 @@ jobs:
       matrix:
         include:
           - { name: own-webkit, args: "o871 --workers=1 --project=webkit" }
+          - { name: control-webkit, args: "o871 --workers=1 --project=webkit --grep apply.part" }
           - { name: repo-webkit, args: "to-pay dashboards --project=webkit" }
     timeout-minutes: 40
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
@@ -58,6 +59,9 @@ jobs:
         with:
           node-version-file: .nvmrc
       # Setup has its own caps, well under the job's, so a slow download fails here by name, not at 15 minutes.
+      - name: The control job runs the Apply form as it was before the fix
+        if: matrix.name == 'control-webkit'
+        run: cp e2e/before-fix.txt "apps/web/app/(app)/accounts/payments/allocate-form.tsx"
       - run: npm ci
         timeout-minutes: 5
       - name: The three logins, made by the superuser (RAD-24)
