@@ -1,11 +1,14 @@
-/* The pipeline board (RAD-122, shared by jobs RAD-225): a column per stage, side by side where there's room, one under another on a phone. */
-.board { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; }
+/* The pipeline board (RAD-122, shared by jobs RAD-225): a column per stage in one row that scrolls inside itself, one under another on a phone. */
+/* Positioned, so a card's hidden labels scroll with it instead of widening the page. */
+.board { position: relative; display: grid; gap: var(--space-3); align-items: start; }
+@media (min-width: 48rem) { .board { grid-auto-flow: column; grid-auto-columns: minmax(14rem, 1fr); overflow-x: auto; contain: inline-size; } }
 /* A board takes the whole screen: the page's width limit would fold its columns into two rows (RAD-277). */
 #main:has(.board), .admin:has(.board) { max-inline-size: none; }
 .board-column { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-2); background: var(--surface); }
 .board-column[data-over] { border: 2px dashed var(--accent); background: var(--surface-selected); }
 .board-head { display: flex; align-items: baseline; gap: var(--space-2); margin-block-end: var(--space-2); }
 .board-head h2 { margin: 0; font-size: var(--text-md); }
+.board-list > .board-card { padding: var(--space-2); }
 .board-card { background: var(--surface-raised); border-radius: var(--radius-sm); padding: var(--space-2); margin-bottom: var(--space-2); }
 .board-card[draggable="true"] { cursor: grab; }
 .board-card p { margin: 0.125rem 0; }

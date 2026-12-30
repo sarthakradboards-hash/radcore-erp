@@ -5,7 +5,7 @@ import { cashLimitApproval, getPaymentContract, listPaymentsContract } from '@ra
 import Link from 'next/link';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { ApprovalReview } from '../../../approval-review.tsx';
+import { ApprovalReview, onScreen } from '../../../approval-review.tsx';
 import { PAYMENT_MESSAGES } from '../payment-form.tsx';
 
 type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
@@ -26,7 +26,7 @@ export function Review({ request }: { request: Pending }) {
   return (
     <ApprovalReview approval={cashLimitApproval} id={request.id} refresh={[getPaymentContract, listPaymentsContract]} p="books.pay.approvals" who={who}
       messages={MESSAGES} link={(id) => <Link href={`/accounts/payments/${id}`}>{t('books.pay.approvals.open')}</Link>} focus
-      refused={(e) => e} mayApprove={(a) => readVersion(a.version) !== null && payment.data !== undefined}>
+      refused={(e) => e} mayApprove={(a) => readVersion(a.version) !== null && onScreen(payment)}>
       {(a) => {
         const v = readVersion(a.version);
         if (payment.error !== null) return <p role="alert" className="kit-form-alert">{t('books.pay.approvals.unreadable')}</p>;

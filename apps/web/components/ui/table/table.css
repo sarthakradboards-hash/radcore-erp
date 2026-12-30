@@ -101,7 +101,7 @@
 .kit-table-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 /* Status filters drawn as tabs, with the count beside the name. */
 /* contain: the row of tabs never widens the page; it scrolls inside its own width instead. */
-.kit-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; contain: inline-size; inline-size: 100%; gap: 0; box-shadow: inset 0 -1px var(--border-subtle); }
+.kit-tabs { margin-block-end: var(--space-2); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; contain: inline-size; inline-size: 100%; gap: 0; box-shadow: inset 0 -1px var(--border-subtle); }
 .kit-tabs .kit-button { flex: none; }
 .kit-tabs .kit-button { border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text-muted);
   border-block-end: 2px solid transparent; }
