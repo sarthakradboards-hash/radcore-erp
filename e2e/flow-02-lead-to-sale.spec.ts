@@ -5,9 +5,9 @@
 // The setup (item, places, stock, one unit moved to the demo place, a quick reply) is the admin's, through the API.
 import { randomInt, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { indiaDate } from '@radcore/lib-common';
+import { formatDate, indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { stateFor } from './people.ts';
+import { seedReadyFile, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -380,6 +380,38 @@ test.describe('the sale as it stands', () => {
 
 test.describe('admin, the figures behind it', () => {
   test.use({ storageState: stateFor('admin') });
+
+  test('search finds the sold unit by its chassis number; its page shows the sale, the warranty and its job', async ({ page }) => {
+    const r = page.request;
+    const { id: typeId } = await api<{ id: string }>(r, 'post', '/service/product-types', { name: `Journey type ${u}` });
+    await api(r, 'put', `/service/models/${run.itemId}`, { productTypeId: typeId, warrantyMonths: 12 });
+    const parties = await api<{ items: { id: string; name: string }[] }>(r, 'post', '/parties/find', { filter: { search: BUYER }, limit: 50 });
+    const job = await api<{ number: string }>(r, 'post', '/jobs', { partyId: parties.items.find((p) => p.name === BUYER)!.id, customer: null,
+      itemId: run.itemId, modelText: null, productTypeId: null, serialNo: SOLD, colour: null, issue: `Journey fault ${u}`, note: null, itemsLeft: [],
+      warranty: 'warranty', warrantyReason: null, photoIds: [], customerSignatureId: await seedReadyFile('job_signature'),
+      receiverSignatureId: await seedReadyFile('job_signature') });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Find', exact: true }).click();
+    const found = page.getByRole('dialog', { name: 'Search' });
+    await found.getByRole('searchbox').fill(CHASSIS[0]!);
+    await found.locator('a[href^="/stock/units/"]').click();
+    await expect(heading(page)).toHaveText(`Unit ${SOLD}`);
+    await expect(fact(page, 'Owner')).toHaveText(BUYER);
+    await expect(fact(page, 'Sale date')).toHaveText(formatDate(today()));
+    await expect(fact(page, 'Warranty')).toContainText('Under warranty until');
+    await expectAccessible(page);
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    const unit = page.url();
+    await fact(page, 'Invoice').getByRole('link').click();
+    await expect(page).toHaveURL(new RegExp(`${run.invoicePath}$`));
+    await page.goto(unit);
+    await page.getByRole('table', { name: 'Service jobs' }).getByRole('link', { name: job.number }).click();
+    await expect(page).toHaveURL(/\/workshop\/jobs\/[0-9a-f-]{36}$/);
+  });
 
   test('one customer, one unit moved once, the stock and the serial', async ({ request }) => {
     const parties = await api<{ items: { id: string; name: string }[] }>(request, 'post', '/parties/find', { filter: { search: BUYER }, limit: 50 });

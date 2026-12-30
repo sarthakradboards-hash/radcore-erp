@@ -5,10 +5,12 @@ import { formatDate } from '@radcore/lib-common';
 import { getStockUnit } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { PageHead } from '../../../../../components/ui/page/page-head.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { UnitService } from './service.tsx';
 
 /** A document's page, by the table the trail names; a document without one shows its kind alone. */
 const PAGES: Partial<Record<string, string>> = {
@@ -27,8 +29,7 @@ export default function StockUnitPage() {
   if (u === undefined) return <p>{t('loading')}</p>;
   return (
     <>
-      {back}
-      <h1>{t('stock.units.unit', { serial: u.serialNo })}</h1>
+      <PageHead title={t('stock.units.unit', { serial: u.serialNo })} />
       <dl className="admin-facts" aria-label={t('stock.facts')}>
         <dt>{t('stock.line.item')}</dt><dd>{u.name} ({u.sku})</dd>
         <dt>{t('stock.units.chassis')}</dt><dd>{u.chassisNo ?? t('stock.units.noChassis')}</dd>
@@ -38,6 +39,7 @@ export default function StockUnitPage() {
         <dt>{t('stock.line.batch')}</dt><dd>{u.batchNo ?? t('stock.batch.none')}</dd>
         {u.promised ? <><dt>{t('stock.units.promised')}</dt><dd>{t('stock.units.promised.yes')}</dd></> : null}
       </dl>
+      <UnitService id={id} />
       <Table caption={t('stock.units.trail')} rows={u.events} rowKey={(e) => e.id} columns={[
         { header: t('stock.col.date'), cell: (e) => formatDate(e.businessDate) },
         { header: t('stock.units.event'), cell: (e) => t(`stock.units.event.${e.kind}`) },
