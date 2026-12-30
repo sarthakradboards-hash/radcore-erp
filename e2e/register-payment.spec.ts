@@ -215,9 +215,11 @@ test('a cancelled invoice says so on its phone card', async ({ page, browser, ba
   } finally {
     await owner.close();
   }
+  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => document.documentElement.style.setProperty('--font-sans', '"Liberation Sans", sans-serif')));
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/sales/invoices');
   await expect(main(page).getByRole('row').filter({ hasText: gone.number }).getByText('Cancelled', { exact: true })).toBeVisible();
+  await page.screenshot({ path: new URL('./test-results/shots/cancelled-320.png', import.meta.url).pathname });
 });
 
 type Doc = { partyId: string; kind: 'receipt' | 'payment'; table: 'invoices' | 'purchase_bills'; id: string };

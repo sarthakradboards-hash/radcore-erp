@@ -71,6 +71,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
 });
 
 test('a delivery past the first page is found by its party’s name', async ({ page }) => {
+  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => document.documentElement.style.setProperty('--font-sans', '"Liberation Sans", sans-serif')));
   await page.goto('/sales/deliveries');
   const table = page.getByRole('table');
   await expect(table.getByRole('cell', { name: NEW }).first()).toBeVisible();
@@ -101,12 +102,15 @@ test('a delivery past the first page is found by its party’s name', async ({ p
   await expect(page.getByRole('searchbox', { name: 'Search by number or party' })).toHaveValue('');
 
   // The phone's card rows still go when their group is folded.
+  await page.screenshot({ path: new URL('./test-results/shots/filters-open-320.png', import.meta.url).pathname });
   await page.getByLabel('Group by').selectOption({ label: 'Customer' });
   await table.getByRole('button', { name: new RegExp(NEW) }).click();
   await expect(table.locator('tr[data-row]').first()).toBeHidden();
+  await page.screenshot({ path: new URL('./test-results/shots/folded-320.png', import.meta.url).pathname });
 });
 
 test('the items view switch keeps the search', async ({ page }) => {
+  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => document.documentElement.style.setProperty('--font-sans', '"Liberation Sans", sans-serif')));
   await page.goto('/admin/items');
   const box = page.getByRole('searchbox', { name: 'Search by name, SKU or barcode' });
   await box.fill(`SS-${u}`);
@@ -116,6 +120,10 @@ test('the items view switch keeps the search', async ({ page }) => {
   await expect(page.getByRole('link', { name: `Search charger ${u}` })).toBeVisible();
   await expect(box).toHaveValue(`SS-${u}`);
   await expect(view).toBeFocused();
+  await page.screenshot({ path: new URL('./test-results/shots/items-pictures-1366.png', import.meta.url).pathname });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.screenshot({ path: new URL('./test-results/shots/items-pictures-320.png', import.meta.url).pathname });
+  await page.setViewportSize({ width: 1366, height: 768 });
   await view.selectOption('list');
 });
 
