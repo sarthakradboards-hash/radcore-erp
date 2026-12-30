@@ -217,7 +217,7 @@ function Intake() {
             {counterForm?.signed === true ? null : <SignaturePad name="customerSignatureId" label={t('jobs.intake.sign.customer')} />}
             <SignaturePad name="receiverSignatureId" label={t('jobs.intake.sign.receiver')} />
           </fieldset>
-          <SubmitButton>{t('jobs.intake.save')}</SubmitButton>
+          <SubmitButton cancel={counterForm !== undefined ? '/workshop/counter' : permissions.includes('jobs:read') ? '/workshop/jobs' : '/'}>{t('jobs.intake.save')}</SubmitButton>
         </Form>
       )}
     </>
