@@ -100,16 +100,19 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       const sent = omitFields(values, names.masked);
       const result = await check(sent, context, options);
       // A half-typed date reaches the schema as empty, so it is refused here, whatever the schema said of it.
-      const half = halfDates(element.current).map((name) => [name, { type: 'date', message: t('kit.form.partialDate') }] as const);
+      const half = halfDates(element.current).map((box) =>
+        [box.name, { type: 'date', message: t(box.type === 'datetime-local' ? 'kit.form.partialDateTime' : 'kit.form.partialDate') }] as const);
       if (half.length > 0) return { values: {}, errors: { ...result.errors, ...Object.fromEntries(half) } as FieldErrors<I> };
       const unshown = unshownErrors(result.errors, names.mounted);
       if (unshown.length === 0) return result;
       // No field on screen can show these, so without the alert the save would silently do nothing.
       // Something not chosen yet is said in the schema's words; anything else is a fault of the screen.
       const plain = notChosen(unshown, sent);
+      // Field names are for whoever repairs the screen, not for the person on it.
+      if (plain === null) console.warn(`Form errors with no field on screen: ${unshown.join('; ')}`);
       // The cast: TypeScript can't see that `root` is a FieldErrors key while I is generic.
       const errors = { ...result.errors,
-        root: { server: plain === null ? { type: 'check', message: `${UNSHOWN}: ${unshown.join('; ')}` } : { type: 'missing', message: plain } } } as FieldErrors<I>;
+        root: { server: plain === null ? { type: 'check', message: UNSHOWN } : { type: 'missing', message: plain } } } as FieldErrors<I>;
       return { values: {}, errors };
     },
   });

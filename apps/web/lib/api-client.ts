@@ -54,7 +54,7 @@ async function call(c: Contract, input: unknown, o: CallOptions = {}): Promise<u
   if (!c.tx.readOnly && c.idempotency !== 'exempt') {
     // Fail closed, as the server does (RC-132): no key, no write.
     if (o.idempotencyKey === undefined || !UUID.test(o.idempotencyKey)) {
-      throw new ApiError(400, { code: 'idempotency_key_required', message: 'This save needs its retry key', issues: [], requestId: '' });
+      throw new ApiError(400, { code: 'idempotency_key_required', message: 'Something was missing from this request. Reload the page and try again.', issues: [], requestId: '' });
     }
     headers['idempotency-key'] = o.idempotencyKey;
   }
