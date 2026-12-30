@@ -15,6 +15,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { HeldBills } from './held-bills.tsx';
 import { clearHandOver, peekHandOver } from './walk-in-handoff.ts';
 import { QuickBillDone, type Sold } from './quick-bill-done.tsx';
+import { PageHead } from '../../../../components/ui/page/page-head.tsx';
 import { StatusBar } from '../../../../components/ui/record/record.tsx';
 import { QuickBillForm, type Step } from './quick-bill-form.tsx';
 import { NEW_QUICK_BILL } from './quick-bill-values.ts';
@@ -63,12 +64,9 @@ function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUIC
   const held = <HeldBills onCompleted={(sold) => completed(sold)} onDiscarded={() => heading.current?.focus()} />;
   return (
     <>
-      <div className="bill-head">
-        <h1 id="quick-bill" ref={heading} tabIndex={-1}>{t('sales.quick.title')}</h1>
-        {done === null ? <StatusBar label={t('sales.quick.steps')} current={step}
-          steps={[{ key: 'items', label: t('sales.quick.step.items') }, { key: 'payment', label: t('sales.quick.step.payment') }]} /> : null}
-      </div>
-      <p>{t('sales.quick.intro')}</p>
+      <PageHead id="quick-bill" title={t('sales.quick.title')} heading={heading} intro={t('sales.quick.intro')}
+        badge={done === null ? <StatusBar label={t('sales.quick.steps')} current={step}
+          steps={[{ key: 'items', label: t('sales.quick.step.items') }, { key: 'payment', label: t('sales.quick.step.payment') }]} /> : null} />
       {unreadable ? <p role="status" className="admin-notice">{t('sales.quick.party.unreadable')}</p> : null}
       {done === null ? (
         <>

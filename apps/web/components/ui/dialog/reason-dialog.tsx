@@ -37,7 +37,7 @@ export function ReasonDialog({ open, onOpenChange, title, description, action, o
   };
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title={title} {...(description === undefined ? {} : { description })}
-      schema={schema} defaultValues={{ reason: '' }} onSubmit={confirm} messages={messages} cancel={t(edit ? 'admin.cancel' : 'kit.reason.keep')} action={action}>
+      schema={schema} defaultValues={{ reason: '' }} onSubmit={confirm} messages={messages} keep={!edit} cancel={t(edit ? 'admin.cancel' : 'kit.reason.keep')} action={action}>
       <TextAreaField name="reason" label={t('kit.reason.label')} hint={t('kit.reason.hint')} />
     </FormDialog>
   );

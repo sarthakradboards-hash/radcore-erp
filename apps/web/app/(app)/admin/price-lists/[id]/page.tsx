@@ -34,7 +34,6 @@ export default function PriceListPage() {
 
   return (
     <>
-      <p><Link href="/admin/price-lists">{t('admin.prices.back')}</Link></p>
       <h1>{l.name}</h1>
       <dl className="admin-facts" aria-label={t('admin.prices.facts')}>
         <dt>{t('admin.prices.inForce')}</dt>

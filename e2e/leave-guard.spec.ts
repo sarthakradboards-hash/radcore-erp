@@ -18,7 +18,7 @@ test('a link asks, and staying keeps the typing', async ({ page }) => {
   await page.goto('/sales/quotes/new');
   const notes = page.getByRole('textbox', { name: 'Notes' });
   await notes.fill('Half typed');
-  await page.getByRole('link', { name: 'Back to the list' }).click();
+  await page.getByRole('navigation', { name: 'You are here' }).getByRole('link', { name: 'Quotes' }).click();
   expect(asked).toEqual(['confirm']);
   await expect(page).toHaveURL(/\/sales\/quotes\/new$/);
   await expect(notes).toHaveValue('Half typed');
@@ -75,7 +75,7 @@ test('no question after a save', async ({ page, baseURL }) => {
   await page.getByLabel('Phone').fill('9800000000');
   await page.getByRole('button', { name: 'Save party' }).click();
   await expect(page.getByText('The party is saved').first()).toBeAttached();
-  await page.getByRole('link', { name: 'All parties' }).click();
+  await page.getByRole('navigation', { name: 'You are here' }).getByRole('link', { name: 'Parties' }).click();
   await expect(page).toHaveURL(/\/admin\/parties$/);
   expect(asked).toEqual([]);
 });

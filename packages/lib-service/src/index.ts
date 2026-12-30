@@ -26,6 +26,7 @@ export {
 } from './services/setup.ts';
 export { bookCredit, cancelClaim, claimableParts, claimsList, createClaim } from './services/claims.ts';
 export { homeNumbers, searchAll } from './services/find.ts';
+export { serviceUnit } from './services/units.ts';
 export { settings } from './settings.ts';
 
 /** This library's number series, for apps/api's catalogue (RAD-132, ADR-001 §8c). */

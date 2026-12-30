@@ -1,4 +1,5 @@
 'use client';
+import { useId } from 'react';
 // Pieces the admin screens share (RAD-57). The server decides who may do what (M1-14 to M1-18): the screens only
 // grey out what its flags say and word its error codes; they hold no permission rule of their own.
 import { AUDIT_RANGE_MAX_DAYS } from '@radcore/lib-platform/contract';
@@ -33,6 +34,22 @@ export function ChoiceButtons<V extends string>({ label, value, options, onChang
   );
 }
 
+/** A list filter as a labelled dropdown, in the tool row (RAD-277). The label stands beside the box, not round it, so the
+ * options' words stay out of its name. */
+export function ChoiceSelect<V extends string>({ label, value, options, onChange }: {
+  label: string; value: V; options: readonly { value: V; label: string }[]; onChange: (value: V) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="kit-list-group">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value as V)}>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </div>
+  );
+}
+
 const nothing = z.object({});
 
 /** Asks before an action that takes no reason (ending sessions). A refusal shows in the dialog, worded. */
@@ -42,7 +59,7 @@ export function ConfirmDialog({ open, onOpenChange, title, body, action, onConfi
 }) {
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title={title} description={body} schema={nothing} defaultValues={{}}
-      messages={messages} cancel={t(keep ? 'kit.reason.keep' : 'admin.cancel')} action={action} onSubmit={async () => {
+      messages={messages} keep={keep} cancel={t(keep ? 'kit.reason.keep' : 'admin.cancel')} action={action} onSubmit={async () => {
         const said = await onConfirm();
         onOpenChange(false);
         later(said ?? done);

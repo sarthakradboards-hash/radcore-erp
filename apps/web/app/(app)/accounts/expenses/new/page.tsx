@@ -1,7 +1,6 @@
 'use client';
 // A new expense (RAD-168 on RAD-152's createExpense), saved as a draft under expenses:write; it's posted on its page.
 import { createExpense, listExpenses } from '@radcore/lib-accounts/contract';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -19,7 +18,6 @@ export default function NewExpensePage() {
   const [initial] = useState(blankExpense);
   return (
     <>
-      <p><Link href="/accounts/expenses">{t('books.expense.back')}</Link></p>
       <h1 id="new-expense">{t('books.expense.form.new')}</h1>
       {!may ? <p>{t('books.expense.form.cannot')}</p> : (
         <ExpenseForm labelledBy="new-expense" initial={initial} submit={t('books.expense.form.save')}

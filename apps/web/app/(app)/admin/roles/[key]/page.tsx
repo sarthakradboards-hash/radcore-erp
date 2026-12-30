@@ -6,7 +6,6 @@
 import {
   deleteRole, getPermissionMatrix, listRoles, resetRole, setRolePermissions, updateRole,
 } from '@radcore/lib-platform/contract';
-import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -61,7 +60,6 @@ export default function RolePage() {
       <>
         <h1>{t('admin.roles.title')}</h1>
         <p>{t('admin.roles.missing')}</p>
-        <p><Link href="/admin/roles">{t('admin.roles.back')}</Link></p>
       </>
     );
   }
@@ -80,7 +78,6 @@ export default function RolePage() {
 
   return (
     <>
-      <p><Link href="/admin/roles">{t('admin.roles.back')}</Link></p>
       <h1>{role.name}</h1>
       <dl className="admin-facts" aria-label={t('admin.roles.facts')}>
         <dt>{t('admin.roles.col.kind')}</dt><dd>{t(role.builtIn ? 'admin.roles.kind.builtIn' : 'admin.roles.kind.custom')}</dd>

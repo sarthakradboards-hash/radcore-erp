@@ -1,4 +1,5 @@
 // What the HR screens share (RAD-212): the refusals in the screens' words.
+import { z } from 'zod';
 import { ApiError } from '../../../lib/api-client.ts';
 import { t } from '../../../lib/i18n/index.ts';
 
@@ -7,3 +8,5 @@ export const HR_MESSAGES: Partial<Record<string, string>> = Object.fromEntries(C
 /** A failed request in the screen's words: ours for a known refusal, else the server's, else offline. */
 export const failure = (e: unknown): string =>
   (e instanceof ApiError ? HR_MESSAGES[e.code] ?? e.envelope.message : t('hr.err.offline'));
+/** An empty box is left out, as the contract's optional field. */
+export const optional = <S extends z.ZodType<unknown, string>>(s: S) => z.string().trim().transform((v) => (v === '' ? undefined : v)).pipe(s.optional());

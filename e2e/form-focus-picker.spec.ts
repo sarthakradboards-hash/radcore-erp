@@ -2,8 +2,10 @@
 // in a line, and an issue the server sends back. Also at 320 px, where the box must not sit under the sticky header.
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
+import { indiaDate } from '@radcore/lib-common';
 import { expect, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
+import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.use({ storageState: stateFor('admin'), expectedStatuses: [422] });
 
@@ -21,9 +23,19 @@ test.beforeAll(async ({ browser, baseURL }) => {
   const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
   try {
     const r = admin.request;
+    // The quote and invoice here are priced with GST, so the rate is this file's own, not one another file happens to make.
+    const rate = await r.put('/api/gst/rates', { headers: { 'idempotency-key': randomUUID(), origin: baseURL! },
+      data: { hsn: '9503', effectiveFrom: '2020-01-01', rate: '5', source: 'E2E notification', note: null, reason: 'E2E: GST rate' } });
+    expect(rate.status(), await rate.text()).toBe(200);
     const { id: categoryId } = await post<{ id: string }>(r, baseURL!, '/item-categories', { name: `Focus goods ${u}` });
-    await post(r, baseURL!, '/items', { sku: `FP-${u}`, name: ITEM, categoryId, hsn: '9503', unit: 'NOS', barcode: null,
+    const { id: itemId } = await post<{ id: string }>(r, baseURL!, '/items', { sku: `FP-${u}`, name: ITEM, categoryId, hsn: '9503', unit: 'NOS', barcode: null,
       serialised: false, hasChassis: false, purchasePrice: '100' });
+    await post(r, baseURL!, '/items', { sku: `FQ-${u}`, name: `Focus panel ${u}`, categoryId, hsn: '9503', unit: 'NOS', barcode: null,
+      serialised: false, hasChassis: false, purchasePrice: '100' });
+    const { id: placeId } = await post<{ id: string }>(r, baseURL!, '/stock/locations', { code: `FP-${u}`, name: `Focus store ${u}`, kind: 'store' });
+    const today = indiaDate(new Date());
+    await openYearFor(today);
+    await receiveStock([{ itemId, qty: '5', rate: '100' }], placeId, today);
     await post(r, baseURL!, '/parties', { name: CUSTOMER, kinds: ['customer'], gstin: null, pan: null, composition: false,
       stateCode: '27', phone: null, email: null, addressLine1: `${u} Road`, addressLine2: null, city: 'Pune', pincode: '411001' });
   } finally {
@@ -80,4 +92,111 @@ test('the first invalid field in page order gets the cursor, not the first regis
   await page.getByRole('button', { name: 'Move note 1 up', exact: true }).click();
   await page.getByRole('button', { name: 'Save the quote', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toBeFocused();
+});
+
+// Firefox marks a half-typed date as bad only once the cursor has left the box, so Enter posted the default date (RAD-269).
+test('half a due date then Enter is refused on the box, not posted on the default date', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit’s date box here is a plain text box, so half a date is refused as not a date');
+  let saves = 0;
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/sales/quick-bills')) saves += 1; });
+  await page.goto('/sales/invoices/new-items');
+  await page.getByRole('combobox', { name: 'Customer', exact: true }).fill(CUSTOMER);
+  await page.getByRole('option', { name: CUSTOMER, exact: true }).click();
+  await page.getByLabel('Goods leave from').selectOption({ label: `Focus store ${u}` });
+  await page.getByRole('searchbox', { name: 'Search or scan' }).fill(`FP-${u}`);
+  await page.getByRole('button', { name: new RegExp(`^${ITEM} FP-`) }).click();
+  await page.getByRole('group', { name: ITEM }).getByLabel('Rate before GST').fill('100');
+  await expect(page.getByRole('button', { name: 'Save the invoice', exact: true })).toBeEnabled();
+  await page.getByLabel('Due date').pressSequentially('1');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Type the whole date, or leave the box empty.')).toBeVisible();
+  await expect(page.getByLabel('Due date')).toBeFocused();
+  expect(saves).toBe(0);
+  // A save refused with only the form's message leaves the cursor where Enter was pressed.
+  await page.route('**/api/sales/quick-bills', (route) => route.fulfill({ status: 422, contentType: 'application/json',
+    body: JSON.stringify({ code: 'validation_failed', message: 'Refused', requestId: 'r1', issues: [] }) }));
+  await page.getByLabel('Due date').fill(indiaDate(new Date()));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: 'Refused' })).toBeVisible();
+  await expect(page.getByLabel('Due date')).toBeFocused();
+});
+
+// Three faults in the shared picker (RAD-277).
+test('one match left after typing on is highlighted, and Enter picks it', async ({ page }) => {
+  await page.goto('/kit');
+  await page.waitForFunction(() => Object.keys(document.querySelector('form') ?? {}).some((k) => k.startsWith('__reactFiber')));
+  const box = page.getByRole('combobox', { name: 'Party' });
+  const options = page.getByRole('listbox', { name: 'Suggestions' }).getByRole('option');
+  await box.fill('Asha');
+  await expect(options).toHaveCount(20);
+  await box.fill('Asha Traders 2002');
+  await expect(options).toHaveCount(1);
+  await expect(options).toHaveAttribute('data-selected', 'true');
+  await expect(page.locator('output[aria-label="Chosen"]')).toHaveText('');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('output[aria-label="Chosen"]')).toHaveText('Asha Traders 2002');
+});
+
+test('late results of the box you left neither take the cursor nor close the next list', async ({ page }) => {
+  await page.goto('/sales/quotes/new');
+  await page.route(/\/api\/parties\/find/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  const customer = page.getByRole('combobox', { name: 'Customer' });
+  const item = page.getByRole('group', { name: /^Line 1\b/ }).getByRole('combobox', { name: 'Item' });
+  const late = page.waitForResponse(/\/api\/parties\/find/);
+  await customer.fill(CUSTOMER);
+  await item.focus();
+  await customer.evaluate((el) => el.addEventListener('focus', () => { el.dataset['tookCursor'] = 'yes'; }));
+  await page.keyboard.type(ITEM);
+  await late;
+  await page.waitForTimeout(600); // what it must not do happens after the answer, so there is nothing to wait for
+  await expect(customer).not.toHaveAttribute('data-took-cursor');
+  await expect(item).toBeFocused();
+  await expect(page.getByRole('option', { name: ITEM }).first()).toBeVisible();
+});
+
+test('Escape in a dialog closes the picker’s list first, and the next one the dialog', async ({ page }) => {
+  await page.goto('/admin/workshop');
+  await page.getByRole('button', { name: 'Add a model' }).click();
+  const dialog = page.getByRole('dialog');
+  const box = dialog.getByRole('combobox', { name: 'Item' });
+  await box.fill(ITEM);
+  await expect(dialog.getByRole('option', { name: ITEM }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  await expect(box).toHaveValue(ITEM);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
+
+test('Enter before the answer for the new text picks nothing from the old one, then picks the match', async ({ page }) => {
+  await page.goto('/sales/quotes/new');
+  const item = page.getByRole('group', { name: /^Line 1\b/ }).getByRole('combobox', { name: 'Item' });
+  await item.fill(u);
+  await expect(page.getByRole('option', { name: `Focus panel ${u}` })).toHaveAttribute('data-selected', 'true');
+  await page.route(/\/api\/items\?/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  await item.fill(ITEM);
+  await item.press('Enter');
+  await expect(item).toHaveValue(ITEM);
+  await expect(item).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('option', { name: `Focus panel ${u}` })).toHaveCount(0);
+  await item.press('Enter');
+  await expect(item).toHaveAttribute('aria-expanded', 'false');
+  await expect(item).toHaveValue(ITEM);
+  // It stays closed: no search still on its way, at the route's delay, opens it again.
+  await page.waitForTimeout(2500);
+  await expect(item).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(item).toHaveValue(ITEM);
+});
+
+test('a scan sent while the lookup is slow still adds the scanned item, and only it', async ({ page }) => {
+  await page.goto('/sales/invoices/new-items');
+  await page.getByLabel('Goods leave from').selectOption({ label: `Focus store ${u}` });
+  await page.route(/\/api\/items\?/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  const box = page.getByRole('searchbox', { name: 'Search or scan' });
+  await box.focus();
+  await page.keyboard.type(`FP-${u}`);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('group', { name: ITEM }).getByLabel('Rate before GST')).toBeVisible();
+  await expect(page.getByRole('group', { name: `Focus panel ${u}` })).toHaveCount(0);
 });

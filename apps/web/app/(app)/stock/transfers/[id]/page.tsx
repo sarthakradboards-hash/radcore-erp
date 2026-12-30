@@ -37,7 +37,6 @@ export default function StockTransferPage() {
   const draft = tr.status === 'draft';
   return (
     <>
-      <p><Link href="/stock/transfers">{t('stock.transfer.back')}</Link></p>
       <h1>{tr.number === null ? t('stock.transfer.title.draft') : t('stock.transfer.title', { number: tr.number })}</h1>
       <StatusBar label={t('stock.status.step')} steps={docSteps(tr.status)} current={tr.status} />
       {draft ? <p className="admin-notice">{t(tr.approval === 'pending' ? 'stock.approval.pending' : 'stock.approval.none')}</p> : null}

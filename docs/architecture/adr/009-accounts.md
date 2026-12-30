@@ -475,6 +475,9 @@ paid in cash. Category "Staff welfare", blocked under 17(5)(b).
   row. Where Drizzle can't express a window or a grouping, a view in packages/db does (ADR-002 §3).
 - **Indexes** M5-14 adds: `journal_lines (account_id, business_date, id)`, `journal_lines (party_id, business_date, id)`
   where the party is set, and any other a report's query plan shows it needs.
+- **To pay** (`GET /to-pay`, `reports:read`, RAD-274) lists what suppliers are owed from the payables ageing's own
+  balances and `v_open_bills`, so the two always agree. A bill's amounts are `cost()`, and its supplier's number shows
+  only to someone who may read every document of its kind.
 - **One snapshot.** A report of several figures (trial balance, balance sheet, P&L, ageing) reads in one read-only
   `REPEATABLE READ` transaction, as the books check does (ADR-006 §7).
 - **Closed years** read without their `year_close` entry (§6). Stock valuation and profit by bill and customer show

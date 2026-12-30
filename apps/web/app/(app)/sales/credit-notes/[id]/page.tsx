@@ -78,7 +78,6 @@ export default function CreditNotePage() {
 
   return (
     <>
-      <p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>
       <h1>{note.number === null ? t('sales.credit.title.draft') : t('sales.credit.title', { number: note.number })}</h1>
       <StatusBar label={t('sales.status.step')} steps={creditSteps(note.status)} current={note.status} />
       <RelatedRecords label={t('sales.related')}
@@ -129,7 +128,7 @@ export default function CreditNotePage() {
 
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('sales.credit.cancel.title', { number: note.number ?? '' })}
         description={t('sales.credit.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={CREDIT_CANCEL_MESSAGES} cancel={t('kit.reason.keep')} action={t('sales.credit.cancel')}
+        messages={CREDIT_CANCEL_MESSAGES} keep cancel={t('kit.reason.keep')} action={t('sales.credit.cancel')}
         onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.credit.cancelled')); }}>
         <TextField name="businessDate" label={t('sales.credit.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('sales.reason')} />

@@ -31,7 +31,6 @@ export default function NewCreditNotePage() {
   if (from.data === undefined && from.error !== null) return <Missing back={<p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>} text={t('sales.credit.invoice.failed')} retry={from.refetch} />;
   return (
     <>
-      <p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>
       <h1 id="new-credit">{t('sales.credit.new.title')}</h1>
       {(invoiceId !== '' || openingId !== '') && !from.isFetchedAfterMount ? <p>{t('loading')}</p>
         : initial.lines.length === 0 && openingId !== '' ? <p>{t('sales.credit.opening.nothing')}</p> : <CreditNoteForm labelledBy="new-credit" initial={initial} submit={t('sales.credit.save')}

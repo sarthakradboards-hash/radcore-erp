@@ -57,7 +57,6 @@ export default function ReceiptPage() {
 
   return (
     <>
-      <p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>
       <FormView
         actions={(
           <>
@@ -102,7 +101,7 @@ export default function ReceiptPage() {
 
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('inward.cancel.title', { number: receiptNumber(receipt.number) })}
         description={t('inward.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={RECEIPT_MESSAGES} cancel={t('inward.cancel.keep')} action={t('inward.cancel')}
+        messages={RECEIPT_MESSAGES} keep cancel={t('inward.cancel.keep')} action={t('inward.cancel')}
         onSubmit={async (v) => { await cancel.submit({ id, ...v }); setCancelledFrom(read.status); toHeading(); setDialog(null); later(t('inward.cancelled')); }}>
         <TextField name="businessDate" label={t('inward.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('inward.cancel.reason')} />

@@ -8,6 +8,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
+import { PageHead } from '../../../../../components/ui/page/page-head.tsx';
 import { Form } from '../../../../../components/ui/form/form.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { later } from '../../../../../components/ui/live-region.tsx';
@@ -54,15 +55,13 @@ export default function NewDirectInvoicePage() {
   const [saved, setSaved] = useState<{ id: string; number: string } | null>(null);
   useCrumb(t('sales.invoice.direct.title'));
   const missing = QUICK_BILL_NEEDS.filter((k) => !permissions.includes(k));
-  const title = <h1 id="new-direct-invoice" ref={heading} tabIndex={-1}>{t('sales.invoice.direct.title')}</h1>;
+  const title = <PageHead id="new-direct-invoice" title={t('sales.invoice.direct.title')} heading={heading} intro={t('sales.invoice.direct.intro')} />;
   if (missing.length > 0) {
     return <>{title}<p role="alert" className="kit-form-alert">{t('sales.invoice.direct.forbidden', { keys: missing.join(', ') })}</p></>;
   }
   return (
     <>
-      <p><Link href="/sales/invoices">{t('sales.back')}</Link></p>
       {title}
-      <p>{t('sales.invoice.direct.intro')}</p>
       {/* Seen here; a screen reader hears it once, from later() below. */}
       {round === 0 ? null : (
         <p className="admin-notice">{t('sales.invoice.direct.held')} <Link href="/sales/quick-bill">{t('sales.invoice.direct.held.link')}</Link></p>

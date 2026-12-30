@@ -51,7 +51,6 @@ export default function PartyPage() {
 
   return (
     <>
-      <p><Link href="/admin/parties">{t('admin.parties.back')}</Link></p>
       <h1>{p.name}</h1>
       <dl className="admin-facts" aria-label={t('admin.parties.facts')}>
         <dt>{t('admin.parties.kinds')}</dt><dd>{kindsText(p.kinds)}</dd>

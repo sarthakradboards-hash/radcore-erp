@@ -5,7 +5,7 @@
 // makes its own party, item and place, so the shuffled order doesn't matter.
 import { recordPayment, systemAccountId } from '@radcore/lib-accounts';
 import { unitPriceString } from '@radcore/lib-common';
-import { decideApproval, type Ctx } from '@radcore/lib-platform';
+import { decideApproval, listPendingApprovals, showApproval, type Ctx } from '@radcore/lib-platform';
 import { addInvoice, askDeliveryOverride, askInvoiceOverride, askOrderOverride, confirmOrderNow, deliveryOverride, getDeliveryById, invoiceOverride, orderOverride } from '@radcore/lib-sales';
 import { describe, expect, it } from 'vitest';
 import { url, superUrl, DATE, LOW, HIGH, q, m, approvalWorld } from './approval-world.ts';
@@ -57,6 +57,24 @@ describe.skipIf(!url || !superUrl)('a credit override holds for its figure', () 
     await approved(i, askInvoiceOverride, invoiceOverride, invoiceId);
     await grow(i);
     expect(await postInvoice(i, invoiceId)).toBe('version_changed');
+  });
+
+  it('says who and how much a waiting override is about, and the over-limit figure only with receivables:read (RAD-272)', async () => {
+    const a = await setup(LOW);
+    const orderId = await order(a, '2');
+    const request = await run((ctx) => askOrderOverride(ctx, { id: orderId }), a.maker);
+    const said = async (keys: string[]) => {
+      const reader = { ...a.approver, permissions: ['sales:override', ...keys] };
+      return (await run((ctx) => listPendingApprovals(ctx, orderOverride, { limit: 200 }), reader)).items.find((i) => i.recordId === orderId)?.about;
+    };
+    const about = await said(['sales:read', 'receivables:read']);
+    expect(about).toMatchObject({ name: expect.any(String), date: DATE, amount: '105.00' });
+    expect(about?.why).toContainEqual({ code: 'over_limit', amount: expect.stringMatching(/^\d+\.\d\d$/) });
+    expect((await said(['sales:read']))?.why).toContainEqual({ code: 'over_limit', amount: null });
+    expect(await said([])).toBeNull();
+    // No part of what's hashed: the version holds what it did, so requests already waiting stay valid.
+    const shown = await run((ctx) => showApproval(ctx, orderOverride, request.id), a.approver);
+    expect(Object.keys(shown.version as object).sort()).toEqual(['figures', 'issues']);
   });
 
   it('lets an approved order through at the same figure, and a delivery at a smaller one', async () => {

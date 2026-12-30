@@ -64,7 +64,6 @@ export default function PurchaseOrderPage() {
   const after = <T,>(r: T, status: (typeof PURCHASE_ORDER_STATUSES)[number], number: string | null = null, awaiting = false): T => { setTook({ from: read.status, status, number, awaiting }); toHeading(); return r; };
   return (
     <>
-      <p><Link href="/purchases/orders">{t('purchases.back')}</Link></p>
       <FormView
         actions={(
           <>

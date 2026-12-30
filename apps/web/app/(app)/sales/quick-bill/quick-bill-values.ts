@@ -7,6 +7,7 @@ import { type In, indiaDate, looksLikeCardNumber, moneyString, quantityString } 
 import { courierIn, createQuickBill, holdQuickBill } from '@radcore/lib-sales/contract';
 import type { RefObject } from 'react';
 import { z } from 'zod';
+import { wholeDate } from '../../../../components/ui/form/whole-date.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { boxesOf, type ShipBoxes, shipBoxes, shipChange } from '../ship-to.tsx';
 
@@ -119,14 +120,8 @@ function toBill(v: z.output<typeof boxes>, ctx: z.RefinementCtx, filled: ShipBox
 
 export const quickBillSchema = boxes.transform((v, ctx) => toBill(v, ctx));
 /** New invoice (RAD-249) asks for its customer on the box itself, so it says so even while a line is still wrong. */
-/** A date box gives a half-typed date as empty, which would post on the default date: only the box itself can tell. */
-function wholeDue(ctx: z.RefinementCtx) {
-  if (typeof document === 'undefined' || document.querySelector<HTMLInputElement>('input[name="dueDate"]')?.validity.badInput !== true) return;
-  ctx.addIssue({ code: 'custom', path: ['dueDate'], message: t('sales.invoice.dueDate.partial') });
-}
-
 export const newInvoiceSchema = (filledRef: RefObject<ShipBoxes>) => boxes.extend({ partyId: z.string().min(1, t('sales.quick.err.party')) })
-  .transform((v, ctx) => { wholeDue(ctx); return toBill(v, ctx, filledRef.current); });
+  .transform((v, ctx) => { wholeDate(ctx, 'dueDate', t('sales.invoice.dueDate.partial')); return toBill(v, ctx, filledRef.current); });
 export type QuickBillInput = z.input<typeof quickBillSchema>;
 export type QuickBillValues = z.output<typeof quickBillSchema>;
 

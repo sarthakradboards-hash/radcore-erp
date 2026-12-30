@@ -23,7 +23,7 @@ function CancelDialog({ id, number, onClose, onCancelled }: { id: string; number
   return (
     <FormDialog onOpenChange={(open) => { if (!open) onClose(); }} title={t('books.transfers.cancel.title', { number })}
       description={t('books.transfers.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-      messages={TRANSFER_MESSAGES} cancel={t('books.transfers.keep')} action={t('books.transfers.cancel')} onSubmit={async (v) => {
+      messages={TRANSFER_MESSAGES} keep cancel={t('books.transfers.keep')} action={t('books.transfers.cancel')} onSubmit={async (v) => {
         await cancel.submit({ id, ...v });
         onClose();
         setTimeout(() => { onCancelled(); announce(t('books.transfers.cancelled', { number })); }, 0);
@@ -47,7 +47,6 @@ export default function TransferPage() {
   if (r === undefined) return <p>{t('loading')}</p>;
   return (
     <>
-      {back}
       <h1 ref={heading} tabIndex={-1}>{r.number}</h1>
       <dl className="admin-facts" aria-label={t('books.transfers.facts')}>
         <dt>{t('books.transfers.col.status')}</dt><dd>{t(`books.transfers.status.${r.status}`)}</dd>

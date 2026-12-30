@@ -32,7 +32,7 @@ function Reverse({ app, onClose }: { app: Application; onClose: () => void }) {
   return (
     <FormDialog onOpenChange={(open) => { if (!open) onClose(); }} title={t('sales.credit.apps.reverse.title', { number: app.documentNumber ?? '' })}
       description={t('sales.credit.apps.reverse.body', { amount: formatMoney(app.amount) })} schema={schema}
-      defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }} messages={MESSAGES} cancel={t('kit.reason.keep')}
+      defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }} messages={MESSAGES} keep cancel={t('kit.reason.keep')}
       action={t('sales.credit.apps.reverse')} onSubmit={async (v) => {
         await reverse.submit({ id: app.id, ...v });
         onClose();

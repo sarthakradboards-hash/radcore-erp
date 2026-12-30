@@ -5,16 +5,19 @@ import Link from 'next/link';
 import { useState, type ReactNode, type Ref } from 'react';
 import { t } from '../../lib/i18n/index.ts';
 import { useMe } from '../../components/shell/session-provider.tsx';
+import { PageHead } from '../../components/ui/page/page-head.tsx';
 import { DataTable, type Column } from '../../components/ui/table/data-table.tsx';
 import { ListFilter, type ListFilterValue } from '../../components/ui/table/list-filter.tsx';
 import { ChoiceButtons } from './admin/shared.tsx';
 
 export function DocList<T extends { id: string }, V extends string, S extends V>({ title, intro, children, label, show, onShow, all, statuses,
-  name, more = [], tools, add, list, columns, empty, counts, onFilter, searchLabel, dates, narrowed = false, heading }: {
+  name, more = [], tools, add, actions, list, columns, empty, counts, onFilter, searchLabel, dates, narrowed = false, heading }: {
   title: string; intro: string; children?: ReactNode; label: string;
   show: V | 'all'; onShow: (show: V | 'all') => void; all: string; statuses: readonly S[]; name: (s: S) => string;
   more?: readonly { value: V; label: string }[]; tools?: ReactNode;
-  add?: { may: string; href: string; label: string } | undefined; list: Parameters<typeof DataTable<T>>[0]['list'];
+  add?: { may: string; href: string; label: string } | undefined;
+  /** Plain buttons in the header, left of the main one. */
+  actions?: ReactNode; list: Parameters<typeof DataTable<T>>[0]['list'];
   columns: readonly Column<T>[]; empty: string;
   /** How many records each status holds, when the page has them: they show on the tabs ("Sent 4"). */
   counts?: Readonly<Record<string, number | undefined>> | undefined;
@@ -38,23 +41,27 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
   const n = (s: string): number | undefined => (counts === undefined ? undefined : (counts[s] ?? 0));
   return (
     <>
-      {/* The main action sits at the top right of the page header (RAD-207). */}
-      <div className="page-head"><h1 ref={heading} tabIndex={heading === undefined ? undefined : -1}>{title}</h1>{addLink}</div>
-      <p>{intro}</p>
+      <PageHead title={title} intro={intro} heading={heading}
+        actions={<>{actions === undefined ? null : <span className="kit-wide-only">{actions}</span>}{addLink}</>} />
       {children}
-      <div className="admin-toolbar">
-        <ChoiceButtons<V | 'all'> label={label} value={show} onChange={onShow}
+      <ChoiceButtons<V | 'all'> label={label} value={show} onChange={onShow}
           options={[
             { value: 'all', label: all, ...(counts === undefined ? {} : { count: statuses.reduce((sum, s) => sum + (counts[s] ?? 0), 0) }) },
             ...statuses.map((s) => ({ value: s, label: name(s), ...(n(s) === undefined ? {} : { count: n(s)! }) })), ...more]} />
-        {tools}
-      </div>
-      {onFilter === undefined ? null : <ListFilter searchLabel={searchLabel} dates={dates} onChange={(v) => { setFiltered(Object.keys(v).length > 0); onFilter(v); }} />}
       {/* Said aloud when a search finds nothing: the empty state alone is silent. */}
       <p role="status" className="visually-hidden">{!list.isPending && list.items.length === 0 ? none : ''}</p>
       {/* The server's search is the one filter box on a list that has it (RAD-208). */}
-      <DataTable caption={title} view={{ value: show, name: show === 'all' ? all : (more.find((m) => m.value === show)?.label ?? name(show as S)), apply: (v) => onShow(v as V | 'all') }} columns={columns} rowKey={(r) => r.id} list={list} empty={filtered ? t('kit.filter.none') : empty} action={addLink}
-        rowFilter={onFilter === undefined} />
+      <DataTable main filtersOn={filtered || narrowed} caption={title} view={{ value: show, name: show === 'all' ? all : (more.find((m) => m.value === show)?.label ?? name(show as S)), apply: (v) => onShow(v as V | 'all') }} columns={columns} rowKey={(r) => r.id} list={list} empty={filtered ? t('kit.filter.none') : empty} action={addLink}
+        rowFilter={onFilter === undefined}
+        // "8 of 24 shown" only where the counts say how many there are: not under a search or a filter of the page's own.
+        inAll={filtered || narrowed || counts === undefined || more.some((m) => m.value === show) ? undefined
+          : show === 'all' ? statuses.reduce((sum, s) => sum + (counts[s] ?? 0), 0) : n(show)}
+        tools={onFilter === undefined && tools === undefined ? undefined : <>
+          {onFilter === undefined ? null : <ListFilter searchLabel={searchLabel} dates={dates} onChange={(v) => { setFiltered(Object.keys(v).length > 0); onFilter(v); }} />}
+          {tools}
+        </>} />
+      {/* On a phone the header keeps to the title and the main button; the rest sit under the list. */}
+      {actions === undefined ? null : <p className="kit-narrow-only">{actions}</p>}
     </>
   );
 }

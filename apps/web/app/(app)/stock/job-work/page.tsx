@@ -35,7 +35,7 @@ export default function JobWorkChallansPage() {
     <DocList title={t('stock.jobWork.title')} intro={t('stock.jobWork.intro')} label={t('stock.status')}
       show={show} onShow={setShow} all={t('stock.jobWork.show.all')} statuses={['open', 'late', 'cancelled'] as const}
       name={(s) => t(`stock.jobWork.show.${s}`)}
-      tools={<Link className="kit-button" href="/stock/job-work/receipts">{t('stock.jobWork.receipts')}</Link>}
+      actions={<Link className="kit-button" href="/stock/job-work/receipts">{t('stock.jobWork.receipts')}</Link>}
       add={{ may: 'job_work:write', href: '/stock/job-work/new', label: t('stock.jobWork.new') }}
       list={list} columns={columns} empty={t('stock.jobWork.empty')} />
   );

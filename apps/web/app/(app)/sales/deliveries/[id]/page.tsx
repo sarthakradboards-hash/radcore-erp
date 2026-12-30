@@ -59,7 +59,6 @@ export default function DeliveryPage() {
 
   return (
     <>
-      <p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>
       <h1>{delivery.number === null ? t('sales.delivery.title.draft') : t('sales.delivery.title', { number: delivery.number })}</h1>
       <StatusBar label={t('sales.status.step')} steps={deliverySteps(delivery.status)} current={delivery.status} />
       <RelatedRecords label={t('sales.related')} links={[
@@ -110,7 +109,7 @@ export default function DeliveryPage() {
 
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('sales.delivery.cancel.title', { number: delivery.number ?? '' })}
         description={t('sales.delivery.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={DELIVERY_CANCEL_MESSAGES} cancel={t('kit.reason.keep')} action={t('sales.delivery.cancel')}
+        messages={DELIVERY_CANCEL_MESSAGES} keep cancel={t('kit.reason.keep')} action={t('sales.delivery.cancel')}
         onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.delivery.cancelled')); }}>
         <TextField name="businessDate" label={t('sales.delivery.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('sales.reason')} />

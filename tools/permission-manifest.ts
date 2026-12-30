@@ -160,6 +160,8 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   // What parties owe (RAD-119): behind receivables:read, never parties:read (RC-042).
   'GET /parties/:id/statement': 'receivables:read',
   'GET /to-collect': 'receivables:read',
+  'GET /to-pay': 'reports:read',
+  'GET /to-pay/:id': 'reports:read',
   'POST /parties/:id/reminders': 'receivables:remind',
   'GET /parties/:id/reminders': 'receivables:read',
   'POST /parties': 'parties:write',
@@ -459,6 +461,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /service/job-register/exports': 'jobs:reports',
   'POST /search/find': 'session:read',
   'GET /home-numbers': 'session:read',
+  'GET /service/units/:id': 'stock:read',
   'GET /jobs/:id': 'jobs:read',
   'GET /jobs/:id/pdf': 'jobs:read',
   // Technicians and the new-job alarm (RAD-182): set up and reassigned under jobs:assign; a technician's own alarm under jobs:work.
@@ -938,6 +941,8 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /parties/:id': ['lib-accounts', 'lib-platform'],
   'GET /parties/:id/statement': ['lib-accounts', 'lib-platform'],
   'GET /to-collect': ['lib-accounts', 'lib-platform'],
+  'GET /to-pay': ['lib-accounts', 'lib-platform'],
+  'GET /to-pay/:id': ['lib-accounts', 'lib-platform'],
   'POST /parties/:id/reminders': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /parties/:id/reminders': ['lib-accounts', 'lib-platform'],
   'POST /parties': ['lib-accounts', 'lib-platform'],
@@ -1245,6 +1250,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /service/job-register/exports': SERVICE_DESK,
   'POST /search/find': SEARCH,
   'GET /home-numbers': SEARCH,
+  'GET /service/units/:id': SERVICE,
   'GET /jobs/:id': SERVICE_DESK,
   'GET /jobs/:id/pdf': SERVICE_DESK,
   'GET /service/technicians': SERVICE_DESK,

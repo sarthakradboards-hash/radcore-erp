@@ -155,7 +155,6 @@ export default function InvoicePage() {
 
   return (
     <>
-      <p><Link href="/sales/invoices">{t('sales.back')}</Link></p>
       <FormView
         actions={(
           <>
@@ -217,7 +216,7 @@ export default function InvoicePage() {
 
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('sales.invoice.cancel.title', { number: invoice.number ?? '' })}
         description={t('sales.invoice.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={INVOICE_CANCEL_MESSAGES} cancel={t('kit.reason.keep')} action={t('sales.invoice.cancel')}
+        messages={INVOICE_CANCEL_MESSAGES} keep cancel={t('kit.reason.keep')} action={t('sales.invoice.cancel')}
         onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.invoice.cancelled')); }}>
         <TextField name="businessDate" label={t('sales.invoice.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('sales.reason')} />
