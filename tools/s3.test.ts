@@ -72,7 +72,8 @@ describe.skipIf(!env['S3_ENDPOINT'])('file store', () => {
       accessKeyId: env['S3_ACCESS_KEY_ID'] ?? '', secretAccessKey: env['S3_SECRET_ACCESS_KEY'] ?? '' }, s3);
     // Whether an object is there.
     const exists = (Key: string) => s3.send(new HeadObjectCommand({ Bucket: bucket, Key })).then(() => true, () => false);
-    return { put, files, exists };
+    const typeOf = async (Key: string) => (await s3.send(new HeadObjectCommand({ Bucket: bucket, Key }))).ContentType;
+    return { put, files, exists, typeOf };
   };
 
   it('accepts an upload that fits its kind, and serves it as a never-cached attachment', async () => {
@@ -142,7 +143,7 @@ describe.skipIf(!env['S3_ENDPOINT'])('file store', () => {
   });
 
   it('streams a server-written file to a key it makes, and serves it back (RAD-47\'s export)', async () => {
-    const { files } = await store();
+    const { files, typeOf } = await store();
     const dir = mkdtempSync(join(tmpdir(), 'radcore-put-'));
     const csv = 'number,total\nINV-1,1250.50\n';
     try {
@@ -152,7 +153,9 @@ describe.skipIf(!env['S3_ENDPOINT'])('file store', () => {
       expect(key).toMatch(/^export\/[0-9a-f-]{36}$/);
       expect(size).toBe(Buffer.byteLength(csv));
       const get = await fetch(await files.downloadUrl(key, 'invoices.csv'));
-      expect(get.headers.get('content-type')).toBe('text/csv');
+      // Stored as what it is; the download link sends it as a file to save.
+      expect(await typeOf(key)).toBe('text/csv');
+      expect(get.headers.get('content-type')).toBe('application/octet-stream');
       expect(await get.text()).toBe(csv);
     } finally {
       rmSync(dir, { recursive: true, force: true });
