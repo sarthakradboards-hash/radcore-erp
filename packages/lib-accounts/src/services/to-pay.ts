@@ -4,7 +4,7 @@ import { accounts, accountsTx, creditApplications, journalEntries, journalLines,
 import { vBuyingDocumentRefs, vOpenBills, vOpeningDocuments } from '@radcore/db/views';
 import { addDays, dec, roundMoney, type Decimal, type In, type Out } from '@radcore/lib-common';
 import { found, today, type Ctx } from '@radcore/lib-platform';
-import { and, asc, desc, eq, inArray, isNull, notExists, sum } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sum } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { getToPay, listToPay } from '../contract.ts';
 import { balancesByParty } from './ageing.ts';
@@ -82,9 +82,9 @@ export async function toPayParty(ctx: Ctx, { id }: In<typeof getToPay>): Promise
   const entries = await tx.select({ table: journalEntries.sourceTable, id: journalEntries.sourceId, number: journalEntries.number,
     date: journalEntries.businessDate, debit: sum(journalLines.debit) }).from(journalLines)
     .innerJoin(accounts, eq(accounts.id, journalLines.accountId)).innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
+    .leftJoin(reversal, eq(reversal.reversesEntryId, journalEntries.id))
     .where(and(eq(accounts.systemKey, 'creditors'), eq(journalLines.partyId, id), inArray(journalEntries.sourceTable, SOURCES),
-      isNull(journalEntries.reversesEntryId),
-      notExists(tx.select({ id: reversal.id }).from(reversal).where(eq(reversal.reversesEntryId, journalEntries.id)))))
+      isNull(journalEntries.reversesEntryId), isNull(reversal.id)))
     .groupBy(journalEntries.id).orderBy(asc(journalEntries.businessDate), asc(journalEntries.number));
   const credits = entries.filter((e) => (CREDIT_TABLES as readonly string[]).includes(e.table));
   const applications = credits.length === 0 ? [] : await tx.select().from(creditApplications)
