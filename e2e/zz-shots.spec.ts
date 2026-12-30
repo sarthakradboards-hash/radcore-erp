@@ -89,6 +89,8 @@ for (const [name, open] of Object.entries(SCREENS)) {
       test(`${name} ${width} ${scheme}`, async ({ page }) => {
         page.on('dialog', (d) => void d.accept());
         await page.addInitScript((s) => { localStorage.setItem('radcore-theme', s); }, scheme);
+        // The runner draws the system font with no bold.
+        await page.context().addInitScript(() => { addEventListener('DOMContentLoaded', () => document.documentElement.style.setProperty('--font-sans', '"Liberation Sans"')); });
         await page.setViewportSize({ width, height });
         await open(page);
         await page.waitForTimeout(1500);
