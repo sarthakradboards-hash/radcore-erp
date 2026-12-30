@@ -54,7 +54,7 @@ test('a replayed delivery shows once, a bad one is refused with its reason, and 
 
   // The bad one shows as refused, with the parser's reason and never its body.
   await page.getByRole('button', { name: 'Refused', exact: true }).click();
-  await expect(page.getByRole('row').filter({ hasText: 'Refused' }).filter({ hasText: 'shape expected' }).first()).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'Refused' }).filter({ hasText: 'What the provider sent couldn’t be read' }).first()).toBeVisible();
 
   // The stuck one is sent again from the screen, and the worker finishes it.
   await page.getByRole('button', { name: 'Stuck', exact: true }).click();
