@@ -133,6 +133,12 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
   // shortcut: forgotten on reload; the warnings below still name what is waiting or unapplied.
   const [held, setHeld] = useState('');
   const receipt = target?.side === 'receipt';
+  // A retry that fails is over: a later refresh that works in the background must not move the page to the heading.
+  const retry = async () => {
+    retried.current = true;
+    const all = await Promise.all(reads.map((r) => r.refetch() as Promise<{ error: unknown }>));
+    if (all.some((a) => a.error !== null)) retried.current = false;
+  };
   const [asking, setAsking] = useState(false);
   // The balance is asked on the press: someone else may have taken money since this page read it (RAD-265).
   const press = async (on: Target) => {
@@ -181,7 +187,7 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
     dialog: (
       <>
         {stale ? (
-          <p className="admin-notice">{t('books.pay.stale')} <button type="button" className="kit-button" onClick={() => { retried.current = true; reads.forEach((r) => void r.refetch()); }}>{t('error.retry')}</button></p>
+          <p className="admin-notice">{t('books.pay.stale')} <button type="button" className="kit-button" onClick={() => void retry()}>{t('error.retry')}</button></p>
         ) : null}
         {warnings}
         {unapplied === null ? null : (

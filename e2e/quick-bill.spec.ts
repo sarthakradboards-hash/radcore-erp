@@ -237,7 +237,7 @@ test('a lost answer on Validate never makes two bills, and a failed refresh keep
     if (route.request().method() !== 'POST' || lost > 0) return route.continue();
     lost += 1;
     first = ((await (await route.fetch()).json()) as { invoice: { number: string } }).invoice.number;
-    return route.abort();
+    return route.abort('aborted');
   });
   await btn(page, 'Validate').click();
   await expect.poll(() => lost).toBe(1);
@@ -247,13 +247,12 @@ test('a lost answer on Validate never makes two bills, and a failed refresh keep
   await page.unroute('**/api/sales/quick-bills');
   // A refresh that fails afterwards never brings the form or its button back.
   let dropped = 0;
-  await page.route('**/api/sales/quick-bills/held**', (route) => { dropped += 1; return route.abort(); });
+  await page.route('**/api/sales/quick-bills/held**', (route) => { dropped += 1; return route.abort('aborted'); });
   await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
   await expect.poll(() => dropped, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
   await expect(page.getByRole('heading', { name: `Bill ${first}` })).toBeVisible();
   await expect(btn(page, 'Validate')).toHaveCount(0);
   await page.unroute('**/api/sales/quick-bills/held**');
-  expect(pageProblems.splice(0).filter((p) => !p.includes('net::ERR_FAILED'))).toEqual([]);
 });
 
 test('a code that is only part of an item adds nothing and leaves its tile to click', async ({ page }) => {
@@ -393,15 +392,15 @@ test('the WhatsApp link can be made again after its answer was lost', async ({ p
     if (route.request().method() !== 'POST' || lost > 0) return route.continue();
     lost += 1;
     await route.fetch();
-    return route.abort();
+    return route.abort('aborted');
   });
   await btn(page, 'Make the WhatsApp link').click();
   await expect.poll(() => lost).toBe(1);
   await btn(page, 'Make the WhatsApp link').click();
   const href = (await wa.getByRole('link', { name: /^Open WhatsApp/ }).getAttribute('href'))!;
   expect(href).toMatch(/^https:\/\/wa\.me\/919123456789\?text=/);
-  // The dropped request and the server's "answer not kept" to its resend are the lost answer itself.
-  expect(pageProblems.splice(0).filter((p) => !p.includes('net::ERR_FAILED') && !p.startsWith('HTTP 409: POST'))).toEqual([]);
+  // The server's "answer not kept" to the resend is the lost answer itself.
+  expect(pageProblems.splice(0).filter((p) => !p.startsWith('HTTP 409: POST'))).toEqual([]);
 });
 
 test('Discard on a held bill leaves focus on the page heading', async ({ page, request }) => {

@@ -396,22 +396,36 @@ test('after a failed read the heading takes the keyboard from main too, and a ba
   const doc = await invoiceFor(setup, '1');
   await page.goto(`/sales/invoices/${doc.id}`);
   await expect(open(page)).toBeVisible();
-  await page.route(statementRead, (route) => route.abort());
+  let cuts = 0;
+  const cut = () => page.route(statementRead, (route) => { cuts += 1; return route.abort(); });
+  await cut();
   await open(page).click();
   await page.locator('#main').focus();
   const notice = main(page).getByText('These figures couldn’t be refreshed and may be out of date.');
   await expect(notice).toBeVisible({ timeout: 30_000 });
   await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused();
-  await page.unroute(statementRead);
+  // Try again fails too: its read and two retries.
+  const before = cuts;
   await main(page).getByRole('button', { name: 'Try again' }).click();
-  await expect(notice).toHaveCount(0);
-  // Read further down, then a refresh in the background fails.
+  await expect.poll(() => cuts, { timeout: 15_000 }).toBeGreaterThanOrEqual(before + 3);
+  await page.waitForTimeout(500);
+  await page.unroute(statementRead);
+  // Read further down: a refresh in the background that works, then one that fails, leave the page where it is.
   await page.setViewportSize({ width: 1280, height: 300 });
-  await page.locator('#main').evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
-  await page.evaluate(() => window.scrollTo(0, 250));
-  const at = await page.evaluate(() => window.scrollY);
-  expect(at).toBeGreaterThan(100);
-  await page.route(statementRead, (route) => route.abort());
+  const readDown = async () => {
+    await page.locator('#main').evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+    await page.evaluate(() => window.scrollTo(0, 250));
+    const y = await page.evaluate(() => window.scrollY);
+    expect(y).toBeGreaterThan(100);
+    return y;
+  };
+  let at = await readDown();
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(notice).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(at - 100);
+  at = await readDown();
+  await cut();
   await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
   await expect(notice).toBeVisible({ timeout: 30_000 });
   await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused();
