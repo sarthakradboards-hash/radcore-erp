@@ -20,7 +20,7 @@ import { PickedField } from '../../picked-field.tsx';
 import { boxesOf } from '../../ship-to.tsx';
 import { HoldChoice, Preview, usePartyName } from '../../quick-bill/quick-bill-extras.tsx';
 import { Balance, Counter, Payments, PlaceBox, SubmitLabel } from '../../quick-bill/quick-bill-form.tsx';
-import { approvalIssues, NEW_DIRECT_INVOICE, newInvoiceSchema, type QuickBillInput } from '../../quick-bill/quick-bill-values.ts';
+import { NEW_DIRECT_INVOICE, newInvoiceSchema, type QuickBillInput } from '../../quick-bill/quick-bill-values.ts';
 import { QUICK_BILL_MESSAGES, QUICK_BILL_NEEDS } from '../../quick-bill/shared.ts';
 import { useBillSave } from '../../quick-bill/use-bill-save.ts';
 import { Sending } from './sending.tsx';
@@ -94,7 +94,7 @@ export default function NewDirectInvoicePage() {
             <Payments left={figures?.left ?? null} hint="sales.invoice.direct.payments.hint" />
             <p className="kit-field-hint">{t('sales.invoice.direct.credit')}</p>
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
-            <HoldChoice issues={approvalIssues(figures?.issues ?? []).length} refused={refused} left={figures?.left ?? null} />
+            <HoldChoice figures={figures} refused={refused} />
           </Counter>
         </Form>
       )}
