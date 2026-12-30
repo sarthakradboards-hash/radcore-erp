@@ -2,7 +2,7 @@
 // decide; one kind failing to load doesn't hide the others; and a cash receipt past the day's limit, asked for by one person,
 // is approved by another from that page, by keyboard at 320 px.
 import { randomUUID } from 'node:crypto';
-import type { APIRequestContext, Page } from '@playwright/test';
+import { request, type APIRequestContext, type Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedRole, type Person } from './people.ts';
@@ -176,4 +176,37 @@ test('a person who may only approve payroll reaches Pay approvals from the menu,
   await seedRole('appr_month_blind', 'E2E approves payroll, no pay', ['session:read', 'payroll:approve', 'payments:approve', 'payments:read']);
   await page.goto('/approvals');
   await expect(page.getByText(/needs pay-reading rights/)).toBeVisible();
+});
+
+test.describe('a request someone else decides while Review is open', () => {
+  test.use({ expectedStatuses: [409, 422] });
+  test('is refused in today’s words', async ({ page, baseURL }) => {
+    const second = `Approvals second ${R}`;
+    const headers = { origin: new URL(baseURL!).origin };
+    const r = await request.newContext({ baseURL: baseURL!, storageState: askers, extraHTTPHeaders: headers });
+    const other = await request.newContext({ baseURL: baseURL!, storageState: both, extraHTTPHeaders: headers });
+    try {
+      const party = await send<{ id: string }>(r, '/parties', { name: second, kinds: ['customer'], gstin: null, pan: null, composition: false,
+        stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
+      const accounts = (await (await r.get(`/api/money-accounts?input=${enc({})}`)).json()) as { items: { id: string; cash: boolean }[] };
+      const receipt = await send<{ id: string }>(r, '/payments', { kind: 'receipt', partyId: party.id, businessDate: today, amount: '260000.00',
+        accountId: accounts.items.find((a) => a.cash)!.id });
+      await signedIn(page, cashOnly);
+      await page.goto('/approvals');
+      const review = page.getByRole('row').filter({ hasText: second }).getByRole('button', { name: /^Review: / });
+      await review.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByLabel('What approving posts')).toContainText('2,60,000.00');
+      const queue = (await (await other.get(`/api/approvals/cash-limit?input=${enc({ filter: {} })}`)).json()) as { items: { id: string; recordId: string }[] };
+      await send(other, `/approvals/cash-limit/${queue.items.find((i) => i.recordId === receipt.id)!.id}/decision`, { decision: 'reject', reason: 'E2E: decided elsewhere' });
+      await press(page, 'button', 'Approve and post');
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Approve and post' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(dialog.getByRole('alert')).toContainText('This was already decided.');
+    } finally {
+      await r.dispose();
+      await other.dispose();
+    }
+  });
 });
