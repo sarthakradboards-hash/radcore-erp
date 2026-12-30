@@ -84,7 +84,7 @@ test('a delivery past the first page is found by its party’s name', async ({ p
   // The search holds with a status: its drafts show under Draft, none under Posted.
   const statuses = page.getByRole('group', { name: 'Status' });
   await statuses.getByRole('button', { name: /^Posted/ }).click();
-  await expect(page.getByText('Nothing matches the search').first()).toBeVisible();
+  await expect(page.getByText('No matching deliveries').first()).toBeVisible();
   await statuses.getByRole('button', { name: /^Draft/ }).click();
   await expect(table.getByRole('cell', { name: OLD })).toHaveCount(1);
   await expect(table.getByRole('cell', { name: NEW })).toHaveCount(0);

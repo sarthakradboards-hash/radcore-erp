@@ -71,8 +71,8 @@ export default function PartyStatementPage() {
                   {s.openBills.map((b) => (
                     <tr key={`${b.table}:${b.id}`}>
                       <td>{documentCell(b.table, b.id, b.documentNumber ?? b.entryNumber)}</td>
-                      <td>{formatDate(b.date)}</td>
-                      <td>{formatDate(b.due)}</td>
+                      <td className="kit-date">{formatDate(b.date)}</td>
+                      <td className="kit-date">{formatDate(b.due)}</td>
                       <td className="kit-numeric">{formatMoney(b.amount)}</td>
                       <td className="kit-numeric">{formatMoney(b.paid)}</td>
                       <td className="kit-numeric">{formatMoney(b.open)}</td>
@@ -116,7 +116,7 @@ export default function PartyStatementPage() {
                 </tr>
                 {s.lines.map((l) => (
                   <tr key={`${l.sourceTable}:${l.sourceId}:${l.entryNumber}`}>
-                    <td>{formatDate(l.businessDate)}</td>
+                    <td className="kit-date">{formatDate(l.businessDate)}</td>
                     <td>{l.entryNumber}</td>
                     <td>{documentCell(l.sourceTable, l.sourceId, l.documentNumber)}</td>
                     <td>{kindText(l.kind)}</td>

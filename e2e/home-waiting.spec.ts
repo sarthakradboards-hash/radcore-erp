@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedRole, type Person } from './people.ts';
+import { apiSignIn, changePerson, seedPerson, seedRole, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -14,9 +14,8 @@ let seller: Person;
 let buyer: Person;
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
-  await page.context().clearCookies();
   const a = await apiSignIn(baseURL, who.email);
-  await page.context().addCookies((await a.storageState()).cookies);
+  await changePerson(page, (await a.storageState()).cookies);
   await a.dispose();
 }
 
@@ -95,6 +94,8 @@ test('a count is the list it opens: the home page, the api and the Quotes screen
   await expect(page.getByRole('button', { name: /^Draft/ })).toHaveAttribute('aria-pressed', 'true');
   // The header row, one row per draft quote, then the totals row.
   await expect(page.getByRole('row')).toHaveCount(shown + 2);
+  // Drafts have no total yet: the foot is blank, not ₹0.00.
+  await expect(page.getByRole('row').last()).not.toContainText('₹');
 });
 
 test('the quotes list narrows by party name and by date range (RAD-208)', async ({ page, baseURL }) => {
@@ -106,7 +107,10 @@ test('the quotes list narrows by party name and by date range (RAD-208)', async 
   await expect(page.getByRole('cell', { name: `Home customer ${R}` })).toHaveCount(1);
   await search.fill(`nobody-${R}`);
   await page.getByRole('search').getByRole('button', { name: 'Show' }).click();
-  await expect(page.getByRole('cell', { name: 'Nothing matches the search' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'No matching quotes' })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('cell', { name: `Home customer ${R}` })).toHaveCount(1);
   // A range that ends before it starts is refused beside its field and sends nothing.
   await search.fill('');
   await page.getByLabel('From date').fill('2026-12-31');
@@ -118,8 +122,8 @@ test('the quotes list narrows by party name and by date range (RAD-208)', async 
   expect(await page.getByLabel('To date').evaluate((el: HTMLInputElement) => el.validationMessage)).toBe('');
   await search.fill(`nobody-${R}`);
   await page.getByRole('search').getByRole('button', { name: 'Show' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Nothing matches the search' })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Clear' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'No matching quotes' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await expect(search).toHaveValue('');
   await expect(page.getByRole('cell', { name: `Home customer ${R}` })).toHaveCount(1);
   // A record's page names it in the trail, not "Details".

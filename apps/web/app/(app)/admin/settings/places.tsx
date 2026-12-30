@@ -52,7 +52,7 @@ export function PlaceForm({ setting, record, onSave }: { setting: Setting; recor
           ))}
         </ul>
       ) : null}
-      <Picker label={setting.label} hint={t('stock.place.hint')} query={query} onQueryChange={setQuery} options={found.items}
+      <Picker<{ id: string; name: string; code: string }> label={setting.label} hint={t('stock.place.hint')} query={query} onQueryChange={setQuery} options={found.items}
         loading={found.isFetching} error={found.error} value={many || only === undefined ? null : { id: only, name: name(only), code: '' }}
         onChange={(l) => setIds(!many ? [l.id] : ids.includes(l.id) ? ids : [...ids, l.id])}
         optionKey={(l) => l.id} optionLabel={(l) => l.name} optionDetail={(l) => l.code} />

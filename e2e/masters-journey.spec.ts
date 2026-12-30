@@ -9,7 +9,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import readXlsxFile from 'read-excel-file/node';
 import { expect, test } from './fixtures.ts';
-import { apiSession, roleEmail, seedPerson, seedRole, type Person } from './people.ts';
+import { apiSession, changePerson, roleEmail, seedPerson, seedRole, type Person } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
@@ -37,9 +37,8 @@ let withCost: Person;
 let withoutCost: Person;
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
-  await page.context().clearCookies();
   const a = await apiSession(baseURL, who.email);
-  await page.context().addCookies((await a.storageState()).cookies);
+  await changePerson(page, (await a.storageState()).cookies);
   await a.dispose();
 }
 async function send(request: APIRequestContext, path: string, data: unknown): Promise<{ status: number; text: string }> {
