@@ -239,5 +239,12 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     const stranger = without(['parties:read', 'payments:write']);
     expect((await get(getToPay, { id: named }, stranger)).status).toBe(403);
     expect((await get(listToPay, { filter: {}, limit: 10 }, stranger)).status).toBe(403);
+    // A recorded payment applied to a Vyapar opening bill. The browser journey can't make one: the suite shares one set of
+    // books, and any opening document there marks step 5 of the move from Vyapar as done.
+    const paid = await payment(named, '2.00');
+    await run((ctx) => allocatePayment(ctx, { id: paid, businessDate: '2026-11-30',
+      lines: [{ documentTable: 'opening_bills', documentId: one.bills[0]?.id ?? '', amount: m('2.00') }] }));
+    expect((await get(getToPay, { id: named })).body).toMatchObject({ outstanding: '73.00',
+      bills: [{ table: 'opening_bills', open: '3.00' }, { table: 'expenses', open: '70.00' }] });
   });
 });
