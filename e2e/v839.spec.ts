@@ -8,7 +8,7 @@ test.use({ storageState: stateFor('admin'), actionTimeout: 20_000 });
 const N = (k: string, v: unknown) => console.log('V839', test.info().project.name, k, '=>', JSON.stringify(v));
 test.beforeAll(async ({ browser, baseURL }) => { test.setTimeout(240_000); await seed(browser, baseURL!); });
 
-const PLAIN = item('plain').name;
+const PLAIN = `OB plain ${u}`;
 const shown = (p: Page) => p.locator('[cmdk-list]:not([hidden]) [cmdk-item]');
 const lit = (p: Page) => p.locator('[cmdk-list]:not([hidden]) [cmdk-item][data-selected="true"]');
 const line = (p: Page) => p.getByRole('group', { name: /^Line 1\b/ }).getByRole('combobox', { name: 'Item' });

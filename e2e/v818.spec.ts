@@ -50,10 +50,10 @@ for (const how of ['Enter', 'mouse'] as const) {
     await due(page).fill(addDays(today, 12)); await due(page).focus(); await go(page, how); await posted(page);
     expect(bodies.map((b) => b.dueDate)).toEqual([addDays(today, 12)]); await expect(fact(page, 'Due date')).toHaveText(formatDate(addDays(today, 12)));
   });
-  test(`818-1 a full date typed, saved by ${how}: posts once on it`, async ({ page, browserName }) => {
+  test(`818-1 a full date typed, saved by ${how}: posts once on it`, async ({ page }) => {
     const bodies = await start(page); const d = addDays(today, 16); const [y, m, day] = d.split('-'); await due(page).focus();
     // The machine's own order of day and month: try one, and the other if it read wrongly.
-    await page.keyboard.type(browserName === 'webkit' ? d : `${m}${day}${y}`); if (await due(page).inputValue() !== d) { await due(page).fill(''); await due(page).blur(); await due(page).focus(); await page.keyboard.type(`${day}${m}${y}`); } await expect(due(page)).toHaveValue(d);
+    await page.keyboard.type(`${m}/${day}/${y}`); if (await due(page).inputValue() !== d) { await due(page).fill(''); await due(page).blur(); await due(page).focus(); await page.keyboard.type(`${day}/${m}/${y}`); } await expect(due(page)).toHaveValue(d);
     if (how === 'Enter') { await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); } else await save(page).dblclick();
     await posted(page); await page.waitForTimeout(1500); expect(bodies.map((b) => b.dueDate)).toEqual([d]); await expect(fact(page, 'Due date')).toHaveText(formatDate(d));
   });
