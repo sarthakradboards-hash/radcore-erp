@@ -133,13 +133,13 @@ test('one match left after typing on is highlighted, and Enter picks it', async 
 
 test('late results of the box you left neither take the cursor nor close the next list', async ({ page }) => {
   await page.goto('/sales/quotes/new');
-  await page.route(/\/api\/parties\?/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  await page.route(/\/api\/parties\/find/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
   const customer = page.getByRole('combobox', { name: 'Customer' });
   const item = page.getByRole('group', { name: /^Line 1\b/ }).getByRole('combobox', { name: 'Item' });
-  const late = page.waitForResponse(/\/api\/parties\?/);
+  const late = page.waitForResponse(/\/api\/parties\/find/);
   await customer.fill(CUSTOMER);
   await item.focus();
-  await customer.evaluate((el) => el.addEventListener('focus', () => { el.dataset.tookCursor = 'yes'; }));
+  await customer.evaluate((el) => el.addEventListener('focus', () => { el.dataset['tookCursor'] = 'yes'; }));
   await page.keyboard.type(ITEM);
   await late;
   await page.waitForTimeout(600); // what it must not do happens after the answer, so there is nothing to wait for
