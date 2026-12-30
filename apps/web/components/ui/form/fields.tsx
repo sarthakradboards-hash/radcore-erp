@@ -4,21 +4,22 @@ import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttri
 import { isMasked } from '@radcore/lib-common';
 import { useFormContext, type FieldError } from 'react-hook-form';
 import { Pii } from '../masked.tsx';
-import { useFieldName } from './form.tsx';
+import { useFieldName, useRequired } from './form.tsx';
 
 type Common = { name: string; label: string; hint?: ReactNode };
 
 function useField(name: string) {
   useFieldName(name);
+  const required = useRequired(name);
   const { register, getFieldState, formState } = useFormContext();
   const id = useId();
   const error: FieldError | undefined = getFieldState(name, formState).error;
-  return { id, error, control: register(name) };
+  return { id, error, required, control: register(name) };
 }
 
-function Frame({ id, label, hint, error, children }: { id: string; label: string; hint?: ReactNode; error?: FieldError | undefined; children: ReactNode }) {
+function Frame({ id, label, hint, error, required, children }: { id: string; label: string; hint?: ReactNode; error?: FieldError | undefined; required: boolean; children: ReactNode }) {
   return (
-    <div className="kit-field">
+    <div className="kit-field" data-required={required || undefined}>
       <label htmlFor={id}>{label}</label>
       {hint !== undefined && <p id={`${id}-hint`} className="kit-field-hint">{hint}</p>}
       {children}
@@ -34,19 +35,19 @@ type Native<T> = Omit<T, 'name' | 'id' | 'children' | 'value' | 'defaultValue' |
 
 /** A one-line field. Amounts and quantities stay strings: use inputMode="decimal", never type="number" (ADR-001 §7a). */
 export function TextField({ name, label, hint, ...native }: Common & Native<InputHTMLAttributes<HTMLInputElement>>) {
-  const { id, error, control } = useField(name);
+  const { id, error, required, control } = useField(name);
   return (
-    <Frame id={id} label={label} hint={hint} error={error}>
-      <input id={id} {...native} {...control} aria-invalid={error !== undefined} aria-describedby={described(id, hint, error)} />
+    <Frame id={id} label={label} hint={hint} error={error} required={required}>
+      <input id={id} aria-required={required || undefined} {...native} {...control} aria-invalid={error !== undefined} aria-describedby={described(id, hint, error)} />
     </Frame>
   );
 }
 
 export function TextAreaField({ name, label, hint, ...native }: Common & Native<TextareaHTMLAttributes<HTMLTextAreaElement>>) {
-  const { id, error, control } = useField(name);
+  const { id, error, required, control } = useField(name);
   return (
-    <Frame id={id} label={label} hint={hint} error={error}>
-      <textarea id={id} rows={3} {...native} {...control} aria-invalid={error !== undefined} aria-describedby={described(id, hint, error)} />
+    <Frame id={id} label={label} hint={hint} error={error} required={required}>
+      <textarea id={id} aria-required={required || undefined} rows={3} {...native} {...control} aria-invalid={error !== undefined} aria-describedby={described(id, hint, error)} />
     </Frame>
   );
 }
@@ -59,10 +60,10 @@ export function SelectField({ name, label, hint, options, placeholder }: Common 
   /** Shown first while nothing is chosen, as an option with the empty value. */
   placeholder?: string;
 }) {
-  const { id, error, control } = useField(name);
+  const { id, error, required, control } = useField(name);
   return (
-    <Frame id={id} label={label} hint={hint} error={error}>
-      <select id={id} {...control} aria-invalid={error !== undefined} aria-describedby={described(id, hint, error)}>
+    <Frame id={id} label={label} hint={hint} error={error} required={required}>
+      <select id={id} aria-required={required || undefined} {...control} aria-invalid={error !== undefined} aria-describedby={described(id, hint, error)}>
         {placeholder === undefined ? null : <option value="">{placeholder}</option>}
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
@@ -90,9 +91,9 @@ export function CheckboxField({ name, label, hint }: Common) {
 export function CheckboxesField({ name, label, hint, options }: Common & {
   options: readonly { value: string; label: string }[];
 }) {
-  const { id, error, control } = useField(name);
+  const { id, error, required, control } = useField(name);
   return (
-    <fieldset className="kit-field kit-radios" aria-describedby={described(id, hint, error)} aria-invalid={error !== undefined}>
+    <fieldset data-required={required || undefined} className="kit-field kit-radios" aria-describedby={described(id, hint, error)} aria-invalid={error !== undefined}>
       <legend>{label}</legend>
       {hint !== undefined && <p id={`${id}-hint`} className="kit-field-hint">{hint}</p>}
       {options.map((o) => (
@@ -112,9 +113,9 @@ export function CheckboxesField({ name, label, hint, options }: Common & {
 export function RadioField({ name, label, hint, options }: Common & {
   options: readonly { value: string; label: string; detail?: ReactNode; disabled?: boolean }[];
 }) {
-  const { id, error, control } = useField(name);
+  const { id, error, required, control } = useField(name);
   return (
-    <fieldset className="kit-field kit-radios" aria-describedby={described(id, hint, error)}
+    <fieldset data-required={required || undefined} className="kit-field kit-radios" aria-describedby={described(id, hint, error)}
       aria-invalid={error !== undefined}>
       <legend>{label}</legend>
       {hint !== undefined && <p id={`${id}-hint`} className="kit-field-hint">{hint}</p>}
