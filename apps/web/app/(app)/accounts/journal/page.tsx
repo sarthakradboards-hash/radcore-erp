@@ -57,7 +57,7 @@ export default function JournalPage() {
       {'sourceId' in source ? <p className="admin-notice">{t('books.journal.oneDocument')} <Link href="/accounts/journal">{t('books.journal.everything')}</Link></p> : null}
       <section aria-labelledby="journal-filters" className="admin-toolbar">
         <h2 id="journal-filters" className="visually-hidden">{t('books.journal.filters')}</h2>
-        <Form aria-labelledby="journal-filters" schema={filters} defaultValues={applied} saved={false}
+        <Form aria-labelledby="journal-filters" schema={filters} filter defaultValues={applied} saved={false}
           onSubmit={async (f) => { setApplied(f); }}>
           <div className="admin-filters">
             <TextField name="from" label={t('books.journal.from')} type="date" />

@@ -9,7 +9,7 @@ import { listLocationKinds, listLocations } from '@radcore/lib-stock/contract';
 import { useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
+import { ActButton, Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
 import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { DocPicker } from '../picked-field.tsx';
@@ -43,13 +43,13 @@ function AddDelivery({ append, hasLines }: { append: (lines: ReturnLineInput[]) 
     <div className="kit-field">
       <DocPicker label={t('sales.return.form.delivery')} hint={t('sales.return.form.delivery.hint')} value={picked} onChange={setPicked}
         useSearch={usePostedDeliveries} optionLabel={(d) => t('sales.return.form.delivery.option', { number: d.number ?? '', party: d.partyName })} />
-      <button type="button" className="kit-button" disabled={delivery === undefined}
+      <ActButton missing={delivery === undefined ? t('kit.form.pickFirst', { what: t('sales.return.form.delivery') }) : undefined}
         onClick={() => {
           if (delivery === undefined) return;
           setValue('deliveryId', delivery.id);
           append(returnLines(delivery));
           setPicked(null);
-        }}>{t('sales.return.form.delivery.add')}</button>
+        }}>{t('sales.return.form.delivery.add')}</ActButton>
     </div>
   );
 }

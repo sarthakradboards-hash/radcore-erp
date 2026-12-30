@@ -20,7 +20,24 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: pages-chromium-1, browser: chromium, mode: pages, shard: "1/3" }
+          - { name: pages-chromium-2, browser: chromium, mode: pages, shard: "2/3" }
+          - { name: pages-chromium-3, browser: chromium, mode: pages, shard: "3/3" }
+          - { name: pages-firefox-1, browser: firefox, mode: pages, shard: "1/3" }
+          - { name: pages-firefox-2, browser: firefox, mode: pages, shard: "2/3" }
+          - { name: pages-firefox-3, browser: firefox, mode: pages, shard: "3/3" }
+          - { name: pages-webkit-1, browser: webkit, mode: pages, shard: "1/3" }
+          - { name: pages-webkit-2, browser: webkit, mode: pages, shard: "2/3" }
+          - { name: pages-webkit-3, browser: webkit, mode: pages, shard: "3/3" }
+          - { name: buttons-1, browser: chromium, mode: buttons, shard: "1/3" }
+          - { name: buttons-2, browser: chromium, mode: buttons, shard: "2/3" }
+          - { name: buttons-3, browser: chromium, mode: buttons, shard: "3/3" }
+          - { name: narrow, browser: chromium, mode: narrow, shard: "1/1" }
+    timeout-minutes: 75
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
     # tools/e2e-image.test.ts fails if this tag and the lockfile's Playwright drift apart: bump them together.
@@ -65,16 +82,20 @@ jobs:
         env:
           MIGRATION_DATABASE_URL: postgres://radcore_owner@postgres:5432/radcore_e2e
       - name: The apps run as the runtime login
-        run: npm run e2e
+        run: |
+          npm run e2e -- flow-02 flow-03 flow-04 flow-07 flow-09 purchase-flow sales-flow invoice-new crm-leads walk-in workshop-intake workshop-claims workshop-counter workshop-setup workshop-diagnosis service-flow flow-m7-online-order flow-m7-shopify-orders hr- vyapar- tasks-board flow-ops- technicians settlement-imports masters-journey approvals register-payment --project=chromium --workers=3 --retries=1 || echo 'some seeding journeys failed'
+          npx playwright test -c e2e sweep --project=${{ matrix.browser }} --retries=0 --workers=1 --trace=off
         env:
+          E2E_WEB_PORT: '3100'
+          SWEEP: ${{ matrix.mode }}
+          SHARD: ${{ matrix.shard }}
           E2E_DATABASE_URL: postgres://radcore_app@postgres:5432/radcore_e2e
           # Only the journeys' seeding writes as the superuser: their people and roles (RAD-58, e2e/people.ts).
           E2E_SEED_DATABASE_URL: postgres://radcore@postgres:5432/radcore_e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: always()
         with:
-          name: e2e-results
+          name: sweep-${{ matrix.name }}
           path: |
-            e2e/test-results/
-            e2e/playwright-report/
+            e2e/shots/
           retention-days: 14

@@ -12,7 +12,7 @@ import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { AddTextButtons } from '../../../../components/ui/record/inline-lines.tsx';
 import { TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { ActButton, Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiList, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
@@ -87,14 +87,14 @@ function AddDelivery({ append }: { append: (lines: InvoiceInput['lines']) => voi
         ))}
       </select>
       {waiting.hasNextPage ? <button type="button" className="kit-button" onClick={waiting.fetchNextPage}>{t('kit.table.more')}</button> : null}
-      <button type="button" className="kit-button" disabled={delivery === undefined}
+      <ActButton missing={delivery === undefined ? t('kit.form.pickFirst', { what: t('sales.invoice.delivery') }) : undefined}
         onClick={() => {
           if (delivery === undefined) return;
           append(delivery.lines.map((l) => ({
             kind: 'line' as const, deliveryLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: asWritten(l.qtyToInvoice), rate: '', discountPercent: '',
           })));
           setDeliveryId('');
-        }}>{t('sales.invoice.delivery.add')}</button>
+        }}>{t('sales.invoice.delivery.add')}</ActButton>
     </div>
   );
 }
