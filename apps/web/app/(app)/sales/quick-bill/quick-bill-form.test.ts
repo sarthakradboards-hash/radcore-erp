@@ -7,6 +7,7 @@ const line = (over: object = {}) => ({ itemId: id(1), qty: '2', rate: '500.00', 
 const noBuyer = { name: '', phone: '', addressLine1: '', city: '', pincode: '' };
 const base = { mode: 'save', buyer: noBuyer, businessDate: '2026-11-22', locationId: id(3), customer: 'counter', partyId: '', contactPhone: '', notes: '', lines: [line()], payments: [] as object[] };
 const pay = (over: object) => ({ method: 'cash', amount: '', accountId: '', reference: '', approvalCode: '', ...over });
+const direct = () => newInvoiceSchema({ current: { name: '', address: '', stateCode: '' } });
 const paths = (r: ReturnType<typeof quickBillSchema.safeParse>) => (r.success ? [] : r.error.issues.map((i) => i.path.join('.')));
 
 it('sends the Counter customer as no party, and a named one with its id', () => {
@@ -110,12 +111,25 @@ it('takes a ten-digit Indian mobile with or without +91, and nothing else', () =
 
 it('New invoice refuses an empty customer, and sends what is paid: all, part, or nothing on credit', () => {
   const filled = { ...NEW_DIRECT_INVOICE, locationId: id(3), lines: [line()] };
-  expect(paths(newInvoiceSchema.safeParse(filled))).toEqual(['partyId']);
+  expect(paths(direct().safeParse(filled))).toEqual(['partyId']);
   // Before the customer is chosen a line has no list rate yet: the customer is still asked for.
-  expect(paths(newInvoiceSchema.safeParse({ ...filled, lines: [line({ rate: '' })] }))).toEqual(['partyId', 'lines.0.rate']);
-  const paid = (amounts: string[]) => newInvoiceSchema.parse({ ...filled, partyId: id(9), payments: amounts.map((amount) => pay({ amount })) }).bill;
+  expect(paths(direct().safeParse({ ...filled, lines: [line({ rate: '' })] }))).toEqual(['partyId', 'lines.0.rate']);
+  const paid = (amounts: string[]) => direct().parse({ ...filled, partyId: id(9), payments: amounts.map((amount) => pay({ amount })) }).bill;
   expect(paid(['1050']).payments).toEqual([{ method: 'cash', amount: '1050' }]);
   expect(paid(['100']).payments).toEqual([{ method: 'cash', amount: '100' }]);
   expect(paid([])).toMatchObject({ partyId: id(9), payments: [] });
   expect(paid([])).not.toHaveProperty('buyer');
+});
+
+it('New invoice sends the handover only for sent goods, the ship-to only when typed, and a due date only when given (RAD-255)', () => {
+  const filled = { ...NEW_DIRECT_INVOICE, locationId: id(3), partyId: id(9), lines: [line()] };
+  const bill = (o: object) => direct().parse({ ...filled, ...o }).bill;
+  expect([bill({}).handover, bill({}).dueDate]).toEqual([undefined, undefined]);
+  expect(bill({ handover: 'sent', dueDate: '2026-12-01' })).toMatchObject({ handover: { to: 'sent' }, dueDate: '2026-12-01' });
+  expect(bill({ handover: 'sent' }).handover).toEqual({ to: 'sent' });
+  const shipTo = { name: 'Site', address: '3 Station Road', stateCode: '29' };
+  expect(bill({ handover: 'sent', shipTo, courier: { name: 'Blue Dart', trackingNumber: '' } }).handover)
+    .toEqual({ to: 'sent', shipTo, courier: { name: 'Blue Dart', trackingNumber: null } });
+  expect(paths(direct().safeParse({ ...filled, handover: 'sent', shipTo: { ...shipTo, address: '' }, courier: { name: '', trackingNumber: 'AB1' } })))
+    .toEqual(['shipTo.address', 'courier.name']);
 });
