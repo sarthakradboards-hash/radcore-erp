@@ -20,6 +20,7 @@ let paymentId = '';
 type State = Awaited<ReturnType<APIRequestContext['storageState']>>;
 let both: State;
 let cashOnly: State;
+let pricesBlind: State;
 let askers: State;
 
 async function send<T>(api: APIRequestContext, path: string, data: unknown, method: 'post' | 'put' = 'post'): Promise<T> {
@@ -52,6 +53,8 @@ test.beforeAll(async ({ baseURL }) => {
   };
   both = await state('appr_both');
   cashOnly = await state('appr_cash');
+  await seedRole('appr_price_blind', 'E2E approves prices, cannot read them', ['session:read', 'prices:approve']);
+  pricesBlind = await state('appr_price_blind');
   asker = await seedPerson('admin', { name: `E2E Asker ${R}` });
   const r = await apiSignIn(baseURL!, asker.email);
   try {
@@ -102,6 +105,25 @@ test('a price change is read on a phone without swiping', async ({ page }) => {
   const changes = page.locator('.approvals-panel .kit-table-scroll');
   await expect(changes).toContainText('150');
   expect(await changes.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  // A re-read that fails takes Approve away, and the keyboard goes from it to the request's heading.
+  await page.getByRole('button', { name: 'Approve', exact: true }).focus();
+  await page.route((u) => u.pathname.startsWith('/api/price-lists/versions/') && u.pathname.endsWith('/changes'), (route) => route.abort('aborted'));
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('alert').filter({ hasText: 'so it can’t be approved from here' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+  await expect(page.locator('.approvals-panel').getByRole('heading', { name: /^Sent by / })).toBeFocused();
+});
+
+test.describe('a price change that the approver may not open', () => {
+  test.use({ expectedStatuses: [403] });
+  test('says why, with Reject and no Approve', async ({ page }) => {
+    await signedIn(page, pricesBlind);
+    await page.goto('/approvals');
+    await page.getByRole('table', { name: PRICES }).getByRole('row').filter({ hasText: asker.name }).getByRole('button', { name: /^Review: / }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'so it can’t be approved from here' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reject', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+  });
 });
 
 test.describe('when one kind fails to load', () => {
