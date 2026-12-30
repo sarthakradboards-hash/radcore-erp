@@ -24,9 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: money-chromium, args: "o836m --workers=1 --project=chromium" }
-          - { name: repo-firefox, args: "quick-bill invoice-new walk-in leave-guard --workers=1 --project=firefox" }
-          - { name: repo-webkit, args: "quick-bill invoice-new walk-in leave-guard --workers=1 --project=webkit" }
+          - { name: bar-webkit, args: "o836w --workers=1 --project=webkit" }
     timeout-minutes: 40
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
