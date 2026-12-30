@@ -27,8 +27,8 @@ const open = async (page: Page, url: string, name: string) => {
 
 test('pictures: the link pages', async ({ browser }) => {
   for (const [name, url] of [
-    ['reset-request', '/password-reset'], ['reset-new', '/password-reset/new#token=sample-token'], ['reset-bad-link', '/password-reset/new'],
-    ['invite', '/invite#token=sample-token'], ['invite-bad-link', '/invite'],
+    ['reset-request', '/password-reset'], ['reset-new', '/password-reset/new#token=sample-token-0000000000'], ['reset-bad-link', '/password-reset/new'],
+    ['invite', '/invite#token=sample-token-0000000000'], ['invite-bad-link', '/invite'],
   ] as const) {
     const context = await browser.newContext();
     await open(await context.newPage(), url, name);
@@ -38,7 +38,7 @@ test('pictures: the link pages', async ({ browser }) => {
   const page = await context.newPage();
   await page.goto('/password-reset');
   await page.getByLabel('Email address').fill('someone@sample.radcore.test');
-  await page.getByRole('button', { name: /reset/i }).click();
+  await page.getByRole('button', { name: 'Send the link' }).click();
   await expect(page.getByRole('status').first()).toBeVisible();
   await shoot(page, 'reset-sent');
   await context.close();
