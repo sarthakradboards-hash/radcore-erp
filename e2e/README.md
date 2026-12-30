@@ -25,7 +25,8 @@ npm run e2e
 - Before the journeys, `global-setup.ts` sets the **company profile** (a name, a GSTIN in state 27 and an address;
   without one a quote or an order refuses `company_profile_incomplete`, RAD-112; it is one shared row, so a journey that
   clears it must run serially and put it back), then seeds one person per built-in
-  role and signs each one in (below). It writes
+  role and signs each one in (below), and an admin for every further worker: most journeys are the admin, and one
+  person may make only 600 requests a minute (`PERSON_LIMIT`), so `stateFor('admin')` is the worker's own. It writes
   to the same database as its superuser, from `E2E_SEED_DATABASE_URL`, default
   `postgres://radcore@127.0.0.1:5432/radcore_e2e`. Nothing else uses that login.
 - On a big machine, run the suite with `--workers=2`, close to CI's pace. Playwright's default (half the cores, 8 on a

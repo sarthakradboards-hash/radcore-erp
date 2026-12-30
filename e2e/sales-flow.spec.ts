@@ -8,7 +8,7 @@ import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { inMore } from './more.ts';
 import { noSendOnAnothersInvoice } from './invoice-send-steps.ts';
-import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
+import { apiSignIn, changePerson, seedPerson, seedRole, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.use({ storageState: stateFor('admin') });
@@ -433,16 +433,14 @@ test.describe('approving a credit note', () => {
         locationId: null, reason: 'E2E: price agreed lower', refund: null, lines: [{ invoiceLineId: invoice.lines[0]!.id, taxable: '100.00' }] });
       await api(admin, 'post', `/sales/credit-notes/${id}/approval`, { id });
 
-      await page.context().clearCookies();
-      await page.context().addCookies((await blind.storageState()).cookies);
+      await changePerson(page, (await blind.storageState()).cookies);
       await page.goto('/approvals');
       await page.getByRole('row').filter({ hasText: asker }).getByRole('button', { name: /^Review: / }).click();
       await expect(page.getByRole('alert').filter({ hasText: 'so it can’t be approved from here' })).toBeVisible();
       await expect(btn(page, 'Reject')).toBeVisible();
       await expect(btn(page, 'Approve')).toHaveCount(0);
 
-      await page.context().clearCookies();
-      await page.context().addCookies(JSON.parse(readFileSync(stateFor('owner'), 'utf8')).cookies);
+      await changePerson(page, JSON.parse(readFileSync(stateFor('owner'), 'utf8')).cookies);
       await page.goto('/approvals');
       const row = page.getByRole('row').filter({ hasText: asker });
       await row.getByRole('button', { name: /^Review: / }).click();
