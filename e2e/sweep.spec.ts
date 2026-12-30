@@ -554,9 +554,9 @@ test('lines', async ({ browser, baseURL, browserName }) => {
     const { context, page, heard } = await fresh(browser, baseURL!, v, 'admin', 1366); const at = `${v.template} ${v.note} ${big}`.trim();
     try {
       // Large amounts, as the server would answer them: the app itself draws and measures them.
-      if (big !== '') await page.route(/\/api\//, async (route) => { if (route.request().method() !== 'GET') return route.fallback(); const res = await route.fetch(); if (!(res.headers()['content-type'] ?? '').includes('json')) return route.fulfill({ response: res });
-        const grow = (x: unknown, key = ''): unknown => (Array.isArray(x) ? x.map((y) => grow(y, key)) : x !== null && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, grow(y, k)])) : typeof x === 'string' && /^\d+\.\d{2,4}$/.test(x) && Number(x) !== 0 && !/qty|quantity|percent|gstRate|hours/i.test(key) ? big : x);
-        return route.fulfill({ response: res, json: grow(await res.json()) }); });
+      if (big !== '') await page.addInitScript((amount) => { const real = window.fetch.bind(window);
+        const grow = (x: unknown, key = ''): unknown => (Array.isArray(x) ? x.map((y) => grow(y, key)) : x !== null && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, grow(y, k)])) : typeof x === 'string' && /^\d+\.\d{2,4}$/.test(x) && Number(x) !== 0 && !/qty|quantity|percent|gstRate|hours/i.test(key) ? amount : x);
+        window.fetch = async (...a) => { const res = await real(...a), method = (a[1]?.method ?? (a[0] instanceof Request ? a[0].method : 'GET')).toUpperCase(); if (method !== 'GET' || !res.ok || !res.url.includes('/api/') || !(res.headers.get('content-type') ?? '').includes('json')) return res; return new Response(JSON.stringify(grow(await res.json())), { status: res.status, headers: res.headers }); }; }, big);
       await page.goto(address(v)); await settle(page);
       let wide: string[][] | null = null;
       for (const w of [1366, 1280, 1024, 900, 768, 360, 320]) {
