@@ -6,7 +6,7 @@ test.use({ storageState: stateFor('admin') });
 
 test('the Change buttons on Permissions lie side by side, not over each other', async ({ page }) => {
   await page.goto('/admin/permissions');
-  const buttons = page.getByRole('link', { name: /^Change what / });
+  const buttons = page.getByRole('link', { name: /^Change / });
   await expect(buttons.first()).toBeVisible();
   const boxes = (await Promise.all((await buttons.all()).map(async (b) => (await b.boundingBox())!))).sort((a, b) => a.x - b.x);
   for (let i = 1; i < boxes.length; i += 1) expect(boxes[i]!.x).toBeGreaterThanOrEqual(boxes[i - 1]!.x + boxes[i - 1]!.width);
