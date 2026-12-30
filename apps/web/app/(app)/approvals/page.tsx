@@ -10,11 +10,13 @@ import { DataTable } from '../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
 import { kindsFor, type ApprovalKind } from '../approval-kinds.ts';
-import { About, who, type Row } from './about.tsx';
-import { reviewFor } from './reviews.tsx';
+import { DecidedContext } from '../approval-review.tsx';
+import { about, About, who, type Row } from './about.tsx';
+import { recordPath, reviewFor } from './reviews.tsx';
 
 const name = (kind: ApprovalKind) => t(`home.waiting.${kind.key}` as 'home.waiting.quotesDraft');
 type Open = { kind: string; row: Row } | null;
+type Outcome = { said: string; what: string; href: string | undefined };
 
 /** The opened request's panel; the keyboard goes to it. */
 function Panel({ children }: { children: ReactNode }) {
@@ -24,7 +26,9 @@ function Panel({ children }: { children: ReactNode }) {
 }
 
 /** A kind with nothing waiting draws nothing; one that can't be read says so, and the others still show. */
-function Kind({ kind, open, setOpen, heading }: { kind: ApprovalKind; open: Open; setOpen: (o: Open) => void; heading: RefObject<HTMLHeadingElement | null> }) {
+function Kind({ kind, open, setOpen, setOutcome, heading }: {
+  kind: ApprovalKind; open: Open; setOpen: (o: Open) => void; setOutcome: (o: Outcome) => void; heading: RefObject<HTMLHeadingElement | null>;
+}) {
   const list = useApiList(kind.approval.listPending, { filter: {} });
   const review = reviewFor(kind.key, useMe().permissions);
   const table = useRef<HTMLDivElement>(null);
@@ -56,7 +60,13 @@ function Kind({ kind, open, setOpen, heading }: { kind: ApprovalKind; open: Open
             aria-label={label(r, 'approvals.review.for')}>{t('approvals.review')}</button>
         )) },
       ]} />
-      {mine === null || review === undefined ? null : <Panel key={mine.id}>{review(mine)}</Panel>}
+      {mine === null || review === undefined ? null : (
+        // The record is linked only for a person who may read it, which is when the server says what it is about.
+        <DecidedContext.Provider key={mine.id}
+          value={(said) => setOutcome({ said, what: about(kind.key, mine).title, href: mine.about === null ? undefined : recordPath(kind.key, mine.recordId) })}>
+          <Panel>{review(mine)}</Panel>
+        </DecidedContext.Provider>
+      )}
     </div>
   );
 }
@@ -67,15 +77,23 @@ export default function ApprovalsPage() {
   // One Review open at a time across the page.
   const [open, setOpen] = useState<Open>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  // The last decision's words stay on the page until the next one; the corner message goes after a few seconds.
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
   // Its queue is left out without pay:read, so a waiting month mustn't read as nothing waiting.
   const monthHidden = permissions.includes('payroll:approve') && !permissions.includes('pay:read');
   return (
     <>
       <PageHead title={t('approvals.title')} intro={t('approvals.intro')} heading={heading} />
       {monthHidden ? <p className="admin-notice">{t('hr.err.pay_read_needed')}</p> : null}
+      {outcome === null ? null : (
+        <div className="admin-notice approvals-outcome">
+          <p>{outcome.said}</p>
+          <p>{outcome.what} {outcome.href === undefined ? null : <Link href={outcome.href} aria-label={`${t('approvals.open')}: ${outcome.what}`}>{t('approvals.open')}</Link>}</p>
+        </div>
+      )}
       {mine.length === 0 ? <p>{t('approvals.cannot')}</p> : (
         <div className="approvals">
-          {mine.map((k) => <Kind key={k.key} kind={k} open={open} setOpen={setOpen} heading={heading} />)}
+          {mine.map((k) => <Kind key={k.key} kind={k} open={open} setOpen={setOpen} setOutcome={setOutcome} heading={heading} />)}
           <p className="approvals-none">{t('approvals.none')}</p>
         </div>
       )}
