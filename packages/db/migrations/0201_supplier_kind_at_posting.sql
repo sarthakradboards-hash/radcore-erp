@@ -2,9 +2,16 @@ DROP VIEW "radcore"."gst_unpaid_credit";--> statement-breakpoint
 DROP VIEW "radcore"."gst_inward_lines";--> statement-breakpoint
 ALTER TABLE "radcore"."purchase_bills" ADD COLUMN "overseas" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "radcore"."expenses" ADD COLUMN "overseas" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+-- Attached first, with overseas in their lists, so the fills below are recorded.
+SELECT radcore.audit_attach('purchase_bills', keep => array['number', 'party_id', 'business_date', 'status', 'supplier_invoice_number',
+  'supplier_invoice_key', 'supplier_invoice_date', 'supplier_invoice_fy', 'supplier_gstin', 'stated_total', 'file_id', 'notes', 'place_of_supply', 'taxable', 'cgst', 'sgst', 'igst',
+  'round_off', 'total', 'tds', 'owed', 'posted_entry_id', 'cancelled_at', 'cancelled_by', 'cancel_reason', 'cancel_entry_id', 'overseas']);--> statement-breakpoint
+SELECT radcore.audit_attach('expenses', keep => array['number', 'business_date', 'party_id', 'supplier_invoice_number', 'supplier_invoice_date',
+  'supplier_gstin', 'pay_from_account_id', 'status', 'stated_total', 'total', 'tds', 'file_id', 'notes', 'posted_entry_id', 'cancelled_at',
+  'cancelled_by', 'cancel_reason', 'cancel_entry_id', 'overseas']);--> statement-breakpoint
 -- RAD-268 (the architect on the ticket): 3B reads a purchase only from what its document stored at posting. Composition and
 -- unregistered are already there (credit_reason, supplier_gstin); overseas is filled once from the party as it is today. Posted
--- documents are fixed, so only that guard is lifted while they're filled; the audit trigger still records the change.
+-- documents are fixed, so only that guard is lifted while they're filled; the audit trigger records the change.
 -- shortcut: an overseas supplier already edited into an Indian one fills as not overseas; only made-up data exists today.
 SELECT set_config('app.principal', 'system:migrate', true);--> statement-breakpoint
 ALTER TABLE radcore.purchase_bills DISABLE TRIGGER guard_posted_document;--> statement-breakpoint
@@ -67,10 +74,4 @@ CREATE VIEW "radcore"."gst_unpaid_credit" AS (with claimed as (select document_t
     left join radcore.v_document_paid p on p.document_table = d.document_table and p.document_id = d.id
   where d.total - coalesce(p.paid, 0) > 0);--> statement-breakpoint
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON radcore.gst_inward_lines FROM radcore_app;--> statement-breakpoint
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON radcore.gst_unpaid_credit FROM radcore_app;--> statement-breakpoint
-SELECT radcore.audit_attach('purchase_bills', keep => array['number', 'party_id', 'business_date', 'status', 'supplier_invoice_number',
-  'supplier_invoice_key', 'supplier_invoice_date', 'supplier_invoice_fy', 'supplier_gstin', 'stated_total', 'file_id', 'notes', 'place_of_supply', 'taxable', 'cgst', 'sgst', 'igst',
-  'round_off', 'total', 'tds', 'owed', 'posted_entry_id', 'cancelled_at', 'cancelled_by', 'cancel_reason', 'cancel_entry_id', 'overseas']);--> statement-breakpoint
-SELECT radcore.audit_attach('expenses', keep => array['number', 'business_date', 'party_id', 'supplier_invoice_number', 'supplier_invoice_date',
-  'supplier_gstin', 'pay_from_account_id', 'status', 'stated_total', 'total', 'tds', 'file_id', 'notes', 'posted_entry_id', 'cancelled_at',
-  'cancelled_by', 'cancel_reason', 'cancel_entry_id', 'overseas']);
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON radcore.gst_unpaid_credit FROM radcore_app;
