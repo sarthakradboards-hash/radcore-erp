@@ -15,7 +15,7 @@ export async function shoot(page: Page, name: string) {
       const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (over > 0) console.log(`SIDEWAYS ${name} ${width} ${scheme} ${over}px`);
       // Nothing inside the line table may be wider than its place, so no amount is cut off.
-      const cut = await page.evaluate(() => [...document.querySelectorAll('.record-lines, .record-lines .record-line, .record-amount, .record-total')]
+      const cut = await page.evaluate(() => [...document.querySelectorAll('.record-lines, .record-lines .record-line, .record-amount, .record-total, .record-line input[inputmode="decimal"]')]
         .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > document.documentElement.clientWidth + 1)
         .map((e) => e.className));
       if (cut.length > 0) console.log(`CUT ${name} ${width} ${scheme} ${cut.join(', ')}`);
