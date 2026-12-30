@@ -31,7 +31,9 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 .bill-mini input { inline-size: 100%; min-inline-size: 0; text-align: end; font-variant-numeric: tabular-nums; }
 .bill-amount { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; font-variant-numeric: tabular-nums; }
 .bill-amount span { color: var(--text-muted); font-size: var(--text-sm); }
-.bill-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); font-size: var(--text-sm); }
+/* One grey panel, "On hand here" at its head. */
+.bill-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); font-size: var(--text-sm); padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface); }
+.bill-pick fieldset:not(.kit-radios) { padding: 0; background: none; }
 .bill-pick p { margin: 0; }
 /* Batch boxes two across; serial ticks as chips. */
 .bill-pick fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
@@ -41,9 +43,26 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
   border: 1px solid var(--border-field); border-radius: var(--radius-pill); background: var(--surface-raised); cursor: pointer; }
 .bill-pick .admin-grant:has(input:checked) { border: 2px solid var(--accent); background: var(--surface-selected); font-weight: 700; }
 
-.bill-pay { grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); align-items: start; }
-/* In the ticket panel: the amount on its row, where it is paid into and the reference under it. */
-.bill-side .bill-pay > .kit-field:first-of-type { grid-column: 1 / -1; }
+/* A payment: its name, amount and × on one row; where it is paid into and the reference under them. */
+.bill-pay { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--tap); gap: var(--space-2); align-items: start; }
+.bill-pay > legend { grid-column: 1; inline-size: auto; padding: 0; align-self: center; }
+.bill-pay > .kit-field:first-of-type { grid-area: 1 / 2; }
+.bill-pay > .kit-field:first-of-type > label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.bill-pay > .kit-field:first-of-type input { text-align: end; font-variant-numeric: tabular-nums; }
+.bill-pay > .kit-field ~ .kit-field { grid-column: 2 / -1; }
+.bill-pay > .kit-field:nth-of-type(2) { grid-column: 1; }
+.bill-pay > .kit-field:last-of-type:nth-of-type(2) { grid-column: 1 / -1; }
+.bill-pay > .bill-x { position: static; grid-area: 1 / 3; }
+.bill-pay input, .bill-pay select { inline-size: 100%; min-inline-size: 0; }
+.bill-two { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); align-items: start; }
+/* How the goods leave, as chips side by side. */
+.bill-top .kit-radios { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.bill-top .kit-radios > legend { float: inline-start; inline-size: 100%; }
+.bill-top .kit-radios > p { flex-basis: 100%; margin: 0; }
+.bill-top .kit-radio { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--btn-h); padding: 0 var(--space-3); margin: 0;
+  border: 1px solid var(--border-field); border-radius: var(--radius-pill); cursor: pointer; }
+.bill-top .kit-radio:has(input:checked) { border: 2px solid var(--accent); background: var(--surface-selected); font-weight: 700; }
+.bill-card h2 { font-size: inherit; font-weight: 700; }
 .bill-chips { justify-content: flex-start; }
 .bill-chips .kit-button { border-radius: var(--radius-pill); }
 
@@ -55,11 +74,17 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 .bill-total { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
 .bill-cancel { display: inline-flex; align-items: center; min-block-size: var(--btn-h); }
 @media (max-width: 30rem) {
-  .bill-mini { grid-template-columns: 3.5rem minmax(0, 1fr) 4rem; }
+  .bill-mini { grid-template-columns: 3rem minmax(0, 1fr) 5.5rem; }
+  #main:has(.bill) h1 { font-size: var(--text-xl); }
+  .bill-side .kit-save-bar { align-items: center; }
   .bill-mini input { padding-inline: var(--space-1); }
   /* With Cancel beside Save the total takes its own row. */
   .kit-save-bar:has(.bill-cancel) .bill-sum { flex-basis: 100%; }
   :root:has(.bill-cancel) #main { padding-block-end: calc(9rem + env(safe-area-inset-bottom)); }
+}
+/* The narrowest phones: the total and the button on one row, without the line under the total. */
+@media (max-width: 22rem) {
+  .kit-save-bar:not(:has(.bill-cancel)) .bill-sum .kit-field-hint { display: none; }
 }
 /* The bar lines up with the panel: the page is at most 90rem wide, from the left. */
 @media (min-width: 64.01rem) and (min-height: 34.01rem) {
@@ -71,6 +96,7 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
   .bill-side .kit-save-bar { inset-inline-start: auto; inset-inline-end: max(2.5rem, 100% - 90.5rem); inline-size: 22rem; padding-inline: var(--space-4); border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
   .bill-sum { flex-basis: 100%; }
+  .bill-side .kit-save-bar { border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
   .bill-side .kit-save-bar .kit-button-primary { flex: 1; min-block-size: 3rem; }
   /* The page ends where the panel does, so the foot never comes away from it. */
   :root:has(.bill) #main, .admin:has(.bill) { padding-block-end: 0; }

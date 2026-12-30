@@ -61,22 +61,22 @@ export function Tiles({ onPick, picked }: { onPick: (item: Tile) => void; picked
   };
   return (
     <section aria-labelledby="quick-tiles">
-      <h2 id="quick-tiles">{t('sales.quick.tiles')}</h2>
+      <h2 id="quick-tiles" className="visually-hidden">{t('sales.quick.tiles')}</h2>
       <div className="bill-search">
         <div className="kit-field">
-          <label htmlFor="quick-search">{t('sales.quick.tiles.search')}</label>
-          <input id="quick-search" ref={box} type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" aria-describedby="quick-scan-hint"
+          <label htmlFor="quick-search" className="visually-hidden">{t('sales.quick.tiles.search')}</label>
+          <input id="quick-search" ref={box} type="search" placeholder={t('sales.quick.tiles.placeholder')} title={t('sales.quick.tiles.hint')} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" aria-describedby="quick-scan-hint"
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan(); } }} />
         </div>
         <div className="kit-field">
-          <label htmlFor="quick-category">{t('sales.quick.tiles.category')}</label>
+          <label htmlFor="quick-category" className="visually-hidden">{t('sales.quick.tiles.category')}</label>
           <select id="quick-category" value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="">{t('sales.quick.tiles.category.all')}</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
       </div>
-      <p id="quick-scan-hint" className="kit-field-hint">{t('sales.quick.tiles.hint')}</p>
+      <p id="quick-scan-hint" className="visually-hidden">{t('sales.quick.tiles.hint')}</p>
       {note === '' ? null : <p role="alert" className="kit-form-alert">{note}</p>}
       {list.pages.length === 0 && list.error !== null ? (
         <p role="alert" className="kit-form-alert">{t('sales.quick.tiles.err')} <button type="button" className="kit-button" onClick={list.refetch}>{t('error.retry')}</button></p>

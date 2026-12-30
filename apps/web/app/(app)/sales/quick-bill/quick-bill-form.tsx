@@ -61,18 +61,18 @@ function CustomerBox() {
     <fieldset>
       <legend>{t('sales.quick.customer')}</legend>
       <p className="kit-field-hint">{t('sales.quick.customer.hint')}</p>
+      <div className="bill-two">
       <PickedField name="partyId" label={t('sales.quick.party')} hint={t('sales.quick.party.hint')} initial={chosen} useSearch={useParties}
         optionLabel={(p) => p.name} masters={customerMasters} />
       {mayContact ? (
-        <>
           <div className="kit-field">
             <label htmlFor="quick-phone">{t('sales.quick.customer.phone')}</label>
             <input id="quick-phone" type="tel" inputMode="tel" value={phone} onChange={(e) => setValue('contactPhone', e.target.value)} autoComplete="off"
               onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
           </div>
-          <PhoneMatch phone={phone.trim()} />
-        </>
       ) : null}
+      </div>
+      {mayContact ? <PhoneMatch phone={phone.trim()} /> : null}
       {partyId === '' ? <p>{t('sales.quick.customer.walkin')}</p> : (
         <>
           <Balance partyId={partyId} />
@@ -182,7 +182,7 @@ function SoldLine({ index, figures }: { index: number; figures: Figures | null }
   const priced = figures?.lines[index];
   return (
     <li className="bill-amount">
-      <span>{name} × {line.qty}</span>
+      <span>{name} · {line.qty} × {formatMoney(line.rate)}</span>
       <strong>{priced?.itemId === line.itemId ? formatMoney(priced.lineTotal) : ''}</strong>
     </li>
   );
@@ -248,7 +248,7 @@ export function Payments({ left, hint = 'sales.quick.payments.hint' }: { left: s
             {method === 'upi' || method === 'bank' ? (
               <>
                 <SelectField name={`payments.${i}.accountId`} label={t('sales.quick.payment.account')} placeholder={t('sales.quick.payment.account.none')} options={accounts === 'hidden' ? [] : accounts} />
-                <TextField name={`payments.${i}.reference`} label={t(`sales.quick.payment.reference.${method}`)} autoComplete="off" />
+                <TextField name={`payments.${i}.reference`} label={t(`sales.quick.payment.reference.${method}`)} hint={method === 'upi' ? t('sales.quick.payment.reference.upi.hint') : undefined} autoComplete="off" />
               </>
             ) : null}
             {method === 'card' && !hold ? (
@@ -353,7 +353,6 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, on
       ) : (
         <div className="bill">
           <div className="bill-main bill-card">
-            <button type="button" className="kit-button" onClick={() => setStep('items')}>{t('sales.quick.to.items')}</button>
             <CustomerBox />
             <Payments left={figures?.left ?? null} />
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
@@ -362,7 +361,8 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, on
           </div>
           <div className="bill-card bill-side">
             <div className="bill-body"><TicketSummary figures={figures} /><Preview onFigures={onFigures} /></div>
-            <SubmitLabel figures={figures} />
+            {/* Short on screen, so a second press of "Go to payment" never lands on it. */}
+            <SubmitLabel figures={figures} cancel={<button type="button" className="kit-button bill-cancel" aria-label={t('sales.quick.to.items')} onClick={() => setStep('items')}>{t('sales.quick.back')}</button>} />
           </div>
           <Below>{below}</Below>
         </div>

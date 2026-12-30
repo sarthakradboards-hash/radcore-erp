@@ -124,7 +124,7 @@ test('AC-01: a walk-in not yet in the system is billed and pays by UPI in under 
   const upi = page.getByRole('group', { name: /^Payment 1: UPI/ });
   await expect(upi.getByLabel('Amount')).toHaveValue('210.00');
   await upi.getByLabel('Paid into').selectOption({ index: 1 });
-  await upi.getByLabel('UPI reference (UTR, optional)').fill(`UTR${u}`);
+  await upi.getByLabel('UPI reference', { exact: true }).fill(`UTR${u}`);
   await btn(page, 'Validate').click();
   await expect(page.getByRole('heading', { name: /^Bill / })).toBeVisible();
   expect(Date.now() - started).toBeLessThan(60_000);
