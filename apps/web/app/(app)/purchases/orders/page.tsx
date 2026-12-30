@@ -10,6 +10,7 @@ import { useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { type ListFilterValue } from '../../../../components/ui/table/list-filter.tsx';
 import { DocList } from '../../doc-list.tsx';
 import { numberText, showCost, statusName } from '../shared.tsx';
 
@@ -28,11 +29,12 @@ const columns: Column<Row>[] = [
 
 export default function PurchaseOrdersPage() {
   const [show, setShow] = useState<Show>(useShowFromUrl(PURCHASE_ORDER_STATUSES));
-  const list = useApiList(listPurchaseOrders, { filter: show === 'all' ? {} : { status: show } });
+  const [filter, setFilter] = useState<ListFilterValue>({});
+  const list = useApiList(listPurchaseOrders, { filter: { ...(show === 'all' ? {} : { status: show }), ...filter } });
   return (
     <DocList title={t('purchases.orders.title')} intro={t('purchases.orders.intro')} label={t('purchases.status')}
       show={show} onShow={setShow} all={t('purchases.all')} statuses={PURCHASE_ORDER_STATUSES} name={statusName}
       add={{ may: 'purchasing:write', href: '/purchases/orders/new', label: t('purchases.orders.new') }}
-      list={list} columns={columns} empty={t('purchases.orders.empty')} />
+      onFilter={setFilter} list={list} columns={columns} empty={t('purchases.orders.empty')} />
   );
 }
