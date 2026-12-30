@@ -210,17 +210,50 @@ function useTabClear() {
   }, []);
 }
 
+/** The read a button acts on: the document picked ('' for none) and its `useApiQuery`. */
+type PickedRead = { picked: string; query: { data: unknown; isError: boolean; errorUpdatedAt: number; refetch: () => unknown } };
+
 /** A button that isn't the save (adds a picked document's lines, goes to the next step): on even when something is still
- * missing, and it says what when pressed (RAD-277). */
-export function ActButton({ children, missing, primary = false, onClick }: { children: ReactNode; missing: string | undefined; primary?: boolean; onClick: () => void }) {
+ * missing, and it says what when pressed (RAD-277). Pressed while the picked document is still being read, it acts once
+ * the answer is in, unless another is picked first. */
+export function ActButton({ children, missing, read, primary = false, onClick }: { children: ReactNode; missing: string | undefined; read?: PickedRead; primary?: boolean; onClick: () => void }) {
   const [pressed, setPressed] = useState(false);
+  // The document pressed for before it had arrived, and the read's failures so far: only a new one drops the press.
+  const [wanted, setWanted] = useState<{ id: string; failedAt: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
   // Gone once nothing is missing, so it isn't said again unasked.
   if (pressed && missing === undefined) setPressed(false);
+  const picked = read?.picked ?? '';
+  const ready = read === undefined || read.query.data !== undefined;
+  const failed = picked !== '' && !ready && read?.query.isError === true;
+  const failedAt = read?.query.errorUpdatedAt ?? 0;
+  if (wanted !== null && (wanted.id !== picked || wanted.failedAt !== failedAt)) setWanted(null);
+  // The press already carried out. A ref, so the effect below sets no state: it runs after the render that brought the
+  // answer, when `onClick` and `missing` are the ones that know it.
+  const done = useRef<typeof wanted>(null);
+  useEffect(() => {
+    if (wanted === null || wanted === done.current || wanted.id !== picked || !ready) return;
+    done.current = wanted;
+    // With something still missing from the answer, the screen already says what (no job-work lines to bill).
+    if (missing === undefined) onClick();
+  });
   return (
     <>
-      <button type="button" className={primary ? 'kit-button kit-button-primary' : 'kit-button'}
-        onClick={() => { setPressed(missing !== undefined); if (missing === undefined) onClick(); }}>{children}</button>
+      <button ref={button} type="button" className={primary ? 'kit-button kit-button-primary' : 'kit-button'}
+        onClick={() => { if (picked !== '' && !ready) setWanted({ id: picked, failedAt }); else if (missing === undefined) onClick(); else setPressed(true); }}>{children}</button>
       {pressed && missing !== undefined ? <p role="alert" className="kit-form-alert">{missing}</p> : null}
+      {wanted !== null && !ready && !failed ? <p role="status">{t('loading')}</p> : null}
+      {failed ? (
+        <>
+          <p role="alert" className="kit-form-alert">{t('kit.act.failed')}</p>
+          <button type="button" className="kit-button" onClick={() => {
+            // This button leaves while the read runs: the cursor goes to the one it stands for, which then acts on the answer.
+            button.current?.focus();
+            setWanted({ id: picked, failedAt });
+            void read?.query.refetch();
+          }}>{t('kit.table.retry')}</button>
+        </>
+      ) : null}
     </>
   );
 }
