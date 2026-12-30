@@ -7,7 +7,7 @@ import { shoot } from './zz-shoot.ts';
 
 test.use({ storageState: stateFor('admin') });
 const u = randomUUID().slice(0, 4).toUpperCase();
-const ITEMS = [`Charger ${u}`, `City scooter with a long name, 48 V ${u}`];
+const ITEMS = [`Charger ${u}`, `City scooter with a long name, 48 V ${u}`, `Helmet ${u}`];
 const BUYER = `Asha Traders ${u}`;
 const SELLER = `Deccan Parts ${u}`;
 const origin = () => `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
@@ -44,13 +44,12 @@ for (const [shot, url, add] of [['quote', '/sales/quotes/new', 'Add a line'], ['
       if (i > 0) await page.getByRole('button', { name: add, exact: true }).click();
       const line = page.getByRole('group', { name: new RegExp(`^Line ${i + 1}\\b`) });
       await pick(page, line.getByRole('combobox', { name: 'Item' }), name);
-      await line.getByLabel(/^Rate/).fill(i === 0 ? '100.00' : '45000.00');
+      await line.getByLabel(/^Rate/).fill(['100.00', '4500000.00', '799.00'][i]!);
     }
     await page.getByRole('button', { name: 'Add a section' }).click();
     await page.keyboard.type('Accessories');
     await page.getByRole('button', { name: 'Add a note' }).click();
     await page.keyboard.type('Delivered with the charger');
-    await page.getByRole('button', { name: add, exact: true }).click();
     await shoot(page, `${shot}-filled`);
     await page.getByRole('button', { name: /^(Save|Create)/ }).last().click();
     await shoot(page, `${shot}-refused`);
