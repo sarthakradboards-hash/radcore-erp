@@ -28,6 +28,8 @@ import { costWords, PURCHASE_MESSAGES, showCost } from '../../shared.tsx';
 type Dialogs = 'post' | 'delete' | 'cancel' | null;
 type Status = 'draft' | 'posted' | 'cancelled';
 const cancelSchema = z.object({ businessDate: dateString(), reason: reasonString() });
+// A return's cancel is refused over its own credit, not a bill's payments (RAD-275).
+const CANCEL_MESSAGES = { ...PURCHASE_MESSAGES, still_applied: t('purchases.return.err.still_applied') };
 const steps = (s: Status) => (s === 'cancelled' ? ['draft', 'posted', 'cancelled'] as const : ['draft', 'posted'] as const)
   .map((key) => ({ key, label: t(`purchases.bill.status.${key}`) }));
 const gst = (x: { cgst: string | Masked | null; sgst: string | Masked | null; igst: string | Masked | null }) =>
@@ -139,7 +141,7 @@ export default function SupplierReturnPage() {
         onConfirm={async () => { await remove.submit({ id }); router.push('/purchases/returns'); }} />
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('purchases.return.cancel.title')}
         description={t('purchases.return.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={PURCHASE_MESSAGES} keep cancel={t('kit.reason.keep')} action={t('purchases.bill.cancel')}
+        messages={CANCEL_MESSAGES} keep cancel={t('kit.reason.keep')} action={t('purchases.bill.cancel')}
         onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('purchases.return.cancelled')); }}>
         <TextField name="businessDate" label={t('purchases.bill.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('admin.reason')} />

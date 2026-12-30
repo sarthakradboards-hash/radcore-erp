@@ -15,13 +15,16 @@ import { SelectField, TextField } from '../../../../../components/ui/form/fields
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { showCost } from '../../../purchases/shared.tsx';
+import { showCost, toHeading } from '../../../purchases/shared.tsx';
 import { documentHref } from '../../collect/document-href.ts';
 import { ReverseApplication } from '../../payments/[id]/payment-actions.tsx';
 import { SUPPLIER_MESSAGES } from '../../payments/allocate-form.tsx';
 
 type Supplier = Out<typeof getToPay>;
 type Credit = Supplier['credits'][number];
+
+// A refusal here is about a credit, not a receipt or a payment.
+const CREDIT_MESSAGES = { ...SUPPLIER_MESSAGES, date_before_source: t('books.toPay.err.date_before_source') };
 
 const refresh = [getToPay, listToPay, ageingContract, getPurchaseBill, listPurchaseBills, getExpense, listExpenses] as const;
 
@@ -41,19 +44,24 @@ function Amount({ left, bills }: { left: string; bills: Supplier['bills'] }) {
   return <TextField name="amount" label={t('books.pay.amount')} inputMode="decimal" autoComplete="off" />;
 }
 
-function Apply({ credit, left, bills, onClose }: { credit: Credit; left: string; bills: Supplier['bills']; onClose: () => void }) {
+function Apply({ credit, left, bills: offered, onClose }: { credit: Credit; left: string; bills: Supplier['bills']; onClose: () => void }) {
+  // As they were when it opened: a refresh mustn't refill over a typed amount.
+  const [bills] = useState(offered);
   const apply = useApiMutation(applyCreditContract, { invalidates: refresh });
   const first = bills[0];
   return (
     <FormDialog onOpenChange={(open) => { if (!open) onClose(); }} title={t('books.toPay.apply.title', { credit: credit.number ?? credit.entryNumber })}
       description={t('books.toPay.apply.body', { left: formatMoney(left) })} schema={applySchema}
       defaultValues={{ bill: first === undefined ? '' : `${first.table}:${first.id}`, amount: '', businessDate: indiaDate(new Date()) }}
-      messages={SUPPLIER_MESSAGES} cancel={t('books.pay.close')} action={t('books.toPay.apply.save')}
+      messages={CREDIT_MESSAGES} cancel={t('books.pay.close')} action={t('books.toPay.apply.save')}
       onSubmit={async ({ bill, ...v }) => {
         const [documentTable = '', documentId = ''] = bill.split(':');
         await apply.submit({ creditTable: credit.table, creditId: credit.id, documentTable, documentId, ...v });
         onClose();
         later(t('books.toPay.apply.done'));
+        // Used up, or nothing left to put it on: the button that opened this goes, so the heading takes the keyboard.
+        const owed = bills.find((b) => `${b.table}:${b.id}` === bill)?.open;
+        if (dec(v.amount).gte(dec(left)) || (bills.length === 1 && typeof owed === 'string' && dec(v.amount).gte(dec(owed)))) toHeading();
       }}>
       <SelectField name="bill" label={t('books.toPay.credit.col.bill')} options={bills.map((b) => ({ value: `${b.table}:${b.id}`,
         label: `${b.number ?? b.entryNumber} (${t('books.pay.allocate.due')} ${formatDate(b.due)}, ${t('books.pay.allocate.open')} ${formatMoney(typeof b.open === 'string' ? b.open : '0')})` }))} />
@@ -76,7 +84,8 @@ export function Credits({ supplier }: { supplier: Supplier }) {
       {applying === null || typeof applying.left !== 'string' ? null
         : <Apply credit={applying} left={applying.left} bills={supplier.bills} onClose={() => setApplying(null)} />}
       {undoing === null ? null : <ReverseApplication allocationId={undoing} contract={reverseCreditApplicationContract}
-        invalidates={refresh} body={t('books.toPay.undo.body')} onClose={() => setUndoing(null)} />}
+        invalidates={refresh} body={t('books.toPay.undo.body')} messages={CREDIT_MESSAGES}
+        after={toHeading} onClose={() => setUndoing(null)} />}
       {supplier.credits.length === 0 ? null : (
         <div className="kit-table">
           <h2 id={creditsId}>{t('books.toPay.credits')}</h2>

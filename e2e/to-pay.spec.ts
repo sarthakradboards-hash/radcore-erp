@@ -209,11 +209,23 @@ test('applies a return’s unused credit to another bill, and undoes it', async 
   await page.setViewportSize({ width: 1366, height: 800 });
   await page.screenshot({ path: 'e2e/pictures/to-pay-credits-1366.png', fullPage: true });
 
+  // While some is on another bill, the return can't be cancelled, and its page says where to undo that.
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+  const theirReturn = await owner.newPage();
+  await theirReturn.goto(`/purchases/returns/${back.id}`);
+  await theirReturn.getByRole('button', { name: 'Cancel it' }).click();
+  const cancel = theirReturn.getByRole('dialog', { name: 'Cancel this return?' });
+  await cancel.getByLabel('Reason').fill('Raised in error');
+  await cancel.getByRole('button', { name: 'Cancel it' }).click();
+  await expect(cancel.getByRole('alert').filter({ hasText: 'on the supplier’s To pay page' })).toBeVisible();
+  await owner.close();
+
   await main(page).getByRole('button', { name: `Undo ₹200.00 applied to OPEN-${n}` }).click();
   const undo = page.getByRole('dialog', { name: 'Reverse this application' });
   await undo.getByLabel('Reason').fill('Applied in error');
   await undo.getByRole('button', { name: 'Reverse the application' }).click();
   await expect(undo).toHaveCount(0);
+  await expect(page.locator('#main h1')).toBeFocused();
   await expect(bill(page, `OPEN-${n}`)).toContainText('₹1,050.00');
   await expect(unused).toContainText('₹1,050.00');
 });

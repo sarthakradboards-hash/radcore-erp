@@ -277,6 +277,7 @@ export const purchases = {
   'purchases.return.delete.body': 'The draft is thrown away. It never had a number.',
   'purchases.return.cancel.title': 'Cancel this return?',
   'purchases.return.cancel.body': 'Its debit note’s applications are reversed, and the goods come back to the rejects place, on the date you give.',
+  'purchases.return.err.still_applied': 'Part of this return’s credit was applied to another bill. Undo that first, on the supplier’s To pay page.',
   'purchases.return.cancelled': 'Return cancelled',
   'purchases.return.err.qty': 'Enter a quantity with up to 3 decimals.',
   'purchases.return.err.pick': 'Enter how many go back from at least one batch.',
