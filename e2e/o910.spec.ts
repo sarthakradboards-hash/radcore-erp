@@ -25,7 +25,9 @@ test.beforeAll(async ({ baseURL }) => {
 const table = (p: Page) => main(p).locator('.kit-table-stack').first();
 const look = (p: Page) => p.evaluate(() => { const r = [...document.querySelectorAll<HTMLElement>('#main .kit-table-stack')].map((t) => { const s = t.querySelector('.kit-table-scroll')!; return { own: t.clientWidth, cards: t.classList.contains('kit-table-carded'), swipe: s.scrollWidth - s.clientWidth }; }); return { r, page: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
 const whole = async (p: Page, what: string) => { const l = await look(p); say(what, l); expect(l.r.length, what).toBeGreaterThan(0); expect(l.page, `${what}: page sideways`).toBeLessThanOrEqual(0); for (const t of l.r) { expect(t.swipe, `${what}: swiped`).toBeLessThanOrEqual(0); if (t.own <= 768) expect(t.cards, `${what}: cards when narrow`).toBe(true); } return l; };
-const quiet = (p: Page) => p.waitForTimeout(400);
+/** The table has turned (WebKit takes up to a second just after loading), and everything has come to rest. */
+const turned = (p: Page) => expect.poll(async () => (await look(p)).r.every((t) => t.swipe <= 0 && (t.own > 768 || t.cards)), { timeout: 5000 }).toBe(true);
+const quiet = async (p: Page) => { await p.waitForTimeout(400); await turned(p); };
 
 test('910 a reader at the foot of a long order keeps their place', async ({ page }) => {
   await page.goto(`/sales/orders/${order}`); await expect(table(page)).toContainText('₹12,34,567.89', { timeout: 30_000 });
@@ -56,7 +58,7 @@ test('910 narrower and wider with the page open: one change each way, the same w
   await page.goto(`/sales/orders/${order}`); await expect(table(page)).toContainText('₹12,34,567.89', { timeout: 30_000 });
   await page.evaluate(() => { const el = document.querySelector('#main .kit-table-stack')!; let was = el.classList.contains('kit-table-carded'); const w = window as unknown as { turns: string[] }; w.turns = []; const tick = () => { const now = el.classList.contains('kit-table-carded'); if (now !== was) w.turns.push(`${innerWidth}:${now ? 'cards' : 'table'}`); was = now; requestAnimationFrame(tick); }; tick(); });
   const down: Record<number, boolean> = {}, differs: number[] = [], widths = Array.from({ length: 53 }, (_, i) => 1600 - i * 16);
-  for (const w of [...widths, ...[...widths].reverse()]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(70); const l = await look(page); expect(l.r[0]!.swipe, `swipe at ${w}`).toBeLessThanOrEqual(0); if (w in down && down[w] !== l.r[0]!.cards) differs.push(w); down[w] ??= l.r[0]!.cards; }
+  for (const w of [...widths, ...[...widths].reverse()]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(70); await turned(page); const l = await look(page); expect(l.r[0]!.swipe, `swipe at ${w}`).toBeLessThanOrEqual(0); if (w in down && down[w] !== l.r[0]!.cards) differs.push(w); down[w] ??= l.r[0]!.cards; }
   const turns = await page.evaluate(() => (window as unknown as { turns: string[] }).turns); say('turns', { turns, differs }); expect(turns.length).toBe(2); expect(differs).toEqual([]);
 });
 
