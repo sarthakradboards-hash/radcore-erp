@@ -29,11 +29,11 @@ for (const [width, height] of [[1366, 768], [320, 640]] as const) {
     await page.setViewportSize({ width, height });
     await page.goto('/admin/audit');
     await expect(page.getByRole('row').filter({ hasText: 'Item' }).first()).toBeVisible();
-    await page.screenshot({ path: `../shots/audit-changes-${width}.png` });
+    await page.screenshot({ path: `shots/audit-changes-${width}.png` });
     await page.getByRole('row').filter({ hasText: 'Item' }).first().scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `../shots/audit-rows-${width}.png` });
+    await page.screenshot({ path: `shots/audit-rows-${width}.png` });
     await page.getByRole('tab', { name: 'Security events' }).click();
     await expect(page.getByRole('row').nth(1)).toBeVisible();
-    await page.screenshot({ path: `../shots/audit-security-${width}.png` });
+    await page.screenshot({ path: `shots/audit-security-${width}.png` });
   });
 }
