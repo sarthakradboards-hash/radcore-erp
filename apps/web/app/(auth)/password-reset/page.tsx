@@ -7,7 +7,7 @@ export const metadata = { title: `${t('reset.title')} · Radboards` };
 export default function PasswordReset() {
   return (
     <AuthPage title={t('reset.title')}>
-      <p>{t('reset.intro')}</p>
+      <p className="page-intro">{t('reset.intro')}</p>
       <RequestReset />
     </AuthPage>
   );

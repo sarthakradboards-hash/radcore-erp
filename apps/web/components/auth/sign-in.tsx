@@ -13,6 +13,7 @@ import { ApiError, callContract } from '../../lib/api-client.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { Form, SubmitButton } from '../ui/form/form.tsx';
 import { TextField } from '../ui/form/fields.tsx';
+import { FocusFirst } from './auth-page.tsx';
 import { EnrolmentQr } from './enrolment-qr.tsx';
 import { safeNext } from './safe-next.ts';
 
@@ -67,8 +68,9 @@ export function SignIn({ onDone, labelledBy, showReset = false }: SignInProps) {
           <TextField name="email" label={t('signIn.email')} type="email" autoComplete="username" />
           <TextField name="password" label={t('signIn.password')} type="password" autoComplete="current-password" maxLength={PASSWORD_MAX_LENGTH} />
           <SubmitButton>{t('signIn.submit')}</SubmitButton>
+          <FocusFirst />
         </Form>
-        {showReset ? <p><Link href="/password-reset">{t('signIn.forgot')}</Link></p> : null}
+        {showReset ? <p className="auth-link"><Link href="/password-reset">{t('signIn.forgot')}</Link></p> : null}
       </>
     );
   }
@@ -85,6 +87,7 @@ export function SignIn({ onDone, labelledBy, showReset = false }: SignInProps) {
               }}>
               <TextField name="code" label={t('signIn.recoveryCode')} hint={t('signIn.recoveryHint')} autoComplete="off" spellCheck={false} />
               <SubmitButton>{t('signIn.verify')}</SubmitButton>
+              <FocusFirst />
             </Form>
           )
           : (
@@ -96,9 +99,10 @@ export function SignIn({ onDone, labelledBy, showReset = false }: SignInProps) {
               <TextField name="code" label={t('signIn.totpCode')} hint={t('signIn.totpHint')} inputMode="numeric"
                 autoComplete="one-time-code" maxLength={6} />
               <SubmitButton>{t('signIn.verify')}</SubmitButton>
+              <FocusFirst />
             </Form>
           )}
-        <button type="button" className="kit-button auth-switch" onClick={() => setRecovery(!recovery)}>
+        <button type="button" className="auth-switch" onClick={() => setRecovery(!recovery)}>
           {recovery ? t('signIn.useApp') : t('signIn.useRecovery')}
         </button>
       </>
@@ -147,6 +151,7 @@ function Enrol({ aria, onCodes, onExpired }:
         <TextField name="code" label={t('signIn.totpCode')} hint={t('signIn.totpHint')} inputMode="numeric"
           autoComplete="one-time-code" maxLength={6} />
         <SubmitButton>{t('signIn.enrolConfirm')}</SubmitButton>
+        <FocusFirst />
       </Form>
     </>
   );
