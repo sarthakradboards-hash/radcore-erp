@@ -34,13 +34,15 @@ export const who = (r: Row) => r.requestedBy.displayName ?? '—';
 
 export function About({ kind, row }: { kind: string; row: Row }) {
   const a = row.about;
-  const doc = t(`approvals.doc.${kind}` as Key);
+  // A cash entry is named by what it is (receipt, payment or refund), which is then not said again as its reason.
+  const cash = kind === 'cashLimit' ? a?.why[0] : undefined;
+  const doc = cash === undefined ? t(`approvals.doc.${kind}` as Key) : reason(kind, cash, null);
   const asked = <span className="approvals-asked">{t('approvals.asked', { who: who(row), when: formatMoment(row.requestedAt) })}</span>;
   if (a === null) return <div className="approvals-what"><strong>{doc}</strong><span>{t('approvals.hidden')}</span>{asked}</div>;
   const ref = a.ref === null ? null : REFS.includes(kind) ? t(`approvals.ref.${kind}` as Key, { ref: a.ref }) : a.ref;
   const date = a.date === null ? null : kind === 'filingUndo' ? a.date.slice(0, 7) : formatDate(a.date);
   const line = [a.name === null ? null : doc, ref, date].filter((x) => x !== null).join(', ');
-  const why = [...(FIXED.includes(kind) ? [t(`approvals.fixed.${kind}` as Key)] : []), ...a.why.map((w) => reason(kind, w, a.date))];
+  const why = [...(FIXED.includes(kind) ? [t(`approvals.fixed.${kind}` as Key)] : []), ...a.why.filter((w) => w !== cash).map((w) => reason(kind, w, a.date))];
   return (
     <div className="approvals-what">
       <strong>{a.name ?? doc}</strong>

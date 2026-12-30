@@ -131,7 +131,8 @@ test('cash past the limit is approved by another person, by keyboard at 320 px',
   const row = page.getByRole('row').filter({ hasText: `Approvals customer ${R}` });
   await expect(row).toContainText('2,50,000.00');
   await expect(row).toContainText('Cash past the day’s limit');
-  // Review is on screen without scrolling the table sideways.
+  // Neither the amount nor Review needs the table scrolled sideways.
+  expect(await page.getByRole('region', { name: CASH }).evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   const review = page.getByRole('button', { name: new RegExp(`^Review: ${CASH}.*${asker.name}`) });
   const box = (await review.boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(320);
@@ -146,7 +147,8 @@ test('cash past the limit is approved by another person, by keyboard at 320 px',
   const confirm = page.getByRole('dialog').getByRole('button', { name: 'Approve and post' });
   await confirm.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Approved', { exact: true })).toBeVisible();
+  // Said aloud: the panel and its "Approved" line close with the row.
+  await expect(page.getByRole('status').filter({ hasText: 'Approved: the payment is posted' })).toBeAttached();
   // The row leaves, its panel closes, and the keyboard isn't left on the body.
   await expect(row).toHaveCount(0);
   await expect(facts).toHaveCount(0);
