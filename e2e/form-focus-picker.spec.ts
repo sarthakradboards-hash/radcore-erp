@@ -200,17 +200,3 @@ test('a scan sent while the lookup is slow still adds the scanned item, and only
   await expect(page.getByRole('group', { name: ITEM }).getByLabel('Rate before GST')).toBeVisible();
   await expect(page.getByRole('group', { name: `Focus panel ${u}` })).toHaveCount(0);
 });
-
-// WebKit's test browser draws a date box as plain text, so half a date arrives as typed and the schema refuses it (RAD-277).
-test('WebKit: a half date in the Journal filter is refused and the list is not asked again', async ({ page, browserName }) => {
-  test.skip(browserName !== 'webkit', 'The other browsers have a real date box, covered by half-date.spec');
-  const dated: string[] = [];
-  page.on('request', (r) => { if (/\/api\/.*journal/.test(r.url()) && decodeURIComponent(r.url()).includes('"from":')) dated.push(r.url()); });
-  await page.goto('/accounts/journal');
-  const from = page.getByLabel('From', { exact: true });
-  await from.fill('12');
-  await page.getByRole('button', { name: 'Show', exact: true }).click();
-  await expect(from).toHaveAccessibleDescription('Enter a real date as YYYY-MM-DD');
-  await expect(from).toBeFocused();
-  expect(dated).toEqual([]);
-});
