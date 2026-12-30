@@ -23,6 +23,7 @@ export function HeldPayouts() {
   const [closing, setClosing] = useState<Row | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const statusLine = useRef<HTMLDivElement>(null);
+  const sent = useRef(false); // whether the open box's close was sent: done or refused
   const cols: Column<Row>[] = [
     { id: 'when', header: t('books.bank.held.col.when'), cell: (r) => formatMoment(r.createdAt) },
     { id: 'ref', header: t('books.bank.held.col.ref'), cell: (r) => `${t(`books.bank.held.channel.${r.channel}`)} ${r.reference}` },
@@ -31,7 +32,7 @@ export function HeldPayouts() {
     { id: 'fee', header: t('books.bank.held.col.fee'), numeric: true, total: (r) => r.fee, cell: (r) => formatMoney(r.fee) },
     { id: 'why', header: t('books.bank.held.col.why'), cell: (r) => r.reasons.map((x) => x.message).join('; ') },
     { id: 'actions', header: t('books.bank.held.col.actions'), cell: (r) => (
-      <button type="button" className="kit-button" aria-label={t('books.bank.held.closeFor', { name: r.reference })} onClick={() => setClosing(r)}>{t('books.bank.held.close')}</button>
+      <button type="button" className="kit-button" aria-label={t('books.bank.held.closeFor', { name: r.reference })} onClick={() => { sent.current = false; setClosing(r); }}>{t('books.bank.held.close')}</button>
     ) },
   ];
   return (
@@ -48,11 +49,13 @@ export function HeldPayouts() {
         <ReasonDialog open onOpenChange={(open) => { if (!open) {
           setClosing(null);
           void q.refetch();
-          // However the box closed (done, Escape, Close), after it gives its focus back, or its trap keeps it.
-          setTimeout(() => statusLine.current?.focus(), 0);
+          // Closed without sending, the box gives focus back to the row's button. Otherwise the row may be gone: after the
+          // box has given focus back (or its trap keeps it), go to the status line.
+          if (sent.current) setTimeout(() => statusLine.current?.focus(), 0);
         } }} title={t('books.bank.held.closeFor', { name: closing.reference })}
           description={t('books.bank.held.closeBody')} action={t('books.bank.held.close')} done={t('books.bank.held.closed')} messages={MESSAGES}
           onConfirm={async (reason) => {
+            sent.current = true;
             await close.submit({ id: closing.id, reason });
             setSaid(t('books.bank.held.closed'));
             // After the dialog gives its focus back, or its trap keeps it.
