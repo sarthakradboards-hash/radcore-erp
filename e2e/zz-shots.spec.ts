@@ -20,6 +20,8 @@ test('pictures', async ({ browser, baseURL }) => {
   const wide: string[] = [];
   for (const [size, colorScheme, width, height] of [['1366', 'light', 1366, 768], ['360', 'light', 360, 740], ['320', 'light', 320, 640], ['dark', 'dark', 1366, 768]] as const) {
     const context = await browser.newContext({ storageState: state, colorScheme, viewport: { width, height }, baseURL });
+    // The app is light unless chosen otherwise (lib/theme.ts), whatever the device says.
+    await context.addInitScript((theme) => localStorage.setItem('radcore-theme', theme), colorScheme);
     const page = await context.newPage();
     const shoot = async (name: string) => {
       await page.waitForLoadState('networkidle');
