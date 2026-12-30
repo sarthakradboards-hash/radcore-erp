@@ -103,3 +103,30 @@ test('a Vyapar document and a party statement show their rows as named cards at 
     expect(await page.evaluate(faults)).toEqual([]);
   }
 });
+
+// The longest values a real book would hold: every amount the server sends on these lists becomes twelve lakh.
+const longest = (value: unknown): unknown =>
+  typeof value === 'string' ? value.replace(/^(-?)\d+\.\d{2}$/, '$11234567.89')
+    : Array.isArray(value) ? value.map(longest)
+    : value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, longest(v)])) : value;
+
+for (const width of [320, 360]) {
+  test(`long amounts and numbers stay inside their cards at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.route('**/api/**', async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      const response = await route.fetch();
+      if (!response.headers()['content-type']?.includes('json')) return route.fulfill({ response });
+      return route.fulfill({ response, json: longest(await response.json()) });
+    });
+    const wrong: string[] = [];
+    for (const path of ['/accounts/collect', '/accounts/journal', '/accounts/transfers', '/accounts/gst/payments']) {
+      await page.goto(path);
+      await page.locator('h1').first().waitFor();
+      await page.waitForLoadState('networkidle');
+      wrong.push(...(await page.evaluate(faults)).map((f) => `${path}: ${f}`));
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+

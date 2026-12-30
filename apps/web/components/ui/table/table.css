@@ -76,16 +76,20 @@
   .kit-table-cards .kit-pick-all span { display: inline; }
   .kit-table-cards thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
   .kit-table-cards thead th:not(.kit-pick):not(:has(.kit-sort)) { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-  .kit-table-cards tbody tr, .kit-table-cards tfoot tr { display: grid; grid-template-columns: 1.5rem fit-content(65%) minmax(min-content, 1fr); gap: 0 var(--space-3);
+  /* One rule for every value: two to a line, and a value that doesn't fit in half takes a line of its own. Names wrap;
+     an amount, a number or a date never does. */
+  .kit-table-cards tbody tr, .kit-table-cards tfoot tr { display: flex; flex-wrap: wrap; column-gap: var(--space-3); position: relative;
     padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
-  .kit-table-cards tbody td, .kit-table-cards tfoot td { block-size: auto; inline-size: auto; padding: 0; border: 0; overflow-wrap: break-word; text-align: start; }
+  .kit-table-cards tbody td, .kit-table-cards tfoot td { flex: 1 1 calc(50% - var(--space-3)); max-inline-size: 100%; box-sizing: border-box;
+    block-size: auto; inline-size: auto; padding: 0; border: 0; overflow-wrap: break-word; text-align: start; }
   .kit-table-cards thead th { border: 0; }
-  /* The tick column spans more rows than any card has (the row gap is 0), so no cell drops into it. */
-  .kit-table-cards td.kit-pick, .kit-table-cards tfoot td:first-child { grid-column: 1; grid-row: span 12; }
+  /* The tick box stands beside the card; a list without one keeps the whole width. */
+  .kit-table-cards tbody tr:has(> td.kit-pick), .kit-table-cards:has(td.kit-pick) tfoot tr { padding-inline-start: calc(1.5rem + var(--space-3)); }
+  .kit-table-cards td.kit-pick { position: absolute; inset-block-start: var(--space-2); inset-inline-start: 0; }
   /* A long status wraps inside its card. */
   .kit-table-cards .kit-badge { white-space: normal; }
-  .kit-table-cards td[data-minor], .kit-table-cards tfoot td:empty:not(:first-child) { display: none; }
-  .kit-table-cards td[colspan], .kit-table-cards .kit-group th { grid-column: 1 / -1; }
+  .kit-table-cards td[data-minor], .kit-table-cards tfoot td:empty { display: none; }
+  .kit-table-cards td[colspan], .kit-table-cards .kit-group th { flex-basis: 100%; }
   /* Off the main list the cards have no heading to go by: every value but the first carries its column's name, totals too.
      A badge and a button say what they are. */
   .kit-table-cards:not(.kit-table-main) :is(tbody td:not(.kit-pick + td, :has(> :is(.kit-badge, button, a.kit-button, .kit-actions))), tfoot td)[data-label]:not([data-label=""], :empty)::before {
@@ -104,7 +108,7 @@
 }
 /* The narrowest phones: a status has its own line in the card, so its badge is never cut off. */
 @media (max-width: 22.4375rem) {
-  .kit-table-cards tbody td:has(> .kit-badge) { grid-column: 2 / -1; }
+  .kit-table-cards tbody td:has(> .kit-badge) { flex-basis: 100%; }
 }
 .kit-table .kit-numeric { text-align: end; font-variant-numeric: tabular-nums; }
 .kit-sort {
