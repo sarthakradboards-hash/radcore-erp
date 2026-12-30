@@ -1,5 +1,7 @@
 /* Forms (M1-43). Tokens only, from styles/tokens.css. */
-.kit-form { display: grid; gap: var(--space-4); max-inline-size: 40rem; }
+.kit-form { display: grid; gap: var(--space-4) var(--space-5); max-inline-size: 64rem; align-items: start;
+  /* At most two columns (RAD-277): each is at least 17rem and more than a third of the form. */
+  grid-template-columns: repeat(auto-fill, minmax(min(max(17rem, 40%), 100%), 1fr)); }
 /* The form's controls, disabled until it's ready; no box of its own, so they're laid out as the form's children. */
 .kit-form-controls { display: contents; }
 .kit-form-controls > .kit-button { justify-self: start; }
@@ -23,7 +25,11 @@
 .kit-field-value { margin: 0; overflow-wrap: anywhere; }
 /* A select sizes itself to its longest option; in a toolbar that runs past a 320 px screen (e2e-3 on #745). */
 .kit-select { max-inline-size: 100%; min-inline-size: 0; }
-.kit-form > *, .kit-form-controls > * { min-inline-size: 0; }
+.kit-form > *, .kit-form-controls > * { min-inline-size: 0; grid-column: 1 / -1; }
+/* A field takes one column; long text and lists of choices take the row. */
+.kit-form-controls > .kit-field:not(:has(textarea, .kit-radio)) { grid-column: auto; }
+/* A box is as wide as what goes in it. */
+.kit-field :where(input[type="date"], input[type="month"], input[type="time"], input[inputmode="decimal"], input[inputmode="numeric"]) { max-inline-size: 12rem; }
 .kit-field input[readonly] { background-color: var(--surface); }
 .kit-field [aria-invalid="true"] { border-color: var(--danger); border-width: 2px; }
 .kit-field-hint, .kit-field-error { margin: 0; font-size: var(--text-sm); }
@@ -56,6 +62,15 @@
 
 /* A press on a button that is still waiting goes to the bar, which leaves focus where it is. */
 .kit-save-bar :disabled { pointer-events: none; }
+
+/* The foot of a page's form (RAD-277): the save button at the right, held at the bottom of the screen while the form is taller
+   than it. A dialog, a row of actions and the save bar already place their button, so there it is no box at all. */
+.kit-form-foot { position: sticky; inset-block-end: 0; z-index: 4; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center;
+  gap: var(--space-2) var(--space-3); padding-block: var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--border-subtle); background: var(--surface); }
+.kit-form-foot > .kit-form-alert { flex: 1 1 100%; }
+.kit-dialog .kit-form-foot, .kit-actions .kit-form-foot, .kit-save-bar .kit-form-foot { display: contents; }
+:root:has(.kit-form-foot) { scroll-padding-block-end: calc(5rem + env(safe-area-inset-bottom)); }
 
 .kit-radios { border: 0; padding: 0; margin: 0; }
 .kit-radios legend { font-weight: 600; padding: 0; }

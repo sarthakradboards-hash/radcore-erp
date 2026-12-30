@@ -12,6 +12,7 @@ import { announce } from '../live-region.tsx';
 import { formAlert, omitFields, placeIssues, unshownErrors } from './issues.ts';
 import './form.css';
 import { t } from '../../../lib/i18n/index.ts';
+import { useLeaveGuard } from './leave-guard.ts';
 
 type Names = { mounted: Set<string>; masked: Set<string> };
 const NamesContext = createContext<Names | null>(null);
@@ -85,6 +86,8 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     },
   });
 
+  const guard = useLeaveGuard(form.formState.isDirty);
+
   // Bumped by each refused save, so the first invalid control in page order gets the cursor once its error is drawn (React Hook
   // Form's own focus goes to the first field registered, which isn't the first on the page once a row is added above).
   const [refused, setRefused] = useState(0);
@@ -118,6 +121,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       setRefused((n) => n + 1);
       return;
     }
+    guard.saved();
     if (saved !== false) announce(saved);
   }, () => setRefused((n) => n + 1));
 
@@ -132,7 +136,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   return (
     <FormProvider {...form}>
       <NamesContext.Provider value={names}>
-        <form ref={element} className="kit-form" noValidate onSubmit={(event) => {
+        <form ref={element} className="kit-form" noValidate onPointerDownCapture={guard.acted} onKeyDownCapture={guard.acted} onSubmit={(event) => {
           event.preventDefault();
           // A form in a dialog opened from a form (a picker's "Create and edit…") is its React child, portal or not.
           event.stopPropagation();
@@ -168,25 +172,48 @@ function FormAlert() {
   return <p ref={alert} role="alert" className="kit-form-alert">{problem?.message}</p>;
 }
 
-/** The submit button. While the save is in flight it's marked aria-disabled, not disabled, which would drop its focus
- * to the body (e2e-2 on #494); the form ignores a second press. `disabled` is the screen's: nothing to send yet. */
-export function SubmitButton({ children, disabled = false }: { children: ReactNode; disabled?: boolean }) {
-  const { formState: { isSubmitting } } = useFormContext();
-  return (
-    <button type="submit" className="kit-button kit-button-primary" disabled={disabled} aria-disabled={isSubmitting || undefined}
-      aria-busy={isSubmitting}>
-      {children}
-    </button>
-  );
-}
-
-/** Holds a form's save (or next-step) button at the foot of the screen (RAD-250). */
-export function SaveBar({ children }: { children: ReactNode }) {
-  // Not every browser keeps a field reached by Tab out from under the bar; scrollIntoView keeps the html's scroll-padding.
+/** Keeps a focused field clear of what is held at the foot of the screen: not every browser does it for Tab by itself. */
+function useTabClear() {
   useEffect(() => {
     const clear = (e: KeyboardEvent) => { if (e.key === 'Tab') document.activeElement?.scrollIntoView({ block: 'nearest' }); };
     document.addEventListener('keyup', clear);
     return () => document.removeEventListener('keyup', clear);
   }, []);
+}
+
+/** A button that isn't the save (adds a picked document's lines, goes to the next step): on even when something is still
+ * missing, and it says what when pressed (RAD-277). */
+export function ActButton({ children, missing, primary = false, onClick }: { children: ReactNode; missing: string | undefined; primary?: boolean; onClick: () => void }) {
+  const [pressed, setPressed] = useState(false);
+  return (
+    <>
+      <button type="button" className={primary ? 'kit-button kit-button-primary' : 'kit-button'}
+        onClick={() => { setPressed(missing !== undefined); if (missing === undefined) onClick(); }}>{children}</button>
+      {pressed && missing !== undefined ? <p role="alert" className="kit-form-alert">{missing}</p> : null}
+    </>
+  );
+}
+
+/** The submit button. While the save is in flight it's marked aria-disabled, not disabled, which would drop its focus
+ * to the body (e2e-2 on #494); the form ignores a second press. `disabled` is the screen's: busy, not ready. `missing` is what
+ * is still needed before there is anything to send: the button stays on and says it when pressed (RAD-277). */
+export function SubmitButton({ children, disabled = false, missing }: { children: ReactNode; disabled?: boolean; missing?: string | undefined }) {
+  const { formState: { isSubmitting } } = useFormContext();
+  const [pressed, setPressed] = useState(false);
+  useTabClear();
+  return (
+    <div className="kit-form-foot">
+      {pressed && missing !== undefined ? <p role="alert" className="kit-form-alert">{missing}</p> : null}
+      <button type="submit" className="kit-button kit-button-primary" disabled={disabled} aria-disabled={isSubmitting || undefined}
+        aria-busy={isSubmitting} onClick={(e) => { if (missing !== undefined) { e.preventDefault(); setPressed(true); } }}>
+        {children}
+      </button>
+    </div>
+  );
+}
+
+/** Holds a form's save (or next-step) button at the foot of the screen (RAD-250). */
+export function SaveBar({ children }: { children: ReactNode }) {
+  useTabClear();
   return <div className="kit-save-bar" onMouseDown={(e) => { if (e.target === e.currentTarget) e.preventDefault(); }}>{children}</div>;
 }

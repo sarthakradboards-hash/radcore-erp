@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { Form, SaveBar, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { ActButton, Form, SaveBar, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -220,7 +220,7 @@ export function Payments({ left, hint = 'sales.quick.payments.hint' }: { left: s
 export function SubmitLabel({ save = 'sales.quick.save' }: { save?: 'sales.quick.save' | 'sales.invoice.save' }) {
   const { control } = useFormContext<QuickBillInput>();
   const mode = useWatch({ control, name: 'mode' });
-  // An empty ticket has nothing to save: the ticket says so.
+  // An empty ticket has nothing to save: the button says so when pressed.
   const empty = useWatch({ control, name: 'lines' }).length === 0;
   // It appears where "Go to payment" was, so it waits a moment: the rest of a double or triple click or tap does nothing.
   const [justShown, setJustShown] = useState(true);
@@ -228,7 +228,7 @@ export function SubmitLabel({ save = 'sales.quick.save' }: { save?: 'sales.quick
     const timer = setTimeout(() => setJustShown(false), 500);
     return () => clearTimeout(timer);
   }, []);
-  return <SaveBar><SubmitButton disabled={empty || justShown}>{t(mode === 'hold' ? 'sales.quick.hold' : save)}</SubmitButton></SaveBar>;
+  return <SaveBar><SubmitButton disabled={justShown} missing={empty ? t('sales.quick.line.none') : undefined}>{t(mode === 'hold' ? 'sales.quick.hold' : save)}</SubmitButton></SaveBar>;
 }
 
 /** The place the goods leave from: the only place there is is chosen already. */
@@ -245,7 +245,7 @@ function ToPayment({ onClick }: { onClick: () => void }) {
   const n = useWatch({ control, name: 'lines' }).length;
   return (
     <SaveBar>
-      <button type="button" className="kit-button kit-button-primary" disabled={n === 0} onClick={async () => { if (await trigger('lines')) onClick(); }}>{t('sales.quick.to.payment')}</button>
+      <ActButton primary missing={n === 0 ? t('sales.quick.line.none') : undefined} onClick={async () => { if (await trigger('lines')) onClick(); }}>{t('sales.quick.to.payment')}</ActButton>
     </SaveBar>
   );
 }

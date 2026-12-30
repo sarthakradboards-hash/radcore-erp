@@ -8,7 +8,7 @@ import { getPurchaseOrder, listPurchaseOrders } from '@radcore/lib-purchasing/co
 import { useEffect, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton, useFieldName } from '../../../../components/ui/form/form.tsx';
+import { ActButton, Form, SubmitButton, useFieldName } from '../../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
@@ -53,8 +53,8 @@ function AddOrder({ append, hasLines, fixed, preset }: { append: (lines: Arrival
             useSearch={usePlacedOrders} optionLabel={(o) => t('inward.form.order.option', { number: o.number ?? '', supplier: o.supplierName })} />
         </>
       )}
-      <button type="button" className="kit-button" disabled={order === undefined}
-        onClick={() => { bring(); setPicked(''); }}>{t('inward.form.order.add')}</button>
+      <ActButton missing={order === undefined ? t('kit.form.pickFirst', { what: t('inward.form.order') }) : undefined}
+        onClick={() => { bring(); setPicked(''); }}>{t('inward.form.order.add')}</ActButton>
     </div>
   );
 }

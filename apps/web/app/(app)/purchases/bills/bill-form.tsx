@@ -11,7 +11,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton, useBoxError, useFieldName } from '../../../../components/ui/form/form.tsx';
+import { ActButton, Form, SubmitButton, useBoxError, useFieldName } from '../../../../components/ui/form/form.tsx';
 import { AddTextButtons } from '../../../../components/ui/record/inline-lines.tsx';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
@@ -100,11 +100,11 @@ function AddFromPo({ onAdd }: { onAdd: (lines: BillLineInput[]) => void }) {
     <div className="admin-toolbar">
       <DocPicker label={t('purchases.bill.fromPo')} hint={t('purchases.pick.hint')} value={picked} onChange={setPicked} useSearch={usePos}
         optionLabel={(p) => (p.status === 'closed' ? t('purchases.bill.poClosed', { number: p.number ?? '' }) : p.number ?? '')} />
-      <button type="button" className="kit-button" disabled={po === undefined}
+      <ActButton missing={po === undefined ? t('kit.form.pickFirst', { what: t('purchases.bill.fromPo') }) : undefined}
         onClick={() => { if (po !== undefined) { onAdd(rowsAmong(po.lines, po.texts, (l): BillLineInput => ({ kind: 'goods', label: `${l.name} (${l.sku}), ${po.number ?? ''}`,
           poLineId: l.id, receiptId: '', receiptLineId: '', qty: '', rate: priceText(l.rate) }))); setPicked(null); } }}>
         {t('purchases.bill.addPoLines')}
-      </button>
+      </ActButton>
     </div>
   );
 }
@@ -133,12 +133,12 @@ function AddFromJobWork({ onAdd }: { onAdd: (lines: BillLineInput[]) => void }) 
         {receipts.items.map((r) => <option key={r.id} value={r.id}>{r.number}, {r.challanNumber}</option>)}
       </select>
       {receipt !== undefined && made.length === 0 ? <p>{t('purchases.bill.jobWorkNothing')}</p> : null}
-      <button type="button" className="kit-button" disabled={receipt === undefined || made.length === 0}
+      <ActButton missing={receipt === undefined ? t('kit.form.pickFirst', { what: t('purchases.bill.fromJobWork') }) : made.length === 0 ? t('purchases.bill.jobWorkNothing') : undefined}
         onClick={() => { if (receipt !== undefined) { onAdd(made.flatMap((l) => (l.made === null ? [] : [{ kind: 'job_work' as const,
           label: `${l.made.name} (${l.made.sku}), ${receipt.number}`, jobWorkReceiptLineId: l.id, qty: asWritten(l.made.qty),
           rate: asPrice(l.made.chargeRate), hsn: '' }]))); setReceiptId(''); } }}>
         {t('purchases.bill.addJobWork')}
-      </button>
+      </ActButton>
     </div>
   );
 }

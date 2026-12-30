@@ -92,6 +92,7 @@ export const compare = {
   'books.compare.give.reason': 'Reason',
   'books.compare.give.why': 'Say why.',
   'books.compare.give.long': 'Use at most 500 characters.',
+  'books.compare.give.none': 'Tick at least one row.',
   'books.compare.give.tooMany': 'Tick at most {n} rows at a time.',
   'books.compare.give.save': 'Save reason (rows: {n})',
   'books.compare.give.some': 'Ticked rows that need a reason: {n} of {all}. The others are left alone.',
