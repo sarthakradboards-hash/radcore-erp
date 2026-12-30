@@ -418,6 +418,36 @@ test.describe('the picker', () => {
     await input.fill('zzzz');
     await expect(page.getByText('Nothing matches “zzzz”')).toBeVisible(LOAD);
   });
+
+  test('clicking a filled box and typing replaces the name (WebKit added to it)', async ({ page }) => {
+    await open(page);
+    const input = picker(page);
+    await input.fill('2050');
+    await suggestions(page).first().click();
+    await expect(input).toHaveValue('Gopal Traders 2050');
+    await page.getByRole('heading', { name: 'Pickers' }).click();
+    await input.click();
+    await page.keyboard.type('Devi');
+    await expect(input).toHaveValue('Devi');
+  });
+
+  test('at 320 px the highlighted match comes on screen, and an arrow key brings it back', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await open(page);
+    const input = picker(page);
+    // The box at the foot of the screen, as on a long form.
+    const toFoot = () => input.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom - window.innerHeight + 4));
+    await input.focus();
+    await toFoot();
+    await page.keyboard.type('2050');
+    const only = suggestions(page);
+    await expect(only).toHaveCount(1, LOAD);
+    await expect(only).toBeInViewport({ ratio: 0.95 });
+    await toFoot();
+    await expect(only).not.toBeInViewport({ ratio: 0.95 });
+    await page.keyboard.press('ArrowDown');
+    await expect(only).toBeInViewport({ ratio: 0.95 });
+  });
 });
 
 test.describe('the search box', () => {

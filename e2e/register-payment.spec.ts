@@ -254,7 +254,8 @@ test('on an invoice, the balance is read anew on the press, not from a read alre
   // Nothing left: said, and no form.
   await elsewhere(browser, baseURL!, doc, '550.00');
   await open(page).click();
-  await expect(main(page).getByRole('alert').filter({ hasText: 'Nothing is owed' })).toBeVisible();
+  // Said in the message at the corner, seen wherever the page is scrolled.
+  await expect(page.getByRole('status').filter({ hasText: 'Nothing is owed' })).toBeInViewport();
   await expect(pay(page)).toHaveCount(0);
 });
 
@@ -387,6 +388,58 @@ test('a read that fails on the press is said once, keeps the keyboard, and clear
   await main(page).getByRole('button', { name: 'Try again' }).click();
   await expect(notice).toHaveCount(0);
   await expect(open(page)).toBeVisible();
+});
+
+// RAD-269: WebKit leaves the keyboard on `main` after a press, not on the button.
+test('after a failed read the heading takes the keyboard from main too, and a background failure does not scroll', async ({ page, pageProblems }) => {
+  test.setTimeout(120_000);
+  const doc = await invoiceFor(setup, '1');
+  await page.goto(`/sales/invoices/${doc.id}`);
+  await expect(open(page)).toBeVisible();
+  let cuts = 0;
+  const cut = () => page.route(statementRead, (route) => { cuts += 1; return route.abort(); });
+  await cut();
+  await open(page).click();
+  await page.locator('#main').focus();
+  const notice = main(page).getByText('These figures couldn’t be refreshed and may be out of date.');
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+  await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused();
+  // Try again fails too: its read and two retries.
+  const before = cuts;
+  await main(page).getByRole('button', { name: 'Try again' }).click();
+  await expect.poll(() => cuts, { timeout: 15_000 }).toBeGreaterThanOrEqual(before + 3);
+  await page.waitForTimeout(500);
+  await page.unroute(statementRead);
+  // Read further down: a refresh in the background that works, then one that fails, leave the page where it is.
+  await page.setViewportSize({ width: 1280, height: 300 });
+  const readDown = async () => {
+    await page.locator('#main').evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+    await page.evaluate(() => window.scrollTo(0, 250));
+    const y = await page.evaluate(() => window.scrollY);
+    expect(y).toBeGreaterThan(100);
+    return y;
+  };
+  let at = await readDown();
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(notice).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(at - 100);
+  at = await readDown();
+  await cut();
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+  await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(at - 100);
+  // The reads stopped on purpose above.
+  pageProblems.splice(0);
+});
+
+test('a range typed backwards in the address is no range, and the old-browser notice is not the first heading', async ({ page }) => {
+  await page.goto('/sales/invoices?from=2030-01-02&to=2030-01-01');
+  await expect(main(page).getByRole('row').filter({ hasText: invoices[0]!.number })).toBeVisible();
+  // RAD-269: Next reads the first h1 out on a page change. The notice stays a level-1 heading for who is shown it.
+  await expect(page.locator('h1', { hasText: 'Please update your browser' })).toHaveCount(0);
+  await expect(page.locator('.browser-floor [role="heading"][aria-level="1"]')).toHaveText('Please update your browser');
 });
 
 // auditor-3 on #721: the retry must not ask for the statement of someone who may not read it, or the notice never clears.

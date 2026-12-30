@@ -63,7 +63,8 @@ the line's own account for a service bill's charge or an expense.
   expense, where the heads are typed as printed and a mismatch means no credit.
 - **What the line records:** the credit claimed by head, and, where none, why (`supplier_kind`, `blocked`, `state`, or
   `time_barred` past section 16(4), [ADR-010](010-gst.md) §10). ADR-010's 3B tables read the claimed and the ineligible
-  amounts from here.
+  amounts from here. The kind is the supplier's when the document posted: a supplier that later changes kind leaves its
+  posted lines as they are (RAD-268).
 - **Not enforced in M5 (CA-12):** section 16(4)'s cut-off, matching to GSTR-2B, Rule 37's 180-day reversal and Rules
   42 and 43. Until the CA says which the software must hold, they're the CA's monthly checklist, and ADR-010 says where
   each would go.

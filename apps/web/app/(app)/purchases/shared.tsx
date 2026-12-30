@@ -88,11 +88,11 @@ export function OrderLines({ number, lines, texts }: { number: string | null; li
 }
 
 /** A read that failed is not "there are none": it says so, with a way to read it again. */
-export function ReadFailed({ message, retry }: { message: string; retry: () => void }) {
+export function ReadFailed({ message, retry, focus = toHeading }: { message: string; retry: () => void; focus?: () => unknown }) {
   return (
     <>
       <p role="alert" className="kit-form-alert">{message}</p>
-      <button type="button" className="kit-button" onClick={() => { retry(); toHeading(); }}>{t('kit.table.retry')}</button>
+      <button type="button" className="kit-button" onClick={() => { retry(); focus(); }}>{t('kit.table.retry')}</button>
     </>
   );
 }

@@ -136,6 +136,7 @@ test('the admin sets the first month RadCore files', async ({ page }) => {
   const LABEL = 'First month filed from RadCore';
   await as(page, 'admin');
   await open(page, '/admin/settings');
+  await expect(page.getByText('The suppliers whose GST on an expense is input credit')).toBeVisible();
   await btn(page, `Actions for ${LABEL}`).click();
   await page.getByRole('menuitem', { name: 'Change' }).click();
   await dialog(page).getByRole('textbox', { name: LABEL }).fill(MONTH);
