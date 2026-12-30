@@ -75,6 +75,10 @@ type Props<T, K extends string> = {
   action?: ReactNode;
   /** False where the screen has its own server search bar above the list, so a second box doesn't hide rows the first one found. */
   rowFilter?: boolean;
+  /** The screen's search and filters, in the one row of tools above the table (RAD-277). */
+  tools?: ReactNode;
+  /** How many records the list holds in all, where the server says: the foot then reads "8 of 24 shown". */
+  inAll?: number | undefined;
   /** The screen's own Show choice, saved in a favourite with the grouping. */
   view?: { value: string; name: string; apply: (value: string) => void };
   /** Drawn under the table, for a screen that acts on the ticked rows: only those in view, so never one the search box or a
@@ -83,7 +87,7 @@ type Props<T, K extends string> = {
 };
 
 export function DataTable<T extends RowData, K extends string = string>(
-  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, view, withTicked }: Props<T, K>,
+  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, tools, inAll, view, withTicked }: Props<T, K>,
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
@@ -93,6 +97,7 @@ export function DataTable<T extends RowData, K extends string = string>(
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [groupId, setGroupId] = useState('');
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const [more, setMore] = useState(false);
   const filtering = rowFilter && list.items.length > 5;
   // RAD-208: a box over the rows shown so far, for every list; it hides rows by their text, so no screen wires it. The server's own
   // search and dates stay on the screens whose lists have them. shortcut: rows loaded so far only, as "Show more" loads the rest.
@@ -123,6 +128,7 @@ export function DataTable<T extends RowData, K extends string = string>(
   // A column whose cells are plain words (a party, a date, a status) can group the rows.
   const groupable = columns.filter((c) => c.numeric !== true && list.items.length > 0 && list.items.every((r) => typeof c.cell(r) === 'string'));
   const groupBy = groupable.find((c) => c.id === groupId);
+  const folds = groupable.length > 0 || view !== undefined;
   const model = table.getRowModel().rows;
   const groups = new Map<string, typeof model>();
   for (const row of model) {
@@ -149,25 +155,33 @@ export function DataTable<T extends RowData, K extends string = string>(
 
   return (
     <div className="kit-table">
-      {filtering ? (
-        <label className="kit-table-filter">{t('find.table.filter')}
-          <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} aria-describedby={`${captionId}-hint`} />
-          <small id={`${captionId}-hint`}>{t('find.table.filterHint')}</small>
-        </label>
-      ) : null}
-      {groupable.length === 0 && view === undefined ? null : (
-        <div className="kit-table-tools">
-          <div>
-            {/* A label of its own, not one wrapped round: the options' words would join the name ("Type"). */}
-            <label htmlFor={`${captionId}-group`}>{t('kit.table.groupBy')}</label>
-            <select id={`${captionId}-group`} value={groupBy?.id ?? ''} onChange={(e) => { setGroupId(e.target.value); setFolded(new Set()); }}>
-              <option value="">{t('kit.table.groupNone')}</option>
-              {groupable.map((c) => <option key={c.id} value={c.id}>{c.header}</option>)}
-            </select>
-          </div>
-          <Favourites name={caption} current={{ group: groupBy?.id ?? '', ...(view === undefined ? {} : { view: view.value, viewName: view.name }) }}
-            label={(f: Favourite) => [f.viewName, columns.find((c) => c.id === f.group)?.header].filter(Boolean).join(' · ')}
-            onApply={(f) => { setGroupId(f.group); setFolded(new Set()); if (f.view !== undefined) view?.apply(f.view); }} />
+      {tools === undefined && !filtering && !folds ? null : (
+        <div className="kit-list-bar" data-open={more ? true : undefined}>
+          {filtering ? (
+            <label className="kit-table-filter">{t('find.table.filter')}
+              <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} aria-describedby={`${captionId}-hint`} />
+              <small id={`${captionId}-hint`}>{t('find.table.filterHint')}</small>
+            </label>
+          ) : null}
+          {tools}
+          {/* At phone width everything but the search box opens from this one button. */}
+          {folds || tools !== undefined
+            ? <button type="button" className="kit-button kit-list-more" aria-expanded={more} onClick={() => setMore(!more)}>{t('kit.table.filters')}</button> : null}
+          {!folds ? null : (
+            <>
+              <div className="kit-list-group">
+                {/* A label of its own, not one wrapped round: the options' words would join the name ("Type"). */}
+                <label htmlFor={`${captionId}-group`}>{t('kit.table.groupBy')}</label>
+                <select id={`${captionId}-group`} value={groupBy?.id ?? ''} onChange={(e) => { setGroupId(e.target.value); setFolded(new Set()); }}>
+                  <option value="">{t('kit.table.groupNone')}</option>
+                  {groupable.map((c) => <option key={c.id} value={c.id}>{c.header}</option>)}
+                </select>
+              </div>
+              <Favourites name={caption} current={{ group: groupBy?.id ?? '', ...(view === undefined ? {} : { view: view.value, viewName: view.name }) }}
+                label={(f: Favourite) => [f.viewName, columns.find((c) => c.id === f.group)?.header].filter(Boolean).join(' · ')}
+                onApply={(f) => { setGroupId(f.group); setFolded(new Set()); if (f.view !== undefined) view?.apply(f.view); }} />
+            </>
+          )}
         </div>
       )}
       {filtering && list.items.length > 0 && shown.length === 0 ? <p role="status">{t('find.table.noMatch')}</p> : null}
@@ -282,7 +296,7 @@ export function DataTable<T extends RowData, K extends string = string>(
         </div>
       )}
       <div className="kit-table-foot">
-        <p role="status">{list.items.length === 0 ? '' : t('kit.table.shown', { count: String(count) })}
+        <p role="status">{list.items.length === 0 ? '' : inAll !== undefined && inAll > count ? t('kit.table.shownOf', { count: String(count), total: String(inAll) }) : t('kit.table.shown', { count: String(count) })}
           {ticked.length === 0 ? '' : ` · ${t('kit.table.picked', { count: String(ticked.length) })}`}</p>
         {/* aria-disabled while a page loads, not disabled: a disabled button drops focus to the body (e2e-2 on #468). */}
         {list.hasNextPage ? (

@@ -12,8 +12,8 @@
 .kit-table th { color: var(--text-muted); font-size: var(--text-sm); font-weight: 600; }
 .kit-table tbody tr:last-child > * { border-block-end: 0; }
 .kit-table th, .kit-table td {
-  block-size: 2rem;
-  padding: var(--space-1) var(--space-2);
+  block-size: var(--row-h);
+  padding: var(--space-2) var(--space-3);
   border-block-end: 1px solid var(--border-subtle);
   text-align: start;
 }
@@ -22,9 +22,18 @@
 .kit-table tfoot td { font-weight: 700; border-block-start: 2px solid var(--border-subtle); border-block-end: 0; }
 .kit-group th { background: var(--surface); }
 .kit-group button { min-block-size: 2rem; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
-.kit-table-tools { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); font-size: var(--text-sm); color: var(--text-muted); }
-.kit-table-tools > div { display: grid; gap: var(--space-1); }
-.kit-table-tools select { min-block-size: var(--btn-h); }
+/* One row of tools above a list (RAD-277): the search grows, the rest keep their size. */
+.kit-list-bar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-3); }
+.kit-list-bar .kit-search { flex: 100 1 32rem; min-inline-size: 0; }
+.kit-list-bar .kit-search > :first-child, .kit-list-bar .kit-table-filter { flex: 1 1 14rem; min-inline-size: 0; }
+.kit-list-group { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-muted); }
+.kit-list-group select { min-block-size: var(--field-h); }
+.kit-list-more { display: none; }
+@media (max-width: 48rem) {
+  .kit-list-more { display: inline-block; }
+  .kit-list-bar:not([data-open]) > :not(.kit-search, .kit-table-filter, .kit-list-more),
+  .kit-list-bar:not([data-open]) .kit-search > :not(:first-child) { display: none; }
+}
 .kit-table .kit-numeric { text-align: end; font-variant-numeric: tabular-nums; }
 .kit-sort {
   min-block-size: var(--tap);
@@ -52,7 +61,8 @@
 .kit-empty svg, .kit-table-error svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .kit-table-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 /* Status filters drawn as tabs, with the count beside the name. */
-.kit-tabs { gap: 0; border-block-end: 1px solid var(--border-subtle); }
+.kit-tabs { flex-wrap: nowrap; overflow-x: auto; gap: 0; border-block-end: 1px solid var(--border-subtle); }
+.kit-tabs .kit-button { flex: none; }
 .kit-tabs .kit-button { border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text-muted);
   border-block-end: 2px solid transparent; margin-block-end: -1px; }
 .kit-tabs .kit-button[aria-pressed="true"] { color: var(--text); border-block-end-color: var(--accent); font-weight: 700; }
