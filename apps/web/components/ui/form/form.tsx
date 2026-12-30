@@ -5,11 +5,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type BaseSyntheticEvent, type ReactNode } from 'react';
 import { FormProvider, useForm, useFormContext, type DefaultValues, type FieldErrors, type FieldValues } from 'react-hook-form';
 import type { z } from 'zod';
 import type { Issue } from '@radcore/lib-common';
 import { ApiError } from '../../../lib/api-client.ts';
+import { savedWrites } from '../../../lib/api/query.ts';
 import { announce } from '../live-region.tsx';
 import { formAlert, notChosen, omitFields, placeIssues, unshownErrors } from './issues.ts';
 import { enterLeavesDate, halfDates } from './whole-date.ts';
@@ -79,11 +80,13 @@ type FormProps<I extends FieldValues, O extends FieldValues> = {
   mapIssues?: (issues: readonly Issue[], values: I) => readonly Issue[];
   /** A filter or a lookup: nothing typed there is lost by leaving, so it doesn't ask. */
   filter?: boolean;
+  /** An action meant to be asked again with the same values (a check, a catch up), so a second press isn't held. */
+  repeats?: boolean;
   children: ReactNode;
 };
 
 export function Form<I extends FieldValues, O extends FieldValues>(
-  { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, mapIssues, filter = false, children, ...aria }: FormProps<I, O>,
+  { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, mapIssues, filter = false, repeats = false, children, ...aria }: FormProps<I, O>,
 ) {
   const [names] = useState<Names>(() => ({ mounted: new Set(), masked: new Set(), required: requiredNames(schema, defaultValues) }));
   const check = zodResolver(schema, { error: plain });
@@ -130,7 +133,18 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     return () => clearTimeout(id);
   }, [refused]);
 
-  const submit = form.handleSubmit(async (values) => {
+  // What is on screen has been saved (RAD-277): the old page's Save still works until the next one appears, and the key is
+  // new by then, so a second press would save it all again. Any change to a box, a reset included, is something new.
+  const spent = useRef(false);
+  useEffect(() => form.subscribe({ formState: { values: true }, callback: () => { spent.current = false; } }), [form]);
+
+  // Wrapped, not handleSubmit's own result: a ref may be read in a handler, not in a function made during render.
+  const submit = (event: BaseSyntheticEvent) => form.handleSubmit(async (values) => {
+    if (spent.current && !repeats) {
+      form.setError('root.server', { type: 'saved', message: t('kit.form.alreadySaved') });
+      return;
+    }
+    const written = savedWrites();
     const refusedSave = guard.saving(form.getValues());
     try {
       await onSubmit(values);
@@ -148,10 +162,11 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       setRefused({ unchosen: false });
       return;
     }
+    spent.current = savedWrites() !== written;
     if (saved !== false) announce(saved);
   }, (errors) => {
     setRefused({ unchosen: errors.root?.['server']?.type === 'missing' });
-  });
+  })(event);
 
   // False only in the server's HTML and while it hydrates (a form first drawn in the browser starts ready, so its
   // focus is as before). Until then the controls are disabled: React Hook Form writes the defaults over them as it

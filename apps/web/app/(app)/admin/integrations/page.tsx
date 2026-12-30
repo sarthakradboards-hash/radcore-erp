@@ -136,7 +136,7 @@ function Integrations() {
             check.submit({}).then(() => { setChecking(true); setAsked(t('integrations.check.asked')); }).catch(() => undefined);
           }}>{t('integrations.check')}</button>
           <div role="status">{checkRefusal ?? asked}</div>
-          <Form schema={catchUpMetaLeads.input} defaultValues={{ formId: '' }} saved={t('integrations.catchup.asked')}
+          <Form schema={catchUpMetaLeads.input} defaultValues={{ formId: '' }} saved={t('integrations.catchup.asked')} repeats
             onSubmit={async (v) => { await catchUp.submit(v); }}>
             <TextField name="formId" label={t('integrations.catchup.form')} hint={t('integrations.catchup.hint')} autoComplete="off" inputMode="numeric" />
             <SubmitButton>{t('integrations.catchup')}</SubmitButton>
