@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
+import { keepWhole } from '../../../../components/ui/table/keep-whole.tsx';
 import { t } from '../../../../lib/i18n/index.ts';
 import { kindText } from '../shared.tsx';
 import { side } from './report-frame.tsx';
@@ -18,7 +19,7 @@ type List = Parameters<typeof DataTable<Line>>[0]['list'] & { pages: readonly un
 
 /** An entry's number, a link where the person may open the journal. */
 export function EntryLink({ id, number }: { id: string; number: string }) {
-  return useMe().permissions.includes('journal:read') ? <Link href={`/accounts/journal/${id}`}>{number}</Link> : <>{number}</>;
+  return useMe().permissions.includes('journal:read') ? <Link href={`/accounts/journal/${id}`}>{keepWhole(number)}</Link> : <>{keepWhole(number)}</>;
 }
 
 /** `withAccount`: a party's lines are on more than one account, so each names its own. `withOtherSide`: the cash and bank
