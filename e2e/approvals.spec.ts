@@ -94,6 +94,16 @@ test('a person who may approve one kind sees only that one', async ({ page }) =>
   await expect(page.getByRole('table')).toHaveCount(1);
 });
 
+test('a price change is read on a phone without swiping', async ({ page }) => {
+  await signedIn(page, both);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/approvals');
+  await page.getByRole('row').filter({ hasText: `Approvals list ${R}` }).getByRole('button', { name: /^Review: / }).click();
+  const changes = page.locator('.approvals-panel .kit-table-scroll');
+  await expect(changes).toContainText('150');
+  expect(await changes.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+});
+
 test.describe('when one kind fails to load', () => {
   test.use({ expectedStatuses: [500] });
   test('it says which, and the others still show', async ({ page }) => {
@@ -198,7 +208,7 @@ test('a person who may only approve payroll reaches Pay approvals from the menu,
 
 test.describe('a request someone else decides while Review is open', () => {
   test.use({ expectedStatuses: [409, 422] });
-  test('is refused in today’s words', async ({ page, baseURL }) => {
+  test('is refused in today’s words, then said on the page with the typed reason kept', async ({ page, baseURL }) => {
     const second = `Approvals second ${R}`;
     const headers = { origin: new URL(baseURL!).origin };
     const r = await request.newContext({ baseURL: baseURL!, storageState: askers, extraHTTPHeaders: headers });
@@ -215,15 +225,24 @@ test.describe('a request someone else decides while Review is open', () => {
       await review.focus();
       await page.keyboard.press('Enter');
       await expect(page.getByLabel('What approving posts')).toContainText('2,60,000.00');
+      await press(page, 'button', 'Reject');
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('textbox').fill('E2E: a reason to copy');
       const listed = await other.get(`/api/approvals/cash-limit?input=${enc({ filter: {}, limit: 100 })}`);
       expect(listed.status(), await listed.text()).toBe(200);
       const queue = (await listed.json()) as { items: { id: string; recordId: string }[] };
       await send(other, `/approvals/cash-limit/${queue.items.find((i) => i.recordId === receipt.id)!.id}/decision`, { decision: 'reject', reason: 'E2E: decided elsewhere' });
-      await press(page, 'button', 'Approve and post');
-      const dialog = page.getByRole('dialog');
-      await dialog.getByRole('button', { name: 'Approve and post' }).focus();
+      await dialog.getByRole('button', { name: 'Reject' }).focus();
       await page.keyboard.press('Enter');
       await expect(dialog.getByRole('alert')).toContainText('This was already decided.');
+      // Without a reload the row goes and the card says so; the typed reason stays. (The notice, not the corner message.)
+      const notice = page.locator('.approvals-panel .admin-notice');
+      await expect(notice).toContainText('Someone else has rejected this.');
+      await expect(page.getByRole('row').filter({ hasText: second })).toHaveCount(0);
+      await expect(dialog.getByRole('textbox')).toHaveValue('E2E: a reason to copy');
+      await page.keyboard.press('Escape');
+      await press(page, 'button', 'Close');
+      await expect(page.locator('.approvals-panel')).toHaveCount(0);
     } finally {
       await r.dispose();
       await other.dispose();

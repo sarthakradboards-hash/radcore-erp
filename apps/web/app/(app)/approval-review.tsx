@@ -44,7 +44,10 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
   const close = (open: boolean) => {
     if (open) return;
     setActing(null);
-    if (focus === true) setTimeout(() => { if (approveButton.current?.isConnected !== true) heading.current?.focus(); }, 0);
+    // The button that opened the dialog can be gone by now (decided elsewhere, a changed record): the keyboard goes to the heading.
+    setTimeout(() => {
+      if (focus === true ? approveButton.current?.isConnected !== true : document.activeElement === document.body) heading.current?.focus();
+    }, 50);
   };
   const a = q.data;
   const may = a !== undefined && !a.changed && (mayApprove?.(a) ?? true);
@@ -59,7 +62,7 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
   const H = h3 === true ? 'h3' : 'h2';
   return (
     <section aria-labelledby={headingId}>
-      <H id={headingId} ref={heading} tabIndex={focus === true ? -1 : undefined}>
+      <H id={headingId} ref={heading} tabIndex={-1}>
         {t(p === 'admin.approvals' ? 'admin.approvals.review' : `${p}.heading`, { who: who(a.requestedBy), when: formatMoment(a.requestedAt) })}
       </H>
       {link === undefined ? null : <p>{link(a.recordId)}</p>}
