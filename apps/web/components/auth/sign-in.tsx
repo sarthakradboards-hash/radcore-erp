@@ -13,7 +13,7 @@ import { ApiError, callContract } from '../../lib/api-client.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { Form, SubmitButton } from '../ui/form/form.tsx';
 import { TextField } from '../ui/form/fields.tsx';
-import { FocusFirst } from './auth-page.tsx';
+import { FocusFirst } from './focus-first.tsx';
 import { EnrolmentQr } from './enrolment-qr.tsx';
 import { safeNext } from './safe-next.ts';
 

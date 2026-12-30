@@ -10,7 +10,7 @@ import { useApiMutation } from '../../lib/api/query.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { Form, SubmitButton } from '../ui/form/form.tsx';
 import { TextField } from '../ui/form/fields.tsx';
-import { FocusFirst } from './auth-page.tsx';
+import { FocusFirst } from './focus-first.tsx';
 import { takeLinkToken } from './link-token.ts';
 
 const LINKS = { invite: acceptInvite, reset: resetPassword } as const;
