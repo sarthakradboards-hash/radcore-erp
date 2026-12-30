@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, test } from './fixtures.ts';
+import type { Response } from '@playwright/test';
 import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
 
 test.use({ storageState: stateFor('admin') });
@@ -15,14 +16,22 @@ const PRICES = [{ rate: '499.000000', taxInclusive: false }, { rate: null, taxIn
 // Every item's price on this day, and for an item that isn't made up, on any other.
 const OLD_DAY = '2026-01-15';
 
+/** The reply is in and the page has drawn twice since: a rate it was going to overwrite is overwritten by now. */
+const applied = async (reply: Promise<Response>) => {
+  const res = await reply;
+  await res.finished();
+  await res.frame().evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+};
+
 test.beforeEach(async ({ page }) => {
   await page.route(/\/api\/(items(\/[^/?]+)?|sales\/price)(\?|$)/, (route) => {
     const url = new URL(route.request().url());
-    const wanted = url.searchParams.get('itemId') ?? url.pathname.split('/').pop();
-    const made = ITEMS.findIndex((i) => i.id === wanted);
+    // A read sends its input as JSON in ?input=.
+    const input = JSON.parse(url.searchParams.get('input') ?? '{}') as { itemId?: string; on?: string };
+    const made = ITEMS.findIndex((i) => i.id === (input.itemId ?? url.pathname.split('/').pop()));
     if (url.pathname.endsWith('/items')) return route.fulfill({ json: { items: ITEMS, next: null } });
     if (url.pathname.includes('/items/')) return made < 0 ? route.fallback() : route.fulfill({ json: ITEMS[made] });
-    const price = url.searchParams.get('on') === OLD_DAY ? { rate: '450.000000', taxInclusive: false } : PRICES[made] ?? PRICES[0];
+    const price = input.on === OLD_DAY ? { rate: '450.000000', taxInclusive: false } : PRICES[made] ?? PRICES[0];
     return route.fulfill({ json: { priceListId: null, versionId: null, ...price } });
   });
 });
@@ -62,7 +71,7 @@ test('a filled rate follows the date, a typed one does not', async ({ page }) =>
   await rate.fill('425');
   const asked = page.waitForResponse((r) => r.url().includes('/api/sales/price'));
   await day.fill('2026-02-20');
-  await asked;
+  await applied(asked);
   await expect(rate).toHaveValue('425');
 });
 
@@ -85,13 +94,13 @@ test('a saved quote keeps its rate when opened and when its customer changes', a
 
   const first = page.waitForResponse((r) => r.url().includes('/api/sales/price'));
   await page.goto(`/sales/quotes/${quoteId}/edit`);
-  await first;
+  await applied(first);
   const rate = page.getByRole('textbox', { name: 'Rate' });
   await expect(rate).toHaveValue('100.00');
   const again = page.waitForResponse((r) => r.url().includes('/api/sales/price'));
   await page.getByRole('combobox', { name: 'Customer' }).fill(`Second customer ${u}`);
   await page.getByRole('option', { name: new RegExp(`Second customer ${u}`) }).click();
-  await again;
+  await applied(again);
   await expect(rate).toHaveValue('100.00');
 });
 
