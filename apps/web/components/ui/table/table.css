@@ -61,7 +61,8 @@
 .kit-empty svg, .kit-table-error svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .kit-table-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 /* Status filters drawn as tabs, with the count beside the name. */
-.kit-tabs { flex-wrap: nowrap; overflow-x: auto; gap: 0; border-block-end: 1px solid var(--border-subtle); }
+/* contain: the row of tabs never widens the page; it scrolls inside its own width instead. */
+.kit-tabs { flex-wrap: nowrap; overflow-x: auto; contain: inline-size; inline-size: 100%; gap: 0; border-block-end: 1px solid var(--border-subtle); }
 .kit-tabs .kit-button { flex: none; }
 .kit-tabs .kit-button { border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text-muted);
   border-block-end: 2px solid transparent; margin-block-end: -1px; }
