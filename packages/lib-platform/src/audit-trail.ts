@@ -5,7 +5,7 @@
 import { after, auditLog, changeReasons, onIndiaDays, platformTx } from '@radcore/db/platform';
 import { vAuditedTables, vAuditLabels } from '@radcore/db/views';
 import { idString, maskOf } from '@radcore/lib-common';
-import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { listAuditedTables, listAuditTrail } from './contract.ts';
 import type { Ctx } from './ctx.ts';
@@ -124,8 +124,8 @@ export async function listAuditTrailPage(ctx: Ctx, input: Input): Promise<Output
       recordId === undefined ? undefined : eq(auditLog.recordId, recordId),
       principal === undefined ? undefined : eq(auditLog.createdBy, principalKey(principal)),
       op === undefined ? undefined : eq(auditLog.op, op),
-      numbered === undefined ? undefined
-        : numbered.length === 0 ? sql`false` : or(inArray(auditLog.recordId, numbered), inArray(auditLog.ownerId, numbered)),
+      // No document by that number: inArray of nothing matches nothing.
+      numbered === undefined ? undefined : or(inArray(auditLog.recordId, numbered), inArray(auditLog.ownerId, numbered)),
       after([auditLog.occurredAt, auditLog.seq], key && [key.occurredAt, key.seq], 'desc'),
     ))
     .orderBy(desc(auditLog.occurredAt), desc(auditLog.seq))

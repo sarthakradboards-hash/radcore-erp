@@ -21,7 +21,9 @@ describe('the audit trail\u2019s words', () => {
     expect([say('business_date', '2026-11-07'), say('posted_at', '2026-11-07T10:00:00.123456+00:00'), say('status', 'pending_approval'),
       say('notes', 'pending_approval'), say('active', false)])
       .toEqual(['07-11-2026', '07-11-2026 15:30', 'Pending approval', 'pending_approval', 'No']);
-    expect([say('notes', null), say('notes', ''), say('notes', undefined), say('detail', { a: 1 })]).toEqual(['blank', 'blank', 'blank', '{"a":1}']);
+    expect([say('notes', null), say('notes', ''), say('notes', undefined), say('detail', { a: 1 })]).toEqual(['blank', 'blank', 'blank', 'A: 1']);
+    expect(say('picks', [{ batchId: '00000000-0000-4000-8000-000000000001', qty: 2 }, { qty: 1, note: null }]))
+      .toBe('Batch: a record, Quantity: 2; Quantity: 1, Note: blank');
   });
 });
 

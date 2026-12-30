@@ -80,6 +80,22 @@ const KEY_OF: Readonly<Record<string, string>> = {
 export const repeats = (column: string, changed: object): boolean =>
   column.endsWith('_key') && (KEY_OF[column] ?? column.slice(0, -4)) in changed;
 
+const AN_ID = /^(user:)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+// A stored list or object (a delivery line's picks) as words. Ids inside one aren't looked up, so none is shown.
+function listed(table: string, column: string, v: object): string {
+  const one = (name: string, x: unknown): string => {
+    if (typeof x === 'string' && AN_ID.test(x)) return t('admin.audit.a');
+    const said = auditValue(table, name, x);
+    return typeof said === 'string' ? said : t('admin.audit.hidden');
+  };
+  const parts = Array.isArray(v) ? v.map((x) => one(column, x)) : Object.entries(v).map(([k, x]) => {
+    const name = k.replace(/(?<=[a-z0-9])[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+    return `${columnName(name)}: ${one(name, x)}`;
+  });
+  return parts.join(Array.isArray(v) ? '; ' : ', ') || t('admin.audit.none');
+}
+
 /** One stored value as a person reads it. */
 export function auditValue(table: string, column: string, v: unknown): string | Masked {
   if (v === undefined || v === null || v === '') return t('admin.audit.none');
@@ -94,7 +110,7 @@ export function auditValue(table: string, column: string, v: unknown): string | 
     if (kind === 'price') return dec(String(v)).decimalPlaces() <= 2 ? formatMoney(String(v)) : `₹${asPrice(String(v))}`;
     return kind === 'percent' ? `${asWritten(String(v))}%` : String(v);
   }
-  if (typeof v !== 'string') return JSON.stringify(v);
+  if (typeof v !== 'string') return listed(table, column, v as object);
   if (dateString().safeParse(v).success) return formatDate(v);
   if (MOMENT.safeParse(v).success) return formatMoment(new Date(v));
   // document_table and its like hold a table's name.
