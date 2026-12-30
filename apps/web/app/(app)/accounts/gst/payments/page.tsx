@@ -26,8 +26,8 @@ export default function GstPaymentsPage() {
   const columns: Column<GstPayment>[] = [
     { id: 'number', header: t('gst.pay.col.number'), cell: (p) => p.number },
     { id: 'date', header: t('gst.pay.col.date'), cell: (p) => formatDate(p.businessDate) },
-    { id: 'cpin', header: t('gst.pay.cpin'), cell: (p) => p.cpin },
-    { id: 'cin', header: t('gst.pay.cin'), cell: (p) => p.cin },
+    // The two challan numbers share a column, so Cancel at the end stays in view on a laptop (RAD-277).
+    { id: 'challan', header: `${t('gst.pay.cpin')}, ${t('gst.pay.cin')}`, cell: (p) => <>{p.cpin}<br />{p.cin}</> },
     // The list names the account only by its id; the names need money_accounts:read.
     ...(mayAccounts ? [{ id: 'account', header: t('gst.pay.account'),
       cell: (p: GstPayment) => money.data?.items.find((a) => a.id === p.accountId)?.name ?? '' }] : []),
