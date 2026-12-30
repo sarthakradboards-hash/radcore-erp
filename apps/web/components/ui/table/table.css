@@ -20,7 +20,7 @@
 .kit-table .kit-pick { inline-size: 1.5rem; }
 .kit-pick input { inline-size: 1.25rem; block-size: 1.25rem; }
 /* A list page's count and Show more sit in the foot of its card. */
-.kit-table-main .kit-table-scroll { border-end-start-radius: 0; border-end-end-radius: 0; }
+.kit-table-main .kit-table-scroll { border-end-start-radius: 0; border-end-end-radius: 0; box-shadow: none; }
 .kit-table-main .kit-table-foot { justify-content: space-between; margin-block-start: calc(-1 * var(--space-2)); padding: var(--space-2) var(--space-4);
   border-radius: 0 0 var(--radius-lg) var(--radius-lg); background-color: var(--surface-raised); }
 /* One quiet label style along the tool row. */
@@ -33,11 +33,11 @@
 .kit-table td a:hover, .kit-table td a:focus-visible { text-decoration: underline; }
 /* One row of tools above a list (RAD-277): the search grows, the rest keep their size. */
 .kit-list-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-.kit-list-bar .kit-search { flex: 100 1 44rem; min-inline-size: 0; align-items: center; gap: var(--space-2); }
-.kit-list-bar .kit-search .kit-field { display: flex; align-items: center; gap: var(--space-2); }
-.kit-list-bar .kit-search > :first-child input, .kit-list-bar .kit-table-filter input { flex: 1; min-inline-size: 0; min-block-size: var(--field-h); padding: var(--space-2); border-radius: var(--radius-sm); }
-.kit-list-bar input[type="date"] { inline-size: 9.5rem; }
-.kit-list-bar .kit-search > :first-child, .kit-list-bar .kit-table-filter { flex: 1 1 14rem; min-inline-size: 0; }
+.kit-list-bar .kit-search { flex: 100 1 auto; min-inline-size: 0; align-items: center; gap: var(--space-2); }
+.kit-list-bar .kit-field { display: flex; align-items: center; gap: var(--space-2); }
+.kit-list-bar .kit-search > :first-child input, .kit-list-bar .kit-table-filter input { flex: 1; inline-size: 10rem; min-inline-size: 0; min-block-size: var(--field-h); padding: var(--space-2); border-radius: var(--radius-sm); }
+.kit-list-bar input[type="date"] { inline-size: 9rem; }
+.kit-list-bar .kit-search > :first-child, .kit-list-bar .kit-table-filter { flex: 1 1 10rem; min-inline-size: 0; }
 .kit-list-group { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
 .kit-list-group select { min-block-size: var(--field-h); padding: 0 var(--space-3); border-radius: var(--radius-sm); }
 .kit-list-more, .kit-narrow-only { display: none; }
@@ -51,9 +51,11 @@
   /* Rows as cards: the tick box, then the cells two to a line; the head keeps the select-all box and the sort buttons. */
   .kit-table-main thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
   .kit-table-main thead th:not(.kit-pick):not(:has(.kit-sort)) { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-  .kit-table-main tbody tr, .kit-table-main tfoot tr { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--space-3);
+  .kit-table-main tbody tr, .kit-table-main tfoot tr { display: grid; grid-template-columns: 1.5rem fit-content(65%) minmax(0, 1fr); gap: 0 var(--space-3);
     padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
-  .kit-table-main tbody td, .kit-table-main tfoot td { block-size: auto; inline-size: auto; padding: 0; border: 0; overflow-wrap: anywhere; text-align: start; }
+  .kit-table-main tbody td, .kit-table-main tfoot td { block-size: auto; inline-size: auto; padding: 0; border: 0; overflow-wrap: break-word; text-align: start; }
+  .kit-table-main td.kit-numeric { white-space: nowrap; }
+  .kit-table-main thead th { border: 0; }
   .kit-table-main td.kit-pick, .kit-table-main tfoot td:first-child { grid-column: 1; grid-row: span 5; }
   .kit-table-main td[data-minor], .kit-table-main tfoot td:empty:not(:first-child) { display: none; }
   .kit-table-main td[colspan], .kit-table-main .kit-group th { grid-column: 1 / -1; }

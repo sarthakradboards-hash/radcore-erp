@@ -88,7 +88,7 @@ export function Items({ initialView }: { initialView: ItemView }) {
           </button>
         ) : null}
       </div>
-      <p>{t('admin.items.intro')}</p>
+      <p className="page-intro">{t('admin.items.intro')}</p>
       {view === 'list' ? (
         <DataTable main rowFilter={false} caption={t('admin.items.title')} columns={columns} rowKey={(i) => i.id} list={list} empty={t('admin.items.empty')}
           tools={tools} />
