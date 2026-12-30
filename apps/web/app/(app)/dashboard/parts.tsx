@@ -1,11 +1,13 @@
 'use client';
 // What the dashboards share (RAD-211, from RAD-176's page): the card, the failed-card note, the month list and the tabs
 // between the dashboards, each offered only to a role that may open it.
+import { PageState } from '../../../components/ui/page-state.tsx';
 import { addDays, period, type Span } from '@radcore/lib-common';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createContext, useContext, useId, type ReactNode } from 'react';
+import { Children, createContext, useContext, useId, type ReactNode } from 'react';
 import { useMe } from '../../../components/shell/session-provider.tsx';
+import { keepWhole } from '../../../components/ui/table/keep-whole.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import type { Tone } from './charts.tsx';
 
@@ -34,7 +36,7 @@ export function monthsIn(from: string, to: string): string[] {
 /** A module page's content for a role holding `perm`; a typed link without it says so, rather than failing on every tile. */
 export function Gate({ perm, children }: { perm: string; children: ReactNode }) {
   const { permissions } = useMe();
-  return permissions.includes(perm) ? <>{children}</> : <div className="dash"><h1>{t('dash.title')}</h1><Tabs /><p>{t('dash.noAccess')}</p></div>;
+  return permissions.includes(perm) ? <>{children}</> : <div className="dash"><Tabs /><PageState title={t('dash.title')}><p>{t('dash.noAccess')}</p></PageState></div>;
 }
 
 /** The id of the label of the card around a figure. */
@@ -65,7 +67,7 @@ export function Failed() {
 }
 
 /** A figure's note: "for the period" or "as at a day", so no tile leaves it to guess. */
-export const Note = ({ children }: { children: ReactNode }) => <p className="dash-kpi-note">{children}</p>;
+export const Note = ({ children }: { children: ReactNode }) => <p className="dash-kpi-note">{Children.map(children, keepWhole)}</p>;
 
 // Each dashboard and the key that opens it; the owner summary is always there, its tiles checking their own keys.
 const TABS = [

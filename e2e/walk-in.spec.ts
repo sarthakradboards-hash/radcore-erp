@@ -336,7 +336,7 @@ test.describe('someone who cannot open the enquiry', () => {
     }
     await fillVisit(page, mine, 'Interested: follow up later');
     await expect(page.getByLabel('Buying now: open the quick bill')).toBeDisabled();
-    await expect(page.getByText(/Billing needs permission for sales:write/).first()).toBeVisible();
+    await expect(page.getByText('You can’t bill here. Ask someone who can bill at the counter.').first()).toBeVisible();
     await page.getByLabel('Follow up on').fill('2031-03-05');
     await page.getByRole('button', { name: 'Save the visit' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'isn’t yours to open' })).toBeVisible();

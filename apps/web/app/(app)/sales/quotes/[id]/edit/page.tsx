@@ -1,5 +1,6 @@
 'use client';
 // Editing a draft quote (RAD-125): it is rewritten whole. A quote that has been sent is no longer edited.
+import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getQuote, listQuotes, updateQuote } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -19,9 +20,10 @@ export default function EditQuotePage() {
   const update = useApiMutation(updateQuote, { invalidates: [getQuote, listQuotes] });
   const quote = q.data;
   const back = <p><Link href={`/sales/quotes/${id}`}>{t('sales.back')}</Link></p>;
-  if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('sales.missing')}</p></>;
+  // A failed re-read keeps the form and what was typed in it: only a first read that fails replaces it.
+  if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (quote === undefined) return <p>{t('loading')}</p>;
-  if (quote.status !== 'draft') return <>{back}<NotEditable href={`/sales/quotes/${id}`} status={quote.status} /></>;
+  if (quote.status !== 'draft') return <NotEditable href={`/sales/quotes/${id}`} status={quote.status} />;
   return (
     <>
       {back}

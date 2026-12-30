@@ -40,7 +40,7 @@ export default function BookingPage() {
   const [dialog, setDialog] = useState<'advance' | 'cancel' | 'refund' | null>(null);
   const booking = q.data;
 
-  if (q.error !== null) return <Missing back={<p><Link href="/sales/bookings">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/sales/bookings">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (booking === undefined) return <p>{t('loading')}</p>;
 
   return (

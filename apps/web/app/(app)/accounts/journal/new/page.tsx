@@ -3,6 +3,7 @@
 // account with a debit or a credit. Control accounts are posted only by their documents (M2-03), so they aren't offered,
 // and the screen names them. The running totals are shown; whether they balance, whether the day's period is locked
 // and whether its year is open are the server's to say (journal:post, with the second factor).
+import { ReadFailure } from '../../../../../components/ui/page-state.tsx';
 import { dateString, formatMoney, indiaDate, moneyString, reason, sum } from '@radcore/lib-common';
 import { listAccounts, listJournal, postJournal } from '@radcore/lib-accounts/contract';
 import { useRouter } from 'next/navigation';
@@ -74,7 +75,7 @@ export default function NewJournalPage() {
   const q = useApiQuery(listAccounts, {});
   const post = useApiMutation(postJournal, { invalidates: [listJournal] });
   const accounts = q.data?.items;
-  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (q.error !== null) return <ReadFailure error={q.error} retry={q.refetch} />;
   if (accounts === undefined) return <p>{t('loading')}</p>;
   const control = accounts.filter((a) => a.control).map((a) => a.name);
 
@@ -82,7 +83,6 @@ export default function NewJournalPage() {
     <>
       <h1 id="new-journal">{t('books.new.title')}</h1>
       <p>{t('books.new.intro')}</p>
-      {control.length === 0 ? null : <p>{t('books.new.control', { names: control.join(', ') })}</p>}
       <Form aria-labelledby="new-journal" schema={schema} saved={false} messages={JOURNAL_MESSAGES}
         defaultValues={{ businessDate: indiaDate(new Date()), reason: '', lines: [blank, blank] }}
         onSubmit={async (v) => {
@@ -95,6 +95,13 @@ export default function NewJournalPage() {
         <Lines accounts={accounts} />
         <SubmitButton>{t('books.new.post')}</SubmitButton>
       </Form>
+      {/* Below the form: the list of names is long, and on a phone it pushed the form off the screen. */}
+      {control.length === 0 ? null : (
+        <details>
+          <summary className="page-fold">{t('books.new.why')}</summary>
+          <p>{t('books.new.control', { names: control.join(', ') })}</p>
+        </details>
+      )}
     </>
   );
 }

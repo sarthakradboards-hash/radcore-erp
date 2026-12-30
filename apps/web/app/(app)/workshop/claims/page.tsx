@@ -1,6 +1,7 @@
 'use client';
 // Supplier warranty claims (W12 RAD-191, ADR-011 §10): a fitted part of a warranty job claimed back from its supplier, the claims with
 // their status, and the supplier's credit note booked against an open claim (its number, date and file, a rate for each part).
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { findParties } from '@radcore/lib-accounts/contract';
 import { formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { supplierCreditFiles } from '@radcore/lib-platform/contract';
@@ -74,14 +75,14 @@ export default function WarrantyClaimsPage() {
     if (document.activeElement === document.body) list.current?.focus();
   }, [claims.hasNextPage, claims.error]);
   const more = () => { if (!claims.isFetchingNextPage) { asked.current = true; claims.fetchNextPage(); } };
-  if (!may) return <><h1>{t('claims.title')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'warranty_claims:write' })}</p></>;
+  if (!may) return <PageState title={t('claims.title')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   const parts = claimable.data?.parts ?? [];
   return (
     <>
       <h1>{t('claims.title')}</h1>
       <p>{t('claims.intro')}</p>
       <h2>{t('claims.new')}</h2>
-      {!mayPick ? <p className="admin-notice">{t('jobs.cannot', { key: 'parties:read' })}</p> : parts.length === 0 ? <p>{t('claims.none.claimable')}</p> : (
+      {!mayPick ? <p className="admin-notice">{t('jobs.cannot')}</p> : parts.length === 0 ? <p>{t('claims.none.claimable')}</p> : (
         <Form schema={newSchema} saved={t('claims.made')} messages={MESSAGES} defaultValues={{ jobPartId: '', count: '1', supplierId: '', notes: '' }}
           onSubmit={async (v) => {
             await create.submit({ supplierId: v.supplierId, notes: v.notes === '' ? null : v.notes, lines: [{ jobPartId: v.jobPartId, count: Number(v.count) }] });

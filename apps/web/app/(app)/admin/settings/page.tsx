@@ -3,6 +3,7 @@
 // last changed it. settings:read sees them; settings:write (which the server grants only with the second factor) changes
 // one with a reason, or puts it back to its default. No setting is dated: a change applies from the next request and
 // never rewrites what's already posted, which the page says once, above the list.
+import { ReadFailure } from '../../../../components/ui/page-state.tsx';
 import { formatMoment } from '@radcore/lib-common';
 import { listSettings } from '@radcore/lib-platform/contract';
 import { useState } from 'react';
@@ -24,7 +25,7 @@ export default function SettingsPage() {
   const [resetting, setResetting] = useState<Setting | null>(null);
   const rows = q.data?.settings;
 
-  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (q.error !== null) return <ReadFailure error={q.error} retry={q.refetch} />;
   if (rows === undefined) return <p>{t('loading')}</p>;
 
   return (

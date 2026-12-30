@@ -4,7 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, seedEmailChange, seedEmployee, seedNoAddressRow, seedPaidMonth, seedPayrollReset, seedPerson, seedUnconfirmedEmployee, type Person } from './people.ts';
+import { apiSignIn, changePerson, seedEmailChange, seedEmployee, seedNoAddressRow, seedPaidMonth, seedPayrollReset, seedPerson, seedUnconfirmedEmployee, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -16,9 +16,8 @@ let bob: Person;
 let aliceSlip = '';
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
-  await page.context().clearCookies();
   const a = await apiSignIn(baseURL, who.email);
-  await page.context().addCookies((await a.storageState()).cookies);
+  await changePerson(page, (await a.storageState()).cookies);
   await a.dispose();
 }
 const noSideways = async (page: Page) =>

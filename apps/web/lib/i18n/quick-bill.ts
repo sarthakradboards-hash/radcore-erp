@@ -4,7 +4,7 @@ export const quickBill = {
   'sales.nav.quick': 'Quick bill',
   'sales.quick.title': 'Counter quick bill',
   'sales.quick.intro': 'Tap products, take the payment, then Validate.',
-  'sales.quick.err.forbidden': 'A quick bill needs permission to write sales, deliveries and invoices, and you are missing {keys}.',
+  'sales.quick.err.forbidden': 'A quick bill needs permission to write sales, deliveries and invoices. Ask an admin if you need to.',
   'sales.quick.date': 'Date',
   'sales.quick.place': 'Goods leave from',
   'sales.quick.place.none': 'Choose a place',

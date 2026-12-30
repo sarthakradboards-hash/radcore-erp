@@ -1,5 +1,6 @@
 'use client';
 // A sales approval under review (RAD-272): its own page and Approvals both open it from here.
+import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import { formatMoment, formatMoney } from '@radcore/lib-common';
 import { listAccounts } from '@radcore/lib-accounts/contract';
 import {
@@ -11,7 +12,7 @@ import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
-import { DecidedContext, onScreen, useDecide } from '../../approval-review.tsx';
+import { DecidedContext, onScreen, useDecide, useFocusWhenGone } from '../../approval-review.tsx';
 import { issueWords } from '../issue-words.ts';
 import { SALES_MESSAGES } from '../shared.tsx';
 
@@ -89,7 +90,8 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   // opened can still be rejected.
   const figures = useApiQuery(getCreditNote, { id: request.recordId }, { enabled: credit });
   const unread = credit && !onScreen(figures);
-  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  useFocusWhenGone(a !== undefined && !a.changed && !unread, heading);
+  if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
   return (
     <section aria-labelledby={headingId}>

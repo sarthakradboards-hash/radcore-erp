@@ -1,6 +1,7 @@
 'use client';
 // New invoice with items (RAD-249, ADR-007 §11): the quick bill's save with a fuller form, for a named customer, on one page. The
 // server makes the order, delivery, invoice and receipts together; then the invoice opens, with Print and Send.
+import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { findParties } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -57,7 +58,7 @@ export default function NewDirectInvoicePage() {
   const missing = QUICK_BILL_NEEDS.filter((k) => !permissions.includes(k));
   const title = <PageHead id="new-direct-invoice" title={t('sales.invoice.direct.title')} heading={heading} intro={t('sales.invoice.direct.intro')} />;
   if (missing.length > 0) {
-    return <>{title}<p role="alert" className="kit-form-alert">{t('sales.invoice.direct.forbidden', { keys: missing.join(', ') })}</p></>;
+    return <PageState title={t('sales.invoice.direct.title')} action={<HomeLink />}><p role="alert">{t('sales.invoice.direct.forbidden')}</p></PageState>;
   }
   return (
     <>

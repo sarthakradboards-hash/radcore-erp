@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import type { UseFieldArrayMove } from 'react-hook-form';
 import { z } from 'zod';
 import { TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
+import { RemoveLine } from '../../../components/ui/record/inline-lines.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import '../../../components/ui/record/record.css';
 
@@ -50,17 +51,17 @@ export function TextRowFieldset({ name, i, kind, n, count, move, removeAt }: {
   name: string; i: number; kind: 'section' | 'note'; n: string; count: number; move: UseFieldArrayMove; removeAt: (i: number) => void;
 }) {
   return (
-    <fieldset data-row={i} tabIndex={-1}>
+    <fieldset className="record-text" data-row={i} tabIndex={-1}>
       <legend>{t(`sales.${kind}`, { n })}</legend>
       {kind === 'section'
-        ? <TextField name={`${name}.${i}.text`} label={t('sales.section.label')} autoComplete="off" />
-        : <TextAreaField name={`${name}.${i}.text`} label={t('sales.note.label')} />}
+        ? <TextField name={`${name}.${i}.text`} label={t('sales.section.label')} placeholder={t('sales.section.label')} autoComplete="off" />
+        : <TextAreaField name={`${name}.${i}.text`} label={t('sales.note.label')} placeholder={t('sales.note.label')} rows={1} />}
       <div className="record-add">
-        <button type="button" className="kit-button" aria-disabled={i === 0} data-move="up"
-          onClick={() => { if (i > 0) { move(i, i - 1); focusSoon(`[data-row="${i - 1}"] [data-move="up"]`); } }}>{t(`sales.${kind}.up`, { n })}</button>
-        <button type="button" className="kit-button" aria-disabled={i === count - 1} data-move="down"
-          onClick={() => { if (i < count - 1) { move(i, i + 1); focusSoon(`[data-row="${i + 1}"] [data-move="down"]`); } }}>{t(`sales.${kind}.down`, { n })}</button>
-        <button type="button" className="kit-button" onClick={() => removeAt(i)}>{t(`sales.${kind}.remove`, { n })}</button>
+        <button type="button" className="kit-button" aria-disabled={i === 0} data-move="up" aria-label={t(`sales.${kind}.up`, { n })}
+          onClick={() => { if (i > 0) { move(i, i - 1); focusSoon(`[data-row="${i - 1}"] [data-move="up"]`); } }}><span aria-hidden="true">↑</span></button>
+        <button type="button" className="kit-button" aria-disabled={i === count - 1} data-move="down" aria-label={t(`sales.${kind}.down`, { n })}
+          onClick={() => { if (i < count - 1) { move(i, i + 1); focusSoon(`[data-row="${i + 1}"] [data-move="down"]`); } }}><span aria-hidden="true">↓</span></button>
+        <RemoveLine label={t(`sales.${kind}.remove`, { n })} onClick={() => removeAt(i)} />
       </div>
     </fieldset>
   );

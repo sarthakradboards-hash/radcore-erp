@@ -1,6 +1,7 @@
 'use client';
 // Routines (RAD-192): a task template with who does it and how often. routines:setup adds one and pauses or resumes it;
 // a paused routine keeps its past tasks and makes no more. The daily job makes the tasks, never this page.
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { formatDate, indiaDate } from '@radcore/lib-common';
 import { addRoutine, listRoutineHolders, listRoutines, setRoutineActive } from '@radcore/lib-ops/contract';
 import { useState } from 'react';
@@ -59,7 +60,7 @@ export default function RoutinesPage() {
         onSelect: () => toggle(r) }]} />
     ) },
   ];
-  if (!maySetUp) return <><h1>{t('ops.routines.title')}</h1><p className="admin-notice">{t('ops.routines.cannot')}</p></>;
+  if (!maySetUp) return <PageState title={t('ops.routines.title')} action={<HomeLink />}><p>{t('ops.routines.cannot')}</p></PageState>;
   return (
     <>
       <h1>{t('ops.routines.title')}</h1>

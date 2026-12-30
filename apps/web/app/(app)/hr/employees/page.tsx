@@ -3,6 +3,7 @@
 // Searched and filtered by the server (RAD-271): Active or Left is in the address, so the menu link, Back and a reload agree
 // with the list; the search text stays out (ADR-001). employees:write adds one here, without Hiring, then opens their page
 // (employee-form.tsx).
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { listEmployees } from '@radcore/lib-hr/contract';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -32,7 +33,7 @@ export default function EmployeesPage() {
     { id: 'designation', header: t('hr.col.designation'), cell: (e) => e.designation ?? t('hr.none') },
     { id: 'phone', header: t('hr.col.phone'), cell: (e) => <Pii value={e.phone ?? t('hr.none')} /> },
   ];
-  if (!may) return <><h1>{t('hr.employees.title')}</h1><p className="admin-notice">{t('hr.cannot')}</p></>;
+  if (!may) return <PageState title={t('hr.employees.title')} action={<HomeLink />}><p>{t('hr.cannot')}</p></PageState>;
   return (
     <>
       <div className="page-head">

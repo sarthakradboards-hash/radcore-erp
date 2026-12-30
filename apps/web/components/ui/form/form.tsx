@@ -5,13 +5,15 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, useTransition, type BaseSyntheticEvent, type ReactNode } from 'react';
 import { FormProvider, useForm, useFormContext, type DefaultValues, type FieldErrors, type FieldValues } from 'react-hook-form';
 import type { z } from 'zod';
 import type { Issue } from '@radcore/lib-common';
 import { ApiError } from '../../../lib/api-client.ts';
+import { onSavedWrite, savedWrites } from '../../../lib/api/query.ts';
 import { announce } from '../live-region.tsx';
 import { formAlert, notChosen, omitFields, placeIssues, unshownErrors } from './issues.ts';
+import { enterLeavesDate, halfDates } from './whole-date.ts';
 import './form.css';
 import { t } from '../../../lib/i18n/index.ts';
 import { useLeaveGuard } from './leave-guard.ts';
@@ -65,7 +67,8 @@ type FormProps<I extends FieldValues, O extends FieldValues> = {
    * leave it out (`.omit(...)`) or make it `.optional()`; a schema that requires one cannot save (the alert says so). */
   schema: z.ZodType<O, I>;
   defaultValues: DefaultValues<I>;
-  /** Sends the save, usually `useApiMutation(contract).submit`. Throwing an ApiError puts its issues on the fields. */
+  /** Sends the save, usually `useApiMutation(contract).submit`. Throwing an ApiError puts its issues on the fields.
+   * Resolving `false` says nothing was saved (it only asked to confirm, or moved a step), so leaving still asks. */
   onSubmit: (values: O) => Promise<unknown>;
   /** Said to screen readers once the save succeeds, or false to say nothing. */
   saved?: string | false;
@@ -78,14 +81,17 @@ type FormProps<I extends FieldValues, O extends FieldValues> = {
   mapIssues?: (issues: readonly Issue[], values: I) => readonly Issue[];
   /** A filter or a lookup: nothing typed there is lost by leaving, so it doesn't ask. */
   filter?: boolean;
+  /** An action meant to be asked again with the same values (a check, a catch up), so a second press isn't held. */
+  repeats?: boolean;
   children: ReactNode;
 };
 
 export function Form<I extends FieldValues, O extends FieldValues>(
-  { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, mapIssues, filter = false, children, ...aria }: FormProps<I, O>,
+  { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, mapIssues, filter = false, repeats = false, children, ...aria }: FormProps<I, O>,
 ) {
   const [names] = useState<Names>(() => ({ mounted: new Set(), masked: new Set(), required: requiredNames(schema, defaultValues) }));
   const check = zodResolver(schema, { error: plain });
+  const element = useRef<HTMLFormElement>(null);
   const form = useForm<I, unknown, O>({
     defaultValues,
     shouldFocusError: false,
@@ -93,6 +99,9 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     resolver: async (values, context, options) => {
       const sent = omitFields(values, names.masked);
       const result = await check(sent, context, options);
+      // A half-typed date reaches the schema as empty, so it is refused here, whatever the schema said of it.
+      const half = halfDates(element.current).map((name) => [name, { type: 'date', message: t('kit.form.partialDate') }] as const);
+      if (half.length > 0) return { values: {}, errors: { ...result.errors, ...Object.fromEntries(half) } as FieldErrors<I> };
       const unshown = unshownErrors(result.errors, names.mounted);
       if (unshown.length === 0) return result;
       // No field on screen can show these, so without the alert the save would silently do nothing.
@@ -111,7 +120,6 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   // Form's own focus goes to the first field registered, which isn't the first on the page once a row is added above).
   // `unchosen`: the refusal was for something not chosen, so with no box at fault the cursor goes to the chooser.
   const [refused, setRefused] = useState<{ unchosen: boolean } | null>(null);
-  const element = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (refused === null) return;
     // After the fields have redrawn with their errors: they follow the form's state on their own, a render later.
@@ -126,10 +134,33 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     return () => clearTimeout(id);
   }, [refused]);
 
-  const submit = form.handleSubmit(async (values) => {
+  // What is on screen has been saved (RAD-277): the old page's Save still works until the next one appears, and the key is
+  // new by then, so a second press would save it all again. Any change to a box, a reset included, is something new.
+  const spent = useRef(false);
+  useEffect(() => form.subscribe({ formState: { values: true }, callback: () => { spent.current = false; } }), [form]);
+
+  // True from a write that succeeded until the page it moves to is up: a transition stays open while an async action
+  // runs, and the router's move joins it. A form that stays where it is (a dialog, the next entry) is free as soon as
+  // the save ends. Not opened before the write: React holds every other transition, menu links included, while it is open.
+  const [leaving, startLeaving] = useTransition();
+
+  // Wrapped, not handleSubmit's own result: a ref may be read in a handler, not in a function made during render.
+  const submit = (event: BaseSyntheticEvent) => form.handleSubmit(async (values) => {
+    if (leaving || (spent.current && !repeats)) {
+      form.setError('root.server', { type: 'saved', message: t('kit.form.alreadySaved') });
+      return;
+    }
+    const written = savedWrites();
+    let running: unknown;
+    const unheard = onSavedWrite(() => {
+      unheard();
+      startLeaving(async () => { await Promise.resolve(running).catch(() => undefined); });
+    });
     const refusedSave = guard.saving(form.getValues());
     try {
-      await onSubmit(values);
+      running = onSubmit(values);
+      // Nothing was saved (it asked to confirm, or moved a step): the form is neither spent nor taken as clean.
+      if ((await running) === false) { refusedSave(); return; }
     } catch (e) {
       refusedSave();
       if (!(e instanceof ApiError)) {
@@ -143,11 +174,14 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       if (message !== null) form.setError('root.server', { type: e.code, message });
       setRefused({ unchosen: false });
       return;
+    } finally {
+      unheard();
     }
+    spent.current = savedWrites() !== written;
     if (saved !== false) announce(saved);
   }, (errors) => {
     setRefused({ unchosen: errors.root?.['server']?.type === 'missing' });
-  });
+  })(event);
 
   // False only in the server's HTML and while it hydrates (a form first drawn in the browser starts ready, so its
   // focus is as before). Until then the controls are disabled: React Hook Form writes the defaults over them as it
@@ -160,7 +194,8 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   return (
     <FormProvider {...form}>
       <NamesContext.Provider value={names}>
-        <form ref={element} className={filter ? 'kit-form kit-filter' : 'kit-form'} noValidate onPointerDownCapture={guard.acted} onKeyDownCapture={guard.acted} onInputCapture={guard.acted} onSubmit={(event) => {
+        <form ref={element} className={filter ? 'kit-form kit-filter' : 'kit-form'} noValidate onPointerDownCapture={guard.acted} onKeyDownCapture={guard.acted} onInputCapture={guard.acted}
+          onKeyDown={enterLeavesDate} onSubmit={(event) => {
           event.preventDefault();
           // A form in a dialog opened from a form (a picker's "Create and edit…") is its React child, portal or not.
           event.stopPropagation();
@@ -205,17 +240,50 @@ function useTabClear() {
   }, []);
 }
 
+/** The read a button acts on: the document picked ('' for none) and its `useApiQuery`. */
+type PickedRead = { picked: string; query: { data: unknown; isError: boolean; errorUpdatedAt: number; refetch: () => unknown } };
+
 /** A button that isn't the save (adds a picked document's lines, goes to the next step): on even when something is still
- * missing, and it says what when pressed (RAD-277). */
-export function ActButton({ children, missing, primary = false, onClick }: { children: ReactNode; missing: string | undefined; primary?: boolean; onClick: () => void }) {
+ * missing, and it says what when pressed (RAD-277). Pressed while the picked document is still being read, it acts once
+ * the answer is in, unless another is picked first. */
+export function ActButton({ children, missing, read, primary = false, onClick }: { children: ReactNode; missing: string | undefined; read?: PickedRead; primary?: boolean; onClick: () => void }) {
   const [pressed, setPressed] = useState(false);
+  // The document pressed for before it had arrived, and the read's failures so far: only a new one drops the press.
+  const [wanted, setWanted] = useState<{ id: string; failedAt: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
   // Gone once nothing is missing, so it isn't said again unasked.
   if (pressed && missing === undefined) setPressed(false);
+  const picked = read?.picked ?? '';
+  const ready = read === undefined || read.query.data !== undefined;
+  const failed = picked !== '' && !ready && read?.query.isError === true;
+  const failedAt = read?.query.errorUpdatedAt ?? 0;
+  if (wanted !== null && (wanted.id !== picked || wanted.failedAt !== failedAt)) setWanted(null);
+  // The press already carried out. A ref, so the effect below sets no state: it runs after the render that brought the
+  // answer, when `onClick` and `missing` are the ones that know it.
+  const done = useRef<typeof wanted>(null);
+  useEffect(() => {
+    if (wanted === null || wanted === done.current || wanted.id !== picked || !ready) return;
+    done.current = wanted;
+    // With something still missing from the answer, the screen already says what (no job-work lines to bill).
+    if (missing === undefined) onClick();
+  });
   return (
     <>
-      <button type="button" className={primary ? 'kit-button kit-button-primary' : 'kit-button'}
-        onClick={() => { setPressed(missing !== undefined); if (missing === undefined) onClick(); }}>{children}</button>
+      <button ref={button} type="button" className={primary ? 'kit-button kit-button-primary' : 'kit-button'}
+        onClick={() => { if (picked !== '' && !ready) setWanted({ id: picked, failedAt }); else if (missing === undefined) onClick(); else setPressed(true); }}>{children}</button>
       {pressed && missing !== undefined ? <p role="alert" className="kit-form-alert">{missing}</p> : null}
+      {wanted !== null && !ready && !failed ? <p role="status">{t('loading')}</p> : null}
+      {failed ? (
+        <>
+          <p role="alert" className="kit-form-alert">{t('kit.act.failed')}</p>
+          <button type="button" className="kit-button" onClick={() => {
+            // This button leaves while the read runs: the cursor goes to the one it stands for, which then acts on the answer.
+            button.current?.focus();
+            setWanted({ id: picked, failedAt });
+            void read?.query.refetch();
+          }}>{t('kit.table.retry')}</button>
+        </>
+      ) : null}
     </>
   );
 }

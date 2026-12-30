@@ -7,7 +7,6 @@ import { type In, indiaDate, looksLikeCardNumber, moneyString, quantityString } 
 import { courierIn, createQuickBill, holdQuickBill } from '@radcore/lib-sales/contract';
 import type { RefObject } from 'react';
 import { z } from 'zod';
-import { wholeDate } from '../../../../components/ui/form/whole-date.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { boxesOf, type ShipBoxes, shipBoxes, shipChange } from '../ship-to.tsx';
 
@@ -121,7 +120,7 @@ function toBill(v: z.output<typeof boxes>, ctx: z.RefinementCtx, filled: ShipBox
 export const quickBillSchema = boxes.transform((v, ctx) => toBill(v, ctx));
 /** New invoice (RAD-249) asks for its customer on the box itself, so it says so even while a line is still wrong. */
 export const newInvoiceSchema = (filledRef: RefObject<ShipBoxes>) => boxes.extend({ partyId: z.string().min(1, t('sales.quick.err.party')) })
-  .transform((v, ctx) => { wholeDate(ctx, 'dueDate', t('sales.invoice.dueDate.partial')); return toBill(v, ctx, filledRef.current); });
+  .transform((v, ctx) => toBill(v, ctx, filledRef.current));
 export type QuickBillInput = z.input<typeof quickBillSchema>;
 export type QuickBillValues = z.output<typeof quickBillSchema>;
 

@@ -3,7 +3,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { apiSession, lastMonth, seedBooksOpen, seedPaidEmployee, seedPayrollReset, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
+import { apiSession, changePerson, lastMonth, seedBooksOpen, seedPaidEmployee, seedPayrollReset, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 90_000 });
 
@@ -14,9 +14,8 @@ let owner: Person;
 let payer: Person;
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
-  await page.context().clearCookies();
   const a = await apiSession(baseURL, who.email);
-  await page.context().addCookies((await a.storageState()).cookies);
+  await changePerson(page, (await a.storageState()).cookies);
   await a.dispose();
 }
 const noSideways = async (page: Page) =>
@@ -88,6 +87,7 @@ test('the rates page lists PF, ESIC, professional tax and LWF, each with a Confi
   for (const name of ['ESIC rates', 'Professional tax slabs', 'LWF rates']) await expect(page.getByRole('table', { name })).toBeVisible();
   await expect(page.getByRole('table', { name: 'Professional tax slabs' }).getByRole('button', { name: 'Confirm' }).first()).toBeVisible();
   // The add dialog checks its fields on the page before asking the server.
+  await expect(page.getByRole('region', { name: 'PF rates' })).toHaveCount(1); // the section, not its table's scroller too
   await page.getByRole('region', { name: 'PF rates' }).getByRole('button', { name: 'Add a row' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Add a row' }).click();
