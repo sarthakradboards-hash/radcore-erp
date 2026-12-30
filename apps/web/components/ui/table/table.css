@@ -41,6 +41,7 @@
 .kit-list-bar .kit-search > :first-child, .kit-list-bar .kit-table-filter { flex: 1 1 10rem; min-inline-size: 0; }
 .kit-list-group { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
 .kit-list-group select { min-block-size: var(--field-h); padding: 0 var(--space-3); border-radius: var(--radius-sm); }
+.kit-list-bar select { color: var(--text); }
 .kit-list-more, .kit-narrow-only { display: none; }
 .kit-wide-only { display: contents; }
 @media (max-width: 48rem) {
@@ -53,6 +54,9 @@
   .kit-list-bar:has(> .kit-search, > .kit-table-filter) { position: relative; }
   .kit-list-bar:has(> .kit-search, > .kit-table-filter) > .kit-list-more { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: 8rem; }
   .kit-list-bar:has(> .kit-list-more) :is(.kit-search > :first-child, .kit-table-filter) { margin-inline-end: 8.5rem; }
+  .kit-list-bar .kit-search > :first-child input, .kit-list-bar .kit-table-filter input { inline-size: 100%; }
+  .kit-table-main thead th.kit-pick { inline-size: auto; }
+  .kit-pick-all { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--tap); }
   .kit-list-bar[data-open], .kit-list-bar[data-open] .kit-search { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; }
   .kit-list-bar[data-open] > :is(.kit-search, .kit-table-filter), .kit-list-bar[data-open] .kit-search > :first-child { grid-column: 1 / -1; }
   .kit-list-bar[data-open] :is(.kit-field, .kit-list-group) > label:not(.visually-hidden) { flex: 0 0 5rem; }
@@ -76,6 +80,12 @@
   .kit-list-bar[data-open] :is(.kit-field, .kit-list-group) { flex-direction: column; align-items: stretch; gap: var(--space-1); }
   .kit-list-bar[data-open] :is(.kit-field, .kit-list-group) > label:not(.visually-hidden) { flex: none; }
   .kit-list-bar[data-open] :is(input, select) { flex: none; }
+  /* Two dates side by side: less inner space, so the whole year shows. */
+  .kit-list-bar[data-open] input[type="date"] { padding-inline: var(--space-1); }
+}
+/* The narrowest phones: a status has its own line in the card, so its badge is never cut off. */
+@media (max-width: 22.4375rem) {
+  .kit-table-main tbody td:has(> .kit-badge) { grid-column: 2 / -1; }
 }
 .kit-table .kit-numeric { text-align: end; font-variant-numeric: tabular-nums; }
 .kit-sort {
