@@ -2,6 +2,7 @@
 // What can be done to a lead (RAD-122 on RAD-109's contracts), each in its own dialog: a follow-up, a move to a stage,
 // a follow-up plan, a quick reply, its details, and handing it on. The server judges each (claiming an unowned lead,
 // stages, plans, who may hand one on, and to whom); a dialog only words what it says.
+import { readFailure } from '../../../../../lib/api/read-failure.ts';
 import { formatDate, isMasked } from '@radcore/lib-common';
 import {
   assignLead, followUpLead, getLead, getLeadLists, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
@@ -149,20 +150,21 @@ export function ReplyDialog({ id, lists, open, onOpenChange }: { id: string; lis
           onSubmit={async (v) => { setText((await reply.submit({ id, ...v })).text); }}>
           <SelectField name="replyId" label={t('crm.reply.pick')} placeholder={t('crm.reply.pick')}
             options={active.map((r) => ({ value: r.id, label: r.title }))} />
-          <div className="kit-actions"><SubmitButton>{t('crm.reply.get')}</SubmitButton></div>
+          {text === null ? null : (
+            <section aria-label={t('crm.reply.text')}>
+              {/* The server's text, shown as text: a reply's body is never markup. */}
+              <p className="crm-reply-text">{text}</p>
+              <button type="button" className="kit-button"
+                onClick={() => void navigator.clipboard.writeText(text).then(() => announce(t('crm.reply.copied')), () => announce(t('crm.reply.copyFailed')))}>
+                {t('crm.reply.copy')}
+              </button>
+            </section>
+          )}
+          {/* Both in the form's own foot, which stays in view: a second row under it was hidden (RAD-277). */}
+          <div className="kit-actions"><CloseButton>{t('crm.cancel')}</CloseButton><SubmitButton>{t('crm.reply.get')}</SubmitButton></div>
         </Form>
       )}
-      {text === null ? null : (
-        <section aria-label={t('crm.reply.text')}>
-          {/* The server's text, shown as text: a reply's body is never markup. */}
-          <p className="crm-reply-text">{text}</p>
-          <button type="button" className="kit-button"
-            onClick={() => void navigator.clipboard.writeText(text).then(() => announce(t('crm.reply.copied')), () => announce(t('crm.reply.copyFailed')))}>
-            {t('crm.reply.copy')}
-          </button>
-        </section>
-      )}
-      <div className="kit-actions"><CloseButton>{t('crm.cancel')}</CloseButton></div>
+      {active.length > 0 ? null : <div className="kit-actions"><CloseButton>{t('crm.cancel')}</CloseButton></div>}
     </Dialog>
   );
 }
@@ -224,7 +226,7 @@ export function AssignDialog({ id, open, onOpenChange }: { id: string } & Open) 
       {holders.error !== null ? (
         <>
           <p role="alert" className="kit-form-alert">
-            {forbidden ? t('crm.assign.forbidden') : t('error.title')}
+            {forbidden ? t('crm.assign.forbidden') : readFailure(holders.error).words}
             {forbidden ? null : <> <button type="button" className="kit-button" onClick={() => void holders.refetch()}>{t('error.retry')}</button></>}
           </p>
           <div className="kit-actions"><CloseButton>{t('crm.cancel')}</CloseButton></div>

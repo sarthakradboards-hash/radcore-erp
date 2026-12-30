@@ -43,7 +43,7 @@ export const counter = {
 
   'counter.staff.title': 'At the counter',
   'counter.staff.intro': 'Forms customers filled in from the poster. Receive the device to number the job, or discard a form that was never handed over.',
-  'counter.staff.cannot': 'You can’t take devices in: that needs the jobs:intake permission.',
+  'counter.staff.cannot': 'You can’t take devices in. Ask an admin if you need to.',
   'counter.staff.empty': 'No forms are waiting.',
   'counter.staff.poster': 'Print the counter poster',
   'counter.staff.reference': 'Reference',

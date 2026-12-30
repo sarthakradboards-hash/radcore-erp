@@ -33,7 +33,7 @@ export default function StockAdjustmentPage() {
   const remove = useApiMutation(deleteStockAdjustment, { invalidates: [listStockAdjustments, stockAdjustmentApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const a = q.data;
-  if (q.error !== null) return <Missing back={<p><Link href="/stock/adjustments">{t('stock.adjustment.back')}</Link></p>} text={t('stock.adjustment.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/stock/adjustments">{t('stock.adjustment.back')}</Link></p>} text={t('stock.adjustment.missing')} error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = a.status === 'draft';
@@ -47,7 +47,7 @@ export default function StockAdjustmentPage() {
         <dt>{t('stock.date')}</dt><dd>{formatDate(a.businessDate)}</dd>
         <dt>{t('stock.reason')}</dt><dd>{a.reason}</dd>
       </dl>
-      <Table caption={t('stock.lines')} rows={a.lines} rowKey={(l) => l.id} columns={[
+      <Table caption={t('stock.lines')} rows={a.lines} rowKey={(l) => l.id} stack columns={[
         { header: t('stock.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('stock.adjustment.direction'), cell: (l) => t(l.direction === 'in' ? 'stock.adjustment.direction.in' : 'stock.adjustment.direction.out') },
         { header: t('stock.adjustment.qty'), numeric: true, cell: (l) => asWritten(l.qty) },

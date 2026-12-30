@@ -60,7 +60,7 @@ export function CancelDocDialog({ open, onOpenChange, onCancel }: {
 }) {
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title={t('stock.cancelDialog.title')} description={t('stock.cancelDialog.body')}
-      schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }} messages={STOCK_MESSAGES} cancel={t('stock.cancel')}
+      schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }} messages={STOCK_MESSAGES} cancel={t('kit.reason.keep')} keep
       action={t('stock.cancelDoc')}
       onSubmit={async (v) => { await onCancel(v); onOpenChange(false); later(t('stock.cancelled')); }}>
       <TextField name="businessDate" label={t('stock.cancelDialog.date')} type="date" />

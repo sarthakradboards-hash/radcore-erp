@@ -37,7 +37,7 @@ function Visit() {
   const outcome = useWatch({ control, name: 'outcome' });
   const { permissions } = useMe();
   const may = permissions.includes('parties:contact');
-  const unbillable = QUICK_BILL_NEEDS.filter((k) => !permissions.includes(k)).join(', ');
+  const unbillable = QUICK_BILL_NEEDS.some((k) => !permissions.includes(k));
   const enough = phone.replaceAll(/\D/g, '').length >= 10;
   const found = useApiList(findParties, { filter: { phone } }, { enabled: may && enough });
   const reasons = useApiQuery(getLeadLists, {}, { enabled: outcome === 'lost' }).data?.lostReasons.filter((r) => r.active) ?? [];
@@ -70,7 +70,7 @@ function Visit() {
       <>
           <TextAreaField name="interest" label={t('crm.walkin.interest')} hint={t('crm.walkin.interest.hint')} />
           <RadioField name="outcome" label={t('crm.walkin.outcome')} options={[
-            { value: 'buying', label: t('crm.walkin.outcome.buying'), disabled: unbillable !== '', ...(unbillable === '' ? {} : { detail: t('crm.walkin.cannotBill', { keys: unbillable }) }) }, { value: 'follow_up', label: t('crm.walkin.outcome.follow_up') },
+            { value: 'buying', label: t('crm.walkin.outcome.buying'), disabled: unbillable, ...(unbillable ? { detail: t('crm.walkin.cannotBill') } : {}) }, { value: 'follow_up', label: t('crm.walkin.outcome.follow_up') },
             { value: 'looking', label: t('crm.walkin.outcome.looking') }, { value: 'lost', label: t('crm.walkin.outcome.lost') },
           ]} />
           {outcome === 'follow_up' ? <TextField name="followUpOn" label={t('crm.walkin.followUpOn')} hint={t('crm.walkin.followUpOn.hint')} type="date" /> : null}

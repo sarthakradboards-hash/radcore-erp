@@ -2,22 +2,44 @@
 .admin { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding: var(--space-4); max-inline-size: 90rem; }
 .admin h1, .admin h2 { margin: 0; }
 .admin-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
+/* A select's longest option must not widen the page (globals.css caps the select at its label). */
+.admin-toolbar > label { min-inline-size: 0; max-inline-size: 100%; }
+.admin-toolbar > label > select { min-inline-size: 0; }
 .admin-choices { justify-content: flex-start; }
 .admin-choices [aria-pressed="true"] { background-color: var(--surface-selected); font-weight: 600; }
 .admin-filters { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); align-items: end; }
 .admin-changes { display: grid; gap: var(--space-1); margin: 0; font-size: var(--text-sm); }
 .admin-changes dt { font-weight: 600; }
 .admin-changes dd { margin: 0; overflow-wrap: anywhere; }
+.admin-more summary { cursor: pointer; padding-block: var(--space-1); }
+/* The audit trail's filters in one row, and its rows read from the top (RAD-277). */
+.admin-audit-bar { display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: var(--space-3); align-items: end; }
+/* Past a toolbar form's 40rem (form.css), so they stay one row where there is room. */
+.admin-toolbar.admin-audit-bar .kit-form { flex: 1 1 40rem; max-inline-size: none; }
+.admin-audit-bar fieldset { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
+.admin-audit-bar fieldset > :not(button) { flex: 0 1 10rem; }
+/* The label over its box: beside it (the tool row's way), 10rem has no room for both. */
+.admin-toolbar.admin-audit-bar .kit-field { display: grid; gap: var(--space-1); }
+@media (max-width: 48rem) {
+  .admin-audit-bar, .admin-audit-bar fieldset { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .admin-audit-bar { grid-column: 1 / -1; }
+}
 .admin-matrix th[scope="row"] { font-weight: 400; }
+/* A two-line role name doesn't push its button lower than the others. */
+.admin-matrix thead th { vertical-align: bottom; }
 .admin-matrix tbody th[scope="rowgroup"] { background-color: var(--surface); text-align: start; }
 .admin-matrix td { text-align: center; }
 .admin-matrix input[type="checkbox"] { inline-size: 1.25rem; block-size: 1.25rem; }
 .admin-matrix .admin-changed { background-color: var(--surface-selected); }
 .admin-matrix-head { display: grid; gap: var(--space-1); justify-items: center; }
+/* The table sizes a column by the button's min size, so the tap minimum let it lie over the next role's button. */
+.admin-matrix-head .kit-button { min-inline-size: max-content; }
 .admin-tabs { display: grid; gap: var(--space-4); }
 .admin-tabs [role="tab"][data-state="active"] { background-color: var(--surface-selected); font-weight: 600; }
 .admin-tabs [role="tabpanel"] { display: grid; gap: var(--space-4); }
 .admin-tabs [role="tabpanel"][hidden] { display: none; }
+.admin-tabs .kit-tabs [role="tab"][data-state="active"] { background: none; color: var(--text); border-block-end-color: var(--accent); }
+.admin-tabs .kit-table td { vertical-align: top; }
 /* A link that looks like the kit's button (a role's Change, on the matrix). */
 .admin a.kit-button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid currentColor; color: inherit; text-decoration: none; }
 /* A primary one keeps the kit's text on the accent: `color: inherit` above would win and fail contrast (e2e on #226). */

@@ -63,7 +63,8 @@ export default function RcmRulesPage() {
       }} />
 
       <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }}
-        title={correcting === null ? t('gst.rcm.add') : t('gst.rcm.correct.title', { prefix: correcting.prefix, from: formatDate(correcting.effectiveFrom) })}
+        title={correcting === null ? t('gst.rcm.add')
+          : <>{t('gst.rcm.correct.title', { prefix: correcting.prefix })} <span>{formatDate(correcting.effectiveFrom)}</span></>}
         description={t(correcting === null ? 'gst.rcm.add.hint' : 'gst.rcm.correct.hint')}>
         {editing === null ? null : (
           <Form schema={ruleSchema} saved={false} messages={MESSAGES}
