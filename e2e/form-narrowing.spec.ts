@@ -34,6 +34,9 @@ test('the walk-in and intake forms narrow with the window', async ({ page }) => 
     await page.goto(path);
     const heading = page.locator('form fieldset legend').first();
     await expect(heading).toBeVisible();
+    // The server's HTML shows it too: changed before React has taken over, the text no longer matches (error #418).
+    // The form's controls are disabled until then.
+    await expect(page.locator('form fieldset.kit-form-controls').first()).toBeEnabled();
     // As long as a document line's ("Line 1: <item>"): these forms' own are short, and WebKit keeps only a long one wide.
     await heading.evaluate((l) => { l.textContent = 'Line 1: Made-up electric scooter with a long name, black, (SKU-12345678)'; });
     await page.setViewportSize({ width: 320, height: 640 });
