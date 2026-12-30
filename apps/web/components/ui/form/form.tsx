@@ -114,15 +114,14 @@ export function Form<I extends FieldValues, O extends FieldValues>(
 
   // Bumped by each refused save, so the first invalid control in page order gets the cursor once its error is drawn (React Hook
   // Form's own focus goes to the first field registered, which isn't the first on the page once a row is added above).
-  const [refused, setRefused] = useState(0);
-  // The last refusal was for something not chosen: with no box at fault, the cursor goes to the chooser.
-  const unchosen = useRef(false);
+  // `unchosen`: the refusal was for something not chosen, so with no box at fault the cursor goes to the chooser.
+  const [refused, setRefused] = useState<{ unchosen: boolean } | null>(null);
   useEffect(() => {
-    if (refused === 0) return;
+    if (refused === null) return;
     // After the fields have redrawn with their errors: they follow the form's state on their own, a render later.
     const id = setTimeout(() => {
       const bad = element.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
-        ?? (unchosen.current ? element.current?.querySelector<HTMLElement>('[cmdk-input]') : null);
+        ?? (refused.unchosen ? element.current?.querySelector<HTMLElement>('[cmdk-input]') : null);
       const box = bad?.matches('input,select,textarea,button') ? bad : bad?.querySelector<HTMLElement>('input,select,textarea');
       box?.focus({ preventScroll: true });
       // Not focus()'s own scroll: WebKit leaves a picker's box under the sticky header, and this keeps the html's scroll-padding.
@@ -132,7 +131,6 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   }, [refused]);
 
   const submit = form.handleSubmit(async (values) => {
-    unchosen.current = false;
     const refusedSave = guard.saving(form.getValues());
     try {
       await onSubmit(values);
@@ -147,13 +145,12 @@ export function Form<I extends FieldValues, O extends FieldValues>(
         form.setError(name as never, { type: 'server', message }));
       const message = formAlert(e.code, messages?.[e.code], SAID[e.code] ?? e.envelope.message, rest);
       if (message !== null) form.setError('root.server', { type: e.code, message });
-      setRefused((n) => n + 1);
+      setRefused({ unchosen: false });
       return;
     }
     if (saved !== false) announce(saved);
   }, (errors) => {
-    unchosen.current = errors.root?.['server']?.type === 'missing';
-    setRefused((n) => n + 1);
+    setRefused({ unchosen: errors.root?.['server']?.type === 'missing' });
   });
 
   // False only in the server's HTML and while it hydrates (a form first drawn in the browser starts ready, so its
@@ -167,7 +164,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   return (
     <FormProvider {...form}>
       <NamesContext.Provider value={names}>
-        <form ref={element} className="kit-form" noValidate onPointerDownCapture={guard.acted} onKeyDownCapture={guard.acted} onInputCapture={guard.acted}
+        <form ref={element} className={filter ? 'kit-form kit-filter' : 'kit-form'} noValidate onPointerDownCapture={guard.acted} onKeyDownCapture={guard.acted} onInputCapture={guard.acted}
           onKeyDown={enterLeavesDate} onSubmit={(event) => {
           event.preventDefault();
           // A form in a dialog opened from a form (a picker's "Create and edit…") is its React child, portal or not.

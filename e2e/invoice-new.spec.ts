@@ -80,7 +80,8 @@ const fact = (page: Page, term: string) => page.locator('dt', { hasText: new Reg
 
 async function open(page: Page) {
   await page.goto('/sales/invoices');
-  await page.getByRole('link', { name: 'New invoice', exact: true }).click();
+  // An empty list offers it twice, above the list and in it.
+  await page.getByRole('link', { name: 'New invoice', exact: true }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'New invoice' })).toBeVisible();
 }
 

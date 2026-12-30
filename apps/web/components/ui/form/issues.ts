@@ -37,7 +37,8 @@ export function unshownErrors(errors: object, mounted: ReadonlySet<string>, path
     if (error === null || typeof error !== 'object') return [];
     const name = [...path, key];
     if (!('message' in error) || typeof error.message !== 'string') return unshownErrors(error, mounted, name);
-    return mounted.has(name.join('.')) ? [] : [`${name.join('.')}: ${error.message}`];
+    // Once a list has had a row, React Hook Form files the list's own error under "root": it is said as the list's.
+    return mounted.has(name.join('.')) ? [] : [`${(key === 'root' ? path : name).join('.')}: ${error.message}`];
   });
 }
 

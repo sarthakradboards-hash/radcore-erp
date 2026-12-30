@@ -48,6 +48,14 @@ describe('unshownErrors', () => {
       .toEqual(['phone: Required', 'bank.account: Required', 'lines.1.qty: Hidden']);
     expect(unshownErrors({}, new Set())).toEqual([]);
   });
+
+  it('names a list’s own error by the list, which is filed under "root" once it has had a row', () => {
+    const errors = { lines: { root: { type: 'custom', message: 'Add a line' } } };
+    expect(unshownErrors(errors, new Set())).toEqual(['lines: Add a line']);
+    // A field named "lines" doesn't draw it; one that registers "lines.root" does.
+    expect(unshownErrors(errors, new Set(['lines']))).toEqual(['lines: Add a line']);
+    expect(unshownErrors(errors, new Set(['lines.root']))).toEqual([]);
+  });
 });
 
 describe('notChosen', () => {
