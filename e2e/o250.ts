@@ -14,7 +14,7 @@ export const u = randomUUID().slice(0, 6).toUpperCase();
 export const STORE = `OB store ${u}`, BACK = `OB returns ${u}`, REJECTS = `OB rejects ${u}`, REJECTS_TWO = `OB rejects two ${u}`;
 export const BUYER = `OB buyer ${u}`;
 export const CHASSIS = [1, 2, 3].map((n) => `MB4${u}${n}`);
-const KINDS = ['invoice', 'quick', 'two', 'moved', 'credit', 'race', 'plain', 'bought'] as const;
+const KINDS = ['invoice', 'quick', 'two', 'moved', 'credit', 'race', 'plain', 'bought', 'free'] as const;
 type Kind = (typeof KINDS)[number];
 export const item = (k: Kind | 'delivery' | 'scooter') => items[k]!;
 const items: Record<string, { id: string; name: string; sku: string }> = {};
@@ -54,10 +54,11 @@ export async function seed(browser: Browser, baseURL: string) {
   await openYearFor(today);
   await behind(browser, baseURL, async (r, o) => {
     await call(r, 'put', '/gst/rates', { hsn: '9503', effectiveFrom: '2020-01-01', rate: '5', source: 'E2E notification', note: null, reason: 'E2E: GST rate' });
+    await call(r, 'put', '/gst/rates', { hsn: '4901', effectiveFrom: '2020-01-01', rate: '0', source: 'E2E notification', note: null, reason: 'E2E: no GST' });
     const { id: categoryId } = await call<{ id: string }>(r, 'post', '/item-categories', { name: `OB goods ${u}` });
     const add = async (k: string, name: string, serialised = false) => {
       const sku = `OB${k.toUpperCase()}-${u}`;
-      const { id } = await call<{ id: string }>(r, 'post', '/items', { sku, name, categoryId, hsn: '9503', unit: 'NOS', barcode: null, serialised, hasChassis: serialised, purchasePrice: '30' });
+      const { id } = await call<{ id: string }>(r, 'post', '/items', { sku, name, categoryId, hsn: k === 'free' ? '4901' : '9503', unit: 'NOS', barcode: null, serialised, hasChassis: serialised, purchasePrice: '30' });
       items[k] = { id, name, sku };
       return id;
     };
@@ -73,7 +74,7 @@ export async function seed(browser: Browser, baseURL: string) {
     for (const k of Object.keys(items)) {
       if (k === 'bought') continue;
       if (k === 'scooter') await receive(items[k]!.id, ids.store, [{ no: 'B1', qty: '3' }], CHASSIS.map((c) => ({ serialNo: `S${c}`, chassisNo: c })));
-      else await receive(items[k]!.id, ids.store, k === 'plain' ? [{ no: 'B1', qty: '900' }] : [{ no: 'B1', qty: '3' }, { no: 'B2', qty: '17' }]);
+      else await receive(items[k]!.id, ids.store, k === 'plain' || k === 'free' ? [{ no: 'B1', qty: '900' }] : [{ no: 'B1', qty: '3' }, { no: 'B2', qty: '17' }]);
     }
     await receive(items['credit']!.id, ids.back, [{ no: 'B9', qty: '5' }]);
     const list = await call<{ id: string; draftId: string }>(r, 'post', '/price-lists', { name: `OB list ${u}`, taxInclusive: false });
