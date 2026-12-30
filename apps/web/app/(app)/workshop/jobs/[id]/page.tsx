@@ -5,7 +5,7 @@
 import { formatDate, formatMoment } from '@radcore/lib-common';
 import { getJob, getJobWork, printJobReceipt } from '@radcore/lib-service/contract';
 import { useParams } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
@@ -14,24 +14,25 @@ import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { OpenFor, TimeLeft } from '../../time-left.tsx';
-import { AssignTechnician } from '../../assign-technician.tsx';
+import { useAssign } from '../../assign-technician.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { EstimateTab } from './estimate-tab.tsx';
 import { Supply } from './supply.tsx';
-import { JobSteps } from './steps.tsx';
+import { useJobSteps } from './steps.tsx';
 import { HandBack, isHeld, type Mark } from './hand-back.tsx';
-import { TrackingLink } from './tracking-link.tsx';
+import { useTrackingLink } from './tracking-link.tsx';
 import { ChecklistTab, DiagnosisTab, PartsTab } from './work-tabs.tsx';
 import '../../../admin/admin.css';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 type Job = z.output<typeof getJob.output>;
 
-function Overview({ job }: { job: Job }) {
+function Overview({ job, holder }: { job: Job; holder: string | undefined }) {
   const pairs: [string, ReactNode][] = [
     // The bar shows the stages on the way; this names the one the job is in, which includes those off it (waiting for parts, returned).
     [t('jobs.queue.col.status'), t(`jobs.status.${job.status}` as MessageKey)],
     [t('jobs.card.customer'), job.customer ?? '—'],
+    ...(holder === undefined ? [] : [[t('jobs.register.col.technician'), holder] as [string, ReactNode]]),
     [t('jobs.card.model'), job.model],
     [t('jobs.card.serial'), job.serialNo ?? '—'],
     [t('jobs.card.colour'), job.colour ?? '—'],
@@ -50,7 +51,7 @@ function Overview({ job }: { job: Job }) {
   return (
     <>
       <dl className="admin-facts">
-        {pairs.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        {pairs.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}
       </dl>
       <h2>{t('jobs.card.history')}</h2>
       <ol>
@@ -93,6 +94,12 @@ export default function JobCardPage() {
   const q = useApiQuery(getJob, { id }, { enabled: may, refetchInterval: 60_000 });
   const work = useApiQuery(getJobWork, { id }, { enabled: may && q.data?.status === 'ready' });
   useCrumb(q.data?.number ?? null);
+  const hidden = q.data !== undefined && ((mark?.kind === 'billed' && q.data.status === 'ready') || (q.data.status === 'ready' && isHeld(mark, work.data)));
+  const steps = useJobSteps({ id, status: q.data?.status ?? '', hidden, toHeading });
+  const track = useTrackingLink(id);
+  // With no step or bill next, giving the job to somebody is the main thing to do.
+  const assignIsMain = q.data?.status !== 'repair' && q.data?.status !== 'ready';
+  const assign = useAssign(id, q.data?.status ?? '', assignIsMain);
   if (!may) return <p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p>;
   // A failed background refresh keeps the job drawn, so what was typed in a tab and the steps already taken stay.
   if (q.data === undefined && q.error !== null) {
@@ -106,15 +113,18 @@ export default function JobCardPage() {
       <FormView
         actions={(
           <>
-            {(mark?.kind === 'billed' && job.status === 'ready') || (job.status === 'ready' && isHeld(mark, work.data)) ? null : <JobSteps id={job.id} status={job.status} toHeading={toHeading} />}
-            <AssignTechnician jobId={job.id} status={job.status} />
-            <HandBack id={job.id} status={job.status} warranty={job.warranty === 'warranty'} toHeading={toHeading} mark={mark} onMark={setMark} />
             <PrintButtons contract={printJobReceipt} id={job.id} papers={['a4']} label={t('jobs.card.receipt')} />
+            {track?.button}
+            {steps.actions}
+            <HandBack id={job.id} status={job.status} warranty={job.warranty === 'warranty'} toHeading={toHeading} mark={mark} onMark={setMark} />
+            {assign === null ? null : <>{assign.held || !assignIsMain ? null : assign.button}{assign.rest}</>}
           </>
         )}
+        more={[...(assign !== null && (assign.held || !assignIsMain) ? [assign.more] : []), ...steps.more]}
+        badge={t(`jobs.status.${job.status}` as MessageKey)}
         status={<StatusBar label={t('jobs.card.step')} steps={STEPS.map((key) => ({ key, label: t(`jobs.status.${key}` as MessageKey) }))} current={job.status} />}
-        linked={<TrackingLink id={job.id} />}
-        title={t('jobs.card.title', { number: job.number ?? '' })} fields={<Overview job={job} />} tabsLabel={t('jobs.card.tabs')}
+        linked={track?.rest}
+        title={t('jobs.card.title', { number: job.number ?? '' })} fields={<Overview job={job} holder={assign?.holder} />} tabsLabel={t('jobs.card.tabs')}
         tabs={TABS.filter((x) => permissions.includes(x.perm)).map((x) => ({ key: x.key, label: t(x.label), content: x.render(job) }))} />
     </>
   );

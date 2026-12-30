@@ -4,6 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
+import { inMore, notOffered } from './more.ts';
 import { apiSignIn, seedPerson, seedReadyFile } from './people.ts';
 
 const R = randomUUID().slice(0, 6).toUpperCase();
@@ -140,7 +141,7 @@ test('the service head assigns from the board at 320px by keyboard, then changes
 
   await page.goto(`/workshop/jobs/${waiting.id}`);
   await expect(page.getByText(`Now with ${alice.name}.`)).toBeVisible();
-  await change.click();
+  await inMore(page, 'Reassign');
   const again = page.getByRole('dialog', { name: `Reassign job ${waiting.number}` });
   await expect(again).toContainText(`Now with ${alice.name}.`);
   await again.getByLabel('Give it to').selectOption({ label: bala.name });
@@ -159,5 +160,6 @@ test('the service head assigns from the board at 320px by keyboard, then changes
   await theirs.goto(`/workshop/jobs/${waiting.id}`);
   await expect(theirs.getByRole('heading', { level: 1, name: `Job ${waiting.number}` })).toBeVisible();
   await expect(theirs.getByRole('button', { name: /technician/ })).toHaveCount(0);
+  await notOffered(theirs, 'Reassign');
   await own.close();
 });

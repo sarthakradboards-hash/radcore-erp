@@ -2,6 +2,7 @@
 // is no Send and no Credit note, and on its delivery no Return.
 import type { Browser } from '@playwright/test';
 import { expect } from './fixtures.ts';
+import { notOffered } from './more.ts';
 import { apiSignIn, seedOwnScope, seedPerson, seedRole } from './people.ts';
 
 const SENDER = 'own_invoice_sender';
@@ -18,7 +19,7 @@ export async function noSendOnAnothersInvoice(browser: Browser, baseURL: string,
     expect((await refused).status()).toBe(404);
     await expect(view.getByRole('heading', { level: 1 })).toContainText('Invoice');
     await expect(view.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
-    await expect(view.getByRole('link', { name: 'Credit note', exact: true })).toHaveCount(0);
+    await notOffered(view, 'Credit note');
     await view.getByRole('navigation', { name: 'Related records' }).getByRole('link', { name: /^Delivery / }).click();
     await expect(view.getByRole('heading', { level: 1 })).toContainText('Delivery');
     await expect(view.getByRole('link', { name: 'Return', exact: true })).toHaveCount(0);

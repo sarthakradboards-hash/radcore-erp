@@ -93,10 +93,12 @@ export function ChecklistTab({ id, status }: Tab) {
               <li key={l.text}>
                 <fieldset disabled={!editable || !l.listed}>
                   <legend>{l.text}{l.listed ? '' : ` ${t('service.checklist.removed')}`}</legend>
-                  <label><input type="radio" name={`check-${l.text}`} checked={now === true}
-                    onChange={() => setTicks({ ...ticks, [l.text]: true })} /> {t('service.ok')}</label>{' '}
-                  <label><input type="radio" name={`check-${l.text}`} checked={now === false}
-                    onChange={() => setTicks({ ...ticks, [l.text]: false })} /> {t('service.notOk')}</label>
+                  <div className="kit-actions">
+                    <label><input type="radio" name={`check-${l.text}`} checked={now === true}
+                      onChange={() => setTicks({ ...ticks, [l.text]: true })} /> {t('service.ok')}</label>
+                    <label><input type="radio" name={`check-${l.text}`} checked={now === false}
+                      onChange={() => setTicks({ ...ticks, [l.text]: false })} /> {t('service.notOk')}</label>
+                  </div>
                 </fieldset>
               </li>
             );

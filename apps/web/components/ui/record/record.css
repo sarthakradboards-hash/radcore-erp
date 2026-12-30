@@ -9,6 +9,8 @@
 }
 .record-steps li[data-state="done"] { color: var(--text); }
 .record-steps li[data-state="now"] { color: var(--text); font-weight: 700; border: 2px solid var(--accent); background-color: var(--surface-selected); }
+:is(.record-header, .record-steps) + .record-sheet { margin-block-start: var(--space-3); }
+.record-sheet .kit-list { list-style: none; margin: 0; padding: 0; }
 .record-related { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .record-counts { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: 0; }
 .record-card {
@@ -19,11 +21,9 @@
 .record-card dt { color: var(--text-muted); font-size: var(--text-sm); }
 .record-card dd { margin: 0; font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
 /* The form view and its inline lines (RAD-221). */
-.record-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); }
 .record-linked { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
 .record-sheet { display: grid; gap: var(--space-3); padding: var(--space-3); background: var(--surface-raised);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); min-inline-size: 0; }
-.record-sheet h1 { margin: 0; }
 /* One row that scrolls inside itself, never widening the page or wrapping (RAD-277). */
 .record-tabs { display: flex; overflow-x: auto; overflow-y: hidden; contain: inline-size; gap: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
 .record-tabs button:focus-visible { outline-offset: -2px; }
