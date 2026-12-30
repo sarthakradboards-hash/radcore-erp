@@ -224,7 +224,7 @@ test('scan a tracked unit by its chassis number and split the payment between ca
   await expect(fact(page, 'Receipts')).toContainText(',');
 });
 
-test('a lost answer on Validate never makes two bills, and a failed refresh keeps the finished bill', async ({ page, pageProblems }) => {
+test('a lost answer on Validate never makes two bills, and a failed refresh keeps the finished bill', async ({ page }) => {
   await startBill(page, '100.00', '1');
   await expect(fact(page, 'Total')).toHaveText('₹105.00');
   await btn(page, 'Go to payment').click();

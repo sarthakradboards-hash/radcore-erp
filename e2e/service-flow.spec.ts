@@ -296,7 +296,7 @@ test('a job under warranty is closed from the form with nothing to pay', async (
   await expect(page.getByRole('button', { name: 'Close under warranty' })).toBeHidden();
 });
 
-test('a bill the checks refuse says what to do, keeps what was typed, and paying in full goes through', async ({ page, browser, baseURL, pageProblems }) => {
+test('a bill the checks refuse says what to do, keeps what was typed, and paying in full goes through', async ({ page, browser, baseURL }) => {
   const customer = `Nikhil ${R}`;
   await readyToBill(page, browser, baseURL!, customer, 'Dead on arrival');
   await page.getByRole('button', { name: 'Create invoice' }).click();
