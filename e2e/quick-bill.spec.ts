@@ -18,6 +18,7 @@ const u = randomUUID().slice(0, 6).toUpperCase();
 const PLACE = `QB store ${u}`;
 const PLAIN = `QB part ${u}`;
 const SERIAL = `QB scooter ${u}`;
+const DEALER = `QB dealer ${u}`;
 const BARCODE = `QB${u}0001`;
 const CHASSIS = [1, 2, 3].map((n) => `MA2${u}${n}`);
 
@@ -62,21 +63,35 @@ test.beforeAll(async ({ browser, baseURL }) => {
     ], placeId, today);
     // A walk-in has no price list of its own, so the shop's default one holds the prices (without a list rate a priced line needs an
     // approval). Only these two items are in it, so no other journey's items are touched.
-    const list = await api<{ id: string; draftId: string }>(r, 'post', '/price-lists', { name: `QB list ${u}`, taxInclusive: false });
-    await api(r, 'put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: [{ itemId: plain.id, rate: '100.00' }, { itemId: scooter.id, rate: '5000.00' }] });
-    await api(r, 'post', `/price-lists/versions/${list.draftId}/approval`, { id: list.draftId });
+    const approved = async (name: string, rates: [string, string][]) => {
+      const list = await api<{ id: string; draftId: string }>(r, 'post', '/price-lists', { name, taxInclusive: false });
+      await api(r, 'put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: rates.map(([itemId, rate]) => ({ itemId, rate })) });
+      await api(r, 'post', `/price-lists/versions/${list.draftId}/approval`, { id: list.draftId });
+      const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+      try {
+        const o = owner.request;
+        const q = (v: unknown) => encodeURIComponent(JSON.stringify(v));
+        const pending = (await (await o.get(`/api/approvals/price-list?input=${q({ filter: {}, limit: 100 })}`)).json()) as { items: { id: string; recordId: string }[] };
+        const request = pending.items.find((p) => p.recordId === list.draftId)!.id;
+        const { versionHash } = (await (await o.get(`/api/approvals/price-list/${request}?input=${q({ id: request })}`)).json()) as { versionHash: string };
+        await api(o, 'post', `/approvals/price-list/${request}/decision`, { id: request, decision: 'approve', versionHash });
+      } finally {
+        await owner.close();
+      }
+      return list.id;
+    };
+    const list = await approved(`QB list ${u}`, [[plain.id, '100.00'], [scooter.id, '5000.00']]);
+    // A dealer with rates of their own, for choosing a customer after the lines are on the ticket.
+    const dealer = await api<{ id: string }>(r, 'post', '/parties', { name: DEALER, kinds: ['dealer'], gstin: null, pan: null, composition: false, stateCode: '27',
+      phone: null, email: null, addressLine1: '12 Sample Road', addressLine2: null, city: 'Pune', pincode: '411001' });
+    const dealers = await approved(`QB dealer list ${u}`, [[plain.id, '80.00'], [scooter.id, '4000.00']]);
     const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
     try {
-      const o = owner.request;
-      const q = (v: unknown) => encodeURIComponent(JSON.stringify(v));
-      const pending = (await (await o.get(`/api/approvals/price-list?input=${q({ filter: {}, limit: 100 })}`)).json()) as { items: { id: string; recordId: string }[] };
-      const request = pending.items.find((p) => p.recordId === list.draftId)!.id;
-      const { versionHash } = (await (await o.get(`/api/approvals/price-list/${request}?input=${q({ id: request })}`)).json()) as { versionHash: string };
-      await api(o, 'post', `/approvals/price-list/${request}/decision`, { id: request, decision: 'approve', versionHash });
+      await api(owner.request, 'put', `/sales/party-price-lists/${dealer.id}`, { partyId: dealer.id, priceListId: dealers, reason: 'E2E: the dealer’s list' });
     } finally {
       await owner.close();
     }
-    await api(r, 'put', '/settings/sales.default_price_list', { value: list.id, reason: 'E2E: the counter default list' });
+    await api(r, 'put', '/settings/sales.default_price_list', { value: list, reason: 'E2E: the counter default list' });
   } finally {
     await admin.close();
   }
@@ -208,6 +223,31 @@ test('choosing the customer after the lines are on the ticket never overwrites a
   await btn(page, 'Back to the items').click();
   await btn(page, 'Use the Counter customer instead').click();
   await expect(rate).toHaveValue('90.00');
+});
+
+test('a customer chosen after a round trip to payment reprices the list rate, and a typed rate stays; only rates are sent', async ({ page }) => {
+  const sent: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('/api/sales/quick-bills')) sent.push(r.postData() ?? ''); });
+  await page.goto('/sales/quick-bill');
+  await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+  await search(page).fill(BARCODE);
+  await search(page).press('Enter');
+  const atList = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
+  await expect(atList).toHaveValue('100.00');
+  await page.getByRole('button', { name: new RegExp(`^${SERIAL} QS-`) }).click();
+  const scooter = page.getByRole('group', { name: SERIAL });
+  await expect(scooter.getByLabel('Rate before GST')).toHaveValue('5000.00');
+  await scooter.getByLabel('Rate before GST').fill('4500.00');
+  await scooter.getByRole('checkbox', { name: new RegExp(CHASSIS[2]!) }).check();
+  await btn(page, 'Go to payment').click();
+  await btn(page, 'Back to the items').click();
+  const customer = page.getByRole('combobox', { name: 'Named customer' });
+  await customer.fill(DEALER);
+  await page.getByRole('option', { name: DEALER, exact: true }).click();
+  await expect(atList).toHaveValue('80.00');
+  await expect(scooter.getByLabel('Rate before GST')).toHaveValue('4500.00');
+  await expect.poll(() => sent.some((b) => b.includes('"80.00"'))).toBe(true);
+  expect(sent.filter((b) => b.includes('filled'))).toEqual([]);
 });
 
 test('scan a tracked unit by its chassis number and split the payment between cash and UPI', async ({ page }) => {
