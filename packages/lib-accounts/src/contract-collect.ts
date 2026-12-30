@@ -4,6 +4,8 @@
 import { dateString, ENTRY_KINDS, idString, listInput, listOf, momentString, moneyString, principalOut, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
+export * from './contract-to-pay.ts';
+
 /** What there is to collect from a party: its balance, what of it is overdue and since when, and what isn't on a bill
  * (an opening balance, a manual journal, a payment applied to no bill), so the open bills and it add up to the balance. */
 const owed = z.object({ outstanding: moneyString({ signed: true }), overdue: moneyString(), oldestDue: dateString().nullable(),

@@ -39,7 +39,6 @@ export default function StockAdjustmentPage() {
   const draft = a.status === 'draft';
   return (
     <>
-      <p><Link href="/stock/adjustments">{t('stock.adjustment.back')}</Link></p>
       <h1>{a.number === null ? t('stock.adjustment.title.draft') : t('stock.adjustment.title', { number: a.number })}</h1>
       <StatusBar label={t('stock.status.step')} steps={docSteps(a.status)} current={a.status} />
       {draft ? <p className="admin-notice">{t(a.approval === 'pending' ? 'stock.approval.pending' : 'stock.approval.none')}</p> : null}

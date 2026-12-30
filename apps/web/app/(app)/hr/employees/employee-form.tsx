@@ -4,6 +4,7 @@
 import { isMasked } from '@radcore/lib-common';
 import { addEmployee, getEmployee, listEmployees, updateEmployee } from '@radcore/lib-hr/contract';
 import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { z } from 'zod';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
@@ -19,7 +20,9 @@ const schema = z.object({ code: f.code, name: f.name, phone: optional(z.string()
   .transform((v, ctx) => { wholeDate(ctx, 'joinedOn', t('hr.employees.joinedPartial')); return v; });
 
 /** Mounted only while open, so it starts from the employee as they are now. With no `employee` it adds one. */
-export function EmployeeForm({ employee: e, onClose }: { employee?: Employee; onClose: () => void }) {
+export function EmployeeForm({ employee, onClose }: { employee?: Employee; onClose: () => void }) {
+  // As it was on opening: a refetch on window focus must not change what the boxes are compared with.
+  const [e] = useState(employee);
   const add = useApiMutation(addEmployee, { invalidates: [listEmployees] });
   const update = useApiMutation(updateEmployee, { invalidates: [getEmployee, listEmployees] });
   const router = useRouter();

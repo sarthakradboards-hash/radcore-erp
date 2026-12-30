@@ -45,6 +45,7 @@ export { accountNamesOf, listMoneyAccountsNow } from './services/money-accounts.
 // A receipt for its printout (RAD-120): lib-sales' template prints it.
 export { receiptForPrint } from './services/receipts.ts';
 export { partyStatement, toCollectPage } from './services/collect.ts';
+export { toPayPage, toPayParty } from './services/to-pay.ts';
 export { remind, remindersPage, type ReminderLinkFor } from './services/reminders.ts';
 export {
   allocatePayment, applyCredit, creditApplicationsOf, paidOf, receiptsApplied, reverseAllocation, reverseCreditApplication,

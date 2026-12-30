@@ -24,7 +24,6 @@ export default function NewDeliveryPage() {
   if (order.data === undefined && order.error !== null) return <Missing back={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} text={t('sales.delivery.order.failed')} retry={order.refetch} />;
   return (
     <>
-      <p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>
       <h1 id="new-delivery">{t('sales.delivery.new.title')}</h1>
       {orderId !== '' && !order.isFetchedAfterMount ? <p>{t('loading')}</p> : <DeliveryForm labelledBy="new-delivery" initial={initial} submit={t('sales.delivery.save')}
         onSubmit={async (v) => {

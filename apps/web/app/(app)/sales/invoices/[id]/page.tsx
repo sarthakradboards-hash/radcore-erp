@@ -155,7 +155,6 @@ export default function InvoicePage() {
 
   return (
     <>
-      <p><Link href="/sales/invoices">{t('sales.back')}</Link></p>
       <FormView
         actions={(
           <>

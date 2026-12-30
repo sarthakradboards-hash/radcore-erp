@@ -45,7 +45,6 @@ export default function BookingPage() {
 
   return (
     <>
-      <p><Link href="/sales/bookings">{t('sales.back')}</Link></p>
       <h1>{t('sales.booking.title', { number: booking.number ?? '' })}</h1>
       <StatusBar label={t('sales.status.step')} steps={bookingSteps(booking.status)} current={booking.status} />
       <RelatedRecords label={t('sales.related')} links={[{ label: t('sales.booking.order'), href: `/sales/orders/${booking.orderId}` }]} />
