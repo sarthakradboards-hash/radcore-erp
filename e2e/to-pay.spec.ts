@@ -133,11 +133,16 @@ test('pay a supplier from To pay, then apply a recorded payment to an expense an
   await expect(card(page, 'Owed')).toHaveText('₹80.00');
   await expect(bill(page, `VY2-${u}`)).toContainText('₹20.00');
   await expect(bill(page, expenseNumber)).toContainText('₹60.00');
-  await page.setViewportSize({ width: 320, height: 640 });
-  for (const path of ['/accounts/to-pay', `/accounts/to-pay/${supplierId}`]) {
-    await page.goto(path);
-    await expect(card(page, 'Owed')).toBeVisible();
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-    await expectAccessible(page);
+  // At a desk and on the narrowest phone, with a picture of each for the reviewers (e2e.yml keeps e2e/pictures).
+  for (const width of [1366, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const [name, path] of [['list', '/accounts/to-pay'], ['supplier', `/accounts/to-pay/${supplierId}`]] as const) {
+      await page.goto(path);
+      await expect(card(page, 'Owed')).toBeVisible();
+      await expect(main(page).getByRole('row').filter({ hasText: name === 'list' ? SUPPLIER : expenseNumber })).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      await expectAccessible(page);
+      await page.screenshot({ path: `e2e/pictures/to-pay-${name}-${width}.png`, fullPage: true });
+    }
   }
 });
