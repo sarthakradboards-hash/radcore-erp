@@ -82,7 +82,6 @@ export default function NewJournalPage() {
     <>
       <h1 id="new-journal">{t('books.new.title')}</h1>
       <p>{t('books.new.intro')}</p>
-      {control.length === 0 ? null : <p>{t('books.new.control', { names: control.join(', ') })}</p>}
       <Form aria-labelledby="new-journal" schema={schema} saved={false} messages={JOURNAL_MESSAGES}
         defaultValues={{ businessDate: indiaDate(new Date()), reason: '', lines: [blank, blank] }}
         onSubmit={async (v) => {
@@ -95,6 +94,8 @@ export default function NewJournalPage() {
         <Lines accounts={accounts} />
         <SubmitButton>{t('books.new.post')}</SubmitButton>
       </Form>
+      {/* Below the form: the list of names is long, and on a phone it pushed the form off the screen. */}
+      {control.length === 0 ? null : <p>{t('books.new.control', { names: control.join(', ') })}</p>}
     </>
   );
 }
