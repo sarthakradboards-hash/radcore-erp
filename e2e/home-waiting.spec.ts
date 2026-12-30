@@ -95,6 +95,8 @@ test('a count is the list it opens: the home page, the api and the Quotes screen
   await expect(page.getByRole('button', { name: /^Draft/ })).toHaveAttribute('aria-pressed', 'true');
   // The header row, one row per draft quote, then the totals row.
   await expect(page.getByRole('row')).toHaveCount(shown + 2);
+  // Drafts have no total yet: the foot is blank, not ₹0.00.
+  await expect(page.getByRole('row').last()).not.toContainText('₹');
 });
 
 test('the quotes list narrows by party name and by date range (RAD-208)', async ({ page, baseURL }) => {

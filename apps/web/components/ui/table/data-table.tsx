@@ -152,6 +152,8 @@ export function DataTable<T extends RowData, K extends string = string>(
   // A masked amount (a cost without cost:read) makes the total masked: never 0.00 or NaN.
   const totalOf = (c: Column<T, K>, rows: readonly T[]) => {
     const amounts = rows.map((r) => c.total!(r)).filter((v) => v !== null);
+    // No amounts at all (drafts only) is blank, not ₹0.00.
+    if (amounts.length === 0) return '';
     return amounts.some(isMasked) ? t('kit.masked') : formatMoney(sum(amounts.filter((v): v is string => !isMasked(v))));
   };
   // "Select all rows" leaves folded groups alone: it never ticks what can't be seen.
