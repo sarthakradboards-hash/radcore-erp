@@ -50,7 +50,7 @@ describe.skipIf(!url || !superUrl)('a credit override holds for its figure', () 
     const sent = await delivered(i, '2', LOW);
     const invoiceId = await run(async (ctx) => {
       const deliveryLineId = (await getDeliveryById(ctx, { id: sent.deliveryId })).lines[0]?.id ?? '';
-      return (await addInvoice(ctx, { partyId: i.partyId, businessDate: DATE, notes: null, shipTo: null,
+      return (await addInvoice(ctx, { partyId: i.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId, qty: q('2'), rate: unitPriceString().parse('50') }] })).id;
     }, i.maker);
     expect(await postInvoice(i, invoiceId)).toBe('needs_override');

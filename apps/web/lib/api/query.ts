@@ -71,10 +71,33 @@ export const apiListOptions = <C extends Contract>(c: C, params: ListParams<C>, 
   // A new filter or sort is a new key, so pages from the old one never show under it (RC-188).
   queryKey: keyOf(c, { ...params, limit }),
   initialPageParam: null as string | null,
-  queryFn: ({ pageParam, signal }) =>
-    read(c, { ...params, limit, ...(pageParam === null ? {} : { after: pageParam }) }, signal) as Promise<Page<C>>,
+  // A list may drop rows after it cuts a page (deliveries to invoice, RAD-257), so an empty page with more to come is read
+  // past: "none" is said only when there are none.
+  queryFn: async ({ pageParam, signal }) => {
+    let after = pageParam;
+    for (;;) {
+      const page = await read(c, { ...params, limit, ...(after === null ? {} : { after }) }, signal) as Page<C>;
+      if (page.items.length > 0 || !page.next) return page;
+      after = page.next;
+    }
+  },
   getNextPageParam: (last: Page<C>) => last.next, // null: the last page
 });
+
+/** A read asked now: never the copy held, nor one already on its way, which may have been asked before what changed
+ * (RAD-264). The screens showing the same read get the answer too. Rejects as a read does. */
+export const readAnew = async <C extends Contract>(client: QueryClient, c: C, input: In<C>) => {
+  const options = apiQueryOptions(c, input);
+  await client.cancelQueries({ queryKey: options.queryKey, exact: true });
+  return client.fetchQuery({ ...options, staleTime: 0 });
+};
+
+/** The same for a list: the rows of the pages held, or of the first. */
+export const readListAnew = async <C extends Contract>(client: QueryClient, c: C, params: ListParams<C>, limit = 50) => {
+  const options = apiListOptions(c, params, limit);
+  await client.cancelQueries({ queryKey: options.queryKey, exact: true });
+  return (await client.fetchInfiniteQuery({ ...options, staleTime: 0 })).pages.flatMap((p) => p.items);
+};
 
 /** Resolves after `ms`, or rejects at once when the query is cancelled, so an overtaken keystroke sends nothing. */
 const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {

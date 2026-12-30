@@ -4,11 +4,11 @@ import { idString, READ_TX, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 /** What a search finds, and how many of each kind it shows at most. */
-export const SEARCH_KINDS = ['party', 'invoice', 'quote', 'job', 'item'] as const;
+export const SEARCH_KINDS = ['party', 'invoice', 'quote', 'order', 'delivery', 'purchaseOrder', 'bill', 'lead', 'job', 'item'] as const;
 export const SEARCH_PER_KIND = 5;
 
-/** POST /search/find, a read: the parties, invoices, quotes, jobs and items the person may read that match by name or number, at most
- * 5 of each kind. What people type here can be a phone, an email or a GSTIN, so `q` travels in the body, never an address (RAD-236). */
+/** POST /search/find, a read: the records of the kinds above that the person may read, matching by name or number (a lead by name),
+ * at most 5 of each kind. What people type here can be a phone, an email or a GSTIN, so `q` travels in the body, never an address (RAD-236). */
 export const search = sessionContract('POST', '/search/find', 'session:read', {
   tx: READ_TX,
   input: z.object({ q: z.string().trim().min(1).max(100) }),

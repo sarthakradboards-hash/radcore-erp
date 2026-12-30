@@ -166,7 +166,7 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     expect(await code(run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: pay }), counter, settings))).toBe('wrong_status');
     // The ordinary invoice route refuses the job's delivery, and Bill again waits for the live invoice to be cancelled.
     const line = (await su.query<{ id: string }>('select id from radcore.delivery_lines where delivery_id = $1', [bill.delivery.id])).rows[0]?.id ?? '';
-    expect(await code(run((ctx) => addInvoice(ctx, { partyId, businessDate: ON(), notes: null, shipTo: null, lines: [{ deliveryLineId: line, qty: quantityString().parse('2') }] }), counter))).toBe('use_job');
+    expect(await code(run((ctx) => addInvoice(ctx, { partyId, businessDate: ON(), notes: null, lines: [{ deliveryLineId: line, qty: quantityString().parse('2') }] }), counter))).toBe('use_job');
     expect(await code(run((ctx) => viaRoute(billJobAgain, ctx, { id, businessDate: ON() }), counter, settings))).toBe('already_billed');
   });
 

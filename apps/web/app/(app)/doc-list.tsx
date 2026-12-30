@@ -10,7 +10,7 @@ import { ListFilter, type ListFilterValue } from '../../components/ui/table/list
 import { ChoiceButtons } from './admin/shared.tsx';
 
 export function DocList<T extends { id: string }, V extends string, S extends V>({ title, intro, children, label, show, onShow, all, statuses,
-  name, more = [], tools, add, list, columns, empty, counts, onFilter, searchLabel, dates, heading }: {
+  name, more = [], tools, add, list, columns, empty, counts, onFilter, searchLabel, dates, narrowed = false, heading }: {
   title: string; intro: string; children?: ReactNode; label: string;
   show: V | 'all'; onShow: (show: V | 'all') => void; all: string; statuses: readonly S[]; name: (s: S) => string;
   more?: readonly { value: V; label: string }[]; tools?: ReactNode;
@@ -20,6 +20,8 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
   counts?: Readonly<Record<string, number | undefined>> | undefined;
   /** Given, the list has a search box and a date range above it (RAD-208): the page puts what they send in its list's filter. */
   onFilter?: (value: ListFilterValue) => void;
+  /** True while a filter of the page's own (`tools`) is on: finding nothing is then said aloud, in `empty`'s words. */
+  narrowed?: boolean;
   /** What that search box finds, where it isn't a number or a party. */
   searchLabel?: string;
   /** The date range the page filters by, from its address (RAD-262). */
@@ -32,6 +34,7 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
   const filtered = asked || dates !== undefined;
   const addLink = add !== undefined && permissions.includes(add.may)
     ? <Link className="kit-button kit-button-primary" href={add.href}>{add.label}</Link> : null;
+  const none = filtered ? t('kit.filter.none') : narrowed ? empty : '';
   const n = (s: string): number | undefined => (counts === undefined ? undefined : (counts[s] ?? 0));
   return (
     <>
@@ -48,7 +51,7 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
       </div>
       {onFilter === undefined ? null : <ListFilter searchLabel={searchLabel} dates={dates} onChange={(v) => { setFiltered(Object.keys(v).length > 0); onFilter(v); }} />}
       {/* Said aloud when a search finds nothing: the empty state alone is silent. */}
-      <p role="status" className="visually-hidden">{filtered && !list.isPending && list.items.length === 0 ? t('kit.filter.none') : ''}</p>
+      <p role="status" className="visually-hidden">{!list.isPending && list.items.length === 0 ? none : ''}</p>
       {/* The server's search is the one filter box on a list that has it (RAD-208). */}
       <DataTable caption={title} view={{ value: show, name: show === 'all' ? all : (more.find((m) => m.value === show)?.label ?? name(show as S)), apply: (v) => onShow(v as V | 'all') }} columns={columns} rowKey={(r) => r.id} list={list} empty={filtered ? t('kit.filter.none') : empty} action={addLink}
         rowFilter={onFilter === undefined} />

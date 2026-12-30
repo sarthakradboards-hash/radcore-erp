@@ -9,6 +9,7 @@ import type { z } from 'zod';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { type ListFilterValue } from '../../../../components/ui/table/list-filter.tsx';
 import { DocList } from '../../doc-list.tsx';
 import { showCost } from '../shared.tsx';
 
@@ -27,11 +28,12 @@ const columns: Column<Row>[] = [
 
 export default function SupplierReturnsPage() {
   const [show, setShow] = useState<Show>('all');
-  const list = useApiList(listSupplierReturns, { filter: show === 'all' ? {} : { status: show } });
+  const [filter, setFilter] = useState<ListFilterValue>({});
+  const list = useApiList(listSupplierReturns, { filter: { ...(show === 'all' ? {} : { status: show }), ...filter } });
   return (
     <DocList title={t('purchases.returns.title')} intro={t('purchases.returns.intro')} label={t('purchases.col.status')}
       show={show} onShow={setShow} all={t('purchases.bill.all')} statuses={['draft', 'posted', 'cancelled'] as const} name={statusName}
       add={{ may: 'supplier_returns:write', href: '/purchases/returns/new', label: t('purchases.return.new') }}
-      list={list} columns={columns} empty={t('purchases.returns.empty')} />
+      onFilter={setFilter} list={list} columns={columns} empty={t('purchases.returns.empty')} />
   );
 }

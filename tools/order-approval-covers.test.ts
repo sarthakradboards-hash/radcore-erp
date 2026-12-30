@@ -13,7 +13,7 @@ describe.skipIf(!url || !superUrl)('an order approval covers its delivery and in
   type At = Awaited<ReturnType<typeof setup>>;
   const draftInvoice = (at: At, deliveryId: string, qty: string, price: { rate?: string; discountPercent?: string } = {}) => run(async (ctx) => {
     const deliveryLineId = (await getDeliveryById(ctx, { id: deliveryId })).lines[0]?.id ?? '';
-    return (await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+    return (await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
       lines: [{ deliveryLineId, qty: q(qty), rate: unitPriceString().parse(price.rate ?? '50'),
         ...(price.discountPercent === undefined ? {} : { discountPercent: percentString({ max: '100' }).parse(price.discountPercent) }) }] })).id;
   }, at.maker);
@@ -133,7 +133,7 @@ describe.skipIf(!url || !superUrl)('an order approval covers its delivery and in
     await limit(a, LOW);
     const invoiceId = await run(async (ctx) => {
       const lines = await Promise.all([d1, d2].map(async (id) => (await getDeliveryById(ctx, { id })).lines[0]?.id ?? ''));
-      return (await addInvoice(ctx, { partyId: a.partyId, businessDate: DATE, notes: null, shipTo: null,
+      return (await addInvoice(ctx, { partyId: a.partyId, businessDate: DATE, notes: null,
         lines: lines.map((deliveryLineId) => ({ deliveryLineId, qty: q('2'), rate: unitPriceString().parse('50') })) })).id;
     }, a.maker);
     expect(await postInvoice(a, invoiceId)).toBe('needs_override');

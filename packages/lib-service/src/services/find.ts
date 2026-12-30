@@ -2,27 +2,30 @@
 // Each part asks its own library, which answers within the person's permissions and scope; this file only gathers and caps.
 import { jobs, searchWords, serviceTx } from '@radcore/db/service';
 import { findParties } from '@radcore/lib-accounts';
+import { findLeads } from '@radcore/lib-crm';
 import type { In, Out } from '@radcore/lib-common';
 import { myOpenTasks } from '@radcore/lib-ops';
 import { listScope, type Ctx } from '@radcore/lib-platform';
-import { purchasingCounts } from '@radcore/lib-purchasing';
+import { findPurchaseDocuments, purchasingCounts } from '@radcore/lib-purchasing';
 import { findSalesDocuments, salesDraftCounts } from '@radcore/lib-sales';
 import { findItems } from '@radcore/lib-stock';
 import { and, count, desc, inArray } from 'drizzle-orm';
 import { SEARCH_PER_KIND, type getHomeNumbers, type search } from '../contract-search.ts';
 import { OPEN_JOB_STATUSES } from '../contract-jobs.ts';
 
-/** POST /search/find: the parties, invoices, quotes, jobs and items matching `q` that the person may read, at most SEARCH_PER_KIND of each kind. */
+/** POST /search/find: the records matching `q` that the person may read, at most SEARCH_PER_KIND of each kind. */
 const limit = SEARCH_PER_KIND;
 export async function searchAll(ctx: Ctx, { q }: In<typeof search>): Promise<Out<typeof search>> {
   const words = searchWords([jobs.number, jobs.serialNo], q);
-  const [partyHits, itemHits, docs, jobHits] = await Promise.all([
-    findParties(ctx, q, limit), findItems(ctx, q, limit), findSalesDocuments(ctx, q, limit),
+  const [partyHits, itemHits, docs, buying, leadHits, jobHits] = await Promise.all([
+    findParties(ctx, q, limit), findItems(ctx, q, limit), findSalesDocuments(ctx, q, limit), findPurchaseDocuments(ctx, q, limit), findLeads(ctx, q, limit),
     words === undefined || !ctx.can('jobs:read') ? [] : serviceTx(ctx).select({ id: jobs.id, title: jobs.number, detail: jobs.status }).from(jobs)
       .where(and(words, listScope(ctx, 'jobs:read', jobs.technicianId))).orderBy(desc(jobs.createdAt), desc(jobs.id)).limit(limit)]);
   const kind = <K extends string>(k: K, rows: { id: string; title: string | null; detail: string | null }[]) =>
     rows.flatMap((r) => (r.title === null ? [] : [{ kind: k, id: r.id, title: r.title, detail: r.detail }]));
-  return { hits: [...kind('party', partyHits), ...kind('invoice', docs.invoices), ...kind('quote', docs.quotes), ...kind('job', jobHits), ...kind('item', itemHits)] };
+  return { hits: [...kind('party', partyHits), ...kind('invoice', docs.invoices), ...kind('quote', docs.quotes), ...kind('order', docs.orders),
+    ...kind('delivery', docs.deliveries), ...kind('purchaseOrder', buying.orders), ...kind('bill', buying.bills), ...kind('lead', leadHits),
+    ...kind('job', jobHits), ...kind('item', itemHits)] };
 }
 
 /** GET /home-numbers: what waits for this person, only for the areas their role may read, in the order Home shows them. */

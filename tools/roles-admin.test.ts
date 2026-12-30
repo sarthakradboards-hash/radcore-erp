@@ -197,6 +197,15 @@ describe.skipIf(!url)('roles and the permission matrix', { timeout: 30_000 }, ()
     expect(await run(await mgr.as(), (ctx) => changeUserRole(ctx, { id: p.id, role: to, reason }))).toEqual({ sessionsEnded: 0 });
   });
 
+  // RAD-266 (migration 0200): the owner adds customers, and may give that on.
+  it('lets the owner add parties and give parties:write to another role', async () => {
+    const o = await (await person('owner')).as();
+    expect(o.permissions).toContain('parties:write');
+    const target = await role({ 'session:read': 'all' });
+    expect(await setGrants(o, target, ['session:read', 'parties:write'])).toBe('ok');
+    expect(await grantsOf(target)).toEqual([{ permission: 'parties:write', scope: 'all' }, { permission: 'session:read', scope: 'all' }]);
+  });
+
   // The architect on RAD-36: the handler keeps a reason() field once, in change_reasons, and each audit row of the
   // change carries its id, never its text. A write that asks no reason leaves reason_id empty.
   it('keeps the typed reason once, each audit row of the change pointing at it, the text never in the audit log', async () => {

@@ -79,7 +79,7 @@ lib-common's single `.` entry is already browser-safe.
 | lib-payroll | payroll runs, payslips, salary history, advances |
 | lib-purchasing | purchase orders, goods receipt and QC, purchase bills, supplier returns and debit notes, imports and landed cost |
 | lib-sales | price lists, credit and price checks, quotes, orders, deliveries, invoices, credit notes, quick bill, vehicle bookings and test rides, invoice links, printouts |
-| lib-service | job cards, warranty rules, estimates and their links, supplier warranty claims ([ADR-011](011-service.md)); the books check across modules (§7) |
+| lib-service | job cards, warranty rules, estimates and their links, supplier warranty claims ([ADR-011](011-service.md)); the books check across modules (§7); the main search and Home's numbers, which gather each library's own answer |
 
 Each module keeps its own dashboard. A flow that writes into several modules lives in the lowest library that may
 depend on all of them, and calls their services. For example, the quick bill lives in lib-sales and calls
@@ -106,7 +106,7 @@ libraries it may import. Every edge points from a higher rank to a lower one, so
 | 6 | lib-payroll | lib-hr, lib-accounts |
 | 7 | lib-purchasing | lib-stock, lib-accounts, lib-gst |
 | 7 | lib-sales | lib-stock, lib-accounts, lib-gst, lib-crm, lib-integrations |
-| 8 | lib-service | lib-sales, lib-stock, lib-accounts, lib-purchasing, lib-ops (technicians allocated to job cards) |
+| 8 | lib-service | lib-sales, lib-stock, lib-accounts, lib-purchasing, lib-ops (technicians allocated to job cards), lib-crm (leads in the main search) |
 
 Some flows need no edge. When lib-accounts records a receipt against an invoice, it writes only its own allocation
 rows. "Paid" is then read from a view, so lib-accounts never writes a sales table.

@@ -125,6 +125,19 @@ describe('RC-188: lists', () => {
     unsubscribe();
   });
 
+  it('reads past an empty page that has more to come (RAD-257)', async () => {
+    const fetch = stubFetch(async (url) => json(200, (sentInput(url) as { after?: string }).after === undefined ? { items: [], next: 'cursor1' }
+      : { items: [{ id: '2', name: 'B' }], next: null }));
+    const client = makeQueryClient();
+    const obs = new InfiniteQueryObserver(client, apiListOptions(listParties, { filter: {} }, 1));
+    const unsubscribe = obs.subscribe(() => {});
+    await vi.waitFor(() => expect(obs.getCurrentResult().isSuccess).toBe(true));
+    expect(obs.getCurrentResult().data?.pages.flatMap((p) => p.items).map((p) => p.id)).toEqual(['2']);
+    expect(obs.getCurrentResult().hasNextPage).toBe(false);
+    expect(fetch.mock.calls).toHaveLength(2);
+    unsubscribe();
+  });
+
   it('shows no page from the old filter under a new one', async () => {
     stubFetch(async () => json(200, { items: [{ id: '1', name: 'A' }], next: null }));
     const client = makeQueryClient();

@@ -53,8 +53,9 @@ export function Waiting() {
   return (
     <section aria-labelledby="waiting-h">
       <h2 id="waiting-h">{t('home.waiting')}</h2>
-      <ul className="waiting-list">{mine.map((s) => <Row key={s.key} step={s} />)}</ul>
+      {/* Above the rows, which arrive one by one: below them it slid as they loaded. */}
       {kindsFor(permissions).length === 0 ? null : <p><Link href="/approvals">{t('approvals.all')}</Link></p>}
+      <ul className="waiting-list">{mine.map((s) => <Row key={s.key} step={s} />)}</ul>
     </section>
   );
 }

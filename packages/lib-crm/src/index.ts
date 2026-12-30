@@ -10,7 +10,7 @@ export {
 } from './services/lead-lists.ts';
 export {
   assignLeadOwner, followUpDone, followUpDue, followUpsDueWatch, leadHolders, listLeadsPage, moveLeadStage, putOnPlan, quickReplyText,
-  holdLeadToQuote, linkLeadParty, tellFollowUpsDue, updateLeadDetails,
+  holdLeadToQuote, linkLeadParty, tellFollowUpsDue, updateLeadDetails, findLeads,
 } from './services/pipeline.ts';
 export { captureEnquiry, leadById, repeatEnquiry, type Capture } from './services/leads.ts';
 export { addLeadSource, changeLeadSource, leadSourcesList, setAsidePage } from './services/sources.ts';

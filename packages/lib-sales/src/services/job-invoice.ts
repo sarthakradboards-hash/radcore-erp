@@ -1,7 +1,7 @@
 // "Bill again" for a service job (ADR-011 §6), reached by no route: after its invoice was cancelled, the job's delivery is invoiced
-// again, whole, so a job has one live invoice. The goods stay delivered, and the new invoice is shipped to the shop as the first was.
+// again, whole, so a job has one live invoice. The goods stay delivered, and the new invoice is shipped to the shop as the first was (its order is handed over).
 import { deliveryLines, deliveries, invoiceLines, invoices, salesOrders, salesTx } from '@radcore/db/sales';
-import { companyForInvoice, receiptsApplied } from '@radcore/lib-accounts';
+import { receiptsApplied } from '@radcore/lib-accounts';
 import { quantityString } from '@radcore/lib-common';
 import { AppError, type Ctx, linkRecord } from '@radcore/lib-platform';
 import { and, asc, eq, ne } from 'drizzle-orm';
@@ -23,9 +23,7 @@ export async function invoiceJobDelivery(ctx: Ctx, { deliveryId, businessDate }:
     .where(and(eq(deliveryLines.deliveryId, deliveryId), ne(invoices.status, 'cancelled'))).limit(1);
   if (live !== undefined) throw new AppError('already_billed', 'This job already has a live invoice: cancel it first');
   const lines = await tx.select({ id: deliveryLines.id, qty: deliveryLines.qty }).from(deliveryLines).where(eq(deliveryLines.deliveryId, deliveryId)).orderBy(asc(deliveryLines.lineNo));
-  const shop = await companyForInvoice(ctx);
-  const invoice = await addJobInvoice(ctx, { partyId: d.partyId, businessDate, notes: null, shipTo: { name: shop.legalName,
-    address: [shop.addressLine1, shop.addressLine2, shop.city, shop.pincode].filter((x) => x !== null && x !== '').join(', '), stateCode: shop.stateCode },
+  const invoice = await addJobInvoice(ctx, { partyId: d.partyId, businessDate, notes: null,
     lines: lines.map((l) => ({ deliveryLineId: l.id, qty: quantityString().parse(l.qty) })) });
   const posted = await postInvoiceNow(ctx, invoice);
   return { id: invoice.id, number: posted.number, total: posted.total };

@@ -3,6 +3,7 @@
 // then closed (every line delivered, or short with a reason, RC-125) or cancelled (nothing delivered, with a reason).
 // A confirmed order's lines still change, only through here, and the checks run again (§1).
 import { after, salesOrderLines, salesOrders, salesOrderTexts, salesQuotes, salesTx } from '@radcore/db/sales';
+import { vOrderProgress } from '@radcore/db/views';
 import { getPartyById, holdParty, holdPeriod, listFilterOf, shipAddressText } from '@radcore/lib-accounts';
 import type { In, Out, SalesOrderStatus } from '@radcore/lib-common';
 import {
@@ -19,6 +20,7 @@ import { checkDate, mayEdit, mayMove } from './document-rules.ts';
 import { checkedLines, refuseCounterCustomer, sellingTo } from './document-lines.ts';
 import { amountsForRead, frozenHeader, frozenLine, type Amounts } from './document-amounts.ts';
 import { hasDeliveries, invoicedOf, netDelivered, orderDelivered } from './delivered.ts';
+import { withProgress } from './order-progress.ts';
 import { checkOrder, orderOverride } from './order-checks.ts';
 import { refuseWhileBooked } from './booking-holds.ts';
 import { holdOf } from './quick-bill-holds.ts';
@@ -79,6 +81,14 @@ async function freezeLines(ctx: Ctx, id: string, a: Amounts) {
   }
 }
 
+/** The delivered and billed filters (RAD-256), over the whole list: only confirmed and closed orders have them. */
+function progressIs(ctx: Ctx, { delivered, invoiced }: In<typeof listOrders>['filter']) {
+  if (delivered === undefined && invoiced === undefined) return undefined;
+  return inArray(salesOrders.id, salesTx(ctx).select({ id: vOrderProgress.orderId }).from(vOrderProgress).where(and(
+    delivered === undefined ? undefined : eq(vOrderProgress.delivered, delivered),
+    invoiced === undefined ? undefined : eq(vOrderProgress.invoiced, invoiced))));
+}
+
 /** GET /sales/orders (sales:read): newest first, a page at a time, the principal's own when that's their scope. */
 export async function listOrdersPage(ctx: Ctx, input: In<typeof listOrders>): Promise<Out<typeof listOrders>> {
   const key = cursorOf(DATED_PAGE_KEY, input.after);
@@ -89,11 +99,12 @@ export async function listOrdersPage(ctx: Ctx, input: In<typeof listOrders>): Pr
     input.filter.leadId === undefined ? undefined : inArray(salesOrders.quoteId,
       salesTx(ctx).select({ id: salesQuotes.id }).from(salesQuotes).where(eq(salesQuotes.leadId, input.filter.leadId))),
     listScope(ctx, 'sales:read', salesOrders.createdBy),
+    progressIs(ctx, input.filter),
     await listFilterOf(ctx, { number: salesOrders.number, partyId: salesOrders.partyId, date: salesOrders.businessDate }, input.filter),
     after([salesOrders.businessDate, salesOrders.createdAt, salesOrders.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(salesOrders.businessDate), desc(salesOrders.createdAt), desc(salesOrders.id)).limit(input.limit + 1);
   const { items, next } = await datedPage(ctx, rows, input.limit);
-  return { items: items.map((r) => ({ ...r, status: r.status as SalesOrderStatus })), next };
+  return { items: await withProgress(ctx, items.map((r) => ({ ...r, status: r.status as SalesOrderStatus }))), next };
 }
 
 /** GET /sales/orders/:id (sales:read). */
@@ -121,7 +132,8 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
   const pending = (await awaitingApproval(ctx, orderOverride, [id])).has(id);
   const override = pending ? 'pending' as const : row.overrideVersion !== null ? 'approved' as const : 'none' as const;
   const { source, ship, ...rest } = row;
-  return { ...rest, shipTo: ship.stateCode === null ? null : { ...ship, stateCode: ship.stateCode }, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override, texts: await orderTexts(ctx, id),
+  const [read] = await withProgress(ctx, [rest]);
+  return { ...read!, shipTo: ship.stateCode === null ? null : { ...ship, stateCode: ship.stateCode }, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override, texts: await orderTexts(ctx, id),
     lines: (await labelled(ctx, worked.lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku, name: l.name, qty: l.qty,
       rate: l.rate, discountPercent: l.discountPercent, amounts: l.amounts, delivered: delivered.get(l.id) ?? '0',
       invoiced: invoiced.get(l.id) ?? '0' })) };
@@ -129,13 +141,13 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
 
 /** POST /sales/orders (sales:write): a draft. */
 export function addOrder(ctx: Ctx, input: In<typeof createOrder>): Promise<Out<typeof createOrder>> {
-  return addOrderFor(ctx, input, false);
+  return addOrderFor(ctx, input);
 }
 
 /** The quick bill's order (RAD-115), reached by no route: the only one that may be for the Counter customer. Its own
  * function, not an option on addOrder, since a route passes its service a third argument. */
-export function addCounterOrder(ctx: Ctx, input: In<typeof createOrder>, job?: JobBill): Promise<Out<typeof createOrder>> {
-  return addOrderFor(ctx, input, true, job);
+export function addCounterOrder(ctx: Ctx, input: In<typeof createOrder>, counter: { job?: JobBill | undefined; handedOver: boolean }): Promise<Out<typeof createOrder>> {
+  return addOrderFor(ctx, input, counter);
 }
 
 /** What makes a quick bill a job's (ADR-011 §6), set only by lib-service: which lines are warranty lines, by position. */
@@ -149,16 +161,17 @@ async function refuseWhileHeld(ctx: Ctx, id: string, what: string): Promise<void
   }
 }
 
-async function addOrderFor(ctx: Ctx, input: In<typeof createOrder>, counter: boolean, job?: JobBill): Promise<Out<typeof createOrder>> {
+async function addOrderFor(ctx: Ctx, input: In<typeof createOrder>, counter?: { job?: JobBill | undefined; handedOver: boolean }): Promise<Out<typeof createOrder>> {
+  const job = counter?.job;
   checkDate(input.businessDate, today());
-  if (!counter) await refuseCounterCustomer(ctx, input.partyId);
+  if (counter === undefined) await refuseCounterCustomer(ctx, input.partyId);
   await sellingTo(ctx, input.partyId);
   const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines));
   const texts = checkedTexts(input.texts, lines.length);
   const tx = salesTx(ctx);
   const row = await insertOne(tx.insert(salesOrders).values({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes,
     priceListId, ...(input.shipTo === undefined ? await partyShipTo(ctx, input.partyId) : shipColumns(input.shipTo)),
-    ...(job === undefined ? {} : { source: 'job' }) }).returning({ id: salesOrders.id }));
+    ...(job === undefined ? {} : { source: 'job' }), handedOver: counter?.handedOver === true }).returning({ id: salesOrders.id }));
   await tx.insert(salesOrderLines).values(lines.map((l, i) => ({ ...l, orderId: row.id, warranty: job?.warranty[i] === true })));
   if (texts.length > 0) await tx.insert(salesOrderTexts).values(texts.map((t) => ({ ...t, orderId: row.id })));
   return row;

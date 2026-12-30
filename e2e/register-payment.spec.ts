@@ -1,10 +1,10 @@
 // Register payment (RAD-223; BRD AC-03): one receipt recorded from an invoice is applied to it and to the dealer's other open
 // invoice, to the paisa. The dialog and the page warn of a receipt waiting for approval and of money not yet applied.
 import { randomUUID } from 'node:crypto';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
+import { apiSignIn, seedPerson, seedReadyFile, seedRole, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.use({ storageState: stateFor('admin') });
@@ -14,6 +14,11 @@ const today = indiaDate(new Date());
 const enc = (o: unknown) => encodeURIComponent(JSON.stringify(o));
 const invoices: { id: string; number: string }[] = [];
 let dealerId = '';
+let itemId = '';
+let locationId = '';
+let batchId = '';
+// The setup's calls are this file's own person's: the shared admin's requests a minute are spent by every file (RC-194).
+let setup: APIRequestContext;
 
 async function api<T>(request: APIRequestContext, method: 'get' | 'post' | 'put', path: string, data?: unknown): Promise<T> {
   const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
@@ -22,53 +27,53 @@ async function api<T>(request: APIRequestContext, method: 'get' | 'post' | 'put'
   return (await res.json()) as T;
 }
 
+/** A posted invoice to the dealer for `qty` of the part, at 1,000.00 + 5% each. */
+async function invoiceFor(r: APIRequestContext, qty: string): Promise<{ id: string; number: string }> {
+  const order = await api<{ id: string }>(r, 'post', '/sales/orders', { partyId: dealerId, businessDate: today, notes: null,
+    lines: [{ itemId, qty, rate: '1000.00', discountPercent: '0' }] });
+  await api(r, 'post', `/sales/orders/${order.id}/confirm`, { id: order.id });
+  const { lines } = await api<{ lines: { id: string }[] }>(r, 'get', `/sales/orders/${order.id}?input=${enc({ id: order.id })}`);
+  const delivery = await api<{ id: string }>(r, 'post', '/sales/deliveries', { orderId: order.id, locationId, businessDate: today, notes: null,
+    lines: [{ orderLineId: lines[0]!.id, qty, batches: [{ batchId, qty }], serials: [] }] });
+  await api(r, 'post', `/sales/deliveries/${delivery.id}/post`, { id: delivery.id });
+  const delivered = await api<{ lines: { id: string }[] }>(r, 'get', `/sales/deliveries/${delivery.id}?input=${enc({ id: delivery.id })}`);
+  const draft = await api<{ id: string }>(r, 'post', '/sales/invoices', { partyId: dealerId, businessDate: today, notes: null, shipTo: null,
+    lines: [{ deliveryLineId: delivered.lines[0]!.id, qty }] });
+  const { number } = await api<{ number: string }>(r, 'post', `/sales/invoices/${draft.id}/post`, { id: draft.id });
+  return { id: draft.id, number };
+}
+
 test.beforeAll(async ({ browser, baseURL }) => {
-  const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  setup = await apiSignIn(baseURL!, (await seedPerson('admin', { name: `E2E Pay setup ${u}` })).email);
+  const r = setup;
+  await openYearFor(today);
+  await api(r, 'put', '/gst/rates', { hsn: '9503', effectiveFrom: '2020-01-01', rate: '5', source: 'E2E notification', note: null, reason: 'E2E: GST rate' });
+  const { id: categoryId } = await api<{ id: string }>(r, 'post', '/item-categories', { name: `Pay goods ${u}` });
+  ({ id: itemId } = await api<{ id: string }>(r, 'post', '/items', { sku: `PY-${u}`, name: `Pay part ${u}`, categoryId, hsn: '9503', unit: 'NOS',
+    barcode: null, serialised: false, hasChassis: false, purchasePrice: '500' }));
+  ({ id: locationId } = await api<{ id: string }>(r, 'post', '/stock/locations', { code: `PAY-${u}`, name: `Pay store ${u}`, kind: 'store' }));
+  batchId = (await receiveStock([{ itemId, qty: '10', rate: '500' }], locationId, today))[itemId]!;
+  dealerId = (await api<{ id: string }>(r, 'post', '/parties', { name: `Pay dealer ${u}`, kinds: ['customer', 'dealer'], gstin: null, pan: null, composition: false,
+    stateCode: '27', phone: null, email: null, addressLine1: `${u} Estate`, addressLine2: null, city: 'Pune', pincode: '411001' })).id;
+  await api(r, 'put', `/parties/${dealerId}/credit`, { id: dealerId, creditDays: 30, creditLimit: '1000000.00', reason: 'E2E: terms' });
+  const list = await api<{ id: string; draftId: string }>(r, 'post', '/price-lists', { name: `Pay list ${u}`, taxInclusive: false });
+  await api(r, 'put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: [{ itemId, rate: '1000.00' }] });
+  await api(r, 'post', `/price-lists/versions/${list.draftId}/approval`, { id: list.draftId });
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
   try {
-    const r = admin.request;
-    await openYearFor(today);
-    await api(r, 'put', '/gst/rates', { hsn: '9503', effectiveFrom: '2020-01-01', rate: '5', source: 'E2E notification', note: null, reason: 'E2E: GST rate' });
-    const { id: categoryId } = await api<{ id: string }>(r, 'post', '/item-categories', { name: `Pay goods ${u}` });
-    const { id: itemId } = await api<{ id: string }>(r, 'post', '/items', { sku: `PY-${u}`, name: `Pay part ${u}`, categoryId, hsn: '9503', unit: 'NOS',
-      barcode: null, serialised: false, hasChassis: false, purchasePrice: '500' });
-    const { id: locationId } = await api<{ id: string }>(r, 'post', '/stock/locations', { code: `PAY-${u}`, name: `Pay store ${u}`, kind: 'store' });
-    const batchId = (await receiveStock([{ itemId, qty: '10', rate: '500' }], locationId, today))[itemId]!;
-    dealerId = (await api<{ id: string }>(r, 'post', '/parties', { name: `Pay dealer ${u}`, kinds: ['customer', 'dealer'], gstin: null, pan: null, composition: false,
-      stateCode: '27', phone: null, email: null, addressLine1: `${u} Estate`, addressLine2: null, city: 'Pune', pincode: '411001' })).id;
-    await api(r, 'put', `/parties/${dealerId}/credit`, { id: dealerId, creditDays: 30, creditLimit: '1000000.00', reason: 'E2E: terms' });
-    const list = await api<{ id: string; draftId: string }>(r, 'post', '/price-lists', { name: `Pay list ${u}`, taxInclusive: false });
-    await api(r, 'put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: [{ itemId, rate: '1000.00' }] });
-    await api(r, 'post', `/price-lists/versions/${list.draftId}/approval`, { id: list.draftId });
-    const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
-    try {
-      const o = owner.request;
-      const pending = await api<{ items: { id: string; recordId: string }[] }>(o, 'get', `/approvals/price-list?input=${enc({ filter: {}, limit: 100 })}`);
-      const request = pending.items.find((p) => p.recordId === list.draftId)!.id;
-      const { versionHash } = await api<{ versionHash: string }>(o, 'get', `/approvals/price-list/${request}?input=${enc({ id: request })}`);
-      await api(o, 'post', `/approvals/price-list/${request}/decision`, { id: request, decision: 'approve', versionHash });
-      await api(o, 'put', `/sales/party-price-lists/${dealerId}`, { partyId: dealerId, priceListId: list.id, reason: 'E2E: price list' });
-    } finally {
-      await owner.close();
-    }
-    // Two invoices: 1,000.00 + 5% = 1,050.00 and 2,000.00 + 5% = 2,100.00.
-    for (const qty of ['1', '2']) {
-      const order = await api<{ id: string }>(r, 'post', '/sales/orders', { partyId: dealerId, businessDate: today, notes: null,
-        lines: [{ itemId, qty, rate: '1000.00', discountPercent: '0' }] });
-      await api(r, 'post', `/sales/orders/${order.id}/confirm`, { id: order.id });
-      const { lines } = await api<{ lines: { id: string }[] }>(r, 'get', `/sales/orders/${order.id}?input=${enc({ id: order.id })}`);
-      const delivery = await api<{ id: string }>(r, 'post', '/sales/deliveries', { orderId: order.id, locationId, businessDate: today, notes: null,
-        lines: [{ orderLineId: lines[0]!.id, qty, batches: [{ batchId, qty }], serials: [] }] });
-      await api(r, 'post', `/sales/deliveries/${delivery.id}/post`, { id: delivery.id });
-      const delivered = await api<{ lines: { id: string }[] }>(r, 'get', `/sales/deliveries/${delivery.id}?input=${enc({ id: delivery.id })}`);
-      const draft = await api<{ id: string }>(r, 'post', '/sales/invoices', { partyId: dealerId, businessDate: today, notes: null, shipTo: null,
-        lines: [{ deliveryLineId: delivered.lines[0]!.id, qty }] });
-      const { number } = await api<{ number: string }>(r, 'post', `/sales/invoices/${draft.id}/post`, { id: draft.id });
-      invoices.push({ id: draft.id, number });
-    }
+    const o = owner.request;
+    const pending = await api<{ items: { id: string; recordId: string }[] }>(o, 'get', `/approvals/price-list?input=${enc({ filter: {}, limit: 100 })}`);
+    const request = pending.items.find((p) => p.recordId === list.draftId)!.id;
+    const { versionHash } = await api<{ versionHash: string }>(o, 'get', `/approvals/price-list/${request}?input=${enc({ id: request })}`);
+    await api(o, 'post', `/approvals/price-list/${request}/decision`, { id: request, decision: 'approve', versionHash });
+    await api(o, 'put', `/sales/party-price-lists/${dealerId}`, { partyId: dealerId, priceListId: list.id, reason: 'E2E: price list' });
   } finally {
-    await admin.close();
+    await owner.close();
   }
+  // Two invoices: 1,000.00 + 5% = 1,050.00 and 2,000.00 + 5% = 2,100.00.
+  for (const qty of ['1', '2']) invoices.push(await invoiceFor(r, qty));
 });
+test.afterAll(async () => { await setup?.dispose(); });
 
 const pay = (page: Page) => page.getByRole('dialog', { name: 'Register payment' });
 const open = (page: Page) => page.getByRole('button', { name: 'Register payment', exact: true });
@@ -194,6 +199,190 @@ test('a refused receipt reads Not approved in Payments, in the list and on its p
   await expect(main(page).getByRole('heading', { level: 1, name: 'Receipt not approved' })).toBeVisible();
   await page.goto('/accounts/payments');
   await expect(main(page).getByRole('row').filter({ hasText: '2,10,000.00' })).toContainText('Not approved');
+});
+
+// RAD-265: someone else takes or makes a payment after this page read the balance. Pressing Register payment reads it anew.
+type Doc = { partyId: string; kind: 'receipt' | 'payment'; table: 'invoices' | 'purchase_bills'; id: string };
+
+/** Another person records money against the document and applies it, as their own screen would. */
+async function elsewhere(browser: Browser, baseURL: string, doc: Doc, amount: string): Promise<void> {
+  const other = await browser.newContext({ storageState: stateFor('owner'), baseURL });
+  try {
+    const accounts = await api<{ items: { id: string; cash: boolean }[] }>(other.request, 'get', `/money-accounts?input=${enc({})}`);
+    const { id } = await api<{ id: string }>(other.request, 'post', '/payments', { kind: doc.kind, partyId: doc.partyId, businessDate: today, amount,
+      accountId: accounts.items.find((a) => !a.cash)!.id });
+    await api(other.request, 'post', `/payments/${id}/allocations`, { id, businessDate: today, lines: [{ documentTable: doc.table, documentId: doc.id, amount }] });
+  } finally {
+    await other.close();
+  }
+}
+const recorded = async (doc: Doc) => (await api<{ items: unknown[] }>(setup, 'get',
+  `/payments?input=${enc({ filter: { partyId: doc.partyId, kind: doc.kind }, limit: 100 })}`)).items.length;
+const submit = (page: Page) => pay(page).getByRole('button', { name: 'Register payment' }).click();
+const amountBox = (page: Page) => pay(page).getByLabel('Amount', { exact: true });
+
+test('on an invoice, the balance is read anew on the press, not from a read already on its way', async ({ page, browser, baseURL }) => {
+  test.setTimeout(120_000);
+  const doc: Doc = { partyId: dealerId, kind: 'receipt', table: 'invoices', id: (await invoiceFor(setup, '1')).id };
+  await page.goto(`/sales/invoices/${doc.id}`);
+  await expect(open(page)).toBeVisible();
+  // The page's own refresh is answered now, before the other payment, and arrives late.
+  const statement = /\/api\/parties\/[^/]+\/statement/;
+  let first = true;
+  let answered = () => {};
+  const held = new Promise<void>((done) => { answered = done; });
+  await page.route(statement, async (route) => {
+    if (!first) return route.continue();
+    first = false;
+    const response = await route.fetch();
+    answered();
+    await new Promise((done) => setTimeout(done, 4_000));
+    await route.fulfill({ response }).catch(() => undefined); // already cancelled by the page
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await held;
+  await elsewhere(browser, baseURL!, doc, '500.00');
+  await open(page).click();
+  await expect(amountBox(page)).toHaveValue('550.00', { timeout: 10_000 });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.keyboard.press('Escape');
+
+  // Nothing left: said, and no form.
+  await elsewhere(browser, baseURL!, doc, '550.00');
+  await open(page).click();
+  await expect(main(page).getByRole('alert').filter({ hasText: 'Nothing is owed' })).toBeVisible();
+  await expect(pay(page)).toHaveCount(0);
+});
+
+test('on an invoice, a balance that drops while the form is open is told before money is recorded', async ({ page, browser, baseURL }) => {
+  test.setTimeout(120_000);
+  const doc: Doc = { partyId: dealerId, kind: 'receipt', table: 'invoices', id: (await invoiceFor(setup, '1')).id };
+  await page.goto(`/sales/invoices/${doc.id}`);
+  await open(page).click();
+  await expect(amountBox(page)).toHaveValue('1050.00');
+  await account(page, /bank/i);
+  await elsewhere(browser, baseURL!, doc, '500.00');
+  const before = await recorded(doc);
+  await submit(page);
+  await expect(pay(page)).toContainText('₹550.00 is now owed');
+  await expect(amountBox(page)).toHaveValue('1050.00');
+  expect(await recorded(doc)).toBe(before);
+  // Pressed again, it was really received: recorded, what is owed applied, the rest left on account.
+  await submit(page);
+  await expect(pay(page)).toHaveCount(0);
+  await expect(fact(page, 'Amount due')).toHaveText('₹0.00');
+  expect(await recorded(doc)).toBe(before + 1);
+  await expect(main(page).getByText(/money not yet applied: receipt .*₹500\.00 left/)).toBeVisible();
+});
+
+test('on a bill, the balance is read anew, on the press and again before money is recorded', async ({ page, browser, baseURL }) => {
+  test.setTimeout(120_000);
+  const r = setup;
+  const supplierId = (await api<{ id: string }>(r, 'post', '/parties', { name: `Pay supplier ${u}`, kinds: ['supplier'], gstin: null, pan: null, composition: false,
+    stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).id;
+  const rejects = (await api<{ id: string }>(r, 'post', '/stock/locations', { code: `PAYR-${u}`, name: `Pay rejects ${u}`, kind: 'rejected' })).id;
+  const order = await api<{ id: string }>(r, 'post', '/purchasing/orders', { supplierId, businessDate: today, expectedBy: null, notes: null,
+    lines: [{ itemId, qty: '1.000', rate: '1000.00' }] });
+  const asked = await api<{ approvalId: string | null; versionHash: string | null }>(r, 'post', `/purchasing/orders/${order.id}/place`, {});
+  if (asked.approvalId !== null) {
+    const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+    await api(owner.request, 'post', `/approvals/purchase-order/${asked.approvalId}/decision`, { id: asked.approvalId, decision: 'approve', versionHash: asked.versionHash });
+    await owner.close();
+  }
+  const poLineId = (await api<{ lines: { id: string }[] }>(r, 'get', `/purchasing/orders/${order.id}`)).lines[0]!.id;
+  const receipt = await api<{ id: string }>(r, 'post', '/purchasing/receipts', { orderId: order.id, businessDate: today, locationId, rejectsLocationId: rejects,
+    supplierRef: null, notes: null, lines: [{ orderLineId: poLineId, received: '1.000' }] });
+  const receiptLineId = (await api<{ lines: { id: string }[] }>(r, 'get', `/purchasing/receipts/${receipt.id}`)).lines[0]!.id;
+  await api(r, 'post', `/purchasing/receipts/${receipt.id}/post`, { lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: '1.000', rejected: '0.000' }],
+    rejectReason: null, serials: [] }] });
+  const bill = await api<{ id: string }>(r, 'post', '/purchasing/bills', { supplierId, businessDate: today, supplierInvoiceNumber: `PB-${u}`, supplierInvoiceDate: today,
+    supplierGstin: null, statedTotal: '1050.00', fileId: await seedReadyFile('purchase_bill'), notes: null,
+    lines: [{ kind: 'goods', poLineId, receiptLineId, qty: '1.000', rate: '1000.00' }] });
+  await api(r, 'post', `/purchasing/bills/${bill.id}/post`, {});
+  const doc: Doc = { partyId: supplierId, kind: 'payment', table: 'purchase_bills', id: bill.id };
+
+  await page.goto(`/purchases/bills/${bill.id}`);
+  await expect(open(page)).toBeVisible();
+  await elsewhere(browser, baseURL!, doc, '500.00');
+  await open(page).click();
+  await expect(amountBox(page)).toHaveValue('550.00');
+  await account(page, /bank/i);
+  await elsewhere(browser, baseURL!, doc, '550.00');
+  const before = await recorded(doc);
+  await submit(page);
+  await expect(pay(page)).toContainText('₹0.00 is now owed');
+  expect(await recorded(doc)).toBe(before);
+  // Said once and pressed again: a payment on account, applied to nothing.
+  await submit(page);
+  await expect(pay(page)).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'is recorded' }).first()).toBeAttached();
+  expect(await recorded(doc)).toBe(before + 1);
+});
+
+const statementRead = /\/api\/parties\/[^/]+\/statement/;
+
+test('cancelling while the second read is out records nothing', async ({ page }) => {
+  test.setTimeout(120_000);
+  const doc: Doc = { partyId: dealerId, kind: 'receipt', table: 'invoices', id: (await invoiceFor(setup, '1')).id };
+  await page.goto(`/sales/invoices/${doc.id}`);
+  await open(page).click();
+  await account(page, /bank/i);
+  const before = await recorded(doc);
+  let release = () => {};
+  const released = new Promise<void>((done) => { release = done; });
+  await page.route(statementRead, async (route) => {
+    await released;
+    await route.continue();
+  });
+  const asked = page.waitForRequest(statementRead);
+  await submit(page);
+  await asked;
+  await pay(page).getByRole('button', { name: 'Keep it' }).click();
+  await expect(pay(page)).toHaveCount(0);
+  const answered = page.waitForResponse(statementRead);
+  release();
+  await answered;
+  // Time for a save that shouldn't happen to reach the server.
+  await page.waitForTimeout(2_000);
+  expect(await recorded(doc)).toBe(before);
+  await expect(pay(page)).toHaveCount(0);
+});
+
+test('another bill’s balance that drops is named as such, and nothing is recorded', async ({ page, browser, baseURL }) => {
+  test.setTimeout(120_000);
+  const doc: Doc = { partyId: dealerId, kind: 'receipt', table: 'invoices', id: (await invoiceFor(setup, '1')).id };
+  const next = await invoiceFor(setup, '1');
+  await page.goto(`/sales/invoices/${doc.id}`);
+  await open(page).click();
+  await amountBox(page).fill('2100.00');
+  const box = pay(page).getByLabel(new RegExp(`^Pay ${next.number}`));
+  await box.fill('1050.00');
+  await account(page, /bank/i);
+  await elsewhere(browser, baseURL!, { ...doc, id: next.id }, '500.00');
+  const before = await recorded(doc);
+  await submit(page);
+  await expect(pay(page)).toContainText('Another bill’s balance changed');
+  await expect(box).toHaveValue('1050.00');
+  expect(await recorded(doc)).toBe(before);
+});
+
+test('a read that fails on the press is said once, keeps the keyboard, and clears on retry', async ({ page, pageProblems }) => {
+  test.setTimeout(120_000);
+  const doc = await invoiceFor(setup, '1');
+  await page.goto(`/sales/invoices/${doc.id}`);
+  await expect(open(page)).toBeVisible();
+  await page.route(statementRead, (route) => route.abort());
+  await open(page).click();
+  const notice = main(page).getByText('These figures couldn’t be refreshed and may be out of date.');
+  await expect(notice).toBeVisible({ timeout: 30_000 });
+  await expect(notice).toHaveCount(1);
+  await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(pay(page)).toHaveCount(0);
+  await page.unroute(statementRead);
+  pageProblems.splice(0);
+  await main(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(open(page)).toBeVisible();
 });
 
 // auditor-3 on #721: the retry must not ask for the statement of someone who may not read it, or the notice never clears.

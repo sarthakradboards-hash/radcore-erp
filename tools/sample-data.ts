@@ -89,9 +89,11 @@ async function seed(app: pg.Pool, owner: pg.Pool, password: string): Promise<See
     if (Number(n) > 0) throw new Error('This database already holds parties or journal entries: sample data goes only into an empty test copy');
   }
   const hash = await (await createPasswords()).hash(password);
-  // Sarthak's own sign-in (4 Dec): every key, as the owner role, so second factor too; added once, never reset.
-  await asOwner(`insert into radcore.users (email, display_name, password_hash, password_set_at, status, role)
-    values ($1, 'Dev', $2, now(), 'active', 'owner') on conflict (email_key) do nothing`, [dev, hash]);
+  // Sarthak's own sign-in (4 Dec): every key, as the admin role, so second factor too. Added once; a copy that has it in
+  // another role moves it to admin, its password and authenticator untouched.
+  await asOwner(`insert into radcore.users (email, display_name, password_hash, password_set_at, status, role, role_since)
+    values ($1, 'Dev', $2, now(), 'active', 'admin', now()) on conflict (email_key) do update
+    set role = 'admin', role_since = now() where users.role is distinct from 'admin'`, [dev, hash]);
   if (marked) return 'already';
 
   // One sample person per built-in role, all with the one password; second-factor roles enrol at their first sign-in.
@@ -261,7 +263,7 @@ async function seed(app: pg.Pool, owner: pg.Pool, password: string): Promise<See
       const { id } = await addDelivery(ctx, { orderId, locationId: places.showroom, businessDate: days.deliver, notes: null, lines: picks });
       await postDeliveryNow(ctx, { id });
       const delivered = await getDeliveryById(ctx, { id });
-      const { id: invoiceId } = await addInvoice(ctx, { partyId, businessDate: days.deliver, notes: null, shipTo: null,
+      const { id: invoiceId } = await addInvoice(ctx, { partyId, businessDate: days.deliver, notes: null,
         lines: delivered.lines.map((l) => ({ deliveryLineId: l.id, qty: q(String(l.qty)) })) });
       await postInvoiceNow(ctx, { id: invoiceId });
       return invoiceId;

@@ -17,6 +17,7 @@ export { billApproval, cancelBillNow, postBillNow } from './services/bill-post.t
 export { postSupplierCredit, supplierCreditsOf, type CreditNote } from './services/supplier-credits.ts';
 export { buyingFrom, supplierNames } from './services/suppliers.ts';
 export { purchasingCounts } from './services/counts.ts';
+export { findPurchaseDocuments } from './services/find.ts';
 
 // This library's settings and number series, for apps/api's catalogue (RAD-132, ADR-001 §8c).
 import type { Series, SettingDef } from '@radcore/lib-platform';

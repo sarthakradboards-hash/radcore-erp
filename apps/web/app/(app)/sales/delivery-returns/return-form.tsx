@@ -10,8 +10,9 @@ import { useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
-import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
+import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { DocPicker } from '../picked-field.tsx';
 import { asWritten } from '../../admin/decimal.ts';
 import { RETURN_MESSAGES } from '../deliveries/shared.tsx';
 import { batchKey, returnLines, returnSchema, type ReturnInput, type ReturnLineInput, type ReturnValues } from './return-values.ts';
@@ -27,32 +28,27 @@ function usePlaces(current: string) {
   return { options, ready: !places.isPending && !kinds.isPending };
 }
 
+const usePostedDeliveries = (query: string) => useApiSearch(listDeliveries, query, { params: { filter: { status: 'posted' } } });
+type DeliveryRow = ReturnType<typeof usePostedDeliveries>['items'][number];
+
 /** Brings a delivery's lines in: a choice among the posted deliveries, and the button that adds its lines. */
 function AddDelivery({ append, hasLines }: { append: (lines: ReturnLineInput[]) => void; hasLines: boolean }) {
   const { control, setValue } = useFormContext<ReturnInput>();
   const chosen = useWatch({ control, name: 'deliveryId' });
-  const [deliveryId, setDeliveryId] = useState('');
-  const deliveries = useApiList(listDeliveries, { filter: { status: 'posted' } });
-  const delivery = useApiQuery(getDelivery, { id: deliveryId }, { enabled: deliveryId !== '' }).data;
+  const [picked, setPicked] = useState<DeliveryRow | null>(null);
+  const delivery = useApiQuery(getDelivery, { id: picked?.id ?? '' }, { enabled: picked !== null }).data;
   // A return takes goods back from one delivery: once its lines are in, another's can't be added until they are removed.
   if (chosen !== '' && hasLines) return null;
   return (
     <div className="kit-field">
-      <label htmlFor="return-delivery">{t('sales.return.form.delivery')}</label>
-      <p className="kit-field-hint">{t('sales.return.form.delivery.hint')}</p>
-      <select id="return-delivery" value={deliveryId} onChange={(e) => setDeliveryId(e.target.value)}>
-        <option value="">{t('sales.return.form.delivery.none')}</option>
-        {deliveries.items.map((d) => (
-          <option key={d.id} value={d.id}>{t('sales.return.form.delivery.option', { number: d.number ?? '', party: d.partyName })}</option>
-        ))}
-      </select>
-      {deliveries.hasNextPage ? <button type="button" className="kit-button" onClick={deliveries.fetchNextPage}>{t('kit.table.more')}</button> : null}
+      <DocPicker label={t('sales.return.form.delivery')} hint={t('sales.return.form.delivery.hint')} value={picked} onChange={setPicked}
+        useSearch={usePostedDeliveries} optionLabel={(d) => t('sales.return.form.delivery.option', { number: d.number ?? '', party: d.partyName })} />
       <button type="button" className="kit-button" disabled={delivery === undefined}
         onClick={() => {
           if (delivery === undefined) return;
           setValue('deliveryId', delivery.id);
           append(returnLines(delivery));
-          setDeliveryId('');
+          setPicked(null);
         }}>{t('sales.return.form.delivery.add')}</button>
     </div>
   );

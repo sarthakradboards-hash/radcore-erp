@@ -5,17 +5,16 @@
 // rolls all of it back.
 import { deliveryLines, priceListVersions, quickBillHolds, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import {
-  addParty, allocatePayment, companyForInvoice, getCompanyProfile, holdParty, holdPeriod, JOURNAL_SERIES, moneyAccountRefusal, partyWithPhone, RECEIPT_SERIES,
-  recordCounterReceipt, systemAccountId, systemPartyId,
+  addParty, companyForInvoice, DEFAULT_CREDIT_DAYS, getCompanyProfile, getPartyById, holdParty, holdPeriod, JOURNAL_SERIES, moneyAccountRefusal, partyWithPhone, RECEIPT_SERIES,
+  systemPartyId,
 } from '@radcore/lib-accounts';
-import { dec, type In, looksLikeCardNumber, type Money, type Out, roundMoney, sum } from '@radcore/lib-common';
-import { AppError, type Ctx, defineSetting, found, holdSeries, principalId, versionHash } from '@radcore/lib-platform';
+import { addDays, dec, type In, looksLikeCardNumber, type Out, roundMoney, sum } from '@radcore/lib-common';
+import { AppError, type Ctx, found, holdSeries, principalId, versionHash } from '@radcore/lib-platform';
 import { holdStock } from '@radcore/lib-stock';
 import { asc, eq, inArray } from 'drizzle-orm';
-import { z } from 'zod';
 import type { completeQuickBill, createQuickBill, holdQuickBill, previewQuickBill } from '../contract.ts';
 import type { ApprovedThrough } from './checks.ts';
-import { addDelivery, DELIVERY_SERIES, postDeliveryNow, postDeliveryThrough } from './deliveries.ts';
+import { addDelivery, DELIVERY_SERIES, postDeliveryNow, postDeliveryThrough, saveDeliveryCourier } from './deliveries.ts';
 import { B2C_DETAILS_BASIS, B2C_DETAILS_LIMIT, INVOICE_SERIES, postInvoiceNow, postInvoiceThrough } from './invoice-post.ts';
 import { needsBuyerDetails } from './invoice-rules.ts';
 import { addInvoice, addJobInvoice } from './invoices.ts';
@@ -24,59 +23,11 @@ import { checkedLines, sellingTo } from './document-lines.ts';
 import { heldExposure, orderCheckNow, orderIssues, orderOverride } from './order-checks.ts';
 import { addCounterOrder, askOrderOverride, confirmOrderNow, getOrderById, type JobBill, ORDER_SERIES, priced } from './orders.ts';
 import { holdOf, type PlannedPayment } from './quick-bill-holds.ts';
-
-type Payment = In<typeof createQuickBill>['payments'][number];
-
-/** Where a card machine's money lands (Sarthak, 22 Nov): the seeded Card settlements account while it's unset, which a
- * manual journal empties into the bank, the machine's fee as an expense; or straight to a bank account. */
-export const CARD_ACCOUNT = defineSetting('sales.card_account', z.uuid().nullable(), null, {
-  label: 'Account for card payments',
-  description: 'Where the counter’s card payments go. Unset, they go to Card settlements, moved to the bank by a journal with the machine’s fee.',
-  input: { kind: 'reference', record: 'account' },
-  check: async (ctx, id) => (id === null ? null : moneyAccountRefusal(ctx, id)),
-});
+import { type Payment, receiptsOf, settle, takeReceipts, walkInPaysInFull } from './quick-bill-receipts.ts';
 
 /** The keys the stages check, each by its own service: all named at once, before anything is written (the architect). */
 const KEYS = ['sales:write', 'deliveries:write', 'invoices:write'] as const;
 
-/** A card's approval code: required, and never card digits (Sarthak; the architect's ruling). */
-function cardCode(p: Extract<Payment, { method: 'card' }>, n: number): string {
-  const path = ['payments', n, 'approvalCode'];
-  if (p.approvalCode === undefined) {
-    throw new AppError('approval_code_required', 'A card payment needs the card machine’s approval code',
-      [{ path, code: 'approval_code_required', message: 'Type the approval code from the machine’s slip' }]);
-  }
-  if (looksLikeCardNumber(p.approvalCode)) {
-    throw new AppError('looks_like_card_number', 'That looks like a card number: type the approval code, never the card’s digits',
-      [{ path, code: 'looks_like_card_number', message: 'Type the approval code, not the card number' }]);
-  }
-  return p.approvalCode;
-}
-
-/** The receipts to take: the cash as one (so the Counter customer's cash limit is this bill's, RAD-115), each card
- * payment and each bank payment on its own, with its reference. */
-async function receiptsOf(ctx: Ctx, payments: readonly Payment[]) {
-  for (const [n, p] of payments.entries()) {
-    if (!dec(p.amount).gt(0)) {
-      throw new AppError('no_payment_amount', 'Each payment is more than 0', [{ path: ['payments', n, 'amount'], code: 'no_payment_amount',
-        message: 'Type what was paid, or remove the payment' }]);
-    }
-  }
-  const cash = payments.filter((p) => p.method === 'cash');
-  const card = ctx.settings.get(CARD_ACCOUNT) ?? await systemAccountId(ctx, 'card_settlements');
-  return [
-    ...(cash.length === 0 ? [] : [{ accountId: await systemAccountId(ctx, 'cash'), amount: roundMoney(sum(cash.map((p) => p.amount))),
-      reference: undefined }]),
-    ...payments.flatMap((p, n) => p.method === 'card' ? [{ accountId: card, amount: p.amount, reference: cardCode(p, n) }]
-      : p.method === 'bank' ? [{ accountId: p.accountId, amount: p.amount, reference: p.reference }] : []),
-  ];
-}
-
-type Receipt = { id: string; number: string; amount: Money };
-/** The Counter customer paid short of its bill (`total`): it pays in full, or names its buyer. */
-const payInFull = (total: string) => new AppError('walk_in_pays_in_full',
-  `The Counter customer pays the whole bill of ${total}: to leave a balance, add the buyer’s name and phone`,
-  [{ path: ['payments'], code: 'walk_in_pays_in_full', message: `Take ${total} in all, or add the buyer’s name and phone` }]);
 type Lines = In<typeof createQuickBill>['lines'];
 
 /** Refuses a principal without every stage's key, naming them all, before anything is written (the architect). */
@@ -85,36 +36,12 @@ function needKeys(ctx: Ctx): void {
   if (missing.length > 0) throw new AppError('forbidden', `A quick bill needs ${missing.join(', ')}`);
 }
 
-/** The receipts, taken first. The quick bill's go through lib-accounts under its own keys, not payments:write, as a
- * booking's advance does (the architect on RAD-115): receipts only, never a payment out or a refund; at most the bill
- * (`overpaid`, in settle); each applied to this bill's invoice before the save ends; and cash still within the day's
- * limit. */
-async function takeReceipts(ctx: Ctx, partyId: string, businessDate: string, taken: Awaited<ReturnType<typeof receiptsOf>>): Promise<Receipt[]> {
-  const receipts: Receipt[] = [];
-  for (const r of taken) {
-    const made = await recordCounterReceipt(ctx, { partyId, businessDate, amount: r.amount, accountId: r.accountId,
-      narration: 'Quick bill', ...(r.reference === undefined ? {} : { reference: r.reference }) });
-    if (made.status !== 'posted' || made.number === null) {
-      throw new AppError('cash_over_limit', 'That’s more cash than may be taken from one person in a day (section 269ST): take the rest by UPI, card or bank',
-        [{ path: ['payments'], code: 'cash_over_limit', message: 'Take less in cash' }]);
-    }
-    receipts.push({ id: made.id, number: made.number, amount: r.amount });
-  }
-  return receipts;
-}
-
-/** The Counter customer never carries credit (the architect on RAD-115): credit means a named party, so a walk-in bill
- * is paid in full, judged on the order's total, rounded to the rupee as its invoice's will be, before any check runs. A
- * total that can't be worked out yet (a missing GST rate) is confirming's to refuse, by name. */
-async function walkInPaysInFull(ctx: Ctx, partyId: string, orderId: string, paid: readonly { amount: string }[]): Promise<void> {
-  if (partyId !== await systemPartyId(ctx, 'walk_in')) return;
-  const { total } = (await getOrderById(ctx, { id: orderId })).amounts;
-  if (total !== null && dec(sum(paid.map((p) => p.amount))).lt(total)) throw payInFull(total);
-}
-
-/** The confirmed order's whole delivery from the place, posted, and its invoice of exactly that delivery, shipped to the
- * shop, posted: through the order's approval when completing a held bill (`through`). */
-async function deliverAndBill(ctx: Ctx, s: { orderId: string; partyId: string; businessDate: string; locationId: string; lines: Lines; job?: boolean },
+type Courier = Extract<NonNullable<In<typeof createQuickBill>['handover']>, { to: 'sent' }>['courier'] | null;
+/** The confirmed order's whole delivery from the place, posted, with its courier, and its invoice of exactly that delivery,
+ * shipped where its order goes (the shop when handed over), posted: through the order's approval when completing a held bill
+ * (`through`). */
+async function deliverAndBill(ctx: Ctx, s: { orderId: string; partyId: string; businessDate: string; locationId: string; lines: Lines; job?: boolean;
+  courier: Courier | undefined; dueDate: string | null },
   through?: ApprovedThrough) {
   const tx = salesTx(ctx);
   const orderLines = await tx.select({ id: salesOrderLines.id }).from(salesOrderLines).where(eq(salesOrderLines.orderId, s.orderId))
@@ -124,30 +51,42 @@ async function deliverAndBill(ctx: Ctx, s: { orderId: string; partyId: string; b
   const delivered = through === undefined ? await postDeliveryNow(ctx, delivery) : await postDeliveryThrough(ctx, delivery.id, through);
   const billed = await tx.select({ id: deliveryLines.id }).from(deliveryLines)
     .where(eq(deliveryLines.deliveryId, delivery.id)).orderBy(asc(deliveryLines.lineNo));
-  // Shipped to the shop: the goods are handed over at the counter, so its tax is the counter's, whoever buys (the
-  // architect on RAD-115; CA-08's default until the CA answers).
-  const shop = await companyForInvoice(ctx);
-  const invoice = await (s.job === true ? addJobInvoice : addInvoice)(ctx, { partyId: s.partyId, businessDate: s.businessDate, notes: null, shipTo: { name: shop.legalName,
-    address: [shop.addressLine1, shop.addressLine2, shop.city, shop.pincode].filter((x) => x !== null && x !== '').join(', '),
-    stateCode: shop.stateCode }, lines: s.lines.map((l, i) => ({ deliveryLineId: billed[i]?.id ?? '', qty: l.qty })) });
+  if (s.courier) await saveDeliveryCourier(ctx, { id: delivery.id, courier: s.courier });
+  const invoice = await (s.job === true ? addJobInvoice : addInvoice)(ctx, { partyId: s.partyId, businessDate: s.businessDate, notes: null,
+    dueDate: s.dueDate, lines: s.lines.map((l, i) => ({ deliveryLineId: billed[i]?.id ?? '', qty: l.qty })) });
   const posted = through === undefined ? await postInvoiceNow(ctx, invoice)
     : await postInvoiceThrough(ctx, invoice.id, { ...through, deliveryId: delivery.id });
   return { delivery: { id: delivery.id, number: delivered.number }, invoice: { id: invoice.id, number: posted.number }, total: posted.total };
 }
 
-/** At most the bill, and every receipt applied to this bill's invoice, so the quick bill leaves no advance standing; and a
- * walk-in's bill paid in full on the invoice's own total, which is what's owed (auditor-2 on #304). */
-async function settle(ctx: Ctx, receipts: readonly Receipt[], s: { partyId: string; invoiceId: string; total: string; businessDate: string }) {
-  const { invoiceId, total, businessDate } = s;
-  const paid = roundMoney(sum(receipts.map((r) => r.amount)));
-  if (s.partyId === await systemPartyId(ctx, 'walk_in') && dec(paid).lt(total)) throw payInFull(total);
-  if (dec(paid).gt(total)) {
-    throw new AppError('overpaid', `That’s more than the bill of ${total}`, [{ path: ['payments'], code: 'overpaid', message: 'Pay at most the bill' }]);
+/** Sent goods go to a named customer (RAD-255): never the Counter customer, nor a buyer not yet named. */
+async function refuseSentToNobody(ctx: Ctx, input: In<typeof previewQuickBill>, partyId: string): Promise<void> {
+  if (input.handover?.to !== 'sent' || (partyId !== await systemPartyId(ctx, 'walk_in'))) return;
+  throw new AppError('sent_needs_customer', 'Goods sent to the customer need a named customer: choose or add them',
+    [{ path: ['partyId'], code: 'sent_needs_customer', message: 'Choose the customer' }]);
+}
+
+/** A due date of the bill's own (RAD-255; ADR-007 §9): from its date to 365 days after, and past the customer's credit days
+ * only with invoices:extend_due, judged when the bill is saved or held. */
+async function checkedDueDate(ctx: Ctx, partyId: string, businessDate: string, dueDate: string | undefined): Promise<string | null> {
+  if (dueDate === undefined) return null;
+  if (dueDate < businessDate || dueDate > addDays(businessDate, 365)) {
+    throw new AppError('due_date_out_of_range', 'The due date is from the bill’s date to 365 days after it',
+      [{ path: ['dueDate'], code: 'due_date_out_of_range', message: 'Choose a date within a year of the bill’s' }]);
   }
-  for (const r of receipts) {
-    await allocatePayment(ctx, { id: r.id, businessDate, lines: [{ documentTable: 'invoices', documentId: invoiceId, amount: r.amount }] });
+  const { creditDays } = await getPartyById(ctx, { id: partyId });
+  if (dueDate > addDays(businessDate, creditDays ?? ctx.settings.get(DEFAULT_CREDIT_DAYS)) && !ctx.can('invoices:extend_due')) {
+    throw new AppError('forbidden', 'A due date past the customer’s credit days needs permission to give longer credit',
+      [{ path: ['dueDate'], code: 'forbidden', message: 'Choose a date within their credit days' }]);
   }
-  return { receipts: receipts.map(({ id, number }) => ({ id, number })), paid, left: roundMoney(dec(total).minus(paid)) };
+  return dueDate;
+}
+
+/** The quick bill's order: handed over at the shop with no ship-to, or sent to the address given, else the customer's. */
+function counterOrder(ctx: Ctx, input: In<typeof createQuickBill>, partyId: string, job: JobBill | undefined) {
+  const sent = input.handover?.to === 'sent' ? input.handover : undefined;
+  return addCounterOrder(ctx, { partyId, businessDate: input.businessDate, notes: input.notes, lines: orderLinesOf(input.lines),
+    ...(sent === undefined ? { shipTo: null } : sent.shipTo === undefined ? {} : { shipTo: sent.shipTo }) }, { job, handedOver: sent === undefined });
 }
 
 const orderLinesOf = (lines: Lines) => lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate, discountPercent: l.discountPercent }));
@@ -177,9 +116,11 @@ async function billOf(ctx: Ctx, input: In<typeof createQuickBill>, job?: JobBill
   needKeys(ctx);
   const partyId = input.partyId ?? await systemPartyId(ctx, 'walk_in');
   const { businessDate } = input;
+  await refuseSentToNobody(ctx, input, partyId);
+  const dueDate = await checkedDueDate(ctx, partyId, businessDate, input.dueDate);
   await holdBill(ctx, partyId, businessDate, input.locationId, input.lines);
   const receipts = await takeReceipts(ctx, partyId, businessDate, await receiptsOf(ctx, input.payments));
-  const order = await addCounterOrder(ctx, { partyId, businessDate, notes: input.notes, lines: orderLinesOf(input.lines), shipTo: null }, job);
+  const order = await counterOrder(ctx, input, partyId, job);
   await walkInPaysInFull(ctx, partyId, order.id, receipts);
   const confirmed = await confirmOrderNow(ctx, order).catch((e: unknown) => {
     // The order check's refusal in the counter's words: a quick bill is held for its approval, never an order confirmed
@@ -187,7 +128,8 @@ async function billOf(ctx: Ctx, input: In<typeof createQuickBill>, job?: JobBill
     if (e instanceof AppError && e.code === 'needs_override') throw new AppError('needs_override', `This bill needs someone else’s approval for an override; ${job === undefined ? 'hold it' : 'send it for approval'} to ask for one`, e.issues);
     throw e;
   });
-  const b = await deliverAndBill(ctx, { orderId: order.id, partyId, businessDate, locationId: input.locationId, lines: input.lines, job: job !== undefined });
+  const b = await deliverAndBill(ctx, { orderId: order.id, partyId, businessDate, locationId: input.locationId, lines: input.lines, job: job !== undefined,
+    courier: input.handover?.to === 'sent' ? input.handover.courier : null, dueDate });
   return { order: { id: order.id, number: confirmed.number }, delivery: b.delivery, invoice: b.invoice, total: b.total,
     ...await settle(ctx, receipts, { partyId, invoiceId: b.invoice.id, total: b.total, businessDate }) };
 }
@@ -223,15 +165,19 @@ async function holdBillFor(ctx: Ctx, input: In<typeof holdQuickBill>, job?: JobB
       throw new AppError('not_money_account', refused, [{ path: ['payments', n, 'accountId'], code: 'not_money_account', message: 'Choose Cash or a bank account' }]);
     }
   }
+  if (input.buyer !== undefined && input.handover?.to === 'sent') await refuseSentToNobody(ctx, input, await systemPartyId(ctx, 'walk_in'));
   const partyId = input.buyer === undefined ? input.partyId ?? await systemPartyId(ctx, 'walk_in') : await buyerParty(ctx, input);
+  await refuseSentToNobody(ctx, input, partyId);
+  const dueDate = await checkedDueDate(ctx, partyId, input.businessDate, input.dueDate);
   // A card's approval code comes when it's charged, at complete; any given now is dropped.
   const planned: PlannedPayment[] = input.payments.map((p) => p.method === 'bank'
     ? { method: 'bank', amount: p.amount, accountId: p.accountId, ...(p.reference === undefined ? {} : { reference: p.reference }) }
     : { method: p.method, amount: p.amount });
-  const order = await addCounterOrder(ctx, { partyId, businessDate: input.businessDate, notes: input.notes, lines: orderLinesOf(input.lines), shipTo: null }, job);
+  const order = await counterOrder(ctx, input, partyId, job);
   await walkInPaysInFull(ctx, partyId, order.id, planned);
   if (input.buyer !== undefined) await buyerDetailsFor(ctx, input.buyer, order.id);
-  await salesTx(ctx).insert(quickBillHolds).values({ orderId: order.id, locationId: input.locationId, payments: planned,
+  await salesTx(ctx).insert(quickBillHolds).values({ orderId: order.id, locationId: input.locationId, payments: planned, dueDate,
+    courier: input.handover?.to === 'sent' ? input.handover.courier ?? null : null,
     picks: input.lines.map((l, i) => ({ lineNo: i + 1, batches: l.batches, serials: l.serials })) });
   const version = await orderOverride.version(ctx, order.id, { forUpdate: false });
   if (version === null || version.issues.length === 0) {
@@ -341,7 +287,10 @@ async function completeBillFor(ctx: Ctx, input: In<typeof completeQuickBill>, jo
   const picks = new Map(hold.picks.map((p) => [p.lineNo, p]));
   const lines = (await getOrderById(ctx, { id: input.orderId })).lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate,
     discountPercent: l.discountPercent, batches: picks.get(l.lineNo)?.batches ?? [], serials: picks.get(l.lineNo)?.serials ?? [] })) as Lines;
-  const b = await deliverAndBill(ctx, { orderId: input.orderId, partyId: order.partyId, businessDate, locationId: hold.locationId, lines, job }, through);
+  // Completed after its due date, a held bill is due the day it's completed.
+  const dueDate = hold.dueDate !== null && hold.dueDate < businessDate ? businessDate : hold.dueDate;
+  const b = await deliverAndBill(ctx, { orderId: input.orderId, partyId: order.partyId, businessDate, locationId: hold.locationId, lines, job,
+    courier: hold.courier, dueDate }, through);
   return { order: { id: input.orderId, number: confirmed.number }, delivery: b.delivery, invoice: b.invoice, total: b.total,
     ...await settle(ctx, receipts, { partyId: order.partyId, invoiceId: b.invoice.id, total: b.total, businessDate }) };
 }
@@ -356,11 +305,14 @@ async function completeBillFor(ctx: Ctx, input: In<typeof completeQuickBill>, jo
 export async function previewBill(ctx: Ctx, input: In<typeof previewQuickBill>): Promise<Out<typeof previewQuickBill>> {
   const partyId = input.partyId ?? await systemPartyId(ctx, 'walk_in');
   await sellingTo(ctx, partyId);
+  await refuseSentToNobody(ctx, input, partyId);
   const checked = await checkedLines(ctx, input.lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate, discountPercent: l.discountPercent })));
   const { lines } = await priced(ctx, partyId, input.businessDate, checked);
-  // Shipped to the shop, as the save's invoice is: its state, read without a lock (the save's posting takes one).
-  const { company } = await getCompanyProfile(ctx);
-  const a = await amountsOf(ctx, partyId, input.businessDate, lines, company?.stateCode);
+  // Handed over, shipped to the shop as the save's invoice is (its state read without a lock; the save's posting takes one);
+  // sent, to the address given, else the customer's shipping one (undefined), else their billing one (null).
+  const sentTo = input.handover?.to === 'sent' ? input.handover.shipTo : undefined;
+  const state = input.handover?.to === 'sent' ? (sentTo === undefined ? undefined : sentTo?.stateCode ?? null) : (await getCompanyProfile(ctx)).company?.stateCode;
+  const a = await amountsOf(ctx, partyId, input.businessDate, lines, state);
   const paid = roundMoney(sum(input.payments.map((p) => p.amount)));
   const versionIds = [...new Set(lines.flatMap((l) => (l.listVersionId === null ? [] : [l.listVersionId])))];
   const inclusive = new Map(versionIds.length === 0 ? [] : (await salesTx(ctx).select({ id: priceListVersions.id, taxInclusive: priceListVersions.taxInclusive })

@@ -11,6 +11,7 @@ import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { type ListFilterValue } from '../../../../components/ui/table/list-filter.tsx';
 import { DocList } from '../../doc-list.tsx';
 import { numberText } from '../shared.tsx';
 import { CREDIT_STATUSES, type CreditRow } from './shared.tsx';
@@ -28,16 +29,17 @@ const columns: Column<CreditRow>[] = [
 
 export default function CreditNotesPage() {
   const [show, setShow] = useState<Show>('all');
+  const [filter, setFilter] = useState<ListFilterValue>({});
   // From an opening invoice's page (RAD-166): its credit notes only.
   const openingId = useSearchParams().get('openingInvoiceId') ?? '';
   const mayRead = useMe().permissions.includes('reports:read');
   const opening = useApiQuery(getOpeningDocument, { type: 'invoice', id: openingId }, { enabled: openingId !== '' && mayRead }).data;
-  const list = useApiList(listCreditNotes, { filter: { ...(show === 'all' ? {} : { status: show }), ...(openingId === '' ? {} : { openingInvoiceId: openingId }) } });
+  const list = useApiList(listCreditNotes, { filter: { ...(show === 'all' ? {} : { status: show }), ...(openingId === '' ? {} : { openingInvoiceId: openingId }), ...filter } });
   return (
     <DocList title={t('sales.credits.title')} intro={t('sales.credits.intro')} label={t('sales.status')}
       show={show} onShow={setShow} all={t('sales.all')} statuses={CREDIT_STATUSES} name={(s) => t(`sales.credit.status.${s}`)}
       add={{ may: 'credit_notes:write', href: '/sales/credit-notes/new', label: t('sales.credits.new') }}
-      list={list} columns={columns} empty={t('sales.credits.empty')}>
+      onFilter={setFilter} list={list} columns={columns} empty={t('sales.credits.empty')}>
       {openingId === '' ? null : (
         <p>
           {t('sales.credit.opening.list', { invoice: opening === undefined ? t('sales.credit.opening.invoice.unread') : t('sales.credit.opening.invoice', { number: opening.number }) })}

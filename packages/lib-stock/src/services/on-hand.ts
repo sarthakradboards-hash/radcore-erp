@@ -5,7 +5,7 @@ import { batches, items, locations, stockMovementBatches, stockMovements, stockT
 import { partyNames } from '@radcore/lib-accounts';
 import { dec, type In, LOCATION_KIND_CODES, LOCATION_KINDS, type Out, type Quantity, roundQty, UNIT_CONDITIONS } from '@radcore/lib-common';
 import { type Ctx, cursorOf, found, pageRows } from '@radcore/lib-platform';
-import { and, asc, eq, gt, inArray, isNull, like, or, sum as total } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, isNull, like, or, sum as total } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getOnHand } from '../contract.ts';
 import { chassisKey, SELL_DAMAGED_UNITS, serialKey } from '../engine/units.ts';
@@ -14,6 +14,9 @@ import { batchQuantities, netQty } from '../rules/on-hand.ts';
 // A unit in any of these can be picked, and a damaged one too where stock.sell_damaged_units allows it (Sarthak on RAD-112).
 const PICKABLE = ['new', 'demo', 'used'] as const;
 const conditionOf = z.enum(UNIT_CONDITIONS);
+const SELLABLE = LOCATION_KIND_CODES.filter((k) => LOCATION_KINDS[k].sellable);
+// An ordinary order can't take what's in the service bay (use_job): those parts are on a job (RAD-256).
+const ORDER_KINDS = SELLABLE.filter((k) => k !== 'service_bay');
 const BACKSLASH = String.fromCharCode(92);
 /** A LIKE pattern for keys starting with `key`, its % and _ taken literally. */
 export const prefix = (key: string) => `${[...key].map((c) => ('%_'.includes(c) || c === BACKSLASH ? BACKSLASH + c : c)).join('')}%`;
@@ -42,6 +45,34 @@ export async function onHand(ctx: Ctx, input: In<typeof getOnHand>): Promise<Out
   return { position: netQty(moved), batches: batchRows, units: item.serialised ? await pickable(ctx, input) : null };
 }
 
+/** Each stocked item's free stock at the places an order sells from (not the service bay), many items in one read (RAD-256, ADR-007 §1); an item that isn't stocked
+ * is left out. `qty` is what anyone may have: on hand, and for a serialised item the units a delivery could pick that are promised
+ * to nobody. `held` counts the pickable units promised to each order line, which count for that line's order alone. */
+export async function freeStock(ctx: Ctx, itemIds: readonly string[]): Promise<Map<string, { qty: Quantity; held: Map<string, number> }>> {
+  if (itemIds.length === 0) return new Map();
+  const tx = stockTx(ctx);
+  const stocked = await tx.select({ id: items.id, serialised: items.serialised }).from(items)
+    .where(and(inArray(items.id, [...new Set(itemIds)]), eq(items.stocked, true)));
+  const serialised = stocked.filter((i) => i.serialised).map((i) => i.id);
+  const onShelf = await sellableOnHand(ctx, stocked.filter((i) => !i.serialised).map((i) => i.id), ORDER_KINDS);
+  const out = new Map(stocked.map((i) => [i.id, { qty: roundQty((onShelf.get(i.id) ?? []).reduce((s, p) => s.plus(dec(p.qty)), dec('0')), 3),
+    held: new Map<string, number>() }]));
+  if (serialised.length === 0) return out;
+  const rows = await tx.select({ itemId: units.itemId, promisedTo: units.promisedTo, n: count() }).from(units)
+    .innerJoin(locations, eq(locations.id, units.locationId))
+    .where(and(inArray(units.itemId, serialised), eq(units.ownership, 'ours'), inArray(units.condition, pickableConditions(ctx)),
+      inArray(locations.kind, [...ORDER_KINDS])))
+    .groupBy(units.itemId, units.promisedTo);
+  for (const r of rows) {
+    const item = out.get(r.itemId)!;
+    if (r.promisedTo === null) item.qty = roundQty(String(r.n), 3);
+    else item.held.set(r.promisedTo, r.n);
+  }
+  return out;
+}
+
+const pickableConditions = (ctx: Ctx) => (ctx.settings.get(SELL_DAMAGED_UNITS) ? [...PICKABLE, 'damaged' as const] : [...PICKABLE]);
+
 /** The serialised units free to pick here: ours, in a pickable condition, here, and promised to no other order line. */
 async function pickable(ctx: Ctx, input: In<typeof getOnHand>) {
   const line = input.forDocument?.split(':')[1] ?? null;
@@ -50,7 +81,7 @@ async function pickable(ctx: Ctx, input: In<typeof getOnHand>) {
     condition: units.condition, promisedTo: units.promisedTo, batchId: units.batchId, batchNo: batches.batchNo }).from(units)
     .leftJoin(batches, eq(batches.id, units.batchId))
     .where(and(eq(units.itemId, input.itemId), eq(units.locationId, input.locationId), eq(units.ownership, 'ours'),
-      inArray(units.condition, ctx.settings.get(SELL_DAMAGED_UNITS) ? [...PICKABLE, 'damaged'] : [...PICKABLE]),
+      inArray(units.condition, pickableConditions(ctx)),
       line === null ? isNull(units.promisedTo) : or(isNull(units.promisedTo), eq(units.promisedTo, line)),
       input.q === undefined ? undefined : or(like(units.serialKey, prefix(serialKey(input.q))), like(units.chassisKey, prefix(chassisKey(input.q)))),
       key === undefined ? undefined : or(gt(units.serialKey, key.serialKey), and(eq(units.serialKey, key.serialKey), gt(units.id, key.id)))))
@@ -64,14 +95,13 @@ async function pickable(ctx: Ctx, input: In<typeof getOnHand>) {
 /** Where each item is on hand at a sellable kind of location (LOCATION_KINDS, RAD-138): the positions holding more than
  * nothing, with their quantities, for spreading a bill's price difference over the stock still there (ADR-006 §4).
  * Quantities only, no values. Called after the positions are locked (holdStock), so it reads what the posting will. */
-export async function sellableOnHand(ctx: Ctx, itemIds: readonly string[]): Promise<Map<string, { locationId: string; qty: Quantity }[]>> {
+export async function sellableOnHand(ctx: Ctx, itemIds: readonly string[], kinds = SELLABLE): Promise<Map<string, { locationId: string; qty: Quantity }[]>> {
   const out = new Map(itemIds.map((id) => [id, [] as { locationId: string; qty: Quantity }[]]));
   if (itemIds.length === 0) return out;
-  const sellable = LOCATION_KIND_CODES.filter((k) => LOCATION_KINDS[k].sellable);
   const rows = await stockTx(ctx).select({ itemId: stockMovements.itemId, locationId: stockMovements.locationId,
     direction: stockMovements.direction, qty: total(stockMovements.qty) }).from(stockMovements)
     .innerJoin(locations, eq(locations.id, stockMovements.locationId))
-    .where(and(inArray(stockMovements.itemId, [...new Set(itemIds)]), inArray(locations.kind, [...sellable])))
+    .where(and(inArray(stockMovements.itemId, [...new Set(itemIds)]), inArray(locations.kind, [...kinds])))
     .groupBy(stockMovements.itemId, stockMovements.locationId, stockMovements.direction)
     .orderBy(asc(stockMovements.itemId), asc(stockMovements.locationId));
   for (const [key, own] of Map.groupBy(rows, (r) => `${r.itemId} ${r.locationId}`)) {
