@@ -38,11 +38,11 @@
 .record-lines .record-line { display: grid; position: relative; justify-self: stretch; align-items: start; gap: var(--space-2);
   margin: 0; min-inline-size: 0; padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
 .record-lines .record-line[data-cols="2"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
-.record-lines .record-line[data-cols="3"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); }
+.record-lines .record-line[data-cols="3"] { grid-template-columns: minmax(0, .85fr) minmax(0, 1.4fr) minmax(0, .9fr); }
 .record-line > legend + *, .record-line > .record-name { grid-column: 1 / -1; padding-inline-end: calc(var(--tap) + var(--space-2)); }
 .record-line > * { min-inline-size: 0; }
-/* A line's boxes fill their column, over the kit's cap on number boxes. */
-.record-line input { inline-size: 100%; max-inline-size: none; }
+/* A line's boxes fill their column, over the kit's cap on number boxes, with little padding so a rate in lakhs shows whole. */
+.record-line input { inline-size: 100%; max-inline-size: none; padding-inline: var(--space-1); }
 .record-line input[inputmode="decimal"], .record-line input[type="number"] { text-align: end; font-variant-numeric: tabular-nums; }
 /* Every label two lines tall, so the boxes line up and an error under one moves none. */
 .record-line .kit-field > label { display: grid; align-content: end; min-block-size: 2lh; font-size: var(--text-sm); }
