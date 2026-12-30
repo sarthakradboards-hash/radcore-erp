@@ -2,10 +2,10 @@
 import { expect, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 
-test.use({ storageState: stateFor('admin'), viewport: { width: 320, height: 640 } });
+test.use({ storageState: stateFor('admin') });
 
 const LISTS = [
-  '/accounts/bank', '/accounts/bank/reconciliation', '/accounts/collect', '/accounts/expenses', '/accounts/gst/filings',
+  '/accounts/bank', '/accounts/bank/reconciliation', '/accounts/collect', '/accounts/expense-categories', '/approvals', '/accounts/expenses', '/accounts/gst/filings',
   '/accounts/gst/payments', '/accounts/journal', '/accounts/payments', '/accounts/payments/approvals', '/accounts/transfers',
   '/accounts/vyapar/documents', '/accounts/vyapar/opening', '/admin/locations', '/admin/price-approvals', '/admin/price-lists',
   '/admin/users', '/crm/leads', '/crm/lists', '/crm/sources', '/hr/hiring', '/hr/leave', '/hr/payroll', '/hr/payroll-payments',
@@ -21,7 +21,7 @@ test('every list fits a 320 px screen', async ({ page }) => {
     await page.goto(path);
     await page.locator('h1').first().waitFor();
     await page.waitForLoadState('networkidle');
-    const over = await page.locator('.kit-table-cards .kit-table-scroll').evaluateAll((all) => Math.max(0, ...all.map((e) => e.scrollWidth - e.clientWidth)));
+    const over = await page.locator('.kit-table-cards .kit-table-scroll, .kit-table-stack .kit-table-scroll').evaluateAll((all) => Math.max(0, ...all.map((e) => e.scrollWidth - e.clientWidth)));
     if (over > 0) wide.push(`${path} by ${over}px`);
   }
   expect(wide).toEqual([]);

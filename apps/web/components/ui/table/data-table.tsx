@@ -217,7 +217,7 @@ export function DataTable<T extends RowData, K extends string = string>(
                       <input type="checkbox" aria-label={t('kit.table.pickAll')} checked={allTicked}
                         ref={(el) => { if (el !== null) el.indeterminate = !allTicked && ticked.length > 0; }}
                         onChange={() => setPicked(allTicked ? new Set() : new Set([...picked, ...open.map(rowKey)]))} />
-                      <span className="kit-narrow-only">{t('kit.table.pickAllShort')}</span>
+                      <span>{t('kit.table.pickAllShort')}</span>
                     </label>
                   )}
                 </th>

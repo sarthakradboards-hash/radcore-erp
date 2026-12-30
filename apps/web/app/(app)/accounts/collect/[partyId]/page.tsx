@@ -53,7 +53,7 @@ export default function PartyStatementPage() {
       <section aria-labelledby={billsId}>
         <h2 id={billsId}>{t('books.collect.bills')}</h2>
         {s.openBills.length === 0 ? <p>{t('books.collect.bills.none')}</p> : (
-          <div className="kit-table">
+          <div className="kit-table kit-table-stack">
             <div className="kit-table-scroll" role="region" aria-labelledby={billsId} tabIndex={0}>
               <table>
                 <thead>
@@ -70,13 +70,13 @@ export default function PartyStatementPage() {
                 <tbody>
                   {s.openBills.map((b) => (
                     <tr key={`${b.table}:${b.id}`}>
-                      <td>{documentCell(b.table, b.id, b.documentNumber ?? b.entryNumber)}</td>
-                      <td>{formatDate(b.date)}</td>
-                      <td>{formatDate(b.due)}</td>
-                      <td className="kit-numeric">{formatMoney(b.amount)}</td>
-                      <td className="kit-numeric">{formatMoney(b.paid)}</td>
-                      <td className="kit-numeric">{formatMoney(b.open)}</td>
-                      <td>{b.overdue ? t('books.collect.yes') : t('books.collect.no')}</td>
+                      <td data-label={t('books.collect.bills.col.document')}>{documentCell(b.table, b.id, b.documentNumber ?? b.entryNumber)}</td>
+                      <td data-label={t('books.collect.bills.col.date')}>{formatDate(b.date)}</td>
+                      <td data-label={t('books.collect.bills.col.due')}>{formatDate(b.due)}</td>
+                      <td data-label={t('books.collect.bills.col.amount')} className="kit-numeric">{formatMoney(b.amount)}</td>
+                      <td data-label={t('books.collect.bills.col.paid')} className="kit-numeric">{formatMoney(b.paid)}</td>
+                      <td data-label={t('books.collect.bills.col.open')} className="kit-numeric">{formatMoney(b.open)}</td>
+                      <td data-label={t('books.collect.bills.col.overdue')}>{b.overdue ? t('books.collect.yes') : t('books.collect.no')}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -95,7 +95,7 @@ export default function PartyStatementPage() {
           </div>
           <SubmitButton>{t('books.collect.st.show')}</SubmitButton>
         </Form>
-        <div className="kit-table">
+        <div className="kit-table kit-table-stack">
           <div className="kit-table-scroll" role="region" aria-labelledby={entriesId} tabIndex={0}>
             <table>
               <thead>
@@ -116,13 +116,13 @@ export default function PartyStatementPage() {
                 </tr>
                 {s.lines.map((l) => (
                   <tr key={`${l.sourceTable}:${l.sourceId}:${l.entryNumber}`}>
-                    <td>{formatDate(l.businessDate)}</td>
-                    <td>{l.entryNumber}</td>
-                    <td>{documentCell(l.sourceTable, l.sourceId, l.documentNumber)}</td>
-                    <td>{kindText(l.kind)}</td>
-                    <td className="kit-numeric">{formatMoney(l.debit)}</td>
-                    <td className="kit-numeric">{formatMoney(l.credit)}</td>
-                    <td className="kit-numeric">{formatMoney(l.balance)}</td>
+                    <td data-label={t('books.collect.st.col.date')}>{formatDate(l.businessDate)}</td>
+                    <td data-label={t('books.collect.st.col.entry')}>{l.entryNumber}</td>
+                    <td data-label={t('books.collect.st.col.document')}>{documentCell(l.sourceTable, l.sourceId, l.documentNumber)}</td>
+                    <td data-label={t('books.collect.st.col.kind')}>{kindText(l.kind)}</td>
+                    <td data-label={t('books.collect.st.col.debit')} className="kit-numeric">{formatMoney(l.debit)}</td>
+                    <td data-label={t('books.collect.st.col.credit')} className="kit-numeric">{formatMoney(l.credit)}</td>
+                    <td data-label={t('books.collect.st.col.balance')} className="kit-numeric">{formatMoney(l.balance)}</td>
                   </tr>
                 ))}
                 <tr>

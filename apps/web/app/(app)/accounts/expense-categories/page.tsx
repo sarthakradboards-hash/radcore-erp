@@ -91,7 +91,7 @@ function Categories({ categories, accounts, mayWrite }: { categories: readonly C
   const c = acting?.category;
   return (
     <>
-      <Table caption={t('books.categories.title')} rows={categories} rowKey={(r) => r.id} columns={[
+      <Table stack caption={t('books.categories.title')} rows={categories} rowKey={(r) => r.id} columns={[
         { header: t('books.categories.col.name'), rowHeader: true, cell: (r) => r.name },
         { header: t('books.categories.col.credit'), cell: (r) => (r.credit === 'allowed' ? t('books.categories.allowed') : t('books.categories.blocked', { clause: r.blockedClause ?? '' })) },
         { header: t('books.categories.col.accounts'), cell: (r) => r.accounts.map((a) => a.name).join(', ') },
