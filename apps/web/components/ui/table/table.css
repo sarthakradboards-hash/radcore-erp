@@ -118,11 +118,24 @@
   .kit-table-stack tbody tr { padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
   .kit-table-stack tbody tr:last-child { border-block-end: 0; }
   .kit-table-stack tbody > tr > * { display: flex; justify-content: space-between; gap: var(--space-3); block-size: auto; padding-inline: 0; border: 0; overflow-wrap: anywhere; }
-  /* A section's or a note's row has no numbers: no empty names under it. */
   /* In a card, several amounts in one cell may go on to a second line. */
   .kit-table-stack tbody > tr > .kit-numeric { white-space: normal; }
+  /* A section's or a note's row has no numbers: no empty names under it. */
   .kit-table-stack tbody > tr > :empty { display: none; }
   .kit-table-stack tbody > tr > [data-label]::before { content: attr(data-label); white-space: normal; overflow-wrap: normal; color: var(--text-muted); font-size: var(--text-sm); }
+}
+/* The same cards, sooner, for a table of many columns (the supplier bill's match is 1147 px): keep in step with above. */
+@container (max-width: 72rem) {
+  .kit-table-stack-wide :is(table, caption, tbody, tr) { display: block; }
+  .kit-table-stack-wide thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .kit-table-stack-wide tbody tr { padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
+  .kit-table-stack-wide tbody tr:last-child { border-block-end: 0; }
+  .kit-table-stack-wide tbody > tr > * { display: flex; justify-content: space-between; gap: var(--space-3); block-size: auto; padding-inline: 0; border: 0; overflow-wrap: anywhere; }
+  /* In a card, several amounts in one cell may go on to a second line. */
+  .kit-table-stack-wide tbody > tr > .kit-numeric { white-space: normal; }
+  /* A section's or a note's row has no numbers: no empty names under it. */
+  .kit-table-stack-wide tbody > tr > :empty { display: none; }
+  .kit-table-stack-wide tbody > tr > [data-label]::before { content: attr(data-label); white-space: normal; overflow-wrap: normal; color: var(--text-muted); font-size: var(--text-sm); }
 }
 
 /* Badges, and the empty and failed states (RAD-207). The word is always there; colour only helps. */
