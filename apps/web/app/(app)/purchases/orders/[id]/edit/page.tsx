@@ -5,7 +5,8 @@
 import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getPurchaseOrder, listPurchaseOrders, updatePurchaseOrder } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '../../../../../../components/ui/page-router.ts';
 import { NotEditable } from '../../../../sales/not-editable.tsx';
 import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';

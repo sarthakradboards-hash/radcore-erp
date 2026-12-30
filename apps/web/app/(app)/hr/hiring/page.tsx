@@ -4,7 +4,7 @@
 import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { GST_STATES } from '@radcore/lib-common';
 import { addApplicant, addOpening, hireApplicant, listApplicants, listEmployees, listOpenings, moveApplicant, setOpening } from '@radcore/lib-hr/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../components/ui/page-router.ts';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';

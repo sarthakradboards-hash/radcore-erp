@@ -1,7 +1,7 @@
 'use client';
 // A new stock count (RAD-144): a draft, which posts only when someone else approves it.
 import { createStockCount, listStockCounts } from '@radcore/lib-stock/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useState } from 'react';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';

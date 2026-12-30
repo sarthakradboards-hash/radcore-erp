@@ -72,6 +72,9 @@ async function pressTwice(page: Page, button: string, api: string, next: RegExp,
 
 async function fillTransfer(page: Page) {
   await page.goto('/stock/transfers/new');
+  await fillBoxes(page);
+}
+async function fillBoxes(page: Page) {
   await pick(page, /^From$/, PLACES.stockroom.name);
   await pick(page, /^To$/, PLACES.showroom.name);
   await page.getByLabel('Reason').fill('Pressed twice');
@@ -160,4 +163,32 @@ test('Show pressed twice with other dates is never called saved', async ({ page 
     await expect(page.getByRole('alert').filter({ hasText: 'already saved' })).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`to=${to}`));
   }
+});
+
+test('a save that answers after Back leaves a new form alone, and says where it went', async ({ page }) => {
+  // By the app's own links, so Back stays inside it and the slow save is still running.
+  await page.goto('/stock/transfers');
+  const start = page.getByRole('link', { name: 'New transfer' }).first();
+  await start.click();
+  await fillBoxes(page);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  let sent = 0;
+  await page.route('**/api/stock/transfers', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    sent += 1;
+    await held;
+    return route.continue();
+  });
+  await page.getByRole('button', { name: 'Transfer it' }).click();
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/\/stock\/transfers$/);
+  await start.click();
+  await page.getByLabel('Reason').fill('The next one');
+  answer();
+  const link = page.getByRole('status').getByRole('link', { name: 'Saved — open it' });
+  await expect(link).toHaveAttribute('href', TRANSFER);
+  await expect(page).toHaveURL(/\/stock\/transfers\/new$/);
+  await expect(page.getByLabel('Reason')).toHaveValue('The next one');
+  expect(sent).toBe(1);
 });

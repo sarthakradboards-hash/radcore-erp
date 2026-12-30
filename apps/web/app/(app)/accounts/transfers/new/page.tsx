@@ -2,7 +2,7 @@
 // Record a transfer (RAD-168 on RAD-165's #432, F19): from one of the company's money accounts into another, posted as it's
 // saved. payments:write (which needs the second factor). The accounts come from /money-accounts (money_accounts:read).
 import { recordTransferContract, listTransfersContract } from '@radcore/lib-accounts/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';

@@ -3,7 +3,7 @@
 // changed; a masked phone shows as an empty box, so the mask is never saved over the number (ADR-001 §7a).
 import { isMasked } from '@radcore/lib-common';
 import { addEmployee, getEmployee, listEmployees, updateEmployee } from '@radcore/lib-hr/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../components/ui/page-router.ts';
 import { useState } from 'react';
 import { z } from 'zod';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';

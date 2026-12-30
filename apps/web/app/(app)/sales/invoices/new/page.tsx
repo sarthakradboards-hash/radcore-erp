@@ -1,7 +1,7 @@
 'use client';
 // A new invoice (RAD-125): a draft, which gets its number only when it's posted.
 import { createInvoice, listInvoices } from '@radcore/lib-sales/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';

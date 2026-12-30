@@ -6,7 +6,7 @@
 import { ReadFailure } from '../../../../../components/ui/page-state.tsx';
 import { dateString, formatMoney, indiaDate, moneyString, reason, sum } from '@radcore/lib-common';
 import { listAccounts, listJournal, postJournal } from '@radcore/lib-accounts/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';

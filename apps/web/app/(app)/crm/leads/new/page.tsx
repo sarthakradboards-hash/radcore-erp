@@ -3,7 +3,7 @@
 // (RC-142): the server says so, and leaves out the lead's id when it isn't this person's to open, so the screen shows
 // nothing of it.
 import { captureLead, listLeads } from '@radcore/lib-crm/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { z } from 'zod';
 import { RadioField, TextField } from '../../../../../components/ui/form/fields.tsx';

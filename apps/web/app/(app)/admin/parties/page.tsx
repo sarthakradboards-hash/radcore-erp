@@ -4,7 +4,7 @@
 // parties:contact (RAD-40's <Pii>). parties:write adds a party (then opens it); its page edits it and sets credit.
 import { createParty, findParties, PARTY_KINDS } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../components/ui/page-router.ts';
 import { useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';

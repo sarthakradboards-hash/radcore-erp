@@ -2,7 +2,7 @@
 // A new vehicle booking (RAD-127): a unit held for a customer's order line, with its advance.
 import { createBooking, listBookings } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';

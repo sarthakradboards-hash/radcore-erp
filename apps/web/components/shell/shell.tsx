@@ -4,10 +4,11 @@
 // signed in and the profile menu (RAD-55, RAD-207); the breadcrumb; and the screen itself as <main>.
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { t, type MessageKey } from '../../lib/i18n/index.ts';
 import { Wordmark } from '../brand/wordmark.tsx';
 import { Menu } from '../ui/dialog/menu.tsx';
+import { moved } from '../ui/page-router.ts';
 import { Bell } from './bell.tsx';
 import { Breadcrumb } from './breadcrumb.tsx';
 import { Search } from './search.tsx';
@@ -28,6 +29,7 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => { watch.disconnect(); document.documentElement.style.removeProperty('--shell-header-now'); };
   }, []);
   const path = usePathname();
+  useLayoutEffect(() => { moved(); }, [path]);
   const area = areaOf(path);
   // Off Home and off every app the person may use (/account/sessions), the bar holds the grid button alone.
   const app = area !== undefined && area.label !== 'nav.home' && menuFor([area], me.permissions).length > 0 ? area : undefined;
