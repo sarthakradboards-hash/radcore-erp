@@ -1,7 +1,8 @@
 // A record page keeps its rare and risky actions under "More" (RAD-277).
 import { expect, type Page } from '@playwright/test';
 
-const more = (page: Page) => page.getByRole('button', { name: 'More', exact: true });
+// The page's own, not the menu bar's "More".
+export const more = (page: Page) => page.getByRole('main').getByRole('button', { name: 'More', exact: true });
 
 /** Chooses one of them. */
 export async function inMore(page: Page, name: string) {

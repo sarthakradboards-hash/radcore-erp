@@ -6,7 +6,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { indiaDate } from '@radcore/lib-common';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { inMore } from './more.ts';
+import { inMore, more } from './more.ts';
 import { apiSignIn, seedPerson } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
@@ -157,7 +157,7 @@ test('hand back unrepaired, reopen, cancel and reopen again', async ({ page }) =
   await ask('Reopen job', 'Reopen', 'Job reopened.');
   await ask('Cancel job', 'Cancel job', 'Job cancelled.');
   await ask('Reopen job', 'Reopen', 'Job reopened.');
-  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await more(page).click();
   await expect(page.getByRole('menuitem', { name: 'Cancel job' })).toBeVisible();
 });
 
