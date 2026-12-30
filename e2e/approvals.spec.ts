@@ -240,7 +240,12 @@ test.describe('a request someone else decides while Review is open', () => {
       await expect(notice).toContainText('Someone else has rejected this.');
       await expect(page.getByRole('row').filter({ hasText: second })).toHaveCount(0);
       await expect(dialog.getByRole('textbox')).toHaveValue('E2E: a reason to copy');
+      // The reason is typed and was not sent, so closing asks first (RAD-277).
+      const asked: string[] = [];
+      page.once('dialog', (d) => { asked.push(d.message()); void d.accept(); });
       await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      expect(asked).toEqual(['Leave without saving? What you typed will be lost.']);
       await press(page, 'button', 'Close');
       await expect(page.locator('.approvals-panel')).toHaveCount(0);
     } finally {
