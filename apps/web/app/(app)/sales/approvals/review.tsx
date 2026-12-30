@@ -6,12 +6,12 @@ import {
   creditNoteApproval, deliveryOverrideApproval, getCreditNote, getDelivery, getInvoice, getOrder, invoiceOverrideApproval, listCreditNotes, listDeliveries, listInvoices, listOrders, orderOverrideApproval,
 } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useContext, useId, useState } from 'react';
+import { useContext, useId, useRef, useState } from 'react';
 import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx';
-import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
+import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
-import { DecidedContext } from '../../approval-review.tsx';
+import { DecidedContext, useDecide } from '../../approval-review.tsx';
 import { issueWords } from '../issue-words.ts';
 import { SALES_MESSAGES } from '../shared.tsx';
 
@@ -68,12 +68,18 @@ function Issues({ version }: { version: unknown }) {
 }
 
 export function Review({ kind, request }: { kind: Kind; request: Pending }) {
-  const { getApproval, decide, listPending, countPending } = kind.approval;
+  const { getApproval } = kind.approval;
   const say = useContext(DecidedContext);
   const q = useApiQuery(getApproval, { id: request.id });
-  const decided = useApiMutation(decide, { invalidates: [listPending, countPending, getApproval, ...kind.refresh] });
+  const decide = useDecide(kind.approval, kind.refresh);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [acting, setActing] = useState<'approve' | 'reject' | null>(null);
-  const close = (open: boolean) => { if (!open) setActing(null); };
+  // The button that opened the dialog can be gone by now (decided elsewhere): the keyboard goes to the heading, not the body.
+  const close = (open: boolean) => {
+    if (open) return;
+    setActing(null);
+    setTimeout(() => { if (document.activeElement === document.body) heading.current?.focus(); }, 50);
+  };
   const a = q.data;
   const credit = kind.key === 'credit';
   const headingId = useId();
@@ -81,7 +87,7 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   if (a === undefined) return <p>{t('loading')}</p>;
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId}>{t('sales.approvals.heading', { who: who(a.requestedBy), when: formatMoment(a.requestedAt) })}</h2>
+      <h2 id={headingId} ref={heading} tabIndex={-1}>{t('sales.approvals.heading', { who: who(a.requestedBy), when: formatMoment(a.requestedAt) })}</h2>
       <p><Link href={kind.href(a.recordId)}>{t('sales.approvals.open.doc', { doc: t(`sales.approvals.doc.${kind.key}`) })}</Link></p>
       {a.changed ? <p role="alert" className="kit-form-alert">{t('sales.approvals.changed')}</p> : null}
       {credit ? <><p>{t('sales.approvals.credit.note')}</p><CreditFigures id={a.recordId} /></> : <Issues version={a.version} />}
@@ -97,10 +103,10 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
         title={t(credit ? 'sales.approvals.approve.credit.title' : 'sales.approvals.approve.override.title')}
         body={t(credit ? 'sales.approvals.approve.credit.body' : 'sales.approvals.approve.override.body')} action={t('sales.approvals.approve')}
         done={t('sales.approvals.approved')}
-        onConfirm={async () => { await decided.submit({ id: a.id, decision: 'approve', versionHash: a.versionHash }); say(t('sales.approvals.approved')); }} />
+        onConfirm={async () => { await decide({ id: a.id, decision: 'approve', versionHash: a.versionHash }); say(t('sales.approvals.approved')); }} />
       <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={MESSAGES}
         title={t('sales.approvals.reject.title')} action={t('sales.approvals.reject')} done={t('sales.approvals.rejected')}
-        onConfirm={async (reason) => { await decided.submit({ id: a.id, decision: 'reject', reason }); say(t('sales.approvals.rejected')); }} />
+        onConfirm={async (reason) => { await decide({ id: a.id, decision: 'reject', reason }); say(t('sales.approvals.rejected')); }} />
     </section>
   );
 }
