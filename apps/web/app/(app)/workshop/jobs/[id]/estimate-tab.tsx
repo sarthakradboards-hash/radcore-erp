@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
-import { InlineLines, RemoveLine } from '../../../../../components/ui/record/inline-lines.tsx';
+import { InlineLines, LineAmount, RemoveLine } from '../../../../../components/ui/record/inline-lines.tsx';
 import { SelectField, TextAreaField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -90,6 +90,7 @@ function Editor({ id, version, start, warranty, charges }: { id: string; version
                 onChange={(e) => set(n, { rate: e.target.value })} />
               {bad[`${String(n)}.rate`] === undefined ? null : <p id={`rate-${String(n)}-error`} className="kit-field-error">{bad[`${String(n)}.rate`]}</p>}
             </div>
+            <LineAmount line={{ qty: String(r.count), rate: warranty ? '0' : r.rate }} />
             <RemoveLine label={t('estimate.remove', { name: r.name })} onClick={() => { setBad({}); setRows(rows.filter((_, i) => i !== n)); }} />
           </li>
         ))}
