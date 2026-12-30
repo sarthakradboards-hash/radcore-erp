@@ -1,0 +1,87 @@
+// What we owe suppliers (RAD-274; ADR-009 §13): the To pay list and one supplier's open bills, from the payables
+// ageing's own balances and v_open_bills, so the two always agree.
+import { accounts, accountsTx, journalEntries, journalLines, parties } from '@radcore/db/accounts';
+import { vBuyingDocumentRefs, vOpenBills, vOpeningDocuments } from '@radcore/db/views';
+import { addDays, dec, roundMoney, type Decimal, type In, type Out } from '@radcore/lib-common';
+import { found, today, type Ctx } from '@radcore/lib-platform';
+import { and, asc, eq, inArray, isNull, sum } from 'drizzle-orm';
+import type { getToPay, listToPay } from '../contract.ts';
+import { balancesByParty } from './ageing.ts';
+import { DEFAULT_CREDIT_DAYS } from './payments.ts';
+
+/** Who may see a bill's supplier number: whoever reads every document of its kind. An opening bill's needs no more. */
+const NUMBER_KEYS: Record<string, 'purchasing:read' | 'expenses:read'> = { purchase_bills: 'purchasing:read', expenses: 'expenses:read' };
+
+type Due = { due: string | null; open: string | null };
+type Sums = { outstanding: Decimal; overdue: Decimal; dueThisWeek: Decimal; oldestDue: string | null; notOnABill: Decimal };
+const nil = dec('0');
+
+function sumsOf(balance: Decimal, bills: readonly Due[], on: string): Sums {
+  const weekEnd = addDays(on, 6);
+  const add = (keep: (due: string) => boolean) => bills.reduce((t, b) => (keep(b.due ?? on) ? t.plus(dec(b.open ?? '0')) : t), nil);
+  return { outstanding: balance, overdue: add((d) => d < on), dueThisWeek: add((d) => d >= on && d <= weekEnd),
+    oldestDue: bills.map((b) => b.due ?? on).toSorted()[0] ?? null, notOnABill: balance.minus(add(() => true)) };
+}
+const shown = (s: Sums) => ({ outstanding: roundMoney(s.outstanding), overdue: roundMoney(s.overdue), dueThisWeek: roundMoney(s.dueThisWeek),
+  oldestDue: s.oldestDue, notOnABill: roundMoney(s.notOnABill) });
+
+/** GET /to-pay.
+ * shortcut: every supplier's balance and open bills are summed here, then paged by position, as To collect does; a
+ * grouped query takes over when the suppliers owed run into the thousands. */
+export async function toPayPage(ctx: Ctx, { filter: { due }, after, limit }: In<typeof listToPay>): Promise<Out<typeof listToPay>> {
+  const tx = accountsTx(ctx);
+  const on = today();
+  const balances = await balancesByParty(ctx, 'payable');
+  const bills = Map.groupBy(await tx.select({ partyId: vOpenBills.partyId, due: vOpenBills.dueDate, open: sum(vOpenBills.open) })
+    .from(vOpenBills).where(eq(vOpenBills.side, 'payable')).groupBy(vOpenBills.partyId, vOpenBills.dueDate), (b) => b.partyId ?? '');
+  // The ageing's own set: a balance that isn't zero, or an open bill.
+  const ids = [...new Set([...[...balances].filter(([, b]) => !b.isZero()).map(([id]) => id), ...bills.keys()])];
+  const names = ids.length === 0 ? [] : await tx.select({ id: parties.id, name: parties.name }).from(parties).where(inArray(parties.id, ids));
+  const rows = names.map((p) => ({ partyId: p.id, name: p.name, sums: sumsOf(balances.get(p.id) ?? nil, bills.get(p.id) ?? [], on) }))
+    .toSorted((a, b) => b.sums.overdue.cmp(a.sums.overdue) || b.sums.outstanding.cmp(a.sums.outstanding) || a.name.localeCompare(b.name));
+  const totals = sumsOf([...balances.values()].reduce((t, b) => t.plus(b), nil), [...bills.values()].flat(), on);
+  const kept = due === undefined ? rows : rows.filter((r) => (due === 'overdue' ? r.sums.overdue : r.sums.dueThisWeek).gt(0));
+  const start = after === undefined ? 0 : Number(after);
+  return { items: kept.slice(start, start + limit).map(({ sums, ...p }) => ({ ...p, ...shown(sums) })),
+    next: start + limit < kept.length ? String(start + limit) : null, totals: shown(totals) };
+}
+
+/** GET /to-pay/:id. */
+export async function toPayParty(ctx: Ctx, { id }: In<typeof getToPay>): Promise<Out<typeof getToPay>> {
+  const tx = accountsTx(ctx);
+  const party = await found(tx.select({ id: parties.id, name: parties.name, creditDays: parties.creditDays }).from(parties)
+    .where(eq(parties.id, id)).limit(1), 'There is no such party');
+  const on = today();
+  const bills = await tx.select({ table: vOpenBills.documentTable, id: vOpenBills.documentId, date: vOpenBills.billDate, due: vOpenBills.dueDate,
+    amount: vOpenBills.amount, paid: vOpenBills.paid, open: vOpenBills.open }).from(vOpenBills)
+    .where(and(eq(vOpenBills.side, 'payable'), eq(vOpenBills.partyId, id)))
+    .orderBy(asc(vOpenBills.dueDate), asc(vOpenBills.billDate), asc(vOpenBills.documentId));
+  const ids = bills.map((b) => b.id ?? '');
+  // Each bill's entry on Creditors, and its supplier's own number through the two documents' views (ADR-001 §5).
+  const entries = ids.length === 0 ? [] : await tx.select({ sourceId: journalEntries.sourceId, number: journalEntries.number }).from(journalLines)
+    .innerJoin(accounts, eq(accounts.id, journalLines.accountId)).innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
+    .where(and(eq(accounts.systemKey, 'creditors'), eq(journalLines.partyId, id), inArray(journalEntries.sourceId, ids),
+      isNull(journalEntries.reversesEntryId)));
+  const refs = ids.length === 0 ? [] : [
+    ...await tx.select({ id: vBuyingDocumentRefs.documentId, number: vBuyingDocumentRefs.number }).from(vBuyingDocumentRefs)
+      .where(inArray(vBuyingDocumentRefs.documentId, ids)),
+    ...await tx.select({ id: vOpeningDocuments.documentId, number: vOpeningDocuments.number }).from(vOpeningDocuments)
+      .where(inArray(vOpeningDocuments.documentId, ids)),
+  ];
+  const entryNumber = new Map(entries.map((e) => [e.sourceId, e.number]));
+  const number = new Map(refs.map((r) => [r.id, r.number]));
+  const mayNumber = (table: string) => {
+    const key = NUMBER_KEYS[table];
+    return key === undefined || ctx.can(key, { owner: '' });
+  };
+  const balance = (await balancesByParty(ctx, 'payable', [id])).get(id) ?? nil;
+  const creditDays = party.creditDays ?? ctx.settings.get(DEFAULT_CREDIT_DAYS);
+  return {
+    party: { id: party.id, name: party.name, creditDays },
+    ...shown(sumsOf(balance, bills, on)),
+    bills: bills.map((b) => ({ table: b.table ?? '', id: b.id ?? '', entryNumber: entryNumber.get(b.id ?? '') ?? '',
+      number: mayNumber(b.table ?? '') ? number.get(b.id) ?? null : null, date: b.date ?? on, due: b.due ?? on,
+      overdue: (b.due ?? on) < on, amount: roundMoney(dec(b.amount ?? '0')), paid: roundMoney(dec(b.paid ?? '0')),
+      open: roundMoney(dec(b.open ?? '0')) })),
+  };
+}

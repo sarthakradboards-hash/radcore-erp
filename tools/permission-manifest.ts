@@ -160,6 +160,8 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   // What parties owe (RAD-119): behind receivables:read, never parties:read (RC-042).
   'GET /parties/:id/statement': 'receivables:read',
   'GET /to-collect': 'receivables:read',
+  'GET /to-pay': 'reports:read',
+  'GET /to-pay/:id': 'reports:read',
   'POST /parties/:id/reminders': 'receivables:remind',
   'GET /parties/:id/reminders': 'receivables:read',
   'POST /parties': 'parties:write',
@@ -938,6 +940,8 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /parties/:id': ['lib-accounts', 'lib-platform'],
   'GET /parties/:id/statement': ['lib-accounts', 'lib-platform'],
   'GET /to-collect': ['lib-accounts', 'lib-platform'],
+  'GET /to-pay': ['lib-accounts', 'lib-platform'],
+  'GET /to-pay/:id': ['lib-accounts', 'lib-platform'],
   'POST /parties/:id/reminders': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /parties/:id/reminders': ['lib-accounts', 'lib-platform'],
   'POST /parties': ['lib-accounts', 'lib-platform'],
