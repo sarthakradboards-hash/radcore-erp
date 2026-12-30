@@ -9,6 +9,7 @@ import { getPartyStatement, listMoneyAccounts, findParties } from '@radcore/lib-
 import { getSalePrice } from '@radcore/lib-sales/contract';
 import { getItem, getOnHand } from '@radcore/lib-stock/contract';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -85,7 +86,7 @@ function CustomerBox() {
 }
 
 /** One ticket line: its item's name, quantity, rate and discount, remove, and where it comes from. */
-function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figures: Figures | null; onRemove: () => void; onSplit: () => void }) {
+function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figures: Figures | null; onRemove: (from: Element) => void; onSplit: () => void }) {
   const { control, setValue, getValues } = useFormContext<QuickBillInput>();
   const itemId = useWatch({ control, name: `lines.${index}.itemId` });
   const qty = useWatch({ control, name: `lines.${index}.qty` });
@@ -119,7 +120,7 @@ function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figu
   return (
     <fieldset className="bill-line">
       <legend>{item?.name ?? t('loading')}</legend>
-      <button type="button" className="bill-x" aria-label={t('sales.quick.line.remove', { name: item?.name ?? String(index + 1) })} onClick={onRemove}>×</button>
+      <button type="button" className="bill-x" aria-label={t('sales.quick.line.remove', { name: item?.name ?? String(index + 1) })} onClick={(e) => onRemove(e.currentTarget)}>×</button>
       <div className="bill-mini">
         <TextField name={`lines.${index}.qty`} label={t('sales.quick.line.qty')} inputMode="decimal" autoComplete="off" />
         <TextField name={`lines.${index}.rate`} label={t('sales.quick.line.rate')} inputMode="decimal" autoComplete="off" />
@@ -152,7 +153,7 @@ export function Counter({ figures, before, children, foot, below }: { figures: F
     }
   };
   return (
-    <div className="bill">
+    <div className="bill" ref={keepClearOfBar}>
       <div className="bill-main">
         <div className="bill-card bill-top">{before}</div>
         <div className="bill-card"><Tiles onPick={add} picked={picked} /></div>
@@ -162,7 +163,7 @@ export function Counter({ figures, before, children, foot, below }: { figures: F
         <div className="bill-body">
           {fields.length === 0 ? <p>{t('sales.quick.line.none')}</p> : null}
           {fields.map((f, i) => (
-            <TicketLine key={f.id} index={i} figures={figures} onRemove={() => remove(i)}
+            <TicketLine key={f.id} index={i} figures={figures} onRemove={(from) => removeThen(from, () => remove(i), [`.bill-line:nth-of-type(${i + 1}) input`, '#quick-search'])}
               onSplit={() => { const here = getValues(`lines.${i}`); append({ ...blankLine, itemId: here.itemId, rate: here.rate, discountPercent: here.discountPercent }); }} />
           ))}
           {children}
@@ -184,7 +185,7 @@ function SoldLine({ index, figures }: { index: number; figures: Figures | null }
   const off = moneyString().safeParse(discount).success && dec(discount).gt(0) ? asWritten(discount) : null;
   return (
     <li className="bill-amount">
-      <span>{name} · {line.qty} × {formatMoney(line.rate)}{off === null ? '' : ` · ${t('sales.quick.sold.discount', { discount: off })}`}</span>
+      <span>{name} · {line.qty.trim()} × {formatMoney(line.rate.trim())}{off === null ? '' : ` · ${t('sales.quick.sold.discount', { discount: off })}`}</span>
       <strong>{priced?.itemId === line.itemId ? formatMoney(priced.lineTotal) : ''}</strong>
     </li>
   );
@@ -261,7 +262,7 @@ export function Payments({ left, hint = 'sales.quick.payments.hint' }: { left: s
             {method === 'card' && !hold ? (
               <TextField name={`payments.${i}.approvalCode`} label={t('sales.quick.payment.approval')} hint={t('sales.quick.payment.approval.hint')} autoComplete="off" />
             ) : null}
-            <button type="button" className="bill-x" aria-label={t('sales.quick.payment.remove', { n: String(i + 1) })} onClick={() => remove(i)}>×</button>
+            <button type="button" className="bill-x" aria-label={t('sales.quick.payment.remove', { n: String(i + 1) })} onClick={(e) => removeThen(e.currentTarget, () => remove(i), [`.bill-pay:nth-of-type(${i + 1}) input`, '.bill-chips button'])}>×</button>
           </fieldset>
         );
       })}
@@ -335,6 +336,30 @@ function ToPayment({ figures, onClick }: { figures: Figures | null; onClick: () 
 
 export type Step = 'items' | 'payment';
 
+/** Takes a line or a payment away and puts the cursor on the first of these still there, not on the page's body. */
+function removeThen(from: Element, remove: () => void, next: string[]) {
+  const form = from.closest('form');
+  flushSync(remove);
+  next.map((s) => form?.querySelector<HTMLElement>(s)).find((e) => e)?.focus();
+}
+
+/** Keeps the box with the cursor above the bar at the foot (its scroll-margin is in quick-bill.css). WebKit doesn't scroll one that is on
+ * screen but behind the bar, and the page can change height after any browser's own scroll (a row added, the figures arriving). Only a box
+ * reached by keyboard or script, or typed in: a clicked button would move from under the pointer. */
+function keepClearOfBar(bill: HTMLElement | null) {
+  if (bill === null) return undefined;
+  const clear = () => {
+    const box = document.activeElement;
+    if (box !== null && bill.contains(box) && box.matches(':focus-visible') && box.closest('.kit-save-bar') === null) box.scrollIntoView({ block: 'nearest' });
+  };
+  const watch = new ResizeObserver(clear);
+  watch.observe(bill);
+  const bar = bill.querySelector('.kit-save-bar');
+  if (bar !== null) watch.observe(bar);
+  bill.addEventListener('focusin', clear);
+  return () => { watch.disconnect(); bill.removeEventListener('focusin', clear); };
+}
+
 /** The form, in two steps: the products on the ticket, then payment (how it is paid, Validate). `refused` is set when a
  * save was refused in a way a hold answers; `figures` are the preview's, kept by the page. */
 export function QuickBillForm({ labelledBy, initial, refused, figures, below, step, onStep: setStep, onFigures, onSubmit }: {
@@ -353,6 +378,8 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
   if (!places.ready) return <><p>{t('loading')}</p>{below}</>;
   return (
     <Form aria-labelledby={labelledBy} schema={quickBillSchema} saved={false} messages={QUICK_BILL_MESSAGES} defaultValues={initial}
+      // The server's sentence already says what to do; its note on the payments says it a second time.
+      mapIssues={(issues) => issues.filter((i) => i.code !== 'walk_in_pays_in_full')}
       onSubmit={async (v) => {
         if (step === 'items') { setStep('payment'); return false; }
         return onSubmit(v);
@@ -365,7 +392,7 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
           <Preview onFigures={onFigures} />
         </Counter>
       ) : (
-        <div className="bill">
+        <div className="bill" ref={keepClearOfBar}>
           <div className="bill-main bill-card">
             <Payments left={figures?.left ?? null} />
             <TextAreaField name="notes" label={t('sales.quick.notes')} />

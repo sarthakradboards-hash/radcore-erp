@@ -16,7 +16,7 @@ const qtyBox = z.string().trim().refine((v) => v === '' || quantityString().safe
 
 const line = z.object({
   itemId: z.string().min(1, t('sales.quick.line.item.none')).pipe(lineShape.itemId),
-  qty: lineShape.qty, rate: lineShape.rate, discountPercent: lineShape.discountPercent,
+  qty: z.string().trim().pipe(lineShape.qty), rate: z.string().trim().pipe(lineShape.rate), discountPercent: z.string().trim().pipe(lineShape.discountPercent),
   pick: z.record(z.string(), qtyBox), serials: z.array(z.string()),
   /** The list rate the screen last put in the rate box, never sent: kept on the line so it outlives a change of step. */
   filled: z.string().nullable().optional(),
