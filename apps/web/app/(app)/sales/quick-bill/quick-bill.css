@@ -51,6 +51,8 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 /* One grey panel, "On hand here" at its head. */
 .bill-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); font-size: var(--text-sm); padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface); }
 .bill-pick fieldset:not(.kit-radios) { padding: 0; background: none; }
+/* The figures the foot shows are only read here; without this the values have no width. */
+.bill-side dl.visually-hidden dd { margin: 0; }
 .bill-pick p { margin: 0; }
 .bill-pick label:has(input[type="search"]) { display: grid; gap: var(--space-1); }
 /* Batch boxes two across; serial ticks as chips. */

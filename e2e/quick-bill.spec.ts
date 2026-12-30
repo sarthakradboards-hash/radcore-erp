@@ -234,7 +234,8 @@ test('a customer chosen after a round trip to payment reprices the list rate, an
   await search(page).press('Enter');
   const atList = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
   await expect(atList).toHaveValue('100.00');
-  await page.getByRole('button', { name: new RegExp(`^${SERIAL} QS-`) }).click();
+  await search(page).fill(`QS-${u}`);
+  await search(page).press('Enter');
   const scooter = page.getByRole('group', { name: SERIAL });
   await expect(scooter.getByLabel('Rate before GST')).toHaveValue('5000.00');
   await scooter.getByLabel('Rate before GST').fill('4500.00');
