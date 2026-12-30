@@ -7,9 +7,10 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { PageHead } from '../../../../../components/ui/page/page-head.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
-import { Table } from '../../../../../components/ui/table/table.tsx';
+import { DataTable } from '../../../../../components/ui/table/data-table.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { wholeList } from '../../../admin/workshop/shared.ts';
 import { UnitService } from './service.tsx';
 
 /** A document's page, by the table the trail names; a document without one shows its kind alone. */
@@ -30,28 +31,32 @@ export default function StockUnitPage() {
   return (
     <>
       <PageHead title={t('stock.units.unit', { serial: u.serialNo })} />
-      <section className="kit-card">
-      <dl className="admin-facts" aria-label={t('stock.facts')}>
-        <dt>{t('stock.line.item')}</dt><dd>{u.name} ({u.sku})</dd>
-        <dt>{t('stock.units.chassis')}</dt><dd>{u.chassisNo ?? t('stock.units.noChassis')}</dd>
-        <dt>{t('stock.units.ownership')}</dt><dd>{t(`stock.units.ownership.${u.ownership}`)}</dd>
-        <dt>{t('stock.place')}</dt><dd>{u.locationName ?? t('stock.units.nowhere')}</dd>
-        <dt>{t('stock.units.condition')}</dt><dd>{t(`stock.adjustment.condition.${u.condition}`)}</dd>
-        <dt>{t('stock.line.batch')}</dt><dd>{u.batchNo ?? t('stock.batch.none')}</dd>
-        {u.promised ? <><dt>{t('stock.units.promised')}</dt><dd>{t('stock.units.promised.yes')}</dd></> : null}
-      </dl>
+      <UnitService id={id} facts={
+        <section className="kit-card">
+          <dl className="admin-facts" aria-label={t('stock.facts')}>
+            <dt>{t('stock.line.item')}</dt><dd>{u.name} ({u.sku})</dd>
+            <dt>{t('stock.units.chassis')}</dt><dd>{u.chassisNo ?? t('stock.units.noChassis')}</dd>
+            <dt>{t('stock.units.ownership')}</dt><dd>{t(`stock.units.ownership.${u.ownership}`)}</dd>
+            <dt>{t('stock.place')}</dt><dd>{u.locationName ?? t('stock.units.nowhere')}</dd>
+            <dt>{t('stock.units.condition')}</dt><dd>{t(`stock.adjustment.condition.${u.condition}`)}</dd>
+            <dt>{t('stock.line.batch')}</dt><dd>{u.batchNo ?? t('stock.batch.none')}</dd>
+            {u.promised ? <><dt>{t('stock.units.promised')}</dt><dd>{t('stock.units.promised.yes')}</dd></> : null}
+          </dl>
+        </section>
+      } />
+      <section aria-labelledby="unit-trail">
+        <h2 id="unit-trail" className="kit-card-title">{t('stock.units.trail')}</h2>
+        <DataTable plain main rowFilter={false} caption={t('stock.units.trail')} rowKey={(e) => e.id} list={wholeList(q, (d) => d.events)} columns={[
+          { id: 'date', header: t('stock.col.date'), cell: (e) => formatDate(e.businessDate) },
+          { id: 'event', header: t('stock.units.event'), cell: (e) => t(`stock.units.event.${e.kind}`) },
+          { id: 'place', header: t('stock.place'), cell: (e) => e.locationName ?? '' },
+          { id: 'condition', header: t('stock.units.condition'), cell: (e) => (e.condition === null ? '' : t(`stock.adjustment.condition.${e.condition}`)) },
+          { id: 'document', header: t('stock.units.document'), cell: (e) => {
+            const page = PAGES[e.source.table];
+            return page === undefined ? '' : <Link href={`${page}/${e.source.id}`}>{t('stock.units.openDocument')}</Link>;
+          } },
+        ]} />
       </section>
-      <UnitService id={id} />
-      <Table caption={t('stock.units.trail')} rows={u.events} rowKey={(e) => e.id} columns={[
-        { header: t('stock.col.date'), cell: (e) => formatDate(e.businessDate) },
-        { header: t('stock.units.event'), cell: (e) => t(`stock.units.event.${e.kind}`) },
-        { header: t('stock.place'), cell: (e) => e.locationName ?? '' },
-        { header: t('stock.units.condition'), cell: (e) => (e.condition === null ? '' : t(`stock.adjustment.condition.${e.condition}`)) },
-        { header: t('stock.units.document'), cell: (e) => {
-          const page = PAGES[e.source.table];
-          return page === undefined ? '' : <Link href={`${page}/${e.source.id}`}>{t('stock.units.openDocument')}</Link>;
-        } },
-      ]} />
     </>
   );
 }
