@@ -176,7 +176,7 @@ export function useApiList<C extends Contract>(c: C, params: ListParams<C>,
     isFetchingNextPage: q.isFetchingNextPage,
     isPending: q.isPending,
     error: q.error,
-    refetch: () => void q.refetch(),
+    refetch: () => q.refetch(),
   };
 }
 

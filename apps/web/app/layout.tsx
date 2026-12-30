@@ -33,7 +33,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <LiveRegion />
         {/* Shown by CSS alone, and only below the supported-browser floor (decisions.md, 7 Nov). */}
         <div className="browser-floor">
-          <h1>{t('browser.title')}</h1>
+          {/* Not an h1: Next reads the first one out on a page change, hidden or not (RAD-269). */}
+          <p role="heading" aria-level={1}>{t('browser.title')}</p>
           <p>{t('browser.body')}</p>
         </div>
       </body>
