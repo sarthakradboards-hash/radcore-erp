@@ -13,22 +13,23 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 .admin:has(.bill) > .page-intro { margin-block-end: 0; }
 .bill-top { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); align-items: start; }
 /* Quick bill: customer, mobile number, date and place on one row, two where there is less room. */
-.bill-top:has(> fieldset) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bill-top:has(> fieldset:not(.kit-radios)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .bill-top > fieldset { grid-column: 1 / -1; }
 @media (min-width: 64.01rem) {
-  .bill-top:has(> fieldset) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .bill-top > fieldset { grid-column: span 2; }
+  .bill-top:has(> fieldset:not(.kit-radios)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .bill-top > fieldset:not(.kit-radios) { grid-column: span 2; }
 }
-@media (max-width: 30rem) { .bill-top:has(> fieldset) { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 30rem) { .bill-top:has(> fieldset:not(.kit-radios)) { grid-template-columns: minmax(0, 1fr); } }
 .bill-top p { margin: 0; font-size: var(--text-sm); }
 /* The picker says what it searches in its label; its hint is still read. */
 .bill-top .kit-picker + .kit-field-hint, .bill-top .kit-picker .kit-field-hint { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* New invoice: how the goods leave and the due date on one row. */
 @media (min-width: 64.01rem) {
-  .bill-top:not(:has(> fieldset)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bill-top:not(:has(> fieldset:not(.kit-radios))) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .bill-top > .kit-radios { grid-column: 1 / span 2; }
 }
 .bill-top > div { display: grid; gap: var(--space-2); align-content: start; }
+.bill-top > div > p { color: var(--text-muted); }
 
 /* The panel is as tall as the screen: its lines scroll inside it, so the total and the button stay where they are. */
 .bill-side { position: sticky; inset-block-start: calc(var(--shell-header-h) + var(--space-3)); block-size: calc(100dvh - 17rem); min-block-size: 24rem;
@@ -91,7 +92,7 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 .bill-total { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
 .bill-cancel { display: inline-flex; align-items: center; min-block-size: var(--btn-h); }
 @media (max-width: 30rem) {
-  .bill-mini { grid-template-columns: 3rem minmax(0, 1fr) 5.5rem; }
+  .bill-mini { grid-template-columns: 3.75rem minmax(0, 1fr) 5.25rem; }
   .bill-side .kit-save-bar { align-items: center; }
   .bill-mini input { padding-inline: var(--space-1); }
   /* With Cancel beside Save the total takes its own row. */
