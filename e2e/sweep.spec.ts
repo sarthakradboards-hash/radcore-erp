@@ -472,7 +472,7 @@ test('dialogs', async ({ browser, baseURL, browserName }) => {
   const pressable = 'main button:not(:disabled):not([type="submit"]), main summary';
   for (const v of plan) {
     const { context, page, heard } = await fresh(browser, baseURL!, v, 'admin', 1366);
-    context.on('page', (p) => { if (p !== page) void p.close().catch(() => undefined); });
+    page.on('popup', (p) => { void p.close().catch(() => undefined); });
     page.on('dialog', (d) => { void (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => undefined); });
     const measure = async (from: string) => {
       const d = page.locator(shut).filter({ visible: true }).last();
@@ -650,10 +650,10 @@ const darkLook = (page: Page) => page.evaluate(() => {
 
 /** Every page, and each kind of pop-up once, with Dark kept as the person's choice. */
 test('dark', async ({ browser, baseURL, browserName }) => {
-  test.skip(MODE !== 'dark'); test.setTimeout(80 * 60_000); const put = writer(browserName), done = new Set<string>(), shut = '[role="dialog"], [role="alertdialog"]'; let looked = 0, popups = 0; const count: Record<string, number> = {};
+  test.skip(MODE !== 'dark'); test.setTimeout(80 * 60_000); const put = writer(browserName), done = new Set<string>(), shut = '[role="dialog"], [role="alertdialog"]'; let looked = 0, popups = 0; const broke: string[] = []; const count: Record<string, number> = {};
   const key = (s: string) => s.replace(/[\d₹,.:-]+|(?<=^(?:Review|Remove|Edit|Open|Mark|Change|Cancel|Discard|Stop|Delete|Rename|Approve|Reject|Withdraw|Switch off|Switch on)\b).*/g, '#');
   for (const v of plan) {
-    const { context, page } = await fresh(browser, baseURL!, v, 'admin', 1366); context.on('page', (p) => { if (p !== page) void p.close().catch(() => undefined); }); page.on('dialog', (d) => { void (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => undefined); });
+    const { context, page } = await fresh(browser, baseURL!, v, 'admin', 1366); page.on('popup', (p) => { void p.close().catch(() => undefined); }); page.on('dialog', (d) => { void (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => undefined); });
     const check = async (at: string) => { for (const w of [1366, 390]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(250); const found = await darkLook(page), bad = found.filter((f) => f.kind !== 'a picture or frame' && f.kind !== 'words on a picture'); for (const f of (await axe(page)).filter((x) => x.kind.includes('contrast'))) found.push({ kind: `axe ${f.kind}`, what: f.what }); looked += 1;
       put(v, `${at} ${w}`.trim(), found); for (const f of found) { count[f.kind] = (count[f.kind] ?? 0) + 1; console.log(`DARK ${browserName} ${v.template} ${at} ${w} => ${f.kind}: ${f.what}`); }
       if (bad.length > 0 || (at === '' && w === 390)) await page.screenshot({ path: `${SHOTS}/dark-${browserName}-${slug(v)}${at === '' ? '' : `-${at.replace(/[^a-z0-9]+/gi, '_').slice(0, 30)}`}-${w}.jpg`, type: 'jpeg', quality: 55, fullPage: at === '' }); } await page.setViewportSize({ width: 1366, height: 800 }); };
@@ -664,8 +664,9 @@ test('dark', async ({ browser, baseURL, browserName }) => {
       for (const { n, name, on } of list) { const k = key(name); if (!on || k === '' || done.has(k)) continue; done.add(k); const el = page.locator(where).nth(n); if (((await el.getAttribute('aria-label', { timeout: 1500 }).catch(() => null)) ?? (await el.textContent({ timeout: 1500 }).catch(() => '')) ?? '').replace(/\s+/g, ' ').trim() !== name) { await open(); }
         if (!(await el.click({ timeout: 3000 }).then(() => true, () => false))) { await open(); continue; }
         const popped = await page.locator(`${shut}, [role="menu"], [role="listbox"]`).filter({ visible: true }).first().waitFor({ timeout: 700 }).then(() => true, () => false); if (popped) { popups += 1; await settle(page); await check(name); } await open(); }
-    } catch (e) { put(v, '', [{ kind: 'THE SWEEP BROKE HERE', what: String(e) }]); console.log('BROKE', v.template, String(e).slice(0, 300)); }
+    } catch (e) { put(v, '', [{ kind: 'THE SWEEP BROKE HERE', what: String(e) }]); console.log('BROKE', v.template, String(e).slice(0, 300)); broke.push(v.template); if (broke.length > 3 && looked < 8) throw new Error(`the sweep itself is broken: ${broke.join(', ')}`); }
     await context.close();
   }
   console.log(`DARK ${browserName} ${SHARD}/${SHARDS}: ${looked} looks, ${popups} pop-ups => ${JSON.stringify(count)}`);
+  expect(broke, 'pages the sweep could not look at').toEqual([]); expect(looked, 'looks made').toBeGreaterThanOrEqual(plan.length * 2); expect(popups, 'pop-ups opened').toBeGreaterThan(0);
 });
