@@ -33,7 +33,6 @@ export const sales = {
   'sales.line.item.hint': 'Search by name, SKU or barcode.',
   'sales.line.qty': 'Quantity',
   'sales.line.rate': 'Rate',
-  'sales.line.rate.none': 'No list price; type one',
   'sales.line.discount': 'Discount %',
   'sales.line.add': 'Add a line',
   'sales.texts.leftOut.one': 'Left out: 1 section with nothing billed under it, and the notes under it. It comes with a later one.',

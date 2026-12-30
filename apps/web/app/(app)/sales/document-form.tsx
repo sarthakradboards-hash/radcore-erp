@@ -4,21 +4,18 @@
 // contract's own schema, so it refuses what the server would; credit, price and status are the server's to judge.
 import { findParties } from '@radcore/lib-accounts/contract';
 import { dec, formatMoney, GST_STATES, indiaDate } from '@radcore/lib-common';
-import { createQuote, getB2cLimit, getSalePrice, quoteLead } from '@radcore/lib-sales/contract';
+import { createQuote, getB2cLimit, quoteLead } from '@radcore/lib-sales/contract';
 import { getItem, listItems } from '@radcore/lib-stock/contract';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
-import { useMe } from '../../../components/shell/session-provider.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
 import { AddTextButtons, InlineLines, LineAmount, RemoveLine } from '../../../components/ui/record/inline-lines.tsx';
 import { Form, SubmitButton } from '../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
-import { asPrice } from '../admin/decimal.ts';
 import { customerMasters, itemMasters } from '../masters-create.tsx';
 import { PickedField } from './picked-field.tsx';
-import { rateFor } from './quick-bill/quick-bill-values.ts';
 import { boxesOf, type SavedShip, type ShipBoxes, shipBoxes, shipChange, ShipFields } from './ship-to.tsx';
 import { focusSoon, noteRow, rowIssues, rowsAmong, type SavedText, sectionRow, TextRowFieldset } from './text-rows.tsx';
 import { SALES_MESSAGES } from './shared.tsx';
@@ -100,31 +97,6 @@ function ItemBox({ index }: { index: number }) {
   );
 }
 
-/** A line's rate, filled from the item's list price for this customer and day (prices:read), as on Quick bill: a rate someone
- * typed is never touched. A list rate that includes GST isn't put in the box, which takes the rate before GST. */
-function RateBox({ index }: { index: number }) {
-  const { control, getValues, setValue } = useFormContext<DocumentInput>();
-  const [itemId, partyId, on] = useWatch({ control, name: [`lines.${index}.itemId`, 'partyId', 'businessDate'] });
-  const mayPrice = useMe().permissions.includes('prices:read');
-  const price = useApiQuery(getSalePrice, { itemId, ...(partyId.trim() === '' ? {} : { partyId }), on },
-    { enabled: mayPrice && itemId !== '' && /^\d{4}-\d{2}-\d{2}$/.test(on) }).data;
-  const listRate = price?.rate != null && price.taxInclusive === false ? asPrice(price.rate) : null;
-  const filled = useRef<string | null>(null);
-  const item = useRef(itemId);
-  useEffect(() => {
-    // Another item in place of the line's own starts from an empty box; the first one chosen keeps what was typed.
-    const changed = item.current !== '' && item.current !== itemId;
-    item.current = itemId;
-    const current = getValues(`lines.${index}.rate`);
-    const next = rateFor(changed, current, filled.current, listRate);
-    filled.current = next.filled;
-    if (next.rate !== current) setValue(`lines.${index}.rate`, next.rate);
-  }, [itemId, listRate, index, getValues, setValue]);
-  const hint = price === undefined ? undefined : price.rate === null ? t('sales.line.rate.none')
-    : price.taxInclusive === true ? t('sales.quick.line.rate.inclusive') : undefined;
-  return <TextField name={`lines.${index}.rate`} label={t('sales.line.rate')} {...(hint === undefined ? {} : { hint })} inputMode="decimal" autoComplete="off" />;
-}
-
 function Lines() {
   const { control } = useFormContext<DocumentInput>();
   const { fields, append, remove, move } = useFieldArray({ control, name: 'lines' });
@@ -155,7 +127,7 @@ function Lines() {
             <legend>{t('sales.line', { n })}</legend>
             <ItemBox index={i} />
             <TextField name={`lines.${i}.qty`} label={t('sales.line.qty')} inputMode="decimal" autoComplete="off" />
-            <RateBox index={i} />
+            <TextField name={`lines.${i}.rate`} label={t('sales.line.rate')} inputMode="decimal" autoComplete="off" />
             <TextField name={`lines.${i}.discountPercent`} label={t('sales.line.discount')} inputMode="decimal" autoComplete="off" />
             {/* The watched row can still be the one that was here before a move or a removal: no amount for that draw. */}
             <LineAmount line={rows[i]?.kind === 'item' ? rows[i] : undefined} />

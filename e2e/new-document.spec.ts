@@ -1,5 +1,5 @@
-// RAD-277: on a new quote the choice list lies over the page, clear of the Save bar; the rate comes from the price list, and
-// an item with none says so (those reads are answered in place). A draft missing a GST rate says so at the first press.
+// RAD-277: on a new quote the choice list lies over the page, clear of the Save bar, and choosing from it marks nothing wrong
+// (the item reads are answered in place, with made-up records). A draft missing a GST rate says so at the first press.
 import { randomUUID } from 'node:crypto';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, test } from './fixtures.ts';
@@ -11,12 +11,10 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 const ITEMS = Array.from({ length: 12 }, (_, n) => ({ id: id(n + 1), name: `Made-up battery ${n + 1}`, sku: `MADE-UP-${n + 1}` }));
 
 test.beforeEach(async ({ page }) => {
-  await page.route(/\/api\/(items(\/[^/?]+)?|sales\/price)(\?|$)/, (route) => {
+  await page.route(/\/api\/(items(\/[^/?]+)?)(\?|$)/, (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/items')) return route.fulfill({ json: { items: ITEMS, next: null } });
-    if (url.pathname.includes('/items/')) return route.fulfill({ json: ITEMS.find((i) => url.pathname.endsWith(i.id)) });
-    const listed = decodeURIComponent(url.search).includes(ITEMS[0]!.id);
-    return route.fulfill({ json: { priceListId: null, versionId: null, rate: listed ? '499.000000' : null, taxInclusive: listed ? false : null } });
+    return route.fulfill({ json: ITEMS.find((i) => url.pathname.endsWith(i.id)) });
   });
 });
 
@@ -45,17 +43,12 @@ test('the item list lies over the page, on the screen and clear of the Save bar'
   }
 });
 
-test('the rate is the list price, and an item with none says so without an error', async ({ page }) => {
+test('choosing an item does not mark the empty rate', async ({ page }) => {
   await page.goto('/sales/quotes/new');
-  const box = page.getByRole('combobox', { name: 'Item' });
+  await page.getByRole('combobox', { name: 'Item' }).pressSequentially('made');
+  await page.getByRole('option', { name: /Made-up battery 12 ?MADE-UP-12$/ }).click();
   const rate = page.getByRole('textbox', { name: 'Rate' });
-  await box.pressSequentially('made');
-  await page.getByRole('option', { name: /Made-up battery 1 ?MADE-UP-1$/ }).click();
-  await expect(rate).toHaveValue('499.00');
-  await box.fill('made');
-  await page.getByRole('option', { name: /Made-up battery 2 ?MADE-UP-2$/ }).click();
   await expect(rate).toHaveValue('');
-  await expect(rate).toHaveAccessibleDescription('No list price; type one');
   await expect(rate).not.toHaveAttribute('aria-invalid', 'true');
 });
 
