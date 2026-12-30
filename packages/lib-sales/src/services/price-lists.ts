@@ -4,7 +4,7 @@
 // a document's business date), so a price never changes without a second person.
 import { after, priceListRates, priceListVersions, priceLists, salesTx, searchWords } from '@radcore/db/sales';
 import { type In, indiaDate, type Out, type Rate } from '@radcore/lib-common';
-import { AppError, type ApprovalSpec, type Ctx, cursorOf, insertOne, pageRows, requestApproval, sortedCursor } from '@radcore/lib-platform';
+import { AppError, type ApprovalSpec, type Ctx, cursorOf, insertOne, pageRows, requestApproval, sortedCursor, aboutEach } from '@radcore/lib-platform';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
@@ -188,6 +188,9 @@ export const priceListApproval: ApprovalSpec<PriceListVersion> = {
     const rates = await tx.select({ itemId: priceListRates.itemId, rate: priceListRates.rate }).from(priceListRates)
       .where(eq(priceListRates.versionId, recordId)).orderBy(asc(priceListRates.itemId));
     return { priceListId: v.priceListId, name: list?.name ?? '', taxInclusive: v.taxInclusive, rates };
+  },
+  async about(ctx, rows) {
+    return ctx.can('prices:read') ? aboutEach(rows, true, (v) => ({ name: v.name })) : new Map();
   },
   async approved(ctx, recordId) {
     const v = await lockedDraft(ctx, recordId);

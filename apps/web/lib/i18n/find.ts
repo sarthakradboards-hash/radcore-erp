@@ -14,6 +14,7 @@ export const find = {
   'find.kind.bill': 'Purchase bill',
   'find.kind.lead': 'Lead',
   'find.kind.job': 'Job',
+  'find.kind.unit': 'Unit',
   'find.kind.item': 'Item',
   'find.numbers': 'At a glance',
   'find.found': '{count} found',

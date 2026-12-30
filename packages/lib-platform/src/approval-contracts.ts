@@ -1,7 +1,14 @@
 // The approval contracts (maker-checker, RAD-38, ADR-001 §8b), re-exported by ./contract. Like every contract file it
 // imports only zod and lib-common (D5), so the browser can load it.
-import { idString, listInput, listOf, momentString, principalOut, sessionContract } from '@radcore/lib-common';
+import { dateString, idString, listInput, listOf, moneyString, momentString, principalOut, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
+
+/** What a waiting request is about, for its row in the queue (RAD-272): no part of the version or its hash. `ref` is a
+ * number that exists while the record waits, often another document's; `why` holds codes the screen words. */
+const approvalAbout = z.object({ name: z.string().nullable(), ref: z.string().nullable(), date: dateString().nullable(),
+  amount: moneyString({ signed: true }).nullable(), why: z.array(z.object({ code: z.string(), amount: moneyString().nullable() })),
+  note: z.string().nullable() });
+export type ApprovalAbout = z.input<typeof approvalAbout>;
 
 /**
  * One kind of approval's four routes (RAD-38, RC-037) under one permission: a module declares
@@ -20,7 +27,7 @@ export const approvalContracts = <K extends string>(kind: K, perm: `${string}:${
   const hash = () => z.string().regex(/^[0-9a-f]{64}$/, 'Not a version');
   return Object.freeze({
     listPending: sessionContract('GET', `/approvals/${kind}`, perm, { input: listInput(z.object({})),
-      output: listOf(z.object({ id: idString(), recordId: idString(), requestedBy: principalOut, requestedAt: momentString() })),
+      output: listOf(z.object({ id: idString(), recordId: idString(), requestedBy: principalOut, requestedAt: momentString(), about: approvalAbout.nullable() })),
     }),
     countPending: sessionContract('GET', `/approval-counts/${kind}`, perm, { input: z.object({}),
       output: z.object({ pending: z.number().int().nonnegative() }),

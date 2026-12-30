@@ -9,7 +9,7 @@ import {
   accounts, accountsTx, financialYears, journalEntries, journalLines, periodUnlockRequests, setPeriodLock, yearCloses,
 } from '@radcore/db/accounts';
 import { dec, financialYear, roundMoney, type In, type Out } from '@radcore/lib-common';
-import { AppError, defineSetting, found, insertOne, principalsOf, requestApproval, today, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
+import { AppError, defineSetting, found, insertOne, principalsOf, requestApproval, today, type ApprovalSpec, type Ctx, aboutEach } from '@radcore/lib-platform';
 import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import type { askUnlockContract, closeYearContract, getPeriodContract, lockPeriodContract } from '../contract-period.ts';
@@ -99,6 +99,9 @@ export const periodUnlockSpec: ApprovalSpec<UnlockVersion> = {
     if (r === undefined) return null;
     const [lock] = r.appliedAt === null ? await periodLockRow(ctx) : [{ through: r.lockWas }];
     return { kind: r.kind, through: r.through, reason: r.reason, lockedThrough: lock?.through ?? null };
+  },
+  async about(ctx, rows) {
+    return ctx.can('books:unlock') ? aboutEach(rows, true, (v) => ({ date: v.through, why: [{ code: v.kind, amount: null }], note: v.reason })) : new Map();
   },
   lockFirst: async (ctx) => { await lockPeriod(ctx, 'period'); },
   async approved(ctx, id) {

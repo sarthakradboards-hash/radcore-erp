@@ -132,8 +132,6 @@ export const hr = {
   'hr.err.day_marked': 'HR has marked today, so it can’t be clocked.',
   'hr.err.not_an_employee': 'You have no employee record, so there is nothing to clock.',
   'hr.cannot': 'You can’t see employees: that needs the employees:read permission.',
-  'hr.employees.title': 'Employees',
-  'hr.employees.empty': 'No employees yet.',
   'hr.col.code': 'Code',
   'hr.col.name': 'Name',
   'hr.col.designation': 'Designation',

@@ -14,6 +14,7 @@ import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
 import { FormActions, FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form } from '../../../../components/ui/form/form.tsx';
+import { PageHead } from '../../../../components/ui/page/page-head.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
@@ -80,15 +81,12 @@ export function Items({ initialView }: { initialView: ItemView }) {
 
   return (
     <>
-      <div className="page-head">
-        <h1>{t('admin.items.title')}</h1>
-        {mayWrite ? (
+      <PageHead title={t('admin.items.title')} intro={t('admin.items.intro')}
+        actions={mayWrite ? (
           <button type="button" className="kit-button kit-button-primary" onClick={() => setActing({ kind: 'add' })}>
             {t('admin.items.add')}
           </button>
-        ) : null}
-      </div>
-      <p className="page-intro">{t('admin.items.intro')}</p>
+        ) : null} />
       {view === 'list' ? (
         <DataTable main rowFilter={false} caption={t('admin.items.title')} columns={columns} rowKey={(i) => i.id} list={list} empty={t('admin.items.empty')}
           tools={tools} />
