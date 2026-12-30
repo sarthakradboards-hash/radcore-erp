@@ -30,7 +30,7 @@ const ITEMS = [
 const CREDIT_LIMIT = '50000.00';
 
 // Handed from one step to the next (the steps run in order, in one worker).
-const run = { dealerId: '', placeName: '', quoteNumber: '', quoteUrl: '', orderUrl: '', orderNumber: '', deliveries: [] as string[], invoices: [] as string[], invoiceNumbers: [] as string[] };
+const run = { dealerId: '', placeId: '', placeName: '', quoteNumber: '', quoteUrl: '', orderUrl: '', orderNumber: '', deliveries: [] as string[], invoices: [] as string[], invoiceNumbers: [] as string[] };
 
 const fact = (page: Page, term: string) => page.locator('dl[aria-label]').filter({ has: page.locator('dt', { hasText: term }) }).locator('dt', { hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
 /** The cells of one body row of a record's lines table. */
@@ -80,6 +80,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     }
     const place = { code: `DEAL-${u}`, name: `Dealer store ${u}`, kind: 'store' };
     const { id: placeId } = await api<{ id: string }>(r, 'post', '/stock/locations', place);
+    run.placeId = placeId;
     run.placeName = place.name;
     const batches = await receiveStock(ITEMS.map((i) => ({ itemId: i.id, qty: '100', rate: '1000' })), placeId, today());
     for (const it of ITEMS) it.batchId = batches[it.id]!;
@@ -230,6 +231,43 @@ test.describe('stores', () => {
     await expect(cells(page, 1).nth(2)).toHaveText('6');
     await expect(cells(page, 2).nth(1)).toHaveText('4');
     await expect(cells(page, 2).nth(2)).toHaveText('4');
+  });
+
+  test('the order list says it’s part delivered, not billed and ready, and filters by both over the whole list, at 320 px too', async ({ page }) => {
+    await page.goto('/sales/orders?delivered=part');
+    const row = page.getByRole('row').filter({ hasText: run.orderNumber });
+    for (const word of ['Part delivered', 'Not billed', 'Ready']) await expect(row).toContainText(word);
+    await expect(page.getByText('It doesn’t reserve any')).toBeVisible();
+    await page.getByLabel('Delivery', { exact: true }).selectOption({ label: 'Delivered' });
+    await expect(page).toHaveURL(/delivered=all/);
+    await expect(row).toHaveCount(0);
+    await page.getByLabel('Delivery', { exact: true }).selectOption({ label: 'All' });
+    await expect(page).toHaveURL(/\/sales\/orders$/);
+    await page.getByLabel('Billing', { exact: true }).selectOption({ label: 'Not billed' });
+    await expect(row).toHaveCount(1);
+    // What's chosen is in the address, so it's still there after opening an order and coming back, and after a reload.
+    await expect(page).toHaveURL(/\/sales\/orders\?invoiced=none$/);
+    await row.getByRole('link', { name: run.orderNumber }).click();
+    await expect(page.getByRole('heading', { level: 1, name: `Order ${run.orderNumber}` })).toBeVisible();
+    for (const again of [() => page.goBack(), () => page.reload()]) {
+      await again();
+      await expect(page.getByLabel('Billing', { exact: true })).toHaveValue('none');
+      await expect(page.getByLabel('Delivery', { exact: true })).toHaveValue('');
+      await expect(row).toHaveCount(1);
+    }
+    // The menu's Orders is the whole list again, and the filter says so.
+    await page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Orders', exact: true }).click();
+    await expect(page).toHaveURL(/\/sales\/orders$/);
+    await expect(page.getByLabel('Billing', { exact: true })).toHaveValue('');
+    await page.getByLabel('Billing', { exact: true }).selectOption('none');
+    await page.setViewportSize({ width: 320, height: 700 });
+    await expect(row).toContainText('Part delivered');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'nothing sideways').toBeLessThanOrEqual(320);
+    await expectAccessible(page);
+    await page.goto(run.orderUrl);
+    await expect(fact(page, 'Stock')).toContainText('Ready');
+    await expect(fact(page, 'Stock')).toContainText('It doesn’t reserve any');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'nothing sideways').toBeLessThanOrEqual(320);
   });
 
   test('the second delivery, the rest of the chargers, goes through on the order\'s approval, with no new override', async ({ page }) => {
@@ -422,5 +460,51 @@ test.describe('sales, looking back', () => {
     await expect(fact(page, 'IGST')).toHaveText('₹14,000.00');
     await expect(fact(page, 'Total').last()).toHaveText('₹64,000.00');
     await expectAccessible(page);
+  });
+
+  test('the Delivered and Billed filters show the order done in full and hide a part-done one, from the box or the address', async ({ page, browser, baseURL }) => {
+    // A second order to hide: 1 of its 2 chargers delivered, nothing billed.
+    const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+    let other = '';
+    try {
+      const r = admin.request;
+      const [item] = ITEMS;
+      const { id } = await api<{ id: string }>(r, 'post', '/sales/orders', { partyId: run.dealerId, businessDate: today(), notes: null,
+        lines: [{ itemId: item!.id, qty: '2', rate: item!.rate, discountPercent: '0' }] });
+      other = (await api<{ number: string }>(r, 'post', `/sales/orders/${id}/confirm`, { id })).number;
+      const { lines } = await api<{ lines: { id: string }[] }>(r, 'get', `/sales/orders/${id}?input=${enc({ id })}`);
+      const delivery = await api<{ id: string }>(r, 'post', '/sales/deliveries', { orderId: id, locationId: run.placeId, businessDate: today(), notes: null,
+        lines: [{ orderLineId: lines[0]!.id, qty: '1', batches: [{ batchId: item!.batchId, qty: '1' }], serials: [] }] });
+      await api(r, 'post', `/sales/deliveries/${delivery.id}/post`, { id: delivery.id });
+    } finally {
+      await admin.close();
+    }
+    const row = (number: string) => page.getByRole('row').filter({ hasText: number });
+    /** Narrows the list to the dealer, so both orders are on the first page whatever else there is. */
+    const theDealers = async () => {
+      await page.getByLabel('Search by number or party').fill(DEALER.name);
+      await page.getByLabel('Search by number or party').press('Enter');
+    };
+    const onlyTheFullOne = async () => {
+      // The shown one first: a missing row alone would pass while the list loads.
+      await expect(row(run.orderNumber)).toHaveCount(1);
+      await expect(row(other)).toHaveCount(0);
+    };
+    await page.goto('/sales/orders');
+    for (const [box, choice] of [['Delivery', 'Delivered'], ['Billing', 'Billed']] as const) {
+      await theDealers();
+      await expect(row(other)).toHaveCount(1);
+      await page.getByLabel(box, { exact: true }).selectOption({ label: choice });
+      await onlyTheFullOne();
+      await page.getByLabel(box, { exact: true }).selectOption({ label: 'All' });
+      await expect(row(other)).toHaveCount(1);
+      await expect(row(run.orderNumber)).toHaveCount(1);
+      await expect(page).toHaveURL(/\/sales\/orders$/);
+    }
+    await page.goto('/sales/orders?delivered=all&invoiced=all');
+    await expect(page.getByLabel('Delivery', { exact: true })).toHaveValue('all');
+    await expect(page.getByLabel('Billing', { exact: true })).toHaveValue('all');
+    await theDealers();
+    await onlyTheFullOne();
   });
 });
