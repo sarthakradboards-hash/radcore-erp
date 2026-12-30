@@ -88,6 +88,30 @@ export const test = base.extend<Options & Fixtures>({
         // The browser logs every 4xx/5xx as a console error too; those are judged by status below.
         if (m.type() === 'error' && !/^(Failed to load resource:|Web Inspector blocked )/.test(m.text())) problems.push(`console error: ${m.text()}`);
       });
+      if (process.env['DOUBLE'] === '1') {
+        const { appendFileSync, mkdirSync } = await import('node:fs');
+        mkdirSync('e2e/shots', { recursive: true });
+        const note = (o: object) => appendFileSync(`e2e/shots/double-${process.pid}.jsonl`, `${JSON.stringify({ test: base.info().title, ...o })}\n`);
+        context.on('response', (r) => { const q = r.request(); if (q.method() !== 'GET' && r.url().includes('/api/')) note({ at: Date.now(), page: q.frame()?.url().replace(/^https?:..[^/]*/, ''), call: `${q.method()} ${new URL(r.url()).pathname}`, key: q.headers()['idempotency-key'] ?? null, status: r.status(), body: (q.postData() ?? '').slice(0, 300) }); });
+        await context.exposeBinding('__pressed', (_s, o: object) => { note(o); });
+        await context.addInitScript(`const HOLD = ${process.env['HOLD'] === '1'}; if (!window.__twice) {
+          window.__twice = true; let el = null, when = 0, words = '';
+          const again = (b, w, how) => { if (!b.isConnected || b.disabled) return; if (b.textContent !== w) { window.__pressed({ changed: w + ' -> ' + b.textContent, page: location.pathname }).catch(() => {}); return; }
+            window.__pressed({ pressed: w, how, page: location.pathname }).catch(() => {}); b.click(); };
+          document.addEventListener('click', (e) => { if (!e.isTrusted) return; const b = e.target instanceof Element ? e.target.closest('button') : null; el = b; when = performance.now(); words = b ? b.textContent : '';
+            if (b && b.type === 'submit') { const w = words; setTimeout(() => again(b, w, 'at once'), 0); } }, true);
+          const asIs = window.fetch;
+          let until = 0;
+          window.fetch = async function (input, init) { const url = String(input instanceof Request ? input.url : input); const m = String((init && init.method) || (input instanceof Request ? input.method : 'GET')).toUpperCase(); const b = el, w = words;
+            if (HOLD && m === 'GET' && url.includes('_rsc') && performance.now() < until) await new Promise((r) => setTimeout(r, until - performance.now()));
+            const answer = await asIs.apply(this, arguments);
+            if (m !== 'GET' && answer.ok && b && performance.now() - when < 4000 && !['/preview', '/find'].some((x) => new URL(url, location.href).pathname.endsWith(x))) {
+              until = performance.now() + 1500;
+              for (const t of [0, 90, 300, 900]) setTimeout(() => again(b, w, t + ' ms after the answer'), t);
+            }
+            return answer; };
+        }`);
+      }
       const gets = new Set<string>(); // what the pages asked for by GET, for isCancelledApiGet
       context.on('request', (r) => { if (r.method() === 'GET') gets.add(r.url()); });
       // WebKit can cancel a fetch before Playwright sees its request (#232's bell on sign-in), so each page also says
