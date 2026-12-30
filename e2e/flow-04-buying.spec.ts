@@ -600,7 +600,7 @@ test.describe('accounts, paying a bill from its page', () => {
     await expect(btn(page, 'Register payment')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Journal entries' })).toBeVisible();
     await page.goto('/purchases/bills');
-    await page.getByRole('group', { name: 'Payment status' }).getByRole('button', { name: 'Paid', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Payment', exact: true }).selectOption({ label: 'Paid' });
     await expect(page.getByRole('row').filter({ hasText: `INV-${u}-3` })).toContainText('Paid');
   });
 });
