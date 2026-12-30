@@ -7,10 +7,9 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { DataTable } from '../../../../../components/ui/table/data-table.tsx';
+import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { wholeList } from '../../../admin/workshop/shared.ts';
 
 type Unit = z.output<typeof getServiceUnit.output>;
 
@@ -64,16 +63,15 @@ export function UnitService({ id, facts }: { id: string; facts: ReactNode }) {
           <p>{t('stock.units.jobs.none')}</p>
         </section>
       ) : (
-        <section aria-labelledby="unit-jobs">
-          <h2 id="unit-jobs" className="kit-card-title">{t('stock.units.jobs')}</h2>
-          <DataTable plain main rowFilter={false} caption={t('stock.units.jobs')} rowKey={(j) => j.id} list={wholeList(q, (u) => u.jobs ?? [])} columns={[
-            { id: 'number', header: t('stock.units.jobs.number'), cell: (j) => may('jobs:read', `/workshop/jobs/${j.id}`, j.number ?? '—') },
-            { id: 'status', header: t('stock.units.jobs.stage'), cell: (j) => t(`jobs.status.${j.status}`) },
-            { id: 'issue', header: t('stock.units.jobs.issue'), cell: (j) => j.issue },
-            { id: 'received', header: t('stock.units.jobs.received'), cell: (j) => formatMoment(j.receivedAt) },
-            { id: 'warranty', header: t('stock.units.jobs.warranty'), cell: (j) => t(`jobs.warranty.${j.warranty}`) },
+        <div className="unit-rows unit-jobs">
+          <Table caption={t('stock.units.jobs')} rows={jobs} rowKey={(j) => j.id} columns={[
+            { header: t('stock.units.jobs.number'), cell: (j) => may('jobs:read', `/workshop/jobs/${j.id}`, j.number ?? '—') },
+            { header: t('stock.units.jobs.stage'), cell: (j) => <span className="kit-badge" data-tone="neutral">{t(`jobs.status.${j.status}`)}</span> },
+            { header: t('stock.units.jobs.issue'), cell: (j) => j.issue },
+            { header: t('stock.units.jobs.received'), cell: (j) => formatMoment(j.receivedAt) },
+            { header: t('stock.units.jobs.warranty'), cell: (j) => t(`jobs.warranty.${j.warranty}`) },
           ]} />
-        </section>
+        </div>
       )}
     </>
   );
