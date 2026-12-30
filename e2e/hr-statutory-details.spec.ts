@@ -44,5 +44,12 @@ test('an admin sets an employee’s work state and statutory numbers on the prof
   await expect(facts.getByText('123456789012')).toHaveCount(0);
   await expect(facts.getByText(`stat.${R.toLowerCase()}@e2e.test`)).toHaveCount(0);
   await expect(facts.getByText('ABCPE1234F')).toBeVisible();
+  // Remove ticked over a newly typed number is refused in words, not taken as the removal (RAD-277).
+  await edit();
+  await form.getByLabel('ESIC number', { exact: true }).fill('9999999999');
+  await form.getByLabel('Remove the saved ESIC number').check();
+  await save();
+  await expect(form.getByLabel('ESIC number', { exact: true })).toHaveAccessibleDescription(/Remove is ticked as well/);
+  await expect(form).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

@@ -126,6 +126,10 @@ test('without personal data the masked phone is never saved back, and without em
     headers: { 'idempotency-key': randomUUID(), origin } });
   expect(made.status(), await made.text()).toBe(200);
   const { id } = await made.json() as { id: string };
+  // Every other value the page masks, so "only the designation is sent" covers them all.
+  const personal = await page.request.patch(`/api/hr/employees/${id}`, { data: { id, email: `mk.${u.toLowerCase()}@e2e.test`, pan: 'ABCPE1234F',
+    uan: '123456789012', esicNumber: '1234567890' }, headers: { 'idempotency-key': randomUUID(), origin } });
+  expect(personal.status(), await personal.text()).toBe(200);
   const as = async (role: string) => {
     const api = await apiSignIn(baseURL!, (await seedPerson(role)).email);
     await changePerson(page, (await api.storageState()).cookies);

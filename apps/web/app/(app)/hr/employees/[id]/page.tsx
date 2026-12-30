@@ -96,8 +96,8 @@ export default function EmployeePage() {
           );
         })}
         {!e.signIn && permissions.includes('users:write') && permissions.includes('roles:read') ? <SignIn id={e.id} /> : null}
+        <Leaving e={e} />
       </div>
-      <Leaving e={e} />
       <PaySection id={e.id} name={e.name} />
     </>
   );
