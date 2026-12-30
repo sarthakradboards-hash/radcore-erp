@@ -35,10 +35,10 @@ export function formAlert(code: string, own: string | undefined, said: string, r
 export function unshownErrors(errors: object, mounted: ReadonlySet<string>, path: string[] = []): string[] {
   return Object.entries(errors).flatMap(([key, error]: [string, unknown]) => {
     if (error === null || typeof error !== 'object') return [];
-    // Once a list has had a row, React Hook Form files the list's own error under "root": it is the list's.
-    const name = key === 'root' ? path : [...path, key];
+    const name = [...path, key];
     if (!('message' in error) || typeof error.message !== 'string') return unshownErrors(error, mounted, name);
-    return mounted.has(name.join('.')) ? [] : [`${name.join('.')}: ${error.message}`];
+    // Once a list has had a row, React Hook Form files the list's own error under "root": it is said as the list's.
+    return mounted.has(name.join('.')) ? [] : [`${(key === 'root' ? path : name).join('.')}: ${error.message}`];
   });
 }
 
