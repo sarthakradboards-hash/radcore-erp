@@ -1,7 +1,6 @@
 'use client';
 // A new order (RAD-125): a draft, which gets its number only when it's confirmed.
 import { createOrder, listOrders } from '@radcore/lib-sales/contract';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
@@ -13,7 +12,6 @@ export default function NewOrderPage() {
   const create = useApiMutation(createOrder, { invalidates: [listOrders] });
   return (
     <>
-      <p><Link href="/sales/orders">{t('sales.back')}</Link></p>
       <h1 id="new-order">{t('sales.order.new.title')}</h1>
       <DocumentForm labelledBy="new-order" initial={NEW_DOCUMENT} quote={false} submit={t('sales.order.save')}
         onSubmit={async ({ partyId, businessDate, notes, lines, texts, shipTo }) => {

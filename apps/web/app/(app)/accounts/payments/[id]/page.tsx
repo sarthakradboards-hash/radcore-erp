@@ -52,7 +52,6 @@ export default function PaymentPage() {
   const title = p.number === null ? t(p.awaitingApproval ? 'books.pay.rec.title.draft' : 'books.pay.rec.title.refused', { kind: t(`books.pay.kind.short.${p.kind}`) }) : t('books.pay.rec.title', { kind: t(`books.pay.kind.short.${p.kind}`), number: p.number });
   return (
     <>
-      {back}
       <h1>{title}</h1>
       <StatusBar label={t('books.pay.rec.step')} steps={steps(p.status)} current={p.status} />
       {links.length === 0 ? null : <RelatedRecords label={t('books.pay.rec.related')} links={links} />}

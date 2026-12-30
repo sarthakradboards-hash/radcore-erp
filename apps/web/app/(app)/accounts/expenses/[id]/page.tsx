@@ -65,7 +65,6 @@ export default function ExpensePage() {
     .map((key) => ({ key, label: t(`books.expense.status.${key}`) }));
   return (
     <>
-      {back}
       <h1 ref={heading} tabIndex={-1}>{expenseTitle(e)}</h1>
       <StatusBar label={t('books.expense.col.status')} steps={steps} current={e.status} />
       {e.awaitingApproval ? <p className="admin-notice">{t('books.expense.awaiting')}</p> : null}

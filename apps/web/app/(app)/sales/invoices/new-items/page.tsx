@@ -60,7 +60,6 @@ export default function NewDirectInvoicePage() {
   }
   return (
     <>
-      <p><Link href="/sales/invoices">{t('sales.back')}</Link></p>
       {title}
       <p>{t('sales.invoice.direct.intro')}</p>
       {/* Seen here; a screen reader hears it once, from later() below. */}

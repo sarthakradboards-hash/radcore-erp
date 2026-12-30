@@ -6,7 +6,6 @@
 // refuses the same place twice, rejects to a sellable place (QC's), and job work places (a challan's).
 import { indiaDate } from '@radcore/lib-common';
 import { createStockTransfer, getItem, listItems, listStockTransfers, stockTransferApproval } from '@radcore/lib-stock/contract';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
@@ -96,7 +95,6 @@ export default function NewStockTransferPage() {
   const create = useApiMutation(createStockTransfer, { invalidates: [listStockTransfers, stockTransferApproval.listPending] });
   return (
     <>
-      <p><Link href="/stock/transfers">{t('stock.transfer.back')}</Link></p>
       <h1 id="new-transfer">{t('stock.transfer.new.title')}</h1>
       <Form aria-labelledby="new-transfer" schema={transferSchema} saved={false} messages={STOCK_MESSAGES} mapIssues={unitsAsSerials}
         defaultValues={{ locationId: '', toId: '', businessDate: indiaDate(new Date()), reason: '', lines: [blankLine()] }}

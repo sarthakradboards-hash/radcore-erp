@@ -4,6 +4,7 @@
 // delivered, sets the advance off against it and takes the rest. Every figure to the paisa; the books check ends each test (RAD-95).
 // The setup (item, places, stock, one unit moved to the demo place, a quick reply) is the admin's, through the API.
 import { randomInt, randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { formatDate, indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
@@ -406,6 +407,7 @@ test.describe('admin, the figures behind it', () => {
     await page.setViewportSize({ width: 1280, height: 720 });
 
     const unit = page.url();
+    writeFileSync('e2e/unit-shot.json', JSON.stringify({ path: new URL(unit).pathname, unsold: CHASSIS[1] }));
     await fact(page, 'Invoice').getByRole('link').click();
     await expect(page).toHaveURL(new RegExp(`${run.invoicePath}$`));
     await page.goto(unit);
