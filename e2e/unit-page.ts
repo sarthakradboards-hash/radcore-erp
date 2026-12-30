@@ -38,6 +38,11 @@ export function unitPageTests({ run, u, BUYER, SOLD, CHASSIS, api, fact, heading
     await expectAccessible(page);
     await page.setViewportSize({ width: 320, height: 640 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    // Each date (sale, warranty, trail, job) sits on one line: a broken inline box would have two rectangles.
+    const dates = page.locator('.kit-date');
+    await expect(dates.first()).toBeVisible();
+    expect(await dates.evaluateAll((all) => all.filter((d) => d.getClientRects().length !== 1).map((d) => d.textContent))).toEqual([]);
+    await expect(fact(page, 'Warranty').locator('.kit-date')).toHaveCount(1);
     await page.setViewportSize({ width: 1280, height: 720 });
 
     const unit = page.url();
