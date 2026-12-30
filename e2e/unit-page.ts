@@ -60,6 +60,20 @@ export function unitPageTests({ run, u, BUYER, SOLD, CHASSIS, api, fact, heading
     }
     await page.setViewportSize({ width: 1280, height: 720 });
 
+    // A returned unit (the read says it is with no customer): its old delivery is still one click away for a full-access reader.
+    const reads = '**/api/service/units/**';
+    await page.unroute(reads);
+    await page.route(reads, async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, json: { ...((await res.json()) as object), sale: null } });
+    });
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Sale and warranty' })).toBeVisible();
+    await expect(fact(page, 'Owner')).toHaveCount(0);
+    await expect(page.getByRole('table', { name: /^Trail/ }).getByRole('row', { name: /Delivered/ }).getByRole('link')).toHaveCount(1);
+    await page.unroute(reads);
+    await page.reload();
+
     const unit = page.url();
     unitPath = new URL(unit).pathname;
     writeFileSync('e2e/unit-shot.json', JSON.stringify({ path: unitPath, unsold: CHASSIS[1] }));
