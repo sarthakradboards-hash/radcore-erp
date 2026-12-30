@@ -53,6 +53,8 @@ export function Preview({ onFigures, schema = quickBillSchema }: { onFigures: (f
   const input = settled === null ? null : (JSON.parse(settled) as NonNullable<typeof bill>);
   const preview = useApiQuery(previewQuickBill, input as NonNullable<typeof bill>, { enabled: input !== null });
   const data = input === null ? undefined : preview.data;
+  // Quick bill's foot already shows these figures, so there the list is read, not shown. New invoice also shows its tax.
+  const unseen = schema === quickBillSchema ? 'visually-hidden' : undefined;
   useEffect(() => { onFigures(data === undefined ? null : { total: data.total, paid: data.paid, left: data.left, issues: data.issues, lines: data.lines }); }, [data, onFigures]);
   if (input === null) return null;
   // A failed refresh keeps the figures already read; only a bill never read is an error.
@@ -63,8 +65,8 @@ export function Preview({ onFigures, schema = quickBillSchema }: { onFigures: (f
   if (data === undefined) return <p aria-busy="true">{t('sales.quick.preview.loading')}</p>;
   return (
     <section aria-labelledby="quick-preview">
-      <h2 id="quick-preview">{t('sales.quick.preview.title')}</h2>
-      <dl className="admin-facts">
+      <h2 id="quick-preview" className={unseen}>{t('sales.quick.preview.title')}</h2>
+      <dl className={unseen ?? 'admin-facts'}>
         {/* New invoice may tax another state, and either tax gives the same total: it says which. */}
         {schema === quickBillSchema ? null : (
           <>
@@ -81,8 +83,13 @@ export function Preview({ onFigures, schema = quickBillSchema }: { onFigures: (f
       {/* The preview answers each check's code, not the item it is about, so one said for two lines is shown once. */}
       {approvalIssues(data.issues).length === 0 ? null : (
         <>
-          <p>{t('sales.quick.preview.issues')}</p>
-          <ul>{[...new Set(approvalIssues(data.issues))].map((c) => <li key={c}>{issueWords(c)}</li>)}</ul>
+          <p className="kit-field-hint">{t('sales.quick.preview.issues')}</p>
+          <ul className="kit-field-hint">
+            {[...new Set(approvalIssues(data.issues))].map((c) => {
+              const n = data.issues.filter((i) => i === c).length;
+              return <li key={c}>{issueWords(c)}{n > 1 ? ` ${t('sales.quick.preview.items', { n: String(n) })}` : ''}</li>;
+            })}
+          </ul>
         </>
       )}
       {data.issues.includes('overpaid') ? <p role="alert" className="kit-form-alert">{t('sales.quick.preview.overpaid', { total: formatMoney(data.total) })}</p> : null}
