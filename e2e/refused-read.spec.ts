@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedRole } from './people.ts';
+import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
 
 test.use({ expectedStatuses: [403] });
 
@@ -27,6 +27,24 @@ test('without the right, a list and a record page say so and offer no Try again'
   await expect(page.getByRole('heading', { name: 'You can’t open this' })).toBeVisible();
   await expect(page.getByRole('main').getByRole('alert')).toHaveText(REFUSED);
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+
+  await page.goto(`/crm/leads/${randomUUID()}`);
+  await expect(page.getByRole('heading', { name: 'You can’t open this' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});
+
+const EDITED = ['accounts/expenses', 'purchases/bills', 'purchases/orders', 'purchases/receipts', 'purchases/returns', 'sales/deliveries',
+  'sales/delivery-returns', 'sales/invoices', 'sales/orders', 'sales/quotes', 'stock/adjustments', 'stock/counts'];
+
+test.describe('an edit page whose record is not there', () => {
+  test.use({ storageState: stateFor('owner'), expectedStatuses: [404] });
+  test('says so under a heading, with Try again, on every one', async ({ page }) => {
+    for (const at of EDITED) {
+      await page.goto(`/${at}/${randomUUID()}/edit`);
+      await expect(page.getByRole('main').getByRole('heading', { level: 1 }), at).toBeVisible();
+      await expect(page.getByRole('main').getByRole('button', { name: 'Try again' }), at).toBeVisible();
+    }
+  });
 });
 
 test('a list whose read is cut off says to check the connection', async ({ page, baseURL }) => {
