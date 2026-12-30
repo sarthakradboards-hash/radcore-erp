@@ -76,7 +76,7 @@ export default function PaymentPage() {
         <h2 id={captionId}>{t('books.pay.alloc.title')}</h2>
         {p.allocations.length === 0 ? <p>{t('books.pay.alloc.none')}</p> : (
           <div className="kit-table">
-            <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
+            <div className="kit-table-scroll" role="group" aria-labelledby={captionId} tabIndex={0}>
               <table>
                 <thead>
                   <tr>
