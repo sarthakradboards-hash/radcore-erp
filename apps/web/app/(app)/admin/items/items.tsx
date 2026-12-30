@@ -95,8 +95,7 @@ export function Items({ initialView }: { initialView: ItemView }) {
               return (
                 <li key={i.id}>
                   {/* Decorative here: the card's link names the item. */}
-                  {picture === null ? <span className="admin-card-blank" aria-hidden="true" />
-                    : <Image src={picture} alt="" width={240} height={160} unoptimized />}
+                  {picture === null ? null : <Image src={picture} alt="" width={240} height={160} unoptimized />}
                   <Link href={`/admin/items/${i.id}`}>{i.name}</Link>
                   <span className="kit-field-hint">{i.sku} · {categoryName(i.categoryId)}</span>
                   {i.active ? null : <span className="kit-field-hint">{t('admin.locations.inactive')}</span>}

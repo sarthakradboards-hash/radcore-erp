@@ -41,6 +41,7 @@ test('an employee is added, found by code, and listed under Left once they have 
   await expect(dialog.getByLabel('Employee code')).toHaveAttribute('aria-invalid', 'true');
   await expect(dialog.getByLabel('Employee code')).toHaveAccessibleDescription(/Choose another code/);
   expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/hr\/employees$/)]);
+  page.once('dialog', (d) => void d.accept()); // the refused entry is unsaved, so closing asks (RAD-277)
   await page.keyboard.press('Escape');
 
   const search = page.getByRole('searchbox', { name: 'Search by code or name' });

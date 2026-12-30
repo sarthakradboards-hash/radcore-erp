@@ -25,6 +25,28 @@
    shortcut: the room is fixed, enough for the warning's lines at 320 px; measure it if the warning's text grows. */
 .kit-dialog .offline-banner { top: calc(-1 * var(--space-6)); }
 .kit-dialog:has(.offline-banner) { scroll-padding-block-start: 8rem; }
+/* A long form (more than six fields and its buttons) gets the wide dialog, so its fields sit in two columns (RAD-277). */
+.kit-dialog:has(.kit-form-controls > :nth-child(8)) { inline-size: min(52rem, calc(100vw - 2 * var(--space-4))); }
+.kit-dialog .kit-form-controls > fieldset:not(.kit-radios) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-5); align-items: start; }
+@media (max-width: 48rem) { .kit-dialog .kit-form-controls > fieldset:not(.kit-radios) { grid-template-columns: minmax(0, 1fr); } }
+.kit-dialog .kit-form-controls > fieldset:not(.kit-radios) > :is(legend, p, button) { grid-column: 1 / -1; }
+.kit-dialog { display: flex; flex-direction: column; }
+.kit-dialog > * { flex-shrink: 0; }
+/* WebKit scrolls a focused box into view past the container's scroll-padding, so the room over the foot is on the box. */
+.kit-dialog > .kit-form :is(input, select, textarea, button, a) { scroll-margin-block-end: 7rem; }
+/* The title, the × and the buttons stay; the form scrolls between them, and on a very short screen the whole dialog does.
+   The form reaches the dialog's edges, so no focus ring is clipped; a field scrolled to for focus stops clear of the foot. */
+.kit-dialog > .kit-form { flex-shrink: 1; min-block-size: 10rem; overflow-y: auto;
+  margin: 0 calc(-1 * var(--space-6)) calc(-1 * var(--space-6)); padding: var(--space-3) var(--space-6) var(--space-6); border-block-start: 1px solid var(--border-subtle); }
+.kit-dialog .kit-form-controls > .kit-actions { position: sticky; inset-block-end: calc(-1 * var(--space-6)); z-index: 1;
+  margin: 0 calc(-1 * var(--space-6)) calc(-1 * var(--space-6)); padding: var(--space-3) var(--space-6);
+  border-block-start: 1px solid var(--border-subtle); background: var(--surface-raised); }
+.kit-actions-note { margin: 0; margin-inline-end: auto; flex: 1 1 14rem; color: var(--text-muted); font-size: var(--text-sm); }
+/* On a phone the note ends the body instead, so the foot holds only the buttons. display: none, so it is read once. */
+.kit-note-body { display: none; margin: 0; color: var(--text-muted); font-size: var(--text-sm); }
+@media (max-width: 48rem) { .kit-note-body { display: block; } .kit-actions-note { display: none; } }
+/* "Same as billing" governs the shipping boxes, so it has its own row and they pair as the billing address does. */
+.kit-dialog fieldset > .kit-field:has(select[name="shipStateCode"]) { grid-column: 1 / -1; }
 .kit-dialog-title { margin: 0 0 var(--space-4); padding-inline-end: var(--tap); font-size: var(--text-lg); }
 .kit-dialog-close {
   position: absolute;
@@ -33,6 +55,9 @@
   inline-size: var(--tap);
   block-size: var(--tap);
   font-size: var(--text-lg);
+  border: 0;
+  background: none;
+  color: var(--text);
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
