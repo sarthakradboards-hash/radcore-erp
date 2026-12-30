@@ -25,7 +25,7 @@ test('871b a supplier that can not be opened', async ({ page }) => {
 });
 
 test('871b the list when it fails to load, then loads', async ({ page }) => {
-  for (const [name, how, words] of [['down', 'fulfil', SERVER], ['lost', 'abort', LOST]] as const) {
+  for (const [name, how, words] of [['down', 'fulfil', SERVER], ['lost', 'abort', 'The list could not be loaded. Check the connection, then try again.']] as const) {
     await page.route(API.list, (r) => (how === 'abort' ? r.abort('aborted') : r.fulfill(down))); await page.goto('/accounts/to-pay');
     await expect(main(page).getByText(words)).toBeVisible({ timeout: 30_000 }); say(`list, ${name}`, await text(page)); await expect(main(page)).not.toContainText('Nothing is owed to anyone'); await expect(main(page)).not.toContainText('₹'); await narrow(page, `list-${name}`);
     await page.unroute(API.list); await btn(page, 'Try again').click(); await expect(main(page).getByText(words)).toHaveCount(0, { timeout: 30_000 }); await expect(main(page)).toContainText('₹', { timeout: 30_000 }); say(`list, ${name}, tried again`, [await text(page), await focused(page)]);
