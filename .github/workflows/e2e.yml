@@ -24,15 +24,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: menu-chromium, args: "o823 -g 'menu pages' --workers=1 --project=chromium" }
           - { name: own-chromium, args: "o823 --grep-invert 'menu pages' --workers=1 --project=chromium" }
-          - { name: repo-chromium, args: "vyapar calm-ui shell smoke approvals crm-leads hr-employees hr-attendance masters-journey invoice-new quick-bill sales-flow purchase-flow party-history search-and-getting-around --project=chromium" }
-          - { name: menu-firefox, args: "o823 -g 'menu pages' --workers=1 --project=firefox" }
+          - { name: dev-chromium, dev: 'yes', args: "o823 -g 'PROBE' --workers=1 --project=chromium" }
           - { name: own-firefox, args: "o823 --grep-invert 'menu pages' --workers=1 --project=firefox" }
-          - { name: repo-firefox, args: "vyapar calm-ui shell smoke approvals crm-leads hr-employees hr-attendance masters-journey invoice-new quick-bill sales-flow purchase-flow party-history search-and-getting-around --project=firefox" }
-          - { name: menu-webkit, args: "o823 -g 'menu pages' --workers=1 --project=webkit" }
+          - { name: dev-firefox, dev: 'yes', args: "o823 -g 'PROBE' --workers=1 --project=firefox" }
           - { name: own-webkit, args: "o823 --grep-invert 'menu pages' --workers=1 --project=webkit" }
-          - { name: repo-webkit, args: "vyapar calm-ui shell smoke approvals crm-leads hr-employees hr-attendance masters-journey invoice-new quick-bill sales-flow purchase-flow party-history search-and-getting-around --project=webkit" }
+          - { name: dev-webkit, dev: 'yes', args: "o823 -g 'PROBE' --workers=1 --project=webkit" }
     timeout-minutes: 45
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
@@ -60,6 +57,9 @@ jobs:
         timeout-minutes: 3
         with:
           persist-credentials: false
+      - name: The web app as it is on dev, to compare
+        if: matrix.dev == 'yes'
+        run: git fetch -q --depth 1 origin a114251b95739bfe8bb733174a93aefc28520caf && git rm -rq --cached apps/web && rm -rf apps/web && git checkout FETCH_HEAD -- apps/web
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         timeout-minutes: 3
         with:

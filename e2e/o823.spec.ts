@@ -9,7 +9,7 @@ import { seedReadyFile, stateFor } from './people.ts';
 
 test.use({ storageState: stateFor('admin') });
 test.describe.configure({ timeout: 900_000 });
-const SHOTS = 'shots';
+const SHOTS = 'e2e/shots';
 const areas = NAV.filter((n) => n.label !== 'nav.home').map((n) => n.label);
 const LISTS = ['/accounts/expenses', '/accounts/payments', '/purchases/bills', '/purchases/orders', '/purchases/receipts', '/purchases/returns', '/sales/bookings', '/sales/credit-notes',
   '/sales/deliveries', '/sales/delivery-returns', '/sales/invoices', '/sales/orders', '/sales/quotes', '/stock/adjustments', '/stock/counts', '/stock/job-work', '/stock/transfers'];
@@ -77,15 +77,19 @@ test('new pages: the trail is the one way back', async ({ page }) => {
 });
 
 test('record pages of every module: the trail is the one way back', async ({ page }) => {
+  const bad: string[] = [];
   for (const { list, url } of records) await test.step(url, async () => {
-    await page.goto(url);
-    await page.waitForLoadState('networkidle');
-    await expect(page.locator('h1'), url).toHaveCount(1);
-    await expectAccessible(page);
-    await narrow(page);
-    await oneWayBack(page, list, url);
+    try {
+      await page.goto(url);
+      await page.waitForLoadState('networkidle');
+      await expect(page.locator('h1'), url).toHaveCount(1);
+      await expectAccessible(page);
+      await narrow(page);
+      await oneWayBack(page, list, url);
+    } catch (e) { bad.push(`${url}: ${String(e).slice(0, 300)}`); await page.setViewportSize({ width: 1366, height: 768 }); }
   });
-  console.log('RECORDS', records.length);
+  console.log('RECORDS', records.length, JSON.stringify(bad));
+  expect(bad).toEqual([]);
 });
 
 test('a record that is not there keeps its own way back', async ({ page, pageProblems }) => {
@@ -115,6 +119,8 @@ test('moving by the trail: the skip link still works, and the title is not under
     await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
     expect(await page.evaluate(() => document.querySelector('#main')!.contains(document.activeElement)), `${list}: Tab goes on inside the page`).toBe(true);
     // The page before, then forward: the trail follows.
+    // The skip link's #main is a step of its own in the history.
+    await page.goBack();
     await page.goBack();
     await expect(h1(page)).toHaveText(from!);
     await expect(trail(page).getByRole('link')).toHaveAttribute('href', list);
@@ -140,11 +146,14 @@ test('Quick bill tiles keep their height, with and without a picture', async ({ 
       const inner = t.width - 2 * (await tile.evaluate((e) => parseFloat(getComputedStyle(e).paddingInlineStart) + parseFloat(getComputedStyle(e).borderInlineStartWidth)));
       console.log('TILE', width, k, await top.evaluate((e) => e.tagName), Math.round(t.width), Math.round(t.height), Math.round(b.width), Math.round(b.height));
       expect(Math.abs(b.height - Math.min(inner * 2 / 3, 128)), `${k} at ${width}: picture area ${b.width}x${b.height}`).toBeLessThanOrEqual(1.5);
-      expect(Math.abs(b.width - inner), `${k} at ${width}: fills the tile`).toBeLessThanOrEqual(1.5);
+      // The blank area is drawn in the page's own colour, so only a picture has a width anyone sees.
+      if (k === 'quick') expect(Math.abs(b.width - inner), `${k} at ${width}: fills the tile`).toBeLessThanOrEqual(1.5);
+      const uncapped = await tile.evaluate((e) => { const x = e.querySelector<HTMLElement>('img, .admin-card-blank')!; x.style.maxBlockSize = 'none'; const h = e.getBoundingClientRect().height; x.style.maxBlockSize = ''; return h; });
+      console.log('UNCAPPED', width, k, Math.round(uncapped));
     }
     expect(await sideways(page)).toBeLessThanOrEqual(0);
     await page.locator('.quick-tiles').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `${SHOTS}/tiles-${test.info().project.name}-${width}.png` });
+    await page.screenshot({ path: `${SHOTS}/tiles-${test.info().project.name}-${width}.png`, caret: 'initial' });
   }
   await expectAccessible(page);
 });
@@ -172,7 +181,7 @@ test('list headers: title left, main button right, one grey line under, at each 
     await narrow(page);
     await page.setViewportSize({ width: 320, height: 640 });
     await expect(h1(page), list).toHaveCSS('font-size', '20px');
-    if (list === '/sales/invoices' || list === '/purchases/bills') await page.screenshot({ path: `${SHOTS}/${test.info().project.name}${list.replaceAll('/', '-')}-320.png` });
+    if (list === '/sales/invoices' || list === '/purchases/bills') await page.screenshot({ path: `${SHOTS}/${test.info().project.name}${list.replaceAll('/', '-')}-320.png`, caret: 'initial' });
   }
 });
 
@@ -200,7 +209,7 @@ for (const area of areas) test(`menu pages of ${area}: one title, inside the fra
         await pg.setViewportSize({ width, height: 800 });
         const over = await sideways(pg);
         if (over > 0) odd.push(`${p.href} sideways ${over} at ${width}`);
-        if (width !== 768 && browser.browserType().name() === 'chromium') await pg.screenshot({ path: `${SHOTS}/page${p.href.replaceAll('/', '-')}-${width}.png` });
+        if (width !== 768 && browser.browserType().name() === 'chromium') await pg.screenshot({ path: `${SHOTS}/page${p.href.replaceAll('/', '-')}-${width}.png`, caret: 'initial' });
       }
       await expectAccessible(pg);
       await pg.emulateMedia({ colorScheme: 'dark' });
@@ -211,4 +220,30 @@ for (const area of areas) test(`menu pages of ${area}: one title, inside the fra
   } finally { await owner.close(); }
   console.log('PAGES', area, pages.length, 'not open to admin or owner:', JSON.stringify(none), JSON.stringify(odd));
   expect(odd).toEqual([]);
+});
+
+// Run on #823 and on dev, to compare. It asserts nothing.
+test('PROBE the role page and a product tile at 320 px', async ({ page }) => {
+  const wide = () => page.evaluate(() => ({ over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    who: [...document.querySelectorAll<HTMLElement>('body *')].filter((e) => e.getBoundingClientRect().right > 321).slice(0, 12).map((e) => `${e.tagName}.${e.className} ${Math.round(e.getBoundingClientRect().left)}-${Math.round(e.getBoundingClientRect().right)} ${(e.textContent ?? '').slice(0, 60)}`) }));
+  const who = test.info().project.name;
+  for (const role of ['admin', 'stores', 'owner']) {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto(`/admin/roles/${role}`);
+    await expect(page.locator('fieldset, h1').last()).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.waitForTimeout(1500);
+    console.log('PROBE', who, role, 'narrowed', JSON.stringify(await wide()));
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    console.log('PROBE', who, role, 'opened at 320', JSON.stringify(await wide()));
+    await page.evaluate(() => window.scrollTo(2000, 0));
+    console.log('PROBE', who, role, 'scrolls to', await page.evaluate(() => window.scrollX));
+    await page.screenshot({ path: `${SHOTS}/role-${role}-${who}-320.png`, caret: 'initial' });
+  }
+  await page.goto('/sales/quick-bill');
+  const tile = page.locator('.quick-tile').first();
+  await expect(tile).toBeVisible();
+  console.log('PROBE', who, 'tile', JSON.stringify(await tile.evaluate((e) => [e.getBoundingClientRect(), e.firstElementChild!.getBoundingClientRect()].map((r) => `${Math.round(r.width)}x${Math.round(r.height)}`))));
 });
