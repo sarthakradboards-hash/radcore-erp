@@ -376,7 +376,10 @@ section('7c. the same for a sales order’s override, whose Review is its own', 
   await page.keyboard.press('Escape');
   await page.waitForTimeout(1500);
   console.log('ORDER AFTER >>', (await panel(page).allInnerTexts()).join(' | ').replace(/\s+/g, ' '), '| rows', await all.count(), '| notice', await notice(page).count());
-  await expect(all, 'the decided order leaves the list without a reload').toHaveCount(1);
+  await expect(table(page, K.order).locator('tbody tr'), 'the decided order leaves the list without a reload').toHaveCount(1);
+  await expect(page.getByText('Order overrides · 1')).toBeVisible();
+  await expect.poll(() => focusLost(page), { message: 'the keyboard is somewhere' }).toBe(false);
+  await expectAccessible(page);
   await expect(notice(page)).toContainText('Someone else has approved this.');
 });
 

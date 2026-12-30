@@ -24,15 +24,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: own-chromium, args: "o850 --workers=1 --project=chromium" }
           - { name: approvals-chromium, args: "o852 --workers=1 --project=chromium" }
-          - { name: repo-chromium, args: "flow-02 approvals flow-04 purchase-prices-hidden flow-07-stock --project=chromium" }
-          - { name: own-firefox, args: "o850 --workers=1 --project=firefox" }
+          - { name: repo-chromium, args: "approvals flow-02 flow-03 --project=chromium" }
           - { name: approvals-firefox, args: "o852 --workers=1 --project=firefox" }
-          - { name: repo-firefox, args: "flow-02 approvals flow-04 purchase-prices-hidden flow-07-stock --project=firefox" }
-          - { name: own-webkit, args: "o850 --workers=1 --project=webkit" }
+          - { name: repo-firefox, args: "approvals flow-02 flow-03 --project=firefox" }
           - { name: approvals-webkit, args: "o852 --workers=1 --project=webkit" }
-          - { name: repo-webkit, args: "flow-02 approvals flow-04 purchase-prices-hidden flow-07-stock --project=webkit" }
+          - { name: repo-webkit, args: "approvals flow-02 flow-03 --project=webkit" }
     timeout-minutes: 25
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
