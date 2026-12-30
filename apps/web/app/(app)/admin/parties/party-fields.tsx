@@ -103,12 +103,13 @@ export function PartyFields() {
       <Contact name="pincode" label={t('admin.parties.pincode')} inputMode="numeric" autoComplete="off" />
       <fieldset>
         <legend>{t('admin.parties.ship')}</legend>
-        <p>{t('admin.parties.ship.hint')}</p>
+        <p className="kit-field-hint">{t('admin.parties.ship.hint')}</p>
+        {/* First: "Same as billing" says whether the boxes under it matter. */}
+        <ShipState />
         <Contact name="shipAddressLine1" label={t('admin.parties.ship.address1')} autoComplete="off" />
         <Contact name="shipAddressLine2" label={t('admin.parties.ship.address2')} autoComplete="off" />
         <Contact name="shipCity" label={t('admin.parties.ship.city')} autoComplete="off" />
         <Contact name="shipPincode" label={t('admin.parties.ship.pincode')} inputMode="numeric" autoComplete="off" />
-        <ShipState />
       </fieldset>
     </>
   );
