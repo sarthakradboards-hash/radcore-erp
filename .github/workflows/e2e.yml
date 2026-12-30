@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: older, specs: "/quick-bill /workshop-register", engines: "--project=webkit" }
+          - { name: dates, specs: "d818", engines: "--project=chromium --project=firefox --project=webkit" }
     timeout-minutes: 25
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
