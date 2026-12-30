@@ -23,6 +23,7 @@ test('the From and To boxes show the whole date, wide and on a phone', async ({ 
       });
       expect(short, `${label} at ${width}px`).toBeLessThanOrEqual(0);
     }
+    await page.screenshot({ path: new URL(`./test-results/shots/dates-${width}-${test.info().project.name}.png`, import.meta.url).pathname });
   }
 });
 
@@ -31,4 +32,5 @@ test('the pipeline board takes the whole of a wide screen', async ({ page }) => 
   await page.goto('/crm/board');
   await expect(page.getByRole('heading', { name: 'New', exact: true })).toBeVisible();
   expect((await page.locator('.board').boundingBox())!.width).toBeGreaterThan(1800);
+  await page.screenshot({ path: new URL(`./test-results/shots/crm-board-1920-${test.info().project.name}.png`, import.meta.url).pathname });
 });
