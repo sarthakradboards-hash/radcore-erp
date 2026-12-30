@@ -215,7 +215,6 @@ export const sales = {
   'sales.lead.live': 'This lead already has a quotation:',
   'sales.lead.notSaved': 'Not saved: this lead already has an open quotation. What you typed is still here.',
   'sales.lead.open': 'Open that quotation',
-  'sales.lead.cannot': 'Your role can’t make a quotation from a lead.',
   'sales.lead.savedNew': 'Quotation saved, and the customer added to Masters',
   'sales.lead.err.choose_party': 'More than one customer could be meant, or the one found doesn’t have that GSTIN. Choose the customer above, or correct the GSTIN.',
   'sales.lead.err.gstin_taken': 'Another party already has that GSTIN. Choose them as the existing customer.',
