@@ -148,3 +148,53 @@ test('without personal data the masked phone is never saved back, and without em
   await as('hr_no_pii_read');
   await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
 });
+
+// Saving must never undo what someone else did meanwhile: the form compares with what it opened on, whether or not the page
+// has read the employee again behind it (a return to the window does).
+test('saving after a colleague’s change sends only what this person typed', async ({ page, baseURL }) => {
+  const u = randomBytes(3).toString('hex').toUpperCase();
+  const origin = new URL(baseURL!).origin;
+  const headers = () => ({ 'idempotency-key': randomUUID(), origin });
+  const made = await page.request.post('/api/hr/employees', { data: { code: `CO-${u}`, name: `Opened ${u}` }, headers: headers() });
+  expect(made.status(), await made.text()).toBe(200);
+  const { id } = await made.json() as { id: string };
+  await seedRole('hr_edit_no_pii', 'E2E edits employees, no personal data', ['session:read', 'employees:read', 'employees:write']);
+  const colleague = await apiSignIn(baseURL!, (await seedPerson('admin')).email);
+  const changed = async (data: Record<string, string>) => {
+    const res = await colleague.patch(`/api/hr/employees/${id}`, { data, headers: headers() });
+    expect(res.status(), await res.text()).toBe(200);
+  };
+  const dialog = page.getByRole('dialog');
+  const heading = page.locator('#main h1');
+  let colleagues = 0;
+  /** Opens Edit, has the colleague change name, phone and joining date, then saves a new designation only. */
+  const saveAfter = async (readAgain: boolean) => {
+    colleagues += 1;
+    const name = `Colleague ${colleagues} ${u}`;
+    await page.goto(`/hr/employees/${id}`);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(dialog.getByLabel('Name')).toBeVisible();
+    await changed({ name, phone: `987650000${colleagues}`, joinedOn: `2025-0${colleagues}-01` });
+    if (readAgain) {
+      await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+      await expect(heading).toContainText(name);
+    }
+    await dialog.getByLabel('Designation').fill(`Role ${colleagues}`);
+    const sent = page.waitForRequest((r) => r.method() === 'PATCH');
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    expect((await sent).postDataJSON()).toEqual({ designation: `Role ${colleagues}` });
+    await expect(dialog).toBeHidden();
+    await expect(heading).toContainText(name);
+  };
+
+  await saveAfter(false);
+  await saveAfter(true);
+  // Someone who sees the phone only masked.
+  const api = await apiSignIn(baseURL!, (await seedPerson('hr_edit_no_pii')).email);
+  await page.context().clearCookies();
+  await page.context().addCookies((await api.storageState()).cookies);
+  await api.dispose();
+  await saveAfter(false);
+  await saveAfter(true);
+  await colleague.dispose();
+});
