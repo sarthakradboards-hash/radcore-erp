@@ -11,6 +11,12 @@
 /* The totals' rows are label and amount side by side, the amount aligned to the right. */
 .public-invoice-total { display: contents; }
 .public-invoice-total dd { text-align: end; font-variant-numeric: tabular-nums; }
+.public-invoice-first { display: none; font-size: var(--text-lg); }
+@media screen and (max-width: 48rem) {
+  .public-invoice .public-invoice-first { display: block; }
+  /* A section or a note has no figures: no row of bare names under it. */
+  .public-invoice .kit-table-stack td:empty { display: none; }
+}
 @media print {
   .public-invoice-print, .browser-floor { display: none; }
   .public-invoice { max-inline-size: none; padding: 0; }

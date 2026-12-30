@@ -106,8 +106,9 @@
 .kit-table-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .kit-table-foot p { margin: 0; color: var(--text-muted); }
 
-/* A table that must be read without swiping (RAD-272): on a phone each row is its named values, one under the other. */
-@media (max-width: 48rem) {
+/* A table that must be read without swiping (RAD-272): on a phone each row is its named values, one under the other.
+   On screen only: a printed page is narrower than this too, and prints as the table. */
+@media screen and (max-width: 48rem) {
   .kit-table-stack :is(table, caption, tbody, tr) { display: block; }
   .kit-table-stack thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .kit-table-stack tbody tr { padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
