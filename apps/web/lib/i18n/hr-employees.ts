@@ -8,4 +8,5 @@ export const hrEmployees = {
   'hr.employees.status': 'Status',
   'hr.employees.active': 'Active',
   'hr.employees.left': 'Left',
+  'hr.employees.joinedPartial': 'Type the whole date, or leave the box empty.',
 } as const;

@@ -22,7 +22,14 @@ import { HR_MESSAGES, optional } from '../shared.ts';
 type Employee = z.output<typeof listEmployees.output>['items'][number];
 const f = addEmployee.input.shape;
 const addSchema = z.object({ code: f.code, name: f.name, phone: optional(z.string()).pipe(f.phone), email: optional(z.string()).pipe(f.email),
-  designation: optional(z.string()).pipe(f.designation), joinedOn: optional(z.string()).pipe(f.joinedOn) });
+  designation: optional(z.string()).pipe(f.designation), joinedOn: optional(z.string()).pipe(f.joinedOn) })
+  // A date box gives a half-typed date as empty, which would add them with no joining date: only the box itself can tell.
+  .transform((v, ctx) => {
+    if (typeof document !== 'undefined' && document.querySelector<HTMLInputElement>('input[name="joinedOn"]')?.validity.badInput === true) {
+      ctx.addIssue({ code: 'custom', path: ['joinedOn'], message: t('hr.employees.joinedPartial') });
+    }
+    return v;
+  });
 
 export default function EmployeesPage() {
   const { permissions } = useMe();
@@ -53,7 +60,7 @@ export default function EmployeesPage() {
         <SearchBox label={t('hr.employees.search')} action={t('admin.audit.apply')} onSearch={setSearch} />
       </div>
       {/* Said aloud when nothing is found: the empty state alone is silent. */}
-      <p role="status" className="visually-hidden">{search !== '' && !list.isPending && list.items.length === 0 ? empty : ''}</p>
+      <p role="status" className="visually-hidden">{!list.isPending && list.items.length === 0 ? empty : ''}</p>
       <DataTable caption={t('hr.employees.title')} columns={columns} rowKey={(e) => e.id} list={list} empty={empty} rowFilter={false} />
 
       <FormDialog open={adding} onOpenChange={setAdding} title={t('hr.employees.add')} schema={addSchema} messages={HR_MESSAGES}
