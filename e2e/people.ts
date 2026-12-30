@@ -7,7 +7,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { request, type APIRequestContext } from '@playwright/test';
+import { request, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
 import { Secret, TOTP, URI } from 'otpauth';
 import pg from 'pg';
 import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
@@ -205,8 +205,19 @@ export async function apiSession(baseURL: string, email: string): Promise<APIReq
   return request.newContext({ baseURL, extraHTTPHeaders: { origin: new URL(baseURL).origin }, storageState: state });
 }
 
-/** Where global-setup.ts saved the signed-in browser state of the seeded person with `role`. */
-export const stateFor = (role: string): string => file(`state-${role}.json`);
+/** Hands the page to another person, by their session's cookies. The old page is left first: its own reads (the job alarm's,
+ * every 10 seconds) would run without a session once the cookies go, and fail the test with a 401. */
+export async function changePerson(page: Page, cookies: Parameters<BrowserContext['addCookies']>[0]): Promise<void> {
+  await page.goto('about:blank');
+  await page.context().clearCookies();
+  await page.context().addCookies(cookies);
+}
+
+/** Where global-setup.ts saved the signed-in browser state of the seeded person with `role`. Each worker has an admin of
+ * its own: most specs are the admin, and one shared by all workers passed the api's 600 requests a minute a person
+ * (PERSON_LIMIT) and was answered 429. */
+export const stateFor = (role: string, worker = process.env['TEST_PARALLEL_INDEX'] ?? '0'): string =>
+  file(`state-${role}${role === 'admin' && worker !== '0' ? `-${worker}` : ''}.json`);
 /** The address of the seeded person with `role`. */
 export const roleEmail = (role: string): string => `${role}@e2e.test`;
 
