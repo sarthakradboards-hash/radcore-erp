@@ -493,6 +493,12 @@ test('a press that only moves to payment saves nothing, so it can be made again'
   await expect(page.getByRole('alert').filter({ hasText: 'already saved' })).toHaveCount(0);
 });
 
+test('a rate and quantity typed with spaces round them reach payment as typed without', async ({ page }) => {
+  await startBill(page, ' 100 ', ' 2 ');
+  await btn(page, 'Go to payment').click();
+  await expect(page.locator('.bill-sold strong')).toHaveText('₹210.00');
+});
+
 test('paying more than the bill is said, and Validate is refused', async ({ page }) => {
   await startBill(page, '100.00', '1');
   await expect(fact(page, 'Total')).toHaveText('₹105.00');

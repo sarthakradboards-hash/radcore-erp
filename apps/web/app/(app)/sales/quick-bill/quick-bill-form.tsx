@@ -185,7 +185,7 @@ function SoldLine({ index, figures }: { index: number; figures: Figures | null }
   const off = moneyString().safeParse(discount).success && dec(discount).gt(0) ? asWritten(discount) : null;
   return (
     <li className="bill-amount">
-      <span>{name} · {line.qty} × {formatMoney(line.rate)}{off === null ? '' : ` · ${t('sales.quick.sold.discount', { discount: off })}`}</span>
+      <span>{name} · {line.qty.trim()} × {formatMoney(line.rate.trim())}{off === null ? '' : ` · ${t('sales.quick.sold.discount', { discount: off })}`}</span>
       <strong>{priced?.itemId === line.itemId ? formatMoney(priced.lineTotal) : ''}</strong>
     </li>
   );
