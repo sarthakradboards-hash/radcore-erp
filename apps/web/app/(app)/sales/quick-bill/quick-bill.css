@@ -9,12 +9,13 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 .bill-main section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 .bill-main > .kit-button { justify-self: start; }
 /* Less room above the panel, so its total and button are on the screen before any scrolling. */
-#main:has(.bill) h1, #main:has(.bill) h1 ~ p, .kit-form:has(.bill) .kit-form-controls > h2 { margin-block: var(--space-1); }
+.admin:has(.bill) { gap: var(--space-2); }
+#main:has(.bill) h1, #main:has(.bill) h1 ~ p, .kit-form:has(.bill) .kit-form-controls > h2 { margin-block: 0; }
 .bill-top { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); align-items: start; }
 .bill-top > fieldset { grid-column: 1 / -1; }
 
 /* The panel is as tall as the screen: its lines scroll inside it, so the total and the button stay where they are. */
-.bill-side { position: sticky; inset-block-start: calc(var(--shell-header-h) + var(--space-3)); block-size: calc(100dvh - 16rem); min-block-size: 24rem;
+.bill-side { position: sticky; inset-block-start: calc(var(--shell-header-h) + var(--space-3)); block-size: calc(100dvh - 17rem); min-block-size: 24rem;
   display: flex; flex-direction: column; gap: var(--space-3); }
 .bill-body { flex: 1; min-block-size: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-content: start; padding: var(--space-1); }
 
