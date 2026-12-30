@@ -1,3 +1,4 @@
+import { shoot } from './zz-shoot.ts';
 // RAD-183 (ADR-011, M6-W4): a job is diagnosed: its checklist ticked, parts picked from the catalog (those fitting the
 // model first, all one click away, no price shown), and the diagnosis submitted; and a job that can't be fixed goes to
 // ready as unrepaired. The catalog (type, checklist, model, parts) is seeded through W11's setup routes, new each run; the
@@ -177,12 +178,14 @@ async function toEstimate(page: Page, issue: string) {
 test('an estimate is priced, sent, revised and approved by phone', async ({ page }) => {
   await toEstimate(page, 'Estimate wobble');
   await expectAccessible(page);
+  await shoot(page, 'estimate-priced');
   // A rate with a comma is refused at the line's own box, nothing sent.
   const rate = page.getByLabel(`Rate of E2E fitting part ${R}`);
   await rate.fill('1,500');
   await page.getByRole('button', { name: 'Send estimate' }).click();
   await expect(rate).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByText('Enter a price in rupees')).toBeVisible();
+  await shoot(page, 'estimate-refused');
   await rate.fill('150');
   await page.getByLabel('Add a service').selectOption({ label: 'Service charge' });
   await page.getByRole('button', { name: 'Add service line' }).click();
