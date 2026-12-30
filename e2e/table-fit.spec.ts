@@ -48,6 +48,14 @@ test('a quote’s lines in lakhs: a table where it fits, cards where it doesn’
     await expect.poll(() => page.locator('#main .kit-table-stack .kit-table-scroll').evaluate((el) => el.scrollWidth - el.clientWidth), `sideways at ${width}`).toBeLessThanOrEqual(0);
     if (edge === 0 && await carded(page)) edge = width;
   }
+  // A card with room sets its values in two columns; on a phone, one under the other.
+  const columns = () => page.locator('#main .kit-table-stack tbody tr').first().evaluate((tr) =>
+    new Set([...tr.children].slice(1).filter((c) => c.getClientRects().length > 0).map((c) => Math.round(c.getBoundingClientRect().left))).size);
+  await page.setViewportSize({ width: 760, height: 900 });
+  await expect.poll(columns).toBe(2);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect.poll(columns).toBe(1);
+
   // At the edge it holds still.
   await page.setViewportSize({ width: edge, height: 900 });
   const seen = await page.locator('#main .kit-table-stack').first().evaluate((el) => new Promise<number>((done) => {
