@@ -30,12 +30,11 @@ export function useFieldName(name: string, kind: 'mounted' | 'masked' = 'mounted
   }, [names, kind, name]);
 }
 
-/** The fields the contract refuses both empty (null) and left out: the ones marked with a star (RAD-277). Top-level names only,
- * so a box inside a line of a list carries none. */
-function requiredNames(schema: z.ZodType, keys: readonly string[]): ReadonlySet<string> {
-  const failed = (value: object) => new Set((schema.safeParse(value).error?.issues ?? []).map((i) => i.path.join('.')));
-  const empty = failed(Object.fromEntries(keys.map((key) => [key, null])));
-  return new Set([...failed({})].filter((name) => empty.has(name)));
+/** The fields the contract refuses when left as an untouched box would send them: the ones marked with a star (RAD-277).
+ * Top-level names only, so a box inside a line of a list carries none. */
+export function requiredNames(schema: z.ZodType, defaults: object): ReadonlySet<string> {
+  const empty = Object.fromEntries(Object.entries(defaults).map(([key, v]) => [key, Array.isArray(v) ? [] : typeof v === 'boolean' ? false : '']));
+  return new Set((schema.safeParse(empty).error?.issues ?? []).map((i) => i.path.join('.')));
 }
 
 export function useRequired(name: string): boolean {
@@ -82,7 +81,7 @@ type FormProps<I extends FieldValues, O extends FieldValues> = {
 export function Form<I extends FieldValues, O extends FieldValues>(
   { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, mapIssues, children, ...aria }: FormProps<I, O>,
 ) {
-  const [names] = useState<Names>(() => ({ mounted: new Set(), masked: new Set(), required: requiredNames(schema, Object.keys(defaultValues)) }));
+  const [names] = useState<Names>(() => ({ mounted: new Set(), masked: new Set(), required: requiredNames(schema, defaultValues) }));
   const check = zodResolver(schema);
   const form = useForm<I, unknown, O>({
     defaultValues,

@@ -7,7 +7,7 @@
   box-shadow: 0 2px 12px color-mix(in srgb, var(--shadow) 7%, transparent); }
 @media (max-width: 48rem) { .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *) { padding: var(--space-4); border-radius: var(--radius-md); } }
 /* What must be filled. The star is drawn only, with no words of its own; the control says it is required. */
-.kit-field[data-required] > label::after, .kit-field[data-required] > legend::after, [data-required] > .kit-field > label::after { content: ' *' / ''; color: var(--danger); }
+div.kit-field[data-required] > label::after, .kit-field[data-required] > legend::after, [data-required] > .kit-field > label::after { content: ' *' / ''; color: var(--danger); }
 /* The form's controls, disabled until it's ready; no box of its own, so they're laid out as the form's children. */
 .kit-form-controls { display: contents; }
 .kit-form-controls > .kit-button { justify-self: start; }
@@ -81,6 +81,12 @@
   border-block-start: 1px solid var(--border-subtle); background: var(--surface-raised); }
 .kit-form-foot > .kit-form-alert { flex: 1 1 100%; }
 .kit-dialog .kit-form-foot, .kit-actions .kit-form-foot, .kit-save-bar .kit-form-foot { display: contents; }
+/* In a card the foot reaches the card's edges; on a phone the save takes the width beside Cancel. */
+.kit-form:not(.kit-dialog *, .kit-card *, .auth-page *) .kit-form-foot { margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5)); padding-inline: var(--space-5); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+@media (max-width: 48rem) {
+  .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *) .kit-form-foot { margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
+  .kit-form-foot > .kit-button-primary { flex: 1 1 8rem; }
+}
 .kit-form-cancel { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
 .kit-dialog .kit-form-cancel, .kit-actions .kit-form-cancel, .kit-save-bar .kit-form-cancel { display: none; }
 :root:has(.kit-form-foot) { scroll-padding-block-end: calc(5rem + env(safe-area-inset-bottom)); }
