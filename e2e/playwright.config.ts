@@ -30,6 +30,7 @@ const FIREFOX = [
   'download',
   'form-focus-picker',
   'form-narrowing',
+  'half-date',
   'hr-employees',
   'kit',
   'list-tools',
@@ -39,6 +40,7 @@ const WEBKIT = [
   'download',
   'form-focus-picker',
   'form-narrowing',
+  'half-date',
   'kit',
   'list-tools',
 ];
