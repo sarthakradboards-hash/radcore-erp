@@ -73,7 +73,7 @@ test('pay a supplier from To pay, then apply a recorded payment to an expense', 
   // The page isn't about one bill, so the dialog says which it starts on: the one due first.
   await expect(dialog).toContainText(`Starts with bill ${first}`);
   await expect(dialog.getByLabel('Amount', { exact: true })).toHaveValue('50.00');
-  await page.screenshot({ path: 'e2e/pictures/to-pay-register-payment.png' });
+  if (test.info().project.name !== 'webkit') await page.screenshot({ path: 'e2e/pictures/to-pay-register-payment.png' });
   await dialog.getByLabel('Amount', { exact: true }).fill('80.00');
   await dialog.getByLabel(new RegExp(`^Pay ${second}`)).fill('30.00');
   const account = dialog.getByLabel('Money account');
@@ -128,11 +128,11 @@ test('pay a supplier from To pay, then apply a recorded payment to an expense', 
       await expect(main(page).getByRole('row').filter({ hasText: name === 'list' ? SUPPLIER : second })).toBeVisible();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       await expectAccessible(page);
-      await page.screenshot({ path: `e2e/pictures/to-pay-${name}-${width}.png`, fullPage: true });
+      if (test.info().project.name !== 'webkit') await page.screenshot({ path: `e2e/pictures/to-pay-${name}-${width}.png`, fullPage: true });
     }
   }
   await page.setViewportSize({ width: 1366, height: 800 });
   await page.emulateMedia({ colorScheme: 'dark' });
   await expectAccessible(page);
-  await page.screenshot({ path: 'e2e/pictures/to-pay-supplier-1366-dark.png', fullPage: true });
+  if (test.info().project.name !== 'webkit') await page.screenshot({ path: 'e2e/pictures/to-pay-supplier-1366-dark.png', fullPage: true });
 });
