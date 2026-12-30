@@ -3,7 +3,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedRole, type Person } from './people.ts';
+import { apiSignIn, changePerson, seedPerson, seedRole, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -17,9 +17,8 @@ let profile = '';
 // `from`: a sign-in already made for this person. A second one within the authenticator's 30 s window waits out the rest of it,
 // which is most of the test's 30 s whenever the spec before ends on a window's edge (hr-exit did).
 async function signedIn(page: Page, baseURL: string, who: Person, from?: APIRequestContext): Promise<void> {
-  await page.context().clearCookies();
   const a = from ?? await apiSignIn(baseURL, who.email);
-  await page.context().addCookies((await a.storageState()).cookies);
+  await changePerson(page, (await a.storageState()).cookies);
   if (from === undefined) await a.dispose();
 }
 
