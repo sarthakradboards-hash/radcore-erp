@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedRole, type Person } from './people.ts';
+import { apiSignIn, changePerson, seedPerson, seedRole, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -19,9 +19,8 @@ let itemId = '';
 const send = (method: 'post' | 'patch', url: string, data: unknown) =>
   api[method](url, { headers: { 'idempotency-key': randomUUID() }, data });
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
-  await page.context().clearCookies();
   const a = await apiSignIn(baseURL, who.email);
-  await page.context().addCookies((await a.storageState()).cookies);
+  await changePerson(page, (await a.storageState()).cookies);
   await a.dispose();
 }
 async function itemRows(page: Page) {
@@ -54,12 +53,12 @@ test('without cost:read the audit trail shows a price as "Hidden", never as the 
   const rows = await itemRows(page);
   await expect(rows).toHaveCount(2); // the insert and the price change
   const change = rows.filter({ hasText: 'Changed' });
-  await expect(change).toContainText('purchase_price');
+  await expect(change).toContainText('Purchase price');
   await expect(change.locator('dd').filter({ hasText: '→' })).toContainText(/Hidden.*→.*Hidden/s);
   await expect(rows.filter({ hasText: 'Added' })).toContainText('Hidden');
   // Ids out, and this run's tag (it's in the item's SKU and name): either can hold digits like 1300 (auditor's NIT).
   const text = (await rows.allInnerTexts()).join('\n').replace(UUID, '<id>').replaceAll(R, '<run>');
-  expect(text).not.toMatch(/1250|1300/);
+  expect(text).not.toMatch(/1,?250|1,?300/);
   expect(text).not.toContain('masked');
   await expectAccessible(page);
 });
@@ -67,6 +66,6 @@ test('without cost:read the audit trail shows a price as "Hidden", never as the 
 test('with cost:read the same rows show the values', async ({ page, baseURL }) => {
   await signedIn(page, baseURL!, admin);
   const change = (await itemRows(page)).filter({ hasText: 'Changed' });
-  await expect(change).toContainText(/1250\.50*\s*→\s*1300/);
+  await expect(change).toContainText(/1,250\.50\s*→\s*₹1,300\.00/);
   await expect(change).not.toContainText('Hidden');
 });
