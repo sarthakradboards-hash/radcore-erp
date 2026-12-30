@@ -45,7 +45,7 @@ export default function JobWorkChallanPage() {
         {c.notes === null ? null : <><dt>{t('stock.jobWork.notes')}</dt><dd>{c.notes}</dd></>}
         {c.cancelReason === null ? null : <><dt>{t('stock.jobWork.cancelReason')}</dt><dd>{c.cancelReason}</dd></>}
       </dl>
-      <Table caption={t('stock.lines')} rows={c.lines} rowKey={(l) => l.id} columns={[
+      <Table caption={t('stock.lines')} rows={c.lines} rowKey={(l) => l.id} stack columns={[
         { header: t('stock.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('stock.jobWork.sent'), numeric: true, cell: (l) => asWritten(l.qty) },
         { header: t('stock.line.batch'), cell: (l) => l.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asWritten(b.qty)})`).join(', ') },

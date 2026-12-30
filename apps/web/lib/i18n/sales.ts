@@ -56,7 +56,7 @@ export const sales = {
   'sales.party.pick': 'Choose a customer',
   'sales.lines.min': 'Add at least one line',
   'sales.lines.max': 'At most 200 lines',
-  'sales.rate.note': 'Rates are before GST. The server checks them against the price list, and an order that needs an override says why when it’s confirmed.',
+  'sales.rate.note': 'Rates are before GST. They’re checked against the price list when the order is confirmed.',
   'sales.status.step': 'Where it is',
   'sales.related': 'Related records',
   'sales.counts': 'In numbers',

@@ -77,6 +77,17 @@ async function narrow(page: Page) {
   await page.setViewportSize(wide);
 }
 
+/** A document's line tables on a phone and on a tablet: each line is a card there, so nothing is swiped to (RAD-277). */
+async function noSwipe(page: Page) {
+  const wide = page.viewportSize()!;
+  for (const width of [320, 768]) {
+    await page.setViewportSize({ width, height: 1024 });
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.kit-table-stack .kit-table-scroll, html')]
+      .filter((el) => el.scrollWidth > el.clientWidth).length)).toBe(0);
+  }
+  await page.setViewportSize(wide);
+}
+
 const BUCKET = `http://127.0.0.1:${process.env['E2E_S3_PORT'] ?? 8333}/radcore-files`;
 /** Answers the three calls of attaching the supplier's bill in the browser, with a ready file row (as flow 4 does). */
 async function answerAttach(page: Page): Promise<void> {
@@ -192,6 +203,7 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
   await expect(linked(page)).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Receive products' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Create bill' })).toHaveCount(0);
+  await noSwipe(page);
 });
 
 /** Receives what the form starts with against the order, as many as `units` chassis numbers, then validates it. Answers the receipt's path. */
@@ -312,6 +324,7 @@ test('create bill from the first receipt: only its goods, confirmed, then the pa
   await expect(texts).not.toContainText(SECTION);
   await expect(btn(page, 'Register payment')).toHaveCount(0);
   await narrow(page);
+  await noSwipe(page);
 
   // Confirmed, and the refresh after it fails: Confirm doesn't come back and focus is on the heading.
   const restore = await dropReads(page, run.bill, 'bills');

@@ -106,13 +106,17 @@
 .kit-table-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .kit-table-foot p { margin: 0; color: var(--text-muted); }
 
-/* A table that must be read without swiping (RAD-272): on a phone each row is its named values, one under the other. */
-@media (max-width: 48rem) {
+/* A table that must be read without swiping (RAD-272): where it has under 48rem of its own (a phone, or a tablet
+   beside the menu) each row is its named values, one under the other. */
+.kit-table-stack { container-type: inline-size; inline-size: 100%; }
+@container (max-width: 48rem) {
   .kit-table-stack :is(table, caption, tbody, tr) { display: block; }
   .kit-table-stack thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .kit-table-stack tbody tr { padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
   .kit-table-stack tbody tr:last-child { border-block-end: 0; }
   .kit-table-stack tbody > tr > * { display: flex; justify-content: space-between; gap: var(--space-3); block-size: auto; padding-inline: 0; border: 0; overflow-wrap: anywhere; }
+  /* A section's or a note's row has no numbers: no empty names under it. */
+  .kit-table-stack tbody > tr > :empty { display: none; }
   .kit-table-stack tbody > tr > [data-label]::before { content: attr(data-label); color: var(--text-muted); font-size: var(--text-sm); }
 }
 

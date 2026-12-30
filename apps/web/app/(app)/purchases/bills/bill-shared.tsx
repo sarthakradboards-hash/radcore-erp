@@ -43,7 +43,7 @@ export function MatchView({ bill }: { bill: Bill }) {
   const rcm = charges.some((l) => l.amounts.reverseCharge !== null);
   return (
     <>
-      <Table caption={t('purchases.bill.match')} rows={goods} rowKey={(l) => l.id} columns={[
+      <Table caption={t('purchases.bill.match')} rows={goods} rowKey={(l) => l.id} stack columns={[
         { header: t('purchases.bill.col.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('purchases.bill.col.po'), cell: (l) => l.poNumber },
         { header: t('purchases.bill.col.received'), cell: (l) => l.receiptLineId === null ? t('purchases.bill.notReceived') : t('purchases.bill.received') },
@@ -57,7 +57,7 @@ export function MatchView({ bill }: { bill: Bill }) {
         { header: t('purchases.bill.col.lineTotal'), numeric: true, cell: (l) => money(l.amounts.lineTotal) },
       ]} />
       {charges.length === 0 ? null : (
-        <Table caption={t('purchases.bill.charges')} rows={charges} rowKey={(l) => l.id} columns={[
+        <Table caption={t('purchases.bill.charges')} rows={charges} rowKey={(l) => l.id} stack columns={[
           { header: t('purchases.bill.col.charge'), cell: (l) => <>{t(`purchases.bill.charge.${l.charge}`)}: {l.description}</> },
           { header: t('purchases.bill.col.hsn'), cell: (l) => l.hsn },
           { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },
@@ -70,7 +70,7 @@ export function MatchView({ bill }: { bill: Bill }) {
       {jobWork.length === 0 ? null : (
         // A job worker's charges (#408), against the charge rate their job-work receipt recorded. Its four reference fields are
         // null for a reader who can't see that receipt, so they show nothing then.
-        <Table caption={t('purchases.bill.jobWork')} rows={jobWork} rowKey={(l) => l.id} columns={[
+        <Table caption={t('purchases.bill.jobWork')} rows={jobWork} rowKey={(l) => l.id} stack columns={[
           { header: t('purchases.bill.jobWork.made'), cell: (l) => <>{l.name} ({l.sku})</> },
           { header: t('purchases.bill.jobWork.receipt'), cell: (l) => l.receiptNumber ?? '' },
           { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
@@ -86,7 +86,7 @@ export function MatchView({ bill }: { bill: Bill }) {
       )}
       {bill.texts.length === 0 ? null : (
         // The bill's lines show in three tables by kind, so a text is told by the line it follows (RAD-228).
-        <Table caption={t('purchases.bill.texts')} rows={bill.texts.map((x, k) => ({ id: String(k), ...x }))} rowKey={(x) => x.id} columns={[
+        <Table caption={t('purchases.bill.texts')} rows={bill.texts.map((x, k) => ({ id: String(k), ...x }))} rowKey={(x) => x.id} stack columns={[
           { header: t('purchases.bill.texts.after'), numeric: true, cell: (x) => (x.afterLine === 0 ? t('purchases.bill.texts.first') : t('purchases.bill.texts.line', { n: String(x.afterLine), name: lineName(bill.lines[x.afterLine - 1]) })) },
           { header: t('purchases.bill.texts.text'), cell: (x) => textCell(x) },
         ]} />
