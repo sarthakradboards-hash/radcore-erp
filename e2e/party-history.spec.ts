@@ -171,7 +171,7 @@ test('an order with two couriers keeps each fact beside its heading, long names 
   });
   const { items } = (await (await page.request.get(`/api/sales/orders?input=${enc({ partyId })}`)).json()) as { items: { id: string }[] };
   await page.goto(`/sales/orders/${items[0]!.id}`);
-  const facts = page.locator('dl.admin-facts');
+  const facts = page.locator('dl.admin-facts[aria-label="Facts"]');
   await expect(facts).toContainText('Blue Dart');
   await expect(facts).toContainText(long);
   for (const width of [1024, 1366, 390]) {
