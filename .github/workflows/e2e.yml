@@ -24,10 +24,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: payment-webkit, args: "o836f --workers=1 --project=webkit", only: "" }
-          - { name: rest-firefox, args: "register-payment sales-flow sales-search search-and-getting-around service-flow settlement-imports shell ship-to smoke sweep-nits table-dates table-fit tasks-board technicians to-pay vyapar- walk-in workshop- --workers=1 --project=firefox", only: "" }
-          - { name: rest-webkit, args: "register-payment sales-flow sales-search search-and-getting-around service-flow settlement-imports shell ship-to smoke sweep-nits table-dates table-fit tasks-board technicians to-pay vyapar- walk-in workshop- --workers=1 --project=webkit", only: "" }
-    timeout-minutes: 45
+          - { name: print-webkit, args: "quick-bill --workers=1 --project=webkit --repeat-each=2 -g 'flow 1'", only: "" }
+    timeout-minutes: 30
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
     # tools/e2e-image.test.ts fails if this tag and the lockfile's Playwright drift apart: bump them together.

@@ -173,7 +173,7 @@ test('AC-01: a walk-in not yet in the system is billed and pays by UPI in under 
 // Flow 1, RAD-129: from the phone number on the walk-in form to the printed invoice, timed against the 2-minute goal. It lives here, not in a
 // file of its own, so it shares this file's worker and its price list: both set `sales.default_price_list`, and two files could run together.
 const GOAL_SECONDS = 120;
-test('flow 1: a walk-in buys at the counter, from the phone number to the printed invoice in under 2 minutes', async ({ page }) => {
+test('flow 1: a walk-in buys at the counter, from the phone number to the printed invoice in under 2 minutes', async ({ page, pageProblems }) => {
   const seen: string[] = [];
   page.on('framenavigated', (f) => { if (f === page.mainFrame()) seen.push(f.url()); });
   let steps = 0;
@@ -200,6 +200,7 @@ test('flow 1: a walk-in buys at the counter, from the phone number to the printe
   await expect(page.getByRole('heading', { name: /^Bill / })).toBeVisible();
   // The printout: the server's PDF for the invoice, opened in its own tab.
   const pdf = page.waitForResponse((r) => /\/sales\/invoices\/[^/]+\/pdf/.test(r.url()));
+  const saved = page.waitForEvent('popup').then((tab) => tab.waitForEvent('download', { timeout: 15_000 })); saved.catch(() => undefined);
   await btn(page, 'Print the invoice (80 mm roll)').click(); step();
   const printed = await pdf;
   expect(printed.status()).toBe(200);
@@ -209,6 +210,11 @@ test('flow 1: a walk-in buys at the counter, from the phone number to the printe
   console.log(`RAD-129: ${steps} steps, ${seconds} s from the phone number to the printed invoice (goal ${GOAL_SECONDS} s)`);
   expect(seconds).toBeLessThan(GOAL_SECONDS);
   expect(seen.filter((a) => a.includes(phone))).toEqual([]);
+  // Test round only: WebKit here has no PDF viewer, so the tab hands the file over as a download. Is it a whole PDF?
+  const chunks: Buffer[] = []; for await (const c of await (await saved).createReadStream()) chunks.push(c as Buffer); const file = Buffer.concat(chunks);
+  console.log(`PRINT836 ${file.length} bytes, starts ${file.subarray(0, 5).toString()}, ends ${JSON.stringify(file.subarray(-8).toString())}, page said ${JSON.stringify(pageProblems)}`);
+  expect(file.subarray(0, 5).toString()).toBe('%PDF-'); expect(file.subarray(-8).toString()).toContain('%%EOF'); await expect(page.getByRole('alert')).toHaveCount(0);
+  const rest = pageProblems.splice(0).filter((x) => !/^request failed: GET blob:.*Frame load interrupted/.test(x)); expect(rest).toEqual([]);
   // The books check (RAD-95) ends the test, as it ends every journey.
 });
 
