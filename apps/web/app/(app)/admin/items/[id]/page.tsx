@@ -38,7 +38,6 @@ export default function ItemPage() {
 
   return (
     <>
-      <p><Link href="/admin/items">{t('admin.items.back')}</Link></p>
       <h1>{item.name}</h1>
       <dl className="admin-facts" aria-label={t('admin.items.facts')}>
         <dt>{t('admin.items.sku')}</dt><dd>{item.sku}</dd>

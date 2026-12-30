@@ -27,7 +27,6 @@ export default function JobWorkReceiptsPage() {
   const list = useApiList(listJobWorkReceipts, { filter: show === 'all' ? {} : { status: show } });
   return (
     <>
-      <p><Link href="/stock/job-work">{t('stock.jobWork.back')}</Link></p>
       <h1>{t('stock.jobWork.receipts')}</h1>
       <p>{t('stock.jobWork.receipts.intro')}</p>
       <div className="admin-toolbar">

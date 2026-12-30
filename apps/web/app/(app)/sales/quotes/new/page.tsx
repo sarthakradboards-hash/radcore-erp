@@ -1,7 +1,6 @@
 'use client';
 // A new quote (RAD-125): a draft, which gets its number only when it's sent.
 import { createQuote, listQuotes } from '@radcore/lib-sales/contract';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
@@ -13,7 +12,6 @@ export default function NewQuotePage() {
   const create = useApiMutation(createQuote, { invalidates: [listQuotes] });
   return (
     <>
-      <p><Link href="/sales/quotes">{t('sales.back')}</Link></p>
       <h1 id="new-quote">{t('sales.quote.new.title')}</h1>
       <DocumentForm labelledBy="new-quote" initial={NEW_DOCUMENT} quote submit={t('sales.quote.save')}
         onSubmit={async (v) => {

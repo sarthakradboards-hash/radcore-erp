@@ -1,7 +1,6 @@
 'use client';
 // A new stock count (RAD-144): a draft, which posts only when someone else approves it.
 import { createStockCount, listStockCounts } from '@radcore/lib-stock/contract';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { later } from '../../../../../components/ui/live-region.tsx';
@@ -15,7 +14,6 @@ export default function NewStockCountPage() {
   const [initial] = useState(newCount);
   return (
     <>
-      <p><Link href="/stock/counts">{t('stock.count.back')}</Link></p>
       <h1 id="new-count">{t('stock.count.new.title')}</h1>
       <CountForm labelledBy="new-count" initial={initial} submit={t('stock.count.save')}
         onSubmit={async (v) => {

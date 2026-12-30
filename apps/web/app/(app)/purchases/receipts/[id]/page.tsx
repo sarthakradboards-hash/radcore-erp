@@ -57,7 +57,6 @@ export default function ReceiptPage() {
 
   return (
     <>
-      <p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>
       <FormView
         actions={(
           <>
