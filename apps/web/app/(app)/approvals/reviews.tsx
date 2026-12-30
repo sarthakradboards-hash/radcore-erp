@@ -13,12 +13,12 @@ import { Review as PurchaseReview } from '../purchases/approvals/review.tsx';
 import { Review as BillReview } from '../purchases/bills/approvals/review.tsx';
 import { KINDS as SALES, Review as SalesReview } from '../sales/approvals/review.tsx';
 import { KINDS as STOCK, Review as StockReview } from '../stock/approvals/review.tsx';
+import type { Row } from './about.tsx';
 
-type Request = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
 const [order, delivery, invoice, credit] = SALES;
 const [count, adjustment, transfer] = STOCK;
 
-const REVIEWS: Partial<Record<string, (request: Request) => ReactNode>> = {
+const REVIEWS: Partial<Record<string, (request: Row) => ReactNode>> = {
   overrideOrder: (r) => <SalesReview kind={order} request={r} />,
   overrideDelivery: (r) => <SalesReview kind={delivery} request={r} />,
   overrideInvoice: (r) => <SalesReview kind={invoice} request={r} />,

@@ -9,7 +9,8 @@ import { t } from '../../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../../admin/shared.tsx';
 import { readUndo, returnName, UNDO_MESSAGES } from '../filing-values.ts';
 
-export const { listPending, getApproval, decide, countPending } = filingUndoApproval;
+export const { listPending } = filingUndoApproval;
+const { getApproval, decide, countPending } = filingUndoApproval;
 export type Pending = { id: string; requestedAt: string; requestedBy: { displayName: string | null } };
 export const who = (p: Pending['requestedBy']) => p.displayName ?? t('books.period.someone');
 

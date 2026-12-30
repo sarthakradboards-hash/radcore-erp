@@ -3,7 +3,7 @@
 // Each row says what is being approved, and Review opens here the same panel, with the same checks, as the kind's own page.
 import { formatMoney } from '@radcore/lib-common';
 import Link from 'next/link';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useMe } from '../../../components/shell/session-provider.tsx';
 import { PageHead } from '../../../components/ui/page/page-head.tsx';
 import { DataTable } from '../../../components/ui/table/data-table.tsx';
@@ -17,7 +17,7 @@ const name = (kind: ApprovalKind) => t(`home.waiting.${kind.key}` as 'home.waiti
 type Open = { kind: string; row: Row } | null;
 
 /** The opened request's panel; the keyboard goes to it. */
-function Panel({ children }: { children: React.ReactNode }) {
+function Panel({ children }: { children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => { panel.current?.focus(); }, []);
   return <div ref={panel} tabIndex={-1}>{children}</div>;
