@@ -1,5 +1,6 @@
 /* The buyer's invoice page (RAD-125). Tokens only, from styles/tokens.css. A public page with no shell: its own narrow-to-wide page. */
-.public-invoice { max-inline-size: 72rem; margin-inline: auto; padding: var(--space-5) var(--space-4); display: grid; gap: var(--space-4); }
+/* #main too: the shell's `#main` rule would otherwise take the width, the padding and the gaps. */
+#main.public-invoice { max-inline-size: 72rem; margin-inline: auto; padding: var(--space-5) var(--space-4); display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-4); }
 .public-invoice h1, .public-invoice h2, .public-invoice p { margin: 0; }
 /* A file input's own width is wider than a 320 px page's column: it gives way (RAD-188). */
 .public-invoice input[type='file'] { max-inline-size: 100%; }
@@ -16,8 +17,10 @@
   .public-invoice .public-invoice-first { display: block; }
   /* A section or a note has no figures: no row of bare names under it. */
   .public-invoice .kit-table-stack td:empty { display: none; }
+  /* A long name wraps; the word saying what it is never does. */
+  .public-invoice .kit-table-stack tbody > tr > [data-label]::before { flex: none; }
 }
 @media print {
   .public-invoice-print, .browser-floor { display: none; }
-  .public-invoice { max-inline-size: none; padding: 0; }
+  #main.public-invoice { max-inline-size: none; padding: 0; }
 }
