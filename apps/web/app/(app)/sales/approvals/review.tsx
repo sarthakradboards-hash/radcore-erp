@@ -40,7 +40,7 @@ function CreditFigures({ id }: { id: string }) {
   const note = q.data;
   const accounts = useApiQuery(listAccounts, {}).data?.items;
   if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('books.pay.approvals.unreadable')}</p>;
-  if (note === undefined) return null;
+  if (note === undefined) return <p>{t('loading')}</p>;
   const refund = note.refund;
   const account = refund === null ? undefined : accounts?.find((a) => a.id === refund.accountId)?.name;
   return (
@@ -87,7 +87,9 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   const headingId = useId();
   // A credit note is approved only with its figures on screen, as the purchase and payment kinds are: one that can't be
   // opened can still be rejected.
-  const unread = useApiQuery(getCreditNote, { id: request.recordId }, { enabled: credit }).data === undefined && credit;
+  const figures = useApiQuery(getCreditNote, { id: request.recordId }, { enabled: credit });
+  // A failed re-read takes Approve away too: the figures are no longer on screen.
+  const unread = credit && (figures.data === undefined || figures.error !== null);
   if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
   if (a === undefined) return <p>{t('loading')}</p>;
   return (
