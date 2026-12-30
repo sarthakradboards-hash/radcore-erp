@@ -82,7 +82,7 @@ test('889 forgotten password, and the invitation and reset links, good and bad',
   const found: string[] = [], who = await seedPerson('sales');
   await page.goto('/sign-in'); await page.getByRole('link', { name: 'Forgot your password?' }).click(); await expect(page).toHaveURL(/\/password-reset$/);
   await expect(page.getByLabel('Email address')).toBeFocused(); await look(page, 'reset', found);
-  await page.keyboard.type(who.email); await page.keyboard.press('Enter'); await expect(page.getByRole('status').filter({ hasText: 'a link is on its way' })).toBeVisible(); await page.waitForTimeout(300); say('reset asked: cursor', await at(page)); await look(page, 'reset-sent', found);
+  await page.keyboard.type(who.email); await page.keyboard.press('Enter'); await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'a link is on its way' })).toBeVisible(); await page.waitForTimeout(300); say('reset asked: cursor', await at(page)); await look(page, 'reset-sent', found);
   for (const [url, words] of [['/invite', 'This invite link doesn’t work'], ['/password-reset/new', 'This reset link doesn’t work']] as const) {
     await page.goto(url); await expect(page.getByRole('alert').filter({ hasText: words })).toBeVisible(); await look(page, `bad${url.replaceAll('/', '-')}`, found);
   }
@@ -94,7 +94,7 @@ test('889 forgotten password, and the invitation and reset links, good and bad',
     expect(await page.getByRole('link', { name: 'Cancel' }).count() + await page.getByRole('button', { name: 'Cancel' }).count()).toBe(0);
     await page.keyboard.type('short'); await page.keyboard.press('Enter'); await page.waitForTimeout(400); say(`${url} short: cursor, says`, [await at(page), await page.locator('.auth-page').innerText()]); await look(page, `short${url.replaceAll('/', '-')}`, found);
     const fresh = `a fresh long phrase ${randomBytes(6).toString('hex')}`; await box.fill(fresh); await page.keyboard.press('Enter');
-    await expect(page.getByRole('status').filter({ hasText: 'Your password is set' })).toBeVisible(); await look(page, `done${url.replaceAll('/', '-')}`, found);
+    await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Your password is set' })).toBeVisible(); await look(page, `done${url.replaceAll('/', '-')}`, found);
     await page.getByRole('main').getByRole('link', { name: 'Sign in' }).click(); await submitPassword(page, p.email, fresh); await expect(page.getByText(`Signed in as ${p.name}`)).toBeAttached(); await page.context().clearCookies();
   }
   say('layout', found); expect(found).toEqual([]); void apiSignIn; void baseURL;
