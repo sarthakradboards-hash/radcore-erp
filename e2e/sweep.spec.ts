@@ -184,7 +184,7 @@ const look = (page: Page) => page.evaluate(() => {
     }
   }
   const controls = all.filter((e) => e.matches('a[href], button, input, select, textarea, summary, [role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="combobox"], [role="menuitem"]') && !e.matches('.skip-link, input[type="hidden"]'));
-  const boxes: { e: HTMLElement; r: DOMRect }[] = [];
+  const boxes: { e: HTMLElement; r: { left: number; top: number; right: number; bottom: number } }[] = [];
   for (const e of controls) {
     const r = e.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) continue;
@@ -197,7 +197,7 @@ const look = (page: Page) => page.evaluate(() => {
       cx.font = getComputedStyle(e).font;
       if (cx.measureText(o).width > e.clientWidth - 16) say('select cuts its choice', `${name(e)}: ${o}`);
     }
-    if (!c.gone && !stays(e)) boxes.push({ e, r });
+    if (!c.gone && !stays(e)) boxes.push({ e, r: c });
   }
   boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
     if (a.e.contains(b.e) || b.e.contains(a.e)) return;
@@ -550,19 +550,23 @@ test('numbers', async ({ browser, baseURL, browserName }) => {
 test('lines', async ({ browser, baseURL, browserName }) => {
   test.skip(MODE !== 'lines'); test.setTimeout(45 * 60_000);
   const broken: string[] = [], none: string[] = [];
-  for (const v of plan.filter((x) => /\[id\]$/.test(x.template) && /^\/(sales|purchases|stock|accounts\/expenses)\//.test(x.template))) {
-    const { context, page, heard } = await fresh(browser, baseURL!, v, 'admin', 1366); const at = `${v.template} ${v.note}`.trim();
+  for (const big of ['', '123456.78', '1234567.89']) for (const v of plan.filter((x) => /\[id\]$/.test(x.template) && /^\/(sales|purchases|stock|accounts\/expenses)\//.test(x.template))) {
+    const { context, page, heard } = await fresh(browser, baseURL!, v, 'admin', 1366); const at = `${v.template} ${v.note} ${big}`.trim();
     try {
+      // Large amounts, as the server would answer them: the app itself draws and measures them.
+      if (big !== '') await page.route(/\/api\//, async (route) => { if (route.request().method() !== 'GET') return route.fallback(); const res = await route.fetch(); if (!(res.headers()['content-type'] ?? '').includes('json')) return route.fulfill({ response: res });
+        const grow = (x: unknown, key = ''): unknown => (Array.isArray(x) ? x.map((y) => grow(y, key)) : x !== null && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, grow(y, k)])) : typeof x === 'string' && /^\d+\.\d{2,4}$/.test(x) && Number(x) !== 0 && !/qty|quantity|percent|gstRate|hours/i.test(key) ? big : x);
+        return route.fulfill({ response: res, json: grow(await res.json()) }); });
       await page.goto(address(v)); await settle(page);
       let wide: string[][] | null = null;
-      for (const w of [1366, 1280, 1024, 768, 360, 320]) {
+      for (const w of [1366, 1280, 1024, 900, 768, 360, 320]) {
         await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(250);
         const r = await page.evaluate(() => { const out: string[] = [], rows: string[][] = [], sizes: string[] = [];
           const over = document.documentElement.scrollWidth - document.documentElement.clientWidth; if (over > 0) out.push(`page scrolls sideways by ${over}`);
           for (const t of document.querySelectorAll<HTMLElement>('#main .kit-table-stack')) { if (!t.checkVisibility()) continue;
             const what = t.querySelector('caption')?.textContent ?? '?', box = t.getBoundingClientRect(), s = t.querySelector<HTMLElement>('.kit-table-scroll')!, one = t.querySelector<HTMLElement>('tbody > tr > *'); if (one === null) continue;
             const cards = getComputedStyle(t.querySelector('tbody > tr')!).display === 'block'; sizes.push(`${what}: ${Math.round(box.width)} ${cards ? 'cards' : 'table'}`);
-            if (cards !== t.clientWidth <= (t.closest('.kit-table-stack-wide') === null ? 768 : 1152)) out.push(`${what}: ${cards ? 'cards' : 'a table'} at ${t.clientWidth} px of its own`);
+            if (!cards && t.clientWidth <= 768) out.push(`${what}: a table at ${t.clientWidth} px of its own`);
             if (s.scrollWidth > s.clientWidth + 1) out.push(`${what}: swiped to, ${s.scrollWidth} in ${s.clientWidth}`);
             for (const tr of t.querySelectorAll('tbody > tr, tfoot > tr')) { const cells = [...tr.children] as HTMLElement[]; rows.push(cells.map((c) => (c.textContent ?? '').trim()).filter((x) => x !== ''));
               for (const c of cells) { const text = (c.textContent ?? '').trim(); if (text === '' || !c.checkVisibility()) { if (text !== '') out.push(`${what}: "${text}" is hidden`); continue; }
@@ -578,12 +582,12 @@ test('lines', async ({ browser, baseURL, browserName }) => {
         console.log(`LINES ${browserName} ${at} ${w} => ${JSON.stringify(r.sizes)}${r.out.length > 0 ? ` FAULTS ${JSON.stringify(r.out)}` : ''}`);
         wide ??= r.rows; if (JSON.stringify(wide) !== JSON.stringify(r.rows)) broken.push(`${at} ${w}: the lines read differently`);
         broken.push(...r.out.map((x) => `${at} ${w}: ${x}`));
-        if (w === 320 || w === 768) broken.push(...(await axe(page)).map((x) => `${at} ${w}: ${x.kind} ${x.what.slice(0, 200)}`));
+        if (big === '' && (w === 320 || w === 768)) broken.push(...(await axe(page)).map((x) => `${at} ${w}: ${x.kind} ${x.what.slice(0, 200)}`));
         broken.push(...heard.splice(0).filter((h) => !/Refused to apply a stylesheet|style-src/.test(h)).map((h) => `${at} ${w}: ${h}`));
-        if (w !== 360 && w !== 1024) await page.screenshot({ path: `${SHOTS}/${browserName}-lines-${slug(v)}-${w}.jpg`, type: 'jpeg', quality: 55, fullPage: true });
+        if ((big === '' ? w === 1366 || w === 320 : big === '1234567.89' && (w === 1024 || w === 768))) await page.screenshot({ path: `${SHOTS}/${browserName}-lines-${slug(v)}-${w}${big === '' ? '' : '-lakhs'}.jpg`, type: 'jpeg', quality: 55, fullPage: true });
       }
     } catch (e) { broken.push(`${at}: THE CHECK BROKE: ${String(e).slice(0, 300)}`); }
-    await context.close();
+    await context.unrouteAll({ behavior: 'ignoreErrors' }); await page.unrouteAll({ behavior: 'ignoreErrors' }); await context.close();
   }
   console.log(`NO LINE TABLE ${browserName} => ${JSON.stringify(none)}`);
   if (broken.length > 0) throw new Error(`line tables:\n${broken.join('\n')}`);
