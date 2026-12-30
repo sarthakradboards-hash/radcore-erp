@@ -1,13 +1,21 @@
 /* Forms (M1-43). Tokens only, from styles/tokens.css. */
-.kit-form { display: grid; gap: var(--space-4) var(--space-5); max-inline-size: var(--content-w, 84rem); align-items: start;
-  /* At most two columns (RAD-277): each is at least 17rem and more than a third of the form. */
-  grid-template-columns: repeat(auto-fill, minmax(min(max(17rem, 40%), 100%), 1fr)); }
+.kit-form { display: grid; gap: var(--space-4) var(--space-5); max-inline-size: var(--form-w, 64rem); align-items: start;
+  /* Two columns, one on a phone (RAD-277). minmax(0, …), no auto-fill: a form never widens what holds it. */
+  grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 48rem) { .kit-form { grid-template-columns: minmax(0, 1fr); } }
+/* A page's form at its full width holds three short fields a row (customer, date, valid until); a dialog keeps two. */
+@media (min-width: 64rem) { .kit-form:not(.kit-dialog *, .admin-toolbar *, .kit-card *, .auth-page *) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* A form in a row of filters stays one narrow column. */
+.admin-toolbar .kit-form { grid-template-columns: minmax(0, 1fr); max-inline-size: 40rem; min-inline-size: 0; }
 /* A page's form is a white card (RAD-277); one in a dialog, another card or the sign-in page is already on white. */
-.kit-form:not(.kit-dialog *, .kit-card *, .auth-page *) { padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface-raised);
+.kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) { padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface-raised);
   box-shadow: 0 2px 12px color-mix(in srgb, var(--shadow) 7%, transparent); }
-@media (max-width: 48rem) { .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *) { padding: var(--space-4); border-radius: var(--radius-md); } }
+@media (max-width: 48rem) { .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) { padding: var(--space-4); border-radius: var(--radius-md); } }
 /* What must be filled. The star is drawn only, with no words of its own; the control says it is required. */
-div.kit-field[data-required] > label::after, .kit-field[data-required] > legend::after, [data-required] > .kit-field > label::after { content: ' *' / ''; color: var(--danger); }
+div.kit-field[data-required] > label::after, .kit-field[data-required] > legend::after, .kit-picker[data-required] label::after { content: ' *' / ''; color: var(--danger); }
+/* A heading over a group of a form's fields: a rule above it, never a box. */
+.kit-form-head { margin: 0; font-size: var(--text-md); }
+.kit-form-head:not(:first-child) { padding-block-start: var(--space-3); border-block-start: 1px solid var(--border-subtle); }
 /* The form's controls, disabled until it's ready; no box of its own, so they're laid out as the form's children. */
 .kit-form-controls { display: contents; }
 .kit-form-controls > .kit-button { justify-self: start; }
@@ -33,7 +41,7 @@ div.kit-field[data-required] > label::after, .kit-field[data-required] > legend:
 .kit-select { max-inline-size: 100%; min-inline-size: 0; }
 .kit-form > *, .kit-form-controls > * { min-inline-size: 0; grid-column: 1 / -1; }
 /* A field takes one column; long text and lists of choices take the row. */
-.kit-form-controls > .kit-field:not(:has(textarea, input[type="radio"])) { grid-column: auto; }
+.kit-form-controls > .kit-field:not(:has(textarea, input[type="radio"])), .kit-form-controls > div:has(> .kit-picker) { grid-column: auto; }
 /* Any-of choices are chips in a row (RAD-277): the ticked one is filled and ringed. */
 .kit-radios:has(input[type="checkbox"]) { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .kit-radios:has(input[type="checkbox"]) > p { flex-basis: 100%; }
@@ -82,10 +90,10 @@ div.kit-field[data-required] > label::after, .kit-field[data-required] > legend:
 .kit-form-foot > .kit-form-alert { flex: 1 1 100%; }
 .kit-dialog .kit-form-foot, .kit-actions .kit-form-foot, .kit-save-bar .kit-form-foot { display: contents; }
 /* In a card the foot reaches the card's edges; on a phone the save takes the width beside Cancel. */
-.kit-form:not(.kit-dialog *, .kit-card *, .auth-page *) .kit-form-foot { margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5)); padding-inline: var(--space-5); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+.kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) .kit-form-foot { margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5)); padding-inline: var(--space-5); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 @media (max-width: 48rem) {
-  .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *) .kit-form-foot { margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
-  .kit-form-foot > .kit-button-primary { flex: 1 1 8rem; }
+  .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) .kit-form-foot { margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
+  .kit-form-foot > .kit-button-primary { flex: 1 1 0; min-inline-size: 0; white-space: normal; }
 }
 .kit-form-cancel { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
 .kit-dialog .kit-form-cancel, .kit-actions .kit-form-cancel, .kit-save-bar .kit-form-cancel { display: none; }

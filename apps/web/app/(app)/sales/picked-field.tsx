@@ -40,8 +40,8 @@ export function PickedField<T extends { id: string }>({ name, label, hint, initi
   // Only the id is kept in the form and the box only needs the name, so a new or searched record is just those two.
   const extra = masters(label, query.trim(), (record) => { setPicked(record as unknown as T); field.onChange(record.id); setQuery(''); });
   return (
-    <div data-required={required || undefined}>
-      <Picker label={label} {...(hint === undefined ? {} : { hint })} query={query} onQueryChange={setQuery} options={found.items}
+    <div>
+      <Picker required={required} label={label} {...(hint === undefined ? {} : { hint })} query={query} onQueryChange={setQuery} options={found.items}
         loading={found.isFetching} error={found.error} value={shownOption(picked, initial, field.value)} optionKey={(o) => o.id} optionLabel={optionLabel}
         {...(optionDetail === undefined ? {} : { optionDetail })}
         onChange={(option) => { setPicked(option); field.onChange(option.id); }} actions={extra.actions}
