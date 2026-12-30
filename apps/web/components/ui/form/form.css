@@ -88,7 +88,7 @@ div.kit-field[data-required] > label::after, .kit-field[data-required] > legend:
   gap: var(--space-2) var(--space-3); padding-block: var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
   border-block-start: 1px solid var(--border-subtle); background: var(--surface-raised); }
 .kit-form-foot > .kit-form-alert { flex: 1 1 100%; }
-.kit-dialog .kit-form-foot, .kit-actions .kit-form-foot, .kit-save-bar .kit-form-foot { display: contents; }
+.kit-dialog .kit-form-foot, .kit-actions .kit-form-foot, .kit-save-bar .kit-form-foot, .kit-filter .kit-form-foot { display: contents; }
 /* In a card the foot reaches the card's edges; on a phone the save takes the width beside Cancel. */
 .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) .kit-form-foot { margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5)); padding-inline: var(--space-5); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 @media (max-width: 48rem) {

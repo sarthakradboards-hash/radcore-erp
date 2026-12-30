@@ -160,7 +160,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   return (
     <FormProvider {...form}>
       <NamesContext.Provider value={names}>
-        <form ref={element} className="kit-form" noValidate onPointerDownCapture={guard.acted} onKeyDownCapture={guard.acted} onInputCapture={guard.acted} onSubmit={(event) => {
+        <form ref={element} className={filter ? 'kit-form kit-filter' : 'kit-form'} noValidate onPointerDownCapture={guard.acted} onKeyDownCapture={guard.acted} onInputCapture={guard.acted} onSubmit={(event) => {
           event.preventDefault();
           // A form in a dialog opened from a form (a picker's "Create and edit…") is its React child, portal or not.
           event.stopPropagation();

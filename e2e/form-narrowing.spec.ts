@@ -2,7 +2,7 @@
 import { expect, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 
-test.use({ storageState: stateFor('owner') });
+test.use({ storageState: stateFor('admin') });
 
 test('the walk-in and intake forms narrow with the window', async ({ page }) => {
   for (const path of ['/crm/walk-in', '/workshop/intake']) {
