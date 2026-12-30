@@ -66,6 +66,10 @@ export const billSchema = z.object({
   // saving (charge_needs_category), so a draft saves without it: someone without expenses:read sees no picker
   // (auditor-3 on #450).
   v.lines.forEach((l, i) => {
+    // A receipt whose line isn't known (not read yet, or none for this PO line) is never saved as "not in yet".
+    if (l.kind === 'goods' && l.receiptId !== '' && l.receiptLineId === '') {
+      ctx.addIssue({ code: 'custom', path: ['lines', i, 'receiptId'], message: t('purchases.bill.err.receiptLine') });
+    }
     if (l.kind === 'charge' && l.expenseCategoryId !== '' && l.expenseAccountId === '') {
       ctx.addIssue({ code: 'custom', path: ['lines', i, 'expenseAccountId'], message: t('purchases.bill.err.expenseAccount') });
     }

@@ -10,6 +10,7 @@ import { useMe } from '../../../../components/shell/session-provider.tsx';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { type ListFilterValue } from '../../../../components/ui/table/list-filter.tsx';
 import { DocList } from '../../doc-list.tsx';
 import { RECEIPT_STATUSES, receiptNumber, type ReceiptRow } from './shared.tsx';
 
@@ -29,11 +30,12 @@ export default function ReceiptsPage() {
   // Without cost:read the value is masked and receiving goes by quantity alone, so the column goes (RAD-232).
   const sees = useMe().permissions.includes('cost:read');
   const orderId = useSearchParams().get('orderId') ?? undefined;
-  const list = useApiList(listGoodsReceipts, { filter: { ...(orderId === undefined ? {} : { orderId }), ...(show === 'all' ? {} : { status: show }) } });
+  const [filter, setFilter] = useState<ListFilterValue>({});
+  const list = useApiList(listGoodsReceipts, { filter: { ...(orderId === undefined ? {} : { orderId }), ...(show === 'all' ? {} : { status: show }), ...filter } });
   return (
     <DocList title={t('inward.title')} intro={t('inward.intro')} label={t('inward.col.status')}
       show={show} onShow={setShow} all={t('sales.all')} statuses={RECEIPT_STATUSES} name={(s) => t(`inward.status.${s}`)}
       add={{ may: 'inward:write', href: '/purchases/receipts/new', label: t('inward.new') }}
-      list={list} columns={sees ? columns : columns.filter((c) => c.id !== 'value')} empty={t('inward.empty')} />
+      onFilter={setFilter} list={list} columns={sees ? columns : columns.filter((c) => c.id !== 'value')} empty={t('inward.empty')} />
   );
 }
