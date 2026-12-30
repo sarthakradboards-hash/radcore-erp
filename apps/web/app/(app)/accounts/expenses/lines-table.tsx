@@ -16,7 +16,7 @@ export function LinesTable({ caption, lines, posted = false }: { caption: string
   const reverse = lines.some((l) => l.reverseCharge != null);
   const amounts = ['taxable', 'cgst', 'sgst', 'igst'] as const;
   return (
-    <Table caption={caption} rows={lines.map((l, n) => ({ l, n }))} rowKey={({ n }) => String(n)} columns={[
+    <Table caption={caption} rows={lines.map((l, n) => ({ l, n }))} rowKey={({ n }) => String(n)} stack columns={[
       { header: t('books.expense.line.for'), cell: ({ l }) => (
         <>
           {categories.data === undefined ? t(categories.error === null ? 'loading' : 'books.expense.unnamed') : lineName(categories.data.items, l)}

@@ -94,6 +94,16 @@ test('a person who may approve one kind sees only that one', async ({ page }) =>
   await expect(page.getByRole('table')).toHaveCount(1);
 });
 
+test('a price change is read on a phone without swiping', async ({ page }) => {
+  await signedIn(page, both);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/approvals');
+  await page.getByRole('row').filter({ hasText: `Approvals list ${R}` }).getByRole('button', { name: /^Review: / }).click();
+  const changes = page.locator('.approvals-panel .kit-table-scroll');
+  await expect(changes).toContainText('150');
+  expect(await changes.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+});
+
 test.describe('when one kind fails to load', () => {
   test.use({ expectedStatuses: [500] });
   test('it says which, and the others still show', async ({ page }) => {
