@@ -91,6 +91,9 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     own.db = createDatabase(own.pool);
     own.drop = fresh.drop;
     await run((ctx) => openFinancialYear(ctx, '2026-04-10'));
+    // Posting an expense judges its input credit against the company's own GSTIN and state.
+    await owner(`insert into radcore.company (legal_name, gstin, address_line1, city, pincode)
+      values ('Radboards Pvt Ltd', '27AAPFU0939F1ZV', 'Plot 4, Bhosari MIDC', 'Pune', '411019')`);
     await owner(`create table radcore.${BILLS} (id uuid primary key default gen_random_uuid(), party_id uuid not null, status text not null,
       total numeric(18,2) not null, business_date date not null,
       created_at timestamptz not null default now(), created_by text not null default 'system:test',
