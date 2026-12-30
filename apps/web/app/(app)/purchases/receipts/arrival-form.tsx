@@ -21,7 +21,7 @@ const usePlacedOrders = (query: string) => useApiSearch(listPurchaseOrders, quer
 
 /** Brings an order's lines in: a choice among the placed orders, and the button that adds its lines. */
 function AddOrder({ append, hasLines, fixed, preset }: { append: (lines: ArrivalLine[]) => void; hasLines: boolean; fixed: boolean; preset: string }) {
-  const { control, setValue, getFieldState, formState } = useFormContext<ArrivalInput>();
+  const { control, setValue, getValues, getFieldState, formState } = useFormContext<ArrivalInput>();
   // The chooser is a field of the form (its error shows here, not as the kit's "report it" alert for a name nothing shows).
   useFieldName('orderId');
   const chosen = useWatch({ control, name: 'orderId' });
@@ -33,7 +33,8 @@ function AddOrder({ append, hasLines, fixed, preset }: { append: (lines: Arrival
   const read = useApiQuery(getPurchaseOrder, { id: orderId }, { enabled: orderId !== '' });
   const order = read.data;
   const bring = () => {
-    if (order === undefined) return;
+    // The form's values as they are now: a press and the preset can both arrive in the same pass (auditor-web on #885).
+    if (order === undefined || (getValues('orderId') !== '' && getValues('lines').length > 0)) return;
     setValue('orderId', order.id);
     append(order.lines.filter((l) => dec(l.toReceive).gt(0)).map((l) => ({
       orderLineId: l.id, label: `${l.name} (${l.sku})`, received: asWritten(l.toReceive),

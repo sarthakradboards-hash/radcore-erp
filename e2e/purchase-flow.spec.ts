@@ -548,6 +548,17 @@ test('a press before the order has loaded brings its lines in once when it arriv
   await expect(page.getByRole('alert').filter({ hasText: 'It could not be read.' })).toBeVisible();
   down = false;
   await btn(page, 'Try again').click();
-  await btn(page, 'Bring in its lines').click();
+  // Try again carries the lines in itself.
   await expect(page.getByText(`Against purchase order ${number} from`)).toBeVisible();
+
+  // Opened from the order: its own preset and the remembered press bring one set of lines, not two.
+  const again = new Promise<void>((resolve) => { release = resolve; });
+  await page.unrouteAll();
+  await page.route(new RegExp(`/api/purchasing/orders/${order.id}(\\?|$)`), async (route) => { await again; return route.continue(); });
+  await page.goto(`/purchases/receipts/new?orderId=${order.id}`);
+  await btn(page, 'Bring in its lines').click();
+  await expect(page.getByRole('status').filter({ hasText: 'Loading…' })).toBeVisible();
+  release();
+  await expect(page.getByText(`Against purchase order ${number} from`)).toBeVisible();
+  await expect(page.getByLabel('Received', { exact: true })).toHaveCount(1);
 });
