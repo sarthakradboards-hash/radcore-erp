@@ -54,7 +54,7 @@ export default function PartyStatementPage() {
         <h2 id={billsId}>{t('books.collect.bills')}</h2>
         {s.openBills.length === 0 ? <p>{t('books.collect.bills.none')}</p> : (
           <div className="kit-table">
-            <div className="kit-table-scroll" role="region" aria-labelledby={billsId} tabIndex={0}>
+            <div className="kit-table-scroll" role="group" aria-labelledby={billsId} tabIndex={0}>
               <table>
                 <thead>
                   <tr>
@@ -96,7 +96,7 @@ export default function PartyStatementPage() {
           <SubmitButton>{t('books.collect.st.show')}</SubmitButton>
         </Form>
         <div className="kit-table">
-          <div className="kit-table-scroll" role="region" aria-labelledby={entriesId} tabIndex={0}>
+          <div className="kit-table-scroll" role="group" aria-labelledby={entriesId} tabIndex={0}>
             <table>
               <thead>
                 <tr>

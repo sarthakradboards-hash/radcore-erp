@@ -102,6 +102,12 @@ export function DataTable<T extends RowData, K extends string = string>(
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
+  // Inside a section already named as the table is, the scroller is a group: two regions of one name read as one place twice.
+  useEffect(() => {
+    const around = region.current?.closest('section[aria-label], section[aria-labelledby]');
+    const name = around?.getAttribute('aria-label') ?? document.getElementById(around?.getAttribute('aria-labelledby') ?? '')?.textContent;
+    region.current?.setAttribute('role', name === caption ? 'group' : 'region');
+  });
   const body = useRef<HTMLTableElement>(null);
   const [filter, setFilter] = useState('');
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
@@ -230,7 +236,7 @@ export function DataTable<T extends RowData, K extends string = string>(
                         <button type="button" className="kit-sort" onClick={column.getToggleSortingHandler()}>
                           {col?.header}<span aria-hidden="true">{dir === 'asc' ? ' ▲' : dir === 'desc' ? ' ▼' : ' ↕'}</span>
                         </button>
-                      ) : col?.header}
+                      ) : col?.header === '' ? <span className="visually-hidden">{t('kit.table.actions')}</span> : col?.header}
                     </th>
                   );
                 })}
