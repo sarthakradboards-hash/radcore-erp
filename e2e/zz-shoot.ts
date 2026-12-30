@@ -18,6 +18,10 @@ export async function shoot(page: Page, name: string) {
       const cut = await page.evaluate(() => [...document.querySelectorAll('.kit-table-stack .kit-table-scroll, .record-lines, .record-lines .record-line, .record-amount, .record-total, .record-line input[inputmode="decimal"]')]
         .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > document.documentElement.clientWidth + 1)
         .map((e) => e.className));
+      // Cards where a table is wanted: the headings are clipped away.
+      const cards = await page.evaluate(() => [...document.querySelectorAll('.kit-table-stack thead')]
+        .filter((h) => getComputedStyle(h).position === 'absolute').map((h) => h.closest('table')!.caption?.textContent));
+      if (cards.length > 0) console.log(`CARDS ${test.info().project.name} ${name} ${width} ${scheme} ${cards.join(' | ')}`);
       if (cut.length > 0) console.log(`CUT ${name} ${width} ${scheme} ${cut.join(', ')}`);
     }
   }

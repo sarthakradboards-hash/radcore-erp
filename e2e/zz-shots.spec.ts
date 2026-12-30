@@ -70,3 +70,24 @@ for (const list of ['sales/deliveries', 'sales/invoices', 'sales/delivery-return
     await shoot(page, list.replace('/', '-'));
   });
 }
+
+test('view price approval', async ({ browser, baseURL }) => {
+  const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  const r = admin.request;
+  const { id: categoryId } = await api<{ id: string }>(r, '/item-categories', { name: `Priced ${u}` });
+  const { id: itemId } = await api<{ id: string }>(r, '/items', { sku: `P-${u}`, name: `Priced scooter with a long name ${u}`, categoryId, hsn: '9503', unit: 'NOS',
+    barcode: null, serialised: false, hasChassis: false, purchasePrice: '30' });
+  const list = await api<{ draftId: string }>(r, '/price-lists', { name: `Shots list ${u}`, taxInclusive: false });
+  const res = await r.put(`/api/price-lists/versions/${list.draftId}/rates`, { data: { id: list.draftId, rates: [{ itemId, rate: '45678.95' }] },
+    headers: { 'idempotency-key': randomUUID(), origin: origin() } });
+  expect(res.status(), await res.text()).toBe(200);
+  await api(r, `/price-lists/versions/${list.draftId}/approval`, { id: list.draftId });
+  await admin.close();
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+  const page = await owner.newPage();
+  await page.goto('/admin/price-approvals');
+  await page.getByRole('button', { name: /^Review/ }).first().click();
+  await expect(page.locator('#main .kit-table-stack').last()).toBeVisible({ timeout: 15_000 });
+  await shoot(page, 'price-approval');
+  await owner.close();
+});

@@ -5,6 +5,7 @@
 // in words. All of it is made-up data. The month is two months back: it has ended, so it can be filed, and no other
 // journey posts in it. Sales are flows 1 and 2, so the month's two invoices are seeded (e2e/seed-month.ts).
 // A month is filed once per database, so the steps never retry: run it again on a freshly migrated database.
+import { shoot } from './zz-shoot.ts';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { formatDate, formatMoney, gstinCheckChar, indiaDate } from '@radcore/lib-common';
@@ -226,6 +227,7 @@ test('every day: an expense on credit, and one in cash past the day’s limit th
   await btn(page, new RegExp(`^Review request \\d+, by ${people.accounts.name}`)).click();
   await expect(main(page).locator('dl[aria-label="What approving posts"]')).toContainText('₹15,000.00');
   await checkScreen(page, 'the owner’s expense approval');
+  await shoot(page, 'expense-approval');
   await btn(page, 'Approve and post').click();
   await btn(dialog(page), 'Approve and post').click();
   await said(page, 'Approved: the expense is posted');
