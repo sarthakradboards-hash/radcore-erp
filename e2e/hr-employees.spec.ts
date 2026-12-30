@@ -141,7 +141,8 @@ test('without personal data the masked phone is never saved back, and without em
   await dialog.getByLabel('Designation').fill('Painter');
   const sent = page.waitForRequest((r) => r.method() === 'PATCH');
   await dialog.getByRole('button', { name: 'Save changes' }).click();
-  expect((await sent).postDataJSON()).toEqual({ id, designation: 'Painter' });
+  // The id is in the path, not the body.
+  expect((await sent).postDataJSON()).toEqual({ designation: 'Painter' });
   await expect(dialog).toBeHidden();
 
   await as('hr_no_pii_read');
