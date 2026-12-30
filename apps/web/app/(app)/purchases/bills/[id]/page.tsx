@@ -55,7 +55,6 @@ export default function PurchaseBillPage() {
   const after = <T,>(r: T, status: (typeof PURCHASE_BILL_STATUSES)[number], number: string | null = null, awaiting = false): T => { setTook({ from: read.status, status, number, awaiting }); toHeading(); return r; };
   return (
     <>
-      <p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>
       {payment.dialog}
       <FormView
         actions={(

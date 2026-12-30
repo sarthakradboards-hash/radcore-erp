@@ -62,7 +62,6 @@ export default function EntryPage() {
 
   return (
     <>
-      <p><Link href="/accounts/journal">{t('books.entry.back')}</Link></p>
       <h1>{e.number}</h1>
       <dl className="admin-facts" aria-label={t('books.entry.facts')}>
         <dt>{t('books.journal.date')}</dt><dd>{formatDate(e.businessDate)}</dd>

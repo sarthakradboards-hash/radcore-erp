@@ -84,7 +84,6 @@ export default function CompareDayPage() {
   if (d === undefined) return q.error === null ? <p>{t('loading')}</p> : <Missing back={back} text={t('books.compare.missing')} retry={q.refetch} />;
   return (
     <>
-      {back}
       <h1 ref={heading} tabIndex={-1}>{t('books.compare.day', { date: formatDate(d.date) })}</h1>
       <p role="status">{statusText(d.status)}</p>
       {d.problems.length === 0 ? null : (
