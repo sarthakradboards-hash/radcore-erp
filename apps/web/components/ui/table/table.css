@@ -32,11 +32,11 @@
 .kit-table td a { font-weight: 600; text-decoration: none; }
 .kit-table td a:hover, .kit-table td a:focus-visible { text-decoration: underline; }
 /* One row of tools above a list (RAD-277): the search grows, the rest keep their size. */
-.kit-list-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.kit-list-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .kit-list-bar .kit-search { flex: 100 1 auto; min-inline-size: 0; align-items: center; gap: var(--space-2); }
 .kit-list-bar .kit-field { display: flex; align-items: center; gap: var(--space-2); }
 .kit-list-bar .kit-search > :first-child input, .kit-list-bar .kit-table-filter input { flex: 1; inline-size: 10rem; min-inline-size: 0; min-block-size: var(--field-h); padding: var(--space-2); border-radius: var(--radius-sm); }
-.kit-list-bar input[type="date"] { inline-size: 9rem; }
+.kit-list-bar input[type="date"] { inline-size: 8.5rem; }
 .kit-list-bar .kit-search > :first-child, .kit-list-bar .kit-table-filter { flex: 1 1 10rem; min-inline-size: 0; }
 .kit-list-group { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
 .kit-list-group select { min-block-size: var(--field-h); padding: 0 var(--space-3); border-radius: var(--radius-sm); }
@@ -51,7 +51,7 @@
   /* Rows as cards: the tick box, then the cells two to a line; the head keeps the select-all box and the sort buttons. */
   .kit-table-main thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
   .kit-table-main thead th:not(.kit-pick):not(:has(.kit-sort)) { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-  .kit-table-main tbody tr, .kit-table-main tfoot tr { display: grid; grid-template-columns: 1.5rem fit-content(65%) minmax(0, 1fr); gap: 0 var(--space-3);
+  .kit-table-main tbody tr, .kit-table-main tfoot tr { display: grid; grid-template-columns: 1.5rem fit-content(65%) minmax(5rem, 1fr); gap: 0 var(--space-3);
     padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
   .kit-table-main tbody td, .kit-table-main tfoot td { block-size: auto; inline-size: auto; padding: 0; border: 0; overflow-wrap: break-word; text-align: start; }
   .kit-table-main td.kit-numeric { white-space: nowrap; }
