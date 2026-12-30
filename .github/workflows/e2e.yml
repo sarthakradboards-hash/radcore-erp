@@ -20,6 +20,16 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: own-chromium, args: "o852 --workers=1 --project=chromium" }
+          - { name: repo-chromium, args: "approvals sales-flow purchase-flow masters-journey --project=chromium" }
+          - { name: own-firefox, args: "o852 --workers=1 --project=firefox" }
+          - { name: repo-firefox, args: "approvals sales-flow purchase-flow masters-journey --project=firefox" }
+          - { name: own-webkit, args: "o852 --workers=1 --project=webkit" }
+          - { name: repo-webkit, args: "approvals sales-flow purchase-flow masters-journey --project=webkit" }
     timeout-minutes: 25
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
@@ -65,16 +75,18 @@ jobs:
         env:
           MIGRATION_DATABASE_URL: postgres://radcore_owner@postgres:5432/radcore_e2e
       - name: The apps run as the runtime login
-        run: npm run e2e
+        run: npm run e2e -- ${{ matrix.args }} --retries=0
         env:
+          E2E_WEB_PORT: '3100'
           E2E_DATABASE_URL: postgres://radcore_app@postgres:5432/radcore_e2e
           # Only the journeys' seeding writes as the superuser: their people and roles (RAD-58, e2e/people.ts).
           E2E_SEED_DATABASE_URL: postgres://radcore@postgres:5432/radcore_e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: always()
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.name }}
           path: |
+            e2e/shots/
             e2e/test-results/
             e2e/playwright-report/
           retention-days: 14
