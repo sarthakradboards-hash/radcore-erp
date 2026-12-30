@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { request, type APIRequestContext, type Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedRole, stateFor, type Person } from './people.ts';
+import { apiSignIn, changePerson, seedPerson, seedRole, stateFor, type Person } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -30,8 +30,7 @@ async function send<T>(api: APIRequestContext, path: string, data: unknown, meth
 }
 
 async function signedIn(page: Page, state: State): Promise<void> {
-  await page.context().clearCookies();
-  await page.context().addCookies(state.cookies);
+  await changePerson(page, state.cookies);
 }
 
 async function press(page: Page, role: 'link' | 'button', name: string | RegExp): Promise<void> {

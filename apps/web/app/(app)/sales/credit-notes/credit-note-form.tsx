@@ -35,12 +35,13 @@ function AddInvoice({ append }: { append: (lines: CreditLineInput[]) => void }) 
   const root = useBoxError('lines.root');
   const box = lines.error === null ? root : lines;
   const [picked, setPicked] = useState<InvoiceRow | null>(null);
-  const invoice = useApiQuery(getInvoice, { id: picked?.id ?? '' }, { enabled: picked !== null }).data;
+  const read = useApiQuery(getInvoice, { id: picked?.id ?? '' }, { enabled: picked !== null });
+  const invoice = read.data;
   return (
     <div className="kit-field">
       <DocPicker label={t('sales.credit.form.invoice')} hint={t('sales.credit.form.invoice.hint')} value={picked} onChange={setPicked} invalid={box.message}
         useSearch={usePostedInvoices} optionLabel={(i) => t('sales.credit.form.invoice.option', { number: i.number ?? '', party: i.partyName, total: formatMoney(i.total) })} />
-      <ActButton missing={invoice === undefined ? t('kit.form.pickFirst', { what: t('sales.credit.form.invoice') }) : undefined}
+      <ActButton missing={picked === null ? t('kit.form.pickFirst', { what: t('sales.credit.form.invoice') }) : undefined} read={{ picked: picked?.id ?? '', query: read }}
         onClick={() => {
           if (invoice === undefined) return;
           setValue('invoiceId', invoice.id);

@@ -5,8 +5,9 @@ import { PageState } from '../../../components/ui/page-state.tsx';
 import { addDays, period, type Span } from '@radcore/lib-common';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createContext, useContext, useId, type ReactNode } from 'react';
+import { Children, createContext, useContext, useId, type ReactNode } from 'react';
 import { useMe } from '../../../components/shell/session-provider.tsx';
+import { keepWhole } from '../../../components/ui/table/keep-whole.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import type { Tone } from './charts.tsx';
 
@@ -66,7 +67,7 @@ export function Failed() {
 }
 
 /** A figure's note: "for the period" or "as at a day", so no tile leaves it to guess. */
-export const Note = ({ children }: { children: ReactNode }) => <p className="dash-kpi-note">{children}</p>;
+export const Note = ({ children }: { children: ReactNode }) => <p className="dash-kpi-note">{Children.map(children, keepWhole)}</p>;
 
 // Each dashboard and the key that opens it; the owner summary is always there, its tiles checking their own keys.
 const TABS = [

@@ -3,6 +3,7 @@
 // DataTable. It scrolls sideways on a narrow screen as DataTable does, and its caption names it.
 import { useId, type ReactNode } from 'react';
 import './table.css';
+import { keepWhole } from './keep-whole.tsx';
 
 export type TableColumn<T> = {
   header: ReactNode;
@@ -38,8 +39,8 @@ export function Table<T>({ caption, columns, rows, rowKey, foot, stack }: {
                 {cols.map((c, i) => {
                   const label = stack === true && typeof c.header === 'string' ? c.header : undefined;
                   return c.rowHeader === true
-                    ? <th key={i} scope="row" className={align(c)} data-label={label}>{c.cell(row)}</th>
-                    : <td key={i} className={align(c)} data-label={label}>{c.cell(row)}</td>;
+                    ? <th key={i} scope="row" className={align(c)} data-label={label}>{keepWhole(c.cell(row))}</th>
+                    : <td key={i} className={align(c)} data-label={label}>{keepWhole(c.cell(row))}</td>;
                 })}
               </tr>
             ))}
