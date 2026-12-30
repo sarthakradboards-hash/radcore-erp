@@ -167,6 +167,8 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-no
   body { background: #fff; }
 }
 
+.browser-floor [role="heading"] { font-size: 2em; font-weight: bold; }
+
 /* Token colours on bare controls: the browser's own dark button face fails 4.5:1 against --text. */
 button, input, select, textarea {
   font: inherit;
