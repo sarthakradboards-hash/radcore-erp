@@ -143,5 +143,11 @@ test('842 estimate', async ({ page }) => {
   await page.getByRole('button', { name: `Remove E2E fitting part ${R}` }).click(); say('estimate: cursor after a remove', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 90)));
   await page.getByRole('button', { name: /^Remove Service charge/ }).click(); await page.getByRole('button', { name: 'Send estimate' }).click(); await page.waitForTimeout(1500);
   say('estimate: sent with no lines says', await page.locator('#main').getByRole('alert').allInnerTexts()); await expect(page.getByText('Price at least one line before sending.')).toBeVisible(); await look(page, 'estimate-empty', found);
+  // The prices are saved, then the send itself is cut off: the page has to say so, and Send again has to work.
+  await page.getByLabel('Add a service').selectOption({ label: 'Service charge' }); await page.getByRole('button', { name: 'Add service line' }).click(); await page.getByLabel('Rate of Service charge').fill('300');
+  await page.route((x) => /\/estimate\/send$/.test(x.pathname), (r) => r.abort('aborted')); let saves = 0; page.on('response', (r) => { if (r.request().method() === 'PUT' && /estimate/.test(r.url())) saves += 1; });
+  await page.getByRole('button', { name: 'Send estimate' }).click(); await page.waitForTimeout(2500);
+  say('estimate: saved, then the send cut off says', { saves, alerts: await page.locator('#main').getByRole('alert').allInnerTexts(), sent: await page.getByText(/sent: waiting/).count() }); await shot(page, 'estimate-send-cut');
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); await page.getByRole('button', { name: 'Send estimate' }).click(); await expect(page.getByText(/sent: waiting for the customer/)).toBeVisible();
   say('estimate: LAYOUT', found); expect(found).toEqual([]);
 });
