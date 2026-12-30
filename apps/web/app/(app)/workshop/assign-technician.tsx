@@ -52,17 +52,17 @@ export function AssignDialog({ job, data, onClose, onDone }: {
 }
 
 /** Who holds a job and the button that gives it away, for a card or a page's header. A held job's change is rare enough for the
- * header's menu (`more`), the first assignment is not. */
-export function useAssign(jobId: string, status: string, primary = false) {
+ * header's menu (`more`), the first assignment is not. `gone` runs when that first assignment takes the main button away. */
+export function useAssign(jobId: string, status: string, primary = false, gone?: () => void) {
   const may = useMe().permissions.includes('jobs:assign');
   // A counter form isn't received yet, so it has no technician to give.
   const received = status !== 'at_counter' && (OPEN_JOB_STATUSES as readonly string[]).includes(status);
   const q = useApiQuery(getTechnicians, {}, { enabled: may && received, refetchInterval: 60_000 });
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<false | 'first' | 'change'>(false);
   const [notice, setNotice] = useState('');
   const job = q.data?.jobs.find((j) => j.id === jobId);
   if (!may || !received || q.data === undefined || job === undefined) return null;
-  const ask = () => { setNotice(''); setAsking(true); };
+  const ask = () => { setNotice(''); setAsking(job.technicianId === null ? 'first' : 'change'); };
   return {
     held: job.technicianId !== null,
     holder: job.technicianId === null ? t('tech.unassigned') : t('tech.assign.now', { name: holderName(q.data, job.technicianId) }),
@@ -75,7 +75,8 @@ export function useAssign(jobId: string, status: string, primary = false) {
     rest: (
       <>
         {notice === '' ? null : <p role="status">{notice}</p>}
-        <AssignDialog job={asking ? job : null} data={q.data} onClose={() => setAsking(false)} onDone={setNotice} />
+        <AssignDialog job={asking === false ? null : job} data={q.data} onClose={() => setAsking(false)}
+          onDone={(said) => { setNotice(said); if (primary && asking === 'first') gone?.(); }} />
       </>
     ),
   };

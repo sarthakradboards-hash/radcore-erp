@@ -15,6 +15,7 @@ let alice: { api: APIRequestContext; id: string; name: string };
 let bala: { api: APIRequestContext; id: string; name: string };
 const jobs: { id: string; number: string }[] = [];
 let waiting: { id: string; number: string };
+let waitingToo: { id: string; number: string };
 
 async function send<T>(api: APIRequestContext, method: 'post' | 'put', url: string, data: unknown): Promise<T> {
   const r = await api[method](`/api${url}`, { headers: { 'idempotency-key': randomUUID() }, data });
@@ -52,6 +53,7 @@ test.beforeAll(async ({ baseURL }) => {
   const unassigned = await intake();
   expect(unassigned.technician).toBeNull();
   waiting = unassigned;
+  waitingToo = await intake();
   for (const t of [alice, bala]) await send(head, 'put', `/service/technicians/${t.id}`, { active: true, productTypeIds: [typeId] });
   for (let i = 0; i < 3; i++) jobs.push(await intake());
 });
@@ -151,6 +153,16 @@ test('the service head assigns from the board at 320px by keyboard, then changes
   await expect(page.getByText(`Now with ${bala.name}.`)).toBeVisible();
   const held = (await get<Setup>(head, '/service/technicians')).jobs.find((j) => j.id === waiting.id);
   expect(held?.technicianId).toBe(bala.id);
+
+  // A first assignment on a job page takes the main button away: the keyboard goes to the heading, not to nowhere.
+  await page.goto(`/workshop/jobs/${waitingToo.id}`);
+  await page.getByRole('button', { name: `Assign technician ${waitingToo.number}`, exact: true }).press('Enter');
+  const first = page.getByRole('dialog', { name: `Assign job ${waitingToo.number}` });
+  await first.getByLabel('Give it to').selectOption({ label: alice.name });
+  await first.getByLabel('Reason').fill('Was waiting');
+  await first.getByRole('button', { name: 'Assign technician' }).press('Enter');
+  await expect(page.getByRole('status').filter({ hasText: 'Assigned.' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: `Job ${waitingToo.number}` })).toBeFocused();
   await context.close();
 
   // A technician works the job but can't give it away.

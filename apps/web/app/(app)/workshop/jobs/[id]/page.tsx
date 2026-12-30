@@ -76,7 +76,7 @@ const TABS: readonly { key: string; label: MessageKey; perm: string; render: (jo
 
 const STEPS = ['at_counter', 'diagnosis', 'quote', 'approval', 'repair', 'ready', 'handed_back'] as const;
 
-/** The step's button leaves with the status, taking the keyboard: the page's heading takes it (as the payment dialog does). */
+/** A step's button, or Assign technician, leaves once it is done, taking the keyboard: the page's heading takes it (as the payment dialog does). */
 const toHeading = () => setTimeout(() => {
   const h = document.querySelector<HTMLElement>('#main h1');
   if (h === null) return;
@@ -99,7 +99,7 @@ export default function JobCardPage() {
   const track = useTrackingLink(id);
   // With no step or bill next, giving the job to somebody is the main thing to do.
   const assignIsMain = q.data?.status !== 'repair' && q.data?.status !== 'ready';
-  const assign = useAssign(id, q.data?.status ?? '', assignIsMain);
+  const assign = useAssign(id, q.data?.status ?? '', assignIsMain, toHeading);
   if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   // A failed background refresh keeps the job drawn, so what was typed in a tab and the steps already taken stay.
   if (q.data === undefined && q.error !== null) {
