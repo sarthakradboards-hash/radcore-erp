@@ -22,6 +22,8 @@ test('pictures', async ({ browser, baseURL }) => {
     const context = await browser.newContext({ storageState: state, colorScheme, viewport: { width, height }, baseURL });
     // The app is light unless chosen otherwise (lib/theme.ts), whatever the device says.
     await context.addInitScript((theme) => localStorage.setItem('radcore-theme', theme), colorScheme);
+    // GitHub's machine has no bold in its default font; show the pages in one that has, so weights can be judged.
+    await context.addInitScript(() => addEventListener('DOMContentLoaded', () => document.documentElement.style.setProperty('--font-sans', '"Liberation Sans", sans-serif')));
     const page = await context.newPage();
     const shoot = async (name: string) => {
       await page.waitForLoadState('networkidle');
