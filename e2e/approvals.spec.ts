@@ -2,7 +2,7 @@
 // decide; one kind failing to load doesn't hide the others; and a cash receipt past the day's limit, asked for by one person,
 // is approved by another from that page, by keyboard at 320 px.
 import { randomUUID } from 'node:crypto';
-import type { APIRequestContext, Page } from '@playwright/test';
+import { request, type APIRequestContext, type Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedRole, type Person } from './people.ts';
@@ -20,6 +20,7 @@ let paymentId = '';
 type State = Awaited<ReturnType<APIRequestContext['storageState']>>;
 let both: State;
 let cashOnly: State;
+let askers: State;
 
 async function send<T>(api: APIRequestContext, path: string, data: unknown, method: 'post' | 'put' = 'post'): Promise<T> {
   const res = await api[method](`/api${path}`, { data, headers: { 'idempotency-key': randomUUID() } });
@@ -54,6 +55,7 @@ test.beforeAll(async ({ baseURL }) => {
   asker = await seedPerson('admin', { name: `E2E Asker ${R}` });
   const r = await apiSignIn(baseURL!, asker.email);
   try {
+    askers = await r.storageState();
     const party = await send<{ id: string }>(r, '/parties', { name: `Approvals customer ${R}`, kinds: ['customer'], gstin: null, pan: null, composition: false,
       stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
     const accounts = (await (await r.get(`/api/money-accounts?input=${enc({})}`)).json()) as { items: { id: string; cash: boolean }[] };
@@ -96,10 +98,25 @@ test.describe('when one kind fails to load', () => {
   test.use({ expectedStatuses: [500] });
   test('it says which, and the others still show', async ({ page }) => {
     await signedIn(page, both);
-    await page.route('**/api/approval-counts/price-list*', (route) => route.fulfill({ status: 500, json: { code: 'internal', message: 'no' } }));
+    await page.route('**/api/approvals/price-list?*', (route) => route.fulfill({ status: 500, json: { code: 'internal', message: 'no' } }));
     await page.goto('/approvals');
     await expect(page.getByRole('alert').filter({ hasText: `Couldn’t load: ${PRICES}` })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('table', { name: CASH })).toBeVisible();
+  });
+});
+
+test.describe('their own request', () => {
+  test.use({ expectedStatuses: [422] });
+  test('the person who asked is still refused here', async ({ page }) => {
+    await signedIn(page, askers);
+    await page.goto('/approvals');
+    await press(page, 'button', new RegExp(`^Review: ${CASH}.*${asker.name}`));
+    await press(page, 'button', 'Approve and post');
+    const dialog = page.getByRole('dialog');
+    const confirm = dialog.getByRole('button', { name: 'Approve and post' });
+    await confirm.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('alert')).toContainText('You asked for this, so someone else decides it.');
   });
 });
 
@@ -110,9 +127,27 @@ test('cash past the limit is approved by another person, by keyboard at 320 px',
   const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   await expect(page.getByRole('table', { name: CASH })).toBeVisible();
   expect(await noSideways()).toBe(true);
-  await press(page, 'link', new RegExp(`^Open: ${CASH}.*${asker.name}`));
-  await expect(page).toHaveURL(/\/accounts\/payments\/approvals$/);
-  await press(page, 'button', new RegExp(`^Review request .*${asker.name}`));
+  // The row says whose money it is and how much, before anything is opened.
+  const row = page.getByRole('row').filter({ hasText: `Approvals customer ${R}` });
+  await expect(row).toContainText('2,50,000.00');
+  await expect(row).toContainText('Cash past the day’s limit');
+  // Neither the amount nor Review needs the table scrolled sideways.
+  expect(await page.getByRole('region', { name: CASH }).evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  const review = page.getByRole('button', { name: new RegExp(`^Review: ${CASH}.*${asker.name}`) });
+  const box = (await review.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  await press(page, 'button', new RegExp(`^Review: ${CASH}.*${asker.name}`));
+  await expect(page).toHaveURL(/\/approvals$/);
+  // The opened card says whose it is and how much, so two like rows can't be mistaken.
+  const card = page.getByRole('group', { name: new RegExp(`Approvals customer ${R}.*2,50,000\\.00`) });
+  await expect(card).toBeFocused();
+  await expect(card).toBeInViewport();
+  // Close puts the keyboard back on the row's button, which opens it again.
+  await press(page, 'button', new RegExp(`^Close: ${CASH}.*${asker.name}`));
+  await expect(card).toHaveCount(0);
+  await expect(review).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card).toBeFocused();
   const facts = page.getByLabel('What approving posts');
   await expect(facts).toContainText(`Approvals customer ${R}`);
   await expect(facts).toContainText('2,50,000.00');
@@ -122,7 +157,18 @@ test('cash past the limit is approved by another person, by keyboard at 320 px',
   const confirm = page.getByRole('dialog').getByRole('button', { name: 'Approve and post' });
   await confirm.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Approved', { exact: true })).toBeVisible();
+  // The panel closes with the row, so the outcome stays on the page: what was said, what it was about, and the way to it.
+  const outcome = page.getByRole('main').locator('.approvals-outcome');
+  await expect(outcome).toBeVisible();
+  await expect(outcome).toContainText('Approved: the payment is posted');
+  await expect(outcome).toContainText(`Approvals customer ${R}`);
+  await expect(outcome.getByRole('link')).toHaveAttribute('href', `/accounts/payments/${paymentId}`);
+  // The row leaves, its panel closes, and the keyboard isn't left on the body.
+  await expect(row).toHaveCount(0);
+  await expect(facts).toHaveCount(0);
+  // The keyboard is on the queue's table, or on the page title when the queue has gone.
+  await expect(page.locator('h1:focus, .kit-table-scroll:focus')).toHaveCount(1);
+  expect(await noSideways()).toBe(true);
   const paid = (await (await page.request.get(`/api/payments/${paymentId}?input=${enc({ id: paymentId })}`)).json()) as { status: string };
   expect(paid.status).toBe('posted');
 });
@@ -148,4 +194,39 @@ test('a person who may only approve payroll reaches Pay approvals from the menu,
   await seedRole('appr_month_blind', 'E2E approves payroll, no pay', ['session:read', 'payroll:approve', 'payments:approve', 'payments:read']);
   await page.goto('/approvals');
   await expect(page.getByText(/needs pay-reading rights/)).toBeVisible();
+});
+
+test.describe('a request someone else decides while Review is open', () => {
+  test.use({ expectedStatuses: [409, 422] });
+  test('is refused in today’s words', async ({ page, baseURL }) => {
+    const second = `Approvals second ${R}`;
+    const headers = { origin: new URL(baseURL!).origin };
+    const r = await request.newContext({ baseURL: baseURL!, storageState: askers, extraHTTPHeaders: headers });
+    const other = await request.newContext({ baseURL: baseURL!, storageState: both, extraHTTPHeaders: headers });
+    try {
+      const party = await send<{ id: string }>(r, '/parties', { name: second, kinds: ['customer'], gstin: null, pan: null, composition: false,
+        stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
+      const accounts = (await (await r.get(`/api/money-accounts?input=${enc({})}`)).json()) as { items: { id: string; cash: boolean }[] };
+      const receipt = await send<{ id: string }>(r, '/payments', { kind: 'receipt', partyId: party.id, businessDate: today, amount: '260000.00',
+        accountId: accounts.items.find((a) => a.cash)!.id });
+      await signedIn(page, cashOnly);
+      await page.goto('/approvals');
+      const review = page.getByRole('row').filter({ hasText: second }).getByRole('button', { name: /^Review: / });
+      await review.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByLabel('What approving posts')).toContainText('2,60,000.00');
+      const listed = await other.get(`/api/approvals/cash-limit?input=${enc({ filter: {}, limit: 100 })}`);
+      expect(listed.status(), await listed.text()).toBe(200);
+      const queue = (await listed.json()) as { items: { id: string; recordId: string }[] };
+      await send(other, `/approvals/cash-limit/${queue.items.find((i) => i.recordId === receipt.id)!.id}/decision`, { decision: 'reject', reason: 'E2E: decided elsewhere' });
+      await press(page, 'button', 'Approve and post');
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Approve and post' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(dialog.getByRole('alert')).toContainText('This was already decided.');
+    } finally {
+      await r.dispose();
+      await other.dispose();
+    }
+  });
 });

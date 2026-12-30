@@ -5,7 +5,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedRole, stateFor, type Person } from './people.ts';
+import { apiSignIn, seedPerson, seedReadyFile, seedRole, stateFor, type Person } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
@@ -108,4 +108,34 @@ test('the admin sees every price on the same pages', async ({ page, baseURL }) =
   await expect(page.locator('main')).toContainText(/29,134\.00/);
   await page.goto(`/purchases/receipts/${ids.receipt}`);
   await expect(page.locator('main')).toContainText(/24,690\.00/);
+});
+
+test('an approver without cost:read gets a link, not Review, and no amounts on Approvals', async ({ page, baseURL }) => {
+  await seedRole('appr_no_cost', 'E2E approves purchases, no cost', ['session:read', 'purchasing:read', 'purchasing:approve', 'bills:approve']);
+  const approver = await seedPerson('appr_no_cost', { name: `E2E Blind ${u}` });
+  const admin = await apiSignIn(baseURL!, (await seedPerson('admin', { name: `E2E Buyer ${u}` })).email);
+  try {
+    const get = async <T>(path: string) => (await (await admin.get(`/api${path}`)).json()) as T;
+    const order = await get<{ supplierId: string; lines: { id: string; itemId: string }[] }>(`/purchasing/orders/${ids.order}`);
+    // One order above the placer's limit, and one bill above the price tolerance: both wait.
+    const big = (await post<{ id: string }>(admin, '/purchasing/orders', { supplierId: order.supplierId, businessDate: today(), expectedBy: null, notes: null,
+      lines: [{ itemId: order.lines[0]!.itemId, qty: '500.000', rate: '12345.00' }] })).id;
+    expect((await post<{ approvalId: string | null }>(admin, `/purchasing/orders/${big}/place`, {})).approvalId).not.toBeNull();
+    const receiptLineId = (await get<{ lines: { id: string }[] }>(`/purchasing/receipts/${ids.receipt}`)).lines[0]!.id;
+    const bill = await post<{ id: string }>(admin, '/purchasing/bills', { supplierId: order.supplierId, businessDate: today(), supplierInvoiceNumber: `PH-${u}`,
+      supplierInvoiceDate: today(), supplierGstin: GSTIN, statedTotal: '47200.00', fileId: await seedReadyFile('purchase_bill'), notes: null,
+      lines: [{ kind: 'goods', poLineId: order.lines[0]!.id, receiptLineId, qty: '2.000', rate: '20000.00' }] });
+    expect((await post<{ status: string }>(admin, `/purchasing/bills/${bill.id}/post`, {})).status).toBe('pending_approval');
+  } finally {
+    await admin.dispose();
+  }
+  await signedIn(page, baseURL!, approver);
+  await page.goto('/approvals');
+  for (const table of ['Purchase orders to approve', 'Purchase bills to approve']) {
+    const row = page.getByRole('table', { name: table }).getByRole('row').filter({ hasText: `Hidden supplier ${u}` });
+    await expect(row.getByRole('link', { name: /^Open: / })).toBeVisible();
+    await expect(row.getByRole('button')).toHaveCount(0);
+    // Money is always written with paise; none is here.
+    await expect(row).not.toContainText(/\d\.\d{2}/);
+  }
 });
