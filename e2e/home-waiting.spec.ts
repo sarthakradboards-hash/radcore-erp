@@ -112,10 +112,10 @@ test('the quotes list narrows by party name and by date range (RAD-208)', async 
   await page.getByLabel('From date').fill('2026-12-31');
   await page.getByLabel('To date').fill('2026-01-01');
   await page.getByRole('search').getByRole('button', { name: 'Show' }).click();
-  expect(await page.getByLabel('To date').evaluate((el: HTMLInputElement) => el.validationMessage)).toBe('The start date is after the end date');
+  await expect(page.getByRole('alert').filter({ hasText: 'The start date is after the end date' })).toBeVisible();
   // Changing From (not only To) lifts the refusal; Clear puts every field back and shows the list again.
   await page.getByLabel('From date').fill('2026-01-01');
-  expect(await page.getByLabel('To date').evaluate((el: HTMLInputElement) => el.validationMessage)).toBe('');
+  await expect(page.getByRole('alert').filter({ hasText: 'The start date is after the end date' })).toHaveCount(0);
   await search.fill(`nobody-${R}`);
   await page.getByRole('search').getByRole('button', { name: 'Show' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Nothing matches the search' })).toHaveCount(1);

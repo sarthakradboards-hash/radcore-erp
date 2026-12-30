@@ -1,21 +1,23 @@
-// A half-typed date box (RAD-269, RAD-271). It gives its value as empty, which would save as no date: only the box itself
-// can tell.
+// A half-typed date box (RAD-269, RAD-277). It gives its value as empty, which would save as no date: only the box itself
+// can tell, so the kit Form asks every one of its own.
 import type { KeyboardEvent } from 'react';
-import type { z } from 'zod';
 
-/** In a schema's transform: refuses the date box `name` while what's typed in it isn't a whole date. */
-export function wholeDate(ctx: z.RefinementCtx, name: string, message: string): void {
-  if (typeof document === 'undefined' || document.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.validity.badInput !== true) return;
-  ctx.addIssue({ code: 'custom', path: [name], message });
-}
+/** Whether this date box holds something that isn't a whole date. */
+export const isHalf = (box: HTMLInputElement): boolean => box.validity.badInput;
 
-/** A date box's onKeyDown: Firefox marks a half-typed date as bad only once the box is left, so Enter leaves it first. */
-export function enterLeavesDate(e: KeyboardEvent<HTMLInputElement>): void {
-  if (e.key !== 'Enter') return;
+/** The names of the form's date boxes holding something that isn't a whole date. */
+export const halfDates = (form: HTMLFormElement | null): string[] =>
+  Array.from(form?.querySelectorAll<HTMLInputElement>('input[type="date"]') ?? [])
+    .filter((box) => isHalf(box) && box.name !== '').map((box) => box.name);
+
+/** The form's onKeyDown: Firefox marks a half-typed date as bad only once the box is left, so Enter leaves it first. */
+export function enterLeavesDate(e: KeyboardEvent<HTMLFormElement>): void {
+  const box = e.target;
+  // Not a dialog's form, whose keys reach this one too.
+  if (e.key !== 'Enter' || !(box instanceof HTMLInputElement) || box.type !== 'date' || box.form !== e.currentTarget) return;
   e.preventDefault();
-  const box = e.currentTarget;
   box.blur();
   // Back at once: a refusal that marks no box would otherwise leave the keyboard nowhere. A marked one still takes it.
   box.focus();
-  box.form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+  e.currentTarget.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
 }

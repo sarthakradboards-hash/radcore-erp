@@ -1,0 +1,154 @@
+// A half-typed date gives its value as empty, which used to save as no date, or as the default one. Every kit Form now
+// refuses it on the box, by button and by Enter (RAD-277).
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { indiaDate } from '@radcore/lib-common';
+import { expect, test } from './fixtures.ts';
+import { stateFor } from './people.ts';
+import { openYearFor } from './seed-stock.ts';
+
+test.use({ storageState: stateFor('admin') });
+test.skip(({ browserName }) => browserName === 'webkit', 'WebKit’s date box here is a plain text box, so half a date is refused as not a date');
+
+const u = randomUUID().slice(0, 6).toUpperCase();
+const phone = () => `9${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`;
+let order = '';
+let quote = '';
+let lead = '';
+let project = '';
+
+async function post<T>(request: APIRequestContext, baseURL: string, path: string, data: unknown): Promise<T> {
+  const res = await request.post(`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin: baseURL } });
+  expect(res.status(), `${path}: ${await res.text()}`).toBe(200);
+  return (await res.json()) as T;
+}
+
+test.beforeAll(async ({ browser, baseURL }) => {
+  const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  try {
+    const r = admin.request;
+    const today = indiaDate(new Date());
+    await openYearFor(today);
+    const { id: categoryId } = await post<{ id: string }>(r, baseURL!, '/item-categories', { name: `Date goods ${u}` });
+    const { id: itemId } = await post<{ id: string }>(r, baseURL!, '/items', { sku: `HD-${u}`, name: `Date part ${u}`, categoryId, hsn: '9503', unit: 'NOS',
+      barcode: null, serialised: false, hasChassis: false, purchasePrice: '100' });
+    const party = async (name: string, kind: string) => (await post<{ id: string }>(r, baseURL!, '/parties', { name, kinds: [kind], gstin: null, pan: null,
+      composition: false, stateCode: '27', phone: null, email: null, addressLine1: `${u} Road`, addressLine2: null, city: 'Pune', pincode: '411001' })).id;
+    const lines = [{ itemId, qty: '1', rate: '100' }];
+    order = (await post<{ id: string }>(r, baseURL!, '/purchasing/orders', { supplierId: await party(`Date supplier ${u}`, 'supplier'), businessDate: today,
+      expectedBy: null, notes: null, lines, texts: [] })).id;
+    quote = (await post<{ id: string }>(r, baseURL!, '/sales/quotes', { partyId: await party(`Date customer ${u}`, 'customer'), businessDate: today,
+      validUntil: null, notes: null, lines: [{ ...lines[0], discountPercent: '0' }] })).id;
+    lead = (await post<{ id: string }>(r, baseURL!, '/leads', { phone: phone(), name: `Date lead ${u}`, source: 'manual' })).id;
+    project = `Date project ${u}`;
+  } finally {
+    await admin.close();
+  }
+});
+
+/** One digit in the box, then the button or Enter: refused on the box, which keeps the cursor. */
+async function refusesHalf(page: Page, label: string, press: string | 'Enter') {
+  const box = page.getByLabel(label, { exact: true });
+  await box.pressSequentially('1');
+  if (press === 'Enter') await page.keyboard.press('Enter');
+  else await page.getByRole('button', { name: press, exact: true }).click();
+  await expect(box).toHaveAccessibleDescription(/Type the whole date, or leave the box empty\./);
+  await expect(box).toBeFocused();
+}
+
+/** The kit's cursor goes to the first field at fault, so the party above the date is picked first. */
+async function pick(page: Page, label: string, name: string) {
+  await page.getByRole('combobox', { name: label, exact: true }).fill(name);
+  await page.getByRole('option', { name, exact: true }).click();
+}
+
+/** The writes a page sends to an address. */
+function writes(page: Page, path: RegExp) {
+  const sent: string[] = [];
+  page.on('request', (r) => { if (r.method() !== 'GET' && path.test(r.url())) sent.push(r.url()); });
+  return sent;
+}
+
+test('a new and an edited purchase order refuse half an Expected by', async ({ page }) => {
+  await page.goto('/purchases/orders/new');
+  await pick(page, 'Supplier', `Date supplier ${u}`);
+  await refusesHalf(page, 'Expected by', 'Save the draft');
+  await page.goto(`/purchases/orders/${order}/edit`);
+  const sent = writes(page, /\/api\/purchasing\//);
+  await expect(page.getByRole('button', { name: 'Save the draft', exact: true })).toBeEnabled();
+  await refusesHalf(page, 'Expected by', 'Enter');
+  expect(sent).toEqual([]);
+});
+
+test('a new and an edited quote refuse half a Valid until, and an emptied one saves', async ({ page }) => {
+  await page.goto('/sales/quotes/new');
+  await pick(page, 'Customer', `Date customer ${u}`);
+  await refusesHalf(page, 'Valid until', 'Enter');
+  await page.goto(`/sales/quotes/${quote}/edit`);
+  const sent = writes(page, /\/api\/sales\/quotes/);
+  await refusesHalf(page, 'Valid until', 'Save the quote');
+  expect(sent).toEqual([]);
+  await page.getByLabel('Valid until').fill('');
+  await page.getByRole('button', { name: 'Save the quote', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/sales/quotes/${quote}$`));
+});
+
+test('a walk-in’s half follow-up date is not saved as the default date', async ({ page }) => {
+  await page.goto('/crm/walk-in');
+  const sent = writes(page, /\/api\/leads/);
+  await page.getByLabel('Phone number').fill(phone());
+  await page.getByLabel('Name', { exact: true }).fill(`Date walk-in ${u}`);
+  await refusesHalf(page, 'Follow up on', 'Enter');
+  await refusesHalf(page, 'Follow up on', 'Save the visit');
+  expect(sent).toEqual([]);
+});
+
+test('a lead’s follow-up and details refuse half a date', async ({ page }) => {
+  await page.goto(`/crm/leads/${lead}`);
+  const sent = writes(page, /\/api\/leads/);
+  await page.getByRole('button', { name: 'Record a follow-up', exact: true }).click();
+  await refusesHalf(page, 'Next follow-up on', 'Enter');
+  await refusesHalf(page, 'Next follow-up on', 'Record it');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Edit details', exact: true }).click();
+  // A new lead already has a follow-up date, and one digit over it would still be a whole one.
+  await page.getByLabel('Next follow-up', { exact: true }).fill('');
+  await refusesHalf(page, 'Next follow-up', 'Enter');
+  expect(sent).toEqual([]);
+});
+
+test('a new task refuses half a Due on', async ({ page }) => {
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByRole('dialog').getByLabel('Name').fill(project);
+  await page.getByRole('dialog').getByRole('button', { name: 'Add project' }).click();
+  await page.getByRole('button', { name: 'New task' }).click();
+  const sent = writes(page, /\/api\/tasks/);
+  await page.getByLabel('Title').fill(`Date task ${u}`);
+  await refusesHalf(page, 'Due on', 'Enter');
+  await refusesHalf(page, 'Due on', 'Add task');
+  expect(sent).toEqual([]);
+});
+
+test('a new asset refuses half a Bought on', async ({ page }) => {
+  await page.goto('/tasks/assets');
+  const sent = writes(page, /\/api\/assets|\/api\/ops/);
+  await page.getByRole('button', { name: 'Add an asset' }).click();
+  await page.getByRole('dialog').getByLabel('Name', { exact: true }).fill(`Date asset ${u}`);
+  await refusesHalf(page, 'Bought on', 'Enter');
+  expect(sent).toEqual([]);
+});
+
+test('the Journal filter says which date isn’t finished and leaves the list, and empty still means no limit', async ({ page }) => {
+  const dated: string[] = [];
+  page.on('request', (r) => { if (/\/api\/.*journal/.test(r.url()) && /"(from|to)":/.test(decodeURIComponent(r.url()))) dated.push(r.url()); });
+  await page.goto('/accounts/journal');
+  await refusesHalf(page, 'From', 'Show');
+  await page.getByLabel('From', { exact: true }).fill('');
+  await refusesHalf(page, 'To', 'Enter');
+  await expect(page.getByLabel('From', { exact: true })).toHaveAccessibleDescription('');
+  await page.getByLabel('To', { exact: true }).fill('');
+  await page.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(page.getByLabel('To', { exact: true })).toHaveAccessibleDescription('');
+  expect(dated).toEqual([]);
+});

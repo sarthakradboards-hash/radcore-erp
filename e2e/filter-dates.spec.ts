@@ -1,0 +1,52 @@
+// RAD-277: the date boxes of a list's filter and of the job register, which aren't kit forms. A half-typed date, or a range
+// the wrong way round, is refused in the page's own words and the list stays as it was. All three engines, at 320 px.
+import { expect, test } from './fixtures.ts';
+import { stateFor } from './people.ts';
+
+test.use({ storageState: stateFor('admin'), viewport: { width: 320, height: 720 } });
+const HALF = 'Type the whole date, or leave the box empty.';
+const half = (box: HTMLInputElement) => box.validity.badInput;
+
+test('a list filter refuses a half-typed date and a reversed range, and one press on Clear clears', async ({ page }) => {
+  await page.goto('/sales/orders');
+  const bar = page.getByRole('search');
+  const open = page.getByRole('button', { name: 'Filters' });
+  if (await open.isVisible()) await open.click();
+  const [from, to, clear] = [page.getByLabel('From date'), page.getByLabel('To date'), page.getByRole('button', { name: 'Clear' })];
+  let asked = 0;
+  page.on('request', (r) => { if (r.url().includes('/api/sales/orders')) asked += 1; });
+
+  for (const enter of [false, true]) {
+    await from.pressSequentially('12/');
+    const before = asked;
+    if (enter) await from.press('Enter');
+    else await bar.getByRole('button', { name: 'Show' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: HALF })).toBeVisible();
+    expect(asked).toBe(before);
+    await clear.click();
+    await expect(page.getByRole('alert').filter({ hasText: HALF })).toHaveCount(0);
+    expect(await from.evaluate(half)).toBe(false);
+    await expect(from).toHaveValue('');
+  }
+
+  await from.fill('2026-12-31');
+  await to.fill('2026-01-01');
+  await bar.getByRole('button', { name: 'Show' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'The start date is after the end date' })).toBeVisible();
+  await clear.click();
+  await expect(from).toHaveValue('');
+  await expect(to).toHaveValue('');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('the job register refuses a half-typed date and keeps its list', async ({ page }) => {
+  await page.goto('/workshop/register');
+  const from = page.getByLabel('In from');
+  await expect(page.getByRole('table', { name: 'Job register' })).toBeVisible();
+  let asked = 0;
+  page.on('request', (r) => { if (r.url().includes('/api/jobs/register')) asked += 1; });
+  await from.pressSequentially('12/');
+  await from.blur();
+  await expect(page.getByRole('alert').filter({ hasText: HALF })).toBeVisible();
+  expect(asked).toBe(0);
+});
