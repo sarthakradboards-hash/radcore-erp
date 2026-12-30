@@ -14,7 +14,7 @@ import { Pii } from '../../../../components/ui/masked.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../shared.tsx';
+import { ChoiceSelect } from '../shared.tsx';
 import type { Party } from '../types.ts';
 import { kindsText, newPartySchema, PARTY_MESSAGES, PartyFields, partyStateName } from './party-fields.tsx';
 
@@ -24,11 +24,12 @@ type Show = 'active' | 'inactive' | 'all';
 const columns: Column<Party>[] = [
   { id: 'name', header: t('admin.parties.name'), cell: (p) => <Link href={`/admin/parties/${p.id}`}>{p.name}</Link> },
   { id: 'kinds', header: t('admin.parties.kinds'), cell: (p) => kindsText(p.kinds) },
-  { id: 'gstin', header: t('admin.parties.gstin'), cell: (p) => p.gstin ?? t('admin.parties.unregistered') },
-  { id: 'state', header: t('admin.parties.state'), cell: (p) => partyStateName(p.stateCode) },
-  { id: 'phone', header: t('admin.parties.phone'), cell: (p) => <Pii value={p.phone ?? ''} /> },
-  { id: 'city', header: t('admin.parties.city'), cell: (p) => <Pii value={p.city ?? ''} /> },
-  { id: 'status', header: t('admin.locations.col.status'), cell: (p) => t(p.active ? 'admin.locations.active' : 'admin.locations.inactive') },
+  { id: 'gstin', minor: true, header: t('admin.parties.gstin'), cell: (p) => p.gstin ?? t('admin.parties.unregistered') },
+  { id: 'state', minor: true, header: t('admin.parties.state'), cell: (p) => partyStateName(p.stateCode) },
+  { id: 'phone', minor: true, header: t('admin.parties.phone'), cell: (p) => <Pii value={p.phone ?? ''} /> },
+  { id: 'city', minor: true, header: t('admin.parties.city'), cell: (p) => <Pii value={p.city ?? ''} /> },
+  { id: 'status', header: t('admin.locations.col.status'), cell: (p) => t(p.active ? 'admin.locations.active' : 'admin.locations.inactive'),
+    badge: (p) => (p.active ? 'ok' : 'neutral') },
 ];
 
 export default function PartiesPage() {
@@ -45,25 +46,25 @@ export default function PartiesPage() {
 
   return (
     <>
-      <h1>{t('admin.parties.title')}</h1>
-      <p>{t('admin.parties.intro')}</p>
-      <div className="admin-toolbar">
-        <SearchBox label={t('admin.parties.search')} action={t('admin.audit.apply')} onSearch={setSearch} />
+      <div className="page-head">
+        <h1>{t('admin.parties.title')}</h1>
         {mayWrite ? (
           <button type="button" className="kit-button kit-button-primary" onClick={() => setAdding(true)}>{t('admin.parties.add')}</button>
         ) : null}
       </div>
-      <div className="admin-toolbar">
-        <ChoiceButtons<Kind | 'all'> label={t('admin.parties.kinds')} value={kind} onChange={setKind} options={[
-          { value: 'all', label: t('admin.locations.all') },
-          ...PARTY_KINDS.map((k) => ({ value: k, label: t(`admin.parties.kind.${k}`) })),
-        ]} />
-        <ChoiceButtons<Show> label={t('admin.locations.col.status')} value={show} onChange={setShow} options={[
-          { value: 'active', label: t('admin.locations.active') }, { value: 'inactive', label: t('admin.locations.inactive') },
-          { value: 'all', label: t('admin.locations.all') },
-        ]} />
-      </div>
-      <DataTable caption={t('admin.parties.title')} columns={columns} rowKey={(p) => p.id} list={list} empty={t('admin.parties.empty')} />
+      <p className="page-intro">{t('admin.parties.intro')}</p>
+      <DataTable main rowFilter={false} caption={t('admin.parties.title')} columns={columns} rowKey={(p) => p.id} list={list} empty={t('admin.parties.empty')}
+        tools={<>
+          <SearchBox compact label={t('admin.parties.search')} action={t('admin.audit.apply')} onSearch={setSearch} />
+          <ChoiceSelect<Kind | 'all'> label={t('admin.parties.kinds')} value={kind} onChange={setKind} options={[
+            { value: 'all', label: t('admin.locations.all') },
+            ...PARTY_KINDS.map((k) => ({ value: k, label: t(`admin.parties.kind.${k}`) })),
+          ]} />
+          <ChoiceSelect<Show> label={t('admin.locations.col.status')} value={show} onChange={setShow} options={[
+            { value: 'active', label: t('admin.locations.active') }, { value: 'inactive', label: t('admin.locations.inactive') },
+            { value: 'all', label: t('admin.locations.all') },
+          ]} />
+        </>} />
 
       <FormDialog open={adding} onOpenChange={setAdding} title={t('admin.parties.add')} description={t('admin.parties.add.hint')}
         schema={newPartySchema} defaultValues={{ name: '', kinds: [], gstin: '', pan: '', stateCode: '', composition: false, overseas: false, phone: '', email: '',
