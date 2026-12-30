@@ -14,6 +14,7 @@ import { asWritten } from '../../../../admin/decimal.ts';
 import { priceText } from '../../../cost-text.ts';
 import { NeedsCost } from '../../../shared.tsx';
 import { PoForm, poRows } from '../../po-form.tsx';
+import { MaySave } from '../../../../may-save.tsx';
 
 export default function EditPurchaseOrderPage() {
   const { id } = useParams<{ id: string }>();
@@ -28,7 +29,7 @@ export default function EditPurchaseOrderPage() {
   if (po.status !== 'draft' && po.status !== 'placed') return <NotEditable href={`/purchases/orders/${id}`} status={po.status} />;
   const placed = po.status === 'placed';
   return (
-    <>
+    <MaySave by={updatePurchaseOrder}>
       {back}
       <h1 id="edit-po">{t(placed ? 'purchases.order.editLines.title' : 'purchases.order.edit.title')}</h1>
       <NeedsCost><PoForm labelledBy="edit-po" placed={placed} submit={t(placed ? 'purchases.order.saveLines' : 'purchases.order.save')}
@@ -40,6 +41,6 @@ export default function EditPurchaseOrderPage() {
           later(t('purchases.order.saved'));
           router.push(`/purchases/orders/${id}`);
         }} /></NeedsCost>
-    </>
+    </MaySave>
   );
 }
