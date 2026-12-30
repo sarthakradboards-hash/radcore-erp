@@ -97,7 +97,7 @@ async function find(page: Page, text: string) {
   const answered = page.waitForResponse((r) => r.url().endsWith('/api/search/find') && (r.request().postData() ?? '').includes(JSON.stringify(text).slice(1, -1)));
   await d.getByRole('searchbox').fill(text);
   await answered;
-  await expect(d.getByRole('status')).not.toHaveText('');
+  await expect(d.locator('p[role="status"]')).not.toHaveText('');
   return d;
 }
 
@@ -181,7 +181,7 @@ test.describe('someone else', () => {
   test.use({ storageState: { cookies: [], origins: [] }, expectedStatuses: [403] });
 
   test('850-4 stock only: no buyer and no document, on the page or in what it fetched; the addresses refuse', async ({ page, baseURL }) => {
-    const api = await person(page, baseURL!, 'o850_stock', ['stock:read']);
+    const api = await person(page, baseURL!, 'unit_stock', ['stock:read']);
     const got = fetched(page);
     await page.goto('/');
     const d = await find(page, units.sold.chassis);
@@ -222,7 +222,7 @@ test.describe('someone else', () => {
   });
 
   test('850-5 no service rights: the page opens with its sale and without the jobs', async ({ page, baseURL }) => {
-    const api = await person(page, baseURL!, 'o850_sales', ['stock:read', 'sales:read', 'parties:read']);
+    const api = await person(page, baseURL!, 'unit_sales', ['stock:read', 'sales:read', 'parties:read']);
     const got = fetched(page);
     await show(page, units.sold);
     await expect(fact(page, 'Owner').getByRole('link')).toHaveText(BUYER);
@@ -237,7 +237,7 @@ test.describe('someone else', () => {
   });
 
   test('850-6 a seller who sees only their own sales, and someone without the parties right', async ({ page, baseURL }) => {
-    const api = await person(page, baseURL!, 'o850_own', ['stock:read', 'sales:read', 'parties:read'], ['sales:read']);
+    const api = await person(page, baseURL!, 'unit_own', ['stock:read', 'sales:read', 'parties:read'], ['sales:read']);
     const got = fetched(page);
     await show(page, units.sold);
     await expect(fact(page, 'Owner')).toHaveText('You don’t have the right to see who bought it');
@@ -246,7 +246,7 @@ test.describe('someone else', () => {
     for (const g of got) for (const v of [BUYER, sold.invoice.number, sold.delivery.number]) expect(await g.text, g.url).not.toContain(v);
     await api.dispose();
     await page.context().clearCookies();
-    const other = await person(page, baseURL!, 'o850_noparty', ['stock:read', 'sales:read']);
+    const other = await person(page, baseURL!, 'unit_noparty', ['stock:read', 'sales:read']);
     await show(page, units.sold);
     await expect(fact(page, 'Owner')).toHaveText(BUYER);
     await expect(fact(page, 'Owner').getByRole('link')).toHaveCount(0);
@@ -291,7 +291,11 @@ const layout = (page: Page) => page.evaluate(() => {
     for (const r of range.getClientRects()) words.push({ text: text.slice(0, 40), r });
     for (const m of text.matchAll(/\d\d-\d\d-\d{4}(,? \d\d:\d\d(:\d\d)?( [ap]m)?)?/gi)) {
       range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
-      if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) odd.push(`date ${m[0]} on two lines`);
+      if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) {
+        range.setEnd(n, m.index + 10);
+        const inside = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1;
+        odd.push(`${inside ? 'the date itself' : 'the time under its date'}: ${m[0]} in ${el.closest('table')?.querySelector('caption')?.textContent ?? el.closest('dl, section, div')?.className ?? ''}`);
+      }
     }
   }
   words.forEach((a, i) => words.slice(i + 1).forEach((b) => {
