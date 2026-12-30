@@ -51,7 +51,7 @@ export default function DeliveryPage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const delivery = q.data;
 
-  if (q.error !== null) return <Missing back={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (delivery === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };

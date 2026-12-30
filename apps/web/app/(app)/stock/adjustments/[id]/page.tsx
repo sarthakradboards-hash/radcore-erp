@@ -33,7 +33,7 @@ export default function StockAdjustmentPage() {
   const remove = useApiMutation(deleteStockAdjustment, { invalidates: [listStockAdjustments, stockAdjustmentApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const a = q.data;
-  if (q.error !== null) return <Missing back={<p><Link href="/stock/adjustments">{t('stock.adjustment.back')}</Link></p>} text={t('stock.adjustment.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/stock/adjustments">{t('stock.adjustment.back')}</Link></p>} text={t('stock.adjustment.missing')} error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = a.status === 'draft';

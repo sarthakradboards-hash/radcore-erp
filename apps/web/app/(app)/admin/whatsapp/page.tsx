@@ -2,6 +2,7 @@
 // WhatsApp templates and messages (RAD-202, integrations:manage): the templates the system may send (their approval comes from
 // WhatsApp), a test send, and the messages it has sent with their status. A message whose outcome is unknown is sent again
 // or marked sent by a person, never assumed not sent (RC-184).
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import {
   createMessageTemplate, listMessages, listMessageTemplates, markMessageSent, sendMessageAgain, sendTestMessage, syncMessageTemplates,
   updateMessageTemplate,
@@ -81,7 +82,7 @@ export default function WhatsappPage() {
       ]} />
     )) },
   ];
-  if (!may) return <><h1>{t('whatsapp.title')}</h1><p className="admin-notice">{t('whatsapp.cannot')}</p></>;
+  if (!may) return <PageState title={t('whatsapp.title')} action={<HomeLink />}><p>{t('whatsapp.cannot')}</p></PageState>;
   return (
     <>
       <h1 ref={heading} tabIndex={-1}>{t('whatsapp.title')}</h1>

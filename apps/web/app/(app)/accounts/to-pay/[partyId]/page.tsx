@@ -27,7 +27,7 @@ export default function SupplierToPayPage() {
   useCrumb(q.data?.party.name);
   const billsId = useId();
   const back = <p><Link href="/accounts/to-pay">{t('books.toPay.back')}</Link></p>;
-  if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('books.toPay.missing')} retry={q.refetch} />;
+  if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('books.toPay.missing')} error={q.error} retry={q.refetch} />;
   const s = q.data;
   if (s === undefined) return <p>{t('loading')}</p>;
   const today = indiaDate(new Date());

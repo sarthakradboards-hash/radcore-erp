@@ -137,7 +137,20 @@ a.kit-button { display: inline-flex; align-items: center; justify-content: cente
   background: var(--surface-raised); color: var(--accent); }
 .skip-link:focus { top: calc(env(safe-area-inset-top) + var(--space-2)); }
 
-/* The error, not-found and loading screens. */
+/* The error, not-found, loading and may-not screens (RAD-277). */
+.page-state { box-sizing: border-box; inline-size: 100%; max-inline-size: 32rem; margin: var(--space-7) auto; padding: var(--space-5); background: var(--surface-raised);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
+.page-state h1, .page-state h2 { margin: 0 0 var(--space-3); font-size: var(--text-lg); }
+.page-state p { margin: 0 0 var(--space-3); }
+/* Outside the app there is no frame to hold the card off the screen's edges. */
+.page-outside { padding-inline: var(--space-4); }
+/* The cursor goes to the heading for a screen reader; a heading can't be pressed, so no frame. */
+.page-state :is(h1, h2)[tabindex='-1']:focus { outline: none; }
+.page-state-action p { margin: 0; align-self: center; }
+.page-state-action { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-4); }
+/* A folded note's line, tall enough to press. */
+.page-fold { min-block-size: var(--tap); align-content: center; cursor: pointer; }
+/* The account pages' column. */
 .page-message { max-width: 40rem; margin: var(--space-8) auto; padding: 0 var(--space-4); }
 .page-message h1 { font-size: var(--text-lg); }
 

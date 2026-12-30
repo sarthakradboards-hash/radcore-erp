@@ -2,6 +2,7 @@
 // The one list table (M1-44, laid out as RAD-220): rows can be ticked, grouped into folding rows and totalled at the foot; pages come from the server over the `{ items, next }` envelope, and so does the order.
 // Pass it `useApiList(...)` as `list`. There is no total and no last page to jump to (RC-176); "Show more" works until
 // the server says there is no next page, so no list stops at a fixed size (RC-086).
+import { readFailure } from '../../../lib/api/read-failure.ts';
 import { formatMoney, isMasked, sum, type Masked } from '@radcore/lib-common';
 import { rowSortingFeature, tableFeatures, useTable, type ColumnDef, type RowData, type SortingState } from '@tanstack/react-table';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -319,9 +320,10 @@ export function DataTable<T extends RowData, K extends string = string>(
       {list.error === null ? null : (
         <div role="alert" className="kit-form-alert kit-table-error">
           <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="24" height="24"><path d="M12 3l10 18H2z M12 10v5 M12 18h.01" /></svg>
-          <span>{t('kit.table.error')} {t('kit.table.errorHint')}</span>{' '}
+          <span>{readFailure(list.error).refused ? readFailure(list.error).words
+            : `${t('kit.table.error')} ${readFailure(list.error).unreached ? t('kit.table.errorHint') : readFailure(list.error).words}`}</span>{' '}
           {/* It goes away while the list reloads, so focus moves to the table first. */}
-          <button type="button" className="kit-button" onClick={() => { region.current?.focus(); list.refetch(); }}>{t('kit.table.retry')}</button>
+          {readFailure(list.error).refused ? null : <button type="button" className="kit-button" onClick={() => { region.current?.focus(); list.refetch(); }}>{t('kit.table.retry')}</button>}
         </div>
       )}
       <div className="kit-table-foot">

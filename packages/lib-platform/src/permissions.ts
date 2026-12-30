@@ -78,7 +78,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'receipts:print', module: 'Payments', label: 'Print customer receipts', allOnly: true },
   { key: 'receivables:read', module: 'Payments', label: 'See what each party owes: statements and the To collect list',
     records: ['@radcore/db/accounts#partyManagers'] },
-  { key: 'receivables:remind', module: 'Payments', label: 'Record a reminder to a party of what they owe (with receivables:read)',
+  { key: 'receivables:remind', module: 'Payments', label: 'Record a reminder to a party of what they owe (needs seeing what they owe)',
     records: ['@radcore/db/accounts#partyManagers'] },
   { key: 'journal:read', module: 'Journal', label: 'See the chart of accounts and the journal' },
   { key: 'journal:post', module: 'Journal', label: 'Post a manual journal', secondFactor: true },

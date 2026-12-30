@@ -3,6 +3,7 @@
 // every minute as /me is (REFRESH_MS). It opens their notifications, newest first; each opens its record's page where
 // the app has one, and is marked read as it does. A notification's text is built by the server for this person, so it
 // shows only what they may see; the bell never copies or guesses at the record.
+import { FailedNote } from '../../components/ui/page-state.tsx';
 import { formatMoment } from '@radcore/lib-common';
 import { countMyNotifications, listMyNotifications, markMyNotificationsRead } from '@radcore/lib-platform/contract';
 import Link from 'next/link';
@@ -27,7 +28,7 @@ function Notifications({ onOpen }: { onOpen: () => void }) {
   const markRead = (ids?: string[]) => mark.submit(ids === undefined ? {} : { ids }).then(
     () => { setFailed(false); return true; }, () => { setFailed(true); return false; });
 
-  if (list.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (list.error !== null) return <FailedNote error={list.error} retry={list.refetch} />;
   if (list.isPending) return <p>{t('loading')}</p>;
   if (list.items.length === 0) return <p>{t('bell.empty')}</p>;
   return (

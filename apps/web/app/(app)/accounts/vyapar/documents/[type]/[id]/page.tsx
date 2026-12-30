@@ -1,5 +1,6 @@
 'use client';
 // One open document from Vyapar (RAD-170 on RAD-166's #765), under reports:read: an invoice's or bill's lines by GST rate.
+import { HomeLink, PageState } from '../../../../../../../components/ui/page-state.tsx';
 import { getOpeningDocument } from '@radcore/lib-accounts/contract';
 import { formatDate, formatMoney, stateName } from '@radcore/lib-common';
 import Link from 'next/link';
@@ -20,8 +21,8 @@ export default function OpeningDocumentPage() {
   const q = useApiQuery(getOpeningDocument, { type, id }, { enabled: mayRead });
   const d = q.data;
   const back = <p><Link href="/accounts/vyapar/documents">{t('books.documents.back')}</Link></p>;
-  if (!mayRead) return <p>{t('books.documents.noRead')}</p>;
-  if (d === undefined) return q.error === null ? <p>{t('loading')}</p> : <Missing back={back} text={t('books.documents.missing')} retry={q.refetch} />;
+  if (!mayRead) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('books.documents.noRead')}</p></PageState>;
+  if (d === undefined) return q.error === null ? <p>{t('loading')}</p> : <Missing back={back} text={t('books.documents.missing')} error={q.error} retry={q.refetch} />;
   return (
     <>
       <h1>{t('books.documents.heading', { type: typeText(d.type), number: d.number })}</h1>

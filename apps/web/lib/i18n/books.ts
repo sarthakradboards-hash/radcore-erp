@@ -135,6 +135,7 @@ export const books = {
   'books.reverse.done': '{number} is posted as the reversal',
   'books.new.title': 'New manual journal',
   'books.new.intro': 'Each line is one account with a debit or a credit. The debits and the credits must come to the same total.',
+  'books.new.why': 'Why isn’t an account offered?',
   'books.new.control': 'Control accounts aren’t offered, as only their documents post to them: {names}.',
   'books.new.reason.hint': 'Why it’s made. It stays with the entry for anyone who reads it later.',
   'books.new.line': 'Line {n}',
