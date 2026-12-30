@@ -29,7 +29,7 @@ export default function PriceListPage() {
   const start = useApiMutation(startPriceListDraft, { invalidates: [getPriceList, listPriceLists] });
   const l = q.data;
 
-  if (q.error !== null) return <Missing back={<p><Link href="/admin/price-lists">{t('admin.prices.back')}</Link></p>} text={t('admin.prices.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/admin/price-lists">{t('admin.prices.back')}</Link></p>} text={t('admin.prices.missing')} error={q.error} retry={q.refetch} />;
   if (l === undefined) return <p>{t('loading')}</p>;
 
   return (

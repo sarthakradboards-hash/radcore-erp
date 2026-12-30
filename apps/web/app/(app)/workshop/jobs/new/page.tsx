@@ -3,6 +3,7 @@
 // Create "…" and Create and edit… (RAD-221), so a party or a model missing on the day is made here. What the desk records
 // beyond that is the intake's own: the issue, the warranty (worked out from the serial as it is typed), photos and both
 // signatures. The server holds every rule; saving numbers the job and opens it.
+import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { findParties } from '@radcore/lib-accounts/contract';
 import { listItems } from '@radcore/lib-stock/contract';
 import { ITEMS_LEFT, WARRANTIES, findJobDevice, listJobModels, takeInJob } from '@radcore/lib-service/contract';
@@ -81,7 +82,7 @@ export default function NewJobPage() {
   const router = useRouter();
   const may = useMe().permissions.includes('jobs:intake');
   const save = useApiMutation(takeInJob);
-  if (!may) return <><h1>{t('jobs.new')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'jobs:intake' })}</p></>;
+  if (!may) return <PageState title={t('jobs.new')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   return (
     <>
       <h1 id="new-job">{t('jobs.new')}</h1>

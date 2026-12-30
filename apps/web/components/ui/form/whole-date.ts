@@ -2,10 +2,13 @@
 // can tell, so the kit Form asks every one of its own.
 import type { KeyboardEvent } from 'react';
 
-/** The form's date and month boxes holding something that isn't whole. */
-export const halfDates = (form: HTMLFormElement | null): { name: string; type: string }[] =>
-  Array.from(form?.querySelectorAll<HTMLInputElement>('input[type="date"], input[type="month"]') ?? [])
-    .filter((box) => box.validity.badInput && box.name !== '');
+/** Whether this date box holds something that isn't a whole date. */
+export const isHalf = (box: HTMLInputElement): boolean => box.validity.badInput;
+
+/** The form's date, date-time and month boxes holding something that isn't a whole one. */
+export const halfDates = (form: HTMLFormElement | null): HTMLInputElement[] =>
+  Array.from(form?.querySelectorAll<HTMLInputElement>('input[type="date"], input[type="datetime-local"], input[type="month"]') ?? [])
+    .filter((box) => isHalf(box) && box.name !== '');
 
 /** The form's onKeyDown: Firefox marks a half-typed date as bad only once the box is left, so Enter leaves it first. */
 export function enterLeavesDate(e: KeyboardEvent<HTMLFormElement>): void {

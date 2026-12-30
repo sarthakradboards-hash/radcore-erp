@@ -1,6 +1,7 @@
 'use client';
 // The job queue (RAD-180, jobs:read at the person's scope: a technician sees the jobs assigned to them): the open jobs by
 // stage with a count strip, oldest first. A stage's button narrows the table to it.
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { getJobQueue, listBlockedOnParts, OPEN_JOB_STATUSES } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -52,7 +53,7 @@ function JobQueue() {
     { id: 'open', header: t('jobs.queue.col.open'), cell: (j) => <OpenFor open={j.daysOpen} /> },
     { id: 'received', header: t('jobs.queue.col.received'), cell: (j) => formatMoment(j.receivedAt) },
   ];
-  if (!may) return <><h1>{t('jobs.queue.title')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p></>;
+  if (!may) return <PageState title={t('jobs.queue.title')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   const total = counts.reduce((n, c) => n + c.n, 0);
   return (
     <>

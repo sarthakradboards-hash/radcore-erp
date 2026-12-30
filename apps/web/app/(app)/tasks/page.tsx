@@ -3,6 +3,8 @@
 // "Move" menu (the kit's Radix menu, which works for keyboard, screen readers and touch). Allocating sends the owner the
 // card showed, so when two people allocate one task at once the second is told task_taken and the board reloads.
 // Every rule is the server's; the board draws what it sends and words what it refuses.
+import { readFailure } from '../../../lib/api/read-failure.ts';
+import { FailedNote } from '../../../components/ui/page-state.tsx';
 import { formatDate } from '@radcore/lib-common';
 import {
   addProject, addTask, allocateTask, listProjects, listTaskPeople, listTasks, moveTask, TASK_STATUSES,
@@ -64,7 +66,7 @@ function Column({ project, status, ...props }: { project: string; status: Status
   return (
     <section aria-labelledby={headingId} className="board-column" data-status={status}>
       <h2 id={headingId} tabIndex={-1}>{statusName(status)}</h2>
-      {list.error !== null ? <p role="alert" className="kit-form-alert">{t('error.title')}</p>
+      {list.error !== null ? <FailedNote error={list.error} retry={list.refetch} />
         : list.isPending ? <p>{t('loading')}</p>
         : list.items.length === 0 ? <p>{t('tasks.empty')}</p> : (
           <ol className="crm-list">{list.items.map((task) => (
@@ -122,7 +124,7 @@ export default function TaskBoardPage() {
       <h1>{t('tasks.title')}</h1>
       <p>{t('tasks.intro')}</p>
       <div className="admin-toolbar">
-        {projectsQuery.error !== null ? <p role="alert" className="kit-form-alert">{projectsQuery.error instanceof ApiError && projectsQuery.error.status === 403 ? t('tasks.forbidden') : t('error.title')}</p> : projects === undefined ? <p>{t('loading')}</p> : projects.length === 0 ? <p>{t('tasks.project.none')}</p> : (
+        {projectsQuery.error !== null ? <p role="alert" className="kit-form-alert">{projectsQuery.error instanceof ApiError && projectsQuery.error.status === 403 ? t('tasks.forbidden') : readFailure(projectsQuery.error).words}</p> : projects === undefined ? <p>{t('loading')}</p> : projects.length === 0 ? <p>{t('tasks.project.none')}</p> : (
           <div className="kit-field">
             <label htmlFor={pickId}>{t('tasks.project')}</label>
             <select id={pickId} className="kit-select" value={project} onChange={(e) => setChosen(e.currentTarget.value)}>

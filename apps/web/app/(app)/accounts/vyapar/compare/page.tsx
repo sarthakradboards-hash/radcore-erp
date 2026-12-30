@@ -38,7 +38,7 @@ function Upload({ mayRead }: { mayRead: boolean }) {
     <section aria-labelledby={headingId}>
       <h2 id={headingId}>{t('books.compare.upload')}</h2>
       <p>{t('books.compare.upload.intro')}</p>
-      <Form aria-labelledby={headingId} schema={formSchema} messages={MESSAGES} saved={t('books.compare.started')}
+      <Form aria-labelledby={headingId} schema={formSchema} messages={MESSAGES} saved={t('books.compare.started')} repeats
         defaultValues={{ date: indiaDate(new Date()), files: Object.fromEntries(RECONCILIATION_FILES.map((k) => [k, ''])) }}
         onSubmit={async (input) => {
           const { date } = await importWhenChecked(() => compare.submit(input));

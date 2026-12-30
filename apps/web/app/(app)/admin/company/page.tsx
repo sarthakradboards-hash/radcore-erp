@@ -2,6 +2,7 @@
 // The company profile (RAD-99 on RAD-88's contracts): what every invoice prints about the seller. One record, set
 // whole (D-02: there is no second company). company:read sees it; company:write sets it, with a reason. The state
 // comes from the GSTIN, so the server answers it and the screen only shows it. Nothing is invoiced until it's set.
+import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import { getCompany, setCompany } from '@radcore/lib-accounts/contract';
 import { stateName } from '@radcore/lib-common';
 import { z } from 'zod';
@@ -26,10 +27,7 @@ export default function CompanyPage() {
       <h1 id="company-title">{t('admin.company.title')}</h1>
       <p>{t('admin.company.intro')}</p>
       {q.error === null ? null : (
-        <div role="alert" className="kit-form-alert">
-          {t('error.title')}{' '}
-          <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
+        <FailedNote error={q.error} retry={q.refetch} />
       )}
       {q.data === undefined ? (q.error === null ? <p>{t('loading')}</p> : null) : (
         <>

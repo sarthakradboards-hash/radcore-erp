@@ -89,6 +89,7 @@ test('the rates page lists PF, ESIC, professional tax and LWF, each with a Confi
   for (const name of ['ESIC rates', 'Professional tax slabs', 'LWF rates']) await expect(page.getByRole('table', { name })).toBeVisible();
   await expect(page.getByRole('table', { name: 'Professional tax slabs' }).getByRole('button', { name: 'Confirm' }).first()).toBeVisible();
   // The add dialog checks its fields on the page before asking the server.
+  await expect(page.getByRole('region', { name: 'PF rates' })).toHaveCount(1); // the section, not its table's scroller too
   await page.getByRole('region', { name: 'PF rates' }).getByRole('button', { name: 'Add a row' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Add a row' }).click();
