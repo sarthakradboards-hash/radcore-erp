@@ -2,11 +2,12 @@
 // delivered by chassis number, what was delivered is invoiced, the invoice is confirmed, the dealer's outstanding shows
 // it, and the payment is registered from the invoice. Every figure to the paisa; the books check ends it (RAD-95).
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { noSendOnAnothersInvoice } from './invoice-send-steps.ts';
-import { stateFor } from './people.ts';
+import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.use({ storageState: stateFor('admin') });
@@ -81,6 +82,10 @@ async function narrow(page: Page) {
   await expectAccessible(page);
   await page.setViewportSize(wide);
 }
+
+test.describe.configure({ mode: 'serial' });
+/** The posted invoice the journey below leaves, for the credit note after it. */
+let invoiced = '';
 
 test('quote, send, confirm, deliver part by chassis, invoice what was delivered, confirm, register the payment', async ({ page, pageProblems, browser, baseURL }) => {
   test.setTimeout(180_000);
@@ -369,6 +374,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await page.goto('/sales/credit-notes/new');
   await page.getByRole('radio', { name: 'Goods back' }).check();
   const billed = posted.split('/').pop()!;
+  invoiced = billed;
   const { number } = (await (await page.request.get(`/api/sales/invoices/${billed}?input=${encodeURIComponent(JSON.stringify({ id: billed }))}`)).json()) as { number: string };
   await page.getByRole('combobox', { name: 'Invoice', exact: true }).fill(number);
   await page.getByRole('option', { name: number }).click();
@@ -408,4 +414,43 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(left).toHaveAccessibleDescription('This unit cannot move');
   await page.unroute('**/api/stock/transfers');
   expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/stock\/transfers$/)]);
+});
+
+test.describe('approving a credit note', () => {
+  // The person who can't open the note is refused its reads; that is the point.
+  test.use({ expectedStatuses: [403] });
+
+  test('someone who may decide but cannot open the note is told, with no Approve; the owner approves it', async ({ page, baseURL }) => {
+    await seedRole('appr_credit_blind', 'E2E approves credit notes, no sales', ['session:read', 'credit_notes:approve']);
+    // The approvers first: an account made after a request can't decide it.
+    const blind = await apiSignIn(baseURL!, (await seedPerson('appr_credit_blind')).email);
+    const asker = `E2E Credit Asker ${u}`;
+    const admin = await apiSignIn(baseURL!, (await seedPerson('admin', { name: asker })).email);
+    try {
+      const invoice = (await (await admin.get(`/api/sales/invoices/${invoiced}?input=${encodeURIComponent(JSON.stringify({ id: invoiced }))}`)).json()) as { lines: { id: string }[] };
+      const { id } = await api<{ id: string }>(admin, 'post', '/sales/credit-notes', { invoiceId: invoiced, kind: 'value', businessDate: indiaDate(new Date()),
+        locationId: null, reason: 'E2E: price agreed lower', refund: null, lines: [{ invoiceLineId: invoice.lines[0]!.id, taxable: '100.00' }] });
+      await api(admin, 'post', `/sales/credit-notes/${id}/approval`, { id });
+
+      await page.context().clearCookies();
+      await page.context().addCookies((await blind.storageState()).cookies);
+      await page.goto('/approvals');
+      await page.getByRole('row').filter({ hasText: asker }).getByRole('button', { name: /^Review: / }).click();
+      await expect(page.getByRole('alert').filter({ hasText: 'so it can’t be approved from here' })).toBeVisible();
+      await expect(btn(page, 'Reject')).toBeVisible();
+      await expect(btn(page, 'Approve')).toHaveCount(0);
+
+      await page.context().clearCookies();
+      await page.context().addCookies(JSON.parse(readFileSync(stateFor('owner'), 'utf8')).cookies);
+      await page.goto('/approvals');
+      const row = page.getByRole('row').filter({ hasText: asker });
+      await row.getByRole('button', { name: /^Review: / }).click();
+      await btn(page, 'Approve').click();
+      await dialog(page).getByRole('button', { name: 'Approve' }).click();
+      await expect(row).toHaveCount(0);
+    } finally {
+      await blind.dispose();
+      await admin.dispose();
+    }
+  });
 });
