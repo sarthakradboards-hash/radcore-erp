@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, test } from './fixtures.ts';
-import type { Response } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
 import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
 
 test.use({ storageState: stateFor('admin') });
@@ -23,6 +23,12 @@ const applied = async (reply: Promise<Response>) => {
   await res.frame().evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 };
 
+/** A new form's date is filled when React takes the page over: letters typed before that are dropped. */
+const openNew = async (page: Page, path: string) => {
+  await page.goto(path);
+  await expect(page.getByLabel('Date', { exact: true })).not.toHaveValue('');
+};
+
 test.beforeEach(async ({ page }) => {
   await page.route(/\/api\/(items(\/[^/?]+)?|sales\/price)(\?|$)/, (route) => {
     const url = new URL(route.request().url());
@@ -38,7 +44,7 @@ test.beforeEach(async ({ page }) => {
 
 for (const path of ['/sales/quotes/new', '/sales/orders/new']) {
   test(`${path}: the rate is the list price, and an item without one leaves the box empty, saying why`, async ({ page }) => {
-    await page.goto(path);
+    await openNew(page, path);
     const box = page.getByRole('combobox', { name: 'Item' });
     const rate = page.getByRole('textbox', { name: 'Rate' });
     await box.pressSequentially('made');
@@ -60,7 +66,7 @@ for (const path of ['/sales/quotes/new', '/sales/orders/new']) {
 }
 
 test('a filled rate follows the date, a typed one does not', async ({ page }) => {
-  await page.goto('/sales/quotes/new');
+  await openNew(page, '/sales/quotes/new');
   const rate = page.getByRole('textbox', { name: 'Rate' });
   const day = page.getByLabel('Date', { exact: true });
   await page.getByRole('combobox', { name: 'Item' }).pressSequentially('made');
@@ -99,13 +105,13 @@ test('a saved quote keeps its rate when opened and when its customer changes', a
   await expect(rate).toHaveValue('100.00');
   const again = page.waitForResponse((r) => r.url().includes('/api/sales/price'));
   await page.getByRole('combobox', { name: 'Customer' }).fill(`Second customer ${u}`);
-  await page.getByRole('option', { name: new RegExp(`Second customer ${u}`) }).click();
+  await page.getByRole('option', { name: new RegExp(`^Second customer ${u}`) }).click();
   await applied(again);
   await expect(rate).toHaveValue('100.00');
 });
 
 test.describe('without prices:read', () => {
-  const ROLE = 'e2e_quote_no_prices';
+  const ROLE = 'quote_no_prices';
   test.use({ storageState: stateFor(ROLE) });
   test.beforeAll(async ({ baseURL }) => {
     await seedRole(ROLE, 'E2E quotes without prices', ['session:read', 'items:read', 'parties:read', 'company:read', 'sales:read', 'sales:write']);
@@ -117,7 +123,7 @@ test.describe('without prices:read', () => {
   });
 
   test('a typed rate stays when the line takes another item', async ({ page }) => {
-    await page.goto('/sales/quotes/new');
+    await openNew(page, '/sales/quotes/new');
     const box = page.getByRole('combobox', { name: 'Item' });
     const rate = page.getByRole('textbox', { name: 'Rate' });
     await box.pressSequentially('made');
