@@ -22,7 +22,8 @@
 .record-card dt { color: var(--text-muted); font-size: var(--text-sm); }
 .record-card dd { margin: 0; font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
 /* The form view and its inline lines (RAD-221). */
-.record-linked { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+/* A badge and a link keep their own height beside the taller count tiles. */
+.record-linked { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: var(--space-2); }
 .record-sheet { display: grid; gap: var(--space-3); padding: var(--space-3); background: var(--surface-raised);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); min-inline-size: 0; }
 /* One row that scrolls inside itself, never widening the page or wrapping (RAD-277). */
