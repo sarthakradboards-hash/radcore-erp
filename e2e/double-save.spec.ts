@@ -134,3 +134,30 @@ test('a dialog opened again saves a second time at once', async ({ page }) => {
     await expect(page.getByRole('status').filter({ hasText: `Category ${name} is saved` })).toBeAttached();
   }
 });
+
+test('a menu link works while the answer to a save is held back', async ({ page, pageProblems }) => {
+  await fillTransfer(page);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route('**/api/stock/transfers', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await held;
+    return route.continue();
+  });
+  await page.getByRole('button', { name: 'Transfer it' }).click();
+  page.on('dialog', (d) => void d.accept());
+  await page.locator('header .shell-apps').click();
+  await expect(page).not.toHaveURL(/\/stock\/transfers/);
+  answer();
+  pageProblems.length = 0; // a save left behind is this test's own
+});
+
+test('Show pressed twice with other dates is never called saved', async ({ page }) => {
+  await page.goto('/accounts/reports/profit-and-loss');
+  for (const to of ['2026-04-30', '2026-05-31']) {
+    await page.getByLabel('To', { exact: true }).fill(to);
+    await page.getByRole('button', { name: 'Show', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'already saved' })).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`to=${to}`));
+  }
+});

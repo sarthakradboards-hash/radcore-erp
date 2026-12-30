@@ -10,7 +10,7 @@ import { FormProvider, useForm, useFormContext, type DefaultValues, type FieldEr
 import type { z } from 'zod';
 import type { Issue } from '@radcore/lib-common';
 import { ApiError } from '../../../lib/api-client.ts';
-import { savedWrites } from '../../../lib/api/query.ts';
+import { onSavedWrite, savedWrites } from '../../../lib/api/query.ts';
 import { announce } from '../live-region.tsx';
 import { formAlert, notChosen, omitFields, placeIssues, unshownErrors } from './issues.ts';
 import { enterLeavesDate, halfDates } from './whole-date.ts';
@@ -138,8 +138,9 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   const spent = useRef(false);
   useEffect(() => form.subscribe({ formState: { values: true }, callback: () => { spent.current = false; } }), [form]);
 
-  // True from a save until the page it moves to is up: a transition stays open while an async action runs, and the
-  // router's move joins it. A form that stays where it is (a dialog, the next entry) is free as soon as the save ends.
+  // True from a write that succeeded until the page it moves to is up: a transition stays open while an async action
+  // runs, and the router's move joins it. A form that stays where it is (a dialog, the next entry) is free as soon as
+  // the save ends. Not opened before the write: React holds every other transition, menu links included, while it is open.
   const [leaving, startLeaving] = useTransition();
 
   // Wrapped, not handleSubmit's own result: a ref may be read in a handler, not in a function made during render.
@@ -149,11 +150,14 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       return;
     }
     const written = savedWrites();
+    let running: unknown;
+    const unheard = onSavedWrite(() => {
+      unheard();
+      startLeaving(async () => { await Promise.resolve(running).catch(() => undefined); });
+    });
     const refusedSave = guard.saving(form.getValues());
     try {
-      // Called outside the transition, so what the screen shows during the save is not held back by it.
-      const running = onSubmit(values);
-      startLeaving(async () => { await Promise.resolve(running).catch(() => undefined); });
+      running = onSubmit(values);
       await running;
     } catch (e) {
       refusedSave();
@@ -168,6 +172,8 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       if (message !== null) form.setError('root.server', { type: e.code, message });
       setRefused({ unchosen: false });
       return;
+    } finally {
+      unheard();
     }
     spent.current = savedWrites() !== written;
     if (saved !== false) announce(saved);
