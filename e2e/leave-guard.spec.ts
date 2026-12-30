@@ -39,7 +39,8 @@ test('a dialog with nothing typed closes at once, on every way out', async ({ pa
   expect(asked).toEqual([]);
 });
 
-test('Back asks, staying keeps the typing, and leaving goes back', async ({ page }) => {
+test('Back asks, staying keeps the typing, and leaving goes back', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit is not asked: a refused Back moves its history');
   await page.goto('/sales/quotes');
   test.skip(!(await page.evaluate(() => 'navigation' in window)), 'this browser cannot refuse Back');
   await page.getByRole('link', { name: 'New quote' }).click();
