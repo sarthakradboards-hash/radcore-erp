@@ -101,10 +101,10 @@ function ItemBox({ index }: { index: number }) {
 }
 
 /** A line's rate, filled from the item's list price for this customer and day (prices:read), as on Quick bill: a rate someone
- * typed is never touched. A list rate that includes GST isn't put in the box, which takes the rate before GST. */
+ * typed is never touched on the same item, and without that permission never at all. A list rate that includes GST isn't put in the box, which takes the rate before GST. */
 function RateBox({ index }: { index: number }) {
-  const { control, getValues, setValue } = useFormContext<DocumentInput>();
-  const [itemId, partyId, on] = useWatch({ control, name: [`lines.${index}.itemId`, 'partyId', 'businessDate'] });
+  const { control, getValues, setValue, getFieldState } = useFormContext<DocumentInput>();
+  const [itemId, partyId, on, typed] = useWatch({ control, name: [`lines.${index}.itemId`, 'partyId', 'businessDate', `lines.${index}.rate`] });
   const mayPrice = useMe().permissions.includes('prices:read');
   const price = useApiQuery(getSalePrice, { itemId, ...(partyId.trim() === '' ? {} : { partyId }), on },
     { enabled: mayPrice && itemId !== '' && /^\d{4}-\d{2}-\d{2}$/.test(on) }).data;
@@ -112,17 +112,25 @@ function RateBox({ index }: { index: number }) {
   const filled = useRef<string | null>(null);
   const item = useRef(itemId);
   useEffect(() => {
+    if (!mayPrice) return;
     // Another item in place of the line's own starts from an empty box; the first one chosen keeps what was typed.
     const changed = item.current !== '' && item.current !== itemId;
     item.current = itemId;
     const current = getValues(`lines.${index}.rate`);
     const next = rateFor(changed, current, filled.current, listRate);
     filled.current = next.filled;
-    if (next.rate !== current) setValue(`lines.${index}.rate`, next.rate);
-  }, [itemId, listRate, index, getValues, setValue]);
-  const hint = price === undefined ? undefined : price.rate === null ? t('sales.line.rate.none')
+    // A rate filled in after a refused save clears the box's message at once.
+    if (next.rate !== current) setValue(`lines.${index}.rate`, next.rate, { shouldValidate: getFieldState(`lines.${index}.rate`).error !== undefined });
+  }, [mayPrice, itemId, listRate, index, getValues, setValue, getFieldState]);
+  // Why the box is empty, and only while it is.
+  const hint = price === undefined || typed !== '' ? undefined : price.rate === null ? t('sales.line.rate.none')
     : price.taxInclusive === true ? t('sales.quick.line.rate.inclusive') : undefined;
-  return <TextField name={`lines.${index}.rate`} label={t('sales.line.rate')} {...(hint === undefined ? {} : { hint })} inputMode="decimal" autoComplete="off" />;
+  // A line hides its boxes' hints; this note is to be read by all.
+  return (
+    <div className="record-noted">
+      <TextField name={`lines.${index}.rate`} label={t('sales.line.rate')} {...(hint === undefined ? {} : { hint })} inputMode="decimal" autoComplete="off" />
+    </div>
+  );
 }
 
 function Lines() {

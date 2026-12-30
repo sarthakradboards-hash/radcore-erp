@@ -56,6 +56,8 @@
 .record-lines .record-heads { display: none; }
 .record-line > legend, .record-text > legend { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .record-line .kit-field-hint { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Except a note that says why a box is empty, such as a rate with no list price. */
+.record-line .record-noted .kit-field-hint { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; white-space: normal; }
 /* Wider, the line is one row and the heading row shows each box's name; the label stays for a screen reader. */
 @media (min-width: 48rem) {
   .record-lines .record-line[data-cols="2"] { grid-template-columns: minmax(0, 1fr) 5.5rem 8rem 7rem var(--tap); }
