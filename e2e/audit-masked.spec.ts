@@ -105,7 +105,9 @@ for (const width of [1280, 1366]) test(`at ${width} px the filters take two rows
   const high = async (name: string) => (await panel.getByLabel(name, { exact: true }).boundingBox())!.height;
   for (const name of ['Changed by', 'Record id', 'From']) expect(Math.abs(await high(name) - await high('Change')), name).toBeLessThan(2);
   // The list is not pushed off the screen: two rows of tools above it, and the first record in the upper two thirds.
-  const box = async (name: string) => (await panel.getByLabel(name, { exact: true }).boundingBox())!;
+  // The row filter's label also holds its hidden hint, so that one is found by its role.
+  const box = async (name: string) => (await (name === 'Filter these rows' ? panel.getByRole('searchbox', { name: /Filter these rows/ })
+    : panel.getByLabel(name, { exact: true })).boundingBox())!;
   // By the boxes' lower edges: a new row is one more than a box's half below the last.
   const lows: number[] = [];
   for (const name of ['Filter these rows', 'Changed by', 'Change', 'Kind of record', 'Record id', 'From', 'To', 'Group by']) {

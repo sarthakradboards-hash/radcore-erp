@@ -24,6 +24,8 @@
    with one label style and box height, so "Changed by" and the form's boxes stand on one line. */
 .admin-audit-bar fieldset { padding: 0; border: 0; }
 .admin-audit-bar .kit-picker [cmdk-label] { font-weight: 400; font-size: var(--text-sm); color: var(--text-muted); }
+/* The picker's box keeps to its column: at its own width it reached the box beside it. */
+.admin-audit-bar .kit-picker [cmdk-input] { inline-size: 100%; min-inline-size: 0; }
 .admin-audit-bar :is(input, select) { block-size: calc(var(--field-h) + var(--space-1)); }
 /* The label over its box: beside it (the tool row's way), 10rem has no room for both. */
 .admin-toolbar.admin-audit-bar .kit-field { display: grid; gap: var(--space-1); }
