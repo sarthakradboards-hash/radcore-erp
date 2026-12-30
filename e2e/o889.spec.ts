@@ -20,6 +20,9 @@ const wrong = (p: Page) => p.evaluate(() => {
     if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && !e.matches('a, code, svg')) out.push(`${n} cut off ${e.scrollWidth}/${e.clientWidth}`);
     if (e.matches('button, input') && r.height < 24) out.push(`${n} only ${r.height} high`);
     for (const o of parts) if (o !== e && !e.contains(o) && !o.contains(e) && e.matches('input, button, a') && o.matches('input, button, a')) { const q = o.getBoundingClientRect(); if (r.left < q.right - 2 && q.left < r.right - 2 && r.top < q.bottom - 2 && q.top < r.bottom - 2) out.push(`${n} overlaps ${o.tagName}`); } }
+  // The list's numbers are drawn left of each li (about 30 px), so a code must end before the next column's numbers.
+  const codes = [...document.querySelectorAll<HTMLElement>('.recovery-codes li')].map((li) => { const g = document.createRange(); g.selectNodeContents(li); return { t: li.textContent ?? '', l: g.getBoundingClientRect().left, r: g.getBoundingClientRect().right }; });
+  for (const a of codes) for (const b of codes) if (b.l > a.l + 20 && a.r > b.l - 30) out.push(`recovery code ${a.t} runs into the next column's number`);
   return [...new Set(out)];
 });
 async function look(p: Page, name: string, found: string[]) {
@@ -90,7 +93,7 @@ test('889 forgotten password, and the invitation and reset links, good and bad',
   for (const [url, table, role] of [['/password-reset/new', 'password_resets', 'sales'], ['/invite', 'invites', 'sales']] as const) {
     const p = await seedPerson(role); if (table === 'invites') await sql(`update radcore.users set status = 'invited', password_hash = null, password_set_at = null where id = $1`, [p.id]);
     const token = await link(table, p.id); await page.goto('about:blank'); await page.goto(`${url}#token=${token}`);
-    const box = page.getByLabel('New password'); await expect(box).toBeFocused(); expect(page.url()).not.toContain(token); await look(page, `good${url.replaceAll('/', '-')}`, found);
+    const box = page.getByRole('textbox', { name: 'New password' }); await expect(box).toBeFocused(); expect(page.url()).not.toContain(token); await look(page, `good${url.replaceAll('/', '-')}`, found);
     expect(await page.getByRole('link', { name: 'Cancel' }).count() + await page.getByRole('button', { name: 'Cancel' }).count()).toBe(0);
     await page.keyboard.type('short'); await page.keyboard.press('Enter'); await page.waitForTimeout(400); say(`${url} short: cursor, says`, [await at(page), await page.locator('.auth-page').innerText()]); await look(page, `short${url.replaceAll('/', '-')}`, found);
     const fresh = `a fresh long phrase ${randomBytes(6).toString('hex')}`; await box.fill(fresh); await page.keyboard.press('Enter');
