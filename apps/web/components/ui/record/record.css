@@ -33,7 +33,7 @@
 .record-note { white-space: pre-wrap; overflow-wrap: anywhere; }
 .record-add { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* On a phone the add buttons are slimmer, so they share a row where they fit. */
-@media (max-width: 48rem) { .record-lines > .record-add .kit-button { padding-inline: var(--space-2); } }
+@media (max-width: 47.99rem) { .record-lines > .record-add .kit-button { padding-inline: var(--space-2); } }
 .record-total { justify-self: end; font-variant-numeric: tabular-nums; }
 /* The line table (RAD-277). On a phone a line is a card: the item with the cross beside it, its boxes, then its amount. */
 .record-list { display: grid; gap: var(--space-2); justify-self: stretch; list-style: none; margin: 0; padding: 0; }
@@ -79,7 +79,7 @@ fieldset.record-text { display: grid; grid-template-columns: minmax(0, 1fr); gap
   justify-self: stretch; margin: 0; min-inline-size: 0; padding: 0 0 var(--space-2); border: 0; border-block-end: 1px solid var(--border-subtle); }
 .record-text .record-add { justify-content: flex-end; }
 /* On a phone a line is a boxed card: a section's and a note's crosses come in by its padding and border. */
-@media (max-width: 48rem) { .record-text .record-add { padding-inline-end: calc(var(--space-2) + 1px); } }
+@media (max-width: 47.99rem) { .record-text .record-add { padding-inline-end: calc(var(--space-2) + 1px); } }
 @media (min-width: 48rem) {
   fieldset.record-text { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
   .record-text .kit-field > label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

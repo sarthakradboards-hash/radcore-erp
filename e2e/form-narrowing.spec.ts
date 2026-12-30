@@ -14,13 +14,17 @@ test('the walk-in and intake forms narrow with the window', async ({ page }) => 
   }
 });
 
-test('on a phone a line’s cross sits at the top of its card, in one column with a section’s', async ({ page }) => {
+test('a line’s cross sits at the top of the line, in one column with a section’s', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/purchases/orders/new');
   await page.getByRole('button', { name: 'Add a line', exact: true }).click();
   await page.getByRole('button', { name: 'Add a section', exact: true }).click();
   const box = async (name: string) => (await page.getByRole('button', { name, exact: true }).boundingBox())!;
-  const [line, section, qty] = [await box('Remove line 1'), await box('Remove section 1'), (await page.getByLabel('Quantity').first().boundingBox())!];
-  expect(Math.abs(line.x + line.width - (section.x + section.width))).toBeLessThanOrEqual(1);
-  expect(line.y + line.height / 2).toBeLessThan(qty.y);
+  for (const width of [320, 768]) {
+    await page.setViewportSize({ width, height: 640 });
+    const [line, section, qty] = [await box('Remove line 1'), await box('Remove section 1'), (await page.getByLabel('Quantity').first().boundingBox())!];
+    expect(Math.abs(line.x + line.width - (section.x + section.width)), `at ${width}`).toBeLessThanOrEqual(1);
+    // On a phone the cross is in the card's first row, above the boxes; wider, it shares their row.
+    if (width < 768) expect(line.y + line.height / 2).toBeLessThan(qty.y);
+  }
 });

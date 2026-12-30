@@ -64,6 +64,9 @@
   .kit-list-bar .kit-search > :first-child input, .kit-list-bar .kit-table-filter input { inline-size: 100%; }
   .kit-table-main thead th.kit-pick { inline-size: auto; }
   .kit-pick-all { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--tap); }
+  /* Only the cards name the box: in a table that stays a table the words widen its first column into a swipe. */
+  .kit-pick-all .kit-narrow-only { display: none; }
+  .kit-table-main .kit-pick-all .kit-narrow-only { display: block; }
   .kit-list-bar[data-open], .kit-list-bar[data-open] .kit-search { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; }
   .kit-list-bar[data-open] > :is(.kit-search, .kit-table-filter), .kit-list-bar[data-open] .kit-search > :first-child { grid-column: 1 / -1; }
   .kit-list-bar[data-open] :is(.kit-field, .kit-list-group) > label:not(.visually-hidden) { flex: 0 0 5rem; }
@@ -115,9 +118,24 @@
   .kit-table-stack tbody tr { padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
   .kit-table-stack tbody tr:last-child { border-block-end: 0; }
   .kit-table-stack tbody > tr > * { display: flex; justify-content: space-between; gap: var(--space-3); block-size: auto; padding-inline: 0; border: 0; overflow-wrap: anywhere; }
+  /* In a card, several amounts in one cell may go on to a second line. */
+  .kit-table-stack tbody > tr > .kit-numeric { white-space: normal; }
   /* A section's or a note's row has no numbers: no empty names under it. */
   .kit-table-stack tbody > tr > :empty { display: none; }
   .kit-table-stack tbody > tr > [data-label]::before { content: attr(data-label); white-space: normal; overflow-wrap: normal; color: var(--text-muted); font-size: var(--text-sm); }
+}
+/* The same cards, sooner, for a table of many columns (the supplier bill's match is 1147 px): keep in step with above. */
+@container (max-width: 72rem) {
+  .kit-table-stack-wide :is(table, caption, tbody, tr) { display: block; }
+  .kit-table-stack-wide thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .kit-table-stack-wide tbody tr { padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
+  .kit-table-stack-wide tbody tr:last-child { border-block-end: 0; }
+  .kit-table-stack-wide tbody > tr > * { display: flex; justify-content: space-between; gap: var(--space-3); block-size: auto; padding-inline: 0; border: 0; overflow-wrap: anywhere; }
+  /* In a card, several amounts in one cell may go on to a second line. */
+  .kit-table-stack-wide tbody > tr > .kit-numeric { white-space: normal; }
+  /* A section's or a note's row has no numbers: no empty names under it. */
+  .kit-table-stack-wide tbody > tr > :empty { display: none; }
+  .kit-table-stack-wide tbody > tr > [data-label]::before { content: attr(data-label); white-space: normal; overflow-wrap: normal; color: var(--text-muted); font-size: var(--text-sm); }
 }
 
 /* Badges, and the empty and failed states (RAD-207). The word is always there; colour only helps. */
