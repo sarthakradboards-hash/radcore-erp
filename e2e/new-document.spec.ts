@@ -1,5 +1,7 @@
 // RAD-277: on a new quote the choice list lies over the page, clear of the Save bar; the rate comes from the price list, and
-// an item with none says so. The server's reads are answered in place, with made-up records.
+// an item with none says so (those reads are answered in place). A draft missing a GST rate says so at the first press.
+import { randomUUID } from 'node:crypto';
+import { indiaDate } from '@radcore/lib-common';
 import { expect, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 
@@ -55,4 +57,29 @@ test('the rate is the list price, and an item with none says so without an error
   await expect(rate).toHaveValue('');
   await expect(rate).toHaveAccessibleDescription('No list price; type one');
   await expect(rate).not.toHaveAttribute('aria-invalid', 'true');
+});
+
+test('a draft whose item has no GST rate says so at the first press, naming the item', async ({ page, baseURL }) => {
+  const u = randomUUID().slice(0, 6).toUpperCase();
+  const post = async (path: string, data: unknown) => {
+    const res = await page.request.post(`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin: baseURL! } });
+    expect(res.status(), `${path}: ${await res.text()}`).toBe(200);
+    return ((await res.json()) as { id: string }).id;
+  };
+  // No spec adds a rate for this heading.
+  const hsn = '97060000';
+  const categoryId = await post('/item-categories', { name: `Unrated goods ${u}` });
+  const itemId = await post('/items', { sku: `UR-${u}`, name: `Unrated part ${u}`, categoryId, hsn, unit: 'NOS', barcode: null,
+    serialised: false, hasChassis: false, purchasePrice: '100' });
+  const partyId = await post('/parties', { name: `Unrated customer ${u}`, kinds: ['customer'], gstin: null, pan: null, composition: false,
+    stateCode: '27', phone: null, email: null, addressLine1: `${u} Road`, addressLine2: null, city: 'Pune', pincode: '411001' });
+  const quoteId = await post('/sales/quotes', { partyId, businessDate: indiaDate(new Date()), validUntil: null, notes: null,
+    lines: [{ itemId, qty: '1', rate: '100', discountPercent: '0' }], texts: [] });
+
+  await page.goto(`/sales/quotes/${quoteId}`);
+  await page.getByRole('button', { name: 'Mark as sent', exact: true }).click();
+  const said = page.getByRole('alert');
+  await expect(said).toContainText(`Unrated part ${u}: No GST rate covers HSN ${hsn}`);
+  await expect(said.getByRole('link', { name: 'Open GST rates' })).toHaveAttribute('href', '/admin/gst-rates');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
