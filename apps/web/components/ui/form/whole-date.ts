@@ -14,7 +14,7 @@ export const halfDates = (form: HTMLFormElement | null): HTMLInputElement[] =>
 export function enterLeavesDate(e: KeyboardEvent<HTMLFormElement>): void {
   const box = e.target;
   // Not a dialog's form, whose keys reach this one too.
-  if (e.key !== 'Enter' || !(box instanceof HTMLInputElement) || box.type !== 'date' || box.form !== e.currentTarget) return;
+  if (e.key !== 'Enter' || !(box instanceof HTMLInputElement) || !['date', 'datetime-local'].includes(box.type) || box.form !== e.currentTarget) return;
   e.preventDefault();
   box.blur();
   // Back at once: a refusal that marks no box would otherwise leave the keyboard nowhere. A marked one still takes it.

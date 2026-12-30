@@ -101,7 +101,8 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       const result = await check(sent, context, options);
       // A half-typed date reaches the schema as empty, so it is refused here, whatever the schema said of it.
       const half = halfDates(element.current).map((box) =>
-        [box.name, { type: 'date', message: t(box.type === 'month' ? 'kit.form.partialMonth' : 'kit.form.partialDate') }] as const);
+        [box.name, { type: 'date', message: t(box.type === 'month' ? 'kit.form.partialMonth'
+          : box.type === 'datetime-local' ? 'kit.form.partialDateTime' : 'kit.form.partialDate') }] as const);
       if (half.length > 0) return { values: {}, errors: { ...result.errors, ...Object.fromEntries(half) } as FieldErrors<I> };
       const unshown = unshownErrors(result.errors, names.mounted);
       if (unshown.length === 0) return result;
