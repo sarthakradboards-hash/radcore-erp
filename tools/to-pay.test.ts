@@ -97,6 +97,8 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
       updated_at timestamptz not null default now(), updated_by text not null default 'system:test')`, [], 'radcore_owner');
     await owner(`select radcore.audit_attach('${BILLS}', keep => array['party_id', 'status', 'total', 'business_date'])`);
     await owner(`grant select, insert, update on radcore.${BILLS} to radcore_app`);
+    await owner(`create trigger guard_applied_cancel before update of status on radcore.${BILLS}
+      for each row execute function radcore.guard_applied_cancel()`);
     await owner(`insert into radcore.allocatable_documents (document_table, side, kind) values ('${BILLS}', 'payable', 'charge')`);
 
     // Due yesterday 100 with 40 paid on it, due today 50, and an advance of 30 on no bill.
