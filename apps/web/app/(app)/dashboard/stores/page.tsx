@@ -54,7 +54,7 @@ function Positions() {
     <section aria-labelledby="dash-pos-h" className="dash-card">
       <h2 id="dash-pos-h">{t('dash.positions')}</h2>
       {q.error !== null ? <Failed /> : q.data === undefined ? null : (
-        <div className="dash-scroll" role="region" aria-labelledby="dash-pos-h" tabIndex={0}><table className="dash-table">
+        <div className="dash-scroll" role="group" aria-labelledby="dash-pos-h" tabIndex={0}><table className="dash-table">
           <thead><tr><th scope="col">{t('dash.item')}</th><th scope="col">{t('dash.place')}</th><th scope="col">{t('dash.qty')}</th><th scope="col">{t('dash.value')}</th></tr></thead>
           <tbody>{q.data.items.map((r) => (
             <tr key={`${r.sku}/${r.locationId}`}><th scope="row">{r.sku} {r.name}</th><td>{r.locationName}</td><td>{r.qty} {r.unit}</td>

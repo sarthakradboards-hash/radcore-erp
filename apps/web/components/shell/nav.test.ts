@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { ACCOUNTS_PAGES, ADMIN_PAGES, allowed, areaOf, currentHref, GST_PAGES, MASTERS_PAGES, menuFor, NAV, pagesFor, PURCHASES_PAGES, SALES_PAGES, type NavItem } from './nav.ts';
+import { QUICK_BILL_NEEDS } from '../../app/(app)/sales/quick-bill/shared.ts';
 
 const items: NavItem[] = [
   { label: 'nav.home', pages: [{ href: '/', label: 'nav.home', perm: null }] },
@@ -83,7 +84,7 @@ it('shows Accounts on journal:read, opening the journal, and marks it current on
     ['/accounts/reports/cash-book', 'reports:read'], ['/accounts/reports/stock-valuation', 'reports:read'], ['/accounts/reports/profit', 'reports:read'], ['/accounts/reports/hsn-summary', 'reports:read'],
     ['/accounts/reports/ledger', 'reports:read'], ['/accounts/reports/party-ledger', 'reports:read'], ['/accounts/reports/day-book', 'reports:read'],
     ['/accounts/reports/ageing', 'reports:read'],
-    ['/accounts/collect', 'receivables:read'],
+    ['/accounts/collect', 'receivables:read'], ['/accounts/to-pay', 'reports:read'],
     ['/accounts/payments', 'payments:read'], ['/accounts/bank', 'bank:read'], ['/accounts/bank/reconciliation', 'bank:read'], ['/accounts/payments/approvals', 'payments:approve'], ['/accounts/transfers', 'payments:read'], ['/accounts/expenses', 'expenses:read'], ['/accounts/expenses/approvals', 'payments:approve'], ['/accounts/tds', 'tds:read'], ['/accounts/tds/rates', 'tds:read'], ['/accounts/period', 'books:lock'],
     ['/accounts/period/approvals', 'books:unlock'], ['/accounts/expense-categories', 'journal:read'],
     ['/accounts/vyapar', 'migration:write'], ['/accounts/vyapar/opening', 'reports:read'], ['/accounts/vyapar/documents', 'reports:read'],
@@ -128,6 +129,12 @@ it('marks only the closest page of a section as current (e2e-2 on #470)', () => 
   expect(currentHref(hrefs, '/accounts/journal/abc')).toBe('/accounts/journal');
   expect(currentHref(hrefs.slice(0, 1), '/accounts/bank/reconciliation')).toBe('/accounts/bank');
   expect(currentHref(hrefs, '/accounts/banking')).toBeUndefined();
+});
+
+it('offers quick bill only with every key its page asks for', () => {
+  const page = SALES_PAGES.find((p) => p.href === '/sales/quick-bill');
+  expect(page !== undefined && allowed(page, ['invoices:write'])).toBe(false);
+  expect(page !== undefined && allowed(page, [...QUICK_BILL_NEEDS])).toBe(true);
 });
 
 it('offers expense categories only with both of its keys (e2e-playwright on #466)', () => {

@@ -2,6 +2,7 @@
 // The job card's work tabs (W4 RAD-183, jobs:work): the type's checklist, the parts picked from the catalog (those
 // fitting the model first, "show all" one click away, never a price), and the diagnosis, submitted or can't be fixed.
 // The job card (getJob) refreshes with every save, since a move changes its status.
+import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { formatMoment } from '@radcore/lib-common';
 import { getJob } from '@radcore/lib-service/contract';
 import {
@@ -16,7 +17,6 @@ import { SelectField, TextAreaField } from '../../../../../components/ui/form/fi
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
-import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 
@@ -30,9 +30,9 @@ type Tab = { id: string; status: string };
 /** The tabs write only while the job is in diagnosis, for someone who may work it. */
 const useEditable = (status: string, statuses: readonly string[] = ['diagnosis']) => useMe().permissions.includes('jobs:work') && statuses.includes(status);
 /** What shows while a query has no data: its failure (as the job card words it), or a status line. */
-function waiting(q: { error: unknown }) {
+function waiting(q: { error: unknown; refetch: () => unknown }) {
   return q.error === null || q.error === undefined ? <p role="status">{t('loading')}</p>
-    : <p role="alert" className="admin-notice">{q.error instanceof ApiError ? q.error.envelope.message : t('jobs.err.offline')}</p>;
+    : <FailedNote error={q.error} retry={q.refetch} />;
 }
 
 const typeSchema = z.object({ productTypeId: putJobType.input.shape.productTypeId, reason: putJobType.input.shape.reason });

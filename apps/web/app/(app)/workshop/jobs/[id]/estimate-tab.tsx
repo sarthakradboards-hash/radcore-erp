@@ -2,6 +2,7 @@
 // The job card's Estimate tab (W5 RAD-184, estimates:read to see prices, estimates:write to work them): the lines priced in
 // `quote`, sent to the customer (frozen), revised before an answer, answered for them (phone or in person), or the job found
 // not worth repairing. The card (getJob) refreshes with every save, since a move changes its status.
+import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { formatMoney } from '@radcore/lib-common';
 import { answerEstimate, getEstimate, getJob, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate } from '@radcore/lib-service/contract';
 import { useEffect, useRef, useState } from 'react';
@@ -13,7 +14,6 @@ import { SelectField, TextAreaField } from '../../../../../components/ui/form/fi
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
-import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 
@@ -180,7 +180,7 @@ export function EstimateTab({ id, status }: { id: string; status: string }) {
   }, [now]);
   if (data === undefined) {
     return q.error === null ? <p role="status">{t('loading')}</p>
-      : <p role="alert" className="admin-notice">{q.error instanceof ApiError ? q.error.envelope.message : t('jobs.err.offline')}</p>;
+      : <FailedNote error={q.error} retry={q.refetch} />;
   }
   const rows: Row[] = data.lines.map((l) => ({ kind: l.kind, itemId: l.itemId, count: l.count, rate: l.rate, warranty: l.warranty, name: l.name }));
   const editing = may && status === 'quote';

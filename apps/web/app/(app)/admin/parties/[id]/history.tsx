@@ -45,7 +45,7 @@ export function PartyBalance({ partyId }: { partyId: string }) {
   return (
     // Stays through a failed read and its retry, so focus has somewhere to go when "Try again" leaves.
     <div ref={box} role="group" aria-label={t('admin.parties.balance')} tabIndex={-1}>
-      {q.error !== null ? <Missing back={null} text={t('admin.parties.balance.failed')} retry={() => { box.current?.focus(); q.refetch(); }} />
+      {q.error !== null ? <Missing level={2} back={null} text={t('admin.parties.balance.failed')} error={q.error} retry={() => { box.current?.focus(); q.refetch(); }} />
         : owed === undefined ? <p>{t('loading')}</p> : (
           <>
             <dl className="admin-facts">

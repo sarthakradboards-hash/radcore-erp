@@ -3,7 +3,7 @@
 export const jobs = {
   'jobs.nav.intake': 'Take in a device',
   'jobs.nav.queue': 'Jobs',
-  'jobs.cannot': 'You can’t open this: it needs the {key} permission.',
+  'jobs.cannot': 'You can’t open this. Ask an admin if you need to.',
   'jobs.status.at_counter': 'At the counter',
   'jobs.status.diagnosis': 'Diagnosis',
   'jobs.status.quote': 'Estimate',

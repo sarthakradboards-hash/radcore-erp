@@ -1,5 +1,6 @@
 'use client';
 // Editing a draft adjustment (RAD-144): it's rewritten whole. A posted or cancelled adjustment isn't edited.
+import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getStockAdjustment, listStockAdjustments, updateStockAdjustment } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -9,6 +10,7 @@ import { t } from '../../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../../admin/decimal.ts';
 import { batchKey } from '../../../../sales/deliveries/stock-pick.tsx';
 import { AdjustmentForm } from '../../adjustment-form.tsx';
+import { MaySave } from '../../../../may-save.tsx';
 
 export default function EditStockAdjustmentPage() {
   const { id } = useParams<{ id: string }>();
@@ -17,11 +19,12 @@ export default function EditStockAdjustmentPage() {
   const update = useApiMutation(updateStockAdjustment, { invalidates: [getStockAdjustment, listStockAdjustments] });
   const a = q.data;
   const back = <p><Link href={`/stock/adjustments/${id}`}>{t('stock.adjustment.back')}</Link></p>;
-  if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('stock.adjustment.missing')}</p></>;
+  // A failed re-read keeps the form and what was typed in it: only a first read that fails replaces it.
+  if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('stock.adjustment.missing')} error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
   if (a.status !== 'draft') return <>{back}<p role="alert" className="kit-form-alert">{t('stock.err.wrong_status')}</p></>;
   return (
-    <>
+    <MaySave by={updateStockAdjustment}>
       {back}
       <h1 id="edit-adjustment">{t('stock.adjustment.edit.title')}</h1>
       <AdjustmentForm labelledBy="edit-adjustment" submit={t('stock.adjustment.save')}
@@ -37,6 +40,6 @@ export default function EditStockAdjustmentPage() {
           later(t('stock.saved'));
           router.push(`/stock/adjustments/${id}`);
         }} />
-    </>
+    </MaySave>
   );
 }

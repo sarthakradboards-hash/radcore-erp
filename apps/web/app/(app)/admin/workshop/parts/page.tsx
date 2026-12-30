@@ -2,6 +2,7 @@
 // Spare parts (RAD-190 on its own contracts, jobs:setup): a product type's parts, each a stock item with the models it
 // fits (none ticked: every model of the type). Price and photo are the item's own (the default price list, its
 // pictures), shown here and changed on the item's page.
+import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { getServiceSetup, listServiceParts, putServicePart } from '@radcore/lib-service/contract';
 import { getItem, listItems } from '@radcore/lib-stock/contract';
 import Image from 'next/image';
@@ -64,7 +65,7 @@ export default function SparePartsPage() {
       <Menu label={t('workshop.actionsFor', { name: p.name })} items={[{ label: t('workshop.edit'), onSelect: () => setEditing(p) }]} />
     ) },
   ];
-  if (!may) return <><h1>{t('workshop.parts.title')}</h1><p className="admin-notice">{t('workshop.cannot')}</p></>;
+  if (!may) return <PageState title={t('workshop.parts.title')} action={<HomeLink />}><p>{t('workshop.cannot')}</p></PageState>;
   return (
     <>
       <h1>{t('workshop.parts.title')}</h1>

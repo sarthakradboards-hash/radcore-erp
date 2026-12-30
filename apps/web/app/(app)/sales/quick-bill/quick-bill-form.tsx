@@ -268,7 +268,10 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, onFigures
   if (!places.ready) return <p>{t('loading')}</p>;
   return (
     <Form aria-labelledby={labelledBy} schema={quickBillSchema} saved={false} messages={QUICK_BILL_MESSAGES} defaultValues={initial}
-      onSubmit={async (v) => { if (step === 'items') setStep('payment'); else await onSubmit(v); }}>
+      onSubmit={async (v) => {
+        if (step === 'items') { setStep('payment'); return false; }
+        return onSubmit(v);
+      }}>
       <h2 ref={heading} tabIndex={-1}>{t(`sales.quick.step.${step}`)}</h2>
       {step === 'items' ? (
         <>

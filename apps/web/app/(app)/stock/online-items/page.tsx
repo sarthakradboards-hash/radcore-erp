@@ -1,6 +1,7 @@
 'use client';
 // Online store items (RAD-197, ADR-013 §5): each variant an online order has named, and the item it is. A SKU match is
 // only proposed; a person takes it or picks another, so an order never guesses (RC-141). Under integrations:manage.
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { listChannelItems, listItems, mapChannelItem } from '@radcore/lib-stock/contract';
 import { useState } from 'react';
 import type { z } from 'zod';
@@ -9,6 +10,7 @@ import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
+import { readFailure } from '../../../../lib/api/read-failure.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { PickedField } from '../../sales/picked-field.tsx';
 import { STOCK_MESSAGES } from '../shared.tsx';
@@ -27,7 +29,7 @@ export default function OnlineItemsPage() {
   // A refusal is shown on the page, worded, never lost.
   const set = (id: string, itemId: string | null) => map.submit({ id, itemId }).then(() => { setProblem(''); later(t('stock.online.saved')); }, (e: unknown) => {
     const code = typeof e === 'object' && e !== null && 'code' in e ? String(e.code) : '';
-    setProblem(STOCK_MESSAGES[code] ?? (e instanceof Error ? e.message : t('stock.online.failed')));
+    setProblem(STOCK_MESSAGES[code] ?? readFailure(e).words);
   });
   const columns: Column<Row>[] = [
     { id: 'title', header: t('stock.online.col.variant'), cell: (r) => r.title },
@@ -42,7 +44,7 @@ export default function OnlineItemsPage() {
       </>
     ) },
   ];
-  if (!may) return <><h1>{t('stock.online.title')}</h1><p className="admin-notice">{t('stock.online.cannot')}</p></>;
+  if (!may) return <PageState title={t('stock.online.title')} action={<HomeLink />}><p>{t('stock.online.cannot')}</p></PageState>;
   return (
     <>
       <h1>{t('stock.online.title')}</h1>

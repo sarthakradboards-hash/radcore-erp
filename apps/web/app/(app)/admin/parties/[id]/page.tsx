@@ -43,7 +43,7 @@ export default function PartyPage() {
   const [toggling, setToggling] = useState(false);
   const p = q.data;
 
-  if (q.error !== null) return <Missing back={<p><Link href="/admin/parties">{t('admin.parties.back')}</Link></p>} text={t('admin.parties.missing')} retry={q.refetch} />;
+  if (q.data === undefined && q.error !== null) return <Missing back={<p><Link href="/admin/parties">{t('admin.parties.back')}</Link></p>} text={t('admin.parties.missing')} error={q.error} retry={q.refetch} />;
   if (p === undefined) return <p>{t('loading')}</p>;
   const address = [p.addressLine1, p.addressLine2, p.city, p.pincode].filter((v) => v !== null);
   const ship = [p.shipAddressLine1, p.shipAddressLine2, p.shipCity, p.shipPincode].filter((v) => v !== null);

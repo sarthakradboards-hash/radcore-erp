@@ -121,10 +121,10 @@ describe.skipIf(!url || !superUrl)('integration status and outcomes', { timeout:
     }
     expect(await row(ok)).toEqual({ outcome: 'done', note: null, processed: true });
     expect(await row(held)).toEqual({ outcome: 'held', note: 'A test order waits for a person', processed: true });
-    expect(await row(bad)).toEqual({ outcome: 'refused', note: 'The payload is not valid JSON', processed: true });
+    expect(await row(bad)).toEqual({ outcome: 'refused', note: 'What the provider sent couldn’t be read.', processed: true });
     // The parser's own words about the shape, and never the body's text.
     expect((await row(shape))?.outcome).toBe('refused');
-    expect((await row(shape))?.note).toMatch(/^The payload isn't the shape expected: kind: /);
+    expect((await row(shape))?.note).toMatch(/^What the provider sent couldn’t be read\. \(kind: /);
     expect((await row(shape))?.note).not.toContain('surprise');
     expect(handled.mock.calls.filter(([p]) => p === 'not json at all {')).toHaveLength(1);
 

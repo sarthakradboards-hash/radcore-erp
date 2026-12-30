@@ -12,7 +12,7 @@ import { t } from '../../../lib/i18n/index.ts';
 type DialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  title: string;
+  title: ReactNode;
   description?: string;
   /** False for a dialog the person must answer, such as "you are signed out" (A-0): no Escape, outside click or ×. */
   dismissible?: boolean;

@@ -3,8 +3,11 @@
 // points to (related-record buttons) and what it holds in numbers (count cards). They show what the screen is given and
 // work nothing out: the server says the status and which records are related, and a count that needs counting comes from
 // a count contract, never from adding up a list (ADR-001, RC-176).
+import { ApiError } from '../../../lib/api-client.ts';
+import { readFailure } from '../../../lib/api/read-failure.ts';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { PageState, TryAgain } from '../page-state.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import './record.css';
 
@@ -48,13 +51,14 @@ export function CountCards({ label, cards }: { label: string; cards: readonly { 
 }
 
 /** A record page whose read failed: the way back, then what went wrong and a retry. */
-export function Missing({ back, text, retry }: { back: ReactNode; text: string; retry: () => unknown }) {
+export function Missing({ back, text, error, retry, level }: { back: ReactNode; text: string; error: unknown; retry: () => unknown; level?: 2 }) {
+  const f = readFailure(error);
+  // The record's own words are for a server that answered that there is nothing to show; anything else says what happened.
+  const gone = error instanceof ApiError && error.status < 500 && !f.refused;
   return (
-    <>
-      {back}
-      <div role="alert" className="kit-form-alert">
-        {text} <button type="button" className="kit-button" onClick={() => void retry()}>{t('error.retry')}</button>
-      </div>
-    </>
+    <PageState title={t(f.refused ? 'state.noAccess' : 'state.failed')} level={level}
+      action={<>{f.refused ? null : <TryAgain retry={retry} primary />}{back}</>}>
+      <p role="alert">{gone ? text : f.words}</p>
+    </PageState>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 // GSTR-3B for a month (RAD-169 on RAD-155's getGstr3b; ADR-010 §6, §7), under gst:returns. This screen files nothing.
 // shortcut: the notice lists what the API doesn't count yet; remove each line as RAD-155 adds it.
+import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { getGstr3b } from '@radcore/lib-gst/contract';
 import { Suspense } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -26,7 +27,7 @@ function Gstr3b() {
 }
 
 export default function Gstr3bPage() {
-  if (!useMe().permissions.includes('gst:returns')) return <><h1>{t('gst.r3b.title')}</h1><p>{t('gst.r1.cannot')}</p></>;
+  if (!useMe().permissions.includes('gst:returns')) return <PageState title={t('gst.r3b.title')} action={<HomeLink />}><p>{t('gst.r1.cannot')}</p></PageState>;
   return (
     <>
       <h1>{t('gst.r3b.title')}</h1>

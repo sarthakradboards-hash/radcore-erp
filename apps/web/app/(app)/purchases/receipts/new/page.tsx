@@ -1,5 +1,6 @@
 'use client';
 // A new arrival (RAD-143): a draft against a placed purchase order. It gets its number only when QC posts it.
+import { PageState } from '../../../../../components/ui/page-state.tsx';
 import { createGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -16,7 +17,7 @@ export default function NewArrivalPage() {
   const mayWrite = useMe().permissions.includes('inward:write');
   const create = useApiMutation(createGoodsReceipt, { invalidates: [listGoodsReceipts] });
   const back = <p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>;
-  if (!mayWrite) return <>{back}<p role="alert" className="kit-form-alert">{t('inward.err.forbidden')}</p></>;
+  if (!mayWrite) return <PageState title={t('state.noAccess')} action={back}><p>{t('inward.err.forbidden')}</p></PageState>;
   return (
     <>
       <h1 id="new-arrival">{t('inward.form.new.title')}</h1>

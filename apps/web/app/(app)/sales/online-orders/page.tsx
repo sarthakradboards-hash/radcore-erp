@@ -2,6 +2,7 @@
 // Online orders (RAD-197, ADR-013 §3): the own store's orders that were held, never guessed (a test order, an unmapped
 // variant, a total or tax off from lib-gst, a failed check). A person releases one as it is, or sets it aside with a
 // reason (RC-140). Under online_orders:review; the other statuses are read-only history.
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { formatMoment, formatMoney } from '@radcore/lib-common';
 import { closeOnlineOrderRefund, listOnlineOrders, ONLINE_ORDER_STATUSES, rejectOnlineOrder, releaseOnlineOrder } from '@radcore/lib-sales/contract';
 import { useRef, useState } from 'react';
@@ -49,7 +50,7 @@ export default function OnlineOrdersPage() {
       </>
     )) },
   ];
-  if (!may) return <><h1>{t('sales.online.title')}</h1><p className="admin-notice">{t('sales.online.cannot')}</p></>;
+  if (!may) return <PageState title={t('sales.online.title')} action={<HomeLink />}><p>{t('sales.online.cannot')}</p></PageState>;
   return (
     <>
       <h1>{t('sales.online.title')}</h1>

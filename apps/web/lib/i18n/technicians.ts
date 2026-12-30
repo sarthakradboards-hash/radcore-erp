@@ -2,7 +2,7 @@
 export const technicians = {
   'tech.nav.jobs': 'My jobs',
   'tech.nav.technicians': 'Technicians',
-  'tech.cannot': 'You can’t set up technicians: that needs the jobs:assign permission.',
+  'tech.cannot': 'You can’t set up technicians. Ask an admin if you need to.',
   'tech.mine.title': 'My jobs',
   'tech.mine.intro': 'The jobs given to you. A new one rings until you say Got it.',
   'tech.mine.empty': 'No jobs are with you.',

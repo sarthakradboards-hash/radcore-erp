@@ -16,6 +16,7 @@ import { NeedsCost } from '../../shared.tsx';
 import { BillForm } from '../bill-form.tsx';
 import { blankBill, type BillInput } from '../bill-values.ts';
 import { placeTexts, sectionsLeftOut } from '../../../sales/text-rows.tsx';
+import { MaySave } from '../../../may-save.tsx';
 
 export default function NewPurchaseBillPage() {
   const router = useRouter();
@@ -25,7 +26,7 @@ export default function NewPurchaseBillPage() {
   const order = useApiQuery(getPurchaseOrder, { id: orderId }, { enabled: orderId !== '' });
   const po = order.data;
   const back = <p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>;
-  if (orderId !== '' && po === undefined && order.error !== null) return <Missing back={back} text={t('purchases.bill.fromOrder.failed')} retry={order.refetch} />;
+  if (orderId !== '' && po === undefined && order.error !== null) return <Missing back={back} text={t('purchases.bill.fromOrder.failed')} error={order.error} retry={order.refetch} />;
   // The form reads its start once, so it waits for the order.
   if (orderId !== '' && po === undefined) return <>{back}<p>{t('loading')}</p></>;
   const goods = po === undefined ? [] : po.lines.flatMap((l) => l.toBill
@@ -37,9 +38,9 @@ export default function NewPurchaseBillPage() {
   const left = sectionsLeftOut(po?.texts ?? [], carried);
   const at = (k: number): BillInput['lines'] => carried.filter((x) => x.afterLine === k).map((x) => ({ kind: x.kind, text: x.text }));
   const lines: BillInput['lines'] = [...at(0), ...goods.flatMap((g, k) => [g.row, ...at(k + 1)])];
-  if (po !== undefined && goods.length === 0) return <>{back}<p className="admin-notice">{t('purchases.bill.fromOrder.none')}</p></>;
+  if (po !== undefined && goods.length === 0) return <>{back}<h1>{t('purchases.bill.new.title')}</h1><p className="admin-notice">{t('purchases.bill.fromOrder.none')}</p></>;
   return (
-    <>
+    <MaySave by={createPurchaseBill}>
       <h1 id="new-bill">{t('purchases.bill.new.title')}</h1>
       {left === 0 ? null : <p className="admin-notice">{t(left === 1 ? 'sales.texts.leftOut.one' : 'sales.texts.leftOut.many', { n: String(left) })}</p>}
       <NeedsCost><BillForm labelledBy="new-bill" initial={{ ...blankBill(), ...(po === undefined ? {} : { supplierId: po.supplierId }), lines }}
@@ -49,6 +50,6 @@ export default function NewPurchaseBillPage() {
           later(t('purchases.bill.saved'));
           router.push(`/purchases/bills/${r.id}`);
         }} /></NeedsCost>
-    </>
+    </MaySave>
   );
 }

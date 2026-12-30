@@ -296,7 +296,7 @@ export function mountRoutes(app: Express, routes: readonly Route[], deps: Handle
   router.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
     const type = (err as { type?: unknown }).type;
     if (type === 'entity.parse.failed' || type === 'entity.too.large') {
-      send(res, platform('invalid_input', [{ path: [], code: String(type), message: 'The request body is not valid JSON, or is too large' }]), randomUUID());
+      send(res, platform('invalid_input', [{ path: [], code: String(type), message: 'What was sent couldn’t be read, or was too large' }]), randomUUID());
       return;
     }
     next(err);

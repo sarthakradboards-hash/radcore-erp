@@ -26,7 +26,7 @@ const field = (path: string, code: string, message: string) => [{ path: [path], 
  * shown to someone without it has the field masked and never sends it, so their other edits still save. */
 function mayWriteCost(ctx: Ctx, input: { purchasePrice?: string | null | undefined }): void {
   if (input.purchasePrice !== undefined && !ctx.can('cost:read')) {
-    throw new AppError('forbidden', 'Setting a purchase price needs cost:read', field('purchasePrice', 'forbidden', 'You can’t see costs'));
+    throw new AppError('forbidden', 'You can’t set a purchase price, as you can’t see costs. Ask an admin if you need to.', field('purchasePrice', 'forbidden', 'You can’t see costs'));
   }
 }
 
