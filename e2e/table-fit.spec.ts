@@ -33,6 +33,8 @@ test('a quote’s lines in lakhs: a table where it fits, cards where it doesn’
   await pick(page, 'Customer', BUYER);
   await pick(page, 'Item', ITEM);
   await page.getByLabel(/^Rate/).first().fill('1234567.89');
+  await page.getByRole('button', { name: 'Add a section' }).click();
+  await page.getByLabel('Section heading').fill('Accessories');
   await page.getByRole('button', { name: 'Save the quote' }).click();
   await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
   await expect(page.locator('#main .kit-table-stack')).toContainText('₹12,34,567.89');
@@ -55,6 +57,10 @@ test('a quote’s lines in lakhs: a table where it fits, cards where it doesn’
   await expect.poll(columns).toBe(2);
   await page.setViewportSize({ width: 390, height: 900 });
   await expect.poll(columns).toBe(1);
+  // In a card an item is named; a section is only its heading.
+  const named = (text: string) => page.locator('#main .kit-table-stack tbody tr > :first-child', { hasText: text }).evaluate((cell) => getComputedStyle(cell, '::before').content);
+  expect(await named(ITEM)).toBe('"Item"');
+  expect(await named('Accessories')).toBe('none');
 
   // At the edge it holds still.
   await page.setViewportSize({ width: edge, height: 900 });
