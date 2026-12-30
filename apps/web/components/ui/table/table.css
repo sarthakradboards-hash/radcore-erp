@@ -27,7 +27,7 @@
 .kit-list-bar .kit-search { flex: 100 1 32rem; min-inline-size: 0; }
 .kit-list-bar .kit-search > :first-child, .kit-list-bar .kit-table-filter { flex: 1 1 14rem; min-inline-size: 0; }
 .kit-list-group { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-muted); }
-.kit-list-group select { min-block-size: var(--field-h); }
+.kit-list-group select { min-block-size: var(--field-h); padding: 0 var(--space-3); border-radius: var(--radius-sm); }
 .kit-list-more { display: none; }
 @media (max-width: 48rem) {
   .kit-list-more { display: inline-block; }

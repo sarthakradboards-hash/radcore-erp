@@ -43,8 +43,7 @@ export default function InvoicesPage() {
       show={show} onShow={(s) => chooseInUrl({ status: s })} all={t('sales.all')} statuses={INVOICE_STATUSES} name={(s) => t(`sales.invoice.status.${s}`)}
       add={mayBill ? { may: 'invoices:write', href: '/sales/invoices/new-items', label: t('sales.invoices.new') } : undefined}
       tools={<PaymentFilter value={paid} onChange={(p) => chooseInUrl({ paid: p })} />} onFilter={onFilter} dates={dates} list={list} columns={columns}
-      empty={paid === 'all' ? t('sales.invoices.empty') : t('kit.filter.none')}>
-      {permissions.includes('invoices:write') ? <p><Link href="/sales/invoices/new">{t('sales.invoice.new.title')}</Link></p> : null}
-    </DocList>
+      empty={paid === 'all' ? t('sales.invoices.empty') : t('kit.filter.none')}
+      actions={permissions.includes('invoices:write') ? <Link className="kit-button" href="/sales/invoices/new">{t('sales.invoice.new.title')}</Link> : null} />
   );
 }
