@@ -15,6 +15,11 @@ type Unit = z.output<typeof getServiceUnit.output>;
 
 /** A date stays whole: a narrow line must not break it at its hyphens. */
 export const whole = (date: string) => <span className="kit-date">{date}</span>;
+/** A moment's time may go under its date on a narrow line. */
+const wholeDay = (moment: string) => {
+  const [day = '', time] = moment.split(' ');
+  return <>{whole(day)} {time}</>;
+};
 
 function warrantyText({ status, until, why }: Unit['warranty']) {
   if (why !== null) return t(`stock.units.warranty.${why}`);
@@ -72,7 +77,7 @@ export function UnitService({ id, facts }: { id: string; facts: ReactNode }) {
             { header: t('stock.units.jobs.number'), cell: (j) => may('jobs:read', `/workshop/jobs/${j.id}`, j.number ?? '—') },
             { header: t('stock.units.jobs.stage'), cell: (j) => <span className="kit-badge" data-tone="neutral">{t(`jobs.status.${j.status}`)}</span> },
             { header: t('stock.units.jobs.issue'), cell: (j) => j.issue },
-            { header: t('stock.units.jobs.received'), cell: (j) => whole(formatMoment(j.receivedAt)) },
+            { header: t('stock.units.jobs.received'), cell: (j) => wholeDay(formatMoment(j.receivedAt)) },
             { header: t('stock.units.jobs.warranty'), cell: (j) => t(`jobs.warranty.${j.warranty}`) },
           ]} />
         </div>

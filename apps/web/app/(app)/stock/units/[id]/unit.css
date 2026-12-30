@@ -20,3 +20,7 @@
   .unit-jobs .kit-table td:nth-child(3) { grid-column: 1 / -1; }
   .unit-jobs .kit-table td:nth-child(n + 4), .unit-trail .kit-table td:nth-child(n + 3) { color: var(--text-muted); font-size: var(--text-sm); }
 }
+/* A phone has no room for two of these side by side: the trail's place, and a job's received time and warranty, take a line each. */
+@media (max-width: 40rem) {
+  .unit-trail .kit-table td:nth-child(3), .unit-jobs .kit-table td:nth-child(n + 4) { grid-column: 1 / -1; }
+}
