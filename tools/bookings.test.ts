@@ -429,8 +429,8 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     const neither = person();
     const cancel = (id: string, amount: string | null, as: Principal) => failure(run((ctx) => cancelBookingNow(ctx, { id, businessDate: DATE,
       reason: 'Test', ...(amount === null ? {} : { refund: { amount: m(amount), accountId: bank } }) }), as));
-    expect(await cancel(x?.id ?? '', '10000', partOnly)).toBe('forbidden: Refunding all of what’s left needs bookings:refund_full');
-    expect(await cancel(x?.id ?? '', '4000', neither)).toBe('forbidden: Refunding part of the advance needs bookings:refund_part');
+    expect(await cancel(x?.id ?? '', '10000', partOnly)).toBe('forbidden: You can’t refund all of what’s left. Ask an admin if you need to.');
+    expect(await cancel(x?.id ?? '', '4000', neither)).toBe('forbidden: You can’t refund part of the advance. Ask an admin if you need to.');
     expect(await cancel(x?.id ?? '', '4000', partOnly)).toBe('ok');
     expect(await cancel(y?.id ?? '', '10000.01', staff)).toBe('exceeds_receipt');
     expect(await cancel(y?.id ?? '', null, neither)).toBe('ok');
@@ -447,7 +447,7 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     const bank = await systemId('bank');
     const partOnly = person([PART]);
     const refund = () => failure(run((ctx) => refundBookingNow(ctx, { id, amount: m('50'), accountId: bank, businessDate: DATE }), partOnly));
-    expect((await Promise.all([refund(), refund()])).toSorted()).toEqual(['forbidden: Refunding all of what’s left needs bookings:refund_full', 'ok']);
+    expect((await Promise.all([refund(), refund()])).toSorted()).toEqual(['forbidden: You can’t refund all of what’s left. Ask an admin if you need to.', 'ok']);
   });
 
   it('counts a refund waiting for cash-limit approval as gone, so the rest needs refund_full (the architect’s rule 2)', async () => {
@@ -462,7 +462,7 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     const partOnly = person([PART]);
     const bank = await systemId('bank');
     const rest = (as: Principal) => failure(run((ctx) => refundBookingNow(ctx, { id, amount: m('40000'), accountId: bank, businessDate: DATE }), as));
-    expect(await rest(partOnly)).toBe('forbidden: Refunding all of what’s left needs bookings:refund_full');
+    expect(await rest(partOnly)).toBe('forbidden: You can’t refund all of what’s left. Ask an admin if you need to.');
     expect(await rest(staff)).toBe('ok');
   });
 

@@ -2,6 +2,7 @@
 // Booking a statement line as a bank charge (money out) or interest (money in) the books don't have (RAD-168 on RAD-165's
 // #461; ADR-009 §12, RC-210): the person picks the account, and the server posts the entry on the line's date and matches
 // it in one save. The chart is journal:read's, so without it nothing can be picked. Unmatching reverses it.
+import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import {
   bookChargeContract, listAccounts, listBookLinesContract, listMatchCandidatesContract, listStatementImportsContract, listStatementLinesContract,
 } from '@radcore/lib-accounts/contract';
@@ -22,7 +23,7 @@ export function BookCharge({ line, headingId, onDone }: { line: { id: string; di
   const book = useApiMutation(bookChargeContract, { invalidates: [listStatementLinesContract, listMatchCandidatesContract, listStatementImportsContract,
     listBookLinesContract] });
   if (!mayRead) return <p>{t('books.bank.charge.none')}</p>;
-  if (chart.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (chart.error !== null) return <FailedNote error={chart.error} retry={chart.refetch} />;
   if (chart.data === undefined) return <p>{t('loading')}</p>;
   const accounts = chargeAccounts(chart.data.items, line.direction);
   if (accounts.length === 0) return <p>{t(`books.bank.charge.noAccount.${line.direction}`)}</p>;

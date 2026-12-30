@@ -229,10 +229,10 @@ for (const [who, mayCost] of [['with cost:read', true], ['without cost:read', fa
       await expect(page.getByRole('main')).not.toContainText(COSTS);
       // The audit trail's rows for the item: the price is in its values, or a mask.
       await page.goto('/admin/audit');
-      await page.getByLabel('Table').fill('items');
+      await page.getByLabel('Kind of record').selectOption('items');
       await page.getByLabel('Record id').fill(ids.item);
       await page.getByRole('button', { name: 'Show', exact: true }).first().click();
-      await expect(page.getByRole('main')).toContainText(ids.item);
+      await expect(page.getByRole('main')).toContainText(`Item ${ITEM}`);
       if (mayCost) await expect(page.getByRole('main')).toContainText(COSTS);
       else await expect(page.getByRole('main')).not.toContainText(COSTS);
     });

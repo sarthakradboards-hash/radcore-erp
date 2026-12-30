@@ -27,11 +27,11 @@ export const TRACK_LINK_DAYS = defineSetting('service.track_link_days', z.number
 
 const PLACE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$/;
 const place = (key: string, label: string, description: string) =>
-  defineSetting(key, z.string().regex(PLACE, 'A place id'), '', { label, description, input: { kind: 'text' } });
-/** Where fitted parts come from, and the bay they go to (ADR-011 §6, W6 RAD-185): place ids; with either unset, no part is fitted. */
-export const PARTS_PLACE = place('service.parts_place', 'The parts store', 'The place spare parts are issued from when fitted to a job, as a place id.');
+  defineSetting(key, z.string().regex(PLACE, 'A place id'), '', { label, description, input: { kind: 'reference', record: 'place' } });
+/** Where fitted parts come from, and the bay they go to (ADR-011 §6, W6 RAD-185): stored as place ids; with either unset, no part is fitted. */
+export const PARTS_PLACE = place('service.parts_place', 'The parts store', 'The place spare parts are issued from when fitted to a job.');
 export const BAY = defineSetting('service.bay', z.string().regex(PLACE, 'A place id'), '', {
-  label: 'The service bay', description: 'The place a fitted part waits in until it is billed, as a place id. It must be of kind Service bay.', input: { kind: 'text' },
+  label: 'The service bay', description: 'The place a fitted part waits in until it is billed. It must be of kind Service bay.', input: { kind: 'reference', record: 'service_bay' },
   check: async (ctx, id) => (id === '' || await isServiceBay(ctx, id).catch((e: unknown) => { if (e instanceof AppError) return false; throw e; }) ? null : 'Choose a place of kind Service bay'),
 });
 

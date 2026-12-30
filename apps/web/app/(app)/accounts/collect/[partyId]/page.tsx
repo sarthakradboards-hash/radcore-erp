@@ -13,6 +13,7 @@ import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import '../../../../../components/ui/table/table.css';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
+import { keepWhole } from '../../../../../components/ui/table/keep-whole.tsx';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { kindText } from '../../shared.tsx';
 import { documentHref } from '../document-href.ts';
@@ -23,7 +24,7 @@ const range = z.object({ from: dateString(), to: dateString() })
 
 const documentCell = (table: string, id: string, number: string | null) => {
   const href = documentHref(table, id);
-  return number === null ? '' : href === null ? number : <Link href={href}>{number}</Link>;
+  return number === null ? '' : href === null ? keepWhole(number) : <Link href={href}>{keepWhole(number)}</Link>;
 };
 
 export default function PartyStatementPage() {
@@ -34,7 +35,7 @@ export default function PartyStatementPage() {
   const entriesId = useId();
   const billsId = useId();
   const back = <p><Link href="/accounts/collect">{t('books.collect.st.back')}</Link></p>;
-  if (q.error !== null) return <Missing back={back} text={t('books.collect.st.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={back} text={t('books.collect.st.missing')} error={q.error} retry={q.refetch} />;
   const s = q.data;
   if (s === undefined) return <>{back}<p>{t('loading')}</p></>;
   const owed = s.toCollect;
@@ -54,7 +55,7 @@ export default function PartyStatementPage() {
         <h2 id={billsId}>{t('books.collect.bills')}</h2>
         {s.openBills.length === 0 ? <p>{t('books.collect.bills.none')}</p> : (
           <div className="kit-table">
-            <div className="kit-table-scroll" role="region" aria-labelledby={billsId} tabIndex={0}>
+            <div className="kit-table-scroll" role="group" aria-labelledby={billsId} tabIndex={0}>
               <table>
                 <thead>
                   <tr>
@@ -96,7 +97,7 @@ export default function PartyStatementPage() {
           <SubmitButton>{t('books.collect.st.show')}</SubmitButton>
         </Form>
         <div className="kit-table">
-          <div className="kit-table-scroll" role="region" aria-labelledby={entriesId} tabIndex={0}>
+          <div className="kit-table-scroll" role="group" aria-labelledby={entriesId} tabIndex={0}>
             <table>
               <thead>
                 <tr>
@@ -117,7 +118,7 @@ export default function PartyStatementPage() {
                 {s.lines.map((l) => (
                   <tr key={`${l.sourceTable}:${l.sourceId}:${l.entryNumber}`}>
                     <td className="kit-date">{formatDate(l.businessDate)}</td>
-                    <td>{l.entryNumber}</td>
+                    <td>{keepWhole(l.entryNumber)}</td>
                     <td>{documentCell(l.sourceTable, l.sourceId, l.documentNumber)}</td>
                     <td>{kindText(l.kind)}</td>
                     <td className="kit-numeric">{formatMoney(l.debit)}</td>

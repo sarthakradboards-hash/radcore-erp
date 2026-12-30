@@ -252,7 +252,7 @@ describe('the admin contracts', () => {
 
   it('carry audit values as stored, secrets and personal data as "[redacted]", and a failed sign-in with no principal', () => {
     const row = { id, occurredAt: at, principal: { kind: 'system', id: 'system:online-orders', displayName: null },
-      tableName: 'users', recordId: id, op: 'update',
+      tableName: 'users', recordId: id, op: 'update', ownerId: null, refs: { [id]: { table: 'users', label: null } },
       changed: { status: { old: 'active', new: 'disabled' }, phone: { old: '[redacted]', new: '[redacted]' } },
       reason: 'Left the company' }; // RAD-36: why, when the change asked
     expect(listAuditTrail.output.parse({ items: [row], next: null })).toEqual({ items: [row], next: null });

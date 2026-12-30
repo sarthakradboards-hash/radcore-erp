@@ -2,6 +2,7 @@
 // Editing a purchase order (RAD-143): a draft is rewritten whole; a placed one keeps its supplier and date and changes its
 // lines, which the server refuses above what was approved or the placer's limit (over_approved) and below what has come
 // in (po_received). A closed or cancelled PO isn't edited.
+import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getPurchaseOrder, listPurchaseOrders, updatePurchaseOrder } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -13,6 +14,7 @@ import { asWritten } from '../../../../admin/decimal.ts';
 import { priceText } from '../../../cost-text.ts';
 import { NeedsCost } from '../../../shared.tsx';
 import { PoForm, poRows } from '../../po-form.tsx';
+import { MaySave } from '../../../../may-save.tsx';
 
 export default function EditPurchaseOrderPage() {
   const { id } = useParams<{ id: string }>();
@@ -21,12 +23,13 @@ export default function EditPurchaseOrderPage() {
   const update = useApiMutation(updatePurchaseOrder, { invalidates: [getPurchaseOrder, listPurchaseOrders] });
   const po = q.data;
   const back = <p><Link href={`/purchases/orders/${id}`}>{t('purchases.back')}</Link></p>;
-  if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('purchases.missing')}</p></>;
+  // A failed re-read keeps the form and what was typed in it: only a first read that fails replaces it.
+  if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('purchases.missing')} error={q.error} retry={q.refetch} />;
   if (po === undefined) return <p>{t('loading')}</p>;
-  if (po.status !== 'draft' && po.status !== 'placed') return <>{back}<NotEditable href={`/purchases/orders/${id}`} status={po.status} /></>;
+  if (po.status !== 'draft' && po.status !== 'placed') return <NotEditable href={`/purchases/orders/${id}`} status={po.status} />;
   const placed = po.status === 'placed';
   return (
-    <>
+    <MaySave by={updatePurchaseOrder}>
       {back}
       <h1 id="edit-po">{t(placed ? 'purchases.order.editLines.title' : 'purchases.order.edit.title')}</h1>
       <NeedsCost><PoForm labelledBy="edit-po" placed={placed} submit={t(placed ? 'purchases.order.saveLines' : 'purchases.order.save')}
@@ -38,6 +41,6 @@ export default function EditPurchaseOrderPage() {
           later(t('purchases.order.saved'));
           router.push(`/purchases/orders/${id}`);
         }} /></NeedsCost>
-    </>
+    </MaySave>
   );
 }

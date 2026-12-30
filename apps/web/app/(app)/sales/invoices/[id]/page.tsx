@@ -61,7 +61,7 @@ function Lines({ i }: { i: Invoice }) {
   const rows: Row[] = rowsAmong(i.lines, i.texts, (line) => ({ line }));
   const num = (f: (l: Invoice['lines'][number]) => ReactNode) => (r: Row): ReactNode => ('line' in r ? f(r.line) : '');
   return (
-    <Table caption={i.number === null ? t('sales.lines') : t('sales.lines.of', { number: i.number })} rows={rows} rowKey={(r) => ('line' in r ? r.line.id : `${r.kind}-${rows.indexOf(r)}`)} columns={[
+    <Table caption={i.number === null ? t('sales.lines') : t('sales.lines.of', { number: i.number })} rows={rows} rowKey={(r) => ('line' in r ? r.line.id : `${r.kind}-${rows.indexOf(r)}`)} stack columns={[
       { header: t('sales.line.item'), cell: (r) => ('line' in r ? <>{r.line.name} ({r.line.sku})</>
         : r.kind === 'section' ? <strong>{r.text}</strong> : <span className="record-note">{r.text}</span>) },
       condition && { header: t('sales.invoice.col.condition'), cell: num((l) => l.unitCondition === null ? '' : t(`sales.invoice.condition.${l.unitCondition}`)) },
@@ -147,7 +147,7 @@ export default function InvoicePage() {
   const payment = useInvoicePayment(invoice, q);
 
   // A failed background refresh keeps what's loaded, so an open dialog keeps what's typed.
-  if (invoice === undefined && q.error !== null) return <Missing back={<p><Link href="/sales/invoices">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
+  if (invoice === undefined && q.error !== null) return <Missing back={<p><Link href="/sales/invoices">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (invoice === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };

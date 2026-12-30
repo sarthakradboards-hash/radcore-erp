@@ -1,6 +1,7 @@
 'use client';
 // The Parts tab's supply section (W6 RAD-185, jobs:work): a part marked "needs ordering" with its expected date, received or
 // cancelled, resume by hand, and the parts of the approved estimate fitted from stock. Never a price. Every save refreshes the card.
+import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { formatDate } from '@radcore/lib-common';
 import { cancelJobPartOrder, fitJobPart, getJob, getJobSupply, listBlockedOnParts, listJobParts, orderJobPart, receiveJobPart, resumeJobRepair } from '@radcore/lib-service/contract';
 import { useEffect, useRef, useState } from 'react';
@@ -41,7 +42,7 @@ export function Supply({ id, status }: { id: string; status: string }) {
   const form = useRef<HTMLDivElement>(null);
   useEffect(() => { if (ordering) form.current?.focus(); }, [ordering]);
   const data = supply.data;
-  if (supply.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (supply.error !== null) return <FailedNote error={supply.error} retry={supply.refetch} />;
   if (data === undefined) return null;
   // The failure is shown beside the work, and the screen reader hears what was done.
   const run = (go: () => Promise<unknown>, done: string) => { setError(null); go().then(() => { later(done); top.current?.focus(); }, (e: unknown) => setError(say(e))); };

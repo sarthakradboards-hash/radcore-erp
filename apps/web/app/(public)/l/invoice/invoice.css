@@ -15,10 +15,6 @@
 .public-invoice-first { display: none; font-size: var(--text-lg); }
 @media screen and (max-width: 48rem) {
   .public-invoice .public-invoice-first { display: block; }
-  /* A section or a note has no figures: no row of bare names under it. */
-  .public-invoice .kit-table-stack td:empty { display: none; }
-  /* A long name wraps; the word saying what it is never does. */
-  .public-invoice .kit-table-stack tbody > tr > [data-label]::before { flex: none; }
 }
 @media print {
   .public-invoice-print, .browser-floor { display: none; }

@@ -5,10 +5,11 @@
 // Filters apply on "Show", so typing doesn't fetch, and each tab keeps its own while the other is open.
 import { listAuditedTables, listAuditTrail, listSecurityEvents, findUsers } from '@radcore/lib-platform/contract';
 import { addDays, dateString, formatMoment, indiaDate, isMasked } from '@radcore/lib-common';
+import Link from 'next/link';
 import { Tabs } from 'radix-ui';
 import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
-import { TextField } from '../../../../components/ui/form/fields.tsx';
+import { SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { Picker } from '../../../../components/ui/picker/picker.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
@@ -17,18 +18,21 @@ import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query
 import { t } from '../../../../lib/i18n/index.ts';
 import { Pii } from '../../../../components/ui/masked.tsx';
 import { foldReason } from './fold.ts';
-import { auditValue, columnName, tableName } from './words.ts';
-import { ChoiceButtons, MESSAGES } from '../shared.tsx';
-import type { AdminUser, AuditOp, AuditRow, SecurityEvent, SecurityEventKind } from '../types.ts';
+import { aKind, auditValue, columnName, recordHref, repeats, tableName } from './words.ts';
+import { MESSAGES } from '../shared.tsx';
+import type { AdminUser, AuditRow, SecurityEvent, SecurityEventKind } from '../types.ts';
 
 const range = { from: dateString(), to: dateString() };
 const ordered = <T extends { from: string; to: string }>(f: T) => f.from <= f.to;
 const changeFilters = z.object({
   ...range,
-  tableName: z.string().regex(/^([a-z][a-z0-9_]{0,62})?$/, t('admin.audit.err.table')),
+  tableName: z.string(),
   recordId: z.string().max(64),
+  number: z.string().max(64),
+  op: z.enum(['', 'insert', 'update', 'delete']),
 }).refine(ordered, { error: t('admin.audit.err.range'), path: ['to'] });
-const eventFilters = z.object(range).refine(ordered, { error: t('admin.audit.err.range'), path: ['to'] });
+const KINDS = ['sign_in', 'sign_in_failed', 'password_changed', 'second_factor_changed', 'export', 'download'] as const satisfies readonly SecurityEventKind[];
+const eventFilters = z.object({ ...range, kind: z.enum(['', ...KINDS]) }).refine(ordered, { error: t('admin.audit.err.range'), path: ['to'] });
 
 /** The last 30 days in India, the default range. */
 function useLastMonth() {
@@ -40,14 +44,52 @@ type Principal = AuditRow['principal'];
 const who = (p: Principal | null) => (p === null ? t('admin.events.noAccount') : p.kind === 'system' ? t('admin.audit.system', { name: p.id.replace(/^system:/, '') })
   : p.kind === 'link' ? t('admin.audit.link', { id: p.id }) : p.displayName ?? t('admin.audit.unknown'));
 
-/** One value in words, a mask shown as the kit's "Hidden" (words.ts). */
-const Value = ({ table = '', column, v }: { table?: string; column: string; v: unknown }) => <Pii value={auditValue(table, column, v)} />;
+type Ref = AuditRow['refs'][string];
+const ID = /^(user:)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
-function Pairs({ pairs }: { pairs: readonly (readonly [string, ReactNode])[] }) {
-  return (
+/** A record by its name or number, linked where it has a page; "an invoice" where the server gave neither. */
+function Named({ id, found, kind }: { id: string; found: Ref; kind?: boolean }) {
+  if (found.label === null) return <>{aKind(found.table)}</>;
+  const href = recordHref(found.table, id);
+  const name = href === null ? found.label : <Link href={href}>{found.label}</Link>;
+  return kind === true ? <>{tableName(found.table)} {name}</> : <>{name}</>;
+}
+
+/** A row's record: its kind with its name or number, and for a line, what it is part of. */
+function What({ r }: { r: AuditRow }) {
+  const own = r.refs[r.recordId];
+  // A record keyed by a code or a setting's name reads as itself; an id nothing was looked up for is left out.
+  const key = ID.test(r.recordId) ? '' : ` ${r.recordId}`;
+  const record = own === undefined ? `${tableName(r.tableName)}${key}` : <Named id={r.recordId} found={own} kind />;
+  const owner = r.ownerId === null ? undefined : r.refs[r.ownerId];
+  if (r.ownerId === null || owner === undefined) return record;
+  return <>{record}, {t('admin.audit.on')} <Named id={r.ownerId} found={owner} kind /></>;
+}
+
+/** One value in words, a mask shown as the kit's "Hidden" (words.ts). */
+function Value({ table = '', column, v, refs = {} }: { table?: string; column: string; v: unknown; refs?: AuditRow['refs'] }) {
+  const id = typeof v === 'string' ? ID.exec(v)?.[2] : undefined;
+  if (id === undefined) return <Pii value={auditValue(table, column, v)} />;
+  const found = refs[id];
+  return found === undefined ? <>{t('admin.audit.a')}</> : <Named id={id} found={found} />;
+}
+
+function Pairs({ pairs }: { pairs: readonly (readonly [string, string, ReactNode])[] }) {
+  const list = (some: typeof pairs) => (
     <dl className="admin-changes">
-      {pairs.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+      {some.map(([key, name, value]) => <div key={key}><dt>{name}</dt><dd>{value}</dd></div>)}
     </dl>
+  );
+  // A new record lists every field: the first few show, the rest open in place, so a row stays on one screen.
+  if (pairs.length <= 4) return list(pairs);
+  return (
+    <>
+      {list(pairs.slice(0, 3))}
+      <details className="admin-more">
+        <summary>{t('admin.audit.more', { n: String(pairs.length - 3) })}</summary>
+        {list(pairs.slice(3))}
+      </details>
+    </>
   );
 }
 
@@ -70,14 +112,13 @@ function Reason({ text }: { text: string | null }) {
 const changeColumns: Column<AuditRow>[] = [
   { id: 'date', header: t('admin.audit.col.when'), cell: (r) => formatMoment(r.occurredAt) },
   { id: 'who', header: t('admin.audit.col.who'), cell: (r) => who(r.principal) },
-  { id: 'what', header: t('admin.audit.col.what'), cell: (r) => `${tableName(r.tableName)} ${r.recordId}` },
+  { id: 'what', header: t('admin.audit.col.what'), cell: (r) => <What r={r} /> },
   { id: 'op', header: t('admin.audit.col.op'), cell: (r) => t(`admin.audit.op.${r.op}`) },
-  // A `_key` column is the matching form of the one beside it (sku_key of sku), so it isn't said twice.
   { id: 'changes', header: t('admin.audit.col.changes'), cell: (r) => <Pairs pairs={Object.entries(r.changed)
-    .filter(([column]) => !(column.endsWith('_key') && column.slice(0, -4) in r.changed))
+    .filter(([column]) => !repeats(column, r.changed))
     .map(([column, { old: before, new: after }]) => {
-      const value = (v: unknown) => <Value table={r.tableName} column={column} v={v} />;
-      return [columnName(column), r.op === 'update' ? <>{value(before)} → {value(after)}</> : value(r.op === 'insert' ? after : before)] as const;
+      const value = (v: unknown) => <Value table={r.tableName} column={column} v={v} refs={r.refs} />;
+      return [column, columnName(column), r.op === 'update' ? <>{value(before)} → {value(after)}</> : value(r.op === 'insert' ? after : before)] as const;
     })} /> },
   // Why, in the person's own words, when the change asked for a reason (RAD-36; e2e on #191 found it never showed).
   { id: 'reason', header: t('admin.audit.col.reason'), cell: (r) => <Reason text={r.reason} /> },
@@ -90,7 +131,7 @@ const eventColumns: Column<SecurityEvent>[] = [
   // lib-platform's word for a request that named no device: an empty cell says it without repeating it down the column.
   { id: 'device', header: t('admin.sessions.col.device'), cell: (e) => (e.device === 'Unknown device' ? '' : e.device) },
   { id: 'detail', header: t('admin.events.col.detail'),
-    cell: (e) => <Pairs pairs={Object.entries(e.detail).map(([k, v]) => [columnName(k), <Value key={k} column={k} v={v} />] as const)} /> },
+    cell: (e) => <Pairs pairs={Object.entries(e.detail).map(([k, v]) => [k, columnName(k), <Value key={k} column={k} v={v} />] as const)} /> },
 ];
 
 /** The "changed by" filter: the kit's Picker over the people list, and a way back to everyone. */
@@ -107,16 +148,16 @@ function PersonFilter({ person, onChange }: { person: AdminUser | null; onChange
   );
 }
 
-/** A refusal the screen can word (range_too_long) is said in words in place of the table; anything else is the
- * table's own alert. */
-function Refused({ error, children }: { error: Error | null; children: ReactNode }) {
+/** A refusal the screen can word (range_too_long), said in the table's place with the filters still up; anything else
+ * is the table's own alert. */
+function refused(error: Error | null): ReactNode {
   const said = error instanceof ApiError ? MESSAGES[error.code] : undefined;
-  return said === undefined ? children : <p role="alert" className="kit-form-alert">{said}</p>;
+  return said === undefined ? undefined : <p role="alert" className="kit-form-alert">{said}</p>;
 }
 
 function Filters({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="admin-toolbar">
+    <section aria-labelledby={id} className="admin-toolbar admin-audit-bar">
       <h2 id={id} className="visually-hidden">{t('admin.audit.filters')}</h2>
       {children}
     </section>
@@ -125,75 +166,67 @@ function Filters({ id, children }: { id: string; children: ReactNode }) {
 
 function ChangesTab({ active }: { active: boolean }) {
   const month = useLastMonth();
-  const [applied, setApplied] = useState({ ...month, tableName: '', recordId: '' });
-  const [op, setOp] = useState<'all' | AuditOp>('all');
+  const [applied, setApplied] = useState<z.infer<typeof changeFilters>>({ ...month, tableName: '', recordId: '', number: '', op: '' });
   const [person, setPerson] = useState<AdminUser | null>(null);
   const tables = useApiQuery(listAuditedTables, {}, { enabled: active }).data?.tables ?? [];
   const list = useApiList(listAuditTrail, { filter: {
     occurred: { from: applied.from, to: applied.to },
     ...(applied.tableName === '' ? {} : { tableName: applied.tableName }),
     ...(applied.recordId.trim() === '' ? {} : { recordId: applied.recordId.trim() }),
+    ...(applied.number.trim() === '' ? {} : { number: applied.number.trim() }),
     ...(person === null ? {} : { principal: person.id }),
-    ...(op === 'all' ? {} : { op }),
+    ...(applied.op === '' ? {} : { op: applied.op }),
   } }, { enabled: active });
   return (
-    <>
+    <DataTable main caption={t('admin.audit.caption')} columns={changeColumns} rowKey={(r) => r.id} list={list} empty={t('admin.audit.empty')}
+      instead={refused(list.error)}
+      filtersOn={person !== null || applied.op !== '' || applied.tableName !== '' || applied.recordId.trim() !== '' || applied.number.trim() !== '' || applied.from !== month.from || applied.to !== month.to}
+      tools={
       <Filters id="changes-filters">
+        <PersonFilter person={person} onChange={setPerson} />
         <Form aria-labelledby="changes-filters" schema={changeFilters} filter defaultValues={applied} saved={false}
           onSubmit={async (f) => { setApplied(f); }}>
-          <div className="admin-filters">
-            <TextField name="from" label={t('admin.audit.from')} type="date" />
-            <TextField name="to" label={t('admin.audit.to')} type="date" />
-            <TextField name="tableName" label={t('admin.audit.table')} hint={t('admin.audit.table.hint')} list="audit-tables" autoComplete="off" />
-            <TextField name="recordId" label={t('admin.audit.record')} autoComplete="off" />
-          </div>
-          <datalist id="audit-tables">{tables.map((name) => <option key={name} value={name} />)}</datalist>
+          <SelectField name="op" label={t('admin.audit.op')} placeholder={t('admin.audit.op.all')}
+            options={(['insert', 'update', 'delete'] as const).map((o) => ({ value: o, label: t(`admin.audit.op.${o}`) }))} />
+          <SelectField name="tableName" label={t('admin.audit.table')} placeholder={t('admin.audit.table.any')}
+            options={tables.map((name) => ({ value: name, label: tableName(name) })).sort((x, y) => x.label.localeCompare(y.label))} />
+          <TextField name="recordId" label={t('admin.audit.record')} autoComplete="off" />
+          <TextField name="number" label={t('admin.audit.number')} autoComplete="off" />
+          <TextField name="from" label={t('admin.audit.from')} type="date" />
+          <TextField name="to" label={t('admin.audit.to')} type="date" />
           <SubmitButton>{t('admin.audit.apply')}</SubmitButton>
         </Form>
-        <PersonFilter person={person} onChange={setPerson} />
-        <ChoiceButtons<'all' | AuditOp> label={t('admin.audit.op')} value={op} onChange={setOp} options={[
-          { value: 'all', label: t('admin.audit.op.all') }, { value: 'insert', label: t('admin.audit.op.insert') },
-          { value: 'update', label: t('admin.audit.op.update') }, { value: 'delete', label: t('admin.audit.op.delete') },
-        ]} />
       </Filters>
-      <Refused error={list.error}>
-        <DataTable caption={t('admin.audit.caption')} columns={changeColumns} rowKey={(r) => r.id} list={list} empty={t('admin.audit.empty')} />
-      </Refused>
-    </>
+      } />
   );
 }
 
-const KINDS: readonly SecurityEventKind[] = ['sign_in', 'sign_in_failed', 'password_changed', 'second_factor_changed', 'export', 'download'];
-
 function EventsTab({ active }: { active: boolean }) {
   const month = useLastMonth();
-  const [applied, setApplied] = useState(month);
-  const [kind, setKind] = useState<'all' | SecurityEventKind>('all');
+  const [applied, setApplied] = useState<z.infer<typeof eventFilters>>({ ...month, kind: '' });
   const [person, setPerson] = useState<AdminUser | null>(null);
   const list = useApiList(listSecurityEvents, { filter: {
-    occurred: applied,
+    occurred: { from: applied.from, to: applied.to },
     ...(person === null ? {} : { principal: person.id }),
-    ...(kind === 'all' ? {} : { kind }),
+    ...(applied.kind === '' ? {} : { kind: applied.kind }),
   } }, { enabled: active });
   return (
-    <>
+    <DataTable main caption={t('admin.events.caption')} columns={eventColumns} rowKey={(e) => e.id} list={list} empty={t('admin.audit.empty')}
+      instead={refused(list.error)}
+      filtersOn={person !== null || applied.kind !== '' || applied.from !== month.from || applied.to !== month.to}
+      tools={
       <Filters id="events-filters">
+        <PersonFilter person={person} onChange={setPerson} />
         <Form aria-labelledby="events-filters" schema={eventFilters} filter defaultValues={applied} saved={false}
           onSubmit={async (f) => { setApplied(f); }}>
-          <div className="admin-filters">
-            <TextField name="from" label={t('admin.audit.from')} type="date" />
-            <TextField name="to" label={t('admin.audit.to')} type="date" />
-          </div>
+          <SelectField name="kind" label={t('admin.events.col.kind')} placeholder={t('admin.audit.op.all')}
+            options={KINDS.map((k) => ({ value: k, label: t(`admin.events.kind.${k}`) }))} />
+          <TextField name="from" label={t('admin.audit.from')} type="date" />
+          <TextField name="to" label={t('admin.audit.to')} type="date" />
           <SubmitButton>{t('admin.audit.apply')}</SubmitButton>
         </Form>
-        <PersonFilter person={person} onChange={setPerson} />
-        <ChoiceButtons<'all' | SecurityEventKind> label={t('admin.events.col.kind')} value={kind} onChange={setKind}
-          options={[{ value: 'all', label: t('admin.audit.op.all') }, ...KINDS.map((k) => ({ value: k, label: t(`admin.events.kind.${k}`) }))]} />
       </Filters>
-      <Refused error={list.error}>
-        <DataTable caption={t('admin.events.caption')} columns={eventColumns} rowKey={(e) => e.id} list={list} empty={t('admin.audit.empty')} />
-      </Refused>
-    </>
+      } />
   );
 }
 
@@ -204,7 +237,7 @@ export default function AuditPage() {
       <h1>{t('admin.audit.title')}</h1>
       <p>{t('admin.audit.intro')}</p>
       <Tabs.Root value={tab} onValueChange={setTab} className="admin-tabs">
-        <Tabs.List aria-label={t('admin.audit.title')} className="kit-actions admin-choices">
+        <Tabs.List aria-label={t('admin.audit.title')} className="kit-actions admin-choices kit-tabs">
           <Tabs.Trigger value="changes" className="kit-button">{t('admin.audit.tab.changes')}</Tabs.Trigger>
           <Tabs.Trigger value="events" className="kit-button">{t('admin.audit.tab.events')}</Tabs.Trigger>
         </Tabs.List>

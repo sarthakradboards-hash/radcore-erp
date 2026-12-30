@@ -2,6 +2,7 @@
 // Record a payment (RAD-126 on RAD-116's routes): a receipt from a customer or a payment to a supplier. A posted receipt can then be
 // applied to the customer's open bills. payments:write (which needs the second factor). The payments list and a payment's own page wait
 // for the list and get routes; refunds, which name a receipt, wait with them.
+import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { formatMoney } from '@radcore/lib-common';
 import { recordPaymentContract } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
@@ -26,7 +27,7 @@ export default function NewPaymentPage() {
   const [applied, setApplied] = useState<number | null>(null);
   // Starting another remounts the form, so nothing of the last one stays in it.
   const [round, setRound] = useState(0);
-  if (!mayWrite) return <><h1>{t('books.pay.title')}</h1><p role="alert" className="kit-form-alert">{t('books.pay.err.noWrite')}</p></>;
+  if (!mayWrite) return <PageState title={t('books.pay.title')} action={<HomeLink />}><p>{t('books.pay.err.noWrite')}</p></PageState>;
   return (
     <>
       <h1 id="record-payment">{t('books.pay.title')}</h1>
