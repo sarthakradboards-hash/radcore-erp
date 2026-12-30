@@ -4,6 +4,7 @@ export const kit = {
   'kit.form.unshown': 'This screen cannot save: it needs something it does not show. Please report it',
   'kit.form.alreadySaved': 'This was already saved; check the list before saving again.',
   'kit.form.saved': 'Saved',
+  'kit.form.partialDate': 'Type the whole date, or leave the box empty.',
   'kit.dialog.close': 'Close',
   'kit.masked': 'Hidden',
   'kit.masked.ends': 'Hidden, ends {end}',
