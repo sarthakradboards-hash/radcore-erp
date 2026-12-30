@@ -248,6 +248,8 @@ export const payments = {
   'books.pay.loose.open.payment': 'Open the payment',
   'books.pay.waiting.payment': 'The payment is over the day’s cash limit and waits for approval. Apply it once it is posted.',
   'books.pay.done.payment': 'Payment {number} recorded against this bill',
+  'books.pay.twice.receipt': 'If it was received twice by mistake, cancel this receipt.',
+  'books.pay.twice.payment': 'If it was paid twice by mistake, cancel this payment.',
   'books.pay.unapplied.payment': 'Payment {number} is recorded, but none of it was applied: {why} Don’t record it again.',
   'books.pay.err.already_reversed': 'That is already reversed.',
 } as const;
