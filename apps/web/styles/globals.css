@@ -170,7 +170,7 @@ button, input, select, textarea {
 }
 
 /* Grouped fields (RAD-277): a rule and a heading with even gaps under it, so a group inside a group is never a box in a box. */
-:where(fieldset:not([hidden])) { display: grid; gap: var(--space-3); min-inline-size: 0; margin: 0; padding: var(--space-3) 0 0;
+:where(fieldset:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-inline-size: 0; margin: 0; padding: var(--space-3) 0 0;
   border: 0; border-block-start: 1px solid var(--border-subtle); }
 :where(fieldset > legend) { padding: 0; padding-inline-end: var(--space-2); font-weight: 600; }
 :where(fieldset > button) { justify-self: start; }
