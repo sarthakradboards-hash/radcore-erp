@@ -21,7 +21,7 @@ export default function NewDeliveryPage() {
   const initial = order.data === undefined ? NEW_DELIVERY : { ...NEW_DELIVERY, orderId, lines: linesLeft(order.data.lines) };
   if (!mayWrite) return <><p><Link href="/sales/deliveries">{t('sales.back')}</Link></p><p role="alert" className="kit-form-alert">{t('sales.delivery.err.forbidden')}</p></>;
   // Only when nothing was read: a failed background refresh must not wipe a half-filled delivery.
-  if (order.data === undefined && order.error !== null) return <Missing back={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} text={t('sales.delivery.order.failed')} retry={order.refetch} />;
+  if (order.data === undefined && order.error !== null) return <Missing back={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} text={t('sales.delivery.order.failed')} error={order.error} retry={order.refetch} />;
   return (
     <>
       <h1 id="new-delivery">{t('sales.delivery.new.title')}</h1>

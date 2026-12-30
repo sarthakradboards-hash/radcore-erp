@@ -22,7 +22,7 @@ export default function OpeningDocumentPage() {
   const d = q.data;
   const back = <p><Link href="/accounts/vyapar/documents">{t('books.documents.back')}</Link></p>;
   if (!mayRead) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('books.documents.noRead')}</p></PageState>;
-  if (d === undefined) return q.error === null ? <p>{t('loading')}</p> : <Missing back={back} text={t('books.documents.missing')} retry={q.refetch} />;
+  if (d === undefined) return q.error === null ? <p>{t('loading')}</p> : <Missing back={back} text={t('books.documents.missing')} error={q.error} retry={q.refetch} />;
   return (
     <>
       <h1>{t('books.documents.heading', { type: typeText(d.type), number: d.number })}</h1>

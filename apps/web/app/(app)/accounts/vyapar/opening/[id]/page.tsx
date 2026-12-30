@@ -125,7 +125,7 @@ export default function OpeningBalancePage() {
   const back = <p><Link href="/accounts/vyapar/opening">{t('books.opening.back')}</Link></p>;
   const d = q.data;
   if (!mayRead) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('books.opening.none')}</p></PageState>;
-  if (q.error !== null) return <Missing back={back} text={t('books.opening.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={back} text={t('books.opening.missing')} error={q.error} retry={q.refetch} />;
   if (d === undefined) return <p>{t('loading')}</p>;
   const who = (p: { displayName: string | null }) => p.displayName ?? t('books.unknown');
   return (

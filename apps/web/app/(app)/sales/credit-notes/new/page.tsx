@@ -28,7 +28,7 @@ export default function NewCreditNotePage() {
   // A reader would get the form and a 403 on saving, so they get the refusal instead (e2e-playwright on #298).
   if (!mayWrite) return <><p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p><p role="alert" className="kit-form-alert">{t('sales.credit.err.forbidden')}</p></>;
   // Only when nothing was read: a failed background refresh must not wipe a half-filled note.
-  if (from.data === undefined && from.error !== null) return <Missing back={<p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>} text={t('sales.credit.invoice.failed')} retry={from.refetch} />;
+  if (from.data === undefined && from.error !== null) return <Missing back={<p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>} text={t('sales.credit.invoice.failed')} error={from.error} retry={from.refetch} />;
   return (
     <>
       <h1 id="new-credit">{t('sales.credit.new.title')}</h1>

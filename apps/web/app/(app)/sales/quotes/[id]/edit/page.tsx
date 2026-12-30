@@ -20,7 +20,7 @@ export default function EditQuotePage() {
   const update = useApiMutation(updateQuote, { invalidates: [getQuote, listQuotes] });
   const quote = q.data;
   const back = <p><Link href={`/sales/quotes/${id}`}>{t('sales.back')}</Link></p>;
-  if (q.error !== null) return <Missing back={back} text={t('sales.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={back} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (quote === undefined) return <p>{t('loading')}</p>;
   if (quote.status !== 'draft') return <NotEditable href={`/sales/quotes/${id}`} status={quote.status} />;
   return (

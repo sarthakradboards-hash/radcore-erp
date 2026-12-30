@@ -82,7 +82,7 @@ export default function CompareDayPage() {
   if (d !== undefined && settled !== (d.status !== 'queued')) setSettled(d.status !== 'queued');
   const back = <p><Link href="/accounts/vyapar/compare">{t('books.compare.back')}</Link></p>;
   if (!mayRead) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('books.compare.noRead')}</p></PageState>;
-  if (d === undefined) return q.error === null ? <p>{t('loading')}</p> : <Missing back={back} text={t('books.compare.missing')} retry={q.refetch} />;
+  if (d === undefined) return q.error === null ? <p>{t('loading')}</p> : <Missing back={back} text={t('books.compare.missing')} error={q.error} retry={q.refetch} />;
   return (
     <>
       <h1 ref={heading} tabIndex={-1}>{t('books.compare.day', { date: formatDate(d.date) })}</h1>

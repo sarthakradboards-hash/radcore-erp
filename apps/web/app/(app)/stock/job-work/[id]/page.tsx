@@ -28,7 +28,7 @@ export default function JobWorkChallanPage() {
   const cancel = useApiMutation(cancelJobWorkChallan, { invalidates: [getJobWorkChallan, listJobWorkChallans] });
   const [cancelling, setCancelling] = useState(false);
   const c = q.data;
-  if (q.error !== null) return <Missing back={<p><Link href="/stock/job-work">{t('stock.jobWork.back')}</Link></p>} text={t('stock.jobWork.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/stock/job-work">{t('stock.jobWork.back')}</Link></p>} text={t('stock.jobWork.missing')} error={q.error} retry={q.refetch} />;
   if (c === undefined) return <p>{t('loading')}</p>;
   const posted = c.status === 'posted';
   return (

@@ -21,7 +21,7 @@ export default function EditDeliveryReturnPage() {
   const ret = q.data;
   const back = <p><Link href={`/sales/delivery-returns/${id}`}>{t('sales.back')}</Link></p>;
   if (!mayWrite) return <>{back}<p role="alert" className="kit-form-alert">{t('sales.return.err.forbidden')}</p></>;
-  if (q.error !== null) return <Missing back={back} text={t('sales.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={back} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (ret === undefined) return <p>{t('loading')}</p>;
   if (ret.status !== 'draft') return <>{back}<p role="alert" className="kit-form-alert">{t('sales.err.wrong_status')}</p></>;
   return (

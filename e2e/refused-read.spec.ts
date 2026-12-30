@@ -1,0 +1,38 @@
+// RAD-277: a read the server refuses says so and offers no Try again, on a list and on a record opened by address; a read
+// that never arrives still says to check the connection.
+import { randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
+import { apiSignIn, seedPerson, seedRole } from './people.ts';
+
+test.use({ expectedStatuses: [403] });
+
+const ROLE = 'refused_read';
+const REFUSED = 'You can’t see this. Ask an admin if you need to.';
+
+async function signedIn(page: Page, baseURL: string, role: string) {
+  const own = await apiSignIn(baseURL, (await seedPerson(role)).email);
+  await page.context().addCookies((await own.storageState()).cookies);
+  await own.dispose();
+}
+
+test('without the right, a list and a record page say so and offer no Try again', async ({ page, baseURL }) => {
+  await seedRole(ROLE, `E2E refused ${randomUUID().slice(0, 6)}`, ['session:read']);
+  await signedIn(page, baseURL!, ROLE);
+  await page.goto('/sales/quotes');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText(REFUSED);
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+
+  await page.goto(`/sales/quotes/${randomUUID()}`);
+  await expect(page.getByRole('heading', { name: 'You can’t open this' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText(REFUSED);
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});
+
+test('a list whose read is cut off says to check the connection', async ({ page, baseURL }) => {
+  await signedIn(page, baseURL!, 'sales');
+  await page.route(/\/api\/sales\/quotes\?/, (route) => route.abort('aborted'));
+  await page.goto('/sales/quotes');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('The list could not be loaded. Check the connection, then try again.');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+});
