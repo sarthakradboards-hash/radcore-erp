@@ -125,7 +125,7 @@ export function Draft({ draftId, name }: { draftId: string; name: string }) {
       </Dialog>
       <ConfirmDialog open={acting?.kind === 'out'} onOpenChange={close} messages={DRAFT_MESSAGES}
         title={t('admin.prices.takeOut.title', { name: target?.name ?? '' })} body={t('admin.prices.takeOut.body')}
-        action={t('admin.prices.takeOut')} done={t('admin.prices.takenOut', { name: target?.name ?? '' })}
+        action={t('admin.prices.takeOut')} keep done={t('admin.prices.takenOut', { name: target?.name ?? '' })}
         onConfirm={async () => { if (target !== undefined) await setRate(target.itemId, null); }} />
       <ConfirmDialog open={acting?.kind === 'send'} onOpenChange={close} messages={DRAFT_MESSAGES}
         title={t('admin.prices.send.title', { name })} body={t('admin.prices.send.body')} action={t('admin.prices.send')}

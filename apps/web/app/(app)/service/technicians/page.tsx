@@ -73,7 +73,7 @@ export default function TechniciansPage() {
       {notice === '' ? null : <p role="status">{notice}</p>}
       <DataTable caption={t('tech.jobs.title')} columns={jobColumns} rowKey={(j) => j.id} empty={t('tech.jobs.empty')} list={wholeList(q, (d) => d.jobs)} />
       <ConfirmDialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} messages={MESSAGES}
-        title={t('tech.remove.title', { name: removing?.name ?? '' })} body={t('tech.remove.body')} action={t('tech.remove')} done={t('tech.removed')}
+        title={t('tech.remove.title', { name: removing?.name ?? '' })} body={t('tech.remove.body')} action={t('tech.remove')} keep done={t('tech.removed')}
         onConfirm={async () => { if (removing !== null) await drop.submit({ userId: removing.userId }); }} />
       <Dialog open={tech !== null} onOpenChange={(o) => { if (!o) setTech(null); }} title={tech === null || tech === 'new' ? t('tech.add') : t('tech.edit.title', { name: tech.name })}>
         {tech === null ? null : (

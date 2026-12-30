@@ -2,11 +2,15 @@
 // A list's search box and date range (RAD-208), above the table. Applies on Submit, and its fields are uncontrolled for the
 // reason SearchBox's are: what was typed before the scripts loaded is still there, and the fields have no name, so nothing
 // typed reaches the address bar.
-import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useEffect, useId, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref } from 'react';
 import '../form/form.css';
 import { t } from '../../../lib/i18n/index.ts';
 
 export type ListFilterValue = { search?: string; dates?: { from?: string; to?: string } };
+
+// A phone's box is too narrow for the whole hint; the label keeps the full words.
+const phone = () => window.matchMedia('(max-width: 48rem)');
+const onWidth = (changed: () => void) => { const q = phone(); q.addEventListener('change', changed); return () => q.removeEventListener('change', changed); };
 
 export function ListFilter({ onChange, searchLabel = t('kit.filter.search'), dates, clearRef }: {
   onChange: (value: ListFilterValue) => void; searchLabel?: string | undefined;
@@ -16,6 +20,7 @@ export function ListFilter({ onChange, searchLabel = t('kit.filter.search'), dat
   clearRef?: Ref<() => void>;
 }) {
   const id = useId();
+  const narrow = useSyncExternalStore(onWidth, () => phone().matches, () => false);
   const search = useRef<HTMLInputElement>(null);
   const from = useRef<HTMLInputElement>(null);
   const to = useRef<HTMLInputElement>(null);
@@ -53,7 +58,7 @@ export function ListFilter({ onChange, searchLabel = t('kit.filter.search'), dat
         ...(start === '' && end === '' ? {} : { dates: { ...(start === '' ? {} : { from: start }), ...(end === '' ? {} : { to: end }) } }) });
     }}>
       <div className="kit-field"><label className="visually-hidden" htmlFor={`${id}s`}>{searchLabel}</label>
-        <input ref={search} id={`${id}s`} type="search" maxLength={100} autoComplete="off" placeholder={searchLabel} /></div>
+        <input ref={search} id={`${id}s`} type="search" maxLength={100} autoComplete="off" placeholder={narrow ? t('kit.filter.search.short') : searchLabel} /></div>
       <div className="kit-field"><label htmlFor={`${id}f`}>{t('kit.filter.from.short')}</label>
         <input ref={from} id={`${id}f`} type="date" aria-label={t('kit.filter.from')} onChange={unmark} /></div>
       <div className="kit-field"><label htmlFor={`${id}t`}>{t('kit.filter.to.short')}</label>

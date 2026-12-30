@@ -128,7 +128,7 @@ export default function PurchaseOrderPage() {
           return r.status === 'placed' && r.number !== null ? t('purchases.placed', { number: r.number }) : t('purchases.sentForApproval');
         }} />
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.delete.title')}
-        body={t('purchases.delete.body')} action={t('purchases.delete')} done={t('purchases.deleted')}
+        body={t('purchases.delete.body')} action={t('purchases.delete')} keep done={t('purchases.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/purchases/orders'); }} />
       <ReasonDialog open={dialog === 'close'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.close.title')}
         action={t('purchases.close')} done={t('purchases.closed')} onConfirm={async (reason) => after(await close.submit({ id, reason }), 'closed')} />

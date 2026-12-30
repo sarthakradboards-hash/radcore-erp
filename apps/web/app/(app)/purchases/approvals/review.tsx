@@ -4,7 +4,7 @@ import { getPurchaseOrder, listPurchaseOrders, purchaseOrderApproval } from '@ra
 import Link from 'next/link';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ApprovalReview } from '../../approval-review.tsx';
+import { ApprovalReview, onScreen } from '../../approval-review.tsx';
 import { PURCHASE_MESSAGES, showCost } from '../shared.tsx';
 
 type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
@@ -29,7 +29,7 @@ function Figures({ id }: { id: string }) {
 
 export function Review({ request }: { request: Pending }) {
   // Approve only once the figures it places are on screen: a PO that can't be read can still be rejected (auditor-3 on #337).
-  const shown = useApiQuery(getPurchaseOrder, { id: request.recordId }).data !== undefined;
+  const shown = onScreen(useApiQuery(getPurchaseOrder, { id: request.recordId }));
   return (
     <ApprovalReview approval={purchaseOrderApproval} id={request.id} refresh={[getPurchaseOrder, listPurchaseOrders]} p="purchases.approvals"
       who={who} messages={PURCHASE_MESSAGES} link={(id) => <Link href={href(id)}>{t('purchases.approvals.open')}</Link>} mayApprove={() => shown}>

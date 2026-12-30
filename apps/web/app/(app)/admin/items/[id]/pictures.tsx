@@ -110,7 +110,7 @@ export function Pictures({ item, mayWrite, changed }: { item: StockItem; mayWrit
       ) : null}
       <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null); }}
         title={t('admin.items.pictures.remove.title')} body={t('admin.items.pictures.remove.body')}
-        action={t('admin.items.pictures.remove')} done={t('admin.items.pictures.removed')}
+        action={t('admin.items.pictures.remove')} keep done={t('admin.items.pictures.removed')}
         onConfirm={async () => {
           if (removing !== null) await remove.submit({ id: item.id, fileId: removing });
           changed();

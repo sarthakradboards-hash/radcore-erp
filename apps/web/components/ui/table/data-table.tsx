@@ -212,9 +212,14 @@ export function DataTable<T extends RowData, K extends string = string>(
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
                 <th scope="col" className="kit-pick">
-                  <input type="checkbox" aria-label={t('kit.table.pickAll')} checked={allTicked}
-                    ref={(el) => { if (el !== null) el.indeterminate = !allTicked && ticked.length > 0; }}
-                    onChange={() => setPicked(allTicked ? new Set() : new Set([...picked, ...open.map(rowKey)]))} />
+                  {shown.length === 0 ? <span className="visually-hidden">{t('kit.table.pick')}</span> : (
+                    <label className="kit-pick-all">
+                      <input type="checkbox" aria-label={t('kit.table.pickAll')} checked={allTicked}
+                        ref={(el) => { if (el !== null) el.indeterminate = !allTicked && ticked.length > 0; }}
+                        onChange={() => setPicked(allTicked ? new Set() : new Set([...picked, ...open.map(rowKey)]))} />
+                      <span className="kit-narrow-only">{t('kit.table.pickAllShort')}</span>
+                    </label>
+                  )}
                 </th>
                 {group.headers.map(({ column }) => {
                   const col = byId.get(column.id);

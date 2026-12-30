@@ -90,7 +90,7 @@ export default function AdSpendPage() {
       <p>{t('crm.adSpend.intro')}</p>
       <h2>{t('crm.adSpend.cost')}</h2>
       <p>{t('crm.adSpend.cost.intro')}</p>
-      <Form schema={rangeSchema} saved={false} messages={CRM_MESSAGES} defaultValues={range} onSubmit={async (v) => { setRange(v); }}>
+      <Form schema={rangeSchema} saved={false} filter messages={CRM_MESSAGES} defaultValues={range} onSubmit={async (v) => { setRange(v); }}>
         <div className="admin-toolbar">
           <TextField name="fromDate" label={t('crm.adSpend.from')} type="date" />
           <TextField name="toDate" label={t('crm.adSpend.to')} type="date" />

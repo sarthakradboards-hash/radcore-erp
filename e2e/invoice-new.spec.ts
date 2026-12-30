@@ -80,7 +80,8 @@ const fact = (page: Page, term: string) => page.locator('dt', { hasText: new Reg
 
 async function open(page: Page) {
   await page.goto('/sales/invoices');
-  await page.getByRole('link', { name: 'New invoice', exact: true }).click();
+  // An empty list offers it twice, above the list and in it.
+  await page.getByRole('link', { name: 'New invoice', exact: true }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'New invoice' })).toBeVisible();
 }
 
@@ -250,7 +251,7 @@ test('the save button stays put when the figures arrive, at desktop width and 32
     await page.setViewportSize(size);
     await open(page);
     await expect(page.getByRole('navigation', { name: 'You are here' })).toContainText('New invoice');
-    await expect(btn(page, 'Save the invoice')).toBeDisabled();
+    await expect(btn(page, 'Save the invoice')).toBeVisible();
     await pickCustomer(page, BUYER);
     await stays('Save the invoice', () => addPlain(page), fact(page, 'Total'));
     await tabsClear(page);

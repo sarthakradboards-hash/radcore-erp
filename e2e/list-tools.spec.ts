@@ -15,6 +15,11 @@ test('the From and To boxes show the whole date, wide and on a phone', async ({ 
       const before = (await filters.boundingBox())!;
       await filters.click();
       expect((await filters.boundingBox())!.y).toBe(before.y);
+      // The search box fills its row up to the button, and no card is wider than the screen.
+      const search = (await page.getByRole('searchbox').boundingBox())!;
+      expect(before.x - (search.x + search.width), `gap at ${width}px`).toBeLessThanOrEqual(12);
+      await page.getByRole('row').nth(1).waitFor();
+      expect(await page.locator('.kit-table-scroll').evaluate((e) => e.scrollWidth - e.clientWidth), `cards at ${width}px`).toBeLessThanOrEqual(0);
     }
     for (const label of ['From date', 'To date']) {
       const box = page.getByLabel(label);
