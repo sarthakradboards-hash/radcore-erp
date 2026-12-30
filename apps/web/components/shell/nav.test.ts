@@ -84,7 +84,7 @@ it('shows Accounts on journal:read, opening the journal, and marks it current on
     ['/accounts/reports/cash-book', 'reports:read'], ['/accounts/reports/stock-valuation', 'reports:read'], ['/accounts/reports/profit', 'reports:read'], ['/accounts/reports/hsn-summary', 'reports:read'],
     ['/accounts/reports/ledger', 'reports:read'], ['/accounts/reports/party-ledger', 'reports:read'], ['/accounts/reports/day-book', 'reports:read'],
     ['/accounts/reports/ageing', 'reports:read'],
-    ['/accounts/collect', 'receivables:read'],
+    ['/accounts/collect', 'receivables:read'], ['/accounts/to-pay', 'reports:read'],
     ['/accounts/payments', 'payments:read'], ['/accounts/bank', 'bank:read'], ['/accounts/bank/reconciliation', 'bank:read'], ['/accounts/payments/approvals', 'payments:approve'], ['/accounts/transfers', 'payments:read'], ['/accounts/expenses', 'expenses:read'], ['/accounts/expenses/approvals', 'payments:approve'], ['/accounts/tds', 'tds:read'], ['/accounts/tds/rates', 'tds:read'], ['/accounts/period', 'books:lock'],
     ['/accounts/period/approvals', 'books:unlock'], ['/accounts/expense-categories', 'journal:read'],
     ['/accounts/vyapar', 'migration:write'], ['/accounts/vyapar/opening', 'reports:read'], ['/accounts/vyapar/documents', 'reports:read'],
