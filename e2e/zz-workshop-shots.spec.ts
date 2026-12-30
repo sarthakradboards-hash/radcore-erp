@@ -1,10 +1,8 @@
 // SCRATCH, never merged: pictures of the workshop screens for RAD-277, with made-up data.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { indiaDate } from '@radcore/lib-common';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { expect, expectAccessible, test } from './fixtures.ts';
+import { expect, test } from './fixtures.ts';
 import { apiSignIn, seedPerson } from './people.ts';
-import { openYearFor } from './seed-stock.ts';
 
 const R = randomUUID().slice(0, 6).toUpperCase();
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
