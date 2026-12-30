@@ -125,6 +125,8 @@ for (const [name, open] of Object.entries(SCREENS)) {
         page.on('dialog', (d) => void d.accept());
         await page.addInitScript((s) => { localStorage.setItem('radcore-theme', s); }, scheme);
         await page.setViewportSize({ width, height });
+        // GitHub's machine has no bold in its system font.
+        await page.addInitScript(() => { addEventListener('DOMContentLoaded', () => { document.documentElement.style.setProperty('--font-sans', '"Liberation Sans"'); }); });
         await open(page);
         await page.waitForTimeout(1500);
         await page.screenshot({ path: `shots/${name}-${width}-${scheme}.png` });
